@@ -668,6 +668,15 @@ test("M2c-05/08 | a parameter-only OpenAPI change blocks archive and restore", (
   );
   assert.throws(() => runRelease(dir, "archive"), { status: 1 });
   assert.throws(() => runRelease(dir, "restore", archive, "3"), { status: 1 });
+  // Even a matching working directory lock must agree with the compiled runtime.
+  writeFileSync(
+    join(dir, "contracts/catalog/uptimefinch.lock.json"),
+    JSON.stringify(changed),
+  );
+  const source = JSON.parse(readFileSync(archive, "utf8"));
+  writeFileSync(archive, JSON.stringify({ ...source, manifest: changed }));
+  assert.throws(() => runRelease(dir, "archive"), { status: 1 });
+  assert.throws(() => runRelease(dir, "restore", archive, "3"), { status: 1 });
 });
 
 test("M2c-08 | archive validation, disabled restore, scoped reauthorization and independent third service", async (t) => {
@@ -731,13 +740,18 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
   await store.ready(base);
   await store.ready(third);
   const first = await store.submit(principal(base), body, key);
+  const uninspected = await store.submit(principal(base), body, randomToken());
   const independent = await store.submit(principal(third), body, key);
   assert.notEqual(first.id, independent.id);
   await assert.rejects(store.get(principal(third), first.id), { status: 404 });
   await store.ready(revoked);
   await assert.rejects(store.claim(base), { status: 503 });
   assert.equal(await store.claim(revoked), undefined);
-  assert.equal((await store.get(principal(revoked), first.id)).state, "failed");
+  const waiting = [first.id, uninspected.id];
+  const states = await Promise.all(
+    waiting.map((id) => store.get(principal(revoked), id)),
+  );
+  assert.deepEqual(states.map((m) => m.state).sort(), ["failed", "queued"]);
   const separateMail = await store.claim(third);
   assert(separateMail);
   assert(separateMail.text.startsWith("Sample Operations"));
@@ -791,6 +805,8 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
     first.id,
   );
   assert.equal(await worker.claim(recovered), undefined);
+  for (const id of waiting)
+    assert.equal((await worker.get(principal(recovered), id)).state, "failed");
   await worker.submit(principal(recovered), body, randomToken());
   const mail = await worker.claim(recovered);
   assert(mail);

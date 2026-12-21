@@ -39,3 +39,5 @@
 | `unknown` | [Kuyruk ve işçi rehberindeki](../engineering/queue-worker.md) uzlaştırma adımını izleyin. Sağlayıcıya doğrudan ikinci çağrı yapmayın. |
 
 İlk canlı ürün için [M2c çıkış kanıtı](../roadmap/phases/02c-catalog/README.md), M3 ve [M4 ürün doğrulaması](../roadmap/phases/04-rollout/README.md) gereklidir.
+
+İzin kaldırıldığında bekleyen iş o izni kalıcı olarak kaybeder. Aynı metni daha yüksek nesilde yeniden yetkilendirmek bekleyen eski niyetleri açmaz. Geçerli yeni bir iş kararı varsa ürün kendi çıkış tablosunda yeni niyet oluşturur. Belirsiz sonuç için bunu otomatik yapmayın.

@@ -8,6 +8,7 @@ export async function verifyUpgrade(admin, migration) {
     grant create on database postgres to hm_migrator;
     grant create on schema public to hm_migrator;
     alter table hm_stream owner to hm_migrator;
+    alter table hm_evidence owner to hm_migrator;
     alter table hm_message owner to hm_migrator;
     insert into hm_stream(scope,key_check) values('upgrade','check');
     insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline)

@@ -51,6 +51,32 @@ export function capacity(app: App, from: string) {
   );
   return { limits, tariff: policy.tariff };
 }
+export function estimate(
+  tariff: typeof syntheticCapacity.tariff,
+  bytes: number,
+) {
+  return tariff.recipientMicros + Math.ceil(bytes / 1024) * tariff.kibMicros;
+}
+export async function bindReceipt(
+  t: Tx,
+  attempt: string,
+  route: string,
+  receipt: string,
+) {
+  const args = [t.s, attempt, route, digest(receipt)];
+  const insert = await t.db.query(
+    "insert into hm_attempt_receipt(scope,attempt,route,receipt_hash) values($1,$2,$3,$4) on conflict do nothing",
+    args,
+  );
+  if (insert.rowCount) return true;
+  const known = await t.db.query(
+    "select 1 from hm_attempt_receipt where scope=$1 and attempt=$2 and route=$3 and receipt_hash=$4",
+    args,
+  );
+  if (known.rowCount) return true;
+  await review(t, attempt, "receipt");
+  return false;
+}
 export async function reserve(
   t: Tx,
   policy: NonNullable<ReturnType<typeof capacity>>,
@@ -60,8 +86,7 @@ export async function reserve(
   bytes: number,
 ) {
   const { limits, tariff } = policy;
-  const cost =
-    tariff.recipientMicros + Math.ceil(bytes / 1024) * tariff.kibMicros;
+  const cost = estimate(tariff, bytes);
   return (
     await t.db.query<{ reserved: boolean }>(
       "select public.hm_reserve($1,$2,$3,$4,$5,$6,$7,$8,$9) reserved",

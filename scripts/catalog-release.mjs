@@ -19,7 +19,11 @@ import {
   scope,
   capabilities,
 } from "../dist/src/access/registry.js";
-import { submission, validCapabilities } from "../dist/src/api/openapi.js";
+import {
+  runtimeContractDigest,
+  submission,
+  validCapabilities,
+} from "../dist/src/api/openapi.js";
 import { engineRevision } from "../dist/src/messages/engine.js";
 import { artifacts } from "../dist/src/messages/catalog.js";
 import { render } from "../dist/src/messages/render.js";
@@ -122,7 +126,8 @@ function main([mode, path, generation, ...extra]) {
     );
     const archive = readArchive(path);
     requireCondition(
-      hash(archive) === hash({ profile: archive.profile, manifest: lock }) &&
+      lock.openapiDigest === runtimeContractDigest &&
+        hash(archive) === hash({ profile: archive.profile, manifest: lock }) &&
         hash(archive.profile) === lock.profileDigest &&
         hash(evidence(archive.profile)) === hash(lock),
     );
@@ -155,7 +160,10 @@ function main([mode, path, generation, ...extra]) {
     return;
   }
   const lock = decode(readFileSync("contracts/catalog/uptimefinch.lock.json"));
-  requireCondition(hash(lock) === hash(manifest));
+  requireCondition(
+    lock.openapiDigest === runtimeContractDigest &&
+      hash(lock) === hash(manifest),
+  );
   write("archive.json", { profile, manifest });
 }
 

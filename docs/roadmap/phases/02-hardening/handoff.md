@@ -17,3 +17,11 @@ Two independent code reviews identified a lost refusal-first contradiction, cloc
 On the initial commit, `pnpm bench:review` recorded 24 offline jobs, 238 ms between first and last claim and p95 540 ms from due. One-scope status p95 was 3.96 ms, four-scope 2.86 ms. These small local samples on the [same workload](review.md) do not measure sustained capacity.
 
 [Upgrade checks](../../../../scripts/upgrade-check.mjs) use a non-superuser table owner, prove the failed migration retains RLS and check that an omitted reservation grant rejects [runtime startup](../../../../src/access/database.ts). Full `pnpm verify` passed 66 tests, including the 14 catalog tests. The standalone demo benchmark ran separately from these correctness tests.
+
+## Review 2 · 07cd74d
+
+Two new reviewers traced a third-attempt race. The new [test](../../../../test/accounting.test.ts) initially observed retry_wait after proof of delivery during a second handoff followed by another throttle. The second refusal now releases once and leaves the disputed message unknown. A scoped receipt digest pins the first receipt even on a released attempt. A mismatch cannot create a suppression. Check the event key before pinning. Inspect the original route in restricted evidence before any correction.
+
+Deployed workers use the primary clock after all bucket locks. Deterministic test clocks remain injectable. An estimate that exceeds an entire monthly policy fails before reservation. Temporary shortage keeps priority within a sender. The 006 schema and grants must be applied from the final reviewed revision on clean or reconciled 005. Development snapshots of this migration are disposable. [Three local clients](../../../integrations/catalog.md) exercised login, monitor delivery and renewal cancellation with replay and event consumption. The two bounded quota experiments measured p95 0.526 ms and 0.813 ms on 100 samples each. No production capacity claim.
+
+All 69 tests passed after the ordinary migration owner also received ownership of hm_evidence in the disposable upgrade exercise. The earlier attempt failed at the table alteration. Roll back the transaction on any missing ownership, reconcile the migration role and rerun before enabling workers.

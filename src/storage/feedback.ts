@@ -1,4 +1,11 @@
-import { findAttempt, dispute, safety, review, resolve } from "./accounting.js";
+import {
+  bindReceipt,
+  findAttempt,
+  dispute,
+  safety,
+  review,
+  resolve,
+} from "./accounting.js";
 import { type App } from "../access/registry.js";
 import { Vault } from "../access/vault.js";
 import { legacyBinding, evidenceRoute } from "../messages/render.js";
@@ -27,20 +34,24 @@ export async function persistFeedback(
     await review(t, e.attemptId, "receipt");
     return "unmatched" as const;
   }
-  const write = await db.query(
-    "insert into hm_evidence(scope,route,event_key,message_id,kind) values ($1,$2,$3,$4,$5) on conflict do nothing",
-    [s, r.evidence_route ?? r.route, e.eventKey, r.id, e.kind],
+  const route = r.evidence_route ?? r.route;
+  // Scoped writers hold the stream lock. Reject reused evidence keys before
+  // pinning a new receipt, including a collision on the same message.
+  const previous = await db.query<{ same: boolean }>(
+    "select message_id=$4 and kind=$5 and (attempt is null or attempt=$6) same from hm_evidence where scope=$1 and route=$2 and event_key=$3",
+    [s, route, e.eventKey, r.id, e.kind, e.attemptId],
   );
-  if (!write.rowCount) {
-    const duplicate = await db.query(
-      "select 1 from hm_evidence where scope=$1 and route=$2 and event_key=$3 and message_id=$4 and kind=$5",
-      [s, r.evidence_route ?? r.route, e.eventKey, r.id, e.kind],
-    );
-    if (!duplicate.rowCount) await review(t, e.attemptId, "event");
-    return duplicate.rowCount === 1
-      ? ("duplicate" as const)
-      : ("unmatched" as const);
+  if (previous.rowCount && !previous.rows[0]!.same) {
+    await review(t, e.attemptId, "event");
+    return "unmatched" as const;
   }
+  if (!(await bindReceipt(t, e.attemptId, route, e.receiptId)))
+    return "unmatched" as const;
+  if (previous.rowCount) return "duplicate" as const;
+  await db.query(
+    "insert into hm_evidence(scope,route,event_key,message_id,kind,attempt) values ($1,$2,$3,$4,$5,$6)",
+    [s, route, e.eventKey, r.id, e.kind, e.attemptId],
+  );
   if (["complaint", "hard_bounce", "suppressed"].includes(e.kind)) {
     await safety(
       t,

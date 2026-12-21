@@ -1,6 +1,6 @@
 import type { Tx } from "./transaction.js";
 import { scope, type App } from "../access/registry.js";
-import { artifacts, catalogDigest } from "../messages/catalog.js";
+import { artifacts, catalogDigest, retainedPins } from "../messages/catalog.js";
 import { Problem } from "../messages/model.js";
 
 export interface CatalogState {
@@ -73,6 +73,14 @@ export async function activate(t: Tx, app: App) {
   );
   if (known.rowCount !== revisions.length)
     throw Error("Catalog revision content changed");
+  // Withdrawal is irreversible for already admitted jobs, including a job
+  // that may receive a safe refusal while the worker is on the network.
+  await t.db.query(
+    `update hm_message set content_revoked=true where scope=$1
+    and state in ('scheduled','queued','retry_wait','dispatching') and not content_revoked
+    and content_pin is not null and content_pin<>all($2::text[])`,
+    [t.s, retainedPins(app.catalog)],
+  );
   await t.db.query(
     "update hm_stream set catalog_generation=$2,catalog_digest=$3 where scope=$1",
     [t.s, app.catalog.generation, digest(app)],

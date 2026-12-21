@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M2-03 and M2c-08 review 2** stop a third handoff after prior proof, pin receipts, use primary time at reservation and prevent restored permissions from reactivating withdrawn jobs.
+
 - **M2-03 review 1** retains disputed prior attempts, rechecks admission time, lets independent senders progress, checks simulator configuration and tightens the M2c recovery exercise.
 
 - **M0-01…04, M1-01…04, M2-03, M2-04 and M2-08** record the [candidate](docs/roadmap/phases/00-scope/decisions.md), [process loss](docs/roadmap/phases/01-rest/implementation.md) and [dispatch accounting](docs/roadmap/phases/02-hardening/handoff.md). Apply 006 and grants before starting. No new REST fields.

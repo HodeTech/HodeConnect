@@ -11,7 +11,9 @@ do $$ begin
   end if;
 end $$;
 alter table public.hm_message force row level security;
+alter table public.hm_evidence add column attempt text;
 alter table public.hm_stream add column safety boolean not null default false;
+alter table public.hm_message add column content_revoked boolean not null default false;
 alter table public.hm_message add column safety_tags text[] not null default '{}';
 
 -- Shared counters have no runtime table grants. Narrow functions run as owner.
@@ -34,6 +36,7 @@ create table hm_private.attempt (
   bytes integer not null check(bytes>0), micros bigint not null check(micros>0)
 );
 create index hm_attempt_scope on hm_private.attempt(scope,created);
+create index hm_attempt_message on hm_private.attempt(scope,message_id);
 create table hm_private.usage (
   bucket text not null, created timestamptz not null, attempt text not null,
   primary key(bucket,created,attempt)
@@ -50,6 +53,15 @@ create view public.hm_ledger with (security_barrier=true) as
  select a.scope,a.attempt,a.message_id,a.profile,a.created,a.tariff,a.bytes,a.micros,r.outcome,r.recorded
  from hm_private.attempt a left join hm_private.resolution r using(attempt)
  where a.scope=current_setting('hodemail.scope',true);
+
+create table public.hm_attempt_receipt (
+ scope text not null, attempt text not null, route text not null, receipt_hash text not null,
+ primary key(scope,attempt),unique(scope,route,receipt_hash)
+);
+alter table public.hm_attempt_receipt enable row level security;
+alter table public.hm_attempt_receipt force row level security;
+create policy isolate on public.hm_attempt_receipt using(scope=current_setting('hodemail.scope',true))
+ with check(scope=current_setting('hodemail.scope',true));
 
 create table public.hm_review (
  scope text not null, attempt text not null, reason text not null check(reason in ('terminal','settlement','receipt','event')),

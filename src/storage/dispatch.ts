@@ -3,6 +3,8 @@ import {
   findAttempt,
   dispute,
   encodedBytes,
+  estimate,
+  bindReceipt,
   reserve,
   resolve,
   review,
@@ -39,13 +41,14 @@ export async function claim(
       Row & {
         safety_tags: string[];
         content_pin: string | null;
+        content_revoked: boolean;
         payload: Buffer | null;
         route: string;
         evidence_route: string | null;
         recipient: string;
       }
     >(
-      `select ${columns},payload,route,evidence_route,recipient,content_pin,safety_tags from hm_message where scope=$1 and state=any($2)
+      `select ${columns},payload,route,evidence_route,recipient,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
    and due<=$3 and deadline>$3 and profile<>all($4::text[]) order by priority,due,id limit 1 for update`,
       [s, waiting, now, skipped],
     )
@@ -55,7 +58,7 @@ export async function claim(
     await move(t, r, "suppressed", "policy");
     return;
   }
-  if (!r.payload) {
+  if (!r.payload || r.content_revoked) {
     await move(t, r, "failed", "policy");
     return;
   }
@@ -92,8 +95,19 @@ export async function claim(
   }
   const limits = capacity(app, mail.from.address);
   if (!limits) return;
+  const cost = estimate(limits.tariff, bytes);
+  if (Object.values(limits.limits).some((c) => cost > c.monthlyMicros)) {
+    await move(t, r, "failed", "policy");
+    return;
+  }
   await db.query("select public.hm_lock_limits($1)", [limits.limits]);
-  t.now = new Date(clock());
+  // In the running service every replica uses the primary's time for budget
+  // windows and the last deadline check. Offline tests inject a virtual clock.
+  t.now =
+    clock === Date.now
+      ? (await db.query<{ instant: Date }>("select clock_timestamp() instant"))
+          .rows[0]!.instant
+      : new Date(clock());
   if (t.now >= r.deadline) {
     await move(t, r, "expired", "expiry");
     return;
@@ -110,6 +124,16 @@ export async function settle(t: Tx, attempt: string, result: DispatchResult) {
   const { now } = t;
   const r = await findAttempt(t, attempt);
   if (!r) return;
+  if (
+    result.outcome === "accepted" &&
+    !(await bindReceipt(
+      t,
+      attempt,
+      r.evidence_route ?? r.route,
+      result.receiptId,
+    ))
+  )
+    return;
   if (r.released) {
     if (result.outcome === "accepted") await dispute(t, r, attempt);
     return;
@@ -138,6 +162,14 @@ export async function settle(t: Tx, attempt: string, result: DispatchResult) {
     randomInt(500),
   );
   if (!decision) return;
+  if (decision.state === "retry_wait") {
+    const dispute = await t.db.query(
+      `select 1 from hm_ledger l join hm_review v using(scope,attempt)
+      where l.scope=$1 and l.message_id=$2 and v.reason='settlement' limit 1`,
+      [t.s, r.id],
+    );
+    if (dispute.rowCount) return move(t, r, "unknown", "reconciliation");
+  }
   return move(
     t,
     r,

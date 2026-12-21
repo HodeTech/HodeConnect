@@ -381,3 +381,54 @@ test("M2-04 | new intents recheck credentials and deadlines after the last safet
     });
   }
 });
+
+test("M2-03 | late delivery during another handoff prohibits a third attempt", async () => {
+  const { app, store, send, caller, clock } = setup("inflight-proof");
+  const a = app("a");
+  const submitted = await send(a);
+  const first = (await store.claim(a))!;
+  const refusal = { outcome: "not_accepted", reason: "throttled" } as const;
+  await store.settle(a, first, refusal);
+  clock.now += 5000;
+  const second = (await store.claim(a))!;
+  assert(await store.feedback(a, evidence(first, "delivered")));
+  await store.settle(a, second, refusal);
+  clock.now += 5000;
+  assert.equal((await store.get(caller(a), submitted.id)).state, "unknown");
+  assert.equal(await store.claim(a), undefined);
+  assert.deepEqual(
+    (await ledger(a)).map((r) => r.outcome),
+    ["release", "release"],
+  );
+});
+test("M2-04 | distinct receipts on a released attempt cannot create new restrictions", async () => {
+  const { app, store, clock, send } = setup("bad-receipt");
+  const a = app("a");
+  await send(a);
+  const job = (await store.claim(a))!;
+  await store.settle(a, job, { outcome: "not_accepted", reason: "throttled" });
+  clock.now += 5000;
+  const next = (await store.claim(a))!;
+  assert(await store.feedback(a, evidence(job, "delivered")));
+  assert(
+    !(await store.feedback(a, {
+      ...evidence(job, "complaint"),
+      receiptId: "mismatch",
+    })),
+  );
+  assert.equal((await send(a)).state, "queued");
+  assert(await store.feedback(a, evidence(next, "delivered")));
+  assert.deepEqual(
+    (await ledger(a)).map((r) => r.outcome),
+    ["release", "debit"],
+  );
+});
+test("M2-03 | impossible price stops without consuming capacity", async () => {
+  const { app, policy, send, store, caller } = setup("overpriced");
+  policy.provider.monthlyMicros = 99;
+  const a = app("a");
+  const m = await send(a);
+  assert(!(await store.claim(a)));
+  assert.deepEqual(await ledger(a), []);
+  assert.equal((await store.get(caller(a), m.id)).state, "failed");
+});

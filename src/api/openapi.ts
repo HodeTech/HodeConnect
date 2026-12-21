@@ -1,3 +1,5 @@
+import { canonicalize } from "json-canonicalize";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import formatPlugin from "ajv-formats";
@@ -17,6 +19,9 @@ const spec = parse(
     "utf8",
   ),
 );
+export const runtimeContractDigest = createHash("sha256")
+  .update(canonicalize(spec))
+  .digest("hex");
 const ajv = new Ajv2020({
   strict: false,
   ownProperties: true,
