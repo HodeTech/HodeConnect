@@ -1,0 +1,15 @@
+{
+  "sender": "billing",
+  "replyTo": "support",
+  "to": {"address": "customer@example.net", "name": "Example Customer"},
+  "template": {
+    "key": "renewal-reminder",
+    "version": 2,
+    "locale": "en-US",
+    "variables": {"plan": "Standard", "renewalDate": "2027-02-05", "accountPage": "billing"}
+  },
+  "reference": "renewal_01ABC",
+  "sendAt": "2027-02-02T09:00:00Z",
+  "expiresAt": "2027-02-02T10:00:00Z",
+  "labels": {"feature": "subscription"}
+}

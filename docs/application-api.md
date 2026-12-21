@@ -1,0 +1,100 @@
+# Sending from an application
+
+**Draft v1** · [OpenAPI 3.1](../contracts/openapi.yaml) defines the wire format. Hosts use reserved example names. No endpoint exists. Use a clock fixed at 2027-02-01 10:00 UTC for the examples. Generate fresh absolute deadlines for future tests.
+
+## Connect a project
+
+1. A HodeTech administrator creates an organization, a project and a separate environment for each of development, staging and production. Record a technical owner, escalation contact, allowed countries, data classes, rate and cost ceilings. An organization owns its projects. An application is a caller inside one project. One project can contain a web API and a worker with different rights.
+2. Verify a sending subdomain with the selected provider in each route. Bind branded sender profiles, response mailboxes and approved link origins to the application. Do not let a caller send as a sibling brand.
+3. Approve localized templates and their input schemas, permitted senders, category, expiry, retention, tracking and rate policies. Bind their immutable revisions to the caller. Test a synthetic preview in every locale.
+4. Issue a scoped, expiring server credential. Grant only the necessary subset of `messages.write`, `messages.read`, `messages.cancel` and `events.read`. Keep it in a secret manager. A client application, browser or CLI distributed to end users calls its own product backend. It never receives a HodeMail credential.
+5. Use the development sink locally. Staging has its own recipient allowlist and no production access. For production follow the [release checks](roadmap.md). Expose an explicit last-used time, rotation deadline and revoke action for every credential.
+
+## Submit one intent
+
+```http
+POST /v1/messages HTTP/1.1
+Host: api.hodemail.example
+Authorization: Bearer <server-credential>
+Idempotency-Key: renewal_01ABC_20270205
+Content-Type: application/json
+
+{
+  "sender": "billing",
+  "replyTo": "support",
+  "to": {"address": "customer@example.net", "name": "Example Customer"},
+  "template": {
+    "key": "renewal-reminder",
+    "version": 2,
+    "locale": "en-US",
+    "variables": {"plan": "Standard", "renewalDate": "2027-02-05", "accountPage": "billing"}
+  },
+  "reference": "renewal_01ABC",
+  "sendAt": "2027-02-02T09:00:00Z",
+  "expiresAt": "2027-02-02T10:00:00Z",
+  "labels": {"feature": "subscription"}
+}
+```
+
+```http
+HTTP/1.1 202 Accepted
+Location: /v1/messages/msg_0123456789abcdef
+Content-Type: application/json
+
+{
+  "id": "msg_0123456789abcdef",
+  "state": "scheduled",
+  "revision": 1,
+  "acceptedAt": "2027-02-01T10:00:00Z",
+  "updatedAt": "2027-02-01T10:00:00Z",
+  "expiresAt": "2027-02-02T10:00:00Z",
+  "reference": "renewal_01ABC"
+}
+```
+
+The response records durable responsibility. Only an authenticated delivery event establishes receiving-server acceptance. Inbox placement, reading and performing the requested action remain unproven.
+
+| Input | Meaning and additional runtime checks |
+| --- | --- |
+| Authorization | Derive organization, project, app, environment, grants and sender allowlist from the credential. Never trust scope from a header, host alias or request body. |
+| Idempotency-Key | Required for submission. Persist a random, opaque key alongside the business operation before the first network call. Never embed an address, code, account or invoice number. Key space spans all credentials of one application and environment. |
+| sender, replyTo | Profile identifiers. Resolve to verified, approved mailboxes. The default reply policy belongs to the template. No arbitrary envelope, BCC, custom headers, provider, priority, webhook or tracking flags. |
+| to | One mailbox. Parse with a maintained mailbox library. Start with ASCII dot-atom local parts up to 64 bytes and validated ASCII DNS labels, including valid A-labels. Reject control characters, comments, lists and address literals. Lowercase the domain only. Never fold dots, plus tags or local-part case. |
+| template | Pin key, immutable version, exact locale, renderer revision, variable schema and content digest. A missing translation fails closed. No caller-supplied subject, HTML or URLs. The catalog generates allowed HTTPS links from approved routes. |
+| reference | Optional opaque business correlation for authorized readers. Never used for deduplication or as proof of identity. No customer data. |
+| sendAt, expiresAt | UTC whole seconds. Absent sendAt means ready now. Maximum scheduling horizon 7 days. Deadline is exclusive, later than admission and scheduled time. For renewals allow at most 24 hours after the due time, alerts 15 minutes after admission, codes at most validMinutes after admission. Reject stale schedules. |
+| labels | Closed, low-cardinality reporting dimensions. The catalog controls permitted values per template. Keep free text, user identifiers and addresses out. |
+
+Strict JSON, UTF-8, 32 KiB maximum before parsing. Reject duplicates, unknown fields, malformed numbers and invalid dates. Ignore no optional field silently. Apply a 128 KiB rendered UTF-8 budget and the tighter provider-encoded limit. Use contextual escaping, a plain-text alternative and header-safe display names. Reject unsupported character sets before dispatch.
+
+### Three pilot fixtures
+
+- [Sign-in code](../contracts/examples/sign-in.json) uses the accounts sender. The identity service generates and verifies a single-use challenge. It rate-limits requests, sets the real deadline and invalidates the previous challenge when issuing a replacement. Code lifetime starts at issuance. HodeMail may shorten the delivery window but never extend validity. Keep codes out of subjects, telemetry, operator screens, event bodies and replay tools. Disable open and click tracking.
+- [Renewal notice](../contracts/examples/renewal.json) uses the billing profile and optionally routes replies to support. The billing service owns the date, verifies eligibility and cancels outdated reminders before a plan change. Prefer scheduling in the product when revalidation at delivery is essential. Messages already handed off cannot be recalled. Suppress duplicate merchant notifications through an explicit responsibility matrix.
+- [Monitor alert](../contracts/examples/incident.json) uses an alerts sender. The monitor owns deduplication, subscription state and incident ordering. No endpoint URLs, request details or customer payloads enter the template. A stale alert expires. Keep an independent emergency notification channel.
+
+The initial examples deliberately enumerate three contracts. New keys require a reviewed schema branch, fixtures, template approval and publication. Existing clients keep their pinned version. Renderers must reject new required inputs on an existing version. Keep approved artifacts available through the last queued job. Revoking a template blocks pending dispatch.
+
+## Resubmission and status
+
+- The caller saves the intent with its own business transaction in an outbox. Encrypt sensitive variables, expire locally and avoid plaintext queue copies. Reuse exactly the same key and JSON after timeout, 429 or 503. Use an established implementation of [JSON canonicalization](https://www.rfc-editor.org/rfc/rfc8785) for the request fingerprint and a managed keyed digest to protect low-entropy inputs. Object order is irrelevant. Do not recalculate default times for replay.
+- After authentication, current authorization and body validation, resolve an existing key **before** expiry, quota debit or mutable catalog checks. Exact replay returns the same ID and latest redacted projection. Different content returns 409. Make the insert unique and atomic with admission. If the first response was lost after the deadline, retry exactly once for lookup with the original request. A genuinely new stale request fails. Keep the association 30 days. Clients must never treat its expiry as permission to send again.
+- GET /v1/messages/{messageId} returns the latest redacted state. POST /v1/messages/{messageId}/cancel atomically cancels scheduled, queued and retry_wait work. A matching cancellation returns 200 again. Once dispatch wins, return 409. Recheck product authorization when a recipient acts on a link regardless of email status.
+- GET /v1/events?limit=50 returns an append-ordered page for the application environment. Each event contains an opaque ID, kind, recorded time and the projection at that revision. Save the page and cursor together. Deduplicate by eventId and apply only increasing revisions per message. Poll with after=nextCursor, including after empty pages. Scope cursors to the same app and environment across key rotation. Invalid or foreign cursor returns 400. Retain the feed 7 days. After 410, reconcile tracked message IDs, then restart from the oldest retained page. Overlap the two reads to close the race. Later outbound webhooks use the same events and polling recovery.
+- Public sign-in and reset pages return the same response regardless of account existence or suppression. Only scoped servers can read redacted status. Never expose a recipient search endpoint to applications.
+
+| HTTP | Code | Client handling |
+| --- | --- | --- |
+| 400 / 413 / 415 | bad_request / oversized / unsupported_media | Repair encoding, syntax, size or content type. |
+| 401 / 403 | unauthenticated / forbidden | Fix credentials or grants. Do not try another project. |
+| 404 / 410 | missing / cursor_expired | Hide foreign records. Reconcile an expired feed. |
+| 409 | conflict / too_late | Investigate a changed intent or a lost cancellation race. |
+| 422 | invalid_message | Fix the indicated field. Never echo its content. |
+| 429 | throttled | Honor Retry-After in seconds within the original deadline. |
+| 503 or transport failure | unavailable or no response | Retry with the same key and bounded jitter. A timeout conveys no delivery evidence. |
+
+Use a stable error envelope such as `{"code":"invalid_message","requestId":"req_01ABC","field":"template"}`. Never pass through provider response bodies. Unexpected 5xx responses follow the same uncertain-outcome rule.
+
+## Planned extensions
+
+Each requires a separate versioned proposal and tests. A batch endpoint expands to independent intents with per-item keys, validation and partial results. A file API issues scoped, single-purpose asset IDs after size, type and malware checks. A campaign endpoint requires consent evidence, audience snapshots, scheduled waves, opt-out links and a rate ceiling. An inbound API accepts verified provider events and resolves conversation aliases. An SMTP submission gateway, if justified for legacy applications, maps per-app credentials to a restricted template profile. None may bypass the admission ledger.

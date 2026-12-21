@@ -1,0 +1,93 @@
+# Delivery architecture
+
+**Proposal** · Start with a TypeScript service, independent worker processes, PostgreSQL and a private operator UI. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeMail. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
+
+```mermaid
+flowchart LR
+  App[Product outbox] --> API[Application API]
+  API --> DB[(PostgreSQL ledger and due work)]
+  Admin[Private console] --> Control[Policy and audit API]
+  Control --> DB
+  DB --> W[Dispatch workers]
+  W --> R[Template renderer and policy]
+  R --> Adapter[Bound provider adapter]
+  Adapter --> SES[Amazon SES]
+  Adapter -. future .-> Zoho[Zoho CPaaS]
+  SES --> Q[Scoped SNS to SQS]
+  Q --> F[Verified event intake]
+  Zoho -. signed HTTPS .-> F
+  F --> DB
+  DB --> Read[Scoped projections and event feed]
+  Read --> App
+  Read --> Control
+```
+
+Use one repository and one migration history. Isolate API, administration, rendering, dispatch and provider ingestion with separate identities and database grants. Only dispatch needs outbound send permission. A dashboard outage must leave existing approved routes usable while their policy remains current. A policy authority outage stops new submissions to providers. Keep secrets in the deployment secret store. An application has no direct path to a provider.
+
+## Records and invariants
+
+Scope every business record to organization, project, application and environment or an explicit, separately authorized ancestor. Require scoped foreign keys, database row policies, service authorization and tests for cross-scope references. A route may reference a shared provider account through an explicit binding. Never join by vendor ID alone.
+
+| Record | Durable facts and invariants |
+| --- | --- |
+| Organization, project, application, environment | Ownership, classification, isolation, residency, allowed purposes, timezone for display, budget and responsible team. Production uses separate trust roots and data stores. |
+| Credential and grant | Opaque key ID, verifier, scopes, validity, last use, revocation generation. Keep a stable client identity across credential rotation. |
+| Domain, sender, reply profile | Verified ownership, DNS evidence, provider account and region, status, From and reply mapping, review and recheck times. Suspend on verification loss. |
+| Template revision | Immutable localized source, variable schema, renderer digest, link policy, purpose, sensitivity, expiry, approver. A new revision cannot alter queued content. |
+| Provider binding and route revision | Adapter version, account, region, secret reference, capability evidence, allowed sender and class, limits and status. Record history and a rollback target. |
+| Message and idempotency record | Unique scope + key, keyed fingerprint, opaque ID, approved profile and template snapshots, due and expiry, protected recipient reference, revision, state. One recipient only. |
+| Payload vault | Separately encrypted recipient and personalization with a per-message lifecycle. Work queues contain the ID only. Keep encryption keys away from operators. |
+| Work, attempt, reservation | Unique message + sequence, lease owner, fencing generation, frozen route, quota and cost hold, request correlation, receipt, resolution. At most one unresolved handoff. |
+| Feedback inbox, event journal | Scoped source ID + event key + item index, evidence time, ingestion time, correlation and disposition. Unique event per projection revision. Append corrections, preserve history. |
+| Preference and suppression | Keyed recipient lookup and explicit scope, category, reason, source, evidence ID, effective time, review/expiry and override authority. |
+| Usage ledger and audit | Unique metered unit per attempt and tariff revision, immutable corrections, operator action, actor, scope and reason. Avoid addresses, URLs and raw provider bodies. |
+
+The admission transaction claims the key, checks capacity, writes the intent and encrypted payload if needed, appends a first event and schedules work. A pre-existing suppression can return a durable suppressed receipt with no body stored. No send occurs in this transaction. Workers claim due work with short row locks and renewable leases. Never hold database locks during network calls. Candidate indexes cover scoped key, due time and priority, lease expiry, route/receipt, event cursor and recipient lookup.
+
+## From intent to evidence
+
+```mermaid
+stateDiagram-v2
+  [*] --> scheduled
+  [*] --> queued
+  [*] --> suppressed
+  scheduled --> queued: due
+  queued --> cancelled
+  queued --> expired
+  queued --> suppressed
+  queued --> dispatching: commit attempt and reserve
+  dispatching --> retry_wait: proven temporary refusal
+  retry_wait --> queued: delay elapsed
+  dispatching --> failed: final refusal
+  dispatching --> unknown: ambiguous handoff
+  dispatching --> submitted: provider receipt
+  unknown --> submitted: verified evidence
+  unknown --> retry_wait: proven refusal and still eligible
+  submitted --> delayed
+  submitted --> delivered
+  submitted --> bounced
+  delayed --> delivered
+  delayed --> bounced
+  delivered --> complained
+```
+
+The diagram shows common paths. The following rules also cover direct feedback, races and exceptions.
+
+1. **Before handoff.** Resolve and render the approved snapshot, validate the encoded size, then recheck expiry, application generation, current permission, sender verification, route, suppression, consent and capacity in the dispatch transaction. An explicit withdrawal or permanent incompatibility ends in failed or suppressed. A pause or transient capacity shortage holds eligible work until expiry. All undispatched states can expire, cancel or become suppressed. Cancellation and dispatch serialize on the same row.
+2. **Commit a single attempt.** Reserve rate and budget atomically before transmission. Fence a stale worker at handoff. Persist dispatching before invoking the network. Transport, SDK, proxy and job-level retries must not independently replay a send. If a lease expires before this transaction, reclaim it. If the process crashes after the transaction, treat it as unknown even if the network might never have been called. Isolate an old sender before resolving a disputed attempt.
+3. **Proven negative.** Release a hold only against evidence the provider did not accept the message. Retry transient failures on the same approved route with bounded exponential backoff, jitter and provider delay. Proposed limits are three total attempts for normal mail and two for authentication. Clip retries to the deadline. A permanent refusal or exhausted budget ends in failed. A subsequent attempt gets a new ID. A route change requires the [cutover procedure](providers.md).
+4. **Ambiguous outcome.** Timeout, process failure, partial write, an undocumented 5xx response or unreadable receipt moves to unknown. Block replay and automatic failover. Keep the reservation, poll only supported lookups and correlate later evidence. Missing logs or an expired deadline never prove a negative. Flag unresolved items for review. An explicit new user challenge requires product-side invalidation of the old code and a new intent. It never reuses expired material.
+5. **Provider-owned delivery.** Accepted receipts become submitted. A receiving server may delay, accept or reject later. Never resubmit after a soft bounce, delay or provider retry. A final soft bounce becomes bounced without permanent suppression. A policy rejection after acceptance becomes failed. The deadline prevents a new dispatch, never retracts accepted mail. Provider-side suppression is recorded even if the provider originally returned success.
+6. **Evidence wins over arrival order.** A verified delivery, complaint or bounce may precede the API return and resolve dispatching or unknown directly. Record acceptance once when proven. Never regress to submitted on a late receipt. Duplicate receipts are harmless. A complaint takes precedence over delivery. A delayed event cannot undo a final outcome. Contradictory terminal evidence freezes automatic correction for review and retains all restrictions. Record genuine later complaints even after delivery. Reconcile costs separately.
+7. **At-least-once event intake.** Authenticate source and raw envelope, limit size, then normalize each item. Validate the source account, binding, region, recipient correlation and attempt before mutating state. Reject unauthenticated traffic. Save valid unmatched or conflicting events to a bounded quarantine and investigate. Deduplicate across both transport redelivery and stable provider feedback identity. Atomically record evidence, suppression, status, metering and application event before acknowledging the source. Replay a projection from the ledger without triggering sends.
+
+## Scheduling and capacity
+
+- Separate authentication, alerts and normal mail. Reserve capacity for short deadlines and use weighted fairness per project. Campaigns eventually use their own limited pool. Keep the product's time-sensitive outbox independent of reporting jobs.
+- Enforce concurrent, per-second, rolling 24-hour and monthly limits at the tightest application, organization, sender and provider scope. Use a single atomic admission budget across workers. Check provider quotas before opening traffic. Back off on throttling. A paused project cannot exhaust healthy projects' worker slots.
+- Example demand for four projects at 10,000 messages per month combined averages under one message per minute. A simultaneous launch of 200 sign-ins over 20 seconds needs at least 10 handoffs/second before retries. Measure bursts independently. For a 30-second queue target and 5-second processing reserve, a 10/second route can clear at most 250 pending messages without new arrivals. Shed work before codes become stale.
+- Start with a durable PostgreSQL work table and outbox. A future message broker transports references, never the only copy of a job. Introduce one after measuring lock contention or sustained backlog. Do not require cross-region orchestration for the pilot.
+
+## Trust boundaries and operating modes
+
+Keep development offline with a fake clock, template fixtures and deterministic provider outcomes. A vendor sandbox still transmits data externally. Use it only in a separately approved integration environment. Production must reject test identities, sample domains, unreviewed templates and cross-environment keys. On recovery disable dispatch by default. The [operations guide](operations.md) defines retention, restoration, monitoring and emergency stops.

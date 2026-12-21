@@ -1,0 +1,12 @@
+{
+  "sender": "accounts",
+  "to": {"address": "member@example.net"},
+  "template": {
+    "key": "sign-in-code",
+    "version": 1,
+    "locale": "tr-TR",
+    "variables": {"code": "000000", "validMinutes": 5}
+  },
+  "expiresAt": "2027-02-01T10:05:00Z",
+  "reference": "challenge_01ABC"
+}

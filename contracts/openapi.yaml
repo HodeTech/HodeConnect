@@ -1,0 +1,298 @@
+openapi: 3.1.0
+info:
+  title: HodeMail application API
+  version: 0.1.0
+  description: Proposed v1 contract. One credential authorizes one application in one environment. All addresses and hosts are examples.
+servers:
+  - url: https://api.hodemail.example
+security:
+  - ApplicationToken: []
+paths:
+  /v1/messages:
+    post:
+      operationId: submitMessage
+      summary: Admit one template message for one recipient
+      description: Requires messages.write. A 202 confirms durable admission only. Exact retries return the original ID and current status.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Submission' }
+            examples:
+              login:
+                summary: Synthetic challenge at 2027-02-01T10:00:00Z
+                externalValue: ./examples/sign-in.json
+              renewal:
+                externalValue: ./examples/renewal.json
+              incident:
+                externalValue: ./examples/incident.json
+      responses:
+        '202':
+          description: Durable admission or matching replay
+          headers:
+            Location:
+              required: true
+              schema: {type: string, format: uri-reference}
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/messages/{messageId}:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    get:
+      operationId: getMessage
+      summary: Read a redacted delivery projection with messages.read
+      responses:
+        '200':
+          description: Current known state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/messages/{messageId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    post:
+      operationId: cancelMessage
+      summary: Cancel before the first irreversible handoff with messages.cancel
+      description: Repeated cancellation returns the cancelled projection. No body or second idempotency key is needed.
+      responses:
+        '200':
+          description: Cancelled before dispatch
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/events:
+    get:
+      operationId: listEvents
+      summary: Page through redacted events with events.read
+      description: Omit cursor for the first retained page. Advance only after saving a complete page. A cursor can be polled again when the page is empty.
+      parameters:
+        - in: query
+          name: after
+          schema: { $ref: '#/components/schemas/Cursor' }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Events in durable append order, scoped to the credential
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/Event' }
+                  nextCursor: { $ref: '#/components/schemas/Cursor' }
+        '410':
+          description: Cursor expired. Reconcile message IDs before restarting the feed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    ApplicationToken: {type: http, scheme: bearer, description: Opaque server credential scoped to a project and environment}
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Opaque per-intent key. Stable through retries. Retained for 30 days from admission.
+      schema: {type: string, pattern: '^[a-zA-Z0-9_-]{16,96}$(?![\s\S])'}
+    MessageId:
+      name: messageId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/MessageId' }
+  responses:
+    Conflict:
+      description: Key reused with a different body or cancellation lost the dispatch race
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Missing or outside the current application scope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Throttled:
+      description: A rate or capacity limit was reached before admission
+      headers:
+        Retry-After:
+          required: true
+          schema: {type: integer, minimum: 1}
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Error:
+      description: See the error table in the API guide
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Slug:
+      type: string
+      pattern: '^[a-z][a-z0-9-]{0,47}$(?![\s\S])'
+    Ref:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,96}$(?![\s\S])'
+    MessageId:
+      type: string
+      pattern: '^msg_[A-Za-z0-9_-]{16,64}$(?![\s\S])'
+    Cursor:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{16,512}$(?![\s\S])'
+    Time:
+      type: string
+      format: date-time
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$(?![\s\S])'
+    PlainLabel:
+      type: string
+      minLength: 1
+      maxLength: 80
+      pattern: '^[^\u0000-\u001f\u007f<>]+$(?![\s\S])'
+    Recipient:
+      type: object
+      additionalProperties: false
+      required: [address]
+      properties:
+        address:
+          type: string
+          format: email
+          maxLength: 254
+          pattern: '^[A-Za-z0-9!#$%&\u0027*+/=?^_\u0060{|}~-]+(?:\.[A-Za-z0-9!#$%&\u0027*+/=?^_\u0060{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$(?![\s\S])'
+        name: { $ref: '#/components/schemas/PlainLabel' }
+    Submission:
+      type: object
+      additionalProperties: false
+      required: [sender, to, template, expiresAt]
+      properties:
+        sender: { $ref: '#/components/schemas/Slug' }
+        replyTo: { $ref: '#/components/schemas/Slug' }
+        to: { $ref: '#/components/schemas/Recipient' }
+        template:
+          oneOf:
+            - $ref: '#/components/schemas/SignIn'
+            - $ref: '#/components/schemas/Renewal'
+            - $ref: '#/components/schemas/Incident'
+        reference: { $ref: '#/components/schemas/Ref' }
+        sendAt: { $ref: '#/components/schemas/Time' }
+        expiresAt: { $ref: '#/components/schemas/Time' }
+        labels:
+          type: object
+          additionalProperties: false
+          required: [feature]
+          properties:
+            feature: { type: string, enum: [subscription, monitoring] }
+      oneOf:
+        - properties:
+            sender: {const: accounts}
+            template: { $ref: '#/components/schemas/SignIn' }
+          not:
+            anyOf: [{required: [sendAt]}, {required: [labels]}, {required: [replyTo]}]
+        - properties:
+            sender: {const: billing}
+            template: { $ref: '#/components/schemas/Renewal' }
+            replyTo: {const: support}
+            labels: {properties: {feature: {const: subscription}}}
+        - properties:
+            sender: {const: alerts}
+            template: { $ref: '#/components/schemas/Incident' }
+            labels: {properties: {feature: {const: monitoring}}}
+          not:
+            anyOf: [{required: [sendAt]}, {required: [replyTo]}]
+    SignIn:
+      type: object
+      additionalProperties: false
+      required: [key, version, locale, variables]
+      properties:
+        key: {const: sign-in-code}
+        version: {type: integer, const: 1}
+        locale: {type: string, enum: [en-US, tr-TR]}
+        variables:
+          type: object
+          additionalProperties: false
+          required: [code, validMinutes]
+          properties:
+            code: {type: string, pattern: '^[0-9]{6}$(?![\s\S])', writeOnly: true}
+            validMinutes: {type: integer, minimum: 1, maximum: 10}
+    Renewal:
+      type: object
+      additionalProperties: false
+      required: [key, version, locale, variables]
+      properties:
+        key: {const: renewal-reminder}
+        version: {type: integer, const: 2}
+        locale: {type: string, enum: [en-US, tr-TR]}
+        variables:
+          type: object
+          additionalProperties: false
+          required: [plan, renewalDate, accountPage]
+          properties:
+            plan: { $ref: '#/components/schemas/PlainLabel' }
+            renewalDate: {type: string, format: date}
+            accountPage: {const: billing}
+    Incident:
+      type: object
+      additionalProperties: false
+      required: [key, version, locale, variables]
+      properties:
+        key: {const: monitor-change}
+        version: {type: integer, const: 1}
+        locale: {type: string, enum: [en-US, tr-TR]}
+        variables:
+          type: object
+          additionalProperties: false
+          required: [monitor, state, incidentId]
+          properties:
+            monitor: { $ref: '#/components/schemas/PlainLabel' }
+            state: {type: string, enum: [degraded, down, recovered]}
+            incidentId: { $ref: '#/components/schemas/Ref' }
+    Message:
+      type: object
+      additionalProperties: false
+      required: [id, state, acceptedAt, updatedAt, expiresAt, revision]
+      properties:
+        id: { $ref: '#/components/schemas/MessageId' }
+        state:
+          type: string
+          enum: [scheduled, queued, dispatching, retry_wait, unknown, submitted, delayed, delivered, bounced, complained, suppressed, failed, expired, cancelled]
+        acceptedAt: { $ref: '#/components/schemas/Time' }
+        updatedAt: { $ref: '#/components/schemas/Time' }
+        expiresAt: { $ref: '#/components/schemas/Time' }
+        revision: {type: integer, minimum: 1}
+        reference: { $ref: '#/components/schemas/Ref' }
+    Event:
+      type: object
+      additionalProperties: false
+      required: [eventId, kind, recordedAt, message]
+      properties:
+        eventId: {type: string, pattern: '^evt_[A-Za-z0-9_-]{16,64}$(?![\s\S])'}
+        kind: {type: string, enum: [admission, dispatch, feedback, cancellation, expiry, policy, reconciliation]}
+        recordedAt: { $ref: '#/components/schemas/Time' }
+        message: { $ref: '#/components/schemas/Message' }
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [code, requestId]
+      properties:
+        code:
+          type: string
+          enum: [bad_request, unauthenticated, forbidden, missing, conflict, too_late, cursor_expired, oversized, unsupported_media, invalid_message, throttled, unavailable]
+        requestId: { $ref: '#/components/schemas/Ref' }
+        field: {type: string, enum: [sender, replyTo, to, template, sendAt, expiresAt, reference, labels, after]}

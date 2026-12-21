@@ -1,0 +1,13 @@
+{
+  "sender": "alerts",
+  "to": {"address": "oncall@example.org"},
+  "template": {
+    "key": "monitor-change",
+    "version": 1,
+    "locale": "en-US",
+    "variables": {"monitor": "Public API", "state": "degraded", "incidentId": "inc_01ABC"}
+  },
+  "reference": "incident_01ABC",
+  "expiresAt": "2027-02-01T10:10:00Z",
+  "labels": {"feature": "monitoring"}
+}
