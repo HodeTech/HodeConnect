@@ -1,5 +1,7 @@
 import {
   capacity,
+  findAttempt,
+  dispute,
   encodedBytes,
   reserve,
   resolve,
@@ -25,6 +27,7 @@ export async function claim(
   app: App,
   vault: Vault,
   clock: () => number,
+  skipped: string[],
   maxBytes = features.maxEncodedBytes,
 ) {
   ensureCurrent(t, app);
@@ -43,8 +46,8 @@ export async function claim(
       }
     >(
       `select ${columns},payload,route,evidence_route,recipient,content_pin,safety_tags from hm_message where scope=$1 and state=any($2)
-   and due<=$3 and deadline>$3 order by priority,due,id limit 1 for update`,
-      [s, waiting, now],
+   and due<=$3 and deadline>$3 and profile<>all($4::text[]) order by priority,due,id limit 1 for update`,
+      [s, waiting, now, skipped],
     )
   ).rows[0];
   if (!r) return;
@@ -99,19 +102,19 @@ export async function claim(
     t.now < r.due ||
     !(await reserve(t, limits, r.id, r.profile, mail, bytes))
   )
-    return;
+    return { deferred: r.profile };
   await move(t, r, "dispatching", "dispatch", { attempt });
   return { ...mail, traceParent: r.trace_parent };
 }
 export async function settle(t: Tx, attempt: string, result: DispatchResult) {
-  const { db, s, now } = t;
-  const r = (
-    await db.query<Row & { tries: number; receipt: string | null }>(
-      `select ${columns},tries,receipt from hm_message where scope=$1 and attempt=$2`,
-      [s, attempt],
-    )
-  ).rows[0];
+  const { now } = t;
+  const r = await findAttempt(t, attempt);
   if (!r) return;
+  if (r.released) {
+    if (result.outcome === "accepted") await dispute(t, r, attempt);
+    return;
+  }
+  if (r.attempt !== attempt) return;
   if (result.outcome !== "unknown") {
     const decision = result.outcome === "accepted" ? "debit" : "release";
     const prior = await resolve(t, attempt, decision);

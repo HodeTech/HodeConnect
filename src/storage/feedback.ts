@@ -1,9 +1,9 @@
-import { safety, review, resolve } from "./accounting.js";
+import { findAttempt, dispute, safety, review, resolve } from "./accounting.js";
 import { type App } from "../access/registry.js";
 import { Vault } from "../access/vault.js";
 import { legacyBinding, evidenceRoute } from "../messages/render.js";
 import { evidenceTransition } from "../messages/transitions.js";
-import { type Row, type Tx, columns, move } from "./transaction.js";
+import { type Tx, move } from "./transaction.js";
 import type { Feedback } from "../../contracts/provider.js";
 export async function persistFeedback(
   t: Tx,
@@ -13,30 +13,17 @@ export async function persistFeedback(
 ) {
   const { db, s } = t;
   if (!e.receiptId || !e.attemptId) return "unmatched" as const;
-  const r = (
-    await db.query<
-      Row & {
-        route: string;
-        safety_tags: string[];
-        evidence_route: string | null;
-        recipient: string;
-        receipt: string | null;
-      }
-    >(
-      `select ${columns},safety_tags,route,evidence_route,recipient,receipt from hm_message where scope=$1 and attempt=$2`,
-      [s, e.attemptId],
-    )
-  ).rows[0];
+  const r = await findAttempt(t, e.attemptId);
   if (
     !r ||
     (r.evidence_route === null
       ? r.route !== legacyBinding(app)
       : r.evidence_route !== evidenceRoute(app)) ||
     r.recipient !== vault.recipient(s, e.destination) ||
-    (!r.receipt && !["dispatching", "unknown"].includes(r.state))
+    (!r.released && !r.receipt && !["dispatching", "unknown"].includes(r.state))
   )
     return "unmatched" as const;
-  if (r.receipt && r.receipt !== e.receiptId) {
+  if (r.attempt === e.attemptId && r.receipt && r.receipt !== e.receiptId) {
     await review(t, e.attemptId, "receipt");
     return "unmatched" as const;
   }
@@ -68,6 +55,10 @@ export async function persistFeedback(
     );
   }
 
+  if (r.released) {
+    await dispute(t, r, e.attemptId);
+    return "fresh" as const;
+  }
   await resolve(t, e.attemptId, "debit");
   const final = evidenceTransition("dispatching", e.kind);
   if (

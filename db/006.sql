@@ -1,11 +1,16 @@
 -- Drain legacy dispatches before the cutover. Run as a trusted migration owner.
 begin;
+-- Owner-only validation under an exclusive lock. No concurrent writer can
+-- insert a legacy attempt during the check. FORCE returns even on rollback.
+lock table public.hm_message in access exclusive mode;
+alter table public.hm_message no force row level security;
 set local row_security=off;
 do $$ begin
   if exists (select 1 from public.hm_message where state in ('dispatching','unknown','submitted','delayed')) then
     raise exception 'Reconcile outstanding provider attempts before applying 006';
   end if;
 end $$;
+alter table public.hm_message force row level security;
 alter table public.hm_stream add column safety boolean not null default false;
 alter table public.hm_message add column safety_tags text[] not null default '{}';
 

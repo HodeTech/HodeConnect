@@ -2,7 +2,7 @@ import { syntheticCapacity } from "../access/capacity.js";
 import type { RenderedMail } from "../../contracts/provider.js";
 import { digest, scope, type App } from "../access/registry.js";
 import type { Vault } from "../access/vault.js";
-import type { Tx } from "./transaction.js";
+import { type Tx, type Row, columns, move } from "./transaction.js";
 
 function groups(app: App, from: string) {
   const r = app.route;
@@ -92,4 +92,35 @@ export async function resolve(
   ).rows[0]!.prior;
   if (decision && decision !== outcome) await review(t, attempt, "settlement");
   return decision;
+}
+
+// A proven throttle clears the job pointer. Resolve delayed contradictions
+// through the scoped attempt history, even when a newer attempt is active.
+export async function findAttempt(t: Tx, attempt: string) {
+  return (
+    await t.db.query<
+      Row & {
+        attempt: string | null;
+        receipt: string | null;
+        tries: number;
+        route: string;
+        evidence_route: string | null;
+        recipient: string;
+        safety_tags: string[];
+        released: boolean;
+      }
+    >(
+      `select ${columns},attempt,receipt,tries,route,evidence_route,recipient,safety_tags,
+ exists(select 1 from hm_ledger where scope=$1 and attempt=$2 and outcome='release') released
+ from hm_message where scope=$1 and id=coalesce(
+ (select message_id from hm_ledger where scope=$1 and attempt=$2),
+ (select id from hm_message where scope=$1 and attempt=$2))`,
+      [t.s, attempt],
+    )
+  ).rows[0];
+}
+export async function dispute(t: Tx, r: Row, attempt: string) {
+  await review(t, attempt, "settlement");
+  if (r.state === "retry_wait")
+    await move(t, r, "unknown", "reconciliation", { attempt });
 }

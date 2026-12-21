@@ -1,3 +1,4 @@
+import { verifyRuntime } from "./access/database.js";
 import { startDiagnostics } from "./observability/diagnostics.js";
 import type { Loop } from "./observability/metrics.js";
 import type { App } from "./access/registry.js";
@@ -80,23 +81,7 @@ async function main() {
     );
   }
   try {
-    const result = await pool.query<{
-      safe: boolean;
-    }>(`select not (rolsuper or rolbypassrls) and
-   (select bool_and(row_security_active(oid)) and count(*)=7 from pg_class
-   where relnamespace='public'::regnamespace and relname in ('hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision'))
-   and has_table_privilege('public.hm_catalog_revision','SELECT')
-   and has_table_privilege('public.hm_catalog_revision','INSERT')
-   and not has_any_column_privilege('public.hm_catalog_revision','UPDATE')
-   and not has_table_privilege('public.hm_catalog_revision','DELETE,TRUNCATE')
-   and has_table_privilege('public.hm_control','SELECT')
-   and not has_any_column_privilege('public.hm_control','INSERT,UPDATE')
-   and not has_table_privilege('public.hm_control','DELETE,TRUNCATE') safe
-   from pg_roles where rolname=current_user`);
-    if (!result.rows[0]?.safe) throw Error();
-    await pool.query(
-      "select trace_parent,evidence_route,content_pin from public.hm_message limit 0",
-    );
+    await verifyRuntime(pool);
     monitoring = await startDiagnostics(HM_MODE, apps, HM_DB, pool);
     const store = new Store(pool, vault, Date.now, monitoring?.obs);
     for (const app of apps) await store.ready(app);

@@ -12,6 +12,8 @@
 
 [M2c ürün hazırlığı](../02c-catalog/README.md) için ilk adayın içerik sahibini, marka ve alan adı sorumlusunu, dil desteğini ve geri alma yetkisini kaydet.
 
+The [UptimeFinch candidate](decisions.md) supplements the M0-01 Relavium inventory.
+
 ## Decision form
 
 Copy this table to a dated record for each candidate. Keep named people and sensitive infrastructure references in an access-controlled register. Link its reference, decision date, reviewer and renewal date here.

@@ -19,9 +19,17 @@ Darwin arm64, Node 22.23.1, pnpm 12.18.0, Docker ve geçici PostgreSQL 16. [Tesl
 - `pnpm build` geçti. [Yerel çalıştırıcıda](../../../../scripts/local.mjs) test seçimi `dist/test/catalog.test.js` ile sınırlanınca [13 test](../../../../test/catalog.test.ts) geçti. Önceki marka paylaşımı denemesi, yeni profil iki marka içerirken yalnız birinin alan adını değiştirdiği için reddedildi. İki sürüm de aynı sentetik gönderici alanına taşındı ve deneme geçti.
 - İlk neslin katalog, gönderim bağı, sabit içerik ve HTML özetleri değişiklik öncesi kayda uydu. Önceki bekleyen iş ilk HTML ile seçildi. Yeni kabul ikinci marka ile üretildi. İki dil ve üç durumda konu, durum, uzun olay kodu, HTML kaçışı, biçim kaldırıldığında okuma sırası ve görsel isteği olmaması sınandı. Bilinmeyen logo, logo URL’si ve iki işaretin aynı anda kullanımı reddedildi.
 - `node scripts/catalog-preview.mjs` altı HTML ve altı metin üretti. UptimeFinch örneğinde HTML gövdesi İngilizce 1.163 bayt, Türkçe 1.177 bayt. Bu sayılar sağlayıcı kodlamasını içermez. İstek gecikmesi, bütçe ve gerçek posta okuyucusu uyumluluğu ölçülmedi.
-- [Arşiv ve kurtarma komutları](../../../runbooks/catalog.md) ikinci nesli arşivledi. Bozuk arşiv, geride kalan ve üst sınıra ulaşan sayaç reddedildi. Üçüncü nesilde izin iptali özgün işi durdurdu. Bağımsız örnek aynı anahtarla kendi işini aldı. Geri dönüş önerisi dördüncü nesilde kapalı ve izinsizdi. Testte yalnız yeni sentetik izin verildi. Özgün anahtar aynı kimliği döndürdü, yeni niyet arşivlenen çıktıyı üretti.
+- [Arşiv ve kurtarma komutları](../../../runbooks/catalog.md) ikinci nesli arşivledi. Bozuk arşiv, geride kalan ve üst sınıra ulaşan sayaç reddedildi. Üçüncü nesilde izin iptali özgün işi durdurdu. Bağımsız örnek aynı anahtarla kendi işini aldı. İlk prova kapalı dördüncü nesli yalnız dosyada kontrol etti. Yeniden açılışta eski örnekteki izni kullandı.
 
 Çevrimdışı Chromium 161 ile altı HTML önizlemesini 320, 375 ve 1024 piksel genişliklerde açtık. 18 görünümde yatay taşma yoktu, dil niteliği ve gövde metni mevcuttu. 320 piksel Türkçe UptimeFinch görünümünde marka ve olay kodu okunabildi. Bu prova masaüstü veya mobil e-posta uygulamasının davranışını doğrulamaz.
+
+## M2c-05 ve M2c-08 · İlk inceleme sonrası düzeltme
+
+22 Aralık 2026 · `362f33b` üzerine. [Arşiv aracı](../../../../scripts/catalog-release.mjs) artık [OpenAPI belgesinin](../../../../contracts/openapi.yaml) tamamını ve şema bölümünü ayrı özetlerle karşılaştırır. [Referansa](../../../../contracts/catalog/uptimefinch.lock.json) tam sözleşme özeti eklendi. Eski arşivler bu özet olmadan açılmaz. Özgün dosyaları koruyun ve [yeni arşiv prosedürünü](../../../runbooks/catalog.md) izleyin. REST işlemleri, istemci alanları ve içerik çıktıları değişmedi.
+
+Yukarıdaki ortamda `pnpm typecheck` geçti. Yalnız [katalog testini](../../../../test/catalog.test.ts) içeren geçici çalışma kopyasında TypeScript derlemesi ve `node scripts/local.mjs test` ile 14 test geçti. Ayrı bir sözleşme kopyasında yalnız `Idempotency-Key` başlığının adını değiştirdik. Şema ve içerik özetleri aynı kalırken tam sözleşme özeti değişti. Arşivleme ve kurtarma reddedildi.
+
+Kurtarma için iki nesil ayrıldı. Etkin nesil 2147483645 iken kapalı paket üretildi, 2147483646 ve 2147483647 reddedildi. Veritabanı provasına kapalı dördüncü neslin kaydını ekledik. Üçüncü neslin işçisi 503 aldı. Kapalı kapsam yeni isteği 403 ile reddetti ve iş seçmedi. Beşinci nesilde yalnız İngilizce için ayrı izin tanımlandı. Keşif ve kabul bu dille sınırlı kaldı. Özgün istek eski kimliğiyle döndü, yeni niyet arşivlenen HTML çıktısını üretti. Bu prova T34 için yerel kanıt sağlar. T12 veri silme, T17 veritabanı kurtarma ve T35 bağımsız yayın onayı ayrıca doğrulanmalıdır.
 
 ## Geri alma ve açık kanıt
 

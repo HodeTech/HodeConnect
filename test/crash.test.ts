@@ -36,6 +36,7 @@ function fixture(name: string, route?: SesRoute) {
     {
       organization: "crash-" + name,
       capacity: syntheticCapacity,
+      sharedSafety: true,
       project: "uptimefinch",
       app: name,
       environment: route ? "staging" : "development",

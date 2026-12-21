@@ -83,6 +83,7 @@ function evidence(profile) {
     scope: candidate,
     generation: app.catalog.generation,
     profileDigest: hash(profile),
+    openapiDigest: hash(spec),
     schemaDigest: hash(spec.components.schemas),
     engineRevision,
     artifacts: artifacts(app.catalog),
@@ -129,7 +130,8 @@ function main([mode, path, generation, ...extra]) {
     requireCondition(
       /^[1-9][0-9]{0,9}$/.test(generation) &&
         current >= lock.generation &&
-        current < 2147483647,
+        // Leave room for both the disabled generation and a separate approval.
+        current + 2 <= 2147483647,
     );
     const profile = archive.profile;
     profile.catalog.generation = current + 1;

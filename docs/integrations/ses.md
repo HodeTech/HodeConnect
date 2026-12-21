@@ -1,6 +1,6 @@
 # Amazon SES · Integration qualification
 
-**State.** Local SDK mocks only. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) defines the existing simulator gate. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
+**State.** Local SDK mocks only. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) requires an explicit account policy, capacity tariff and shared safety controls before enabling a simulator. These are deployment prerequisites. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
 
 ## Interface mapping
 

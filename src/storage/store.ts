@@ -21,7 +21,7 @@ export class Store extends Transactions {
   }
   submit(caller: Caller, b: Submission, key: string, parent?: string) {
     return this.authorized(caller, "messages.write", (t, paused) =>
-      admit(t, paused, caller.app, this.vault, b, key, parent),
+      admit(t, paused, caller, this.clock, this.vault, b, key, parent),
     );
   }
   get(caller: Caller, id: string) {
@@ -60,10 +60,17 @@ export class Store extends Transactions {
     this.obs?.sweep(app, "messages", counts.messages);
     return { resolved, ...counts };
   }
-  claim(app: App, maxBytes?: number) {
-    return this.run(app, (t) =>
-      claim(t, app, this.vault, this.clock, maxBytes),
-    );
+  async claim(app: App, maxBytes?: number) {
+    // Release shared locks before trying another sender to keep one lock order.
+    const skipped: string[] = [];
+    while (skipped.length < Object.keys(app.from).length) {
+      const item = await this.run(app, (t) =>
+        claim(t, app, this.vault, this.clock, skipped, maxBytes),
+      );
+      if (!item || !("deferred" in item)) return item;
+      skipped.push(item.deferred);
+    }
+    return undefined;
   }
   settle(app: App, mail: RenderedMail, result: DispatchResult) {
     return this.run(app, (t) => settle(t, mail.attemptId, result));

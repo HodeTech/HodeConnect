@@ -1,6 +1,15 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, rmSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { dirname, basename, join, resolve } from "node:path";
 import { once } from "node:events";
@@ -616,11 +625,51 @@ test("M2c-05/07 | generation 1 bindings and queued HTML survive the logo rollout
   });
 });
 
-const release = (...args: string[]) =>
-  execFileSync(process.execPath, ["scripts/catalog-release.mjs", ...args], {
-    encoding: "utf8",
-    stdio: "pipe",
-  }).trim();
+const runRelease = (cwd: string, ...args: string[]) =>
+  execFileSync(
+    process.execPath,
+    [resolve("scripts/catalog-release.mjs"), ...args],
+    {
+      cwd,
+      encoding: "utf8",
+      stdio: "pipe",
+    },
+  ).trim();
+const release = (...args: string[]) => runRelease(process.cwd(), ...args);
+
+test("M2c-05/08 | a parameter-only OpenAPI change blocks archive and restore", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hodemail-contract-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const path of [
+    "contracts/catalog/examples.json",
+    "contracts/catalog/uptimefinch.lock.json",
+    "contracts/examples/incident.json",
+    "contracts/openapi.yaml",
+  ]) {
+    const target = join(dir, path);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(path, target);
+  }
+  const archive = runRelease(dir, "archive");
+  const original = JSON.parse(runRelease(dir, "inspect"));
+  const path = join(dir, "contracts/openapi.yaml");
+  const spec = readFileSync(path, "utf8");
+  const edited = spec.replace(
+    "name: Idempotency-Key",
+    "name: Revised-Idempotency-Key",
+  );
+  assert.notEqual(edited, spec);
+  writeFileSync(path, edited);
+  const changed = JSON.parse(runRelease(dir, "inspect"));
+  assert.notEqual(changed.openapiDigest, original.openapiDigest);
+  assert.deepEqual(
+    { ...changed, openapiDigest: original.openapiDigest },
+    original,
+  );
+  assert.throws(() => runRelease(dir, "archive"), { status: 1 });
+  assert.throws(() => runRelease(dir, "restore", archive, "3"), { status: 1 });
+});
+
 test("M2c-08 | archive validation, disabled restore, scoped reauthorization and independent third service", async (t) => {
   const file = (path: string) => {
     const dir = dirname(path);
@@ -647,9 +696,12 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
   for (const [path, generation] of [
     [damaged, "3"],
     [archivePath, "1"],
+    [archivePath, "2147483646"],
     [archivePath, "2147483647"],
   ] as const)
     assert.throws(() => release("restore", path, generation));
+  const last = file(release("restore", archivePath, "2147483645"));
+  assert.equal(JSON.parse(last).catalog.generation, 2147483646);
   const restored = file(release("restore", archivePath, "3"));
   assert.doesNotMatch(restored, /credential/i);
   const fromFixture = (raw: string) =>
@@ -695,19 +747,45 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
     receiptId: "independent",
   });
 
-  // Exercise a separate, synthetic authorization. Do not import old grants.
+  await store.ready(disabled);
+  await assert.rejects(store.claim(revoked), { status: 503 });
+  assert.equal(await store.claim(disabled), undefined);
+  await assert.rejects(store.submit(principal(disabled), body, randomToken()), {
+    status: 403,
+  });
+
+  // A new synthetic approval authorizes only English, independently of the archive.
   const recovered = registry([
     {
-      ...base,
+      ...disabled,
+      enabled: true,
       catalog: {
         ...disabled.catalog,
-        grants: [base.catalog!.grants[0]],
+        generation: 5,
+        grants: [
+          {
+            brand: "uptimefinch-brand-2",
+            template: "uptimefinch-copy-2",
+            locales: ["en-US"],
+            state: "active",
+          },
+        ],
       },
     },
   ])[0]!;
   const worker = new Store(pool, vault);
   await worker.ready(recovered);
-  await assert.rejects(store.ready(revoked), { status: 503 });
+  await assert.rejects(store.ready(disabled), { status: 503 });
+  assert.deepEqual(
+    (await worker.describe(principal(recovered))).templates[0]?.locales,
+    ["en-US"],
+  );
+  const unapproved = structuredClone(body);
+  unapproved.template.locale = "tr-TR";
+  await assert.rejects(
+    worker.submit(principal(recovered), unapproved, randomToken()),
+    { status: 403 },
+  );
   assert.equal(
     (await worker.submit(principal(recovered), body, key)).id,
     first.id,

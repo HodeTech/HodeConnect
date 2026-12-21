@@ -105,7 +105,9 @@ test("M2-03 | two apps race for the last USD reservation, ambiguity crosses UTC 
   const { app, policy, clock, create, store, send } = setup("last-slot");
   policy.provider.monthlyMicros = 100;
   const apps = [app("a"), app("b")];
-  await Promise.all(apps.map((a) => send(a)));
+  await Promise.all(
+    apps.map((a, i) => send(a, false, "member" + i + "@example.org")),
+  );
   const claims = await Promise.all(apps.map((a) => create().claim(a)));
   assert.equal(claims.filter(Boolean).length, 1);
   const i = claims[0] ? 0 : 1;
@@ -283,4 +285,99 @@ test("M2-04 | retained evidence route suppresses a different account after cutov
   assert(await store.feedback(old, complaint));
   assert(!(await store.claim(next)));
   assert.equal((await store.get(caller(next), queued.id)).state, "suppressed");
+});
+
+test("M2-03 | contradictory proof after a refusal fences a pending retry and preserves the original disposition", async () => {
+  for (const mode of ["sdk", "complaint", "inflight"]) {
+    const { app, store, clock, send, caller } = setup("dispute-" + mode);
+    const a = app("a");
+    const m = await send(a);
+    const first = (await store.claim(a))!;
+    await store.settle(a, first, {
+      outcome: "not_accepted",
+      reason: "throttled",
+    });
+    clock.now += 3000;
+    const second = mode === "inflight" ? await store.claim(a) : undefined;
+    if (mode === "sdk")
+      await store.settle(a, first, { outcome: "accepted", receiptId: "proof" });
+    else {
+      const complaint = evidence(first, "complaint");
+      assert(await store.feedback(a, complaint));
+      assert(await store.feedback(a, complaint));
+      assert.equal((await send(a)).state, "suppressed");
+    }
+    const rows = await ledger(a);
+    assert.equal(rows[0]!.outcome, "release");
+    assert.equal(rows[0]!.reviews, "1");
+    assert.equal(
+      (await store.get(caller(a), m.id)).state,
+      second ? "dispatching" : "unknown",
+    );
+    if (second) {
+      assert.equal(rows[1]!.outcome, null);
+      await store.settle(a, second, {
+        outcome: "accepted",
+        receiptId: "current",
+      });
+    }
+    assert(!(await store.claim(a)));
+  }
+});
+
+test("M2-03 | exhausted sender does not block another independently eligible sender", async () => {
+  const { app, policy, store, send } = setup("fair");
+  policy.sender = { ...policy.sender, authSlots: 0, concurrent: 1 };
+  const a = app("a");
+  await send(a, true);
+  const job = (await store.claim(a))!;
+  await store.settle(a, job, { outcome: "unknown", reason: "timeout" });
+  await send(a, true);
+  await send(a);
+  assert.equal((await store.claim(a))?.purpose, "alert");
+});
+test("M2-03 | enabled simulator needs explicit safety and capacity before admission", () => {
+  const { app } = setup("unpriced");
+  const config = {
+    ...app("a"),
+    route: {
+      type: "ses-simulator",
+      account: "123456789012",
+      region: "eu-central-1",
+      configurationSet: "set",
+      topic: "events",
+      queue: "mail",
+    },
+    environment: "staging",
+  };
+  assert.throws(
+    () => registry([{ ...config, capacity: undefined }]),
+    /capacity/,
+  );
+  assert.throws(
+    () => registry([{ ...config, sharedSafety: false }]),
+    /shared restrictions/,
+  );
+});
+test("M2-04 | new intents recheck credentials and deadlines after the last safety lookup", async () => {
+  const { app, clock, caller } = setup("post-lock");
+  const a = app("a");
+  for (const expired of ["key", "message"]) {
+    let reads = 0;
+    const store = new Store(
+      pool,
+      vault,
+      () => clock.now + (++reads > 2 ? 300000 : 0),
+    );
+    const body = submission(
+      JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
+    );
+    body.expiresAt = iso(clock.now + 240000);
+    a.credentials[0]!.expiresAt = iso(
+      clock.now + (expired === "key" ? 200000 : 600000),
+    );
+    await assert.rejects(store.submit(caller(a), body, randomToken()), {
+      status: expired === "key" ? 401 : 422,
+    });
+  }
 });

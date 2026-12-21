@@ -64,7 +64,11 @@ async function prepare(port) {
       await measureCascade(admin, readFileSync("db/004.sql", "utf8"));
     } else await admin.query(readFileSync("db/004.sql", "utf8"));
     await admin.query(readFileSync("db/005.sql", "utf8"));
-    await admin.query(readFileSync("db/006.sql", "utf8"));
+    const migration = readFileSync("db/006.sql", "utf8");
+    if (process.argv[2] === "test") {
+      const { verifyUpgrade } = await import("./upgrade-check.mjs");
+      await verifyUpgrade(admin, migration);
+    } else await admin.query(migration);
     await admin.query(`create role hodemail login password '${rolePassword}' nosuperuser nobypassrls;
   grant select,insert,update on hm_stream to hodemail;
   grant select,insert,update,delete on hm_message to hodemail;
@@ -76,6 +80,10 @@ async function prepare(port) {
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls;
   grant select(scope) on hm_stream to hm_operator;
   grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
+    if (process.argv[2] === "test") {
+      const { verifyGrants } = await import("./upgrade-check.mjs");
+      await verifyGrants(admin);
+    }
     if (bench)
       await admin.query(`
      insert into hm_stream(scope,key_check) values ('sample/bench/api/development','fixture');

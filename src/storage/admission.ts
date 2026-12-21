@@ -1,4 +1,4 @@
-import { type App } from "../access/registry.js";
+import { type Caller } from "../access/registry.js";
 import { Vault, opaque } from "../access/vault.js";
 import { Problem, timing, type Submission } from "../messages/model.js";
 import { ensureCurrent } from "./catalog.js";
@@ -19,13 +19,15 @@ import {
 export async function admit(
   t: Tx,
   paused: boolean,
-  app: App,
+  caller: Caller,
+  clock: () => number,
   vault: Vault,
   b: Submission,
   key: string,
   parent?: string,
 ) {
-  const { db, s, now } = t;
+  const { app } = caller;
+  const { db, s } = t;
   const intent = vault.tag(s, "intent", key);
   const fingerprint = vault.tag(s, "request", b);
   const original = (
@@ -51,8 +53,13 @@ export async function admit(
     (app.route.type === "ses-simulator" && !simulatorAddress(b.to.address))
   )
     throw new Problem(403, "forbidden");
-  const { due, end } = timing(b, +now);
   const recipient = vault.recipient(s, b.to.address);
+  const tags = safetyTags(app, app.from[b.sender]!, b.to.address, vault);
+  const suppressed = (await blocked(t, recipient)) || (await safety(t, tags));
+  const now = (t.now = new Date(clock()));
+  if (Date.parse(caller.key.expiresAt) <= +now)
+    throw new Problem(401, "unauthenticated");
+  const { due, end } = timing(b, +now);
   await checkLimits(
     db,
     s,
@@ -62,8 +69,6 @@ export async function admit(
     app.recipientLimitPerHour,
   );
   const id = opaque("msg");
-  const tags = safetyTags(app, app.from[b.sender]!, b.to.address, vault);
-  const suppressed = (await blocked(t, recipient)) || (await safety(t, tags));
   const payload = suppressed ? null : vault.seal(s, id, b);
   const state = suppressed ? "suppressed" : due > +now ? "scheduled" : "queued";
   const result = await db.query<Row>(

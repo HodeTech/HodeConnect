@@ -82,6 +82,10 @@ export function registry(input: unknown): App[] {
     if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
     const r = a.route;
     if (r.type === "ses-simulator") {
+      if (a.enabled && (!a.capacity || !a.sharedSafety))
+        throw Error(
+          "Simulator requires approved capacity and shared restrictions",
+        );
       if (a.environment !== "staging")
         throw Error("Only staging may use the simulator");
       for (const k of ["queue", "topic", "configurationSet"] as const)
