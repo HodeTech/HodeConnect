@@ -1,28 +1,29 @@
 # Delivery plan and decision record
 
-**Planning baseline · 21 December 2026**. Only the design artifacts exist. This document does not authorize application integration, spending, DNS changes, vendor sign-up or live email. Milestones describe evidence to collect before expanding access. One owner can fill several engineering roles. Production reviews that need independent approval must have a second named reviewer.
+**REST pilot · 21 December 2026**. [The local implementation](pilot.md) covers admission through simulated feedback. HodeTech backends come first. An external tenant is a future release decision. This document does not authorize application integration, spending, DNS changes, vendor sign-up or live email. Milestones describe evidence to collect before expanding access. One owner can fill several engineering roles. Production reviews that need independent approval must have a second named reviewer.
 
 ## Decisions and assumptions
 
 | ID | Status | Direction and reason | Revisit when |
 | --- | --- | --- | --- |
-| D01 | Requested | One service for HodeTech projects, with interchangeable transports, explicit parameters and a usage console. | A separate product must run independently. |
-| D02 | Proposed | Pilot for internal product backends with an organization boundary. | External customer, sender ownership or billing requirements appear. |
-| D03 | Proposed | SES v2 first, Zoho second. Keep an offline fake for all deterministic tests. | Regional approval, data location, policy or support prevents use. |
-| D04 | Proposed | One recipient per durable intent. A request key survives credential rotation. | Batch cost or thread semantics justify a separate API. |
-| D05 | Proposed | PostgreSQL for the ledger and worker coordination. Independent service processes and a private console. | Measured queue lag, contention or recovery needs justify extra infrastructure. |
-| D06 | Proposed | No automatic replay after an ambiguous handoff. Keep original bindings until evidence resolves. | A provider supplies an enforceable, independently tested guarantee covering the complete retry window. |
+| D01 | Confirmed | Prioritize a single REST API, documented parameters, event consumption, security and replaceable providers. Build UI and usage reports later. | A separate product must run independently. |
+| D02 | Confirmed | HodeTech internal product backends first, with an organization boundary for possible future customers. | External customer, sender ownership or billing requirements appear. |
+| D03 | Pilot choice | SES v2 first, Zoho second. Keep an offline fake for all deterministic tests. | Regional approval, data location, policy or support prevents use. |
+| D04 | Implemented locally | One recipient per durable intent. A request key survives credential rotation. | Batch cost or thread semantics justify a separate API. |
+| D05 | Implemented locally | PostgreSQL coordinates jobs and an ordered pull feed. Each subscriber owns a checkpoint. API and workers can run separately. | Measured queue lag, contention or recovery needs justify extra infrastructure. |
+| D06 | Implemented locally | No automatic replay after an ambiguous handoff. Keep original bindings until evidence resolves. | A provider supplies an enforceable, independently tested guarantee covering the complete retry window. |
 | D07 | Proposed | Separate campaign, reply routing and mailbox responsibilities. | Consent, content and abuse controls are independently qualified. |
 
 ## Build order
 
 | Milestone | Depends on | Deliverables and owner | Exit evidence |
 | --- | --- | --- | --- |
-| M0 · Confirm scope | This planning baseline | Product and platform name initial apps, people, countries and traffic classes. Inventory existing mailbox ownership, templates, DNS and volume peaks. | Approve or amend D02–D07, risk owners and initial service targets. No billable resources. |
-| M1 · Offline vertical slice | M0 | Backend implements admission, protected data storage, renderer, worker, fake adapter, status, cancellation and event cursor for S01–S03 and S19. | Reproducible migrations and contract tests T01–T08. No network egress. Replay the same request after a crash. |
-| M2 · Operator controls | M1 | Platform and UI implement per-app access, audit, quota holds, feedback normalization, dashboards, key rotation and stop switches. | T09–T13 and a review against the prototype. Demonstrate that data from two projects cannot mix. |
+| M0 · Confirm deployment inputs | Internal scope agreed | Product and platform name initial apps, people, countries and traffic classes. Inventory existing mailbox ownership, templates, DNS and volume peaks. | Approve or amend D02–D07, risk owners and initial service targets. No billable resources. |
+| M1 · Working local REST pilot | Synthetic fixtures | Five endpoints, protected payloads, templates, worker, sink, scoped cursors, static registry, SES simulator mapping. | [Tests](../test/api.test.ts) cover the core of T01–T10. Cost holds, real process termination, production expiry and provider evidence remain partial. |
+| M2 · Service hardening | M0 and M1 | Backend and platform add private TLS ingress, live grant revocation, separate roles, audit, budget holds, cross-service suppression, protected key rotation, queue health and emergency stops. | Close T01–T12 with real failures and operational evidence. No console dependency. |
 | M3 · SES qualification | M2 and explicit external testing authority | Infrastructure runs the [SES checklist](providers.md) on a dedicated test identity, configures event capture and measures burst behavior. | T14–T16. Evidence includes rejection, complaint, feedback lag, verified DNS and rollback. No production consumers yet. |
 | M4 · Limited use | M3 and separate production approval | First connect one non-critical notification from an opted-in pilot app. Retain the previous path for new work during rollback. Add critical authentication after timing and recovery drills. | Compare costs to the invoice, document on-call escalation, observe an agreed traffic window and complete T17. Enable one application at a time. |
+| M4b · Console and reporting | After functional pilot M4 | Build the [operator views](operations.md), application inventory, project usage, costs, delivery metrics and scoped administration. | T13 and role checks over actual records. |
 | M5 · Portability | M2 for fake mappings, M4 before live migration | Implement Zoho CPaaS and run the same checks. Perform an authorized route change on a test audience. | T18–T19. The same caller payload works on both routes. Existing jobs and delayed evidence stay correlated. |
 | M6 · Service mail | M4 | Template and product owners add S04–S10, secure asset processing, optional signed outbound notifications and subscriber recovery. | Validate each schema and negative fixture. Revoke access after delivery and prove an old link cannot authorize a download. |
 | M7 · Consent and campaigns | M4 plus separate legal, policy and sender review | Marketing and data owners design S11–S12, a permitted provider, imports, opt-outs, segments, pacing and suppression sync. | T20. Operator stops a campaign mid-wave. Demonstrate low-priority work cannot starve codes. |
@@ -31,7 +32,7 @@
 
 ## Acceptance scenarios
 
-These are planned tests. [Current checks](../README.md) validate the design artifacts only.
+These are release criteria. [Current checks](pilot.md) exercise a subset locally. A simulated success does not qualify live traffic.
 
 | Case | Inject | Observable result |
 | --- | --- | --- |
@@ -65,4 +66,4 @@ These are planned tests. [Current checks](../README.md) validate the design arti
 - Does any alert need a separate account or provider for independence? What separate alert path will report a HodeMail failure?
 - Should campaign management remain in a third-party tool? Is direct inbound processing necessary or are verified support mailboxes sufficient?
 
-**Next engineering task.** Take the sign-in fixture with a fixed clock and a fake provider. Implement admission through verified delivery, with a deliberate crash at the handoff. Keep the exact request, event trace and safe failure evidence. Close T01 and T06 together before connecting a real provider.
+**Next engineering task.** Complete M2 before a vendor test. Start with revocable service grants and a controlled pause, then enforce the shared sender budget and suppression policy. Exercise the stop during an active dispatch. Record the redacted trace through restart and reconcile the resulting hold. Keep application integration and live access behind M3 and M4.

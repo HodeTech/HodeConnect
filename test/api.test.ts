@@ -1,0 +1,561 @@
+import { test, after, before } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { once } from "node:events";
+import { Pool } from "pg";
+import { z } from "zod";
+import { server } from "../src/http.js";
+import { Store } from "../src/store.js";
+import { Vault, opaque } from "../src/vault.js";
+import {
+  decode,
+  iso,
+  submission,
+  validCapabilities,
+  validMessage,
+  validEvent,
+  validCursor,
+} from "../src/contract.js";
+import {
+  registry,
+  scope,
+  randomToken,
+  digest,
+  type App,
+  type SesRoute,
+} from "../src/settings.js";
+import { Simulator, Sink, dispatch, queueUrl } from "../src/provider.js";
+import { render } from "../src/render.js";
+import type { FeedbackKind, RenderedMail } from "../contracts/provider.js";
+
+const pool = new Pool({ connectionString: process.env.HM_DB! });
+const start = Date.parse("2027-02-01T10:00:00Z");
+let now = start;
+const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const store = new Store(pool, vault, () => now);
+const fixture = (name: string) =>
+  submission(decode(readFileSync("contracts/examples/" + name + ".json")));
+const code = fixture("sign-in"),
+  renewal = fixture("renewal"),
+  alert = fixture("incident");
+const token = randomToken(),
+  rotated = randomToken(),
+  reader = randomToken(),
+  other = randomToken(),
+  old = randomToken(),
+  off = randomToken();
+const all = [
+  "messages.read",
+  "messages.write",
+  "events.read",
+  "messages.cancel",
+];
+const credential = (
+  value: string,
+  scopes = all,
+  end = start + 86400000 * 90,
+) => ({ sha256: digest(value), scopes, expiresAt: iso(end) });
+const base = {
+  organization: "hodetech",
+  project: "project-one",
+  app: "api",
+  environment: "development",
+  enabled: true,
+  limitPerMinute: 200,
+  recipientLimitPerHour: 20,
+  route: { type: "sink" },
+  from: {
+    accounts: "auth@example.org",
+    billing: "billing@example.org",
+    alerts: "monitor@example.org",
+  },
+  support: "support@example.org",
+  accountOrigin: "https://app.example.org",
+  credentials: [
+    credential(token),
+    credential(rotated),
+    credential(reader, ["events.read"]),
+    credential(old, all, start),
+  ],
+};
+const apps = registry([
+  base,
+  {
+    ...base,
+    project: "project-two",
+    from: { accounts: "auth@example.org" },
+    credentials: [credential(other)],
+  },
+  { ...base, enabled: false, app: "disabled", credentials: [credential(off)] },
+]);
+const app = apps[0]!;
+const fresh = (name: string): App => ({ ...app, app: name });
+const api = server(apps, store);
+let url: string;
+before(async () => {
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  const address = api.address();
+  assert(address && typeof address !== "string");
+  url = "http://127.0.0.1:" + address.port + "/v1/";
+});
+after(async () => {
+  api.close();
+  await pool.end();
+});
+async function call(
+  path: string,
+  status: number,
+  auth = token,
+  options: RequestInit = {},
+) {
+  const response = await fetch(url + path, {
+    ...options,
+    headers: { Authorization: "Bearer " + auth, ...options.headers },
+  });
+  const data: unknown = await response.json();
+  assert.equal(response.status, status, JSON.stringify(data));
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  if (status >= 400) {
+    const problem = z
+      .strictObject({
+        code: z.string(),
+        requestId: z.string(),
+        field: z.string().optional(),
+      })
+      .parse(data);
+    assert.equal(response.headers.get("x-request-id"), problem.requestId);
+    assert(!JSON.stringify(data).includes(code.to.address));
+  }
+  if (status === 202) {
+    assert(validMessage(data));
+    assert.equal(response.headers.get("location"), "/v1/messages/" + data.id);
+  }
+  return data;
+}
+const send = (
+  key: string,
+  payload: unknown = code,
+  status = 202,
+  auth = token,
+  media = "application/json",
+) =>
+  call("messages", status, auth, {
+    method: "POST",
+    headers: { "Content-Type": media, "Idempotency-Key": key },
+    body: typeof payload === "string" ? payload : JSON.stringify(payload),
+  });
+const cancel = { method: "POST" };
+const pageSchema = z.strictObject({
+  items: z.array(z.unknown()),
+  nextCursor: z.string(),
+});
+function fact(job: RenderedMail, kind: FeedbackKind) {
+  return {
+    kind,
+    attemptId: job.attemptId,
+    receiptId: "receipt-" + job.attemptId,
+    eventKey: kind + job.attemptId,
+    occurredAt: iso(now),
+    destination: job.to.address,
+  };
+}
+
+test("scoped discovery, revoked app, expired credential and rights", async () => {
+  const who = await call("capabilities", 200, reader);
+  assert(validCapabilities(who));
+  assert.deepEqual(
+    z.object({ scopes: z.array(z.string()) }).parse(who).scopes,
+    ["events.read"],
+  );
+  assert(!JSON.stringify(who).includes(digest(reader)));
+  await call("capabilities", 401, randomToken());
+  await call("capabilities", 401, old);
+  await call("capabilities", 403, off);
+  await send(randomToken(), code, 403, reader);
+  await send(randomToken(), alert, 403, other);
+  assert.throws(() => registry([base, { ...base, project: "second" }]));
+  assert.throws(() => registry([{ ...base, environment: "production" }]));
+});
+test("reject invalid wire inputs, duplicate keys, dates, recipient lists and unknown fields", async () => {
+  for (const bad of [
+    { ...code, project: "x" },
+    { ...code, to: { address: "a@example.org,b@example.org" } },
+    { ...code, expiresAt: "2027-02-30T00:00:00Z" },
+    { ...code, expiresAt: iso(now) },
+    { ...code, sendAt: iso(now) },
+    { ...alert, to: { address: "bad@example.org\n" } },
+    { ...code, template: { ...code.template, locale: "en" } },
+  ])
+    await send(randomToken(), bad, 422);
+  await send(randomToken(), '{"a":1,"\\u0061":2}', 400);
+  await send(randomToken(), '{"a":"\\ud800"}', 400);
+  await send(randomToken(), '{"a":', 400);
+  await send(randomToken(), " ".repeat(32769), 413);
+  await send(randomToken(), code, 415, token, "text/plain");
+  await send("bad", code, 400);
+  await call("events?limit=01", 400);
+  await call("events?limit=2&limit=3", 400);
+  await call("events?project=other", 400);
+});
+test("concurrent admission across keys, foreign status and cursor, independent subscribers, RLS", async () => {
+  const k = randomToken();
+  const results = await Promise.all(
+    Array.from({ length: 12 }, (_, i) =>
+      send(
+        k,
+        i % 2 ? code : { reference: code.reference, ...code },
+        202,
+        i % 2 ? token : rotated,
+      ),
+    ),
+  );
+  const record = results[0];
+  assert(validMessage(record));
+  for (const item of results) assert.deepEqual(item, record);
+  await send(k, alert, 409);
+  const path = "messages/" + record.id;
+  assert.deepEqual(await call(path, 200), record);
+  await call(path, 404, other);
+  await call(path + "/cancel", 404, other, cancel);
+  await call(path + "/cancel", 403, reader, cancel);
+  const foreign = await send(k, code, 202, other);
+  assert(validMessage(foreign) && foreign.id !== record.id);
+  const page = pageSchema.parse(await call("events?limit=1", 200, reader));
+  assert.equal(page.items.length, 1);
+  assert(validCursor(page.nextCursor) && validEvent(page.items[0]));
+  assert.deepEqual(page.items[0].message, record);
+  assert(!JSON.stringify(page).includes(code.to.address));
+  assert.deepEqual(await call("events", 200, rotated), page);
+  await call("events?after=" + page.nextCursor, 400, other);
+  await call("events?after=" + page.nextCursor + "x", 400);
+  assert.deepEqual(await call("events?after=" + page.nextCursor, 200), {
+    items: [],
+    nextCursor: page.nextCursor,
+  });
+  const db = await pool.connect();
+  try {
+    assert.equal((await db.query("select * from hm_message")).rowCount, 0);
+    await db.query("begin");
+    await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    const rows = await db.query<{ id: string; payload: Buffer }>(
+      "select id,payload from hm_message",
+    );
+    assert.equal(rows.rowCount, 1);
+    assert.equal(rows.rows[0]?.id, record.id);
+    const raw = rows.rows[0]!.payload;
+    assert(!raw.includes(code.to.address));
+    assert.throws(() => vault.open(scope(apps[1]!), record.id, raw));
+    await db.query("rollback");
+  } finally {
+    db.release();
+  }
+  await Promise.all([
+    dispatch(store, app, new Sink()),
+    dispatch(store, app, new Sink()),
+  ]);
+  const delivered = await call(path, 200);
+  assert(
+    validMessage(delivered) &&
+      delivered.state === "delivered" &&
+      delivered.revision === 4,
+  );
+  await call(path + "/cancel", 409, token, cancel);
+  const next = pageSchema.parse(
+    await call("events?after=" + page.nextCursor, 200, rotated),
+  );
+  assert.equal(next.items.length, 3);
+  assert(next.items.every((e) => validEvent(e)));
+  assert.deepEqual(await send(k), delivered);
+});
+test("scheduled cancellation, repeat cancel and expiry replay", async () => {
+  now = start;
+  const m = await send(randomToken(), renewal);
+  assert(validMessage(m) && m.state === "scheduled");
+  assert.equal(await store.claim(app), undefined);
+  const path = "messages/" + m.id + "/cancel";
+  const cancelled = await call(path, 200, token, cancel);
+  assert(validMessage(cancelled) && cancelled.state === "cancelled");
+  assert.deepEqual(await call(path, 200, token, cancel), cancelled);
+  const k = randomToken();
+  await send(k);
+  now += 301000;
+  await store.sweep(app);
+  const result = await send(k);
+  assert(validMessage(result) && result.state === "expired");
+  await send(randomToken(), code, 422);
+  now = start;
+});
+test("quota accounting is atomic and idempotent, scopes remain independent", async () => {
+  const a = { ...fresh("quota"), limitPerMinute: 1, recipientLimitPerHour: 1 };
+  const k = randomToken();
+  const m = await store.submit(a, code, k);
+  assert.deepEqual(await store.submit(a, code, k), m);
+  await assert.rejects(store.submit(a, alert, randomToken()), {
+    status: 429,
+    retryAfter: 60,
+  });
+  await assert.rejects(store.submit(a, code, randomToken()), {
+    status: 429,
+    retryAfter: 3600,
+  });
+  const b = { ...a, environment: "staging" as const };
+  assert.notEqual((await store.submit(b, code, k)).id, m.id);
+});
+test("lost worker stays unknown until matching feedback arrives, duplicate evidence and late complaint", async () => {
+  const a = fresh("crash");
+  const m = await store.submit(a, code, randomToken());
+  const job = await store.claim(a);
+  assert(job);
+  now = start + 61000;
+  const restarted = new Store(pool, vault, () => now);
+  await restarted.sweep(a);
+  assert.equal((await restarted.get(a, m.id)).state, "unknown");
+  assert.equal(await restarted.claim(a), undefined);
+  const event = fact(job, "delivered");
+  assert(
+    !(await restarted.feedback(a, { ...event, destination: alert.to.address })),
+  );
+  assert(!(await restarted.feedback(app, event)));
+  assert(await restarted.feedback(a, event));
+  assert(await restarted.feedback(a, event));
+  await restarted.feedback(a, fact(job, "delayed"));
+  assert.equal((await restarted.get(a, m.id)).revision, 4);
+  await restarted.feedback(a, fact(job, "complaint"));
+  assert.equal((await restarted.get(a, m.id)).state, "complained");
+  assert.equal(
+    (await restarted.submit(a, code, randomToken())).state,
+    "suppressed",
+  );
+  now = start;
+});
+test("definitive throttling backs off, attempts are bounded, ambiguous handoff is never repeated", async () => {
+  const a = fresh("retry");
+  const m = await store.submit(a, code, randomToken());
+  for (let i = 0; i < 2; i++) {
+    const job = await store.claim(a);
+    assert(job);
+    await store.settle(a, job, {
+      outcome: "not_accepted",
+      reason: "throttled",
+      retryAfterSeconds: 5,
+    });
+    assert.equal(await store.claim(a), undefined);
+    now += 6000;
+  }
+  assert.equal((await store.get(a, m.id)).state, "failed");
+  const next = await store.submit(a, alert, randomToken());
+  class Lost extends Sink {
+    override async sendOnce(): Promise<never> {
+      throw Error();
+    }
+  }
+  await dispatch(store, a, new Lost());
+  assert.equal((await store.get(a, next.id)).state, "unknown");
+  assert(!(await dispatch(store, a, new Sink())));
+  now = start;
+});
+test("feedback before receipt wins, stops queued copy, changed routes cannot silently send", async () => {
+  const a = fresh("early");
+  const m = await store.submit(a, code, randomToken());
+  const job = await store.claim(a);
+  assert(job);
+  const pending = await store.submit(a, code, randomToken());
+  const e = fact(job, "hard_bounce");
+  await store.feedback(a, e);
+  await store.settle(a, job, { outcome: "accepted", receiptId: e.receiptId });
+  assert.equal((await store.get(a, m.id)).state, "bounced");
+  assert(!(await store.claim(a)));
+  assert.equal((await store.get(a, pending.id)).state, "suppressed");
+  const freshMail = await store.submit(a, alert, randomToken());
+  assert(!(await store.claim({ ...a, from: { alerts: "new@example.net" } })));
+  assert.equal((await store.get(a, freshMail.id)).state, "failed");
+});
+test("cursor retention and status reconciliation", async () => {
+  const a = fresh("retention");
+  const cursor = (await store.events(a, undefined, 10)).nextCursor;
+  const m = await store.submit(a, alert, randomToken());
+  await dispatch(store, a, new Sink());
+  now = start + 8 * 86400000;
+  await store.sweep(a);
+  await assert.rejects(store.events(a, cursor, 5), { status: 410 });
+  assert.equal((await store.events(a, undefined, 10)).items.length, 0);
+  assert.equal((await store.get(a, m.id)).state, "delivered");
+  now = start + 31 * 86400000;
+  await store.sweep(a);
+  await assert.rejects(store.get(a, m.id), { status: 404 });
+  now = start;
+});
+test("SES adapter offline send, event binding and recipient checks", async () => {
+  const r: SesRoute = {
+    type: "ses-simulator",
+    account: "123456789012",
+    region: "eu-central-1",
+    configurationSet: "demo",
+    topic: "events",
+    queue: "feedback",
+  };
+  const destination = "success@simulator.amazonses.com";
+  const attempt = opaque("att");
+  const job = render(app, { ...code, to: { address: destination } }, attempt);
+  let calls = 0;
+  const adapter = new Simulator(r, async (cmd) => {
+    calls++;
+    assert.equal(cmd.input.Destination?.ToAddresses?.[0], destination);
+    assert.equal(cmd.input.EmailTags?.[0]?.Value, attempt);
+    assert.equal(cmd.input.ConfigurationSetName, r.configurationSet);
+    return { MessageId: "receipt" };
+  });
+  assert.equal(
+    (await adapter.sendOnce(job, new AbortController().signal)).outcome,
+    "accepted",
+  );
+  assert.equal(
+    (
+      await adapter.sendOnce(
+        { ...job, to: code.to },
+        new AbortController().signal,
+      )
+    ).outcome,
+    "not_accepted",
+  );
+  assert.equal(calls, 1);
+  const data = {
+    eventType: "Delivery",
+    mail: {
+      messageId: "receipt",
+      timestamp: iso(now),
+      sendingAccountId: r.account,
+      destination: [destination],
+      tags: {
+        hm_attempt: [attempt],
+        "ses:configuration-set": [r.configurationSet],
+      },
+    },
+    delivery: { recipients: [destination] },
+  };
+  const input = (value: unknown) => ({
+    transport: "queue" as const,
+    queueRef: queueUrl(r),
+    raw: Buffer.from(
+      JSON.stringify({
+        Type: "Notification",
+        TopicArn: "arn:aws:sns:eu-central-1:123456789012:events",
+        Message: JSON.stringify(value),
+      }),
+    ),
+  });
+  const proof = await adapter.verifyAndNormalize(input(data));
+  assert(proof.outcome === "verified" && proof.events[0]?.kind === "delivered");
+  assert.equal(
+    (await adapter.verifyAndNormalize({ ...input(data), queueRef: "other" }))
+      .outcome,
+    "invalid",
+  );
+  assert.equal(
+    (
+      await adapter.verifyAndNormalize(
+        input({
+          ...data,
+          delivery: { recipients: [destination, destination] },
+        }),
+      )
+    ).outcome,
+    "quarantine",
+  );
+  assert.equal(
+    (
+      await adapter.verifyAndNormalize(
+        input({
+          ...data,
+          mail: { ...data.mail, sendingAccountId: "000000000000" },
+        }),
+      )
+    ).outcome,
+    "invalid",
+  );
+});
+test("cancel and claim serialize, only the winner can change the outcome", async () => {
+  const a = fresh("race");
+  for (let i = 0; i < 10; i++) {
+    const m = await store.submit(a, code, randomToken());
+    const tryCancel = () =>
+      store.cancel(a, m.id).then(
+        () => true,
+        (err: unknown) => {
+          assert(err instanceof Error && err.message === "too_late");
+          return false;
+        },
+      );
+    const [job, cancelled] =
+      i % 2
+        ? await Promise.all([store.claim(a), tryCancel()])
+        : await Promise.all([tryCancel(), store.claim(a)]).then(
+            ([c, j]) => [j, c] as const,
+          );
+    assert.equal(!!job, !cancelled);
+    assert.equal(
+      (await store.get(a, m.id)).state,
+      cancelled ? "cancelled" : "dispatching",
+    );
+  }
+});
+test("master key drift blocks admission instead of bypassing deduplication", async () => {
+  const a = fresh("drift");
+  const key = randomToken();
+  const m = await store.submit(a, code, key);
+  const wrongKey = new Store(
+    pool,
+    new Vault(Buffer.from(randomToken(), "base64url")),
+    () => now,
+  );
+  await assert.rejects(wrongKey.submit(a, code, key), /Master key mismatch/);
+  assert.deepEqual(await store.submit(a, code, key), m);
+});
+test("planned reminder renders the bound origin in both alternatives only after its due time", async () => {
+  const a = fresh("timing");
+  const m = await store.submit(a, renewal, randomToken());
+  assert.equal(await store.claim(a), undefined);
+  now = Date.parse(renewal.sendAt!);
+  const job = await store.claim(a);
+  assert(job);
+  assert(
+    job.html.includes("https://app.example.org/billing") &&
+      job.text.includes("https://app.example.org/billing"),
+  );
+  assert.equal(job.replyTo?.address, a.support);
+  assert.equal((await store.get(a, m.id)).state, "dispatching");
+  now = start;
+});
+test("simulator gate and suppressed recipient apply independently per service", async () => {
+  const a = fresh("identity");
+  const b = fresh("billing");
+  const simulator: App = {
+    ...a,
+    environment: "staging",
+    route: {
+      type: "ses-simulator",
+      account: "123456789012",
+      region: "eu-central-1",
+      configurationSet: "demo",
+      topic: "demo",
+      queue: "demo",
+    },
+  };
+  await assert.rejects(store.submit(simulator, code, randomToken()), {
+    status: 403,
+  });
+  const k = randomToken();
+  const first = await store.submit(a, code, k);
+  const job = await store.claim(a);
+  assert(job);
+  await store.feedback(a, fact(job, "complaint"));
+  assert.equal(
+    (await store.submit(a, code, randomToken())).state,
+    "suppressed",
+  );
+  const second = await store.submit(b, code, k);
+  assert.equal(second.state, "queued");
+  assert.notEqual(first.id, second.id);
+  await assert.rejects(store.get(b, first.id), { status: 404 });
+});

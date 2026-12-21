@@ -1,6 +1,6 @@
 # Operations and console
 
-The [interactive Turkish prototype](../prototype/index.html) is a local design exercise with 30 days of deterministic sample data. Open it in a browser. Switch between all apps and one project, select 1, 7 or 30 UTC days, inspect daily bars and open the application, provider and review views. Both providers are simulated. The prototype makes no requests and performs no administrative actions.
+For the running API see [pilot operations](pilot.md). The [interactive Turkish prototype](../prototype/index.html) is a local design exercise with 30 days of deterministic sample data. Open it in a browser. Switch between all apps and one project, select 1, 7 or 30 UTC days, inspect daily bars and open the application, provider and review views. Both providers are simulated. The prototype makes no requests and performs no administrative actions.
 
 ## What operators need to decide
 
@@ -14,7 +14,7 @@ The [interactive Turkish prototype](../prototype/index.html) is a local design e
 | Suppressions and consent | Why was mail held? | Scope, reason, originating event, purpose, effective time and review path. Use exact, audited protected lookup only when necessary. |
 | Costs and audit | What changed and who approved it? | Forecast, reserves, usage, invoice differences, credit purchases, export with approved fields, expiring access and a separately retained audit trail. |
 
-Pilot production requires the first four read views plus on-call access to pause and revoke. A guided administrative workflow can precede a full settings UI. Empty, permission-denied, stale, partial and service-down states must be distinguishable. Display dates in UTC by default with accessible tables, keyboard navigation and non-color labels. Require confirmation that names the affected app and environment for changes.
+The first internal release needs service health signals, independent alerts and an authenticated, audited way to pause and revoke. Operations can use private commands before the console and reporting phase. All screens above are deferred. Empty, permission-denied, stale, partial and service-down states must be distinguishable. Display dates in UTC by default with accessible tables, keyboard navigation and non-color labels. Require confirmation that names the affected app and environment for changes.
 
 ## Counting rules
 

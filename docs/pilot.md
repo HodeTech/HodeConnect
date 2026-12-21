@@ -1,0 +1,75 @@
+# Operating the API pilot
+
+The [quick start](../README.md) uses disposable PostgreSQL, a local-only credential file and synthetic delivery. Use [the integration guide](integration.md) to call it. This document describes the implemented service. [Architecture](architecture.md) and [operations](operations.md) describe the production target.
+
+## Durable development instance
+
+1. Use Node 22.18 or newer with pnpm 12.18. Install with `pnpm install --frozen-lockfile` and run `pnpm build`. Keep `contracts/openapi.yaml` beside the `dist` directory. It supplies the actual request validators.
+2. Create a private PostgreSQL 16 database. Run [001.sql](../db/001.sql) **once** as the migration owner in the public schema. Provision a separate non-owner login `hodemail` without administrative privileges, role inheritance, schema creation or RLS bypass. Grant database connection and schema usage, then apply the following grants as the owner. The [demo harness](../scripts/local.mjs) performs the equivalent setup in its disposable database.
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON hm_stream TO hodemail;
+GRANT SELECT, INSERT, UPDATE, DELETE ON hm_message TO hodemail;
+GRANT SELECT, INSERT, DELETE ON hm_event TO hodemail;
+GRANT SELECT, INSERT ON hm_evidence, hm_suppression TO hodemail;
+```
+
+3. Prepare the application registry described below. Inject `HM_DB` (runtime PostgreSQL URI), `HM_MASTER` (stable, secret, 32 random bytes encoded as base64url) and `HM_REGISTRY` (absolute path to a protected JSON file) via the process supervisor. Keep credentials and plaintext out of the repository and console history. Use a private database connection with verified TLS for any remote test database.
+4. Run `HM_MODE=api pnpm start` and `HM_MODE=worker pnpm start` with the same registry and master key. `HM_MODE=all` is the combined local sink default. The API binds to `127.0.0.1` on `HM_PORT` or 3100. No external listener, public sign-up or production route is supplied.
+5. Verify the binding with `GET /v1/capabilities` before enabling a test producer. Exercise a small synthetic notification, wait for the feed and verify the receipt. Stop both processes before changing the registry. Changes take effect at startup.
+
+## Registry
+
+One item defines one stable service environment. The example uses a placeholder verifier. Generate the actual token from 32 random bytes in a trusted provisioner, encode as unpadded base64url and put only the lowercase SHA-256 hex digest of **that string** in the registry. Deliver the token separately to its authorized backend. [Settings](../src/settings.ts) validates the file and [local setup](../scripts/local.mjs) shows generation using the built-in cryptography library.
+
+```json
+[
+  {
+    "organization":"hodetech","project":"relavium","app":"identity",
+    "environment":"development","enabled":true,
+    "limitPerMinute":30,"recipientLimitPerHour":5,
+    "route":{"type":"sink"},
+    "from":{"accounts":"accounts@example.org"},
+    "credentials":[
+      {"sha256":"0000000000000000000000000000000000000000000000000000000000000000",
+       "scopes":["messages.write","messages.read"],"expiresAt":"2027-03-01T00:00:00Z"}
+    ]
+  }
+]
+```
+
+- Add a second entry for billing with a distinct credential, `app=billing`, `from.billing` and `accountOrigin` set to an approved HTTPS origin without a trailing slash. Optional `support` specifies a fixed reply mailbox. The only link produced is `/billing` at that origin. Monitoring uses `from.alerts`. Each profile grants exactly one template family. Use separate apps for different sending permissions.
+- Rotate by introducing another expiring credential under the same item, restarting, testing the new key and removing the old verifier with another restart. Remove all old instances before considering a key revoked. Set `enabled=false` to disable the app, restart API and workers, then verify the stop. Jobs already handed off may still deliver. Disabled entries continue cleanup and feedback intake. Never reassign a scope to another owner or remove a registry entry with outstanding work.
+- Changing sender, origin or provider binding will fail pending dispatches on mismatch and prevent old feedback from matching. Keep the original configuration until its work and feedback have drained. Multi-revision cutover is a [later feature](providers.md). Never rotate `HM_MASTER` in place. Each initialized scope pins a key check. Loss of the secret prevents decryption, suppression lookups, intent matching and cursor validation.
+
+## Delivery and data boundaries
+
+- [HTTP](../src/http.ts) admits 32 KiB of UTF-8 JSON, no request compression, a closed schema and one mailbox. Scope follows the verified token. Status and events omit payloads. Keep correlation identifiers opaque. Anyone with read rights can see `reference`. Public login forms must avoid revealing membership and enforce their own abuse limits. See the [OWASP REST guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
+- [PostgreSQL row policies](https://www.postgresql.org/docs/16/ddl-rowsecurity.html) are forced on all five tables. [Store](../src/store.ts) sets the scope transaction-locally, also filters queries and locks the scope stream row for ordering. Mis-scoped reads are blocked under the expected runtime role. The service itself sets the scope, so a compromised database credential is a privileged incident. This model assumes trusted HodeTech backend operators. Separate identity and tenant threat reviews precede external access.
+- Admission, key lookup, rolling 60-second service and 3600-second recipient limits, queue state and event append share one commit. A stream serializes work within an application. Network calls happen outside transactions. The database row doubles as the job. A due reminder can go straight from scheduled to dispatching. Each process dispatches one job at a time per service, ordered by class and due date. Load limits require measurement.
+- [Vault](../src/vault.ts) derives separate keys by scope and purpose, protects payloads with AES-256-GCM using the message ID as associated data and uses keyed digests for the request, intent, recipient and cursor. Redacted status, reference and timestamps are plaintext. Cancellation, terminal results, unknown handoffs and acceptance clear the live payload column. A five-second sweep handles up to 100 overdue or abandoned jobs per pass. It marks abandoned dispatches unknown after 60 seconds or at deadline. Deletion can lag if workers stop. Database backups and WAL need separate expiry controls.
+- Retry only proven throttles using bounded backoff. Allow two total attempts for authentication and three for the other templates. A crash after the dispatch commit can produce an unknown even before the network call. No automatic replay. Late correlated evidence can resolve it. A complaint overrides delivery. Hard bounces, complaints and provider suppression create service-environment holds. There is no administrative release API. Project-wide and provider-wide suppression enforcement is still required before live use.
+- The sweep trims the event prefix at seven days and resolved message records at 30 days from admission. Unknowns remain held for review. Suppression entries outlive message deletion. Define manual review, maximum retention and a deletion workflow before real data. The local sink is synthetic and can leave a submitted record if interrupted between acceptance and simulated feedback.
+
+## SES simulator qualification only
+
+The [provider adapter](../src/provider.ts) uses the [SES v2 SendEmail API](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) with one SDK attempt, UTF-8 text and HTML, an opaque attempt tag and a configuration set. It accepts only the enumerated [simulator addresses](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html). A simulator run transmits data to AWS. No such run is part of the local tests.
+
+An authorized test requires `environment=staging`, separate API and worker modes, explicit `HM_ALLOW_SIMULATOR=yes` in both, a verified sender and an isolated route. The following shape illustrates resource names only.
+
+```json
+{"type":"ses-simulator","region":"eu-central-1","account":"123456789012",
+ "configurationSet":"test-identity","topic":"test-identity-events","queue":"test-identity-feedback"}
+```
+
+Use a dedicated short-lived AWS role for the worker only. The pilot assumes one worker AWS identity. Restrict it to the approved sender and queue. Never supply AWS credentials to the product. Configure tracking off, subscribe only to approved SES events and keep SNS raw delivery disabled. Restrict the topic to the SES source and the [SQS queue policy](https://docs.aws.amazon.com/sns/latest/dg/subscribe-sqs-queue-to-sns-topic.html) to the intended topic, with a protected dead-letter queue and bounded retention. Confirm no other principal can publish directly. The consumer trusts the authenticated SQS connection and these access policies. Envelope fields alone cannot establish authenticity. There is no public SNS HTTP endpoint.
+
+Check [SES event fields](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html) against the [documented examples](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-examples.html). The consumer checks queue, topic, account, configuration set, single destination, attempt and receipt before applying evidence. An event kind per attempt and receipt is idempotent. Acknowledgement follows persistence. Invalid or unmatched messages are left for SQS redrive. Test actual IAM, event shape, redrive and delayed feedback separately. A startup policy check and automatic pause on lost feedback are outstanding.
+
+## Evidence and limits
+
+`pnpm test` compiles the code and runs [integration tests](../test/api.test.ts) on disposable PostgreSQL with the runtime grants. The suite exercises real loopback HTTP, concurrent requests, service isolation, cancellation, deadlines, throttling, replay, crash-state recovery, event ordering, cursor expiry and local AWS fixtures. Recovery tests discard the worker after a committed claim and reopen the store. They do not kill a production host. AWS access, DNS, inbox delivery and load qualification remain untested.
+
+For independent schema checks use `python3 checks/contract.py` with PyYAML, openapi-spec-validator, jsonschema[format] and markdown-it-py. The optional [console check](../checks/console.py) uses Python Playwright and Chromium separately. The offline prototype has no access to the service.
+
+Before first real traffic complete [M2–M4](roadmap.md), including private authenticated transport, auditable revocation, secret lifecycle, budget and quota enforcement, reliable alarms, backup recovery, real feedback tests and explicit release approval. The pilot rejects a production registry value.

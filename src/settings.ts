@@ -1,0 +1,132 @@
+import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
+import { z } from "zod";
+import { Problem, iso } from "./contract.js";
+
+const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
+const address = z.email().max(254);
+const rights = [
+  "messages.write",
+  "messages.read",
+  "messages.cancel",
+  "events.read",
+] as const;
+export type Right = (typeof rights)[number];
+const channel = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("sink") }),
+  z.strictObject({
+    type: z.literal("ses-simulator"),
+    region: z.string().regex(/^[a-z]{2}-[a-z]+-\d+$/),
+    account: z.string().regex(/^\d{12}$/),
+    configurationSet: slug,
+    topic: slug,
+    queue: slug,
+  }),
+]);
+const application = z.strictObject({
+  organization: slug,
+  project: slug,
+  app: slug,
+  environment: z.enum(["development", "staging"]),
+  enabled: z.boolean(),
+  limitPerMinute: z.int().positive().max(10000),
+  recipientLimitPerHour: z.int().positive().max(1000),
+  route: channel,
+  from: z.strictObject({
+    accounts: address.optional(),
+    alerts: address.optional(),
+    billing: address.optional(),
+  }),
+  support: address.optional(),
+  accountOrigin: z
+    .url({ protocol: /^https$/ })
+    .refine((v) => new URL(v).origin === v)
+    .optional(),
+  credentials: z
+    .array(
+      z.strictObject({
+        sha256: z.string().regex(/^[a-f0-9]{64}$/),
+        scopes: z.array(z.enum(rights)).min(1),
+        expiresAt: z.iso
+          .datetime()
+          .refine((value) => Number.isFinite(Date.parse(value))),
+      }),
+    )
+    .min(1),
+});
+export type App = z.infer<typeof application>;
+export type SesRoute = Extract<App["route"], { type: "ses-simulator" }>;
+export const scope = (a: App) =>
+  [a.organization, a.project, a.app, a.environment].join("/");
+export const digest = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+export const randomToken = () => randomBytes(32).toString("base64url");
+export const templates = {
+  accounts: { key: "sign-in-code", version: 1 },
+  alerts: { key: "monitor-change", version: 1 },
+  billing: { key: "renewal-reminder", version: 2 },
+};
+export function registry(input: unknown): App[] {
+  const apps = z.array(application).min(1).parse(input);
+  const seen = new Set<string>();
+  const unique = (value: string) => {
+    if (seen.has(value))
+      throw Error("Duplicate application, credential or provider binding");
+    seen.add(value);
+  };
+  for (const a of apps) {
+    unique(scope(a));
+    for (const c of a.credentials) unique(c.sha256);
+    if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
+      throw Error("Incomplete sender profiles");
+    const r = a.route;
+    if (r.type === "ses-simulator") {
+      if (a.environment !== "staging")
+        throw Error("Only staging may use the simulator");
+      for (const k of ["queue", "topic", "configurationSet"] as const)
+        unique([k, r.account, r.region, r[k]].join("/"));
+    }
+  }
+  return apps;
+}
+export function authenticate(
+  apps: App[],
+  authorization: string | undefined,
+  now: number,
+) {
+  const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization ?? "")?.[1];
+  if (token) {
+    const hash = Buffer.from(digest(token), "hex");
+    for (const app of apps)
+      for (const key of app.credentials) {
+        if (
+          timingSafeEqual(hash, Buffer.from(key.sha256, "hex")) &&
+          Date.parse(key.expiresAt) > now
+        ) {
+          if (!app.enabled) throw new Problem(403, "forbidden");
+          return { app, key };
+        }
+      }
+  }
+  throw new Problem(401, "unauthenticated");
+}
+export function capabilities({ app, key }: ReturnType<typeof authenticate>) {
+  return {
+    organization: app.organization,
+    project: app.project,
+    application: app.app,
+    environment: app.environment,
+    scopes: [...new Set(key.scopes)],
+    credentialExpiresAt: iso(Date.parse(key.expiresAt)),
+    limitPerMinute: app.limitPerMinute,
+    recipientLimitPerHour: app.recipientLimitPerHour,
+    templates: (["accounts", "alerts", "billing"] as const)
+      .filter((sender) => app.from[sender])
+      .map((sender) => ({
+        sender,
+        ...templates[sender],
+        locales: ["en-US", "tr-TR"],
+        schedule: sender === "billing",
+        replyProfiles: sender === "billing" && app.support ? ["support"] : [],
+      })),
+  };
+}

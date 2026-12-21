@@ -1,6 +1,6 @@
 # Provider selection and changeover
 
-**Recommendation, 21 December 2026.** Plan Amazon SES v2 over HTTPS as the first live adapter. Prove portability with a local fake first and Zoho CPaaS as the second independent implementation. A project may choose a different verified default without changing the public API. No provider account, region, tariff, credential or delivery test has been provisioned.
+**Recommendation, 21 December 2026.** Use Amazon SES v2 over HTTPS as the first live adapter after qualification. Prove portability with a local fake first and Zoho CPaaS as the second independent implementation. A project may choose a different verified default without changing the public API. No provider account, region, tariff, credential or delivery test has been provisioned.
 
 ## Why start with SES?
 
@@ -17,7 +17,7 @@ USD planning figures exclude tax, credits, attachments, data transfer, queueing,
 
 ## One internal port
 
-[ProviderPort](../contracts/provider.ts) is a design artifact. A provider factory binds one adapter to an immutable route revision and obtains a short-lived or rotated credential from an authorized secret store. Keep credentials out of jobs. The route maps application, environment, verified sender and purpose to an account, region, optional tenant, event configuration and transport policy.
+[ProviderPort](../contracts/provider.ts) is implemented by the [offline sink and SES simulator adapter](../src/provider.ts). The [pilot guide](pilot.md) distinguishes tested behavior from the deployment plan below. A provider factory binds one adapter to an immutable route revision and obtains a short-lived or rotated credential from an authorized secret store. Keep credentials out of jobs. The route maps application, environment, verified sender and purpose to an account, region, optional tenant, event configuration and transport policy.
 
 | Step | Amazon SES | Zoho CPaaS |
 | --- | --- | --- |

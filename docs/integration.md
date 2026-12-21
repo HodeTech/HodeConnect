@@ -1,0 +1,133 @@
+# Bir ürünü HodeMail’e bağlamak
+
+Bu rehber [yerel pilot](../README.md) içindir. Ürün, alıcının kim olduğunu ve mesajın ne zaman geçersiz olacağını belirler. HodeMail kayıt, şablon, kuyruk, sağlayıcı ve teslimat takibini yönetir. Ürünün kendi işlem kaydıyla gönderim niyetini birlikte sakla. Bir ödeme ya da oturum açma işlemini e-posta durumuna dayanarak onaylama.
+
+## Ürün, servis ve erişim anahtarı
+
+Her kayıt tek bir `organization / project / app / environment` birleşimidir. Bir ürün içindeki ayrı servisler farklı gönderenlere, kotalara ve olay günlüklerine sahip olabilir. Aşağıdaki örnekler önerilen ayrımı gösterir. Bu ürünlere henüz bağlantı yapılmadı.
+
+| Kuruluş | Ürün | Servis | Ortam | Profil ve şablon |
+| --- | --- | --- | --- | --- |
+| hodetech | relavium | identity | development | accounts · sign-in-code v1 |
+| hodetech | relavium | billing | development | billing · renewal-reminder v2 |
+| hodetech | uptimefinch | notifier | development | alerts · monitor-change v1 |
+
+Bir servisin gönderim sürecine `messages.write`, durum sorgusuna `messages.read`, zamanlayıcısına gerekirse `messages.cancel` ver. Aynı servisin teslimat dinleyicisine ayrı bir `events.read` anahtarı tanımla. Bu anahtarlar aynı mesajları, kotaları ve tekrar önleme kayıtlarını paylaşır. Başka bir uygulama aynı projede olsa bile o olayları göremez. Birden fazla ürün izleyen dahili bir süreç, yetkili olduğu her servis için ayrı anahtar ve ayrı okuma konumu kullanır. Genel yetkili bir ürün anahtarı yoktur.
+
+İstemci sadece kendi ürün sunucusuna erişir. HodeMail anahtarını mobil uygulamaya, tarayıcıya, masaüstü yazılımına ya da dağıtılan CLI’a koyma. Anahtarın kapsamı sunucudaki [kayıt dosyasından](pilot.md) gelir. Kullanıcı isteğinden kuruluş, sağlayıcı, konu, HTML, bağlantı adresi veya gerçek gönderen seçilemez.
+
+## 1. Yetkiyi doğrula
+
+Her çağrıda `Authorization: Bearer <anahtar>` gönder. Örnek bir kimlik servisi için `GET /v1/capabilities` yanıtı aşağıdaki gibidir. Ürün başlangıçta kimlik, ortam, yetki ve şablon sürümünü beklediği değerlerle karşılaştırmalı.
+
+```json
+{
+  "organization": "hodetech",
+  "project": "relavium",
+  "application": "identity",
+  "environment": "development",
+  "scopes": ["messages.write", "messages.read"],
+  "credentialExpiresAt": "2027-03-01T00:00:00Z",
+  "limitPerMinute": 30,
+  "recipientLimitPerHour": 5,
+  "templates": [
+    {"sender":"accounts","key":"sign-in-code","version":1,
+     "locales":["en-US","tr-TR"],"schedule":false,"replyProfiles":[]}
+  ]
+}
+```
+
+`templates` uygulamaya tanımlı profilleri gösterir. Yazma izni ayrıca gerekir. Limitler yapılandırılmış tavanlardır. Kalan kapasiteyi göstermez.
+
+## 2. Gönderimi kaydet
+
+`POST /v1/messages` için `Content-Type: application/json` ve rastgele bir `Idempotency-Key` zorunlu. Her işleme ayrı bir UUID üret. Tekrar denemelerde anahtarı, alıcıyı, içeriği ve son geçerlilik zamanını aynen koru. Örnek saat 1 Şubat 2027, 10.00 UTC. Çalışan [örnek istemci](../scripts/example.mjs) tarihi günceller.
+
+```json
+{
+  "sender": "accounts",
+  "to": {"address": "member@example.net"},
+  "template": {
+    "key": "sign-in-code", "version": 1, "locale": "tr-TR",
+    "variables": {"code": "000000", "validMinutes": 5}
+  },
+  "expiresAt": "2027-02-01T10:05:00Z",
+  "reference": "challenge_01ABC"
+}
+```
+
+`202 Accepted` ile `Location: /v1/messages/msg_0123456789abcdef` döner. Durum sorgusu ve iptal aynı yanıt biçimini kullanır.
+
+```json
+{
+  "id":"msg_0123456789abcdef","state":"queued","revision":1,
+  "acceptedAt":"2027-02-01T10:00:00Z","updatedAt":"2027-02-01T10:00:00Z",
+  "expiresAt":"2027-02-01T10:05:00Z","reference":"challenge_01ABC"
+}
+```
+
+| Profil | Şablona özel alanlar | Zaman kuralı |
+| --- | --- | --- |
+| [accounts](../contracts/examples/sign-in.json) | `code` altı rakamlık metin, `validMinutes` 1–10 | Hemen. Ürün kodu üretir, tek kullanımlık olmasını ve süresini kendisi denetler. |
+| [billing](../contracts/examples/renewal.json) | `plan`, `renewalDate` (YYYY-MM-DD), `accountPage=billing`. İsteğe bağlı `replyTo=support` ve `labels.feature=subscription` | İsteğe bağlı `sendAt` en çok 7 gün ileri, son geçerlilik planlanan zamandan en çok 24 saat sonra. |
+| [alerts](../contracts/examples/incident.json) | `monitor`, `state` (down, degraded, recovered), `incidentId`. İsteğe bağlı `labels.feature=monitoring` | Hemen, en çok 15 dakika. |
+
+Tek alıcı, en çok 32 KiB, UTF-8 JSON. `to.name` isteğe bağlı. Tarihler UTC ve tam saniye. `reference` en fazla 96 karakterlik isteğe bağlı, kişisel veri taşımayan bir iş referansıdır. Okuyuculara ve olaylara aynen gider. Şablonlardaki serbest metinleri yalnızca güvenilir ürün verisinden doldur. Kodları, adresleri veya anahtarları loglama.
+
+## 3. Durumu izle veya iptal et
+
+`GET /v1/messages/{messageId}` ile son sürümü oku. `POST /v1/messages/{messageId}/cancel` gövdesizdir. İkinci iptal de `200 cancelled` döner. Başka bir uygulamaya ait bir kimlik `404` verir.
+
+| Durum | Ürünün yapacağı işlem |
+| --- | --- |
+| scheduled, queued, retry_wait | Hâlâ gerekiyorsa bekle. Gerekmiyorsa iptal et. |
+| dispatching, submitted, delayed | Sağlayıcıya aktarım başladı. İkinci bir istek oluşturma. |
+| unknown | Sağlayıcı kabul etmiş olabilir. Operasyon sorumlusuna bildir ve doğrulanmış olayı bekle. |
+| delivered | Alıcı sunucusu kabul etti. Yerel sağlayıcıda bu bir simülasyondur. Okunma anlamına gelmez. |
+| bounced, complained, suppressed | Otomatik yeniden gönderme. Şikâyet ve kalıcı geri dönüşlerde ilgili alıcı engellenir. |
+| cancelled, expired, failed | Bu iş sona erdi. Yeni iş gerekiyorsa ürün uygunluğu yeniden değerlendirsin. |
+
+`409 conflict` aynı anahtarın farklı bir istekle kullanıldığını, `409 too_late` ise iptalin geç kaldığını belirtir. `429` yanıtında `Retry-After` saniyesine uy. `503` veya bağlantı kaybında aynı anahtarla ve sınırlı sayıda dene. Süresi geçmiş kodu yenilemek için önce eski kodu üründe geçersiz kıl. [Tüm hata kodları](application-api.md) ve [alan şemaları](../contracts/openapi.yaml) sözleşmenin parçasıdır.
+
+## 4. Olayları bağımsız tüket
+
+Gönderim tek bir REST komutudur. Sonuçlar uygulama başına kalıcı bir olay günlüğüne yazılır. Her abone kendi konumunu tutar. Böylece örneğin teslimat takibi ve hata bildirimi aynı olayı birbirinden bağımsız alır. İlk aşamada Kafka, RabbitMQ ve internete açık bir geri çağrı adresi gerekmiyor.
+
+```mermaid
+sequenceDiagram
+    participant U as Ürün sunucusu
+    participant H as HodeMail API
+    participant D as PostgreSQL
+    participant W as İşçi
+    participant T as Teslimat dinleyicisi
+    U->>H: POST /v1/messages
+    H->>D: Mesaj ve ilk olayı birlikte kaydet
+    H-->>U: 202 ve kimlik
+    W->>D: Gönderim girişimini kaydet
+    W->>W: Bağlı adaptöre bir kez ilet
+    W->>D: Sonucu ve yeni sürümü kaydet
+    T->>H: GET /v1/events?limit=50
+    H-->>T: items ve nextCursor
+    T->>T: İşlenen olaylarla konumu birlikte sakla
+```
+
+`GET /v1/events?limit=1` için örnek ilk sayfa aşağıdadır. Örnek konum temsili olduğundan gerçek yanıttaki değeri kullan.
+
+```json
+{
+  "items":[{"eventId":"evt_0123456789abcdef","kind":"admission",
+    "recordedAt":"2027-02-01T10:00:00Z",
+    "message":{"id":"msg_0123456789abcdef","state":"queued","revision":1,
+      "acceptedAt":"2027-02-01T10:00:00Z","updatedAt":"2027-02-01T10:00:00Z",
+      "expiresAt":"2027-02-01T10:05:00Z","reference":"challenge_01ABC"}}],
+  "nextCursor":"1_0123456789abcdef0123456789abcdef0123456789a"
+}
+```
+
+1. İlk okumada `after` kullanma. Sayfa boyutu 1–100, varsayılan 50. Sonraki çağrı `GET /v1/events?after=<nextCursor>&limit=50`.
+2. Okuma konumunu kuruluş, ürün, servis, ortam ve tüketici adıyla sakla. Aynı tüketicinin birden çok kopyası çalışıyorsa tek birinin konumu ilerletmesini sağla.
+3. Kendi veritabanında `eventId` ile tekrarları ele. Her mesaj için yalnızca daha yüksek `revision` uygula. Tüm sayfa işlendikten sonra aynı işlemde `nextCursor` kaydet. Bir dış eylem gerekiyorsa bunu ürünün çıkış kuyruğuna yaz.
+4. Boş sayfada konumu koru. Kısa bir beklemeden sonra tekrar sor. Kesinti sonrası aynı sayfa yeniden gelebilir. Okuma diğer abonelerin kayıtlarını silmez.
+5. Son yedi günlük olaylar tutulur. `410 cursor_expired` alınırsa tutulan ilk sayfadan yeni akışı başlat, kendi kayıtlarındaki mesajları durum sorgusuyla uzlaştır ve yüksek sürümleri koru. Geçmişin tamamı yeniden kurulamayabilir. Normal durum kayıtları 30 gün tutulur.
+
+SES’in SNS → SQS akışı HodeMail’in sağlayıcıdan teslimat bilgisi alması içindir. Ürünler bu kuyruğa erişmez. İleride imzalı webhook eklenirse aynı olay kimliği ve sürümü kullanılacak. Bağlantı kesintilerinde REST günlüğünden eksikler tamamlanabilecek.

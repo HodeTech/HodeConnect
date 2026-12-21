@@ -1,4 +1,4 @@
-"""Offline checks for the proposed contract, fixtures and documentation links."""
+"""Offline checks for the pilot contract, fixtures and documentation links."""
 import json
 import re
 from copy import deepcopy
@@ -81,6 +81,26 @@ accepts("Message", dict(receipt, to=fixtures["login"]["to"]), False)
 accepts("Event", {"eventId": "evt_0123456789abcdef", "kind": "admission",
                   "recordedAt": receipt["acceptedAt"], "message": receipt})
 
+
+# Keep the onboarding guide, endpoint responses and schema in step.
+onboarding = (root / "docs/integration.md").read_text()
+cap, login, queued, page = [json.loads(block) for block in re.findall(r"```json\n(.*?)\n```", onboarding, re.S)]
+if login != fixtures["login"]:
+    raise ValueError("Integration guide disagrees with the sign-in fixture")
+responses = {}
+for path, item in spec["paths"].items():
+    operation = item.get("post", item.get("get"))
+    result = operation["responses"]
+    payload = (result.get("202") or result["200"])["content"]["application/json"]
+    accepts(payload["schema"]["$ref"].split("/")[-1], payload["example"])
+    responses[operation["operationId"]] = payload["example"]
+if [responses[key] for key in ["getCapabilities", "submitMessage", "listEvents"]] != [cap, queued, page]:
+    raise ValueError("Integration guide disagrees with OpenAPI responses")
+if page["items"][0]["message"] != queued:
+    raise ValueError("Admission event does not match the message")
+for example in spec["components"]["responses"]["Conflict"]["content"]["application/json"]["examples"].values():
+    accepts("Problem", example["value"])
+
 links = 0
 parser = MarkdownIt()
 for path in [root / "README.md", *sorted((root / "docs").glob("*.md"))]:
@@ -95,4 +115,4 @@ for path in [root / "README.md", *sorted((root / "docs").glob("*.md"))]:
             if root not in target.parents or not target.is_file():
                 raise ValueError(f"Missing or external file in {path.name}: {url}")
             links += 1
-print(f"OpenAPI, {len(fixtures)} fixtures, {len(invalid)+5} invalid cases, HTTP example, event and {links} local links passed")
+print(f"OpenAPI, {len(fixtures)} fixtures, {len(invalid)+5} invalid cases, {len(responses)} responses, both guides and {links} local links passed")

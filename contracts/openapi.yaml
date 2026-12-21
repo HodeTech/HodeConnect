@@ -2,12 +2,32 @@ openapi: 3.1.0
 info:
   title: HodeMail application API
   version: 0.1.0
-  description: Proposed v1 contract. One credential authorizes one application in one environment. All addresses and hosts are examples.
+  description: Local v1 pilot. One credential authorizes one application in one environment. All addresses and hosts are examples.
 servers:
+  - url: http://127.0.0.1:3100
+    description: Local development only
   - url: https://api.hodemail.example
+    description: Reserved placeholder for deployment
 security:
   - ApplicationToken: []
 paths:
+  /v1/capabilities:
+    get:
+      operationId: getCapabilities
+      summary: Inspect the current credential and its application policies
+      description: Available to every valid application token. Only messages.write can submit the listed templates.
+      responses:
+        '200':
+          description: Caller context without secret values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Capabilities' }
+              example: {"organization":"hodetech","project":"relavium","application":"identity","environment":"development","scopes":["messages.write","messages.read"],"credentialExpiresAt":"2027-03-01T00:00:00Z","limitPerMinute":30,"recipientLimitPerHour":5,"templates":[{"sender":"accounts","key":"sign-in-code","version":1,"locales":["en-US","tr-TR"],"schedule":false,"replyProfiles":[]}]}
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
   /v1/messages:
     post:
       operationId: submitMessage
@@ -38,8 +58,16 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Message' }
+              example: {"id":"msg_0123456789abcdef","state":"queued","revision":1,"acceptedAt":"2027-02-01T10:00:00Z","updatedAt":"2027-02-01T10:00:00Z","expiresAt":"2027-02-01T10:05:00Z","reference":"challenge_01ABC"}
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/Throttled' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /v1/messages/{messageId}:
     parameters:
@@ -53,7 +81,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Message' }
+              example: {"id":"msg_0123456789abcdef","state":"delivered","revision":4,"acceptedAt":"2027-02-01T10:00:00Z","updatedAt":"2027-02-01T10:00:04Z","expiresAt":"2027-02-01T10:05:00Z","reference":"challenge_01ABC"}
         '404': { $ref: '#/components/responses/NotFound' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /v1/messages/{messageId}/cancel:
     parameters:
@@ -68,8 +101,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Message' }
+              example: {"id":"msg_0123456789abcdef","state":"cancelled","revision":2,"acceptedAt":"2027-02-01T10:00:00Z","updatedAt":"2027-02-01T10:00:01Z","expiresAt":"2027-02-01T10:05:00Z","reference":"challenge_01ABC"}
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /v1/events:
     get:
@@ -88,25 +126,21 @@ paths:
           description: Events in durable append order, scoped to the credential
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [items, nextCursor]
-                properties:
-                  items:
-                    type: array
-                    maxItems: 100
-                    items: { $ref: '#/components/schemas/Event' }
-                  nextCursor: { $ref: '#/components/schemas/Cursor' }
+              schema: { $ref: '#/components/schemas/EventPage' }
+              example: {"items":[{"eventId":"evt_0123456789abcdef","kind":"admission","recordedAt":"2027-02-01T10:00:00Z","message":{"id":"msg_0123456789abcdef","state":"queued","revision":1,"acceptedAt":"2027-02-01T10:00:00Z","updatedAt":"2027-02-01T10:00:00Z","expiresAt":"2027-02-01T10:05:00Z","reference":"challenge_01ABC"}}],"nextCursor":"1_0123456789abcdef0123456789abcdef0123456789a"}
         '410':
           description: Cursor expired. Reconcile message IDs before restarting the feed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problem' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
-    ApplicationToken: {type: http, scheme: bearer, description: Opaque server credential scoped to a project and environment}
+    ApplicationToken: {type: http, scheme: bearer, description: "Opaque server credential scoped to organization, project, application and environment"}
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
@@ -124,6 +158,9 @@ components:
       description: Key reused with a different body or cancellation lost the dispatch race
       content:
         application/json:
+          examples:
+            conflict: {value: {code: conflict, requestId: req_01ABC}}
+            cancellation: {value: {code: too_late, requestId: req_01DEF}}
           schema: { $ref: '#/components/schemas/Problem' }
     NotFound:
       description: Missing or outside the current application scope
@@ -145,6 +182,50 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    EventPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/Event' }
+        nextCursor: { $ref: '#/components/schemas/Cursor' }
+    Capabilities:
+      type: object
+      additionalProperties: false
+      required: [organization, project, application, environment, scopes, credentialExpiresAt, limitPerMinute, recipientLimitPerHour, templates]
+      properties:
+        organization: { $ref: '#/components/schemas/Slug' }
+        project: { $ref: '#/components/schemas/Slug' }
+        application: { $ref: '#/components/schemas/Slug' }
+        environment: { type: string, enum: [development, staging] }
+        scopes:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          items: { type: string, enum: [messages.write, messages.read, messages.cancel, events.read] }
+        credentialExpiresAt: { $ref: '#/components/schemas/Time' }
+        limitPerMinute: {type: integer, minimum: 1}
+        recipientLimitPerHour: {type: integer, minimum: 1}
+        templates:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [sender, key, version, locales, schedule, replyProfiles]
+            properties:
+              sender: {type: string, enum: [accounts, alerts, billing]}
+              key: {type: string, enum: [sign-in-code, monitor-change, renewal-reminder]}
+              version: {type: integer, minimum: 1}
+              locales:
+                type: array
+                items: {type: string, enum: [en-US, tr-TR]}
+              schedule: {type: boolean}
+              replyProfiles:
+                type: array
+                items: {type: string, const: support}
     Slug:
       type: string
       pattern: '^[a-z][a-z0-9-]{0,47}$(?![\s\S])'

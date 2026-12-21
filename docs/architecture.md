@@ -1,13 +1,13 @@
 # Delivery architecture
 
-**Proposal** · Start with a TypeScript service, independent worker processes, PostgreSQL and a private operator UI. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeMail. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
+**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The private console, control API, lease management, cost reservations and full reconciliation in this design are later work. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeMail. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
 
 ```mermaid
 flowchart LR
   App[Product outbox] --> API[Application API]
   API --> DB[(PostgreSQL ledger and due work)]
-  Admin[Private console] --> Control[Policy and audit API]
-  Control --> DB
+  Admin[Future private console] -.-> Control[Future policy and audit API]
+  Control -.-> DB
   DB --> W[Dispatch workers]
   W --> R[Template renderer and policy]
   R --> Adapter[Bound provider adapter]
@@ -19,7 +19,7 @@ flowchart LR
   F --> DB
   DB --> Read[Scoped projections and event feed]
   Read --> App
-  Read --> Control
+  Read -.-> Control
 ```
 
 Use one repository and one migration history. Isolate API, administration, rendering, dispatch and provider ingestion with separate identities and database grants. Only dispatch needs outbound send permission. A dashboard outage must leave existing approved routes usable while their policy remains current. A policy authority outage stops new submissions to providers. Keep secrets in the deployment secret store. An application has no direct path to a provider.

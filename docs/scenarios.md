@@ -1,6 +1,6 @@
 # Product scope and use cases
 
-HodeMail gives product backends a consistent delivery API and gives operators evidence of what happened across projects. The initial workload assumes three or four HodeTech applications with unknown traffic. All release boundaries below are proposals. See the [rollout and evidence plan](roadmap.md).
+HodeMail gives product backends a consistent delivery API and gives operators evidence of what happened across projects. The initial workload assumes three or four HodeTech applications with unknown traffic. Internal products come first. The local pilot implements S01–S03 and the offline part of S19. Broader release controls below are proposals. See the [rollout and evidence plan](roadmap.md).
 
 ## Ownership
 
