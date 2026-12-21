@@ -35,6 +35,9 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T27 | Alert firing, recovery, low sample count, silent target | Rule fixtures and real test routing demonstrate meaningful alerts without circular email dependencies. |
 | T28 | Dashboard queries over multiple replicas and scopes | No duplicated shared gauges, cross-tenant access, synthetic/live mixing or unbounded series growth. |
 | T32 | Reuse a product template under a second brand, change the origin, then revoke one scope | No borrowed privileges, substituted content, external asset fetch, duplicate intent or leaked audience. Unaffected apps continue. |
+| T33 | Invalid placeholders, colors, destination, locale or caller-supplied brand | Fail before dispatch. Trusted text renders identically in independent processes and HTML escapes all values. |
+| T34 | Queue under one generation, publish a second, restart a stale worker, then drain or revoke | Admission and discovery agree. Retained revisions render original copy. Removed grants stop the job. Stale processes cannot fall back. |
+| T35 | Attempt to release without owner approval, rollback evidence or simulator proof | M2c precedes M3 and M4. A local test alone never qualifies a product. |
 
 ## Evidence boundary for 0.2.0
 
@@ -56,3 +59,7 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 - [M2-11 to M2-13](phases/02-hardening/review.md) exercise T03–T12 and T16 in part. The batch sizes 99, 100, 101 and 201, a backward clock, outstanding provider responses, operator-safe status reads, definitive late refusals, queue replay and all six template outputs have regression tests. Provider cost, process fencing and real recovery remain open.
 - [M2b-01 to M2b-05](phases/02b-observability/implementation.md) exercise T22–T28 locally. A separate API and restarted worker preserve the trace. The independent test receiver confirms a Collector outage and recovery. A simulated two-replica test filters stale or duplicate gauges. External paging, load, access and data lifecycle require separate evidence.
 - [M0-05](phases/00-scope/product-boundaries.md) records ownership. T32 is planned for the catalog and a third product. It has no production sign-off.
+
+## Local evidence for 0.4.0 · 22 December 2026
+
+[M2c-01 to 04 and 06](phases/02c-catalog/implementation.md) exercise T02–T05, T08–T09 and T32–T34 locally. Three isolated development profiles, two languages, a reused template, version retirement, grant withdrawal, stale workers, revision conflicts and rollback at a higher generation have synthetic evidence. The tracker checks the ordering part of T35. It cannot approve content, impersonate a reviewer, authorize a provider or open a route. M2c-05, 07 and 08, M3 and M4 remain open.

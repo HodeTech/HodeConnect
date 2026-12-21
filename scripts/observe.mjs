@@ -1,6 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import {
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { resolve, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
@@ -54,11 +60,32 @@ async function until(fn, reason, seconds = 60) {
 const probe = (name) => inside("scripts/observe-proof.mjs", name) === "ok";
 try {
   write("token", token);
+  const catalogToken = random();
+  write("catalog-token", catalogToken);
+  const profile = JSON.parse(
+    readFileSync("contracts/catalog/examples.json", "utf8"),
+  ).find((p) => p.project === "relavium");
+  assert(
+    profile?.route.type === "sink" &&
+      profile.environment === "development" &&
+      profile.catalog,
+  );
+  const catalogApp = {
+    ...profile,
+    credentials: [
+      {
+        sha256: createHash("sha256").update(catalogToken).digest("hex"),
+        scopes: ["messages.write"],
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+    ],
+  };
   write("metrics", random());
   write("grafana", grafana, 0o600);
   write(
     "registry.json",
     JSON.stringify([
+      catalogApp,
       {
         organization: "hodetech",
         project: "sample",
@@ -96,7 +123,7 @@ try {
  grant select,insert,update on hm_stream to hodemail;
  grant select,insert,update,delete on hm_message to hodemail;
  grant select,insert,delete on hm_event to hodemail;
- grant select,insert on hm_evidence,hm_suppression to hodemail;
+ grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
  grant select on hm_control to hodemail;`,
   );
   console.log("Starting disposable HodeMail lab", project);
@@ -142,7 +169,7 @@ try {
       90,
     );
     console.log(
-      "A message admitted while the worker was down kept its original trace.",
+      "A catalog message admitted while the worker was down kept its original trace.",
     );
     docker("stop", "-t", "2", "collector");
     assert.match(

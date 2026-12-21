@@ -1,6 +1,6 @@
 {
   "name": "@hodetech/hodemail",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.18.0",
@@ -16,6 +16,8 @@
     "start": "node dist/src/main.js",
     "observe": "pnpm build && node scripts/observe.mjs",
     "observe:check": "pnpm build && node scripts/observe.mjs check",
+    "catalog:preview": "pnpm build && node scripts/catalog-preview.mjs",
+    "demo:catalog": "pnpm build && node scripts/local.mjs demo",
     "demo": "pnpm build && node scripts/local.mjs demo",
     "bench:review":"pnpm build && node scripts/local.mjs review",
     "observe:rules": "docker run --rm --network none --entrypoint /bin/promtool -v \"$PWD/observability/prometheus:/etc/hm:ro\" -w /etc/hm prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd test rules rules.test.yml",

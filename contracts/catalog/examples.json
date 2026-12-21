@@ -1,0 +1,175 @@
+[
+  {
+    "organization": "hodetech",
+    "project": "relavium",
+    "app": "identity",
+    "environment": "development",
+    "enabled": true,
+    "limitPerMinute": 30,
+    "recipientLimitPerHour": 10,
+    "route": {
+      "type": "sink"
+    },
+    "from": {
+      "accounts": "accounts@relavium.example.org"
+    },
+    "catalog": {
+      "scope": "hodetech/relavium/identity/development",
+      "generation": 1,
+      "brands": [
+        {
+          "revision": "relavium-brand-1",
+          "domain": "relavium.example.org",
+          "name": "Relavium",
+          "mark": "R",
+          "accent": "#5341D2"
+        }
+      ],
+      "products": [
+        {
+          "revision": "relavium-copy-1",
+          "sender": "accounts",
+          "key": "sign-in-code",
+          "version": 1,
+          "copy": {
+            "tr-TR": {
+              "subject": "Relavium giriş kodunuz",
+              "body": "Relavium’a giriş kodunuz {{code}}. Bu kodu kimseyle paylaşmayın."
+            },
+            "en-US": {
+              "subject": "Your Relavium sign-in code",
+              "body": "Your Relavium sign-in code is {{code}}. Do not share this code."
+            }
+          }
+        }
+      ],
+      "grants": [
+        {
+          "brand": "relavium-brand-1",
+          "template": "relavium-copy-1",
+          "locales": [
+            "tr-TR",
+            "en-US"
+          ],
+          "state": "active"
+        }
+      ]
+    }
+  },
+  {
+    "organization": "hodetech",
+    "project": "uptimefinch",
+    "app": "notifier",
+    "environment": "development",
+    "enabled": true,
+    "limitPerMinute": 30,
+    "recipientLimitPerHour": 10,
+    "route": {
+      "type": "sink"
+    },
+    "from": {
+      "alerts": "alerts@uptimefinch.example.org"
+    },
+    "catalog": {
+      "scope": "hodetech/uptimefinch/notifier/development",
+      "generation": 1,
+      "brands": [
+        {
+          "revision": "uptimefinch-brand-1",
+          "domain": "uptimefinch.example.org",
+          "name": "UptimeFinch",
+          "mark": "UF",
+          "accent": "#007660"
+        }
+      ],
+      "products": [
+        {
+          "revision": "uptimefinch-copy-1",
+          "sender": "alerts",
+          "key": "monitor-change",
+          "version": 1,
+          "copy": {
+            "tr-TR": {
+              "subject": "UptimeFinch durum değişikliği",
+              "body": "{{monitor}} için durum değişti. Yeni durum {{state}}. Olay numarası {{incidentId}}."
+            },
+            "en-US": {
+              "subject": "UptimeFinch status update",
+              "body": "Status for {{monitor}} changed to {{state}}. Incident {{incidentId}}."
+            }
+          }
+        }
+      ],
+      "grants": [
+        {
+          "brand": "uptimefinch-brand-1",
+          "template": "uptimefinch-copy-1",
+          "locales": [
+            "tr-TR",
+            "en-US"
+          ],
+          "state": "active"
+        }
+      ]
+    }
+  },
+  {
+    "organization": "hodetech",
+    "project": "sample",
+    "app": "billing",
+    "environment": "development",
+    "enabled": true,
+    "limitPerMinute": 30,
+    "recipientLimitPerHour": 10,
+    "route": {
+      "type": "sink"
+    },
+    "from": {
+      "billing": "billing@sample.example.org"
+    },
+    "accountOrigin": "https://app.sample.example.org",
+    "support": "support@sample.example.org",
+    "catalog": {
+      "scope": "hodetech/sample/billing/development",
+      "generation": 1,
+      "brands": [
+        {
+          "revision": "sample-brand-1",
+          "domain": "sample.example.org",
+          "name": "Sample & Co",
+          "mark": "SC",
+          "accent": "#9C450B"
+        }
+      ],
+      "products": [
+        {
+          "revision": "sample-copy-1",
+          "sender": "billing",
+          "key": "renewal-reminder",
+          "version": 2,
+          "copy": {
+            "tr-TR": {
+              "subject": "Aboneliğiniz yenilenecek",
+              "body": "{{plan}} aboneliğiniz {{renewalDate}} tarihinde yenilenecek. Aboneliğinizi yönetin {{billingUrl}}"
+            },
+            "en-US": {
+              "subject": "Upcoming renewal",
+              "body": "Your {{plan}} subscription renews on {{renewalDate}}. Manage your plan at {{billingUrl}}"
+            }
+          }
+        }
+      ],
+      "grants": [
+        {
+          "brand": "sample-brand-1",
+          "template": "sample-copy-1",
+          "locales": [
+            "tr-TR",
+            "en-US"
+          ],
+          "state": "active"
+        }
+      ]
+    }
+  }
+]

@@ -1,3 +1,4 @@
+import { catalogSchema, checkCatalog, published } from "../messages/catalog.js";
 import { templates } from "../messages/templates.js";
 import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -32,6 +33,7 @@ const application = z.strictObject({
   limitPerMinute: z.int().positive().max(10000),
   recipientLimitPerHour: z.int().positive().max(1000),
   route: channel,
+  catalog: catalogSchema.optional(),
   from: z.strictObject({
     accounts: address.optional(),
     alerts: address.optional(),
@@ -74,6 +76,7 @@ export function registry(input: unknown): App[] {
     for (const c of a.credentials) unique(c.sha256);
     if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
       throw Error("Incomplete sender profiles");
+    if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
     const r = a.route;
     if (r.type === "ses-simulator") {
       if (a.environment !== "staging")
@@ -121,9 +124,12 @@ export function capabilities({ app, key }: Caller) {
       .map((sender) => ({
         sender,
         ...templates[sender],
-        locales: ["en-US", "tr-TR"],
+        locales: app.catalog
+          ? published(app.catalog, sender)
+          : ["en-US", "tr-TR"],
         schedule: sender === "billing",
         replyProfiles: sender === "billing" && app.support ? ["support"] : [],
-      })),
+      }))
+      .filter((t) => t.locales.length > 0),
   };
 }

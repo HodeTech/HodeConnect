@@ -1,5 +1,7 @@
 # End-to-end workflows
 
+The [queue and worker guide](queue-worker.md) documents polling, priority, retries and crash recovery. [Catalog activation](catalog.md) shares the application stream lock with admission and claim. A retained edition may drain under a new generation. A revoked edition stops before the provider call.
+
 ## Current responsibility boundaries
 
 | Boundary | Entrypoint | Authoritative data | Failure contract |

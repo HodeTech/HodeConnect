@@ -1,3 +1,5 @@
+import { compose, engineRevision } from "./engine.js";
+import { edition } from "./catalog.js";
 import type { RenderedMail } from "../../contracts/provider.js";
 import type { Submission } from "./model.js";
 import { type App, digest } from "../access/registry.js";
@@ -15,7 +17,7 @@ export const binding = (app: App, b: Submission) =>
       template: b.template.key,
       version: b.template.version,
       locale: b.template.locale,
-      renderer: "pilot-1",
+      renderer: app.catalog ? engineRevision : "pilot-1",
     }),
   );
 export const legacyBinding = (app: App) =>
@@ -32,56 +34,19 @@ export function render(
   app: App,
   b: Submission,
   attemptId: string,
+  pin?: string,
 ): RenderedMail {
   const t = b.template;
-  const tr = t.locale === "tr-TR";
   const from = app.from[b.sender];
   if (!from || (b.replyTo && !app.support)) throw Error("Sender unavailable");
-  let subject: string, text: string, purpose: RenderedMail["purpose"];
-  switch (t.key) {
-    case "sign-in-code": {
-      purpose = "authentication";
-      subject = tr ? "Giriş kodunuz" : "Your sign-in code";
-      text = tr
-        ? `Giriş kodunuz ${t.variables.code}. Bu kodu kimseyle paylaşmayın.`
-        : `Your sign-in code is ${t.variables.code}. Do not share this code.`;
-      break;
-    }
-    case "renewal-reminder": {
-      if (!app.accountOrigin) throw Error("Origin unavailable");
-      purpose = "transactional";
-      subject = tr ? "Abonelik hatırlatması" : "Subscription reminder";
-      const { plan, renewalDate } = t.variables;
-      text =
-        (tr
-          ? `${plan} aboneliğiniz ${renewalDate} tarihinde yenilenecek.`
-          : `Your ${plan} plan renews on ${renewalDate}.`) +
-        " " +
-        new URL("/billing", app.accountOrigin).href;
-      break;
-    }
-    case "monitor-change": {
-      purpose = "alert";
-      subject = tr ? "Hizmet durumu değişti" : "Service status changed";
-      const { monitor, state, incidentId } = t.variables;
-      const description = tr
-        ? {
-            degraded: "performans düştü",
-            down: "erişilemiyor",
-            recovered: "düzeldi",
-          }[state]
-        : state;
-      text = `${monitor} — ${description} (${incidentId})`;
-      break;
-    }
-  }
-  const html =
-    "<p>" +
-    text
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;") +
-    "</p>";
+  const selected = app.catalog ? edition(app.catalog, b, pin) : undefined;
+  if ((app.catalog || pin !== undefined) && !selected)
+    throw Error("Missing content edition");
+  const { subject, text, html, purpose } = compose(
+    t,
+    app.accountOrigin,
+    selected,
+  );
   return {
     attemptId,
     purpose,

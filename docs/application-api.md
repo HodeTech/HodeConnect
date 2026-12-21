@@ -1,5 +1,7 @@
 # Sending from an application
 
+In 0.4.0 the [optional server catalog](integrations/catalog.md) filters discovery by active sender, template and locale. An empty template list disables new sends for that application. The five v1 operations and client fields are unchanged. No client selects branding or a provider.
+
 **Local v1 pilot** · [OpenAPI 3.1](../contracts/openapi.yaml) defines the wire format. The [local service](pilot.md) listens on loopback. Remote hosts in examples are placeholders. Use a clock fixed at 2027-02-01 10:00 UTC for the examples. Generate fresh absolute deadlines for future tests.
 
 ## Connect a project

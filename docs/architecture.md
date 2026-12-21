@@ -1,5 +1,7 @@
 # Delivery architecture
 
+For the current PostgreSQL job, pull feed, worker loops and handoff guarantees see [queue and worker](engineering/queue-worker.md). [M2c](roadmap/phases/02c-catalog/README.md) binds the accepted message to a scoped [catalog](engineering/catalog.md) before SES qualification and rollout.
+
 **Product boundaries.** The [six responsibilities](engineering/product-architecture.md) govern code ownership, authority and versioning. See [runtime modules](decisions/0004-module-boundaries.md) and [telemetry](engineering/observability.md).
 
 **Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The private console, control API, lease management, cost reservations and full reconciliation in this design are later work. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeMail. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.

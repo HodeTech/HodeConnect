@@ -13,7 +13,17 @@ const prom = async (expr) =>
     .data.result;
 const mode = process.argv[2];
 if (mode === "enqueue") {
-  const token = readFileSync(process.env.HM_TOKEN_FILE, "utf8");
+  const token = readFileSync("/run/secrets/catalog-token", "utf8");
+  const caps = await (
+    await fetch("http://127.0.0.1:3100/v1/capabilities", {
+      headers: { authorization: "Bearer " + token },
+    })
+  ).json();
+  assert.equal(caps.project, "relavium");
+  assert.deepEqual(
+    caps.templates.map((t) => t.key),
+    ["sign-in-code"],
+  );
   const message = JSON.parse(
     readFileSync("contracts/examples/sign-in.json", "utf8"),
   );

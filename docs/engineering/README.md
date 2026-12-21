@@ -1,10 +1,12 @@
 # HodeMail mühendislik el kitabı
 
-**Sürüm 0.3.0 · Yerel doğrulama.** Ürün API’si `/v1`. Canlı ortam tanımlı değil. Sağlayıcı kimlik bilgisi, kullanıcı verisi veya kurum adına harcama gerektirmeden [yerel deneme](../../README.md) yapılabilir.
+**Sürüm 0.4.0 · Yerel doğrulama.** Ürün API’si `/v1`. Canlı ortam tanımlı değil. Sağlayıcı kimlik bilgisi, kullanıcı verisi veya kurum adına harcama gerektirmeden [yerel deneme](../../README.md) yapılabilir.
 
 | Başlangıç noktası | Okuma sırası |
 | --- | --- |
 | Ürün sınırlarını tanımlayacağım | [Altı sorumluluk](product-architecture.md) → [Modül kararı](../decisions/0004-module-boundaries.md) → [Ürün ekleme](../integrations/onboarding.md) |
+| Marka ve ürün şablonları | [Karar](../decisions/0005-catalog.md) → [Katalog](catalog.md) → [Değişiklik ve geri dönüş](../runbooks/catalog.md) |
+| Mesaj nasıl işleniyor? | [Kuyruk ve işçi](queue-worker.md) → [İş akışları](workflows.md) → [Kurtarma](../runbooks/recovery.md) |
 | Gözlem ve müdahale | [Sinyaller](observability.md) → [Yerel panel ve alarm](../runbooks/observability.md) → [M2b](../roadmap/phases/02b-observability/README.md) |
 | Bir ürünü bağlayacağım | [Entegrasyon sözleşmesi](../integration.md) → [Ürün rehberleri](../integrations/README.md) → [İstemci deneyimi](experience.md) |
 | Bir API değişikliği yapacağım | [Fazlar](../roadmap/README.md) → [OpenAPI](../../contracts/openapi.yaml) → [İş akışları](workflows.md) → [Değişiklik kaydı](change-template.md) |
@@ -14,7 +16,7 @@
 
 ## Hangi belge hangi konuda geçerli?
 
-- Alan adları ve yanıt şemaları için OpenAPI, uygulanan veri yapısı için [001](../../db/001.sql), [002](../../db/002.sql), [003](../../db/003.sql) ve [004](../../db/004.sql) sıralı geçişleri esas alınır.
+- Alan adları ve yanıt şemaları için OpenAPI, uygulanan veri yapısı için [001](../../db/001.sql), [002](../../db/002.sql), [003](../../db/003.sql), [004](../../db/004.sql) ve [005](../../db/005.sql) sıralı geçişleri esas alınır.
 - [Pilot kurulumu](../pilot.md) ve [iş akışları](workflows.md) bugün çalışan davranışı açıklar. Hedef mimari, panel ve işletim önerileri gelecekteki işleri de içerir.
 - İş durumu ilgili fazdaki tek satırda tutulur. Kararlar gerekçeyi, uygulama kaydı değişikliği, kabul tablosu doğrulama sınırını gösterir. Yeni bir karar öncekinin yerini alırsa eski kayıt korunur.
 - Sürüm kaydı, kanıt ve kullanıcı rehberi aynı değişiklikle güncellenir. [Katkı kuralları](../../CONTRIBUTING.md) gelecekteki geliştirmeleri de kapsar.

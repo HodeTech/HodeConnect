@@ -1,3 +1,4 @@
+import { activate, type CatalogState } from "./catalog.js";
 import type { Observability, Transition } from "../observability/metrics.js";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -31,6 +32,7 @@ export interface Row {
   reference: string | null;
 }
 export interface Tx {
+  catalog: CatalogState;
   db: PoolClient;
   s: string;
   now: Date;
@@ -155,13 +157,16 @@ export class Transactions {
           "insert into hm_stream(scope,key_check) values ($1,$2) on conflict do nothing",
           [s, check],
         );
-      const { rows } = await db.query<{ floor: string; key_check: string }>(
-        "select floor,key_check from hm_stream where scope=$1" +
+      const { rows } = await db.query<
+        CatalogState & { floor: string; key_check: string }
+      >(
+        "select floor,key_check,catalog_generation,catalog_digest from hm_stream where scope=$1" +
           (read ? "" : " for update"),
         [s],
       );
       if (rows[0]?.key_check !== check) throw Error("Master key mismatch");
       const tx: Tx = {
+        catalog: rows[0]!,
         committed: [],
         replay: false,
         db,
@@ -200,7 +205,7 @@ export class Transactions {
     }
   }
   async ready(app: App) {
-    await this.run(app, async () => {});
+    await this.run(app, (t) => activate(t, app));
   }
   protected authorized<T>(
     caller: Caller,

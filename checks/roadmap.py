@@ -68,11 +68,16 @@ def main():
     cases = set(re.findall(r"^\| (T\d{2}) \|", tests, re.M))
     require({f"T{n:02}" for n in range(1, 22)} <= cases, "Missing baseline acceptance scenario")
     tasks, linked, phases, indexes, records = set(), set(), {}, set(), set()
+    gates = {"M2c": {"M0", "M1"}, "M3": {"M2", "M2b", "M2c"}, "M4": {"M2c", "M3"}}
+    task_states = {}
     for phase, name, state, parents, owner in rows(catalog):
         require(re.fullmatch(r"M\d+[a-z]?", phase) and phase not in phases, f"Invalid phase {phase}")
         require(state in states and owner, f"Invalid phase state or owner {phase}")
         dependencies = [] if parents == "—" else parents.split(", ")
         require(all(dep in phases for dep in dependencies), f"Undefined or out-of-order dependency for {phase}")
+        require(gates.get(phase, set()) <= set(dependencies), f"Release gate missing for {phase}")
+        if phase in {"M3", "M4"} and state in {"active", "local"}:
+            require(all(phases[d] == "accepted" for d in dependencies), f"Premature start {phase}")
         if state == "accepted":
             require(all(phases[d] == "accepted" for d in dependencies), f"Open predecessor of {phase}")
         phases[phase] = state
@@ -85,6 +90,9 @@ def main():
             require(re.fullmatch(phase + r"-\d{2}", task) and task not in tasks, f"Invalid task ID {task}")
             tasks.add(task)
             require(status in states and summary, f"Invalid task {task}")
+            task_states[task] = status
+            if phase in {"M3", "M4"} and status in {"active", "local", "accepted"}:
+                require(all(phases[d] == "accepted" for d in dependencies), f"Premature start {task}")
             if state == "accepted":
                 require(status == "accepted", f"Open task {task} in accepted phase")
             mapped = set(references.split(", "))
@@ -95,6 +103,12 @@ def main():
                 require(record.parent == path.parent and record != path and task in record.read_text(),
                         f"{task} needs a linked implementation record in the same phase")
                 records.add(record)
+    require({f"M2c-{n:02}" for n in range(1, 9)} <= tasks, "Missing catalog deliverable")
+    require({f"M4-{n:02}" for n in range(1, 5)} <= tasks, "Missing rollout deliverable")
+    if task_states["M4-04"] in {"active", "local", "accepted"}:
+        require(all(task_states[f"M4-{n:02}"] == "accepted" for n in range(1, 4)),
+                "Canary requires production isolation, staging and restore acceptance")
+    require(set(gates) <= set(phases), "Missing product release phase")
     require(indexes == set((plan / "phases").glob("*/README.md")), "Untracked phase directory")
     require(cases == linked, f"Unowned acceptance scenarios {cases - linked}")
     require(set((plan / "phases").glob("*/*.md")) == indexes | records,

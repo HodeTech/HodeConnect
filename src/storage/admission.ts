@@ -1,6 +1,8 @@
 import { type App } from "../access/registry.js";
 import { Vault, opaque } from "../access/vault.js";
 import { Problem, timing, type Submission } from "../messages/model.js";
+import { ensureCurrent } from "./catalog.js";
+import { edition } from "../messages/catalog.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { evidenceRoute, binding } from "../messages/render.js";
 import { simulatorAddress } from "../delivery/routing.js";
@@ -37,8 +39,11 @@ export async function admit(
     t.replay = true;
     return view(original);
   }
+  ensureCurrent(t, app);
+  const content = app.catalog ? edition(app.catalog, b) : undefined;
   if (paused) throw new Problem(503, "unavailable", undefined, 30);
   if (
+    (app.catalog && !content) ||
     !matchesTemplate(b) ||
     !app.from[b.sender] ||
     (b.replyTo && !app.support) ||
@@ -61,8 +66,8 @@ export async function admit(
   const state = suppressed ? "suppressed" : due > +now ? "scheduled" : "queued";
   const result = await db.query<Row>(
     `insert into hm_message
-   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route)
-   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16) returning ${columns}`,
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17) returning ${columns}`,
     [
       s,
       id,
@@ -80,6 +85,7 @@ export async function admit(
       new Date(end),
       parent,
       evidenceRoute(app),
+      content?.pin ?? null,
     ],
   );
   return emit(t, result.rows[0]!, "admission");

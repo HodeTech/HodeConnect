@@ -1,0 +1,146 @@
+import { z } from "zod";
+import { canonicalize } from "json-canonicalize";
+import { createHash } from "node:crypto";
+import type { Sender, Submission } from "./model.js";
+import {
+  brandProfile,
+  engineRevision,
+  locale,
+  revision,
+  translations,
+  validateCopy,
+  type Locale,
+} from "./engine.js";
+import { templates } from "./templates.js";
+
+const product = z.strictObject({
+  revision,
+  sender: z.enum(["accounts", "alerts", "billing"]),
+  key: z.enum(["sign-in-code", "monitor-change", "renewal-reminder"]),
+  version: z.int().positive(),
+  copy: translations,
+});
+const grant = z.strictObject({
+  brand: revision,
+  template: revision,
+  locales: z.array(locale).min(1).max(2),
+  state: z.enum(["active", "draining"]),
+});
+export const catalogSchema = z.strictObject({
+  scope: z.string().min(1).max(200),
+  generation: z.int().positive().max(2147483647),
+  brands: z.array(brandProfile).min(1).max(16),
+  products: z.array(product).min(1).max(32),
+  grants: z.array(grant).max(64),
+});
+type Catalog = z.infer<typeof catalogSchema>;
+type Profiles = Partial<Record<Sender, string | undefined>>;
+type Grant = z.infer<typeof grant>;
+const hash = (value: unknown) =>
+  createHash("sha256").update(canonicalize(value)).digest("hex");
+function resolve(c: Catalog, permission: Grant) {
+  const brand = c.brands.find((b) => b.revision === permission.brand);
+  const product = c.products.find((t) => t.revision === permission.template);
+  if (!brand || !product) throw Error("Missing catalog revision");
+  return { brand, product };
+}
+export function checkCatalog(c: Catalog, scope: string, from: Profiles) {
+  if (c.scope !== scope) throw Error("Foreign catalog scope");
+  for (const records of [c.brands, c.products]) {
+    if (new Set(records.map((r) => r.revision)).size !== records.length)
+      throw Error("Duplicate revision");
+  }
+  for (const t of c.products) {
+    const allowed = templates[t.sender];
+    if (t.version !== allowed.version || t.key !== allowed.key)
+      throw Error("Unsupported product contract");
+    for (const copy of Object.values(t.copy)) validateCopy(t.key, copy.body);
+  }
+  const active = new Set<string>();
+  const permissions = new Set<string>();
+  for (const g of c.grants) {
+    const { brand, product } = resolve(c, g);
+    const sender = from[product.sender];
+    if (!sender || sender.split("@").at(-1)?.toLowerCase() !== brand.domain)
+      throw Error("Unapproved catalog sender");
+    for (const language of g.locales) {
+      const tuple = product.sender + "/" + language;
+      const identity = tuple + "/" + brand.revision + "/" + product.revision;
+      if (
+        permissions.has(identity) ||
+        (g.state === "active" && active.has(tuple))
+      )
+        throw Error("Ambiguous grant");
+      permissions.add(identity);
+      if (g.state === "active") active.add(tuple);
+    }
+  }
+}
+export function published(c: Catalog, sender: Sender) {
+  const available = new Set<Locale>();
+  for (const grant of c.grants) {
+    if (grant.state === "active" && resolve(c, grant).product.sender === sender)
+      for (const lang of grant.locales) available.add(lang);
+  }
+  return locale.options.filter((lang) => available.has(lang));
+}
+export function artifacts(c: Catalog) {
+  return [
+    ...c.brands.map((b) => ({
+      kind: "brand",
+      revision: b.revision,
+      digest: hash(b),
+    })),
+    ...c.products.map((p) => ({
+      kind: "product",
+      revision: p.revision,
+      digest: hash(p),
+    })),
+  ];
+}
+export function catalogDigest(
+  c: Catalog,
+  from: Profiles,
+  support: string | undefined,
+  origin: string | undefined,
+  route: unknown,
+) {
+  return hash({
+    catalog: c,
+    engineRevision,
+    from,
+    support: support ?? null,
+    origin: origin ?? null,
+    route,
+  });
+}
+
+// Discovery and admission use active entries. A worker can additionally use a
+// retained entry only when the stored content hash matches that exact edition.
+export function edition(c: Catalog, body: Submission, pin?: string) {
+  const t = body.template;
+  for (const grant of c.grants) {
+    if (
+      (pin === undefined && grant.state !== "active") ||
+      !grant.locales.includes(t.locale)
+    )
+      continue;
+    const { brand, product } = resolve(c, grant);
+    if (
+      product.sender !== body.sender ||
+      product.key !== t.key ||
+      product.version !== t.version
+    )
+      continue;
+    const fingerprint = hash({
+      engineRevision,
+      scope: c.scope,
+      brand,
+      product,
+      locale: t.locale,
+    });
+    if (pin === undefined || pin === fingerprint)
+      return { brand, copy: product.copy[t.locale], pin: fingerprint };
+  }
+  return undefined;
+}

@@ -5,8 +5,8 @@
 ## Bugün nerede duruyoruz?
 
 - **Ürün ve altyapı** M0 kapsamında ilk kritik olmayan bildirimi, sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
-- **Mühendislik** M1 yerel akışını kurdu. M2-01 ve M2-02 ile [teknik inceleme düzeltmeleri](phases/02-hardening/review.md) yerel olarak doğrulandı. Sıradaki iş **M2-03**. Ortak sağlayıcı kotasını, bütçeyi ve şirket içindeki servislerin birbirine etkisini tek işlemde ele alır. Tasarım ve sentetik testler M0 ile paralel ilerleyebilir.
-- **Yeni ürünler** [altı sorumluluk alanı](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) ile başlar. Marka ve sürüm kataloğu M6 kapsamında.
+- **Mühendislik** M1 yerel akışını kurdu. M2-01 ve M2-02 ile [teknik inceleme düzeltmeleri](phases/02-hardening/review.md) yerel olarak doğrulandı. [M2c](phases/02c-catalog/README.md) ile paralel yürüyen ana altyapı işi **M2-03**. Ortak sağlayıcı kotasını, bütçeyi ve şirket içindeki servislerin birbirine etkisini tek işlemde ele alır. Tasarım ve sentetik testler M0 ile paralel ilerleyebilir.
+- **Yeni ürünler** [altı sorumluluk alanı](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) ile başlar. Şablon motoru, marka profilleri ve ürün şablonları **M2c** kapsamında. İlk canlı üründen önce tamamlanır.
 - **Gözlemlenebilirlik** [M2b](phases/02b-observability/README.md) yerel ölçüm, iz, günlük, panel ve alarm tatbikatını kapsar. Canlı çağrı zinciri, maliyet ve erişim kanıtı açık.
 - **Operasyon** [durdurma ve anahtar iptali](../runbooks/access.md) adımlarını ayrı yetkiyle sınar. Üretim öncesi bağımsız güvenlik değerlendirmesi ve geri yükleme tatbikatı bekleniyor.
 
@@ -20,8 +20,9 @@ Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama 
 | M1 | [REST ve yerel teslimat](phases/01-rest/README.md) | local | — | Backend, test |
 | M2 | [Güvenlik, performans ve süreklilik](phases/02-hardening/README.md) | active | M0, M1 | Backend, güvenlik, altyapı |
 | M2b | [Gözlemlenebilirlik ve olay müdahalesi](phases/02b-observability/README.md) | active | M1 | Backend, platform, güvenlik, operasyon |
-| M3 | [Amazon SES doğrulaması](phases/03-ses/README.md) | blocked | M2, M2b | Altyapı, gönderici sahibi |
-| M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M3 | Ürün ekibi, operasyon |
+| M2c | [Şablon motoru, marka profilleri ve ürün şablonları](phases/02c-catalog/README.md) | active | M0, M1 | Platform, ürün, içerik, güvenlik |
+| M3 | [Amazon SES doğrulaması](phases/03-ses/README.md) | blocked | M2, M2b, M2c | Altyapı, gönderici sahibi |
+| M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M2c, M3 | Ürün ekibi, operasyon |
 | M4b | [Yönetim deneyimi ve raporlama](phases/04b-console/README.md) | planned | M4 | Ürün, arayüz, finans |
 | M5 | [İkinci sağlayıcı ve geçiş](phases/05-portability/README.md) | planned | M4 | Backend, operasyon |
 | M6 | [İşlemsel e-posta ve entegrasyonlar](phases/06-service-mail/README.md) | planned | M4 | Ürün ekipleri, backend |
@@ -34,12 +35,23 @@ flowchart LR
     M0 --> M2
     M1 --> M2
     M1 --> M2b --> M3
+    M0 --> M2c
+    M1 --> M2c --> M3
+    M2c --> M4
     M2 --> M3 --> M4
     M4 --> M4b --> M9
     M4 --> M5 --> M9
     M4 --> M6 --> M7
+    M4 --> M7
     M4 --> M8
 ```
+
+## İlk canlı ürüne giden sıra
+
+1. M1 yerel API tabanını kullan. M0 ürün sahibi, kapsam, alan adı ve trafik kararlarını toplarken M2, M2b ve M2c sentetik geliştirmelerini paralel yürüt.
+2. M2c’de motor, marka, ürün metni, yetki, kuyruktaki sürüm ve geri alma testlerini tamamla. İlk canlı ürünün iki dildeki gerçek içeriği ile bağımsız inceleme kanıtını kaydet. M2 ve M2b operasyon kanıtlarını tamamla.
+3. M3’te aynı sürümleri onaylı SES simülatöründe sına. M4 girişinde M2c ve M3 kabul kayıtlarını yeniden denetle. M4-02 hazırlık ortamı ve M4-03 geri yükleme tatbikatı bitmeden M4-04 canlı denemesine geçme.
+4. M6 sonraki işlem ailelerini ve entegrasyon seçeneklerini kapsar. İlk ürüne gerekli şablonları M6’ya erteleme. [Kuyruk ve işçi](../engineering/queue-worker.md) bu sıradaki saklama ve teslimat sınırlarını açıklar.
 
 ## Takip kuralları
 

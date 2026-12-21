@@ -1,3 +1,5 @@
+import { ensureCurrent } from "./catalog.js";
+import { edition } from "../messages/catalog.js";
 import { randomInt } from "node:crypto";
 import { type App } from "../access/registry.js";
 import { policy } from "../access/control.js";
@@ -15,19 +17,21 @@ export async function claim(
   vault: Vault,
   clock: () => number,
 ) {
+  ensureCurrent(t, app);
   if (!app.enabled || (await policy(t.db, t.s)).paused) return;
   t.now = new Date(clock());
   const { db, s, now } = t;
   const r = (
     await db.query<
       Row & {
+        content_pin: string | null;
         payload: Buffer | null;
         route: string;
         evidence_route: string | null;
         recipient: string;
       }
     >(
-      `select ${columns},payload,route,evidence_route,recipient from hm_message where scope=$1 and state=any($2)
+      `select ${columns},payload,route,evidence_route,recipient,content_pin from hm_message where scope=$1 and state=any($2)
    and due<=$3 and deadline>$3 order by priority,due,id limit 1 for update`,
       [s, waiting, now],
     )
@@ -56,6 +60,9 @@ export async function claim(
   const expected =
     r.evidence_route === null ? legacyBinding(app) : binding(app, body);
   if (
+    (app.catalog
+      ? !r.content_pin || !edition(app.catalog, body, r.content_pin)
+      : r.content_pin !== null) ||
     expected !== r.route ||
     body.sender !== r.profile ||
     !matchesTemplate(body)
@@ -63,7 +70,7 @@ export async function claim(
     await move(t, r, "failed", "policy");
     return;
   }
-  const mail = render(app, body, attempt);
+  const mail = render(app, body, attempt, r.content_pin ?? undefined);
   await move(t, r, "dispatching", "dispatch", { attempt });
   return { ...mail, traceParent: r.trace_parent };
 }

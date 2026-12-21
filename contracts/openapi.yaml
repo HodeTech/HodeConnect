@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: HodeMail application API
-  version: 0.3.0
+  version: 0.4.0
   description: Local v1 pilot. One credential authorizes one application in one environment. All addresses and hosts are examples.
 servers:
   - url: http://127.0.0.1:3100

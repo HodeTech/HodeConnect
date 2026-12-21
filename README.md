@@ -2,17 +2,19 @@
 
 HodeTech ürünleri için ortak e-posta gönderim API’si. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeMail’de kalır.
 
-**0.3.0 · 22 Aralık 2026 · Yerel doğrulama.** Beş REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. SES adaptörü yalnızca AWS simülatör adreslerini kabul eder ve varsayılan olarak kapalıdır. Gerçek alıcılara gönderim ve dış müşteri erişimi henüz açık değil.
+**0.4.0 · 22 Aralık 2026 · Yerel doğrulama.** Beş REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. SES adaptörü yalnızca AWS simülatör adreslerini kabul eder ve varsayılan olarak kapalıdır. Gerçek alıcılara gönderim ve dış müşteri erişimi henüz açık değil.
 
 ## Proje takibi
 
 [Dokümantasyon dizini](docs/README.md) · **[Fazlar ve güncel işler](docs/roadmap/README.md)** · [Mühendislik el kitabı](docs/engineering/README.md) · [Ürün entegrasyonları](docs/integrations/README.md) · [Sürüm kayıtları](CHANGELOG.md)
 
-M2 aşamasında anahtar iptali, servis bazlı duraklatma ve kota sorgusu yerelde doğrulandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [004’e kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
+M2 aşamasında anahtar iptali, servis bazlı duraklatma ve kota sorgusu yerelde doğrulandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [005’e kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
 
 [Ürün mimarisi](docs/engineering/product-architecture.md) · [Yeni servis ekleme](docs/integrations/onboarding.md) · [Teknik inceleme sonuçları](docs/roadmap/phases/02-hardening/review.md)
 
 `pnpm observe` geçici Grafana panelini açar. `pnpm observe:check` API ve işçi arasındaki izi, kesintiyi ve alarmın düzelmesini sınar. [M2b işletim rehberi](docs/runbooks/observability.md) komutları ve erişim sınırlarını açıklar.
+
+[M2c](docs/roadmap/phases/02c-catalog/README.md) ile marka ve ürün metni sürümleri, şablon motoru ve uygulama izinleri ilk canlı entegrasyonun ön koşulu oldu. `pnpm catalog:preview` ile üç ürünün iki dildeki örneklerini oluşturabilirsiniz. [HTTP denemesi](docs/integrations/catalog.md) · [Kuyruk ve işçinin çalışma biçimi](docs/engineering/queue-worker.md) · [Katalog dağıtımı](docs/runbooks/catalog.md)
 
 ## İlk gönderim
 

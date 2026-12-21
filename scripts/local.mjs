@@ -11,6 +11,20 @@ import { digest, randomToken } from "../dist/src/access/registry.js";
 const review = process.argv[2] === "review";
 const bench = process.argv[2] === "quota";
 const demo = process.argv[2] === "demo";
+const project = demo ? process.argv[3] : undefined;
+const preview = project
+  ? JSON.parse(readFileSync("contracts/catalog/examples.json", "utf8")).find(
+      (p) => p.project === project,
+    )
+  : undefined;
+if (
+  project &&
+  (!preview ||
+    preview.route.type !== "sink" ||
+    preview.environment !== "development" ||
+    !preview.catalog)
+)
+  throw Error("Expected a synthetic catalog product");
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8" }).trim();
 const dir = mkdtempSync(join(tmpdir(), "hodemail-pilot-"));
@@ -49,11 +63,12 @@ async function prepare(port) {
       const { measureCascade } = await import("./review.mjs");
       await measureCascade(admin, readFileSync("db/004.sql", "utf8"));
     } else await admin.query(readFileSync("db/004.sql", "utf8"));
+    await admin.query(readFileSync("db/005.sql", "utf8"));
     await admin.query(`create role hodemail login password '${rolePassword}' nosuperuser nobypassrls;
   grant select,insert,update on hm_stream to hodemail;
   grant select,insert,update,delete on hm_message to hodemail;
   grant select,insert,delete on hm_event to hodemail;
-  grant select,insert on hm_evidence,hm_suppression to hodemail;
+  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
   grant select on hm_control to hodemail;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls;
   grant select(scope) on hm_stream to hm_operator;
@@ -132,7 +147,10 @@ try {
           },
         ],
       };
-      writeFileSync(registry, JSON.stringify([entry]), { mode: 0o600 });
+      const selected = preview
+        ? { ...preview, credentials: entry.credentials }
+        : entry;
+      writeFileSync(registry, JSON.stringify([selected]), { mode: 0o600 });
       writeFileSync(join(dir, "token"), token, { mode: 0o600 });
       console.log(
         "Local sink only. In another terminal run",

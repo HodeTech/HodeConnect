@@ -18,7 +18,7 @@ Her amaç için [M0 karar kaydına](../roadmap/phases/00-scope/README.md) aşağ
 ## 2. Gerekli geliştirmeyi seçin
 
 - **Var olan içerik ve aynı anlam.** Platform ayrı servis kaydı, rota, yetki ve ortam anahtarı oluşturur. Mevcut örneği ve sözleşmeyi kullanın. Başka ürünün yetkisini veya kullanıcılarını kopyalamayın.
-- **Yalnızca marka farklı.** Pilot yalnızca onaylı adres ve hedefleri yapılandırır. Logo, renk ve yasal metin sürümleri [katalog işlerine](../roadmap/phases/06-service-mail/README.md) girer. İstemciye HTML veya marka adresi parametresi eklemeyin.
+- **Yalnızca marka farklı.** [Katalog denemesindeki](catalog.md) gibi uygulamaya ait ad, renk, metin işareti, alan adı ve izinleri tanımlayın. Statik logo ve ilk ürünün içerik onayı [M2c](../roadmap/phases/02c-catalog/README.md) kapsamındadır. İstemciye HTML veya marka adresi parametresi eklemeyin.
 - **Yeni anlam, değişken veya dil.** Ürün ve içerik sahibi örnekleri hazırlar. Platform sürümlü şema, keşif, olumlu ve olumsuz istekler, iki çıktı, süre, uyumluluk ve geri çekme testi ekler. Örneğin ücret gerektiren hatırlatmada v2’ye tutar eklenemez.
 - **Yeni altyapı özelliği.** Ek, pazarlama, müşteri yanıtı, webhook veya farklı bölge gereksinimini ayrı güven ve veri incelemesine taşıyın. [Senaryolar](../scenarios.md) hangi fazın sahibi olduğunu gösterir.
 
@@ -26,7 +26,7 @@ Her amaç için [M0 karar kaydına](../roadmap/phases/00-scope/README.md) aşağ
 
 1. [Pilot kayıt örneğini](../pilot.md) yalnızca gereken gönderici ve izinlerle oluşturun. Proje, servis ve ortam kimliklerini kalıcı tutun. Anahtarın doğrulayıcısını sunucuda, anahtarı ürünün gizli değer yönetiminde saklayın. Ürün tarayıcısına ve uygulama loglarına taşımayın.
 2. `GET /v1/capabilities` üzerinden kuruluş, proje, servis, ortam, izin, anahtar bitişi, doğru gönderen, anahtar, sürüm ve dili doğrulayın. Uyumsuzlukta yeni gönderimi durdurun. Kapsamı istek başlığıyla değiştirmeye çalışmayın.
-3. Ürün verisi ve gönderim niyetini aynı işlemde kaydedin. Gövdeyi ve anahtarı ilk denemede sabitleyin. [Çalışan istemci](../../scripts/example.mjs) ile `pnpm demo` açıkken ikinci terminalden `node scripts/example.mjs incident` çalıştırın. Örnek yalnızca demo kaydını sınar.
+3. Ürün verisi ve gönderim niyetini aynı işlemde kaydedin. Gövdeyi ve anahtarı ilk denemede sabitleyin. [Çalışan istemci](../../scripts/example.mjs) ile `pnpm demo:catalog uptimefinch` açıkken ikinci terminalden `node scripts/example.mjs incident` çalıştırın. Örnek yalnızca demo kaydını sınar.
 4. `202` sonrasında mesaj kimliği ve sürümünü saklayın. Bağlantı koptuğunda aynı anahtar ve aynı içerikle sorgulayın. `409` durumunda sebebi kontrol edin. `429` ve `503` için `Retry-After` ve son tarihi gözetin. `unknown` için operasyon incelemesi başlatın. Alıcıya doğrudan ikinci gönderim yapmayın.
 5. [Olay tüketicisini](events.md) ayrı anahtarla kurun. Yerel etki ile imleci aynı işlemde saklayın. Süresi geçmiş imleçte `410` sonrası açık işleri durum uç noktasından uzlaştırın. Teslimattan kimlik doğrulama veya ödeme sonucu çıkarmayın.
 6. Destek kaydına ortam, zaman aralığı, HTTP sonucu ve HodeMail’in ürettiği `X-Request-Id` bilgisini kısıtlı erişimle ekleyin. [Operasyon](../runbooks/observability.md) izi bu kayıtla arar. Ürün anahtarı ölçüm okuma yetkisi sağlamaz.
@@ -41,4 +41,4 @@ Her amaç için [M0 karar kaydına](../roadmap/phases/00-scope/README.md) aşağ
 | Operasyon | Özel uyarı kanalı, ana ve yedek sorumlu, izin değişikliği, kota, alarm ve ilgili tek servisi durdurma tatbikatı kayıtlı. |
 | Geçiş | Önceki gönderim sahibini kapatın. Tek onaylı sınıfı düşük hacimle başlatın. Hata artarsa üreticiyi ve ilgili kapsamı durdurun, bekleyenleri uzlaştırın. Eski yolu yalnızca yeni ve sahipliği doğrulanmış niyetler için açın. |
 
-Kontrol sonuçlarını ilgili faz kaydında sürüm, tarih, test ortamı, sahibi ve kalan risklerle saklayın. [M3](../roadmap/phases/03-ses/README.md) ve [M4](../roadmap/phases/04-rollout/README.md) kapanmadan yerel test canlı bağlantı izni vermez.
+Kontrol sonuçlarını ilgili faz kaydında sürüm, tarih, test ortamı, sahibi ve kalan risklerle saklayın. [M2c](../roadmap/phases/02c-catalog/README.md), [M3](../roadmap/phases/03-ses/README.md) ve [M4](../roadmap/phases/04-rollout/README.md) kapanmadan yerel test canlı bağlantı izni vermez.

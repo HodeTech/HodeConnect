@@ -10,6 +10,8 @@
 | M0-04 | planned | Operations assigns primary, backup, incident channel and recovery objectives | T15, T17 | [Incident guide](../../../runbooks/recovery.md) |
 | M0-05 | local | Review six product responsibilities and define a repeatable onboarding path | T03, T05, T09, T32 | [Boundary review](product-boundaries.md) |
 
+[M2c ürün hazırlığı](../02c-catalog/README.md) için ilk adayın içerik sahibini, marka ve alan adı sorumlusunu, dil desteğini ve geri alma yetkisini kaydet.
+
 ## Decision form
 
 Copy this table to a dated record for each candidate. Keep named people and sensitive infrastructure references in an access-controlled register. Link its reference, decision date, reviewer and renewal date here.

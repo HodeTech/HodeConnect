@@ -7,10 +7,10 @@
 | Alan | Hangi kararı kim verir? | Bugünkü uygulama ve hedef |
 | --- | --- | --- |
 | HodeMail Core | Platform, doğrulanmış kapsam içinde isteği kabul eder, tekilleştirir, sınırları ve engelleri uygular. Kuyruk, deneme, bilinmeyen sonuç ve teslimat kanıtı tek yetki altında kalır. | [API](../../src/api/http.ts), [işlem](../../src/storage/transaction.ts), [işçi](../../src/delivery/worker.ts) ve [sağlayıcı sözleşmesi](../../contracts/provider.ts). Ortak bütçe M2-03 ve sağlayıcı değişimi M5. |
-| Template Engine | Platform, izinli değişkenlerle belirli dil ve sürümden konu, metin ve güvenli HTML üretir. Şema, boyut, kaçış ve dil kurallarını sınar. Ağ, ürün veritabanı, saat, rastgele seçim ve kullanıcı betiği gerekmez. | [Pilot üretici](../../src/messages/render.ts) üç sabit dal içerir. M6’da salt veriden okunan içerik ile motor sürümü ayrı sabitlenir. |
-| Brand Profiles | Ürün sahibi görünen isim, logo, renk, destek metni ve bağlantı niyetlerini onaylar. Platform alan adı sahipliğini, gönderici kimliğini ve izinli hedefleri bağımsız doğrular. | Bugün yalnızca sunucu ayarındaki adresler, destek ve fatura kökü kullanılır. Görsel marka sürümü, varlık onayı ve geri alma M6. |
-| Application Profiles | Platform her servis ve ortam için kimlik, kapsam, işlem izinleri, şablon izinleri, gönderenler, limitler, durum ve rotayı yönetir. | [Kayıt](../../src/access/registry.ts) ve [çevrimiçi kısıtlar](../../src/access/control.ts). Bugün her gönderene tek şablon bağlı. Tek tek şablon izinleri ileride genişler. |
-| Product Templates | Ürün ekibi amaç, dil, değişken sözleşmesi, erişilebilir içerik ve örneklerden sorumlu. HodeMail ekibi gözden geçirip onaylı sürümü katalogda yayımlar. | [Pilot eşleme](../../src/messages/templates.ts), [OpenAPI](../../contracts/openapi.yaml) ve [örnekler](../integrations/README.md). Ürüne özel yeni anahtarlar ve görsel bileşenler M6’ya bağlı. |
+| Template Engine | Platform, izinli değişkenlerle belirli dil ve sürümden konu, metin ve güvenli HTML üretir. Şema, boyut, kaçış ve dil kurallarını sınar. Ağ, ürün veritabanı, saat, rastgele seçim ve kullanıcı betiği gerekmez. | [Motor](../../src/messages/engine.ts) izinli alanları iki dilde metne ve HTML’e dönüştürür. Katalogda motor ve içerik birlikte sabitlenir. |
+| Brand Profiles | Ürün sahibi görünen isim, logo, renk, destek metni ve bağlantı niyetlerini onaylar. Platform alan adı sahipliğini, gönderici kimliğini ve izinli hedefleri bağımsız doğrular. | [Sürümlü marka](catalog.md) görünen adı, metin işaretini, rengi ve tam gönderici alan adını bağlar. Statik logo ve erişilebilirlik incelemesi M2c-05. |
+| Application Profiles | Platform her servis ve ortam için kimlik, kapsam, işlem izinleri, şablon izinleri, gönderenler, limitler, durum ve rotayı yönetir. | [Kayıt](../../src/access/registry.ts) ve [çevrimiçi kısıtlar](../../src/access/control.ts). Katalogda her gönderici ve dil için tek etkin sürüm seçilebilir. Önceki sürüm açık izinle bekleyen işler için korunabilir. |
+| Product Templates | Ürün ekibi amaç, dil, değişken sözleşmesi, erişilebilir içerik ve örneklerden sorumlu. HodeMail ekibi gözden geçirip onaylı sürümü katalogda yayımlar. | [Ürün metinleri](../../contracts/catalog/examples.json) mevcut [üç sözleşmeye](../../src/messages/templates.ts) bağlıdır. İlk ürünün onayı M2c-07, sonraki işlem aileleri M6 kapsamındadır. |
 | Product Applications | Ürün sunucusu kimlik, alıcı uygunluğu, rıza, tetikleyici, kullanıcı zamanı, tutar, vergi, kupon, doğrulama kodu ve hak kazanma kararını verir. Aynı işlemin tekrarını önler. | [Ürün çıkış kaydı ve istemci](../integration.md). Teslimat olayı ödeme, giriş, üyelik, davet kabulü veya kesintinin bittiği anlamına gelmez. |
 
 Aynı markayı kullanan iki servis farklı izin ve kotaya sahip olabilir. Bir projeye ait logo, gönderici yetkisi vermez. Başka bir uygulamanın teslimatını izlemek için onun kapsamında ayrı okuma yetkisi gerekir. Dış müşteri ve müşteri kontrollü marka M9’da ayrı güven ve veri sınırı kararı gerektirir.
@@ -23,7 +23,7 @@ flowchart LR
   B --> C[Uygulama kaydı ve gönderici]
   C --> D[İstek doğrulama ve tekilleştirme]
   D --> E[(Şifreli iş ve olay)]
-  E --> F[İşçi ve sabit şablonlar]
+  E --> F[İşçi ve sürüm kontrolü]
   F --> G[Sağlayıcı adaptörü]
   G --> H[Doğrulanmış geri bildirim]
   H --> E
@@ -32,7 +32,11 @@ flowchart LR
 
 Yeni kayıtta içerik bağı, kullanılan gönderen, şablon, dil, motor, rota ve yalnızca kullanılan destek adresi veya fatura kökü üzerinden hesaplanır. Bir fatura URL’sinin değişmesi aynı uygulamanın yeni giriş kodlarını geçersiz kılmaz. Bağ değişirse ilgili bekleyen iş `failed` olur. Kimlik ve rota eşleşen eski geri bildirim kabul edilebilir. Geçiş öncesi kayıtlar eski geniş bağı denetlemeyi sürdürür. Özet eski şablonu yeniden üretmeye yetmez. Bu nedenle pilotta varsayılan işletim kuralı, ayar değişiminden önce eski işlerin tamamlanmasıdır.
 
+[M2c’deki katalog](catalog.md) etkinse yeni işe kapsam, marka, ürün içeriği, motor ve dil özeti de yazılır. [Kuyruk](queue-worker.md) eski içeriği yalnız tam eşleşme ve geçerli izinle gönderir. Önceki sürümü tüketme, izin iptali ve [geri alma](../runbooks/catalog.md) yerelde çalışır.
+
 ## Sürümlü katalog hedefi
+
+Aşağıdaki hedef, mevcut uygulamanın ötesinde bağımsız varlık onayı, tüm sürüm işaretçilerinin arşivi ve ortak kota denetimini de içerir. Güncel kayıt biçimi için [çalışan örneği](../integrations/catalog.md) kullanın.
 
 ```mermaid
 flowchart TD

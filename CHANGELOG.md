@@ -1,5 +1,11 @@
 # HodeMail change history
 
+## 0.4.0 · 22 December 2026 · Local
+
+- **M2c-01, M2c-02, M2c-03, M2c-04 and M2c-06** add [localized templates, brand profiles and scoped product copy](docs/roadmap/phases/02c-catalog/implementation.md). Discovery follows active grants. A queued job retains its edition or stops on revocation. The five v1 operations stay compatible. [Preview and exercise three synthetic products](docs/integrations/catalog.md).
+- Apply [005](db/005.sql) and [new grants](docs/runbooks/catalog.md) with older processes stopped. An activated catalog cannot be removed to roll back. Publish the previous approved assets at a higher generation.
+- [M2c](docs/roadmap/phases/02c-catalog/README.md) now precedes M3 and M4. [Queue and worker](docs/engineering/queue-worker.md) documents the three flows, contention and recovery. Provider and production approval remain open.
+
 ## 0.3.0 · 22 December 2026 · Local
 
 - **M2-11 to M2-13** [Review corrections and measurements](docs/roadmap/phases/02-hardening/review.md) preserve expiry events, bound retention, separate status reads, isolate content and transport bindings, and split provider, policy and storage code. [003](db/003.sql) and [004](db/004.sql) are required. Follow the [deployment order](docs/engineering/delivery.md).

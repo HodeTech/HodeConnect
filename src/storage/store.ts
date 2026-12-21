@@ -7,13 +7,17 @@ import { type Event, type Submission, Problem } from "../messages/model.js";
 import { waiting } from "../messages/transitions.js";
 import { type App, type Caller, capabilities } from "../access/registry.js";
 import { Transactions, find, move, view } from "./transaction.js";
+import { ensureCurrent } from "./catalog.js";
 import { admit } from "./admission.js";
 import { expire, prune } from "./retention.js";
 import { claim, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 export class Store extends Transactions {
   describe(caller: Caller) {
-    return this.authorized(caller, null, async () => capabilities(caller));
+    return this.authorized(caller, null, async (t) => {
+      ensureCurrent(t, caller.app);
+      return capabilities(caller);
+    });
   }
   submit(caller: Caller, b: Submission, key: string, parent?: string) {
     return this.authorized(caller, "messages.write", (t, paused) =>

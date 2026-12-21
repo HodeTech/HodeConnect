@@ -7,6 +7,8 @@
 | Alan | Yerelde doğrulanan | Sonraki kanıt |
 | --- | --- | --- |
 | Ürün mimarisi | [Altı sorumluluk ve kod sınırları](engineering/product-architecture.md) | [Marka, şablon ve yeni ürün kabulü](integrations/onboarding.md) |
+| Ürün kataloğu | [İki dilde önizleme ve HTTP denemesi](integrations/catalog.md) · [Katalog dağıtımı](runbooks/catalog.md) | [M2c ilk ürün, marka ve arşiv onayı](roadmap/phases/02c-catalog/README.md) |
+| Kuyruk | [İş seçimi, tekrar ve kanıt](engineering/queue-worker.md) | [Ortak sağlayıcı bütçesi](roadmap/phases/02-hardening/README.md) |
 | Gözlemlenebilirlik | [M2b panel, iz, metrik ve alarm deneyi](runbooks/observability.md) | [Üretim gereksinimleri](roadmap/phases/02b-observability/README.md) |
 | Teknik inceleme | [Temizlik, okuma, işçi ve kanıt deneyleri](roadmap/phases/02-hardening/review.md) | [Ortak rezervasyon ve uzlaştırma](engineering/workflows.md) |
 | Uygulama sözleşmesi | [Beş REST işlemi](../contracts/openapi.yaml), üç örnek ve Türkçe istemci rehberi | Gerçek ürünün çıkış kuyruğu, şablon onayı ve sürüm uyumu |

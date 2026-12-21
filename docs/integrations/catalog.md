@@ -1,0 +1,39 @@
+# Ürün markası ve şablonuyla ilk gönderim
+
+**M2c · 0.4.0 · geliştirme.** Yeni bir ürün, mevcut mesaj türlerinden biriyle çalışabiliyorsa yalnız [uygulama kaydına](../pilot.md) kendi kataloğunu ekler. Ürün sunucusu iş kuralını, alıcıyı ve dili seçer. HodeMail markayı, metni, yetkiyi ve göndericiyi doğrular. Örnek adlar ve alan adları sentetiktir. Bir ürünün gerçek entegrasyonunu veya metin onayını göstermez.
+
+## İki dilde önizleme
+
+[Kurulum](../../README.md) sonrasında proje kökünde `pnpm catalog:preview` çalıştırın. [Araç](../../scripts/catalog-preview.mjs) ağ bağlantısı, çalışan API, Docker veya müşteri verisi gerektirmez. Yeni özel `.local/catalog-preview-…` dizininde her ürün ve dil için HTML ve düz metin verir. Dosyalar Git’e eklenmez. Araç yalnız [depo örneklerini](../../contracts/catalog/examples.json) işler. Gerçek kayıt dosyasını bu örneklerin yerine koymayın.
+
+| Geliştirme kaydı | API eşleşmesi | İstemci örneği | Beklenen sonuç |
+| --- | --- | --- | --- |
+| `relavium / identity` | `accounts / sign-in-code / 1` | [sign-in](../../contracts/examples/sign-in.json) | İki dilde kod, sentetik teslimat |
+| `uptimefinch / notifier` | `alerts / monitor-change / 1` | [incident](../../contracts/examples/incident.json) | İzleme adı, durum ve olay kimliği, sentetik teslimat |
+| `sample / billing` | `billing / renewal-reminder / 2` | [renewal](../../contracts/examples/renewal.json) | Sabit ödeme hedefi, zamanlanmış işin iptali |
+
+## Gerçek HTTP ve geçici PostgreSQL ile deneme
+
+1. Docker açıkken ilk terminalde `pnpm demo:catalog uptimefinch` çalıştırın. Komut yerel `sink` kullanır. Başka bir demo 3100 portunu kullanıyorsa önce onu durdurun.
+2. Yalnızca bu sürecin yazdığı `export HM_TOKEN_FILE=…` satırını ikinci terminalde çalıştırın. Dosya içeriğini kopyalamayın.
+3. İkinci terminalde `node scripts/example.mjs incident` çalıştırın. [İstemci](../../scripts/example.mjs) yetenekleri okur, zamanları yeniler, aynı niyeti iki kez gönderir, kimliklerin eşleştiğini ve teslimat olayının görüldüğünü doğrular. Beklenen son satır `incident verified delivered`.
+4. İlk terminalde Ctrl+C ile geçici ortamı kapatın. İkinci terminalde `unset HM_TOKEN_FILE` çalıştırın. Diğer eşleşmeler için ayrı ayrı `pnpm demo:catalog relavium` ile `sign-in` ve `pnpm demo:catalog sample` ile `renewal` deneyin. Projeler aynı kimlik bilgisini paylaşmaz.
+
+## Ürün sunucusu sözleşmesi
+
+- Hizmet kaydında kuruluş, proje, uygulama ve ortamı kalıcı seçin. Sunucuda `catalog.scope` bu dört alanla birebir eşleşmelidir. [Katalog alanları](../engineering/catalog.md) ve [yayın prosedürü](../runbooks/catalog.md) platform ekibinin sorumluluğundadır.
+- `GET /v1/capabilities` yanıtında kapsam, `messages.write` ve `templates[]` içindeki `sender`, `key`, `version` ve `locales` değerlerini denetleyin. Örneğin izleme uygulaması yalnızca `alerts / monitor-change / 1` ve izinli dilleri görür. Liste boşsa yeni gönderim yapmayın. `draining` sürümleri keşifte görünmez.
+- `POST /v1/messages` için [mevcut başlık ve alanları](../integration.md) kullanın. `Idempotency-Key` tek alıcı ve iş olayı için sabit kalır. Marka, içerik sürümü, renk, HTML, konu, bağlantı ya da rota eklemeyin. `template.version` değişken sözleşmesinin sürümüdür. Metin düzeltmesi bu sayıyı değiştirmez.
+- `202` yanıtındaki `id`, `state`, `revision` ve zamanları saklayın. `revision` durum güncelleme sırasıdır. Aynı anahtar ve gövde sonraki katalog neslinde de saklanan kaydı döndürür. Yeni gönderi oluşturmaz. [Durum ve olaylar](events.md) üzerinden takip edin.
+- Kullanım amacı veya zorunlu veri değiştiğinde yeni API sözleşmesi gerekir. Örneğin tutar içeren yenileme bildirimi için mevcut v2 uygun değildir. Serbest metin alanına tutar veya URL yerleştirmeyin.
+
+| Sonuç | Ürün sunucusunun yapacağı işlem |
+| --- | --- |
+| `401` veya `403` | Anahtar, kapsam, şablon ve dil izinlerini denetleyin. Başka ürünün kimliğiyle denemeyin. |
+| `409` | Aynı niyet için farklı gövdeyi araştırın. Önceki isteği ve ürün kaydını uzlaştırın. |
+| `422` | İstek şeması ve süreleri düzeltin. Bilinmeyen bir marka veya içerik alanı kabul edilmez. |
+| `429` veya `503` | Varsa `Retry-After` ve ürün son tarihini gözetin. Aynı gövde ve anahtarla sınırlı tekrar yapın. Sürekli `503` için platform ekibi nesil uyumunu ve duraklatmayı kontrol etsin. |
+| `failed` ve `policy` olayı | Yayın ve izin değişikliğini araştırın. Yeni markayla otomatik tekrar göndermeyin. |
+| `unknown` | [Kuyruk ve işçi rehberindeki](../engineering/queue-worker.md) uzlaştırma adımını izleyin. Sağlayıcıya doğrudan ikinci çağrı yapmayın. |
+
+İlk canlı ürün için [M2c çıkış kanıtı](../roadmap/phases/02c-catalog/README.md), M3 ve [M4 ürün doğrulaması](../roadmap/phases/04-rollout/README.md) gereklidir.

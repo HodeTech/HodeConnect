@@ -42,6 +42,7 @@ services:
       - ../db/002.sql:/docker-entrypoint-initdb.d/002.sql:ro
       - ../db/003.sql:/docker-entrypoint-initdb.d/003.sql:ro
       - ../db/004.sql:/docker-entrypoint-initdb.d/004.sql:ro
+      - ../db/005.sql:/docker-entrypoint-initdb.d/005.sql:ro
       - ${HM_LAB_DIR:?}/099.sql:/docker-entrypoint-initdb.d/099.sql:ro
     healthcheck:
       test: ["CMD","pg_isready","-U","postgres","-h","127.0.0.1"]
@@ -55,7 +56,7 @@ services:
       <<: *env
       HM_MODE: api
       HM_TOKEN_FILE: /run/secrets/demo-token
-    secrets: [demo-token]
+    secrets: [demo-token, catalog-token]
   worker:
     <<: *node
     environment:
@@ -120,6 +121,8 @@ services:
     ports: ["127.0.0.1::3000"]
     mem_limit: 512m
 secrets:
+  catalog-token:
+    file: ${HM_LAB_DIR:?}/catalog-token
   demo-token:
     file: ${HM_LAB_DIR:?}/token
 networks:

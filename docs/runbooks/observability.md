@@ -26,7 +26,7 @@ pnpm observe
 | `HM_OTLP` | `on` ile yerel Collector’a HTTP üzerinden 4318 portunda iz ve günlük aktarılır. Laboratuvarda hedef sabit `collector` servisidir. |
 | `HM_TRACE_RATIO` | 0–1, varsayılan 0,1. Sentetik deneyde 1. Bu oran yalnız iz örneklemesini kontrol eder. |
 
-Uygulama üstünde [003](../../db/003.sql) ve [004](../../db/004.sql) geçişleri izleme kapalıyken de gereklidir. Özel dinleyicide `GET /livez` süreç yanıtını, `GET /readyz` hizmete hazır olmayı 200 veya 503 ile bildirir. Gövdeler yalnız `ok` döndürür. `GET /metrics` ayrı Bearer kimliği olmadan 401 verir. Rotayı, sorgu dizesini veya başlıkları dışarı açmayın. Bu yollar `/v1` kapsamına eklenmedi. Üretim için özel ağ, kimliği doğrulanmış şifreli taşıma, bağımsız erişim kayıtları ve ortam ayrımı kurulmalıdır.
+Uygulama üstünde [003](../../db/003.sql), [004](../../db/004.sql) ve [005](../../db/005.sql) geçişleri izleme kapalıyken de gereklidir. Özel dinleyicide `GET /livez` süreç yanıtını, `GET /readyz` hizmete hazır olmayı 200 veya 503 ile bildirir. Gövdeler yalnız `ok` döndürür. `GET /metrics` ayrı Bearer kimliği olmadan 401 verir. Rotayı, sorgu dizesini veya başlıkları dışarı açmayın. Bu yollar `/v1` kapsamına eklenmedi. Üretim için özel ağ, kimliği doğrulanmış şifreli taşıma, bağımsız erişim kayıtları ve ortam ayrımı kurulmalıdır.
 
 ## Alarm geldiğinde
 
