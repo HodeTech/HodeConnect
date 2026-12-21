@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { Pool } from "pg";
-import { decode } from "./contract.js";
-import { registry } from "./settings.js";
-import { control } from "./control.js";
+import { decode } from "./shared/json.js";
+import { registry } from "./access/registry.js";
+import { control } from "./access/control.js";
 
 async function main() {
   const { HM_CONTROL_DB, HM_REGISTRY } = process.env;

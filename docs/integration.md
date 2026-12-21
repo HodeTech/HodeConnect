@@ -2,6 +2,8 @@
 
 Bu rehber [yerel pilot](../README.md) içindir. Ürün, alıcının kim olduğunu ve mesajın ne zaman geçersiz olacağını belirler. HodeMail kayıt, şablon, kuyruk, sağlayıcı ve teslimat takibini yönetir. Ürünün kendi işlem kaydıyla gönderim niyetini birlikte sakla. Bir ödeme ya da oturum açma işlemini e-posta durumuna dayanarak onaylama.
 
+Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md) kullan. [Katmanlar ve sahiplik](engineering/product-architecture.md) marka, uygulama yetkisi ve iş kararlarını ayırır.
+
 ## Ürün, servis ve erişim anahtarı
 
 Her kayıt tek bir `organization / project / app / environment` birleşimidir. Bir ürün içindeki ayrı servisler farklı gönderenlere, kotalara ve olay günlüklerine sahip olabilir. Aşağıdaki örnekler önerilen ayrımı gösterir. Bu ürünlere henüz bağlantı yapılmadı.

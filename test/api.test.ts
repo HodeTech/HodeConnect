@@ -1,24 +1,24 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { control, credentialId } from "../src/control.js";
+import { control, credentialId } from "../src/access/control.js";
 import { test, after, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { z } from "zod";
-import { server } from "../src/http.js";
-import { Store } from "../src/store.js";
-import { Vault, opaque } from "../src/vault.js";
+import { server } from "../src/api/http.js";
+import { Store } from "../src/storage/store.js";
+import { Vault, opaque } from "../src/access/vault.js";
+import { decode } from "../src/shared/json.js";
+import { iso } from "../src/messages/model.js";
 import {
-  decode,
-  iso,
   submission,
   validCapabilities,
   validMessage,
   validEvent,
   validCursor,
-} from "../src/contract.js";
+} from "../src/api/openapi.js";
 import {
   registry,
   scope,
@@ -26,9 +26,12 @@ import {
   digest,
   type App,
   type SesRoute,
-} from "../src/settings.js";
-import { Simulator, Sink, dispatch, queueUrl } from "../src/provider.js";
-import { render } from "../src/render.js";
+} from "../src/access/registry.js";
+import { Simulator } from "../src/delivery/ses/send.js";
+import { Sink } from "../src/delivery/sink.js";
+import { dispatch } from "../src/delivery/worker.js";
+import { queueUrl } from "../src/delivery/ses/events.js";
+import { render } from "../src/messages/render.js";
 import type { FeedbackKind, RenderedMail } from "../contracts/provider.js";
 
 const pool = new Pool({ connectionString: process.env.HM_DB! });
@@ -97,6 +100,7 @@ const fresh = (name: string): App => ({ ...app, app: name });
 const api = server(apps, store);
 let url: string;
 before(async () => {
+  for (const a of apps) await store.ready(a);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
   const address = api.address();
@@ -455,6 +459,13 @@ test("SES adapter offline send, event binding and recipient checks", async () =>
   });
   const proof = await adapter.verifyAndNormalize(input(data));
   assert(proof.outcome === "verified" && proof.events[0]?.kind === "delivered");
+  assert.equal(proof.events[0].occurredAt, null);
+  const when = iso(start + 60000);
+  const timed = await adapter.verifyAndNormalize(
+    input({ ...data, delivery: { ...data.delivery, timestamp: when } }),
+  );
+  assert(timed.outcome === "verified");
+  assert.equal(timed.events[0]?.occurredAt, when);
   assert.equal(
     (await adapter.verifyAndNormalize({ ...input(data), queueRef: "other" }))
       .outcome,

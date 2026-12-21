@@ -1,5 +1,11 @@
 # HodeMail change history
 
+## 0.3.0 · 22 December 2026 · Local
+
+- **M2-11 to M2-13** [Review corrections and measurements](docs/roadmap/phases/02-hardening/review.md) preserve expiry events, bound retention, separate status reads, isolate content and transport bindings, and split provider, policy and storage code. [003](db/003.sql) and [004](db/004.sql) are required. Follow the [deployment order](docs/engineering/delivery.md).
+- **M2b-01 to M2b-05** [Optional telemetry and local incident lab](docs/roadmap/phases/02b-observability/implementation.md) add protected metrics, safe logs, traces, health probes, a dashboard and tested local alerts. No new product HTTP surface.
+- **M0-05** [Product boundaries](docs/engineering/product-architecture.md) and [onboarding](docs/integrations/onboarding.md) define ownership and future brand and revision grants. Existing v1 templates and requests remain compatible.
+
 ## 0.2.0 · 22 December 2026 · Local
 
 - **M2-01** [Scoped online controls](docs/roadmap/phases/02-hardening/access-controls.md) require [migration 002](db/002.sql) and separate [operator access](docs/runbooks/access.md). A revoked key now fails immediately on protected operations. New submissions to a paused service receive 503 with a retry hint. Discovery also needs database availability.

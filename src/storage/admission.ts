@@ -1,0 +1,86 @@
+import { type App } from "../access/registry.js";
+import { Vault, opaque } from "../access/vault.js";
+import { Problem, timing, type Submission } from "../messages/model.js";
+import { matchesTemplate } from "../messages/templates.js";
+import { evidenceRoute, binding } from "../messages/render.js";
+import { simulatorAddress } from "../delivery/routing.js";
+import { checkLimits } from "./limits.js";
+import {
+  type Row,
+  type Tx,
+  columns,
+  view,
+  emit,
+  blocked,
+} from "./transaction.js";
+export async function admit(
+  t: Tx,
+  paused: boolean,
+  app: App,
+  vault: Vault,
+  b: Submission,
+  key: string,
+  parent?: string,
+) {
+  const { db, s, now } = t;
+  const intent = vault.tag(s, "intent", key);
+  const fingerprint = vault.tag(s, "request", b);
+  const original = (
+    await db.query<Row & { fingerprint: string }>(
+      `select ${columns},fingerprint from hm_message where scope=$1 and intent=$2`,
+      [s, intent],
+    )
+  ).rows[0];
+  if (original) {
+    if (original.fingerprint !== fingerprint)
+      throw new Problem(409, "conflict");
+    t.replay = true;
+    return view(original);
+  }
+  if (paused) throw new Problem(503, "unavailable", undefined, 30);
+  if (
+    !matchesTemplate(b) ||
+    !app.from[b.sender] ||
+    (b.replyTo && !app.support) ||
+    (app.route.type === "ses-simulator" && !simulatorAddress(b.to.address))
+  )
+    throw new Problem(403, "forbidden");
+  const { due, end } = timing(b, +now);
+  const recipient = vault.recipient(s, b.to.address);
+  await checkLimits(
+    db,
+    s,
+    now,
+    recipient,
+    app.limitPerMinute,
+    app.recipientLimitPerHour,
+  );
+  const id = opaque("msg");
+  const suppressed = await blocked(t, recipient);
+  const payload = suppressed ? null : vault.seal(s, id, b);
+  const state = suppressed ? "suppressed" : due > +now ? "scheduled" : "queued";
+  const result = await db.query<Row>(
+    `insert into hm_message
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16) returning ${columns}`,
+    [
+      s,
+      id,
+      intent,
+      fingerprint,
+      recipient,
+      binding(app, b),
+      b.sender,
+      { accounts: 1, alerts: 2, billing: 3 }[b.sender],
+      payload,
+      b.reference,
+      state,
+      now,
+      new Date(due),
+      new Date(end),
+      parent,
+      evidenceRoute(app),
+    ],
+  );
+  return emit(t, result.rows[0]!, "admission");
+}

@@ -1,0 +1,76 @@
+rule_files: [rules.yml]
+evaluation_interval: 5s
+tests:
+  - name: scrape outage and recovery
+    interval: 5s
+    input_series:
+      - series: 'up{job="collector",instance="collector:8888"}'
+        values: '1 0 0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: HodeMailTargetDown
+        exp_alerts:
+          - exp_labels: {instance: "collector:8888", job: collector, severity: critical, owner: platform}
+            exp_annotations: {summary: "Scrape failed. Check process and network before restarting."}
+      - eval_time: 30s
+        alertname: HodeMailTargetDown
+        exp_alerts: []
+  - name: auth queue stale suppression and duplicate gauges
+    interval: 5s
+    input_series:
+      - series: 'hodemail_auth_oldest_seconds{instance="w",service_id="id"}'
+        values: '14+0x9'
+      - series: 'hodemail_snapshot_timestamp_seconds{instance="w",service_id="id"}'
+        values: '0+0x9'
+      - series: 'hodemail_queue_ready{instance="w",service_id="id"}'
+        values: '7+0x9'
+      - series: 'hodemail_queue_ready{instance="w2",service_id="id"}'
+        values: '7+0x9'
+      - series: 'hodemail_snapshot_timestamp_seconds{instance="w2",service_id="id"}'
+        values: '0+5x5 25+0x3'
+    promql_expr_test:
+      - expr: hodemail:ready_messages:max
+        eval_time: 10s
+        exp_samples:
+          - labels: 'hodemail:ready_messages:max{service_id="id"}'
+            value: 7
+      - expr: hodemail:ready_messages:max
+        eval_time: 40s
+        exp_samples:
+          - labels: 'hodemail:ready_messages:max{service_id="id"}'
+            value: 7
+      - expr: hodemail:ready_messages:max
+        eval_time: 50s
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: HodeMailAuthQueueOld
+        exp_alerts:
+          - exp_labels: {instance: w, service_id: id, severity: critical, owner: delivery}
+            exp_annotations: {summary: "Authentication is waiting. Check pause, provider and capacity."}
+      - eval_time: 40s
+        alertname: HodeMailAuthQueueOld
+        exp_alerts: []
+  - name: low volume and high volume
+    interval: 5s
+    input_series:
+      - series: 'hodemail_http_requests_total{operation="submit",status="503"}'
+        values: '0+1x80'
+      - series: 'hodemail_http_requests_total{operation="events",status="503"}'
+        values: '0 1+0x80'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HodeMailServerErrors
+        exp_alerts:
+          - exp_labels: {operation: submit, severity: warning, owner: backend}
+            exp_annotations: {summary: "Sustained server errors. Check intentional stops and database health."}
+  - name: missing target inventory
+    interval: 5s
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: HodeMailInventoryMissing
+        exp_alerts:
+          - exp_labels: {job: collector, owner: platform, severity: critical}
+            exp_annotations: {summary: "Expected scrape job is absent."}
+          - exp_labels: {job: hodemail, owner: platform, severity: critical}
+            exp_annotations: {summary: "Expected scrape job is absent."}

@@ -1,0 +1,866 @@
+{
+  "uid": "hodemail-ops",
+  "title": "HodeMail · Gönderim ve hizmet sağlığı",
+  "tags": [
+    "hodemail",
+    "synthetic"
+  ],
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timezone": "utc",
+  "refresh": "10s",
+  "schemaVersion": 40,
+  "version": 1,
+  "editable": false,
+  "panels": [
+    {
+      "title": "Hizmet hazır mı?",
+      "id": 1,
+      "description": "API ve işçi hazırsa 1. Hedef kaybı veya hazırlık sorunu varsa 0.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(hodemail_ready) * min(up{job=\"hodemail\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Gönderime hazır",
+      "id": 2,
+      "description": "Planlanan vakti gelen ve henüz süresi dolmayan kayıtlar. Servis başına güncel örnekler sayılır.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(hodemail:ready_messages:max)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "blue",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Belirsiz gönderim",
+      "id": 3,
+      "description": "Kabul edildiğine dair kanıt bulunmayan aktarımları tekrar göndermeden incele.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(max by (service_id) (hodemail_unknown_messages and on (instance,service_id) (time()-hodemail_snapshot_timestamp_seconds < 20)))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "En eski giriş kodu",
+      "id": 4,
+      "description": "On saniye üzerinde kimlik trafiğini incele.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hodemail_auth_oldest_seconds and on (instance,service_id) (time()-hodemail_snapshot_timestamp_seconds < 20))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "REST · İstek hızı",
+      "id": 5,
+      "description": "Yeniden denemeler dahil HTTP istekleri.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:requests:rate5m",
+          "legendFormat": "{{operation}} · {{status}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "REST · p95 yanıt süresi",
+      "id": 6,
+      "description": "Beş dakikalık histogram. Ağ gecikmesini içermez.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:request_seconds:p95",
+          "legendFormat": "{{operation}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Kuyruk · Bekleyen işler",
+      "id": 7,
+      "description": "Kopyalar arasında en yüksek güncel değer.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:ready_messages:max",
+          "legendFormat": "{{service_id}} · {{provider}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Kuyruk · p95 bekleme",
+      "id": 8,
+      "description": "Bu denemenin planlanan zamanından alınmasına kadar geçen süre.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:queue_seconds:p95",
+          "legendFormat": "{{service_id}} · {{profile}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Durum değişiklikleri",
+      "id": 9,
+      "description": "Süreç başlangıcından beri gözlenen kalıcı geçişler. Fatura verisi olarak kullanılmaz.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (state,provider) (hodemail_transitions_total)",
+          "legendFormat": "{{provider}} · {{state}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Sağlayıcı · Aktarım sonuçları",
+      "id": 10,
+      "description": "Sağlayıcı kabulü alıcıya teslim anlamına gelmez.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (provider,outcome) (hodemail_provider_attempts_total)",
+          "legendFormat": "{{provider}} · {{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Geri bildirim · p95 gecikme",
+      "id": 11,
+      "description": "İlk doğrulanmış olayın kaydedilmesine kadarki süre.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:feedback_seconds:p95",
+          "legendFormat": "{{service_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Kanıt bekleyen en eski mesaj",
+      "id": 12,
+      "description": "Son submitted veya delayed geçişinden beri geçen süre.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (service_id) (hodemail_feedback_oldest_seconds and on (instance,service_id) (time()-hodemail_snapshot_timestamp_seconds < 20))",
+          "legendFormat": "{{service_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "PostgreSQL · Bağlantı bekleyenler",
+      "id": 13,
+      "description": "Uygulama havuzu. İzleme sorguları ayrı ve sınırlı havuzda çalışır.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail_pool_waiting",
+          "legendFormat": "{{role}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "İşçiler · Son başarılı döngünün yaşı",
+      "id": 14,
+      "description": "Boş başarılı tarama dahildir.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - hodemail_worker_last_success_timestamp_seconds > 0 and hodemail_worker_last_success_timestamp_seconds > 0",
+          "legendFormat": "{{service_id}} · {{task}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "İzleme hedefleri",
+      "id": 15,
+      "description": "Veri toplama erişimi 1, hata 0.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up",
+          "legendFormat": "{{job}} · {{instance}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Sinyal kaybı",
+      "id": 16,
+      "description": "Başarısız OTLP gönderim grupları.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (role,signal) (hodemail_export_failures_total)",
+          "legendFormat": "{{role}} · {{signal}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 44,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "logs",
+      "id": 17,
+      "title": "Yapılandırılmış olaylar · İz kimliği için satırı aç",
+      "datasource": {
+        "type": "loki",
+        "uid": "hm-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"hodemail\"}",
+          "maxLines": 100
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      }
+    }
+  ]
+}

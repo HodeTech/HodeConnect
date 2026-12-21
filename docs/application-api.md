@@ -65,7 +65,7 @@ The response records durable responsibility. Only an authenticated delivery even
 | template | Pin key, immutable version, exact locale, renderer revision, variable schema and content digest. A missing translation fails closed. No caller-supplied subject, HTML or URLs. The catalog generates allowed HTTPS links from approved routes. |
 | reference | Optional opaque business correlation for authorized readers. Never used for deduplication or as proof of identity. No customer data. |
 | sendAt, expiresAt | UTC whole seconds. Absent sendAt means ready now. Maximum scheduling horizon 7 days. Deadline is exclusive, later than admission and scheduled time. For renewals allow at most 24 hours after the due time, alerts 15 minutes after admission, codes at most validMinutes after admission. Reject stale schedules. |
-| labels | Closed, low-cardinality reporting dimensions. The catalog controls permitted values per template. Keep free text, user identifiers and addresses out. |
+| labels | Closed, low-cardinality reporting dimensions. The catalog controls permitted values per template. In the pilot this optional value participates in the request fingerprint. Once the payload is cleared, only the sender profile remains for classification. There is no separate record of label presence or free-form analytics. Keep free text, user identifiers and addresses out. |
 
 Strict JSON, UTF-8, 32 KiB maximum before parsing. Reject duplicates, unknown fields, malformed numbers and invalid dates. Ignore no optional field silently. Apply a 128 KiB rendered UTF-8 budget and the tighter provider-encoded limit. Use contextual escaping, a plain-text alternative and header-safe display names. Reject unsupported character sets before dispatch.
 

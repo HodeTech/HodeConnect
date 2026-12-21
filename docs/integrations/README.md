@@ -1,5 +1,7 @@
 # Ürün entegrasyonları
 
+**[Yeni ürünü bağlama adımları](onboarding.md)** · [Şablon ve marka sınırları](../engineering/product-architecture.md) · [Ölçüm ve hata takibi](../runbooks/observability.md)
+
 Aşağıdaki örneklerin tamamı sentetik verilerle yerelde çalışır. Relavium ve UptimeFinch için aday kullanım eşleştirmeleri yapılmıştır. Ürün depoları, canlı kullanıcılar ve sağlayıcı hesapları değiştirilmedi.
 
 ## İlk bağlantı

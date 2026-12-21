@@ -1,5 +1,7 @@
 # M1 · Local REST delivery
 
+[Module map for current source paths](../../../decisions/0004-module-boundaries.md)
+
 **Entry.** Use deterministic fixtures, a disposable database and a sink. The acceptance boundary is a local backend submitting one recipient and reading a redacted result.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |

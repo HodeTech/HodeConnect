@@ -1,0 +1,80 @@
+import type {
+  Feedback,
+  DispatchResult,
+  RenderedMail,
+} from "../../contracts/provider.js";
+import { type Event, type Submission, Problem } from "../messages/model.js";
+import { waiting } from "../messages/transitions.js";
+import { type App, type Caller, capabilities } from "../access/registry.js";
+import { Transactions, find, move, view } from "./transaction.js";
+import { admit } from "./admission.js";
+import { expire, prune } from "./retention.js";
+import { claim, settle } from "./dispatch.js";
+import { persistFeedback } from "./feedback.js";
+export class Store extends Transactions {
+  describe(caller: Caller) {
+    return this.authorized(caller, null, async () => capabilities(caller));
+  }
+  submit(caller: Caller, b: Submission, key: string, parent?: string) {
+    return this.authorized(caller, "messages.write", (t, paused) =>
+      admit(t, paused, caller.app, this.vault, b, key, parent),
+    );
+  }
+  get(caller: Caller, id: string) {
+    return this.authorized(caller, "messages.read", async (t) =>
+      view(await find(t, id)),
+    );
+  }
+  cancel(caller: Caller, id: string) {
+    return this.authorized(caller, "messages.cancel", async (t) => {
+      const r = await find(t, id);
+      if (r.state === "cancelled") return view(r);
+      if (!waiting.includes(r.state)) throw new Problem(409, "too_late");
+      return move(t, r, "cancelled", "cancellation");
+    });
+  }
+  events(caller: Caller, after: string | undefined, limit: number) {
+    return this.authorized(caller, "events.read", async ({ db, s, floor }) => {
+      const pos = after ? this.vault.position(s, after) : floor;
+      if (BigInt(pos) < BigInt(floor)) throw new Problem(410, "cursor_expired");
+      const { rows } = await db.query<{ sequence: string; body: Event }>(
+        "select sequence,body from hm_event where scope=$1 and sequence>$2 order by sequence limit $3",
+        [s, pos, limit],
+      );
+      return {
+        items: rows.map((r) => r.body),
+        nextCursor: this.vault.cursor(s, rows.at(-1)?.sequence ?? pos),
+      };
+    });
+  }
+
+  async sweep(app: App) {
+    const resolved = await this.run(app, expire);
+    this.obs?.sweep(app, "resolved", resolved);
+    const counts = await this.run(app, prune);
+    this.obs?.sweep(app, "events", counts.events);
+    this.obs?.sweep(app, "messages", counts.messages);
+    return { resolved, ...counts };
+  }
+  claim(app: App) {
+    return this.run(app, (t) => claim(t, app, this.vault, this.clock));
+  }
+  settle(app: App, mail: RenderedMail, result: DispatchResult) {
+    return this.run(app, (t) => settle(t, mail.attemptId, result));
+  }
+  async feedback(app: App, e: Feedback) {
+    const result = await this.run(app, (t) =>
+      persistFeedback(t, app, this.vault, e),
+    );
+    if (result === "fresh")
+      this.obs?.feedback(
+        app,
+        e.kind,
+        e.occurredAt === null
+          ? NaN
+          : (this.clock() - Date.parse(e.occurredAt)) / 1000,
+      );
+    else this.obs?.feedback(app, result);
+    return result !== "unmatched";
+  }
+}

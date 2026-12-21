@@ -1,0 +1,103 @@
+export type Sender = "accounts" | "alerts" | "billing";
+export type Submission = {
+  sender: Sender;
+  to: { address: string; name?: string };
+  replyTo?: "support";
+  reference?: string;
+  sendAt?: string;
+  expiresAt: string;
+  labels?: { feature: "monitoring" | "subscription" };
+  template: { locale: "tr-TR" | "en-US" } & (
+    | {
+        key: "sign-in-code";
+        version: 1;
+        variables: { code: string; validMinutes: number };
+      }
+    | {
+        key: "monitor-change";
+        version: 1;
+        variables: {
+          monitor: string;
+          state: "down" | "degraded" | "recovered";
+          incidentId: string;
+        };
+      }
+    | {
+        key: "renewal-reminder";
+        version: 2;
+        variables: {
+          plan: string;
+          renewalDate: string;
+          accountPage: "billing";
+        };
+      }
+  );
+};
+export type State =
+  | "scheduled"
+  | "queued"
+  | "dispatching"
+  | "retry_wait"
+  | "unknown"
+  | "submitted"
+  | "delayed"
+  | "delivered"
+  | "bounced"
+  | "complained"
+  | "suppressed"
+  | "failed"
+  | "expired"
+  | "cancelled";
+export type Kind =
+  | "admission"
+  | "dispatch"
+  | "feedback"
+  | "cancellation"
+  | "expiry"
+  | "policy"
+  | "reconciliation";
+export interface Message {
+  id: string;
+  state: State;
+  acceptedAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  revision: number;
+  reference?: string;
+}
+export interface Event {
+  eventId: string;
+  kind: Kind;
+  recordedAt: string;
+  message: Message;
+}
+export const iso = (now: number) =>
+  new Date(Math.floor(now / 1000) * 1000).toISOString().replace(".000Z", "Z");
+export class Problem extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly field?: string,
+    readonly retryAfter?: number,
+  ) {
+    super(code);
+  }
+}
+export function invalid(field?: string): never {
+  throw new Problem(422, "invalid_message", field);
+}
+export function timing(body: Submission, now: number) {
+  const due = body.sendAt ? Date.parse(body.sendAt) : now;
+  const end = Date.parse(body.expiresAt);
+  const maxMinutes =
+    body.template.key === "sign-in-code"
+      ? body.template.variables.validMinutes
+      : body.template.key === "monitor-change"
+        ? 15
+        : 1440;
+  if (!Number.isFinite(due) || due < now || due > now + 7 * 86400000)
+    invalid("sendAt");
+  if (!Number.isFinite(end) || end <= due || end > due + maxMinutes * 60000)
+    invalid("expiresAt");
+  return { due, end };
+}

@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { digest, scope, type App } from "./settings.js";
+import { digest, scope, type App } from "./registry.js";
 
 // A public identifier derived from the verifier. Never emit either token or verifier.
 export const credentialId = (verifier: string) =>

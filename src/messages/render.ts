@@ -1,9 +1,24 @@
-import type { RenderedMail } from "../contracts/provider.js";
-import type { Submission } from "./contract.js";
-import { type App, digest } from "./settings.js";
+import type { RenderedMail } from "../../contracts/provider.js";
+import type { Submission } from "./model.js";
+import { type App, digest } from "../access/registry.js";
 import { canonicalize } from "json-canonicalize";
 
-export const binding = (app: App) =>
+export const evidenceRoute = (app: App) => digest(canonicalize(app.route));
+export const binding = (app: App, b: Submission) =>
+  digest(
+    canonicalize({
+      route: app.route,
+      sender: b.sender,
+      from: app.from[b.sender] ?? null,
+      support: b.replyTo ? (app.support ?? null) : null,
+      origin: b.sender === "billing" ? (app.accountOrigin ?? null) : null,
+      template: b.template.key,
+      version: b.template.version,
+      locale: b.template.locale,
+      renderer: "pilot-1",
+    }),
+  );
+export const legacyBinding = (app: App) =>
   digest(
     canonicalize({
       route: app.route,

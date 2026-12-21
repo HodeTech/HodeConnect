@@ -8,6 +8,7 @@
 | M0-02 | planned | Platform and finance approve peak rates, cost caps, service objectives and alerts | T11, T16 | [Measurement plan](../../../engineering/performance.md) |
 | M0-03 | planned | Security and data owners decide permitted content, hosting, provider and storage lifetimes | T09, T12 | [Data lifecycle](../../../engineering/data.md) |
 | M0-04 | planned | Operations assigns primary, backup, incident channel and recovery objectives | T15, T17 | [Incident guide](../../../runbooks/recovery.md) |
+| M0-05 | local | Review six product responsibilities and define a repeatable onboarding path | T03, T05, T09, T32 | [Boundary review](product-boundaries.md) |
 
 ## Decision form
 

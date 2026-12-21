@@ -1,6 +1,6 @@
 # M3 · Amazon SES qualification
 
-**Entry.** M2 evidence reviewed. Explicitly authorize an isolated AWS test account, budget, region and simulator data transfer. Live recipients remain disabled.
+**Entry.** M2 and [M2b](../02b-observability/README.md) evidence reviewed, including independent paging without HodeMail. Explicitly authorize an isolated AWS test account, budget, region and simulator data transfer. Live recipients remain disabled.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |

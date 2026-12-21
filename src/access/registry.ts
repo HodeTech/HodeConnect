@@ -1,6 +1,7 @@
+import { templates } from "../messages/templates.js";
 import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { Problem, iso } from "./contract.js";
+import { Problem, iso } from "../messages/model.js";
 
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
 const address = z.email().max(254);
@@ -60,11 +61,6 @@ export const scope = (a: App) =>
 export const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 export const randomToken = () => randomBytes(32).toString("base64url");
-export const templates = {
-  accounts: { key: "sign-in-code", version: 1 },
-  alerts: { key: "monitor-change", version: 1 },
-  billing: { key: "renewal-reminder", version: 2 },
-};
 export function registry(input: unknown): App[] {
   const apps = z.array(application).min(1).parse(input);
   const seen = new Set<string>();

@@ -17,7 +17,7 @@ USD planning figures exclude tax, credits, attachments, data transfer, queueing,
 
 ## One internal port
 
-[ProviderPort](../contracts/provider.ts) is implemented by the [offline sink and SES simulator adapter](../src/provider.ts). The [pilot guide](pilot.md) distinguishes tested behavior from the deployment plan below. A provider factory binds one adapter to an immutable route revision and obtains a short-lived or rotated credential from an authorized secret store. Keep credentials out of jobs. The route maps application, environment, verified sender and purpose to an account, region, optional tenant, event configuration and transport policy.
+[ProviderPort](../contracts/provider.ts) is implemented by the [offline sink](../src/delivery/sink.ts) and [SES simulator adapter](../src/delivery/ses/send.ts). The [pilot guide](pilot.md) distinguishes tested behavior from the deployment plan below. A provider factory binds one adapter to an immutable route revision and obtains a short-lived or rotated credential from an authorized secret store. Keep credentials out of jobs. The route maps application, environment, verified sender and purpose to an account, region, optional tenant, event configuration and transport policy.
 
 | Step | Amazon SES | Zoho CPaaS |
 | --- | --- | --- |

@@ -5,11 +5,11 @@
 | Boundary | Entrypoint | Authoritative data | Failure contract |
 | --- | --- | --- | --- |
 | Product | [Example client](../../scripts/example.mjs) | Business eligibility, recipient, challenge lifetime and outbox key | Preserve intent and deadline on retry. Never infer business completion from mail delivery. |
-| API | [HTTP](../../src/http.ts), [contract](../../src/contract.ts), [settings](../../src/settings.ts) | Scoped credential, request validation and response | No 202 until the DB commit. Request ID survives redacted errors. |
-| Transaction layer | [Store](../../src/store.ts), [limits](../../src/limits.ts), [vault](../../src/vault.ts) | Single scoped writer order, idempotency, encrypted job, holds and feed | Roll back the whole transaction on failure. A lost response can hide a successful commit. |
-| Worker | [Process](../../src/main.ts), [renderer](../../src/render.ts), [port](../../contracts/provider.ts) | Due jobs, known sender and approved locale | Commit dispatch before I/O. A crash at the boundary moves to unknown. |
-| Feedback | [Provider](../../src/provider.ts) | Correlated provider evidence, message projection and restriction | Delete queue entry only after successful persistence. Invalid and unmatched events require redrive or review. |
-| Operations | [CLI](../../src/operator.ts), [control](../../src/control.ts) | Revisioned restrictions and ticket history | Re-read status after a lost response. Never guess the next revision. |
+| API | [HTTP](../../src/api/http.ts), [contract](../../src/api/openapi.ts), [settings](../../src/access/registry.ts) | Scoped credential, request validation and response | No 202 until the DB commit. Request ID survives redacted errors. |
+| Transaction layer | [Store](../../src/storage/store.ts), [limits](../../src/storage/limits.ts), [vault](../../src/access/vault.ts) | Single scoped writer order, idempotency, encrypted job, holds and feed | Roll back the whole transaction on failure. A lost response can hide a successful commit. |
+| Worker | [Process](../../src/main.ts), [renderer](../../src/messages/render.ts), [port](../../contracts/provider.ts) | Due jobs, known sender and approved locale | Commit dispatch before I/O. A crash at the boundary moves to unknown. |
+| Feedback | [Poller](../../src/delivery/ses/poller.ts) | Correlated provider evidence, message projection and restriction | Delete queue entry only after successful persistence. Invalid and unmatched events require redrive or review. |
+| Operations | [CLI](../../src/operator.ts), [control](../../src/access/control.ts) | Revisioned restrictions and ticket history | Re-read status after a lost response. Never guess the next revision. |
 
 ## Admission, handoff and observation
 
@@ -59,12 +59,14 @@ A scheduled or retrying record can go directly to dispatching. Suppressed admiss
 | Interleaving | Required observation | Current boundary |
 | --- | --- | --- |
 | Two requests for one key | Exact duplicates return the original ID. A changed body fails 409 even during a pause. | Per-scope stream lock, unique intent and keyed canonical fingerprint. |
-| Cancel, pause and claim | A successful cancellation prevents a later claim. A committed claim can finish after a pause. | Control lock then stream lock in the transaction. Status reads serialize too. |
+| Cancel, pause and claim | A successful cancellation prevents a later claim. A committed claim can finish after a pause. | Control lock then stream lock in the transaction. Status and capability reads use a read-only transaction under the shared operator lock. The event feed keeps the stream lock for a stable cursor floor and page. |
 | Key expires while waiting | Recheck key expiry and denial after locks. No new work for an invalid caller. | Registry still controls initial grants and sender ownership. |
 | Throttle, timeout and restart | Retry only a documented safe refusal before the deadline. A missing receipt creates a hold. | Backoff with jitter, maximum two auth attempts or three other attempts. Worker sweeps abandoned dispatches. |
 | Receipt follows delivery | Preserve the most advanced verified state. Duplicate evidence does not duplicate an event. | First terminal outcome holds, later complaint wins. Contradictions need a separate review queue in M2-08. |
 | Consumer dies after handling a page | Resume the same page and deduplicate effects locally. | No server-side subscription registration. [Consumer protocol](../integrations/events.md). |
-| Provider route changes | Keep prior events correlated. Never move uncertain work to another transport. | Current pilot rejects binding mismatch. Drain the old binding before changes until M5. |
+| Provider route changes | Keep prior events correlated. Never move uncertain work to another transport. | New jobs pin relevant render settings and bind feedback to the separate transport route. Legacy jobs require their entire old binding. Drain the old binding before changes until M5. |
+
+[Retention and late results](../roadmap/phases/02-hardening/review.md) detail the two bounded cleanup transactions, provisional unknowns and final rejections. A proven late rejection never schedules a new handoff. A late complaint on the matching route still applies after an unrelated brand edit.
 
 ## M2-03 reservation design
 

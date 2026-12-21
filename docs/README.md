@@ -6,6 +6,9 @@
 
 | Alan | Yerelde doğrulanan | Sonraki kanıt |
 | --- | --- | --- |
+| Ürün mimarisi | [Altı sorumluluk ve kod sınırları](engineering/product-architecture.md) | [Marka, şablon ve yeni ürün kabulü](integrations/onboarding.md) |
+| Gözlemlenebilirlik | [M2b panel, iz, metrik ve alarm deneyi](runbooks/observability.md) | [Üretim gereksinimleri](roadmap/phases/02b-observability/README.md) |
+| Teknik inceleme | [Temizlik, okuma, işçi ve kanıt deneyleri](roadmap/phases/02-hardening/review.md) | [Ortak rezervasyon ve uzlaştırma](engineering/workflows.md) |
 | Uygulama sözleşmesi | [Beş REST işlemi](../contracts/openapi.yaml), üç örnek ve Türkçe istemci rehberi | Gerçek ürünün çıkış kuyruğu, şablon onayı ve sürüm uyumu |
 | Servis ayrımı | Anahtar kapsamı, farklı uygulamalar, saklı içerik, veritabanı satır politikaları | [Rol ayrımı, özel ağ ve kimlik yönetimi](engineering/security.md) |
 | İş akışı | Tekilleştirme, planlama, iptal, kalıcı olay günlüğü ve simülasyon | [Gerçek süreç kesintisi, ortak maliyet ve gönderim sınırları](engineering/workflows.md) |

@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import assert from "node:assert/strict";
-import { quotaSql } from "../dist/src/limits.js";
+import { quotaSql } from "../dist/src/storage/limits.js";
 
 const pool = new Pool({ connectionString: process.env.HM_DB });
 const db = await pool.connect();

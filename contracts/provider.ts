@@ -57,15 +57,14 @@ export type FeedbackKind =
   | "rejected"
   | "suppressed";
 
-type Correlation =
-  | { attemptId: string; receiptId?: string }
-  | { attemptId?: string; receiptId: string };
+// Only fully correlated events cross the normalization boundary.
+type Correlation = { attemptId: string; receiptId: string };
 
 export type Feedback = Readonly<
   Correlation & {
     destination: string; // transient correlation only, never persist in evidence
     eventKey: string;
-    occurredAt: string;
+    occurredAt: string | null;
     kind: FeedbackKind;
   }
 >;

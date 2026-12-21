@@ -41,7 +41,7 @@ def changed(base):
 
 def check_impact(base, records):
     paths = changed(base)
-    shipping = ("src/", "db/", "scripts/", "contracts/", "test/", "checks/", "prototype/")
+    shipping = ("src/", "db/", "scripts/", "contracts/", "test/", "checks/", "prototype/", "observability/")
     if not any(p.startswith(shipping) or p in {"package.json", "pnpm-lock.yaml", "tsconfig.json", "pnpm-workspace.yaml"} for p in paths):
         return
     evidence = [p for p in records if p.relative_to(root).as_posix() in paths]
@@ -50,10 +50,10 @@ def check_impact(base, records):
         require(path.parent.joinpath("README.md").relative_to(root).as_posix() in paths,
                 f"Update the owning phase together with {path.name}")
     require("CHANGELOG.md" in paths, "Add change notes")
-    if any(p.startswith(("contracts/", "src/http.", "src/provider.", "src/render.", "scripts/example.")) for p in paths):
+    if any(p.startswith(("contracts/", "src/api/", "src/delivery/", "src/messages/", "src/access/registry.", "src/observability/", "scripts/example.")) for p in paths):
         require(any(p.startswith("docs/integrations/") or p in {"docs/integration.md", "docs/application-api.md"} for p in paths),
                 "Explain contract/client impact in the integration guides")
-    if any(p.startswith(("db/", "src/control.", "src/operator.", "src/vault.")) for p in paths):
+    if any(p.startswith(("db/", "src/access/", "src/storage/", "src/operator.", "src/observability/", "observability/")) for p in paths):
         require(any(p.startswith("docs/runbooks/") or p in {"docs/pilot.md", "docs/engineering/security.md", "docs/engineering/data.md"} for p in paths),
                 "Update operational or security guidance")
     print(f"Documentation impact checked for {len(paths)} changed files against {base}")

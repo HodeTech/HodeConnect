@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
-import { digest, randomToken } from "../dist/src/settings.js";
+import { digest, randomToken } from "../dist/src/access/registry.js";
 
+const review = process.argv[2] === "review";
 const bench = process.argv[2] === "quota";
 const demo = process.argv[2] === "demo";
 const docker = (...args) =>
@@ -43,6 +44,11 @@ async function prepare(port) {
     }
     await admin.query(readFileSync("db/001.sql", "utf8"));
     await admin.query(readFileSync("db/002.sql", "utf8"));
+    await admin.query(readFileSync("db/003.sql", "utf8"));
+    if (review) {
+      const { measureCascade } = await import("./review.mjs");
+      await measureCascade(admin, readFileSync("db/004.sql", "utf8"));
+    } else await admin.query(readFileSync("db/004.sql", "utf8"));
     await admin.query(`create role hodemail login password '${rolePassword}' nosuperuser nobypassrls;
   grant select,insert,update on hm_stream to hodemail;
   grant select,insert,update,delete on hm_message to hodemail;
@@ -93,7 +99,7 @@ try {
       HM_MASTER: randomToken(),
       HM_REGISTRY: registry,
     };
-    if (!demo && !bench)
+    if (!demo && !bench && !review)
       env.HM_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
     if (demo) {
       const token = randomToken();
@@ -137,9 +143,11 @@ try {
       process.execPath,
       demo
         ? ["dist/src/main.js"]
-        : bench
-          ? ["scripts/quota.mjs"]
-          : ["--test", "dist/test/api.test.js"],
+        : review
+          ? ["scripts/review.mjs"]
+          : bench
+            ? ["scripts/quota.mjs"]
+            : ["--test", "dist/test/*.test.js"],
       { env, stdio: "inherit" },
     );
     const [code] = await once(child, "exit");

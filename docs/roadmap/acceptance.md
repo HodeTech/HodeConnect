@@ -27,6 +27,14 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T19 | Candidate lacks required regional or content capability, or a secret expires | Route stays closed. No feature removed, data relocated or credential shared. |
 | T20 | Unsubscribe after audience freeze, repeat one-click POST, invalidate contact source | Stop the intended promotion, record withdrawal and preserve eligible account notices. |
 | T21 | Spoofed reply, malicious attachment, repeated inbound ID, auto-reply loop | No staff authorization, safe quarantine and one thread event at most. |
+| T22 | Simultaneous synthetic sender, replay, cancellation and denial | Distinguish each HTTP response from committed transitions. A rollback cannot leave a success metric. |
+| T23 | Sensitive synthetic inputs and arbitrary paths | Metrics, logs and spans contain only approved fields. No user-controlled series dimensions. |
+| T24 | API admission followed by separate worker process | Generated trace context links the committed job and provider outcome across processes. |
+| T25 | Worker stops, DB unreachable, no traffic or old scheduled work | Readiness, liveness, scrape loss, snapshot freshness and overdue work are distinguishable. |
+| T26 | Collector or signal backend unavailable | Email work continues with bounded export and shutdown. Signal loss is observable independently. |
+| T27 | Alert firing, recovery, low sample count, silent target | Rule fixtures and real test routing demonstrate meaningful alerts without circular email dependencies. |
+| T28 | Dashboard queries over multiple replicas and scopes | No duplicated shared gauges, cross-tenant access, synthetic/live mixing or unbounded series growth. |
+| T32 | Reuse a product template under a second brand, change the origin, then revoke one scope | No borrowed privileges, substituted content, external asset fetch, duplicate intent or leaked audience. Unaffected apps continue. |
 
 ## Evidence boundary for 0.2.0
 
@@ -42,3 +50,9 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 | T14–T16 | Mock SES command and simulated delivery. One SQL benchmark. | Authorized regional test, incident drills, actual provider behavior and full-system burst testing. |
 | T17–T19 | Restore and cutover procedures documented. Binding mismatch blocks dispatch. | Isolated recovery with independent evidence and measured two-provider cutover. |
 | T20–T21 | Future policy and scenario descriptions. | Consent, inbound handling and operational qualification. |
+
+## Local evidence for 0.3.0 · 22 December 2026
+
+- [M2-11 to M2-13](phases/02-hardening/review.md) exercise T03–T12 and T16 in part. The batch sizes 99, 100, 101 and 201, a backward clock, outstanding provider responses, operator-safe status reads, definitive late refusals, queue replay and all six template outputs have regression tests. Provider cost, process fencing and real recovery remain open.
+- [M2b-01 to M2b-05](phases/02b-observability/implementation.md) exercise T22–T28 locally. A separate API and restarted worker preserve the trace. The independent test receiver confirms a Collector outage and recovery. A simulated two-replica test filters stale or duplicate gauges. External paging, load, access and data lifecycle require separate evidence.
+- [M0-05](phases/00-scope/product-boundaries.md) records ownership. T32 is planned for the catalog and a third product. It has no production sign-off.

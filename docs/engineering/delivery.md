@@ -19,19 +19,22 @@ python3 -m pip install -r checks/requirements.txt
 pnpm verify
 pnpm docs:change --base HEAD
 pnpm bench:quota
+pnpm bench:review
+pnpm observe:rules
+pnpm observe:check
 ```
 
-`pnpm verify` checks formatting, TypeScript, the structured phase tracker, OpenAPI examples, relative links and the PostgreSQL integration suite. `pnpm docs:change --base HEAD` compares uncommitted work, including tracked, staged and new files, with HEAD. On a reviewed branch use the actual comparison commit. A change in implementation needs a corresponding record. Contract or client changes also need integration documentation. The checker tests presence and linkage. A reviewer evaluates factual accuracy. See [contribution rules](../../CONTRIBUTING.md). Benchmark results are advisory and should include hardware and database context.
+`pnpm verify` checks formatting, TypeScript, the structured phase tracker, OpenAPI examples, local observability isolation and signal references, relative links and the PostgreSQL integration suite. `pnpm docs:change --base HEAD` compares uncommitted work, including tracked, staged and new files, with HEAD. On a reviewed branch use the actual comparison commit. A change in implementation needs a corresponding record. Contract or client changes also need integration documentation. The checker tests presence and linkage. A reviewer evaluates factual accuracy. See [contribution rules](../../CONTRIBUTING.md). Benchmark results are advisory and should include hardware and database context.
 
-## Deployment order for schema 002
+## Deployment order through schema 004
 
-1. Confirm the database identity, restore point and actual current schema. Fresh databases start at 001. For a database already on 001 apply only 002. Record executed migration digests and completion times in the environment log. The pilot has no automatic production migration runner.
+1. Confirm the database identity, restore point and actual current schema. Fresh databases start at 001. Apply only missing migrations in numeric order. An installation on 002 needs 003 and 004. Check available disk, lock timeout and a maintenance window for both index builds. Record executed migration digests and completion times in the environment log. The pilot has no automatic production migration runner.
 2. Pause producers and stop the old worker and API fleet. Maintain infrastructure-level send denial. Pre-M2 processes do not honor the controls. Do not rely on a mixed-version rollout.
-3. Run the additive [migration](../../db/002.sql) as owner, then the [runtime grants](../pilot.md) and [operator grants](../runbooks/access.md). Check forced policies, DB roles, schema and active registry. The runtime startup rejects missing tables, inactive RLS and control write grants. Keep control credentials off API and worker hosts.
-4. Start the API without worker send permission. Check startup, the active scopes and operator status. Pause the canary service, verify exact retry and new refusal, deny a disposable credential, check the alternate key and sibling app. Start the worker in a contained test setting and verify the pause.
+3. Run the additive [controls](../../db/002.sql), [trace and route context](../../db/003.sql) and [evidence index](../../db/004.sql) as owner, then the [runtime grants](../pilot.md) and [operator grants](../runbooks/access.md). Check forced policies, DB roles, schema and active registry. The runtime startup rejects missing tables, inactive RLS and control write grants. Keep control credentials off API and worker hosts.
+4. Confirm `hm_unresolved`, `hm_route_receipt` and `hm_evidence_message` are valid. Existing jobs keep null context and the legacy binding. The new binary reads both forms. Never run the old cleanup on these rows. Start the API without worker send permission. Check startup, the active scopes and operator status. Pause the canary service, verify exact retry and new refusal, deny a disposable credential, check the alternate key and sibling app. Start the worker in a contained test setting and verify the pause.
 5. Resume only after independent review, then observe one synthetic message, the matching event, cancellation, backlog and logs. Release real traffic only at the appropriate M4 gate.
 
-**Rollback.** Freeze new admissions and transport first. Retain 002, history, active denial state, outstanding attempts and evidence. Deploy a compatible patched build. If only an older binary is available keep it isolated from credentials and live traffic. Never undo a denial or restore a database backup just to roll back code.
+**Rollback.** Freeze new admissions and transport first. Retain migrations 002 through 004, history, active denial state, outstanding attempts and evidence. Deploy a compatible patched build. If only an older binary is available keep it isolated from credentials and live traffic. Never undo a denial or restore a database backup just to roll back code.
 
 ## Evidence required per environment
 

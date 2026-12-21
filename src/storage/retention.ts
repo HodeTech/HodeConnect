@@ -1,0 +1,55 @@
+import { columns, move, type Row, type Tx } from "./transaction.js";
+
+const day = 86400000;
+const batch = 100;
+
+export async function expire(t: Tx) {
+  const { db, s, now } = t;
+  const { rows } = await db.query<Row>(
+    `select ${columns} from hm_message where scope=$1 and
+  ((state in ('scheduled','queued','retry_wait') and deadline<=$2)
+   or (state='dispatching' and (changed<=$3 or deadline<=$2)))
+   order by deadline,id limit $4`,
+    [s, now, new Date(+now - 60000), batch],
+  );
+  for (const r of rows) {
+    if (r.state === "dispatching")
+      await move(t, r, "unknown", "reconciliation");
+    else await move(t, r, "expired", "expiry");
+  }
+  return rows.length;
+}
+
+// An older event may follow a newer one when the wall clock moves backwards.
+// Only delete the contiguous eligible prefix, never skip over a retained row.
+export async function prune({ db, s, now, floor }: Tx) {
+  const deleted = await db.query<{ sequence: string }>(
+    `with page as (
+   select sequence, recorded from hm_event where scope=$1 and sequence>$2 order by sequence limit $3
+ ), prefix as (
+   select sequence from page where recorded<=$4 and
+     sequence<coalesce((select min(sequence) from page where recorded>$4),9223372036854775807)
+ )
+ delete from hm_event e using prefix p where e.scope=$1 and e.sequence=p.sequence
+ returning e.sequence`,
+    [s, floor, batch, new Date(+now - 7 * day)],
+  );
+  const end = BigInt(floor) + BigInt(deleted.rows.length);
+  if (deleted.rows.length) {
+    if (!deleted.rows.every((r) => BigInt(r.sequence) <= end))
+      throw Error("Noncontiguous event prefix");
+    await db.query("update hm_stream set floor=$2 where scope=$1", [
+      s,
+      end.toString(),
+    ]);
+  }
+  const messages = await db.query(
+    `with purge as (
+   select id from hm_message where scope=$1 and admitted<=$2
+   and state in ('delivered','bounced','complained','suppressed','failed','expired','cancelled')
+   order by admitted,id limit $3
+ ) delete from hm_message m using purge p where m.scope=$1 and m.id=p.id`,
+    [s, new Date(+now - 30 * day), batch],
+  );
+  return { events: deleted.rows.length, messages: messages.rowCount ?? 0 };
+}

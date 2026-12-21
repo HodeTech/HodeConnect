@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { Problem } from "./contract.js";
+import { Problem } from "../messages/model.js";
 
 // The Nth newest admission determines when capacity reopens, including after
 // a limit reduction. Use the existing scoped time and recipient/time indexes.

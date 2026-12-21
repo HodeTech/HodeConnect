@@ -5,7 +5,9 @@
 ## Bugün nerede duruyoruz?
 
 - **Ürün ve altyapı** M0 kapsamında ilk kritik olmayan bildirimi, sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
-- **Mühendislik** M1 yerel akışını kurdu. M2-01 ve M2-02 yerel olarak doğrulandı. Sıradaki iş **M2-03**. Ortak sağlayıcı kotasını, bütçeyi ve şirket içindeki servislerin birbirine etkisini tek işlemde ele alır. Tasarım ve sentetik testler M0 ile paralel ilerleyebilir.
+- **Mühendislik** M1 yerel akışını kurdu. M2-01 ve M2-02 ile [teknik inceleme düzeltmeleri](phases/02-hardening/review.md) yerel olarak doğrulandı. Sıradaki iş **M2-03**. Ortak sağlayıcı kotasını, bütçeyi ve şirket içindeki servislerin birbirine etkisini tek işlemde ele alır. Tasarım ve sentetik testler M0 ile paralel ilerleyebilir.
+- **Yeni ürünler** [altı sorumluluk alanı](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) ile başlar. Marka ve sürüm kataloğu M6 kapsamında.
+- **Gözlemlenebilirlik** [M2b](phases/02b-observability/README.md) yerel ölçüm, iz, günlük, panel ve alarm tatbikatını kapsar. Canlı çağrı zinciri, maliyet ve erişim kanıtı açık.
 - **Operasyon** [durdurma ve anahtar iptali](../runbooks/access.md) adımlarını ayrı yetkiyle sınar. Üretim öncesi bağımsız güvenlik değerlendirmesi ve geri yükleme tatbikatı bekleniyor.
 
 ## Fazlar
@@ -17,7 +19,8 @@ Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama 
 | M0 | [Kapsam ve işletim kararları](phases/00-scope/README.md) | active | — | Ürün, altyapı, veri sorumlusu |
 | M1 | [REST ve yerel teslimat](phases/01-rest/README.md) | local | — | Backend, test |
 | M2 | [Güvenlik, performans ve süreklilik](phases/02-hardening/README.md) | active | M0, M1 | Backend, güvenlik, altyapı |
-| M3 | [Amazon SES doğrulaması](phases/03-ses/README.md) | blocked | M2 | Altyapı, gönderici sahibi |
+| M2b | [Gözlemlenebilirlik ve olay müdahalesi](phases/02b-observability/README.md) | active | M1 | Backend, platform, güvenlik, operasyon |
+| M3 | [Amazon SES doğrulaması](phases/03-ses/README.md) | blocked | M2, M2b | Altyapı, gönderici sahibi |
 | M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M3 | Ürün ekibi, operasyon |
 | M4b | [Yönetim deneyimi ve raporlama](phases/04b-console/README.md) | planned | M4 | Ürün, arayüz, finans |
 | M5 | [İkinci sağlayıcı ve geçiş](phases/05-portability/README.md) | planned | M4 | Backend, operasyon |
@@ -30,6 +33,7 @@ Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama 
 flowchart LR
     M0 --> M2
     M1 --> M2
+    M1 --> M2b --> M3
     M2 --> M3 --> M4
     M4 --> M4b --> M9
     M4 --> M5 --> M9

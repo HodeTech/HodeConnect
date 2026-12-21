@@ -1,19 +1,16 @@
+import { encodeParent } from "../observability/signals.js";
 import {
   createServer,
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import {
-  decode,
-  Problem,
-  submission,
-  validKey,
-  validId,
-  validCursor,
-} from "./contract.js";
-import { type App, type Right, authenticate } from "./settings.js";
-import { Store } from "./store.js";
-import { opaque } from "./vault.js";
+import { submission, validKey, validId, validCursor } from "./openapi.js";
+import { Problem } from "../messages/model.js";
+import { decode } from "../shared/json.js";
+import type { Observability } from "../observability/metrics.js";
+import { type App, type Right, authenticate } from "../access/registry.js";
+import { Store } from "../storage/store.js";
+import { opaque } from "../access/vault.js";
 
 const max = 32768;
 function bad(): never {
@@ -44,6 +41,7 @@ async function route(
   res: ServerResponse,
   apps: App[],
   store: Store,
+  parent?: string,
 ) {
   for (const header of [
     "authorization",
@@ -83,7 +81,7 @@ async function route(
     need("messages.write");
     if (!validKey(intent)) bad();
     const payload = await body(req);
-    const result = await store.submit(caller, payload, intent);
+    const result = await store.submit(caller, payload, intent, parent);
     res.statusCode = 202;
     res.setHeader("Location", "/v1/messages/" + result.id);
     return result;
@@ -124,17 +122,26 @@ async function route(
   }
   throw new Problem(404, "missing");
 }
-export function server(apps: App[], store: Store) {
+export function server(
+  apps: App[],
+  store: Store,
+  obs?: Pick<Observability, "request">,
+) {
   return createServer(
     { requestTimeout: 15000, headersTimeout: 10000, maxHeaderSize: 8192 },
     async (req, res) => {
       const requestId = opaque("req");
+      const observed = obs?.request(req.method, req.url, requestId);
       res.setHeader("X-Request-Id", requestId);
       res.setHeader("Content-Type", "application/json");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Cache-Control", "no-store");
       try {
-        res.end(JSON.stringify(await route(req, res, apps, store)));
+        res.end(
+          JSON.stringify(
+            await route(req, res, apps, store, encodeParent(observed?.span)),
+          ),
+        );
       } catch (error) {
         const p =
           error instanceof Problem ? error : new Problem(503, "unavailable");
@@ -148,6 +155,8 @@ export function server(apps: App[], store: Store) {
         if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
         res.statusCode = p.status;
         res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
+      } finally {
+        observed?.finish(res.statusCode);
       }
     },
   );

@@ -1,0 +1,56 @@
+"""Check local lab isolation, dashboard references and alarm ownership offline."""
+from pathlib import Path
+import json
+import re
+import yaml
+
+root = Path(__file__).resolve().parents[1]
+lab = root / "observability"
+
+
+def load(path):
+    return yaml.safe_load((lab / path).read_text())
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+compose = load("compose.yaml")
+require(compose["networks"]["default"]["internal"] is True, "Private lab network required")
+for role, item in compose["services"].items():
+    require(re.search(r"@sha256:[0-9a-f]{64}$", item["image"]), f"Pin {role} image")
+    ports = item.get("ports", [])
+    require(ports == (["127.0.0.1::3000"] if role == "grafana" else []), f"Unexpected binding {role}")
+    if role != "grafana":
+        require("networks" not in item and "network_mode" not in item, f"Isolate {role}")
+    if role in {"api", "worker"}:
+        require(item["environment"]["HM_OBSERVABILITY"] == "demo-network", "Expected synthetic mode")
+require(not compose["services"]["worker"].get("secrets"), "No application token on worker")
+receiver, = load("alertmanager.yml")["receivers"]
+require(set(receiver) == {"name", "webhook_configs"}, "Only local drill receiver allowed")
+require(receiver["webhook_configs"] == [{"url": "http://receiver:8099/events", "send_resolved": True}],
+        "Expected local firing and resolution")
+panels = json.loads((lab / "grafana/dashboards/operations.json").read_text())["panels"]
+sources = {s["uid"] for s in load("grafana/provisioning/datasources/sources.yaml")["datasources"]}
+require(sources == {"hm-prom", "hm-loki", "hm-tempo"}, "Missing data source")
+rules = [r for group in load("prometheus/rules.yml")["groups"] for r in group["rules"]]
+alerts = {r["alert"] for r in rules if "alert" in r}
+records = {r["record"] for r in rules if "record" in r}
+doc = (root / "docs/runbooks/observability.md").read_text()
+metrics = (root / "src/observability/metrics.ts").read_text()
+names = {"hodemail_" + name for name in re.findall(r'this\.(?:gauge|counter|histogram)\(\s*"(\w+)"', metrics)}
+names.add("hodemail_export_failures_total")
+expressions = []
+for r in rules:
+    expressions.append(r["expr"])
+    if "alert" in r:
+        require(r["labels"]["owner"] and r["labels"]["severity"] in {"critical", "warning"}, r["alert"])
+        require(r["alert"].removeprefix("HodeMail") in doc, f"Update runbook for {r['alert']}")
+for p in panels:
+    require(p["datasource"]["uid"] in sources, p["title"])
+    expressions.extend(t["expr"] for t in p["targets"])
+for name in re.findall(r'\bhodemail[_:][\w:]+', "\n".join(expressions)):
+    require(name.removesuffix("_bucket") in names | records, f"Unknown signal {name}")
+print(f"{len(alerts)} alerts, {len(records)} recording rules, {len(panels)} panels and lab boundaries checked")

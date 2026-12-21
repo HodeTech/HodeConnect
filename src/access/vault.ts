@@ -7,7 +7,8 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
-import { Problem, decode } from "./contract.js";
+import { Problem } from "../messages/model.js";
+import { decode } from "../shared/json.js";
 export const opaque = (name: string) =>
   name + "_" + randomBytes(18).toString("base64url");
 export class Vault {

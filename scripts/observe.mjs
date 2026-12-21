@@ -1,0 +1,196 @@
+import { execFileSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { resolve, join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import assert from "node:assert/strict";
+
+const check = process.argv[2] === "check";
+const random = () => randomBytes(32).toString("base64url");
+const token = random();
+const password = random();
+const grafana = random();
+const project = "hm-lab-" + randomBytes(5).toString("hex");
+mkdirSync(".local", { recursive: true, mode: 0o700 });
+const dir = mkdtempSync(resolve(".local/lab-"));
+const env = {
+  ...process.env,
+  HM_LAB_DIR: dir,
+  HM_LAB_MASTER: random(),
+  HM_LAB_PASSWORD: password,
+  HM_LAB_ADMIN: random(),
+  HM_LAB_GRAFANA: grafana,
+};
+const docker = (...args) =>
+  execFileSync(
+    "docker",
+    ["compose", "-f", "observability/compose.yaml", "-p", project, ...args],
+    {
+      env,
+      encoding: "utf8",
+      timeout: 180000,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  ).trim();
+const write = (name, value, mode = 0o444) =>
+  writeFileSync(join(dir, name), value, { mode });
+let stopped = false;
+const shutdown = () => {
+  stopped = true;
+};
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+const inside = (...args) => docker("exec", "-T", "api", "node", ...args);
+async function until(fn, reason, seconds = 60) {
+  const end = Date.now() + seconds * 1000;
+  while (!stopped && Date.now() < end) {
+    try {
+      if (await fn()) return;
+    } catch {}
+    await pause(1000);
+  }
+  throw Error(reason);
+}
+const probe = (name) => inside("scripts/observe-proof.mjs", name) === "ok";
+try {
+  write("token", token);
+  write("metrics", random());
+  write("grafana", grafana, 0o600);
+  write(
+    "registry.json",
+    JSON.stringify([
+      {
+        organization: "hodetech",
+        project: "sample",
+        app: "backend",
+        environment: "development",
+        enabled: true,
+        limitPerMinute: 60,
+        recipientLimitPerHour: 50,
+        route: { type: "sink" },
+        from: {
+          accounts: "accounts@example.org",
+          billing: "billing@example.org",
+          alerts: "alerts@example.org",
+        },
+        support: "support@example.org",
+        accountOrigin: "https://app.example.org",
+        credentials: [
+          {
+            sha256: createHash("sha256").update(token).digest("hex"),
+            scopes: [
+              "messages.write",
+              "messages.read",
+              "messages.cancel",
+              "events.read",
+            ],
+            expiresAt: new Date(Date.now() + 2 * 3600000).toISOString(),
+          },
+        ],
+      },
+    ]),
+  );
+  write(
+    "099.sql",
+    `create role hodemail login password '${password}' nosuperuser nobypassrls;
+ grant select,insert,update on hm_stream to hodemail;
+ grant select,insert,update,delete on hm_message to hodemail;
+ grant select,insert,delete on hm_event to hodemail;
+ grant select,insert on hm_evidence,hm_suppression to hodemail;
+ grant select on hm_control to hodemail;`,
+  );
+  console.log("Starting disposable HodeMail lab", project);
+  docker("up", "-d", "--wait", "--wait-timeout", "75");
+  const port = Number(docker("port", "grafana", "3000").split(":").at(-1));
+  const url = "http://127.0.0.1:" + port;
+  const query = async (path) => {
+    const res = await fetch(url + path, {
+      headers: {
+        authorization:
+          "Basic " + Buffer.from("admin:" + grafana).toString("base64"),
+      },
+      signal: AbortSignal.timeout(3000),
+      redirect: "error",
+    });
+    assert.ok(res.ok);
+    return res.json();
+  };
+  await until(
+    async () =>
+      (await query("/api/dashboards/uid/hodemail-ops")).dashboard.uid ===
+      "hodemail-ops",
+    "Grafana dashboard unavailable",
+  );
+  await until(() => probe("ready"), "Missing healthy scrape targets");
+  console.log("Dashboard provisioned. API and worker ready.");
+  for (const fixture of ["sign-in", "renewal", "incident"])
+    console.log(inside("scripts/example.mjs", fixture).split("\n").at(-1));
+  await until(
+    () => probe("signals"),
+    "Missing metrics, logs or cross-process trace",
+    90,
+  );
+  console.log("Metrics, correlated logs and a linked trace confirmed.");
+  if (check) {
+    docker("stop", "-t", "5", "worker");
+    const request = inside("scripts/observe-proof.mjs", "enqueue");
+    assert.match(request, /^req_[A-Za-z0-9_-]+$/);
+    docker("start", "worker");
+    await until(
+      () => inside("scripts/observe-proof.mjs", "signals", request) === "ok",
+      "Trace did not survive worker restart",
+      90,
+    );
+    console.log(
+      "A message admitted while the worker was down kept its original trace.",
+    );
+    docker("stop", "-t", "2", "collector");
+    assert.match(
+      inside("scripts/example.mjs", "incident"),
+      /verified delivered/,
+    );
+    await until(
+      () => probe("firing"),
+      "Target failure did not reach the local receiver",
+      75,
+    );
+    docker("start", "collector");
+    await until(
+      () => probe("resolved"),
+      "Recovery did not reach the local receiver",
+      75,
+    );
+    console.log(
+      "Collector outage, independent alert, continued delivery and recovery verified.",
+    );
+  } else {
+    console.log(
+      "Grafana",
+      url + "/d/hodemail-ops",
+      "user admin. Temporary password file",
+      join(dir, "grafana"),
+    );
+    console.log("Press Ctrl+C to remove the lab and its data.");
+    while (!stopped) await pause(500);
+  }
+} catch (err) {
+  if (!stopped) {
+    console.error(
+      "Lab failed.",
+      err instanceof Error ? err.message.split("\n")[0] : "Unknown error",
+    );
+
+    try {
+      console.error(docker("ps", "-a", "--format", "{{.Service}} {{.Status}}"));
+    } catch {}
+    process.exitCode = 1;
+  }
+} finally {
+  try {
+    docker("down", "-v", "--timeout", "3");
+  } catch {
+    console.error("Cleanup incomplete for", project);
+    process.exitCode = 1;
+  }
+  rmSync(dir, { recursive: true, force: true });
+}

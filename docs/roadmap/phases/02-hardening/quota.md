@@ -4,9 +4,9 @@
 
 ## Implementation
 
-[limits.ts](../../../../src/limits.ts) asks for the Nth newest admission in each active window using the existing `hm_admitted` and `hm_recipient` indexes. A missing row indicates available capacity. If the limit has been reached, the Nth newest row must expire before another admission can fit. Taking the later reopening time handles both limits, including a policy reduction. Round up to whole seconds with a minimum of one. The instant exactly on the older boundary falls outside the rolling window.
+[limits.ts](../../../../src/storage/limits.ts) asks for the Nth newest admission in each active window using the existing `hm_admitted` and `hm_recipient` indexes. A missing row indicates available capacity. If the limit has been reached, the Nth newest row must expire before another admission can fit. Taking the later reopening time handles both limits, including a policy reduction. Round up to whole seconds with a minimum of one. The instant exactly on the older boundary falls outside the rolling window.
 
-[Admission](../../../../src/store.ts) checks replay first and serializes the quota read and insert under the same scope lock. Suppressed and subsequently cancelled admissions still count. No extra schema, cache or reset scheduler. Clients keep honoring `Retry-After` in seconds within the original deadline. Concurrent requests can consume capacity before a retry.
+[Admission](../../../../src/storage/store.ts) checks replay first and serializes the quota read and insert under the same scope lock. Suppressed and subsequently cancelled admissions still count. No extra schema, cache or reset scheduler. Clients keep honoring `Retry-After` in seconds within the original deadline. Concurrent requests can consume capacity before a retry.
 
 ## Reproduction
 

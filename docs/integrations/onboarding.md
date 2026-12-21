@@ -1,0 +1,44 @@
+# Yeni bir HodeTech ürününü bağlama
+
+**Kapsam.** Bu rehber yerel geliştirmeden kontrollü açılışa kadar ekiplerin devir noktalarını tanımlar. Bugün yalnızca geliştirme ortamı ve `sink` ile başlayın. [Uygulanan API](../integration.md) beş işlem sunuyor. Yeni marka ve şablonların çalışma anında kaydedilebildiği bir yönetim API’si yok.
+
+## 1. Ürün sahibinin teslim edeceği bilgiler
+
+Her amaç için [M0 karar kaydına](../roadmap/phases/00-scope/README.md) aşağıdaki bilgileri ekleyin. Örnekleri sentetik tutun. Gerçek hedef adresi, kullanıcı kaydı, parola ve sağlayıcı anahtarı koymayın.
+
+| Alan | Örnek karar |
+| --- | --- |
+| Sahip, işlem ve geri dönüş | Nöbetçi ekibi, izleme durumu değiştiğinde tek uyarı, e-posta kesilince bağımsız kanal |
+| Kapsam ve erişim | `hodetech / uptimefinch / notifier / development`. Yazıcı ve olay okuyucu ayrı. Faturalama veya kimlik gönderme izni yok. |
+| Uygunluk | Ürün olayın değiştiğini, alıcının yetkisini, aboneliğini ve dilini belirler. Her alıcı ve durum geçişi ayrı niyet. |
+| İçerik ve gizlilik | `alerts / monitor-change / 1`, `tr-TR` veya `en-US`. Görünen denetim adı, durum ve opak olay kodu. Müşteri listesi, erişim URL’si veya tanılama çıktısı eklenmez. |
+| Trafik ve süre | Beklenen pik, aylık hacim, alıcı sınırı, son geçerlilik, kritik sınıf, bütçe sahibi ve olay gecikmesi. Canlı limit için M0 onayı gerekir. |
+| Marka | Onaylı görünen ad, alan adı sahipliği, gönderici ve yanıt hedefi, güvenli bağlantılar, iki dilde metin, alternatif metin ve geri çekme sorumlusu |
+
+## 2. Gerekli geliştirmeyi seçin
+
+- **Var olan içerik ve aynı anlam.** Platform ayrı servis kaydı, rota, yetki ve ortam anahtarı oluşturur. Mevcut örneği ve sözleşmeyi kullanın. Başka ürünün yetkisini veya kullanıcılarını kopyalamayın.
+- **Yalnızca marka farklı.** Pilot yalnızca onaylı adres ve hedefleri yapılandırır. Logo, renk ve yasal metin sürümleri [katalog işlerine](../roadmap/phases/06-service-mail/README.md) girer. İstemciye HTML veya marka adresi parametresi eklemeyin.
+- **Yeni anlam, değişken veya dil.** Ürün ve içerik sahibi örnekleri hazırlar. Platform sürümlü şema, keşif, olumlu ve olumsuz istekler, iki çıktı, süre, uyumluluk ve geri çekme testi ekler. Örneğin ücret gerektiren hatırlatmada v2’ye tutar eklenemez.
+- **Yeni altyapı özelliği.** Ek, pazarlama, müşteri yanıtı, webhook veya farklı bölge gereksinimini ayrı güven ve veri incelemesine taşıyın. [Senaryolar](../scenarios.md) hangi fazın sahibi olduğunu gösterir.
+
+## 3. Sunucu ve istemci adımları
+
+1. [Pilot kayıt örneğini](../pilot.md) yalnızca gereken gönderici ve izinlerle oluşturun. Proje, servis ve ortam kimliklerini kalıcı tutun. Anahtarın doğrulayıcısını sunucuda, anahtarı ürünün gizli değer yönetiminde saklayın. Ürün tarayıcısına ve uygulama loglarına taşımayın.
+2. `GET /v1/capabilities` üzerinden kuruluş, proje, servis, ortam, izin, anahtar bitişi, doğru gönderen, anahtar, sürüm ve dili doğrulayın. Uyumsuzlukta yeni gönderimi durdurun. Kapsamı istek başlığıyla değiştirmeye çalışmayın.
+3. Ürün verisi ve gönderim niyetini aynı işlemde kaydedin. Gövdeyi ve anahtarı ilk denemede sabitleyin. [Çalışan istemci](../../scripts/example.mjs) ile `pnpm demo` açıkken ikinci terminalden `node scripts/example.mjs incident` çalıştırın. Örnek yalnızca demo kaydını sınar.
+4. `202` sonrasında mesaj kimliği ve sürümünü saklayın. Bağlantı koptuğunda aynı anahtar ve aynı içerikle sorgulayın. `409` durumunda sebebi kontrol edin. `429` ve `503` için `Retry-After` ve son tarihi gözetin. `unknown` için operasyon incelemesi başlatın. Alıcıya doğrudan ikinci gönderim yapmayın.
+5. [Olay tüketicisini](events.md) ayrı anahtarla kurun. Yerel etki ile imleci aynı işlemde saklayın. Süresi geçmiş imleçte `410` sonrası açık işleri durum uç noktasından uzlaştırın. Teslimattan kimlik doğrulama veya ödeme sonucu çıkarmayın.
+6. Destek kaydına ortam, zaman aralığı, HTTP sonucu ve HodeMail’in ürettiği `X-Request-Id` bilgisini kısıtlı erişimle ekleyin. [Operasyon](../runbooks/observability.md) izi bu kayıtla arar. Ürün anahtarı ölçüm okuma yetkisi sağlamaz.
+
+## 4. Kabul ve geri dönüş
+
+| Denetim | Beklenen kanıt |
+| --- | --- |
+| Pozitif ve ters yetki | Bir uygulama yalnız yetkili profilini keşfeder. Komşunun adresini, kapsamını, şablonunu, mesajını veya imlecini kullanamaz. Aynı markanın iki ortamı farklı anahtarlarla çalışır. |
+| İçerik | İki dilde konu, HTML ve düz metin onaylı. Metin taşması, resimsiz görünüm, erişilebilirlik, hedef doğrulaması ve kaçış sınanmış. Eksik sürüm gönderimi engeller. |
+| Tekrarlama ve kesinti | Eşzamanlı istek tek kimlik verir. İptal, son tarih, işçi kaybı, geç kanıt ve imleç toparlanması ürün kaydıyla karşılaştırılır. |
+| Operasyon | Özel uyarı kanalı, ana ve yedek sorumlu, izin değişikliği, kota, alarm ve ilgili tek servisi durdurma tatbikatı kayıtlı. |
+| Geçiş | Önceki gönderim sahibini kapatın. Tek onaylı sınıfı düşük hacimle başlatın. Hata artarsa üreticiyi ve ilgili kapsamı durdurun, bekleyenleri uzlaştırın. Eski yolu yalnızca yeni ve sahipliği doğrulanmış niyetler için açın. |
+
+Kontrol sonuçlarını ilgili faz kaydında sürüm, tarih, test ortamı, sahibi ve kalan risklerle saklayın. [M3](../roadmap/phases/03-ses/README.md) ve [M4](../roadmap/phases/04-rollout/README.md) kapanmadan yerel test canlı bağlantı izni vermez.

@@ -1,0 +1,430 @@
+import { SpanKind, type Span } from "@opentelemetry/api";
+import {
+  Registry,
+  Counter,
+  Gauge,
+  Histogram,
+  collectDefaultMetrics,
+} from "@prometheus-io/client";
+import { type App, digest, scope } from "../access/registry.js";
+import { type Kind, type State } from "../messages/model.js";
+import { type Signals, type Role } from "./signals.js";
+import type { DispatchResult, FeedbackKind } from "../../contracts/provider.js";
+
+export type Loop = "sweep" | "dispatch" | "feedback";
+export type Transition = {
+  kind: Kind;
+  state: State;
+  profile: string;
+  parent: string | null;
+  due?: number;
+};
+export function service(app: App) {
+  return digest(scope(app)).slice(0, 16);
+}
+const labels = (app: App) => ({
+  service_id: service(app),
+  environment: app.environment,
+  provider: app.route.type,
+});
+const identity = ["service_id", "environment", "provider"] as const;
+const buckets = [
+  0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 2, 5, 10, 30, 60,
+];
+const elapsed = (start: number) => (performance.now() - start) / 1000;
+
+// Never pass an incoming URL, exception object, body or header to a recorder.
+function operation(method: string | undefined, path: string | undefined) {
+  const url = path?.split("?")[0] ?? "";
+  if (method === "GET") {
+    if (url === "/v1/capabilities") return "capabilities";
+    if (url === "/v1/events") return "events";
+    if (/^\/v1\/messages\/[^/]+$/.test(url)) return "status";
+  }
+  if (method === "POST") {
+    if (url === "/v1/messages") return "submit";
+    if (/^\/v1\/messages\/[^/]+\/cancel$/.test(url)) return "cancel";
+  }
+  return "other";
+}
+export interface Snapshot {
+  ready: number;
+  oldest: number;
+  auth: number;
+  unknown: number;
+  held: number;
+  awaiting: number;
+  paused: boolean;
+}
+export class Observability {
+  readonly registry = new Registry();
+  private readonly registers = [this.registry];
+  private counter<T extends string>(
+    name: string,
+    help: string,
+    labelNames: readonly T[],
+  ) {
+    return new Counter<T>({
+      name: "hodemail_" + name,
+      help,
+      labelNames: [...labelNames],
+      registers: this.registers,
+    });
+  }
+  private gauge<T extends string>(
+    name: string,
+    help: string,
+    labelNames: readonly T[],
+  ) {
+    return new Gauge<T>({
+      name: "hodemail_" + name,
+      help,
+      labelNames: [...labelNames],
+      registers: this.registers,
+    });
+  }
+  private histogram<T extends string>(
+    name: string,
+    help: string,
+    labelNames: readonly T[],
+  ) {
+    return new Histogram<T>({
+      name: "hodemail_" + name,
+      help,
+      labelNames: [...labelNames],
+      buckets,
+      registers: this.registers,
+    });
+  }
+  private readonly dropped = this.counter(
+    "instrumentation_errors_total",
+    "Local instrumentation exceptions",
+    [],
+  );
+  private readonly http = this.counter(
+    "http_requests_total",
+    "Request handler completions by result",
+    ["operation", "status"],
+  );
+  private readonly duration = this.histogram(
+    "http_request_duration_seconds",
+    "Handler time through result preparation",
+    ["operation"],
+  );
+  private readonly tx = this.histogram(
+    "transaction_duration_seconds",
+    "Connection acquisition through transaction end",
+    ["result"],
+  );
+  private readonly dbWait = this.histogram(
+    "pool_acquire_seconds",
+    "Time waiting for a runtime connection",
+    [],
+  );
+  private readonly mutations = this.counter(
+    "transitions_total",
+    "Durable state transitions observed after commit",
+    [...identity, "state", "profile"],
+  );
+  private readonly replays = this.counter(
+    "replays_total",
+    "Exact replays without new admission",
+    identity,
+  );
+  private readonly waits = this.histogram(
+    "queue_wait_seconds",
+    "Time from current due time to dispatch commit acknowledgement",
+    [...identity, "profile"],
+  );
+  private readonly dispatchTime = this.histogram(
+    "provider_duration_seconds",
+    "Duration of one provider call",
+    [...identity],
+  );
+  private readonly results = this.counter(
+    "provider_attempts_total",
+    "Transport calls by immediate result",
+    [...identity, "outcome"],
+  );
+  private readonly intake = this.counter(
+    "feedback_total",
+    "Incoming evidence by disposition",
+    [...identity, "result"],
+  );
+  private readonly timingMissing = this.counter(
+    "feedback_time_unavailable_total",
+    "New evidence without a usable event timestamp",
+    identity,
+  );
+  private readonly swept = this.counter(
+    "sweep_rows_total",
+    "Committed rows processed in retention",
+    [...identity, "action"],
+  );
+  private readonly lag = this.histogram(
+    "feedback_lag_seconds",
+    "Age of newly persisted evidence at commit",
+    identity,
+  );
+  private readonly loops = this.counter(
+    "worker_cycles_total",
+    "Worker cycles by result",
+    [...identity, "task", "result"],
+  );
+  private readonly success = this.gauge(
+    "worker_last_success_timestamp_seconds",
+    "Last successful loop or zero",
+    [...identity, "task"],
+  );
+  private readonly snapshotAt = this.gauge(
+    "snapshot_timestamp_seconds",
+    "Last successful queue sample or zero",
+    identity,
+  );
+  private readonly queue = this.gauge(
+    "queue_ready",
+    "Eligible by schedule and deadline, including paused scopes",
+    identity,
+  );
+  private readonly oldest = this.gauge(
+    "queue_oldest_seconds",
+    "Oldest ready job across classes",
+    identity,
+  );
+  private readonly auth = this.gauge(
+    "auth_oldest_seconds",
+    "Oldest ready authentication job",
+    identity,
+  );
+  private readonly unknown = this.gauge(
+    "unknown_oldest_seconds",
+    "Age of oldest unresolved handoff",
+    identity,
+  );
+  private readonly holds = this.gauge(
+    "unknown_messages",
+    "Current ambiguous handoffs",
+    identity,
+  );
+  private readonly awaiting = this.gauge(
+    "feedback_oldest_seconds",
+    "Age since oldest submitted or delayed transition",
+    identity,
+  );
+  private readonly pause = this.gauge(
+    "paused",
+    "Scope dispatch stop in effect",
+    identity,
+  );
+  private readonly db = this.gauge(
+    "database_up",
+    "Last independent database check succeeded",
+    [],
+  );
+  private readonly pending = this.gauge(
+    "pool_waiting",
+    "Runtime pool waiters at last probe",
+    [],
+  );
+  private readonly available = this.gauge(
+    "ready",
+    "Current process readiness",
+    [],
+  );
+  private readonly last = new Map<string, number>();
+  private dbOk = 0;
+  private started = false;
+  private draining = false;
+  constructor(
+    readonly role: Role,
+    private readonly signals?: Signals,
+    defaults = true,
+  ) {
+    this.registry.setDefaultLabels({ role });
+    if (signals) {
+      let lastTraces = 0,
+        lastLogs = 0;
+      new Counter({
+        name: "hodemail_export_failures_total",
+        help: "Failed OTLP export batches",
+        registers: this.registers,
+        labelNames: ["signal"],
+        collect() {
+          this.inc({ signal: "traces" }, signals.failures.traces - lastTraces);
+          this.inc({ signal: "logs" }, signals.failures.logs - lastLogs);
+          lastTraces = signals.failures.traces;
+          lastLogs = signals.failures.logs;
+        },
+      });
+    }
+    if (defaults)
+      collectDefaultMetrics({ register: this.registry, prefix: "hodemail_" });
+    this.db.set(0);
+    this.available.set(0);
+  }
+  // Monitoring is never allowed to turn a successful business commit into a failure.
+  private record<T>(fn: () => T): T | undefined {
+    try {
+      return fn();
+    } catch {
+      try {
+        this.dropped.inc();
+      } catch {
+        /* Monitoring must stay best-effort. */
+      }
+      return undefined;
+    }
+  }
+  request(method: string | undefined, url: string | undefined, id: string) {
+    const op = operation(method, url);
+    const start = performance.now();
+    const attrs = { "hm.operation": op, "hm.request_id": id };
+    const span = this.record(() =>
+      this.signals?.begin("http." + op, SpanKind.SERVER, attrs),
+    );
+    return {
+      span,
+      finish: (status: number) =>
+        this.record(() => {
+          this.http.inc({ operation: op, status: String(status) });
+          this.duration.observe({ operation: op }, elapsed(start));
+          this.signals?.finish(
+            span,
+            "http.completed",
+            { ...attrs, "http.response.status_code": status },
+            status >= 500,
+          );
+        }),
+    };
+  }
+  acquired(start: number) {
+    this.record(() => this.dbWait.observe(elapsed(start)));
+  }
+  transaction(start: number, result: "commit" | "rollback" | "error") {
+    this.record(() => this.tx.observe({ result }, elapsed(start)));
+  }
+  replay(app: App) {
+    this.record(() => this.replays.inc(labels(app)));
+  }
+  transition(app: App, event: Transition, committedAt: number) {
+    this.record(() => {
+      const { state, kind, parent } = event;
+      const profile = ["accounts", "billing", "alerts"].includes(event.profile)
+        ? event.profile
+        : "other";
+      const tags = { ...labels(app), profile };
+      this.mutations.inc({ ...tags, state });
+      if (event.due !== undefined)
+        this.waits.observe(tags, Math.max(0, committedAt - event.due) / 1000);
+      const attrs = { ...tags, state, kind };
+      const span = this.signals?.begin(
+        "message." + state,
+        SpanKind.CONSUMER,
+        attrs,
+        parent,
+      );
+      this.signals?.finish(
+        span,
+        "message.transition",
+        attrs,
+        state === "unknown" || state === "failed",
+      );
+    });
+  }
+  provider(app: App, parent: string | null) {
+    const start = performance.now();
+    const tags = this.record(() => labels(app));
+    if (!tags) return;
+    const span: Span | undefined = this.record(() =>
+      this.signals?.begin("provider.send", SpanKind.CLIENT, tags, parent),
+    );
+    return (result: DispatchResult) =>
+      this.record(() => {
+        this.dispatchTime.observe(tags, elapsed(start));
+        this.results.inc({ ...tags, outcome: result.outcome });
+        this.signals?.finish(
+          span,
+          "provider.result",
+          { ...tags, outcome: result.outcome },
+          result.outcome !== "accepted",
+        );
+      });
+  }
+  feedback(
+    app: App,
+    result: FeedbackKind | "duplicate" | "unmatched" | "invalid" | "quarantine",
+    age?: number,
+  ) {
+    this.record(() => {
+      this.intake.inc({ ...labels(app), result });
+      if (age !== undefined) {
+        if (Number.isFinite(age) && age >= 0)
+          this.lag.observe(labels(app), age);
+        else this.timingMissing.inc(labels(app));
+      }
+    });
+  }
+  sweep(app: App, action: "resolved" | "events" | "messages", count: number) {
+    this.record(() => this.swept.inc({ ...labels(app), action }, count));
+  }
+  expect(app: App, task: Loop) {
+    for (const result of ["complaint", "invalid", "quarantine", "unmatched"])
+      this.intake.inc({ ...labels(app), result }, 0);
+    this.last.set(service(app) + task, 0);
+    this.success.set({ ...labels(app), task }, 0);
+  }
+  cycle(app: App, task: Loop, ok: boolean) {
+    this.record(() => {
+      const tags = { ...labels(app), task };
+      this.loops.inc({ ...tags, result: ok ? "success" : "error" });
+      if (ok) {
+        this.last.set(service(app) + task, Date.now());
+        this.success.set(tags, Date.now() / 1000);
+      } else this.signals?.finish(undefined, "worker.error", tags, true);
+    });
+  }
+  database(up: boolean, waiting: number) {
+    this.record(() => {
+      this.dbOk = up ? Date.now() : 0;
+      this.db.set(Number(up));
+      this.pending.set(waiting);
+    });
+  }
+  snapshot(app: App, s?: Snapshot) {
+    this.record(() => {
+      const tag = labels(app);
+      if (!s) {
+        this.snapshotAt.set(tag, 0);
+        return;
+      }
+      this.queue.set(tag, s.ready);
+      this.oldest.set(tag, s.oldest);
+      this.auth.set(tag, s.auth);
+      this.unknown.set(tag, s.unknown);
+      this.holds.set(tag, s.held);
+      this.awaiting.set(tag, s.awaiting);
+      this.pause.set(tag, Number(s.paused));
+      this.snapshotAt.set(tag, Date.now() / 1000);
+    });
+  }
+  startedServing() {
+    this.started = true;
+  }
+  ready(now = Date.now()) {
+    const up =
+      this.started &&
+      !this.draining &&
+      this.dbOk > 0 &&
+      now - this.dbOk < 15000 &&
+      [...this.last.values()].every((t) => t > 0 && now - t < 45000);
+    this.available.set(Number(up));
+    return up;
+  }
+  drain() {
+    this.draining = true;
+    this.ready();
+  }
+  async close() {
+    await this.signals?.close();
+  }
+}

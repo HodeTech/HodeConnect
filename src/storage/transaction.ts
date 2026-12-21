@@ -1,0 +1,229 @@
+import type { Observability, Transition } from "../observability/metrics.js";
+import type { Pool, PoolClient } from "pg";
+import {
+  type Kind,
+  type Message,
+  type Event,
+  type State,
+  Problem,
+  iso,
+} from "../messages/model.js";
+import { credentialId, policy } from "../access/control.js";
+import {
+  type App,
+  scope,
+  type Caller,
+  type Right,
+} from "../access/registry.js";
+import { Vault, opaque } from "../access/vault.js";
+export const columns =
+  "id,profile,state,revision,admitted,changed,due,deadline,reference,trace_parent";
+export interface Row {
+  id: string;
+  profile: string;
+  state: State;
+  revision: number;
+  trace_parent: string | null;
+  due: Date;
+  admitted: Date;
+  changed: Date;
+  deadline: Date;
+  reference: string | null;
+}
+export interface Tx {
+  db: PoolClient;
+  s: string;
+  now: Date;
+  floor: string;
+  committed: Transition[];
+  replay: boolean;
+}
+
+export function view(r: Row): Message {
+  return {
+    id: r.id,
+    state: r.state,
+    acceptedAt: iso(+r.admitted),
+    updatedAt: iso(+r.changed),
+    expiresAt: iso(+r.deadline),
+    revision: r.revision,
+    ...(r.reference ? { reference: r.reference } : {}),
+  };
+}
+export async function emit({ db, s, now, committed }: Tx, r: Row, kind: Kind) {
+  const message = view(r);
+  const body: Event = {
+    eventId: opaque("evt"),
+    kind,
+    recordedAt: iso(+now),
+    message,
+  };
+  await db.query(
+    `with next as (update hm_stream set sequence=sequence+1 where scope=$1 returning sequence)
+ insert into hm_event(scope,sequence,recorded,body) select $1,sequence,$2,$3 from next`,
+    [s, now, body],
+  );
+  committed.push({
+    state: r.state,
+    kind,
+    profile: r.profile,
+    parent: r.trace_parent,
+    ...(r.state === "dispatching" ? { due: +r.due } : {}),
+  });
+  return message;
+}
+export async function move(
+  t: Tx,
+  r: Row,
+  state: State,
+  kind: Kind,
+  options: { attempt?: string; receipt?: string; due?: Date } = {},
+) {
+  const result = await t.db.query<Row>(
+    `update hm_message set changed=$3,revision=revision+1,state=$4,
+ payload=case when $4 in ('dispatching','retry_wait') then payload else null end,
+ tries=tries+case when $4='dispatching' then 1 else 0 end,
+ attempt=case when $4='retry_wait' then null else coalesce($5,attempt) end,
+ receipt=coalesce($6,receipt),due=coalesce($7,due)
+ where scope=$1 and id=$2 returning ${columns}`,
+    [t.s, r.id, t.now, state, options.attempt, options.receipt, options.due],
+  );
+  return emit(t, result.rows[0]!, kind);
+}
+export async function blocked(t: Tx, recipient: string) {
+  return (
+    (
+      await t.db.query(
+        "select 1 from hm_suppression where scope=$1 and recipient=$2",
+        [t.s, recipient],
+      )
+    ).rows.length > 0
+  );
+}
+export async function find(t: Tx, id: string) {
+  const r = (
+    await t.db.query<Row>(
+      `select ${columns} from hm_message where scope=$1 and id=$2`,
+      [t.s, id],
+    )
+  ).rows[0];
+  if (!r) throw new Problem(404, "missing");
+  return r;
+}
+export class Transactions {
+  constructor(
+    private readonly pool: Pool,
+    protected readonly vault: Vault,
+    readonly clock = Date.now,
+    protected readonly obs?: Pick<
+      Observability,
+      | "transaction"
+      | "acquired"
+      | "replay"
+      | "transition"
+      | "sweep"
+      | "feedback"
+    >,
+  ) {}
+  // One stream lock per application orders commits, reservations and cursor positions.
+  protected async run<T>(
+    app: App,
+    action: (tx: Tx) => Promise<T>,
+    read = false,
+  ) {
+    const start = performance.now();
+    const db = await this.pool.connect().catch((err: unknown) => {
+      this.obs?.transaction(start, "error");
+      throw err;
+    });
+    this.obs?.acquired(start);
+    const s = scope(app);
+    let discard = false;
+    try {
+      await db.query(
+        read
+          ? "begin isolation level read committed read only"
+          : "begin isolation level read committed",
+      );
+      await db.query(
+        "select set_config('hodemail.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
+        [s],
+      );
+      const check = this.vault.tag(s, "key-check", "v1");
+      if (!read)
+        await db.query(
+          "insert into hm_stream(scope,key_check) values ($1,$2) on conflict do nothing",
+          [s, check],
+        );
+      const { rows } = await db.query<{ floor: string; key_check: string }>(
+        "select floor,key_check from hm_stream where scope=$1" +
+          (read ? "" : " for update"),
+        [s],
+      );
+      if (rows[0]?.key_check !== check) throw Error("Master key mismatch");
+      const tx: Tx = {
+        committed: [],
+        replay: false,
+        db,
+        s,
+        now: new Date(this.clock()),
+        floor: rows[0]!.floor,
+      };
+      const result = await action(tx);
+      await db.query("commit");
+      // The business outcome is final. A failed observer must never trigger a rollback path.
+      try {
+        const committedAt = this.clock();
+        this.obs?.transaction(start, "commit");
+        if (this.obs) {
+          if (tx.replay) this.obs.replay(app);
+          for (const event of tx.committed)
+            this.obs.transition(app, event, committedAt);
+        }
+      } catch {
+        console.error("Post-commit observation failed");
+      }
+      return result;
+    } catch (error) {
+      try {
+        await db.query("rollback");
+      } catch {
+        discard = true;
+      }
+      this.obs?.transaction(
+        start,
+        error instanceof Problem ? "rollback" : "error",
+      );
+      throw error;
+    } finally {
+      db.release(discard);
+    }
+  }
+  async ready(app: App) {
+    await this.run(app, async () => {});
+  }
+  protected authorized<T>(
+    caller: Caller,
+    right: Right | null,
+    action: (t: Tx, paused: boolean) => Promise<T>,
+  ) {
+    const { app, key } = caller;
+    return this.run(
+      app,
+      async (t) => {
+        const state = await policy(t.db, t.s, credentialId(key.sha256));
+        t.now = new Date(this.clock());
+        if (
+          !app.credentials.includes(key) ||
+          state.revoked ||
+          Date.parse(key.expiresAt) <= +t.now
+        )
+          throw new Problem(401, "unauthenticated");
+        if (!app.enabled || (right && !key.scopes.includes(right)))
+          throw new Problem(403, "forbidden");
+        return action(t, state.paused);
+      },
+      right === null || right === "messages.read",
+    );
+  }
+}

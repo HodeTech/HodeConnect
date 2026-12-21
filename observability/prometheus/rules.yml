@@ -1,0 +1,77 @@
+groups:
+  - name: hodemail.aggregate
+    interval: 5s
+    rules:
+      - record: hodemail:requests:rate5m
+        expr: sum by (operation,status) (rate(hodemail_http_requests_total[5m]))
+      - record: hodemail:request_seconds:p95
+        expr: histogram_quantile(0.95, sum by (le,operation) (rate(hodemail_http_request_duration_seconds_bucket[5m])))
+      - record: hodemail:queue_seconds:p95
+        expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider,profile) (rate(hodemail_queue_wait_seconds_bucket[5m])))
+      - record: hodemail:ready_messages:max
+        expr: max by (service_id,environment,provider) (hodemail_queue_ready and on (job,instance,service_id) (time() - hodemail_snapshot_timestamp_seconds < 20))
+      - record: hodemail:feedback_seconds:p95
+        expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider) (rate(hodemail_feedback_lag_seconds_bucket[5m])))
+  - name: hodemail.alerts
+    interval: 5s
+    rules:
+      - alert: HodeMailTargetDown
+        expr: up{job=~"hodemail|collector|alertmanager|backends"} == 0
+        for: 15s
+        labels: {severity: critical, owner: platform}
+        annotations: {summary: "Scrape failed. Check process and network before restarting."}
+      - alert: HodeMailInventoryMissing
+        expr: absent(up{job="hodemail"}) or absent(up{job="collector"})
+        for: 1m
+        labels: {severity: critical, owner: platform}
+        annotations: {summary: "Expected scrape job is absent."}
+      - alert: HodeMailNotReady
+        expr: hodemail_ready == 0
+        for: 30s
+        labels: {severity: critical, owner: platform}
+        annotations: {summary: "Check primary connectivity and worker cycles."}
+      - alert: HodeMailSnapshotStale
+        expr: time() - hodemail_snapshot_timestamp_seconds > 20
+        for: 15s
+        labels: {severity: warning, owner: platform}
+        annotations: {summary: "Queue gauges are stale. Do not interpret them as zero."}
+      - alert: HodeMailAuthQueueOld
+        expr: hodemail_auth_oldest_seconds > 10 and on (instance,service_id) (time() - hodemail_snapshot_timestamp_seconds < 20)
+        for: 5s
+        labels: {severity: critical, owner: delivery}
+        annotations: {summary: "Authentication is waiting. Check pause, provider and capacity."}
+      - alert: HodeMailUnknownHandoff
+        expr: hodemail_unknown_oldest_seconds > 120 and on (instance,service_id) (time() - hodemail_snapshot_timestamp_seconds < 20)
+        for: 10s
+        labels: {severity: critical, owner: delivery}
+        annotations: {summary: "Unresolved handoff. Reconcile without resend."}
+      - alert: HodeMailFeedbackOutstanding
+        expr: hodemail_feedback_oldest_seconds > 300 and on (instance,service_id) (time() - hodemail_snapshot_timestamp_seconds < 20)
+        for: 30s
+        labels: {severity: warning, owner: delivery}
+        annotations: {summary: "Inspect outstanding provider evidence, delays and redrive."}
+      - alert: HodeMailServerErrors
+        expr: |
+          (sum by (operation) (increase(hodemail_http_requests_total{status=~"5.."}[5m]))
+            / sum by (operation) (increase(hodemail_http_requests_total[5m])) > 0.05)
+            and on (operation) sum by (operation) (increase(hodemail_http_requests_total[5m])) >= 20
+        for: 1m
+        labels: {severity: warning, owner: backend}
+        annotations: {summary: "Sustained server errors. Check intentional stops and database health."}
+      - alert: HodeMailPoolPressure
+        expr: hodemail_pool_waiting > 0
+        for: 1m
+        labels: {severity: warning, owner: backend}
+        annotations: {summary: "Runtime database pool has persistent waiters."}
+      - alert: HodeMailSignalLoss
+        expr: sum by (instance) (increase(hodemail_export_failures_total[5m])) > 0 or sum by (instance) (increase(hodemail_instrumentation_errors_total[5m])) > 0
+        labels: {severity: warning, owner: platform}
+        annotations: {summary: "Telemetry failed. Check collector and storage separately from delivery."}
+      - alert: HodeMailUnsafeFeedback
+        expr: sum by (service_id) (increase(hodemail_feedback_total{result=~"invalid|quarantine|unmatched"}[5m])) > 0
+        labels: {severity: warning, owner: delivery}
+        annotations: {summary: "Check producer binding and protected redrive queue."}
+      - alert: HodeMailComplaint
+        expr: sum by (service_id) (increase(hodemail_feedback_total{result="complaint"}[5m])) > 0
+        labels: {severity: warning, owner: delivery}
+        annotations: {summary: "Review complaint and associated holds."}

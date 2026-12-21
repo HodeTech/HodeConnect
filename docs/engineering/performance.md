@@ -13,7 +13,7 @@
 | Integrity | Zero duplicate handoffs from ambiguous retries, cross-scope reads or unauthorized releases. Investigate every unresolved handoff older than two minutes. | Incident handling takes precedence over availability. A zero observation requires a valid denominator. |
 | Restore | Recovery time and data-loss limits await explicit owner selection. Measure to safe read and safe dispatch separately. | Never reopen solely because servers are up. Use the [restore drill](../runbooks/recovery.md). |
 
-Provider acceptance, receiving-server acceptance and inbox placement are distinct. Keep these separate from service uptime. Metrics above are design goals. No telemetry backend is provisioned.
+Provider acceptance, receiving-server acceptance and inbox placement are distinct. Keep these separate from service uptime. Metrics above are design goals. The [local signal lab](observability.md) exercises measurements. Operational SLOs and permanent backends remain open.
 
 ## Load protocol for M2-07
 
@@ -25,7 +25,7 @@ Provider acceptance, receiving-server acceptance and inbox placement are distinc
 
 **Sizing example.** A burst of 200 codes in 20 seconds requires at least 10 dispatches/second before retries. Sustainable capacity is bounded by the minimum of provider quota, available worker throughput, database commit throughput and approved budget rate. For a backlog of 300 jobs with capacity 15/s and arrivals 10/s, theoretical drain time is 60 seconds. If arrival rate is at least capacity, adding queue storage does not solve the delay.
 
-**Optimization order.** Inspect the query plan, lock and connection waits before changing persistence. The current worker handles one command per app per loop, the stream lock also orders reads and sweeps share that lock. Measure idle polling, table churn and maintenance costs. Test bounded pruning, independent read snapshots and weighted scheduling before adding a broker. A broker must carry only job references with a recoverable ledger and a fenced handoff.
+**Optimization order.** Inspect the query plan, lock and connection waits before changing persistence. The current worker handles one command per app per loop, the stream lock orders event reads and bounded sweeps. Status and discovery use read-only transactions. See [measurements](../roadmap/phases/02-hardening/review.md). Measure idle polling, table churn and maintenance costs. Test bounded pruning, independent read snapshots and weighted scheduling before adding a broker. A broker must carry only job references with a recoverable ledger and a fenced handoff.
 
 ## Operational telemetry contract
 
