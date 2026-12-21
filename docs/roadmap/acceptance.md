@@ -1,0 +1,44 @@
+# Release evidence
+
+## Acceptance scenarios
+
+These are release criteria. [Current checks](../pilot.md) exercise a subset locally. A simulated success does not qualify live traffic.
+
+| Case | Inject | Observable result |
+| --- | --- | --- |
+| T01 | Concurrent same-key requests, rotated credential, API crash just after commit | One ID, one cost reservation and one dispatch attempt. |
+| T02 | Same key with edited recipient or body, stale deadline, cross-environment key | Conflict, expiry or authorization error as appropriate. No new effect. |
+| T03 | Wrong sender, duplicate JSON key, unexpected locale, header controls, dangerous link, oversized body | Safe field-level error before queuing. No recipient or challenge in telemetry. |
+| T04 | Transaction abort, scheduler restart, two workers claiming a due message | No lost confirmed intent. Exactly one dispatch claim. |
+| T05 | Cancel during lease, revoke sender or change consent just before handoff | One serialized decision. Cancel succeeds only when dispatch cannot follow. |
+| T06 | Provider accepted, then connection dropped or worker crashed before receipt persisted | Unknown and held. Verified feedback resolves the original without a second send. |
+| T07 | Definitive rate refusal followed by success, permanent refusal, deadline while waiting | Bounded retries only after safe refusal. The expired code is never sent. |
+| T08 | Duplicate, out-of-order and pre-receipt feedback plus an expired cursor | One effective transition per fact. No downgrade. Reconcile and resume the scoped feed. |
+| T09 | Foreign status, cursor, support query, route or export across every role | No existence leak or data. Revoked privileges take effect. |
+| T10 | Forged, delayed, replayed, mismatched and mixed-recipient events | Invalid data cannot change state. Quarantined evidence is bounded and auditable. |
+| T11 | One project consumes all of its quota during another project's sign-in burst | Fair service, explicit throttling, no overspend or duplicate reservations. |
+| T12 | Query or restore expired code content, inspect traces and raw dead letters | Protected information unavailable after deadline. Sanitized operational evidence remains. |
+| T13 | No traffic, missing feed, late complaint and duplicated cost event | Distinguish stale, zero and unknown. Dashboard totals reconcile to the ledger. |
+| T14 | Provider sandbox success, rejection, bounce and complaint with test identities | Real adapter maps documented fixtures. Synthetic tests do not imply inbox placement. |
+| T15 | Lose the feedback queue and disable DKIM verification | Affected route stops, alert reaches an independent destination, evidence replays safely. |
+| T16 | Synthetic burst at projected peak and twice that peak, then terminate a worker | Measure latency and drain time by class. Record capacity below the largest safe rate. |
+| T17 | Restore a previous database snapshot with late opt-outs, reservations and provider receipts | No blind sends. Reconcile against independent evidence. Report time and gap to the owner. |
+| T18 | Move new mail to another provider, receive a delayed old bounce, then revert | No duplicate message. Restriction applies to the new route and rollback. |
+| T19 | Candidate lacks required regional or content capability, or a secret expires | Route stays closed. No feature removed, data relocated or credential shared. |
+| T20 | Unsubscribe after audience freeze, repeat one-click POST, invalidate contact source | Stop the intended promotion, record withdrawal and preserve eligible account notices. |
+| T21 | Spoofed reply, malicious attachment, repeated inbound ID, auto-reply loop | No staff authorization, safe quarantine and one thread event at most. |
+
+## Evidence boundary for 0.2.0
+
+No release case is signed off for production. [M1](phases/01-rest/implementation.md), [M2-01](phases/02-hardening/access-controls.md), [M2-02](phases/02-hardening/quota.md) and [M2-10](phases/02-hardening/documentation.md) describe the current local evidence. Keep the release scenario table stable and append later evidence with a date, environment and responsible task. A scenario may need more than one phase.
+
+| Cases | Observed locally | Missing before release |
+| --- | --- | --- |
+| T01–T03 | Concurrent submissions, scoped replay and conflict, time boundaries, strict parsing, three client flows. | Process termination just after commit, shared reservations and trace inspection under load. |
+| T04–T07 | Claim and cancellation race, pause during an existing handoff, abandoned attempt, throttling and denial. | Real host loss, consent changes at handoff, transaction fault injection, stale process fencing. |
+| T08–T10 | Cursor expiry, out-of-order events, credential revocation across five operations, role separation and sample queue event validation. | Actual source policies, replay through DLQ, operational quarantine and independent role review. |
+| T11–T12 | Rate-window tests, admission query timing, encrypted payload isolation and live row cleanup paths. | Cross-service spend and fairness under contention, backup erasure and secret rotation evidence. |
+| T13 | Offline prototype only. | Real audit and invoice reconciliation, missing-feed and freshness tests. |
+| T14–T16 | Mock SES command and simulated delivery. One SQL benchmark. | Authorized regional test, incident drills, actual provider behavior and full-system burst testing. |
+| T17–T19 | Restore and cutover procedures documented. Binding mismatch blocks dispatch. | Isolated recovery with independent evidence and measured two-provider cutover. |
+| T20–T21 | Future policy and scenario descriptions. | Consent, inbound handling and operational qualification. |

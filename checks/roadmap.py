@@ -1,0 +1,110 @@
+"""Check the phase/task/evidence chain, plus optional documentation impact."""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+
+root = Path(__file__).resolve().parents[1]
+plan = root / "docs/roadmap"
+states = {"planned", "active", "blocked", "local", "accepted"}
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def rows(path):
+    for line in path.read_text().splitlines():
+        if line.startswith("| M"):
+            yield [cell.strip() for cell in line.strip("|").split("|")]
+
+
+def link(base, cell):
+    match = re.fullmatch(r"\[[^\]]+\]\(([^)]+)\)", cell)
+    require(match, f"Expected single link in {cell}")
+    result = (base.parent / match.group(1)).resolve()
+    require(root in result.parents and result.is_file(), f"Missing target {result}")
+    return result
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=root, text=True)
+
+
+def changed(base):
+    revision = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip()
+    tracked = git("diff", "--name-only", "-z", revision, "--")
+    new = git("ls-files", "-z", "--others", "--exclude-standard")
+    return set((tracked + new).split("\0")) - {""}
+
+
+def check_impact(base, records):
+    paths = changed(base)
+    shipping = ("src/", "db/", "scripts/", "contracts/", "test/", "checks/", "prototype/")
+    if not any(p.startswith(shipping) or p in {"package.json", "pnpm-lock.yaml", "tsconfig.json", "pnpm-workspace.yaml"} for p in paths):
+        return
+    evidence = [p for p in records if p.relative_to(root).as_posix() in paths]
+    require(evidence, "Add or update a linked implementation record under docs/roadmap/phases/")
+    for path in evidence:
+        require(path.parent.joinpath("README.md").relative_to(root).as_posix() in paths,
+                f"Update the owning phase together with {path.name}")
+    require("CHANGELOG.md" in paths, "Add change notes")
+    if any(p.startswith(("contracts/", "src/http.", "src/provider.", "src/render.", "scripts/example.")) for p in paths):
+        require(any(p.startswith("docs/integrations/") or p in {"docs/integration.md", "docs/application-api.md"} for p in paths),
+                "Explain contract/client impact in the integration guides")
+    if any(p.startswith(("db/", "src/control.", "src/operator.", "src/vault.")) for p in paths):
+        require(any(p.startswith("docs/runbooks/") or p in {"docs/pilot.md", "docs/engineering/security.md", "docs/engineering/data.md"} for p in paths),
+                "Update operational or security guidance")
+    print(f"Documentation impact checked for {len(paths)} changed files against {base}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base")
+    options = parser.parse_args()
+    catalog = plan / "README.md"
+    tests = (plan / "acceptance.md").read_text()
+    cases = set(re.findall(r"^\| (T\d{2}) \|", tests, re.M))
+    require({f"T{n:02}" for n in range(1, 22)} <= cases, "Missing baseline acceptance scenario")
+    tasks, linked, phases, indexes, records = set(), set(), {}, set(), set()
+    for phase, name, state, parents, owner in rows(catalog):
+        require(re.fullmatch(r"M\d+[a-z]?", phase) and phase not in phases, f"Invalid phase {phase}")
+        require(state in states and owner, f"Invalid phase state or owner {phase}")
+        dependencies = [] if parents == "—" else parents.split(", ")
+        require(all(dep in phases for dep in dependencies), f"Undefined or out-of-order dependency for {phase}")
+        if state == "accepted":
+            require(all(phases[d] == "accepted" for d in dependencies), f"Open predecessor of {phase}")
+        phases[phase] = state
+        path = link(catalog, name)
+        require(path not in indexes and path.read_text().startswith("# " + phase + " ·"), f"Phase ID mismatch in {path}")
+        indexes.add(path)
+        work = list(rows(path))
+        require(work, f"No work defined in {phase}")
+        for task, status, summary, references, target in work:
+            require(re.fullmatch(phase + r"-\d{2}", task) and task not in tasks, f"Invalid task ID {task}")
+            tasks.add(task)
+            require(status in states and summary, f"Invalid task {task}")
+            if state == "accepted":
+                require(status == "accepted", f"Open task {task} in accepted phase")
+            mapped = set(references.split(", "))
+            require(mapped and mapped <= cases, f"Bad case mapping in {task}")
+            linked.update(mapped)
+            record = link(path, target)
+            if status in {"local", "accepted"} or record.parent == path.parent:
+                require(record.parent == path.parent and record != path and task in record.read_text(),
+                        f"{task} needs a linked implementation record in the same phase")
+                records.add(record)
+    require(indexes == set((plan / "phases").glob("*/README.md")), "Untracked phase directory")
+    require(cases == linked, f"Unowned acceptance scenarios {cases - linked}")
+    require(set((plan / "phases").glob("*/*.md")) == indexes | records,
+            "Link each implementation record to its completed work item")
+    for phase in phases:
+        require(any(t.startswith(phase + "-") for t in tasks), f"No tasks in {phase}")
+    print(f"{len(phases)} phases, {len(tasks)} tasks, {len(linked)} cases and {len(records)} implementation records checked")
+    if options.base:
+        check_impact(options.base, records)
+
+
+if __name__ == "__main__":
+    main()

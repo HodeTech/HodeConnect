@@ -11,12 +11,7 @@ import {
   validId,
   validCursor,
 } from "./contract.js";
-import {
-  type App,
-  type Right,
-  authenticate,
-  capabilities,
-} from "./settings.js";
+import { type App, type Right, authenticate } from "./settings.js";
 import { Store } from "./store.js";
 import { opaque } from "./vault.js";
 
@@ -69,7 +64,7 @@ async function route(
   ])
     if (req.headers[k] !== undefined) bad();
   const caller = authenticate(apps, req.headers.authorization, store.clock());
-  const { app, key } = caller;
+  const { key } = caller;
   const need = (right: Right) => {
     if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
   };
@@ -88,8 +83,7 @@ async function route(
     need("messages.write");
     if (!validKey(intent)) bad();
     const payload = await body(req);
-    authenticate(apps, req.headers.authorization, store.clock());
-    const result = await store.submit(app, payload, intent);
+    const result = await store.submit(caller, payload, intent);
     res.statusCode = 202;
     res.setHeader("Location", "/v1/messages/" + result.id);
     return result;
@@ -100,7 +94,7 @@ async function route(
     Number(req.headers["content-length"] ?? 0) > 0
   )
     bad();
-  if (get && path === "/v1/capabilities") return capabilities(caller);
+  if (get && path === "/v1/capabilities") return store.describe(caller);
   if (get && path === "/v1/events") {
     need("events.read");
     const params = new URLSearchParams(query);
@@ -114,18 +108,18 @@ async function route(
       (after !== undefined && !validCursor(after))
     )
       bad();
-    return store.events(app, after, Number(limit));
+    return store.events(caller, after, Number(limit));
   }
   const match = /^\/v1\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
   const id = match?.[1];
   if (validId(id)) {
     if (get && !match?.[2]) {
       need("messages.read");
-      return store.get(app, id);
+      return store.get(caller, id);
     }
     if (post && match?.[2]) {
       need("messages.cancel");
-      return store.cancel(app, id);
+      return store.cancel(caller, id);
     }
   }
   throw new Problem(404, "missing");
@@ -148,7 +142,7 @@ export function server(apps: App[], store: Store) {
           res.setHeader("Connection", "close");
           req.resume();
         }
-        if (p.status === 503)
+        if (p.status === 503 && !(error instanceof Problem))
           console.error("HodeMail request failed", requestId);
         if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
         if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);

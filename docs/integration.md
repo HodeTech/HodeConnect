@@ -16,6 +16,8 @@ Bir servisin gönderim sürecine `messages.write`, durum sorgusuna `messages.rea
 
 İstemci sadece kendi ürün sunucusuna erişir. HodeMail anahtarını mobil uygulamaya, tarayıcıya, masaüstü yazılımına ya da dağıtılan CLI’a koyma. Anahtarın kapsamı sunucudaki [kayıt dosyasından](pilot.md) gelir. Kullanıcı isteğinden kuruluş, sağlayıcı, konu, HTML, bağlantı adresi veya gerçek gönderen seçilemez.
 
+[Servis bazlı rehberler](integrations/README.md) · [Operasyon adımları](runbooks/access.md)
+
 ## 1. Yetkiyi doğrula
 
 Her çağrıda `Authorization: Bearer <anahtar>` gönder. Örnek bir kimlik servisi için `GET /v1/capabilities` yanıtı aşağıdaki gibidir. Ürün başlangıçta kimlik, ortam, yetki ve şablon sürümünü beklediği değerlerle karşılaştırmalı.
@@ -87,7 +89,7 @@ Tek alıcı, en çok 32 KiB, UTF-8 JSON. `to.name` isteğe bağlı. Tarihler UTC
 | bounced, complained, suppressed | Otomatik yeniden gönderme. Şikâyet ve kalıcı geri dönüşlerde ilgili alıcı engellenir. |
 | cancelled, expired, failed | Bu iş sona erdi. Yeni iş gerekiyorsa ürün uygunluğu yeniden değerlendirsin. |
 
-`409 conflict` aynı anahtarın farklı bir istekle kullanıldığını, `409 too_late` ise iptalin geç kaldığını belirtir. `429` yanıtında `Retry-After` saniyesine uy. `503` veya bağlantı kaybında aynı anahtarla ve sınırlı sayıda dene. Süresi geçmiş kodu yenilemek için önce eski kodu üründe geçersiz kıl. [Tüm hata kodları](application-api.md) ve [alan şemaları](../contracts/openapi.yaml) sözleşmenin parçasıdır.
+`409 conflict` aynı anahtarın farklı bir istekle kullanıldığını, `409 too_late` ise iptalin geç kaldığını belirtir. `429` yanıtında `Retry-After` saniyesine uy. Geçerli bir anahtar sonradan iptal edilirse 401 alınır. Servis duraklatıldığında yeni kayıtlar için 503 ve 30 saniyelik bekleme önerisi döner. Mevcut bir kaydı aynı istekle tekrar okuma, olay takibi ve iptal çalışır. 503 veya bağlantı kaybında varsa bekleme süresine uy ve aynı anahtarla sınırlı sayıda dene. Süresi geçmiş kodu yenilemek için önce eski kodu üründe geçersiz kıl. [Tüm hata kodları](application-api.md) ve [alan şemaları](../contracts/openapi.yaml) sözleşmenin parçasıdır.
 
 ## 4. Olayları bağımsız tüket
 

@@ -1,14 +1,19 @@
 {
   "name": "@hodetech/hodemail",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.18.0",
   "engines": { "node": ">=22.18" },
   "scripts": {
+    "docs:check": "python3 checks/roadmap.py && python3 checks/contract.py",
+    "docs:change": "python3 checks/roadmap.py",
+    "verify": "prettier --check src test scripts contracts/provider.ts && pnpm typecheck && pnpm docs:check && pnpm test",
     "build": "tsc",
+    "control": "node dist/src/operator.js",
     "start": "node dist/src/main.js",
     "demo": "pnpm build && node scripts/local.mjs demo",
+    "bench:quota": "pnpm build && node scripts/local.mjs quota",
     "test": "pnpm build && node scripts/local.mjs test",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write src test scripts contracts/provider.ts"

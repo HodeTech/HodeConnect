@@ -24,6 +24,8 @@ flowchart LR
 
 Use one repository and one migration history. Isolate API, administration, rendering, dispatch and provider ingestion with separate identities and database grants. Only dispatch needs outbound send permission. A dashboard outage must leave existing approved routes usable while their policy remains current. A policy authority outage stops new submissions to providers. Keep secrets in the deployment secret store. An application has no direct path to a provider.
 
+The local service uses [private operator commands](runbooks/access.md) for scoped stops and revocation. Their [locking decision](decisions/0001-online-controls.md) and the [implementation map](engineering/workflows.md) explain the current boundary. Shared cost holds, lease fencing, control API and multi-revision routes below remain target behavior.
+
 ## Records and invariants
 
 Scope every business record to organization, project, application and environment or an explicit, separately authorized ancestor. Require scoped foreign keys, database row policies, service authorization and tests for cross-scope references. A route may reference a shared provider account through an explicit binding. Never join by vendor ID alone.

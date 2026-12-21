@@ -1,0 +1,47 @@
+# HodeMail · Geliştirme ve entegrasyon planı
+
+**22 Aralık 2026 · Yerel geliştirme.** Öncelik HodeTech sunucularının tek bir REST sözleşmesiyle güvenilir gönderim yapması. Üretim trafiği, dış müşteri ve ücretli sağlayıcı denemesi açılmadı. Panel ve raporlama ilk canlı kullanımdan sonra gelir.
+
+## Bugün nerede duruyoruz?
+
+- **Ürün ve altyapı** M0 kapsamında ilk kritik olmayan bildirimi, sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
+- **Mühendislik** M1 yerel akışını kurdu. M2-01 ve M2-02 yerel olarak doğrulandı. Sıradaki iş **M2-03**. Ortak sağlayıcı kotasını, bütçeyi ve şirket içindeki servislerin birbirine etkisini tek işlemde ele alır. Tasarım ve sentetik testler M0 ile paralel ilerleyebilir.
+- **Operasyon** [durdurma ve anahtar iptali](../runbooks/access.md) adımlarını ayrı yetkiyle sınar. Üretim öncesi bağımsız güvenlik değerlendirmesi ve geri yükleme tatbikatı bekleniyor.
+
+## Fazlar
+
+Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. Sıra numarası önceliği gösterir. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.
+
+| Faz | İş listesi | Durum | Çıkış için bağımlılık | Sorumlu roller |
+| --- | --- | --- | --- | --- |
+| M0 | [Kapsam ve işletim kararları](phases/00-scope/README.md) | active | — | Ürün, altyapı, veri sorumlusu |
+| M1 | [REST ve yerel teslimat](phases/01-rest/README.md) | local | — | Backend, test |
+| M2 | [Güvenlik, performans ve süreklilik](phases/02-hardening/README.md) | active | M0, M1 | Backend, güvenlik, altyapı |
+| M3 | [Amazon SES doğrulaması](phases/03-ses/README.md) | blocked | M2 | Altyapı, gönderici sahibi |
+| M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M3 | Ürün ekibi, operasyon |
+| M4b | [Yönetim deneyimi ve raporlama](phases/04b-console/README.md) | planned | M4 | Ürün, arayüz, finans |
+| M5 | [İkinci sağlayıcı ve geçiş](phases/05-portability/README.md) | planned | M4 | Backend, operasyon |
+| M6 | [İşlemsel e-posta ve entegrasyonlar](phases/06-service-mail/README.md) | planned | M4 | Ürün ekipleri, backend |
+| M7 | [İzinli ticari iletiler](phases/07-campaigns/README.md) | planned | M4, M6 | Veri sorumlusu, pazarlama |
+| M8 | [Gelen ileti ve destek](phases/08-conversations/README.md) | planned | M4 | Destek, güvenlik |
+| M9 | [Dış müşteri kararı](phases/09-external/README.md) | planned | M4b, M5 | Ürün, güvenlik, finans |
+
+```mermaid
+flowchart LR
+    M0 --> M2
+    M1 --> M2
+    M2 --> M3 --> M4
+    M4 --> M4b --> M9
+    M4 --> M5 --> M9
+    M4 --> M6 --> M7
+    M4 --> M8
+```
+
+## Takip kuralları
+
+1. İşi ilgili faz altında tek bir sabit kimlikle aç. Tek bir değişiklik için test, entegrasyon ve belge adımlarını birlikte planla. Aynı işi farklı listelerde yeniden numaralandırma.
+2. `planned` taslak, `active` devam ediyor, `blocked` dış koşul bekliyor, `local` yerel doğrulaması var, `accepted` fazın tanımlı çıkış kanıtı ve sorumlu onayı var. Tamamlanma oranı yerine eksik kanıtı belirt. Yerel testle sağlayıcı, üretim ya da mevzuat onayı verilmez.
+3. Değişiklikle aynı sürümde [geliştirme kaydını](../engineering/change-template.md), etkilenen sözleşmeyi, işletim adımlarını, [entegrasyon rehberini](../integrations/README.md) ve [kabul kanıtını](acceptance.md) güncelle. Müşteri verisi ve gizli bilgi saklama. Çözülmeyen her bulguyu sorumlu bir işe bağla.
+4. Faz kapatırken bağımlılıkları, test ortamını, geriye uyumluluğu, geri dönüş provasını ve sorumlu incelemesini kaydet. Dış bağlantı, harcama ve canlı trafik için ilgili kararları ayrıca kaydet. Sıradaki işi yukarıda güncelle.
+
+[Kararlar](../roadmap.md) · [Mühendislik el kitabı](../engineering/README.md) · [Entegrasyonlar](../integrations/README.md) · [Senaryolar](../scenarios.md) · [Kontrol komutları](../engineering/delivery.md)

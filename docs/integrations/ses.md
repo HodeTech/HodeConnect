@@ -1,0 +1,31 @@
+# Amazon SES · Integration qualification
+
+**State.** Local SDK mocks only. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) defines the existing simulator gate. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
+
+## Interface mapping
+
+| HodeMail | AWS | Evidence |
+| --- | --- | --- |
+| Fixed From and optional support | FromEmailAddress, ReplyToAddresses | Match approved route, verify outbound identity and reply destination. |
+| One rendered recipient | Destination.ToAddresses | Simulator allowlist checked at admission and adapter. Never mix recipients. |
+| Subject, text and HTML | Simple message with UTF-8 content | Review localized rendering and absence of open or click tracking. |
+| Attempt ID and pinned binding | hm_attempt tag and ConfigurationSetName | Inspect mocked command. Confirm tags survive on actual events. |
+| Provider acceptance | SES MessageId | Persist submitted. A response timeout remains unknown, never a fallback trigger. |
+| Event destination | Non-raw SNS envelope through SQS | Authenticate transport, constrain publisher and queue, compare topic, account, configuration set, recipient, attempt and receipt. |
+
+## Qualification matrix
+
+| Stimulus | Required observation |
+| --- | --- |
+| Successful simulation | One submitted or directly delivered projection. A late Send cannot undo delivery. |
+| Bounce or suppression | Permanent bounce records a local hold. A transient final bounce ends delivery without a permanent local hold. Provider suppression has its own projection. |
+| Complaint after delivery | Complaint wins. Further same-scope admissions for that destination are suppressed. |
+| Delay or rejection | Delay does not initiate a new attempt. Rejection after provider acceptance ends as failed. |
+| Duplicate or early event | A committed fact is safe to acknowledge again. A matching early event can resolve dispatching or unknown before the SDK returns. |
+| Wrong source, unsupported event, mixed recipient or mismatched receipt | No projection change. No delete. Verify protected redrive after the configured threshold. |
+| Worker loss between commit and queue delete | Redelivery produces no additional transition. Compare provider evidence count and application revisions. |
+| Queue unavailable or sender verification lost | Independent alarm and route containment must be demonstrated before production. These automatic controls remain open. |
+
+Retain only a sanitized evidence sheet per case with route revision, test time, opaque message and attempt, expected and actual state, latency, reviewer and unresolved discrepancy. Confirm account, sender, tracking, queue and role configuration independently. Never commit queue payloads or raw email. Use the [incident procedure](../runbooks/recovery.md) to stop dispatch without losing late evidence.
+
+[Integration index](README.md)

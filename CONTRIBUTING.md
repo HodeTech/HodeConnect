@@ -1,0 +1,17 @@
+# Working on HodeMail
+
+Start from [the active phase](docs/roadmap/README.md) and [engineering handbook](docs/engineering/README.md). Keep one task ID in each work item, implementation record and commit description. A change may advance several tasks when the deployment is inseparable.
+
+## Required documentation for a change
+
+| Change | Update together |
+| --- | --- |
+| Service, automation or tests | Owning phase task, [implementation record](docs/engineering/change-template.md), tests, affected acceptance evidence and [changelog](CHANGELOG.md) |
+| REST, template, provider or example | All of the above plus contract or fixture, [integration guide](docs/integrations/README.md), client impact, error handling and compatibility |
+| Data, access or privacy | Migration and grants, trust or lifecycle document, operator runbook, denied cases, rollback and security review status |
+| Performance | Baseline, repeatable workload, measurements with units and caveats, regression test and next qualification step |
+| Architecture or release boundaries | A decision with alternatives and consequences, current and target diagrams, dependencies, owners and reopening conditions |
+
+Follow [the delivery procedure](docs/engineering/delivery.md). Use strict TypeScript, explicit scope, small reviewed dependencies, redacted fixtures and relative Markdown links. Keep provider SDK types behind the port. Avoid secrets, actual mailboxes, live queue bodies and private infrastructure identifiers in code, issues and evidence.
+
+**Before merging.** Run `pnpm verify` and `pnpm docs:change --base <comparison-commit>` in the documented environment. Review the changed behavior against the human guide, including the negative and recovery paths. Confirm every local or accepted task points to its own evidence. Independent approval is a separate step for production. A passing local command cannot grant production readiness.

@@ -8,11 +8,13 @@ import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { digest, randomToken } from "../dist/src/settings.js";
 
+const bench = process.argv[2] === "quota";
 const demo = process.argv[2] === "demo";
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8" }).trim();
 const dir = mkdtempSync(join(tmpdir(), "hodemail-pilot-"));
 const rolePassword = randomBytes(32).toString("hex");
+const operatorPassword = randomBytes(32).toString("hex");
 const adminPassword = randomToken();
 let container;
 let child;
@@ -40,11 +42,24 @@ async function prepare(port) {
       }
     }
     await admin.query(readFileSync("db/001.sql", "utf8"));
+    await admin.query(readFileSync("db/002.sql", "utf8"));
     await admin.query(`create role hodemail login password '${rolePassword}' nosuperuser nobypassrls;
   grant select,insert,update on hm_stream to hodemail;
   grant select,insert,update,delete on hm_message to hodemail;
   grant select,insert,delete on hm_event to hodemail;
-  grant select,insert on hm_evidence,hm_suppression to hodemail;`);
+  grant select,insert on hm_evidence,hm_suppression to hodemail;
+  grant select on hm_control to hodemail;
+  create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls;
+  grant select(scope) on hm_stream to hm_operator;
+  grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
+    if (bench)
+      await admin.query(`
+     insert into hm_stream(scope,key_check) values ('sample/bench/api/development','fixture');
+     insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline)
+     select 'sample/bench/api/development','m'||n,'i'||n,'f','r'||(n%1000),'route','alerts',2,'delivered',4,
+       '2027-02-01 10:00:00+00'::timestamptz-interval '60 milliseconds'*n,now(),now(),now()
+       from generate_series(0,59999) n;
+     analyze hm_message;`);
   } finally {
     await admin.end();
   }
@@ -78,6 +93,8 @@ try {
       HM_MASTER: randomToken(),
       HM_REGISTRY: registry,
     };
+    if (!demo && !bench)
+      env.HM_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
     if (demo) {
       const token = randomToken();
       const entry = {
@@ -118,7 +135,11 @@ try {
     }
     child = spawn(
       process.execPath,
-      demo ? ["dist/src/main.js"] : ["--test", "dist/test/api.test.js"],
+      demo
+        ? ["dist/src/main.js"]
+        : bench
+          ? ["scripts/quota.mjs"]
+          : ["--test", "dist/test/api.test.js"],
       { env, stdio: "inherit" },
     );
     const [code] = await once(child, "exit");

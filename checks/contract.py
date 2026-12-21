@@ -12,6 +12,8 @@ from openapi_spec_validator import validate
 root = Path(__file__).resolve().parents[1]
 spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
+if spec["info"]["version"] != json.loads((root / "package.json").read_text())["version"]:
+    raise ValueError("Contract and service release metadata disagree")
 checker = FormatChecker()
 
 
@@ -101,9 +103,10 @@ if page["items"][0]["message"] != queued:
 for example in spec["components"]["responses"]["Conflict"]["content"]["application/json"]["examples"].values():
     accepts("Problem", example["value"])
 
+accepts("Problem", spec["components"]["responses"]["Unavailable"]["content"]["application/json"]["example"])
 links = 0
 parser = MarkdownIt()
-for path in [root / "README.md", *sorted((root / "docs").glob("*.md"))]:
+for path in [*sorted(root.glob("*.md")), *sorted((root / "docs").rglob("*.md"))]:
     for token in parser.parse(path.read_text()):
         for child in token.children or []:
             if child.type not in ("link_open", "image"):

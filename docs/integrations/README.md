@@ -1,0 +1,23 @@
+# Ürün entegrasyonları
+
+Aşağıdaki örneklerin tamamı sentetik verilerle yerelde çalışır. Relavium ve UptimeFinch için aday kullanım eşleştirmeleri yapılmıştır. Ürün depoları, canlı kullanıcılar ve sağlayıcı hesapları değiştirilmedi.
+
+## İlk bağlantı
+
+1. [Demoyu başlat](../../README.md) ve ikinci terminale geçici dosya yolunu aktar. [İstemci](../../scripts/example.mjs) yalnızca yerel geliştirme adresini kullanır. Gerçek anahtar veya alıcı verme.
+2. Kullanacağın iş akışını seç. Demo bütün profillere sahip tek bir test uygulaması kullanır. Gerçek kurulumda farklı servisler için ayrı kayıt ve yetki ver.
+3. Ürünün kendi işlem kaydında tek bir gönderim niyeti oluştur. Başarılı kabul, iptal ve teslimat sonucunu ayrı tut. Hata durumunda [yanıt kodlarını](../application-api.md) uygula.
+4. [Olay tüketicisini](events.md) ayrı bir anahtarla ve kalıcı okuma konumuyla kur. İkinci hizmetin kayıtlarına erişilemediğini, eski anahtarın iptal edildiğini ve tam kesinti sonrası konumdan devam edildiğini doğrula.
+
+| Amaç | Örnek çalıştırma | Beklenen sonuç | Durum |
+| --- | --- | --- | --- |
+| [Giriş kodu](identity.md) | `node scripts/example.mjs sign-in` | Aynı kimlik ve tek sentetik teslimat | Yerel |
+| [Yenileme hatırlatması](billing.md) | `node scripts/example.mjs renewal` | Zamanlanmış mesaj, ardından iptal olayı | Yerel |
+| [İzleme bildirimi](monitoring.md) | `node scripts/example.mjs incident` | Durum güncellemesi ve sentetik teslimat | Yerel |
+| [SES sağlayıcı bağlantısı](ses.md) | `pnpm test` | Ağ çağrısı olmadan istek ve olay eşleşmesi | Sahte veriler, M3 bekliyor |
+
+## Yeni entegrasyon kaydı
+
+Her bağlantıya ilgili fazda bir iş aç. [Şablondan](template.md) yeni bir rehber oluştur ve bu tabloya bağla. Taslak, yerel, sağlayıcı testi ve canlı durumlarını ayrı tut. Ürün sahibini, sürüm uyumluluğunu, veri sınıfını, alan eşlemesini, anahtar kapsamını, başarısızlık davranışını, geri dönüşü ve kanıtı belirt. Uygulamanın anahtarını, gerçek adresleri ve olay gövdelerini depoya ekleme.
+
+[API rehberi](../integration.md) · [Sözleşme](../../contracts/openapi.yaml) · [Ürün kabulü](../roadmap/phases/04-rollout/README.md)

@@ -2,7 +2,13 @@
 
 HodeTech ürünleri için ortak e-posta gönderim API’si. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeMail’de kalır.
 
-**21 Aralık 2026 · Çalışan yerel pilot.** Beş REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. SES adaptörü yalnızca AWS simülatör adreslerini kabul eder ve varsayılan olarak kapalıdır. Gerçek alıcılara gönderim ve dış müşteri erişimi henüz açık değil.
+**0.2.0 · 22 Aralık 2026 · Yerel doğrulama.** Beş REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. SES adaptörü yalnızca AWS simülatör adreslerini kabul eder ve varsayılan olarak kapalıdır. Gerçek alıcılara gönderim ve dış müşteri erişimi henüz açık değil.
+
+## Proje takibi
+
+[Dokümantasyon dizini](docs/README.md) · **[Fazlar ve güncel işler](docs/roadmap/README.md)** · [Mühendislik el kitabı](docs/engineering/README.md) · [Ürün entegrasyonları](docs/integrations/README.md) · [Sürüm kayıtları](CHANGELOG.md)
+
+M2 aşamasında anahtar iptali, servis bazlı duraklatma ve kota sorgusu yerelde doğrulandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [002 geçişi](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
 
 ## İlk gönderim
 
@@ -17,10 +23,12 @@ pnpm demo
 Demo yalnızca `127.0.0.1:3100` üzerinde çalışır. Çıktıdaki `export HM_TOKEN_FILE=...` satırını ikinci terminalde çalıştır. Aynı dizinde şu komutu ver.
 
 ```sh
-node scripts/example.mjs
+node scripts/example.mjs sign-in
+node scripts/example.mjs renewal
+node scripts/example.mjs incident
 ```
 
-Örnek önce yetkileri okur, sonra tek giriş kodu isteğini iki kez yollar. İki yanıtın aynı mesaj kimliğini taşıdığını ve yerel teslimat olayını doğrular. Anahtar bir saat geçerlidir. Demoyu Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir. Gerçek müşteri bilgisi kullanma.
+Örnekler yetkileri okur, her isteği iki kez yollar ve iki yanıtın aynı mesaj kimliğini taşıdığını doğrular. Giriş kodu ve uyarı sentetik olarak teslim edilir. Zamanlanmış yenileme mesajı iptal edilir. Anahtar bir saat geçerlidir. Demoyu Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir. Gerçek müşteri bilgisi kullanma.
 
 ## Uygulama sözleşmesi
 
@@ -45,6 +53,6 @@ node scripts/example.mjs
 | Şablonlar, işler ve ileride desteklenecek 20 senaryo | [Kullanım senaryoları](docs/scenarios.md) |
 | SES seçimi, fiyatlar, Zoho CPaaS ve sağlayıcı geçişi | [Sağlayıcılar](docs/providers.md) ve [ProviderPort](contracts/provider.ts) |
 | Veri modeli, kuyruk ve hata durumları | [Hedef mimari](docs/architecture.md) |
-| Canlıya geçiş koşulları ve dış müşteri planı | [Yol haritası](docs/roadmap.md) |
+| Canlıya geçiş koşulları ve dış müşteri planı | [Yol haritası](docs/roadmap/README.md) |
 
 İlk öncelik HodeTech servislerinin güvenli gönderim yapabilmesi. Panel ve raporlama sonraki fazlarda. [Örnek panel](prototype/index.html) yalnızca yerel örnek veri gösterir. [İşletim planı](docs/operations.md) tasarlanan ölçümleri ve olay müdahalesini açıklar.

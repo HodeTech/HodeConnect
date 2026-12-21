@@ -1,0 +1,79 @@
+# End-to-end workflows
+
+## Current responsibility boundaries
+
+| Boundary | Entrypoint | Authoritative data | Failure contract |
+| --- | --- | --- | --- |
+| Product | [Example client](../../scripts/example.mjs) | Business eligibility, recipient, challenge lifetime and outbox key | Preserve intent and deadline on retry. Never infer business completion from mail delivery. |
+| API | [HTTP](../../src/http.ts), [contract](../../src/contract.ts), [settings](../../src/settings.ts) | Scoped credential, request validation and response | No 202 until the DB commit. Request ID survives redacted errors. |
+| Transaction layer | [Store](../../src/store.ts), [limits](../../src/limits.ts), [vault](../../src/vault.ts) | Single scoped writer order, idempotency, encrypted job, holds and feed | Roll back the whole transaction on failure. A lost response can hide a successful commit. |
+| Worker | [Process](../../src/main.ts), [renderer](../../src/render.ts), [port](../../contracts/provider.ts) | Due jobs, known sender and approved locale | Commit dispatch before I/O. A crash at the boundary moves to unknown. |
+| Feedback | [Provider](../../src/provider.ts) | Correlated provider evidence, message projection and restriction | Delete queue entry only after successful persistence. Invalid and unmatched events require redrive or review. |
+| Operations | [CLI](../../src/operator.ts), [control](../../src/control.ts) | Revisioned restrictions and ticket history | Re-read status after a lost response. Never guess the next revision. |
+
+## Admission, handoff and observation
+
+```mermaid
+sequenceDiagram
+    participant P as Product outbox
+    participant A as REST API
+    participant DB as PostgreSQL primary
+    participant W as Worker
+    participant S as Bound provider
+    participant F as Feedback consumer
+    P->>A: Send with stable key and exact body
+    A->>DB: Scope, lock, policy and intent lookup
+    alt Same key, same fingerprint
+        DB-->>A: Existing redacted projection
+    else New authorized intent
+        A->>DB: Quota, hold, encrypted payload, event and commit
+        DB-->>A: Durable message ID
+    else Conflict or refusal
+        DB-->>A: Rollback and typed failure
+        A-->>P: 4xx or 503
+    end
+    opt Existing or newly committed message
+        A-->>P: 202 with current revision
+    end
+    opt Eligible job due
+        W->>DB: Check pause, expiry, suppression and route
+        W->>DB: Commit dispatching and unique attempt
+        W->>S: One transport attempt outside the lock
+        par SDK result
+            S-->>W: Accepted, definite refusal or uncertainty
+            W->>DB: Settle only the active attempt
+        and Evidence can arrive first
+            S-->>F: Delivery evidence
+            F->>DB: Correlate and commit restrictions and state
+            F-->>S: Acknowledge committed evidence
+        end
+    end
+    P->>A: Poll events with saved cursor
+    A-->>P: Redacted snapshots and next cursor
+```
+
+A scheduled or retrying record can go directly to dispatching. Suppressed admissions contain no payload and never become jobs. The diagram shows the provider path. The local sink synthesizes delivery in the worker. See [state definitions](../integration.md) and [provider qualification](../integrations/ses.md).
+
+## Races and recovery
+
+| Interleaving | Required observation | Current boundary |
+| --- | --- | --- |
+| Two requests for one key | Exact duplicates return the original ID. A changed body fails 409 even during a pause. | Per-scope stream lock, unique intent and keyed canonical fingerprint. |
+| Cancel, pause and claim | A successful cancellation prevents a later claim. A committed claim can finish after a pause. | Control lock then stream lock in the transaction. Status reads serialize too. |
+| Key expires while waiting | Recheck key expiry and denial after locks. No new work for an invalid caller. | Registry still controls initial grants and sender ownership. |
+| Throttle, timeout and restart | Retry only a documented safe refusal before the deadline. A missing receipt creates a hold. | Backoff with jitter, maximum two auth attempts or three other attempts. Worker sweeps abandoned dispatches. |
+| Receipt follows delivery | Preserve the most advanced verified state. Duplicate evidence does not duplicate an event. | First terminal outcome holds, later complaint wins. Contradictions need a separate review queue in M2-08. |
+| Consumer dies after handling a page | Resume the same page and deduplicate effects locally. | No server-side subscription registration. [Consumer protocol](../integrations/events.md). |
+| Provider route changes | Keep prior events correlated. Never move uncertain work to another transport. | Current pilot rejects binding mismatch. Drain the old binding before changes until M5. |
+
+## M2-03 reservation design
+
+This is planned work. Admission counts intent volume. A separate dispatch reservation will bound shared provider cost and capacity.
+
+1. Resolve the immutable tariff, currency, eligible profile, recipient count and conservative encoded byte estimate. A missing price or unknown provider quota closes that route. Keep budget policy versions alongside attempt IDs.
+2. In one claim transaction acquire scope and stream locks, then shared budget rows in a single documented order by organization, provider account, region and sender. Never lock a second application's stream inside the transaction. Recheck deadline, controls and active holds after waiting.
+3. Reserve one attempt using a unique attempt ID. Check the most restrictive per-second, rolling day and monthly limits, including unresolved reservations. Store integer micro-units per currency. Protect critical traffic with reserved capacity. Delay optional jobs within their deadlines.
+4. A verified acceptance or downstream proof posts one usage entry. A proven refusal releases its reservation. Uncertain attempts retain a hold until reviewed. Reconcile late evidence and invoice differences by appending corrections. No destructive edits to billed usage.
+5. Test two services contending for the last slot, duplicate and out-of-order evidence, monthly rollover, integer overflow, restart and a dropped receipt. Verify reserved plus spent never exceeds the approved limit. No automatic increase to clear backlog.
+
+**Policy order for M2-04 and M7.** Check service authority, route health and recipient safety before purpose-specific consent. Apply the strictest applicable provider, project, sender and application restriction. Share protected lookup only within an approved trust domain. A sibling application must never learn the source of a hold. Re-evaluate withdrawal at the last reversible step. Product code owns business eligibility. [Scenario policy](../scenarios.md) governs future marketing and inbound work.

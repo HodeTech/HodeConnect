@@ -1,0 +1,27 @@
+# M0 · Deployment decisions
+
+**Entry.** HodeTech products first. Three to four projects are expected. Monthly traffic, outage tolerance and the first signed-up owner are unknown. Synthetic work can proceed. Do not turn examples into policy.
+
+| ID | State | Deliverable and proof | Cases | Record or dependency |
+| --- | --- | --- | --- | --- |
+| M0-01 | active | Product owner signs one notification inventory with a fallback per producer | T01, T17 | [Candidate integrations](../../../integrations/README.md) |
+| M0-02 | planned | Platform and finance approve peak rates, cost caps, service objectives and alerts | T11, T16 | [Measurement plan](../../../engineering/performance.md) |
+| M0-03 | planned | Security and data owners decide permitted content, hosting, provider and storage lifetimes | T09, T12 | [Data lifecycle](../../../engineering/data.md) |
+| M0-04 | planned | Operations assigns primary, backup, incident channel and recovery objectives | T15, T17 | [Incident guide](../../../runbooks/recovery.md) |
+
+## Decision form
+
+Copy this table to a dated record for each candidate. Keep named people and sensitive infrastructure references in an access-controlled register. Link its reference, decision date, reviewer and renewal date here.
+
+| Decision | Starting point | Evidence needed |
+| --- | --- | --- |
+| First customer and use case | Internal, non-critical, opted-in notification. Candidate billing reminder. | Named product owner verifies eligibility, source of truth, localization, duplicate prevention, manual fallback and prior sender. |
+| Sending authority | SES first. No active account binding. | Region, data flows, verified subdomain owner, reply mailbox, configuration scope, provider limits and cost plan. Identify independent paging path and any required account separation. |
+| Workload | No measured peak | Per service, typical and launch requests/second, concurrent writers, delay tolerance, daily recipients, bytes, budget currency and monthly cap. Include retries and campaign overlap. |
+| Data | Synthetic only | Jurisdictions, processors, purposes, consent records, challenge handling, key custody, backup retention, deletion and incident escalation. |
+| Continuity | No agreed SLA | Choose maximum service interruption and tolerable data loss separately. Sign duration and error thresholds for the pilot. Record who can stop and reopen a route. |
+| Build or buy | Campaigns, support mail and SMTP deferred | Identify incumbent mailbox or CRM, vendor restrictions, need for inbound routing and switch criteria. |
+
+**Exit.** All four records have owners, approvals and no unresolved production input. **Stop.** Unresolved data handling or budget keeps real traffic closed. Scope changes return to this form before a new traffic class is introduced.
+
+[Phase tracker](../../README.md)

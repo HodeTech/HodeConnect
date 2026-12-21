@@ -64,8 +64,11 @@ async function main() {
     const result = await pool.query<{
       safe: boolean;
     }>(`select not (rolsuper or rolbypassrls) and
-   (select bool_and(row_security_active(oid)) and count(*)=5 from pg_class
-   where relnamespace='public'::regnamespace and relname in ('hm_message','hm_stream','hm_event','hm_evidence','hm_suppression')) safe
+   (select bool_and(row_security_active(oid)) and count(*)=6 from pg_class
+   where relnamespace='public'::regnamespace and relname in ('hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control'))
+   and has_table_privilege('public.hm_control','SELECT')
+   and not has_any_column_privilege('public.hm_control','INSERT,UPDATE')
+   and not has_table_privilege('public.hm_control','DELETE,TRUNCATE') safe
    from pg_roles where rolname=current_user`);
     if (!result.rows[0]?.safe) throw Error();
     for (const app of apps) await store.ready(app);

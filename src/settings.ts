@@ -109,7 +109,8 @@ export function authenticate(
   }
   throw new Problem(401, "unauthenticated");
 }
-export function capabilities({ app, key }: ReturnType<typeof authenticate>) {
+export type Caller = ReturnType<typeof authenticate>;
+export function capabilities({ app, key }: Caller) {
   return {
     organization: app.organization,
     project: app.project,

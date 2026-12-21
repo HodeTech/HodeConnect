@@ -77,6 +77,10 @@ Strict JSON, UTF-8, 32 KiB maximum before parsing. Reject duplicates, unknown fi
 
 The initial examples deliberately enumerate three contracts. New keys require a reviewed schema branch, fixtures, template approval and publication. Existing clients keep their pinned version. Renderers must reject new required inputs on an existing version. Keep approved artifacts available through the last queued job. Revoking a template blocks pending dispatch.
 
+## Runtime access and service pause
+
+Every successful application request now requires the control store. A valid registry key can be denied by an [online revocation](runbooks/access.md). Treat a 401 as a reason to check expiration or rotation. Missing grants still return 403. Access checks also apply to exact replays. When paused, a valid key can still discover its configured grants, recover an exact replay, read events, check status or cancel eligible work. A new submission receives 503 with a 30-second Retry-After. Capabilities describe grants and limits, not the current health or pause state. A provider may still complete work claimed before a pause.
+
 ## Resubmission and status
 
 - The caller saves the intent with its own business transaction in an outbox. Encrypt sensitive variables, expire locally and avoid plaintext queue copies. Reuse exactly the same key and JSON after timeout, 429 or 503. Use an established implementation of [JSON canonicalization](https://www.rfc-editor.org/rfc/rfc8785) for the request fingerprint and a managed keyed digest to protect low-entropy inputs. Object order is irrelevant. Do not recalculate default times for replay.
@@ -93,7 +97,7 @@ The initial examples deliberately enumerate three contracts. New keys require a 
 | 409 | conflict / too_late | Investigate a changed intent or a lost cancellation race. |
 | 422 | invalid_message | Fix the indicated field. Never echo its content. |
 | 429 | throttled | Honor Retry-After in seconds within the original deadline. |
-| 503 or transport failure | unavailable or no response | Retry with the same key and bounded jitter. A timeout conveys no delivery evidence. |
+| 503 or transport failure | unavailable or no response | Honor Retry-After when present, then retry with the same key and bounded jitter. A timeout conveys no delivery evidence. |
 
 Use a stable error envelope such as `{"code":"invalid_message","requestId":"req_01ABC","field":"template"}`. Never pass through provider response bodies. Unexpected 5xx responses follow the same uncertain-outcome rule.
 

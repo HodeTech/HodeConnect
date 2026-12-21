@@ -1,3 +1,4 @@
+import { checkLimits } from "./limits.js";
 import { randomInt } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type {
@@ -16,7 +17,14 @@ import {
   timing,
   submission,
 } from "./contract.js";
-import { type App, scope } from "./settings.js";
+import { credentialId, policy } from "./control.js";
+import {
+  type App,
+  scope,
+  type Caller,
+  type Right,
+  capabilities,
+} from "./settings.js";
 import { binding, render } from "./render.js";
 import { Vault, opaque } from "./vault.js";
 
@@ -125,8 +133,11 @@ export class Store {
     const s = scope(app);
     let discard = false;
     try {
-      await db.query("begin");
-      await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+      await db.query("begin isolation level read committed");
+      await db.query(
+        "select set_config('hodemail.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
+        [s],
+      );
       const check = this.vault.tag(s, "key-check", "v1");
       await db.query(
         "insert into hm_stream(scope,key_check) values ($1,$2) on conflict do nothing",
@@ -159,8 +170,32 @@ export class Store {
   async ready(app: App) {
     await this.run(app, async () => {});
   }
-  submit(app: App, b: Submission, key: string) {
+  private authorized<T>(
+    caller: Caller,
+    right: Right | null,
+    action: (t: Tx, paused: boolean) => Promise<T>,
+  ) {
+    const { app, key } = caller;
     return this.run(app, async (t) => {
+      const state = await policy(t.db, t.s, credentialId(key.sha256));
+      t.now = new Date(this.clock());
+      if (
+        !app.credentials.includes(key) ||
+        state.revoked ||
+        Date.parse(key.expiresAt) <= +t.now
+      )
+        throw new Problem(401, "unauthenticated");
+      if (!app.enabled || (right && !key.scopes.includes(right)))
+        throw new Problem(403, "forbidden");
+      return action(t, state.paused);
+    });
+  }
+  describe(caller: Caller) {
+    return this.authorized(caller, null, async () => capabilities(caller));
+  }
+  submit(caller: Caller, b: Submission, key: string) {
+    const { app } = caller;
+    return this.authorized(caller, "messages.write", async (t, paused) => {
       const { db, s, now } = t;
       const intent = this.vault.tag(s, "intent", key);
       const fingerprint = this.vault.tag(s, "request", b);
@@ -175,6 +210,7 @@ export class Store {
           throw new Problem(409, "conflict");
         return view(original);
       }
+      if (paused) throw new Problem(503, "unavailable", undefined, 30);
       if (
         !app.from[b.sender] ||
         (b.replyTo && !app.support) ||
@@ -183,24 +219,14 @@ export class Store {
         throw new Problem(403, "forbidden");
       const { due, end } = timing(b, +now);
       const recipient = this.vault.recipient(s, b.to.address);
-      const limits = await db.query<{ minute: number; hour: number }>(
-        `select
-   count(*) filter(where admitted>$2::timestamptz-interval '1 minute')::int as minute,
-   count(*) filter(where recipient=$3)::int as hour
-   from hm_message where scope=$1 and admitted>$2::timestamptz-interval '1 hour'`,
-        [s, now, recipient],
+      await checkLimits(
+        db,
+        s,
+        now,
+        recipient,
+        app.limitPerMinute,
+        app.recipientLimitPerHour,
       );
-      const limit = limits.rows[0]!;
-      if (
-        limit.hour >= app.recipientLimitPerHour ||
-        limit.minute >= app.limitPerMinute
-      )
-        throw new Problem(
-          429,
-          "throttled",
-          undefined,
-          limit.hour >= app.recipientLimitPerHour ? 3600 : 60,
-        );
       const id = opaque("msg");
       const suppressed = await blocked(t, recipient);
       const payload = suppressed ? null : this.vault.seal(s, id, b);
@@ -233,19 +259,21 @@ export class Store {
       return emit(t, result.rows[0]!, "admission");
     });
   }
-  get(app: App, id: string) {
-    return this.run(app, async (t) => view(await find(t, id)));
+  get(caller: Caller, id: string) {
+    return this.authorized(caller, "messages.read", async (t) =>
+      view(await find(t, id)),
+    );
   }
-  cancel(app: App, id: string) {
-    return this.run(app, async (t) => {
+  cancel(caller: Caller, id: string) {
+    return this.authorized(caller, "messages.cancel", async (t) => {
       const r = await find(t, id);
       if (r.state === "cancelled") return view(r);
       if (!waiting.includes(r.state)) throw new Problem(409, "too_late");
       return move(t, r, "cancelled", "cancellation");
     });
   }
-  events(app: App, after: string | undefined, limit: number) {
-    return this.run(app, async ({ db, s, floor }) => {
+  events(caller: Caller, after: string | undefined, limit: number) {
+    return this.authorized(caller, "events.read", async ({ db, s, floor }) => {
       const pos = after ? this.vault.position(s, after) : floor;
       if (BigInt(pos) < BigInt(floor)) throw new Problem(410, "cursor_expired");
       const { rows } = await db.query<{ sequence: string; body: Event }>(
@@ -289,7 +317,8 @@ export class Store {
   }
   claim(app: App) {
     return this.run(app, async (t) => {
-      if (!app.enabled) return;
+      if (!app.enabled || (await policy(t.db, t.s)).paused) return;
+      t.now = new Date(this.clock());
       const { db, s, now } = t;
       const r = (
         await db.query<Row>(

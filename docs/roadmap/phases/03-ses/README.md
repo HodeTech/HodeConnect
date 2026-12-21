@@ -1,0 +1,17 @@
+# M3 · Amazon SES qualification
+
+**Entry.** M2 evidence reviewed. Explicitly authorize an isolated AWS test account, budget, region and simulator data transfer. Live recipients remain disabled.
+
+| ID | State | Deliverable and proof | Cases | Record or dependency |
+| --- | --- | --- | --- | --- |
+| M3-01 | planned | Infrastructure verifies one sending subdomain, DKIM, MAIL FROM, DMARC alignment, existing MX and reply routing without disturbing staff mail. Capture per-region DNS evidence. | T14 | [Identity checklist](../../../providers.md) |
+| M3-02 | planned | Platform binds one restricted role, configuration set, SNS topic, SQS queue and DLQ. Verify allowed publisher, queue consumer, redrive limits, encryption, event freshness and tracking disabled. | T10, T15 | [SES evidence](../../../integrations/ses.md) |
+| M3-03 | planned | Backend sends synthetic success, bounce, suppression, complaint and rejection cases. Match account, recipient, attempt and receipt. Verify a duplicate and reordering have no extra effects. | T08, T14 | [Simulator matrix](../../../integrations/ses.md) |
+| M3-04 | planned | Operations drills queue outage and sender verification loss. Verify pause before a new claim, restore access, replay proof and record measured backlog drain at the authorized rate. | T15, T16 | [Containment](../../../runbooks/recovery.md) |
+| M3-05 | planned | Account owner verifies approved quota and documented recipient sources. Record regional production-access decision and independent review. | T11, T14 | [Provider approval](../../../providers.md) |
+
+**Exit.** Trace each simulator intent from API to evidence or a justified hold. Retain sanitized IDs, rates, DNS status, lag and review date. Authorize a production implementation separately.
+
+**Stop and recovery.** Stop dispatch and remove worker send privileges. Keep the original event path alive for in-flight attempts. Roll back only owned DNS changes after verifying dependencies.
+
+[Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)

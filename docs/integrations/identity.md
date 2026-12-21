@@ -1,0 +1,18 @@
+# Giriş kodu · S01
+
+**Aday** Relavium kimlik sunucusu. **Durum** Yerel örnek. [M4-05](../roadmap/phases/04-rollout/README.md) öncesi gerçek giriş trafiği açılmaz.
+
+| İşlev | Bağlantı |
+| --- | --- |
+| Üretici | `hodetech/relavium/identity/development`, `messages.write`. Sadece `accounts` profili. |
+| Şablon | [sign-in-code v1](../../contracts/examples/sign-in.json), `tr-TR` veya `en-US`. `code` altı rakamdan oluşan metin, `validMinutes` 1–10. |
+| Okuyucu | Ayrı `events.read` yetkisi. Destek için gerekirse sınırlı `messages.read`. |
+
+1. Ürün kimlik isteğini yetkilendirir, kötüye kullanım sınırlarını uygular ve tek kullanımlık bir doğrulama kaydı açar. Gerçek kodun üretimi ve doğrulaması ürüne aittir. HodeMail hiçbir kullanıcıya oturum açma yetkisi vermez.
+2. Aynı işlemde korumalı bir çıkış kaydı ve rastgele tekrar anahtarı sakla. `expiresAt` ürünün ilk oluşturma anına bağlıdır. Tekrar denemede süreyi uzatma. `reference` yalnız opak bir korelasyon kimliği taşır. Zamanlama ve özel konu gönderme.
+3. Başarılı 202 sonucunu kimlik kaydıyla ilişkilendir. Ürünün herkese açık yanıtı hesap varlığını ve engelleri açıklamamalı. Teslim edilmiş veya okunmuş bir e-posta kodun doğrulandığı anlamına gelmez.
+4. Süre bitmeden güvenli bir tekrar için yeterli zaman kalmadıysa işlemi sonlandır. `unknown` halinde aynı işi ikinci bir sağlayıcıya verme. Kullanıcı yeni bir kod istediğinde eski kodu üründe geçersiz kıl ve yeni iş kimliği üret.
+
+**Doğrulama.** `node scripts/example.mjs sign-in` ile aynı kimliği ve `delivered` olayını doğrula. Ek olarak geçersiz süre, eksik yetki, sayısal kod, eski anahtar, kesinti ve yoğunluk testleri gerekir. Üretimden dönüşte önce eski doğrulama kayıtlarını güvenli şekilde kapat. Bir sonraki bağımsız talebi önceki onaylı kanala yönlendir.
+
+[Bağlantı adımları](README.md) · [Olaylar](events.md)

@@ -1,0 +1,30 @@
+import { readFileSync } from "node:fs";
+import { Pool } from "pg";
+import { decode } from "./contract.js";
+import { registry } from "./settings.js";
+import { control } from "./control.js";
+
+async function main() {
+  const { HM_CONTROL_DB, HM_REGISTRY } = process.env;
+  if (!HM_CONTROL_DB || !HM_REGISTRY) throw Error();
+  const apps = registry(decode(readFileSync(HM_REGISTRY)));
+  const pool = new Pool({
+    connectionString: HM_CONTROL_DB,
+    max: 1,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 5000,
+  });
+  try {
+    console.log(
+      JSON.stringify(await control(pool, apps, process.argv.slice(2)), null, 2),
+    );
+  } finally {
+    await pool.end();
+  }
+}
+main().catch(() => {
+  console.error(
+    "Control failed. Check operator role, scope and arguments. Read status before retrying any change.",
+  );
+  process.exitCode = 1;
+});

@@ -1,0 +1,24 @@
+# Data ownership and retention
+
+The [current schema](../../db/001.sql) and [control migration](../../db/002.sql) belong to one primary. Every operational lookup includes the complete scope. Product databases and provider systems have their own owners. The following is a technical lifecycle, pending data-owner review in M0.
+
+| Data | Purpose and access | Current lifecycle | Production action |
+| --- | --- | --- | --- |
+| Product outbox, challenge and eligibility | Producer owns user identity, source event and authorization | Outside HodeMail. Preserve original key and deadline. | Limit retries and encrypted outbox retention. Recheck redemption and invalidate replaced challenges. |
+| Registry and key IDs | Trusted deployment and operator configure scope, verifier and template grants | File read at startup, denial records persist. Operator can see derived credential IDs, scopes and expiry. | Managed secret delivery and independently reviewed identity changes. Never reuse key material. |
+| hm_stream | Scoped key check, event sequence and retention floor | Persists for the scope lifetime | Keep stable on restart. Reject key drift and scope reuse. |
+| hm_message | Encrypted variables and recipient, keyed intent and fingerprint, protected destination, state, times, reference and provider mapping | Clear payload on terminal outcome, acceptance or unknown. Keep eligible retry payload until expiry. Sweep resolved metadata after 30 days from admission. Unknown and dispatching records require reconciliation. | Versioned envelope keys, review queue for unresolved holds, explicit upper bounds for sensitive metadata and backup recovery. |
+| hm_event | Authorized consumers receive a redacted projection per revision | Seven-day retained prefix policy, scoped cursor floor. No payload or mailbox. | Measure pruning lag, backfill impact and old-cursor recovery. Protect reference values as recipient-adjacent metadata. |
+| hm_evidence | Deduplicate event key by route. Associate with the message and kind. | Cascades on message deletion. Occurrence time and raw envelope are not retained here. | Add separately approved minimal timing and conflict evidence before reporting. |
+| hm_suppression | Keyed recipient, reason, scope, creation time | Persists beyond message deletion. No automatic release. | Govern project and sender domains, appeals, source evidence, lifetime, export and exceptional release review. |
+| hm_control | Service pause or resume, scoped revocation, revision, session user, ticket and DB time | No automatic deletion or reversal of denial. CLI displays latest ten records. | Govern audit access and vault retention separately from current restrictions. Never lose a live restriction through audit cleanup. |
+| Provider queue and logs | Provider and infrastructure can hold addresses or headers | No external queue created. Encrypted payload deletion in PostgreSQL does not clear downstream copies. | Approve residency, operators, event fields, provider retention, quarantine expiration and independent deletion evidence. |
+
+## Operational handling
+
+- [Vault](../../src/vault.ts) derives purpose-specific keys per scope and authenticates the record ID with the payload. One master remains a shared failure boundary. Store it separately, keep access auditable and prevent unsupervised replacement. Never log SQL parameter values, authorization headers, request bodies, message bodies, cursors, challenge codes or mailbox data. Restrict access to protected identifiers.
+- Sweeping is asynchronous. A stopped worker, an overloaded scope or a long transaction may delay deletion. The current process handles up to 100 overdue jobs per pass plus prefix and record retention. Measure time from logical expiry to physical cleanup. Database WAL, replicas, snapshots, dead letters and tracing systems require their own retention tests.
+- For future key rotation, add explicit key versions, preload readers, write a new version, migrate active jobs in bounded batches and retain old readers until drain. Keep stable lookup continuity across versions for existing intent keys, recipient holds and cursors. Verify recovery and resolve retained unknowns before retiring any key. No in-place rotation is supported in this pilot.
+- For an access or deletion request, the owning product verifies identity and supplies scoped opaque references. The privacy owner records applicable retention decisions. Remove eligible payload and downstream copies, restrict necessary safety evidence, reconcile deletion markers after backup restoration and return an audited disposition. Do not expose cross-product address discovery or automatically lift restrictions.
+
+[Recovery](../runbooks/recovery.md) · [Operational retention proposals](../operations.md) · [Open decisions](../roadmap/phases/00-scope/README.md)

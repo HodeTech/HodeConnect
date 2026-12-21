@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: HodeMail application API
-  version: 0.1.0
+  version: 0.2.0
   description: Local v1 pilot. One credential authorizes one application in one environment. All addresses and hosts are examples.
 servers:
   - url: http://127.0.0.1:3100
@@ -15,7 +15,7 @@ paths:
     get:
       operationId: getCapabilities
       summary: Inspect the current credential and its application policies
-      description: Available to every valid application token. Only messages.write can submit the listed templates.
+      description: Requires an active unrevoked application token and the policy database. Lists configured grants even during a pause. Only messages.write can submit the listed templates.
       responses:
         '200':
           description: Caller context without secret values
@@ -26,13 +26,13 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
-        '503': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
   /v1/messages:
     post:
       operationId: submitMessage
       summary: Admit one template message for one recipient
-      description: Requires messages.write. A 202 confirms durable admission only. Exact retries return the original ID and current status.
+      description: Requires messages.write. A 202 confirms durable admission only. Exact retries return the original ID and current status even during a service pause. New intents during a pause return 503 with Retry-After.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -67,7 +67,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
-        '503': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
   /v1/messages/{messageId}:
     parameters:
@@ -86,7 +86,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
-        '503': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
   /v1/messages/{messageId}/cancel:
     parameters:
@@ -107,7 +107,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
-        '503': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
   /v1/events:
     get:
@@ -136,7 +136,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
-        '503': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
@@ -167,6 +167,16 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: Service unavailable. Retain the original key and payload for retries within the deadline.
+      headers:
+        Retry-After:
+          description: Optional delay in seconds. A paused service suggests 30 seconds for new admissions.
+          schema: {type: integer, minimum: 1}
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: {code: unavailable, requestId: req_01ABC}
     Throttled:
       description: A rate or capacity limit was reached before admission
       headers:
