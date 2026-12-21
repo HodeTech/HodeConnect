@@ -4,7 +4,7 @@
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
-| M0-01 | active | Product owner signs one notification inventory with a fallback per producer | T01, T17 | [Candidate integrations](../../../integrations/README.md) |
+| M0-01 | active | Product owner signs a notification inventory with a recovery path per producer. Review the Relavium contract candidates offline. | T01, T03, T17, T29, T30, T31 | [Relavium inventory review](relavium.md) |
 | M0-02 | planned | Platform and finance approve peak rates, cost caps, service objectives and alerts | T11, T16 | [Measurement plan](../../../engineering/performance.md) |
 | M0-03 | planned | Security and data owners decide permitted content, hosting, provider and storage lifetimes | T09, T12 | [Data lifecycle](../../../engineering/data.md) |
 | M0-04 | planned | Operations assigns primary, backup, incident channel and recovery objectives | T15, T17 | [Incident guide](../../../runbooks/recovery.md) |
@@ -18,7 +18,7 @@ Copy this table to a dated record for each candidate. Keep named people and sens
 
 | Decision | Starting point | Evidence needed |
 | --- | --- | --- |
-| First customer and use case | Internal, non-critical, opted-in notification. Candidate billing reminder. | Named product owner verifies eligibility, source of truth, localization, duplicate prevention, manual fallback and prior sender. |
+| First customer and use case | Internal, non-critical, opted-in notification. Select an eligible [candidate](../../../integrations/README.md). Relavium renewal requires M6-06 and cannot bootstrap M4. | Named product owner verifies eligibility, source of truth, localization, duplicate prevention, manual fallback and prior sender. |
 | Sending authority | SES first. No active account binding. | Region, data flows, verified subdomain owner, reply mailbox, configuration scope, provider limits and cost plan. Identify independent paging path and any required account separation. |
 | Workload | No measured peak | Per service, typical and launch requests/second, concurrent writers, delay tolerance, daily recipients, bytes, budget currency and monthly cap. Include retries and campaign overlap. |
 | Data | Synthetic only | Jurisdictions, processors, purposes, consent records, challenge handling, key custody, backup retention, deletion and incident escalation. |

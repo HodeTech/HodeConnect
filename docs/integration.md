@@ -13,7 +13,7 @@ Her kayıt tek bir `organization / project / app / environment` birleşimidir. B
 | Kuruluş | Ürün | Servis | Ortam | Profil ve şablon |
 | --- | --- | --- | --- | --- |
 | hodetech | relavium | identity | development | accounts · sign-in-code v1 |
-| hodetech | relavium | billing | development | billing · renewal-reminder v2 |
+| hodetech | relavium | billing | development | billing · renewal-reminder v2 yalnızca örnek. [Relavium tutar şartı](integrations/relavium.md) için v3 gerekiyor. |
 | hodetech | uptimefinch | notifier | development | alerts · monitor-change v1 |
 
 Bir servisin gönderim sürecine `messages.write`, durum sorgusuna `messages.read`, zamanlayıcısına gerekirse `messages.cancel` ver. Aynı servisin teslimat dinleyicisine ayrı bir `events.read` anahtarı tanımla. Bu anahtarlar aynı mesajları, kotaları ve tekrar önleme kayıtlarını paylaşır. Başka bir uygulama aynı projede olsa bile o olayları göremez. Birden fazla ürün izleyen dahili bir süreç, yetkili olduğu her servis için ayrı anahtar ve ayrı okuma konumu kullanır. Genel yetkili bir ürün anahtarı yoktur.

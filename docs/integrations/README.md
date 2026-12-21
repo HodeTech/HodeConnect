@@ -6,6 +6,8 @@
 
 Aşağıdaki örneklerin tamamı sentetik verilerle yerelde çalışır. Relavium ve UptimeFinch için aday kullanım eşleştirmeleri yapılmıştır. Ürün depoları, canlı kullanıcılar ve sağlayıcı hesapları değiştirilmedi.
 
+[Relavium Portal envanteri](relavium.md) çalışan örnekleri, eksik şablonları ve kabul adımlarını ayırır. Aday şablonları REST uçlarına gönderme.
+
 ## İlk bağlantı
 
 1. [Demoyu başlat](../../README.md) ve ikinci terminale geçici dosya yolunu aktar. [İstemci](../../scripts/example.mjs) yalnızca yerel geliştirme adresini kullanır. Gerçek anahtar veya alıcı verme.

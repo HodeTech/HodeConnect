@@ -1,5 +1,9 @@
 # HodeMail change history
 
+## Unreleased
+
+- **M0-01** [Relavium inventory and offline comparison](docs/roadmap/phases/00-scope/relavium.md) document the account, device and renewal template gaps. [Product guide](docs/integrations/relavium.md) covers the remaining handoffs. The v1 API, grants and queued jobs are unchanged.
+
 ## 0.4.0 · 22 December 2026 · Local
 
 - **M2c-01, M2c-02, M2c-03, M2c-04 and M2c-06** add [localized templates, brand profiles and scoped product copy](docs/roadmap/phases/02c-catalog/implementation.md). Discovery follows active grants. A queued job retains its edition or stops on revocation. The five v1 operations stay compatible. [Preview and exercise three synthetic products](docs/integrations/catalog.md).

@@ -10,6 +10,8 @@
 - **Gözlemlenebilirlik** [M2b](phases/02b-observability/README.md) yerel ölçüm, iz, günlük, panel ve alarm tatbikatını kapsar. Canlı çağrı zinciri, maliyet ve erişim kanıtı açık.
 - **Operasyon** [durdurma ve anahtar iptali](../runbooks/access.md) adımlarını ayrı yetkiyle sınar. Üretim öncesi bağımsız güvenlik değerlendirmesi ve geri yükleme tatbikatı bekleniyor.
 
+[Relavium Portal gereksinimleri](../integrations/relavium.md) M0-01 kapsamında incelenir. Marka ve şablon kataloğu ile ilk ürünün içerikleri M2c’de, sonradan eklenecek iş akışları M6’da ele alınır. İlk canlı bildirim için mevcut şablonlarla uyumlu, kritik olmayan bir kullanım seçilir.
+
 ## Fazlar
 
 Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. Sıra numarası önceliği gösterir. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.

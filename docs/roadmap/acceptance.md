@@ -34,10 +34,17 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T26 | Collector or signal backend unavailable | Email work continues with bounded export and shutdown. Signal loss is observable independently. |
 | T27 | Alert firing, recovery, low sample count, silent target | Rule fixtures and real test routing demonstrate meaningful alerts without circular email dependencies. |
 | T28 | Dashboard queries over multiple replicas and scopes | No duplicated shared gauges, cross-tenant access, synthetic/live mixing or unbounded series growth. |
+| T29 | Expose two revisions for a single sender to old and new readers, then revoke one while queued | Discovery stays compatible. Only the approved sender, revision and locale can dispatch. Replays preserve receipts. No automatic downgrade. |
+| T30 | Change the expected charge, cancel a renewal, duplicate merchant mail or revoke access to a receipt | Correct USD amount and local date in both languages. Cancel before handoff or reconcile a late cancellation without a duplicate. Only the authorized document opens after authentication. |
+| T31 | Swap recovery and login, delay a code, reorder device notices or revoke an invitation | Explicit purpose and original deadline. No credential in device notices. Mail state, link previews and revoked invitations cannot grant access. |
 | T32 | Reuse a product template under a second brand, change the origin, then revoke one scope | No borrowed privileges, substituted content, external asset fetch, duplicate intent or leaked audience. Unaffected apps continue. |
 | T33 | Invalid placeholders, colors, destination, locale or caller-supplied brand | Fail before dispatch. Trusted text renders identically in independent processes and HTML escapes all values. |
 | T34 | Queue under one generation, publish a second, restart a stale worker, then drain or revoke | Admission and discovery agree. Retained revisions render original copy. Removed grants stop the job. Stale processes cannot fall back. |
 | T35 | Attempt to release without owner approval, rollback evidence or simulator proof | M2c precedes M3 and M4. A local test alone never qualifies a product. |
+
+## Relavium inventory · 22 December 2026
+
+[M0-01](phases/00-scope/relavium.md) compares T03 and the field-level subset of T29–T31 offline. The product and platform owners still need to exercise old readers, actual template grants, visual rendering, case-sensitive delivery addresses, customer eligibility, timing, cancellation and restore on approved revisions. No new route or release case is approved.
 
 ## Evidence boundary for 0.2.0
 

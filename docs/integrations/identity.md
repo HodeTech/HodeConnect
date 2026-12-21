@@ -13,6 +13,8 @@
 3. Başarılı 202 sonucunu kimlik kaydıyla ilişkilendir. Ürünün herkese açık yanıtı hesap varlığını ve engelleri açıklamamalı. Teslim edilmiş veya okunmuş bir e-posta kodun doğrulandığı anlamına gelmez.
 4. Süre bitmeden güvenli bir tekrar için yeterli zaman kalmadıysa işlemi sonlandır. `unknown` halinde aynı işi ikinci bir sağlayıcıya verme. Kullanıcı yeni bir kod istediğinde eski kodu üründe geçersiz kıl ve yeni iş kimliği üret.
 
-**Doğrulama.** `node scripts/example.mjs sign-in` ile aynı kimliği ve `delivered` olayını doğrula. Ek olarak geçersiz süre, eksik yetki, sayısal kod, eski anahtar, kesinti ve yoğunluk testleri gerekir. Üretimden dönüşte önce eski doğrulama kayıtlarını güvenli şekilde kapat. Bir sonraki bağımsız talebi önceki onaylı kanala yönlendir.
+**Doğrulama.** `node scripts/example.mjs sign-in` ile aynı kimliği ve `delivered` olayını doğrula. Ek olarak geçersiz süre, eksik yetki, sayısal kod, eski anahtar, kesinti ve yoğunluk testleri gerekir. Üretimden dönüşte önce eski doğrulama kayıtlarını güvenli şekilde kapat. Uyumlu HodeMail sürümü yoksa yeni talepleri beklet ve bağımsız kanaldan operasyon ekibine bildir. Süresi geçmiş kodu tekrar gönderme.
+
+[Relavium gereksinimleri](relavium.md) beş dakikalık süreyi ve CLI uyarısını içeren yeni bir giriş metni, ayrı kurtarma kodu ve iki farklı cihaz bildirimi gerektirir. Mevcut v1 yalnızca giriş alanlarını karşılar.
 
 [Bağlantı adımları](README.md) · [Olaylar](events.md)

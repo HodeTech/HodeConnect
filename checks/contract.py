@@ -9,6 +9,8 @@ from jsonschema import Draft202012Validator, FormatChecker
 from markdown_it import MarkdownIt
 from openapi_spec_validator import validate
 
+from relavium import check_relavium
+
 root = Path(__file__).resolve().parents[1]
 spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
@@ -30,6 +32,8 @@ for key, example in examples.items():
     sample = json.loads((root / "contracts" / example["externalValue"]).read_text())
     accepts("Submission", sample)
     fixtures[key] = sample
+
+check_relavium(fixtures, accepts)
 
 invalid = [
     ("login", "provider", "ses"),

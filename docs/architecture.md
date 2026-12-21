@@ -30,6 +30,8 @@ Use one repository and one migration history. Isolate API, administration, rende
 
 The local service uses [private operator commands](runbooks/access.md) for scoped stops and revocation. Their [locking decision](decisions/0001-online-controls.md) and the [implementation map](engineering/workflows.md) explain the current boundary. Shared cost holds, lease fencing, control API and multi-revision routes below remain target behavior.
 
+See [product mail and versioned brand profiles](decisions/0002-product-templates.md) for the current single-revision mapping and the proposed scoped catalog.
+
 ## Records and invariants
 
 Scope every business record to organization, project, application and environment or an explicit, separately authorized ancestor. Require scoped foreign keys, database row policies, service authorization and tests for cross-scope references. A route may reference a shared provider account through an explicit binding. Never join by vendor ID alone.

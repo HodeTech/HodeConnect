@@ -1,0 +1,84 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Relavium sender and template candidates
+description: Offline review only. This projection of a request never grants a template or replaces Submission.
+type: object
+additionalProperties: false
+required: [sender, template]
+properties:
+  sender: {enum: [accounts, billing]}
+  template:
+    type: object
+    additionalProperties: false
+    required: [key, version, locale, variables]
+    properties:
+      key: {type: string}
+      version: {type: integer}
+      locale: {enum: [en-US, tr-TR]}
+      variables: {type: object}
+oneOf:
+  - properties:
+      sender: {const: accounts}
+      template:
+        properties:
+          key: {const: sign-in-code}
+          version: {const: 2}
+          variables: {$ref: '#/$defs/challenge'}
+  - properties:
+      sender: {const: accounts}
+      template:
+        properties:
+          key: {const: recovery-code}
+          version: {const: 1}
+          variables: {$ref: '#/$defs/challenge'}
+  - properties:
+      sender: {const: accounts}
+      template:
+        properties:
+          key: {enum: [device-connected, device-disconnected]}
+          version: {const: 1}
+          variables: {$ref: '#/$defs/device'}
+  - properties:
+      sender: {const: billing}
+      template:
+        properties:
+          key: {const: renewal-reminder}
+          version: {const: 3}
+          variables: {$ref: '#/$defs/renewal'}
+$defs:
+  challenge:
+    type: object
+    additionalProperties: false
+    required: [code, validMinutes]
+    properties:
+      code: {type: string, pattern: '^[0-9]{6}$(?![\s\S])', writeOnly: true}
+      validMinutes: {const: 5}
+  device:
+    type: object
+    additionalProperties: false
+    required: [label, deviceRef, accountPage]
+    properties:
+      label: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,47}$(?![\s\S])'}
+      deviceRef: {type: string, pattern: '^[0-9A-F]{8}-[0-9A-F]{4}$(?![\s\S])'}
+      accountPage: {const: devices}
+  renewal:
+    type: object
+    additionalProperties: false
+    required: [plan, renewalDate, expectedUsd, accountPage]
+    properties:
+      plan: {type: string, minLength: 1, maxLength: 80, pattern: '^[^\u0000-\u001f\u007f<>]+$(?![\s\S])'}
+      renewalDate: {type: string, format: date}
+      expectedUsd: {type: string, pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$(?![\s\S])'}
+      accountPage: {const: billing}
+examples:
+  - sender: accounts
+    template:
+      key: device-connected
+      version: 1
+      locale: tr-TR
+      variables: {label: CLI, deviceRef: '1234ABCD-1234', accountPage: devices}
+  - sender: billing
+    template:
+      key: renewal-reminder
+      version: 3
+      locale: en-US
+      variables: {plan: Standard, renewalDate: '2027-02-05', expectedUsd: '20.00', accountPage: billing}

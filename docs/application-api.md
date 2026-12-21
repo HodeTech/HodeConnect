@@ -71,6 +71,8 @@ The response records durable responsibility. Only an authenticated delivery even
 
 Strict JSON, UTF-8, 32 KiB maximum before parsing. Reject duplicates, unknown fields, malformed numbers and invalid dates. Ignore no optional field silently. Apply a 128 KiB rendered UTF-8 budget and the tighter provider-encoded limit. Use contextual escaping, a plain-text alternative and header-safe display names. Reject unsupported character sets before dispatch.
 
+[Relavium draft fields](integrations/relavium.md) are reviewed offline. They are absent from the v1 pilot. Keep v2 renewal unchanged, including its refusal of an extra USD field.
+
 ### Three pilot fixtures
 
 - [Sign-in code](../contracts/examples/sign-in.json) uses the accounts sender. The identity service generates and verifies a single-use challenge. It rate-limits requests, sets the real deadline and invalidates the previous challenge when issuing a replacement. Code lifetime starts at issuance. HodeMail may shorten the delivery window but never extend validity. Keep codes out of subjects, telemetry, operator screens, event bodies and replay tools. Disable open and click tracking.
