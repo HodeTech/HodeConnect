@@ -29,12 +29,32 @@ async function call(path, options = {}) {
 }
 const app = await call("capabilities");
 assert.equal(app.environment, "development");
+const expected =
+  process.env.HM_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
+assert.equal(
+  [app.organization, app.project, app.application, app.environment].join("/"),
+  expected,
+  "Unexpected demo profile. Check HM_EXPECTED_SCOPE",
+);
+for (const right of [
+  "messages.write",
+  "messages.read",
+  "events.read",
+  ...(scenario === "renewal" ? ["messages.cancel"] : []),
+])
+  assert(app.scopes.includes(right), "Missing demo permission " + right);
 const body = JSON.parse(
   readFileSync("contracts/examples/" + scenario + ".json", "utf8"),
 );
 assert(
   app.templates.some(
-    (t) => t.key === body.template.key && t.version === body.template.version,
+    (t) =>
+      t.sender === body.sender &&
+      t.key === body.template.key &&
+      t.version === body.template.version &&
+      t.locales.includes(body.template.locale) &&
+      (!body.sendAt || t.schedule) &&
+      (!body.replyTo || t.replyProfiles.includes(body.replyTo)),
   ),
 );
 const now = Date.now();

@@ -154,17 +154,19 @@ export class Transactions {
       const check = this.vault.tag(s, "key-check", "v1");
       if (!read)
         await db.query(
-          "insert into hm_stream(scope,key_check) values ($1,$2) on conflict do nothing",
-          [s, check],
+          "insert into hm_stream(scope,key_check,safety) values ($1,$2,$3) on conflict do nothing",
+          [s, check, app.sharedSafety ?? false],
         );
       const { rows } = await db.query<
-        CatalogState & { floor: string; key_check: string }
+        CatalogState & { floor: string; key_check: string; safety: boolean }
       >(
-        "select floor,key_check,catalog_generation,catalog_digest from hm_stream where scope=$1" +
+        "select safety,floor,key_check,catalog_generation,catalog_digest from hm_stream where scope=$1" +
           (read ? "" : " for update"),
         [s],
       );
       if (rows[0]?.key_check !== check) throw Error("Master key mismatch");
+      if (rows[0].safety !== (app.sharedSafety ?? false))
+        throw Error("Safety domain mismatch");
       const tx: Tx = {
         catalog: rows[0]!,
         committed: [],

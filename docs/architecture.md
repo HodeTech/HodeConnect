@@ -65,12 +65,13 @@ stateDiagram-v2
   queued --> suppressed
   queued --> dispatching: commit attempt and reserve
   dispatching --> retry_wait: proven temporary refusal
-  retry_wait --> queued: delay elapsed
+  retry_wait --> dispatching: delay elapsed and new reservation
   dispatching --> failed: final refusal
   dispatching --> unknown: ambiguous handoff
   dispatching --> submitted: provider receipt
   unknown --> submitted: verified evidence
-  unknown --> retry_wait: proven refusal and still eligible
+  unknown --> failed: proven late refusal before deadline
+  unknown --> expired: proven late refusal after deadline
   submitted --> delayed
   submitted --> delivered
   submitted --> bounced
@@ -83,7 +84,7 @@ The diagram shows common paths. The following rules also cover direct feedback, 
 
 1. **Before handoff.** Resolve and render the approved snapshot, validate the encoded size, then recheck expiry, application generation, current permission, sender verification, route, suppression, consent and capacity in the dispatch transaction. An explicit withdrawal or permanent incompatibility ends in failed or suppressed. A pause or transient capacity shortage holds eligible work until expiry. All undispatched states can expire, cancel or become suppressed. Cancellation and dispatch serialize on the same row.
 2. **Commit a single attempt.** Reserve rate and budget atomically before transmission. Fence a stale worker at handoff. Persist dispatching before invoking the network. Transport, SDK, proxy and job-level retries must not independently replay a send. If a lease expires before this transaction, reclaim it. If the process crashes after the transaction, treat it as unknown even if the network might never have been called. Isolate an old sender before resolving a disputed attempt.
-3. **Proven negative.** Release a hold only against evidence the provider did not accept the message. Retry transient failures on the same approved route with bounded exponential backoff, jitter and provider delay. Proposed limits are three total attempts for normal mail and two for authentication. Clip retries to the deadline. A permanent refusal or exhausted budget ends in failed. A subsequent attempt gets a new ID. A route change requires the [cutover procedure](providers.md).
+3. **Proven negative.** Release a hold only against evidence the provider did not accept the message. Retry transient failures on the same approved route with bounded exponential backoff, jitter and provider delay. Proposed limits are three total attempts for normal mail and two for authentication. Clip retries to the deadline. A permanent refusal ends in failed. Capacity shortage leaves the job waiting until capacity returns or the original deadline expires. A subsequent attempt gets a new ID. A route change requires the [cutover procedure](providers.md).
 4. **Ambiguous outcome.** Timeout, process failure, partial write, an undocumented 5xx response or unreadable receipt moves to unknown. Block replay and automatic failover. Keep the reservation, poll only supported lookups and correlate later evidence. Missing logs or an expired deadline never prove a negative. Flag unresolved items for review. An explicit new user challenge requires product-side invalidation of the old code and a new intent. It never reuses expired material.
 5. **Provider-owned delivery.** Accepted receipts become submitted. A receiving server may delay, accept or reject later. Never resubmit after a soft bounce, delay or provider retry. A final soft bounce becomes bounced without permanent suppression. A policy rejection after acceptance becomes failed. The deadline prevents a new dispatch, never retracts accepted mail. Provider-side suppression is recorded even if the provider originally returned success.
 6. **Evidence wins over arrival order.** A verified delivery, complaint or bounce may precede the API return and resolve dispatching or unknown directly. Record acceptance once when proven. Never regress to submitted on a late receipt. Duplicate receipts are harmless. A complaint takes precedence over delivery. A delayed event cannot undo a final outcome. Contradictory terminal evidence freezes automatic correction for review and retains all restrictions. Record genuine later complaints even after delivery. Reconcile costs separately.

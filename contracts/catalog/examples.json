@@ -72,8 +72,15 @@
     },
     "catalog": {
       "scope": "hodetech/uptimefinch/notifier/development",
-      "generation": 1,
+      "generation": 2,
       "brands": [
+        {
+          "revision": "uptimefinch-brand-2",
+          "domain": "uptimefinch.example.org",
+          "name": "UptimeFinch",
+          "logo": "pulse-1",
+          "accent": "#007660"
+        },
         {
           "revision": "uptimefinch-brand-1",
           "domain": "uptimefinch.example.org",
@@ -83,6 +90,22 @@
         }
       ],
       "products": [
+        {
+          "revision": "uptimefinch-copy-2",
+          "sender": "alerts",
+          "key": "monitor-change",
+          "version": 1,
+          "copy": {
+            "tr-TR": {
+              "subject": "UptimeFinch durum güncellemesi",
+              "body": "{{monitor}} için durum değişti ({{state}}). Olay kodu {{incidentId}}. Güncel bilgiyi UptimeFinch’te kontrol edin."
+            },
+            "en-US": {
+              "subject": "UptimeFinch monitor update",
+              "body": "The status of {{monitor}} changed to {{state}}. Incident ID {{incidentId}}. Check UptimeFinch for the latest status."
+            }
+          }
+        },
         {
           "revision": "uptimefinch-copy-1",
           "sender": "alerts",
@@ -102,13 +125,22 @@
       ],
       "grants": [
         {
+          "brand": "uptimefinch-brand-2",
+          "template": "uptimefinch-copy-2",
+          "locales": [
+            "tr-TR",
+            "en-US"
+          ],
+          "state": "active"
+        },
+        {
           "brand": "uptimefinch-brand-1",
           "template": "uptimefinch-copy-1",
           "locales": [
             "tr-TR",
             "en-US"
           ],
-          "state": "active"
+          "state": "draining"
         }
       ]
     }

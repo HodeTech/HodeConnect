@@ -8,10 +8,10 @@
 | M2c-02 | local | Kapsam, marka adı, renk, metin işareti ve gönderici alan adı kontrolü | T09, T32, T33 | [Kanıt](implementation.md) |
 | M2c-03 | local | Ürüne özgü şablonlar, açık izinler, keşif ve kabul eşleşmesi | T02, T03, T32 | [Kanıt](implementation.md) |
 | M2c-04 | local | Kalıcı nesil, içerik özeti, eski işçi engeli, önceki sürümü tüketme ve iptal | T04, T05, T08, T34 | [Kanıt](implementation.md) |
-| M2c-05 | planned | Marka dosyası onayı, statik logo ve erişilebilirlik, istemci uyumu, sözleşme ve içerik sürümlerinin bağımsız yayın denetimi | T03, T09, T33 | [Mimari](../../../engineering/product-architecture.md) |
+| M2c-05 | active | Marka dosyası onayı, statik logo ve erişilebilirlik, istemci uyumu, sözleşme ve içerik sürümlerinin bağımsız yayın denetimi | T03, T09, T33 | [Yerel inceleme](qualification.md) |
 | M2c-06 | local | İki ürün ve üçüncü kapsam için sentetik önizleme ve izolasyon kanıtı | T09, T32, T34 | [Kanıt](implementation.md) |
-| M2c-07 | planned | İlk canlı ürünün gerçek içerikleri, yetkisi, iki dilde bağımsız inceleme ve geri alma provası | T05, T09, T33, T35 | [Kapsam](../00-scope/README.md) |
-| M2c-08 | planned | Üçüncü ürün kabul deneyi, kontrollü dağıtım, sürüm arşivi ve kurtarma, onaylı teslim paketi | T12, T17, T32, T34, T35 | [Sürüm](../../../engineering/delivery.md) |
+| M2c-07 | active | İlk canlı ürünün gerçek içerikleri, yetkisi, iki dilde bağımsız inceleme ve geri alma provası | T05, T09, T33, T35 | [UptimeFinch](qualification.md) |
+| M2c-08 | active | Üçüncü ürün kabul deneyi, kontrollü dağıtım, sürüm arşivi ve kurtarma, onaylı teslim paketi | T12, T17, T32, T34, T35 | [Arşiv ve kurtarma](qualification.md) |
 
 ## Çıkış
 M2c-01 ve 02 ardından 03 ve 04, sonra 05 ve 06, son olarak 07 ve 08. Ürün ve güvenlik sorumluları gerçek hedefler, iki dilde görüntü, iş kuralı sahipliği, izin iptali, kayıt koruma, sürüm düşürme engeli, kurtarma ve farklı projelerin izolasyonu için kanıt bırakır. M2c müşteriye veya sağlayıcıya veri göndermeden doğrulanır. M3 DNS ve sağlayıcı doğrulamasını yapar. M4 aynı onaylı sürümle başlar.

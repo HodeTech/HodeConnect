@@ -5,7 +5,7 @@
 ## Bugün nerede duruyoruz?
 
 - **Ürün ve altyapı** M0 kapsamında ilk kritik olmayan bildirimi, sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
-- **Mühendislik** M1 yerel akışını kurdu. M2-01 ve M2-02 ile [teknik inceleme düzeltmeleri](phases/02-hardening/review.md) yerel olarak doğrulandı. [M2c](phases/02c-catalog/README.md) ile paralel yürüyen ana altyapı işi **M2-03**. Ortak sağlayıcı kotasını, bütçeyi ve şirket içindeki servislerin birbirine etkisini tek işlemde ele alır. Tasarım ve sentetik testler M0 ile paralel ilerleyebilir.
+- **Mühendislik** M1, M2-01 ve M2-02 ile [teknik inceleme düzeltmelerini](phases/02-hardening/review.md), [ortak kapasiteyi, engelleri ve süreç kesintilerini](phases/02-hardening/handoff.md) yerelde sınadı. [İki adımlı plan](phases/00-scope/decisions.md) UptimeFinch adayını ve operasyon hedeflerini kaydeder.
 - **Yeni ürünler** [altı sorumluluk alanı](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) ile başlar. Şablon motoru, marka profilleri ve ürün şablonları **M2c** kapsamında. İlk canlı üründen önce tamamlanır.
 - **Gözlemlenebilirlik** [M2b](phases/02b-observability/README.md) yerel ölçüm, iz, günlük, panel ve alarm tatbikatını kapsar. Canlı çağrı zinciri, maliyet ve erişim kanıtı açık.
 - **Operasyon** [durdurma ve anahtar iptali](../runbooks/access.md) adımlarını ayrı yetkiyle sınar. Üretim öncesi bağımsız güvenlik değerlendirmesi ve geri yükleme tatbikatı bekleniyor.

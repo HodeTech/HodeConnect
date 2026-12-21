@@ -1,3 +1,4 @@
+import { capacitySchema } from "./capacity.js";
 import { catalogSchema, checkCatalog, published } from "../messages/catalog.js";
 import { templates } from "../messages/templates.js";
 import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
@@ -33,6 +34,8 @@ const application = z.strictObject({
   limitPerMinute: z.int().positive().max(10000),
   recipientLimitPerHour: z.int().positive().max(1000),
   route: channel,
+  sharedSafety: z.boolean().optional(),
+  capacity: capacitySchema.optional(),
   catalog: catalogSchema.optional(),
   from: z.strictObject({
     accounts: address.optional(),

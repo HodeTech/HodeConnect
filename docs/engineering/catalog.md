@@ -1,6 +1,6 @@
 # Sürümlü marka ve ürün şablonu kataloğu
 
-**0.4.0 · M2c · yerel doğrulama.** [Örnek profiller](../../contracts/catalog/examples.json) kimlik bilgisi içermez. [Ürün rehberi](../integrations/catalog.md) önizleme ve REST denemesini, [işletim adımları](../runbooks/catalog.md) dağıtımı ve geri dönüşü anlatır. [Karar 0005](../decisions/0005-catalog.md) kapsamı açıklar.
+**M2c · yerel doğrulama.** [Örnek profiller](../../contracts/catalog/examples.json) kimlik bilgisi içermez. [Ürün rehberi](../integrations/catalog.md) önizleme ve REST denemesini, [işletim adımları](../runbooks/catalog.md) dağıtımı ve geri dönüşü anlatır. [Karar 0005](../decisions/0005-catalog.md) kapsamı, [0007](../decisions/0007-qualification.md) yayın kanıtını açıklar.
 
 ## Kayıt biçimi ve yetki sınırı
 
@@ -10,7 +10,7 @@ Katalog, her uygulamanın güvenilir `HM_REGISTRY` kaydındaki isteğe bağlı `
 | --- | --- |
 | `scope` | `organization/project/app/environment` birleşimiyle tam eşleşme. Başka uygulamaya aynı dosya olduğu gibi taşınamaz. |
 | `generation` | 1…2.147.483.647 arası artan tam sayı. Aynı nesil yalnız aynı içerik ve bağlı ayar özetiyle yeniden açılır. 0 katalog kullanmamış kapsam içindir. |
-| `brands[]` | 1–16 marka. `revision` tekil, `name` görünen ad, `accent` altı basamaklı renk, `domain` izinli gönderici alan adı. İsteğe bağlı `mark` en çok beş büyük ASCII harf veya rakamdır. Görsel dosyası veya harici URL alınmaz. |
+| `brands[]` | 1–16 marka. `revision` tekil, `name` görünen ad, `accent` altı basamaklı renk, `domain` izinli gönderici alan adı. İsteğe bağlı tek işaret seçilir. `mark` en çok beş büyük ASCII harf veya rakam, `logo` yalnız `pulse-1` olabilir. Görsel dosyası veya harici URL alınmaz. |
 | `products[]` | 1–32 ürün metni. Tekil `revision`, `sender`, `key`, `version` ve `copy`. İki dilde de konu ve gövde zorunlu. Gönderen ve açık API sürümü [anahtar eşlemesiyle](../../src/messages/templates.ts) uyumlu olmalı. |
 | `grants[]` | 0–64 izin. Her satır `brand` ve `template` sürümlerini `locales` ve `state` ile bağlar. Her gönderen ve dil için tek etkin seçim. Yinelenen izin, eksik sürüm, eşleşmeyen gönderici alan adı veya aynı dilde iki etkin sürüm reddedilir. |
 | `active` | Keşif ve yeni kabul için görünür. Bekleyen aynı içeriğin gönderimine de izin verir. |
@@ -28,6 +28,12 @@ Bir içerik sürümü, ürün API’sindeki şablon sürümünden bağımsızdı
 | `accounts / sign-in-code / 1` | `{{code}}` | Kod konusu ve başlığı sabittir. `validMinutes` süre kontrolüne katılır. Kodun üretimi ve doğrulanması üründedir. |
 | `alerts / monitor-change / 1` | `{{monitor}}`, `{{state}}`, `{{incidentId}}` | Olay durumunu ürün bildirir. Motor Türkçe karşılığını seçer. |
 | `billing / renewal-reminder / 2` | `{{plan}}`, `{{renewalDate}}`, `{{billingUrl}}` | URL, sunucunun `accountOrigin` kökü ve sabit `/billing` yolundan türetilir. İstemci yalnız `accountPage=billing` verir. Tutar hesaplanmaz. |
+
+### M2c-05 ve M2c-07 · Dekoratif işaret
+
+`pulse-1` yalnız güvenilir sunucu profilinde seçilen beş sabit CSS çubuğudur. Dekoratif alan `aria-hidden` taşır. Marka adı canlı metin olarak kalır. İki dilde de HTML, biçimlendirme kaldırıldığında düz metinle aynı sırada okunur. Gövde 16 piksel, satır yüksekliği 1,5 ve metin rengi beyaz üzerinde `#202124`. Uzun olay kimlikleri için satır kaydırma tanımlıdır. CSS desteği sınırlı posta okuyucularında işaret görünmeyebilir. Gerçek istemci, ekran okuyucu ve marka incelemeleri açıktır.
+
+Bu seçim yeni bir marka sürümüne yazılır. Eski `text-html-1` çıktısı ve özetleri korunur. `pulse-1` çizimi değiştirilemez. Yeni bir tasarım için ayrı bir kimlik ve marka sürümü gerekir. Eski çalıştırılabilir dosyalar `logo` alanını tanımaz. Kataloğu yükseltmeden önce onları durdurun. [Özet kaydı](../../contracts/catalog/uptimefinch.lock.json) OpenAPI şemalarını, profili, marka ve metin sürümlerini ve iki dilde altı çıktıyı karşılaştırmaya yarar. Onay ve kaynak doğrulaması için güvenilir derleme ile ayrıca inceleme gerekir.
 
 ## Kabul, sabitleme ve geri alma
 

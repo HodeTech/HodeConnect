@@ -64,12 +64,15 @@ async function prepare(port) {
       await measureCascade(admin, readFileSync("db/004.sql", "utf8"));
     } else await admin.query(readFileSync("db/004.sql", "utf8"));
     await admin.query(readFileSync("db/005.sql", "utf8"));
+    await admin.query(readFileSync("db/006.sql", "utf8"));
     await admin.query(`create role hodemail login password '${rolePassword}' nosuperuser nobypassrls;
   grant select,insert,update on hm_stream to hodemail;
   grant select,insert,update,delete on hm_message to hodemail;
   grant select,insert,delete on hm_event to hodemail;
   grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
-  grant select on hm_control to hodemail;
+  grant select on hm_control,hm_ledger to hodemail;
+ grant select,insert on hm_review to hodemail;
+ grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodemail;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls;
   grant select(scope) on hm_stream to hm_operator;
   grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
@@ -154,7 +157,7 @@ try {
       writeFileSync(join(dir, "token"), token, { mode: 0o600 });
       console.log(
         "Local sink only. In another terminal run",
-        `export HM_TOKEN_FILE='${join(dir, "token")}'`,
+        `export HM_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HM_TOKEN_FILE='${join(dir, "token")}'`,
       );
     }
     child = spawn(

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { control, credentialId } from "../src/access/control.js";
-import { test, after, before } from "node:test";
+import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { once } from "node:events";
@@ -36,141 +36,170 @@ import type { FeedbackKind, RenderedMail } from "../contracts/provider.js";
 
 const pool = new Pool({ connectionString: process.env.HM_DB! });
 const start = Date.parse("2027-02-01T10:00:00Z");
-let now = start;
 const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
-const store = new Store(pool, vault, () => now);
 const fixture = (name: string) =>
   submission(decode(readFileSync("contracts/examples/" + name + ".json")));
 const code = fixture("sign-in"),
   renewal = fixture("renewal"),
   alert = fixture("incident");
-const token = randomToken(),
-  rotated = randomToken(),
-  reader = randomToken(),
-  other = randomToken(),
-  old = randomToken(),
-  off = randomToken();
-const all = [
-  "messages.read",
-  "messages.write",
-  "events.read",
-  "messages.cancel",
-];
-const credential = (
-  value: string,
-  scopes = all,
-  end = start + 86400000 * 90,
-) => ({ sha256: digest(value), scopes, expiresAt: iso(end) });
-const base = {
-  organization: "hodetech",
-  project: "project-one",
-  app: "api",
-  environment: "development",
-  enabled: true,
-  limitPerMinute: 200,
-  recipientLimitPerHour: 20,
-  route: { type: "sink" },
-  from: {
-    accounts: "auth@example.org",
-    billing: "billing@example.org",
-    alerts: "monitor@example.org",
-  },
-  support: "support@example.org",
-  accountOrigin: "https://app.example.org",
-  credentials: [
-    credential(token),
-    credential(rotated),
-    credential(reader, ["events.read"]),
-    credential(old, all, start),
-  ],
-};
-const apps = registry([
-  base,
-  {
-    ...base,
-    project: "project-two",
-    from: { accounts: "auth@example.org" },
-    credentials: [credential(other)],
-  },
-  { ...base, enabled: false, app: "disabled", credentials: [credential(off)] },
-]);
-const app = apps[0]!;
-const principal = (app: App) => ({ app, key: app.credentials[0]! });
-const fresh = (name: string): App => ({ ...app, app: name });
-const api = server(apps, store);
-let url: string;
-before(async () => {
-  for (const a of apps) await store.ready(a);
-  api.listen(0, "127.0.0.1");
-  await once(api, "listening");
-  const address = api.address();
-  assert(address && typeof address !== "string");
-  url = "http://127.0.0.1:" + address.port + "/v1/";
-});
 after(async () => {
-  api.close();
   await pool.end();
 });
-async function call(
-  path: string,
-  status: number,
-  auth = token,
-  options: RequestInit = {},
-) {
-  const response = await fetch(url + path, {
-    ...options,
-    headers: { Authorization: "Bearer " + auth, ...options.headers },
-  });
-  const data: unknown = await response.json();
-  assert.equal(response.status, status, JSON.stringify(data));
-  assert.equal(response.headers.get("cache-control"), "no-store");
-  if (status >= 400) {
-    const problem = z
-      .strictObject({
-        code: z.string(),
-        requestId: z.string(),
-        field: z.string().optional(),
-      })
-      .parse(data);
-    assert.equal(response.headers.get("x-request-id"), problem.requestId);
-    assert(!JSON.stringify(data).includes(code.to.address));
-  }
-  if (status === 503) assert.equal(response.headers.get("retry-after"), "30");
-  if (status === 202) {
-    assert(validMessage(data));
-    assert.equal(response.headers.get("location"), "/v1/messages/" + data.id);
-  }
-  return data;
-}
-const send = (
-  key: string,
-  payload: unknown = code,
-  status = 202,
-  auth = token,
-  media = "application/json",
-) =>
-  call("messages", status, auth, {
-    method: "POST",
-    headers: { "Content-Type": media, "Idempotency-Key": key },
-    body: typeof payload === "string" ? payload : JSON.stringify(payload),
-  });
+const principal = (app: App) => ({ app, key: app.credentials[0]! });
 const cancel = { method: "POST" };
 const pageSchema = z.strictObject({
   items: z.array(z.unknown()),
   nextCursor: z.string(),
 });
-function fact(job: RenderedMail, kind: FeedbackKind) {
+
+function setup(t: TestContext) {
+  const clock = { now: start };
+  const store = new Store(pool, vault, () => clock.now);
+  const token = randomToken(),
+    rotated = randomToken(),
+    reader = randomToken(),
+    other = randomToken(),
+    old = randomToken(),
+    off = randomToken();
+  const all = [
+    "messages.read",
+    "messages.write",
+    "events.read",
+    "messages.cancel",
+  ];
+  const credential = (
+    value: string,
+    scopes = all,
+    end = start + 86400000 * 90,
+  ) => ({ sha256: digest(value), scopes, expiresAt: iso(end) });
+  const base = {
+    organization: "test-" + digest(t.name).slice(0, 12),
+    project: "project-one",
+    app: "api",
+    environment: "development",
+    enabled: true,
+    limitPerMinute: 200,
+    recipientLimitPerHour: 20,
+    route: { type: "sink" },
+    from: {
+      accounts: "auth@example.org",
+      billing: "billing@example.org",
+      alerts: "monitor@example.org",
+    },
+    support: "support@example.org",
+    accountOrigin: "https://app.example.org",
+    credentials: [
+      credential(token),
+      credential(rotated),
+      credential(reader, ["events.read"]),
+      credential(old, all, start),
+    ],
+  };
+  const apps = registry([
+    base,
+    {
+      ...base,
+      project: "project-two",
+      from: { accounts: "auth@example.org" },
+      credentials: [credential(other)],
+    },
+    {
+      ...base,
+      enabled: false,
+      app: "disabled",
+      credentials: [credential(off)],
+    },
+  ]);
+  const app = apps[0]!;
+  const fresh = (name: string): App => ({ ...app, app: name });
+  function fact(job: RenderedMail, kind: FeedbackKind) {
+    return {
+      kind,
+      attemptId: job.attemptId,
+      receiptId: "receipt-" + job.attemptId,
+      eventKey: kind + job.attemptId,
+      occurredAt: iso(clock.now),
+      destination: job.to.address,
+    };
+  }
+
   return {
-    kind,
-    attemptId: job.attemptId,
-    receiptId: "receipt-" + job.attemptId,
-    eventKey: kind + job.attemptId,
-    occurredAt: iso(now),
-    destination: job.to.address,
+    clock,
+    store,
+    token,
+    rotated,
+    reader,
+    other,
+    old,
+    off,
+    base,
+    apps,
+    app,
+    fresh,
+    fact,
   };
 }
+async function httpSetup(t: TestContext) {
+  const ctx = setup(t);
+  const { apps, store, token } = ctx;
+  const api = server(apps, store);
+  t.after(() => {
+    api.close();
+  });
+  for (const a of apps) await store.ready(a);
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  const address = api.address();
+  assert(address && typeof address !== "string");
+  const url = "http://127.0.0.1:" + address.port + "/v1/";
+  async function call(
+    path: string,
+    status: number,
+    auth = token,
+    options: RequestInit = {},
+  ) {
+    const response = await fetch(url + path, {
+      ...options,
+      headers: { Authorization: "Bearer " + auth, ...options.headers },
+    });
+    const data: unknown = await response.json();
+    assert.equal(response.status, status, JSON.stringify(data));
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    if (status >= 400) {
+      const problem = z
+        .strictObject({
+          code: z.string(),
+          requestId: z.string(),
+          field: z.string().optional(),
+        })
+        .parse(data);
+      assert.equal(response.headers.get("x-request-id"), problem.requestId);
+      assert(!JSON.stringify(data).includes(code.to.address));
+    }
+    if (status === 503) assert.equal(response.headers.get("retry-after"), "30");
+    if (status === 202) {
+      assert(validMessage(data));
+      assert.equal(response.headers.get("location"), "/v1/messages/" + data.id);
+    }
+    return data;
+  }
+  const send = (
+    key: string,
+    payload: unknown = code,
+    status = 202,
+    auth = token,
+    media = "application/json",
+  ) =>
+    call("messages", status, auth, {
+      method: "POST",
+      headers: { "Content-Type": media, "Idempotency-Key": key },
+      body: typeof payload === "string" ? payload : JSON.stringify(payload),
+    });
+  return { ...ctx, call, send };
+}
 
-test("scoped discovery, revoked app, expired credential and rights", async () => {
+test("scoped discovery, revoked app, expired credential and rights", async (t) => {
+  const { reader, other, old, off, base, call, send } = await httpSetup(t);
   const who = await call("capabilities", 200, reader);
   assert(validCapabilities(who));
   assert.deepEqual(
@@ -186,13 +215,14 @@ test("scoped discovery, revoked app, expired credential and rights", async () =>
   assert.throws(() => registry([base, { ...base, project: "second" }]));
   assert.throws(() => registry([{ ...base, environment: "production" }]));
 });
-test("reject invalid wire inputs, duplicate keys, dates, recipient lists and unknown fields", async () => {
+test("reject invalid wire inputs, duplicate keys, dates, recipient lists and unknown fields", async (t) => {
+  const { clock, token, call, send } = await httpSetup(t);
   for (const bad of [
     { ...code, project: "x" },
     { ...code, to: { address: "a@example.org,b@example.org" } },
     { ...code, expiresAt: "2027-02-30T00:00:00Z" },
-    { ...code, expiresAt: iso(now) },
-    { ...code, sendAt: iso(now) },
+    { ...code, expiresAt: iso(clock.now) },
+    { ...code, sendAt: iso(clock.now) },
     { ...alert, to: { address: "bad@example.org\n" } },
     { ...code, template: { ...code.template, locale: "en" } },
   ])
@@ -207,7 +237,9 @@ test("reject invalid wire inputs, duplicate keys, dates, recipient lists and unk
   await call("events?limit=2&limit=3", 400);
   await call("events?project=other", 400);
 });
-test("concurrent admission across keys, foreign status and cursor, independent subscribers, RLS", async () => {
+test("concurrent admission across keys, foreign status and cursor, independent subscribers, RLS", async (t) => {
+  const { store, token, rotated, reader, other, apps, app, call, send } =
+    await httpSetup(t);
   const k = randomToken();
   const results = await Promise.all(
     Array.from({ length: 12 }, (_, i) =>
@@ -277,8 +309,8 @@ test("concurrent admission across keys, foreign status and cursor, independent s
   assert(next.items.every((e) => validEvent(e)));
   assert.deepEqual(await send(k), delivered);
 });
-test("scheduled cancellation, repeat cancel and expiry replay", async () => {
-  now = start;
+test("scheduled cancellation, repeat cancel and expiry replay", async (t) => {
+  const { clock, store, token, app, call, send } = await httpSetup(t);
   const m = await send(randomToken(), renewal);
   assert(validMessage(m) && m.state === "scheduled");
   assert.equal(await store.claim(app), undefined);
@@ -288,14 +320,14 @@ test("scheduled cancellation, repeat cancel and expiry replay", async () => {
   assert.deepEqual(await call(path, 200, token, cancel), cancelled);
   const k = randomToken();
   await send(k);
-  now += 301000;
+  clock.now += 301000;
   await store.sweep(app);
   const result = await send(k);
   assert(validMessage(result) && result.state === "expired");
   await send(randomToken(), code, 422);
-  now = start;
 });
-test("quota accounting is atomic and idempotent, scopes remain independent", async () => {
+test("quota accounting is atomic and idempotent, scopes remain independent", async (t) => {
+  const { store, fresh } = setup(t);
   const a = { ...fresh("quota"), limitPerMinute: 1, recipientLimitPerHour: 1 };
   const k = randomToken();
   const m = await store.submit(principal(a), code, k);
@@ -311,13 +343,14 @@ test("quota accounting is atomic and idempotent, scopes remain independent", asy
   const b = { ...a, environment: "staging" as const };
   assert.notEqual((await store.submit(principal(b), code, k)).id, m.id);
 });
-test("lost worker stays unknown until matching feedback arrives, duplicate evidence and late complaint", async () => {
+test("lost worker stays unknown until matching feedback arrives, duplicate evidence and late complaint", async (t) => {
+  const { clock, store, app, fresh, fact } = setup(t);
   const a = fresh("crash");
   const m = await store.submit(principal(a), code, randomToken());
   const job = await store.claim(a);
   assert(job);
-  now = start + 61000;
-  const restarted = new Store(pool, vault, () => now);
+  clock.now = start + 61000;
+  const restarted = new Store(pool, vault, () => clock.now);
   await restarted.sweep(a);
   assert.equal((await restarted.get(principal(a), m.id)).state, "unknown");
   assert.equal(await restarted.claim(a), undefined);
@@ -336,9 +369,9 @@ test("lost worker stays unknown until matching feedback arrives, duplicate evide
     (await restarted.submit(principal(a), code, randomToken())).state,
     "suppressed",
   );
-  now = start;
 });
-test("definitive throttling backs off, attempts are bounded, ambiguous handoff is never repeated", async () => {
+test("definitive throttling backs off, attempts are bounded, ambiguous handoff is never repeated", async (t) => {
+  const { clock, store, fresh } = setup(t);
   const a = fresh("retry");
   const m = await store.submit(principal(a), code, randomToken());
   for (let i = 0; i < 2; i++) {
@@ -350,7 +383,7 @@ test("definitive throttling backs off, attempts are bounded, ambiguous handoff i
       retryAfterSeconds: 5,
     });
     assert.equal(await store.claim(a), undefined);
-    now += 6000;
+    clock.now += 6000;
   }
   assert.equal((await store.get(principal(a), m.id)).state, "failed");
   const next = await store.submit(principal(a), alert, randomToken());
@@ -362,9 +395,9 @@ test("definitive throttling backs off, attempts are bounded, ambiguous handoff i
   await dispatch(store, a, new Lost());
   assert.equal((await store.get(principal(a), next.id)).state, "unknown");
   assert(!(await dispatch(store, a, new Sink())));
-  now = start;
 });
-test("feedback before receipt wins, stops queued copy, changed routes cannot silently send", async () => {
+test("feedback before receipt wins, stops queued copy, changed routes cannot silently send", async (t) => {
+  const { store, fresh, fact } = setup(t);
   const a = fresh("early");
   const m = await store.submit(principal(a), code, randomToken());
   const job = await store.claim(a);
@@ -380,12 +413,13 @@ test("feedback before receipt wins, stops queued copy, changed routes cannot sil
   assert(!(await store.claim({ ...a, from: { alerts: "new@example.net" } })));
   assert.equal((await store.get(principal(a), freshMail.id)).state, "failed");
 });
-test("cursor retention and status reconciliation", async () => {
+test("cursor retention and status reconciliation", async (t) => {
+  const { clock, store, fresh } = setup(t);
   const a = fresh("retention");
   const cursor = (await store.events(principal(a), undefined, 10)).nextCursor;
   const m = await store.submit(principal(a), alert, randomToken());
   await dispatch(store, a, new Sink());
-  now = start + 8 * 86400000;
+  clock.now = start + 8 * 86400000;
   await store.sweep(a);
   await assert.rejects(store.events(principal(a), cursor, 5), { status: 410 });
   assert.equal(
@@ -393,12 +427,12 @@ test("cursor retention and status reconciliation", async () => {
     0,
   );
   assert.equal((await store.get(principal(a), m.id)).state, "delivered");
-  now = start + 31 * 86400000;
+  clock.now = start + 31 * 86400000;
   await store.sweep(a);
   await assert.rejects(store.get(principal(a), m.id), { status: 404 });
-  now = start;
 });
-test("SES adapter offline send, event binding and recipient checks", async () => {
+test("SES adapter offline send, event binding and recipient checks", async (t) => {
+  const { clock, app } = setup(t);
   const r: SesRoute = {
     type: "ses-simulator",
     account: "123456789012",
@@ -436,7 +470,7 @@ test("SES adapter offline send, event binding and recipient checks", async () =>
     eventType: "Delivery",
     mail: {
       messageId: "receipt",
-      timestamp: iso(now),
+      timestamp: iso(clock.now),
       sendingAccountId: r.account,
       destination: [destination],
       tags: {
@@ -494,7 +528,8 @@ test("SES adapter offline send, event binding and recipient checks", async () =>
     "invalid",
   );
 });
-test("cancel and claim serialize, only the winner can change the outcome", async () => {
+test("cancel and claim serialize, only the winner can change the outcome", async (t) => {
+  const { store, fresh } = setup(t);
   const a = fresh("race");
   for (let i = 0; i < 10; i++) {
     const m = await store.submit(principal(a), code, randomToken());
@@ -519,14 +554,15 @@ test("cancel and claim serialize, only the winner can change the outcome", async
     );
   }
 });
-test("master key drift blocks admission instead of bypassing deduplication", async () => {
+test("master key drift blocks admission instead of bypassing deduplication", async (t) => {
+  const { clock, store, fresh } = setup(t);
   const a = fresh("drift");
   const key = randomToken();
   const m = await store.submit(principal(a), code, key);
   const wrongKey = new Store(
     pool,
     new Vault(Buffer.from(randomToken(), "base64url")),
-    () => now,
+    () => clock.now,
   );
   await assert.rejects(
     wrongKey.submit(principal(a), code, key),
@@ -534,11 +570,12 @@ test("master key drift blocks admission instead of bypassing deduplication", asy
   );
   assert.deepEqual(await store.submit(principal(a), code, key), m);
 });
-test("planned reminder renders the bound origin in both alternatives only after its due time", async () => {
+test("planned reminder renders the bound origin in both alternatives only after its due time", async (t) => {
+  const { clock, store, fresh } = setup(t);
   const a = fresh("timing");
   const m = await store.submit(principal(a), renewal, randomToken());
   assert.equal(await store.claim(a), undefined);
-  now = Date.parse(renewal.sendAt!);
+  clock.now = Date.parse(renewal.sendAt!);
   const job = await store.claim(a);
   assert(job);
   assert(
@@ -547,9 +584,9 @@ test("planned reminder renders the bound origin in both alternatives only after 
   );
   assert.equal(job.replyTo?.address, a.support);
   assert.equal((await store.get(principal(a), m.id)).state, "dispatching");
-  now = start;
 });
-test("simulator gate and suppressed recipient apply independently per service", async () => {
+test("simulator gate and suppressed recipient apply independently per service", async (t) => {
+  const { store, fresh, fact } = setup(t);
   const a = fresh("identity");
   const b = fresh("billing");
   const simulator: App = {
@@ -585,7 +622,8 @@ test("simulator gate and suppressed recipient apply independently per service", 
   await assert.rejects(store.get(principal(b), first.id), { status: 404 });
 });
 
-test("M2-01 | scoped pause, stale revision, committed dispatch, replay and separate authority", async () => {
+test("M2-01 | scoped pause, stale revision, committed dispatch, replay and separate authority", async (t) => {
+  const { clock, store, token, fresh, fact } = setup(t);
   const admin = new Pool({ connectionString: process.env.HM_CONTROL_DB! });
   const a = fresh("pause");
   const who = principal(a);
@@ -620,7 +658,7 @@ test("M2-01 | scoped pause, stale revision, committed dispatch, replay and separ
     assert.equal(state.recent[0]?.actor, "hm_operator");
     assert(!JSON.stringify(state).includes(digest(token)));
     assert.equal(await store.claim(a), undefined);
-    const restart = new Store(pool, vault, () => now);
+    const restart = new Store(pool, vault, () => clock.now);
     assert.equal(await restart.claim(a), undefined);
     await assert.rejects(restart.submit(who, code, randomToken()), {
       status: 503,
@@ -641,7 +679,9 @@ test("M2-01 | scoped pause, stale revision, committed dispatch, replay and separ
   }
 });
 
-test("M2-01 | online revocation across HTTP, rotation, pause and isolation", async () => {
+test("M2-01 | online revocation across HTTP, rotation, pause and isolation", async (t) => {
+  const { token, rotated, reader, other, apps, app, call, send } =
+    await httpSetup(t);
   const admin = new Pool({ connectionString: process.env.HM_CONTROL_DB! });
   const act = (op: string, ...args: string[]) =>
     control(admin, apps, [op, scope(app), ...args]);
@@ -673,44 +713,42 @@ test("M2-01 | online revocation across HTTP, rotation, pause and isolation", asy
   }
 });
 
-test("M2-02 | service and recipient windows reopen exactly at the boundary", async () => {
+test("M2-02 | service and recipient windows reopen exactly at the boundary", async (t) => {
+  const { clock, store, fresh } = setup(t);
   const subject = principal({
     ...fresh("windows"),
     limitPerMinute: 1,
     recipientLimitPerHour: 1,
   });
-  const initial = now;
-  try {
-    const key = randomToken();
-    const first = await store.submit(subject, code, key);
-    now += 59001;
-    await assert.rejects(store.submit(subject, alert, randomToken()), {
-      status: 429,
-      retryAfter: 1,
-    });
-    assert.deepEqual(await store.submit(subject, code, key), first);
-    await assert.rejects(store.submit(subject, code, randomToken()), {
-      status: 429,
-      retryAfter: 3541,
-    });
-    now = initial + 60000;
-    await store.submit(subject, alert, randomToken());
-    now = initial + 3600000;
-    const freshCode = { ...code, expiresAt: iso(now + 120000) };
-    const batch = await Promise.allSettled(
-      Array.from({ length: 6 }, () =>
-        store.submit(subject, freshCode, randomToken()),
-      ),
-    );
-    assert.equal(batch.filter((x) => x.status === "fulfilled").length, 1);
-    for (const entry of batch)
-      if (entry.status === "rejected") assert.equal(entry.reason.status, 429);
-  } finally {
-    now = initial;
-  }
+
+  const key = randomToken();
+  const first = await store.submit(subject, code, key);
+  clock.now += 59001;
+  await assert.rejects(store.submit(subject, alert, randomToken()), {
+    status: 429,
+    retryAfter: 1,
+  });
+  assert.deepEqual(await store.submit(subject, code, key), first);
+  await assert.rejects(store.submit(subject, code, randomToken()), {
+    status: 429,
+    retryAfter: 3541,
+  });
+  clock.now = start + 60000;
+  await store.submit(subject, alert, randomToken());
+  clock.now = start + 3600000;
+  const freshCode = { ...code, expiresAt: iso(clock.now + 120000) };
+  const batch = await Promise.allSettled(
+    Array.from({ length: 6 }, () =>
+      store.submit(subject, freshCode, randomToken()),
+    ),
+  );
+  assert.equal(batch.filter((x) => x.status === "fulfilled").length, 1);
+  for (const entry of batch)
+    if (entry.status === "rejected") assert.equal(entry.reason.status, 429);
 });
 
-test("M2-01 | separate CLI process applies policy without runtime secrets", async () => {
+test("M2-01 | separate CLI process applies policy without runtime secrets", async (t) => {
+  const { store, token, fresh } = setup(t);
   const a = fresh("cli");
   await store.ready(a);
   const path = process.env.HM_REGISTRY!;

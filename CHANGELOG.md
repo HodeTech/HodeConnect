@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **M0-01…04, M1-01…04, M2-03, M2-04 and M2-08** record the [candidate](docs/roadmap/phases/00-scope/decisions.md), [process loss](docs/roadmap/phases/01-rest/implementation.md) and [dispatch accounting](docs/roadmap/phases/02-hardening/handoff.md). Apply 006 and grants before starting. No new REST fields.
+- **M2c-05, 07 and 08** add a [versioned UptimeFinch candidate, third fixture and disabled archive restore](docs/roadmap/phases/02c-catalog/qualification.md).
+
 - **M0-01** [Relavium inventory and offline comparison](docs/roadmap/phases/00-scope/relavium.md) document the account, device and renewal template gaps. [Product guide](docs/integrations/relavium.md) covers the remaining handoffs. The v1 API, grants and queued jobs are unchanged.
 
 ## 0.4.0 · 22 December 2026 · Local

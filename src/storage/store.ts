@@ -60,8 +60,10 @@ export class Store extends Transactions {
     this.obs?.sweep(app, "messages", counts.messages);
     return { resolved, ...counts };
   }
-  claim(app: App) {
-    return this.run(app, (t) => claim(t, app, this.vault, this.clock));
+  claim(app: App, maxBytes?: number) {
+    return this.run(app, (t) =>
+      claim(t, app, this.vault, this.clock, maxBytes),
+    );
   }
   settle(app: App, mail: RenderedMail, result: DispatchResult) {
     return this.run(app, (t) => settle(t, mail.attemptId, result));

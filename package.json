@@ -16,6 +16,7 @@
     "start": "node dist/src/main.js",
     "observe": "pnpm build && node scripts/observe.mjs",
     "observe:check": "pnpm build && node scripts/observe.mjs check",
+    "catalog:archive": "pnpm build && node scripts/catalog-release.mjs archive",
     "catalog:preview": "pnpm build && node scripts/catalog-preview.mjs",
     "demo:catalog": "pnpm build && node scripts/local.mjs demo",
     "demo": "pnpm build && node scripts/local.mjs demo",

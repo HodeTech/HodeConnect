@@ -1,0 +1,33 @@
+{
+  "organization": "hodetech",
+  "project": "sample-ops",
+  "app": "watcher",
+  "environment": "development",
+  "enabled": true,
+  "limitPerMinute": 12,
+  "recipientLimitPerHour": 4,
+  "route": { "type": "sink" },
+  "from": { "alerts": "updates@ops.example.org" },
+  "catalog": {
+    "scope": "hodetech/sample-ops/watcher/development",
+    "generation": 1,
+    "brands": [
+      { "revision": "ops-1", "domain": "ops.example.org", "name": "Sample Operations", "mark": "SO", "accent": "#2D486F" }
+    ],
+    "products": [
+      {
+        "revision": "watcher-1",
+        "sender": "alerts",
+        "key": "monitor-change",
+        "version": 1,
+        "copy": {
+          "tr-TR": { "subject": "İzleme bildirimi", "body": "{{monitor}} durum raporu ({{state}}). Kayıt {{incidentId}}." },
+          "en-US": { "subject": "Monitoring notice", "body": "Status report for {{monitor}} ({{state}}). Record {{incidentId}}." }
+        }
+      }
+    ],
+    "grants": [
+      { "brand": "ops-1", "template": "watcher-1", "locales": ["tr-TR", "en-US"], "state": "active" }
+    ]
+  }
+}

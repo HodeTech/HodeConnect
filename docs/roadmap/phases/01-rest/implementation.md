@@ -11,6 +11,21 @@
 
 **Reproduction.** The historical baseline passed 14 integration tests, 31 contract rejection cases, five success responses and the two-call demo. Use the current [checks](../../../engineering/delivery.md) to verify current behavior. The baseline did not measure production capacity, isolate operational roles or prove live delivery. No HodeTech product or staff mailbox changed.
 
-**Deployment and rollback.** The initial migration introduced a new isolated database. Never apply it twice. For synthetic runs the harness disposes of the database. A durable upgrade now also requires migrations through 004 and the operator separation in [pilot setup](../../../pilot.md). Preserve all outstanding intent, receipt and suppression records during recovery.
+**Deployment and rollback.** The initial migration introduced a new isolated database. Never apply it twice. For synthetic runs the harness disposes of the database. A durable upgrade now also requires all current [ordered migrations](../../../engineering/delivery.md) and the operator separation in [pilot setup](../../../pilot.md). Preserve all outstanding intent, receipt and suppression records during recovery.
 
-[Phase](README.md)
+## Local process loss and replay
+
+22 December 2026 · M1-01 through M1-04 with [M2-08](../02-hardening/README.md) · Backend and QA. This follow-up applies to the changes implementing [attempt accounting](../../../decisions/0006-handoff.md) and [local qualification](../../../decisions/0007-qualification.md) on the 2de3f3e baseline. The five REST operations and [producer retry contract](../../../integration.md) are unchanged.
+
+The original Store restart test simulated lost work in one process. Each [API test](../../../../test/api.test.ts) now has a separate clock, organization, credentials and Store. The [failure exercises](../../../../test/crash.test.ts) start [child processes](../../../../test/crash-child.ts) against the disposable primary. Checkpoints and SQL faults exist only in test code. The HTTP client reuses the same [synthetic incident](../../../../contracts/examples/incident.json) and intent key.
+
+| Cases | Failure and observed result |
+| --- | --- |
+| T01, T04 | The parent killed the [HTTP server](../../../../src/api/http.ts) with SIGKILL after admission committed and before the response. A replacement returned 202 with the original ID. The feed contained one admission. |
+| T04, T06, T08 | The synthetic provider sent the attempt and receipt IDs to the parent. The parent killed the [worker](../../../../src/delivery/worker.ts) before settlement. One reservation stayed open. After a 61-second test clock advance, the replacement swept the abandoned claim and applied matching evidence twice. The four revisions were queued, dispatching, unknown and delivered. There was one debit and no second handoff. |
+| T04 | PostgreSQL rejected a statement after each of admission, claim and settlement had written but before [commit](../../../../src/storage/transaction.ts). Each rollback preserved the previous feed and [ledger](../../../../db/006.sql). The original request and settlement recovered on retry. |
+| T08, T10 | The [poller](../../../../src/delivery/ses/poller.ts) received a truncated envelope and a valid delivery during two forced database failures. The in-memory queue moved both unacknowledged items to its dead-letter list. On two replays the malformed item remained unacknowledged. The valid item was acknowledged twice with one delivery transition and one debit. |
+
+**Verification and limits.** Run `pnpm test` using [the local harness](../../../../scripts/local.mjs). On Darwin ARM64 with Node 22.23.1, pnpm 12.18.0 and PostgreSQL 16 in Docker, all 18 API tests and three failure exercises passed. The processes used loopback HTTP, synthetic receipts and an injected queue. No AWS calls or charges occurred. Real queue policies, visibility windows, redrive, host loss, database recovery and independent approval remain open under [M2](../02-hardening/README.md), [M3](../03-ses/README.md) and [M4](../04-rollout/README.md).
+
+**Recovery.** The harness removes its disposable database. On any mismatch in a durable environment, freeze dispatch and follow [the recovery procedure](../../../runbooks/recovery.md). Preserve attempts, reservations, evidence and restrictions. Removing a test requires no schema change. [Acceptance](../../acceptance.md) · [Release notes](../../../../CHANGELOG.md) · [Phase](README.md)

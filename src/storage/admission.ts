@@ -6,6 +6,7 @@ import { edition } from "../messages/catalog.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { evidenceRoute, binding } from "../messages/render.js";
 import { simulatorAddress } from "../delivery/routing.js";
+import { safety, safetyTags } from "./accounting.js";
 import { checkLimits } from "./limits.js";
 import {
   type Row,
@@ -61,13 +62,14 @@ export async function admit(
     app.recipientLimitPerHour,
   );
   const id = opaque("msg");
-  const suppressed = await blocked(t, recipient);
+  const tags = safetyTags(app, app.from[b.sender]!, b.to.address, vault);
+  const suppressed = (await blocked(t, recipient)) || (await safety(t, tags));
   const payload = suppressed ? null : vault.seal(s, id, b);
   const state = suppressed ? "suppressed" : due > +now ? "scheduled" : "queued";
   const result = await db.query<Row>(
     `insert into hm_message
-   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin)
-   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17) returning ${columns}`,
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18) returning ${columns}`,
     [
       s,
       id,
@@ -86,6 +88,7 @@ export async function admit(
       parent,
       evidenceRoute(app),
       content?.pin ?? null,
+      tags,
     ],
   );
   return emit(t, result.rows[0]!, "admission");

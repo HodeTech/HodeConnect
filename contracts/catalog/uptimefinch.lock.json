@@ -1,0 +1,37 @@
+{
+  "scope": "hodetech/uptimefinch/notifier/development",
+  "generation": 2,
+  "profileDigest": "6e96212a6cacf3edf18652d28b9b6e12c9e1293e7d4117a7b4698e062aeab589",
+  "schemaDigest": "59e10ec277984c76eb6bd1a3a0b32ee3a5de4673cefd55ca5fdb37a21ff4e25a",
+  "engineRevision": "text-html-1",
+  "artifacts": [
+    {
+      "kind": "brand",
+      "revision": "uptimefinch-brand-2",
+      "digest": "bd0ee5b190a6abb880482b5e0e95f4319fb49bf9a9ea224d3310507a2672ddf2"
+    },
+    {
+      "kind": "brand",
+      "revision": "uptimefinch-brand-1",
+      "digest": "6d7c1547dc764cf6094f4cefdb697a8b4b264ccd08e4ceedf67ea878720c007c"
+    },
+    {
+      "kind": "product",
+      "revision": "uptimefinch-copy-2",
+      "digest": "a22bba66812a519dab987ea2f1c15c5eaf4593f83461040de80e575326479ca4"
+    },
+    {
+      "kind": "product",
+      "revision": "uptimefinch-copy-1",
+      "digest": "c1b7836131e843769a03cc3392076e8d4666714e125925fd2b1758b1a3b0865d"
+    }
+  ],
+  "outputs": {
+    "en-US/degraded": "38a0a6e0e32f775568a24c116cc2621476336bff36d515f934b1403d2d202874",
+    "en-US/down": "638ed819e460ca596795fa5337b21e155b4c2c4af0f216a76d9587a0ccfc276a",
+    "en-US/recovered": "fdcac5bc28ad6c5587e25e951fee0fc0decdb26cb05c9d339433f151d896f54f",
+    "tr-TR/degraded": "fa951b86abfa7e563cc9b61592faf463d00fe5d54ac4d093c4baa81e15f19b86",
+    "tr-TR/down": "0b8db57a483f97152507bbd407e2f83a502c136c8bf5431247554c87b1e4ba7f",
+    "tr-TR/recovered": "5c872aecf56b30e1438ed9bd6146aff77f5f24dbb01138840c833737f537d9d7"
+  }
+}

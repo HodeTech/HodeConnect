@@ -10,15 +10,12 @@ export async function dispatch(
   port: ProviderPort,
   obs?: Pick<Observability, "provider">,
 ) {
-  const job = await store.claim(app);
+  const job = await store.claim(app, port.features.maxEncodedBytes);
   if (!job) return false;
   const { traceParent, ...mail } = job;
   const remaining = Date.parse(mail.expiresAt) - store.clock();
   let result: DispatchResult;
-  if (
-    remaining <= 0 ||
-    Buffer.byteLength(JSON.stringify(mail)) > port.features.maxEncodedBytes
-  ) {
+  if (remaining <= 0) {
     result = { outcome: "not_accepted", reason: "policy" };
   } else {
     const measure = obs?.provider(app, traceParent);

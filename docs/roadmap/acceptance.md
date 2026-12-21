@@ -70,3 +70,9 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 ## Local evidence for 0.4.0 · 22 December 2026
 
 [M2c-01 to 04 and 06](phases/02c-catalog/implementation.md) exercise T02–T05, T08–T09 and T32–T34 locally. Three isolated development profiles, two languages, a reused template, version retirement, grant withdrawal, stale workers, revision conflicts and rollback at a higher generation have synthetic evidence. The tracker checks the ordering part of T35. It cannot approve content, impersonate a reviewer, authorize a provider or open a route. M2c-05, 07 and 08, M3 and M4 remain open.
+
+## Development step 1 · 22 December 2026
+
+- [M0-01…04](phases/00-scope/decisions.md) fix local assumptions for the UptimeFinch candidate. Signatures, live caps, domain and data decisions are outstanding.
+- [M1 and M2-08](phases/01-rest/implementation.md) exercise T01, T04, T06, T08 and T10 with two killed Node processes, SQL rollback and an in-memory dead-letter queue. [M2-03 and M2-04](phases/02-hardening/handoff.md) add T05, T07, T11 and a synthetic account change for T18. No live transport, invoice or foreign provider testing.
+- [M2c-05, 07 and 08](phases/02c-catalog/qualification.md) exercise T03, T05, T09, T12, T17 and T32–T35 with versioned example profiles. Real client, content owner and release approvals remain open.

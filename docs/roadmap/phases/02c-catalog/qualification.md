@@ -1,0 +1,30 @@
+# M2c-05, M2c-07 ve M2c-08 · UptimeFinch yerel yayın provası
+
+22 Aralık 2026 · [M0 kararları](../00-scope/decisions.md) ve [0007](../../../decisions/0007-qualification.md) kapsamında sentetik geliştirme. Ürün, içerik, güvenlik ve operasyon incelemesi açık. [Kabul](../../acceptance.md) T03, T05, T09, T12, T17 ve T32–T35.
+
+## Değişiklik
+
+`2de3f3e` tabanı ve bu kaydı içeren değişiklik. Platform derlemeyi, ürün ekibi [UptimeFinch adayını](../../../integrations/monitoring.md), operasyon kurtarma provasını yürütür. [İlk katalog uygulamasındaki](implementation.md) markalar ve beş REST işlemi korunur. Yeni bir istemci alanına, veri geçişine veya çalışma bağımlılığına gerek yoktur.
+
+| İş | Yerel davranış ve sınırı |
+| --- | --- |
+| M2c-05 | [Motor](../../../../src/messages/engine.ts) yalnız sunucu markasında seçilen, sabit CSS ile çizilen dekoratif `pulse-1` işaretini destekler. Harici yükleme yoktur. [Katalog](../../../engineering/catalog.md) işareti marka sürümüne bağlar. Önceki çıktıları değiştirmemek için aynı motorun eski yolu korunmuştur. |
+| M2c-07 | [Profil](../../../../contracts/catalog/examples.json) ikinci nesilde iki dilde yeni marka ve metni etkinleştirir. Önceki sürüm yalnız bekleyen işler içindir. [İstek](../../../../contracts/examples/incident.json) hâlâ `alerts / monitor-change / 1` kullanır. Ürün tercihleri ve iş olayı kararı HodeMail dışında kalır. |
+| M2c-08 | [Araç](../../../../scripts/catalog-release.mjs) geliştirme paketini [ayrı referansla](../../../../contracts/catalog/uptimefinch.lock.json) karşılaştırır. Arşivden izinleri temizlenmiş kapalı bir üst nesil üretir. [Bağımsız örnek](../../../../contracts/catalog/third.json) aynı API sözleşmesini kendi markası, metni, kapsamı ve göndericisiyle kullanır. |
+
+## Sınamalar ve sonuç
+
+Darwin arm64, Node 22.23.1, pnpm 12.18.0, Docker ve geçici PostgreSQL 16. [Teslimat kontrollerindeki](../../../engineering/delivery.md) test ortamı kullanıldı. Bu kaydın ölçümü katalogla sınırlıdır.
+
+- `pnpm build` geçti. [Yerel çalıştırıcıda](../../../../scripts/local.mjs) test seçimi `dist/test/catalog.test.js` ile sınırlanınca [13 test](../../../../test/catalog.test.ts) geçti. Önceki marka paylaşımı denemesi, yeni profil iki marka içerirken yalnız birinin alan adını değiştirdiği için reddedildi. İki sürüm de aynı sentetik gönderici alanına taşındı ve deneme geçti.
+- İlk neslin katalog, gönderim bağı, sabit içerik ve HTML özetleri değişiklik öncesi kayda uydu. Önceki bekleyen iş ilk HTML ile seçildi. Yeni kabul ikinci marka ile üretildi. İki dil ve üç durumda konu, durum, uzun olay kodu, HTML kaçışı, biçim kaldırıldığında okuma sırası ve görsel isteği olmaması sınandı. Bilinmeyen logo, logo URL’si ve iki işaretin aynı anda kullanımı reddedildi.
+- `node scripts/catalog-preview.mjs` altı HTML ve altı metin üretti. UptimeFinch örneğinde HTML gövdesi İngilizce 1.163 bayt, Türkçe 1.177 bayt. Bu sayılar sağlayıcı kodlamasını içermez. İstek gecikmesi, bütçe ve gerçek posta okuyucusu uyumluluğu ölçülmedi.
+- [Arşiv ve kurtarma komutları](../../../runbooks/catalog.md) ikinci nesli arşivledi. Bozuk arşiv, geride kalan ve üst sınıra ulaşan sayaç reddedildi. Üçüncü nesilde izin iptali özgün işi durdurdu. Bağımsız örnek aynı anahtarla kendi işini aldı. Geri dönüş önerisi dördüncü nesilde kapalı ve izinsizdi. Testte yalnız yeni sentetik izin verildi. Özgün anahtar aynı kimliği döndürdü, yeni niyet arşivlenen çıktıyı üretti.
+
+Çevrimdışı Chromium 161 ile altı HTML önizlemesini 320, 375 ve 1024 piksel genişliklerde açtık. 18 görünümde yatay taşma yoktu, dil niteliği ve gövde metni mevcuttu. 320 piksel Türkçe UptimeFinch görünümünde marka ve olay kodu okunabildi. Bu prova masaüstü veya mobil e-posta uygulamasının davranışını doğrulamaz.
+
+## Geri alma ve açık kanıt
+
+[Dağıtım sırasında](../../../runbooks/catalog.md) önce eski süreçleri durdurun. Önceki ikili dosya yeni logo alanını okuyamaz. Çıktı farkında, `503` artışında veya beklenmeyen politika reddinde ilgili kapsamı durdurun. Kuyruğu, denemeleri ve iptalleri koruyun. Son sağlam içeriği daha yüksek nesilde, güncel izinlerle ve uyumlu derlemeyle açın. Yerel arşiv kimlik bilgisi ya da alıcı verisi taşımaz. Sadece sentetik prova için kullanılır.
+
+M2c-05 için gerçek marka ve erişilebilirlik incelemesi, posta istemcileri ve bağımsız yayın yetkisi açık. M2c-07 için gönderici sahibi ve alan adı, gerçek metinlerin iki dilde bağımsız onayı ve ürün yetkisi bekleniyor. M2c-08 için ayrı ekibin ürün kabulü, korumalı sürüm arşivi, kesinti sonrası kontrollü geri yükleme ve imzalı teslim kaydı gerekli. [M0](../00-scope/README.md), [M3](../03-ses/README.md) ve [M4](../04-rollout/README.md) onayları ayrıca gereklidir. Sağlayıcı çağrısı yapılmadı. [Sürüm notları](../../../../CHANGELOG.md).

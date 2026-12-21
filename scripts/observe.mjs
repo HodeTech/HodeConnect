@@ -124,7 +124,9 @@ try {
  grant select,insert,update,delete on hm_message to hodemail;
  grant select,insert,delete on hm_event to hodemail;
  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
- grant select on hm_control to hodemail;`,
+ grant select on hm_control,hm_ledger to hodemail;
+ grant select,insert on hm_review to hodemail;
+ grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodemail;`,
   );
   console.log("Starting disposable HodeMail lab", project);
   docker("up", "-d", "--wait", "--wait-timeout", "75");

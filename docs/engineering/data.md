@@ -23,3 +23,7 @@ The [current schema](../../db/001.sql), [control migration](../../db/002.sql), [
 - For an access or deletion request, the owning product verifies identity and supplies scoped opaque references. The privacy owner records applicable retention decisions. Remove eligible payload and downstream copies, restrict necessary safety evidence, reconcile deletion markers after backup restoration and return an audited disposition. Do not expose cross-product address discovery or automatically lift restrictions.
 
 [Recovery](../runbooks/recovery.md) · [Operational retention proposals](../operations.md) · [Open decisions](../roadmap/phases/00-scope/README.md)
+
+## Accounting and safety metadata
+
+[006](../../db/006.sql) separates private shared counters from scoped data. The runtime receives no private table grants. Restricted functions compare keyed tags and maintain per-bucket usage, outstanding reserves and UTC monthly estimates. The scoped ledger projects attempt IDs, message IDs, category, times, tariff, size and outcomes. It carries no address or body. Review reasons contain only scope, attempt, reason and time. Shared restrictions never expire automatically. Treat all identifiers as sensitive. Retention, deletion and backup actions require independent review before real traffic. [Operational rules](workflows.md).

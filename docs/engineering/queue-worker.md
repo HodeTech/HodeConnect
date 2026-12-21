@@ -58,7 +58,7 @@ sequenceDiagram
 | Sağlayıcı kanıtı | SES simülatöründe SQS’den en çok 10 zarf alınır. Uzun yoklama süresi 10 saniyedir. Turdan sonra 1 saniye beklenir. Her zarf tek olay taşır. Başarısız öğe yeniden işlenebilir. |
 | İzleme | İsteğe bağlı ayrı bağlantı havuzuyla 5 saniyede bir görünüm alınır. [Ölçümler](observability.md) bekleyen iş yaşını, döngülerin son başarısını, denemeleri ve geciken kanıtları gösterir. |
 
-Farklı kapsamların döngüleri paralel çalışabilir. Birden fazla işçi aynı kapsamda farklı işleri üstlenebilir. Akış kilidi aynı işi eşzamanlı seçmelerini önler. Ağ çağrıları kilit dışında olduğu için süreç başına sınır tüm filonun sağlayıcı kotasını garanti etmez. API’nin dakikalık ve alıcının saatlik kotası, ortak taşıyıcı bütçesinden ayrıdır. M2-03 tamamlanmadan işçi sayısını artırarak canlı trafik açmayın.
+Farklı kapsamların döngüleri paralel çalışabilir. Birden fazla işçi aynı kapsamda farklı işleri üstlenebilir. Akış kilidi aynı işi eşzamanlı seçmelerini önler. Ağ çağrıları kilit dışında olduğu için süreç başına sınır tüm filonun sağlayıcı kotasını garanti etmez. API’nin dakikalık ve alıcının saatlik kotası, ortak taşıyıcı bütçesinden ayrıdır. [Ortak kapasite](workflows.md) her denemede ayrılır. Yerel sonuçlar canlı trafik yetkisi vermez.
 
 ## Hata ve tekrar kararları
 

@@ -134,6 +134,6 @@ sequenceDiagram
 2. Okuma konumunu kuruluş, ürün, servis, ortam ve tüketici adıyla sakla. Aynı tüketicinin birden çok kopyası çalışıyorsa tek birinin konumu ilerletmesini sağla.
 3. Kendi veritabanında `eventId` ile tekrarları ele. Her mesaj için yalnızca daha yüksek `revision` uygula. Tüm sayfa işlendikten sonra aynı işlemde `nextCursor` kaydet. Bir dış eylem gerekiyorsa bunu ürünün çıkış kuyruğuna yaz.
 4. Boş sayfada konumu koru. Kısa bir beklemeden sonra tekrar sor. Kesinti sonrası aynı sayfa yeniden gelebilir. Okuma diğer abonelerin kayıtlarını silmez.
-5. Son yedi günlük olaylar tutulur. `410 cursor_expired` alınırsa tutulan ilk sayfadan yeni akışı başlat, kendi kayıtlarındaki mesajları durum sorgusuyla uzlaştır ve yüksek sürümleri koru. Geçmişin tamamı yeniden kurulamayabilir. Normal durum kayıtları 30 gün tutulur.
+5. Son yedi günlük olaylar tutulur. `410 cursor_expired` alınırsa önce takip edilen kimlikleri durum sorgusuyla uzlaştır, ardından tutulan ilk sayfadan başlayarak örtüşen olayları işle ve en yüksek sürümleri koru. Geçmişin tamamı yeniden kurulamayabilir. Normal durum kayıtları 30 gün tutulur.
 
 SES’in SNS → SQS akışı HodeMail’in sağlayıcıdan teslimat bilgisi alması içindir. Ürünler bu kuyruğa erişmez. İleride imzalı webhook eklenirse aynı olay kimliği ve sürümü kullanılacak. Bağlantı kesintilerinde REST günlüğünden eksikler tamamlanabilecek.

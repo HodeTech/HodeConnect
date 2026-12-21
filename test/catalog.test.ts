@@ -1,6 +1,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { dirname, basename, join, resolve } from "node:path";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -21,7 +23,8 @@ import {
   validMessage,
 } from "../src/api/openapi.js";
 import { server } from "../src/api/http.js";
-import { render } from "../src/messages/render.js";
+import { render, binding } from "../src/messages/render.js";
+import { catalogDigest, edition } from "../src/messages/catalog.js";
 import { sealCatalogProfile } from "../src/storage/catalog.js";
 import { Store } from "../src/storage/store.js";
 import { dispatch } from "../src/delivery/worker.js";
@@ -380,7 +383,8 @@ test("M2c-06 | same product copy, isolated brand, template grants and delivery c
   other.project = "example-two";
   other.catalog!.scope = scope(other);
   other.catalog!.brands[0]!.name = "Second Service";
-  other.catalog!.brands[0]!.domain = "second.example.org";
+  for (const brand of other.catalog!.brands)
+    brand.domain = "second.example.org";
   other.from.alerts = "notify@second.example.org";
   other.credentials[0]!.sha256 = digest(randomToken());
   const apps = registry([app, other]);
@@ -490,4 +494,231 @@ test("M2c-04 | scheduled work keeps its brand, and a changed billing destination
     (await store.get(principal(changed), first.id)).state,
     "submitted",
   );
+});
+
+test("M2c-05/07 | decorative pulse, readable copy and V1 clients in both languages", () => {
+  const { app, catalog } = fixture("review-copy", 1);
+  const brand = catalog.brands[0]!;
+  for (const change of [
+    { logo: "other" },
+    { logo: "https://example.org/x" },
+    { mark: "UF" },
+  ]) {
+    const bad = structuredClone(app);
+    bad.catalog!.brands[0] = { ...brand, ...change } as typeof brand;
+    assert.throws(() => registry([bad]));
+  }
+  const grants = capabilities(principal(app)).templates;
+  assert.deepEqual(grants, [
+    {
+      key: "monitor-change",
+      sender: "alerts",
+      version: 1,
+      schedule: false,
+      replyProfiles: [],
+      locales: ["en-US", "tr-TR"],
+    },
+  ]);
+  const states = {
+    down: "erişilemiyor",
+    degraded: "performans düştü",
+    recovered: "düzeldi",
+  } as const;
+  for (const locale of ["tr-TR", "en-US"] as const) {
+    for (const state of ["down", "degraded", "recovered"] as const) {
+      const body = message("incident");
+      assert(body.template.key === "monitor-change");
+      body.template.locale = locale;
+      body.template.variables = {
+        monitor: "A & B",
+        state,
+        incidentId: "x".repeat(96),
+      };
+      const { subject, text, html } = render(app, submission(body), "preview");
+      assert.equal(
+        subject,
+        locale === "tr-TR"
+          ? "UptimeFinch durum güncellemesi"
+          : "UptimeFinch monitor update",
+      );
+      assert(text.includes(locale === "tr-TR" ? states[state] : state));
+      assert(text.includes(body.template.variables.incidentId));
+      assert.match(html, /<strong[^>]*><span aria-hidden="true"[^>]*>/);
+      assert.match(html, /overflow-wrap:anywhere/);
+      assert.match(html, /color:#202124/);
+      assert.match(html, /background:#ffffff/);
+      assert.doesNotMatch(html, /<img|href=|src=|url\(|https?:|<svg|<script/i);
+      // Removing all presentation and CSS leaves the same reading order.
+      assert.equal(
+        html
+          .replace("<p>", "\n\n")
+          .replace(/<[^>]*>/g, "")
+          .replaceAll("&amp;", "&"),
+        text,
+      );
+    }
+  }
+});
+
+test("M2c-05/07 | generation 1 bindings and queued HTML survive the logo rollout", async () => {
+  const token = randomToken();
+  const current = registry([
+    { ...profiles[1], credentials: [credential(token)] },
+  ])[0]!;
+  const old = structuredClone(current);
+  const c = old.catalog!;
+  c.generation = 1;
+  c.brands.shift();
+  c.products.shift();
+  c.grants.shift();
+  c.grants[0]!.state = "active";
+  const legacy = registry([old])[0]!;
+  const body = { ...message("incident"), expiresAt: iso(Date.now() + 600000) };
+  // Captured against 2de3f3e before adding the optional logo field.
+  assert.equal(
+    catalogDigest(c, legacy.from, undefined, undefined, legacy.route),
+    "1e76d83c575e77acf30993407f13ee6dd7b759b76425410f18c196a624189c11",
+  );
+  assert.equal(
+    binding(legacy, body),
+    "7fc3916dad3834266850aec9b486864a3f1fc7cece564feaf8b03267719389bf",
+  );
+  assert.equal(
+    edition(c, body)?.pin,
+    "152351ad39a0323992a79f35818ae85e4d56da278752e6b5087c226e6d1e3a35",
+  );
+  for (const app of [legacy, current]) {
+    app.app = "logo-upgrade";
+    app.catalog!.scope = scope(app);
+  }
+  const store = new Store(pool, vault);
+  await store.ready(legacy);
+  await store.submit(principal(legacy), body, randomToken());
+  await store.ready(current);
+  const retained = await store.claim(current);
+  assert(retained);
+  assert.equal(
+    digest(retained.html),
+    "e3d1a3fe05735df48eeddcafb5cfbb68de712d5aacfbe8731f1117c948266f80",
+  );
+  await store.settle(current, retained, {
+    outcome: "accepted",
+    receiptId: "retained",
+  });
+  await store.submit(principal(current), body, randomToken());
+  const fresh = await store.claim(current);
+  assert(fresh);
+  assert.equal(fresh.html, render(current, body, "new").html);
+  assert.notEqual(fresh.html, retained.html);
+  await store.settle(current, fresh, {
+    outcome: "accepted",
+    receiptId: "fresh",
+  });
+});
+
+const release = (...args: string[]) =>
+  execFileSync(process.execPath, ["scripts/catalog-release.mjs", ...args], {
+    encoding: "utf8",
+    stdio: "pipe",
+  }).trim();
+test("M2c-08 | archive validation, disabled restore, scoped reauthorization and independent third service", async (t) => {
+  const file = (path: string) => {
+    const dir = dirname(path);
+    assert.equal(dirname(dir), resolve(".local"));
+    assert.match(basename(dir), /^catalog-release-[a-zA-Z0-9]+$/);
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    assert.equal(statSync(path).mode & 0o077, 0);
+    return readFileSync(path, "utf8");
+  };
+  const archivePath = release("archive");
+  const contents = file(archivePath);
+  assert.doesNotMatch(
+    contents,
+    /credential|recipient@|oncall@|inc_01ABC|sha256|HM_/i,
+  );
+  assert.deepEqual(
+    JSON.parse(contents).manifest,
+    JSON.parse(release("inspect")),
+  );
+  const damaged = join(dirname(archivePath), "damaged.json");
+  writeFileSync(damaged, contents.replace("pulse-1", "pulse-2"), {
+    mode: 0o600,
+  });
+  for (const [path, generation] of [
+    [damaged, "3"],
+    [archivePath, "1"],
+    [archivePath, "2147483647"],
+  ] as const)
+    assert.throws(() => release("restore", path, generation));
+  const restored = file(release("restore", archivePath, "3"));
+  assert.doesNotMatch(restored, /credential/i);
+  const fromFixture = (raw: string) =>
+    registry([
+      {
+        ...z.record(z.string(), z.unknown()).parse(decode(Buffer.from(raw))),
+        credentials: [credential(randomToken())],
+      },
+    ])[0]!;
+  const third = fromFixture(
+    readFileSync("contracts/catalog/third.json", "utf8"),
+  );
+  const disabled = fromFixture(restored);
+  assert.equal(disabled.enabled, false);
+  assert.deepEqual(disabled.catalog!.grants, []);
+  assert.equal(disabled.catalog!.generation, 4);
+  const base = registry([
+    { ...profiles[1], credentials: [credential(randomToken())] },
+  ])[0]!;
+  assert.equal(scope(base), scope(disabled));
+  const revoked = structuredClone(base);
+  revoked.catalog!.generation = 3;
+  revoked.catalog!.grants = [];
+  const store = new Store(pool, vault);
+  const key = randomToken();
+  const body = { ...message("incident"), expiresAt: iso(Date.now() + 600000) };
+  await store.ready(base);
+  await store.ready(third);
+  const first = await store.submit(principal(base), body, key);
+  const independent = await store.submit(principal(third), body, key);
+  assert.notEqual(first.id, independent.id);
+  await assert.rejects(store.get(principal(third), first.id), { status: 404 });
+  await store.ready(revoked);
+  await assert.rejects(store.claim(base), { status: 503 });
+  assert.equal(await store.claim(revoked), undefined);
+  assert.equal((await store.get(principal(revoked), first.id)).state, "failed");
+  const separateMail = await store.claim(third);
+  assert(separateMail);
+  assert(separateMail.text.startsWith("Sample Operations"));
+  assert(!separateMail.html.includes("UptimeFinch"));
+  await store.settle(third, separateMail, {
+    outcome: "accepted",
+    receiptId: "independent",
+  });
+
+  // Exercise a separate, synthetic authorization. Do not import old grants.
+  const recovered = registry([
+    {
+      ...base,
+      catalog: {
+        ...disabled.catalog,
+        grants: [base.catalog!.grants[0]],
+      },
+    },
+  ])[0]!;
+  const worker = new Store(pool, vault);
+  await worker.ready(recovered);
+  await assert.rejects(store.ready(revoked), { status: 503 });
+  assert.equal(
+    (await worker.submit(principal(recovered), body, key)).id,
+    first.id,
+  );
+  assert.equal(await worker.claim(recovered), undefined);
+  await worker.submit(principal(recovered), body, randomToken());
+  const mail = await worker.claim(recovered);
+  assert(mail);
+  assert.equal(mail.html, render(base, body, "preview").html);
+  await worker.settle(recovered, mail, {
+    outcome: "accepted",
+    receiptId: "recovered",
+  });
 });

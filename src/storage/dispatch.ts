@@ -1,3 +1,12 @@
+import {
+  capacity,
+  encodedBytes,
+  reserve,
+  resolve,
+  review,
+  safety,
+} from "./accounting.js";
+import { features } from "../delivery/features.js";
 import { ensureCurrent } from "./catalog.js";
 import { edition } from "../messages/catalog.js";
 import { randomInt } from "node:crypto";
@@ -16,6 +25,7 @@ export async function claim(
   app: App,
   vault: Vault,
   clock: () => number,
+  maxBytes = features.maxEncodedBytes,
 ) {
   ensureCurrent(t, app);
   if (!app.enabled || (await policy(t.db, t.s)).paused) return;
@@ -24,6 +34,7 @@ export async function claim(
   const r = (
     await db.query<
       Row & {
+        safety_tags: string[];
         content_pin: string | null;
         payload: Buffer | null;
         route: string;
@@ -31,13 +42,13 @@ export async function claim(
         recipient: string;
       }
     >(
-      `select ${columns},payload,route,evidence_route,recipient,content_pin from hm_message where scope=$1 and state=any($2)
+      `select ${columns},payload,route,evidence_route,recipient,content_pin,safety_tags from hm_message where scope=$1 and state=any($2)
    and due<=$3 and deadline>$3 order by priority,due,id limit 1 for update`,
       [s, waiting, now],
     )
   ).rows[0];
   if (!r) return;
-  if (await blocked(t, r.recipient)) {
+  if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))) {
     await move(t, r, "suppressed", "policy");
     return;
   }
@@ -71,18 +82,49 @@ export async function claim(
     return;
   }
   const mail = render(app, body, attempt, r.content_pin ?? undefined);
+  const bytes = encodedBytes(mail);
+  if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
+    await move(t, r, "failed", "policy");
+    return;
+  }
+  const limits = capacity(app, mail.from.address);
+  if (!limits) return;
+  await db.query("select public.hm_lock_limits($1)", [limits.limits]);
+  t.now = new Date(clock());
+  if (t.now >= r.deadline) {
+    await move(t, r, "expired", "expiry");
+    return;
+  }
+  if (
+    t.now < r.due ||
+    !(await reserve(t, limits, r.id, r.profile, mail, bytes))
+  )
+    return;
   await move(t, r, "dispatching", "dispatch", { attempt });
   return { ...mail, traceParent: r.trace_parent };
 }
 export async function settle(t: Tx, attempt: string, result: DispatchResult) {
   const { db, s, now } = t;
   const r = (
-    await db.query<Row & { tries: number }>(
-      `select ${columns},tries from hm_message where scope=$1 and attempt=$2`,
+    await db.query<Row & { tries: number; receipt: string | null }>(
+      `select ${columns},tries,receipt from hm_message where scope=$1 and attempt=$2`,
       [s, attempt],
     )
   ).rows[0];
   if (!r) return;
+  if (result.outcome !== "unknown") {
+    const decision = result.outcome === "accepted" ? "debit" : "release";
+    const prior = await resolve(t, attempt, decision);
+    if (prior && prior !== decision) return;
+    if (
+      result.outcome === "accepted" &&
+      r.receipt &&
+      result.receiptId !== r.receipt
+    ) {
+      await review(t, attempt, "receipt");
+      return;
+    }
+  }
   const decision = settlement(
     r.state,
     result,
