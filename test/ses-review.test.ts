@@ -62,8 +62,14 @@ test("M3-01 | preserve staff MX and require regional verification, signing and a
 test("M3-02 | independent roles, fixed mailbox set, exact event path and fresh evidence", () => {
   const { expected: r } = plan(fixture.target);
   const statements = r.queue.policy.Statement;
+  for (const { policy } of [r.topic, r.queue]) {
+    const ids = policy.Statement.map((s) => (s as { Sid: string }).Sid);
+    for (const id of ids) assert.match(id, /^[a-zA-Z0-9]+$/);
+    assert.equal(new Set(ids).size, ids.length);
+  }
   assert.deepEqual(statements.slice(-2), [
     {
+      Sid: "DenyInsecureTransport",
       Effect: "Deny",
       Principal: "*",
       Action: ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage"],
@@ -71,6 +77,7 @@ test("M3-02 | independent roles, fixed mailbox set, exact event path and fresh e
       Condition: { Bool: { "aws:SecureTransport": "false" } },
     },
     {
+      Sid: "DenyOtherConsumers",
       Effect: "Deny",
       Principal: "*",
       Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage"],

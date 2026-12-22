@@ -4,6 +4,20 @@
 
 ## M3-01, M3-02 and M3-05 · T10, T11, T14, T15
 
+### Stockholm staging
+
+22 December 2026 · Platform and infrastructure · Development baseline `e2ca8e7` · T10, T11, T14, T15. The account owner approved setup in `eu-north-1`, the encrypted event path and additive DNS records for two product domains. No runtime credentials, simulator transfer, production request or mail delivery. Private resource identifiers and the disabled local profiles stay outside the repository.
+
+- **M3-01.** Both SES domain identities are verified with RSA 2048 Easy DKIM signing enabled. The two authoritative servers per domain returned all three SES CNAME targets and the single regional MX and SPF TXT under each `bounce` label after propagation. Both original root MX sets (`0 .`) and DMARC policies (`v=DMARC1; p=reject`) matched their baselines. SES reported successful custom MAIL FROM verification for both domains with rejection on MX failure.
+- **M3-02.** Each identity defaults to its own TLS-required configuration set with a seven-event SNS destination. Both SQS subscriptions were confirmed. One active customer-managed key protects the two topics. Four queues including two dead-letter queues showed SSE-SQS. The first stack rolled back after SNS rejected the policy. Its key is pending deletion. The replacement reached `CREATE_COMPLETE` with distinct statement IDs in each topic and queue policy. The deployment role is separate from workload access. Effective denials, encrypted publication, consumer access, redrive and external stop controls remain untested.
+- **M3-05.** The SES console showed sandbox access, 200 recipients per 24 hours and one per second. The plan was unchanged. These account limits do not authorize a trial or establish a budget.
+
+**Local checks.** [Policy generation](../../../../scripts/ses/plan.ts) now supplies stable `Sid` values. [Regression coverage](../../../../test/ses-review.test.ts) checks their syntax and uniqueness. On macOS arm64 with Node 22, pnpm 12 and disposable PostgreSQL 16, `pnpm verify` passed 123 tests with no skips. Two additional offline command captures checked sender and configuration-set selection, queue URLs and rejection of non-simulator recipients. No AWS transport ran. Regenerate reviewed plan digests. Runtime pins, schema, API and grants are unchanged.
+
+**Hold and rollback.** The requested apex identities, null MX and existing DMARC text do not meet the [review profile](../../../runbooks/ses.md#independent-review). Preserve these DNS settings until the owners review sender isolation, alignment and reply routing. Do not substitute invented observations. Require scoped worker and intake identities, approved catalog, independent paging and [commissioning](../../../runbooks/ses.md#commissioning) before any probe. On drift block dispatch, retain evidence and intake, verify there are no dependent senders or pending messages and roll back only owned additions. Review the two separately created configuration sets, DNS and deployment permissions independently of the stack. Never remove a shared key while a topic still needs it.
+
+### Original offline preparation
+
 [Plan](../../../../scripts/ses/plan.ts), [check](../../../../scripts/ses/review.ts), [synthetic example](../../../../scripts/ses/example.ts) and [operator CLI](../../../../scripts/ses/cli.ts). Run the [walkthrough](../../../runbooks/ses.md) and [tests](../../../../test/ses-review.test.ts). The fixture rebinds synthetic M2c content to staging in memory. No private registry, provider call, deployment, database migration or change to product HTTP requests. The planning tools run outside the service. The release build includes their TypeScript sources for compilation and excludes the tools from the runtime archive.
 
 **Local verification.** macOS arm64, Node 22.23.1, pnpm 12.18, Python 3.12 and disposable PostgreSQL 16.15. `pnpm verify` passed all 116 tests, including four offline review tests. The example yielded a maximum of 2,280 micro-USD. Changing the staff MX priority stopped the check. Both paths left sending unauthorized.

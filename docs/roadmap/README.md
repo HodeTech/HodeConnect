@@ -18,6 +18,8 @@ Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/re
 
 **M3 için yerel hazırlık tamamlandı.** [İki geliştirme adımı ve dört inceleme turu](phases/03-ses/qualification.md) sonunda 123 test geçti. Bunların 11’i M3’e özel. Beş M3 görevinin tamamı, onaylı ortamda sağlayıcı kanıtı gerektirdiği için `blocked` durumunda.
 
+[Stockholm deneme ortamında](phases/03-ses/qualification.md#stockholm-staging) iki alan adı ve DKIM doğrulandı. Ürünlere ayrı şifreli geri bildirim kanalları kuruldu. Kök alan adları, yanıtların alınamaması ve DMARC ayarları mevcut M3 doğrulama koşullarıyla uyuşmuyor. Uygulamada gönderim kapalı.
+
 ## Sıradaki işler
 
 1. **M2-09 · CI ve kalite kontrolleri.** Depo yöneticisi GitHub Actions çalıştırma engelini kaldırdıktan sonra [birleşme kontrolünü](https://github.com/HodeTech/HodeMail/actions/runs/51030906707) yeniden çalıştır. Mühendislik ekibi [SonarCloud kayıtlarını](phases/02-hardening/operations.md#pr-1-merge) güncel kodla karşılaştırsın ve sonucu kaydetsin.
@@ -64,7 +66,7 @@ flowchart LR
 
 ## İlk canlı ürüne giden sıra
 
-- [M3 çevrimdışı hazırlığında](phases/03-ses/qualification.md) DNS, yetki, olay yolu ve harcama planı dış bağlantı olmadan sınanır. `pnpm ses:drill` yerel mTLS API’si ve PostgreSQL ile iki dilde gönderimi, geri bildirimleri, durdurmayı ve kuyruk toparlanmasını sentetik olarak doğrular. [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Ayrı AWS deneme hesabı, bölge, veri aktarımı ve bütçe yetkisi alındıktan sonra M3-01 ile gönderici alan adı ve DNS doğrulanır. Sonraki deneyler SES simülatörüyle sınırlıdır.
+- [M3 çevrimdışı hazırlığında](phases/03-ses/qualification.md) DNS, yetki, olay yolu ve harcama planı dış bağlantı olmadan sınanır. `pnpm ses:drill` yerel mTLS API’si ve PostgreSQL ile iki dilde gönderimi, geri bildirimleri, durdurmayı ve kuyruk toparlanmasını sentetik olarak doğrular. [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Gönderici profili, hesap izolasyonu, çalışma ortamı rolleri, veri aktarımı ve deneme bütçesi doğrulandıktan sonra deneyler SES simülatörüyle sınırlıdır.
 - [M4](phases/04-rollout/README.md) için M2c ve M3 kabul edilmeli. M4-01…03 kapsamında ortam izolasyonu, ürün entegrasyonu ve yedekten kurtarma doğrulanır. M4-04’te açık onayla sınırlı gönderim başlar. Giriş kodları M4-05’te ayrıca incelenir.
 - M4b–M9 kapsamındaki panel, ikinci sağlayıcı, ek bildirim akışları, ticari gönderim, gelen posta ve dış müşteri kararı sonraki aşamalardadır.
 

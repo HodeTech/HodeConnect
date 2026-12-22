@@ -1,5 +1,7 @@
 # M3 · Amazon SES qualification
 
+**22 December 2026 · M3-01, M3-02, M3-05.** [Stockholm staging](qualification.md#stockholm-staging) has two verified domain identities and separate encrypted feedback paths. The selected root domains fall outside the approved subdomain profile. Application dispatch remains disabled. All five qualification tasks still need independent evidence.
+
 **Entry.** M2, [M2b](../02b-observability/README.md) and [M2c](../02c-catalog/README.md) accepted, including independent paging without HodeMail. Explicitly authorize an isolated AWS test account, budget, region and simulator data transfer. Live recipients remain disabled.
 
 [Decision 0008](../../../decisions/0008-ses-qualification.md) permits offline preparation. [Offline checks](qualification.md) cover the reviewed plan, DMARC, identity defaults, delivery permissions and shared budgets. The [local rehearsal](qualification.md) runs the API, delivery, first-error stop and recovery with fresh correlated evidence with synthetic transport. The status below tracks the actual provider exercises. [Infrastructure checklist](../../../providers.md) · [Runbook](../../../runbooks/ses.md) · [Simulator cases](../../../integrations/ses.md) · [Recovery](../../../runbooks/recovery.md)

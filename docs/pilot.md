@@ -64,6 +64,8 @@ One item defines one stable service environment. The example uses a placeholder 
 
 ## SES simulator qualification only
 
+The [Stockholm setup record](roadmap/phases/03-ses/qualification.md#stockholm-staging) covers AWS and DNS resources. Keep staging entries disabled and the local sink in use until the [operator checks](runbooks/ses.md#independent-review) and commissioning requirements are met.
+
 The [provider adapter](../src/delivery/ses/send.ts) uses the [SES v2 SendEmail API](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) with one SDK attempt, UTF-8 text and HTML, an opaque attempt tag and a configuration set. It accepts only the enumerated [simulator addresses](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html). A simulator run transmits data to AWS. No such run is part of the local tests.
 
 Run [the offline rehearsal](runbooks/ses.md#local-rehearsal) with `pnpm ses:drill`. The [plan](runbooks/ses.md) supplies the separate `profile` fingerprint. Set `HM_SES_PROFILES` on private API and worker processes to the exact comma-separated set of reviewed fingerprints for enabled simulator apps. Require a workload and active M2c catalog grants for each sender. This startup check preserves original intake access across profile changes.

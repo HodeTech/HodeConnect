@@ -56,6 +56,7 @@ function resources(
   ) {
     return policy(
       {
+        Sid: "AllowBoundPublisher",
         Effect: "Allow",
         Principal: { Service },
         Action,
@@ -66,6 +67,7 @@ function resources(
         },
       },
       {
+        Sid: "DenyOtherPublishers",
         Effect: "Deny",
         Principal: "*",
         Action,
@@ -73,6 +75,7 @@ function resources(
         Condition: { ArnNotEquals: { "aws:SourceArn": source } },
       },
       {
+        Sid: "DenyInsecureTransport",
         Effect: "Deny",
         Principal: "*",
         Action: Resource === queue ? [Action, ...consume] : Action,
@@ -145,6 +148,7 @@ function resources(
       MessageRetentionPeriod: 86400,
       RedrivePolicy: { deadLetterTargetArn: dlq, maxReceiveCount: 5 },
       policy: publisher("sns.amazonaws.com", "sqs:SendMessage", queue, topic, {
+        Sid: "DenyOtherConsumers",
         Effect: "Deny",
         Principal: "*",
         Action: consume,

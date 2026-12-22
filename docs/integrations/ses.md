@@ -4,7 +4,9 @@
 
 **Process boundary.** [Private mode](../runbooks/private.md) separates API, sender and queue intake. Require a platform lease of at most five minutes for the exact route and epoch plus a healthy intake poll within 30 seconds. Polling success alone cannot establish end-to-end feedback or authorize a simulator run. After a cutover keep an authenticated intake on the original route for delayed evidence. Its heartbeat is separate from the new route. Retire old processes on the same route before advancing its epoch. Rehearse a stop, fresh epoch and retained evidence with egress blocked first.
 
-[Operator checklist and CLI](../runbooks/ses.md) · [Local proof and open tasks](../roadmap/phases/03-ses/qualification.md)
+[Operator checklist and CLI](../runbooks/ses.md) · [Local proof and open tasks](../roadmap/phases/03-ses/qualification.md) · [Stockholm staging](../roadmap/phases/03-ses/qualification.md#stockholm-staging)
+
+Use a separate configuration set, topic and queue per application. Pin the exact From address in the application and sender permission. Domain verification alone does not enforce a mailbox restriction. Reissue the offline plan after the resource policy statement IDs change. Product requests and the runtime profile fingerprint are unchanged.
 
 **Local verification.** [Run the offline drill](../runbooks/ses.md#local-rehearsal). For enabled staging simulators both API and worker must pin the reviewed [profile fingerprints](../runbooks/private.md#simulator-startup). This has no impact on product request formats. A failed or stale heartbeat requires a higher epoch. Intake may still persist and acknowledge late evidence.
 
