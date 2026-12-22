@@ -16,7 +16,7 @@ Use a separate configuration set, topic and queue per application. Pin the exact
 
 For [named mailbox tests](../runbooks/ses.md#named-mailbox-tests) the operator supplies a private [route](../../contracts/examples/ses-test-route.json). Use one non-login sender and one active template grant. Submit the [request](../../contracts/examples/incident.json) with an approved `to.address`, a fresh `Idempotency-Key` for the new intent and `expiresAt` ten minutes ahead in UTC with whole seconds. Keep the same body and key for retries of that intent. Matching is exact, including case and plus suffix. A well-formed unlisted recipient returns `403 forbidden` without queuing or redirecting it. Existing identical requests retain their original idempotent result. For the [Stockholm test](../roadmap/phases/03-ses/qualification.md#named-mailbox-exercise), the sender role also needed the sandbox mailbox identity ARN with both sender and recipient restrictions. Keep it out of product configuration and requests. The allowlist is never a request field. SES simulator addresses remain exclusive to the simulator route among SES transports.
 
-| HodeMail | AWS | Evidence |
+| HodeConnect | AWS | Evidence |
 | --- | --- | --- |
 | Fixed From and optional support | FromEmailAddress, ReplyToAddresses | Match approved route, verify outbound identity and reply destination. |
 | One rendered recipient | Destination.ToAddresses | Route allowlist checked at admission, claim and adapter. Never mix recipients. |

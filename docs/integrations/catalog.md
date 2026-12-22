@@ -1,12 +1,12 @@
 # Ürün markası ve şablonuyla ilk gönderim
 
-**M2c · geliştirme.** Yeni bir ürün, mevcut mesaj türlerinden biriyle çalışabiliyorsa yalnız [uygulama kaydına](../pilot.md) kendi kataloğunu ekler. Ürün sunucusu iş kuralını, alıcıyı ve dili seçer. HodeMail markayı, metni, yetkiyi ve göndericiyi doğrular. Örnek adlar ve alan adları sentetiktir. Bir ürünün gerçek entegrasyonunu veya metin onayını göstermez.
+**M2c · geliştirme.** Yeni bir ürün, mevcut mesaj türlerinden biriyle çalışabiliyorsa yalnız [uygulama kaydına](../pilot.md) kendi kataloğunu ekler. Ürün sunucusu iş kuralını, alıcıyı ve dili seçer. HodeConnect markayı, metni, yetkiyi ve göndericiyi doğrular. Örnek adlar ve alan adları sentetiktir. Bir ürünün gerçek entegrasyonunu veya metin onayını göstermez.
 
 ## Şablonu bulma ve düzenleme
 
 | İhtiyaç | Kaynak |
 | --- | --- |
-| Hangi uygulama kullanabilir? | Güvenilir `HM_REGISTRY` JSON dosyasında uygulamanın `catalog.scope` ve her `products[].owner` alanı aynı tam kapsamı taşır. Konsolda bu değer [örnek kayıtta](../../contracts/catalog/console.json) `hodetech/sample/backend/development` olarak tanımlıdır. |
+| Hangi uygulama kullanabilir? | Güvenilir `HC_REGISTRY` JSON dosyasında uygulamanın `catalog.scope` ve her `products[].owner` alanı aynı tam kapsamı taşır. Konsolda bu değer [örnek kayıtta](../../contracts/catalog/console.json) `hodetech/sample/backend/development` olarak tanımlıdır. |
 | Metin nerede? | `catalog.products[].copy.tr-TR` ve `copy.en-US` içinde `subject` sabit konu, `body` yer tutuculu düz metindir. HTML ve düz metni [motor](../../src/messages/engine.ts) üretir. PostgreSQL ilk sürümü katalogdan alır. Düzenlemeler [şablon kütüphanesinde](template-library.md) yeni bir satır olarak saklanır. |
 | Hangi alanlar gönderilir? | `GET /v1/templates` içindeki `variables.required` ve `variables.properties` doğrudan [OpenAPI](../../contracts/openapi.yaml) ile eşleşir. `key`, `version`, `locale` ve `sender` değerlerini beklenen sahiplikle karşılaştırın. |
 | Gövdeye ne yazabilirim? | `placeholders` içindeki her belirteci tam bir kez çift süslü parantezle yazın. Girişte `{{code}}`, olayda `{{monitor}}`, `{{state}}`, `{{incidentId}}`, yenilemede `{{plan}}`, `{{renewalDate}}`, `{{billingUrl}}` kullanılır. `validMinutes` süre denetimidir. Ödeme bağlantısını sunucu üretir. |
@@ -33,9 +33,9 @@ Kalıcı ortamda [yayın ve geri dönüş adımlarını](../runbooks/catalog.md)
 ## Gerçek HTTP ve geçici PostgreSQL ile deneme
 
 1. Docker açıkken ilk terminalde `pnpm demo:catalog uptimefinch` çalıştırın. Komut yerel `sink` kullanır. Başka bir demo 3100 portunu kullanıyorsa önce onu durdurun.
-2. Yalnızca bu sürecin yazdığı `export HM_EXPECTED_SCOPE=… HM_TOKEN_FILE=…` satırını ikinci terminalde çalıştırın. Kapsam `hodetech/uptimefinch/notifier/development` olmalıdır. Dosya içeriğini kopyalamayın.
+2. Yalnızca bu sürecin yazdığı `export HC_EXPECTED_SCOPE=… HC_TOKEN_FILE=…` satırını ikinci terminalde çalıştırın. Kapsam `hodetech/uptimefinch/notifier/development` olmalıdır. Dosya içeriğini kopyalamayın.
 3. İkinci terminalde `node scripts/example.mjs incident` çalıştırın. [İstemci](../../scripts/example.mjs) yetenekleri okur, zamanları yeniler, aynı niyeti iki kez gönderir, kimliklerin eşleştiğini ve teslimat olayının görüldüğünü doğrular. Beklenen son satır `incident verified delivered`.
-4. İlk terminalde Ctrl+C ile geçici ortamı kapatın. İkinci terminalde `unset HM_TOKEN_FILE HM_EXPECTED_SCOPE` çalıştırın. Diğer eşleşmeler için ayrı ayrı `pnpm demo:catalog relavium` ile `sign-in` ve `pnpm demo:catalog sample` ile `renewal` deneyin. Her başlatmada yeni satırı aktarın. Kapsam değişkeni yoksa istemci genel demonun `hodetech/sample/backend/development` kapsamını bekler. Demo tek anahtarla okur ve yazar. Üründe [olay okuyucusunu](events.md) ayrı yetkilendirin.
+4. İlk terminalde Ctrl+C ile geçici ortamı kapatın. İkinci terminalde `unset HC_TOKEN_FILE HC_EXPECTED_SCOPE` çalıştırın. Diğer eşleşmeler için ayrı ayrı `pnpm demo:catalog relavium` ile `sign-in` ve `pnpm demo:catalog sample` ile `renewal` deneyin. Her başlatmada yeni satırı aktarın. Kapsam değişkeni yoksa istemci genel demonun `hodetech/sample/backend/development` kapsamını bekler. Demo tek anahtarla okur ve yazar. Üründe [olay okuyucusunu](events.md) ayrı yetkilendirin.
 
 ## Ürün sunucusu sözleşmesi
 

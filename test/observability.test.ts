@@ -34,8 +34,8 @@ import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
 import { server } from "../src/api/http.js";
 
-const pool = new Pool({ connectionString: process.env.HM_DB! });
-const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const pool = new Pool({ connectionString: process.env.HC_DB! });
+const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
 const token = randomToken();
 const app = registry([
   {
@@ -120,18 +120,18 @@ test("M2b | T22–T24 | only committed transitions, bounded routes, redacted cro
     const metrics = await obs.registry.metrics();
     const found = metrics
       .split("\n")
-      .filter((s) => s.startsWith("hodemail_transitions_total{"));
+      .filter((s) => s.startsWith("hodeconnect_transitions_total{"));
     assert.equal(found.length, 4);
     assert(found.every((r) => r.endsWith(" 1")));
-    assert.match(metrics, /hodemail_replays_total\{[^\n]+ 1\n/);
+    assert.match(metrics, /hodeconnect_replays_total\{[^\n]+ 1\n/);
     assert.match(
       metrics,
-      /hodemail_http_requests_total\{[^\n]+other[^\n]+ 4\n/,
+      /hodeconnect_http_requests_total\{[^\n]+other[^\n]+ 4\n/,
     );
     const all = spans.getFinishedSpans();
     const root = all.find(
       (s) =>
-        s.attributes["hm.request_id"] === first.headers.get("x-request-id"),
+        s.attributes["hc.request_id"] === first.headers.get("x-request-id"),
     );
     assert(root);
     assert.notEqual(root.spanContext().traceId, supplied);
@@ -289,7 +289,7 @@ test("M2b | T26 | an exporter failure never rolls back email work", async () => 
         assert.match(
           data,
           new RegExp(
-            'hodemail_export_failures_total\\{[^\\n]*signal="' +
+            'hodeconnect_export_failures_total\\{[^\\n]*signal="' +
               name +
               '"[^\\n]* ' +
               count +
@@ -325,8 +325,11 @@ test("M2b | missing or future feedback time stays outside the delay histogram", 
     assert(await store.feedback(a, e));
   }
   const metrics = await obs.registry.metrics();
-  assert.match(metrics, /hodemail_feedback_time_unavailable_total\{[^\n]+ 2\n/);
-  assert.match(metrics, /hodemail_feedback_lag_seconds_count\{[^\n]+ 1\n/);
+  assert.match(
+    metrics,
+    /hodeconnect_feedback_time_unavailable_total\{[^\n]+ 2\n/,
+  );
+  assert.match(metrics, /hodeconnect_feedback_lag_seconds_count\{[^\n]+ 1\n/);
 });
 
 test("M2b | post-commit observer faults cannot turn a durable admission into an error", async () => {
@@ -426,27 +429,27 @@ test("M2b-10 | T06, T10, T11, T13 | scoped holds, estimates, classes and conflic
   let data = await obs.registry.metrics();
   assert.match(
     data,
-    /hodemail_application_utilization_ratio\{[^\n]*month[^\n]* 0\.8\n/,
+    /hodeconnect_application_utilization_ratio\{[^\n]*month[^\n]* 0\.8\n/,
   );
   assert.equal(s.opening, 0);
   obs.snapshot(a, { ...s, opening: 25 });
   assert.match(
     await obs.registry.metrics(),
-    /hodemail_application_utilization_ratio\{[^\n]*month[^\n]* 0\.9\n/,
+    /hodeconnect_application_utilization_ratio\{[^\n]*month[^\n]* 0\.9\n/,
   );
   assert(!data.includes(third.attemptId) && !data.includes(proof.receiptId));
   obs.snapshot(a);
   assert.match(
     await obs.registry.metrics(),
-    /hodemail_snapshot_timestamp_seconds\{[^\n]* 0\n/,
+    /hodeconnect_snapshot_timestamp_seconds\{[^\n]* 0\n/,
   );
   obs.snapshot(a, { ...s, ledger: null, paused: true });
   data = await obs.registry.metrics();
-  assert.match(data, /hodemail_ledger_complete\{[^\n]* 0\n/);
-  assert.doesNotMatch(data, /hodemail_ledger_usd_micros\{/);
-  assert.doesNotMatch(data, /hodemail_application_utilization_ratio\{/);
-  assert.match(data, /hodemail_instrumentation_errors_total\{[^\n]* 0\n/);
-  assert.match(data, /hodemail_dispatch_configured\{[^\n]* 0\n/);
+  assert.match(data, /hodeconnect_ledger_complete\{[^\n]* 0\n/);
+  assert.doesNotMatch(data, /hodeconnect_ledger_usd_micros\{/);
+  assert.doesNotMatch(data, /hodeconnect_application_utilization_ratio\{/);
+  assert.match(data, /hodeconnect_instrumentation_errors_total\{[^\n]* 0\n/);
+  assert.match(data, /hodeconnect_dispatch_configured\{[^\n]* 0\n/);
   await obs.close();
 });
 
@@ -489,7 +492,7 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
   const count = async () =>
     (await obs.registry.metrics())
       .split("\n")
-      .filter((line) => line.startsWith("hodemail_")).length;
+      .filter((line) => line.startsWith("hodeconnect_")).length;
   obs.request("GET", "/unrecognized", randomToken()).finish(404);
   const initial = await count();
   for (let i = 0; i < 1000; i++)
@@ -498,15 +501,15 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
   const metrics = await obs.registry.metrics();
   assert.match(
     metrics,
-    /hodemail_http_requests_total[^\n]*operation="templates"[^\n]* 1\n/,
+    /hodeconnect_http_requests_total[^\n]*operation="templates"[^\n]* 1\n/,
   );
   assert.doesNotMatch(
     metrics,
-    /hodemail_http_request_duration_seconds_bucket[^\n]*operation="templates"/,
+    /hodeconnect_http_request_duration_seconds_bucket[^\n]*operation="templates"/,
   );
   assert.match(
     metrics,
-    /hodemail_http_request_duration_seconds_count[^\n]*operation="capabilities"[^\n]* 2\n/,
+    /hodeconnect_http_request_duration_seconds_count[^\n]*operation="capabilities"[^\n]* 2\n/,
   );
   assert(initial > 0 && initial <= 6000);
   t.diagnostic(
@@ -520,7 +523,7 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
 });
 
 test("M2b-06 | T09, T23 | short-lived mTLS credentials and separate bearer are both required", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "hm-metrics-"));
+  const dir = mkdtempSync(join(tmpdir(), "hc-metrics-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   certificates(dir);
   const read = (name: string) => readFileSync(join(dir, name + ".pem"));
@@ -562,32 +565,32 @@ test("M2b-06 | T09, T28 | private telemetry cannot fall back to the demo network
   t.after(() => {
     process.env = env;
   });
-  process.env = { HM_OBSERVABILITY: "demo-network", HM_PRIVATE: "yes" };
+  process.env = { HC_OBSERVABILITY: "demo-network", HC_PRIVATE: "yes" };
   const start = (apps = [app]) => startDiagnostics("worker", apps, "", pool);
   await assert.rejects(start(), /private telemetry/);
   process.env = {
-    HM_OBSERVABILITY: "local",
-    HM_PRIVATE: "yes",
-    HM_METRICS_TLS_DIR: "test",
-    HM_OTLP: "on",
+    HC_OBSERVABILITY: "local",
+    HC_PRIVATE: "yes",
+    HC_METRICS_TLS_DIR: "test",
+    HC_OTLP: "on",
   };
   await assert.rejects(start(), /private telemetry/);
-  process.env = { HM_OTLP: "on" };
+  process.env = { HC_OTLP: "on" };
   await assert.rejects(start(), /requires monitoring/);
-  process.env = { HM_OBSERVABILITY: "local" };
+  process.env = { HC_OBSERVABILITY: "local" };
   await assert.rejects(
     start([app, { ...app, environment: "staging" }]),
     /Separate telemetry/,
   );
   await assert.rejects(start(Array(17).fill(app)), /Separate telemetry/);
-  const dir = mkdtempSync(join(tmpdir(), "hm-metrics-"));
+  const dir = mkdtempSync(join(tmpdir(), "hc-metrics-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  process.env.HM_METRICS_TOKEN_FILE = join(dir, "scrape");
-  writeFileSync(process.env.HM_METRICS_TOKEN_FILE, token, { mode: 0o600 });
+  process.env.HC_METRICS_TOKEN_FILE = join(dir, "scrape");
+  writeFileSync(process.env.HC_METRICS_TOKEN_FILE, token, { mode: 0o600 });
   await assert.rejects(start(), /Separate product/);
-  chmodSync(process.env.HM_METRICS_TOKEN_FILE, 0o644);
+  chmodSync(process.env.HC_METRICS_TOKEN_FILE, 0o644);
   await assert.rejects(start(), /restricted secret file/);
-  process.env.HM_OBSERVABILITY = "demo-network";
+  process.env.HC_OBSERVABILITY = "demo-network";
   await assert.rejects(start(), /restricted secret file/);
 });
 
@@ -600,19 +603,19 @@ test("M2b-07 | initial observation includes both status families, inventory and 
       assert.match(
         data,
         new RegExp(
-          'hodemail_http_requests_total\\{[^\\n]*operation="submit"[^\\n]*status="' +
+          'hodeconnect_http_requests_total\\{[^\\n]*operation="submit"[^\\n]*status="' +
             status +
             '"[^\\n]* 0\\n',
         ),
       );
     assert.match(
       data,
-      /hodemail_provider_attempts_total\{[^\n]*outcome="unknown"[^\n]* 0\n/,
+      /hodeconnect_provider_attempts_total\{[^\n]*outcome="unknown"[^\n]* 0\n/,
     );
-    assert.match(data, /hodemail_scope_expected\{[^\n]* 1\n/);
+    assert.match(data, /hodeconnect_scope_expected\{[^\n]* 1\n/);
     assert.match(
       data,
-      /hodemail_transitions_total\{[^\n]*state="delivered"[^\n]* 0\n/,
+      /hodeconnect_transitions_total\{[^\n]*state="delivered"[^\n]* 0\n/,
     );
     obs.startedServing();
     const primary = new Date();
@@ -629,7 +632,7 @@ test("M2b-07 | initial observation includes both status families, inventory and 
 });
 
 test("M2b-03 | T25 | local diagnostics start, report readiness and shut down", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "hm-monitor-"));
+  const dir = mkdtempSync(join(tmpdir(), "hc-monitor-"));
   const env = process.env;
   t.after(() => {
     process.env = env;
@@ -643,11 +646,11 @@ test("M2b-03 | T25 | local diagnostics start, report readiness and shut down", a
     key = randomToken();
   writeFileSync(file, key, { mode: 0o600 });
   process.env = {
-    HM_OBSERVABILITY: "local",
-    HM_METRICS_PORT: new URL(url).port,
-    HM_METRICS_TOKEN_FILE: file,
+    HC_OBSERVABILITY: "local",
+    HC_METRICS_PORT: new URL(url).port,
+    HC_METRICS_TOKEN_FILE: file,
   };
-  const started = await startDiagnostics("api", [app], env.HM_DB!, pool);
+  const started = await startDiagnostics("api", [app], env.HC_DB!, pool);
   assert(started);
   try {
     started.obs.startedServing();
@@ -683,7 +686,7 @@ test("M2b-07 | HTTP metrics separate authenticated scopes, quota, throttle and p
       .split("\n")
       .find(
         (line) =>
-          line.startsWith("hodemail_http_requests_total{") &&
+          line.startsWith("hodeconnect_http_requests_total{") &&
           line.includes('reason="' + reason + '"') &&
           line.endsWith(" 1"),
       );

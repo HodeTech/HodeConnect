@@ -57,7 +57,7 @@ function parent(raw: string | null | undefined) {
 export class Signals {
   readonly failures = { traces: 0, logs: 0 };
   readonly exportFailures = new Counter({
-    name: "hodemail_export_failures_total",
+    name: "hodeconnect_export_failures_total",
     help: "Failed OTLP export batches",
     registers: [],
     labelNames: ["signal"],
@@ -79,10 +79,10 @@ export class Signals {
     for (const signal of ["traces", "logs"])
       this.exportFailures.inc({ signal }, 0);
     const resource = resourceFromAttributes({
-      "service.name": "hodemail",
+      "service.name": "hodeconnect",
       "service.namespace": "hodetech",
       "service.version": release.version,
-      "hodemail.role": role,
+      "hodeconnect.role": role,
     });
     this.traces = new TracerProvider({
       resource,
@@ -140,7 +140,7 @@ export class Signals {
     carrier?: string | null,
   ) {
     return this.traces
-      .getTracer("hodemail")
+      .getTracer("hodeconnect")
       .startSpan(name, { kind, attributes }, parent(carrier));
   }
   finish(
@@ -153,7 +153,7 @@ export class Signals {
     span?.setAttributes(attributes);
     if (failed) span?.setStatus({ code: SpanStatusCode.ERROR });
     span?.end();
-    this.logs.getLogger("hodemail").emit({
+    this.logs.getLogger("hodeconnect").emit({
       context,
       body: name,
       severityNumber: failed ? 17 : 9,

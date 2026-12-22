@@ -4,7 +4,7 @@ import { statfsSync, writeFileSync, unlinkSync } from "node:fs";
 import { Signals } from "../dist/src/observability/signals.js";
 import { Observability } from "../dist/src/observability/metrics.js";
 
-const spool = "/run/hm-drill",
+const spool = "/run/hc-drill",
   { type, blocks, bsize } = statfsSync(spool);
 assert.equal(type, 0x01021994);
 assert(blocks * bsize <= 262144);
@@ -40,13 +40,13 @@ try {
   const body = await obs.registry.metrics();
   assert.match(
     body,
-    /hodemail_http_requests_total\{[^\n]*operation="capabilities"[^\n]*status="200"[^\n]* 1200\n/,
+    /hodeconnect_http_requests_total\{[^\n]*operation="capabilities"[^\n]*status="200"[^\n]* 1200\n/,
   );
   for (const [name, count] of Object.entries(signals.failures)) {
     assert.match(
       body,
       new RegExp(
-        'hodemail_export_failures_total\\{[^\\n]*signal="' +
+        'hodeconnect_export_failures_total\\{[^\\n]*signal="' +
           name +
           '"[^\\n]* ' +
           count +

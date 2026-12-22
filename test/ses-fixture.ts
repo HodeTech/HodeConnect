@@ -249,7 +249,7 @@ export async function matrix(
   t: TestContext,
   kind: "matrix" | "mailbox" = "matrix",
 ) {
-  const dir = mkdtempSync(join(tmpdir(), "hm-matrix-"));
+  const dir = mkdtempSync(join(tmpdir(), "hc-matrix-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   certificates(dir);
   const file = (name: string) => readFileSync(join(dir, name));

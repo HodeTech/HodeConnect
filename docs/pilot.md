@@ -7,22 +7,22 @@ For [template administration](integrations/template-library.md), configure a sep
 ## Durable development instance
 
 1. Use Node 22.18 or newer with pnpm 12.18. Install with `pnpm install --frozen-lockfile` and run `pnpm build`. Keep `package.json`, `contracts/openapi.yaml` and `contracts/templates.openapi.yaml` beside the `dist` directory. The two OpenAPI files supply the request validators.
-2. Create a private PostgreSQL 16 database. Run [001.sql](../db/001.sql), [002.sql](../db/002.sql), [003.sql](../db/003.sql), [004.sql](../db/004.sql), [005.sql](../db/005.sql), [006.sql](../db/006.sql), [007.sql](../db/007.sql) and [008.sql](../db/008.sql) in order **once each** as the migration owner in the public schema. On upgrade, complete the [per-scope safety reconciliation after 006](engineering/delivery.md#deployment-order-through-schema-008) before applying 007 or starting any service. Provision a separate non-owner login `hodemail` without administrative privileges, role inheritance, schema creation or RLS bypass. Create a separate non-owner control login with the restrictions in the [operator runbook](runbooks/access.md). Grant database connection and schema usage, then apply the following grants as the owner. The [demo harness](../scripts/local.mjs) performs the equivalent setup in its disposable database.
+2. Create a private PostgreSQL 16 database. Run [001.sql](../db/001.sql), [002.sql](../db/002.sql), [003.sql](../db/003.sql), [004.sql](../db/004.sql), [005.sql](../db/005.sql), [006.sql](../db/006.sql), [007.sql](../db/007.sql), [008.sql](../db/008.sql) and [009.sql](../db/009.sql) in order **once each** as the migration owner in the public schema. On upgrade, complete the [per-scope safety reconciliation after 006](engineering/delivery.md#deployment-order-through-schema-009) before applying 007 or starting any service. Provision a separate non-owner login `hodeconnect` without administrative privileges, role inheritance, schema creation or RLS bypass. Create a separate non-owner control login with the restrictions in the [operator runbook](runbooks/access.md). Grant database connection and schema usage, then apply the following grants as the owner. The [demo harness](../scripts/local.mjs) performs the equivalent setup in its disposable database.
 
 ```sql
-GRANT SELECT, INSERT, UPDATE ON hm_stream TO hodemail;
-GRANT SELECT, INSERT, UPDATE, DELETE ON hm_message TO hodemail;
-GRANT SELECT, INSERT, DELETE ON hm_event TO hodemail;
-GRANT SELECT, INSERT ON hm_evidence, hm_suppression, hm_catalog_revision, hm_template_version, hm_template_change TO hodemail;
-GRANT SELECT ON hm_control, hm_ledger, hm_gate, hm_intake TO hodemail;
-GRANT SELECT, INSERT ON hm_key TO hodemail;
-GRANT EXECUTE ON FUNCTION hm_check, hm_trust, hm_publish, hm_policies, hm_window, hm_prune_usage TO hodemail;
-GRANT SELECT, INSERT ON hm_review, hm_attempt_receipt TO hodemail;
-GRANT EXECUTE ON FUNCTION hm_safety, hm_lock_limits, hm_reserve, hm_resolve TO hodemail;
+GRANT SELECT, INSERT, UPDATE ON hm_stream TO hodeconnect;
+GRANT SELECT, INSERT, UPDATE, DELETE ON hm_message TO hodeconnect;
+GRANT SELECT, INSERT, DELETE ON hm_event TO hodeconnect;
+GRANT SELECT, INSERT ON hm_evidence, hm_suppression, hm_catalog_revision, hm_template_version, hm_template_change TO hodeconnect;
+GRANT SELECT ON hm_control, hm_ledger, hm_gate, hm_intake TO hodeconnect;
+GRANT SELECT, INSERT ON hm_key TO hodeconnect;
+GRANT EXECUTE ON FUNCTION hm_check, hm_trust, hm_publish, hm_policies, hm_window, hm_prune_usage TO hodeconnect;
+GRANT SELECT, INSERT ON hm_review, hm_attempt_receipt TO hodeconnect;
+GRANT EXECUTE ON FUNCTION hm_safety, hm_lock_limits, hm_reserve, hm_resolve TO hodeconnect;
 ```
 
-3. Prepare the application registry described below. Inject `HM_DB` (runtime PostgreSQL URI), `HM_MASTER` (stable, secret, 32 random bytes encoded as base64url) and `HM_REGISTRY` (absolute path to a protected JSON file) via the process supervisor. Keep credentials and plaintext out of the repository and console history. Use a private database connection with verified TLS for any remote test database.
-4. Run `HM_MODE=api pnpm start` and `HM_MODE=worker pnpm start` with the same registry and master key. `HM_MODE=all` is the combined local sink default. The API binds to `127.0.0.1` on `HM_PORT` or 3100. No external listener, public sign-up or production route is supplied.
+3. Prepare the application registry described below. Inject `HC_DB` (runtime PostgreSQL URI), `HC_MASTER` (stable, secret, 32 random bytes encoded as base64url) and `HC_REGISTRY` (absolute path to a protected JSON file) via the process supervisor. Keep credentials and plaintext out of the repository and console history. Use a private database connection with verified TLS for any remote test database.
+4. Run `HC_MODE=api pnpm start` and `HC_MODE=worker pnpm start` with the same registry and master key. `HC_MODE=all` is the combined local sink default. The API binds to `127.0.0.1` on `HC_PORT` or 3100. No external listener, public sign-up or production route is supplied.
 5. Verify the binding with `GET /v1/capabilities` before enabling a test producer. Exercise a small synthetic notification, wait for the feed and verify the receipt. Stop both processes before changing the registry. Changes take effect at startup.
 
 ## Isolated process mode
@@ -53,7 +53,7 @@ One item defines one stable service environment. The example uses a placeholder 
 
 - Add a second entry for billing with a distinct credential, `app=billing`, `from.billing` and `accountOrigin` set to an approved HTTPS origin without a trailing slash. Optional `support` specifies a fixed reply mailbox. The only link produced is `/billing` at that origin. Monitoring uses `from.alerts`. Each profile grants exactly one template family. Use separate apps for different sending permissions.
 - Rotate by introducing another expiring credential under the same item, restarting, testing the new key and removing the old verifier with another restart. Use [online revocation](runbooks/access.md) before removing the old verifier. Only upgraded processes enforce this control. Set `enabled=false` to disable the app, restart API and workers, then verify the stop. Jobs already handed off may still deliver. Disabled entries continue cleanup and feedback intake. Never reassign a scope to another owner or remove a registry entry with outstanding work.
-- New dispatches bind the used sender, template, locale, route and applicable reply or billing origin. Changes affecting that job stop dispatch. Feedback uses the separate route digest after 003. Legacy rows still require the complete old configuration. Keep the original configuration until its work and feedback have drained. Multi-revision cutover is a [later feature](providers.md). Never rotate `HM_MASTER` in place. Each initialized scope pins a key check. Loss of the secret prevents decryption, suppression lookups, intent matching and cursor validation.
+- New dispatches bind the used sender, template, locale, route and applicable reply or billing origin. Changes affecting that job stop dispatch. Feedback uses the separate route digest after 003. Legacy rows still require the complete old configuration. Keep the original configuration until its work and feedback have drained. Multi-revision cutover is a [later feature](providers.md). Never rotate `HC_MASTER` in place. Each initialized scope pins a key check. Loss of the secret prevents decryption, suppression lookups, intent matching and cursor validation.
 
 ## Delivery and data boundaries
 
@@ -70,9 +70,9 @@ The [Stockholm setup record](roadmap/phases/03-ses/qualification.md#stockholm-st
 
 The [provider adapter](../src/delivery/ses/send.ts) uses the [SES v2 SendEmail API](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) with one SDK attempt, UTF-8 text and HTML, an opaque attempt tag and a configuration set. The simulator route accepts only the enumerated [simulator addresses](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html). A simulator run transmits data to AWS. No such run is part of the local tests.
 
-Run [the offline rehearsal](runbooks/ses.md#local-rehearsal) with `pnpm ses:drill`. The [plan](runbooks/ses.md) supplies the separate `profile` fingerprint. Set `HM_SES_PROFILES` on private API and worker processes to the exact comma-separated set of reviewed fingerprints for all enabled SES apps. For a named test use the fingerprint from `pnpm --silent ses:test-profile` with the approved credential-free profile on standard input. Require a workload and active M2c catalog grants for each sender. This startup check preserves original intake access across profile changes.
+Run [the offline rehearsal](runbooks/ses.md#local-rehearsal) with `pnpm ses:drill`. The [plan](runbooks/ses.md) supplies the separate `profile` fingerprint. Set `HC_SES_PROFILES` on private API and worker processes to the exact comma-separated set of reviewed fingerprints for all enabled SES apps. For a named test use the fingerprint from `pnpm --silent ses:test-profile` with the approved credential-free profile on standard input. Require a workload and active M2c catalog grants for each sender. This startup check preserves original intake access across profile changes.
 
-An authorized test requires `environment=staging`, [private](runbooks/private.md) API, worker and intake processes, explicit `HM_ALLOW_SIMULATOR=yes` for simulators or `HM_ALLOW_SES_TEST=yes` for named tests in all three, a verified sender and an isolated route. Enabled SES profiles must also set `sharedSafety: true` and supply all five limits and an explicit tariff under [capacity](engineering/workflows.md). Do not enable sharing on an existing service by editing the registry. A new trust boundary requires independent data approval and migration. The following shape illustrates resource names only.
+An authorized test requires `environment=staging`, [private](runbooks/private.md) API, worker and intake processes, explicit `HC_ALLOW_SIMULATOR=yes` for simulators or `HC_ALLOW_SES_TEST=yes` for named tests in all three, a verified sender and an isolated route. Enabled SES profiles must also set `sharedSafety: true` and supply all five limits and an explicit tariff under [capacity](engineering/workflows.md). Do not enable sharing on an existing service by editing the registry. A new trust boundary requires independent data approval and migration. The following shape illustrates resource names only.
 
 ```json
 {"type":"ses-simulator","region":"eu-central-1","account":"123456789012",

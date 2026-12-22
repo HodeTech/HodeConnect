@@ -18,7 +18,7 @@ function record(source, name, status, incident) {
 }
 
 // This timer and local incident log survive simultaneous failure of both
-// monitoring processes. No HodeMail call or Alertmanager route is involved.
+// monitoring processes. No HodeConnect call or Alertmanager route is involved.
 const health = {};
 async function watch(target, url) {
   let misses = 0;
@@ -104,7 +104,7 @@ export function receiver(webhook, historyKey) {
           const started = Date.parse(event.startsAt);
           if (
             typeof name !== "string" ||
-            !/^HodeMail[A-Za-z]{1,64}$/.test(name) ||
+            !/^HodeConnect[A-Za-z]{1,64}$/.test(name) ||
             !Number.isFinite(started) ||
             !["firing", "resolved"].includes(event.status)
           )

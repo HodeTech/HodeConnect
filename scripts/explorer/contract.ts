@@ -26,7 +26,7 @@ const operation = z.strictObject({
         .optional(),
     }),
   ),
-  "x-hodemail-console": z.strictObject({
+  "x-hodeconnect-console": z.strictObject({
     hint: prose,
     permission: prose,
     fields: dictionary,
@@ -48,7 +48,7 @@ const overlay = z.strictObject({
     z.strictObject({
       target: z.literal("$"),
       update: z.strictObject({
-        "x-hodemail-console": z.strictObject({
+        "x-hodeconnect-console": z.strictObject({
           authorization: prose,
           trace: prose,
           help: z.array(prose).min(1),
@@ -73,12 +73,14 @@ export function consoleContract(source: string) {
   const update = overlay.parse(parse(source)).actions[0].update;
   const spec = parse(readFileSync("contracts/openapi.yaml", "utf8"));
   sameKeys(update.paths, Object.keys(spec.paths));
-  spec["x-hodemail-console"] = update["x-hodemail-console"];
+  spec["x-hodeconnect-console"] = update["x-hodeconnect-console"];
   const variables = new Map<string, string>();
   for (const item of Object.values(update.paths))
     for (const op of Object.values(item)) {
       if (!op) throw Error("Missing operation");
-      for (const name of Object.keys(op["x-hodemail-console"].after.save ?? {}))
+      for (const name of Object.keys(
+        op["x-hodeconnect-console"].after.save ?? {},
+      ))
         variables.set(name, "sample");
     }
   for (const [path, methods] of Object.entries(update.paths)) {
@@ -90,10 +92,10 @@ export function consoleContract(source: string) {
     for (const [method, patch] of Object.entries(methods)) {
       if (!patch) throw Error("Missing operation");
       const op = base[method];
-      const meta = patch["x-hodemail-console"];
+      const meta = patch["x-hodeconnect-console"];
       op.summary = patch.summary;
       op.description = patch.description;
-      op["x-hodemail-console"] = meta;
+      op["x-hodeconnect-console"] = meta;
       sameKeys(
         patch.responses,
         Object.keys(op.responses).filter((key) => key !== "default"),

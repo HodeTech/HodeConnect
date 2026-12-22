@@ -15,11 +15,11 @@ function connect(name: string) {
   after(() => db.end());
   return db;
 }
-export const legacy = connect("HM_DB");
-export const api = connect("HM_API_DB"),
-  worker = connect("HM_WORKER_DB"),
-  intake = connect("HM_INBOX_DB"),
-  platform = connect("HM_PLATFORM_DB");
+export const legacy = connect("HC_DB");
+export const api = connect("HC_API_DB"),
+  worker = connect("HC_WORKER_DB"),
+  intake = connect("HC_INBOX_DB"),
+  platform = connect("HC_PLATFORM_DB");
 export const root = randomBytes(32),
   material = randomBytes(32);
 export const vault = new Vault(root, 1, new Map([[1, material]]));
@@ -61,7 +61,9 @@ export async function scoped(
   const c = await db.connect();
   try {
     await c.query("begin");
-    await c.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    await c.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
     const result = await c.query(sql, params);
     await c.query("commit");
     return result.rows;

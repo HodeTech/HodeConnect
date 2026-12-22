@@ -16,5 +16,7 @@
 
 [Kabul incelemesinde](../00-scope/review.md) M2c-08 için yalnız çevrimdışı teknik prova kabul edildi. Bağımsız ürün kabulü, korumalı arşivden kurtarma ve imzalı teslim kaydı zorunlu. M2c-05 ve M2c-07 için marka uyumu ve ürünün geçiş kararı açık.
 
+[M1-05](../01-rest/connect.md) ile uygulanacak 009 geçişi şablon kaynaklarını ve kuyruk bağlarını korur. Şablonlar e-posta kanalına aittir.
+
 ## Çıkış
 M2c-01 ve 02 ardından 03 ve 04, sonra 05 ve 06, son olarak 07 ve 08. M2c-09 yerel yönetim servisini ekler. Editör ekranı [M4b-04](../04b-console/README.md) kapsamındadır. Ürün ve güvenlik sorumluları gerçek hedefler, iki dilde görüntü, iş kuralı sahipliği, izin iptali, kayıt koruma, sürüm düşürme engeli, kurtarma ve farklı projelerin izolasyonu için kanıt bırakır. M2c müşteriye veya sağlayıcıya veri göndermeden doğrulanır. M3 DNS ve sağlayıcı doğrulamasını yapar. M4 aynı onaylı sürümle başlar.

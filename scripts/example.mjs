@@ -10,18 +10,18 @@ assert(
 );
 function demoToken() {
   try {
-    const token = readFileSync(process.env.HM_TOKEN_FILE, "utf8").trim();
+    const token = readFileSync(process.env.HC_TOKEN_FILE, "utf8").trim();
     if (/^[A-Za-z0-9_-]{43}$/.test(token)) return token;
   } catch {
     // Keep paths and credentials out of diagnostic output.
   }
   throw Error(
-    "Run the current demo export for HM_TOKEN_FILE and HM_EXPECTED_SCOPE",
+    "Run the current demo export for HC_TOKEN_FILE and HC_EXPECTED_SCOPE",
   );
 }
 const token = demoToken();
 const expected =
-  process.env.HM_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
+  process.env.HC_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
 async function call(path, options = {}, attempt = 0) {
   const response = await fetch("http://127.0.0.1:3100/v1/" + path, {
     ...options,
@@ -29,7 +29,7 @@ async function call(path, options = {}, attempt = 0) {
     signal: AbortSignal.timeout(5000),
     headers: {
       Authorization: "Bearer " + token,
-      "X-HodeMail-Expected-Scope": expected,
+      "X-HodeConnect-Expected-Scope": expected,
       ...options.headers,
     },
   });
@@ -75,7 +75,7 @@ assert.equal(app.environment, "development");
 assert.equal(
   [app.organization, app.project, app.application, app.environment].join("/"),
   expected,
-  "Unexpected demo profile. Check HM_EXPECTED_SCOPE",
+  "Unexpected demo profile. Check HC_EXPECTED_SCOPE",
 );
 for (const right of [
   "messages.write",
@@ -109,6 +109,7 @@ const entry = templates.find(
     (!t.content || t.content.id === t.revision),
 );
 assert(entry, "Missing active template for this application");
+body.channel = "email";
 body.sender = entry.sender;
 if (entry.content) body.template.content = entry.content;
 const now = Date.now();

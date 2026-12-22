@@ -1,6 +1,8 @@
-# HodeMail change history
+# HodeConnect change history
 
 ## Unreleased
+
+- **0.7.0 · M1-05** · HodeConnect is now the application, repository and package identity. [Email submissions](docs/integration.md) accept an optional `channel` equal to `email`. Existing intents retain their identities. Unsupported channels return 422. The [coordinated upgrade](docs/engineering/delivery.md#hodeconnect-07) requires schema 009, `HC_*` configuration, updated observability rules and the new scope header. Existing database keys and queue history stay valid. [M6-08](docs/roadmap/phases/06-service-mail/README.md) records the conditional SMS assessment.
 
 - **0.6.0 · M2c-09** · [Versioned PostgreSQL template library](docs/integrations/template-library.md) with a separate development editor credential, preview, publication, rollback, disable and tombstones. [Apply 008 and refresh grants](docs/runbooks/catalog.md) before startup. Application discovery now returns the content selector for catalog entries. Existing submissions keep using the active default. [M4b-04](docs/roadmap/phases/04b-console/README.md) tracks the editor UI. No live delivery approval.
 
@@ -16,11 +18,11 @@
 
 - **M3-01, M3-02 and M3-05** · [Stockholm staging](docs/roadmap/phases/03-ses/qualification.md#stockholm-staging) now has verified SES domains and encrypted feedback resources. Generated SNS and SQS resource policies include distinct statement IDs. Reissue offline plan digests. Application dispatch remains disabled.
 
-- **M3-03 and M3-04** · [Local simulator rehearsal](docs/runbooks/ses.md#local-rehearsal) covers English and Turkish, replay, rejection and recovery. Enabled simulator API and worker deployments require new `HM_SES_PROFILES` pins from reissued plans. The first invalid item stops dispatch while intake continues. Recognize account and tenant suppression in complaint events and quarantine contradictory bounce pairs. Recorded intake failure or expiry requires a higher epoch. Preserve late intake and independent send denial during recovery.
+- **M3-03 and M3-04** · [Local simulator rehearsal](docs/runbooks/ses.md#local-rehearsal) covers English and Turkish, replay, rejection and recovery. Enabled simulator API and worker deployments require new `HC_SES_PROFILES` pins from reissued plans. The first invalid item stops dispatch while intake continues. Recognize account and tenant suppression in complaint events and quarantine contradictory bounce pairs. Recorded intake failure or expiry requires a higher epoch. Preserve late intake and independent send denial during recovery.
 
 - **M3-01, M3-02 and M3-05** · [Offline SES preparation](docs/runbooks/ses.md) compares a reviewed staging profile with plan-specific DNS, DMARC, IAM, event routing, quota, five budget ceilings and decision records. No provisioning, customer contract change or AWS authorization.
 
-[PR #1](https://github.com/HodeTech/HodeMail/pull/1) merged into `main` on 22 December 2026. [Merge verification](docs/roadmap/acceptance.md#pr-1-merge) records local completion of M1, M2 and M2b and the remaining hosted checks. No version, deployment or provider authorization changed.
+[PR #1](https://github.com/HodeTech/HodeConnect/pull/1) merged into `main` on 22 December 2026. [Merge verification](docs/roadmap/acceptance.md#pr-1-merge) records local completion of M1, M2 and M2b and the remaining hosted checks. No version, deployment or provider authorization changed.
 
 - **M1** · [REST contract and examples](docs/roadmap/phases/01-rest/implementation.md) preserve JSON errors on long-lived connections, define retry handling, validate recipient cases and distinguish private mTLS access. Reconcile expired cursors. After loss of feed order, [reset each subscriber’s revision baseline](docs/integrations/events.md) in a new feed generation before reopening. Reconcile pending effects independently of message revisions and deduplicate by product operation and action type across generations.
 - **M2** · [Delivery and accounting](docs/roadmap/phases/02-hardening/handoff.md) check all five capacity ceilings, imported spend, dispatch eligibility and estimated costs at reservation. Rejected pre-send checks release the hold without consuming a provider retry. Verified legacy complaints preserve suppression. The final check covers combined workers. Local sink delivery settles atomically. Older disputed evidence can still race a call after that check.

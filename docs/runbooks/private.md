@@ -5,9 +5,9 @@
 ## Provision and start
 
 1. Freeze ingress and outbound mail. Follow the [migration order](../engineering/delivery.md). Create four distinct non-owner logins without inheritance, role memberships, administrative privileges, schema creation or RLS bypass. Grant database connection and public schema usage. Apply [roles.sql](../../db/roles.sql) once under the migration owner. Keep the [operator](access.md) separate. Remove the combined development login from a private installation. Verify role isolation, forced policies and rollback with no active transport.
-2. Supply a reviewed [registry](../pilot.md) and one protected directory per process. Set `HM_PRIVATE=yes`, `HM_REGISTRY`, `HM_SECRETS_DIR`, `HM_MODE` and a positive integer `HM_EPOCH` up to 2147483647. Omit `HM_DB` and `HM_MASTER`. Put a PostgreSQL URI with the role's login in `database`. Use `sslmode=verify-full` for remote connections with a trusted CA. Only that option and `sslrootcert` are supported. A parameter-free numeric loopback URI permits plaintext in the fixture. Any URI options require `verify-full`. Protect the registry (at most 1 MiB), secrets and keys with mode 0600 or 0400. Require regular files owned by the service user or root, a trusted mount path, a real immediate parent directory and no group or other writes. Use no symlinks. Public CA and leaf certificates may be readable. Use a managed mount, never a checked-in file.
+2. Supply a reviewed [registry](../pilot.md) and one protected directory per process. Set `HC_PRIVATE=yes`, `HC_REGISTRY`, `HC_SECRETS_DIR`, `HC_MODE` and a positive integer `HC_EPOCH` up to 2147483647. Omit `HC_DB` and `HC_MASTER`. Put a PostgreSQL URI with the role's login in `database`. Use `sslmode=verify-full` for remote connections with a trusted CA. Only that option and `sslrootcert` are supported. A parameter-free numeric loopback URI permits plaintext in the fixture. Any URI options require `verify-full`. Protect the registry (at most 1 MiB), secrets and keys with mode 0600 or 0400. Require regular files owned by the service user or root, a trusted mount path, a real immediate parent directory and no group or other writes. Use no symlinks. Public CA and leaf certificates may be readable. Use a managed mount, never a checked-in file.
 3. For the API and worker put one stable 32-byte random secret encoded as unpadded base64url in `lookup`. Use the original master for an upgrade. Shared safety domains require the same lookup across participating services. Initialize existing scopes before adding siblings. Supply `payload.json` only to API and worker. Its shape is `{"current":1,"keys":{"1":"<unique 32-byte base64url value>"}}`. Never reuse a value. At most eight versions may be mounted. Restrict access to logs, registry verifiers, database backups and all mounts.
-4. For API set `HM_API_TLS_DIR` containing the client trust CA `ca.pem`, server chain `cert.pem` and protected `key.pem`. The API terminates mTLS. Forward TLS unchanged through any ingress and configure clients with the server trust CA. Use an authenticated local probe with a client certificate for private TLS health endpoints. Configure each application with a unique `workload` equal to its client certificate SHA-256 fingerprint in lowercase hex without separators. Require TLS 1.3, a CA-issued client certificate with a lifetime at most 24 hours and the application's existing bearer. The server listens on loopback. Keep certificate verification end to end. Replace the fingerprint and restart under controlled drain before expiry. For simulator apps an updated client certificate requires a new workload fingerprint, reviewed plan, fresh evidence and coordinated replacement of both API and worker profile pins. Rotating only the bearer credential leaves pins unchanged. For [diagnostics](observability.md) use a separate CA, certificate and scrape token. Private plaintext OTLP is refused.
+4. For API set `HC_API_TLS_DIR` containing the client trust CA `ca.pem`, server chain `cert.pem` and protected `key.pem`. The API terminates mTLS. Forward TLS unchanged through any ingress and configure clients with the server trust CA. Use an authenticated local probe with a client certificate for private TLS health endpoints. Configure each application with a unique `workload` equal to its client certificate SHA-256 fingerprint in lowercase hex without separators. Require TLS 1.3, a CA-issued client certificate with a lifetime at most 24 hours and the application's existing bearer. The server listens on loopback. Keep certificate verification end to end. Replace the fingerprint and restart under controlled drain before expiry. For simulator apps an updated client certificate requires a new workload fingerprint, reviewed plan, fresh evidence and coordinated replacement of both API and worker profile pins. Rotating only the bearer credential leaves pins unchanged. For [diagnostics](observability.md) use a separate CA, certificate and scrape token. Private plaintext OTLP is refused.
 5. Start the API first to publish the catalog, capacity bindings and key version. The TLS context is constructed before publication. Scope changes commit individually. If a later scope or port binding fails, inspect every published generation and version and keep dispatch frozen until the fleet agrees. Check discovery and perform a canary only within an approved scope. Start any required intake before authorizing the worker. Review the route lease below. Keep all sessions on the same primary with synchronized clocks. Private operations reject observed differences over two seconds. Within that tolerance, primary time governs deadline checks and cleanup. The worker charges time since its last clock read against the remaining transport timeout. Check `/readyz` on the optional diagnostics port and confirm the actual lease and recent evidence separately.
 
 | Process or controller | DB principal | Extra outbound allowance beyond protected database |
@@ -22,7 +22,7 @@ Apply deny-by-default network policy at the host or orchestrator. The process sp
 
 ## Intake provisioning
 
-Use a trusted, isolated provisioning host with the reviewed API registry and key mount. After `pnpm build`, set `HM_REGISTRY`, `HM_SECRETS_DIR` and `HM_INTAKE_FILE` to protected paths. The destination must be a new file outside the source tree. Provision all scopes in the intake registry, including disabled routes still collecting evidence.
+Use a trusted, isolated provisioning host with the reviewed API registry and key mount. After `pnpm build`, set `HC_REGISTRY`, `HC_SECRETS_DIR` and `HC_INTAKE_FILE` to protected paths. The destination must be a new file outside the source tree. Provision all scopes in the intake registry, including disabled routes still collecting evidence.
 
 ```sh
 node --input-type=module <<'JS'
@@ -31,10 +31,10 @@ import {mountedVault} from './dist/src/access/keys.js'
 import {protectedFile} from './dist/src/access/tls.js'
 import {registry,scope} from './dist/src/access/registry.js'
 import {decode} from './dist/src/shared/json.js'
-const v = mountedVault(process.env.HM_SECRETS_DIR)
-const apps = registry(decode(protectedFile(process.env.HM_REGISTRY,1048576)))
+const v = mountedVault(process.env.HC_SECRETS_DIR)
+const apps = registry(decode(protectedFile(process.env.HC_REGISTRY,1048576)))
 const keys = Object.fromEntries(apps.map(scope).map(s => [s,v.intakeMaterial(s)]))
-writeFileSync(process.env.HM_INTAKE_FILE,JSON.stringify(keys),{mode:0o600,flag:'wx'})
+writeFileSync(process.env.HC_INTAKE_FILE,JSON.stringify(keys),{mode:0o600,flag:'wx'})
 JS
 ```
 
@@ -42,7 +42,7 @@ The generated bundle binds each recipient key to its scope check. A mismatch fai
 
 ## Simulator startup
 
-Before starting private API and worker processes, pin `HM_SES_PROFILES` from the independently approved [plans](ses.md). Use the `profile` value of each enabled SES application, separated by commas without spaces. Each digest binds the credential-free registry profile, workload, catalog and renderer. Never derive these pins from the running process. Mismatch or missing pins stop startup. Remove stale pins when disabling an entry or moving it to the sink. Intake does not use these pins. Use `HM_ALLOW_SIMULATOR=yes` for simulator routes and `HM_ALLOW_SES_TEST=yes` for named test routes. Each flag enables only its own type.
+Before starting private API and worker processes, pin `HC_SES_PROFILES` from the independently approved [plans](ses.md). Use the `profile` value of each enabled SES application, separated by commas without spaces. Each digest binds the credential-free registry profile, workload, catalog and renderer. Never derive these pins from the running process. Mismatch or missing pins stop startup. Remove stale pins when disabling an entry or moving it to the sink. Intake does not use these pins. Use `HC_ALLOW_SIMULATOR=yes` for simulator routes and `HC_ALLOW_SES_TEST=yes` for named test routes. Each flag enables only its own type.
 
 ## Authorize a route
 
@@ -52,7 +52,7 @@ For regular SES authorization, compare the [offline plan and observed controls](
 
 ```sql
 BEGIN;
-SELECT set_config('hodemail.scope', :'approved_scope', true);
+SELECT set_config('hodeconnect.scope', :'approved_scope', true);
 SELECT epoch, valid_until, enabled
 FROM hm_lease(:'approved_epoch'::integer, :'route_digest', LEAST(clock_timestamp() + interval '2 minutes', :'approved_until'::timestamptz), true);
 COMMIT;

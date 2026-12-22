@@ -1,12 +1,12 @@
 # Relavium Portal e-posta entegrasyonu
 
-**22 Aralık 2026 · M0-01 · Çevrimdışı gereksinim incelemesi.** İnceleme tabanı HodeMail 0.2.0, REST `/v1`. 0.3.0 çalışma kopyasında gönderim alanları da kontrol edildi. Portal’ın gerçek bağlantısı, onaylanmış göndericisi ve canlı trafiği yok. [Karar](../decisions/0002-product-templates.md) · [İnceleme kaydı](../roadmap/phases/00-scope/relavium.md) · [Kabul senaryoları](../roadmap/acceptance.md)
+**22 Aralık 2026 · M0-01 · Çevrimdışı gereksinim incelemesi.** İnceleme tabanı HodeConnect 0.2.0, REST `/v1`. 0.3.0 çalışma kopyasında gönderim alanları da kontrol edildi. Portal’ın gerçek bağlantısı, onaylanmış göndericisi ve canlı trafiği yok. [Karar](../decisions/0002-product-templates.md) · [İnceleme kaydı](../roadmap/phases/00-scope/relavium.md) · [Kabul senaryoları](../roadmap/acceptance.md)
 
 ## Sorumluluklar
 
-Portal iş olayını, üyeliği, ödeme sahibini, alıcıyı, dili, izni ve son geçerlilik anını belirler. HodeMail onaylı şablonu oluşturur, gönderici yetkisini, kısıtları, kuyruğu, aktarımı ve teslimat kanıtını yönetir. Hesap, ödeme, destek ve kampanya kararları Portal’da kalır. HodeMail’in teknik kuruluş kaydı müşteri çalışma alanına erişim vermez.
+Portal iş olayını, üyeliği, ödeme sahibini, alıcıyı, dili, izni ve son geçerlilik anını belirler. HodeConnect onaylı şablonu oluşturur, gönderici yetkisini, kısıtları, kuyruğu, aktarımı ve teslimat kanıtını yönetir. Hesap, ödeme, destek ve kampanya kararları Portal’da kalır. HodeConnect’in teknik kuruluş kaydı müşteri çalışma alanına erişim vermez.
 
-| Portal ihtiyacı | HodeMail’in sağlayacağı yetenek ve mevcut sınır | Portal’ın doğrulayacağı sonuç |
+| Portal ihtiyacı | HodeConnect’in sağlayacağı yetenek ve mevcut sınır | Portal’ın doğrulayacağı sonuç |
 | --- | --- | --- |
 | P02-01/02 · Giriş | [S01](identity.md) v1 alanları uyumlu. Metinde süre ve CLI ayrımı eksik. [M4-05](../roadmap/phases/04-rollout/README.md) giriş yükü ve kesinti koşullarını, [M6-01](../roadmap/phases/06-service-mail/README.md) yeni metni kapsar. | Kod üretimden itibaren beş dakika geçerli. Yenisi eskisini geçersiz kılar. Giriş kodu cihaz onaylamaz. |
 | P02-01 · Kurtarma | M6-01 ayrı kod ve sonuç açıklaması sunar. Giriş şablonu kullanılmaz. | Doğrulama sonrası diğer oturumlar kapanır ve bağlı giriş yöntemleri kaldırılır. Teslimat tek başına kurtarma başlatmaz. |
@@ -31,7 +31,7 @@ Portal iş olayını, üyeliği, ödeme sahibini, alıcıyı, dili, izni ve son 
 
 **Veri sınırı.** Şema yalnızca biçimi denetler. Cihaz adı ve plan için ürünün onayladığı görünen etiketleri kullan. Serbest kullanıcı metnini, ana makine adını veya adresi doğrudan aktarma. Konu ve önizleme alanlarına kod koyma. Bağlantıları sabit, doğrulanmış hedeflerden üret.
 
-**Tutar önerisi.** `expectedUsd` için iki ondalık haneli metin örneği `"20.00"`. İngilizce gösterim 20.00 USD, Türkçe gösterim 20,00 USD. Sayısal JSON, bilimsel gösterim ve yerelleştirilmiş tutar girişi reddedilir. HodeMail kur çevrimi, vergi hesabı veya yuvarlama yapmaz. Ölçek ve sınırlar Portal P00-06 ile kesinleşir. Etkinleştirmeden önce iki ekip de tutar biçimini ve kimlik doğrulama sonrası yönetim hedefini doğrular. Pilotun `/billing` yolu tek başına yeterli kanıt sağlamaz.
+**Tutar önerisi.** `expectedUsd` için iki ondalık haneli metin örneği `"20.00"`. İngilizce gösterim 20.00 USD, Türkçe gösterim 20,00 USD. Sayısal JSON, bilimsel gösterim ve yerelleştirilmiş tutar girişi reddedilir. HodeConnect kur çevrimi, vergi hesabı veya yuvarlama yapmaz. Ölçek ve sınırlar Portal P00-06 ile kesinleşir. Etkinleştirmeden önce iki ekip de tutar biçimini ve kimlik doğrulama sonrası yönetim hedefini doğrular. Pilotun `/billing` yolu tek başına yeterli kanıt sağlamaz.
 
 **Takvim.** Portal aylık yenilemeden üç gün, yıllık yenilemeden 30 ve yedi gün önce ayrı bildirimler planlar. Örneğin 30 Haziran için aylık bildirim 27 Haziran, yıllık bildirimler 31 Mayıs ve 23 Haziran tarihlerindedir. Takvimi Portal’da tut. İşlem anında üyeliği, tutarı ve çakışan zorunlu bildirimleri denetle. İptal veya iade incelemesinde bekleyen bildirimleri durdur. Eski gönderimi uzlaştırmadan aynı bildirim için yeni talep üretme.
 
@@ -41,10 +41,10 @@ Portal iş olayını, üyeliği, ödeme sahibini, alıcıyı, dili, izni ve son 
 2. Yeni anahtarı sunucuda doğrula. `GET /v1/capabilities` üzerinden kapsamı, süreyi, kotaları, sürümü, dili ve planlama hakkını denetle. Göndericiye `messages.write`, gerektiğinde sorgu ve iptal süreçlerine `messages.read` ve `messages.cancel` ver. Ayrı [olay okuyucusu](events.md) yalnızca `events.read` kullanır. `410` sonrası uzlaştırmayı aynı kapsamda `messages.read` yetkili durum okuyucusuna bırak. Anahtar değişiminde konumu ve gönderim kimliklerini koru.
 3. Portal iş olayıyla aynı işlemde alıcı ve bildirim başına tek çıkış kaydı, rastgele tekrar anahtarı ve özgün son tarih saklar. Ağ çağrısı işlem dışında yapılır. Doğrulanmış ASCII posta adresinin yerel kısmını, nokta ve etiketlerini koru. Portal’ın sentetik adres kuralını gerçek hesaplara uygulama. Kod, adres, cihaz adı, tutar ve özel bağlantıları kayıt, etiket veya olay referansına koyma.
 4. `202` kabulü, `delivered` alıcı sunucunun kabulünü gösterir. Erişim veya ödeme durumu değişmez. Yanıt kaybında bilinen kimliği sorgula. Kimlik yoksa yalnızca aynı gövde ve anahtarla özgün süre içinde sınırlı deneme yap. 429 ve 503 için bekleme önerisini uygula. 409, geç iptal ve `unknown` durumunda uzlaştır. Reddedilen şablonu eski bir sürüme indirgeme.
-5. Kapsam veya içerik hatasında etkilenen uygulamayı [duraklat](../runbooks/access.md). Süreleri ve engelleri koru. Geri yüklemede gönderim kapalıyken kayıtları uzlaştır. HodeMail dışında doğrudan gönderim yapma. M8 kapsamında şüpheli ek, yanlış konuşma, sahte yanıt ve otomatik yanıt döngüsü karantinaya alınır.
+5. Kapsam veya içerik hatasında etkilenen uygulamayı [duraklat](../runbooks/access.md). Süreleri ve engelleri koru. Geri yüklemede gönderim kapalıyken kayıtları uzlaştır. HodeConnect dışında doğrudan gönderim yapma. M8 kapsamında şüpheli ek, yanlış konuşma, sahte yanıt ve otomatik yanıt döngüsü karantinaya alınır.
 
 ## Kabul sırası
 
 - [Yerel kontrollerle](../engineering/delivery.md) `pnpm docs:check` çalıştır. Mevcut iki Portal şablonu ve beş aday iki dilde sınanır. Portal deposuna, anahtara veya çalışan sunucuya ihtiyaç yoktur.
 - [M0](../roadmap/phases/00-scope/README.md) veri, alıcı sınıfı, kapasite, sahip ve bütçe onaylarını toplar. [M4](../roadmap/phases/04-rollout/README.md) için uygun kritik olmayan bir bildirim seçilir. İlk denemeye giriş kodu ve Relavium yenilemesi alınmaz.
-- Gerçek bağlantı için Portal P00-07, ilgili HodeMail fazı ve ortam yetkisi gerekir. Yeni şablonlar için önce [M2c](../roadmap/phases/02c-catalog/README.md), ardından ilgili aile ve ürün doğrulaması gelir. Giriş için M4-05 ayrıca gerekir. İki deponun sürümlerini, izinleri, şablonları, dil incelemesini, kuyruk gecikmesini, durdurma provasını ve sorumlu onayını birlikte kaydet.
+- Gerçek bağlantı için Portal P00-07, ilgili HodeConnect fazı ve ortam yetkisi gerekir. Yeni şablonlar için önce [M2c](../roadmap/phases/02c-catalog/README.md), ardından ilgili aile ve ürün doğrulaması gelir. Giriş için M4-05 ayrıca gerekir. İki deponun sürümlerini, izinleri, şablonları, dil incelemesini, kuyruk gecikmesini, durdurma provasını ve sorumlu onayını birlikte kaydet.

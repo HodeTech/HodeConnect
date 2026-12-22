@@ -8,6 +8,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { digest, randomToken } from "../dist/src/access/registry.js";
+import { v1Namespace } from "../dist/src/shared/protocol.js";
 import { verifyLab } from "./upgrade-check.mjs";
 
 const ses = process.argv[2] === "ses";
@@ -37,7 +38,7 @@ if (
   throw Error("Expected a synthetic catalog product");
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8" }).trim();
-const dir = mkdtempSync(join(tmpdir(), "hodemail-pilot-"));
+const dir = mkdtempSync(join(tmpdir(), "hodeconnect-pilot-"));
 const nonce = randomBytes(32).toString("hex");
 const abort = new AbortController();
 const rolePassword = randomBytes(32).toString("hex");
@@ -75,6 +76,14 @@ function stop(signal) {
 }
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
+// Test the in-place upgrade from an 008 database with the previous
+// scoped setting. Demo, load and recovery use the clean-install scripts.
+function bootstrap(n) {
+  const sql = readFileSync("db/00" + n + ".sql", "utf8");
+  return test
+    ? sql.replaceAll("hodeconnect.scope", v1Namespace + ".scope")
+    : sql;
+}
 async function prepare(port) {
   const admin = new Pool({
     connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,
@@ -92,38 +101,38 @@ async function prepare(port) {
       }
     }
     await verifyLab(admin, nonce, "postgres");
-    await admin.query(readFileSync("db/001.sql", "utf8"));
-    await admin.query(readFileSync("db/002.sql", "utf8"));
-    await admin.query(readFileSync("db/003.sql", "utf8"));
+    await admin.query(bootstrap(1));
+    await admin.query(bootstrap(2));
+    await admin.query(bootstrap(3));
     if (review) {
       const { measureCascade } = await import("./review.mjs");
-      await measureCascade(admin, readFileSync("db/004.sql", "utf8"));
-    } else await admin.query(readFileSync("db/004.sql", "utf8"));
-    await admin.query(readFileSync("db/005.sql", "utf8"));
-    const migration = readFileSync("db/006.sql", "utf8");
+      await measureCascade(admin, bootstrap(4));
+    } else await admin.query(bootstrap(4));
+    await admin.query(bootstrap(5));
+    const migration = bootstrap(6);
     if (test) {
       const { verifyUpgrade } = await import("./upgrade-check.mjs");
-      await verifyUpgrade(
-        admin,
-        migration,
-        readFileSync("db/007.sql", "utf8"),
-        nonce,
-      );
+      await verifyUpgrade(admin, migration, bootstrap(7), nonce);
     } else {
       await admin.query(migration);
-      await admin.query(readFileSync("db/007.sql", "utf8"));
+      await admin.query(bootstrap(7));
     }
-    await admin.query(readFileSync("db/008.sql", "utf8"));
-    await admin.query(`create role hodemail login password '${rolePassword}' nosuperuser nobypassrls noinherit;
-  grant select,insert,update on hm_stream to hodemail;
-  grant select,insert,update,delete on hm_message to hodemail;
-  grant select,insert,delete on hm_event to hodemail;
-  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodemail;
-  grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodemail;
- grant select,insert on hm_key to hodemail;
- grant execute on function hm_check,hm_trust,hm_publish,hm_policies,hm_window,hm_prune_usage to hodemail;
- grant select,insert on hm_review,hm_attempt_receipt to hodemail;
- grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodemail;
+    await admin.query(bootstrap(8));
+    await admin.query(readFileSync("db/009.sql", "utf8"));
+    if (test) {
+      const { verifyScopeUpgrade } = await import("./upgrade-check.mjs");
+      await verifyScopeUpgrade(admin);
+    }
+    await admin.query(`create role hodeconnect login password '${rolePassword}' nosuperuser nobypassrls noinherit;
+  grant select,insert,update on hm_stream to hodeconnect;
+  grant select,insert,update,delete on hm_message to hodeconnect;
+  grant select,insert,delete on hm_event to hodeconnect;
+  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;
+  grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
+ grant select,insert on hm_key to hodeconnect;
+ grant execute on function hm_check,hm_trust,hm_publish,hm_policies,hm_window,hm_prune_usage to hodeconnect;
+ grant select,insert on hm_review,hm_attempt_receipt to hodeconnect;
+ grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
   grant select(scope) on hm_stream to hm_operator;
   grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
@@ -163,7 +172,7 @@ try {
       "POSTGRES_PASSWORD",
       "postgres@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
       "-c",
-      "hodemail.lab_nonce=" + nonce,
+      "hodeconnect.lab_nonce=" + nonce,
     ],
     {
       encoding: "utf8",
@@ -177,16 +186,16 @@ try {
     const env = {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
-      HM_DB: `postgres://hodemail:${rolePassword}@127.0.0.1:${port}/postgres`,
-      HM_MASTER: randomToken(),
-      HM_REGISTRY: registry,
+      HC_DB: `postgres://hodeconnect:${rolePassword}@127.0.0.1:${port}/postgres`,
+      HC_MASTER: randomToken(),
+      HC_REGISTRY: registry,
     };
     if (!demo && !bench && !review)
-      env.HM_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
-    if (load || restore || review) env.HM_LAB_NONCE = nonce;
+      env.HC_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
+    if (load || restore || review) env.HC_LAB_NONCE = nonce;
     if (test)
       for (const { name, password } of serviceRoles)
-        env[name.toUpperCase() + "_DB"] =
+        env["HC_" + name.slice(3).toUpperCase() + "_DB"] =
           `postgres://${name}:${password}@127.0.0.1:${port}/postgres`;
     if (restore) {
       const { restoreDrill } = await import("./restore.mjs");
@@ -240,7 +249,7 @@ try {
           });
           console.log(
             "For template management only",
-            `export HM_TEMPLATE_TOKEN_FILE='${file}'`,
+            `export HC_TEMPLATE_TOKEN_FILE='${file}'`,
           );
         }
         writeFileSync(
@@ -257,7 +266,7 @@ try {
         }
         console.log(
           "Local sink only. In another terminal run",
-          `export HM_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HM_TOKEN_FILE='${join(dir, "token")}'`,
+          `export HC_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HC_TOKEN_FILE='${join(dir, "token")}'`,
         );
       }
       if (stopping) throw Error("Startup cancelled");
@@ -286,12 +295,12 @@ try {
           const [line] = await Promise.race([once(lines, "line"), exited]);
           if (
             !stopping &&
-            line === "HodeMail listening on http://127.0.0.1:3100"
+            line === "HodeConnect listening on http://127.0.0.1:3100"
           ) {
             console.log(line);
             explorer.listen(3101, "127.0.0.1");
             await once(explorer, "listening");
-            console.log("HodeMail API console · http://127.0.0.1:3101");
+            console.log("HodeConnect API console · http://127.0.0.1:3101");
           } else if (!stopping) throw Error("Local demo API failed to start");
         } catch (error) {
           stop("SIGTERM");

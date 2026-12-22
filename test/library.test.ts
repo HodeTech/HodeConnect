@@ -120,7 +120,7 @@ async function setup(t: TestContext, name: string) {
         method,
         headers: {
           Authorization: "Bearer " + user,
-          ...(owner && { "X-HodeMail-Expected-Scope": owner }),
+          ...(owner && { "X-HodeConnect-Expected-Scope": owner }),
           ...(body !== undefined && { "Content-Type": "application/json" }),
           ...(match && { "If-Match": '"' + match + '"' }),
           ...(intent && { "Idempotency-Key": intent }),

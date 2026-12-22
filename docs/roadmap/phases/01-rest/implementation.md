@@ -1,6 +1,6 @@
 # M1-01 through M1-04 · Retrospective of the local REST pilot
 
-**Baseline.** The [design commit](https://github.com/HodeTech/HodeMail/commit/80ef0907a7ee3aff1d3a91dd5f646a703bf1cb92) introduced the scenario inventory, provider seam, offline console and proposed wire contract. The [implementation commit](https://github.com/HodeTech/HodeMail/commit/a5a91132d2a071866766fcc117c8466249e4f924) delivered the first running path on 21 December 2026. This record describes that revision. [M2](../02-hardening/README.md) changes operational access and admission quotas.
+**Baseline.** The [design commit](https://github.com/HodeTech/HodeConnect/commit/80ef0907a7ee3aff1d3a91dd5f646a703bf1cb92) introduced the scenario inventory, provider seam, offline console and proposed wire contract. The [implementation commit](https://github.com/HodeTech/HodeConnect/commit/a5a91132d2a071866766fcc117c8466249e4f924) delivered the first running path on 21 December 2026. This record describes that revision. [M2](../02-hardening/README.md) changes operational access and admission quotas.
 
 | Work | Why and how | Evidence and consequences |
 | --- | --- | --- |

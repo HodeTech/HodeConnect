@@ -38,6 +38,7 @@ function schema<T>(name: string) {
   });
 }
 type Request = Omit<Submission, "sender" | "expectedScope"> & {
+  channel?: "email";
   sender:
     | Sender
     | {
@@ -137,12 +138,14 @@ export function submission(body: unknown): Submission {
     }
     invalid();
   }
-  const { sender } = body;
+  // The original email intent has no channel field. Both wire spellings
+  // must resolve to its existing fingerprint, including on a v1 replay.
+  const { sender, channel: _email, ...message } = body;
   const normalized: Submission =
     typeof sender === "string"
-      ? { ...body, sender }
+      ? { ...message, sender }
       : {
-          ...body,
+          ...message,
           sender: sender.profile,
           expectedScope: [
             sender.organization,

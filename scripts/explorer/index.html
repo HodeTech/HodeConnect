@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>HodeMail · API Konsolu</title>
+    <title>HodeConnect · API Konsolu</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="icon" href="data:," />
     <script type="module" src="/app.js"></script>
@@ -42,17 +42,20 @@
       <div class="brand">
         <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true">
           <rect width="36" height="36" rx="10" fill="#315cf6" />
-          <path d="M7 11h22v14H7Z" fill="#b3ceff" />
-          <path d="m7 25 11-10 11 10" fill="white" />
-          <path
-            d="m7 12 11 9 11-9"
-            stroke="#315cf6"
-            stroke-width="2.6"
-            fill="#fff"
+          <g
+            fill="none"
+            stroke="#fff"
+            stroke-width="2.8"
+            stroke-linecap="round"
             stroke-linejoin="round"
-          />
+          >
+            <path d="M24 10a10 10 0 1 0 0 16M12 18h15" />
+            <circle cx="25" cy="10" r="2.6" fill="#fff" stroke="none" />
+            <circle cx="25" cy="26" r="2.6" fill="#fff" stroke="none" />
+            <circle cx="27" cy="18" r="2.6" fill="#fff" stroke="none" />
+          </g>
         </svg>
-        HodeMail
+        HodeConnect
       </div>
       <span class="product">API Konsolu</span
       ><span class="version" id="version"></span>
@@ -202,7 +205,7 @@
             <div id="headers" class="pane fields" hidden>
               <strong>Authorization</strong>
               <p>Geçici demo anahtarı yerel sunucuda eklenir.</p>
-              <strong>X-HodeMail-Expected-Scope</strong>
+              <strong>X-HodeConnect-Expected-Scope</strong>
               <p>hodetech/sample/backend/development · sabit demo kapsamı</p>
               <label for="accept">Accept</label>
               <select id="accept"></select>

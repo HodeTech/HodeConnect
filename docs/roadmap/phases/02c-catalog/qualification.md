@@ -9,7 +9,7 @@
 | İş | Yerel davranış ve sınırı |
 | --- | --- |
 | M2c-05 | [Motor](../../../../src/messages/engine.ts) yalnız sunucu markasında seçilen, sabit CSS ile çizilen dekoratif `pulse-1` işaretini destekler. Harici yükleme yoktur. [Katalog](../../../engineering/catalog.md) işareti marka sürümüne bağlar. Önceki çıktıları değiştirmemek için aynı motorun eski yolu korunmuştur. |
-| M2c-07 | [Profil](../../../../contracts/catalog/examples.json) ikinci nesilde iki dilde yeni marka ve metni etkinleştirir. Önceki sürüm yalnız bekleyen işler içindir. [İstek](../../../../contracts/examples/incident.json) hâlâ `alerts / monitor-change / 1` kullanır. Ürün tercihleri ve iş olayı kararı HodeMail dışında kalır. |
+| M2c-07 | [Profil](../../../../contracts/catalog/examples.json) ikinci nesilde iki dilde yeni marka ve metni etkinleştirir. Önceki sürüm yalnız bekleyen işler içindir. [İstek](../../../../contracts/examples/incident.json) hâlâ `alerts / monitor-change / 1` kullanır. Ürün tercihleri ve iş olayı kararı HodeConnect dışında kalır. |
 | M2c-08 | [Araç](../../../../scripts/catalog-release.mjs) geliştirme paketini [ayrı referansla](../../../../contracts/catalog/uptimefinch.lock.json) karşılaştırır. Arşivden izinleri temizlenmiş kapalı bir üst nesil üretir. [Bağımsız örnek](../../../../contracts/catalog/third.json) aynı API sözleşmesini kendi markası, metni, kapsamı ve göndericisiyle kullanır. |
 
 ## İlk prova · 362f33b
@@ -47,7 +47,7 @@ M2c-05 için gerçek marka ve erişilebilirlik incelemesi, posta istemcileri ve 
 
 ## M2c-05, M2c-07 ve M2c-08 · Kabul incelemesi
 
-22 Aralık 2026 · [İnceleme yetkisi, ürün kayıtları, ortam ve açık koşullar](../00-scope/review.md) · HodeMail `29189a2`. Çevrimdışı örneğin altı çıktısı ve sözleşme özeti [referansla](../../../../contracts/catalog/uptimefinch.lock.json) eşleşti. Ürün kararı gerçek entegrasyonu bekletiyor.
+22 Aralık 2026 · [İnceleme yetkisi, ürün kayıtları, ortam ve açık koşullar](../00-scope/review.md) · HodeConnect `29189a2`. Çevrimdışı örneğin altı çıktısı ve sözleşme özeti [referansla](../../../../contracts/catalog/uptimefinch.lock.json) eşleşti. Ürün kararı gerçek entegrasyonu bekletiyor.
 
 **M2c-05.** [Görüntüleme motoru](../../../../src/messages/engine.ts) ve [katalog testleri](../../../../test/catalog.test.ts) üzerinden değerlendirdim. [Marka rehberi](https://github.com/HodeTech/UptimeFinch/blob/fa4ffb03329f983029ff34c9684717b04b3c1079/website/assets/brand/guide.txt) ispinoz simgesini ve belirli renklerle yazı tiplerini tanımlıyor. `pulse-1`, yeşil vurgu ve Arial kullanan örneği marka olarak onaylamadım. Ürün onaylı e-posta uyarlamasını ayrı bir marka sürümünde ele alın. Önceki çıktıları değiştirmeyin.
 

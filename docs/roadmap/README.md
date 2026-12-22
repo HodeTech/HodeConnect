@@ -1,37 +1,39 @@
-# HodeMail · Geliştirme ve entegrasyon planı
+# HodeConnect · Geliştirme ve entegrasyon planı
 
-**23 Aralık 2026 · [PR #1](https://github.com/HodeTech/HodeMail/pull/1) tamamlandı.** 20 commit’te 119 dosyayı değiştiren çalışma [44893d7](https://github.com/HodeTech/HodeMail/commit/44893d7e9823ebb4c43b760a7572d9776a992263) ile `main` dalına alındı. 12 inceleme konuşması kapandı. [PR ve `development` için sentetik CI kontrolleri geçti](acceptance.md#pr-1-merge). SonarCloud analizi tamamlanmadı. Birleşme sonrasında `main` üzerindeki CI işi başlayamadı.
+**23 Aralık 2026 · [PR #1](https://github.com/HodeTech/HodeConnect/pull/1) tamamlandı.** 20 commit’te 119 dosyayı değiştiren çalışma [44893d7](https://github.com/HodeTech/HodeConnect/commit/44893d7e9823ebb4c43b760a7572d9776a992263) ile `main` dalına alındı. 12 inceleme konuşması kapandı. [PR ve `development` için sentetik CI kontrolleri geçti](acceptance.md#pr-1-merge). SonarCloud analizi tamamlanmadı. Birleşme sonrasında `main` üzerindeki CI işi başlayamadı.
 
 ## Bugün nerede duruyoruz?
 
-M0–M2c kapsamındaki **41 görevin 35’inde yerel geliştirme tamamlandı** (`local`). Altı görev sürüyor (`active`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı. M3 posta kutusu denemelerinin sonuçları aşağıda.
+M0–M2c kapsamındaki **42 görevin 36’sında yerel geliştirme tamamlandı** (`local`). Altı görev sürüyor (`active`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı. M3 posta kutusu denemelerinin sonuçları aşağıda.
 
 | Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
 | [M0](phases/00-scope/README.md) | 1 / 5 | M0-05 ile [ürün sınırları](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) | M0-01…04 için ürün, bütçe, veri ve operasyon kararları |
-| [M1](phases/01-rest/README.md) | 4 / 4 | Altı REST işlemi, [şablon sahipliği ve izinli CC/BCC](../integration.md#uygulama-ve-kopyalar), kalıcı kuyruk, tekilleştirme, iptal ve [olay akışı](../integrations/events.md) | [Yerel pilotun](phases/01-rest/README.md) tekrar denemesi ve eşleşen teslimat olayı için sorumlu onayı |
+| [M1](phases/01-rest/README.md) | 5 / 5 | [E-posta kanalı ve uyumluluk](phases/01-rest/connect.md), altı REST işlemi, [şablon sahipliği ve izinli CC/BCC](../integration.md#uygulama-ve-kopyalar), kalıcı kuyruk, tekilleştirme, iptal ve [olay akışı](../integrations/events.md) | [Yerel pilotun](phases/01-rest/README.md) tekrar denemesi ve eşleşen teslimat olayı için sorumlu onayı |
 | [M2](phases/02-hardening/README.md) | 13 / 13 | [Rezervasyon ve maliyet](phases/02-hardening/handoff.md), rol ayrımı, anahtar değişimi, kesinti, geri yükleme ve [yayın provası](phases/02-hardening/operations.md) | Hedef altyapı, kapasite, kurtarma, bağımsız operatör ve yayın kanıtları |
 | [M2b](phases/02b-observability/README.md) | 10 / 10 | [29 panel, 18 alarm](phases/02b-observability/implementation.md), iki işçi, kesinti ve toparlanma deneyleri | M2-07 dayanım kabulü, bağımsız çağrı zinciri, erişim ve maliyet doğrulaması |
 | [M2c](phases/02c-catalog/README.md) | 7 / 9 | İki dilde üç sözleşme, [veritabanında şablon yönetimi](phases/02c-catalog/library.md), ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | M2c-05 marka, M2c-07 gerçek ürün içeriği ve M2c-08 bağımsız teslim onayı |
 
 Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
-**M3 için yerel hazırlık tamamlandı.** [İzin listesi ve hata kaydı çalışmaları](phases/03-ses/qualification.md#named-mailbox-exercise) dahil [0.6.0 kapsam kontrolünde](acceptance.md) 149 test geçti. Bunların 15’i M3’e özel. Beş M3 görevinin tamamı, onaylı ortamda sağlayıcı kanıtı gerektirdiği için `blocked` durumunda.
+**M3 için yerel hazırlık tamamlandı.** [İzin listesi ve hata kaydı çalışmaları](phases/03-ses/qualification.md#named-mailbox-exercise) dahil [0.7.0 kapsam kontrolünde](acceptance.md) 151 test geçti. Bunların 15’i M3’e özel. Beş M3 görevinin tamamı, onaylı ortamda sağlayıcı kanıtı gerektirdiği için `blocked` durumunda.
 
 [Stockholm deneme ortamında](phases/03-ses/qualification.md#stockholm-staging) iki alan adı ve DKIM doğrulandı. Ürünlere ayrı şifreli geri bildirim kanalları kuruldu. Kök alan adları, yanıtların alınamaması ve DMARC ayarları mevcut M3 doğrulama koşullarıyla uyuşmuyor. Gönderim kapalı.
 
-**M3-02 ve M3-03 · [İzinli posta kutusu testi](phases/03-ses/qualification.md#named-mailbox-exercise).** Alıcı, HodeMail üzerinden gönderilen UptimeFinch test iletisinin ulaştığını doğruladı. SES kabulü ile teslimat olayı aynı kayıtla eşleşti. API kabulünden `delivered` durumuna geçiş 5,365 saniye sürdü. İki yetki reddinin rezervasyonları serbest bırakıldı. İlk deneme `unknown` durumunda ve [uzlaştırma](../runbooks/recovery.md) bekliyor. Onaylı test sona erdi. Gönderim izni kaldırıldı. Genel gönderim ve üretim onayı kapalı.
+**M3-02 ve M3-03 · [İzinli posta kutusu testi](phases/03-ses/qualification.md#named-mailbox-exercise).** Alıcı, HodeConnect üzerinden gönderilen UptimeFinch test iletisinin ulaştığını doğruladı. SES kabulü ile teslimat olayı aynı kayıtla eşleşti. API kabulünden `delivered` durumuna geçiş 5,365 saniye sürdü. İki yetki reddinin rezervasyonları serbest bırakıldı. İlk deneme `unknown` durumunda ve [uzlaştırma](../runbooks/recovery.md) bekliyor. Onaylı test sona erdi. Gönderim izni kaldırıldı. Genel gönderim ve üretim onayı kapalı.
+
+**Kanal kapsamı.** HodeConnect şu anda yalnız e-postayı destekler. [M6-08](phases/06-service-mail/README.md) SMS için olası ürün ihtiyacı ve teknik koşulların değerlendirilmesidir. Sağlayıcı seçimi ve SMS gönderimi açık değildir.
 
 ## Sıradaki işler
 
-1. **M2-09 · CI ve kalite kontrolleri.** Depo yöneticisi GitHub Actions çalıştırma engelini kaldırdıktan sonra [birleşme kontrolünü](https://github.com/HodeTech/HodeMail/actions/runs/51030906707) yeniden çalıştır. Mühendislik ekibi [SonarCloud kayıtlarını](phases/02-hardening/operations.md#pr-1-merge) güncel kodla karşılaştırsın ve sonucu kaydetsin.
+1. **M2-09 · CI ve kalite kontrolleri.** Depo yöneticisi GitHub Actions çalıştırma engelini kaldırdıktan sonra [birleşme kontrolünü](https://github.com/HodeTech/HodeConnect/actions/runs/51030906707) yeniden çalıştır. Mühendislik ekibi [SonarCloud kayıtlarını](phases/02-hardening/operations.md#pr-1-merge) güncel kodla karşılaştırsın ve sonucu kaydetsin.
 2. **M0-01 · İlk ürün ve bildirim.** Ürün sahibiyle isteğe bağlı, kritik olmayan bir iç bildirim seç. Yetkili göndericiyi, önceki gönderimin nasıl duracağını ve geri dönüş yolunu [karar formuna](phases/00-scope/README.md#decision-form) kaydet. [UptimeFinch geçişi](phases/00-scope/review.md) beklemede. [Relavium yenileme](phases/00-scope/relavium.md) M6-06’ya bağlı.
 3. **M0-02…04 · İşletim kararları.** Platform ve finans gerçek trafik profilini, bütçeyi ve eşikleri belirlesin. Veri ve güvenlik sorumluları saklama, silme ve anahtar yönetimini onaylasın. Operasyon ekibi nöbetçileri, bağımsız çağrı yolunu, kesinti ve veri kaybı sınırlarını belirlesin.
 4. **M2-07, M2b ve M2c · Paralel doğrulama.** Onaylı yük profiliyle [24 saatlik karşılaştırmayı](../engineering/performance.md) yap. İzleme açık ve kapalı sonuçları, bağımsız uyarıyı ve [yalıtılmış kurtarmayı](../runbooks/recovery.md) kaydet. Seçilen ürün için marka, iki dilde metin, gerçek posta istemcileri, korumalı arşiv ve bağımsız teslim kanıtlarını tamamla.
 
 ## Fazlar
 
-Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. 13 fazda toplam 73 görev var. M3’ün beş görevi dış kanıt bekliyor. M4 ve sonrasındaki 27 görev plan aşamasında. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.
+Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. 13 fazda toplam 75 görev var. M3’ün beş görevi dış kanıt bekliyor. M4 ve sonrasındaki 28 görev plan aşamasında. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.
 
 | Faz | İş listesi | Durum | Çıkış için bağımlılık | Sorumlu roller |
 | --- | --- | --- | --- | --- |
@@ -44,7 +46,7 @@ Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama 
 | M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M2c, M3 | Ürün ekibi, operasyon |
 | M4b | [Yönetim deneyimi ve raporlama](phases/04b-console/README.md) | planned | M4 | Ürün, arayüz, finans |
 | M5 | [İkinci sağlayıcı ve geçiş](phases/05-portability/README.md) | planned | M4 | Backend, operasyon |
-| M6 | [İşlemsel e-posta ve entegrasyonlar](phases/06-service-mail/README.md) | planned | M4 | Ürün ekipleri, backend |
+| M6 | [İşlemsel e-posta, entegrasyonlar ve olası SMS kanalı](phases/06-service-mail/README.md) | planned | M4 | Ürün ekipleri, backend |
 | M7 | [İzinli ticari iletiler](phases/07-campaigns/README.md) | planned | M4, M6 | Veri sorumlusu, pazarlama |
 | M8 | [Gelen ileti ve destek](phases/08-conversations/README.md) | planned | M4 | Destek, güvenlik |
 | M9 | [Dış müşteri kararı](phases/09-external/README.md) | planned | M4b, M5 | Ürün, güvenlik, finans |

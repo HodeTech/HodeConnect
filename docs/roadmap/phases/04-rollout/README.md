@@ -12,6 +12,6 @@
 
 **Exit.** A real non-critical notification and its recovery path pass in the approved window. Log costs, known gaps and owner decision per producer. Authentication remains gated until its own tests pass.
 
-**Stop and recovery.** Pause the service. Reconcile admitted IDs before resuming. Use only a compatible approved HodeMail revision for new product mail. Keep the affected feature paused when none is available. Escalate independently of email.
+**Stop and recovery.** Pause the service. Reconcile admitted IDs before resuming. Use only a compatible approved HodeConnect revision for new product mail. Keep the affected feature paused when none is available. Escalate independently of email.
 
 [Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)

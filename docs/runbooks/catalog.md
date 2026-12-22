@@ -2,6 +2,10 @@
 
 **M2c · Yerel geliştirme.** Bu prosedürü yalnız yalıtılmış geliştirme ortamında uygulayın. Platform mühendisi dağıtımı yürütür. Ürün ve içerik sahipleri metni ve hedefi, güvenlik sorumlusu izin ve veri kapsamını inceler. M2c-05, 07 ve 08 kanıtları tamamlanmadan üretime çıkılmaz.
 
+## 0.7.0 · Kapsam geçişi
+
+008 yüklüyse [009 ve yeni çalışma ayarlarını](../engineering/delivery.md#hodeconnect-07) uygulayın. Eski adımları yeniden çalıştırmayın. Eski kapsam ayarını kullanan ve 008 öncesindeki verisi korunacak kurulumlarda önce ilgili sürümün geçiş ve mutabakat adımlarıyla 008’i tamamlayın. Ardından 009’u uygulayın. Yeni kurulumlarda geçişlerin tamamı gerekir.
+
 ## 0.6.0 · Veritabanına geçiş
 
 1. Önceki sürümün sahiplik koşullarını kontrol edin. Trafiği ve gönderimi durdurun. Geri yüklenebilir bir yedek alın. [Dağıtım sırasıyla](../engineering/delivery.md) güncel 007’den [008](../../db/008.sql) geçişini bir kez uygulayın. Kapsam başına onaylı kayıtları, şema ve anahtarları koruyun. Rol yetkilerini yeniden uygulayın. Eski ikili dosyayla karışık çalıştırmayın.
@@ -23,7 +27,7 @@
 2. İlk katalog aktivasyonunda üreticiyi durdurun. Mevcut pilot işlerinin tamamlanmasına izin verin. Gerekirse yetkili istemciyle bekleyen işi iptal edin. `queued`, `scheduled`, `retry_wait` ve `dispatching` sayıları sıfırlanmalıdır. Uzun vadeli işler için geçişi erteleyin. `unknown` ve `submitted` için özgün kanıt yolunu koruyun. Yeni sağlayıcıya taşımayın.
 3. Önceki sürümün tüm yazıcılarını, API ve işçilerini durdurun. [Dağıtım sırasına](../engineering/delivery.md) göre eksik geçişleri tamamlayın. [005](../../db/005.sql) katalog kayıtlarını, [006](../../db/006.sql) kalıcı `content_revoked` işaretini, [007](../../db/007.sql) rol ve anahtar durumunu, [008](../../db/008.sql) sürüm ve yayın kayıtlarını sağlar. Kurulumu [birleşik pilot](../pilot.md) veya [özel rol yetkileriyle](../../db/roles.sql) doğrulayın. Özel modda yalnız API `hm_catalog_revision` tablosuna ekleme yapabilir ve `content_revoked` alanını günceller. Eski ikili dosya katalog neslini kontrol edemez. Yeniden başlatmayın.
 4. Katalog hazırlanmamış uygulamalar güncel şemada 0 neslinde pilot kurallarıyla çalışabilir. İlk katalog neslini en az 1 seçin. [Örneklerden](../../contracts/catalog/examples.json) yararlanın. Kapsamı, izinli gönderici alan adını, hesap kökünü, destek adresini, renk ve iki dilde metni doğrulayın. Kimlik bilgilerini ayrı koruyun.
-5. Korunan `HM_REGISTRY` dosyasını tüm süreçler için hazırlayın. Dosya doğrulamasında ve başlangıçta hata olursa trafiği açmayın. [Özel modda](private.md) nesli yalnız API yayımlar. Birleşik geliştirme yetkilerinde API veya işçiden ilk başlayan süreç etkinleştirir. Her uygulama ayrı bir işlem kullanır. Bir sonraki uygulamanın hatası önceki uygulamanın işlemini geri almaz. Bu nedenle her kapsamın etkin neslini ve özetini ayrı karşılaştırın.
+5. Korunan `HC_REGISTRY` dosyasını tüm süreçler için hazırlayın. Dosya doğrulamasında ve başlangıçta hata olursa trafiği açmayın. [Özel modda](private.md) nesli yalnız API yayımlar. Birleşik geliştirme yetkilerinde API veya işçiden ilk başlayan süreç etkinleştirir. Her uygulama ayrı bir işlem kullanır. Bir sonraki uygulamanın hatası önceki uygulamanın işlemini geri almaz. Bu nedenle her kapsamın etkin neslini ve özetini ayrı karşılaştırın.
 6. Önce üretici kapalıyken API’yi, ardından aynı paketle işçiyi başlatın. Her kapsamda `GET /v1/capabilities` görünümünü izin listesiyle karşılaştırın. [Sentetik denemede](../integrations/catalog.md) tek kayıt, beklenen marka, son olay ve iz sürekliliğini doğrulayın. [Ölçümlerde](observability.md) bekleyen iş yaşı, döngü hataları, `503` ve politika sonuçlarını izleyin. Yeni kabulü yalnız uyumlu kapsamda açın.
 
 ## İçerik değişikliği örneği

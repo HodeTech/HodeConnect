@@ -1,8 +1,10 @@
-# HodeMail roadmap
+# HodeConnect roadmap
 
 [Phase tracker and delivery order](roadmap/README.md) · [Acceptance scenarios](roadmap/acceptance.md) · [Engineering handbook](engineering/README.md)
 
 The phase tracker owns live execution status. This page preserves the original decision IDs. A local pass never opens an external route.
+
+[Message channels](decisions/0012-message-channels.md) defines the current email contract and the conditions for assessing another channel.
 
 ## Decisions and assumptions
 
@@ -15,5 +17,5 @@ The phase tracker owns live execution status. This page preserves the original d
 | D05 | Implemented locally | PostgreSQL coordinates jobs and an ordered pull feed. Each subscriber owns a checkpoint. API and workers can run separately. | Measured queue lag, contention or recovery needs justify extra infrastructure. |
 | D06 | Implemented locally | No automatic replay after an ambiguous handoff. Keep original bindings until evidence resolves. | A provider supplies an enforceable, independently tested guarantee covering the complete retry window. |
 | D07 | Proposed | Separate campaign, reply routing and mailbox responsibilities. | Consent, content and abuse controls are independently qualified. |
-| D08 | Confirmed service choice | All HodeTech projects use HodeMail for product email integrations. [Product requirements](decisions/0002-product-templates.md) inform the M2c catalog. | The owner changes the service boundary or introduces external sending identities. |
+| D08 | Confirmed service choice | All HodeTech projects use HodeConnect for product email integrations. [Product requirements](decisions/0002-product-templates.md) inform the M2c catalog. | The owner changes the service boundary or introduces external sending identities. |
 | D09 | Confirmed sequence, local implementation | [M2c](decisions/0005-catalog.md) and the [versioned library](decisions/0011-template-library.md) own brand profiles, template engine and product templates before M3 and M4. M6 expands later use cases. | A new product requires another schema, simultaneous API versions or independent publishing. |

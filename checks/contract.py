@@ -68,6 +68,8 @@ accepts("Problem", dict(problem["example"], code="unsupported"), False)
 invalid = [
     *(("login", "to.address", address) for address in addresses["reject"]),
     ("login", "provider", "ses"),
+    ("login", "channel", "sms"),
+    ("copies", "channel", None),
     ("login", "to.cc", [{"address": "copy@example.org"}]),
     ("renewal", "to.bcc", [{"address": "blind@example.org"}]),
     ("copies", "sender.profile", "accounts"),

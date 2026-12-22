@@ -35,7 +35,7 @@ flowchart LR
 
 ## Ölçümlerin yorumu
 
-[Ölçüm üreticisi](../../src/observability/metrics.ts) aşağıdaki adlara `hodemail_` öneki ekler. Sayaçlar süreçle sıfırlanır. Dağılım ölçüleri saniye cinsindendir. [Kayıt ve alarm kuralları](../../observability/prometheus/rules.yml) örnekleri 5 saniyede bir değerlendirir.
+[Ölçüm üreticisi](../../src/observability/metrics.ts) aşağıdaki adlara `hodeconnect_` öneki ekler. Sayaçlar süreçle sıfırlanır. Dağılım ölçüleri saniye cinsindendir. [Kayıt ve alarm kuralları](../../observability/prometheus/rules.yml) örnekleri 5 saniyede bir değerlendirir.
 
 | Ölçüm ailesi | Ne gösterir? | Yorum sınırı |
 | --- | --- | --- |

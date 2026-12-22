@@ -1,4 +1,4 @@
-# HodeMail dokümantasyonu
+# HodeConnect dokümantasyonu
 
 [**Güncel fazlar ve işler**](roadmap/README.md) · [**API’ye bağlan**](integration.md) · [**Operasyon müdahalesi**](runbooks/access.md)
 

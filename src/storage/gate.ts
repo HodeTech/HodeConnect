@@ -27,7 +27,9 @@ export async function intakeHeartbeat(
   let discard = false;
   try {
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
     // A failure or expired heartbeat requires a higher epoch. Persist this
     // across restarts and concurrent intakes under the existing scope lock.
     const result = await db.query<{ healthy: boolean }>(

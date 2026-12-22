@@ -16,7 +16,7 @@ function mailbox(box: Mailbox) {
 }
 function part(kind: "plain" | "html", text: string) {
   return [
-    "--hm-alternative",
+    "--hc-alternative",
     "Content-Type: text/" + kind + "; charset=UTF-8",
     "Content-Transfer-Encoding: base64",
     "",
@@ -40,11 +40,11 @@ export function rawAlert(
         : []),
       "Subject: " + words(mail.subject),
       "MIME-Version: 1.0",
-      'Content-Type: multipart/alternative; boundary="hm-alternative"',
+      'Content-Type: multipart/alternative; boundary="hc-alternative"',
       "",
       ...part("plain", mail.text),
       ...part("html", mail.html),
-      "--hm-alternative--",
+      "--hc-alternative--",
       "",
     ].join("\r\n"),
   );

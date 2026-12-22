@@ -24,8 +24,8 @@ import type { Tx } from "../src/storage/transaction.js";
 import type { Exercise } from "./crash-child.js";
 
 const now = Date.parse("2027-02-01T10:00:00Z");
-const pool = new Pool({ connectionString: process.env.HM_DB! });
-const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const pool = new Pool({ connectionString: process.env.HC_DB! });
+const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
 after(async () => {
   await pool.end();
 });
@@ -81,7 +81,7 @@ async function ledger(app: App) {
   const client = await pool.connect();
   try {
     await client.query("begin read only");
-    await client.query("select set_config('hodemail.scope',$1,true)", [
+    await client.query("select set_config('hodeconnect.scope',$1,true)", [
       scope(app),
     ]);
     return (
@@ -104,7 +104,7 @@ async function exercise<T>(
   run: (next: () => Promise<unknown>) => Promise<T>,
 ) {
   const child = fork(new URL("./crash-child.js", import.meta.url), [], {
-    env: { HM_DB: process.env.HM_DB, HM_MASTER: process.env.HM_MASTER },
+    env: { HC_DB: process.env.HC_DB, HC_MASTER: process.env.HC_MASTER },
     execArgv: [],
   });
   const exited = once(child, "exit");

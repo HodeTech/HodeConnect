@@ -11,6 +11,8 @@ import {
   scope,
   type App,
 } from "../src/access/registry.js";
+import { previousScopeHeader } from "../src/shared/protocol.js";
+import { credentialId } from "../src/access/control.js";
 import { Vault } from "../src/access/vault.js";
 import { server } from "../src/api/http.js";
 import {
@@ -23,9 +25,9 @@ import { SesTransport } from "../src/delivery/ses/send.js";
 import { simulatorRecipients } from "../src/delivery/routing.js";
 import { render } from "../src/messages/render.js";
 
-const pool = new Pool({ connectionString: process.env.HM_DB! });
+const pool = new Pool({ connectionString: process.env.HC_DB! });
 after(() => pool.end());
-const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
 const store = new Store(pool, vault, () => Date.parse("2027-02-01T10:00:00Z"));
 const fixture = (name: string) =>
   JSON.parse(readFileSync("contracts/" + name + ".json", "utf8"));
@@ -77,8 +79,8 @@ function sample(project: string) {
   const caller = { app, key: app.credentials[0]! };
   return { app, body, caller, token, reader };
 }
-async function http(t: TestContext) {
-  const setup = sample("http");
+async function http(t: TestContext, project = "http") {
+  const setup = sample(project);
   const { app, token, reader } = setup;
   await store.ready(app);
   const api = server([app], store);
@@ -97,6 +99,7 @@ async function http(t: TestContext) {
       body?: unknown;
       key?: string;
       expected?: string;
+      previous?: string;
       reader?: boolean;
     } = {},
   ) => {
@@ -104,7 +107,12 @@ async function http(t: TestContext) {
       method: opts.body || path.endsWith("/cancel") ? "POST" : "GET",
       headers: {
         Authorization: "Bearer " + (opts.reader ? reader : token),
-        "X-HodeMail-Expected-Scope": opts.expected ?? scope(app),
+        ...((opts.previous === undefined || opts.expected !== undefined) && {
+          "X-HodeConnect-Expected-Scope": opts.expected ?? scope(app),
+        }),
+        ...(opts.previous !== undefined && {
+          [previousScopeHeader]: opts.previous,
+        }),
         ...(opts.body !== undefined && {
           "Content-Type": "application/json",
           "Idempotency-Key": opts.key ?? randomToken(),
@@ -344,7 +352,9 @@ test("M1-01 | blind recipients have separate encrypted envelopes, restrictions, 
   const db = await pool.connect();
   try {
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
     const { rows } = await db.query(
       "select id,payload from hm_message where scope=$1",
       [scope(app)],
@@ -511,4 +521,55 @@ test("M1-01 | maximum fan-out reuses all nine IDs, obeys the whole-group retry t
       (m) => m.state === "failed",
     ),
   );
+});
+
+test("M1-05 | explicit and implicit email share one intent, unknown channels never enter the queue", async (t) => {
+  const { call, app, body } = await http(t, "channel");
+  const key = randomToken();
+  await call("capabilities", 200, { previous: scope(app) });
+  await call("templates", 403, {
+    previous: "other/project/backend/development",
+  });
+  await call("templates", 400, { previous: scope(app), expected: scope(app) });
+  for (const channel of ["sms", "", null, "EMAIL", ["email"]]) {
+    const invalid = await call("messages", 422, {
+      body: { ...body, channel },
+      key,
+    });
+    assert.equal(invalid.field, "channel");
+  }
+  assert.equal((await call("events", 200)).items.length, 0);
+  const { channel, ...legacy } = body;
+  assert.equal(channel, "email");
+  const original = await call("messages", 202, {
+    body: legacy,
+    key,
+    previous: scope(app),
+  });
+  assert.deepEqual(await call("messages", 202, { body, key }), original);
+  assert.equal((await call("events", 200)).items.length, 3);
+});
+
+test("M1-05 | v1 scope markers, ciphertext, key verifiers and credential revocations survive the rename", () => {
+  // Public synthetic compatibility vectors recorded on 9013287.
+  const v = new Vault(
+    Buffer.alloc(32, 1),
+    2,
+    new Map([[2, Buffer.alloc(32, 2)]]),
+  );
+  const s = "org/project/app/development";
+  assert.equal(
+    v.tag(s, "key-check", "v1"),
+    "sGZ0e0m1fpXOAgcFm8O27SBC4g2M_1N4o1ck4DImzdM",
+  );
+  assert.equal(v.verifier(s, 2), "ra3DtUBXsB_lfO8U1Z-3I65CS4uCmC6_GVdIXueBcxg");
+  assert.equal(
+    credentialId("0".repeat(64)),
+    "22efd00a48fc9f61d78575844ca00e8b0fbf3f0d075fcf3a1e6b55b9471b45ad",
+  );
+  const payload = Buffer.from(
+    "417f0addfe7a43b1de70ac3f3d870c02e650e08852e45483b3afac9c5886630b280f945c6166b07c61",
+    "hex",
+  );
+  assert.deepEqual(v.open(s, "legacy", payload), { test: true });
 });

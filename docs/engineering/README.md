@@ -1,4 +1,4 @@
-# HodeMail mühendislik el kitabı
+# HodeConnect mühendislik el kitabı
 
 **Sürüm 0.4.0 · Yerel doğrulama.** Ürün API’si `/v1`. Canlı ortam tanımlı değil. Sağlayıcı kimlik bilgisi, kullanıcı verisi veya kurum adına harcama gerektirmeden [yerel deneme](../../README.md) yapılabilir.
 
@@ -19,7 +19,7 @@
 
 ## Hangi belge hangi konuda geçerli?
 
-- Alan adları ve yanıt şemaları için OpenAPI, uygulanan veri yapısı için [001](../../db/001.sql), [002](../../db/002.sql), [003](../../db/003.sql), [004](../../db/004.sql), [005](../../db/005.sql), [006](../../db/006.sql), [007](../../db/007.sql) ve [008](../../db/008.sql) sıralı geçişleri esas alınır.
+- Alan adları ve yanıt şemaları için OpenAPI, uygulanan veri yapısı için [001](../../db/001.sql), [002](../../db/002.sql), [003](../../db/003.sql), [004](../../db/004.sql), [005](../../db/005.sql), [006](../../db/006.sql), [007](../../db/007.sql), [008](../../db/008.sql) ve [009](../../db/009.sql) sıralı geçişleri esas alınır.
 - [Pilot kurulumu](../pilot.md) ve [iş akışları](workflows.md) bugün çalışan davranışı açıklar. Hedef mimari, panel ve işletim önerileri gelecekteki işleri de içerir.
 - İş durumu ilgili fazdaki tek satırda tutulur. Kararlar gerekçeyi, uygulama kaydı değişikliği, kabul tablosu doğrulama sınırını gösterir. Yeni bir karar öncekinin yerini alırsa eski kayıt korunur.
 - Sürüm kaydı, kanıt ve kullanıcı rehberi aynı değişiklikle güncellenir. [Katkı kuralları](../../CONTRIBUTING.md) gelecekteki geliştirmeleri de kapsar.

@@ -43,6 +43,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T35 | Attempt to release without owner approval, rollback evidence or simulator proof | M2c precedes M3 and M4. A local test alone never qualifies a product. |
 | T36 | Cross application assertions, template discovery, visible and blind copies, quota exhaustion and replay | Reject mixed owners and unauthorized copies. Admit the entire intent once. Track, restrict and settle each envelope separately without leaking blind addresses. |
 | T37 | Save concurrently, preview without admission, publish and roll back, then disable and delete across a restart and a stale restore | One editor wins. Scope and variable rules hold. Jobs retain the admitted source. No retired work revives. A stale restore stays frozen. |
+| T38 | Replay an implicit email as explicit email, try a different channel and migrate an existing scope | The same IDs return. Unsupported channels never queue. Scope assertions, stored payloads, denials and ledger access remain consistent. |
 
 ## Relavium inventory · 22 December 2026
 
@@ -122,9 +123,9 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 
 ## PR 1 merge
 
-22 December 2026 · M2-09 and M2-10 · [PR #1](https://github.com/HodeTech/HodeMail/pull/1) merged into `main` as [44893d7](https://github.com/HodeTech/HodeMail/commit/44893d7e9823ebb4c43b760a7572d9776a992263). All 12 review threads were resolved. The merge and reviewed head `7d79bde` have identical Git trees.
+22 December 2026 · M2-09 and M2-10 · [PR #1](https://github.com/HodeTech/HodeConnect/pull/1) merged into `main` as [44893d7](https://github.com/HodeTech/HodeConnect/commit/44893d7e9823ebb4c43b760a7572d9776a992263). All 12 review threads were resolved. The merge and reviewed head `7d79bde` have identical Git trees.
 
-- The [PR](https://github.com/HodeTech/HodeMail/actions/runs/51028487123) and [development push](https://github.com/HodeTech/HodeMail/actions/runs/51028480644) passed synthetic verification, including catalog, recovery, load, observability and release rehearsals. On the final PR revision CodeRabbit reported a rate limit, Sourcery skipped review and SonarCloud was cancelled. The [main job](https://github.com/HodeTech/HodeMail/actions/runs/51030906707) could not start. [M2-09](phases/02-hardening/operations.md#pr-1-merge) tracks that gap and the local verification of the merge.
+- The [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51028487123) and [development push](https://github.com/HodeTech/HodeConnect/actions/runs/51028480644) passed synthetic verification, including catalog, recovery, load, observability and release rehearsals. On the final PR revision CodeRabbit reported a rate limit, Sourcery skipped review and SonarCloud was cancelled. The [main job](https://github.com/HodeTech/HodeConnect/actions/runs/51030906707) could not start. [M2-09](phases/02-hardening/operations.md#pr-1-merge) tracks that gap and the local verification of the merge.
 - [M2-10](phases/02-hardening/documentation.md) recorded local completion of M1, M2 and M2b. M0-01 through M0-04, M2c-05 and M2c-07 remain active. M2c-08 retains local evidence only. The [seven decisions](phases/00-scope/review.md) and the gates for M3 and M4 are unchanged. No release scenario received production approval.
 
 ## M3 preparation · 22 December 2026
@@ -159,3 +160,7 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 ## 23 December 2026 · M2c-09 · 0.6.0
 
 [T03, T05, T09, T17, T32–34, T37](phases/02c-catalog/library.md) · Local PostgreSQL 16 and HTTP, synthetic sink. The versioned library, SQL grant denials, concurrent save, scoped preview, reactivation without restoring revoked mail, pre-008 job handling and isolated restore with two missing library changes passed. No provider, independent approval or production qualification. [M4b-04](phases/04b-console/README.md) retains the staff UI and usability checks.
+
+## 23 December 2026 · M1-05 · 0.7.0
+
+[T01–03, T09, T12, T17, T36, T38](phases/01-rest/connect.md) · Synthetic local PostgreSQL, HTTP and browser runs on the renamed checkout. Scope migration, previous assertion handling, fixed v1 compatibility vectors and email idempotency passed. The [SMS assessment](phases/06-service-mail/README.md) is planned only. No external delivery is qualified.

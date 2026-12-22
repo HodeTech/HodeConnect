@@ -43,7 +43,7 @@ for (const app of apps) {
       });
       writeFileSync(
         prefix + ".html",
-        `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'"><title>HodeMail</title></head><body>${mail.html}</body></html>`,
+        `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'"><title>HodeConnect</title></head><body>${mail.html}</body></html>`,
         { mode: 0o600 },
       );
       console.log(

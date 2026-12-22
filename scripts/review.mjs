@@ -65,15 +65,15 @@ export async function measureCascade(admin, migration) {
 }
 
 async function exercise() {
-  labURL(process.env.HM_DB, "hodemail");
+  labURL(process.env.HC_DB, "hodeconnect");
   const pool = new Pool({
-    connectionString: process.env.HM_DB,
+    connectionString: process.env.HC_DB,
     max: 10,
     statement_timeout: 5000,
   });
   const store = new Store(
     pool,
-    new Vault(Buffer.from(process.env.HM_MASTER, "base64url")),
+    new Vault(Buffer.from(process.env.HC_MASTER, "base64url")),
   );
   const code = JSON.parse(
     readFileSync("contracts/examples/sign-in.json", "utf8"),
@@ -106,7 +106,7 @@ async function exercise() {
       randomToken(),
     );
   try {
-    await verifyLab(pool, process.env.HM_LAB_NONCE, "hodemail");
+    await verifyLab(pool, process.env.HC_LAB_NONCE, "hodeconnect");
     const jobs = await Promise.all(callers.slice(0, 4).map(send));
     const series = { 1: [], 4: [] };
     for (const count of [4, 1, 1, 4, 4, 1, 1, 4]) {
@@ -140,18 +140,18 @@ async function exercise() {
     }
     const app = apps[4];
     for (let n = 0; n < 24; n++) await send(callers[4]);
-    writeFileSync(process.env.HM_REGISTRY, JSON.stringify([app]), {
+    writeFileSync(process.env.HC_REGISTRY, JSON.stringify([app]), {
       flag: "wx",
       mode: 0o600,
     });
     const worker = spawn(process.execPath, ["dist/src/main.js"], {
-      env: { ...process.env, HM_MODE: "worker" },
+      env: { ...process.env, HC_MODE: "worker" },
       stdio: "inherit",
     });
     const done = once(worker, "exit");
     const db = await pool.connect();
     try {
-      await db.query("select set_config('hodemail.scope',$1,false)", [
+      await db.query("select set_config('hodeconnect.scope',$1,false)", [
         scope(app),
       ]);
       for (let n = 0; n < 100; n++) {

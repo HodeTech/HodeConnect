@@ -20,7 +20,7 @@ test("M2b-08 | receiver separates access, bounds bytes and validates the whole b
       signal: AbortSignal.timeout(3000),
     });
   const event = {
-    labels: { alertname: "HodeMailTargetDown", job: "collector" },
+    labels: { alertname: "HodeConnectTargetDown", job: "collector" },
     startsAt: new Date().toISOString(),
     status: "firing",
   };

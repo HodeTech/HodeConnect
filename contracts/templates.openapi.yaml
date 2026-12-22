@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: HodeMail template library
-  version: 0.6.0
+  title: HodeConnect template library
+  version: 0.7.0
   description: >
     Separate templates.manage credential, development sink and exact expected scope required.
     Never submit real recipient data, secrets, URLs or HTML. Preview has no delivery side effects.
@@ -16,7 +16,7 @@ components:
     Editor: {type: http, scheme: bearer}
   parameters:
     Scope:
-      name: X-HodeMail-Expected-Scope
+      name: X-HodeConnect-Expected-Scope
       in: header
       required: true
       schema: {type: string, pattern: '^(?:[a-z][a-z0-9-]{0,47}/){3}development$'}

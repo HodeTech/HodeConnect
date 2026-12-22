@@ -1,6 +1,6 @@
 # M2-11, M2-12, M2-13 · Teknik inceleme sonuçları
 
-**22 Aralık 2026 · 0.3.0 · yerel.** [4e8769e](https://github.com/HodeTech/HodeMail/commit/4e8769e141cc0029605d08d69b1ac1204ecb4c3f) incelemesindeki deneyler ve öneriler mevcut uygulamayla karşılaştırıldı. Özel deney dosyalarına bağımlılık yoktur. [Regresyon testleri](../../../../test/review.test.ts) ve [ölçüm aracı](../../../../scripts/review.mjs) depoda tekrar çalıştırılabilir. Bu çalışma bağımsız güvenlik onayı sağlamaz.
+**22 Aralık 2026 · 0.3.0 · yerel.** [4e8769e](https://github.com/HodeTech/HodeConnect/commit/4e8769e141cc0029605d08d69b1ac1204ecb4c3f) incelemesindeki deneyler ve öneriler mevcut uygulamayla karşılaştırıldı. Özel deney dosyalarına bağımlılık yoktur. [Regresyon testleri](../../../../test/review.test.ts) ve [ölçüm aracı](../../../../scripts/review.mjs) depoda tekrar çalıştırılabilir. Bu çalışma bağımsız güvenlik onayı sağlamaz.
 
 ## M2-11 · Süre dolumu ve saklama
 

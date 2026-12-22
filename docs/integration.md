@@ -1,8 +1,8 @@
-# Bir ürünü HodeMail’e bağlamak
+# Bir ürünü HodeConnect’e bağlamak
 
 [Şablon kütüphanesi](integrations/template-library.md) ayrı bir yetkiyle veritabanında taslak kaydetmeyi, önizlemeyi ve yayınlamayı sağlar. Ürününüze özel metin ve marka için [katalog denemesini](integrations/catalog.md) izleyin. Tek alıcılı eski istekler geçerlidir. Keşif yalnız etkin izinleri gösterir. [İşçi](engineering/queue-worker.md) kuyruktaki mesajı kabul edildiği içerikle işler.
 
-Bu rehber [yerel pilot](../README.md) içindir. Ürün, alıcının kim olduğunu ve mesajın ne zaman geçersiz olacağını belirler. HodeMail kayıt, şablon, kuyruk, sağlayıcı ve teslimat takibini yönetir. Ürünün kendi işlem kaydıyla gönderim niyetini birlikte sakla. Bir ödeme ya da oturum açma işlemini e-posta durumuna dayanarak onaylama.
+Bu rehber [yerel pilot](../README.md) içindir. Ürün, alıcının kim olduğunu ve mesajın ne zaman geçersiz olacağını belirler. HodeConnect kayıt, şablon, kuyruk, sağlayıcı ve teslimat takibini yönetir. Ürünün kendi işlem kaydıyla gönderim niyetini birlikte sakla. Bir ödeme ya da oturum açma işlemini e-posta durumuna dayanarak onaylama.
 
 Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md) kullan. [Katmanlar ve sahiplik](engineering/product-architecture.md) marka, uygulama yetkisi ve iş kararlarını ayırır.
 
@@ -44,11 +44,11 @@ Betikler yalnızca bu sayfanın belleğinde tutulur. Her editör için 4096 kara
 | OpenAPI alanı | Konsolda göründüğü yer |
 | --- | --- |
 | `summary`, `description`, `responses.<kod>.description` | İşlem adı, rehber, yanıtlar ve hata önerileri |
-| `x-hodemail-console.hint`, `permission`, `fields`, `usage` | Kısa açıklama, yetki, alan kılavuzu ve işleme özel kullanım |
-| `x-hodemail-console.variables` | Şablonlar kartlarında `şablon-anahtarı.alan` karşılığı Türkçe açıklama. Türler ve sınırlar API’den gelir. |
-| `x-hodemail-console.examples` | Gönderim örneklerinin adları ve sırası. Gövde verileri temel sözleşmedeki dosyalardan gelir. |
-| `x-hodemail-console.before`, `after`, `beforeHint` | İki editördeki **Örnek yükle** seçenekleri ve isteğe bağlı açıklama |
-| Kök `x-hodemail-console` | Ortak erişim açıklaması, istek takibi ve betik yardımı |
+| `x-hodeconnect-console.hint`, `permission`, `fields`, `usage` | Kısa açıklama, yetki, alan kılavuzu ve işleme özel kullanım |
+| `x-hodeconnect-console.variables` | Şablonlar kartlarında `şablon-anahtarı.alan` karşılığı Türkçe açıklama. Türler ve sınırlar API’den gelir. |
+| `x-hodeconnect-console.examples` | Gönderim örneklerinin adları ve sırası. Gövde verileri temel sözleşmedeki dosyalardan gelir. |
+| `x-hodeconnect-console.before`, `after`, `beforeHint` | İki editördeki **Örnek yükle** seçenekleri ve isteğe bağlı açıklama |
+| Kök `x-hodeconnect-console` | Ortak erişim açıklaması, istek takibi ve betik yardımı |
 
 YAML dosyasını kaydet ve konsolu yenile. Sayfa içindeki taslaklar silinir. Hazır betikleri kullanmak için editöre yükle. Değişiklikler için yeniden derleme gerekmez. **OpenAPI** düğmesi Türkçe açıklamalar, JSON kuralları ve gömülü örneklerle birleşik belgeyi indirir. Kişisel düzenlemeler veya oturum değerleri bu belgeye eklenmez. Katman hatalıysa dosyayı düzeltip sayfayı yenile. Değişikliği kayda almadan önce `pnpm verify` çalıştır.
 
@@ -64,7 +64,7 @@ Her kayıt tek bir `organization / project / app / environment` birleşimidir. B
 
 Bir servisin gönderim sürecine `messages.write`, durum sorgusuna `messages.read`, zamanlayıcısına gerekirse `messages.cancel` ver. Aynı servisin teslimat dinleyicisine ayrı bir `events.read` anahtarı tanımla. `410` sonrası uzlaştırma için aynı kapsamda `messages.read` yetkili bir durum okuyucusu hazırla. Bu anahtarlar aynı mesajları, kotaları ve tekrar önleme kayıtlarını paylaşır. Başka bir uygulama aynı projede olsa bile o olayları göremez. Birden fazla ürün izleyen dahili bir süreç, yetkili olduğu her servis için ayrı anahtar ve ayrı okuma konumu kullanır. Genel yetkili bir ürün anahtarı yoktur.
 
-İstemci sadece kendi ürün sunucusuna erişir. HodeMail anahtarını mobil uygulamaya, tarayıcıya, masaüstü yazılımına ya da dağıtılan CLI’a koyma. Anahtarın kapsamı sunucudaki [kayıt dosyasından](pilot.md) gelir. Kullanıcı isteğinden kuruluş, sağlayıcı, konu, HTML, bağlantı adresi veya gerçek gönderen seçilemez.
+İstemci sadece kendi ürün sunucusuna erişir. HodeConnect anahtarını mobil uygulamaya, tarayıcıya, masaüstü yazılımına ya da dağıtılan CLI’a koyma. Anahtarın kapsamı sunucudaki [kayıt dosyasından](pilot.md) gelir. Kullanıcı isteğinden kuruluş, sağlayıcı, konu, HTML, bağlantı adresi veya gerçek gönderen seçilemez.
 
 [Servis bazlı rehberler](integrations/README.md) · [Operasyon adımları](runbooks/access.md)
 
@@ -92,6 +92,8 @@ Her çağrıda `Authorization: Bearer <anahtar>` gönder. Örnek bir kimlik serv
 `templates` uygulamaya tanımlı profilleri gösterir. Yazma izni ayrıca gerekir. Limitler yapılandırılmış tavanlardır. Kalan kapasiteyi göstermez.
 
 ## 2. Gönderimi kaydet
+
+`channel` alanına `"email"` yazabilirsin. Göndermezsen e-posta seçilir. [Kapsamı açık gönderim örneğinde](../contracts/examples/alert-copies.json) kanal, gönderici uygulama, asıl alıcı ve kopyalar birlikte gösterilir. Aynı anahtarla yapılan tekrarda alanı atlamak ile `email` vermek aynı işlemdir. `sms` ve diğer değerler `422 invalid_message` döndürür. Başka kanala kendiliğinden geçiş yoktur. Kanal mesajın türünü belirler. Taşıyıcıyı HodeConnect seçer.
 
 `POST /v1/messages` için `Content-Type: application/json` ve rastgele bir `Idempotency-Key` zorunlu. Her işleme ayrı bir UUID üret. Tekrar denemelerde anahtarı, alıcıyı, içeriği ve son geçerlilik zamanını aynen koru. Örnek saat 1 Şubat 2027, 10.00 UTC. Çalışan [örnek istemci](../scripts/example.mjs) tarihi günceller.
 
@@ -128,7 +130,7 @@ Bir asıl alıcı ve izinli bildirimlerde isteğe bağlı kopyalar, en çok 32 K
 
 ## Uygulama ve kopyalar
 
-Anahtarı kendi yapılandırmandaki kurum, proje, uygulama ve ortamla karşılaştır. Altı işlemde de isteğe bağlı `X-HodeMail-Expected-Scope: hodetech/sample/backend/development` başlığı yanlış anahtarla işlem yapılmasını önler. Kapsamı sunucu belirler. Farklı bir değer gönderirsen `403` alırsın. Beklediğin kapsamı aynı çağrının cevabından üretme.
+Anahtarı kendi yapılandırmandaki kurum, proje, uygulama ve ortamla karşılaştır. Altı işlemde de isteğe bağlı `X-HodeConnect-Expected-Scope: hodetech/sample/backend/development` başlığı yanlış anahtarla işlem yapılmasını önler. Kapsamı sunucu belirler. Farklı bir değer gönderirsen `403` alırsın. Beklediğin kapsamı aynı çağrının cevabından üretme.
 
 `messages.write` ile `GET /v1/templates` çağır. `owner`, `key`, `version` ve `locale` yanında beklenen `content.id` değerini de karşılaştır. Aynı dilde birden çok şablon bulunabilir. Belirli yayını seçmek için kaydın tam `sender` nesnesini ve `template.content` içinde `content` değerini gönder. Seçim yoksa yalnız etkin varsayılan kullanılır. Katalog kullanmayan pilotta `content` bulunmaz. `variables` bir JSON Schema nesnesidir. `required` alanlarını ve `properties` içindeki tipleri, seçenekleri ve sınırları doğrula. [Katalog yazımı](integrations/catalog.md) metnin nasıl değiştirildiğini açıklar. Eski `"sender": "alerts"` biçimi anahtarın kapsamını kullanır. Hatalı bir anahtarı ayrıca tespit etmek için yeni nesneyi veya kapsam başlığını kullan.
 
@@ -161,7 +163,7 @@ Gönderim tek bir REST komutudur. Sonuçlar uygulama başına kalıcı bir olay 
 ```mermaid
 sequenceDiagram
     participant U as Ürün sunucusu
-    participant H as HodeMail API
+    participant H as HodeConnect API
     participant D as PostgreSQL
     participant W as İşçi
     participant T as Teslimat dinleyicisi
@@ -197,4 +199,4 @@ sequenceDiagram
 
 **Geri yükleme sonrası** eski imleç geçerli görünse bile [kurtarma prosedürünü](runbooks/recovery.md) uygula. Özgün olay sırası kurtarılamıyorsa gönderimi ve abone eylemlerini durdurulmuş tut. Operasyon ekibiyle yeni bir akış nesli başlat. API imleci nesil bilgisi taşımaz. Her abone için eski imleci ve sürüm eşiğini devreden çıkar. İzlenen her kimliği `messages.read` ile sorgula. Geri yüklenen durum daha düşük bir `revision` taşısa bile onu yeni başlangıç olarak kaydet. Tutulan ilk sayfadan itibaren görünümü yalnız yeni nesildeki artışlarla güncelle. `410` kurtarmasında olduğu gibi durum sorgusunda ve örtüşen olaylarda eksik eylemleri nesilden bağımsız anahtarla kuyruğa yaz. Tamamlanmış eylemleri yineleme. Eksik veya çelişkili kayıtları ayır ve hizmeti açmadan önce [her abonenin uzlaştırıldığını doğrula](integrations/events.md).
 
-SES’in SNS → SQS akışı HodeMail’in sağlayıcıdan teslimat bilgisi alması içindir. Ürünler bu kuyruğa erişmez. İleride imzalı webhook eklenirse aynı olay kimliği ve sürümü kullanılacak. Bağlantı kesintilerinde REST günlüğünden eksikler tamamlanabilecek.
+SES’in SNS → SQS akışı HodeConnect’in sağlayıcıdan teslimat bilgisi alması içindir. Ürünler bu kuyruğa erişmez. İleride imzalı webhook eklenirse aynı olay kimliği ve sürümü kullanılacak. Bağlantı kesintilerinde REST günlüğünden eksikler tamamlanabilecek.

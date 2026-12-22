@@ -7,11 +7,11 @@ import { registry } from "./access/registry.js";
 import { control } from "./access/control.js";
 
 async function main() {
-  const { HM_CONTROL_DB, HM_REGISTRY } = process.env;
-  if (!HM_CONTROL_DB || !HM_REGISTRY) throw Error();
-  const apps = registry(decode(protectedFile(HM_REGISTRY, 1048576)));
+  const { HC_CONTROL_DB, HC_REGISTRY } = process.env;
+  if (!HC_CONTROL_DB || !HC_REGISTRY) throw Error();
+  const apps = registry(decode(protectedFile(HC_REGISTRY, 1048576)));
   const pool = new Pool({
-    connectionString: databaseBinding(HM_CONTROL_DB),
+    connectionString: databaseBinding(HC_CONTROL_DB),
     max: 1,
     connectionTimeoutMillis: 3000,
     statement_timeout: 5000,

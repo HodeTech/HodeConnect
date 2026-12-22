@@ -1,6 +1,6 @@
 # Incident response and recovery
 
-The [local controls](access.md) and synthetic snapshot comparison below can be rehearsed offline. No production environment, paging destination or approved RTO/RPO exists. Record the responsible incident lead, event time, scope, last known revision, evidence source and next decision in an access-controlled incident record. Alert outside HodeMail.
+The [local controls](access.md) and synthetic snapshot comparison below can be rehearsed offline. No production environment, paging destination or approved RTO/RPO exists. Record the responsible incident lead, event time, scope, last known revision, evidence source and next decision in an access-controlled incident record. Alert outside HodeConnect.
 
 | Signal | Immediate containment | Verify before resuming |
 | --- | --- | --- |

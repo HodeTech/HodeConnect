@@ -41,7 +41,7 @@ begin
   loop
     execute format('alter table %I enable row level security', t);
     execute format('alter table %I force row level security', t);
-    execute format('create policy isolate on %I using (scope = current_setting(''hodemail.scope'', true)) with check (scope = current_setting(''hodemail.scope'', true))', t);
+    execute format('create policy isolate on %I using (scope = current_setting(''hodeconnect.scope'', true)) with check (scope = current_setting(''hodeconnect.scope'', true))', t);
   end loop;
 end $$;
 commit;

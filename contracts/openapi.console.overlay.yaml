@@ -1,14 +1,14 @@
 # Local demo only. The client loads examples into editors on request.
 overlay: 1.0.0
 info:
-  title: HodeMail · Türkçe API konsolu
+  title: HodeConnect · Türkçe API konsolu
   version: 1.0.0
 extends: ./openapi.yaml
 actions:
   - target: $
     update:
-      x-hodemail-console:
-        authorization: Authorization başlığını yerel demo sunucusu ekler. Uygulama anahtarını tarayıcıya girme. Tüm işlemlerde X-HodeMail-Expected-Scope başlığıyla beklenen kurum/proje/uygulama/ortam kontrol edilir.
+      x-hodeconnect-console:
+        authorization: Authorization başlığını yerel demo sunucusu ekler. Uygulama anahtarını tarayıcıya girme. Tüm işlemlerde X-HodeConnect-Expected-Scope başlığıyla beklenen kurum/proje/uygulama/ortam kontrol edilir.
         trace: Yanıttaki X-Request-Id ile isteği izleyebilirsin. Konsolun 502 yanıtı gönderimin sonucunu doğrulamaz.
           Aynı anahtar ve gövdeyi koru.
         help:
@@ -48,7 +48,7 @@ actions:
                 description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
               "503":
                 description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
-            x-hodemail-console:
+            x-hodeconnect-console:
               hint: Şablonu seç ve JSON gövdesini düzenle. Gerçek e-posta gönderilmez.
               beforeHint: Kopyalı örnekte body.to.cc.0.address ile ilk CC adresini düzenle.
               permission: messages.write
@@ -58,6 +58,7 @@ actions:
                   anahtarı değiştirme.
                 Content-Type · zorunlu başlık: application/json ile UTF-8 JSON gönder. En fazla 32 KiB. Bilinmeyen veya
                   tekrarlanan alan kabul edilmez.
+                channel · isteğe bağlı: Yalnız email desteklenir. Alanı atlamak aynı e-posta isteğini ifade eder. Diğer kanallar reddedilir.
                 sender · zorunlu: Şablonlar yanıtındaki sender nesnesini kullan. organization, project, application ve environment anahtarla eşleşmeli. profile onaylı göndericiyi seçer. Eski profil metni de geçerlidir.
                 to.address · zorunlu: Tek e-posta adresi, en çok 254 karakter. to.name isteğe bağlıdır, en çok 80 karakter.
                   Demoda yalnızca örnek veri kullan.
@@ -113,7 +114,7 @@ actions:
                 description: Retry-After kadar saniye bekle.
               "503":
                 description: Katalog nesli ve bağlantı durumunu denetle.
-            x-hodemail-console:
+            x-hodeconnect-console:
               hint: İzinli şablonları, sahiplerini ve değişkenleri incelemek için isteği gönder.
               permission: messages.write
               fields:
@@ -161,7 +162,7 @@ actions:
                 description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
               "503":
                 description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
-            x-hodemail-console:
+            x-hodeconnect-console:
               hint: Mesajın son durumunu ve işlem zamanlarını sorgula.
               permission: messages.read
               fields:
@@ -208,7 +209,7 @@ actions:
                 description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
               "503":
                 description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
-            x-hodemail-console:
+            x-hodeconnect-console:
               hint: Teslimata geçmemiş bir mesajı iptal et. Planlı yenileme örneğiyle deneyebilirsin.
               permission: messages.cancel
               fields:
@@ -243,7 +244,7 @@ actions:
                 description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
               "503":
                 description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
-            x-hodemail-console:
+            x-hodeconnect-console:
               hint: Durum değişikliklerini sırayla incele ve imleçle sonraki sayfaya geç.
               permission: events.read
               fields:
@@ -293,7 +294,7 @@ actions:
                 description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
               "503":
                 description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
-            x-hodemail-console:
+            x-hodeconnect-console:
               hint: Etkin şablonları, izinleri ve demo oturumunun sınırlarını incele.
               permission: Geçerli uygulama anahtarı
               fields:

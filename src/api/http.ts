@@ -1,5 +1,6 @@
 import { createServer as secureServer } from "node:https";
 import { tlsConfig, workload } from "../access/tls.js";
+import { scopeHeader, previousScopeHeader } from "../shared/protocol.js";
 import { libraryRoute } from "./library.js";
 import { Traffic } from "./traffic.js";
 import { encodeParent } from "../observability/signals.js";
@@ -58,7 +59,8 @@ async function route(
     "idempotency-key",
     "content-encoding",
     "host",
-    "x-hodemail-expected-scope",
+    scopeHeader,
+    previousScopeHeader,
     "if-match",
   ]) {
     if ((req.headersDistinct[header]?.length ?? 0) > 1) bad();
@@ -72,7 +74,10 @@ async function route(
     "x-provider",
   ])
     if (req.headers[k] !== undefined) bad();
-  const expected = req.headers["x-hodemail-expected-scope"];
+  const current = req.headers[scopeHeader],
+    previous = req.headers[previousScopeHeader];
+  if (current !== undefined && previous !== undefined) bad();
+  const expected = current ?? previous;
   if (expected !== undefined && expected !== scope(caller.app))
     throw new Problem(403, "forbidden");
   const { key } = caller;
@@ -86,8 +91,10 @@ async function route(
   if (
     path === "/v1/template-library" ||
     path?.startsWith("/v1/template-library/")
-  )
+  ) {
+    if (!expected) throw new Problem(403, "forbidden");
     return libraryRoute(req, res, caller, store, () => body(req));
+  }
   if (query !== undefined && path !== "/v1/events") bad();
   const post = req.method === "POST";
   const get = req.method === "GET";
@@ -184,7 +191,7 @@ export function server(
         req.resume();
       }
       if (p.status === 503 && !(error instanceof Problem))
-        console.error("HodeMail request failed", requestId);
+        console.error("HodeConnect request failed", requestId);
       if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
       if (p.status === 429) reason = releaseKey ? "quota" : "throttled";
       if (p.status === 503 && p.retryAfter === 30) reason = "paused";

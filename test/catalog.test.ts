@@ -42,10 +42,10 @@ import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";
 
 const pool = new Pool({
-  connectionString: process.env.HM_DB!,
+  connectionString: process.env.HC_DB!,
   statement_timeout: 5000,
 });
-const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
 after(() => pool.end());
 const profiles = z
   .array(z.record(z.string(), z.unknown()))
@@ -391,7 +391,7 @@ test("M2c-04 | activation withdraws every page of a large pending queue", async 
   const db = await pool.connect();
   try {
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
     // Only activation reads these synthetic rows. No recipient payload is required.
     await db.query(
       `insert into hm_message
@@ -406,7 +406,7 @@ test("M2c-04 | activation withdraws every page of a large pending queue", async 
     next.catalog!.grants = [];
     await store.ready(next);
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
     const result = await db.query(
       "select count(*)::int n from hm_message where scope=$1 and content_revoked",
       [s],
@@ -776,7 +776,7 @@ const runRelease = (cwd: string, ...args: string[]) =>
 const release = (...args: string[]) => runRelease(process.cwd(), ...args);
 
 test("M2c-05/08 | a parameter-only OpenAPI change blocks archive and restore", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "hodemail-contract-"));
+  const dir = mkdtempSync(join(tmpdir(), "hodeconnect-contract-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const path of [
     "contracts/catalog/examples.json",
@@ -848,7 +848,7 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
   const contents = file(archivePath);
   assert.doesNotMatch(
     contents,
-    /credential|recipient@|oncall@|inc_01ABC|sha256|HM_/i,
+    /credential|recipient@|oncall@|inc_01ABC|sha256|HC_/i,
   );
   assert.deepEqual(
     JSON.parse(contents).manifest,

@@ -1,155 +1,155 @@
 groups:
-  - name: hodemail.aggregate
+  - name: hodeconnect.aggregate
     interval: 5s
     rules:
-      - record: hodemail:requests:rate5m
-        expr: sum by (service_id,environment,provider,operation,status,status_family,reason) (rate(hodemail_http_requests_total[5m]))
-      - record: hodemail:request_seconds:p95
-        expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider,operation,status_family) (rate(hodemail_http_request_duration_seconds_bucket[5m])))
-      - record: hodemail:queue_seconds:p95
-        expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider,profile) (rate(hodemail_queue_wait_seconds_bucket[5m])))
-      - record: hodemail:snapshot:fresh
-        expr: (time() - hodemail_snapshot_timestamp_seconds < bool 20) == 1 and (time() - hodemail_snapshot_timestamp_seconds >= 0) and (hodemail_snapshot_timestamp_seconds > 0)
-      - record: hodemail:scope_missing
-        expr: max by (service_id,environment,provider) (hodemail_scope_expected == 1) unless on (service_id,environment,provider) hodemail:snapshot:fresh
-      - record: hodemail:coverage:complete
-        expr: (count(hodemail_scope_expected) > bool 0) unless on () hodemail:scope_missing
-      - record: hodemail:ready_messages:max
-        expr: max by (service_id,environment,provider) (hodemail_queue_ready and on (job,instance,service_id) hodemail:snapshot:fresh)
-      - record: hodemail:feedback_seconds:p95
-        expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider) (rate(hodemail_feedback_lag_seconds_bucket[5m])))
-      - record: hodemail:class_ready:max
-        expr: max without (instance,job,role) (hodemail_class_ready and on (job,instance,service_id) hodemail:snapshot:fresh)
-      - record: hodemail:class_oldest_seconds:max
-        expr: max without (instance,job,role) (hodemail_class_oldest_seconds and on (job,instance,service_id) hodemail:snapshot:fresh)
-      - record: hodemail:ledger_complete:min
+      - record: hodeconnect:requests:rate5m
+        expr: sum by (service_id,environment,provider,operation,status,status_family,reason) (rate(hodeconnect_http_requests_total[5m]))
+      - record: hodeconnect:request_seconds:p95
+        expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider,operation,status_family) (rate(hodeconnect_http_request_duration_seconds_bucket[5m])))
+      - record: hodeconnect:queue_seconds:p95
+        expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider,profile) (rate(hodeconnect_queue_wait_seconds_bucket[5m])))
+      - record: hodeconnect:snapshot:fresh
+        expr: (time() - hodeconnect_snapshot_timestamp_seconds < bool 20) == 1 and (time() - hodeconnect_snapshot_timestamp_seconds >= 0) and (hodeconnect_snapshot_timestamp_seconds > 0)
+      - record: hodeconnect:scope_missing
+        expr: max by (service_id,environment,provider) (hodeconnect_scope_expected == 1) unless on (service_id,environment,provider) hodeconnect:snapshot:fresh
+      - record: hodeconnect:coverage:complete
+        expr: (count(hodeconnect_scope_expected) > bool 0) unless on () hodeconnect:scope_missing
+      - record: hodeconnect:ready_messages:max
+        expr: max by (service_id,environment,provider) (hodeconnect_queue_ready and on (job,instance,service_id) hodeconnect:snapshot:fresh)
+      - record: hodeconnect:feedback_seconds:p95
+        expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider) (rate(hodeconnect_feedback_lag_seconds_bucket[5m])))
+      - record: hodeconnect:class_ready:max
+        expr: max without (instance,job,role) (hodeconnect_class_ready and on (job,instance,service_id) hodeconnect:snapshot:fresh)
+      - record: hodeconnect:class_oldest_seconds:max
+        expr: max without (instance,job,role) (hodeconnect_class_oldest_seconds and on (job,instance,service_id) hodeconnect:snapshot:fresh)
+      - record: hodeconnect:ledger_complete:min
         expr: |
           min by (service_id,environment,provider) (
-            (hodemail_ledger_complete and on (job,instance,service_id,environment,provider) hodemail:snapshot:fresh)
+            (hodeconnect_ledger_complete and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh)
             or on (job,instance,service_id,environment,provider)
-              (0 * (hodemail:snapshot:fresh or hodemail_scope_expected{role=~"worker|all"}))
+              (0 * (hodeconnect:snapshot:fresh or hodeconnect_scope_expected{role=~"worker|all"}))
           )
-      - record: hodemail:dispatch_configured:min
+      - record: hodeconnect:dispatch_configured:min
         expr: |
           min by (service_id,environment,provider) (
-            (hodemail_dispatch_configured and on (job,instance,service_id,environment,provider) hodemail:snapshot:fresh)
+            (hodeconnect_dispatch_configured and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh)
             or on (job,instance,service_id,environment,provider)
-              (0 * (hodemail:snapshot:fresh or hodemail_scope_expected{role=~"worker|all"}))
+              (0 * (hodeconnect:snapshot:fresh or hodeconnect_scope_expected{role=~"worker|all"}))
           )
-      - record: hodemail:ledger_attempts:max
-        expr: max without (instance,job,role) (hodemail_ledger_attempts and on (job,instance,service_id) hodemail:snapshot:fresh) and on (service_id,environment,provider) (hodemail:ledger_complete:min == 1)
-      - record: hodemail:ledger_usd_micros:max
-        expr: max without (instance,job,role) (hodemail_ledger_usd_micros and on (job,instance,service_id) hodemail:snapshot:fresh) and on (service_id,environment,provider) (hodemail:ledger_complete:min == 1)
-      - record: hodemail:application_utilization_ratio:max
-        expr: max without (instance,job,role) (hodemail_application_utilization_ratio and on (job,instance,service_id) hodemail:snapshot:fresh) and on (service_id,environment,provider) (hodemail:ledger_complete:min == 1)
-      - record: hodemail:scope_restricted:max
-        expr: max without (instance,job,role) (hodemail_scope_restricted and on (job,instance,service_id) hodemail:snapshot:fresh)
-      - record: hodemail:eligible:increase5m
-        expr: sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[5m]))
-      - record: hodemail:burn:ratio5m
-        expr: (sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[5m])) / hodemail:eligible:increase5m) / 0.001
-      - record: hodemail:eligible:increase1h
-        expr: sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[1h]))
-      - record: hodemail:burn:ratio1h
-        expr: (sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[1h])) / hodemail:eligible:increase1h) / 0.001
-      - record: hodemail:transitions:increase5m
-        expr: sum by (state,provider) (increase(hodemail_transitions_total[5m]))
-  - name: hodemail.alerts
+      - record: hodeconnect:ledger_attempts:max
+        expr: max without (instance,job,role) (hodeconnect_ledger_attempts and on (job,instance,service_id) hodeconnect:snapshot:fresh) and on (service_id,environment,provider) (hodeconnect:ledger_complete:min == 1)
+      - record: hodeconnect:ledger_usd_micros:max
+        expr: max without (instance,job,role) (hodeconnect_ledger_usd_micros and on (job,instance,service_id) hodeconnect:snapshot:fresh) and on (service_id,environment,provider) (hodeconnect:ledger_complete:min == 1)
+      - record: hodeconnect:application_utilization_ratio:max
+        expr: max without (instance,job,role) (hodeconnect_application_utilization_ratio and on (job,instance,service_id) hodeconnect:snapshot:fresh) and on (service_id,environment,provider) (hodeconnect:ledger_complete:min == 1)
+      - record: hodeconnect:scope_restricted:max
+        expr: max without (instance,job,role) (hodeconnect_scope_restricted and on (job,instance,service_id) hodeconnect:snapshot:fresh)
+      - record: hodeconnect:eligible:increase5m
+        expr: sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[5m]))
+      - record: hodeconnect:burn:ratio5m
+        expr: (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[5m])) / hodeconnect:eligible:increase5m) / 0.001
+      - record: hodeconnect:eligible:increase1h
+        expr: sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[1h]))
+      - record: hodeconnect:burn:ratio1h
+        expr: (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[1h])) / hodeconnect:eligible:increase1h) / 0.001
+      - record: hodeconnect:transitions:increase5m
+        expr: sum by (state,provider) (increase(hodeconnect_transitions_total[5m]))
+  - name: hodeconnect.alerts
     interval: 5s
     rules:
-      - alert: HodeMailTargetDown
-        expr: up{job=~"hodemail|collector|alertmanager|backends"} == 0
+      - alert: HodeConnectTargetDown
+        expr: up{job=~"hodeconnect|collector|alertmanager|backends"} == 0
         for: 15s
         labels: {severity: critical, owner: platform}
         annotations: {summary: "Scrape failed. Check process and network before restarting."}
-      - alert: HodeMailInventoryMissing
-        expr: absent(up{job="hodemail"}) or absent(up{job="collector"}) or absent(up{job="alertmanager"}) or absent(up{job="backends"})
+      - alert: HodeConnectInventoryMissing
+        expr: absent(up{job="hodeconnect"}) or absent(up{job="collector"}) or absent(up{job="alertmanager"}) or absent(up{job="backends"})
         for: 1m
         labels: {severity: critical, owner: platform}
         annotations: {summary: "Expected scrape job is absent."}
-      - alert: HodeMailNotReady
-        expr: hodemail_ready == 0
+      - alert: HodeConnectNotReady
+        expr: hodeconnect_ready == 0
         for: 30s
         labels: {severity: critical, owner: platform}
         annotations: {summary: "Check primary connectivity and worker cycles."}
-      - alert: HodeMailSnapshotStale
-        expr: hodemail_snapshot_timestamp_seconds unless hodemail:snapshot:fresh
+      - alert: HodeConnectSnapshotStale
+        expr: hodeconnect_snapshot_timestamp_seconds unless hodeconnect:snapshot:fresh
         for: 15s
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Queue gauges are stale. Do not interpret them as zero."}
-      - alert: HodeMailAuthQueueOld
-        expr: hodemail_auth_oldest_seconds > 10 and on (job,instance,service_id) hodemail:snapshot:fresh
+      - alert: HodeConnectAuthQueueOld
+        expr: hodeconnect_auth_oldest_seconds > 10 and on (job,instance,service_id) hodeconnect:snapshot:fresh
         for: 5s
         labels: {severity: critical, owner: delivery}
         annotations: {summary: "Authentication is waiting. Check pause, provider and capacity."}
-      - alert: HodeMailUnknownHandoff
-        expr: hodemail_unknown_oldest_seconds > 120 and on (job,instance,service_id) hodemail:snapshot:fresh
+      - alert: HodeConnectUnknownHandoff
+        expr: hodeconnect_unknown_oldest_seconds > 120 and on (job,instance,service_id) hodeconnect:snapshot:fresh
         for: 10s
         labels: {severity: critical, owner: delivery}
         annotations: {summary: "Unresolved handoff. Reconcile without resend."}
-      - alert: HodeMailFeedbackOutstanding
-        expr: hodemail_feedback_oldest_seconds > 300 and on (job,instance,service_id) hodemail:snapshot:fresh
+      - alert: HodeConnectFeedbackOutstanding
+        expr: hodeconnect_feedback_oldest_seconds > 300 and on (job,instance,service_id) hodeconnect:snapshot:fresh
         for: 30s
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Inspect outstanding provider evidence, delays and redrive."}
-      - alert: HodeMailServerErrors
+      - alert: HodeConnectServerErrors
         expr: |
-          (sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[5m]))
-            / hodemail:eligible:increase5m > 0.05)
-            and on (operation) hodemail:eligible:increase5m >= 20
+          (sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[5m]))
+            / hodeconnect:eligible:increase5m > 0.05)
+            and on (operation) hodeconnect:eligible:increase5m >= 20
         for: 1m
         labels: {severity: warning, owner: backend}
         annotations: {summary: "Sustained server errors. Check intentional stops and database health."}
-      - alert: HodeMailPoolPressure
-        expr: hodemail_pool_waiting > 0
+      - alert: HodeConnectPoolPressure
+        expr: hodeconnect_pool_waiting > 0
         for: 1m
         labels: {severity: warning, owner: backend}
         annotations: {summary: "Runtime database pool has persistent waiters."}
-      - alert: HodeMailSignalLoss
-        expr: sum by (instance) (increase(hodemail_export_failures_total[5m])) > 0 or sum by (instance) (increase(hodemail_instrumentation_errors_total[5m])) > 0
+      - alert: HodeConnectSignalLoss
+        expr: sum by (instance) (increase(hodeconnect_export_failures_total[5m])) > 0 or sum by (instance) (increase(hodeconnect_instrumentation_errors_total[5m])) > 0
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Telemetry failed. Check collector and storage separately from delivery."}
-      - alert: HodeMailUnsafeFeedback
-        expr: sum by (service_id) (increase(hodemail_feedback_total{result=~"invalid|quarantine|unmatched"}[5m])) > 0
+      - alert: HodeConnectUnsafeFeedback
+        expr: sum by (service_id) (increase(hodeconnect_feedback_total{result=~"invalid|quarantine|unmatched"}[5m])) > 0
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Check producer binding and protected redrive queue."}
-      - alert: HodeMailComplaint
-        expr: sum by (service_id) (increase(hodemail_feedback_total{result="complaint"}[5m])) > 0
+      - alert: HodeConnectComplaint
+        expr: sum by (service_id) (increase(hodeconnect_feedback_total{result="complaint"}[5m])) > 0
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Review complaint and associated holds."}
 
-      - alert: HodeMailBudgetBurn
+      - alert: HodeConnectBudgetBurn
         expr: |
-          (hodemail:burn:ratio5m > 14.4 and hodemail:burn:ratio1h > 14.4)
-            and (hodemail:eligible:increase5m >= 20)
-            and (hodemail:eligible:increase1h >= 100)
+          (hodeconnect:burn:ratio5m > 14.4 and hodeconnect:burn:ratio1h > 14.4)
+            and (hodeconnect:eligible:increase5m >= 20)
+            and (hodeconnect:eligible:increase1h >= 100)
         for: 1m
         labels: {severity: critical, owner: backend}
         annotations: {summary: "Sustained error budget burn. Inspect both windows and planned stops."}
-      - alert: HodeMailCapacityWarning
-        expr: hodemail:application_utilization_ratio:max >= 0.8
+      - alert: HodeConnectCapacityWarning
+        expr: hodeconnect:application_utilization_ratio:max >= 0.8
         for: 30s
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Check application capacity and open holds before increasing volume."}
-      - alert: HodeMailLedgerIncomplete
-        expr: hodemail:ledger_complete:min == 0
+      - alert: HodeConnectLedgerIncomplete
+        expr: hodeconnect:ledger_complete:min == 0
         for: 15s
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Verify ledger size, currency and clock before interpreting costs."}
-      - alert: HodeMailSeriesBudget
-        expr: scrape_samples_scraped{job="hodemail"} > 6000
+      - alert: HodeConnectSeriesBudget
+        expr: scrape_samples_scraped{job="hodeconnect"} > 6000
         for: 30s
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Review series dimensions and split before telemetry overload."}
-      - alert: HodeMailScopeMissing
-        expr: hodemail:scope_missing
+      - alert: HodeConnectScopeMissing
+        expr: hodeconnect:scope_missing
         for: 15s
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Expected scope has no fresh worker snapshot."}
-      - alert: HodeMailMissingWorker
+      - alert: HodeConnectMissingWorker
         expr: |
-          (up{job="hodemail",role=~"worker|all"} == 1 unless on (job,instance) hodemail_snapshot_timestamp_seconds)
-          or (absent(up{job="hodemail",role=~"worker|all"}) and on (job) up{job="hodemail",role=~"api|all"})
+          (up{job="hodeconnect",role=~"worker|all"} == 1 unless on (job,instance) hodeconnect_snapshot_timestamp_seconds)
+          or (absent(up{job="hodeconnect",role=~"worker|all"}) and on (job) up{job="hodeconnect",role=~"api|all"})
         for: 30s
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Check worker discovery and queue snapshots."}

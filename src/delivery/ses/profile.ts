@@ -52,9 +52,9 @@ export function verifySesStartup(
   const simulator = apps.some((a) => a.route.type === "ses-simulator");
   const test = apps.some((a) => a.route.type === "ses-test");
   if (
-    ((simulator || test) && (env.HM_PRIVATE !== "yes" || mode === "all")) ||
-    (simulator && env.HM_ALLOW_SIMULATOR !== "yes") ||
-    (test && env.HM_ALLOW_SES_TEST !== "yes") ||
+    ((simulator || test) && (env.HC_PRIVATE !== "yes" || mode === "all")) ||
+    (simulator && env.HC_ALLOW_SIMULATOR !== "yes") ||
+    (test && env.HC_ALLOW_SES_TEST !== "yes") ||
     // SDK clients in a process share a credential chain.
     (test &&
       mode !== "api" &&
@@ -62,5 +62,5 @@ export function verifySesStartup(
     (mode === "intake" && !simulator && !test)
   )
     throw Error("SES route not authorized");
-  if (mode !== "intake") verifySesProfiles(apps, env.HM_SES_PROFILES);
+  if (mode !== "intake") verifySesProfiles(apps, env.HC_SES_PROFILES);
 }

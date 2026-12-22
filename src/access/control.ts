@@ -1,3 +1,4 @@
+import { v1Namespace } from "../shared/protocol.js";
 import type { Pool, PoolClient } from "pg";
 import { isolatedRole } from "./database.js";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { digest, scope, type App } from "./registry.js";
 
 // A public identifier derived from the verifier. Never emit either token or verifier.
 export const credentialId = (verifier: string) =>
-  digest("hodemail:credential:v1:" + verifier);
+  digest(v1Namespace + ":credential:v1:" + verifier);
 export async function policy(db: PoolClient, s: string, id?: string) {
   const result = await db.query<{
     paused: boolean;
@@ -52,7 +53,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     await db.query("begin isolation level read committed");
     await db.query("set local lock_timeout='3s'");
     await db.query(
-      "select set_config('hodemail.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
+      "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
       [s],
     );
     const authorized = await db.query(

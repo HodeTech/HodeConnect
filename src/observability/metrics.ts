@@ -88,7 +88,7 @@ export class Observability {
     labelNames: readonly T[],
   ) {
     return new Counter<T>({
-      name: "hodemail_" + name,
+      name: "hodeconnect_" + name,
       help,
       labelNames: [...labelNames],
       registers: this.registers,
@@ -100,7 +100,7 @@ export class Observability {
     labelNames: readonly T[],
   ) {
     return new Gauge<T>({
-      name: "hodemail_" + name,
+      name: "hodeconnect_" + name,
       help,
       labelNames: [...labelNames],
       registers: this.registers,
@@ -113,7 +113,7 @@ export class Observability {
     boundaries = buckets,
   ) {
     return new Histogram<T>({
-      name: "hodemail_" + name,
+      name: "hodeconnect_" + name,
       help,
       labelNames: [...labelNames],
       buckets: boundaries,
@@ -314,7 +314,10 @@ export class Observability {
     this.registry.setDefaultLabels({ role });
     if (signals) this.registry.registerMetric(signals.exportFailures);
     if (defaults)
-      collectDefaultMetrics({ register: this.registry, prefix: "hodemail_" });
+      collectDefaultMetrics({
+        register: this.registry,
+        prefix: "hodeconnect_",
+      });
     this.registerHttp(unidentified);
     this.db.set(0);
     this.available.set(0);
@@ -387,7 +390,7 @@ export class Observability {
   request(method: string | undefined, url: string | undefined, id: string) {
     const op = operation(method, url);
     const start = performance.now();
-    const attrs = { "hm.operation": op, "hm.request_id": id };
+    const attrs = { "hc.operation": op, "hc.request_id": id };
     const span = this.record(() =>
       this.signals?.begin("http." + op, SpanKind.SERVER, attrs),
     );

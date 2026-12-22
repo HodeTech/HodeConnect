@@ -4,7 +4,7 @@
 
 ## Kayıt biçimi ve yetki sınırı
 
-Katalog, her uygulamanın güvenilir `HM_REGISTRY` kaydındaki isteğe bağlı `catalog` nesnesidir. Dosya marka, izin ve ilk sürümün kaynağıdır. [Karar 0011](../decisions/0011-template-library.md) ile kaynak metnin sürümleri ve yayın geçmişi PostgreSQL’de saklanır. Sahiplik, şema ve izin denetimleri süreç başlarken yapılır. Gönderim istemcisinden marka, gönderici adresi, motor, görsel, başlık veya izin tanımı kabul edilmez. Anahtarla gelen uygulama, kayıtlı kapsamı belirler.
+Katalog, her uygulamanın güvenilir `HC_REGISTRY` kaydındaki isteğe bağlı `catalog` nesnesidir. Dosya marka, izin ve ilk sürümün kaynağıdır. [Karar 0011](../decisions/0011-template-library.md) ile kaynak metnin sürümleri ve yayın geçmişi PostgreSQL’de saklanır. Sahiplik, şema ve izin denetimleri süreç başlarken yapılır. Gönderim istemcisinden marka, gönderici adresi, motor, görsel, başlık veya izin tanımı kabul edilmez. Anahtarla gelen uygulama, kayıtlı kapsamı belirler.
 
 | Alan | Kural |
 | --- | --- |

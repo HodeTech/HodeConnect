@@ -45,8 +45,8 @@ process.once("disconnect", () => process.exit(1));
 process.once("message", async (exercise: Exercise) => {
   const app = registry([exercise.app])[0]!;
   assert.equal(app.route.type, "sink");
-  const pool = new Pool({ connectionString: process.env.HM_DB! });
-  const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+  const pool = new Pool({ connectionString: process.env.HC_DB! });
+  const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
   const Model = exercise.mode === "admit" ? Interrupted : Store;
   const store = new Model(pool, vault, () => exercise.now);
   await store.ready(app);

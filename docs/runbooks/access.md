@@ -1,10 +1,10 @@
 # Bir servisi durdurma ve anahtar iptali
 
-**Kapsam** M2-01 ve M2-05, şema 008. Komutlar ayrı bir PostgreSQL hesabıyla çalışır. İşletim işlemlerini müşteri API’sine açmaz. Önce yetkili bir test ortamında dene. Komutun kullandığı uygulama kaydı, hizmetin etkin kaydıyla aynı olmalı.
+**Kapsam** M2-01 ve M2-05, şema 009. Komutlar ayrı bir PostgreSQL hesabıyla çalışır. İşletim işlemlerini müşteri API’sine açmaz. Önce yetkili bir test ortamında dene. Komutun kullandığı uygulama kaydı, hizmetin etkin kaydıyla aynı olmalı.
 
 ## Hazırlık
 
-1. [Kurulum](../pilot.md) adımlarını izle. [008.sql](../../db/008.sql) dahil tüm geçişler ve [özel mod rolleri](private.md) uygulanmış, tüm API ve işçi süreçleri güncellenmiş, ilgili servis en az bir kez başlatılmış olmalı. Eski sürümler kısıtlamayı uygulamaz.
+1. [Kurulum](../pilot.md) adımlarını izle. [009.sql](../../db/009.sql) dahil tüm geçişler ve [özel mod rolleri](private.md) uygulanmış, tüm API ve işçi süreçleri güncellenmiş, ilgili servis en az bir kez başlatılmış olmalı. Eski sürümler kısıtlamayı uygulamaz.
 2. Veritabanı sahibi, ayrı bir operatör hesabına bağlantı ve `public` şemasını kullanma izni verir. Hesap `NOINHERIT` olmalı. Başka bir role üye olmamalı ve tablo sahibi olmamalı. Yönetici, rol değiştirme, RLS atlama, şema oluşturma ve mesaj okuma yetkisi verme. Aşağıda örnek rol adı `hm_operator`. Kalıcı ortamda her operatör için ayrı oturum kimliği kullan.
 
 ```sql
@@ -13,7 +13,7 @@ GRANT SELECT, INSERT (scope, revision, action, ticket, credential_id)
   ON public.hm_control TO hm_operator;
 ```
 
-3. Güvenilir bir operatör oturumuna sır yöneticisinden `HM_CONTROL_DB` ve korumalı kayıt dosyasının yolu `HM_REGISTRY` sağla. Uzak bağlantıda `sslmode=verify-full` ve güvenilir sunucu sertifikası kullan. Operatörün `HM_MASTER`, uygulama anahtarı veya AWS erişimine ihtiyacı yoktur. Operatör bağlantısını API ve işçi süreçlerine verme. `pnpm build` ardından proje kökünde çalış. Demo operatör bağlantısını dışarı açmaz. `pnpm test` ayrı rollerle işlemleri otomatik doğrular.
+3. Güvenilir bir operatör oturumuna sır yöneticisinden `HC_CONTROL_DB` ve korumalı kayıt dosyasının yolu `HC_REGISTRY` sağla. Uzak bağlantıda `sslmode=verify-full` ve güvenilir sunucu sertifikası kullan. Operatörün `HC_MASTER`, uygulama anahtarı veya AWS erişimine ihtiyacı yoktur. Operatör bağlantısını API ve işçi süreçlerine verme. `pnpm build` ardından proje kökünde çalış. Demo operatör bağlantısını dışarı açmaz. `pnpm test` ayrı rollerle işlemleri otomatik doğrular.
 
 ## Müdahale sırası
 
@@ -63,7 +63,7 @@ Denetçi onaylı `approved_scope` değişkenini `psql` oturumunda ayarlar. Çık
 
 ```sql
 BEGIN READ ONLY;
-SELECT set_config('hodemail.scope', :'approved_scope', true);
+SELECT set_config('hodeconnect.scope', :'approved_scope', true);
 SELECT attempt, message_id, created, micros FROM public.hm_ledger
 WHERE outcome IS NULL ORDER BY created, attempt LIMIT 100;
 SELECT id, state, changed FROM public.hm_message

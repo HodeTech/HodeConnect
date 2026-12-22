@@ -44,7 +44,7 @@ async function observe(pool, s, vault, id, tags = []) {
   const db = await pool.connect();
   try {
     await db.query("begin isolation level repeatable read read only");
-    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
     const {
       rows: [stream],
     } = await db.query(
@@ -144,7 +144,7 @@ async function inspect(pool, s, vault, body, projection, seedMonth) {
   const db = await pool.connect();
   try {
     await db.query("begin isolation level repeatable read read only");
-    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
     const { rows: queued } = await db.query(
       "select id,payload,payload_version from hm_message where scope=$1 and state='queued'",
       [s],
@@ -280,8 +280,8 @@ export async function restoreDrill({ container, admin, env, signal }) {
       error.message.includes(code === "private-data" ? "unclassified" : code),
     );
   }
-  const readerURL = labURL(env.HM_DB, "hodemail");
-  labURL(env.HM_CONTROL_DB, "hm_operator", readerURL.port);
+  const readerURL = labURL(env.HC_DB, "hodeconnect");
+  labURL(env.HC_CONTROL_DB, "hm_operator", readerURL.port);
   const targetURL = labURL(
     admin.options.connectionString,
     "postgres",
@@ -294,8 +294,8 @@ export async function restoreDrill({ container, admin, env, signal }) {
     port.stdout.trim() === "127.0.0.1:" + readerURL.port,
     "Unexpected lab container",
   );
-  const runtime = new Pool({ connectionString: env.HM_DB });
-  const operator = new Pool({ connectionString: env.HM_CONTROL_DB });
+  const runtime = new Pool({ connectionString: env.HC_DB });
+  const operator = new Pool({ connectionString: env.HC_CONTROL_DB });
   readerURL.username = "hm_restore_reader";
   readerURL.password = randomBytes(32).toString("hex");
   readerURL.pathname = "/hm_restore";
@@ -323,10 +323,10 @@ export async function restoreDrill({ container, admin, env, signal }) {
   try {
     for (const [pool, login] of [
       [admin, "postgres"],
-      [runtime, "hodemail"],
+      [runtime, "hodeconnect"],
       [operator, "hm_operator"],
     ])
-      await verifyLab(pool, env.HM_LAB_NONCE, login);
+      await verifyLab(pool, env.HC_LAB_NONCE, login);
     const ensureAbsent = async () =>
       assert(
         (
@@ -337,7 +337,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       );
     await ensureAbsent();
     phase = "seed";
-    const lookup = Buffer.from(env.HM_MASTER, "base64url");
+    const lookup = Buffer.from(env.HC_MASTER, "base64url");
     const firstKey = randomBytes(32);
     const vault = new Vault(lookup, 1, new Map([[1, firstKey]]));
     const store = new Store(runtime, vault);
@@ -624,7 +624,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       and not has_column_privilege('hm_template_change','actor','SELECT') as redacted,
       not has_any_column_privilege('hm_message','UPDATE,INSERT') and not has_table_privilege('hm_message','DELETE,TRUNCATE') as read_only,
       (select bool_and(not has_database_privilege(login,current_database(),'CONNECT'))
-        from unnest(array['hodemail','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
+        from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
     assert(Object.values(target).every((value) => value === true));
     // Exercise the restored ACLs without enabling service connections.
     const acl = await restoredAdmin.connect();
@@ -633,7 +633,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
         ["hm_api", "api"],
         ["hm_worker", "worker"],
         ["hm_inbox", "intake"],
-        ["hodemail", "combined"],
+        ["hodeconnect", "combined"],
       ]) {
         await acl.query(`begin read only; set local role ${login}`);
         await verifyRuntime(acl, role);

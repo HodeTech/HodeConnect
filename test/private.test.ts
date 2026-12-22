@@ -355,7 +355,7 @@ test("M2-06 | stale writers and wrong readers are denied, rotation preserves ide
   );
 });
 test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted versions and request ceilings", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "hm-mtls-"));
+  const dir = mkdtempSync(join(tmpdir(), "hc-mtls-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   certificates(dir);
   const file = (name: string) => readFileSync(join(dir, name));
@@ -524,7 +524,7 @@ test(
   "M2-05 | separate mounted API and worker processes serve only their leased sink",
   { timeout: 60000 },
   async (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "hm-offline-"));
+    const dir = mkdtempSync(join(tmpdir(), "hc-offline-"));
     const app = fixture("process");
     const { post, write, caller } = services(app);
     const file = (name: string) => readFileSync(join(dir, name));
@@ -559,25 +559,25 @@ test(
       );
       save(
         mode + "/database",
-        process.env["HM_" + mode.toUpperCase() + "_DB"]!,
+        process.env["HC_" + mode.toUpperCase() + "_DB"]!,
       );
     }
     for (const override of [
-      { HM_PORT: "65536" },
-      { HM_EPOCH: "0" },
-      { HM_MODE: "all" },
-      { HM_MODE: "intake" },
-      { HM_MASTER: "unexpected" },
+      { HC_PORT: "65536" },
+      { HC_EPOCH: "0" },
+      { HC_MODE: "all" },
+      { HC_MODE: "intake" },
+      { HC_MASTER: "unexpected" },
     ]) {
       const failed = spawnSync(process.execPath, ["dist/src/main.js"], {
         env: {
-          HM_PRIVATE: "yes",
-          HM_REGISTRY: join(dir, "registry"),
-          HM_MODE: "api",
-          HM_SECRETS_DIR: join(dir, "api"),
-          HM_API_TLS_DIR: dir,
-          HM_PORT: "0",
-          HM_EPOCH: "1",
+          HC_PRIVATE: "yes",
+          HC_REGISTRY: join(dir, "registry"),
+          HC_MODE: "api",
+          HC_SECRETS_DIR: join(dir, "api"),
+          HC_API_TLS_DIR: dir,
+          HC_PORT: "0",
+          HC_EPOCH: "1",
           ...override,
         },
         encoding: "utf8",
@@ -591,13 +591,13 @@ test(
     const run = (role: "api" | "worker") => {
       const proc = spawn(process.execPath, ["dist/src/main.js"], {
         env: {
-          HM_PRIVATE: "yes",
-          HM_REGISTRY: join(dir, "registry"),
-          HM_MODE: role,
-          HM_PORT: "0",
-          HM_EPOCH: "1",
-          HM_SECRETS_DIR: join(dir, role),
-          ...(role === "api" ? { HM_API_TLS_DIR: dir } : {}),
+          HC_PRIVATE: "yes",
+          HC_REGISTRY: join(dir, "registry"),
+          HC_MODE: role,
+          HC_PORT: "0",
+          HC_EPOCH: "1",
+          HC_SECRETS_DIR: join(dir, role),
+          ...(role === "api" ? { HC_API_TLS_DIR: dir } : {}),
         },
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -667,7 +667,7 @@ test("M2-05 | stale route cannot consume newer work, pause and claim age fence t
     0,
   );
   assert(await dispatch(send, app, new Sink()));
-  const operator = new Pool({ connectionString: process.env.HM_CONTROL_DB! });
+  const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
   try {
     await post();
     const next = (await send.claim(app))!;
@@ -918,7 +918,7 @@ test("M2c-08 | only private API publishes a catalog and a withdrawn generation f
 });
 
 test("M2-05 M2b-09 | connection loss between queries is observed, discarded and recoverable", async () => {
-  const pool = new Pool({ connectionString: process.env.HM_DB!, max: 1 });
+  const pool = new Pool({ connectionString: process.env.HC_DB!, max: 1 });
   let errors = 0;
   observeConnectionLoss(pool, () => {
     errors++;
@@ -1021,7 +1021,7 @@ test("M2-03 | database validates published route, price, time, message and settl
 });
 
 test("M2-06 | restricted mounts, per-scope intake material and database bindings", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "hm-secret-"));
+  const dir = mkdtempSync(join(tmpdir(), "hc-secret-"));
   t.after(() => rmSync(dir, { force: true, recursive: true }));
   const path = join(dir, "intake.json");
   const s = scope(fixture("mount"));

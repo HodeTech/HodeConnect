@@ -123,7 +123,7 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
           if (path === "/openapi.yaml")
             res.setHeader(
               "Content-Disposition",
-              'attachment; filename="hodemail-openapi.yaml"',
+              'attachment; filename="hodeconnect-openapi.yaml"',
             );
           res.setHeader("Content-Type", file[0] + "; charset=utf-8");
           res.end(file[1]);
@@ -131,7 +131,7 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
         }
         if (!allowed(method, path)) return stop(404, "missing");
         if (
-          req.headers["x-hodemail-demo"] !== "1" ||
+          req.headers["x-hodeconnect-demo"] !== "1" ||
           (method === "POST" && req.headers.origin !== "http://" + host) ||
           (req.headers["sec-fetch-site"] &&
             req.headers["sec-fetch-site"] !== "same-origin")
@@ -139,7 +139,7 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
           return stop(403, "forbidden");
         const headers: Record<string, string> = {
           authorization: "Bearer " + token,
-          "X-HodeMail-Expected-Scope": scope(app),
+          "X-HodeConnect-Expected-Scope": scope(app),
         };
         const accept = req.headers.accept ?? "application/json";
         if (!accepts.includes(accept)) return stop(400, "bad_request");

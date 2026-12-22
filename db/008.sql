@@ -36,13 +36,13 @@ create table public.hm_template_change (
 alter table public.hm_template_version enable row level security;
 alter table public.hm_template_version force row level security;
 create policy isolate on public.hm_template_version
-  using (scope=current_setting('hodemail.scope',true))
-  with check (scope=current_setting('hodemail.scope',true));
+  using (scope=current_setting('hodeconnect.scope',true))
+  with check (scope=current_setting('hodeconnect.scope',true));
 alter table public.hm_template_change enable row level security;
 alter table public.hm_template_change force row level security;
 create policy isolate on public.hm_template_change
-  using (scope=current_setting('hodemail.scope',true))
-  with check (scope=current_setting('hodemail.scope',true));
+  using (scope=current_setting('hodeconnect.scope',true))
+  with check (scope=current_setting('hodeconnect.scope',true));
 
 alter table public.hm_message
   add column template_id text,

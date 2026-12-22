@@ -14,6 +14,8 @@
 
 The [delegated review](review.md) covers M0-01 through M0-04. UptimeFinch is on hold for integration. Keep only synthetic examples. The [UptimeFinch candidate and two-step evidence](decisions.md) supplement the M0-01 Relavium inventory. The two implementation steps are locally verified. Owner decisions remain active.
 
+The [channel decision](../../../decisions/0012-message-channels.md) keeps today's product boundary at email. Require a separate scope and cost decision before adding SMS.
+
 ## Decision form
 
 Copy this table to a dated record for each candidate. Keep named people and sensitive infrastructure references in an access-controlled register. Link its reference, decision date, reviewer and renewal date here.

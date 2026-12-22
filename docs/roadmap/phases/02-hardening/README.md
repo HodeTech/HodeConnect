@@ -1,6 +1,6 @@
 # M2 · Service hardening
 
-[008 geçişinde](../../../engineering/delivery.md) yayın rolleri ve [kurtarma provası](../../../runbooks/recovery.md) şablon kayıtlarını da kapsar.
+[008 ve 009 geçişlerinde](../../../engineering/delivery.md) yayın rolleri ve [kurtarma provası](../../../runbooks/recovery.md) şablon kayıtlarını da kapsar.
 
 **Entry.** M1 operates on synthetic data. M0 must close before approving real limits, identities or data. Implement in the order below, with deployment work and test tooling in parallel. No public management endpoint is required.
 
@@ -22,7 +22,7 @@
 
 ## Closure review
 
-[PR #1](https://github.com/HodeTech/HodeMail/pull/1) completed the local implementation of all 13 tasks. M2 is `local`. [Hosted checks](operations.md#pr-1-merge) and the following exit evidence remain open.
+[PR #1](https://github.com/HodeTech/HodeConnect/pull/1) completed the local implementation of all 13 tasks. M2 is `local`. [Hosted checks](operations.md#pr-1-merge) and the following exit evidence remain open.
 
 - **Safety.** Demonstrate no duplicate external handoff after lost responses, no over-budget claim during parallel bursts and no new claim after a committed stop. Release gates T01–T12 require operational evidence beyond the unit and integration suite.
 - **Resilience.** Exercise stale workers and clock differences, DB unavailability and recovery from expired credentials. Record queue age, lost time, unknowns and surviving holds. Independent review must cover key handling and rollback.

@@ -1,4 +1,4 @@
--- Apply after 008 to separately provisioned non-owner logins of these names.
+-- Apply after 009 to separately provisioned non-owner logins of these names.
 begin;
 grant select on hm_stream to hm_api,hm_worker,hm_inbox;
 grant select(scope,action,revision,credential_id) on hm_control to hm_api,hm_worker;

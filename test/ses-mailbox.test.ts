@@ -25,20 +25,20 @@ test("M3-02 | private test profiles opt in independently and never echo recipien
   assert.equal(pin.authorized, false);
   assert.throws(() => plan(dossier.target));
   const env = {
-    HM_PRIVATE: "yes",
-    HM_ALLOW_SES_TEST: "yes",
-    HM_SES_PROFILES: pin.profile,
+    HC_PRIVATE: "yes",
+    HC_ALLOW_SES_TEST: "yes",
+    HC_SES_PROFILES: pin.profile,
   };
   for (const mode of ["api", "worker", "intake"]) {
     verifySesStartup([app], mode, env);
     assert.throws(() =>
-      verifySesStartup([app], mode, { ...env, HM_PRIVATE: "no" }),
+      verifySesStartup([app], mode, { ...env, HC_PRIVATE: "no" }),
     );
     assert.throws(() =>
       verifySesStartup([app], mode, {
         ...env,
-        HM_ALLOW_SES_TEST: "no",
-        HM_ALLOW_SIMULATOR: "yes",
+        HC_ALLOW_SES_TEST: "no",
+        HC_ALLOW_SIMULATOR: "yes",
       }),
     );
   }
@@ -46,14 +46,14 @@ test("M3-02 | private test profiles opt in independently and never echo recipien
   const second = lab("matrix").app;
   const combined = {
     ...env,
-    HM_ALLOW_SIMULATOR: "yes",
-    HM_SES_PROFILES: pin.profile + "," + sesProfile(second),
+    HC_ALLOW_SIMULATOR: "yes",
+    HC_SES_PROFILES: pin.profile + "," + sesProfile(second),
   };
   verifySesStartup([app, second], "api", combined);
   for (const mode of ["worker", "intake"])
     assert.throws(() => verifySesStartup([app, second], mode, combined));
   assert.throws(() =>
-    verifySesStartup([app], "api", { ...env, HM_SES_PROFILES: undefined }),
+    verifySesStartup([app], "api", { ...env, HC_SES_PROFILES: undefined }),
   );
   assert.throws(() =>
     registry([{ ...app, environment: "development", catalog: undefined }]),

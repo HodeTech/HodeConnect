@@ -1,4 +1,4 @@
-# Working on HodeMail
+# Working on HodeConnect
 
 Start from [the active phase](docs/roadmap/README.md) and [engineering handbook](docs/engineering/README.md). Keep one task ID in each work item, implementation record and commit description. A change may advance several tasks when the deployment is inseparable.
 

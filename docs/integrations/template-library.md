@@ -1,12 +1,12 @@
 # Şablon kütüphanesi API’si
 
-**0.6.0 · Yerel geliştirme.** [Yönetim OpenAPI](../../contracts/templates.openapi.yaml) taslakları, sürümleri ve önizlemeyi tanımlar. [Uygulama OpenAPI](../../contracts/openapi.yaml) yalnız gönderime açık seçenekleri sunar. Ekran çalışması [M4b-04](../roadmap/phases/04b-console/README.md) kapsamındadır.
+**0.7.0 · Yerel geliştirme.** [Yönetim OpenAPI](../../contracts/templates.openapi.yaml) taslakları, sürümleri ve önizlemeyi tanımlar. [Uygulama OpenAPI](../../contracts/openapi.yaml) yalnız gönderime açık seçenekleri sunar. Ekran çalışması [M4b-04](../roadmap/phases/04b-console/README.md) kapsamındadır.
 
 ## Başlangıç
 
-`pnpm demo:ui` ile geçici PostgreSQL ve yerel API’yi açın. Terminalin verdiği `HM_EXPECTED_SCOPE` ve `HM_TEMPLATE_TOKEN_FILE` dışa aktarımlarını ikinci terminalde uygulayın. Editör anahtarını tarayıcıya, komut satırına veya kaynak dosyaya koymayın. API konsolu gönderim anahtarıyla çalışır. Bir saat sonunda demo ve geçici veriler silinir. Kalıcı geliştirme için [kurulum](../pilot.md) ve [geçiş](../runbooks/catalog.md) rehberlerini kullanın.
+`pnpm demo:ui` ile geçici PostgreSQL ve yerel API’yi açın. Terminalin verdiği `HC_EXPECTED_SCOPE` ve `HC_TEMPLATE_TOKEN_FILE` dışa aktarımlarını ikinci terminalde uygulayın. Editör anahtarını tarayıcıya, komut satırına veya kaynak dosyaya koymayın. API konsolu gönderim anahtarıyla çalışır. Bir saat sonunda demo ve geçici veriler silinir. Kalıcı geliştirme için [kurulum](../pilot.md) ve [geçiş](../runbooks/catalog.md) rehberlerini kullanın.
 
-Yönetim yalnız `development` ortamında, `sink` hedefli kataloglu uygulamada, tek izni `templates.manage` olan ayrı bir anahtarla çalışır. Her çağrıda `Authorization: Bearer …` ve tam `X-HodeMail-Expected-Scope` zorunludur. Özel ağda iş yükü sertifikası da gerekir. Adres, marka, yetki, parametre şeması ve kapsam istekle değişmez.
+Yönetim yalnız `development` ortamında, `sink` hedefli kataloglu uygulamada, tek izni `templates.manage` olan ayrı bir anahtarla çalışır. Her çağrıda `Authorization: Bearer …` ve tam `X-HodeConnect-Expected-Scope` zorunludur. Özel ağda iş yükü sertifikası da gerekir. Adres, marka, yetki, parametre şeması ve kapsam istekle değişmez.
 
 ## Kimlik ve sürüm
 
@@ -48,13 +48,13 @@ node --input-type=module <<'JS'
 import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
 const schemas = parse(readFileSync('contracts/templates.openapi.yaml', 'utf8')).components.schemas
-const token = readFileSync(process.env.HM_TEMPLATE_TOKEN_FILE, 'utf8').trim()
+const token = readFileSync(process.env.HC_TEMPLATE_TOKEN_FILE, 'utf8').trim()
 async function post(path, body) {
   const response = await fetch('http://127.0.0.1:3100/v1/template-library' + path, {
     method: 'POST', redirect: 'error',
     headers: {
       Authorization: 'Bearer ' + token,
-      'X-HodeMail-Expected-Scope': process.env.HM_EXPECTED_SCOPE,
+      'X-HodeConnect-Expected-Scope': process.env.HC_EXPECTED_SCOPE,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify(body)

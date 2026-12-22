@@ -31,7 +31,7 @@ const app = registry([
     ],
   },
 ])[0]!;
-const demo = { "X-HodeMail-Demo": "1" };
+const demo = { "X-HodeConnect-Demo": "1" };
 
 async function listen(t: TestContext, s: Server) {
   s.listen(0, "127.0.0.1");
@@ -94,7 +94,8 @@ test("M1-01 | the browser console is limited to a local sample and public contra
           assert.equal(op.operationId, raw.operationId);
           assert.deepEqual(op.parameters, raw.parameters);
           assert(
-            op["x-hodemail-console"].before && op["x-hodemail-console"].after,
+            op["x-hodeconnect-console"].before &&
+              op["x-hodeconnect-console"].after,
           );
           assert.deepEqual(
             Object.keys(op.responses),
@@ -145,12 +146,12 @@ test("M1-01 | the browser console is limited to a local sample and public contra
 });
 
 test("M1-01/02/03 | exercise all six demo calls through a real API and PostgreSQL", async (t) => {
-  const pool = new Pool({ connectionString: process.env.HM_DB! });
+  const pool = new Pool({ connectionString: process.env.HC_DB! });
   t.after(() => pool.end());
   const clock = Date.parse("2027-02-01T10:00:00Z");
   const store = new Store(
     pool,
-    new Vault(Buffer.from(process.env.HM_MASTER!, "base64url")),
+    new Vault(Buffer.from(process.env.HC_MASTER!, "base64url")),
     () => clock,
   );
   await store.ready(app);
@@ -268,7 +269,7 @@ test("M1-01 | an OpenAPI overlay can update labels and presets but not the contr
   const caps = consoleContract(source).paths["/v1/capabilities"].get;
   const vars = new Map();
   const demoChecks = plan(
-    JSON.stringify(caps["x-hodemail-console"].after),
+    JSON.stringify(caps["x-hodeconnect-console"].after),
     vars,
   );
   assert(
@@ -285,14 +286,14 @@ test("M1-01 | an OpenAPI overlay can update labels and presets but not the contr
   const paths = overlay.actions[0].update.paths;
   const operation = paths["/v1/messages"].post;
   operation.summary = "Synthetic console title";
-  operation["x-hodemail-console"].before = {
+  operation["x-hodeconnect-console"].before = {
     "body.reference": "a-local-sample",
   };
   const merged = consoleContract(stringify(overlay)).paths["/v1/messages"].post;
   assert.equal(merged.summary, operation.summary);
   assert.deepEqual(
-    merged["x-hodemail-console"].before,
-    operation["x-hodemail-console"].before,
+    merged["x-hodeconnect-console"].before,
+    operation["x-hodeconnect-console"].before,
   );
   for (const patch of [
     { security: [] },
@@ -300,14 +301,14 @@ test("M1-01 | an OpenAPI overlay can update labels and presets but not the contr
     { requestBody: {} },
     { responses: { 200: { description: "Missing required responses" } } },
     {
-      "x-hodemail-console": {
-        ...operation["x-hodemail-console"],
+      "x-hodeconnect-console": {
+        ...operation["x-hodeconnect-console"],
         before: { "headers.Authorization": "local" },
       },
     },
     {
-      "x-hodemail-console": {
-        ...operation["x-hodemail-console"],
+      "x-hodeconnect-console": {
+        ...operation["x-hodeconnect-console"],
         after: { unknown: {} },
       },
     },
@@ -323,7 +324,7 @@ test("M1-01 | an OpenAPI overlay can update labels and presets but not the contr
       JSON.stringify(oversized, null, 2).length > 4096,
   );
   paths["/v1/messages"].post = operation;
-  operation["x-hodemail-console"].after = oversized;
+  operation["x-hodeconnect-console"].after = oversized;
   assert.throws(() => consoleContract(stringify(overlay)), /4096/);
   delete paths["/v1/messages"];
   assert.throws(() => consoleContract(stringify(overlay)));

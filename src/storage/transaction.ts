@@ -183,7 +183,7 @@ export class Transactions {
           : "begin isolation level read committed",
       );
       await db.query(
-        "select set_config('hodemail.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
+        "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
         [s],
       );
       const check = this.vault.tag(s, "key-check", "v1");

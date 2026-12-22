@@ -31,7 +31,7 @@ if (mode === "db-down") {
   const { service } = await import("../dist/src/observability/metrics.js");
   const apps = JSON.parse(readFileSync("/run/registry.json", "utf8"));
   assert.equal(apps.length, 2);
-  const workers = await prom('up{job="hodemail",role="worker"} == 1');
+  const workers = await prom('up{job="hodeconnect",role="worker"} == 1');
   const instances = workers.map((s) => s.metric.instance).sort();
   assert.equal(new Set(instances).size, 2);
   for (const app of apps) {
@@ -39,10 +39,10 @@ if (mode === "db-down") {
     const expected = app.project === "relavium" ? 1 : 4;
     const labels = 'role="worker",service_id="' + id + '"';
     for (const [name, value] of [
-      ["hodemail:snapshot:fresh{" + labels + "}", 1],
-      ["hodemail_ledger_complete{" + labels + "}", 1],
+      ["hodeconnect:snapshot:fresh{" + labels + "}", 1],
+      ["hodeconnect_ledger_complete{" + labels + "}", 1],
       [
-        "hodemail_ledger_attempts{" + labels + ',disposition="debit"}',
+        "hodeconnect_ledger_attempts{" + labels + ',disposition="debit"}',
         expected,
       ],
     ]) {
@@ -51,7 +51,7 @@ if (mode === "db-down") {
       assert(rows.every((s) => Number(s.value[1]) === value));
     }
     const aggregate = await prom(
-      'hodemail:ledger_attempts:max{service_id="' +
+      'hodeconnect:ledger_attempts:max{service_id="' +
         id +
         '",disposition="debit"}',
     );
@@ -100,7 +100,7 @@ if (mode === "db-down") {
   assert.deepEqual(
     result
       .map(({ metric }) =>
-        metric.job === "hodemail" ? metric.role : metric.job,
+        metric.job === "hodeconnect" ? metric.role : metric.job,
       )
       .sort(),
     ["alertmanager", "api", "backends", "backends", "collector", "worker"],
@@ -113,8 +113,8 @@ if (mode === "db-down") {
   assert.equal(panels.length, 29);
   for (const p of panels) {
     for (const { expr } of p.targets) {
-      if (p.datasource.uid === "hm-loki") {
-        assert.equal(expr, '{service_name="hodemail"}');
+      if (p.datasource.uid === "hc-loki") {
+        assert.equal(expr, '{service_name="hodeconnect"}');
         continue;
       }
       const rows = await prom(expr);
@@ -127,7 +127,7 @@ if (mode === "db-down") {
   );
   privateValues.push(
     readFileSync("/run/metrics", "utf8").trim(),
-    process.env.HM_MASTER,
+    process.env.HC_MASTER,
   );
   for (const fixture of ["sign-in", "incident", "renewal"]) {
     const { to, reference, template, labels } = JSON.parse(
@@ -150,23 +150,23 @@ if (mode === "db-down") {
     for (const value of privateValues)
       assert(!data.includes(value), "Private fixture data in telemetry");
   };
-  redacted(JSON.stringify(await prom('{job="hodemail"}')));
+  redacted(JSON.stringify(await prom('{job="hodeconnect"}')));
   const durable = await prom(
-    'sum(hodemail:ledger_attempts:max{disposition="debit"})',
+    'sum(hodeconnect:ledger_attempts:max{disposition="debit"})',
   );
   assert.equal(Number(durable[0].value[1]), process.argv[3] ? 3 : 2);
-  const series = await prom('scrape_samples_scraped{job="hodemail"}');
+  const series = await prom('scrape_samples_scraped{job="hodeconnect"}');
   assert(
     series.length === 2 &&
       series.every((s) => Number(s.value[1]) > 0 && Number(s.value[1]) <= 6000),
   );
   const total = await prom(
-    'sum(hodemail_transitions_total{state="delivered"})',
+    'sum(hodeconnect_transitions_total{state="delivered"})',
   );
   assert(Number(total[0].value[1]) >= (process.argv[3] ? 1 : 2));
   const logs = await get(
     "loki:3100/loki/api/v1/query_range?limit=300&query=" +
-      encodeURIComponent('{service_name="hodemail"}'),
+      encodeURIComponent('{service_name="hodeconnect"}'),
   );
   assert(JSON.stringify(logs).includes("message.transition"));
   redacted(JSON.stringify(logs));
@@ -200,7 +200,7 @@ if (mode === "db-down") {
     assert.equal(up.length, 1);
     assert.equal(up[0].value[1], "1");
     assert.equal(
-      (await prom('ALERTS{job="collector",alertname="HodeMailTargetDown"}'))
+      (await prom('ALERTS{job="collector",alertname="HodeConnectTargetDown"}'))
         .length,
       0,
     );
@@ -215,7 +215,7 @@ if (mode === "db-down") {
     const watcher = mode.startsWith("watch-");
     for (const name of watcher
       ? ["prometheus", "alertmanager"]
-      : ["HodeMailTargetDown"]) {
+      : ["HodeConnectTargetDown"]) {
       const events = history.filter(
         (e) =>
           e.sequence > checkpoint &&

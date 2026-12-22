@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import assert from "node:assert/strict";
 import { quotaSql } from "../dist/src/storage/limits.js";
 
-const pool = new Pool({ connectionString: process.env.HM_DB });
+const pool = new Pool({ connectionString: process.env.HC_DB });
 const db = await pool.connect();
 const s = "sample/bench/api/development";
 const now = new Date("2027-02-01T10:00:00Z");
@@ -11,7 +11,7 @@ const legacy = `select count(*) filter(where admitted>$2::timestamptz-interval '
  where scope=$1 and admitted>$2::timestamptz-interval '1 hour'`;
 try {
   await db.query("begin");
-  await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+  await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
   console.log(
     "PostgreSQL",
     (await db.query("show server_version")).rows[0].server_version,

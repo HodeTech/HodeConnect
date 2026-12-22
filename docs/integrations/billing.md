@@ -9,6 +9,6 @@
 
 **Doğrulama.** `node scripts/example.mjs renewal` güncel zamanla bir dakika ileriye planlar ve ardından iptal eder. Örnekte beklenen son olay `cancelled`. İşçi testleri ayrıca planlanan anda doğru kökten `/billing` üretildiğini doğrular. Canlı geçiş öncesi saat dilimi değişimi, yinelenen ödeme olayı, destek adresi, erken iptal ve geç iptal doğrulanır.
 
-**Geri dönüş.** Yeni planları durdur. Bekleyen kimlikleri iptal et veya uzlaştır. Yalnızca gereksinimleri karşılayan onaylı bir HodeMail sürümüyle devam et. Relavium için tutarı kaldırarak v2’ye dönme.
+**Geri dönüş.** Yeni planları durdur. Bekleyen kimlikleri iptal et veya uzlaştır. Yalnızca gereksinimleri karşılayan onaylı bir HodeConnect sürümüyle devam et. Relavium için tutarı kaldırarak v2’ye dönme.
 
 [Entegrasyonlar](README.md)

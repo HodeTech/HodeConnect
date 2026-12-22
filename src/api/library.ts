@@ -106,10 +106,7 @@ export async function libraryRoute(
   store: Store,
   body: () => Promise<unknown>,
 ) {
-  if (
-    !req.headers["x-hodemail-expected-scope"] ||
-    !caller.key.scopes.includes("templates.manage")
-  )
+  if (!caller.key.scopes.includes("templates.manage"))
     throw new Problem(403, "forbidden");
   if (req.headers["idempotency-key"] !== undefined) bad();
   const result = await store.library(caller, await command(req, body));

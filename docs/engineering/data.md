@@ -1,10 +1,10 @@
 # Data ownership and retention
 
-The [current schema](../../db/001.sql), [control migration](../../db/002.sql), [job context](../../db/003.sql), [cascade index](../../db/004.sql), [catalog](../../db/005.sql), [accounting](../../db/006.sql), [private mode](../../db/007.sql) and [template library](../../db/008.sql) belong to one primary. Every operational lookup includes the complete scope. Product databases and provider systems have their own owners. The following is a technical lifecycle, pending data-owner review in M0.
+The [current schema](../../db/001.sql), [control migration](../../db/002.sql), [job context](../../db/003.sql), [cascade index](../../db/004.sql), [catalog](../../db/005.sql), [accounting](../../db/006.sql), [private mode](../../db/007.sql), [template library](../../db/008.sql) and [scope transition](../../db/009.sql) belong to one primary. Every operational lookup includes the complete scope. Product databases and provider systems have their own owners. The following is a technical lifecycle, pending data-owner review in M0.
 
 | Data | Purpose and access | Current lifecycle | Production action |
 | --- | --- | --- | --- |
-| Product outbox, challenge and eligibility | Producer owns user identity, source event and authorization | Outside HodeMail. Preserve original key and deadline. | Limit retries and encrypted outbox retention. Recheck redemption and invalidate replaced challenges. |
+| Product outbox, challenge and eligibility | Producer owns user identity, source event and authorization | Outside HodeConnect. Preserve original key and deadline. | Limit retries and encrypted outbox retention. Recheck redemption and invalidate replaced challenges. |
 | Registry and key IDs | Trusted deployment and operator configure scope, verifier and template grants | File read at startup, denial records persist. Operator can see derived credential IDs, scopes and expiry. | Managed secret delivery and independently reviewed identity changes. Never reuse key material. |
 | hm_stream | Scoped key check, event sequence, retention floor, catalog generation and bundle digest | Persists for the scope lifetime | Keep stable on restart. Reject key drift and scope reuse. |
 | hm_catalog_revision | Scope, artifact kind, revision and content digest. Runtime can only read and insert within the active scope. | No automated pruning. Reusing a name for changed content is refused. | Retain approved source bundles separately through [recovery](../runbooks/catalog.md). Restrict registry publication and archive deletion. |

@@ -29,7 +29,7 @@ const current = () => ({
   clean: git("status", "--porcelain", "--untracked-files=all") === "",
 });
 const lifetime = 3600000;
-const policy = "hodemail-local-rehearsal-v1";
+const policy = "hodeconnect-local-rehearsal-v1";
 let phase = "arguments";
 function check(ok) {
   if (!ok) throw Error("Release evidence rejected");
@@ -85,7 +85,7 @@ function examples(files) {
   });
 }
 
-const migrations = Array.from({ length: 8 }, (_, i) => `db/00${i + 1}.sql`);
+const migrations = Array.from({ length: 9 }, (_, i) => `db/00${i + 1}.sql`);
 const metadata = [
   "package.json",
   "pnpm-lock.yaml",

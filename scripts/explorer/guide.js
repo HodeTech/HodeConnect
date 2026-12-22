@@ -1,5 +1,5 @@
 export function openGuide({ op, common, example, node }) {
-  const guide = op["x-hodemail-console"];
+  const guide = op["x-hodeconnect-console"];
   const dialog = document.getElementById("guide");
   const content = document.getElementById("guideBody");
   const success = op.responses[202] ? 202 : 200;

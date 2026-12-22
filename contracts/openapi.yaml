@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
-  title: HodeMail application API
-  version: 0.6.0
+  title: HodeConnect application API
+  version: 0.7.0
   description: Local v1 pilot. One credential authorizes one application in one environment. Private HTTPS also requires the registered workload client certificate. All addresses and hosts are examples.
 servers:
   - url: http://127.0.0.1:3100
     description: Local development only
-  - url: https://api.hodemail.example
+  - url: https://api.hodeconnect.example
     description: Private placeholder. Requires both ApplicationToken and WorkloadCertificate. A missing or untrusted certificate fails during TLS. An expired token or a workload certificate with a lifetime over 24 hours returns 401. A valid workload bound to another application returns 403.
     x-required-security:
       ApplicationToken: []
@@ -80,7 +80,7 @@ paths:
     post:
       operationId: submitMessage
       summary: Admit a template message and permitted alert copies atomically
-      description: Requires messages.write. A 202 confirms durable admission only. Exact retries return the original ID and current status even during a service pause. New intents during a pause return 503 with Retry-After.
+      description: Requires messages.write. A 202 confirms durable admission of email only. Exact retries return the original ID and current status even during a service pause. New intents during a pause return 503 with Retry-After.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -202,7 +202,7 @@ components:
     ApplicationToken: {type: http, scheme: bearer, description: "Opaque server credential scoped to organization, project, application and environment"}
   parameters:
     ExpectedScope:
-      name: X-HodeMail-Expected-Scope
+      name: X-HodeConnect-Expected-Scope
       in: header
       description: Optional organization/project/application/environment assertion. A mismatch returns 403. Never selects an application.
       schema: { $ref: '#/components/schemas/Scope' }
@@ -408,6 +408,11 @@ components:
       additionalProperties: false
       required: [sender, to, template, expiresAt]
       properties:
+        channel:
+          type: string
+          const: email
+          default: email
+          description: Email only. Omitting this field represents the same email intent. Other channels are rejected before admission.
         sender:
           description: Prefer the scoped sender. A legacy profile string uses the authenticated application.
           oneOf:

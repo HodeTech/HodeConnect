@@ -1,21 +1,21 @@
 # Product scope and use cases
 
-HodeMail gives product backends a consistent delivery API and gives operators evidence of what happened across projects. The initial workload assumes three or four HodeTech applications with unknown traffic. Internal products come first. The local pilot implements S01–S03 and the offline part of S19. Broader release controls below are proposals. See the [rollout and evidence plan](roadmap.md).
+HodeConnect gives product backends a consistent delivery API and gives operators evidence of what happened across projects. The initial workload assumes three or four HodeTech applications with unknown traffic. Internal products come first. The local pilot implements S01–S03 and the offline part of S19. Broader release controls below are proposals. See the [rollout and evidence plan](roadmap.md).
 
 ## Ownership
 
-- Products own user identity, challenge creation, event truth, the decision to contact someone, business eligibility and language. They keep durable event IDs, issue single-use credentials and enforce expiry when links or codes are redeemed. HodeMail never grants account access, sends a payment or marks an invoice paid.
-- HodeMail owns admission, rendering approved templates, sender authority, category enforcement, deadlines, deduplication, routing, transport, feedback, reporting and centralized delivery restrictions. It can refuse an otherwise authorized request.
+- Products own user identity, challenge creation, event truth, the decision to contact someone, business eligibility and language. They keep durable event IDs, issue single-use credentials and enforce expiry when links or codes are redeemed. HodeConnect never grants account access, sends a payment or marks an invoice paid.
+- HodeConnect owns admission, rendering approved templates, sender authority, category enforcement, deadlines, deduplication, routing, transport, feedback, reporting and centralized delivery restrictions. It can refuse an otherwise authorized request.
 - Providers own transport and remote delivery attempts. An acceptance, click or open cannot prove identity or perform a business operation. A customer mailbox or support system owns normal human conversations.
 - Separate a project from a customer of that project. The caller cannot choose a new organization or expand its own permissions. Any future customer-supplied sender requires a new trust model and approval.
 
 ## Scenario register
 
-| ID and release | Trigger and owner | HodeMail behavior | Important exception |
+| ID and release | Trigger and owner | HodeConnect behavior | Important exception |
 | --- | --- | --- | --- |
 | S01 · Pilot | Relavium requests a sign-in code | Immediate priority, short deadline, fixed sender, no tracking, exact challenge binding | Expired jobs stop. New user requests invalidate the old challenge in the product. |
 | S02 · Pilot | Billing schedules a renewal reminder | Approved account link, exact locale and cancellable schedule | Subscription changed or merchant already sent it. Suppress redundant mail. |
-| S03 · Pilot | Monitoring records degradation or recovery | App-scoped deduplication and an alert lane | Superseded alerts expire. Emergency paging must work without HodeMail. |
+| S03 · Pilot | Monitoring records degradation or recovery | App-scoped deduplication and an alert lane | Superseded alerts expire. Emergency paging must work without HodeConnect. |
 | S04 · Extension | Registration, password reset, address verification or device approval | Single-use, product-owned link reference, separate template and sender | Mail scanners can follow links. Require explicit confirmation in the product before a sensitive change. |
 | S05 · Extension | Invitation, member removal, permission change or new device | Scoped localized templates with safe product routes | Expired invites and revoked roles confer no permissions. |
 | S06 · Extension | Invoice, receipt, refund, failed payment, trial or cancellation | Stable business event key, minimal summary, authenticated document link | No card data or embedded invoice file by default. Corrections are separate intents. |
@@ -49,4 +49,4 @@ Initially the sender profile can route replies to an existing mailbox. Later, al
 
 ## Channel boundaries
 
-In the first phase, an approved campaign tool can be operated separately by the marketing team. Its opt-outs must reach the authoritative preference store before HodeMail sends any marketing. Mailbox management, an integrated CRM, list acquisition, general-purpose workflow execution and SMS are outside the pilot. Future channels deserve their own contracts. Do not overload an email field to support them.
+In the first phase, an approved campaign tool can be operated separately by the marketing team. Its opt-outs must reach the authoritative preference store before HodeConnect sends any marketing. Mailbox management, an integrated CRM, list acquisition, general-purpose workflow execution and SMS are outside the pilot. Future channels deserve their own contracts. Do not overload an email field to support them.

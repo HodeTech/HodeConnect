@@ -15,8 +15,8 @@ export const isolatedRole = `
   and (select count(*)=14 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
     and c.relowner<>current_user::regrole and
     (select count(*)=1 and bool_and(polname='isolate' and polcmd='*' and polpermissive and polroles='{0}'
-     and pg_get_expr(polqual,polrelid) is not distinct from $policy$(scope = current_setting('hodemail.scope'::text, true))$policy$
-     and pg_get_expr(polwithcheck,polrelid) is not distinct from $policy$(scope = current_setting('hodemail.scope'::text, true))$policy$)
+     and pg_get_expr(polqual,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$
+     and pg_get_expr(polwithcheck,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$)
      from pg_policy where polrelid=c.oid))
    from pg_class c where relnamespace='public'::regnamespace and relname in
    ('hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',

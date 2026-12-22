@@ -63,7 +63,7 @@ export function setupForms(el, json, reset) {
 
   function select(op) {
     active = op.id;
-    presets = op["x-hodemail-console"];
+    presets = op["x-hodeconnect-console"];
     const draft = drafts.get(active);
     el("accept").value = draft?.accept ?? accepts[0];
     el("before").value = draft?.before ?? "";

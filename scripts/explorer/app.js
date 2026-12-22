@@ -118,6 +118,7 @@ function example() {
   const body = structuredClone(
     active.requestBody.content["application/json"].examples[name].value,
   );
+  body.channel = "email";
   if (typeof body.sender === "string") {
     body.sender = { ...applicationContext, profile: body.sender };
   }
@@ -221,7 +222,7 @@ function select(id) {
   active = ops.get(id);
   forms.select(active);
   el("title").textContent = active.summary;
-  el("description").textContent = active["x-hodemail-console"].hint;
+  el("description").textContent = active["x-hodeconnect-console"].hint;
   for (const item of el("operations").children) {
     if (item.dataset.op === id) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
@@ -299,7 +300,7 @@ function showTemplates(templates) {
         node(
           "span",
           [
-            active["x-hodemail-console"].variables?.[item.key + "." + name],
+            active["x-hodeconnect-console"].variables?.[item.key + "." + name],
             { string: "metin", integer: "tam sayı" }[rule.type] ?? rule.type,
             constraints,
             item.variables.required.includes(name) ? "zorunlu" : null,
@@ -446,7 +447,7 @@ function displayHistory() {
   }
 }
 async function request(path, options = {}) {
-  const headers = { "X-HodeMail-Demo": "1", ...options.headers };
+  const headers = { "X-HodeConnect-Demo": "1", ...options.headers };
   return fetch(path, {
     ...options,
     headers,
@@ -611,7 +612,7 @@ function connect() {
   el("openGuide").onclick = () =>
     openGuide({
       op: active,
-      common: model.spec["x-hodemail-console"],
+      common: model.spec["x-hodeconnect-console"],
       example: submission() ? JSON.parse(example()) : undefined,
       node,
     });
@@ -682,7 +683,7 @@ async function start() {
     return disconnect(
       "OpenAPI konsol dosyası geçersiz. contracts/openapi.console.overlay.yaml dosyasını kontrol edip sayfayı yenile.",
     );
-  const common = model.spec["x-hodemail-console"];
+  const common = model.spec["x-hodeconnect-console"];
   el("scriptHelp").replaceChildren(
     ...common.help.map((line) => node("p", line)),
   );
@@ -690,7 +691,7 @@ async function start() {
   el("version").textContent = "v" + model.spec.info.version;
   for (const [path, methods] of Object.entries(model.spec.paths)) {
     for (const [verb, entry] of Object.entries(methods)) {
-      if (entry.operationId && entry["x-hodemail-console"])
+      if (entry.operationId && entry["x-hodeconnect-console"])
         ops.set(entry.operationId, {
           ...entry,
           parameters: [
@@ -706,7 +707,7 @@ async function start() {
   for (const [id, op] of ops) {
     if (op.requestBody) {
       for (const [name, label] of Object.entries(
-        op["x-hodemail-console"].examples,
+        op["x-hodeconnect-console"].examples,
       ))
         el("example").add(new Option(label, name));
     }

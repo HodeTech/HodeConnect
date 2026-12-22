@@ -24,59 +24,59 @@ import { decode } from "./shared/json.js";
 
 async function main() {
   const {
-    HM_MASTER,
-    HM_REGISTRY,
-    HM_MODE = "all",
-    HM_PORT = "3100",
+    HC_MASTER,
+    HC_REGISTRY,
+    HC_MODE = "all",
+    HC_PORT = "3100",
   } = process.env;
-  const isolated = process.env.HM_PRIVATE === "yes";
-  const secrets = process.env.HM_SECRETS_DIR;
-  const tlsDir = process.env.HM_API_TLS_DIR;
+  const isolated = process.env.HC_PRIVATE === "yes";
+  const secrets = process.env.HC_SECRETS_DIR;
+  const tlsDir = process.env.HC_API_TLS_DIR;
   if (
-    (!isolated && !process.env.HM_DB) ||
-    !HM_REGISTRY ||
-    !/^(0|[1-9][0-9]{0,4})$/.test(HM_PORT) ||
-    Number(HM_PORT) > 65535 ||
-    (process.env.HM_PRIVATE !== undefined && !isolated) ||
-    (HM_MODE !== "api" &&
-      HM_MODE !== "worker" &&
-      HM_MODE !== "intake" &&
-      HM_MODE !== "all")
+    (!isolated && !process.env.HC_DB) ||
+    !HC_REGISTRY ||
+    !/^(0|[1-9][0-9]{0,4})$/.test(HC_PORT) ||
+    Number(HC_PORT) > 65535 ||
+    (process.env.HC_PRIVATE !== undefined && !isolated) ||
+    (HC_MODE !== "api" &&
+      HC_MODE !== "worker" &&
+      HC_MODE !== "intake" &&
+      HC_MODE !== "all")
   )
     throw Error();
   const apps = registry(
     decode(
       isolated
-        ? protectedFile(HM_REGISTRY, 1048576)
-        : readFileSync(HM_REGISTRY),
+        ? protectedFile(HC_REGISTRY, 1048576)
+        : readFileSync(HC_REGISTRY),
     ),
   );
   for (const app of apps) sealCatalogProfile(app);
-  const epoch = Number(process.env.HM_EPOCH);
+  const epoch = Number(process.env.HC_EPOCH);
   if (isolated) {
     if (
       !secrets ||
-      HM_MASTER ||
-      process.env.HM_DB ||
-      HM_MODE === "all" ||
+      HC_MASTER ||
+      process.env.HC_DB ||
+      HC_MODE === "all" ||
       !Number.isSafeInteger(epoch) ||
       epoch <= 0 ||
       epoch > 2147483647 ||
-      (HM_MODE === "api" && (!tlsDir || apps.some((a) => !a.workload)))
+      (HC_MODE === "api" && (!tlsDir || apps.some((a) => !a.workload)))
     )
       throw Error();
-  } else if (tlsDir || HM_MODE === "intake" || secrets) throw Error();
-  const HM_DB = secrets ? privateDatabase(secrets) : process.env.HM_DB!;
-  verifySesStartup(apps, HM_MODE, process.env);
+  } else if (tlsDir || HC_MODE === "intake" || secrets) throw Error();
+  const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
+  verifySesStartup(apps, HC_MODE, process.env);
   const deployment =
-    isolated && HM_MODE !== "all"
-      ? ({ role: HM_MODE, epoch } as const)
+    isolated && HC_MODE !== "all"
+      ? ({ role: HC_MODE, epoch } as const)
       : undefined;
   const vault = secrets
-    ? mountedVault(secrets, HM_MODE === "intake")
-    : new Vault(Buffer.from(HM_MASTER ?? "", "base64url"));
+    ? mountedVault(secrets, HC_MODE === "intake")
+    : new Vault(Buffer.from(HC_MASTER ?? "", "base64url"));
   const pool = new Pool({
-    connectionString: HM_DB,
+    connectionString: HC_DB,
     connectionTimeoutMillis: 3000,
     statement_timeout: 5000,
     idle_in_transaction_session_timeout: 10000,
@@ -130,25 +130,25 @@ async function main() {
   }
   try {
     await verifyRuntime(pool, deployment?.role);
-    monitoring = await startDiagnostics(HM_MODE, apps, HM_DB, pool);
+    monitoring = await startDiagnostics(HC_MODE, apps, HC_DB, pool);
     const store = new Store(pool, vault, Date.now, monitoring?.obs, deployment);
-    if (HM_MODE === "api" || HM_MODE === "all")
+    if (HC_MODE === "api" || HC_MODE === "all")
       api = server(apps, store, monitoring?.obs, tlsDir);
     for (const app of apps) await store.ready(app);
     if (api) {
-      api.listen(Number(HM_PORT), "127.0.0.1");
+      api.listen(Number(HC_PORT), "127.0.0.1");
       await once(api, "listening");
       console.log(
-        "HodeMail listening on " +
+        "HodeConnect listening on " +
           (tlsDir ? "https" : "http") +
           "://127.0.0.1:" +
           (api.address() as import("node:net").AddressInfo).port,
       );
     }
-    if (HM_MODE !== "api")
+    if (HC_MODE !== "api")
       for (const app of apps) {
         const r = app.route;
-        if (HM_MODE === "intake") {
+        if (HC_MODE === "intake") {
           if (r.type === "sink") continue;
           const poll = poller(
             store,
@@ -213,7 +213,7 @@ main().catch((error: unknown) => {
       ? error.code
       : "CONFIG";
   console.error(
-    "HodeMail startup failed. Check registry, environment, port and database permissions.",
+    "HodeConnect startup failed. Check registry, environment, port and database permissions.",
     code,
   );
   process.exitCode = 1;

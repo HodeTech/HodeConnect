@@ -1,4 +1,5 @@
 {
+  "channel": "email",
   "sender": {
     "organization": "hodetech",
     "project": "sample",
