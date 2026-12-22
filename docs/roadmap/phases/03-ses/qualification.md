@@ -24,6 +24,21 @@ On macOS arm64, Node 22 and disposable PostgreSQL 16, [mailbox tests](../../../.
 
 **Correction.** [Adapter and ledger tests](../../../../test/ses-mailbox.test.ts) cover a confirmed single-attempt denial, release without retry and uncertain responses. The worker now maps the precise SDK denial to the existing permission result. API and schema remain unchanged. On regression revoke the grant, roll back the adapter and retain ambiguous attempts for [review](../../../runbooks/recovery.md).
 
+**Further authorized diagnostics · 22 December 2026 · M3-02 and M3-03 · T08, T10, T14, T15.** At `1055974`, the operator permitted up to three requests with a stop on first acceptance or uncertain response. The first request in this window at 19:49:12 UTC returned 403 on the verified recipient identity resource, request digest prefix `9c56d1bfce57`. The application recorded failed with one release. The earlier regional IAM simulation omitted that resource. The restricted sandbox statement now includes its specific ARN under the same From, recipients and TLS conditions. No production or simulator permission was added.
+
+**One confirmed delivery · 19:51 UTC.** The policy simulation for all three resources allowed the approved pair and denied an unrelated sender, recipient as sender, mixed recipients and a different destination. A new Turkish non-login test passed the private API, worker and real SES v2 path. The SDK returned HTTP 200 and a receipt at 19:51:03 UTC. Request digest prefix `8e1d24871143`. The encrypted SNS/SQS path delivered Send and Delivery to [intake](../../../../src/delivery/ses/poller.ts). The API reported `delivered` at revision 4. PostgreSQL measured 5,365 ms from admission to the state change. This measures one application path. Folder placement requires separate recipient confirmation. The operator stopped at the first acceptance after two of the three authorized additional requests.
+
+| Attempt digest prefix | Local result | Ledger | Matched events |
+| --- | --- | --- | --- |
+| `cb3fb57aa2bf` | unknown | held | none |
+| `17cde6972394` | failed after reconciliation | released | none |
+| `d3d573a8e2be` | failed | released | none |
+| `c5d66c150fc5` | delivered | debited once | accepted, delivered |
+
+**Final controls.** After each window the local limits were restored. The verified final state has one hold in each of the five shared pools for the same unresolved first attempt. Each message had one attempt and no remaining payload. No fifth attempt was made. The source test queue and DLQ reported zero. By 19:52:04 UTC CloudWatch reported one Send and one Delivery since 19:23 UTC. The rolling account quota still showed its earlier value. The original queue went from three to five visible entries on the shared topic. No reads or deletions of its messages occurred. The database is stopped. The lease is closed and the stack has removed sender permissions. The operator signed out of the setup profile and verified an empty login cache. Retain the first hold, late evidence path and the [recovery procedure](../../../runbooks/recovery.md). Production, simulator qualification, redrive and independent incident drills remain open.
+
+**Review.** Two independent rounds on `15602f5` and `1055974` checked the denial mapping, evidence, expiry and test coverage. They identified the need to distinguish provider refusal from late settlement, test incomplete metadata and distinguish the outstanding first hold from later releases. The [runbook](../../../runbooks/ses.md#named-mailbox-tests) includes the sandbox resource check. On macOS arm64 with Node 22 and PostgreSQL 16, `pnpm verify` passed all 126 tests and `pnpm ses:drill` passed all 14 focused tests without skips.
+
 ### Stockholm staging
 
 22 December 2026 · Platform and infrastructure · Development baseline `e2ca8e7` · T10, T11, T14, T15. The account owner approved setup in `eu-north-1`, the encrypted event path and additive DNS records for two product domains. This initial setup preceded the console send and [named test](#named-mailbox-exercise). It included no runtime credentials, simulator transfer, production request or mail delivery. Private resource identifiers and the disabled local profiles stay outside the repository.
