@@ -113,3 +113,7 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 - T08 · [M1-03](phases/01-rest/implementation.md) reviewed a lower restored revision with a new subscriber baseline. Product reconciliation remains untested.
 - T05, T09, T17 · [M2-05 and M2-09](phases/02-hardening/operations.md) exercised state-only writes and the UTC month boundary on disposable PostgreSQL 16. [M2-10](phases/02-hardening/documentation.md) checked initial history and exit dependencies in local fixtures.
 - T27 · [M2b-05](phases/02b-observability/implementation.md) verified the API-only inventory alert offline. No production approval changed.
+
+## PR 1 follow-up against a761bf1 · 22 December 2026
+
+- T08 · [M1-03](phases/01-rest/implementation.md) checked a local model of 410 and restore recovery. An event matching the status revision queued one pending effect. Replaying it after completion under a new event ID queued none. Product verification remains open.
