@@ -6,6 +6,18 @@ Bu rehber [yerel pilot](../README.md) içindir. Ürün, alıcının kim olduğun
 
 Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md) kullan. [Katmanlar ve sahiplik](engineering/product-architecture.md) marka, uygulama yetkisi ve iş kararlarını ayırır.
 
+## API konsolu
+
+[Kurulumu](../README.md#ilk-gönderim) tamamladıktan sonra proje dizininde `pnpm demo:ui` çalıştır. [Yerel konsol](http://127.0.0.1:3101/) yalnızca `hodetech/sample/backend/development` için çalışır. Açılışta yetkileri sorgular. Tarayıcıya anahtar girmen gerekmez. Bu demoda gerçek e-posta gönderilmez. İzin listesindeki adresler de buna dahildir.
+
+1. **Yetkiler → Gönder** ile kullanılabilir şablonları ve sınırları gör. **Şema** sekmesi seçili işlemin [OpenAPI](../contracts/openapi.yaml) tanımını özetler.
+2. **Mesaj gönder** içinde bir örnek seç. İlk gönderimde düzenlenmemiş örneğin tarihleri güncellenir. Düzenlediğin JSON için UTC tarihlerini kendin kontrol et. **Gönder** ile dönen `202` kaydı doğrular. **Durumu sorgula** son durumu getirir. Bu demoda `delivered` yerel teslimat simülasyonudur.
+3. Aynı içeriği aynı anahtarla tekrar gönderdiğinde aynı kimlik döner. İçeriği değiştirirsen `409` alırsın. Yeni bir mesaj için **Başlıklar → Yeni anahtar üret** düzenlediğin gövdeyi korur. **Yeni istek** örneği güncel tarihler ve yeni anahtarla baştan yükler.
+4. **Planlı yenileme → Gönder → İptale geç → Gönder** ile beş dakika sonrasına planlanan mesajı iptal et. **Olay akışı → Gönder** ile değişiklikleri ve sonraki sayfanın imlecini incele.
+5. Oturum bitince `pnpm demo:ui` ile yeniden başlat ve sayfayı yenile. Önceki mesajlar yeni demoya taşınmaz.
+
+Güvendiğin, paylaşılmayan bir geliştirme bilgisayarında yalnızca sentetik verilerle çalış. Konsol, beş işlemi yerel sunucu üzerinden çağırır. Makinedeki diğer süreçler de bu demoya erişebilir. Portları paylaşma veya dışarı yönlendirme. Ürün uygulamalarında erişim anahtarını kendi sunucunda tut.
+
 ## Ürün, servis ve erişim anahtarı
 
 Her kayıt tek bir `organization / project / app / environment` birleşimidir. Bir ürün içindeki ayrı servisler farklı gönderenlere, kotalara ve olay günlüklerine sahip olabilir. Aşağıdaki örnekler önerilen ayrımı gösterir. Bu ürünlere henüz bağlantı yapılmadı.

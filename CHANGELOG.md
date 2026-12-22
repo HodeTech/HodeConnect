@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M1-01, M1-02, M1-03** · `pnpm demo:ui` serves a [local API console](docs/integration.md#api-konsolu) for the five sample sink operations. The service contract and delivery routes are unchanged.
+
 - **M3-03** · [SES handoffs](docs/integrations/ses.md) fail and release the reservation on a confirmed single-attempt permission denial. Uncertain responses still hold their reservations.
 
 - **M2c-08** · The [offline archive rehearsal](docs/roadmap/phases/02c-catalog/qualification.md) uses one test clock for admission and immediate dispatch across host and container clock differences. Runtime checks are unchanged.

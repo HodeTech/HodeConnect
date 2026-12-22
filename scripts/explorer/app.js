@@ -1,0 +1,534 @@
+const el = (id) => document.getElementById(id);
+const node = (tag, text, className) => {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  if (className) item.className = className;
+  return item;
+};
+const json = (value) => JSON.stringify(value, null, 2);
+const stamp = (ms) => new Date(ms).toISOString().slice(0, 19) + "Z";
+const time = (value) =>
+  new Date(value).toLocaleTimeString("tr-TR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const labels = {
+  submitMessage: [
+    "Mesaj gönder",
+    "Şablonu seç ve JSON gövdesini düzenle. Gerçek e-posta gönderilmez.",
+  ],
+  getMessage: [
+    "Mesaj durumu",
+    "Mesajın son durumunu ve işlem zamanlarını sorgula.",
+  ],
+  cancelMessage: [
+    "Mesajı iptal et",
+    "Teslimata geçmemiş bir mesajı iptal et. Planlı yenileme örneğiyle deneyebilirsin.",
+  ],
+  listEvents: [
+    "Olay akışı",
+    "Durum değişikliklerini sırayla incele ve imleçle sonraki sayfaya geç.",
+  ],
+  getCapabilities: [
+    "Yetkiler",
+    "Etkin şablonları, izinleri ve demo oturumunun sınırlarını incele.",
+  ],
+};
+const ops = new Map();
+let connected = false,
+  model,
+  active,
+  busy = false,
+  last,
+  initial,
+  sent,
+  timer;
+const history = [];
+const submission = () => active.id === "submitMessage";
+const events = () => active.id === "listEvents";
+const hasId = () => active.path.includes("{messageId}");
+const method = (op) =>
+  node("span", op.method, "method " + op.method.toLowerCase());
+function notice(message) {
+  clearTimeout(timer);
+  el("toast").textContent = message;
+  el("toast").hidden = false;
+  timer = setTimeout(() => (el("toast").hidden = true), 2300);
+}
+function warn(message = "") {
+  el("alert").hidden = !message;
+  el("alert").textContent = message;
+}
+function lines() {
+  const count = el("json").value.slice(0, 32768).split("\n").length;
+  el("numbers").textContent = Array.from(
+    { length: count },
+    (_, i) => i + 1,
+  ).join("\n");
+  el("numbers").scrollTop = el("json").scrollTop;
+}
+function tab(group, id) {
+  for (const btn of el(group).querySelectorAll("[data-view]")) {
+    const selected = btn.dataset.view === id;
+    btn.setAttribute("aria-pressed", String(selected));
+    if (group === "inputTabs") el(btn.dataset.view).hidden = !selected;
+  }
+  if (group === "inputTabs") {
+    el("format").hidden = id !== "params" || !submission();
+    lines();
+  } else if (last) {
+    const str = json(id === "meta" ? last.headers : last.data);
+    const result = el("result");
+    result.replaceChildren();
+    // Only JSON punctuation goes through the tokenizer. Never render HTML.
+    const pattern =
+      /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi;
+    let start = 0;
+    for (const match of str.matchAll(pattern)) {
+      result.append(str.slice(start, match.index));
+      const next = match.index + match[0].length;
+      result.append(
+        node(
+          "span",
+          match[0],
+          str[next] === ":" ? "key" : match[0].startsWith('"') ? "val" : "num",
+        ),
+      );
+      start = next;
+    }
+    result.append(str.slice(start));
+    result.scrollTop = 0;
+  }
+}
+function route() {
+  let path = active.path;
+  if (hasId() && el("messageId").value.trim())
+    path = path.replace(
+      "{messageId}",
+      encodeURIComponent(el("messageId").value.trim()),
+    );
+  if (events()) {
+    const query = new URLSearchParams({ limit: el("limit").value });
+    if (el("after").value.trim()) query.set("after", el("after").value.trim());
+    path += "?" + query;
+  }
+  el("path").textContent = path;
+  return path;
+}
+function example() {
+  const name = el("example").value;
+  const body = structuredClone(model.examples[name]);
+  const now = Date.now();
+  if (name === "renewal") {
+    body.sendAt = stamp(now + 300000);
+    body.template.variables.renewalDate = stamp(now + 86400000).slice(0, 10);
+  }
+  body.expiresAt = stamp(now + (name === "sign-in" ? 240000 : 600000));
+  return json(body);
+}
+function newRequest() {
+  initial = example();
+  sent = false;
+  el("json").value = initial;
+  el("json").scrollTop = el("json").scrollLeft = 0;
+  el("intent").value = crypto.randomUUID();
+  el("requestNote").textContent = "JSON · Yalnızca örnek veri kullan";
+  tab("inputTabs", "params");
+  resetResponse();
+  warn();
+}
+function schema() {
+  const area = el("schema");
+  area.replaceChildren(
+    node("strong", active.id),
+    node("p", active.description ?? active.summary),
+  );
+  const resolve = (obj) =>
+    obj.$ref
+      ? obj.$ref
+          .split("/")
+          .slice(1)
+          .reduce((v, k) => v[k], model.spec)
+      : obj;
+  if (active.requestBody) {
+    const shape = resolve(
+      active.requestBody.content["application/json"].schema,
+    );
+    area.append(node("strong", "İstek alanları"));
+    for (const [k, field] of Object.entries(shape.properties)) {
+      const kind = field.$ref?.split("/").at(-1) ?? field.type ?? "object";
+      area.append(
+        node(
+          "p",
+          k + " · " + kind + (shape.required.includes(k) ? " · zorunlu" : ""),
+        ),
+      );
+    }
+  }
+  for (const param of active.parameters ?? []) {
+    const p = resolve(param);
+    area.append(node("strong", p.name), node("pre", json(resolve(p.schema))));
+  }
+  area.append(node("strong", "HTTP yanıtları"));
+  for (const [status, response] of Object.entries(active.responses)) {
+    area.append(node("p", status + " · " + resolve(response).description));
+  }
+}
+function resetResponse() {
+  last = null;
+  el("empty").hidden = false;
+  el("result").hidden = true;
+  el("result").replaceChildren();
+  el("metrics").replaceChildren();
+  el("actions").replaceChildren();
+  el("copyResult").disabled = true;
+  el("emptyTitle").textContent = busy
+    ? "İstek gönderiliyor…"
+    : "Henüz yanıt yok";
+  el("emptyHint").textContent = busy
+    ? "Yerel API yanıtı bekleniyor."
+    : "Yanıtı görmek için bir istek gönder.";
+  el("status").textContent = busy ? "Bekleniyor" : "İstek bekleniyor";
+  tab("outputTabs", "body");
+}
+function select(id) {
+  if (busy) return;
+  active = ops.get(id);
+  const [title, description] = labels[id];
+  el("title").textContent = title;
+  el("description").textContent = description;
+  for (const item of el("operations").children) {
+    if (item.dataset.op === id) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  }
+  el("method").className = method(active).className;
+  el("method").textContent = active.method;
+  el("paramTab").textContent = submission() ? "Gövde" : "Parametreler";
+  el("example").hidden =
+    el("editor").hidden =
+    el("fresh").hidden =
+    el("postHeaders").hidden =
+      !submission();
+  el("fields").hidden = submission();
+  el("forId").hidden = !hasId();
+  el("forCaps").hidden = id !== "getCapabilities";
+  el("forEvents").hidden = !events();
+  el("requestNote").textContent = submission()
+    ? sent
+      ? "Aynı istek aynı mesajı döndürür"
+      : "JSON · Yalnızca örnek veri kullan"
+    : "Gövdesiz istek";
+  route();
+  tab("inputTabs", "params");
+  schema();
+  resetResponse();
+  warn();
+}
+function action(label, work) {
+  const button = node("button", label, "text");
+  button.onclick = work;
+  el("actions").append(button);
+}
+function show(entry) {
+  last = entry;
+  const { status, ms, size, data, headers } = entry;
+  el("metrics").replaceChildren(
+    node("span", status, "tag " + (status < 300 ? "success" : "failed")),
+    node("span", ms + " ms"),
+    node("span", size + " B"),
+  );
+  el("empty").hidden = true;
+  el("result").hidden = false;
+  el("copyResult").disabled = false;
+  tab("outputTabs", "body");
+  el("status").textContent =
+    data.state ??
+    data.code ??
+    (events() ? data.items.length + " olay" : "Başarılı");
+  el("actions").replaceChildren();
+  if (status === 202 || (status === 200 && hasId())) {
+    const next = (id, send) => {
+      el("messageId").value = data.id;
+      select(id);
+      if (send) execute();
+      else el("run").focus();
+    };
+    if (["scheduled", "queued", "retry_wait"].includes(data.state))
+      action("İptale geç", () => next("cancelMessage", false));
+    action("Durumu sorgula", () => next("getMessage", true));
+  }
+  if (events() && data.items?.length && data.nextCursor) {
+    action("Sonraki sayfa →", () => {
+      el("after").value = data.nextCursor;
+      execute();
+    });
+  }
+  const help = {
+    400: "Parametreleri ve başlıkları kontrol et.",
+    401: "Demo oturumu sona erdi. Terminalde pnpm demo:ui ile yeniden başlat.",
+    403: "Bu işlem veya şablon için izin yok.",
+    404: "Bu kimlikle bir mesaj bulunamadı.",
+    409: submission()
+      ? "Bu anahtar farklı içerikle kullanıldı. Yeni bir mesaj için Başlıklar bölümünde yeni anahtar üret."
+      : "Teslimata geçilmiş bir mesaj iptal edilemez.",
+    410: "İmlecin süresi dolmuş. İmleci temizleyip ilk sayfadan başla.",
+    413: "İstek gövdesi 32 KiB sınırını aşıyor.",
+    422:
+      "İstek alanlarını ve UTC tarihlerini kontrol et." +
+      (data.field ? " Alan — " + data.field : ""),
+    429: "İstek sınırına ulaşıldı.",
+    502: "Yerel API’ye ulaşılamadı. Demo sürecini kontrol et.",
+    503: "Servis şu an kullanılamıyor.",
+  };
+  warn(
+    status >= 400
+      ? (help[status] ?? "İstek tamamlanamadı.") +
+          (headers["retry-after"]
+            ? " " + headers["retry-after"] + " saniye bekle."
+            : "")
+      : "",
+  );
+}
+function displayHistory() {
+  const list = el("history");
+  list.replaceChildren();
+  el("clear").hidden = !history.length;
+  for (const entry of history) {
+    const item = node("div", "", "history-item");
+    item.append(
+      node(
+        "span",
+        entry.status,
+        "tag " + (entry.status < 300 ? "success" : "failed"),
+      ),
+      node("span", labels[entry.op][0]),
+      node("time", time(entry.at)),
+    );
+    list.append(item);
+  }
+}
+async function request(path, options = {}) {
+  const headers = { "X-HodeMail-Demo": "1", ...options.headers };
+  return fetch(path, {
+    ...options,
+    headers,
+    credentials: "omit",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+}
+async function execute() {
+  if (!connected || busy || !active) return;
+  warn();
+  const options = { method: active.method };
+  if (
+    hasId() &&
+    !/^msg_[a-zA-Z0-9_-]{16,64}$/.test(el("messageId").value.trim())
+  ) {
+    tab("inputTabs", "params");
+    el("messageId").focus();
+    return warn("Önce bir mesaj gönder veya geçerli bir mesaj kimliği gir.");
+  }
+  if (
+    events() &&
+    (!/^([1-9][0-9]?|100)$/.test(el("limit").value) ||
+      el("after").value.trim().length > 512)
+  ) {
+    tab("inputTabs", "params");
+    return warn(
+      "Sayfa boyutu 1 ile 100 arasında olmalı. İmleç en çok 512 karakter olabilir.",
+    );
+  }
+  if (submission()) {
+    if (!/^[a-zA-Z0-9_-]{16,96}$/.test(el("intent").value)) {
+      tab("inputTabs", "headers");
+      el("intent").focus();
+      return warn("Anahtar 16–96 harf, rakam, alt çizgi veya tire içermeli.");
+    }
+    if (!sent && el("json").value === initial)
+      el("json").value = initial = example();
+    if (new Blob([el("json").value]).size > 32768)
+      return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
+    try {
+      JSON.parse(el("json").value);
+    } catch {
+      tab("inputTabs", "params");
+      el("json").focus();
+      return warn("JSON geçersiz. Tırnakları ve virgülleri kontrol et.");
+    }
+    options.body = el("json").value;
+    options.headers = {
+      "Content-Type": "application/json",
+      "Idempotency-Key": el("intent").value,
+    };
+    sent = true;
+    el("requestNote").textContent = "Aynı istek aynı mesajı döndürür";
+  }
+  busy = true;
+  resetResponse();
+  const controls = document.querySelectorAll(
+    "nav button,#example,#run,#fresh,input,textarea,#newKey,#format",
+  );
+  controls.forEach((c) => (c.disabled = true));
+  const start = performance.now();
+  try {
+    const response = await request(route(), options);
+    const raw = await response.text();
+    const ms = Math.round(performance.now() - start);
+    const data = JSON.parse(raw);
+    const headers = Object.fromEntries(
+      [...response.headers].filter(([name]) =>
+        ["location", "retry-after", "x-request-id", "content-type"].includes(
+          name,
+        ),
+      ),
+    );
+    if (response.status === 202) el("messageId").value = data.id;
+    show({
+      status: response.status,
+      ms,
+      data,
+      headers,
+      size: new Blob([raw]).size,
+    });
+    history.unshift({ op: active.id, status: response.status, at: Date.now() });
+    history.length = Math.min(history.length, 6);
+    displayHistory();
+    if (response.status === 401) disconnect();
+    else if (connected) signalConnection(response.status !== 502);
+    if (response.ok && matchMedia("(max-width:760px)").matches)
+      el("result").closest(".panel").scrollIntoView({ block: "start" });
+  } catch {
+    signalConnection(false);
+    el("emptyTitle").textContent = "Yanıt alınamadı";
+    el("emptyHint").textContent = "Yerel demo bağlantısını kontrol et.";
+    el("status").textContent = "Bağlantı hatası";
+    warn(
+      submission()
+        ? "İstek sonucu bilinmiyor. Aynı anahtar ve gövdeyle yeniden denemek için demo bağlantısını kontrol et."
+        : "İstek sonucu bilinmiyor. Demo bağlantısını kontrol edip sayfayı yenile.",
+    );
+  } finally {
+    busy = false;
+    controls.forEach((c) => (c.disabled = false));
+    el("run").disabled = !connected;
+  }
+}
+async function copy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    notice("Panoya kopyalandı");
+  } catch {
+    notice("Kopyalanamadı. Tarayıcının pano iznini kontrol et.");
+  }
+}
+function connect() {
+  el("run").onclick = execute;
+  el("example").onchange = newRequest;
+  el("fresh").onclick = newRequest;
+  el("newKey").onclick = () => {
+    el("intent").value = crypto.randomUUID();
+    warn();
+    notice("Yeni anahtar hazır");
+  };
+  el("json").oninput = lines;
+  el("json").onscroll = () => (el("numbers").scrollTop = el("json").scrollTop);
+  for (const name of ["messageId", "limit", "after"]) el(name).oninput = route;
+  el("format").onclick = () => {
+    try {
+      el("json").value = json(JSON.parse(el("json").value));
+      lines();
+      warn();
+    } catch {
+      warn("Bu metin geçerli bir JSON olarak biçimlendirilemedi.");
+    }
+  };
+  el("copyUrl").onclick = () => copy(model.api + route());
+  el("copyResult").onclick = () => copy(el("result").textContent);
+  el("clear").onclick = () => {
+    history.length = 0;
+    displayHistory();
+  };
+  for (const group of ["inputTabs", "outputTabs"])
+    for (const btn of el(group).querySelectorAll("[data-view]"))
+      btn.onclick = () => tab(group, btn.dataset.view);
+  el("shortcut").textContent = /Mac/.test(navigator.platform)
+    ? "⌘ ↵"
+    : "Ctrl ↵";
+  document.addEventListener("keydown", (e) => {
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.key === "Enter" &&
+      !e.repeat &&
+      !el("run").disabled
+    ) {
+      e.preventDefault();
+      execute();
+    }
+  });
+}
+async function start() {
+  model = await (
+    await fetch("/model.json", { credentials: "omit", redirect: "error" })
+  ).json();
+  el("base").textContent = model.api;
+  el("version").textContent = "v" + model.spec.info.version;
+  for (const [path, methods] of Object.entries(model.spec.paths)) {
+    for (const [verb, entry] of Object.entries(methods)) {
+      if (Object.hasOwn(labels, entry.operationId))
+        ops.set(entry.operationId, {
+          ...entry,
+          parameters: [
+            ...(methods.parameters ?? []),
+            ...(entry.parameters ?? []),
+          ],
+          id: entry.operationId,
+          path,
+          method: verb.toUpperCase(),
+        });
+    }
+  }
+  for (const [id, [label]] of Object.entries(labels)) {
+    const op = ops.get(id);
+    const button = node("button", "");
+    button.dataset.op = id;
+    button.title = op.method + " " + op.path;
+    button.append(method(op), node("span", label));
+    button.onclick = () => select(id);
+    el("operations").append(button);
+  }
+  connect();
+  select("submitMessage");
+  newRequest();
+  const response = await request(ops.get("getCapabilities").path);
+  if (!response.ok) throw Error();
+  const data = await response.json();
+  if (
+    data.organization !== "hodetech" ||
+    data.application !== "backend" ||
+    data.environment !== "development" ||
+    data.project !== "sample"
+  )
+    throw Error();
+  connected = true;
+  el("run").disabled = false;
+  signalConnection(true);
+  el("expiry").textContent = "Oturum sonu · " + time(data.credentialExpiresAt);
+  setTimeout(
+    disconnect,
+    Math.max(0, Date.parse(data.credentialExpiresAt) - Date.now()),
+  );
+}
+function signalConnection(ok) {
+  el("connection").textContent = ok ? "Bağlı" : "Çevrimdışı";
+  el("connection").className = "connection " + (ok ? "ok" : "bad");
+}
+function disconnect() {
+  connected = false;
+  el("run").disabled = true;
+  signalConnection(false);
+  warn(
+    "Demo bağlantısı yok. Terminalde pnpm demo:ui çalıştır ve sayfayı yenile.",
+  );
+}
+start().catch(disconnect);

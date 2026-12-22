@@ -129,6 +129,7 @@ function build(source) {
           "src",
           "test",
           "scripts/ses",
+          "scripts/explorer/server.ts",
           "contracts",
           "db",
           "tsconfig.json",

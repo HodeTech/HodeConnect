@@ -25,6 +25,7 @@
     "catalog:preview": "pnpm build && node scripts/catalog-preview.mjs",
     "demo:catalog": "pnpm build && node scripts/local.mjs demo",
     "demo": "pnpm build && node scripts/local.mjs demo",
+    "demo:ui": "pnpm build && node scripts/local.mjs demo-ui",
     "release:check": "node scripts/release.mjs rehearse",
     "drill:restore": "pnpm build && node scripts/local.mjs restore",
     "bench:load": "pnpm build && node scripts/local.mjs load",

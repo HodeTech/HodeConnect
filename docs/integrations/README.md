@@ -10,6 +10,8 @@ Aşağıdaki örneklerin tamamı sentetik verilerle yerelde çalışır. Relaviu
 
 ## İlk bağlantı
 
+Beş REST işlemini tarayıcıdan denemek için [API konsolunu](../integration.md#api-konsolu) kullan. Terminalden entegrasyon için aşağıdaki adımları izle.
+
 1. [Demoyu başlat](../../README.md) ve ikinci terminale geçici dosya yolunu aktar. [İstemci](../../scripts/example.mjs) yalnızca yerel geliştirme adresini kullanır. Gerçek anahtar veya alıcı verme.
 2. Kullanacağın iş akışını seç. Demo bütün profillere sahip tek bir test uygulaması kullanır. Gerçek kurulumda farklı servisler için ayrı kayıt ve yetki ver.
 3. Ürünün kendi işlem kaydında tek bir gönderim niyeti oluştur. Başarılı kabul, iptal ve teslimat sonucunu ayrı tut. Hata durumunda [yanıt kodlarını](../application-api.md) uygula.

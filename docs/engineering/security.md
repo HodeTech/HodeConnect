@@ -6,6 +6,8 @@
 
 **SES simulator.** [Decision 0008](../decisions/0008-ses-qualification.md) adds a deployment check to the trust model below. The [review tool](../runbooks/ses.md) has no authority over a service, queue, identity or lease. API and worker compare the enabled simulator set against approved [profile fingerprints](../runbooks/private.md#simulator-startup). Assign the reviewed pins independently of the registry. Anyone who controls both can replace both. The private intake retains the old route for late proof. A failed intake or expired heartbeat blocks dispatch for that epoch. The external identity owner, alarm path and stop controller still require separate qualification.
 
+**Local API console.** [The optional harness](../integration.md#api-konsolu) exposes five synthetic operations to local users on loopback port 3101 for at most one demo session. Any local process can use it. Use a trusted single-user host with no port forwarding. The [proxy](../../scripts/explorer/server.ts) checks host and browser origin, requires a custom header, injects the temporary sample credential server-side and fixes the upstream to the local API. No remote scripts, selectable targets or real mail routes. Close the process to discard the demo. The service artifact excludes the console.
+
 **Scope.** Internal service-to-service traffic. Local HTTP is loopback only. The existing controls reduce risk for trusted development. Enabling an externally reachable server, a production mail route or customer-controlled content requires the later gates below.
 
 ```mermaid

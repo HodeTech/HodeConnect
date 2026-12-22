@@ -1,0 +1,171 @@
+import { readFileSync } from "node:fs";
+import { createServer, type IncomingMessage } from "node:http";
+import { parse } from "yaml";
+import { digest, registry, scope } from "../../src/access/registry.js";
+
+const max = 32768;
+
+// The API token belongs to the disposable demo harness. Never inject it into
+// HTML, accept a target URL from the browser or follow an upstream redirect.
+function allowed(method: string, path: string) {
+  if (method === "GET")
+    return (
+      path === "/v1/capabilities" ||
+      /^\/v1\/messages\/msg_[A-Za-z0-9_-]{16,64}$/.test(path) ||
+      /^\/v1\/events(?:\?[A-Za-z0-9_=&%+-]*)?$/.test(path)
+    );
+  return (
+    method === "POST" &&
+    (path === "/v1/messages" ||
+      /^\/v1\/messages\/msg_[A-Za-z0-9_-]{16,64}\/cancel$/.test(path))
+  );
+}
+
+async function payload(req: IncomingMessage) {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of req.iterator({ destroyOnReturn: false })) {
+    size += part.length;
+    if (size > max) return;
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
+export function createExplorer(input: unknown, token: string, port = 3100) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw Error("Expected a local API port");
+  const api = "http://127.0.0.1:" + port;
+  const app = registry([input])[0]!;
+  if (
+    scope(app) !== "hodetech/sample/backend/development" ||
+    app.route.type !== "sink" ||
+    !app.enabled ||
+    app.credentials.length !== 1 ||
+    app.credentials[0]?.sha256 !== digest(token)
+  )
+    throw Error("Expected the local sample sink");
+
+  const spec = readFileSync("contracts/openapi.yaml", "utf8");
+  const examples = Object.fromEntries(
+    ["incident", "sign-in", "renewal"].map((name) => [
+      name,
+      JSON.parse(readFileSync("contracts/examples/" + name + ".json", "utf8")),
+    ]),
+  );
+  const files = new Map<string, [string, string]>([
+    ["/", ["text/html", readFileSync("scripts/explorer/index.html", "utf8")]],
+    [
+      "/app.js",
+      ["text/javascript", readFileSync("scripts/explorer/app.js", "utf8")],
+    ],
+    [
+      "/style.css",
+      ["text/css", readFileSync("scripts/explorer/style.css", "utf8")],
+    ],
+    ["/openapi.yaml", ["application/yaml", spec]],
+    [
+      "/model.json",
+      [
+        "application/json",
+        JSON.stringify({ api, spec: parse(spec), examples }),
+      ],
+    ],
+  ]);
+
+  const server = createServer(
+    {
+      requestTimeout: 15000,
+      headersTimeout: 10000,
+      maxHeaderSize: 8192,
+      connectionsCheckingInterval: 1000,
+    },
+    async (req, res) => {
+      const path = req.url ?? "";
+      const method = req.method ?? "";
+      const host = "127.0.0.1:" + req.socket.localPort;
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      );
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      function stop(status: number, code: string) {
+        if (!req.complete) {
+          res.setHeader("Connection", "close");
+          req.resume();
+        }
+        res.writeHead(status).end(JSON.stringify({ code }));
+      }
+      try {
+        if (
+          req.headers.host !== host ||
+          req.headersDistinct.host?.length !== 1 ||
+          (req.headers.origin !== undefined &&
+            req.headers.origin !== "http://" + host)
+        )
+          return stop(403, "forbidden");
+        const file = files.get(path);
+        if (method === "GET" && file) {
+          if (path === "/openapi.yaml")
+            res.setHeader(
+              "Content-Disposition",
+              'attachment; filename="hodemail-openapi.yaml"',
+            );
+          res.setHeader("Content-Type", file[0] + "; charset=utf-8");
+          res.end(file[1]);
+          return;
+        }
+        if (!allowed(method, path)) return stop(404, "missing");
+        if (
+          req.headers["x-hodemail-demo"] !== "1" ||
+          (method === "POST" && req.headers.origin !== "http://" + host) ||
+          (req.headers["sec-fetch-site"] &&
+            req.headers["sec-fetch-site"] !== "same-origin")
+        )
+          return stop(403, "forbidden");
+        const headers: Record<string, string> = {
+          authorization: "Bearer " + token,
+        };
+        let body: Buffer<ArrayBuffer> | undefined;
+        if (path === "/v1/messages") {
+          if (req.headers["content-type"] !== "application/json")
+            return stop(415, "unsupported_media");
+          if (Number(req.headers["content-length"]) > max)
+            return stop(413, "oversized");
+          body = await payload(req);
+          if (!body) return stop(413, "oversized");
+          headers["content-type"] = "application/json";
+          const intent = req.headers["idempotency-key"];
+          if (typeof intent === "string") headers["idempotency-key"] = intent;
+        } else if (
+          req.headers["transfer-encoding"] ||
+          Number(req.headers["content-length"] ?? 0) > 0
+        )
+          return stop(400, "bad_request");
+        const result = await fetch(api + path, {
+          method,
+          headers,
+          ...(body ? { body } : {}),
+          redirect: "error",
+          signal: AbortSignal.timeout(8000),
+        });
+        const data = await result.text();
+        if (result.headers.get("content-type") !== "application/json")
+          return stop(502, "demo_unavailable");
+        for (const key of ["x-request-id", "retry-after", "location"]) {
+          const value = result.headers.get(key);
+          if (value) res.setHeader(key, value);
+        }
+        res.writeHead(result.status).end(data);
+      } catch {
+        stop(502, "demo_unavailable");
+      }
+    },
+  );
+  server.maxConnections = 32;
+  return server;
+}

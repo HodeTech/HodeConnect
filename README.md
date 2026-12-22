@@ -25,6 +25,17 @@ Node.js 22.18+, pnpm 12.18, TLS testleri için OpenSSL ve çalışan bir yerel D
 ```sh
 pnpm install --frozen-lockfile
 pnpm test
+```
+
+### Tarayıcıdan dene
+
+`pnpm demo:ui` komutunu çalıştır ve [HodeMail API Konsolu’nu](http://127.0.0.1:3101/) aç. **Mesaj gönder → Gönder → Durumu sorgula** ile ilk denemeni yapabilirsin. [Konsol rehberi](docs/integration.md#api-konsolu) diğer işlemleri ve tekrar denemeyi açıklar.
+
+Konsol örnek uygulamanın API’sini de `127.0.0.1:3100` üzerinde başlatır. Aynı anda yalnızca bir demo çalıştır. Anahtar yerel sunucuda kalır. Teslimat simüle edilir. Yalnızca örnek veri kullan. Bir saat sonra veya Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir.
+
+### Terminalden dene
+
+```sh
 pnpm demo
 ```
 

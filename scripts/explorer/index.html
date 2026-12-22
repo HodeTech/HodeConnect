@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HodeMail · API Konsolu</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" href="data:," />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <svg class="sprites" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="13" height="13" rx="3" />
+        <path d="M15 5V4a1 1 0 0 0-1-1H6a3 3 0 0 0-3 3v8a1 1 0 0 0 1 1h1" />
+      </symbol>
+      <symbol id="send" viewBox="0 0 24 24">
+        <path d="m21 3-7 18-3.5-7.5L3 10zM10.5 13.5 21 3" />
+      </symbol>
+      <symbol id="down" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4" />
+      </symbol>
+      <symbol id="refresh" viewBox="0 0 24 24">
+        <path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6" />
+      </symbol>
+      <symbol id="shield" viewBox="0 0 24 24">
+        <path
+          d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5zM8.5 12l2.5 2.5L16 9"
+        />
+      </symbol>
+      <symbol id="lines" viewBox="0 0 24 24">
+        <path d="M4 5h16M9 10h11M9 15h7M4 20h12" />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24">
+        <path d="M12 4v16M4 12h16" />
+      </symbol>
+    </svg>
+    <header class="mast">
+      <div class="brand">
+        <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="10" fill="#315cf6" />
+          <path d="M7 11h22v14H7Z" fill="#b3ceff" />
+          <path d="m7 25 11-10 11 10" fill="white" />
+          <path
+            d="m7 12 11 9 11-9"
+            stroke="#315cf6"
+            stroke-width="2.6"
+            fill="#fff"
+            stroke-linejoin="round"
+          />
+        </svg>
+        HodeMail
+      </div>
+      <span class="product">API Konsolu</span
+      ><span class="version" id="version"></span>
+      <div class="mast-actions">
+        <span class="connection" id="connection" role="status">Bağlanıyor</span>
+        <a class="outline" href="/openapi.yaml" download
+          ><svg class="icon"><use href="#down" /></svg>OpenAPI</a
+        >
+      </div>
+    </header>
+    <div class="workspace">
+      <aside>
+        <div class="caption">İşlemler</div>
+        <nav id="operations" aria-label="API işlemleri"></nav>
+        <section class="history-block">
+          <div class="caption">
+            Son istekler<button class="small" id="clear" hidden>Temizle</button>
+          </div>
+          <div id="history"></div>
+        </section>
+        <div class="session">
+          <strong
+            ><svg class="icon"><use href="#shield" /></svg>Yerel demo</strong
+          >
+          <p>Teslimat simüle edilir. Gerçek e-posta gönderilmez.</p>
+          <div id="expiry"></div>
+        </div>
+      </aside>
+      <main>
+        <div class="heading">
+          <div>
+            <h1 id="title">Mesaj gönder</h1>
+            <p id="description"></p>
+          </div>
+          <button
+            class="outline"
+            id="fresh"
+            title="Yeni anahtar ve güncel tarihlerle örneği yükle"
+          >
+            <svg class="icon"><use href="#plus" /></svg>Yeni istek
+          </button>
+        </div>
+        <div class="address">
+          <span class="method" id="method"></span>
+          <code id="url"><span id="base"></span><b id="path"></b></code>
+          <button
+            class="iconbutton"
+            id="copyUrl"
+            aria-label="Adresi kopyala"
+            title="Adresi kopyala"
+          >
+            <svg class="icon"><use href="#copy" /></svg>
+          </button>
+          <button id="run" class="primary" disabled>
+            <svg class="icon"><use href="#send" /></svg><span>Gönder</span>
+          </button>
+        </div>
+        <div id="alert" role="alert" hidden></div>
+        <div class="panels">
+          <section class="panel" aria-label="İstek">
+            <div class="panel-head">
+              <h2>İstek</h2>
+              <select id="example" aria-label="İstek örneği">
+                <option value="incident">Olay bildirimi</option>
+                <option value="sign-in">Giriş kodu</option>
+                <option value="renewal">Planlı yenileme</option>
+              </select>
+            </div>
+            <div class="tabs" id="inputTabs">
+              <button data-view="params" aria-pressed="true" id="paramTab">
+                Gövde
+              </button>
+              <button data-view="headers">Başlıklar</button>
+              <button data-view="schema">Şema</button>
+              <button
+                class="iconbutton"
+                id="format"
+                title="JSON biçimlendir"
+                aria-label="JSON biçimlendir"
+              >
+                <svg class="icon"><use href="#lines" /></svg>
+              </button>
+            </div>
+            <div id="params" class="pane">
+              <div class="editor" id="editor">
+                <pre id="numbers" aria-hidden="true"></pre>
+                <textarea
+                  id="json"
+                  wrap="off"
+                  spellcheck="false"
+                  autocomplete="off"
+                  aria-label="JSON istek gövdesi"
+                ></textarea>
+              </div>
+              <div class="fields" id="fields" hidden>
+                <div id="forId">
+                  <label for="messageId">Mesaj kimliği</label>
+                  <input
+                    id="messageId"
+                    placeholder="msg_…"
+                    maxlength="68"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <p>Son gönderilen mesajın kimliği otomatik doldurulur.</p>
+                </div>
+                <div id="forEvents">
+                  <label for="limit">Sayfa boyutu</label>
+                  <input
+                    id="limit"
+                    type="number"
+                    min="1"
+                    max="100"
+                    value="10"
+                  />
+                  <label for="after"
+                    >İmleç <span>after · isteğe bağlı</span></label
+                  >
+                  <input
+                    id="after"
+                    maxlength="512"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="İlk sayfa için boş bırak"
+                  />
+                  <p>
+                    Önceki yanıttaki nextCursor değeriyle devam edebilirsin.
+                  </p>
+                </div>
+                <div id="forCaps">
+                  <strong>Parametre gerekmiyor</strong>
+                  <p>
+                    Gönderici profillerini, şablonları, yetkileri ve kullanım
+                    sınırlarını görmek için isteği gönder.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div id="headers" class="pane fields" hidden>
+              <strong>Authorization</strong>
+              <p>Geçici demo anahtarı yerel sunucuda eklenir.</p>
+              <div id="postHeaders">
+                <strong>Content-Type</strong>
+                <p>application/json</p>
+                <label for="intent">Idempotency-Key</label>
+                <input
+                  id="intent"
+                  spellcheck="false"
+                  autocomplete="off"
+                  maxlength="96"
+                />
+                <button class="text" id="newKey">
+                  <svg class="icon"><use href="#refresh" /></svg>Yeni anahtar
+                  üret
+                </button>
+                <p>
+                  Aynı anahtar ve içerik aynı mesajı döndürür. Yeni bir mesaj
+                  için anahtarı değiştir.
+                </p>
+              </div>
+            </div>
+            <div id="schema" class="pane fields" hidden></div>
+            <footer>
+              <span id="requestNote"></span><kbd id="shortcut">⌘ ↵</kbd>
+            </footer>
+          </section>
+          <section class="panel" aria-label="Yanıt">
+            <div class="panel-head">
+              <h2>Yanıt</h2>
+              <div id="metrics" role="status"></div>
+            </div>
+            <div class="tabs" id="outputTabs">
+              <button data-view="body" aria-pressed="true">Gövde</button>
+              <button data-view="meta">Başlıklar</button>
+              <button
+                class="iconbutton"
+                id="copyResult"
+                disabled
+                title="Yanıtı kopyala"
+                aria-label="Yanıtı kopyala"
+              >
+                <svg class="icon"><use href="#copy" /></svg>
+              </button>
+            </div>
+            <div class="placeholder" id="empty">
+              <svg
+                class="plane"
+                viewBox="0 0 178 114"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="92" cy="57" r="51" fill="#eff4ff" />
+                <path
+                  d="M8 88c22 12 47 4 43-10s-21-2-7 8c13 9 33-4 40-18"
+                  stroke="#8da8fc"
+                  stroke-width="2"
+                  stroke-dasharray="4 5"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="m55 47 77-25-23 68-18-25-15 10 1-17z"
+                  fill="#fff"
+                  stroke="#406afa"
+                  stroke-width="2.7"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="m77 58 55-36-41 43-15 10z"
+                  fill="#bdcffe"
+                  stroke="#406afa"
+                  stroke-width="2.7"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="m91 65 41-43-23 68z"
+                  fill="#dce7ff"
+                  stroke="#406afa"
+                  stroke-width="2.7"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M151 70h12m-6-6v12M44 25h8m-4-4v8"
+                  stroke="#9db7fd"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <strong id="emptyTitle">Henüz yanıt yok</strong>
+              <p id="emptyHint">Yanıtı görmek için bir istek gönder.</p>
+            </div>
+            <pre
+              id="result"
+              tabindex="0"
+              aria-label="Sunucu yanıtı"
+              hidden
+            ></pre>
+            <footer>
+              <span id="status">İstek bekleniyor</span>
+              <div id="actions"></div>
+            </footer>
+          </section>
+        </div>
+      </main>
+    </div>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +16,9 @@ const load = process.argv[2] === "load";
 const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
 const bench = process.argv[2] === "quota";
-const demo = process.argv[2] === "demo";
+const consoleDemo = process.argv[2] === "demo-ui";
+const demo = consoleDemo || process.argv[2] === "demo";
+if (consoleDemo && process.argv.length !== 3) throw Error("Use pnpm demo:ui");
 if (!(test || load || restore || review || bench || demo))
   throw Error("Expected test, ses, load, restore, review, quota or demo");
 const project = demo ? process.argv[3] : undefined;
@@ -45,6 +48,8 @@ const operatorPassword = randomBytes(32).toString("hex");
 const adminPassword = randomBytes(32).toString("hex");
 let container;
 let child;
+let explorer;
+let expiry;
 let stopping = false;
 function stop(signal) {
   if (!demo) process.exitCode = signal === "SIGINT" ? 130 : 143;
@@ -213,11 +218,18 @@ try {
           : entry;
         writeFileSync(registry, JSON.stringify([selected]), { mode: 0o600 });
         writeFileSync(join(dir, "token"), token, { mode: 0o600 });
+        if (consoleDemo) {
+          const { createExplorer } =
+            await import("../dist/scripts/explorer/server.js");
+          explorer = createExplorer(selected, token);
+          expiry = setTimeout(() => stop("SIGTERM"), 3600000);
+        }
         console.log(
           "Local sink only. In another terminal run",
           `export HM_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HM_TOKEN_FILE='${join(dir, "token")}'`,
         );
       }
+      if (stopping) throw Error("Startup cancelled");
       child = spawn(
         process.execPath,
         load
@@ -232,15 +244,42 @@ try {
                     "--test",
                     ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js",
                   ],
-        { env, stdio: "inherit" },
+        { env, stdio: consoleDemo ? ["ignore", "pipe", "inherit"] : "inherit" },
       );
       // events.once rejects on a spawn error, before any exit event.
-      const [code] = await once(child, "exit");
+      const exited = once(child, "exit");
+      if (explorer) {
+        // Publish the console only once this child owns the API port.
+        const lines = createInterface({ input: child.stdout });
+        try {
+          const [line] = await Promise.race([once(lines, "line"), exited]);
+          if (
+            !stopping &&
+            line === "HodeMail listening on http://127.0.0.1:3100"
+          ) {
+            console.log(line);
+            explorer.listen(3101, "127.0.0.1");
+            await once(explorer, "listening");
+            console.log("HodeMail API console · http://127.0.0.1:3101");
+          } else if (!stopping) throw Error("Local demo API failed to start");
+        } catch (error) {
+          stop("SIGTERM");
+          await exited;
+          throw error;
+        } finally {
+          lines.close();
+          child.stdout.pipe(process.stdout);
+        }
+      }
+      const [code] = await exited;
       if (!stopping) process.exitCode = code ?? 1;
     }
   }
 } finally {
   try {
+    clearTimeout(expiry);
+    explorer?.close();
+    explorer?.closeAllConnections();
     if (container) docker("stop", "--time", "2", container);
   } finally {
     rmSync(dir, { recursive: true, force: true });

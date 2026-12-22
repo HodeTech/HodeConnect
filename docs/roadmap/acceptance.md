@@ -137,3 +137,7 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 ## M2c-08 archive timing · 22 December 2026
 
 - T12, T17, T32, T34, T35 · [Local rehearsal](phases/02c-catalog/qualification.md) uses the same clock on both sides of the immediate claim. All independent release requirements remain open.
+
+## Local API console · 22 December 2026
+
+- M1-01, M1-02, M1-03 · T01, T02, T05, T08 · [Browser and local HTTP checks](phases/01-rest/implementation.md#local-api-console) cover ordinary replay, edited-body conflict, pre-dispatch cancellation and ordered pages on the sample sink. The console adds no provider evidence or production approval.
