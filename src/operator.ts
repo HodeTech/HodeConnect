@@ -1,3 +1,4 @@
+import { observeConnectionLoss } from "./access/database.js";
 import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { decode } from "./shared/json.js";
@@ -14,6 +15,9 @@ async function main() {
     connectionTimeoutMillis: 3000,
     statement_timeout: 5000,
   });
+  observeConnectionLoss(pool, () =>
+    console.error("Control connection interrupted"),
+  );
   try {
     console.log(
       JSON.stringify(await control(pool, apps, process.argv.slice(2)), null, 2),

@@ -23,7 +23,7 @@ const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const grants = `
 grant select(scope,sequence,floor,key_check,catalog_generation,catalog_digest,payload_version) on hm_stream to hm_restore_reader;
 grant select(version,verifier) on hm_key to hm_restore_reader;
-grant select(id,state,revision) on hm_message to hm_restore_reader;
+grant select(id,state,revision,payload_version) on hm_message to hm_restore_reader;
 grant select(sequence) on hm_event to hm_restore_reader;
 grant select(scope,revision,action,actor,recorded,ticket,credential_id) on hm_control to hm_restore_reader;
 grant select(reason) on hm_suppression to hm_restore_reader;
@@ -49,7 +49,11 @@ async function observe(pool, s, vault, id, tags = []) {
     );
     assert(stream && stream.key_check === vault.tag(s, "key-check", "v1"));
     const { rows: keys } = await db.query(
-      "select version,verifier from hm_key order by version",
+      `select needed.version,k.verifier from
+        (select $1::int version union select payload_version from hm_message
+         where state in ('scheduled','queued','retry_wait','dispatching')) needed
+        left join hm_key k using(version) where needed.version>0 order by needed.version`,
+      [stream.payload_version],
     );
     assert(keys.some((k) => k.version === stream.payload_version));
     for (const key of keys)
@@ -68,10 +72,10 @@ async function observe(pool, s, vault, id, tags = []) {
       (select count(attempt) from hm_ledger where outcome is null)::int reserved`);
     assert.equal(counts.events, stream.sequence - stream.floor);
     const { rows: entries } = await db.query(
-      "select id,revision,state from hm_message order by id",
+      'select id,revision,state from hm_message order by id collate "C"',
     );
     const { rows: ledger } = await db.query(
-      "select attempt,message_id,outcome,micros from hm_ledger order by attempt",
+      'select attempt,message_id,outcome,micros from hm_ledger order by attempt collate "C"',
     );
     const { rows: editions } = await db.query(
       "select kind,revision,digest from hm_catalog_revision order by kind,revision",
@@ -231,7 +235,7 @@ export async function restoreDrill({ container, admin, env }) {
       }),
     );
     const next = submission({ ...body, to: { address: "second@example.org" } });
-    await store.submit(caller, next, randomToken());
+    const second = await store.submit(caller, next, randomToken());
     const other = await store.claim(app);
     assert(other);
     await store.settle(app, other, { outcome: "unknown", reason: "timeout" });
@@ -241,18 +245,60 @@ export async function restoreDrill({ container, admin, env }) {
     const closed = structuredClone(app);
     closed.catalog.generation++;
     closed.catalog.grants = [];
+    const secondKey = randomBytes(32);
     const rotated = new Vault(
       lookup,
       2,
       new Map([
         [1, firstKey],
-        [2, randomBytes(32)],
+        [2, secondKey],
       ]),
     );
     const newer = new Store(runtime, rotated);
     await newer.ready(closed);
     assert.equal(await newer.claim(closed), undefined);
-    const after = await observe(runtime, s, rotated, id, tags);
+    const retired = new Vault(lookup, 2, new Map([[2, secondKey]]));
+    const after = await observe(runtime, s, retired, id, tags);
+    const ordered = (items, key) =>
+      items.sort((a, b) => (a[key] < b[key] ? -1 : 1));
+    assert.equal(
+      after.messageDigest,
+      digest(
+        canonicalize(
+          ordered(
+            [
+              { id: first.id, revision: 4, state: "complained" },
+              { id: second.id, revision: 3, state: "unknown" },
+            ],
+            "id",
+          ),
+        ),
+      ),
+    );
+    assert.equal(
+      after.ledgerDigest,
+      digest(
+        canonicalize(
+          ordered(
+            [
+              {
+                attempt: mail.attemptId,
+                message_id: first.id,
+                outcome: "debit",
+                micros: "113",
+              },
+              {
+                attempt: other.attemptId,
+                message_id: second.id,
+                outcome: null,
+                micros: "113",
+              },
+            ],
+            "attempt",
+          ),
+        ),
+      ),
+    );
     assert(
       after.controls.paused &&
         after.controls.revoked &&
@@ -346,6 +392,10 @@ export async function restoreDrill({ container, admin, env }) {
         id,
       ),
       { code: "ERR_ASSERTION" },
+    );
+    await assert.rejects(
+      observe(reader, s, retired, id, tags),
+      /reader missing/,
     );
     const restored = await observe(reader, s, vault, id, tags);
     phase = "independent comparison";

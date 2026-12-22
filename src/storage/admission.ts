@@ -14,6 +14,7 @@ import {
   columns,
   view,
   emit,
+  primaryTime,
   blocked,
 } from "./transaction.js";
 export async function admit(
@@ -58,7 +59,8 @@ export async function admit(
   const recipient = vault.recipient(s, b.to.address);
   const tags = safetyTags(app, app.from[b.sender]!, b.to.address, vault);
   const suppressed = (await blocked(t, recipient)) || (await safety(t, tags));
-  const now = (t.now = new Date(clock()));
+  const now = (t.now =
+    t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));
   if (Date.parse(caller.key.expiresAt) <= +now)
     throw new Problem(401, "unauthenticated");
   const { due, end } = timing(b, +now);

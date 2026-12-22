@@ -69,7 +69,7 @@ export class Store extends Transactions {
     if (!this.deployment) return;
     // Serialize with same-scope evidence and acquire the shared recipient
     // locks before the last clock and lease checks. Never hold across I/O.
-    await this.run(app, async (t) => {
+    return this.run(app, async (t) => {
       ensureCurrent(t, app);
       if (t.catalog.payload_version !== this.vault.version)
         throw Error("Stale worker key");
@@ -95,6 +95,13 @@ export class Store extends Transactions {
       );
       if (!result.rowCount) throw Error("Stale dispatch");
       await verifyGate(t, app, t.epoch!);
+      // Bound the provider timeout by the database deadline. Charge the
+      // last round trip and commit against the measured remaining duration.
+      const start = performance.now();
+      const { rows } = await t.db.query<{ instant: Date }>(
+        "select clock_timestamp() instant",
+      );
+      return { start, remaining: +r.deadline - Number(rows[0]!.instant) };
     });
   }
   async confirmSink(app: App, attempt: string) {

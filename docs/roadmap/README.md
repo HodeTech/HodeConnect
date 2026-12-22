@@ -5,9 +5,9 @@
 ## Bugün nerede duruyoruz?
 
 - **Ürün ve altyapı** M0 kapsamında [ilk aday UptimeFinch için](phases/00-scope/decisions.md) kritik olmayan bildirimi, sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
-- **Mühendislik** M1, M2-01 ve M2-02 ile [teknik inceleme düzeltmelerini](phases/02-hardening/review.md), [ortak kapasiteyi, engelleri ve süreç kesintilerini](phases/02-hardening/handoff.md) yerelde sınadı. [İki adımlı plan](phases/00-scope/decisions.md) UptimeFinch adayını ve operasyon hedeflerini kaydeder.
+- **Mühendislik** M1, [M2 özel çalışma modu, yük ve kurtarma](phases/02-hardening/operations.md), M2-01 ve M2-02 ile [teknik inceleme düzeltmelerini](phases/02-hardening/review.md), [ortak kapasiteyi, engelleri ve süreç kesintilerini](phases/02-hardening/handoff.md) yerelde sınadı. [İki adımlı plan](phases/00-scope/decisions.md) UptimeFinch adayını ve operasyon hedeflerini kaydeder.
 - **Yeni ürünler** [altı sorumluluk alanı](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) ile başlar. Şablon motoru, marka profilleri ve ürün şablonları **M2c** kapsamında. İlk canlı üründen önce tamamlanır.
-- **Gözlemlenebilirlik** [M2b](phases/02b-observability/README.md) yerel ölçüm, iz, günlük, panel ve alarm tatbikatını kapsar. Canlı çağrı zinciri, maliyet ve erişim kanıtı açık.
+- **Gözlemlenebilirlik** [M2b](phases/02b-observability/README.md) kapsamında iki işçi, kesintiler, mali mutabakat ve 29 panelli yerel gösterge tablosu sınandı. Canlı çağrı zinciri, maliyet ve erişim kanıtı açık.
 - **Operasyon** [durdurma ve anahtar iptali](../runbooks/access.md) adımlarını ayrı yetkiyle sınar. [Özel mod ve yalıtılmış geri yükleme](phases/02-hardening/operations.md) yerelde sınandı. Gerçek ağ, saklama, bağımsız inceleme ve gönderimi yeniden açma kanıtı bekleniyor.
 
 [Relavium Portal gereksinimleri](../integrations/relavium.md) M0-01 kapsamında incelenir. Marka ve şablon kataloğu ile ilk ürünün içerikleri M2c’de, sonradan eklenecek iş akışları M6’da ele alınır. İlk canlı bildirim için mevcut şablonlarla uyumlu, kritik olmayan bir kullanım seçilir.

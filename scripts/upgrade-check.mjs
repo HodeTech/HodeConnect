@@ -108,6 +108,7 @@ export async function verifyGrants(admin) {
     await assert.rejects(verifyRuntime(db));
     for (const [login, role, grant] of [
       ["hm_api", "api", "select(fingerprint)"],
+      ["hm_api", "api", "select(scope)"],
       ["hm_inbox", "intake", "select(safety_tags)"],
       ["hm_inbox", "intake", "update(state)"],
       ["hm_worker", "worker", "update(tries)"],
@@ -117,6 +118,10 @@ export async function verifyGrants(admin) {
       );
       await assert.rejects(verifyRuntime(db, role));
     }
+    await db.query(
+      "rollback; begin; revoke update(route,epoch) on hm_intake from hm_inbox; set local role hm_inbox",
+    );
+    await assert.rejects(verifyRuntime(db, "intake"));
   } finally {
     await db.query("rollback");
     db.release(true);

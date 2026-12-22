@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: HodeMail application API
   version: 0.4.0
-  description: Local v1 pilot. One credential authorizes one application in one environment. All addresses and hosts are examples.
+  description: Local v1 pilot. One credential authorizes one application in one environment. Private HTTPS also requires the registered workload client certificate. All addresses and hosts are examples.
 servers:
   - url: http://127.0.0.1:3100
     description: Local development only
@@ -26,6 +26,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Throttled' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
   /v1/messages:
@@ -63,10 +64,10 @@ paths:
         '415': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Conflict' }
-        '429': { $ref: '#/components/responses/Throttled' }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Throttled' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
   /v1/messages/{messageId}:
@@ -86,6 +87,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Throttled' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
   /v1/messages/{messageId}/cancel:
@@ -107,6 +109,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Throttled' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
   /v1/events:
@@ -136,6 +139,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Throttled' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
 components:
@@ -178,7 +182,7 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
           example: {code: unavailable, requestId: req_01ABC}
     Throttled:
-      description: A rate or capacity limit was reached before admission
+      description: Per-process source or credential ceiling on any operation, or durable quota on a new submission. Wait the indicated seconds. Preserve the original intent key and payload when retrying a submission.
       headers:
         Retry-After:
           required: true

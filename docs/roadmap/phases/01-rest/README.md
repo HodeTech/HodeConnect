@@ -6,7 +6,7 @@
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
-| M1-01 | local | Scoped contract, validation, discovery and replay after losing the HTTP response | T01, T02, T03 | [Pilot record](implementation.md) |
+| M1-01 | local | Scoped contract, all-operation retry hints, validation, discovery and replay after losing the HTTP response | T01, T02, T03 | [Pilot record](implementation.md) |
 | M1-02 | local | Transactional admission, rollback, expiry, cancellation, rendering and recovery after worker loss | T04, T05, T06, T07 | [Pilot record](implementation.md) |
 | M1-03 | local | Feedback, suppressions, ordered events, key rotation, scoped reads and duplicate evidence after restart | T08, T09, T10 | [Pilot record](implementation.md) |
 | M1-04 | local | Offline SES fixtures, malformed envelope redrive, simulator-only send guard and sink delivery | T10, T14 | [Pilot record](implementation.md) |

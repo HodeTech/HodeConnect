@@ -176,3 +176,14 @@ tests:
         exp_alerts:
           - exp_labels: {service_id: b, severity: warning, owner: platform}
             exp_annotations: {summary: "Expected scope has no fresh worker snapshot."}
+  - name: first provider refusal after registration is counted
+    interval: 5s
+    input_series:
+      - series: 'hodemail_provider_attempts_total{service_id="demo",outcome="not_accepted"}'
+        values: '0 0 1'
+    promql_expr_test:
+      - expr: sum by (outcome) (increase(hodemail_provider_attempts_total[5m]))
+        eval_time: 10s
+        exp_samples:
+          - labels: '{outcome="not_accepted"}'
+            value: 1

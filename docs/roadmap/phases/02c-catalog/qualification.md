@@ -40,3 +40,7 @@ M2c-05 için gerçek marka ve erişilebilirlik incelemesi, posta istemcileri ve 
 ## İkinci inceleme · 07cd74d
 
 İptal sırasındaki bekleyen ve devam eden işlerde kaldırılan içerik izni [006](../../../../db/006.sql) ile kalıcı olarak işaretlenir. İşçi yeniden yetkilendirme sonrasında bile eski işi seçemez. İlk denemede yalnızca iptal anında incelenen iş kapsanıyordu. Yeni [deney](../../../../test/catalog.test.ts) ikinci işin dördüncü nesilde kuyrukta kaldığını ve beşincide gönderilemediğini de doğrular. Katalog yayını sırasında kapsam kilidi altındaki toplu güncelleme için bakım penceresi ayırın. Arşiv ve kurtarma, çağıran dizindeki sözleşme ve referans birlikte değişse bile çalışan doğrulayıcının sözleşmesiyle uyuşmazlığı reddeder.
+
+## M2c-08 · İkinci operasyon incelemesi · b3eddc8
+
+22 Aralık 2026. Beş işlem için bekleme başlığını belgeleyen [OpenAPI](../../../../contracts/openapi.yaml) değişikliği nedeniyle [onay adayı kaydında](../../../../contracts/catalog/uptimefinch.lock.json) yalnızca tam sözleşmenin özeti değişti. Şema, profil, motor ve altı çıktı özeti korundu. `pnpm catalog:archive` ve [özel rol testi](../../../../test/private.test.ts) çalıştı. Kataloğu API yayımladı, işçi yeni nesli tek başına etkinleştiremedi ve iptal sonrasında eski nesil gönderim yapamadı. Önceki arşivi önceki sözleşme kaydıyla birlikte koruyun. İnsan onayı ve gerçek istemci doğrulaması hâlâ açık.

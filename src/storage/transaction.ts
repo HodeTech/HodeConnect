@@ -45,6 +45,13 @@ export interface Tx {
   replay: boolean;
 }
 
+export async function primaryTime(db: PoolClient, clock: () => number) {
+  const primary = (
+    await db.query<{ instant: Date }>("select clock_timestamp() instant")
+  ).rows[0]!.instant;
+  if (Math.abs(+primary - clock()) > 2000) throw Error("Clock drift");
+  return primary;
+}
 export function view(r: Row): Message {
   return {
     id: r.id,
@@ -200,13 +207,6 @@ export class Transactions {
       if (rows[0]?.key_check !== check) throw Error("Master key mismatch");
       if (rows[0].safety !== (app.sharedSafety ?? false))
         throw Error("Safety domain mismatch");
-      if (this.deployment) {
-        const primary = (
-          await db.query<{ instant: Date }>("select clock_timestamp() instant")
-        ).rows[0]!.instant;
-        if (Math.abs(+primary - this.clock()) > 2000)
-          throw Error("Clock drift");
-      }
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
         catalog: rows[0]!,
@@ -214,7 +214,9 @@ export class Transactions {
         replay: false,
         db,
         s,
-        now: new Date(this.clock()),
+        now: this.deployment
+          ? await primaryTime(db, this.clock)
+          : new Date(this.clock()),
         floor: rows[0]!.floor,
       };
       const result = await action(tx);
@@ -266,7 +268,9 @@ export class Transactions {
       app,
       async (t) => {
         const state = await policy(t.db, t.s, credentialId(key.sha256));
-        t.now = new Date(this.clock());
+        t.now = this.deployment
+          ? await primaryTime(t.db, this.clock)
+          : new Date(this.clock());
         if (
           !app.credentials.includes(key) ||
           state.revoked ||

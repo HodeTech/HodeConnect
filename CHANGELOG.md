@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M1-01, M2-05…07, M2-09, M2b and M2c review 2** cover retry hints for all five operations, complete packaged examples, private catalog activation, serialized lease changes and database loss between queries. The current [007](db/007.sql) and [role grants](db/roles.sql) are required. Replace earlier development snapshots in a disposable lab. Rehearse a compatible forward migration for any retained installation.
+
 - **M2 and M2b review 1** fence stale workers before changing jobs, recheck late evidence, tighten role checks, compare shared restrictions and receipt bindings on restore, keep monthly totals in 007 and hide partial monitoring aggregates. Interrupted checks fail.
 
 - **M2-05, M2-06, M2-07, M2-09** add [private roles, mTLS, bounded key rotation, mixed load, isolated restore and a signed release rehearsal](docs/roadmap/phases/02-hardening/operations.md). Apply [007 and role grants](docs/runbooks/private.md) before starting. The simulator now requires separate private processes and an authorized lease.

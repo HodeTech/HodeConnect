@@ -35,16 +35,28 @@ if (mode === "db-down") {
   });
   assert.equal(data.status, 200);
   const samples = (await data.text()).split("\n");
-  const debits = samples.filter(
-    (s) =>
-      s.startsWith("hodemail_ledger_attempts{") &&
-      s.includes('disposition="debit"'),
-  );
-  assert.equal(debits.length, 2);
-  assert.equal(
-    debits.reduce((n, s) => n + Number(s.split(" ").at(-1)), 0),
-    5,
-  );
+  const { service } = await import("../dist/src/observability/metrics.js");
+  const apps = JSON.parse(readFileSync("/run/registry.json", "utf8"));
+  assert.equal(apps.length, 2);
+  for (const app of apps) {
+    const value = (name, filter = "") => {
+      const lines = samples.filter(
+        (s) =>
+          s.startsWith("hodemail_" + name + "{") &&
+          s.includes('service_id="' + service(app) + '"') &&
+          s.includes(filter),
+      );
+      assert.equal(lines.length, 1);
+      return Number(lines[0].split(" ").at(-1));
+    };
+    const age = Date.now() / 1000 - value("snapshot_timestamp_seconds");
+    assert(age >= 0 && age < 20);
+    assert.equal(value("ledger_complete"), 1);
+    assert.equal(
+      value("ledger_attempts", 'disposition="debit"'),
+      app.project === "relavium" ? 1 : 4,
+    );
+  }
 } else if (mode === "enqueue") {
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
   const caps = await (

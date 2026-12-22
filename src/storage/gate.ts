@@ -30,7 +30,7 @@ export async function intakeHeartbeat(
     await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
     await db.query(
       `insert into hm_intake(scope,route,epoch,healthy) values($1,$2,$3,$4)
- on conflict(scope) do update set route=excluded.route,epoch=excluded.epoch,healthy=excluded.healthy`,
+ on conflict(scope,route) do update set epoch=excluded.epoch,healthy=excluded.healthy`,
       [scope(app), evidenceRoute(app), epoch, healthy],
     );
     await db.query("commit");

@@ -69,6 +69,21 @@ function inventory(files) {
   );
 }
 
+function examples(files) {
+  const [doc] = parseAllDocuments(files["contracts/openapi.yaml"]);
+  check(doc && !doc.errors.length);
+  const examples =
+    doc.toJS().paths["/v1/messages"].post.requestBody.content[
+      "application/json"
+    ].examples;
+  const links = Object.values(examples).map((e) => e.externalValue);
+  check(links.length >= 3 && new Set(links).size === links.length);
+  return links.map((link) => {
+    check(/^\.\/examples\/[a-z0-9-]+\.json$/.test(link));
+    return "contracts/" + link.slice(2);
+  });
+}
+
 function build(dir) {
   const output = join(dir, "compile");
   try {
@@ -99,6 +114,7 @@ function build(dir) {
       "contracts/catalog/uptimefinch.lock.json",
     ])
       add(name);
+    for (const file of examples(files)) add(file);
     check(
       files["dist/src/main.js"] && files["db/001.sql"] && files["db/007.sql"],
     );
@@ -163,6 +179,8 @@ function validate(bytes, proof, expected, now) {
     );
   }
   const artifact = JSON.parse(bytes);
+  for (const file of examples(artifact.files))
+    check(JSON.parse(artifact.files[file])?.template?.key);
   check(
     canonicalize(artifact.inventory) ===
       canonicalize(inventory(artifact.files)),

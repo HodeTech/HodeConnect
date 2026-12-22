@@ -100,7 +100,7 @@ Every successful application request now requires the control store. A valid reg
 | 404 / 410 | missing / cursor_expired | Hide foreign records. Reconcile an expired feed. |
 | 409 | conflict / too_late | Investigate a changed intent or a lost cancellation race. |
 | 422 | invalid_message | Fix the indicated field. Never echo its content. |
-| 429 | throttled | Honor Retry-After in seconds within the original deadline. |
+| 429 | throttled | All operations can hit the per-process source and token limits. New submissions also have durable quotas. Wait the required Retry-After seconds within the original deadline. Keep the same body and key. |
 | 503 or transport failure | unavailable or no response | Honor Retry-After when present, then retry with the same key and bounded jitter. A timeout conveys no delivery evidence. |
 
 Use a stable error envelope such as `{"code":"invalid_message","requestId":"req_01ABC","field":"template"}`. Never pass through provider response bodies. Unexpected 5xx responses follow the same uncertain-outcome rule.

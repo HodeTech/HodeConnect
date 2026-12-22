@@ -23,7 +23,14 @@ import { submission } from "../api/openapi.js";
 import { binding, legacyBinding, render } from "../messages/render.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { settlement, waiting } from "../messages/transitions.js";
-import { type Tx, type Row, columns, move, blocked } from "./transaction.js";
+import {
+  type Tx,
+  type Row,
+  columns,
+  move,
+  blocked,
+  primaryTime,
+} from "./transaction.js";
 import type { DispatchResult } from "../../contracts/provider.js";
 export async function claim(
   t: Tx,
@@ -39,7 +46,7 @@ export async function claim(
   if (!app.enabled || (await policy(t.db, t.s)).paused) return;
   // A stale process must not even reject or erase a newer job.
   if (t.epoch !== undefined) await verifyGate(t, app, t.epoch);
-  t.now = new Date(clock());
+  if (t.epoch === undefined) t.now = new Date(clock());
   const { db, s, now } = t;
   const r = (
     await db.query<
@@ -71,6 +78,14 @@ export async function claim(
   const attempt = opaque("att");
   // Key or integrity failures abort the transaction. Only a deciphered, incompatible
   // submission is a per-record policy rejection and may let the next job proceed.
+  if (t.epoch !== undefined) {
+    t.now = await primaryTime(t.db, clock);
+    await verifyGate(t, app, t.epoch);
+    if (t.now >= r.deadline) {
+      await move(t, r, "expired", "expiry");
+      return;
+    }
+  }
   const input = vault.open(s, r.id, r.payload, r.payload_version);
   let body;
   try {

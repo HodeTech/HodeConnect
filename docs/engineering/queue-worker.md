@@ -19,6 +19,7 @@ sequenceDiagram
     participant D as PostgreSQL
     participant W as İşçi
     participant P as Sağlayıcı
+    participant I as Kanıt alıcısı
     U->>A: POST /v1/messages ve sabit anahtar
     A->>D: Kapsam, yetki, tekrar ve kota
     alt Yeni uygun niyet
@@ -32,11 +33,12 @@ sequenceDiagram
     W->>W: Yetki, engel, süre, içerik ve rota kontrolü
     W->>D: dispatching, deneme kimliği ve olay
     D-->>W: COMMIT ve kilit bırakma
+    W->>D: Özel modda son izin, engel, süre ve kanıt kontrolü
     W->>P: Tek ağ denemesi
     P-->>W: Kabul, kesin ret veya belirsizlik
     W->>D: İlgili denemeyi sonuçlandır
-    P-->>W: İlişkili teslimat kanıtı
-    W->>D: Kanıt, engel ve durum olayı
+    P-->>I: İlişkili teslimat kanıtı
+    I->>D: Kanıt, engel ve durum olayı
     U->>A: Durum veya imleçle olaylar
 ```
 

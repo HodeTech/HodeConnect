@@ -79,7 +79,7 @@ Check [SES event fields](https://docs.aws.amazon.com/ses/latest/dg/event-publish
 
 ## Evidence and limits
 
-`pnpm test` compiles the code and runs [integration tests](../test/api.test.ts) on disposable PostgreSQL with the runtime grants. The suite exercises real loopback HTTP, concurrent requests, service isolation, cancellation, deadlines, throttling, replay, crash-state recovery, event ordering, cursor expiry and local AWS fixtures. Recovery tests also kill actual child processes and rehearse [isolated restore](runbooks/recovery.md). [Mixed synthetic load](engineering/performance.md) exercises the sink. AWS access, DNS, inbox delivery and real capacity remain unqualified.
+`pnpm test` compiles the code and runs [integration tests](../test/api.test.ts) on disposable PostgreSQL with the runtime grants. The suite exercises real loopback HTTP, concurrent requests, service isolation, cancellation, deadlines, throttling, replay, crash-state recovery, event ordering, cursor expiry and local AWS fixtures. Recovery tests also kill actual child processes. Run `pnpm drill:restore` separately for [isolated restore](runbooks/recovery.md). [Mixed synthetic load](engineering/performance.md) exercises the sink. AWS access, DNS, inbox delivery and real capacity remain unqualified.
 
 For independent schema checks use `python3 checks/contract.py` with PyYAML, openapi-spec-validator, jsonschema[format] and markdown-it-py. The optional [console check](../checks/console.py) uses Python Playwright and Chromium separately. The offline prototype has no access to the service.
 

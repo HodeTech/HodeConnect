@@ -20,7 +20,10 @@ import { Pool } from "pg";
 import assert from "node:assert/strict";
 import { Vault } from "../src/access/vault.js";
 import { mountedVault } from "../src/access/keys.js";
-import { verifyRuntime } from "../src/access/database.js";
+import {
+  verifyRuntime,
+  observeConnectionLoss,
+} from "../src/access/database.js";
 import {
   digest,
   registry,
@@ -138,9 +141,8 @@ async function gate(app: App, epoch = 1, seconds = 120, enabled = true) {
   await scoped(
     platform,
     app,
-    `insert into hm_gate(scope,epoch,route,valid_until,enabled) values ($1,$2,$3,clock_timestamp()+make_interval(secs=>$4),$5)
- on conflict(scope) do update set epoch=excluded.epoch,route=excluded.route,valid_until=excluded.valid_until,enabled=excluded.enabled`,
-    [scope(app), epoch, evidenceRoute(app), seconds, enabled],
+    `select * from hm_lease($1,$2,clock_timestamp()+make_interval(secs=>$3),$4)`,
+    [epoch, evidenceRoute(app), seconds, enabled],
   );
 }
 test("M2-05 | split role startup, independent claim, cancellation, lease revocation and epoch fence", async () => {
@@ -636,4 +638,160 @@ test("M2-06 | private readers migrate legacy version zero without changing ident
   );
   await gate(app);
   assert(await dispatch(send, app, new Sink()));
+});
+
+test("M2-05 | all five operations advertise process backpressure with Retry-After", async (t) => {
+  const app = fixture("traffic");
+  const { write } = services(app);
+  await write.ready(app);
+  const http = server([app], write, undefined, undefined, new Traffic(1, 0, 1));
+  t.after(() => {
+    http.close();
+    http.closeAllConnections();
+  });
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address();
+  assert(address && typeof address !== "string");
+  for (const [verb, path] of [
+    ["GET", "capabilities"],
+    ["GET", "events"],
+    ["GET", "messages/msg_0123456789abcdef"],
+    ["POST", "messages"],
+    ["POST", "messages/msg_0123456789abcdef/cancel"],
+  ] as const) {
+    const response: Response = await fetch(
+      "http://127.0.0.1:" + address.port + "/v1/" + path,
+      { method: verb, headers: { authorization: "Bearer " + tokens.get(app) } },
+    );
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("Retry-After"), "1");
+    assert.equal(
+      ((await response.json()) as { code: string }).code,
+      "throttled",
+    );
+  }
+});
+
+test("M2-05 | renewal cannot reopen a concurrent revoke, previous intake still correlates after cutover", async () => {
+  const app = fixture("cutover", true);
+  const { write, post, send, inbox, caller } = services(app);
+  await write.ready(app);
+  await gate(app);
+  await intakeHeartbeat(intake, app, 1, true);
+  const m = await post();
+  const first = (await send.claim(app))!;
+  await send.settle(app, first, { outcome: "unknown", reason: "timeout" });
+  const [, stop] = await Promise.allSettled([
+    gate(app),
+    gate(app, 1, 1, false),
+  ]);
+  assert.equal(stop.status, "fulfilled");
+  assert.equal(
+    (await scoped(platform, app, "select enabled from hm_gate"))[0].enabled,
+    false,
+  );
+  const moved = structuredClone(app);
+  if (moved.route.type !== "ses-simulator") assert.fail();
+  moved.route.queue = "another";
+  await gate(moved, 2);
+  await intakeHeartbeat(intake, moved, 2, true);
+  await intakeHeartbeat(intake, app, 1, true);
+  const fresh = services(moved, vault, 2);
+  assert.equal(await fresh.send.claim(moved), undefined);
+  assert(
+    await inbox.feedback(app, {
+      attemptId: first.attemptId,
+      receiptId: "old-route",
+      destination: first.to.address,
+      eventKey: "old-route",
+      kind: "delivered",
+      occurredAt: null,
+    }),
+  );
+  assert.equal((await write.get(caller, m.id)).state, "delivered");
+});
+
+test("M2-06 | primary time owns expiry inside the allowed skew", async () => {
+  const app = fixture("skew");
+  const { write, post, caller } = services(app);
+  await write.ready(app);
+  const m = await post();
+  await gate(app);
+  const fast = new Store(worker, vault, () => Date.now() + 1900, undefined, {
+    role: "worker",
+    epoch: 1,
+  });
+  await scoped(
+    legacy,
+    app,
+    "update hm_message set deadline=clock_timestamp()+interval '1500 milliseconds' where id=$1",
+    [m.id],
+  );
+  await fast.sweep(app);
+  assert.equal((await write.get(caller, m.id)).state, "queued");
+  assert(await dispatch(fast, app, new Sink()));
+  assert.equal((await write.get(caller, m.id)).state, "delivered");
+});
+
+test("M2c-08 | only private API publishes a catalog and a withdrawn generation fences old workers", async () => {
+  const entry = (
+    JSON.parse(readFileSync("contracts/catalog/examples.json", "utf8")) as App[]
+  ).find((a) => a.project === "uptimefinch")!;
+  const profile = fixture("editions");
+  const app = registry([
+    {
+      ...entry,
+      organization: profile.organization,
+      catalog: {
+        ...entry.catalog!,
+        scope: scope({ ...entry, organization: profile.organization }),
+      },
+      credentials: profile.credentials,
+      workload: "a".repeat(64),
+    },
+  ])[0]!;
+  const { write, post, send, caller } = services(app);
+  await write.ready(app);
+  await send.ready(app);
+  await gate(app);
+  const m = await post();
+  const closed = structuredClone(app);
+  closed.catalog!.generation++;
+  closed.catalog!.grants = [];
+  await assert.rejects(send.ready(closed), { status: 503 });
+  await write.ready(closed);
+  await assert.rejects(send.claim(app), { status: 503 });
+  await send.ready(closed);
+  assert.equal(await send.claim(closed), undefined);
+  assert.equal((await write.get(caller, m.id)).state, "failed");
+});
+
+test("M2-05 M2b-09 | connection loss between queries is observed, discarded and recoverable", async () => {
+  const pool = new Pool({ connectionString: process.env.HM_DB!, max: 1 });
+  let errors = 0;
+  observeConnectionLoss(pool, () => {
+    errors++;
+  });
+  const c = await pool.connect();
+  try {
+    await c.query("begin");
+    const {
+      rows: [{ pid }],
+    } = await c.query("select pg_backend_pid() pid");
+    const ended = once(c, "end", { signal: AbortSignal.timeout(5000) }).catch(
+      () => {},
+    );
+    await legacy.query("select pg_terminate_backend($1)", [pid]);
+    await ended;
+    assert(errors > 0);
+    await assert.rejects(c.query("select 1"));
+  } finally {
+    c.release(true);
+  }
+  try {
+    assert.equal((await pool.query("select 1")).rowCount, 1);
+  } finally {
+    await pool.end();
+  }
 });

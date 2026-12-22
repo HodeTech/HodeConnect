@@ -129,8 +129,8 @@ export function server(
   store: Store,
   obs?: Pick<Observability, "request">,
   tlsDir?: string,
+  sources = new Traffic(256, 500, 64),
 ) {
-  const sources = new Traffic(256, 500, 64);
   const keys = new Traffic(1024, 250, 32);
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     let releaseSource: (() => void) | undefined,

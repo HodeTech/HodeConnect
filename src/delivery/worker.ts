@@ -13,8 +13,10 @@ export async function dispatch(
   const job = await store.claim(app, port.features.maxEncodedBytes);
   if (!job) return false;
   const { traceParent, ...mail } = job;
-  await store.fence(app, mail.attemptId);
-  const remaining = Date.parse(mail.expiresAt) - store.clock();
+  const fence = await store.fence(app, mail.attemptId);
+  const remaining = fence
+    ? Math.floor(fence.remaining - (performance.now() - fence.start))
+    : Date.parse(mail.expiresAt) - store.clock();
   let result: DispatchResult;
   if (remaining <= 0) {
     result = { outcome: "not_accepted", reason: "policy" };

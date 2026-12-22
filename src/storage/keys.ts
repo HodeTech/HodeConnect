@@ -46,6 +46,16 @@ export async function rotate(t: Tx, vault: Vault) {
     [t.s, vault.version, t.now],
   );
   for (const row of rows) {
+    if (
+      t.epoch !== undefined &&
+      !(
+        await t.db.query(
+          "select 1 from hm_message where scope=$1 and id=$2 and deadline>clock_timestamp()",
+          [t.s, row.id],
+        )
+      ).rowCount
+    )
+      continue;
     const data = vault.open(t.s, row.id, row.payload, row.payload_version);
     await t.db.query(
       "update hm_message set payload=$3,payload_version=$4 where scope=$1 and id=$2",

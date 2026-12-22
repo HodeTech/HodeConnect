@@ -25,9 +25,10 @@ grant select,insert on hm_attempt_receipt,hm_review to hm_worker,hm_inbox;
 grant execute on function hm_resolve to hm_worker,hm_inbox;
 
 grant select(attempt,receipt,route,evidence_route,tries,safety_tags),update(receipt,attempt) on hm_message to hm_inbox;
-grant insert,update on hm_intake to hm_inbox;
+grant insert(scope,route,epoch,healthy),update(route,epoch,healthy) on hm_intake to hm_inbox;
 grant insert on hm_suppression to hm_inbox;
 grant select,insert on hm_evidence to hm_inbox;
 grant execute on function hm_safety to hm_inbox;
-grant select,insert,update on hm_gate to hm_platform;
+grant select on hm_gate to hm_platform;
+grant execute on function hm_lease to hm_platform;
 commit;

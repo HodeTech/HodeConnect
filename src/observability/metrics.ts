@@ -380,6 +380,8 @@ export class Observability {
   register(app: App) {
     const tags = labels(app);
     this.inventory.set(tags, 1);
+    for (const outcome of ["accepted", "unknown", "not_accepted"])
+      this.results.inc({ ...tags, outcome }, 0);
     // The first increase after a scrape must include a one-shot transition.
     for (const profile of Object.keys(app.from))
       for (const state of [
@@ -507,7 +509,7 @@ export class Observability {
       )?.application;
       this.eligible.set(
         tag,
-        Number(Boolean(limit && app.enabled && !s.paused)),
+        Number(Boolean(limit && app.enabled && !s.paused && s.ledger)),
       );
       this.restriction.set({ ...tag, reason: "review" }, Number(s.reviews));
       this.restriction.set(

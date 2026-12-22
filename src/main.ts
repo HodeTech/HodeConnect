@@ -1,7 +1,7 @@
 import { mountedVault, privateDatabase } from "./access/keys.js";
 import { intakeHeartbeat } from "./storage/gate.js";
 import { normalize } from "./delivery/ses/events.js";
-import { verifyRuntime } from "./access/database.js";
+import { verifyRuntime, observeConnectionLoss } from "./access/database.js";
 import { startDiagnostics } from "./observability/diagnostics.js";
 import type { Loop } from "./observability/metrics.js";
 import type { App } from "./access/registry.js";
@@ -74,7 +74,9 @@ async function main() {
     statement_timeout: 5000,
     idle_in_transaction_session_timeout: 10000,
   });
-  pool.on("error", () => console.error("Database connection interrupted"));
+  observeConnectionLoss(pool, () =>
+    console.error("Database connection interrupted"),
+  );
 
   let monitoring: Awaited<ReturnType<typeof startDiagnostics>>;
   const stop = new AbortController();

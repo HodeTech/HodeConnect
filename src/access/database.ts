@@ -19,6 +19,7 @@ export async function verifyRuntime(
    and has_table_privilege('public.hm_stream','SELECT')
    and has_table_privilege('public.hm_control','SELECT')
    and has_table_privilege('public.hm_gate','SELECT')
+   and not has_function_privilege('public.hm_lease(integer,text,timestamptz,boolean)','EXECUTE')
    and has_table_privilege('public.hm_key','SELECT')
    and has_table_privilege('public.hm_intake','SELECT')
    and has_column_privilege('public.hm_stream','sequence','UPDATE')
@@ -40,6 +41,9 @@ export async function verifyRuntime(
    and has_column_privilege('public.hm_message','payload_version','UPDATE')=$2
    and has_column_privilege('public.hm_message','route','UPDATE')=($1 and $2)
    and has_any_column_privilege('public.hm_intake','UPDATE')=$4
+   and has_column_privilege('public.hm_intake','route','UPDATE')=$4
+   and has_column_privilege('public.hm_intake','epoch','UPDATE')=$4
+   and has_column_privilege('public.hm_intake','healthy','UPDATE')=$4
    and has_table_privilege('public.hm_catalog_revision','SELECT')
    and has_table_privilege('public.hm_catalog_revision','INSERT')=$1
    and has_table_privilege('public.hm_key','INSERT')=$1
@@ -55,7 +59,11 @@ export async function verifyRuntime(
    and has_table_privilege('public.hm_message','DELETE')=$2
    and has_table_privilege('public.hm_evidence','INSERT')=$3
    and has_table_privilege('public.hm_suppression','INSERT')=$3
-   and has_table_privilege('public.hm_intake','INSERT')=$4
+   and has_any_column_privilege('public.hm_intake','INSERT')=$4
+   and has_column_privilege('public.hm_intake','scope','INSERT')=$4
+   and has_column_privilege('public.hm_intake','route','INSERT')=$4
+   and has_column_privilege('public.hm_intake','epoch','INSERT')=$4
+   and has_column_privilege('public.hm_intake','healthy','INSERT')=$4
    and has_table_privilege('public.hm_ledger','SELECT')=($2 or $3)
    and has_table_privilege('public.hm_attempt_receipt','SELECT')=($2 or $3)
    and has_table_privilege('public.hm_attempt_receipt','INSERT')=($2 or $3)
@@ -75,7 +83,7 @@ export async function verifyRuntime(
   );
   if (!result.rows[0]?.safe) throw Error("Unexpected runtime grants");
   await pool.query(
-    "select id,profile,state,revision,admitted,changed,due,deadline,reference,trace_parent,recipient,payload_version from public.hm_message limit 0",
+    "select scope,id,profile,state,revision,admitted,changed,due,deadline,reference,trace_parent,recipient,payload_version from public.hm_message limit 0",
   );
   if (api)
     await pool.query(
@@ -89,4 +97,12 @@ export async function verifyRuntime(
     await pool.query(
       "select priority,payload,content_pin,content_revoked from public.hm_message limit 0",
     );
+}
+
+// pg-pool handles idle errors. A checked-out Client can emit a separate
+// error between queries, including after the server aborts a transaction.
+// Listen for the connection lifetime, with no per-checkout accumulation.
+export function observeConnectionLoss(pool: Pool, report: () => void) {
+  pool.on("connect", (client) => client.on("error", report));
+  pool.on("error", report);
 }

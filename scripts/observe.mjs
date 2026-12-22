@@ -227,7 +227,7 @@ try {
     docker("stop", "-t", "8", "database");
     await until(
       () => probe("db-down"),
-      "Database outage not reflected in readiness and admission",
+      "Database outage not reflected in readiness and discovery",
     );
     docker("start", "database");
     await until(

@@ -360,6 +360,9 @@ test("M2b-10 | T06, T10, T11, T13 | scoped holds, estimates, classes and conflic
     release: { attempts: 1, micros: 100 },
     held: { attempts: 1, micros: 100 },
   });
+  const changed = structuredClone(a);
+  changed.capacity.application.monthlyMicros = 1000;
+  assert.equal((await snapshot(pool, changed)).ledger, null);
   const empty = await snapshot(pool, { ...a, app: "another" });
   assert.equal(empty.daily, 0);
   assert.equal(empty.suppressed, false);
@@ -506,6 +509,10 @@ test("M2b-07 | initial observation includes both status families, inventory and 
             '"[^\\n]* 0\\n',
         ),
       );
+    assert.match(
+      data,
+      /hodemail_provider_attempts_total\{[^\n]*outcome="unknown"[^\n]* 0\n/,
+    );
     assert.match(data, /hodemail_scope_expected\{[^\n]* 1\n/);
     assert.match(
       data,

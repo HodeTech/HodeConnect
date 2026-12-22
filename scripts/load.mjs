@@ -25,12 +25,17 @@ import { Store } from "../dist/src/storage/store.js";
 const mode = process.argv[2] ?? "smoke";
 const seconds = {
   smoke: [3, 3, 3],
+  "--burst": [30],
   "--full": [600, 60, 30],
   "--soak": [43110, 60, 30],
 };
 assert(
-  Object.hasOwn(seconds, mode) && process.argv.length <= 3,
-  "Expected --full or --soak",
+  Object.hasOwn(seconds, mode) &&
+    (process.argv.length <= 3 ||
+      (mode === "--burst" &&
+        process.argv.length === 4 &&
+        ["1", "4"].includes(process.argv[3]))),
+  "Expected --full, --burst [1|4] or --soak",
 );
 const db = new URL(process.env.HM_DB);
 assert(
@@ -68,14 +73,15 @@ const round = (n) => Number(n.toFixed(2));
 const now = () => performance.now();
 const until = (deadline) => wait(Math.max(0, deadline - now()));
 
+const authSlots = mode === "--burst" ? Number(process.argv[3] ?? 4) : 1;
 function profiles(name, keys) {
   const capacity = structuredClone(syntheticCapacity);
   // Deliberate bottleneck between aggregate peak and overload.
-  Object.assign(capacity.provider, { second: 12, authSlots: 1 });
+  Object.assign(capacity.provider, { second: 12, authSlots });
   return registry(
     keys.map((key, i) => ({
       organization: name,
-      project: "synthetic",
+      project: i < 2 ? "primary" : "secondary",
       app: "scope-" + i,
       environment: "development",
       enabled: true,
@@ -207,7 +213,17 @@ async function reconcile(app, expected, sink, samples, observed) {
         );
       }
     }
-    return cost;
+    // Encode only timestamps and the priority bit. Even the 24-hour
+    // protocol has fewer than 50,000 attempts per scope in a window.
+    const {
+      rows: [timeline],
+    } = await client.query(
+      `select array_agg(
+      (extract(epoch from created)*1000)::bigint*2+case when profile='accounts' then 1 else 0 end
+    ) encoded from hm_ledger where scope=$1`,
+      [scope(app)],
+    );
+    return { cost, times: timeline.encoded.map(Number) };
   } finally {
     await client.query("rollback");
     client.release();
@@ -344,7 +360,8 @@ async function phase(metrics, rate, duration) {
         const lag = now() - due;
         assert(lag < 5000, "Producer more than five seconds behind");
         stats.add("producerLag", lag);
-        const fixture = fixtures[j % fixtures.length];
+        // Mix the two projects differently while exercising every class.
+        const fixture = fixtures[i < 2 ? j % 3 : [1, 2, 0, 1, 1, 0][j % 6]];
         const body = {
           ...fixture,
           to: {
@@ -451,6 +468,26 @@ async function phase(metrics, rate, duration) {
         reconcile(r.app, r.expected, r.sink, samples, observations.get(r.app)),
       ),
     );
+    const ordered = costs.flatMap((c) => c.times).sort((a, b) => a - b);
+    // Non-authentication calls sort first for equal millisecond times.
+    // A tied group must have a feasible order preserving the reserved slots.
+    let startIndex = 0,
+      rollingPeak = 0;
+    for (const [i, encoded] of ordered.entries()) {
+      const cutoff = Math.floor(encoded / 2) - 1000;
+      while (Math.floor(ordered[startIndex] / 2) <= cutoff) startIndex++;
+      const count = i - startIndex + 1;
+      assert(
+        count <= (encoded % 2 ? 12 : 12 - authSlots),
+        "Rolling provider limit or auth headroom exceeded",
+      );
+      rollingPeak = Math.max(rollingPeak, count);
+    }
+    if (rate === 4)
+      assert(
+        rollingPeak >= 12 - authSlots,
+        "Insufficient contention at overload",
+      );
     const admitted = n * apps.length;
     const releases = runs.reduce((sum, r) => sum + r.sink.throttles, 0);
     assert.equal(releases, apps.length * Math.floor((n + 14) / 16));
@@ -469,7 +506,9 @@ async function phase(metrics, rate, duration) {
       duration,
       admitted,
       releases,
-      debitedMicros: costs.reduce((a, b) => a + b, 0),
+      authSlots,
+      rollingPeak,
+      debitedMicros: costs.reduce((a, b) => a + b.cost, 0),
       admittedPerSec: round(
         (1000 * admitted) / Math.max(duration * 1000, lastWrite - start),
       ),
@@ -508,7 +547,7 @@ try {
   );
   for (const metrics of [false, true]) {
     for (const [index, duration] of seconds[mode].entries()) {
-      await phase(metrics, 2 ** index, duration);
+      await phase(metrics, mode === "--burst" ? 4 : 2 ** index, duration);
     }
   }
 } finally {

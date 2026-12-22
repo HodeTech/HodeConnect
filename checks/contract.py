@@ -14,6 +14,12 @@ from relavium import check_relavium
 root = Path(__file__).resolve().parents[1]
 spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
+for path, item in spec["paths"].items():
+    for method in ("get", "post"):
+        if method in item and item[method]["responses"].get("429") != {"$ref": "#/components/responses/Throttled"}:
+            raise ValueError(f"Missing throttling contract on {method} {path}")
+if not spec["components"]["responses"]["Throttled"]["headers"]["Retry-After"]["required"]:
+    raise ValueError("Every throttled operation must include Retry-After")
 if spec["info"]["version"] != json.loads((root / "package.json").read_text())["version"]:
     raise ValueError("Contract and service release metadata disagree")
 checker = FormatChecker()

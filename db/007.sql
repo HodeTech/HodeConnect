@@ -12,7 +12,7 @@ create table public.hm_gate (
  route text not null, valid_until timestamptz not null, enabled boolean not null default false
 );
 create table public.hm_intake (
- scope text primary key references public.hm_stream, route text not null,
+ scope text not null references public.hm_stream, route text not null, primary key(scope,route),
  epoch integer not null check(epoch>0), healthy boolean not null, checked timestamptz not null default clock_timestamp()
 );
 do $$
@@ -38,6 +38,27 @@ begin
 end $$;
 create trigger order_gate before insert or update on public.hm_gate
  for each row execute function public.hm_order_gate();
+-- The controller always acquires the policy lock before touching the row.
+-- This also orders a direct stop against a concurrent insert-on-conflict.
+create function public.hm_lease(generation int, binding text, until_time timestamptz, allow_send boolean)
+returns public.hm_gate language plpgsql security definer set search_path=pg_catalog as $$
+declare s text := current_setting('hodemail.scope'); result public.hm_gate;
+begin
+ if s='' or binding !~ '^[a-f0-9]{64}$' or allow_send is null then raise exception 'Invalid lease'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(s,0));
+ if allow_send then
+   insert into public.hm_gate(scope,epoch,route,valid_until,enabled)
+    values(s,generation,binding,until_time,true)
+    on conflict(scope) do update set epoch=excluded.epoch,route=excluded.route,
+      valid_until=excluded.valid_until,enabled=true returning * into result;
+ else
+   update public.hm_gate set enabled=false,valid_until=clock_timestamp()
+    where scope=s and epoch=generation and route=binding returning * into strict result;
+ end if;
+ return result;
+end $$;
+revoke all on function public.hm_lease from public;
+
 create function public.hm_intake_time() returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
 begin
  perform pg_advisory_xact_lock(hashtextextended(new.scope,0));
@@ -87,7 +108,7 @@ create trigger tally after insert on hm_private.resolution for each row execute 
 
 -- No caller-supplied scope or arbitrary bucket. Use the query snapshot for
 -- counts, cost, completeness and the UTC reporting boundary.
-create function public.hm_window() returns table(ledger jsonb,daily int)
+create function public.hm_window() returns table(ledger jsonb,daily int,limits jsonb)
 language sql stable security definer set search_path=pg_catalog as $$
  with args as (
   select current_setting('hodemail.scope',true) s,
@@ -114,7 +135,7 @@ language sql stable security definer set search_path=pg_catalog as $$
      'debit',jsonb_build_object('attempts',debits,'micros',spent),
      'release',jsonb_build_object('attempts',releases,'micros',released)) end,
   (coalesce((select sum(h.total) from hm_private.hourly h where h.bucket=t.k and h.hour_start>=t.edge),0)
-    +(select count(*) from hm_private.usage u where u.bucket=t.k and u.created>t.boundary and u.created<t.edge))::int
+    +(select count(*) from hm_private.usage u where u.bucket=t.k and u.created>t.boundary and u.created<t.edge))::int, policy
  from totals t
 $$;
 revoke all on function public.hm_window from public;
