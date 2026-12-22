@@ -18,6 +18,6 @@ The comparison command detects changed paths, not the accuracy of text. Reviewer
 
 ## M2-10 · 22 December 2026
 
-The [workflow](../../../../.github/workflows/verify.yml) compares a fresh history with the empty tree. The [checker](../../../../checks/roadmap.py) resolves a tree from that base or the usual push and PR commits. On Darwin arm64 with Python 3.12, disposable one- and two-commit histories caught missing evidence for root-only code. Comparing with the root commit saw only later changes. Removing either M1 or M2-07 from the M2b exit row failed validation. If comparison fails, hold the merge and check the base and evidence manually. Hosted branch protection remains separate.
+The [workflow](../../../../.github/workflows/verify.yml) compares a fresh history with the empty tree and keeps the [shared merge base](../../../engineering/delivery.md) for new branches with a distinct common ancestor. The [checker](../../../../checks/roadmap.py) resolves a tree from that base or the usual push and PR commits. On Darwin arm64 with Python 3.12, disposable one- and two-commit histories caught missing evidence for root-only code. Comparing with the root commit saw only later changes. Removing either M1 or M2-07 from the M2b exit row failed validation. If comparison fails, hold the merge and check the base and evidence manually. Hosted branch protection remains separate.
 
 [Phase](README.md)

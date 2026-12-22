@@ -9,9 +9,9 @@
 | Okuma konumu | kuruluş, proje, uygulama, ortam, tüketici | Son tamamlanan sayfanın `nextCursor` değeri ve yerel kilit sürümü |
 | İşlenmiş olay | aynı kapsam ve tüketici, `eventId` | Tekrar gelen olayın aynı etkiyi yaratmasını önler |
 | Mesaj görünümü | kapsam, tüketici, `message.id` | En büyük `revision`, durum, son güncelleme ve opak ürün referansı |
-| İkincil iş | kapsam, tüketici, olay, işlem türü | Dış eylem için benzersiz çıkış kaydı |
+| İkincil iş | kapsam, tüketici, kalıcı ürün işlem kimliği, eylem türü | Dış eylem için benzersiz çıkış kaydı |
 
-Okuma konumunu, işlenmiş olayları ve mesaj görünümünü akış nesline göre ayır. Tamamlanmış dış eylemlerin tekilleştirme kayıtlarını nesiller arasında koru.
+Okuma konumunu, işlenmiş olayları ve mesaj görünümünü akış nesline göre ayır. Geri yükleme sonrasında aynı işlem için farklı bir `eventId` üretilebilir. Dış eylem kaydını nesilden ve `eventId` değerinden bağımsız tut. Yeniden işlerken kalıcı ürün işlem kimliği ve eylem türüyle mevcut kaydı kontrol et.
 
 ## Bir sayfanın işlenmesi
 
@@ -27,7 +27,7 @@ transaction:
         record eventId
         if event.message.revision > current revision for this message:
             update projection
-            enqueue permitted effect once if required
+            enqueue permitted effect once per product operation and action type if required
     save nextCursor and advance checkpoint.version
 commit
 ```

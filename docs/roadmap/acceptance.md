@@ -104,8 +104,9 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolated monitoring lab.
 
 - T01, T03–T12, T15–T18 · [M2-03, M2-04, M2-08](phases/02-hardening/handoff.md) and [M2-01, M2-05–M2-07, M2-09, M2-12](phases/02-hardening/operations.md) cover both sides of the final check, withdrawn profiles, an incorrect intake key pairing, restored nonzero balances, unsent retry accounting, imported spend, protected files, conflicting proof, isolated recovery and role drift. A call racing later evidence remains possible.
-- T02, T04, T08, T12, T29–T35 · [M1-01, M1-03](phases/01-rest/implementation.md) and [M2c-08](phases/02c-catalog/qualification.md) cover source and key limits, quota headers, cursor recovery, activation pages and withdrawn content. Browser results are historical. Product approval remains open.
-- T22–T28 · [Monitoring work on M2b-01 and M2b-03–M2b-10](phases/02b-observability/implementation.md) covers the HTTP denominator, missing API or worker roles, stale readings, shared policy mismatch, rejected export, real lab queries and outage recovery. Local exercises confer no external paging or production authority.
+- T02, T08 · [M1-01 and M1-03](phases/01-rest/implementation.md) cover source and key limits, quota headers and cursor recovery.
+- T04, T12, T32–T35 · [M2c-01, M2c-02 and M2c-04](phases/02c-catalog/implementation.md) cover activation pages and withdrawn content. [M2c-08](phases/02c-catalog/qualification.md) covers archive recovery. Browser results are historical. T29–T31 retain only the earlier [M0-01 field review](phases/00-scope/relavium.md). Product approval remains open.
+- T22–T28 · [Monitoring work on M2b-01 through M2b-10](phases/02b-observability/implementation.md) covers the HTTP denominator, missing API or worker roles, stale readings, shared policy mismatch, rejected export, real lab queries and outage recovery. Local exercises confer no external paging or production authority.
 
 ## PR 1 follow-up against 925b43c · 22 December 2026
 
