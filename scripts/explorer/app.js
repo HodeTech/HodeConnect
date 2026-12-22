@@ -35,7 +35,8 @@ const labels = {
   ],
 };
 const ops = new Map();
-let connected = false,
+let disconnectedReason = "",
+  connected = false,
   model,
   active,
   busy = false,
@@ -56,6 +57,7 @@ function notice(message) {
   timer = setTimeout(() => (el("toast").hidden = true), 2300);
 }
 function warn(message = "") {
+  if (disconnectedReason) message = disconnectedReason;
   el("alert").hidden = !message;
   el("alert").textContent = message;
 }
@@ -277,7 +279,9 @@ function show(entry) {
       "İstek alanlarını ve UTC tarihlerini kontrol et." +
       (data.field ? " Alan — " + data.field : ""),
     429: "İstek sınırına ulaşıldı.",
-    502: "Yerel API’ye ulaşılamadı. Demo sürecini kontrol et.",
+    502: submission()
+      ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
+      : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene.",
     503: "Servis şu an kullanılamıyor.",
   };
   warn(
@@ -543,6 +547,7 @@ function signalConnection(ok) {
 function disconnect(
   message = "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.",
 ) {
+  disconnectedReason = message;
   connected = false;
   el("run").disabled = true;
   signalConnection(false);
