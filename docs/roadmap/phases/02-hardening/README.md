@@ -1,5 +1,7 @@
 # M2 · Service hardening
 
+[008 geçişinde](../../../engineering/delivery.md) yayın rolleri ve [kurtarma provası](../../../runbooks/recovery.md) şablon kayıtlarını da kapsar.
+
 **Entry.** M1 operates on synthetic data. M0 must close before approving real limits, identities or data. Implement in the order below, with deployment work and test tooling in parallel. No public management endpoint is required.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |

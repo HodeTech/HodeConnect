@@ -2,7 +2,7 @@
 
 HodeTech ürünleri için ortak e-posta gönderim API’si. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeMail’de kalır.
 
-**0.5.0 · 23 Aralık 2026 · Yerel doğrulama.** Altı REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. Yerel demo AWS’ye ileti göndermez. SES simülatörü ve [izinli posta kutusu testi](docs/runbooks/ses.md#named-mailbox-tests) ayrı, varsayılan olarak kapalı deneme ortamlarıdır. [Bir HodeMail test iletisinin ulaştığı doğrulandı](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise). Genel gönderim ve dış müşteri erişimi kapalı.
+**0.6.0 · 23 Aralık 2026 · Yerel doğrulama.** Altı uygulama işlemi, PostgreSQL kuyruğu, iki dilde üç şablon sözleşmesi ve olay akışı çalışıyor. [Şablon yönetimi](docs/integrations/template-library.md) için ayrı yetkiyle on REST işlemi kullanılabilir. [Yönetim OpenAPI](contracts/templates.openapi.yaml) taslak, önizleme, yayın, kapatma ve silme işlemlerini tanımlar. Yerel sağlayıcı teslimatı taklit eder. Yerel demo AWS’ye ileti göndermez. SES simülatörü ve [izinli posta kutusu testi](docs/runbooks/ses.md#named-mailbox-tests) ayrı, varsayılan olarak kapalı deneme ortamlarıdır. [Bir HodeMail test iletisinin ulaştığı doğrulandı](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise). Genel gönderim ve dış müşteri erişimi kapalı.
 
 ## Proje takibi
 
@@ -10,7 +10,7 @@ HodeTech ürünleri için ortak e-posta gönderim API’si. Her ürünün sunucu
 
 [PR #1](https://github.com/HodeTech/HodeMail/pull/1) ile M1, M2 ve M2b’nin yerel geliştirmeleri tamamlandı. [Sıradaki işler](docs/roadmap/README.md) birleşme sonrası CI kontrolü, ilk ürün kararı ve ortam doğrulamasıdır. M3 ve M4 için onay bekleniyor.
 
-M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [007’ye kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
+M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [008’e kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
 
 [Ürün mimarisi](docs/engineering/product-architecture.md) · [Yeni servis ekleme](docs/integrations/onboarding.md) · [Teknik inceleme sonuçları](docs/roadmap/phases/02-hardening/review.md)
 

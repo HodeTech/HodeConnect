@@ -143,7 +143,7 @@ const pulse = `<span aria-hidden="true" style="display:inline-block;vertical-ali
   )
   .join("")}</span>`;
 
-// Copy and presentation come from the validated server bundle. No evaluation,
+// Copy and presentation come from validated, versioned sources. No evaluation,
 // recursive interpolation, external assets or HTTP-provided markup.
 export function compose(
   t: Submission["template"],

@@ -3,18 +3,22 @@ import { activeProduct } from "../messages/catalog.js";
 import { fields, type Locale } from "../messages/engine.js";
 import { maxCopiesPerList, variableSchema } from "./openapi.js";
 
-export function describeTemplates(caller: Caller) {
+export type PublishedContent = { id: string; base: string; active: number };
+export function describeTemplates(
+  caller: Caller,
+  published: PublishedContent[],
+) {
   const { app } = caller;
   const { organization, project, application, environment, templates } =
     capabilities(caller);
   return {
     templates: templates.flatMap(
       ({ sender, key, version, locales, schedule, replyProfiles }) =>
-        locales.map((locale) => {
+        locales.flatMap((locale) => {
           const product =
             app.catalog && activeProduct(app.catalog, sender, locale as Locale);
           if (app.catalog && !product) throw Error("Missing active template");
-          return {
+          const descriptor = {
             owner: scope(app),
             sender: {
               organization,
@@ -33,6 +37,13 @@ export function describeTemplates(caller: Caller) {
             placeholders: fields[key],
             variables: variableSchema(key, version),
           };
+          if (!product) return [descriptor];
+          return published
+            .filter((row) => row.base === product.revision)
+            .map((row) => ({
+              ...descriptor,
+              content: { id: row.id, version: row.active },
+            }));
         }),
     ),
   };

@@ -137,7 +137,7 @@ try {
  grant select,insert,update on hm_stream to hodemail;
  grant select,insert,update,delete on hm_message to hodemail;
  grant select,insert,delete on hm_event to hodemail;
- grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
+ grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodemail;
  grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodemail;
  grant select,insert on hm_key to hodemail;
  grant execute on function hm_check,hm_trust,hm_publish,hm_policies,hm_window,hm_prune_usage to hodemail;

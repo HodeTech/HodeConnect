@@ -10,7 +10,10 @@ export type Submission = {
   sendAt?: string;
   expiresAt: string;
   labels?: { feature: "monitoring" | "subscription" };
-  template: { locale: "tr-TR" | "en-US" } & (
+  template: {
+    locale: "tr-TR" | "en-US";
+    content?: { id: string; version: number };
+  } & (
     | {
         key: "sign-in-code";
         version: 1;

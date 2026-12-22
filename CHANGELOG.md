@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **0.6.0 · M2c-09** · [Versioned PostgreSQL template library](docs/integrations/template-library.md) with a separate development editor credential, preview, publication, rollback, disable and tombstones. [Apply 008 and refresh grants](docs/runbooks/catalog.md) before startup. Application discovery now returns the content selector for catalog entries. Existing submissions keep using the active default. [M4b-04](docs/roadmap/phases/04b-console/README.md) tracks the editor UI. No live delivery approval.
+
 - **0.5.0 · M1-01, M2c-03, M3-03** · [Scoped sender, template discovery and optional alert copies](docs/integration.md#uygulama-ve-kopyalar). Six console operations, active variable schemas and a separate receipt per delivery. Older single-recipient clients remain compatible. Registry owners must [add template ownership and refresh profile approvals](docs/runbooks/catalog.md) before startup. No SQL migration or live copy approval.
 
 - **M1-01, M1-02, M1-03** · `pnpm demo:ui` serves a [local API console](docs/integration.md#api-konsolu) for the five sample sink operations, with [OpenAPI-managed guides and presets](contracts/openapi.console.overlay.yaml), editable requests and optional [JSON checks](docs/integration.md#api-konsolu). The service contract and delivery routes are unchanged.

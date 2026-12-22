@@ -1,5 +1,6 @@
 import { createServer as secureServer } from "node:https";
 import { tlsConfig, workload } from "../access/tls.js";
+import { libraryRoute } from "./library.js";
 import { Traffic } from "./traffic.js";
 import { encodeParent } from "../observability/signals.js";
 import {
@@ -42,7 +43,7 @@ async function body(req: IncomingMessage) {
     if (size > max) throw new Problem(413, "oversized");
     chunks.push(chunk);
   }
-  return submission(decode(Buffer.concat(chunks)));
+  return decode(Buffer.concat(chunks));
 }
 async function route(
   req: IncomingMessage,
@@ -58,6 +59,7 @@ async function route(
     "content-encoding",
     "host",
     "x-hodemail-expected-scope",
+    "if-match",
   ]) {
     if ((req.headersDistinct[header]?.length ?? 0) > 1) bad();
   }
@@ -80,18 +82,20 @@ async function route(
   const raw = req.url ?? "";
   if (!raw.startsWith("/") || raw.includes("#")) bad();
   const [path, query] = raw.split("?", 2);
+  if (raw.indexOf("?") !== raw.lastIndexOf("?")) bad();
   if (
-    raw.indexOf("?") !== raw.lastIndexOf("?") ||
-    (query !== undefined && path !== "/v1/events")
+    path === "/v1/template-library" ||
+    path?.startsWith("/v1/template-library/")
   )
-    bad();
+    return libraryRoute(req, res, caller, store, () => body(req));
+  if (query !== undefined && path !== "/v1/events") bad();
   const post = req.method === "POST";
   const get = req.method === "GET";
   const intent = req.headers["idempotency-key"];
   if (post && path === "/v1/messages") {
     need("messages.write");
     if (!validKey(intent)) bad();
-    const payload = await body(req);
+    const payload = submission(await body(req));
     const result = await store.submit(caller, payload, intent, parent);
     res.statusCode = 202;
     res.setHeader("Location", "/v1/messages/" + result.id);

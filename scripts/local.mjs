@@ -113,11 +113,12 @@ async function prepare(port) {
       await admin.query(migration);
       await admin.query(readFileSync("db/007.sql", "utf8"));
     }
+    await admin.query(readFileSync("db/008.sql", "utf8"));
     await admin.query(`create role hodemail login password '${rolePassword}' nosuperuser nobypassrls noinherit;
   grant select,insert,update on hm_stream to hodemail;
   grant select,insert,update,delete on hm_message to hodemail;
   grant select,insert,delete on hm_event to hodemail;
-  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
+  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodemail;
   grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodemail;
  grant select,insert on hm_key to hodemail;
  grant execute on function hm_check,hm_trust,hm_publish,hm_policies,hm_window,hm_prune_usage to hodemail;
@@ -227,7 +228,26 @@ try {
         const selected = preview
           ? { ...preview, credentials: entry.credentials }
           : entry;
-        writeFileSync(registry, JSON.stringify([selected]), { mode: 0o600 });
+        const credentials = [...selected.credentials];
+        if (selected.catalog) {
+          const editor = randomToken();
+          const file = join(dir, "template-token");
+          writeFileSync(file, editor, { mode: 0o600 });
+          credentials.push({
+            sha256: digest(editor),
+            scopes: ["templates.manage"],
+            expiresAt: entry.credentials[0].expiresAt,
+          });
+          console.log(
+            "For template management only",
+            `export HM_TEMPLATE_TOKEN_FILE='${file}'`,
+          );
+        }
+        writeFileSync(
+          registry,
+          JSON.stringify([{ ...selected, credentials }]),
+          { mode: 0o600 },
+        );
         writeFileSync(join(dir, "token"), token, { mode: 0o600 });
         if (consoleDemo) {
           const { createExplorer } =

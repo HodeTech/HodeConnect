@@ -85,13 +85,14 @@ function examples(files) {
   });
 }
 
-const migrations = Array.from({ length: 7 }, (_, i) => `db/00${i + 1}.sql`);
+const migrations = Array.from({ length: 8 }, (_, i) => `db/00${i + 1}.sql`);
 const metadata = [
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "db/roles.sql",
   "contracts/openapi.yaml",
+  "contracts/templates.openapi.yaml",
   "contracts/catalog/examples.json",
   "contracts/catalog/uptimefinch.lock.json",
 ];

@@ -64,6 +64,9 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
    and not has_table_privilege('public.hm_control','DELETE,TRUNCATE')
    and not has_function_privilege('public.hm_lease(integer,text,timestamptz,boolean)','EXECUTE')
    and has_column_privilege('public.hm_control','action','INSERT')
+   and not exists(select 1 from unnest(array['hm_template_version','hm_template_change']) tbl
+     where has_any_column_privilege('public.'||tbl,'SELECT,INSERT,UPDATE')
+       or has_table_privilege('public.'||tbl,'DELETE,TRUNCATE'))
    and not has_any_column_privilege('public.hm_message','SELECT')`,
       [s],
     );

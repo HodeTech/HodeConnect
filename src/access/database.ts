@@ -12,7 +12,7 @@ export const isolatedRole = `
       (has_any_column_privilege(oid,'SELECT,UPDATE,INSERT,REFERENCES') or has_table_privilege(oid,'DELETE,TRUNCATE,TRIGGER')))))
   and not exists(select 1 from pg_proc where pronamespace='hm_private'::regnamespace
     and (proowner=current_user::regrole or has_function_privilege(oid,'EXECUTE')))
-  and (select count(*)=12 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
+  and (select count(*)=14 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
     and c.relowner<>current_user::regrole and
     (select count(*)=1 and bool_and(polname='isolate' and polcmd='*' and polpermissive and polroles='{0}'
      and pg_get_expr(polqual,polrelid) is not distinct from $policy$(scope = current_setting('hodemail.scope'::text, true))$policy$
@@ -20,7 +20,7 @@ export const isolatedRole = `
      from pg_policy where polrelid=c.oid))
    from pg_class c where relnamespace='public'::regnamespace and relname in
    ('hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',
-    'hm_review','hm_attempt_receipt','hm_key','hm_gate','hm_intake'))`;
+    'hm_review','hm_attempt_receipt','hm_key','hm_gate','hm_intake','hm_template_version','hm_template_change'))`;
 
 export type Runtime = "api" | "worker" | "intake" | "combined";
 export async function verifyRuntime(
@@ -66,6 +66,21 @@ export async function verifyRuntime(
    and has_column_privilege('public.hm_intake','epoch','UPDATE')=$4
    and has_column_privilege('public.hm_intake','healthy','UPDATE')=$4
    and has_table_privilege('public.hm_catalog_revision','SELECT')=$1
+   and has_column_privilege('public.hm_template_version','actor','SELECT')=$1
+   and not exists(select 1 from unnest(array['scope','id','version','base','definition','created_at']) col
+     where has_column_privilege('public.hm_template_version',col,'SELECT')<>($1 or $2))
+   and has_table_privilege('public.hm_template_change','SELECT')=$1
+   and has_table_privilege('public.hm_template_change','INSERT')=$1
+   and has_table_privilege('public.hm_template_version','INSERT')=$1
+   and has_column_privilege('public.hm_message','template_id','SELECT')=($1 or $2)
+   and has_column_privilege('public.hm_message','template_version','SELECT')=($1 or $2)
+   and has_column_privilege('public.hm_message','base_pin','SELECT')=($1 or $2)
+   and has_column_privilege('public.hm_message','base_pin','UPDATE')=($1 and $2)
+   and has_column_privilege('public.hm_message','template_id','UPDATE')=($1 and $2)
+   and has_column_privilege('public.hm_message','template_version','UPDATE')=($1 and $2)
+   and ($1 or not (has_any_column_privilege('public.hm_template_change','SELECT,INSERT')
+     or has_any_column_privilege('public.hm_template_version','INSERT')
+     or (not $2 and has_any_column_privilege('public.hm_template_version','SELECT'))))
    and has_table_privilege('public.hm_catalog_revision','INSERT')=$1
    and has_table_privilege('public.hm_key','INSERT')=$1
    and has_any_column_privilege('public.hm_message','INSERT')=$1
@@ -97,7 +112,7 @@ export async function verifyRuntime(
     when proname='hm_safety' then $3 when proname='hm_resolve' then $2 or $3 else $2 end)
     from pg_proc where pronamespace='public'::regnamespace and proname in
     ('hm_check','hm_trust','hm_publish','hm_policies','hm_lease','hm_window','hm_prune_usage','hm_safety','hm_resolve','hm_reserve','hm_lock_limits'))
-   and not exists(select 1 from unnest(array['hm_control','hm_gate','hm_catalog_revision','hm_key','hm_review','hm_attempt_receipt','hm_evidence','hm_suppression']) tbl
+   and not exists(select 1 from unnest(array['hm_control','hm_gate','hm_catalog_revision','hm_template_change','hm_template_version','hm_key','hm_review','hm_attempt_receipt','hm_evidence','hm_suppression']) tbl
     where has_any_column_privilege('public.'||tbl,'UPDATE')
      or has_table_privilege('public.'||tbl,'DELETE,TRUNCATE')
      or (tbl in ('hm_control','hm_gate') and has_any_column_privilege('public.'||tbl,'INSERT')))

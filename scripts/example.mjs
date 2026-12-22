@@ -105,10 +105,12 @@ const entry = templates.find(
     t.sender.profile === body.sender &&
     t.key === body.template.key &&
     t.version === body.template.version &&
-    t.locale === body.template.locale,
+    t.locale === body.template.locale &&
+    (!t.content || t.content.id === t.revision),
 );
 assert(entry, "Missing active template for this application");
 body.sender = entry.sender;
+if (entry.content) body.template.content = entry.content;
 const now = Date.now();
 const utc = (ms) => new Date(ms).toISOString().slice(0, 19) + "Z";
 if (scenario === "renewal") {

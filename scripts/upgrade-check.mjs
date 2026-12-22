@@ -269,6 +269,9 @@ export async function verifyGrants(admin) {
       assert.equal(await platform(), false);
     }
     for (const drift of [
+      "grant update(definition) on hm_template_version to hm_api",
+      "grant delete on hm_template_change to hm_api",
+      "revoke insert on hm_template_version from hm_api",
       "alter role hm_api inherit",
       "grant pg_monitor to hm_api",
       "grant update(safety_tags) on hm_message to hm_api",

@@ -6,6 +6,7 @@
 - Keep secrets off devices. A server stores its own business operation, one random intent key and exact body. A request identifier connects redacted errors to support. Show a generic confirmation on public identity flows regardless of account existence.
 - Preserve a complete plain-text alternative and verify both locales with realistic long names, accents, narrow displays, reading order, accessible link text and disabled images. Verify the sender, reply mailbox and expiry copy with a product owner before activation. Never expose a challenge in a subject, link preview or screenshot.
 - New clients must reject unexpected origin redirects, enforce a connection and request timeout within the business deadline, parse typed errors and cap retries with jitter. Unknown future delivery states require another read or human review, never an automatic repeat send.
+- [M4b-04](../roadmap/phases/04b-console/README.md) covers scoped template editing, preview, explicit publication, conflict recovery and accessibility. Use the [library API](../integrations/template-library.md) through the staff backend. Keep editing credentials off the browser.
 - Maintain the `/v1` contract for existing consumers. Treat new required fields, narrower accepted values, changed meanings or removed states as breaking. A new template revision preserves approved old jobs. Incompatible API behavior needs a parallel version, client inventory, migration instructions, telemetry and a dated retirement decision. The package version is independent of the URL.
 
 ## Acceptance exercises

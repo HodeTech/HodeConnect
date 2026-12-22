@@ -80,7 +80,7 @@ export async function activate(t: Tx, app: App) {
   let after = "";
   for (;;) {
     const page = await t.db.query<{ last: string; n: number }>(
-      `with page as (select id,state,content_revoked,content_pin from hm_message
+      `with page as (select id,state,content_revoked,coalesce(base_pin,content_pin) content_pin from hm_message
         where scope=$1 and id>$3 order by id limit 500),
        withdrawn as (update hm_message m set content_revoked=true from page p
         where m.scope=$1 and m.id=p.id and p.state in ('scheduled','queued','retry_wait','dispatching')

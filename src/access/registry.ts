@@ -13,6 +13,7 @@ const rights = [
   "messages.read",
   "messages.cancel",
   "events.read",
+  "templates.manage",
 ] as const;
 export type Right = (typeof rights)[number];
 const ses = {
@@ -93,7 +94,19 @@ export function registry(input: unknown): App[] {
   for (const a of apps) {
     unique(scope(a));
     if (a.workload) unique(a.workload);
-    for (const c of a.credentials) unique(c.sha256);
+    for (const c of a.credentials) {
+      unique(c.sha256);
+      if (
+        c.scopes.includes("templates.manage") &&
+        (c.scopes.length !== 1 ||
+          !a.catalog ||
+          a.route.type !== "sink" ||
+          a.environment !== "development")
+      )
+        throw Error(
+          "Template editor requires a separate development catalog credential",
+        );
+    }
     if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
       throw Error("Incomplete sender profiles");
     if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
@@ -132,7 +145,10 @@ export function authenticate(
   throw new Problem(401, "unauthenticated");
 }
 export type Caller = ReturnType<typeof authenticate>;
-export function capabilities({ app, key }: Caller) {
+export function capabilities(
+  { app, key }: Caller,
+  defaults?: ReadonlySet<string>,
+) {
   return {
     organization: app.organization,
     project: app.project,
@@ -148,7 +164,7 @@ export function capabilities({ app, key }: Caller) {
         sender,
         ...templates[sender],
         locales: app.catalog
-          ? published(app.catalog, sender)
+          ? published(app.catalog, sender, defaults)
           : ["en-US", "tr-TR"],
         schedule: sender === "billing",
         replyProfiles: sender === "billing" && app.support ? ["support"] : [],

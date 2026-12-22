@@ -15,6 +15,14 @@ from relavium import check_relavium
 root = Path(__file__).resolve().parents[1]
 spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
+library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text())
+validate(library)
+if library["info"]["version"] != spec["info"]["version"]:
+    raise ValueError("Template library release metadata disagree")
+for name in ("Create", "Preview"):
+    shape = {"components": library["components"], "$ref": "#/components/schemas/" + name}
+    for example in library["components"]["schemas"][name]["examples"]:
+        Draft202012Validator(shape).validate(example)
 operations = [
     (path, method, operation)
     for path, item in spec["paths"].items()

@@ -1,10 +1,10 @@
 # HodeMail · Geliştirme ve entegrasyon planı
 
-**22 Aralık 2026 · [PR #1](https://github.com/HodeTech/HodeMail/pull/1) tamamlandı.** 20 commit’te 119 dosyayı değiştiren çalışma [44893d7](https://github.com/HodeTech/HodeMail/commit/44893d7e9823ebb4c43b760a7572d9776a992263) ile `main` dalına alındı. 12 inceleme konuşması kapandı. [PR ve `development` için sentetik CI kontrolleri geçti](acceptance.md#pr-1-merge). SonarCloud analizi tamamlanmadı. Birleşme sonrasında `main` üzerindeki CI işi başlayamadı.
+**23 Aralık 2026 · [PR #1](https://github.com/HodeTech/HodeMail/pull/1) tamamlandı.** 20 commit’te 119 dosyayı değiştiren çalışma [44893d7](https://github.com/HodeTech/HodeMail/commit/44893d7e9823ebb4c43b760a7572d9776a992263) ile `main` dalına alındı. 12 inceleme konuşması kapandı. [PR ve `development` için sentetik CI kontrolleri geçti](acceptance.md#pr-1-merge). SonarCloud analizi tamamlanmadı. Birleşme sonrasında `main` üzerindeki CI işi başlayamadı.
 
 ## Bugün nerede duruyoruz?
 
-M0–M2c kapsamındaki **40 görevin 34’ünde yerel geliştirme tamamlandı** (`local`). Altı görev sürüyor (`active`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı. M3 posta kutusu denemelerinin sonuçları aşağıda.
+M0–M2c kapsamındaki **41 görevin 35’inde yerel geliştirme tamamlandı** (`local`). Altı görev sürüyor (`active`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı. M3 posta kutusu denemelerinin sonuçları aşağıda.
 
 | Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
@@ -12,11 +12,11 @@ M0–M2c kapsamındaki **40 görevin 34’ünde yerel geliştirme tamamlandı** 
 | [M1](phases/01-rest/README.md) | 4 / 4 | Altı REST işlemi, [şablon sahipliği ve izinli CC/BCC](../integration.md#uygulama-ve-kopyalar), kalıcı kuyruk, tekilleştirme, iptal ve [olay akışı](../integrations/events.md) | [Yerel pilotun](phases/01-rest/README.md) tekrar denemesi ve eşleşen teslimat olayı için sorumlu onayı |
 | [M2](phases/02-hardening/README.md) | 13 / 13 | [Rezervasyon ve maliyet](phases/02-hardening/handoff.md), rol ayrımı, anahtar değişimi, kesinti, geri yükleme ve [yayın provası](phases/02-hardening/operations.md) | Hedef altyapı, kapasite, kurtarma, bağımsız operatör ve yayın kanıtları |
 | [M2b](phases/02b-observability/README.md) | 10 / 10 | [29 panel, 18 alarm](phases/02b-observability/implementation.md), iki işçi, kesinti ve toparlanma deneyleri | M2-07 dayanım kabulü, bağımsız çağrı zinciri, erişim ve maliyet doğrulaması |
-| [M2c](phases/02c-catalog/README.md) | 6 / 8 | İki dilde üç şablon, ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | M2c-05 marka, M2c-07 gerçek ürün içeriği ve M2c-08 bağımsız teslim onayı |
+| [M2c](phases/02c-catalog/README.md) | 7 / 9 | İki dilde üç sözleşme, [veritabanında şablon yönetimi](phases/02c-catalog/library.md), ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | M2c-05 marka, M2c-07 gerçek ürün içeriği ve M2c-08 bağımsız teslim onayı |
 
 Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
-**M3 için yerel hazırlık tamamlandı.** [İzin listesi ve hata kaydı çalışmaları](phases/03-ses/qualification.md#named-mailbox-exercise) dahil [0.5.0 kapsam kontrolünde](acceptance.md) 143 test geçti. Bunların 15’i M3’e özel. Beş M3 görevinin tamamı, onaylı ortamda sağlayıcı kanıtı gerektirdiği için `blocked` durumunda.
+**M3 için yerel hazırlık tamamlandı.** [İzin listesi ve hata kaydı çalışmaları](phases/03-ses/qualification.md#named-mailbox-exercise) dahil [0.6.0 kapsam kontrolünde](acceptance.md) 149 test geçti. Bunların 15’i M3’e özel. Beş M3 görevinin tamamı, onaylı ortamda sağlayıcı kanıtı gerektirdiği için `blocked` durumunda.
 
 [Stockholm deneme ortamında](phases/03-ses/qualification.md#stockholm-staging) iki alan adı ve DKIM doğrulandı. Ürünlere ayrı şifreli geri bildirim kanalları kuruldu. Kök alan adları, yanıtların alınamaması ve DMARC ayarları mevcut M3 doğrulama koşullarıyla uyuşmuyor. Gönderim kapalı.
 
@@ -31,7 +31,7 @@ Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/re
 
 ## Fazlar
 
-Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. 13 fazda toplam 71 görev var. M3’ün beş görevi dış kanıt bekliyor. M4 ve sonrasındaki 26 görev plan aşamasında. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.
+Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. 13 fazda toplam 73 görev var. M3’ün beş görevi dış kanıt bekliyor. M4 ve sonrasındaki 27 görev plan aşamasında. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.
 
 | Faz | İş listesi | Durum | Çıkış için bağımlılık | Sorumlu roller |
 | --- | --- | --- | --- | --- |
@@ -70,7 +70,7 @@ flowchart LR
 
 - [M3 çevrimdışı hazırlığında](phases/03-ses/qualification.md) DNS, yetki, olay yolu ve harcama planı dış bağlantı olmadan sınanır. `pnpm ses:drill` yerel mTLS API’si ve PostgreSQL ile iki dilde gönderimi, geri bildirimleri, durdurmayı ve kuyruk toparlanmasını sentetik olarak doğrular. [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Gönderici profili, hesap izolasyonu, çalışma ortamı rolleri, veri aktarımı ve deneme bütçesi doğrulandıktan sonra deneyler SES simülatörüyle sınırlıdır.
 - [M4](phases/04-rollout/README.md) için M2c ve M3 kabul edilmeli. M4-01…03 kapsamında ortam izolasyonu, ürün entegrasyonu ve yedekten kurtarma doğrulanır. M4-04’te açık onayla sınırlı gönderim başlar. Giriş kodları M4-05’te ayrıca incelenir.
-- M4b–M9 kapsamındaki panel, ikinci sağlayıcı, ek bildirim akışları, ticari gönderim, gelen posta ve dış müşteri kararı sonraki aşamalardadır.
+- [M4b-04 şablon editörü](phases/04b-console/README.md) sürüm karşılaştırma, kaydetme ve önizleme akışlarını kapsar. M4b–M9 kapsamındaki panel, ikinci sağlayıcı, ek bildirim akışları, ticari gönderim, gelen posta ve dış müşteri kararı sonraki aşamalardadır.
 
 ## Takip kuralları
 

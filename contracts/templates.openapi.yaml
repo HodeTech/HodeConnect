@@ -1,0 +1,349 @@
+openapi: 3.1.0
+info:
+  title: HodeMail template library
+  version: 0.6.0
+  description: >
+    Separate templates.manage credential, development sink and exact expected scope required.
+    Never submit real recipient data, secrets, URLs or HTML. Preview has no delivery side effects.
+    Private deployments also require the registered workload certificate.
+    Use the current quoted revision as If-Match. After an uncertain write, reread the head and history.
+servers:
+  - url: http://127.0.0.1:3100
+security:
+  - Editor: []
+components:
+  securitySchemes:
+    Editor: {type: http, scheme: bearer}
+  parameters:
+    Scope:
+      name: X-HodeMail-Expected-Scope
+      in: header
+      required: true
+      schema: {type: string, pattern: '^(?:[a-z][a-z0-9-]{0,47}/){3}development$'}
+      example: hodetech/sample/backend/development
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Match:
+      name: If-Match
+      in: header
+      required: true
+      schema: {type: string, pattern: '^"[1-9][0-9]{0,9}"$'}
+      example: '"1"'
+  responses:
+    Failure:
+      description: >
+        400 malformed, 401 unauthenticated, 403 unauthorized scope or unavailable grant,
+        404 missing or deleted, 409 identity, state or capacity conflict, 412 stale revision,
+        413 oversized, 415 JSON required, 422 invalid source, placeholders or parameters,
+        428 missing If-Match, 503 unavailable. Read again before retrying a write.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, requestId]
+            additionalProperties: false
+            properties:
+              code: {type: string}
+              requestId: {type: string}
+              field: {type: string}
+    Throttled:
+      description: Source or credential limit. Wait before retrying.
+      headers:
+        Retry-After:
+          required: true
+          schema: {type: integer, minimum: 1}
+      content:
+        application/json:
+          schema: { $ref: '#/components/responses/Failure/content/application~1json/schema' }
+    Head:
+      description: Current state. Saving a draft preserves the live version.
+      headers:
+        ETag:
+          required: true
+          schema: {type: string}
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Head' }
+  schemas:
+    Number: {type: integer, minimum: 1, maximum: 2147483647}
+    Id: {type: string, pattern: '^(custom\.)?[a-z][a-z0-9-]{0,47}$(?![\s\S])'}
+    Base: {type: string, pattern: '^[a-z][a-z0-9-]{0,47}$(?![\s\S])'}
+    Locale: {type: string, enum: [en-US, tr-TR]}
+    State: {type: string, enum: [draft, published, disabled, deleted]}
+    Head:
+      type: object
+      additionalProperties: false
+      required: [owner, id, base, revision, latest, active, state, changedAt, locales]
+      properties:
+        owner: {type: string}
+        id: { $ref: '#/components/schemas/Id' }
+        base: { $ref: '#/components/schemas/Base' }
+        revision: { $ref: '#/components/schemas/Number' }
+        latest: { $ref: '#/components/schemas/Number' }
+        active: {type: [integer, 'null'], minimum: 1}
+        state: { $ref: '#/components/schemas/State' }
+        changedAt: {type: string, format: date-time}
+        locales: {type: array, items: { $ref: '#/components/schemas/Locale' }}
+    List:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: { $ref: '#/components/schemas/Head' }}
+    History:
+      type: object
+      additionalProperties: false
+      required: [items, nextBefore]
+      properties:
+        nextBefore: {type: [integer, 'null']}
+        items:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [revision, action, latest, active, state, changedAt]
+            properties:
+              revision: { $ref: '#/components/schemas/Number' }
+              action: {type: string, enum: [import, create, save, publish, disable, delete]}
+              latest: { $ref: '#/components/schemas/Number' }
+              active: {type: [integer, 'null'], minimum: 1}
+              state: { $ref: '#/components/schemas/State' }
+              changedAt: {type: string, format: date-time}
+    Translation:
+      description: Plain subject, no placeholders. Single-line body with every allowed placeholder exactly once. No markup, links, addresses or control characters.
+      type: object
+      additionalProperties: false
+      required: [subject, body]
+      properties:
+        subject: {type: string, minLength: 1, maxLength: 120}
+        body: {type: string, minLength: 1, maxLength: 1000}
+    Copy:
+      type: object
+      additionalProperties: false
+      required: [tr-TR, en-US]
+      properties:
+        tr-TR: { $ref: '#/components/schemas/Translation' }
+        en-US: { $ref: '#/components/schemas/Translation' }
+    Create:
+      type: object
+      required: [id, base, copy]
+      additionalProperties: false
+      properties:
+        id: {type: string, pattern: '^custom\.[a-z][a-z0-9-]{0,47}$(?![\s\S])'}
+        base: { $ref: '#/components/schemas/Base' }
+        copy: { $ref: '#/components/schemas/Copy' }
+      examples:
+        - id: custom.outage
+          base: sample-alerts-1
+          copy:
+            tr-TR: {subject: Hizmet uyarısı, body: '{{monitor}} durumu {{state}}. Kayıt {{incidentId}}.'}
+            en-US: {subject: Service alert, body: '{{monitor}} status is {{state}}. Record {{incidentId}}.'}
+    Save:
+      type: object
+      required: [copy]
+      additionalProperties: false
+      properties:
+        copy: { $ref: '#/components/schemas/Copy' }
+    Version:
+      type: object
+      additionalProperties: false
+      required: [owner, id, base, version, definition, createdAt]
+      properties:
+        owner: {type: string}
+        id: { $ref: '#/components/schemas/Id' }
+        base: { $ref: '#/components/schemas/Base' }
+        version: { $ref: '#/components/schemas/Number' }
+        createdAt: {type: string, format: date-time}
+        definition:
+          type: object
+          additionalProperties: false
+          required: [key, version, sender, allowCopies, engine, variables, placeholders, copy]
+          properties:
+            key: {type: string}
+            version: { $ref: '#/components/schemas/Number' }
+            sender: {type: string, enum: [alerts, billing, accounts]}
+            allowCopies: {type: boolean}
+            engine: {type: string}
+            variables: {type: object, description: JSON Schema for the matching application API variables}
+            placeholders: {type: array, items: {type: string}}
+            copy: { $ref: '#/components/schemas/Copy' }
+    Publish:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { $ref: '#/components/schemas/Number' }
+    Preview:
+      type: object
+      required: [version, locale, variables]
+      additionalProperties: false
+      properties:
+        version: { $ref: '#/components/schemas/Number' }
+        locale: { $ref: '#/components/schemas/Locale' }
+        copy: { $ref: '#/components/schemas/Copy' }
+        variables: {type: object, description: Synthetic values matching definition.variables}
+      examples:
+        - version: 1
+          locale: tr-TR
+          variables: {monitor: API, state: degraded, incidentId: inc_01}
+    Rendered:
+      type: object
+      additionalProperties: false
+      required: [purpose, subject, text, html]
+      properties:
+        purpose: {type: string, enum: [authentication, transactional, alert]}
+        subject: {type: string}
+        text: {type: string}
+        html: {type: string}
+paths:
+  /v1/template-library:
+    parameters:
+      - $ref: '#/components/parameters/Scope'
+    get:
+      operationId: listLibrary
+      summary: List nondeleted templates and current grants
+      responses:
+        '200':
+          description: List nondeleted templates and current grants
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/List' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }
+    post:
+      operationId: createTemplate
+      summary: Save version one of a named draft under an approved base
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Create' }
+      responses:
+        '200': { $ref: '#/components/responses/Head' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }
+  /v1/template-library/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Scope'
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getTemplate
+      summary: Read the current revision and publication state
+      responses:
+        '200': { $ref: '#/components/responses/Head' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }
+    delete:
+      operationId: deleteTemplate
+      summary: Tombstone a draft or disabled template permanently
+      parameters:
+        - $ref: '#/components/parameters/Match'
+      responses:
+        '200': { $ref: '#/components/responses/Head' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }
+  /v1/template-library/{id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/Scope'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: saveVersion
+      summary: Append a complete draft without changing the published version
+      parameters:
+        - $ref: '#/components/parameters/Match'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Save' }
+      responses:
+        '200': { $ref: '#/components/responses/Head' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }
+  /v1/template-library/{id}/versions/{version}:
+    parameters:
+      - $ref: '#/components/parameters/Scope'
+      - $ref: '#/components/parameters/Id'
+      - {name: version, in: path, required: true, schema: { $ref: '#/components/schemas/Number' }}
+    get:
+      operationId: getVersion
+      summary: Read immutable source and variable contract
+      responses:
+        '200':
+          description: Read immutable source and variable contract
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Version' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }
+  /v1/template-library/{id}/preview:
+    parameters:
+      - $ref: '#/components/parameters/Scope'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: previewTemplate
+      summary: Render a saved version or unsaved copy without delivery or persistence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Preview' }
+      responses:
+        '200':
+          description: Render a saved version or unsaved copy without delivery or persistence
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rendered' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }
+  /v1/template-library/{id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/Scope'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: publishTemplate
+      summary: Publish an exact version including a previous version for rollback
+      parameters:
+        - $ref: '#/components/parameters/Match'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Publish' }
+      responses:
+        '200': { $ref: '#/components/responses/Head' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }
+  /v1/template-library/{id}/disable:
+    parameters:
+      - $ref: '#/components/parameters/Scope'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: disableTemplate
+      summary: Stop new admissions and revoke pending jobs
+      parameters:
+        - $ref: '#/components/parameters/Match'
+      responses:
+        '200': { $ref: '#/components/responses/Head' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }
+  /v1/template-library/{id}/history:
+    parameters:
+      - $ref: '#/components/parameters/Scope'
+      - $ref: '#/components/parameters/Id'
+      - {name: before, in: query, schema: { $ref: '#/components/schemas/Number' }}
+    get:
+      operationId: templateHistory
+      summary: List up to fifty changes in descending revision order
+      responses:
+        '200':
+          description: List up to fifty changes in descending revision order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/History' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        default: { $ref: '#/components/responses/Failure' }

@@ -11,6 +11,7 @@ import {
   type Event,
   type Submission,
   invalid,
+  Problem,
 } from "../messages/model.js";
 import { parse } from "yaml";
 
@@ -48,6 +49,15 @@ type Request = Omit<Submission, "sender" | "expectedScope"> & {
       };
 };
 const validate = schema<Request>("Submission");
+const validTemplate = ajv.compile<Submission["template"]>({
+  components: spec.components,
+  $ref: "#/components/schemas/Submission/properties/template",
+});
+export function previewInput(input: unknown) {
+  if (!validTemplate(input))
+    throw new Problem(422, "invalid_template", "variables");
+  return input;
+}
 const validSender = ajv.compile({
   components: spec.components,
   $ref: "#/components/schemas/Submission/properties/sender",

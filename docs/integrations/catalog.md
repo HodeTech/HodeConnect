@@ -7,14 +7,16 @@
 | İhtiyaç | Kaynak |
 | --- | --- |
 | Hangi uygulama kullanabilir? | Güvenilir `HM_REGISTRY` JSON dosyasında uygulamanın `catalog.scope` ve her `products[].owner` alanı aynı tam kapsamı taşır. Konsolda bu değer [örnek kayıtta](../../contracts/catalog/console.json) `hodetech/sample/backend/development` olarak tanımlıdır. |
-| Metin nerede? | `catalog.products[].copy.tr-TR` ve `copy.en-US` içinde `subject` sabit konu, `body` yer tutuculu düz metindir. HTML ve düz metni [motor](../../src/messages/engine.ts) üretir. PostgreSQL nesil ve özetleri tutar. Düzenlenebilir metni kaynak dosyada saklayın. |
+| Metin nerede? | `catalog.products[].copy.tr-TR` ve `copy.en-US` içinde `subject` sabit konu, `body` yer tutuculu düz metindir. HTML ve düz metni [motor](../../src/messages/engine.ts) üretir. PostgreSQL ilk sürümü katalogdan alır. Düzenlemeler [şablon kütüphanesinde](template-library.md) yeni bir satır olarak saklanır. |
 | Hangi alanlar gönderilir? | `GET /v1/templates` içindeki `variables.required` ve `variables.properties` doğrudan [OpenAPI](../../contracts/openapi.yaml) ile eşleşir. `key`, `version`, `locale` ve `sender` değerlerini beklenen sahiplikle karşılaştırın. |
 | Gövdeye ne yazabilirim? | `placeholders` içindeki her belirteci tam bir kez çift süslü parantezle yazın. Girişte `{{code}}`, olayda `{{monitor}}`, `{{state}}`, `{{incidentId}}`, yenilemede `{{plan}}`, `{{renewalDate}}`, `{{billingUrl}}` kullanılır. `validMinutes` süre denetimidir. Ödeme bağlantısını sunucu üretir. |
 | Hangi dil ve kopya izni? | `grants[]` marka ve metin sürümünü dil bazında bağlar. `active` yeni istek alır. `draining` yalnız sabitlenmiş işleri tamamlar. `allowCopies: true` yalnız onaylı izleme sürümüne yazılabilir. Varsayılan tek alıcıdır. |
 
-**Örnek metin değişikliği.** Konsol profilinde `sample-alerts-1` kaydını `sample-alerts-2` adıyla çoğaltın. `owner` değerini koruyun. Türkçe `body` için `{{monitor}} durumu {{state}} olarak değişti. Olay {{incidentId}}.` yazın. İngilizce metni de inceleyin. Mevcut izni `draining` yapın. Aynı marka ve dillerle yeni sürümü işaret eden bir `active` izni ekleyin. `catalog.generation` değerini artırın. `template.version` aynı kalır. `pnpm catalog:preview` ile iki çıktıyı kontrol edin. Konsolu durdurup `pnpm demo:ui` ile yeni geçici oturum açın. **Şablonlar → Gönder** ile sürümü ve alanları doğrulayın.
+**Metin düzenleme.** [Yönetim servisinde](template-library.md) `POST /v1/template-library/sample-alerts-1/versions` ile yeni bir taslak kaydedin. İki dilin önizlemesini kontrol edip sürüm numarasıyla yayınlayın. Sunucuyu yeniden başlatmanız gerekmez.
 
-Kalıcı ortamda [yayın ve geri dönüş adımlarını](../runbooks/catalog.md) izleyin. Gönderim anahtarıyla metin düzenlenemez. Serbest HTML ve çalışma anında şablon kaydı kapalıdır. Yeni bir parametre türü veya iş anlamı eklemek [sürümlü sözleşme, motor ve uyumluluk testleri](onboarding.md) gerektirir.
+**Yeni katalog izni için dosya örneği.** Konsol profilinde `sample-alerts-1` kaydını `sample-alerts-2` adıyla çoğaltın. `owner` değerini koruyun. Türkçe `body` için `{{monitor}} durumu {{state}} olarak değişti. Olay {{incidentId}}.` yazın. İngilizce metni de inceleyin. Mevcut izni `draining` yapın. Aynı marka ve dillerle yeni sürümü işaret eden bir `active` izni ekleyin. `catalog.generation` değerini artırın. `template.version` aynı kalır. `pnpm catalog:preview` ile iki çıktıyı kontrol edin. Konsolu durdurup `pnpm demo:ui` ile yeni geçici oturum açın. **Şablonlar → Gönder** ile sürümü ve alanları doğrulayın.
+
+Kalıcı ortamda [yayın ve geri dönüş adımlarını](../runbooks/catalog.md) izleyin. Gönderim anahtarıyla metin düzenlenemez. Serbest HTML kabul edilmez. Çalışırken düzenleme ayrı geliştirme anahtarıyla sınırlıdır. Yeni bir parametre türü veya iş anlamı eklemek [sürümlü sözleşme, motor ve uyumluluk testleri](onboarding.md) gerektirir.
 
 ## İki dilde önizleme
 

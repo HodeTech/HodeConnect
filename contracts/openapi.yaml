@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: HodeMail application API
-  version: 0.5.0
+  version: 0.6.0
   description: Local v1 pilot. One credential authorizes one application in one environment. Private HTTPS also requires the registered workload client certificate. All addresses and hosts are examples.
 servers:
   - url: http://127.0.0.1:3100
@@ -40,7 +40,7 @@ paths:
     get:
       operationId: listTemplates
       summary: Inspect active template contracts for this application
-      description: Requires messages.write. Lists one entry per active template and locale. No copy, credentials, destinations or revoked revisions.
+      description: Requires messages.write. Lists one entry per active template and locale. revision identifies the grant source. Pass content unchanged with the scoped sender for this exact publication. No copy, credentials, destinations or revoked revisions.
       responses:
         '200':
           description: Authorized template contracts with standalone JSON Schema for client variables
@@ -54,6 +54,7 @@ paths:
                     key: monitor-change
                     version: 1
                     revision: sample-alerts-1
+                    content: {id: sample-alerts-1, version: 1}
                     locale: en-US
                     schedule: false
                     replyProfiles: []
@@ -279,7 +280,7 @@ components:
           type: array
           uniqueItems: true
           minItems: 1
-          items: { type: string, enum: [messages.write, messages.read, messages.cancel, events.read] }
+          items: { type: string, enum: [messages.write, messages.read, messages.cancel, events.read, templates.manage] }
         credentialExpiresAt: { $ref: '#/components/schemas/Time' }
         limitPerMinute: {type: integer, minimum: 1}
         recipientLimitPerHour: {type: integer, minimum: 1}
@@ -335,6 +336,14 @@ components:
         application: { $ref: '#/components/schemas/Slug' }
         environment: {type: string, enum: [development, staging]}
         profile: {type: string, enum: [accounts, alerts, billing]}
+    ContentSelection:
+      type: object
+      description: Exact published content. Supply a scoped sender when selecting a version. Omit for the active default.
+      additionalProperties: false
+      required: [id, version]
+      properties:
+        id: {type: string, pattern: '^(custom\.)?[a-z][a-z0-9-]{0,47}$(?![\s\S])'}
+        version: {type: integer, minimum: 1, maximum: 2147483647}
     TemplateList:
       type: object
       additionalProperties: false
@@ -342,7 +351,7 @@ components:
       properties:
         templates:
           type: array
-          maxItems: 6
+          maxItems: 134
           items:
             type: object
             additionalProperties: false
@@ -353,6 +362,7 @@ components:
               key: {type: string, enum: [sign-in-code, monitor-change, renewal-reminder]}
               version: {type: integer, minimum: 1}
               revision: { $ref: '#/components/schemas/Slug' }
+              content: { $ref: '#/components/schemas/ContentSelection' }
               locale: {type: string, enum: [en-US, tr-TR]}
               schedule: {type: boolean}
               replyProfiles: {type: array, items: {const: support}}
@@ -446,6 +456,7 @@ components:
         key: {const: sign-in-code}
         version: {type: integer, const: 1}
         locale: {type: string, enum: [en-US, tr-TR]}
+        content: { $ref: '#/components/schemas/ContentSelection' }
         variables:
           type: object
           additionalProperties: false
@@ -461,6 +472,7 @@ components:
         key: {const: renewal-reminder}
         version: {type: integer, const: 2}
         locale: {type: string, enum: [en-US, tr-TR]}
+        content: { $ref: '#/components/schemas/ContentSelection' }
         variables:
           type: object
           additionalProperties: false
@@ -477,6 +489,7 @@ components:
         key: {const: monitor-change}
         version: {type: integer, const: 1}
         locale: {type: string, enum: [en-US, tr-TR]}
+        content: { $ref: '#/components/schemas/ContentSelection' }
         variables:
           type: object
           additionalProperties: false

@@ -10,7 +10,7 @@ import {
   type Submission,
 } from "../messages/model.js";
 import { ensureCurrent } from "./catalog.js";
-import { edition } from "../messages/catalog.js";
+import { selectContent } from "./library.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { evidenceRoute, binding } from "../messages/render.js";
 import { allowedDelivery } from "../delivery/routing.js";
@@ -80,16 +80,15 @@ export async function admit(
   ensureCurrent(t, app);
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
-  const content = app.catalog ? edition(app.catalog, b) : undefined;
   if (paused) throw new Problem(503, "unavailable", undefined, 30);
   if (
-    (app.catalog && !content) ||
     !matchesTemplate(b) ||
     !app.from[b.sender] ||
     (b.replyTo && !app.support) ||
     !allowedDelivery(app, b.sender, list)
   )
     throw new Problem(403, "forbidden");
+  const content = await selectContent(t, app, b);
   if (list.length > app.limitPerMinute) invalid("to");
   const jobs = list.map((destination) => ({
     destination,
@@ -149,8 +148,8 @@ export async function admit(
         : "queued";
     const result = await db.query<Row>(
       `insert into hm_message
-   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version)
-   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19) returning ${columns}`,
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version,template_id,template_version,base_pin)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning ${columns}`,
       [
         s,
         id,
@@ -171,6 +170,9 @@ export async function admit(
         content?.pin ?? null,
         tags,
         vault.version,
+        content?.id ?? null,
+        content?.version ?? null,
+        content?.basePin ?? null,
       ],
     );
     messages.push(await emit(t, result.rows[0]!, "admission"));

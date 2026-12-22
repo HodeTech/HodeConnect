@@ -124,6 +124,7 @@ function example() {
   if (chosen) {
     body.sender = chosen.sender;
     body.template.locale = chosen.locale;
+    if (chosen.content) body.template.content = chosen.content;
   }
   const now = Date.now();
   if (name === "renewal") {
@@ -274,7 +275,9 @@ function showTemplates(templates) {
         "p",
         item.sender.profile +
           " · " +
-          item.revision +
+          (item.content
+            ? item.content.id + " · içerik v" + item.content.version
+            : item.revision) +
           (item.maxCopiesPerList
             ? " · CC ve BCC başına en çok " + item.maxCopiesPerList
             : " · Tek alıcı"),

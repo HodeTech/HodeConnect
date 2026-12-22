@@ -2,6 +2,8 @@
 
 23 Aralık 2026 · M1-01, M2c-03 · Yerel sözleşme kararı. [0005](0005-catalog.md) kapsamındaki dosya tabanlı yayıma ve tek alıcılı sağlayıcı işlemlerine devam edilir.
 
+[0011](0011-template-library.md) geliştirme ortamında veritabanından metin düzenleme ve yayınlama adımlarını ekler.
+
 ## Kimlik ve keşif
 
 Uygulama anahtarı ve özel ortamda iş yükü kimliği yetkiyi belirler. İstemci beklediği kapsamı ayrıca belirtir. Bu karşılaştırma yanlış anahtarı erken yakalar. Bir isteğe kurum seçme yetkisi verilmez. Önceki profil dizgesi geçerlidir. Tüm işlemlerde kapsam başlığı kullanılabilir.

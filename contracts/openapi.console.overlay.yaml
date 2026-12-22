@@ -102,7 +102,7 @@ actions:
             description: Yalnızca bu uygulamanın etkin şablonlarını dil başına bir kayıtla listeler. Örnek hazırlamak için bir dil ve şablon seç.
             responses:
               "200":
-                description: templates dizisi boşsa yeni gönderim yapma. owner tam kapsamı, sender gönderici profilini ve uygulamayı, revision yayımlanan metnin sürümünü gösterir.
+                description: templates dizisi boşsa yeni gönderim yapma. owner tam kapsamı, sender gönderici profilini ve uygulamayı, revision izin kaynağını, content.id ve content.version yayımdaki metni gösterir.
               "400":
                 description: Sorgu veya gövde ekleme.
               "401":
@@ -130,7 +130,7 @@ actions:
               usage:
                 variables: required zorunlu alanları, properties tipleri, sabitleri, uzunluk ve biçim kurallarını tanımlar. Yalnızca bu alanları template.variables içinde gönder.
                 placeholders: Metin içindeki yer tutucular. Kodun geçerlilik süresi metinde yer almaz. billingUrl sunucuda üretilir.
-                Sürümler: İstek için key, version ve locale kullan. revision içerik sürümüdür ve sunucu tarafından seçilir.
+                Sürümler: key, version ve locale işlem sözleşmesidir. Belirli yayını seçmek için tam sender ile template.content alanına id ve version ekle. Seçim yoksa etkin varsayılan kullanılır.
                 maxCopiesPerList: Sıfırsa kopya gönderilemez. Aksi halde CC ve BCC için ayrı ayrı üst sınırdır.
               before:
                 headers.Accept: application/json

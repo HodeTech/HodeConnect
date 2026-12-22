@@ -1,7 +1,10 @@
--- Apply after 007 to separately provisioned non-owner logins of these names.
+-- Apply after 008 to separately provisioned non-owner logins of these names.
 begin;
 grant select on hm_stream to hm_api,hm_worker,hm_inbox;
 grant select(scope,action,revision,credential_id) on hm_control to hm_api,hm_worker;
+grant select,insert on hm_template_version,hm_template_change to hm_api;
+grant select(scope,id,version,base,definition,created_at) on hm_template_version to hm_worker;
+grant select(template_id,template_version,base_pin) on hm_message to hm_api;
 grant select on hm_catalog_revision to hm_api;
 grant select on hm_key to hm_api,hm_worker;
 grant select on hm_gate to hm_worker;

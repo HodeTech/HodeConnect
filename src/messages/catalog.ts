@@ -35,7 +35,14 @@ export const catalogSchema = z.strictObject({
   products: z.array(product).min(1).max(32),
   grants: z.array(grant).max(64),
 });
-type Catalog = z.infer<typeof catalogSchema>;
+export type Catalog = z.infer<typeof catalogSchema>;
+export type Product = Catalog["products"][number];
+export type Content = {
+  id: string;
+  version: number;
+  base: string;
+  copy: Product["copy"];
+};
 type Profiles = Partial<Record<Sender, string | undefined>>;
 type Grant = z.infer<typeof grant>;
 const hash = (value: unknown) =>
@@ -90,10 +97,18 @@ export function checkCatalog(c: Catalog, scope: string, from: Profiles) {
     }
   }
 }
-export function published(c: Catalog, sender: Sender) {
+export function published(
+  c: Catalog,
+  sender: Sender,
+  defaults?: ReadonlySet<string>,
+) {
   const available = new Set<Locale>();
   for (const grant of c.grants) {
-    if (grant.state === "active" && resolve(c, grant).product.sender === sender)
+    if (
+      grant.state === "active" &&
+      (!defaults || defaults.has(grant.template)) &&
+      resolve(c, grant).product.sender === sender
+    )
       for (const lang of grant.locales) available.add(lang);
   }
   return locale.options.filter((lang) => available.has(lang));
@@ -152,8 +167,19 @@ export function retainedPins(c: Catalog) {
 
 // Discovery and admission use active entries. A worker can additionally use a
 // retained entry only when the stored content hash matches that exact edition.
-export function edition(c: Catalog, body: Submission, pin?: string) {
+export function edition(
+  c: Catalog,
+  body: Submission,
+  pin?: string,
+  content?: Content,
+) {
   const t = body.template;
+  if (
+    t.content &&
+    (t.content.id !== content?.id || t.content.version !== content.version)
+  )
+    return undefined;
+  if (content && !t.content && content.id !== content.base) return undefined;
   for (const grant of c.grants) {
     if (
       (pin === undefined && grant.state !== "active") ||
@@ -168,9 +194,19 @@ export function edition(c: Catalog, body: Submission, pin?: string) {
       product.version !== t.version
     )
       continue;
-    const fingerprint = contentPin(c, { brand, product }, t.locale);
+    if (content && content.base !== product.revision) continue;
+    const basePin = contentPin(c, { brand, product }, t.locale);
+    const fingerprint =
+      content && (content.id !== content.base || content.version !== 1)
+        ? hash({ basePin, content })
+        : basePin;
     if (pin === undefined || pin === fingerprint)
-      return { brand, copy: product.copy[t.locale], pin: fingerprint };
+      return {
+        brand,
+        copy: (content?.copy ?? product.copy)[t.locale],
+        pin: fingerprint,
+        basePin,
+      };
   }
   return undefined;
 }

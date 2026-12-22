@@ -1,6 +1,6 @@
 # Bir ürünü HodeMail’e bağlamak
 
-Ürününüze özel metin ve marka için [katalog denemesini](integrations/catalog.md) izleyin. Tek alıcılı eski istekler geçerlidir. Keşif yalnız etkin izinleri gösterir. [İşçi](engineering/queue-worker.md) kuyruktaki mesajı kabul edildiği içerikle işler.
+[Şablon kütüphanesi](integrations/template-library.md) ayrı bir yetkiyle veritabanında taslak kaydetmeyi, önizlemeyi ve yayınlamayı sağlar. Ürününüze özel metin ve marka için [katalog denemesini](integrations/catalog.md) izleyin. Tek alıcılı eski istekler geçerlidir. Keşif yalnız etkin izinleri gösterir. [İşçi](engineering/queue-worker.md) kuyruktaki mesajı kabul edildiği içerikle işler.
 
 Bu rehber [yerel pilot](../README.md) içindir. Ürün, alıcının kim olduğunu ve mesajın ne zaman geçersiz olacağını belirler. HodeMail kayıt, şablon, kuyruk, sağlayıcı ve teslimat takibini yönetir. Ürünün kendi işlem kaydıyla gönderim niyetini birlikte sakla. Bir ödeme ya da oturum açma işlemini e-posta durumuna dayanarak onaylama.
 
@@ -130,7 +130,7 @@ Bir asıl alıcı ve izinli bildirimlerde isteğe bağlı kopyalar, en çok 32 K
 
 Anahtarı kendi yapılandırmandaki kurum, proje, uygulama ve ortamla karşılaştır. Altı işlemde de isteğe bağlı `X-HodeMail-Expected-Scope: hodetech/sample/backend/development` başlığı yanlış anahtarla işlem yapılmasını önler. Kapsamı sunucu belirler. Farklı bir değer gönderirsen `403` alırsın. Beklediğin kapsamı aynı çağrının cevabından üretme.
 
-`messages.write` ile `GET /v1/templates` çağır. `owner`, `key`, `version` ve `locale` eşleşen kaydın `sender` nesnesini gönder. `variables` bir JSON Schema nesnesidir. `required` alanlarını ve `properties` içindeki tipleri, seçenekleri ve sınırları doğrula. [Katalog yazımı](integrations/catalog.md) metnin nasıl değiştirildiğini açıklar. Eski `"sender": "alerts"` biçimi anahtarın kapsamını kullanır. Hatalı bir anahtarı ayrıca tespit etmek için yeni nesneyi veya kapsam başlığını kullan.
+`messages.write` ile `GET /v1/templates` çağır. `owner`, `key`, `version` ve `locale` yanında beklenen `content.id` değerini de karşılaştır. Aynı dilde birden çok şablon bulunabilir. Belirli yayını seçmek için kaydın tam `sender` nesnesini ve `template.content` içinde `content` değerini gönder. Seçim yoksa yalnız etkin varsayılan kullanılır. Katalog kullanmayan pilotta `content` bulunmaz. `variables` bir JSON Schema nesnesidir. `required` alanlarını ve `properties` içindeki tipleri, seçenekleri ve sınırları doğrula. [Katalog yazımı](integrations/catalog.md) metnin nasıl değiştirildiğini açıklar. Eski `"sender": "alerts"` biçimi anahtarın kapsamını kullanır. Hatalı bir anahtarı ayrıca tespit etmek için yeni nesneyi veya kapsam başlığını kullan.
 
 [Kopyalı istek örneğinde](../contracts/examples/alert-copies.json) `to.address` asıl alıcıdır. `to.cc` ve `to.bcc` ayrı ayrı en fazla dört adet `{"address":"…","name":"…"}` nesnesi alır. İsim isteğe bağlıdır. Boş listeyi hiç gönderme. Adresler büyük küçük harf farkıyla dahi tekrarlanamaz. Asıl adres ve CC herkese görünür. Bir kopyayı iptal etmek, görünen adresini diğer iletilerden silmez. Gizli adresleri gövdeye, etiketlere veya referansa yazma.
 

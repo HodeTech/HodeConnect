@@ -1,5 +1,5 @@
 import { compose, engineRevision } from "./engine.js";
-import { edition } from "./catalog.js";
+import { edition, type Content } from "./catalog.js";
 import type { RenderedMail } from "../../contracts/provider.js";
 import type { Submission, Recipient } from "./model.js";
 import { type App, digest, scope } from "../access/registry.js";
@@ -52,6 +52,7 @@ export function render(
   attemptId: string,
   pin?: string,
   destination: Recipient = b.to,
+  content?: Content,
 ): RenderedMail {
   if (
     (b.expectedScope && b.expectedScope !== scope(app)) ||
@@ -61,8 +62,10 @@ export function render(
   const t = b.template;
   const from = app.from[b.sender];
   if (!from || (b.replyTo && !app.support)) throw Error("Sender unavailable");
-  const selected = app.catalog ? edition(app.catalog, b, pin) : undefined;
-  if ((app.catalog || pin !== undefined) && !selected)
+  const selected = app.catalog
+    ? edition(app.catalog, b, pin, content)
+    : undefined;
+  if ((app.catalog || pin !== undefined || content || t.content) && !selected)
     throw Error("Missing content edition");
   const { subject, text, html, purpose } = compose(
     t,

@@ -33,6 +33,8 @@ grant select(reason) on hm_suppression to hm_restore_reader;
 grant execute on function hm_check to hm_restore_reader;
 grant select(attempt,route,receipt_hash) on hm_attempt_receipt to hm_restore_reader;
 grant select(kind) on hm_evidence to hm_restore_reader;
+grant select(id,revision,latest,active,state,action) on hm_template_change to hm_restore_reader;
+grant select(id,version,base) on hm_template_version to hm_restore_reader;
 grant select(kind,revision,digest) on hm_catalog_revision to hm_restore_reader;
 grant select on hm_ledger to hm_restore_reader;`;
 
@@ -84,6 +86,12 @@ async function observe(pool, s, vault, id, tags = []) {
     const { rows: editions } = await db.query(
       "select kind,revision,digest from hm_catalog_revision order by kind,revision",
     );
+    const { rows: versions } = await db.query(
+      'select id,base,version from hm_template_version order by id collate "C",version',
+    );
+    const { rows: changes } = await db.query(
+      'select id,revision,latest,active,state,action from hm_template_change order by id collate "C",revision',
+    );
     const { rows: decisions } = await db.query(
       "select revision,action,actor,recorded,ticket from hm_control order by revision",
     );
@@ -109,7 +117,8 @@ async function observe(pool, s, vault, id, tags = []) {
       payloadVersion: stream.payload_version,
       generation: stream.catalog_generation,
       catalogDigest: stream.catalog_digest,
-      editionDigest: digest(canonicalize(editions)),
+      editionDigest: digest(canonicalize({ editions, versions, changes })),
+      templateChanges: changes.length,
       messageDigest: digest(
         canonicalize(
           entries.map(({ id, revision, state }) => ({ id, revision, state })),
@@ -345,6 +354,11 @@ export async function restoreDrill({ container, admin, env, signal }) {
             expiresAt: iso(Date.now() + 3600000),
             scopes: ["messages.write", "messages.read"],
           },
+          {
+            sha256: digest(randomToken()),
+            expiresAt: iso(Date.now() + 3600000),
+            scopes: ["templates.manage"],
+          },
         ],
       },
     ]);
@@ -359,6 +373,25 @@ export async function restoreDrill({ container, admin, env, signal }) {
       ["application/" + s],
     );
     await store.ready(app);
+    const editor = { app, key: app.credentials[1] };
+    const template = "custom.recovery";
+    const source = app.catalog.products.find(
+      (p) =>
+        p.revision ===
+        app.catalog.grants.find((g) => g.state === "active").template,
+    );
+    await store.library(editor, {
+      action: "create",
+      id: template,
+      base: source.revision,
+      copy: source.copy,
+    });
+    await store.library(editor, {
+      action: "publish",
+      id: template,
+      version: 1,
+      expected: 1,
+    });
     const body = submission({
       ...read("contracts/examples/incident.json"),
       expiresAt: iso(Date.now() + 600000),
@@ -417,6 +450,16 @@ export async function restoreDrill({ container, admin, env, signal }) {
     const other = await store.claim(app);
     assert(other);
     await store.settle(app, other, { outcome: "unknown", reason: "timeout" });
+    await store.library(editor, {
+      action: "disable",
+      id: template,
+      expected: 2,
+    });
+    await store.library(editor, {
+      action: "delete",
+      id: template,
+      expected: 3,
+    });
     await control(operator, [app], ["pause", s, "2", "DRILL-3"]);
     await control(operator, [app], ["revoke", s, "3", "DRILL-4", id]);
     await assert.rejects(store.get(caller, first.id), { status: 401 });
@@ -574,9 +617,11 @@ export async function restoreDrill({ container, admin, env, signal }) {
       rows: [target],
     } = await reader.query(`select
       current_setting('transaction_read_only')='on' as frozen,
-      (select count(*)=12 and bool_and(row_security_active(oid) and relforcerowsecurity)
+      (select count(*)=14 and bool_and(row_security_active(oid) and relforcerowsecurity)
           from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'hm_%') as scoped,
-      not has_column_privilege('hm_message','payload','SELECT') as redacted,
+      not has_column_privilege('hm_message','payload','SELECT')
+      and not has_column_privilege('hm_template_version','definition','SELECT')
+      and not has_column_privilege('hm_template_change','actor','SELECT') as redacted,
       not has_any_column_privilege('hm_message','UPDATE,INSERT') and not has_table_privilege('hm_message','DELETE,TRUNCATE') as read_only,
       (select bool_and(not has_database_privilege(login,current_database(),'CONNECT'))
         from unnest(array['hodemail','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
@@ -636,6 +681,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
         "evidence",
         "generation",
         "payloadVersion",
+        "templateChanges",
       ].map((key) => [key, fresh[key] - restored[key]]),
     );
     assert(
@@ -651,7 +697,9 @@ export async function restoreDrill({ container, admin, env, signal }) {
         gap.receipts === 1 &&
         gap.evidence === 1 &&
         gap.generation === 1 &&
-        gap.payloadVersion === 1,
+        gap.payloadVersion === 1 &&
+        gap.templateChanges === 2 &&
+        fresh.editionDigest !== restored.editionDigest,
     );
     assert(
       fresh.controls.revoked &&

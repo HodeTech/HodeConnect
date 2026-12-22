@@ -42,6 +42,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T34 | Queue under one generation, publish a second, restart a stale worker, then drain or revoke | Admission and discovery agree. Retained revisions render original copy. Removed grants stop the job. Stale processes cannot fall back. |
 | T35 | Attempt to release without owner approval, rollback evidence or simulator proof | M2c precedes M3 and M4. A local test alone never qualifies a product. |
 | T36 | Cross application assertions, template discovery, visible and blind copies, quota exhaustion and replay | Reject mixed owners and unauthorized copies. Admit the entire intent once. Track, restrict and settle each envelope separately without leaking blind addresses. |
+| T37 | Save concurrently, preview without admission, publish and roll back, then disable and delete across a restart and a stale restore | One editor wins. Scope and variable rules hold. Jobs retain the admitted source. No retired work revives. A stale restore stays frozen. |
 
 ## Relavium inventory · 22 December 2026
 
@@ -154,3 +155,7 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 | T28 | [M2b-09](phases/02b-observability/implementation.md#m2b-09--six-operation-budget) kept six operations within the existing series budget. | Sustained load and cost approval. |
 | T02, T03, T32, T36 | [M2c-03](phases/02c-catalog/implementation.md) verified ownership, current schema discovery and active locale grants. | Independent content review and archive custody. |
 | T08, T14, T36 | [M3-03](phases/03-ses/qualification.md#m3-03--offline-copy-envelopes) exercised separate simulator commands and feedback using offline test doubles. | Provider envelope confirmation and approval for any real traffic. |
+
+## 23 December 2026 · M2c-09 · 0.6.0
+
+[T03, T05, T09, T17, T32–34, T37](phases/02c-catalog/library.md) · Local PostgreSQL 16 and HTTP, synthetic sink. The versioned library, SQL grant denials, concurrent save, scoped preview, reactivation without restoring revoked mail, pre-008 job handling and isolated restore with two missing library changes passed. No provider, independent approval or production qualification. [M4b-04](phases/04b-console/README.md) retains the staff UI and usability checks.

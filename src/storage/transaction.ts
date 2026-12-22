@@ -1,3 +1,4 @@
+import { importTemplates } from "./library.js";
 import { authorizeKeys } from "./keys.js";
 import type { Runtime } from "../access/database.js";
 import { profileLimits, trustDomains } from "../access/domains.js";
@@ -256,6 +257,7 @@ export class Transactions {
         await authorizeKeys(t, this.vault, publish);
       if (publish) {
         await activate(t, app);
+        if (app.catalog) await importTemplates(t, app.catalog);
         if (app.enabled)
           await t.db.query("select public.hm_publish($1)", [
             profileLimits(app),

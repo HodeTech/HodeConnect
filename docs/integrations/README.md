@@ -1,5 +1,7 @@
 # Ürün entegrasyonları
 
+[Şablon yönetimi ve önizleme](template-library.md) için ayrı editör yetkisi ve [OpenAPI](../../contracts/templates.openapi.yaml) kullanılır.
+
 [Marka ve şablon denemesi](catalog.md) için üç uygulama profili, altı önizleme ve çalışan istemci örneğini kullanın. [M2c](../roadmap/phases/02c-catalog/README.md) ilk canlı entegrasyondan önce tamamlanır.
 
 **[Yeni ürünü bağlama adımları](onboarding.md)** · [Şablon ve marka sınırları](../engineering/product-architecture.md) · [Ölçüm ve hata takibi](../runbooks/observability.md)

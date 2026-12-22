@@ -10,6 +10,8 @@ import { waiting } from "../messages/transitions.js";
 import { type App, type Caller, capabilities } from "../access/registry.js";
 import { Transactions, find, move, view, blocked } from "./transaction.js";
 import { ensureCurrent } from "./catalog.js";
+import { publishedContent } from "./library.js";
+import { editTemplates, type Command } from "./editor.js";
 import { describeTemplates } from "../api/templates.js";
 import { admit } from "./admission.js";
 import { findAttempt, safety } from "./accounting.js";
@@ -22,7 +24,11 @@ export class Store extends Transactions {
   describe(caller: Caller) {
     return this.authorized(caller, null, async (t) => {
       ensureCurrent(t, caller.app);
-      return capabilities(caller);
+      const live = await publishedContent(t, caller.app);
+      return capabilities(
+        caller,
+        new Set(live.filter((row) => row.id === row.base).map((row) => row.id)),
+      );
     });
   }
   templates(caller: Caller) {
@@ -30,7 +36,13 @@ export class Store extends Transactions {
       if (!caller.key.scopes.includes("messages.write"))
         throw new Problem(403, "forbidden");
       ensureCurrent(t, caller.app);
-      return describeTemplates(caller);
+      return describeTemplates(caller, await publishedContent(t, caller.app));
+    });
+  }
+  library(caller: Caller, command: Command) {
+    return this.authorized(caller, "templates.manage", async (t) => {
+      ensureCurrent(t, caller.app);
+      return editTemplates(t, caller, command);
     });
   }
   submit(caller: Caller, b: Submission, key: string, parent?: string) {
