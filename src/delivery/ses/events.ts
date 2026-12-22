@@ -34,6 +34,24 @@ const event = z.object({
     }),
   }),
 });
+// Only documented pairs can change recipient restrictions. A permanent
+// classification paired with e.g. MailboxFull must never create a hold.
+const bounceKinds = new Map<string, FeedbackKind>([
+  ["Undetermined/Undetermined", "soft_bounce"],
+  ["Permanent/General", "hard_bounce"],
+  ["Permanent/NoEmail", "hard_bounce"],
+  ["Permanent/Suppressed", "suppressed"],
+  ["Permanent/OnAccountSuppressionList", "suppressed"],
+  ["Permanent/EmailValidationSuppressed", "suppressed"],
+  ["Permanent/OnTenantSuppressionList", "suppressed"],
+  ["Transient/General", "soft_bounce"],
+  ["Transient/AutoReply", "soft_bounce"],
+  ["Transient/MailboxFull", "soft_bounce"],
+  ["Transient/MessageTooLarge", "soft_bounce"],
+  ["Transient/CustomTimeoutExceeded", "soft_bounce"],
+  ["Transient/ContentRejected", "soft_bounce"],
+  ["Transient/AttachmentRejected", "soft_bounce"],
+]);
 function classify(
   data: unknown,
   type: z.infer<typeof event>["eventType"],
@@ -72,29 +90,16 @@ function classify(
         .object({
           bounce: z.object({
             bounceType: z.enum(["Permanent", "Transient", "Undetermined"]),
-            bounceSubType: z.string().trim().min(1),
+            bounceSubType: z.string().min(1).max(64),
             bouncedRecipients: z.tuple([email]),
           }),
         })
         .parse(data);
-      if (
-        [
-          "Suppressed",
-          "EmailValidationSuppressed",
-          "OnAccountSuppressionList",
-          "OnTenantSuppressionList",
-        ].includes(bounce.bounceSubType)
-      ) {
-        if (bounce.bounceType !== "Permanent")
-          throw Error("Inconsistent suppression");
-        return "suppressed";
-      }
-      if (
-        bounce.bounceSubType === "AutoReply" &&
-        bounce.bounceType !== "Transient"
-      )
-        throw Error("Inconsistent auto reply");
-      return bounce.bounceType === "Permanent" ? "hard_bounce" : "soft_bounce";
+      const kind = bounceKinds.get(
+        bounce.bounceType + "/" + bounce.bounceSubType,
+      );
+      if (!kind) throw Error("Inconsistent bounce");
+      return kind;
     }
     case "Reject":
       z.object({

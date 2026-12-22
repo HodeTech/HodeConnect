@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **M3-03 and M3-04** · [Local simulator rehearsal](docs/runbooks/ses.md#local-rehearsal) covers English and Turkish, replay, rejection and recovery. Enabled simulator API and worker deployments require new `HM_SES_PROFILES` pins from reissued plans. The first invalid item stops dispatch while intake continues. Recognize account and tenant suppression in complaint events. Recorded intake failure or expiry requires a higher epoch. Preserve late intake and independent send denial during recovery.
+- **M3-03 and M3-04** · [Local simulator rehearsal](docs/runbooks/ses.md#local-rehearsal) covers English and Turkish, replay, rejection and recovery. Enabled simulator API and worker deployments require new `HM_SES_PROFILES` pins from reissued plans. The first invalid item stops dispatch while intake continues. Recognize account and tenant suppression in complaint events and quarantine contradictory bounce pairs. Recorded intake failure or expiry requires a higher epoch. Preserve late intake and independent send denial during recovery.
 
 - **M3-01, M3-02 and M3-05** · [Offline SES preparation](docs/runbooks/ses.md) compares a reviewed staging profile with plan-specific DNS, DMARC, IAM, event routing, quota, five budget ceilings and decision records. No provisioning, customer contract change or AWS authorization.
 

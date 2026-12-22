@@ -51,19 +51,25 @@ export function guardedPoll(
   heartbeat: (healthy: boolean) => Promise<boolean>,
 ) {
   let stopped = false;
+  let recorded = false;
+  const stop = async () => {
+    stopped = true;
+    if (!recorded) {
+      await heartbeat(false);
+      recorded = true;
+    }
+  };
   return async () => {
-    let reported = false;
-    const stop = async () => {
-      stopped = true;
-      if (!reported) {
-        await heartbeat(false);
-        reported = true;
-      }
-    };
+    // A lost database connection can leave the previous heartbeat eligible.
+    // Retry outstanding stops before blocking on another long receive.
+    if (stopped && !recorded) await stop();
     try {
       const clean = await poll(signal, stop);
       if (!clean || signal.aborted || stopped) await stop();
-      else if (!(await heartbeat(true))) stopped = true;
+      else if (!(await heartbeat(true))) {
+        stopped = true;
+        recorded = true;
+      }
     } catch (error) {
       await stop();
       throw error;

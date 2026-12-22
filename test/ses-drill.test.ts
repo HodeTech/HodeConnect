@@ -8,6 +8,7 @@ import { digest, randomToken } from "../src/access/registry.js";
 import { submission } from "../src/api/openapi.js";
 import { edition } from "../src/messages/catalog.js";
 import { render } from "../src/messages/render.js";
+import { guardedPoll } from "../src/delivery/ses/poller.js";
 import { normalize, queueUrl } from "../src/delivery/ses/events.js";
 import { verifySimulatorProfiles } from "../src/delivery/ses/profile.js";
 import { encodedBytes } from "../src/storage/accounting.js";
@@ -195,19 +196,32 @@ test("M3-03 | mismatched and malformed proof stays on the queue, suppression is 
       complaintSubType ? "suppressed" : "complaint",
     );
   }
-  for (const bounceType of ["Transient", "Undetermined"]) {
-    assert.equal(
-      parse(
-        transform("Bounce", {
-          bounce: {
-            bounceType,
-            bounceSubType: "EmailValidationSuppressed",
-            bouncedRecipients: [recipient],
-          },
-        }),
-      ).outcome,
-      "quarantine",
+  for (const [bounceType, bounceSubType, kind] of [
+    ["Transient", "General", "soft_bounce"],
+    ["Permanent", "NoEmail", "hard_bounce"],
+    ["Undetermined", "Undetermined", "soft_bounce"],
+    ["Transient", "MailboxFull", "soft_bounce"],
+    ["Transient", "CustomTimeoutExceeded", "soft_bounce"],
+    ["Permanent", "OnAccountSuppressionList", "suppressed"],
+    ["Permanent", "OnTenantSuppressionList", "suppressed"],
+    ["Permanent", "MailboxFull", null],
+    ["Permanent", "AttachmentRejected", null],
+    ["Permanent", "Undetermined", null],
+    ["Undetermined", "General", null],
+    ["Transient", "NoEmail", null],
+    ["Transient", "EmailValidationSuppressed", null],
+    ["Permanent", "Unknown", null],
+  ] as const) {
+    const result = parse(
+      transform("Bounce", {
+        bounce: { bounceType, bounceSubType, bouncedRecipients: [recipient] },
+      }),
     );
+    if (!kind) assert.equal(result.outcome, "quarantine");
+    else {
+      assert(result.outcome === "verified");
+      assert.equal(result.events[0]!.kind, kind);
+    }
   }
   for (const body of [
     event(r, call, "Delivery", { sendingAccountId: "000000000000" }),
@@ -243,6 +257,28 @@ test("M3-03 | mismatched and malformed proof stays on the queue, suppression is 
   assert.equal(queue.removed, 1);
 });
 
+test("M3-04 | retry a lost stop before the next long receive", async () => {
+  const operations: string[] = [];
+  let offline = true;
+  const cycle = guardedPoll(
+    async () => {
+      operations.push("receive");
+      if (offline) throw Error("Inbox unavailable");
+      return true;
+    },
+    new AbortController().signal,
+    async (healthy) => {
+      operations.push(healthy ? "healthy" : "stop");
+      if (offline) throw Error("Database unavailable");
+      return healthy;
+    },
+  );
+  await assert.rejects(cycle(), /Database/);
+  offline = false;
+  await assert.rejects(cycle(), /review/);
+  assert.deepEqual(operations, ["receive", "stop", "stop", "receive"]);
+});
+
 test("M3-04 | first invalid item fences dispatch before the next acknowledgement", async () => {
   const { app, r, queue, start, calls } = lab("batch");
   const s = await start();
@@ -269,20 +305,56 @@ test("M3-04 | first invalid item fences dispatch before the next acknowledgement
 test("M3-04 | intake loss, independent identity stop, late replay and rate-limited drain", async (t) => {
   const { app, r, approved, dossier, calls, queue, start, evidence, ledger } =
     lab("outage");
-  review(dossier, approved.digest);
   const first = await start();
-  await gate(app);
   await first.cycle();
+  review(dossier, approved.digest);
+  await gate(app);
   const sent = await first.post();
+  assert(await first.dispatch());
+  const late = await first.post();
+  await pause(1100);
   assert(await first.dispatch());
   const pending = [await first.post(), await first.post(), await first.post()];
   queue.offline = true;
   await assert.rejects(first.cycle(), /offline/);
   const blocked = async (s: typeof first) => {
     await assert.rejects(s.dispatch(), { status: 503 });
-    assert.equal(calls.length, 1);
+    assert.equal(calls.length, 2);
     assert.deepEqual(await ledger(pending[0]!.id), []);
   };
+
+  // Local stand-in for an independent observer. Use timestamps from actual
+  // normalized fixture events, never their time of replay or observation.
+  async function snapshot(epoch: number, body: string) {
+    const result = normalize(r, {
+      transport: "queue",
+      queueRef: queueUrl(r),
+      raw: Buffer.from(body),
+    });
+    assert(result.outcome === "verified");
+    const time = result.events[0]!.occurredAt;
+    assert(time);
+    const [row] = await scoped(
+      worker,
+      app,
+      `select healthy and checked between clock_timestamp()-interval '30 seconds'
+      and clock_timestamp() as ok from hm_intake where route=$1 and epoch=$2`,
+      [approved.route, epoch],
+    );
+    assert.equal(row?.ok, true);
+    const data = example();
+    data.observed.feedback.intakeHealthy = row.ok;
+    data.observed.feedback.lastCorrelatedAt = time;
+    return data;
+  }
+  function verifyRecovery(observation: typeof dossier, cutoff: number) {
+    review(observation, approved.digest);
+    assert(
+      Date.parse(observation.observed.feedback.lastCorrelatedAt) > cutoff,
+      "pre-stop evidence",
+    );
+  }
+
   await blocked(first);
   queue.offline = false;
   const restarted = await start();
@@ -290,7 +362,9 @@ test("M3-04 | intake loss, independent identity stop, late replay and rate-limit
   await blocked(restarted);
   await gate(app, 1, 0, false);
   const outage = Date.now();
-  queue.push(event(r, calls[0]!, "Delivery"));
+  await pause(5);
+  const proof = event(r, calls[0]!, "Delivery");
+  queue.push(proof);
   queue.failDelete = true;
   await assert.rejects(restarted.cycle(), /acknowledge/);
   const delivered = await first.state(sent.id);
@@ -301,29 +375,22 @@ test("M3-04 | intake loss, independent identity stop, late replay and rate-limit
   assert.deepEqual(await first.state(sent.id), delivered);
   assert.deepEqual(await evidence(sent.id), [{ kind: "delivered" }]);
   assert.deepEqual(await ledger(sent.id), [{ outcome: "debit" }]);
-  // The independent controller rejects even a recent observation if it predates the stop.
-  function verifyRecovery(snapshot: typeof dossier, cutoff: number) {
-    review(snapshot, approved.digest);
-    assert(
-      Date.parse(snapshot.observed.feedback.lastCorrelatedAt) > cutoff,
-      "pre-stop evidence",
-    );
-  }
-  const renewed = example();
-  renewed.observed.feedback.lastCorrelatedAt = renewed.observed.observedAt;
-  assert.throws(() => verifyRecovery(dossier, outage), /pre-stop/);
-  verifyRecovery(renewed, outage);
   const second = await start(2);
-  await gate(app, 2);
-  await blocked(second);
   await second.cycle();
+  await blocked(second);
+  assert.throws(() => verifyRecovery(dossier, outage), /pre-stop/);
+  const renewed = await snapshot(2, proof);
+  verifyRecovery(renewed, outage);
+  await gate(app, 2);
+
   const lost = structuredClone(renewed);
   Object.assign(lost.observed.identity, { VerifiedForSendingStatus: false });
   assert.throws(() => review(lost, approved.digest));
-  // The independent controller revokes the platform lease. The checker has no database access.
+  // Only the simulated controller has the platform role.
   await gate(app, 2, 0, false);
   const loss = Date.now();
-  queue.push(event(r, calls[0]!, "Send"));
+  const oldSend = event(r, calls[0]!, "Send");
+  queue.push(oldSend);
   await second.cycle();
   assert.deepEqual(await evidence(sent.id), [
     { kind: "accepted" },
@@ -332,14 +399,19 @@ test("M3-04 | intake loss, independent identity stop, late replay and rate-limit
   assert.deepEqual(await first.state(sent.id), delivered);
   await blocked(second);
   await assert.rejects(gate(app, 2));
-  assert.throws(() => verifyRecovery(renewed, loss), /pre-stop/);
-  const fresh = example();
-  fresh.observed.feedback.lastCorrelatedAt = fresh.observed.observedAt;
-  verifyRecovery(fresh, loss);
+  const stale = await snapshot(2, oldSend);
+  assert.throws(() => verifyRecovery(stale, loss), /pre-stop/);
+
+  const newDelivery = event(r, calls[1]!, "Delivery");
+  queue.push(newDelivery);
+  await second.cycle();
+  assert.equal((await second.state(late.id)).state, "delivered");
+  assert.deepEqual(await ledger(late.id), [{ outcome: "debit" }]);
   const recovered = await start(3);
-  await gate(app, 3);
-  await blocked(recovered);
   await recovered.cycle();
+  await blocked(recovered);
+  verifyRecovery(await snapshot(3, newDelivery), loss);
+  await gate(app, 3);
   const begin = performance.now();
   for (let i = 0; i < pending.length; i++) {
     while (!(await recovered.dispatch())) {
@@ -357,7 +429,7 @@ test("M3-04 | intake loss, independent identity stop, late replay and rate-limit
     from (select created - lag(created) over(order by created) gap from hm_ledger) d`,
   );
   assert.deepEqual(intervals, [{ paced: true }]);
-  assert.equal(calls.length, 1 + pending.length);
+  assert.equal(calls.length, 2 + pending.length);
   for (const m of pending) {
     assert.equal((await recovered.state(m.id)).state, "delivered");
     assert.deepEqual(await ledger(m.id), [{ outcome: "debit" }]);

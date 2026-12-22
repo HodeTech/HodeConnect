@@ -51,16 +51,20 @@ class Queue implements Inbox {
   }
 }
 
-type Handoff = { input: SendEmailCommandInput; receipt: string };
+type Handoff = {
+  input: SendEmailCommandInput;
+  receipt: string;
+  sentAt: string;
+};
 export function event(
   r: SesRoute,
-  { input, receipt }: Handoff,
+  { input, receipt, sentAt }: Handoff,
   eventType: string,
   override: object = {},
 ) {
   const recipient = input.Destination!.ToAddresses![0]!;
   const recipients = [{ emailAddress: recipient }];
-  const timestamp = iso(Date.now());
+  const timestamp = new Date().toISOString();
   const details: Record<string, object> = {
     Send: { send: {} },
     Delivery: { delivery: { timestamp, recipients: [recipient] } },
@@ -89,7 +93,7 @@ export function event(
   const mail = {
     messageId: receipt,
     sendingAccountId: r.account,
-    timestamp,
+    timestamp: sentAt,
     destination: [recipient],
     tags: {
       "ses:configuration-set": [r.configurationSet],
@@ -165,7 +169,7 @@ export function lab(
   const transport = { refuse: false };
   const provider = new Simulator(r, async (cmd) => {
     const receipt = randomToken();
-    calls.push({ input: cmd.input, receipt });
+    calls.push({ input: cmd.input, receipt, sentAt: new Date().toISOString() });
     if (transport.refuse)
       throw new SESv2ServiceException({
         name: "MessageRejected",
