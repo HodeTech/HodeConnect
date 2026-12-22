@@ -12,7 +12,7 @@
 | M0-04 | Yalıtılmış okumaya 15 dakikada dönüş hedefi. Açıklanmamış fark varken gönderimi kapalı tutma. | Hizmet başına kesinti ve veri kaybı sınırı, asıl ve yedek nöbetçi, bağımsız çağrı ve eskalasyon kanıtı, güvenli gönderime dönüş süresi ve ikinci kişi onayı gerekli. |
 | M2c-05 | [İki tarayıcı motorunda okunabilirlik ve metin eşliği](../02c-catalog/qualification.md). | Mevcut işaret marka rehberiyle uyuşmuyor. Onaylı marka veya açık e-posta istisnası, erişilebilirlik ve gerçek istemci incelemesi ile içerik ve sözleşme için ayrı yayın denetimleri gerekli. |
 | M2c-07 | Üç durumun TR ve EN karşılıklarını S03 örneği olarak kullanma. | Ürün geçişi beklemede. Gerçek akış, metin, yetkili gönderici, şablon izni, bağımsız dil incelemesi ve ürünle birlikte geri alma provası eksik. |
-| M2c-08 | [Üçüncü kapsam, iptal, kapalı geri yükleme, ayrı izin ve paket kontrolü](../02c-catalog/qualification.md) yerelde geçti. | Ayrı ekibin ürün kabulü, korumalı arşivden gerçek kurtarma, bağımsız imzalı teslim kaydı ve ortam onayı gerekli. |
+| M2c-08 | [Üçüncü kapsam, izin iptali, kapalı geri yükleme, ayrı izin ve paket kontrolü](../02c-catalog/qualification.md) yerelde geçti. | Ayrı ekibin ürün kabulü, korumalı arşivden gerçek kurtarma, bağımsız imzalı teslim kaydı ve ortam onayı gerekli. |
 
 ## M0-01 · Ürünlerin kendi kayıtları
 
