@@ -117,3 +117,10 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 ## PR 1 follow-up against a761bf1 · 22 December 2026
 
 - T08 · [M1-03](phases/01-rest/implementation.md) checked a local model of 410 and restore recovery. An event matching the status revision queued one pending effect. Replaying it after completion under a new event ID queued none. Product verification remains open.
+
+## PR 1 merge
+
+22 December 2026 · M2-09 and M2-10 · [PR #1](https://github.com/HodeTech/HodeMail/pull/1) merged into `main` as [44893d7](https://github.com/HodeTech/HodeMail/commit/44893d7e9823ebb4c43b760a7572d9776a992263). All 12 review threads were resolved. The merge and reviewed head `7d79bde` have identical Git trees.
+
+- The [PR](https://github.com/HodeTech/HodeMail/actions/runs/51028487123) and [development push](https://github.com/HodeTech/HodeMail/actions/runs/51028480644) passed synthetic verification, including catalog, recovery, load, observability and release rehearsals. The [main job](https://github.com/HodeTech/HodeMail/actions/runs/51030906707) could not start. [M2-09](phases/02-hardening/operations.md#pr-1-merge) tracks that gap and the local verification of the merge.
+- [M2-10](phases/02-hardening/documentation.md) recorded local completion of M1, M2 and M2b. M0-01 through M0-04, M2c-05 and M2c-07 remain active. M2c-08 retains local evidence only. The [seven decisions](phases/00-scope/review.md) and the gates for M3 and M4 are unchanged. No release scenario received production approval.

@@ -7,15 +7,15 @@
 | Alan | Yerelde doğrulanan | Sonraki kanıt |
 | --- | --- | --- |
 | Ürün mimarisi | [Altı sorumluluk ve kod sınırları](engineering/product-architecture.md) | [Marka, şablon ve yeni ürün kabulü](integrations/onboarding.md) |
-| Ürün kataloğu | [İki dilde önizleme ve HTTP denemesi](integrations/catalog.md) · [Katalog dağıtımı](runbooks/catalog.md) | [M2c ilk ürün, marka ve arşiv onayı](roadmap/phases/02c-catalog/README.md) |
-| Kuyruk | [İş seçimi, tekrar ve kanıt](engineering/queue-worker.md) | [Ortak sağlayıcı bütçesi](roadmap/phases/02-hardening/README.md) |
+| Ürün kataloğu | [İki dilde önizleme ve HTTP denemesi](integrations/catalog.md) · [Katalog ve arşiv provası](runbooks/catalog.md) | [M2c ilk ürün, marka ve bağımsız arşiv onayı](roadmap/phases/02c-catalog/README.md) |
+| Kuyruk | [İş seçimi, tekrar ve kanıt](engineering/queue-worker.md), [ortak bütçe ve rezervasyon](roadmap/phases/02-hardening/handoff.md) | [Onaylı tarife, hacim ve maliyet sınırları](roadmap/phases/00-scope/README.md) |
 | Gözlemlenebilirlik | [M2b panel, iz, metrik ve alarm deneyi](runbooks/observability.md) | [Üretim gereksinimleri](roadmap/phases/02b-observability/README.md) |
-| Teknik inceleme | [Temizlik, okuma, işçi ve kanıt deneyleri](roadmap/phases/02-hardening/review.md) | [Ortak rezervasyon ve uzlaştırma](engineering/workflows.md) |
+| Teknik inceleme | [Temizlik, okuma, işçi ve kanıt deneyleri](roadmap/phases/02-hardening/review.md) | [Birleşme sonrası CI ve SonarCloud takibi](roadmap/phases/02-hardening/operations.md#pr-1-merge) |
 | Uygulama sözleşmesi | [Beş REST işlemi](../contracts/openapi.yaml), üç örnek ve Türkçe istemci rehberi | Gerçek ürünün çıkış kuyruğu, şablon onayı ve sürüm uyumu |
-| Servis ayrımı | Anahtar kapsamı, farklı uygulamalar, saklı içerik, veritabanı satır politikaları | [Rol ayrımı, özel ağ ve kimlik yönetimi](engineering/security.md) |
-| İş akışı | Tekilleştirme, planlama, iptal, kalıcı olay günlüğü ve simülasyon | [Gerçek süreç kesintisi, ortak maliyet ve gönderim sınırları](engineering/workflows.md) |
-| Operasyon | [Anahtar iptali ve servisi durdurma](runbooks/access.md) | [Bağımsız uyarı ve yedekten geri yükleme tatbikatı](runbooks/recovery.md) |
-| Performans | [Kota sorgusu ölçümü](roadmap/phases/02-hardening/quota.md) | [Uçtan uca kapasite ve uzun süreli yük testi](engineering/performance.md) |
+| Servis ayrımı | [Ayrı roller, mTLS](runbooks/private.md), anahtar kapsamı ve satır politikaları | [Hedef ağ ve kimlik yönetimi](engineering/security.md) |
+| İş akışı | Tekilleştirme, planlama, iptal, olay günlüğü ve [süreç kesintileri](roadmap/phases/01-rest/implementation.md) | [Ürün tüketicisinde uzlaştırma](integrations/events.md) |
+| Operasyon | [Anahtar iptali ve durdurma](runbooks/access.md), [yalıtılmış kurtarma](runbooks/recovery.md) | [Bağımsız nöbet ve şifreli yedekten kurtarma onayı](runbooks/recovery.md) |
+| Performans | [Kota sorgusu](roadmap/phases/02-hardening/quota.md) ve [sentetik yük](engineering/performance.md) | [Onaylı profille 24 saatlik dayanım testi](engineering/performance.md) |
 | Sağlayıcı | Adaptör, çevrimdışı teslimat ve sahte AWS olayı | [SES yetkileri, bölge, DNS, kota ve gerçek simülatör olayları](integrations/ses.md) |
 | Kullanım kolaylığı | [Üç çalıştırılabilir akış](integrations/README.md) | [İlk entegrasyon süresi ve bağımsız operatör denemeleri](engineering/experience.md) |
 

@@ -74,3 +74,12 @@ Local checks on Darwin arm64, Node 22.23.1, pnpm 12.18.0 and disposable PostgreS
 Darwin arm64, Node 22.23.1, Docker PostgreSQL 16. [Private role tests](../../../../test/private.test.ts) rejected state-only API and inbox writes retaining payload under [007](../../../../db/007.sql). Cancellation and feedback still clear it. For retained databases include the trigger change in the [reviewed forward migration](../../../engineering/delivery.md#deployment-order-through-schema-007). Keep dispatch frozen on a mismatch.
 
 The [restore drill](../../../../scripts/restore.mjs) compared the UTC seed month with each database window and verified the signed audit. Substituting the preceding month in a disposable copy stopped the drill with an explicit boundary message. Hold checks are unchanged. [Repeat from a fresh seed](../../../runbooks/recovery.md) before relying on the evidence. Independent recovery approval remains open.
+
+## PR 1 merge
+
+22 December 2026 · M2-09 · [Merged revision](https://github.com/HodeTech/HodeMail/commit/44893d7e9823ebb4c43b760a7572d9776a992263). On Darwin arm64 with Node 22.23.1, pnpm 12.18.0, Python 3.12 and disposable PostgreSQL 16, `pnpm verify` passed 112 tests and the [documentation comparison](../../../../checks/roadmap.py) covered 119 paths against the first parent. The [release rehearsal](../../../../scripts/release.mjs) verified 86 packages and 11 rejection cases. Separate verification reproduced the PR package SHA-256 `23a2fe401ce695d0a0e5cceb9d8af68c0e89441930050ecf33640e6816cbd5da`. The signing keys were temporary.
+
+- **Repository administrator.** The [main workflow](https://github.com/HodeTech/HodeMail/actions/runs/51030906707) was blocked before any step ran by an account billing or spending-limit restriction. Restore runner access and rerun that revision. Retain the result alongside the [PR evidence](../../acceptance.md#pr-1-merge).
+- **Engineering.** SonarCloud was cancelled on the merge. Its [PR check](https://github.com/HodeTech/HodeMail/runs/157546639342) listed 13 failure and 37 warning annotations. Validate them against the current code, record dispositions and obtain a completed analysis. The resolved GitHub review threads do not close these annotations.
+
+Keep deployment and dispatch closed pending the [release checks](../../../engineering/delivery.md) and independent approval. Preserve the reviewed commit and its evidence if verification fails.

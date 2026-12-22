@@ -17,6 +17,8 @@
 
 ## Çıkış ölçütleri
 
+[PR #1](../../acceptance.md#pr-1-merge) ile on görevin yerel doğrulaması tamamlandı (`local`). Fazın kapanması için M1 ve M2-07’nin kabulü ile aşağıdaki ölçütlerin sağlanması gerekiyor.
+
 - **Hizmet sahipliği.** Her uyarının sahibi, bağımsız bildirim adresi, yedek görevli, eylem süresi ve kurtarma deneyi kaydedilir. Test alıcısı gerçek nöbet onayı vermez. Operasyon, Prometheus veya Alertmanager tamamen durmuşken de uyarıyı almalıdır.
 - **Doğruluk.** Aynı gönderim kimliği kullanıcı verisi taşımadan takip edilir. Sayaçlar ile kalıcı olaylar arasındaki fark yeniden başlatmalarda ölçülür. Taze sıfır, eksik seri ve eski örnek ayrı gösterilir. Bir uygulama başka birinin verisine erişemez.
 - **Dayanıklılık.** M2-07 yük ve 24 saat testinde izleme açık ve kapalı koşullar karşılaştırılır. Trafik kesilmesi, veritabanı kesintisi, hedef kaybı ve toplayıcı taşması ayrı sınanır. Yük ve maliyet tavanlarını M0 sahipleri onaylar.

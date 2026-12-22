@@ -1,38 +1,38 @@
 # HodeMail · Geliştirme ve entegrasyon planı
 
-**22 Aralık 2026 · Yerel geliştirme.** Öncelik HodeTech sunucularının tek bir REST sözleşmesiyle güvenilir gönderim yapması. Üretim trafiği, dış müşteri ve ücretli sağlayıcı denemesi açılmadı. Panel ve raporlama ilk canlı kullanımdan sonra gelir.
+**22 Aralık 2026 · [PR #1](https://github.com/HodeTech/HodeMail/pull/1) tamamlandı.** 20 commit’te 119 dosyayı değiştiren çalışma [44893d7](https://github.com/HodeTech/HodeMail/commit/44893d7e9823ebb4c43b760a7572d9776a992263) ile `main` dalına alındı. 12 inceleme konuşması kapandı. [PR kontrolleri geçti](acceptance.md#pr-1-merge). Birleşme sonrasında `main` üzerindeki CI işi başlayamadı.
 
 ## Bugün nerede duruyoruz?
 
-[İki geliştirme adımı ve dört inceleme turu](phases/00-scope/decisions.md) tamamlandı. M0, M1, M2, M2b ve M2c kapsamındaki 40 görevin 34’ü `local`, 6’sı `active`. [Yedi kabul kararı](phases/00-scope/review.md) içinde M2c-08’in teknik provası yerelde kabul edildi. M0-01…04, M2c-05 ve M2c-07 için çalışmalar sürüyor. Yedi görevin tam kabulü için sorumlu onayı veya ortam kanıtları bekleniyor. M2 ve M2b görevlerinin yerel testleri geçti. Bu fazların çıkışı için [performans ölçümleri](../engineering/performance.md), 24 saatlik dayanım deneyi, gerçek altyapı, bağımsız nöbet ve kurtarma kanıtı incelenecek. M3 ile M4 kapalı kalıyor.
+M0–M2c kapsamındaki **40 görevin 34’ünde yerel geliştirme tamamlandı** (`local`). Altı görev sürüyor (`active`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği, gerçek alıcılara gönderim ve ücretli sağlayıcı denemesi kapalı.
 
-| Faz | Yerel doğrulama | Üretim öncesi gerekenler |
-| --- | ---: | --- |
-| [M0](phases/00-scope/README.md) | 1 / 5 | Ürün, alan adı, trafik, bütçe, veri ve nöbet sorumluları |
-| [M1](phases/01-rest/README.md) | 4 / 4 | Aynı REST akışlarını onaylı hedef ortamda tekrar doğrulama |
-| [M2](phases/02-hardening/README.md) | 13 / 13 | Altyapı ve anahtar yönetimi, yük ve dayanım, yayın onayı ve gerçek kurtarma |
-| [M2b](phases/02b-observability/README.md) | 10 / 10 | İzleme erişimi, bağımsız bildirim, uzun süreli kaynak ve maliyet sınırları |
-| [M2c](phases/02c-catalog/README.md) | 6 / 8 | Marka, iki dilde içerik, gerçek posta istemcileri ve onaylı yayın paketi |
+| Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
+| --- | ---: | --- | --- |
+| [M0](phases/00-scope/README.md) | 1 / 5 | M0-05 ile [ürün sınırları](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) | M0-01…04 için ürün, bütçe, veri ve operasyon kararları |
+| [M1](phases/01-rest/README.md) | 4 / 4 | Beş REST işlemi, kalıcı kuyruk, tekilleştirme, iptal ve [olay akışı](../integrations/events.md) | [Yerel pilotun](phases/01-rest/README.md) tekrar denemesi ve eşleşen teslimat olayı için sorumlu onayı |
+| [M2](phases/02-hardening/README.md) | 13 / 13 | [Rezervasyon ve maliyet](phases/02-hardening/handoff.md), rol ayrımı, anahtar değişimi, kesinti, geri yükleme ve [yayın provası](phases/02-hardening/operations.md) | Hedef altyapı, kapasite, kurtarma, bağımsız operatör ve yayın kanıtları |
+| [M2b](phases/02b-observability/README.md) | 10 / 10 | [29 panel, 18 alarm](phases/02b-observability/implementation.md), iki işçi, kesinti ve toparlanma deneyleri | M2-07 dayanım kabulü, bağımsız çağrı zinciri, erişim ve maliyet doğrulaması |
+| [M2c](phases/02c-catalog/README.md) | 6 / 8 | İki dilde üç şablon, ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | M2c-05 marka, M2c-07 gerçek ürün içeriği ve M2c-08 bağımsız teslim onayı |
 
+Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
-- **Ürün ve altyapı** M0 kapsamında [UptimeFinch geçişinin beklemede olduğunu](phases/00-scope/review.md) dikkate alır. İlk canlı kullanım için sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
-- **Mühendislik** M1, [M2 özel çalışma modu, yük ve kurtarma](phases/02-hardening/operations.md), M2-01 ve M2-02 ile [teknik inceleme düzeltmelerini](phases/02-hardening/review.md), [ortak kapasiteyi, engelleri ve süreç kesintilerini](phases/02-hardening/handoff.md) yerelde sınadı. [İki adımlı plan](phases/00-scope/decisions.md) UptimeFinch adayını ve operasyon hedeflerini kaydeder.
-- **Yeni ürünler** [altı sorumluluk alanı](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) ile başlar. Şablon motoru, marka profilleri ve ürün şablonları **M2c** kapsamında. İlk canlı üründen önce tamamlanır.
-- **Gözlemlenebilirlik** M1 ile başlayabilir. Fazın kapanması için [M2-07](phases/02-hardening/operations.md) yük ve dayanım kabulü gerekir. [M2b](phases/02b-observability/README.md) kapsamında iki işçi, kesintiler, mali mutabakat ve 29 panelli yerel gösterge tablosu sınandı. Canlı çağrı zinciri, maliyet ve erişim kanıtı açık.
-- **Operasyon** [durdurma ve anahtar iptali](../runbooks/access.md) adımlarını ayrı yetkiyle sınar. [Özel mod ve yalıtılmış geri yükleme](phases/02-hardening/operations.md) yerelde sınandı. Gerçek ağ, saklama, bağımsız inceleme ve gönderimi yeniden açma kanıtı bekleniyor.
+## Sıradaki işler
 
-[Relavium Portal gereksinimleri](../integrations/relavium.md) M0-01 kapsamında incelenir. Marka ve şablon kataloğu ile ilk ürünün içerikleri M2c’de, sonradan eklenecek iş akışları M6’da ele alınır. İlk canlı bildirim için mevcut şablonlarla uyumlu, kritik olmayan bir kullanım seçilir.
+1. **M2-09 · CI ve kalite kontrolleri.** Depo yöneticisi GitHub Actions çalıştırma engelini kaldırdıktan sonra [birleşme kontrolünü](https://github.com/HodeTech/HodeMail/actions/runs/51030906707) yeniden çalıştır. Mühendislik ekibi [SonarCloud kayıtlarını](phases/02-hardening/operations.md#pr-1-merge) güncel kodla karşılaştırsın ve sonucu kaydetsin.
+2. **M0-01 · İlk ürün ve bildirim.** Ürün sahibiyle isteğe bağlı, kritik olmayan bir iç bildirim seç. Yetkili göndericiyi, önceki gönderimin nasıl duracağını ve geri dönüş yolunu [karar formuna](phases/00-scope/README.md#decision-form) kaydet. [UptimeFinch geçişi](phases/00-scope/review.md) beklemede. [Relavium yenileme](phases/00-scope/relavium.md) M6-06’ya bağlı.
+3. **M0-02…04 · İşletim kararları.** Platform ve finans gerçek trafik profilini, bütçeyi ve eşikleri belirlesin. Veri ve güvenlik sorumluları saklama, silme ve anahtar yönetimini onaylasın. Operasyon ekibi nöbetçileri, bağımsız çağrı yolunu, kesinti ve veri kaybı sınırlarını belirlesin.
+4. **M2-07, M2b ve M2c · Paralel doğrulama.** Onaylı yük profiliyle [24 saatlik karşılaştırmayı](../engineering/performance.md) yap. İzleme açık ve kapalı sonuçları, bağımsız uyarıyı ve [yalıtılmış kurtarmayı](../runbooks/recovery.md) kaydet. Seçilen ürün için marka, iki dilde metin, gerçek posta istemcileri, korumalı arşiv ve bağımsız teslim kanıtlarını tamamla.
 
 ## Fazlar
 
-Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. Sıra numarası önceliği gösterir. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.
+Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. 13 fazda toplam 71 görev var. M3 ve sonrasındaki 31 görev plan aşamasında. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.
 
 | Faz | İş listesi | Durum | Çıkış için bağımlılık | Sorumlu roller |
 | --- | --- | --- | --- | --- |
 | M0 | [Kapsam ve işletim kararları](phases/00-scope/README.md) | active | — | Ürün, altyapı, veri sorumlusu |
 | M1 | [REST ve yerel teslimat](phases/01-rest/README.md) | local | — | Backend, test |
-| M2 | [Güvenlik, performans ve süreklilik](phases/02-hardening/README.md) | active | M0, M1 | Backend, güvenlik, altyapı |
-| M2b | [Gözlemlenebilirlik ve olay müdahalesi](phases/02b-observability/README.md) | active | M1, M2-07 | Backend, platform, güvenlik, operasyon |
+| M2 | [Güvenlik, performans ve süreklilik](phases/02-hardening/README.md) | local | M0, M1 | Backend, güvenlik, altyapı |
+| M2b | [Gözlemlenebilirlik ve olay müdahalesi](phases/02b-observability/README.md) | local | M1, M2-07 | Backend, platform, güvenlik, operasyon |
 | M2c | [Şablon motoru, marka profilleri ve ürün şablonları](phases/02c-catalog/README.md) | active | M0, M1 | Platform, ürün, içerik, güvenlik |
 | M3 | [Amazon SES doğrulaması](phases/03-ses/README.md) | blocked | M2, M2b, M2c | Altyapı, gönderici sahibi |
 | M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M2c, M3 | Ürün ekibi, operasyon |
@@ -62,10 +62,9 @@ flowchart LR
 
 ## İlk canlı ürüne giden sıra
 
-1. M1 yerel API tabanını kullan. M0 ürün sahibi, kapsam, alan adı ve trafik kararlarını toplarken M2 ve M2b için [uzun yük ve ortam kanıtlarını](../engineering/performance.md) topla.
-2. M2c’de [yerel sınamaları](phases/02c-catalog/qualification.md) onaylı marka ve gerçek e-posta istemcileriyle tekrarla. İlk canlı ürünün iki dildeki gerçek içeriği ile bağımsız inceleme kanıtını kaydet. M2 ve M2b operasyon kanıtlarını tamamla.
-3. M3’te aynı sürümleri onaylı SES simülatöründe sına. M4 girişinde M2c ve M3 kabul kayıtlarını yeniden denetle. M4-02 hazırlık ortamı ve M4-03 geri yükleme tatbikatı bitmeden M4-04 canlı denemesine geçme.
-4. M6 sonraki işlem ailelerini ve entegrasyon seçeneklerini kapsar. İlk ürüne gerekli şablonları M6’ya erteleme. [Kuyruk ve işçi](../engineering/queue-worker.md) bu sıradaki saklama ve teslimat sınırlarını açıklar.
+- [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Ayrı AWS deneme hesabı, bölge, veri aktarımı ve bütçe yetkisi alındıktan sonra M3-01 ile gönderici alan adı ve DNS doğrulanır. Sonraki deneyler SES simülatörüyle sınırlıdır.
+- [M4](phases/04-rollout/README.md) için M2c ve M3 kabul edilmeli. M4-01…03 kapsamında ortam izolasyonu, ürün entegrasyonu ve yedekten kurtarma doğrulanır. M4-04’te açık onayla sınırlı gönderim başlar. Giriş kodları M4-05’te ayrıca incelenir.
+- M4b–M9 kapsamındaki panel, ikinci sağlayıcı, ek bildirim akışları, ticari gönderim, gelen posta ve dış müşteri kararı sonraki aşamalardadır.
 
 ## Takip kuralları
 
