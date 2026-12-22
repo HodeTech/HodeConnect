@@ -99,8 +99,16 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 - [M1-01](phases/01-rest/implementation.md) exercised 201 requests on one socket with JSON and retry hints. [M2-05 and M2-09](phases/02-hardening/operations.md) cover T05, T06, T09, T15 and T17 locally. [M2-03](phases/02-hardening/handoff.md) covers T07 throttling. Lease rejection skipped transport, released the attempt and allowed either one later delivery or cancellation. A concurrent sweep closed without replay after proof of non-dispatch. Existing safety pins were reconciled under the owner. Role verification passed before each revoke. Restore errors retained only bounded diagnostics.
 - [M2b-09](phases/02b-observability/implementation.md) checked T28 dashboard reset ordering, including a partially correct mixed expression. Release and provider approvals remain open.
 
-## PR 1 follow-up against 8fe8da5
+## PR 1 follow-up against 8fe8da5 · 22 December 2026
 
-- T01, T03–T12, T15–T18 · [Dispatch](phases/02-hardening/handoff.md) and [operations](phases/02-hardening/operations.md) cover both sides of the final check, withdrawn profiles, an incorrect intake key pairing, restored nonzero balances, unsent retry accounting, imported spend, protected files, conflicting proof, isolated recovery and role drift. A call racing later evidence remains possible.
-- T02, T04, T08, T12, T29–T35 · [HTTP tests](phases/01-rest/implementation.md) and [catalog evidence](phases/02c-catalog/qualification.md) cover source and key limits, quota headers, cursor recovery, activation pages and withdrawn content. Browser results are historical. Product approval remains open.
-- T22–T28 · [Monitoring](phases/02b-observability/implementation.md) covers the HTTP denominator, missing API or worker roles, stale readings, shared policy mismatch, rejected export, real lab queries and outage recovery. Local exercises confer no external paging or production authority.
+Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolated monitoring lab.
+
+- T01, T03–T12, T15–T18 · [M2-03, M2-04, M2-08](phases/02-hardening/handoff.md) and [M2-01, M2-05–M2-07, M2-09, M2-12](phases/02-hardening/operations.md) cover both sides of the final check, withdrawn profiles, an incorrect intake key pairing, restored nonzero balances, unsent retry accounting, imported spend, protected files, conflicting proof, isolated recovery and role drift. A call racing later evidence remains possible.
+- T02, T04, T08, T12, T29–T35 · [M1-01, M1-03](phases/01-rest/implementation.md) and [M2c-08](phases/02c-catalog/qualification.md) cover source and key limits, quota headers, cursor recovery, activation pages and withdrawn content. Browser results are historical. Product approval remains open.
+- T22–T28 · [Monitoring work on M2b-01 and M2b-03–M2b-10](phases/02b-observability/implementation.md) covers the HTTP denominator, missing API or worker roles, stale readings, shared policy mismatch, rejected export, real lab queries and outage recovery. Local exercises confer no external paging or production authority.
+
+## PR 1 follow-up against 925b43c · 22 December 2026
+
+- T08 · [M1-03](phases/01-rest/implementation.md) reviewed a lower restored revision with a new subscriber baseline. Product reconciliation remains untested.
+- T05, T09, T17 · [M2-05 and M2-09](phases/02-hardening/operations.md) exercised state-only writes and the UTC month boundary on disposable PostgreSQL 16. [M2-10](phases/02-hardening/documentation.md) checked initial history and exit dependencies in local fixtures.
+- T27 · [M2b-05](phases/02b-observability/implementation.md) verified the API-only inventory alert offline. No production approval changed.

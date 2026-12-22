@@ -16,4 +16,8 @@ A disposable copy was also tested with an incorrect implementation reference, a 
 
 The comparison command detects changed paths, not the accuracy of text. Reviewers still check that the chosen record explains the change. Hosted branch protection, independent review and production documentation sign-off remain M2-09. No DB migration is needed for these checks. On tooling failure preserve each linked record, repair the check or run the underlying commands directly and record the discrepancy.
 
+## M2-10 · 22 December 2026
+
+The [workflow](../../../../.github/workflows/verify.yml) compares a fresh history with the empty tree. The [checker](../../../../checks/roadmap.py) resolves a tree from that base or the usual push and PR commits. On Darwin arm64 with Python 3.12, disposable one- and two-commit histories caught missing evidence for root-only code. Comparing with the root commit saw only later changes. Removing either M1 or M2-07 from the M2b exit row failed validation. If comparison fails, hold the merge and check the base and evidence manually. Hosted branch protection remains separate.
+
 [Phase](README.md)

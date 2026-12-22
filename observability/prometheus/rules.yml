@@ -147,7 +147,9 @@ groups:
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Expected scope has no fresh worker snapshot."}
       - alert: HodeMailMissingWorker
-        expr: up{job="hodemail",role=~"worker|all"} == 1 unless on (job,instance) hodemail_snapshot_timestamp_seconds
+        expr: |
+          (up{job="hodemail",role=~"worker|all"} == 1 unless on (job,instance) hodemail_snapshot_timestamp_seconds)
+          or (absent(up{job="hodemail",role=~"worker|all"}) and on (job) up{job="hodemail",role=~"api|all"})
         for: 30s
         labels: {severity: warning, owner: platform}
-        annotations: {summary: "Worker reachable but no queue snapshots."}
+        annotations: {summary: "Check worker discovery and queue snapshots."}

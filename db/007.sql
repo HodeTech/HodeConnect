@@ -44,7 +44,7 @@ begin
  return new;
 end $$;
 revoke all on function hm_private.guard_message from public;
-create trigger guard_message before update of payload or delete on public.hm_message
+create trigger guard_message before update of payload, state or delete on public.hm_message
  for each row execute function hm_private.guard_message();
 
 -- Only the platform controller may renew a route lease. Its exclusive policy

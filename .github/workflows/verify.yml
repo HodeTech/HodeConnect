@@ -51,7 +51,8 @@ jobs:
           if [[ "$BASE" == 0000000000000000000000000000000000000000 ]]; then
             BASE=$(git merge-base HEAD "origin/$DEFAULT_BRANCH" || true)
             if [[ -z "$BASE" || "$BASE" == "$(git rev-parse HEAD)" ]]; then
-              BASE=$(git rev-list --first-parent --max-parents=0 HEAD)
+              # An initial push includes the root commit's files.
+              BASE=$(git mktree </dev/null)
             fi
           fi
           pnpm docs:change --base "$BASE"

@@ -180,6 +180,17 @@ test("M2-05 | split role startup, independent claim, cancellation, lease revocat
   await write.ready(app);
   await send.ready(app);
   const cancelled = await post();
+  for (const [db, state] of [
+    [api, "cancelled"],
+    [intake, "delivered"],
+  ] as const)
+    await assert.rejects(
+      scoped(db, app, "update hm_message set state=$1 where id=$2", [
+        state,
+        cancelled.id,
+      ]),
+      /Invalid payload transition/,
+    );
   assert.equal((await write.cancel(caller, cancelled.id)).state, "cancelled");
   const id = await post();
   await assert.rejects(send.claim(app), { status: 503 });

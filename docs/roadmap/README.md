@@ -32,7 +32,7 @@ Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama 
 | M0 | [Kapsam ve işletim kararları](phases/00-scope/README.md) | active | — | Ürün, altyapı, veri sorumlusu |
 | M1 | [REST ve yerel teslimat](phases/01-rest/README.md) | local | — | Backend, test |
 | M2 | [Güvenlik, performans ve süreklilik](phases/02-hardening/README.md) | active | M0, M1 | Backend, güvenlik, altyapı |
-| M2b | [Gözlemlenebilirlik ve olay müdahalesi](phases/02b-observability/README.md) | active | M1 | Backend, platform, güvenlik, operasyon |
+| M2b | [Gözlemlenebilirlik ve olay müdahalesi](phases/02b-observability/README.md) | active | M1, M2-07 | Backend, platform, güvenlik, operasyon |
 | M2c | [Şablon motoru, marka profilleri ve ürün şablonları](phases/02c-catalog/README.md) | active | M0, M1 | Platform, ürün, içerik, güvenlik |
 | M3 | [Amazon SES doğrulaması](phases/03-ses/README.md) | blocked | M2, M2b, M2c | Altyapı, gönderici sahibi |
 | M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M2c, M3 | Ürün ekibi, operasyon |

@@ -131,7 +131,7 @@ async function observe(pool, s, vault, id, tags = []) {
 
 // Only the disposable administrator can inspect plaintext and private rows.
 // The scoped reader never receives these grants, even during the exercise.
-async function inspect(pool, s, vault, body, projection) {
+async function inspect(pool, s, vault, body, projection, seedMonth) {
   const db = await pool.connect();
   try {
     await db.query("begin isolation level repeatable read read only");
@@ -153,8 +153,11 @@ async function inspect(pool, s, vault, body, projection) {
     assert.equal(events.rowCount, projection.events);
     projection.eventDigest = digest(canonicalize(events.rows));
     const {
-      rows: [window],
-    } = await db.query("select ledger,daily from hm_window()");
+      rows: [{ month, ...window }],
+    } = await db.query(
+      "select ledger,daily,to_char(statement_timestamp() at time zone 'UTC','YYYY-MM') as month from hm_window()",
+    );
+    if (month !== seedMonth) throw monthBoundary;
     const pairs = projection.queued ? 1 : 2;
     const expected = { attempts: pairs, micros: pairs * 113 };
     assert.equal(projection.attempts, 2 * pairs);
@@ -239,16 +242,22 @@ function retainAudit(record) {
   };
 }
 
+const monthBoundary = new Error(
+  "UTC month changed, rerun within a single UTC month",
+);
+
 function failure(phase, error) {
   // Assertion diffs and subprocess output may contain snapshot data.
   const code = error?.code;
   const detail =
-    typeof code === "string" &&
-    /^(?:ERR_ASSERTION|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|[0-9]{2}[0-9A-Z]{3})$/.test(
-      code,
-    )
-      ? code
-      : "unclassified";
+    error === monthBoundary
+      ? monthBoundary.message
+      : typeof code === "string" &&
+          /^(?:ERR_ASSERTION|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|[0-9]{2}[0-9A-Z]{3})$/.test(
+            code,
+          )
+        ? code
+        : "unclassified";
   return Error(
     `Isolated restore rehearsal failed at ${phase} (${detail}). Keep dispatch frozen.`,
   );
@@ -343,8 +352,10 @@ export async function restoreDrill({ container, admin, env, signal }) {
     const caller = { app, key: app.credentials[0] };
     const s = scope(app),
       id = credentialId(caller.key.sha256);
-    await admin.query(
-      "insert into hm_private.opening(bucket,period,spent) values($1,date_trunc('month',now() at time zone 'UTC')::date,500)",
+    const {
+      rows: [{ month: seedMonth }],
+    } = await admin.query(
+      "insert into hm_private.opening(bucket,period,spent) values($1,date_trunc('month',now() at time zone 'UTC')::date,500) returning to_char(period,'YYYY-MM') as month",
       ["application/" + s],
     );
     await store.ready(app);
@@ -374,7 +385,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.equal((await store.get(caller, first.id)).state, "queued");
     await control(operator, [app], ["resume", s, "1", "DRILL-2"]);
     const before = await observe(runtime, s, vault, id, tags);
-    await inspect(admin, s, vault, body, before);
+    await inspect(admin, s, vault, body, before, seedMonth);
     assert(
       before.debits === 1 &&
         before.unknown === 1 &&
@@ -426,7 +437,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.equal(await newer.claim(closed), undefined);
     const retired = new Vault(lookup, 2, new Map([[2, secondKey]]));
     const after = await observe(runtime, s, retired, id, tags);
-    await inspect(admin, s, retired, body, after);
+    await inspect(admin, s, retired, body, after, seedMonth);
     const ordered = (items, key) =>
       items.sort((a, b) => (a[key] < b[key] ? -1 : 1));
     assert.equal(
@@ -607,7 +618,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       /reader missing/,
     );
     const restored = await observe(reader, s, vault, id, tags);
-    await inspect(restoredAdmin, s, vault, body, restored);
+    await inspect(restoredAdmin, s, vault, body, restored, seedMonth);
     phase = "signed comparison";
     const reference = audit.load();
     assert.deepEqual(restored, reference.before);

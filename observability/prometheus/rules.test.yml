@@ -245,7 +245,7 @@ tests:
         alertname: HodeMailMissingWorker
         exp_alerts:
           - exp_labels: {instance: "replica:9988", job: hodemail, role: worker, severity: warning, owner: platform}
-            exp_annotations: {summary: "Worker reachable but no queue snapshots."}
+            exp_annotations: {summary: "Check worker discovery and queue snapshots."}
       - eval_time: 65s
         alertname: HodeMailSnapshotStale
         exp_alerts:
@@ -387,3 +387,25 @@ tests:
         exp_samples:
           - labels: '{}'
             value: 0
+  - name: worker DNS returns no targets while the API is healthy
+    interval: 5s
+    input_series:
+      - series: 'up{job="hodemail",role="api",instance="a"}'
+        values: '1x8'
+      - series: 'hodemail_ready{job="hodemail",role="api",instance="a"}'
+        values: '1x8'
+    promql_expr_test:
+      - expr: *ready
+        eval_time: 30s
+        exp_samples:
+          - labels: '{}'
+            value: 0
+    alert_rule_test:
+      - eval_time: 25s
+        alertname: HodeMailMissingWorker
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: HodeMailMissingWorker
+        exp_alerts:
+          - exp_labels: {job: hodemail, severity: warning, owner: platform}
+            exp_annotations: {summary: "Check worker discovery and queue snapshots."}
