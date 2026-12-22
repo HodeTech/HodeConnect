@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M1-01, M2-05, M2-09, M2b-09** · Preserve [HTTP error responses](docs/roadmap/phases/01-rest/implementation.md) on reused connections, release [unsent reservations](docs/roadmap/phases/02-hardening/operations.md) and check [dashboard reset order](docs/roadmap/phases/02b-observability/implementation.md). Follow the [006 owner reconciliation](docs/engineering/delivery.md#deployment-order-through-schema-007). Upgrade and restore checks now verify intact grants and retain sanitized failure codes.
+
 - **M0-01…04, M2c-05, M2c-07 and M2c-08** · [Delegated review](docs/roadmap/phases/00-scope/review.md) records the UptimeFinch migration hold and brand mismatch. [Local catalog handoff](docs/roadmap/phases/02c-catalog/qualification.md) passed. Independent release approval remains open. No API, profile or deployment change.
 
 [Two-step local evidence and remaining approvals](docs/roadmap/phases/00-scope/decisions.md) · [Current phase status](docs/roadmap/README.md)

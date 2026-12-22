@@ -68,6 +68,7 @@ Farklı kapsamların döngüleri paralel çalışabilir. Birden fazla işçi ayn
 | --- | --- |
 | İşçi seçim işlemi tamamlanmadan kapanır | İşlem geri alınır. Hâlâ geçerliyse bir sonraki işçi seçebilir. |
 | İptal veya duraklatma önce kesinleşir | İptal edilen iş seçilmez. Duraklatma yeni kabulleri ve seçimleri durdurur. Süre hedefleri işlemeye devam eder. Başlamış bir deneme geri alınamaz. |
+| Gönderim öncesi son denetim reddedildi | Sağlayıcı çağrısı başlamadıysa yalnız güncel denemenin rezervasyonu bırakılır. Süresi geçmemiş ve ihtilafsız iş gövdesi korunarak `retry_wait` olur ve iptal edilebilir. Yeni seçim tüm denetimleri tekrarlar. |
 | Kesin hız reddi | Yalnız `not_accepted / throttled` ve geçerli süre için üstel bekleme, 0–499 ms rastgele ek ve varsa daha uzun sağlayıcı bekleme süresi uygulanır. İlk çağrı dahil üst sınır hesapta 2, diğerlerinde 3 denemedir. |
 | Zaman aşımı, yanıt kaybı veya kesinleşmiş denemenin yarıda kalması | `unknown` olur. Terk edilmiş `dispatching` işi 60 saniye sonra veya son tarihte bakımda bu duruma geçer. Otomatik yeniden gönderim ve sağlayıcı değiştirme kapalıdır. Kanıt veya operasyon incelemesi gerekir. |
 | Geç kesin ret | Aynı deneme `failed` veya süresi dolmuşsa `expired` olur. Yeni deneme başlatılmaz. |

@@ -4,6 +4,7 @@ import { control, credentialId } from "../src/access/control.js";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { Agent, get } from "node:http";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -11,7 +12,7 @@ import { server } from "../src/api/http.js";
 import { Store } from "../src/storage/store.js";
 import { Vault, opaque } from "../src/access/vault.js";
 import { decode } from "../src/shared/json.js";
-import { iso } from "../src/messages/model.js";
+import { iso, Problem } from "../src/messages/model.js";
 import {
   submission,
   validCapabilities,
@@ -195,8 +196,31 @@ async function httpSetup(t: TestContext) {
       headers: { "Content-Type": media, "Idempotency-Key": key },
       body: typeof payload === "string" ? payload : JSON.stringify(payload),
     });
-  return { ...ctx, call, send };
+  return { ...ctx, call, send, url };
 }
+
+test("M1-01 | keep-alive preserves JSON and retry hints beyond 200 requests", async (t) => {
+  const { url, token, store } = await httpSetup(t);
+  t.mock.method(store, "describe", async () => {
+    throw new Problem(503, "unavailable", undefined, 30);
+  });
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  t.after(() => agent.destroy());
+  const options = { agent, headers: { Authorization: "Bearer " + token } };
+  for (let i = 0; i < 201; i++) {
+    const req = get(url + "capabilities", options);
+    const [res] = await once(req, "response");
+    let body = "";
+    for await (const part of res) body += part;
+    assert.equal(req.reusedSocket, i > 0);
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.headers["retry-after"], "30");
+    assert.deepEqual(JSON.parse(body), {
+      code: "unavailable",
+      requestId: res.headers["x-request-id"],
+    });
+  }
+});
 
 test("scoped discovery, revoked app, expired credential and rights", async (t) => {
   const { reader, other, old, off, base, call, send } = await httpSetup(t);

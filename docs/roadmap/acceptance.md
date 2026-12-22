@@ -93,3 +93,8 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 - [M0-02…04](phases/00-scope/review.md) retain synthetic evidence for T09, T11, T12 and T15–T17. The short load and isolated read trials do not establish sustained capacity, deletion from backups or safe production dispatch.
 - [M2c-05 and M2c-07](phases/02c-catalog/qualification.md) add 72 offline browser views and 12 checks with styles removed to the rendering portion of T33. Brand and product approval remain open.
 - [M2c-08](phases/02c-catalog/qualification.md) verified restricted publication, third-service isolation (T32), queued grant withdrawal and disabled restore with separate reauthorization (T34). The foreign status check adds limited T09 evidence. These catalog exercises do not cover cancellation during a lease (T05). T12 and T17 need environmental evidence. T35 still requires an independently authorized handoff. M3 and M4 remain blocked.
+
+## PR 1 review · 22 December 2026
+
+- [M1-01](phases/01-rest/implementation.md) exercised 201 requests on one socket with JSON and retry hints. [M2-05 and M2-09](phases/02-hardening/operations.md) cover T05–T07, T09, T15 and T17 locally. Lease rejection skipped transport, released the attempt and allowed either one later delivery or cancellation. Existing safety pins were reconciled under the owner. Role verification passed before each revoke. Restore errors retained only bounded diagnostics.
+- [M2b-09](phases/02b-observability/implementation.md) checked T28 dashboard reset ordering, including a partially correct mixed expression. Release and provider approvals remain open.

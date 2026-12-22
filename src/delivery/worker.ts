@@ -13,7 +13,19 @@ export async function dispatch(
   const job = await store.claim(app, port.features.maxEncodedBytes);
   if (!job) return false;
   const { traceParent, ...mail } = job;
-  const fence = await store.fence(app, mail.attemptId);
+  let fence;
+  try {
+    fence = await store.fence(app, mail.attemptId);
+  } catch (error) {
+    // Only this caller knows that sendOnce has never started.
+    try {
+      await store.releaseUnsent(app, mail.attemptId);
+    } catch {
+      // Keep an unresolved hold for recovery if the database is unavailable.
+      console.error("Unable to release unsent attempt");
+    }
+    throw error;
+  }
   const remaining = fence
     ? Math.floor(fence.remaining - (performance.now() - fence.start))
     : Date.parse(mail.expiresAt) - store.clock();

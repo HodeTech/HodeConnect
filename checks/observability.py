@@ -54,11 +54,28 @@ for p in panels:
 require(not compose["services"]["receiver"].get("depends_on"), "Watcher must start independently")
 for name in ("hodemail:burn:ratio5m", "hodemail:burn:ratio1h", "hodemail:ledger_usd_micros:max", "hodemail:class_oldest_seconds:max"):
     require(name in records and any(name in t["expr"] for p in panels for t in p["targets"]), f"Missing panel for {name}")
+# Only raw counter ranges may feed reset correction. Check every occurrence,
+# including mixed expressions where another term already uses rate().
+counter_range = re.compile(
+    r"\b(?:increase|rate)\s*\(\s*[a-zA-Z_:][\w:]*_total\s*"
+    r"\[\s*\d+(?:ms|[smhdwy])\s*\]\s*\)"
+)
+
+
+def resets_before_aggregation(expr):
+    return "_total" not in counter_range.sub("", expr)
+
+
+sample = "hodemail_provider_attempts_total"
+valid = f"sum by (outcome) (increase({sample}[5m]))"
+invalid = f"increase((sum by (outcome) ({sample}))[5m:])"
+require(resets_before_aggregation(valid), "Allow per-series increases")
+require(not resets_before_aggregation(invalid), "Reject resets after aggregation")
+require(not resets_before_aggregation(f"{valid} + {invalid}"), "Check every counter")
 for panel in panels:
     for target in panel["targets"]:
-        expr = target["expr"]
-        if "_total" in expr:
-            require("increase(" in expr or "rate(" in expr, "Handle counter resets before summing")
+        require(resets_before_aggregation(target["expr"]),
+                f"Handle counter resets before aggregation in {panel['title']}")
 for name in re.findall(r'\bhodemail[_:][\w:]+', "\n".join(expressions)):
     require(name.removesuffix("_bucket") in names | records, f"Unknown signal {name}")
 print(f"{len(alerts)} alerts, {len(records)} recording rules, {len(panels)} panels and lab boundaries checked")

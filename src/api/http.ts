@@ -185,7 +185,6 @@ export function server(
     ? secureServer({ ...options, ...tlsConfig(tlsDir) }, handle)
     : createServer(options, handle);
   api.maxConnections = 256;
-  api.maxRequestsPerSocket = 200;
   api.keepAliveTimeout = 5000;
   return api;
 }

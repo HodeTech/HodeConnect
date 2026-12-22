@@ -33,3 +33,7 @@ The original Store restart test simulated lost work in one process. Each [API te
 ## M1-01 · Second operations review on b3eddc8
 
 22 December 2026. [OpenAPI](../../../../contracts/openapi.yaml) explicitly describes 429 and mandatory Retry-After on all five operations. The previous generic error response lacked the header. [Contract checks](../../../../checks/contract.py) and [real HTTP tests](../../../../test/private.test.ts) exercise every operation. Keep the request, key or feed cursor intact across retries. [Client guidance](../../../integration.md) distinguishes in-process pressure from persistent admission quotas. No payload shape changed. Restore a compatible API and matching catalog digest together on disagreement.
+
+## M1-01 · PR 1 · Persistent connections
+
+22 December 2026 · On `e3444cb`, the [HTTP regression](../../../../test/api.test.ts) lost socket reuse on request 201. The [listener](../../../../src/api/http.ts) now leaves Node’s request count limit disabled. The same socket handled 201 synthetic 503 responses with a JSON code, matching request ID and 30-second retry hint. [Traffic ceilings](../../../engineering/security.md) and the wire schema are unchanged. [Client guidance](../../../integrations/onboarding.md) and [checks, limits and rollback](../02-hardening/operations.md) apply.

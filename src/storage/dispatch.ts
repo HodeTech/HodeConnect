@@ -145,6 +145,25 @@ export async function claim(
   await move(t, r, "dispatching", "dispatch", { attempt });
   return { ...mail, traceParent: r.trace_parent };
 }
+async function retry(t: Tx, r: Row, due: Date) {
+  const dispute = await t.db.query(
+    `select 1 from hm_ledger l join hm_review v using(scope,attempt)
+      where l.scope=$1 and l.message_id=$2 and v.reason='settlement' limit 1`,
+    [t.s, r.id],
+  );
+  if (dispute.rowCount) return move(t, r, "unknown", "reconciliation");
+  return move(t, r, "retry_wait", "dispatch", { due });
+}
+
+// A pre-send rejection is independent of the provider's throttle retry budget.
+export async function releaseUnsent(t: Tx, attempt: string) {
+  const r = await findAttempt(t, attempt);
+  if (r?.attempt !== attempt || r.state !== "dispatching" || r.released) return;
+  if ((await resolve(t, attempt, "release")) !== "release") return;
+  if (t.now >= r.deadline) return move(t, r, "expired", "expiry");
+  return retry(t, r, t.now);
+}
+
 export async function settle(t: Tx, attempt: string, result: DispatchResult) {
   const { now } = t;
   const r = await findAttempt(t, attempt);
@@ -187,14 +206,7 @@ export async function settle(t: Tx, attempt: string, result: DispatchResult) {
     randomInt(500),
   );
   if (!decision) return;
-  if (decision.state === "retry_wait") {
-    const dispute = await t.db.query(
-      `select 1 from hm_ledger l join hm_review v using(scope,attempt)
-      where l.scope=$1 and l.message_id=$2 and v.reason='settlement' limit 1`,
-      [t.s, r.id],
-    );
-    if (dispute.rowCount) return move(t, r, "unknown", "reconciliation");
-  }
+  if (decision.state === "retry_wait") return retry(t, r, decision.due);
   return move(
     t,
     r,

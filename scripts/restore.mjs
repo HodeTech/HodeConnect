@@ -456,11 +456,18 @@ export async function restoreDrill({ container, admin, env }) {
         audit: audit.dir,
       }),
     );
-  } catch {
+  } catch (error) {
+    // Messages, assertion diffs and child process output may contain snapshot data.
+    const code = error?.code;
+    const detail =
+      typeof code === "string" &&
+      /^(?:ERR_ASSERTION|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|[0-9]{2}[0-9A-Z]{3})$/.test(
+        code,
+      )
+        ? code
+        : "unclassified";
     throw Error(
-      "Isolated restore rehearsal failed at " +
-        phase +
-        ". Keep dispatch frozen.",
+      `Isolated restore rehearsal failed at ${phase} (${detail}). Keep dispatch frozen.`,
     );
   } finally {
     await Promise.all([reader.end(), runtime.end(), operator.end()]);

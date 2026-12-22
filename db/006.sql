@@ -12,6 +12,8 @@ do $$ begin
 end $$;
 alter table public.hm_message force row level security;
 alter table public.hm_evidence add column attempt text;
+-- Existing scopes need the owner-only reconciliation in docs/engineering/delivery.md
+-- after 006 commits and before startup. The default does not select a safety policy.
 alter table public.hm_stream add column safety boolean not null default false;
 alter table public.hm_message add column content_revoked boolean not null default false;
 alter table public.hm_message add column safety_tags text[] not null default '{}';

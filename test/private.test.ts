@@ -190,6 +190,69 @@ test("M2-05 | split role startup, independent claim, cancellation, lease revocat
   assert.equal((await write.get(caller, ok.id)).state, "delivered");
   assert.equal((await write.events(caller, undefined, 100)).items.length, 9);
 });
+test("M2-05 | a failed pre-send lease check releases only the unsent claim", async (t) => {
+  const app = fixture("unsent");
+  const { write, send, caller, post } = services(app);
+  await write.ready(app);
+  await gate(app);
+  const message = await post();
+  const sink = new Sink();
+  const calls = t.mock.method(sink, "sendOnce");
+  const check = send.fence.bind(send);
+  const fence = t.mock.method(
+    send,
+    "fence",
+    async (a: App, attempt: string) => {
+      await gate(a, 1, 20, false);
+      return check(a, attempt);
+    },
+  );
+  await assert.rejects(dispatch(send, app, sink), { status: 503 });
+  assert.equal(calls.mock.callCount(), 0);
+  const attempt = fence.mock.calls[0]!.arguments[1];
+  assert.equal((await write.get(caller, message.id)).state, "retry_wait");
+  assert.deepEqual(
+    await scoped(
+      worker,
+      app,
+      "select tries, attempt is null cleared, payload is not null retained from hm_message where id=$1",
+      [message.id],
+    ),
+    [{ tries: 1, cleared: true, retained: true }],
+  );
+  const ledger = () =>
+    scoped(
+      worker,
+      app,
+      "select attempt,outcome from hm_ledger where message_id=$1 order by created",
+      [message.id],
+    );
+  assert.deepEqual(await ledger(), [{ attempt, outcome: "release" }]);
+  await gate(app, 2);
+  const resumed = services(app, vault, 2).send;
+  assert(await dispatch(resumed, app, sink));
+  assert.equal(calls.mock.callCount(), 1);
+  assert.equal((await write.get(caller, message.id)).state, "delivered");
+  const history = await ledger();
+  assert.deepEqual(
+    history.map((r) => r.outcome),
+    ["release", "debit"],
+  );
+  assert.notEqual(history[1].attempt, attempt);
+
+  const pending = await post();
+  const rejection = Error("fence refused");
+  t.mock.method(resumed, "fence", async () => {
+    throw rejection;
+  });
+  await assert.rejects(
+    dispatch(resumed, app, sink),
+    (err) => err === rejection,
+  );
+  assert.equal((await write.cancel(caller, pending.id)).state, "cancelled");
+  assert.equal(calls.mock.callCount(), 1);
+});
+
 test("M2-05 | intake health expires separately from dispatch and only correlated proof settles", async () => {
   const app = fixture("inbox", true);
   const { caller, write, send, post, inbox } = services(app);

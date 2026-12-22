@@ -24,11 +24,26 @@ export async function verifyUpgrade(admin, migration, isolation) {
       ).rows[0].enabled,
     );
     await db.query(
-      "reset role; delete from hm_message where scope='upgrade'; delete from hm_stream where scope='upgrade'; set role hm_migrator",
+      "reset role; delete from hm_message where scope='upgrade'; insert into hm_stream(scope,key_check,sequence) values('legacy','check',1); set role hm_migrator",
     );
     await db.query(migration);
+    // Exercise the owner step with FORCE RLS still in effect. A disabled
+    // profile without sharedSafety keeps the legacy false value.
+    await db.query("begin");
+    for (const [scope, safety] of [
+      ["upgrade", true],
+      ["legacy", false],
+    ]) {
+      await db.query("select set_config('hodemail.scope',$1,true)", [scope]);
+      const result = await db.query(
+        "update public.hm_stream set safety=$2 where scope=$1 returning scope,safety",
+        [scope, safety],
+      );
+      assert.deepEqual(result.rows, [{ scope, safety }]);
+    }
+    await db.query("commit");
     await db.query(`reset role;
-    insert into hm_stream(scope,key_check,sequence) values('legacy','check',1);
+    delete from hm_stream where scope='upgrade';
     insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline,payload)
       values ('legacy','id','i','f','r','local','alerts',2,'queued',1,now(),now(),now(),now()+interval '5 minutes',decode('abcd','hex'));
     insert into hm_event values('legacy',1,now(),'{}');
@@ -113,13 +128,17 @@ export async function verifyGrants(admin) {
       ["hm_inbox", "intake", "update(state)"],
       ["hm_worker", "worker", "update(tries)"],
     ]) {
+      await db.query(`rollback; begin; set local role ${login}`);
+      await verifyRuntime(db, role);
       await db.query(
-        `rollback; begin; revoke ${grant} on hm_message from ${login}; set local role ${login}`,
+        `reset role; revoke ${grant} on hm_message from ${login}; set local role ${login}`,
       );
       await assert.rejects(verifyRuntime(db, role));
     }
+    await db.query("rollback; begin; set local role hm_inbox");
+    await verifyRuntime(db, "intake");
     await db.query(
-      "rollback; begin; revoke update(route,epoch) on hm_intake from hm_inbox; set local role hm_inbox",
+      "reset role; revoke update(route,epoch) on hm_intake from hm_inbox; set local role hm_inbox",
     );
     await assert.rejects(verifyRuntime(db, "intake"));
   } finally {

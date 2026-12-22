@@ -14,7 +14,7 @@ import { findAttempt, safety } from "./accounting.js";
 import { verifyGate } from "./gate.js";
 import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
-import { claim, settle } from "./dispatch.js";
+import { claim, releaseUnsent, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 export class Store extends Transactions {
   describe(caller: Caller) {
@@ -103,6 +103,9 @@ export class Store extends Transactions {
       );
       return { start, remaining: +r.deadline - Number(rows[0]!.instant) };
     });
+  }
+  releaseUnsent(app: App, attempt: string) {
+    return this.run(app, (t) => releaseUnsent(t, attempt));
   }
   async confirmSink(app: App, attempt: string) {
     if (app.route.type !== "sink") throw Error("Local confirmation only");

@@ -50,7 +50,7 @@ A single scoped key may have multiple rights. Deny absent rights. An authorized 
 
 ## Local ceilings
 
-The [listener](../../src/api/http.ts) allows 256 connections, 200 requests per socket, 8 KiB headers and 10/15 second header/request timeouts. The [in-process guard](../../src/api/traffic.ts) bounds each immediate peer to 500 requests per fixed second and 64 active handlers. Each recognized credential gets 250 and 32 respectively. Maps hold at most 256 peers and 1,024 credentials. Saturation yields a 429 with a one-second retry hint. A loopback proxy shares one source allowance. Forwarded identity headers grant no extra capacity. Per-replica limits complement durable quotas. Apply fleet-wide controls and test the actual deployment separately.
+The [listener](../../src/api/http.ts) allows 256 connections, 8 KiB headers and 10/15 second header/request timeouts. Keep-alive sockets have a five-second idle timeout. Requests go through the application guard even after 200 uses of a socket so Node does not issue a bare 503 at a socket request limit. The [in-process guard](../../src/api/traffic.ts) bounds each immediate peer to 500 requests per fixed second and 64 active handlers. Each recognized credential gets 250 and 32 respectively. Maps hold at most 256 peers and 1,024 credentials. Saturation yields a 429 with a one-second retry hint. A loopback proxy shares one source allowance. Forwarded identity headers grant no extra capacity. Per-replica limits complement durable quotas. Apply fleet-wide controls and test the actual deployment separately.
 
 ## Production request and change flow
 
