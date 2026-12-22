@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { SESv2ServiceException } from "@aws-sdk/client-sesv2";
+import { SesTransport } from "../src/delivery/ses/send.js";
 import { registry } from "../src/access/registry.js";
 import { allowedRecipient } from "../src/delivery/routing.js";
 import { verifySesStartup, sesProfile } from "../src/delivery/ses/profile.js";
@@ -220,4 +222,41 @@ test("M3-03 | mTLS to SES capture and queue, exact address, revocation and late 
   await latest.post();
   assert(await latest.send.claim(restored));
   assert.equal(calls.length, 1);
+});
+
+test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no retry", async (t) => {
+  const { app, r } = lab("mailbox");
+  const { body } = services(app);
+  body.to.address = "tester@example.org";
+  const mail = render(app, body, "att_" + "a".repeat(24));
+  const logs: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => logs.push(args));
+  const service = (name: string, status: number) =>
+    new SESv2ServiceException({
+      name,
+      $metadata: { httpStatusCode: status, requestId: mail.attemptId },
+      $fault: "client",
+      message: body.to.address,
+    });
+  for (const [cause, expected] of [
+    [service("AccessDeniedException", 403), "403 AccessDeniedException"],
+    [service(body.to.address, 500), "500 other_service_error"],
+    [new Error(body.to.address), "client_or_transport"],
+    [null, "missing_receipt"],
+  ] as const) {
+    let calls = 0;
+    const transport = new SesTransport(r, async () => {
+      calls++;
+      if (cause) throw cause;
+      return {};
+    });
+    assert.deepEqual(
+      await transport.sendOnce(mail, new AbortController().signal),
+      { outcome: "unknown", reason: "ambiguous_response" },
+    );
+    assert.equal(calls, 1);
+    assert.deepEqual(logs.splice(0), [
+      ["SES mailbox handoff unknown", expected],
+    ]);
+  }
 });

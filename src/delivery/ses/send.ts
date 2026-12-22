@@ -14,6 +14,38 @@ import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
 import { allowedRecipient } from "../routing.js";
 import { normalize } from "./events.js";
+
+// SES errors can contain mailboxes, content or account identifiers. Only emit
+// bounded diagnostics for an operator's named test. Never infer a safe retry.
+const knownErrors = new Set([
+  "AccessDenied",
+  "AccessDeniedException",
+  "AccountSuspendedException",
+  "BadRequestException",
+  "LimitExceededException",
+  "MailFromDomainNotVerifiedException",
+  "MessageRejected",
+  "NotFoundException",
+  "SendingPausedException",
+  "TooManyRequestsException",
+  "ExpiredTokenException",
+  "InvalidSignatureException",
+  "UnrecognizedClientException",
+]);
+function diagnostic(error: unknown) {
+  if (!(error instanceof SESv2ServiceException)) return "client_or_transport";
+  const status = error.$metadata.httpStatusCode;
+  const name = error.name;
+  return [
+    typeof status === "number" &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+      ? status
+      : "no_status",
+    knownErrors.has(name) ? name : "other_service_error",
+  ].join(" ");
+}
 type Send = (
   cmd: SendEmailCommand,
   signal: AbortSignal,
@@ -63,6 +95,7 @@ export class SesTransport implements ProviderPort {
       ConfigurationSetName: this.route.configurationSet,
       EmailTags: [{ Name: "hm_attempt", Value: mail.attemptId }],
     });
+    let detail = "missing_receipt";
     try {
       const receiptId = (await this.send(cmd, signal)).MessageId;
       if (receiptId) return { outcome: "accepted", receiptId };
@@ -79,7 +112,13 @@ export class SesTransport implements ProviderPort {
         error.$metadata.httpStatusCode === 400
       )
         return { outcome: "not_accepted", reason: "policy" };
+      if (this.route.type === "ses-test") detail = diagnostic(error);
     }
+    if (this.route.type === "ses-test")
+      console.error(
+        "SES mailbox handoff unknown",
+        signal.aborted ? "aborted" : detail,
+      );
     return {
       outcome: "unknown",
       reason: signal.aborted ? "timeout" : "ambiguous_response",

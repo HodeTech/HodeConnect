@@ -20,7 +20,7 @@ For [named mailbox tests](../runbooks/ses.md#named-mailbox-tests) the operator s
 | One rendered recipient | Destination.ToAddresses | Route allowlist checked at admission, claim and adapter. Never mix recipients. |
 | Subject, text and HTML | Simple message with UTF-8 content | Review localized rendering and absence of open or click tracking. |
 | Attempt ID and pinned binding | hm_attempt tag and ConfigurationSetName | Inspect mocked command. Confirm tags survive on actual events. |
-| Provider acceptance | SES MessageId | Persist submitted. A response timeout remains unknown, never a fallback trigger. |
+| Provider acceptance | SES MessageId | Persist submitted. A response timeout remains unknown, never a fallback trigger. Named tests report bounded diagnostics on the worker. They cannot establish acceptance or authorize another attempt. |
 | Event destination | Non-raw SNS envelope through SQS | Authenticate transport, constrain publisher and queue, compare topic, account, configuration set, recipient, attempt and receipt. |
 
 ## Qualification matrix
