@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
-import { parse } from "yaml";
+import { consoleFiles } from "./contract.js";
+import { accepts, formats } from "./steps.js";
 import { digest, registry, scope } from "../../src/access/registry.js";
 
 const max = 32768;
@@ -46,13 +47,7 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
   )
     throw Error("Expected the local sample sink");
 
-  const spec = readFileSync("contracts/openapi.yaml", "utf8");
-  const examples = Object.fromEntries(
-    ["incident", "sign-in", "renewal"].map((name) => [
-      name,
-      JSON.parse(readFileSync("contracts/examples/" + name + ".json", "utf8")),
-    ]),
-  );
+  const contract = consoleFiles(api);
   const files = new Map<string, [string, string]>([
     ["/", ["text/html", readFileSync("scripts/explorer/index.html", "utf8")]],
     [
@@ -60,16 +55,23 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
       ["text/javascript", readFileSync("scripts/explorer/app.js", "utf8")],
     ],
     [
+      "/forms.js",
+      ["text/javascript", readFileSync("scripts/explorer/forms.js", "utf8")],
+    ],
+    [
+      "/guide.js",
+      ["text/javascript", readFileSync("scripts/explorer/guide.js", "utf8")],
+    ],
+    [
+      "/steps.js",
+      [
+        "text/javascript",
+        readFileSync(new URL("./steps.js", import.meta.url), "utf8"),
+      ],
+    ],
+    [
       "/style.css",
       ["text/css", readFileSync("scripts/explorer/style.css", "utf8")],
-    ],
-    ["/openapi.yaml", ["application/yaml", spec]],
-    [
-      "/model.json",
-      [
-        "application/json",
-        JSON.stringify({ api, spec: parse(spec), examples }),
-      ],
     ],
   ]);
 
@@ -108,7 +110,14 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
             req.headers.origin !== "http://" + host)
         )
           return stop(403, "forbidden");
-        const file = files.get(path);
+        let file = files.get(path);
+        if (method === "GET" && !file) {
+          try {
+            file = contract(path);
+          } catch {
+            return stop(503, "demo_contract_invalid");
+          }
+        }
         if (method === "GET" && file) {
           if (path === "/openapi.yaml")
             res.setHeader(
@@ -130,15 +139,19 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
         const headers: Record<string, string> = {
           authorization: "Bearer " + token,
         };
+        const accept = req.headers.accept ?? "application/json";
+        if (!accepts.includes(accept)) return stop(400, "bad_request");
+        headers.accept = accept;
         let body: Buffer<ArrayBuffer> | undefined;
         if (path === "/v1/messages") {
-          if (req.headers["content-type"] !== "application/json")
+          const format = req.headers["content-type"];
+          if (!format || !formats.includes(format))
             return stop(415, "unsupported_media");
           if (Number(req.headers["content-length"]) > max)
             return stop(413, "oversized");
           body = await payload(req);
           if (!body) return stop(413, "oversized");
-          headers["content-type"] = "application/json";
+          headers["content-type"] = format;
           const intent = req.headers["idempotency-key"];
           if (typeof intent === "string") headers["idempotency-key"] = intent;
         } else if (

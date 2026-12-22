@@ -746,3 +746,177 @@ kbd {
     gap: 16px;
   }
 }
+
+.heading-actions,
+.script-head,
+#guide header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.heading-actions button {
+  white-space: nowrap;
+}
+#headers select {
+  max-width: 100%;
+  font: 12px var(--mono);
+  width: 100%;
+  min-height: 38px;
+}
+#scripts textarea {
+  border: 1px solid #cbd5e5;
+  border-radius: 8px;
+  padding: 10px 13px;
+  height: 140px;
+  resize: vertical;
+  background: #fcfdff;
+  display: block;
+  white-space: pre-wrap;
+}
+#scripts pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+#scripts .script-head {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+#scripts .script-head :is(label, strong, button) {
+  margin: 0;
+}
+#scripts details {
+  margin: 0 0 20px;
+}
+#scriptsTab.enabled::before {
+  background: #315cf6;
+  content: "";
+  border-radius: 50%;
+  height: 6px;
+  width: 6px;
+}
+#checksTab.failed-check,
+.failed-check {
+  color: #b1372a;
+}
+.tabs {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.tabs button[data-view] {
+  flex-shrink: 0;
+}
+.tabs button[aria-pressed="true"]::after {
+  bottom: 0;
+}
+#guide {
+  width: min(760px, 95vw);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: inherit;
+  box-shadow: 0 20px 70px #10214325;
+  max-height: 90dvh;
+}
+#guide[open] {
+  display: flex;
+  flex-direction: column;
+}
+#guide::backdrop {
+  background: #101a335e;
+}
+#guide header {
+  flex: none;
+  justify-content: space-between;
+  padding: 22px 28px;
+  border-bottom: 1px solid var(--line);
+}
+#guide .caption {
+  margin: 0 0 6px;
+  padding: 0;
+  color: var(--accent);
+}
+#guide h2 {
+  font-size: 22px;
+}
+#guideBody {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px 28px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  outline-offset: -3px;
+}
+#guide code,
+#guide pre,
+#guide details,
+#scripts details {
+  display: block;
+  border: 1px solid #e3eafa;
+  background: #f6f9ff;
+  padding: 12px 15px;
+  border-radius: 8px;
+  color: #254587;
+  white-space: pre-wrap;
+}
+#scripts details {
+  white-space: normal;
+}
+#guide h3 {
+  margin: 24px 0 12px;
+  font-size: 16px;
+}
+#guide p {
+  margin: 10px 0 18px;
+  color: #43536f;
+}
+#guide dl {
+  margin: 0 0 15px;
+}
+#guide dt {
+  font: 600 13px/1.5 var(--mono);
+  color: #2048b9;
+}
+#guide dd {
+  margin: 4px 0 12px;
+  padding-bottom: 12px;
+  color: #43536f;
+  border-bottom: 1px solid var(--line);
+}
+#guide summary,
+#scripts summary {
+  font-weight: 580;
+  cursor: pointer;
+  font-size: 13px;
+}
+#guide details pre {
+  padding: 16px 0 0;
+  border: none;
+}
+@media (max-width: 1100px) {
+  .heading {
+    flex-wrap: wrap;
+  }
+  .tabs {
+    gap: 12px;
+    padding-inline: 10px;
+  }
+  .tabs button[data-view] {
+    font-size: 12px;
+  }
+}
+@media (max-width: 760px) {
+  .heading-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #guide header,
+  #guideBody {
+    padding: 18px;
+  }
+  .mast {
+    padding: 0 12px;
+  }
+}

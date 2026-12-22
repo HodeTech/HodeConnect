@@ -1,0 +1,261 @@
+# Local demo only. The client loads examples into editors on request.
+overlay: 1.0.0
+info:
+  title: HodeMail · Türkçe API konsolu
+  version: 1.0.0
+extends: ./openapi.yaml
+actions:
+  - target: $
+    update:
+      x-hodemail-console:
+        authorization: Authorization başlığını yerel demo sunucusu ekler. Uygulama anahtarını tarayıcıya girme.
+        trace: Yanıttaki X-Request-Id ile isteği izleyebilirsin. Konsolun 502 yanıtı gönderimin sonucunu doğrulamaz.
+          Aynı anahtar ve gövdeyi koru.
+        help:
+          - İstek öncesi kurallar her gönderimde uygulanır. Aynı gönderimi tekrarlarken tarih ve UUID korunur.
+            Yeni istek örneği ve anahtarı yeniler. Betikler işlem bazında kalır.
+          - Metin değerinde {{uuid}}, UTC’de 300 saniye sonrası için {{now+300}} veya kaydettiğin bir değişkeni
+            {{mesaj}} biçiminde kullan.
+          - Yanıtta status, body.id, body.items.0.kind veya headers.x-request-id gibi yolları kullan. Bir alanın
+            varlığını {"exists":true} ile denetle. Her bölümde en fazla 16 alan kullan.
+          - JavaScript çalıştırılmaz. Betikler istek başlatamaz ve erişim anahtarını okuyamaz.
+      paths:
+        /v1/messages:
+          post:
+            summary: Mesaj gönder
+            description: Tek alıcı için bir şablon isteğini kalıcı kuyruğa kaydeder. 202 alırsan aynı mesajı Durumu sorgula
+              ile izle. Yanıttaki Location durum adresidir. Tarayıcı demosunda tüm teslimatlar simüle edilir.
+            responses:
+              "202":
+                description: id sabit mesaj kimliğidir. state son bilinen durumu gösterir. revision her değişiklikte artar.
+                  acceptedAt kayıt, updatedAt son değişiklik, expiresAt son gönderim zamanıdır. Yanıt alıcı
+                  adresini ve içeriği taşımaz.
+              "400":
+                description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
+              "401":
+                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+              "403":
+                description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
+              "409":
+                description: Aynı anahtar farklı içerikle kullanılmış. Yeni bir mesaj için yeni anahtar üret.
+              "413":
+                description: JSON gövdesini 32 KiB sınırına indir.
+              "415":
+                description: Content-Type için application/json seç.
+              "422":
+                description: Yanıttaki field alanını, tarihler ve şablon değişkenleriyle birlikte kontrol et.
+              "429":
+                description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
+              "503":
+                description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
+            x-hodemail-console:
+              hint: Şablonu seç ve JSON gövdesini düzenle. Gerçek e-posta gönderilmez.
+              permission: messages.write
+              fields:
+                Idempotency-Key · zorunlu başlık: Her yeni gönderim için 16–96 harf, rakam, alt çizgi veya tire. 30 gün boyunca
+                  aynı anahtar ve aynı içerik ilk kaydın güncel durumunu döndürür. Zaman aşımında tarihleri ve
+                  anahtarı değiştirme.
+                Content-Type · zorunlu başlık: application/json ile UTF-8 JSON gönder. En fazla 32 KiB. Bilinmeyen veya
+                  tekrarlanan alan kabul edilmez.
+                sender · zorunlu: Onaylı gönderici profili. Adres veya sağlayıcı girilmez.
+                to.address · zorunlu: Tek e-posta adresi, en çok 254 karakter. to.name isteğe bağlıdır, en çok 80 karakter.
+                  Demoda yalnızca örnek veri kullan.
+                template · zorunlu: key ve version birlikte şablonu seçer. locale değeri tr-TR veya en-US olmalı. variables
+                  alanlarının tamamı seçtiğin şablona uymalı.
+                expiresAt · zorunlu: Gönderimin son geçerli anı. UTC, tam saniye ve Z son eki kullan. Planlanmışsa sendAt
+                  değerinden sonra olmalı.
+                sendAt · isteğe bağlı: Yalnızca yenileme için, en çok yedi gün ileriye planla. Boş bırakmak için alanı kaldır.
+                reference · isteğe bağlı: Olaylara ve durum yanıtlarına da yansıyan iş referansı. 1–96 harf, rakam, alt çizgi
+                  veya tire. Kişisel veri ekleme.
+                replyTo ve labels · isteğe bağlı: Yalnızca aşağıdaki şablonlarda belirtilen profilleri kullan.
+              usage:
+                Olay bildirimi · alerts: monitor-change v1 · monitor, state ve incidentId zorunlu. state için degraded, down
+                  veya recovered kullan. Geçerlilik en çok 15 dakika. labels.feature yalnızca monitoring
+                  olabilir.
+                Giriş kodu · accounts: sign-in-code v1 · code altı haneli bir metin, validMinutes 1–10 arasında tam sayı.
+                  expiresAt bu süreyi aşamaz. Planlama, labels ve replyTo kullanılamaz.
+                Planlı yenileme · billing: renewal-reminder v2 · plan, YYYY-MM-DD biçiminde renewalDate ve billing değerli
+                  accountPage zorunlu. Geçerlilik en çok 24 saat. replyTo yalnızca support, labels.feature
+                  yalnızca subscription olabilir.
+              before:
+                body.template.locale: tr-TR
+                body.reference: "{{uuid}}"
+              after:
+                expect:
+                  status: 202
+                  body.id:
+                    exists: true
+                  headers.location:
+                    exists: true
+                save:
+                  mesaj: body.id
+              examples:
+                incident: Olay bildirimi
+                login: Giriş kodu
+                renewal: Planlı yenileme
+        /v1/messages/{messageId}:
+          get:
+            summary: Mesaj durumu
+            description: Kaydedilen bir mesajın güncel durumunu getirir. Son gönderimin kimliği otomatik doldurulur. Başka
+              bir test için kimliği elle değiştirebilirsin.
+            responses:
+              "200":
+                description: id sabit mesaj kimliğidir. state son bilinen durumu gösterir. revision her değişiklikte artar.
+                  acceptedAt kayıt, updatedAt son değişiklik, expiresAt son gönderim zamanıdır. Yanıt alıcı
+                  adresini ve içeriği taşımaz.
+              "400":
+                description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
+              "401":
+                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+              "403":
+                description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
+              "404":
+                description: Mesaj bulunamadı veya bu uygulamanın kapsamı dışında.
+              "429":
+                description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
+              "503":
+                description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
+            x-hodemail-console:
+              hint: Mesajın son durumunu ve işlem zamanlarını sorgula.
+              permission: messages.read
+              fields:
+                messageId · zorunlu: Mesajı kaydederken dönen id değerini URL yolunda kullan. msg_ ile başlar. Sonrasında 16–64
+                  harf, rakam, alt çizgi veya tire bulunur.
+              usage:
+                scheduled · queued · retry_wait: Mesaj planlanmış, sırada veya yeniden denemeyi bekliyor. İşçi teslimata
+                  geçmeden iptal edebilirsin.
+                dispatching · submitted · delayed: Gönderim başladı veya sağlayıcı sonucu bekleniyor. submitted henüz alıcının
+                  posta sunucusuna teslim edildiği anlamına gelmez.
+                delivered · bounced · complained: Teslimat, geri dönme veya şikâyet kanıtı kaydedildi. Demoda delivered simülasyon sonucudur.
+                unknown: Sonuç belirsiz. Yeni bir gönderim oluşturma. Durumu ve olayları takip et.
+                cancelled · expired · suppressed · failed: Mesaj iptal edildi, süresi doldu, engellendi veya gönderim başarısız oldu.
+              before:
+                params.messageId: "{{mesaj}}"
+              after:
+                expect:
+                  status: 200
+                  body.state:
+                    exists: true
+                save:
+                  durum: body.state
+              beforeHint: Bu örnek için önce Mesaj gönder işlemindeki yanıt sonrası örneğiyle mesaj değişkenini kaydet.
+        /v1/messages/{messageId}/cancel:
+          post:
+            summary: Mesajı iptal et
+            description: Planlanmış veya henüz teslimata geçmemiş bir mesajı iptal eder. Planlı yenileme örneğini gönder,
+              İptale geç seçeneğini kullan ve kimliği kontrol ettikten sonra Gönder’e bas.
+            responses:
+              "200":
+                description: 200 ve cancelled iptali doğrular. İşçi önce davranmışsa 409 döner. Bu durumda aynı mesajı sorgula.
+                  Gönderilen ileti geri çağrılamaz.
+              "400":
+                description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
+              "401":
+                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+              "403":
+                description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
+              "404":
+                description: Mesaj bulunamadı veya bu uygulamanın kapsamı dışında.
+              "409":
+                description: İptal için geç kalındı. Mesajın durumunu sorgula.
+              "429":
+                description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
+              "503":
+                description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
+            x-hodemail-console:
+              hint: Teslimata geçmemiş bir mesajı iptal et. Planlı yenileme örneğiyle deneyebilirsin.
+              permission: messages.cancel
+              fields:
+                messageId · zorunlu: Mesajı kaydederken dönen id değerini URL yolunda kullan. msg_ ile başlar. Sonrasında 16–64
+                  harf, rakam, alt çizgi veya tire bulunur.
+                Gövdesiz POST: Gövde ve Idempotency-Key gönderilmez. İptal edilmiş bir mesaj için aynı işlemi tekrar yapmak
+                  güvenlidir.
+              before:
+                headers.Accept: application/json
+              after:
+                expect:
+                  status: 200
+                  body.state: cancelled
+        /v1/events:
+          get:
+            summary: Olay akışı
+            description: Uygulama ve ortam kapsamındaki olayları kayda eklenme sırasıyla okur. Mesajın kaydını, gönderim
+              denemesini ve teslimat ya da iptal olaylarını izle.
+            responses:
+              "200":
+                description: items her olay için eventId, kind, recordedAt ve o sürümdeki message kaydını taşır. nextCursor
+                  sonraki okuma konumudur.
+              "400":
+                description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
+              "401":
+                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+              "403":
+                description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
+              "410":
+                description: İmleç artık geçersiz. Mesaj durumlarını uzlaştırdıktan sonra ilk sayfadan başla.
+              "429":
+                description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
+              "503":
+                description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
+            x-hodemail-console:
+              hint: Durum değişikliklerini sırayla incele ve imleçle sonraki sayfaya geç.
+              permission: events.read
+              fields:
+                limit · isteğe bağlı: 1–100 arasında tam sayı. API varsayılanı 50. Konsol 10 ile başlar. Sayfalamayı denemek
+                  için 1 gir.
+                after · isteğe bağlı: İlk sayfa için boş bırak. Devamında bir önceki yanıtın nextCursor değerini kullan. Geçerli
+                  imleç 16–512 karakterden oluşur.
+              usage:
+                Sayfalama: Sayfayı işledikten sonra nextCursor değerini sakla. Boş sayfada da aynı konumdan sorgulamaya devam
+                  et. Otomatik yeniden gönderim yapılmaz.
+                Tekrar ve sıralama: Aynı akışta eventId ile tekrarları ayır. Mesajın durumunu yalnızca daha yüksek bir revision
+                  ile güncelle. Bekleyen iş etkilerini ayrıca kontrol et.
+                Kurtarma: Olaylar yedi gün tutulur. 410 sonrası mesajları sorgulayıp uzlaştır ve ilk sayfadan başla. Yedekten
+                  dönüşte eski imleci bırak. Yeni akışta daha düşük olsa bile geri yüklenen sürümü temel al ve
+                  aboneleri yeniden açmadan önce uzlaştır.
+              before:
+                params.limit: 2
+              after:
+                expect:
+                  status: 200
+                  body.items:
+                    exists: true
+                save:
+                  imlec: body.nextCursor
+        /v1/capabilities:
+          get:
+            summary: Yetkiler
+            description: Uygulamanın hangi ortamda hangi gönderici ve şablonları kullanabildiğini gösterir. Sayfa açılırken
+              bu işlem otomatik çalışır. Gönder’e basarak yanıtın tamamını inceleyebilirsin.
+            responses:
+              "200":
+                description: 200 yetki bilgisinin okunduğunu doğrular. Durdurulmuş bir serviste de bu işlem çalışabilir.
+              "400":
+                description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
+              "401":
+                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+              "403":
+                description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
+              "429":
+                description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
+              "503":
+                description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
+            x-hodemail-console:
+              hint: Etkin şablonları, izinleri ve demo oturumunun sınırlarını incele.
+              permission: Geçerli uygulama anahtarı
+              fields:
+                Parametre yok: Gövde, sorgu parametresi ve Idempotency-Key kullanılmaz.
+              usage:
+                organization · project · application · environment: Demo kapsamı hodetech / sample / backend / development. Ürün
+                  sunucusu bu dört alanı beklediği kapsamla karşılaştırmalı.
+                scopes · credentialExpiresAt: İzin listesi ve UTC cinsinden anahtarın son geçerlilik zamanı.
+                templates: Gönderici profili, şablon adı, sürüm, diller, planlama desteği ve yanıt profilleri. Gönderim için
+                  messages.write gerekir.
+                limitPerMinute · recipientLimitPerHour: Uygulama ve alıcı bazında sınırlar. Kalan kota veya servisin anlık sağlık durumu gösterilmez.
+              before:
+                headers.Accept: application/json
+              after:
+                expect:
+                  status: 200
+                  body.project: sample
+                  body.environment: development

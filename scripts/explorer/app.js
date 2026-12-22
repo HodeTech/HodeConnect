@@ -1,3 +1,5 @@
+import { openGuide } from "./guide.js";
+import { setupForms } from "./forms.js";
 const el = (id) => document.getElementById(id);
 const node = (tag, text, className) => {
   const item = document.createElement(tag);
@@ -12,31 +14,10 @@ const time = (value) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-const labels = {
-  submitMessage: [
-    "Mesaj gönder",
-    "Şablonu seç ve JSON gövdesini düzenle. Gerçek e-posta gönderilmez.",
-  ],
-  getMessage: [
-    "Mesaj durumu",
-    "Mesajın son durumunu ve işlem zamanlarını sorgula.",
-  ],
-  cancelMessage: [
-    "Mesajı iptal et",
-    "Teslimata geçmemiş bir mesajı iptal et. Planlı yenileme örneğiyle deneyebilirsin.",
-  ],
-  listEvents: [
-    "Olay akışı",
-    "Durum değişikliklerini sırayla incele ve imleçle sonraki sayfaya geç.",
-  ],
-  getCapabilities: [
-    "Yetkiler",
-    "Etkin şablonları, izinleri ve demo oturumunun sınırlarını incele.",
-  ],
-};
 const ops = new Map();
 let disconnectedReason = "",
   connected = false,
+  forms,
   model,
   active,
   busy = false,
@@ -82,6 +63,19 @@ function tab(group, id) {
     const str = json(id === "meta" ? last.headers : last.data);
     const result = el("result");
     result.replaceChildren();
+    if (id === "checks") {
+      for (const { description, pass } of last.checks) {
+        result.append(
+          node(
+            "span",
+            (pass ? "✓ " : "✕ ") + description + "\n",
+            pass ? "val" : "failed-check",
+          ),
+        );
+      }
+      result.scrollTop = 0;
+      return;
+    }
     // Only JSON punctuation goes through the tokenizer. Never render HTML.
     const pattern =
       /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi;
@@ -119,16 +113,19 @@ function route() {
 }
 function example() {
   const name = el("example").value;
-  const body = structuredClone(model.examples[name]);
+  const body = structuredClone(
+    active.requestBody.content["application/json"].examples[name].value,
+  );
   const now = Date.now();
   if (name === "renewal") {
     body.sendAt = stamp(now + 300000);
     body.template.variables.renewalDate = stamp(now + 86400000).slice(0, 10);
   }
-  body.expiresAt = stamp(now + (name === "sign-in" ? 240000 : 600000));
+  body.expiresAt = stamp(now + (name === "login" ? 240000 : 600000));
   return json(body);
 }
 function newRequest() {
+  el("media").selectedIndex = 0;
   initial = example();
   sent = false;
   el("json").value = initial;
@@ -173,7 +170,14 @@ function schema() {
   }
   area.append(node("strong", "HTTP yanıtları"));
   for (const [status, response] of Object.entries(active.responses)) {
-    area.append(node("p", status + " · " + resolve(response).description));
+    area.append(
+      node(
+        "p",
+        status +
+          " · " +
+          (response.description ?? resolve(response).description),
+      ),
+    );
   }
 }
 function resetResponse() {
@@ -183,6 +187,9 @@ function resetResponse() {
   el("result").replaceChildren();
   el("metrics").replaceChildren();
   el("actions").replaceChildren();
+  el("checksTab").disabled = true;
+  el("checksTab").textContent = "Testler";
+  el("checksTab").classList.remove("failed-check");
   el("copyResult").disabled = true;
   el("emptyTitle").textContent = busy
     ? "İstek gönderiliyor…"
@@ -196,9 +203,9 @@ function resetResponse() {
 function select(id) {
   if (busy) return;
   active = ops.get(id);
-  const [title, description] = labels[id];
-  el("title").textContent = title;
-  el("description").textContent = description;
+  forms.select(active);
+  el("title").textContent = active.summary;
+  el("description").textContent = active["x-hodemail-console"].hint;
   for (const item of el("operations").children) {
     if (item.dataset.op === id) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
@@ -242,6 +249,16 @@ function show(entry) {
   el("empty").hidden = true;
   el("result").hidden = false;
   el("copyResult").disabled = false;
+  if (entry.checks.length) {
+    const passed = entry.checks.filter((row) => row.pass).length;
+    el("checksTab").disabled = false;
+    el("checksTab").textContent =
+      "Testler " + passed + "/" + entry.checks.length;
+    el("checksTab").classList.toggle(
+      "failed-check",
+      passed < entry.checks.length,
+    );
+  }
   tab("outputTabs", "body");
   el("status").textContent =
     data.state ??
@@ -252,7 +269,7 @@ function show(entry) {
     const next = (id, send) => {
       el("messageId").value = data.id;
       select(id);
-      if (send) execute();
+      if (send) execute(true);
       else el("run").focus();
     };
     if (["scheduled", "queued", "retry_wait"].includes(data.state))
@@ -262,31 +279,19 @@ function show(entry) {
   if (events() && data.items?.length && data.nextCursor) {
     action("Sonraki sayfa →", () => {
       el("after").value = data.nextCursor;
-      execute();
+      execute(true);
     });
   }
-  const help = {
-    400: "Parametreleri ve başlıkları kontrol et.",
-    401: "Demo oturumu sona erdi. Terminalde pnpm demo:ui ile yeniden başlat.",
-    403: "Bu işlem veya şablon için izin yok.",
-    404: hasId() ? "Bu kimlikle bir mesaj bulunamadı." : "İşlem bulunamadı.",
-    409: submission()
-      ? "Bu anahtar farklı içerikle kullanıldı. Yeni bir mesaj için Başlıklar bölümünde yeni anahtar üret."
-      : "Teslimata geçilmiş bir mesaj iptal edilemez.",
-    410: "İmleç geçersiz. Önce takip ettiğin mesajları sorgulayıp kayıtlarınla karşılaştır. Sonra imleci temizleyip ilk sayfadan başla.",
-    413: "İstek gövdesi 32 KiB sınırını aşıyor.",
-    422:
-      "İstek alanlarını ve UTC tarihlerini kontrol et." +
-      (data.field ? " Alan — " + data.field : ""),
-    429: "İstek sınırına ulaşıldı.",
-    502: submission()
-      ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
-      : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene.",
-    503: "Servis şu an kullanılamıyor.",
-  };
+  const help =
+    status === 502
+      ? submission()
+        ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
+        : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene."
+      : active.responses[status]?.description;
   warn(
     status >= 400
-      ? (help[status] ?? "İstek tamamlanamadı.") +
+      ? (help ?? "İstek tamamlanamadı.") +
+          (data.field ? " Alan · " + data.field : "") +
           (headers["retry-after"]
             ? " " + headers["retry-after"] + " saniye bekle."
             : "")
@@ -305,7 +310,7 @@ function displayHistory() {
         entry.status,
         "tag " + (entry.status < 300 ? "success" : "failed"),
       ),
-      node("span", labels[entry.op][0]),
+      node("span", ops.get(entry.op).summary),
       node("time", time(entry.at)),
     );
     list.append(item);
@@ -321,10 +326,36 @@ async function request(path, options = {}) {
     signal: AbortSignal.timeout(10000),
   });
 }
-async function execute() {
+async function execute(followup = false) {
   if (!connected || busy || !active) return;
   warn();
-  const options = { method: active.method };
+  if (submission()) {
+    if (new Blob([el("json").value]).size > 32768)
+      return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
+    if (!sent && el("json").value === initial)
+      el("json").value = initial = example();
+  }
+  let program;
+  try {
+    const applied = forms.apply(submission());
+    program = applied.program;
+    route();
+    lines();
+    if (applied.changedTarget && (active.id === "cancelMessage" || followup)) {
+      resetResponse();
+      tab("inputTabs", "params");
+      return warn(
+        "Betik hedefi değiştirdi. Parametreleri kontrol ettikten sonra Gönder’e bas.",
+      );
+    }
+  } catch (error) {
+    tab("inputTabs", "scripts");
+    return warn(error.message);
+  }
+  const options = {
+    method: active.method,
+    headers: { Accept: el("accept").value },
+  };
   if (
     hasId() &&
     !/^msg_[a-zA-Z0-9_-]{16,64}$/.test(el("messageId").value.trim())
@@ -350,8 +381,7 @@ async function execute() {
       el("intent").focus();
       return warn("Anahtar 16–96 harf, rakam, alt çizgi veya tire içermeli.");
     }
-    if (!sent && el("json").value === initial)
-      el("json").value = initial = example();
+
     if (new Blob([el("json").value]).size > 32768)
       return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
     try {
@@ -363,7 +393,8 @@ async function execute() {
     }
     options.body = el("json").value;
     options.headers = {
-      "Content-Type": "application/json",
+      ...options.headers,
+      "Content-Type": el("media").value,
       "Idempotency-Key": el("intent").value,
     };
     sent = true;
@@ -372,7 +403,7 @@ async function execute() {
   busy = true;
   resetResponse();
   const controls = document.querySelectorAll(
-    "nav button,#example,#run,#fresh,input,textarea,#newKey,#format",
+    "nav button,select,#scripts button,#run,#fresh,input,textarea,#newKey,#format",
   );
   controls.forEach((c) => (c.disabled = true));
   const start = performance.now();
@@ -390,6 +421,11 @@ async function execute() {
     );
     if (response.status === 202) el("messageId").value = data.id;
     show({
+      checks: forms.check(program, {
+        status: response.status,
+        body: data,
+        headers,
+      }),
       status: response.status,
       ms,
       data,
@@ -428,15 +464,34 @@ async function copy(text) {
   }
 }
 function connect() {
-  el("run").onclick = execute;
+  forms = setupForms(el, json, () => {
+    resetResponse();
+    warn();
+  });
+  el("openGuide").disabled = false;
+  el("openGuide").onclick = () =>
+    openGuide({
+      op: active,
+      common: model.spec["x-hodemail-console"],
+      example: submission() ? JSON.parse(example()) : undefined,
+      node,
+    });
+  el("closeGuide").onclick = () => el("guide").close();
+  el("run").onclick = () => execute();
   el("example").onchange = newRequest;
   el("fresh").onclick = newRequest;
   el("newKey").onclick = () => {
     el("intent").value = crypto.randomUUID();
     warn();
+    sent = false;
+    resetResponse();
     notice("Yeni anahtar hazır");
   };
-  el("json").oninput = lines;
+  el("intent").oninput = resetResponse;
+  el("json").oninput = () => {
+    lines();
+    if (last) resetResponse();
+  };
   el("json").onscroll = () => (el("numbers").scrollTop = el("json").scrollTop);
   for (const name of ["messageId", "limit", "after"])
     el(name).oninput = () => {
@@ -444,6 +499,8 @@ function connect() {
       route();
     };
   el("format").onclick = () => {
+    if (el("json").value.length > 32768)
+      return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
     try {
       el("json").value = json(JSON.parse(el("json").value));
       lines();
@@ -469,6 +526,7 @@ function connect() {
       (e.ctrlKey || e.metaKey) &&
       e.key === "Enter" &&
       !e.repeat &&
+      !el("guide").open &&
       !el("run").disabled
     ) {
       e.preventDefault();
@@ -477,14 +535,24 @@ function connect() {
   });
 }
 async function start() {
-  model = await (
-    await fetch("/model.json", { credentials: "omit", redirect: "error" })
-  ).json();
+  const configuration = await fetch("/model.json", {
+    credentials: "omit",
+    redirect: "error",
+  });
+  model = await configuration.json();
+  if (model.code === "demo_contract_invalid")
+    return disconnect(
+      "OpenAPI konsol dosyası geçersiz. contracts/openapi.console.overlay.yaml dosyasını kontrol edip sayfayı yenile.",
+    );
+  const common = model.spec["x-hodemail-console"];
+  el("scriptHelp").replaceChildren(
+    ...common.help.map((line) => node("p", line)),
+  );
   el("base").textContent = model.api;
   el("version").textContent = "v" + model.spec.info.version;
   for (const [path, methods] of Object.entries(model.spec.paths)) {
     for (const [verb, entry] of Object.entries(methods)) {
-      if (Object.hasOwn(labels, entry.operationId))
+      if (entry.operationId && entry["x-hodemail-console"])
         ops.set(entry.operationId, {
           ...entry,
           parameters: [
@@ -497,12 +565,17 @@ async function start() {
         });
     }
   }
-  for (const [id, [label]] of Object.entries(labels)) {
-    const op = ops.get(id);
+  for (const [id, op] of ops) {
+    if (op.requestBody) {
+      for (const [name, label] of Object.entries(
+        op["x-hodemail-console"].examples,
+      ))
+        el("example").add(new Option(label, name));
+    }
     const button = node("button", "");
     button.dataset.op = id;
     button.title = op.method + " " + op.path;
-    button.append(method(op), node("span", label));
+    button.append(method(op), node("span", op.summary));
     button.onclick = () => select(id);
     el("operations").append(button);
   }

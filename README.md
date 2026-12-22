@@ -29,7 +29,7 @@ pnpm test
 
 ### Tarayıcıdan dene
 
-`pnpm demo:ui` komutunu çalıştır ve [HodeMail API Konsolu’nu](http://127.0.0.1:3101/) aç. **Mesaj gönder → Gönder → Durumu sorgula** ile ilk denemeni yapabilirsin. [Konsol rehberi](docs/integration.md#api-konsolu) diğer işlemleri ve tekrar denemeyi açıklar.
+`pnpm demo:ui` komutunu çalıştır ve [HodeMail API Konsolu’nu](http://127.0.0.1:3101/) aç. **Mesaj gönder → Gönder → Durumu sorgula** ile ilk denemeni yapabilirsin. Her işlemin **Dokümantasyon** düğmesi alanları ve yanıtları açıklar. Rehberler ve hazır betikler [OpenAPI katmanından](contracts/openapi.console.overlay.yaml) düzenlenir. [Konsol rehberinde](docs/integration.md#api-konsolu) istekleri düzenlemeyi ve **Betikler** ile bir gönderimi doğrulayıp kimliğini sonraki isteğe aktarmayı deneyebilirsin.
 
 Konsol örnek uygulamanın API’sini de `127.0.0.1:3100` üzerinde başlatır. Aynı anda yalnızca bir demo çalıştır. Anahtar yerel sunucuda kalır. Teslimat simüle edilir. Yalnızca örnek veri kullan. Bir saat sonra veya Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir.
 

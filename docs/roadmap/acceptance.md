@@ -141,3 +141,4 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 ## Local API console · 22 December 2026
 
 - M1-01, M1-02, M1-03 · T01, T02, T05, T08 · [Browser and local HTTP checks](phases/01-rest/implementation.md#local-api-console) cover ordinary replay, edited-body conflict, pre-dispatch cancellation and ordered pages on the sample sink. The console adds no provider evidence or production approval.
+- M1-01, M1-02, M1-03 · T01, T02, T03, T05, T08 · [Editable request checks](phases/01-rest/implementation.md#request-editing-and-checks) exercise header choices, deterministic request fields, result comparisons, rejected scripts and use of a captured ID in a status read.

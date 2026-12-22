@@ -31,6 +31,9 @@
       <symbol id="lines" viewBox="0 0 24 24">
         <path d="M4 5h16M9 10h11M9 15h7M4 20h12" />
       </symbol>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14" />
+      </symbol>
       <symbol id="plus" viewBox="0 0 24 24">
         <path d="M12 4v16M4 12h16" />
       </symbol>
@@ -81,16 +84,26 @@
       <main>
         <div class="heading">
           <div>
-            <h1 id="title">Mesaj gönder</h1>
+            <h1 id="title">API Konsolu</h1>
             <p id="description"></p>
           </div>
-          <button
-            class="outline"
-            id="fresh"
-            title="Yeni anahtar ve güncel tarihlerle örneği yükle"
-          >
-            <svg class="icon"><use href="#plus" /></svg>Yeni istek
-          </button>
+          <div class="heading-actions">
+            <button
+              class="outline"
+              id="openGuide"
+              aria-haspopup="dialog"
+              disabled
+            >
+              <svg class="icon"><use href="#book" /></svg>Dokümantasyon
+            </button>
+            <button
+              class="outline"
+              id="fresh"
+              title="Yeni anahtar ve güncel tarihlerle örneği yükle"
+            >
+              <svg class="icon"><use href="#plus" /></svg>Yeni istek
+            </button>
+          </div>
         </div>
         <div class="address">
           <span class="method" id="method"></span>
@@ -112,17 +125,14 @@
           <section class="panel" aria-label="İstek">
             <div class="panel-head">
               <h2>İstek</h2>
-              <select id="example" aria-label="İstek örneği">
-                <option value="incident">Olay bildirimi</option>
-                <option value="sign-in">Giriş kodu</option>
-                <option value="renewal">Planlı yenileme</option>
-              </select>
+              <select id="example" aria-label="İstek örneği"></select>
             </div>
             <div class="tabs" id="inputTabs">
               <button data-view="params" aria-pressed="true" id="paramTab">
                 Gövde
               </button>
               <button data-view="headers">Başlıklar</button>
+              <button data-view="scripts" id="scriptsTab">Betikler</button>
               <button data-view="schema">Şema</button>
               <button
                 class="iconbutton"
@@ -191,9 +201,13 @@
             <div id="headers" class="pane fields" hidden>
               <strong>Authorization</strong>
               <p>Geçici demo anahtarı yerel sunucuda eklenir.</p>
+              <label for="accept">Accept</label>
+              <select id="accept"></select>
+              <p>API, yanıtları JSON olarak döndürür.</p>
               <div id="postHeaders">
-                <strong>Content-Type</strong>
-                <p>application/json</p>
+                <label for="media">Content-Type</label>
+                <select id="media"></select>
+                <p>Desteklenmeyen içerik türünü denemek için text/plain seç.</p>
                 <label for="intent">Idempotency-Key</label>
                 <input
                   id="intent"
@@ -211,6 +225,52 @@
                 </p>
               </div>
             </div>
+            <div id="scripts" class="pane fields" hidden>
+              <div class="script-head">
+                <strong>İşleme özel betikler</strong>
+                <button class="text" id="clearSteps">Betikleri temizle</button>
+              </div>
+              <p>
+                İsteğe bağlı JSON kuralları yalnızca bu sekmede çalışır. Sayfa
+                yenilendiğinde silinir.
+              </p>
+              <div class="script-head">
+                <label for="before">İstek öncesi</label>
+                <button id="beforeExample" class="text">Örnek yükle</button>
+              </div>
+              <textarea
+                id="before"
+                aria-describedby="beforeNote"
+                placeholder="{}"
+                spellcheck="false"
+                autocomplete="off"
+              ></textarea>
+              <p id="beforeNote"></p>
+              <div class="script-head">
+                <label for="afterScript">Yanıt sonrası</label>
+                <button id="afterExample" class="text">Örnek yükle</button>
+              </div>
+              <textarea
+                id="afterScript"
+                placeholder="{}"
+                spellcheck="false"
+                autocomplete="off"
+              ></textarea>
+              <p>
+                expect değerleri karşılaştırır. save başarılı kontrollerden
+                sonra değişkenleri saklar. Sonucu Yanıt → Testler bölümünde
+                incele.
+              </p>
+              <details>
+                <summary>Betikler nasıl çalışır?</summary>
+                <div id="scriptHelp"></div>
+              </details>
+              <div class="script-head">
+                <strong>Değişkenler</strong>
+                <button id="clearVars" class="text">Temizle</button>
+              </div>
+              <pre id="variables"></pre>
+            </div>
             <div id="schema" class="pane fields" hidden></div>
             <footer>
               <span id="requestNote"></span><kbd id="shortcut">⌘ ↵</kbd>
@@ -224,6 +284,9 @@
             <div class="tabs" id="outputTabs">
               <button data-view="body" aria-pressed="true">Gövde</button>
               <button data-view="meta">Başlıklar</button>
+              <button data-view="checks" id="checksTab" disabled>
+                Testler
+              </button>
               <button
                 class="iconbutton"
                 id="copyResult"
@@ -294,6 +357,16 @@
         </div>
       </main>
     </div>
+    <dialog id="guide" aria-labelledby="guideTitle">
+      <header>
+        <div>
+          <div class="caption">API DOKÜMANTASYONU</div>
+          <h2 id="guideTitle"></h2>
+        </div>
+        <button class="outline" id="closeGuide" autofocus>Kapat</button>
+      </header>
+      <article id="guideBody" tabindex="0"></article>
+    </dialog>
     <div id="toast" role="status" hidden></div>
   </body>
 </html>

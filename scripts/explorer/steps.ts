@@ -1,0 +1,221 @@
+// Pure, bounded data transformations shared by the browser and the test suite.
+type Scalar = string | number | boolean | null;
+type Fields = Record<string, string>;
+type Variables = Map<string, Scalar>;
+type Check = { path: string; expected: Scalar; exists: boolean };
+export const formats = [
+  "application/json",
+  "application/json; charset=utf-8",
+  "text/plain",
+];
+export const accepts = ["application/json", "*/*"];
+const record = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+const scalar = (v: unknown): v is Scalar =>
+  v === null ||
+  typeof v === "string" ||
+  typeof v === "boolean" ||
+  Number.isFinite(v);
+const variable = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
+function entries(value: unknown) {
+  if (!record(value) || Object.keys(value).length > 16)
+    throw Error("En çok 16 alanlı bir JSON nesnesi kullan.");
+  return Object.entries(value);
+}
+function read(text: string, label: string) {
+  if (text.length > 4096)
+    throw Error(label + " en çok 4096 karakter olabilir.");
+  try {
+    return entries(JSON.parse(text.trim() || "{}"));
+  } catch {
+    throw Error(
+      label + " için geçerli bir JSON nesnesi gir (en fazla 16 alan).",
+    );
+  }
+}
+function parts(path: string) {
+  const keys = path.split(".");
+  if (
+    keys.length > 8 ||
+    !keys.every(
+      (k) =>
+        /^[A-Za-z0-9_-]{1,64}$/.test(k) &&
+        !["__proto__", "prototype", "constructor"].includes(k),
+    )
+  )
+    throw Error("Geçersiz alan yolu. Örnek biçim body.template.locale");
+  return keys;
+}
+function resolve(
+  value: unknown,
+  vars: Variables,
+  dynamic?: { now: number; uuid: string },
+): Scalar {
+  if (!scalar(value))
+    throw Error("Alan değeri metin, sayı, boolean veya null olmalı.");
+  if (typeof value !== "string" || !value.includes("{{")) return value;
+  const name = /^\{\{([^{}]+)\}\}$/.exec(value)?.[1];
+  if (!name) throw Error("Değişkeni tek başına kullan. Örneğin {{messageId}}");
+  if (dynamic && name === "uuid") return dynamic.uuid;
+  if (dynamic && /^now\+[0-9]{1,6}$/.test(name))
+    return (
+      new Date(dynamic.now + Number(name.slice(4)) * 1000)
+        .toISOString()
+        .slice(0, 19) + "Z"
+    );
+  if (!vars.has(name))
+    throw Error(
+      "Değişken bulunamadı. Önce ilgili isteği çalıştır veya değişken adını kontrol et.",
+    );
+  return vars.get(name)!;
+}
+
+export function prepare(
+  text: string,
+  fields: Fields,
+  source: string | undefined,
+  vars: Variables,
+  dynamic: { now: number; uuid: string },
+) {
+  const patch = read(text, "İstek öncesi");
+  const result = { ...fields };
+  let body: unknown;
+  for (const [path, input] of patch) {
+    const [root, ...keys] = parts(path);
+    const value = resolve(input, vars, dynamic);
+    if (root === "body" && keys.length && source !== undefined) {
+      if (body === undefined) {
+        try {
+          body = JSON.parse(source);
+        } catch {
+          throw Error("Gövde geçerli bir JSON olmalı.");
+        }
+      }
+      let target = body;
+      const leaf = keys.pop()!;
+      for (const key of keys) {
+        if (!record(target) || !Object.hasOwn(target, key))
+          throw Error("Gövde yolu bulunamadı · " + path);
+        target = target[key];
+      }
+      if (
+        !record(target) ||
+        (!Object.hasOwn(target, leaf) &&
+          !(keys.length === 0 && leaf === "reference"))
+      )
+        throw Error("Gövde alanı bulunamadı · " + path);
+      target[leaf] = value;
+    } else if (
+      Object.hasOwn(fields, path) &&
+      (typeof value === "string" || typeof value === "number")
+    ) {
+      const val = String(value);
+      if (
+        (path === "headers.Accept" && !accepts.includes(val)) ||
+        (path === "headers.Content-Type" && !formats.includes(val))
+      )
+        throw Error("Başlıklar sekmesindeki değerlerden birini seç.");
+      result[path] = val;
+    } else throw Error("Bu işlemde düzenlenemeyen alan · " + path);
+  }
+  return {
+    fields: result,
+    body: body === undefined ? source : JSON.stringify(body, null, 2),
+  };
+}
+
+function responsePath(path: string) {
+  const [root, ...keys] = parts(path);
+  if (
+    path !== "status" &&
+    !(root === "body" && keys.length) &&
+    !(root === "headers" && keys.length === 1)
+  )
+    throw Error("Yanıt için status, body.alan veya headers.başlık kullan.");
+  return path;
+}
+
+// Compile before dispatch. A malformed post-request step must never trigger a write.
+export function plan(text: string, vars: Variables) {
+  const checks: Check[] = [];
+  const saves = new Map<string, string>();
+  for (const [action, params] of read(text, "Yanıt sonrası")) {
+    if (action === "expect") {
+      for (const [path, value] of entries(params)) {
+        const exists =
+          record(value) &&
+          value.exists === true &&
+          Object.keys(value).length === 1;
+        checks.push({
+          path: responsePath(path),
+          exists,
+          expected: exists ? null : resolve(value, vars),
+        });
+      }
+    } else if (action === "save") {
+      for (const [name, path] of entries(params)) {
+        if (!variable.test(name) || name === "uuid" || typeof path !== "string")
+          throw Error("save içinde değişken adı ve yanıt yolu kullan.");
+        saves.set(name, responsePath(path));
+      }
+    } else
+      throw Error("Yanıt sonrasında yalnızca expect ve save kullanılabilir.");
+  }
+  return { checks, saves };
+}
+
+export function evaluate(
+  program: ReturnType<typeof plan>,
+  response: { status: number; body: unknown; headers: Fields },
+  vars: Variables,
+) {
+  function get(path: string) {
+    let current: unknown = response;
+    for (const [i, key] of path.split(".").entries()) {
+      const name =
+        i === 1 && path.startsWith("headers.") ? key.toLowerCase() : key;
+      if (!record(current) && !Array.isArray(current)) return;
+      if (!Object.hasOwn(current, name)) return;
+      current = (current as Record<string, unknown>)[name];
+    }
+    return current;
+  }
+  const results = program.checks.map(({ path, exists, expected }) => {
+    const value = get(path);
+    const pass = exists ? value !== undefined : expected === value;
+    const display =
+      value === undefined ? "alan yok" : JSON.stringify(value).slice(0, 120);
+    return {
+      pass,
+      description:
+        path +
+        " · " +
+        (exists ? "alan mevcut" : JSON.stringify(expected)) +
+        (pass ? "" : " · Gelen değer " + display),
+    };
+  });
+  const staged: Variables = new Map();
+  for (const [name, path] of program.saves) {
+    const value = get(path);
+    if (scalar(value)) staged.set(name, value);
+    else
+      results.push({
+        pass: false,
+        description: name + " · " + path + " tek bir değer içermeli.",
+      });
+  }
+  if (results.every((r) => r.pass)) {
+    for (const [name, value] of staged) {
+      vars.set(name, value);
+      results.push({
+        pass: true,
+        description: name + " değişkeni kaydedildi.",
+      });
+    }
+  } else if (staged.size)
+    results.push({
+      pass: false,
+      description: "Kontroller başarısız. Değişkenler güncellenmedi.",
+    });
+  return results;
+}

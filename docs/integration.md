@@ -18,6 +18,38 @@ Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md)
 
 Güvendiğin, paylaşılmayan bir geliştirme bilgisayarında yalnızca sentetik verilerle çalış. Konsol, beş işlemi yerel sunucu üzerinden çağırır. Makinedeki diğer süreçler de bu demoya erişebilir. Portları paylaşma veya dışarı yönlendirme. Ürün uygulamalarında erişim anahtarını kendi sunucunda tut.
 
+### İstekleri düzenle ve kontrol et
+
+Her işlemde **Dokümantasyon** ile yetkiyi, alan kurallarını, örnek yanıtı ve hata açıklamalarını aç. **Şema** teknik sözleşmeyi özetler. **Gövde** yalnızca mesaj gönderiminde vardır. Diğer işlemlerde **Parametreler** altında mesaj kimliğini ya da sayfalama alanlarını düzenle. İptal gövdesizdir. **Başlıklar** içinde `Accept` seçilebilir. Gönderimde ayrıca `Content-Type` ile `Idempotency-Key` düzenlenir. Örneğin `text/plain` göndererek `415` yanıtını inceleyebilirsin. `Authorization` sunucuda kalır.
+
+**Betikler** her işleme ayrı, isteğe bağlı JSON kuralları uygular. İki editörde de **Örnek yükle** bulunur. Aşağıdaki akışla bir isteğin sonucunu bir sonraki istekte kullanabilirsin.
+
+1. **Mesaj gönder → Betikler** altında iki editörde de **Örnek yükle** seç. İstek öncesi kuralı dili değiştirir ve yeni bir referans oluşturur. Yanıt sonrası kuralı kabulü ve durum adresini doğrular, kimliği `mesaj` adıyla saklar.
+2. **Gönder → Yanıt → Testler** ile sonuçları incele. Kimlik kaydedildiyse **Mesaj durumu → Betikler → İstek öncesi** alanında **Örnek yükle** seç. `{{mesaj}}` değeri kimlik alanını doldurur. **Gönder** ile durumu oku.
+
+| Kural | Davranış |
+| --- | --- |
+| İstek öncesi | Seçili işlemin betik panelinde gösterilen alanları değiştirir. Gövdede var olan alanlara ve `body.reference` alanına yazabilirsin. Anahtar yalnızca Başlıklar’dan değiştirilir. Bir betik iptal hedefini değiştirirse önce yeni kimliği doğrula. |
+| Dinamik değerler | `{{uuid}}` ve UTC’de 300 saniye sonrası için `{{now+300}}` kullan. Değişkeni değerin tamamı olarak yaz. Aynı gönderimi tekrarlarken üretilen değerler korunur. Yeni gönderim için yeni anahtar üret. |
+| `expect` | Değer ve türü birlikte karşılaştırır. `{"exists":true}` alanın varlığını denetler. `body.items.0.kind` ilk olay türünü okur. |
+| `save` | Bütün kontroller geçerse seçilen tekil değerleri birlikte kaydeder. Hata olursa önceki değişkenler korunur. HTTP yanıtı ve test sonucu ayrı gösterilir. |
+
+Betikler yalnızca bu sayfanın belleğinde tutulur. Her editör için 4096 karakter, her kural nesnesi için 16 alan sınırı vardır. Betikler JavaScript çalıştırmaz, ağ isteği başlatmaz ve kalıcı kayıt oluşturmaz. Kurallar hatalıysa gönderim başlamaz. Yanıt testinin başarısız olması daha önce kabul edilen mesajı geri almaz. Gönderim belirsizse aynı anahtarı, kuralları ve gövdeyi koru. Yeni istek örneği sıfırlar, betikleri korur. Betik ve değişkenleri ayrı temizleyebilir veya sayfayı yenileyebilirsin.
+
+### OpenAPI üzerinden konsolu güncelle
+
+[Konsol katmanında](../contracts/openapi.console.overlay.yaml) `actions[0].update.paths` altından yolu ve HTTP metodunu seç. [OpenAPI Overlay 1.0](https://spec.openapis.org/overlay/v1.0.0.html) biçiminin tek kök güncellemesi desteklenir. [Temel sözleşme](../contracts/openapi.yaml) katalog arşivinin doğruladığı dosyadır. Konsol metinleri ve test örnekleri için yalnızca katmanı düzenle.
+
+| OpenAPI alanı | Konsolda göründüğü yer |
+| --- | --- |
+| `summary`, `description`, `responses.<kod>.description` | İşlem adı, rehber, yanıtlar ve hata önerileri |
+| `x-hodemail-console.hint`, `permission`, `fields`, `usage` | Kısa açıklama, yetki, alan kılavuzu ve işleme özel kullanım |
+| `x-hodemail-console.examples` | Gönderim örneklerinin adları ve sırası. Gövde verileri temel sözleşmedeki dosyalardan gelir. |
+| `x-hodemail-console.before`, `after`, `beforeHint` | İki editördeki **Örnek yükle** seçenekleri ve isteğe bağlı açıklama |
+| Kök `x-hodemail-console` | Ortak erişim açıklaması, istek takibi ve betik yardımı |
+
+YAML dosyasını kaydet ve konsolu yenile. Sayfa içindeki taslaklar silinir. Hazır betikleri kullanmak için editöre yükle. Değişiklikler için yeniden derleme gerekmez. **OpenAPI** düğmesi Türkçe açıklamalar, JSON kuralları ve gömülü örneklerle birleşik belgeyi indirir. Kişisel düzenlemeler veya oturum değerleri bu belgeye eklenmez. Katman hatalıysa dosyayı düzeltip sayfayı yenile. Değişikliği kayda almadan önce `pnpm verify` çalıştır.
+
 ## Ürün, servis ve erişim anahtarı
 
 Her kayıt tek bir `organization / project / app / environment` birleşimidir. Bir ürün içindeki ayrı servisler farklı gönderenlere, kotalara ve olay günlüklerine sahip olabilir. Aşağıdaki örnekler önerilen ayrımı gösterir. Bu ürünlere henüz bağlantı yapılmadı.

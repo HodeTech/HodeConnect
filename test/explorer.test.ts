@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { test, type TestContext } from "node:test";
 import { Pool } from "pg";
+import { parse, stringify } from "yaml";
+import { consoleContract } from "../scripts/explorer/contract.js";
+import { evaluate, prepare, plan } from "../scripts/explorer/steps.js";
 import { createExplorer } from "../scripts/explorer/server.js";
 import { digest, randomToken, registry } from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
@@ -68,12 +71,17 @@ test("M1-01 | the browser console is limited to a local sample and public contra
   const port = await listen(t, upstream);
   const origin =
     "http://127.0.0.1:" + (await listen(t, createExplorer(app, token, port)));
+  const base = parse(readFileSync("contracts/openapi.yaml", "utf8"));
+  let downloaded;
   for (const path of [
     "/",
     "/app.js",
+    "/forms.js",
+    "/guide.js",
+    "/steps.js",
     "/style.css",
-    "/model.json",
     "/openapi.yaml",
+    "/model.json",
   ]) {
     const response = await fetch(origin + path);
     assert.equal(response.status, 200);
@@ -84,16 +92,45 @@ test("M1-01 | the browser console is limited to a local sample and public contra
     );
     const content = await response.text();
     assert(!content.includes(token));
-    if (path === "/openapi.yaml")
-      assert.equal(content, readFileSync("contracts/openapi.yaml", "utf8"));
+    if (path === "/openapi.yaml") downloaded = parse(content);
     if (path === "/model.json") {
       const model = JSON.parse(content);
-      assert.equal(Object.keys(model.spec.paths).length, 5);
-      assert.deepEqual(Object.keys(model.examples), [
-        "incident",
-        "sign-in",
-        "renewal",
-      ]);
+      assert.deepEqual(model.spec, downloaded);
+      assert.deepEqual(model.spec.components, base.components);
+      assert.deepEqual(model.spec.servers, base.servers);
+      for (const [path, item] of Object.entries(model.spec.paths) as [
+        string,
+        Record<string, any>,
+      ][]) {
+        for (const [method, op] of Object.entries(item)) {
+          if (!op.operationId) continue;
+          const raw = base.paths[path][method];
+          assert.equal(op.operationId, raw.operationId);
+          assert.deepEqual(op.parameters, raw.parameters);
+          assert(
+            op["x-hodemail-console"].before && op["x-hodemail-console"].after,
+          );
+          assert.deepEqual(
+            Object.keys(op.responses),
+            Object.keys(raw.responses),
+          );
+          if (op.requestBody) {
+            const body = op.requestBody.content["application/json"];
+            const original = raw.requestBody.content["application/json"];
+            assert.deepEqual(body.schema, original.schema);
+            for (const name of Object.keys(original.examples))
+              assert.deepEqual(
+                body.examples[name].value,
+                JSON.parse(
+                  readFileSync(
+                    "contracts/" + original.examples[name].externalValue,
+                    "utf8",
+                  ),
+                ),
+              );
+          }
+        }
+      }
     }
   }
   const caps = origin + "/v1/capabilities";
@@ -147,19 +184,20 @@ test("M1-01/02/03 | exercise all five demo calls through a real API and PostgreS
   assert(!(await capabilities.text()).includes(token));
   assert.equal((await call("events?after=bad.cursor")).status, 400);
   const key = randomToken();
-  const submit = (body: string) =>
+  const submit = (body: string, contentType = "application/json") =>
     call("messages", {
       method: "POST",
       headers: {
         ...headers,
         "Idempotency-Key": key,
-        "Content-Type": "application/json",
+        "Content-Type": contentType,
       },
       body,
     });
   assert.equal((await submit("a".repeat(32769))).status, 413);
   const renewal = readFileSync("contracts/examples/renewal.json", "utf8");
-  const message = await submit(renewal);
+  assert.equal((await submit(renewal, "text/plain")).status, 415);
+  const message = await submit(renewal, "application/json; charset=utf-8");
   assert.equal(message.status, 202);
   assert(message.headers.has("x-request-id"));
   const first = await message.json();
@@ -170,7 +208,28 @@ test("M1-01/02/03 | exercise all five demo calls through a real API and PostgreS
     (await submit(renewal.replace("Standard", "Basic"))).status,
     409,
   );
-  const path = "messages/" + first.id;
+  const vars = new Map();
+  const results = evaluate(
+    plan(
+      '{"expect":{"status":202,"headers.location":{"exists":true}},"save":{"mesaj":"body.id"}}',
+      vars,
+    ),
+    {
+      status: message.status,
+      headers: Object.fromEntries(message.headers),
+      body: first,
+    },
+    vars,
+  );
+  assert(results.every((row) => row.pass));
+  const prepared = prepare(
+    '{"params.messageId":"{{mesaj}}"}',
+    { "params.messageId": "" },
+    undefined,
+    vars,
+    { now: clock, uuid: "demo" },
+  );
+  const path = "messages/" + prepared.fields["params.messageId"];
   assert.equal((await (await call(path)).json()).state, "scheduled");
   const cancel = await call(path + "/cancel", { method: "POST" });
   assert.equal(cancel.status, 200);
@@ -202,3 +261,43 @@ test(
     await Promise.all([failed, closed]);
   },
 );
+
+test("M1-01 | an OpenAPI overlay can update labels and presets but not the contract or credential", () => {
+  const source = readFileSync("contracts/openapi.console.overlay.yaml", "utf8");
+  const overlay = parse(source);
+  const paths = overlay.actions[0].update.paths;
+  const operation = paths["/v1/messages"].post;
+  operation.summary = "Synthetic console title";
+  operation["x-hodemail-console"].before = {
+    "body.reference": "a-local-sample",
+  };
+  const merged = consoleContract(stringify(overlay)).paths["/v1/messages"].post;
+  assert.equal(merged.summary, operation.summary);
+  assert.deepEqual(
+    merged["x-hodemail-console"].before,
+    operation["x-hodemail-console"].before,
+  );
+  for (const patch of [
+    { security: [] },
+    { operationId: "other" },
+    { requestBody: {} },
+    { responses: { 200: { description: "Missing required responses" } } },
+    {
+      "x-hodemail-console": {
+        ...operation["x-hodemail-console"],
+        before: { "headers.Authorization": "local" },
+      },
+    },
+    {
+      "x-hodemail-console": {
+        ...operation["x-hodemail-console"],
+        after: { unknown: {} },
+      },
+    },
+  ]) {
+    paths["/v1/messages"].post = { ...operation, ...patch };
+    assert.throws(() => consoleContract(stringify(overlay)));
+  }
+  delete paths["/v1/messages"];
+  assert.throws(() => consoleContract(stringify(overlay)));
+});
