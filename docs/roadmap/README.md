@@ -1,6 +1,6 @@
 # HodeMail · Geliştirme ve entegrasyon planı
 
-**22 Aralık 2026 · [PR #1](https://github.com/HodeTech/HodeMail/pull/1) tamamlandı.** 20 commit’te 119 dosyayı değiştiren çalışma [44893d7](https://github.com/HodeTech/HodeMail/commit/44893d7e9823ebb4c43b760a7572d9776a992263) ile `main` dalına alındı. 12 inceleme konuşması kapandı. [PR kontrolleri geçti](acceptance.md#pr-1-merge). Birleşme sonrasında `main` üzerindeki CI işi başlayamadı.
+**22 Aralık 2026 · [PR #1](https://github.com/HodeTech/HodeMail/pull/1) tamamlandı.** 20 commit’te 119 dosyayı değiştiren çalışma [44893d7](https://github.com/HodeTech/HodeMail/commit/44893d7e9823ebb4c43b760a7572d9776a992263) ile `main` dalına alındı. 12 inceleme konuşması kapandı. [PR ve `development` için sentetik CI kontrolleri geçti](acceptance.md#pr-1-merge). SonarCloud analizi tamamlanmadı. Birleşme sonrasında `main` üzerindeki CI işi başlayamadı.
 
 ## Bugün nerede duruyoruz?
 
