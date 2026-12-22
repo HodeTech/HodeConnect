@@ -223,8 +223,16 @@ try {
       "Two workers did not observe the same five debits",
     );
     docker("up", "-d", "--no-deps", "--scale", "worker=1", "worker");
+    const scaledAt = Date.now();
+    // Let Prometheus retire the old worker before interrupting discovery.
+    await until(
+      () => probe("ready"),
+      "Scrape inventory did not return to one worker",
+    );
     console.log(
-      "Prometheus reconciled two workers and the shared delivery count.",
+      "Prometheus reconciled two workers and the shared delivery count. Single-worker inventory restored in",
+      Date.now() - scaledAt,
+      "ms",
     );
     docker("stop", "-t", "8", "database");
     await until(

@@ -95,7 +95,17 @@ if (mode === "db-down") {
     assert.equal((await fetch("http://" + target + "/metrics")).status, 401);
   }
   const result = await prom("up");
-  assert(result.length >= 6 && result.every((m) => m.value[1] === "1"));
+  // The lab has one API and one worker at each steady-state checkpoint.
+  // A removed DNS target can still report its previous successful scrape.
+  assert.deepEqual(
+    result
+      .map(({ metric }) =>
+        metric.job === "hodemail" ? metric.role : metric.job,
+      )
+      .sort(),
+    ["alertmanager", "api", "backends", "backends", "collector", "worker"],
+  );
+  assert(result.every((m) => m.value[1] === "1"));
 } else if (mode === "signals") {
   const panels = JSON.parse(
     readFileSync("/work/dashboard.json", "utf8"),
