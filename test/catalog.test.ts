@@ -894,9 +894,13 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
   const revoked = structuredClone(base);
   revoked.catalog!.generation = 3;
   revoked.catalog!.grants = [];
-  const store = new Store(pool, vault);
+  // Keep the offline admission and immediate claim on one clock. The
+  // container's primary clock may trail the host by a few milliseconds.
+  const now = Date.now();
+  const clock = () => now;
+  const store = new Store(pool, vault, clock);
   const key = randomToken();
-  const body = { ...message("incident"), expiresAt: iso(Date.now() + 600000) };
+  const body = { ...message("incident"), expiresAt: iso(now + 600000) };
   await store.ready(base);
   await store.ready(third);
   const first = await store.submit(principal(base), body, key);
@@ -955,7 +959,7 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
       },
     },
   ])[0]!;
-  const worker = new Store(pool, vault);
+  const worker = new Store(pool, vault, clock);
   await worker.ready(recovered);
   await assert.rejects(store.ready(disabled), { status: 503 });
   assert.deepEqual(

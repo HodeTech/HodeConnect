@@ -133,3 +133,7 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 - T08, T14–T16 · [M3-03 and M3-04](phases/03-ses/qualification.md) exercise the local mTLS API, split PostgreSQL roles, bilingual SES commands, feedback deduplication, intake failure and controlled backlog recovery. Queue and provider responses are synthetic. Actual authorization, independent stop and alert delivery, sustained load and provider outcomes remain open.
 - M3-01 through M3-05 · Development revision `5fc30d6`, macOS arm64, Node 22 and disposable PostgreSQL 16. [Final local results](phases/03-ses/qualification.md) cover 11 focused checks and both review rounds per step. No provider acceptance was issued.
 - T10, T11, T14, T15 · [M3-01, M3-02 and M3-05 in Stockholm](phases/03-ses/qualification.md#stockholm-staging) recorded regional sandbox limits, two verified domain identities, DNS before and after, encrypted queues and confirmed subscriptions. The initial setup preceded the mailbox attempt above. Reply handling, profile compatibility, simulator access and a correlated provider event remain open.
+
+## M2c-08 archive timing · 22 December 2026
+
+- T12, T17, T32, T34, T35 · [Local rehearsal](phases/02c-catalog/qualification.md) uses the same clock on both sides of the immediate claim. All independent release requirements remain open.
