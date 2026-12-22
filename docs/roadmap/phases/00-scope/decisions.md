@@ -15,3 +15,19 @@
 2. M2-05/06/07/09 and M2b. Separate roles, enforce runtime constraints, rotate keys, rehearse isolated recovery and release checks. Exercise signals, dashboards, load, interruption and independent notification. Preserve the original ledger on rollback.
 
 Each group runs [the delivery checks](../../../engineering/delivery.md) and two fresh review rounds against the committed changes. [T01–T19 and T22–T35](../../acceptance.md) distinguish applicable local evidence from future release exercises. Reject any real route until the owning gates close. [Release notes](../../../../CHANGELOG.md).
+
+## Evidence after the two implementation steps
+
+22 December 2026 · `development` from `2de3f3e`. The two code steps each received two fresh, independent agent review rounds. Engineering review does not authorize a release. The [acceptance record](../../acceptance.md) links the exercised cases.
+
+| Step | Implementation | First review corrections | Second review corrections | Main evidence |
+| --- | --- | --- | --- | --- |
+| Product contract, accounting, process interruption and catalog | `362f33b` | `07cd74d` | `9ec8dde` | [Process and client](../01-rest/implementation.md), [handoff](../02-hardening/handoff.md), [content and rollback](../02c-catalog/qualification.md) |
+| Private execution, observability, load, recovery and release | `7a5e8c3` | `b3eddc8` | `5bb9c45` | [Operations](../02-hardening/operations.md), [incident exercise](../02b-observability/implementation.md), [load data](../../../engineering/performance.md) |
+
+- **M0-01.** The local UptimeFinch and Relavium examples delivered to the sink. The sample renewal was cancelled. Six bilingual previews at 320, 375 and 1024 pixels passed the horizontal overflow check in offline Chromium 161.0.8219.4. This is browser evidence only. Product, sender, brand and client approval remain required.
+- **M0-02.** Four synthetic scopes met the proposed peak in the pre-review full run. At twice the peak, protecting authentication reduced throughput for other classes. The later paired trial measured the tradeoff in two projects. Keep real rates and cost ceilings unset until the target workload and tariff are verified. The short cold-start exception and the 24-hour soak remain open qualification items.
+- **M0-03.** Role separation, key migration, trace checks and isolated recovery used generated values. The final clean code commit passed 89 tests and local release verification of 86 lock records with nine rejected cases. Package SHA-256 was `38a550bfa2943a0d1578ca86bf71601c875def45a4cc005d44a399f60c69f47f`. Both keys were temporary. No real customer data, provider delivery or hosted release occurred.
+- **M0-04.** The outage run preserved process liveness, closed readiness and recovered after database restart. Monitoring detected the simultaneous monitoring-server outage through an independent local process. The restore met the synthetic safe-read target and stayed frozen for dispatch. No real human response, off-host failover, safe dispatch time or operational authorization is inferred.
+
+Keep the prior sender authoritative, with provider traffic blocked. Revisit the [decision form](README.md) and review the release-specific archive, keys, backup retention, operators, on-call escalation and limits before opening M3. A release must use the [migration sequence](../../../engineering/delivery.md) and a compatible forward repair on rollback.

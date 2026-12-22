@@ -12,7 +12,7 @@
 
 [M2c ürün hazırlığı](../02c-catalog/README.md) için ilk adayın içerik sahibini, marka ve alan adı sorumlusunu, dil desteğini ve geri alma yetkisini kaydet.
 
-The [UptimeFinch candidate](decisions.md) supplements the M0-01 Relavium inventory.
+The [UptimeFinch candidate and two-step evidence](decisions.md) supplement the M0-01 Relavium inventory. The two implementation steps are locally verified. Owner decisions remain active.
 
 ## Decision form
 
