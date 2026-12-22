@@ -23,7 +23,11 @@ export function mountedVault(dir: string, intake = false) {
       z
         .record(
           z.string(),
-          z.strictObject({ check: material, recipient: material }),
+          z.strictObject({
+            check: material,
+            recipient: material,
+            binding: material,
+          }),
         )
         .parse(decode(protectedFile(join(dir, "intake.json"), 1048576))),
     );

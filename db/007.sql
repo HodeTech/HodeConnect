@@ -130,7 +130,8 @@ create trigger tally after insert on hm_private.resolution for each row execute 
 
 create function public.hm_policies(expected jsonb) returns boolean
 language sql stable security definer set search_path=pg_catalog as $$
- select coalesce(bool_and(
+ select (select count(*) from hm_private.dispatch_policy where scope=current_setting('hodemail.scope',true))=count(*)
+   and coalesce(bool_and(
    d.buckets is not distinct from array(select jsonb_object_keys(profile.value) order by 1)
    and not exists(select 1 from jsonb_each(profile.value) e left join hm_private.pool p on p.bucket=e.key
      where p.policy is distinct from e.value)),false)

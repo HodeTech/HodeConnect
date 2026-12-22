@@ -27,7 +27,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(hodemail_ready{job=\"hodemail\"}) * min(up{job=\"hodemail\"}) * (count(hodemail_ready{job=\"hodemail\"}) == bool count(up{job=\"hodemail\"}))",
+          "expr": "(min(hodemail_ready{job=\"hodemail\"}) * min(up{job=\"hodemail\"}) * (count(hodemail_ready{job=\"hodemail\"}) == bool count(up{job=\"hodemail\"})) and on() (up{job=\"hodemail\",role=~\"api|all\"} == 1) and on() (up{job=\"hodemail\",role=~\"worker|all\"} == 1)) or vector(0)",
           "legendFormat": "",
           "instant": true,
           "range": false

@@ -1,5 +1,5 @@
 import { observeConnectionLoss } from "../access/database.js";
-import { capacity } from "../storage/accounting.js";
+import { profileLimits } from "../access/domains.js";
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type RequestListener } from "node:http";
 import { createServer as secureServer } from "node:https";
@@ -16,9 +16,6 @@ export async function snapshot(pool: Pool, app: App) {
   try {
     await db.query("begin read only");
     await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
-    const expected: Record<string, unknown> = {};
-    for (const [profile, from] of Object.entries(app.from))
-      if (from) expected[profile] = capacity(app, from)?.limits;
     const { rows } = await db.query<Snapshot>(
       `with available as (
     select profile,extract(epoch from statement_timestamp()-due)::float8 as age from public.hm_message
@@ -43,7 +40,7 @@ export async function snapshot(pool: Pool, app: App) {
     (select count(*)::int from outstanding where state='unknown') as held,
     coalesce((select max(age) from outstanding where state in ('submitted','delayed')),0) as awaiting,
     coalesce((select action='pause' from public.hm_control where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused from public.hm_window() w`,
-      [scope(app), expected],
+      [scope(app), profileLimits(app)],
     );
     await db.query("commit");
     return rows[0]!;

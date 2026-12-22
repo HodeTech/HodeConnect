@@ -87,7 +87,7 @@ Tek alıcı, en çok 32 KiB, UTF-8 JSON. `to.name` isteğe bağlı. Tarihler UTC
 | Durum | Ürünün yapacağı işlem |
 | --- | --- |
 | scheduled, queued, retry_wait | Hâlâ gerekiyorsa bekle. Gerekmiyorsa iptal et. |
-| dispatching | Deneme kaydedildi. Sağlayıcı çağrısının başlayıp başlamadığı henüz bilinmiyor. İkinci bir istek oluşturma. |
+| dispatching | Deneme kaydedildi. Sağlayıcı çağrısının başlayıp başlamadığı henüz bilinmiyor. Gönderici izni son kontrolde kaldırılmışsa uygun iş tekrar beklemeye dönebilir. İkinci bir istek oluşturma. |
 | submitted, delayed | Sağlayıcı iletiyi kabul etti. Sonucu izle. |
 | unknown | Sağlayıcı kabul etmiş olabilir. Operasyon sorumlusuna bildir ve doğrulanmış olayı bekle. |
 | delivered | Alıcı sunucusu kabul etti. Yerel sağlayıcıda bu bir simülasyondur. Okunma anlamına gelmez. |

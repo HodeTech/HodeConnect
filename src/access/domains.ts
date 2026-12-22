@@ -18,6 +18,12 @@ export function trustDomains(app: App) {
   return ["org/" + organization, "provider/" + provider];
 }
 
+export function profileLimits(app: App) {
+  const profiles: Record<string, unknown> = {};
+  for (const [profile, from] of Object.entries(app.from))
+    if (from) profiles[profile] = capacity(app, from)?.limits;
+  return profiles;
+}
 export function capacity(app: App, from: string) {
   const policy =
     app.capacity ?? (app.route.type === "sink" ? syntheticCapacity : undefined);

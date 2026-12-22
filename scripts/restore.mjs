@@ -88,7 +88,7 @@ async function observe(pool, s, vault, id, tags = []) {
       "select revision,action,actor,recorded,ticket from hm_control order by revision",
     );
     const { rows: bindings } = await db.query(
-      "select attempt,route,receipt_hash from hm_attempt_receipt order by attempt",
+      'select attempt,route,receipt_hash from hm_attempt_receipt order by attempt collate "C"',
     );
     const {
       rows: [shared],
@@ -155,16 +155,17 @@ async function inspect(pool, s, vault, body, projection) {
     const {
       rows: [window],
     } = await db.query("select ledger,daily from hm_window()");
-    if (projection.attempts) {
-      assert.deepEqual(window, {
-        daily: 2,
-        ledger: {
-          held: { attempts: 1, micros: 113 },
-          debit: { attempts: 1, micros: 113 },
-          release: { attempts: 0, micros: 0 },
-        },
-      });
-    } else assert.equal(window.daily, 0);
+    const pairs = projection.queued ? 1 : 2;
+    const expected = { attempts: pairs, micros: pairs * 113 };
+    assert.equal(projection.attempts, 2 * pairs);
+    assert.deepEqual(window, {
+      daily: 2 * pairs,
+      ledger: {
+        held: expected,
+        debit: expected,
+        release: { attempts: 0, micros: 0 },
+      },
+    });
     const accounting = {};
     for (const table of [
       "pool",
@@ -182,21 +183,22 @@ async function inspect(pool, s, vault, body, projection) {
       );
       accounting[table] = rows;
     }
-    if (projection.attempts) {
-      assert.equal(
-        accounting.pool.filter(
-          ({ item }) => item.held === 113 && item.outstanding === 1,
-        ).length,
-        5,
-      );
-      assert.equal(accounting.monthly.length, 5);
-      assert(accounting.monthly.every(({ item }) => item.spent === 113));
-      assert.equal(accounting.usage.length, 10);
-      assert.equal(
-        accounting.hourly.reduce((sum, { item }) => sum + item.total, 0),
-        10,
-      );
-    }
+    assert.equal(
+      accounting.pool.filter(
+        ({ item }) =>
+          item.held === expected.micros && item.outstanding === pairs,
+      ).length,
+      5,
+    );
+    assert.equal(accounting.monthly.length, 5);
+    assert(
+      accounting.monthly.every(({ item }) => item.spent === expected.micros),
+    );
+    assert.equal(accounting.usage.length, 10 * pairs);
+    assert.equal(
+      accounting.hourly.reduce((sum, { item }) => sum + item.total, 0),
+      10 * pairs,
+    );
     projection.accountingDigest = digest(canonicalize({ accounting, window }));
   } finally {
     db.release(true);
@@ -350,6 +352,16 @@ export async function restoreDrill({ container, admin, env, signal }) {
       ...read("contracts/examples/incident.json"),
       expiresAt: iso(Date.now() + 600000),
     });
+    // The snapshot must carry real usage, a debit and an unresolved hold
+    // as well as the still-queued job whose later evidence will be missing.
+    const paid = await store.submit(caller, body, randomToken());
+    const accepted = await store.claim(app);
+    assert(accepted);
+    await store.settleSink(app, accepted, "snapshot-proof");
+    const open = await store.submit(caller, body, randomToken());
+    const pending = await store.claim(app);
+    assert(pending);
+    await store.settle(app, pending, { outcome: "unknown", reason: "timeout" });
     const first = await store.submit(caller, body, randomToken());
     assert.equal(first.state, "queued");
     const tags = safetyTags(app, app.from.alerts, body.to.address, vault).slice(
@@ -364,7 +376,11 @@ export async function restoreDrill({ container, admin, env, signal }) {
     const before = await observe(runtime, s, vault, id, tags);
     await inspect(admin, s, vault, body, before);
     assert(
-      before.queued === 1 &&
+      before.debits === 1 &&
+        before.unknown === 1 &&
+        before.reserved === 1 &&
+        before.receipts === 1 &&
+        before.queued === 1 &&
         !before.controls.revoked &&
         !before.controls.paused,
     );
@@ -419,6 +435,8 @@ export async function restoreDrill({ container, admin, env, signal }) {
         canonicalize(
           ordered(
             [
+              { id: paid.id, revision: 4, state: "delivered" },
+              { id: open.id, revision: 3, state: "unknown" },
               { id: first.id, revision: 4, state: "complained" },
               { id: second.id, revision: 3, state: "unknown" },
             ],
@@ -433,6 +451,18 @@ export async function restoreDrill({ container, admin, env, signal }) {
         canonicalize(
           ordered(
             [
+              {
+                attempt: accepted.attemptId,
+                message_id: paid.id,
+                outcome: "debit",
+                micros: "113",
+              },
+              {
+                attempt: pending.attemptId,
+                message_id: open.id,
+                outcome: null,
+                micros: "113",
+              },
               {
                 attempt: mail.attemptId,
                 message_id: first.id,
@@ -458,23 +488,33 @@ export async function restoreDrill({ container, admin, env, signal }) {
     );
     assert(
       after.holds === 1 &&
-        after.debits === 1 &&
-        after.reserved === 1 &&
-        after.unknown === 1,
+        after.debits === 2 &&
+        after.reserved === 2 &&
+        after.unknown === 2,
     );
     const checkSafety = (projection) => {
       assert.equal(projection.sharedHolds, 2);
-      assert.equal(projection.receipts, 1);
+      assert.equal(projection.receipts, 2);
       assert.equal(
         projection.receiptDigest,
         digest(
-          canonicalize([
-            {
-              attempt: mail.attemptId,
-              route: digest(canonicalize(app.route)),
-              receipt_hash: digest("local-proof"),
-            },
-          ]),
+          canonicalize(
+            ordered(
+              [
+                {
+                  attempt: accepted.attemptId,
+                  route: digest(canonicalize(app.route)),
+                  receipt_hash: digest("snapshot-proof"),
+                },
+                {
+                  attempt: mail.attemptId,
+                  route: digest(canonicalize(app.route)),
+                  receipt_hash: digest("local-proof"),
+                },
+              ],
+              "attempt",
+            ),
+          ),
         ),
       );
     };

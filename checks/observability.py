@@ -43,7 +43,12 @@ alerts = {r["alert"] for r in rules if "alert" in r}
 records = {r["record"] for r in rules if "record" in r}
 require(len(alerts) == 18 and len(records) == 21 and len(rules) == 39, "Unexpected rule inventory")
 require(len(panels) == len({p["id"] for p in panels}) == 29, "Unexpected dashboard inventory")
-tested = {example["alertname"] for case in load("prometheus/rules.test.yml")["tests"]
+fixtures = load("prometheus/rules.test.yml")["tests"]
+readiness = next(p for p in panels if p["id"] == 1)["targets"][0]["expr"]
+tested_ready = next(case for case in fixtures if case["name"] == "discovered role readiness")
+require(all(c["expr"] == readiness for c in tested_ready["promql_expr_test"]),
+        "Exercise the deployed readiness query for missing and combined roles")
+tested = {example["alertname"] for case in fixtures
           for example in case.get("alert_rule_test", []) if example["exp_alerts"]}
 require(tested == alerts, "Every alert needs a positive fixture")
 doc = (root / "docs/runbooks/observability.md").read_text()

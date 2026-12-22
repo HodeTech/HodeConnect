@@ -1,3 +1,4 @@
+import { profileLimits } from "../access/domains.js";
 import { policy } from "../access/control.js";
 import type {
   Feedback,
@@ -101,11 +102,17 @@ export class Store extends Transactions {
         throw new Problem(503, "unavailable");
       const result = await t.db.query(
         `select 1 from hm_message m where m.scope=$1 and m.attempt=$2
+         and public.hm_policies($4)
          and not m.content_revoked and m.deadline>coalesce($3::timestamptz,clock_timestamp())
          and m.changed>coalesce($3::timestamptz,clock_timestamp())-interval '10 seconds'
          and not exists (select 1 from hm_ledger l join hm_review v using(scope,attempt)
            where l.scope=m.scope and l.message_id=m.id and v.reason='settlement')`,
-        [t.s, attempt, t.epoch === undefined ? t.now : null],
+        [
+          t.s,
+          attempt,
+          t.epoch === undefined ? t.now : null,
+          profileLimits(app),
+        ],
       );
       if (!result.rowCount) throw Error("Stale dispatch");
       if (t.epoch === undefined) return;

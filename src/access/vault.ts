@@ -24,12 +24,16 @@ export class Vault {
   // Provision once outside the intake process. Never mount a root or a
   // payload reader in a process responsible only for correlating evidence.
   intakeMaterial(scope: string) {
+    const recipient = this.key(scope, "recipient").toString("base64url");
     return {
       check: this.key(scope, "key-check").toString("base64url"),
-      recipient: this.key(scope, "recipient").toString("base64url"),
+      recipient,
+      binding: this.tag(scope, "key-check", recipient),
     };
   }
-  static forIntake(keys: Record<string, { check: string; recipient: string }>) {
+  static forIntake(
+    keys: Record<string, { check: string; recipient: string; binding: string }>,
+  ) {
     const vault = new Vault(null);
     for (const [scope, pair] of Object.entries(keys)) {
       vault.intake.set(
@@ -40,6 +44,8 @@ export class Vault {
         scope + "/recipient",
         Buffer.from(pair.recipient, "base64url"),
       );
+      if (vault.tag(scope, "key-check", pair.recipient) !== pair.binding)
+        throw Error("Intake key mismatch");
     }
     return vault;
   }

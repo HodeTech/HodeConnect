@@ -38,7 +38,7 @@ writeFileSync(process.env.HM_INTAKE_FILE,JSON.stringify(keys),{mode:0o600,flag:'
 JS
 ```
 
-Mount the result as `intake.json` beside the inbox `database` file. Never place `lookup` or `payload.json` in that mount. Verify correlation before renewal. Revoke any historical inbox access to the lookup and assess prior exposure separately. A changed mount cannot invalidate a copied key.
+The generated bundle binds each recipient key to its scope check. A mismatch fails intake startup. Mount the result as `intake.json` beside the inbox `database` file. Never place `lookup` or `payload.json` in that mount. Verify correlation before renewal. Revoke any historical inbox access to the lookup and assess prior exposure separately. A changed mount cannot invalidate a copied key.
 
 ## Authorize a route
 

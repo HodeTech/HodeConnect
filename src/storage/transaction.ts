@@ -1,7 +1,6 @@
 import { authorizeKeys } from "./keys.js";
 import type { Runtime } from "../access/database.js";
-import { capacity } from "../access/domains.js";
-import { trustDomains } from "../access/domains.js";
+import { profileLimits, trustDomains } from "../access/domains.js";
 import { activate, ensureCurrent, type CatalogState } from "./catalog.js";
 import type { Observability, Transition } from "../observability/metrics.js";
 import type { Pool, PoolClient } from "pg";
@@ -258,15 +257,9 @@ export class Transactions {
       if (publish) {
         await activate(t, app);
         if (app.enabled)
-          for (const [profile, from] of Object.entries(app.from)) {
-            if (!from) continue;
-            const limits = capacity(app, from);
-            if (limits)
-              await t.db.query("select public.hm_publish($1,$2)", [
-                profile,
-                limits.limits,
-              ]);
-          }
+          await t.db.query("select public.hm_publish($1)", [
+            profileLimits(app),
+          ]);
       } else if (this.deployment?.role === "worker") ensureCurrent(t, app);
     });
   }

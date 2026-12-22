@@ -100,8 +100,8 @@ begin
 end $$;
 
 -- Only the trusted registry publisher can pin ceilings and bind a profile.
-create function public.hm_publish(category text, limits jsonb) returns void
-language plpgsql security definer set search_path=pg_catalog as $$
+create function hm_private.pin(category text, limits jsonb) returns void
+language plpgsql security invoker set search_path=pg_catalog as $$
 declare
  s text := current_setting('hodemail.scope',true);
  org text := split_part(s,'/',1)||'/'||split_part(s,'/',4);
@@ -110,7 +110,7 @@ begin
  select array_agg(x order by x) into keys from jsonb_object_keys(limits) x;
  if (s<>'' and category in ('accounts','alerts','billing') and cardinality(keys)=5
      and limits ?& array['application/'||s,'organization/'||org,'project/'||org||'/'||split_part(s,'/',2)]
-     and exists(select 1 from unnest(keys) b where b ~ ('^sender/'||org||'/[a-f0-9]{64}$'))
+     and exists(select 1 from unnest(keys) b where b='sender/'||org||'/'||right(b,64) and right(b,64) ~ '^[a-f0-9]{64}$')
      and exists(select 1 from unnest(keys) b where b='provider/sink/'||org or b ~ '^provider/ses/[0-9]{12}/[a-z]{2}-[a-z]+-[0-9]+$')
      and price->>'currency'='USD' and price->>'revision' ~ '^[a-z][a-z0-9-]{0,47}$'
      and (price->>'recipientMicros')::int between 1 and 1000000000
@@ -129,6 +129,23 @@ begin
  end loop;
  insert into hm_private.dispatch_policy as d values(s,category,keys)
  on conflict(scope,profile) do update set buckets=excluded.buckets where d.buckets<>excluded.buckets;
+end $$;
+
+revoke all on function hm_private.pin from public;
+
+-- Publish the complete enabled profile set under the application stream lock.
+-- Retain historical pools and their balances when a sender is withdrawn.
+create function public.hm_publish(profiles jsonb, initialize_only boolean default false) returns void
+language plpgsql security definer set search_path=pg_catalog as $$
+declare s text := current_setting('hodemail.scope',true); item record;
+begin
+ if profiles is null or jsonb_typeof(profiles)<>'object' or profiles='{}'
+ then raise exception 'Missing dispatch profiles'; end if;
+ if initialize_only and exists(select 1 from hm_private.dispatch_policy where scope=s) then return; end if;
+ for item in select * from jsonb_each(profiles) order by key loop
+   perform hm_private.pin(item.key,item.value);
+ end loop;
+ delete from hm_private.dispatch_policy where scope=s and not (profiles ? profile);
 end $$;
 
 -- Acquire all applicable counters before reading the clock and deciding.
@@ -165,7 +182,7 @@ begin
  if at_time is null or not isfinite(at_time) or
    (abs(extract(epoch from clock_timestamp()-at_time))>2 and not has_function_privilege(
       coalesce(nullif(current_setting('role'),'none'),session_user::text),
-      'public.hm_publish(text,jsonb)','EXECUTE'))
+      'public.hm_publish(jsonb,boolean)','EXECUTE'))
  then raise exception 'Invalid dispatch time'; end if;
  perform 1 from public.hm_message m where m.scope=s and m.id=msg and profile=category
    and state in ('queued','scheduled','retry_wait') and due<=at_time and deadline>at_time

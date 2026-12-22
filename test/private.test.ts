@@ -1,5 +1,5 @@
 import { control } from "../src/access/control.js";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 import { capacity, estimate } from "../src/storage/accounting.js";
 import { protectedFile } from "../src/access/tls.js";
@@ -165,7 +165,7 @@ test("M2-05 | split role startup, independent claim, cancellation, lease revocat
     [intake, "select * from hm_key"],
     [intake, "select revision from hm_control"],
     [worker, "select * from hm_catalog_revision"],
-    [worker, "select hm_publish('accounts','{}')"],
+    [worker, "select hm_publish('{}')"],
     [api, "select * from hm_gate"],
     [worker, "delete from hm_control where false"],
     [worker, "update hm_message set route='test' where false"],
@@ -417,6 +417,20 @@ test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted v
     { mode: 0o600 },
   );
   const keys = mountedVault(dir);
+  const saved = file("payload.json");
+  for (const keys of [
+    {},
+    { "1": root.toString("base64url") },
+    { "1": "short" },
+    {
+      "1": material.toString("base64url"),
+      "2": material.toString("base64url"),
+    },
+  ]) {
+    writeFileSync(path, JSON.stringify({ current: 1, keys }));
+    assert.throws(() => mountedVault(dir));
+  }
+  writeFileSync(path, saved);
   chmodSync(path, 0o644);
   assert.throws(() => mountedVault(dir), /restricted/);
   chmodSync(path, 0o600);
@@ -593,6 +607,32 @@ test(
         process.env["HM_" + mode.toUpperCase() + "_DB"]!,
       );
     }
+    for (const override of [
+      { HM_PORT: "65536" },
+      { HM_EPOCH: "0" },
+      { HM_MODE: "all" },
+      { HM_MODE: "intake" },
+      { HM_MASTER: "unexpected" },
+    ]) {
+      const failed = spawnSync(process.execPath, ["dist/src/main.js"], {
+        env: {
+          HM_PRIVATE: "yes",
+          HM_REGISTRY: join(dir, "registry"),
+          HM_MODE: "api",
+          HM_SECRETS_DIR: join(dir, "api"),
+          HM_API_TLS_DIR: dir,
+          HM_PORT: "0",
+          HM_EPOCH: "1",
+          ...override,
+        },
+        encoding: "utf8",
+        timeout: 10000,
+      });
+      assert.equal(failed.status, 1);
+      assert.match(failed.stderr, /startup failed/);
+      assert(!failed.stderr.includes("unexpected"));
+    }
+    assert.deepEqual(await scoped(api, app, "select scope from hm_stream"), []);
     const run = (role: "api" | "worker") => {
       const proc = spawn(process.execPath, ["dist/src/main.js"], {
         env: {
@@ -1029,6 +1069,9 @@ test("M2-06 | restricted mounts, per-scope intake material and database bindings
   writeFileSync(path, JSON.stringify({ [s]: vault.intakeMaterial(s) }), {
     mode: 0o600,
   });
+  const broken = vault.intakeMaterial(s);
+  broken.recipient = vault.intakeMaterial("other").recipient;
+  assert.throws(() => Vault.forIntake({ [s]: broken }), /Intake key mismatch/);
   const keys = mountedVault(dir, true);
   assert.equal(
     keys.recipient(s, "a@example.org"),
@@ -1150,4 +1193,23 @@ test("M2-06 | corrupt ciphertext does not undo rotation of healthy rows", async 
       { id: good.id, payload_version: 2 },
     ],
   );
+});
+
+test("M2-05 | profile withdrawal fences the previous grant without losing its hold history", async () => {
+  const app = fixture("removed");
+  const { post, send, write } = services(app);
+  await write.ready(app);
+  await gate(app);
+  await post();
+  const job = (await send.claim(app))!;
+  const changed = { ...app, from: { accounts: "accounts@example.org" } };
+  await write.ready(changed);
+  await assert.rejects(send.fence(app, job.attemptId), /Stale dispatch/);
+  await send.releaseUnsent(app, job.attemptId);
+  await assert.rejects(send.claim(app), /capacity binding/);
+  assert.deepEqual(await scoped(worker, app, "select outcome from hm_ledger"), [
+    { outcome: "release" },
+  ]);
+  await write.ready(app);
+  assert(await dispatch(send, app, new Sink()));
 });

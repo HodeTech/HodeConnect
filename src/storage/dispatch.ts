@@ -10,6 +10,7 @@ import {
   review,
   safety,
 } from "./accounting.js";
+import { profileLimits } from "../access/domains.js";
 import { verifyGate } from "./gate.js";
 import { features } from "../delivery/features.js";
 import { ensureCurrent } from "./catalog.js";
@@ -124,10 +125,7 @@ export async function claim(
   }
   // The offline combined harness also supports lazy initialization.
   if (t.epoch === undefined)
-    await db.query("select public.hm_publish($1,$2)", [
-      r.profile,
-      limits.limits,
-    ]);
+    await db.query("select public.hm_publish($1,true)", [profileLimits(app)]);
   await db.query("select public.hm_lock_limits($1)", [limits.limits]);
   // In the running service every replica uses the primary's time for budget
   // windows and the last deadline check. Offline tests inject a virtual clock.

@@ -101,6 +101,6 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 
 ## PR 1 follow-up against 8fe8da5
 
-- T01, T03–T12, T15–T18 · [Dispatch](phases/02-hardening/handoff.md) and [operations](phases/02-hardening/operations.md) cover both sides of the final check, unsent retry accounting, imported spend, protected files, conflicting proof, isolated recovery and role drift. A call racing later evidence remains possible.
+- T01, T03–T12, T15–T18 · [Dispatch](phases/02-hardening/handoff.md) and [operations](phases/02-hardening/operations.md) cover both sides of the final check, withdrawn profiles, an incorrect intake key pairing, restored nonzero balances, unsent retry accounting, imported spend, protected files, conflicting proof, isolated recovery and role drift. A call racing later evidence remains possible.
 - T02, T04, T08, T12, T29–T35 · [HTTP tests](phases/01-rest/implementation.md) and [catalog evidence](phases/02c-catalog/qualification.md) cover source and key limits, quota headers, cursor recovery, activation pages and withdrawn content. Browser results are historical. Product approval remains open.
-- T22–T28 · [Monitoring](phases/02b-observability/implementation.md) covers the HTTP denominator, missing or stale worker readings, shared policy mismatch, rejected export, real lab queries and outage recovery. Local exercises confer no external paging or production authority.
+- T22–T28 · [Monitoring](phases/02b-observability/implementation.md) covers the HTTP denominator, missing API or worker roles, stale readings, shared policy mismatch, rejected export, real lab queries and outage recovery. Local exercises confer no external paging or production authority.

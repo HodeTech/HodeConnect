@@ -12,7 +12,7 @@
 | M2b-06 | local | Özel dinleyicide mTLS, tarama sırrı ve tek ortam. Bağımsız erişim ve silme denetimi açık. | T09, T12, T23, T28 | [Uygulama kaydı](implementation.md) |
 | M2b-07 | local | Sınıfa göre bekleme ve iki pencerede hata bütçesi deneyi. M0 hizmet hedefleri ve dış istemci ölçümü açık. | T11, T16, T22, T25 | [Uygulama kaydı](implementation.md) |
 | M2b-08 | local | İzleme kesintisi ve yerel bağımsız bildirim kaydı. Gerçek çağrı, yedek görevli ve susturma onayı açık. | T15, T17, T26, T27 | [Uygulama kaydı](implementation.md) |
-| M2b-09 | local | Seri bütçesi, eksik kapsam, Prometheus ile iki ayrı işçi, toplama öncesi sayaç sıfırlama ve geçici depolama sınamaları. Bağımsız altyapı ve 24 saat yük açık. | T12, T16, T26, T28 | [Uygulama kaydı](implementation.md) |
+| M2b-09 | local | Seri bütçesi, eksik kapsam ve süreç rolü, Prometheus ile iki ayrı işçi, toplama öncesi sayaç sıfırlama ve geçici depolama sınamaları. Bağımsız altyapı ve 24 saat yük açık. | T12, T16, T26, T28 | [Uygulama kaydı](implementation.md) |
 | M2b-10 | local | Profil bazlı kota ve tarife denetimi, açılış bakiyeli aylık kullanım, defter bakiyesi, kısıtlar, inceleme, uygunluk ve uygulama sınırları. Sağlayıcı faturası ve ortak havuz görünümü açık. | T06, T10, T11, T13 | [Uygulama kaydı](implementation.md) |
 
 ## Çıkış ölçütleri

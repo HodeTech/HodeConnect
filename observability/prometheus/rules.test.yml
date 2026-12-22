@@ -342,3 +342,48 @@ tests:
         exp_alerts:
           - exp_labels: {service_id: a, severity: warning, owner: delivery}
             exp_annotations: {summary: "Check application capacity and open holds before increasing volume."}
+  - name: discovered role readiness
+    interval: 5s
+    input_series:
+      - series: 'up{job="hodemail",role="api",instance="a"}'
+        values: '1 stale _ 1 1'
+      - series: 'hodemail_ready{job="hodemail",role="api",instance="a"}'
+        values: '1 stale _ 1 1'
+      - series: 'up{job="hodemail",role="worker",instance="w"}'
+        values: '_ 1 stale 1 1'
+      - series: 'hodemail_ready{job="hodemail",role="worker",instance="w"}'
+        values: '_ 1 stale 1 1'
+      - series: 'up{job="hodemail",role="worker",instance="w2"}'
+        values: '_ _ _ 1 0'
+      - series: 'hodemail_ready{job="hodemail",role="worker",instance="w2"}'
+        values: '_ _ _ 1 0'
+      - series: 'up{job="hodemail",role="all",instance="combined"}'
+        values: '_ _ 1 stale _'
+      - series: 'hodemail_ready{job="hodemail",role="all",instance="combined"}'
+        values: '_ _ 1 stale _'
+    promql_expr_test:
+      - expr: &ready '(min(hodemail_ready{job="hodemail"}) * min(up{job="hodemail"}) * (count(hodemail_ready{job="hodemail"}) == bool count(up{job="hodemail"})) and on() (up{job="hodemail",role=~"api|all"} == 1) and on() (up{job="hodemail",role=~"worker|all"} == 1)) or vector(0)'
+        eval_time: 0s
+        exp_samples:
+          - labels: '{}'
+            value: 0
+      - expr: *ready
+        eval_time: 5s
+        exp_samples:
+          - labels: '{}'
+            value: 0
+      - expr: *ready
+        eval_time: 10s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: *ready
+        eval_time: 15s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: *ready
+        eval_time: 20s
+        exp_samples:
+          - labels: '{}'
+            value: 0

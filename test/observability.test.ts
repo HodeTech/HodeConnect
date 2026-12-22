@@ -409,6 +409,13 @@ test("M2b-10 | T06, T10, T11, T13 | scoped holds, estimates, classes and conflic
     from: { accounts: a.from.billing!, billing: a.from.accounts! },
   };
   assert.equal((await snapshot(pool, swapped)).ledger, null);
+  const fewer = { ...a, from: { accounts: a.from.accounts! } };
+  assert.equal((await snapshot(pool, fewer)).ledger, null);
+  await store.ready(fewer);
+  assert.equal((await snapshot(pool, a)).ledger, null);
+  assert.deepEqual((await snapshot(pool, fewer)).ledger, s.ledger);
+  await store.ready(a);
+  assert.deepEqual((await snapshot(pool, a)).ledger, s.ledger);
   const empty = await snapshot(pool, { ...a, app: "another" });
   assert.equal(empty.ledger, null);
   assert.equal(empty.daily, 0);

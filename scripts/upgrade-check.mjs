@@ -206,7 +206,7 @@ async function verifyOpening(db) {
     "insert into hm_private.opening values ($1,date_trunc('month',now() at time zone 'UTC')::date,500)",
     [key],
   );
-  await db.query("select hm_publish('alerts',$1)", [limits]);
+  await db.query("select hm_publish($1)", [{ alerts: limits }]);
   const reserve = async () =>
     (
       await db.query(
