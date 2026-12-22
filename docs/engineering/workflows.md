@@ -72,7 +72,7 @@ A scheduled or retrying record can go directly to dispatching. Suppressed admiss
 
 ## Private process boundaries
 
-[Deployment](../runbooks/private.md) separates API, worker and intake. Private claims verify current key version, catalog, route epoch, lease and any required polling heartbeat. Before the external call, a second transaction checks the attempt, pause, time, catalog and lease. Loss of proof leaves an existing handoff for reconciliation. No automatic replay or provider fallback follows a failed fence. No network call holds a transaction open. Once a worker passes the last check, infrastructure must fence it before replacement.
+[Deployment](../runbooks/private.md) separates API, worker and intake. Private claims verify current key version, catalog, route epoch, lease and any required polling heartbeat. Before the external call, a second transaction checks the attempt, pause, time, catalog and lease. A rejected pre-send check releases the unsent reservation and lets an eligible job retry under a new claim. A swept job has no payload left and closes without retry on proof that transport never started. Keep ambiguous handoffs for reconciliation without automatic replay or provider fallback. No network call holds a transaction open. Once a worker passes the last check, infrastructure must fence it before replacement.
 
 ## M2-03 reservations and M2-04 restrictions
 

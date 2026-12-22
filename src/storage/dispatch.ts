@@ -155,10 +155,14 @@ async function retry(t: Tx, r: Row, due: Date) {
   return move(t, r, "retry_wait", "dispatch", { due });
 }
 
-// A pre-send rejection is independent of the provider's throttle retry budget.
+// Keep the committed attempt in history even though transport never started.
 export async function releaseUnsent(t: Tx, attempt: string) {
   const r = await findAttempt(t, attempt);
-  if (r?.attempt !== attempt || r.state !== "dispatching" || r.released) return;
+  if (r?.attempt !== attempt || r.released) return;
+  // A concurrent sweep already erased the payload. Close as a late refusal.
+  if (r.state === "unknown")
+    return settle(t, attempt, { outcome: "not_accepted", reason: "policy" });
+  if (r.state !== "dispatching") return;
   if ((await resolve(t, attempt, "release")) !== "release") return;
   if (t.now >= r.deadline) return move(t, r, "expired", "expiry");
   return retry(t, r, t.now);

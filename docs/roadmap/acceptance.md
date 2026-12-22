@@ -96,5 +96,5 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 
 ## PR 1 review · 22 December 2026
 
-- [M1-01](phases/01-rest/implementation.md) exercised 201 requests on one socket with JSON and retry hints. [M2-05 and M2-09](phases/02-hardening/operations.md) cover T05–T07, T09, T15 and T17 locally. Lease rejection skipped transport, released the attempt and allowed either one later delivery or cancellation. Existing safety pins were reconciled under the owner. Role verification passed before each revoke. Restore errors retained only bounded diagnostics.
+- [M1-01](phases/01-rest/implementation.md) exercised 201 requests on one socket with JSON and retry hints. [M2-05 and M2-09](phases/02-hardening/operations.md) cover T05–T07, T09, T15 and T17 locally. Lease rejection skipped transport, released the attempt and allowed either one later delivery or cancellation. A concurrent sweep closed without replay after proof of non-dispatch. Existing safety pins were reconciled under the owner. Role verification passed before each revoke. Restore errors retained only bounded diagnostics.
 - [M2b-09](phases/02b-observability/implementation.md) checked T28 dashboard reset ordering, including a partially correct mixed expression. Release and provider approvals remain open.

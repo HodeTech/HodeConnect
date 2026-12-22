@@ -253,6 +253,38 @@ test("M2-05 | a failed pre-send lease check releases only the unsent claim", asy
   assert.equal(calls.mock.callCount(), 1);
 });
 
+test("M2-05 | a sweep before fence rejection releases the hold without replay", async (t) => {
+  const app = fixture("swept");
+  const { write, send, caller, post } = services(app);
+  await write.ready(app);
+  await gate(app);
+  const m = await post();
+  const check = send.fence.bind(send);
+  t.mock.method(send, "fence", async (a: App, attempt: string) => {
+    await scoped(
+      worker,
+      a,
+      "update hm_message set changed=clock_timestamp()-interval '61 seconds' where attempt=$1",
+      [attempt],
+    );
+    await send.sweep(a);
+    assert.equal((await write.get(caller, m.id)).state, "unknown");
+    return check(a, attempt);
+  });
+  await assert.rejects(dispatch(send, app, new Sink()), /Stale dispatch/);
+  assert.equal((await write.get(caller, m.id)).state, "failed");
+  assert.deepEqual(
+    await scoped(
+      worker,
+      app,
+      "select outcome from hm_ledger where message_id=$1",
+      [m.id],
+    ),
+    [{ outcome: "release" }],
+  );
+  assert.equal(await send.claim(app), undefined);
+});
+
 test("M2-05 | intake health expires separately from dispatch and only correlated proof settles", async () => {
   const app = fixture("inbox", true);
   const { caller, write, send, post, inbox } = services(app);
