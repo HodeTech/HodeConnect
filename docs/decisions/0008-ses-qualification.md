@@ -12,6 +12,26 @@ Keep the [M3 entry conditions](../roadmap/phases/03-ses/README.md). Offline prep
 4. On loss of verification, queue access or publication, the independent platform controller must revoke affected leases through `hm_platform` and remove send permission. The offline checker cannot operate these controls. Preserve intake and unresolved holds. Recover under a higher epoch after fresh checks and measure backlog drain. The final dispatch check cannot recall a request already in flight. A separate observer must verify alarms and stop authority.
 5. Record a regional production-access decision separately from the quota, recipient sources and independent reviewer. Simulated identities cannot prove delivery to a human mailbox, recipient consent or real header authentication. [M4](../roadmap/phases/04-rollout/README.md) owns controlled delivery after separate approval.
 
+## Current rehearsal and target environment
+
+The [local tests](../../test/ses-drill.test.ts) use separate PostgreSQL roles and a disposable queue fixture. The checker has no connection to the service.
+
+```mermaid
+flowchart LR
+    Synthetic[Example plan and observations] --> Check[Offline comparison]
+    Check --> Report[Redacted result]
+    Client[Local test client] -->|mTLS| API
+    API --> DB[(PostgreSQL)]
+    DB --> Worker
+    Worker --> Stub[Captured SES command]
+    Stub -->|Test events| Queue[In-memory inbox]
+    Queue --> Intake
+    Intake --> DB
+    Test[Simulated controller] -->|Lease or revoke| DB
+```
+
+The [target trust diagram](../engineering/security.md) requires a real restricted provider path. Infrastructure verifies identity and DNS. Platform owns the runtime pins and lease. Operations verifies alerts and stop authority. The account owner and independent reviewer check limits and evidence. See the [operator procedure](../runbooks/ses.md) before any commissioning.
+
 ## Alternatives and consequences
 
 Giving management privileges to a delivery worker would couple checks to the service they must stop. A cloud provisioning command in the local test path could change shared DNS or incur charges. The offline plan instead requires an independent operator to obtain truthful, current observations. Matching files alone cannot establish AWS provenance, effective access, a real alert or uninterrupted health. Keep evidence in the restricted environment, including private identifiers and proof of authority. Publish only redacted outcomes.

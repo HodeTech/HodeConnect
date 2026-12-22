@@ -2,6 +2,8 @@
 
 **Catalog trust boundary.** [M2c](catalog.md) requires server-owned copy, allowed variables, exact sender domain and explicit locale grants. The API cannot override a brand. A worker checks the durable generation and original content before the irrevocable handoff. The [revision ledger](../../db/005.sql) permits runtime SELECT and INSERT only. Protect registry writes as deployment authority. An operator with a valid newer bundle can activate it at startup. Independent content review, artifact custody, monitored rollout, DNS proof and restore testing are still required. [Revocation procedure](../runbooks/catalog.md).
 
+**SES simulator.** [Decision 0008](../decisions/0008-ses-qualification.md) adds a deployment check to the trust model below. The [review tool](../runbooks/ses.md) has no authority over a service, queue, identity or lease. API and worker compare the enabled simulator set against approved [profile fingerprints](../runbooks/private.md#simulator-startup). Assign the reviewed pins independently of the registry. Anyone who controls both can replace both. The private intake retains the old route for late proof. A failed intake or expired heartbeat blocks dispatch for that epoch. The external identity owner, alarm path and stop controller still require separate qualification.
+
 **Scope.** Internal service-to-service traffic. Local HTTP is loopback only. The existing controls reduce risk for trusted development. Enabling an externally reachable server, a production mail route or customer-controlled content requires the later gates below.
 
 ```mermaid
@@ -17,6 +19,8 @@ flowchart TD
     Control --> Gate[Claim gate]
     Msg --> Gate
     Gate -->|One committed attempt| Worker[Send worker]
+    Platform[Independent platform controller] -->|Short lease or explicit stop| Gate
+    Verify -->|Route and epoch health| Gate
     Worker -->|Restricted identity| Provider[SES simulator]
     Provider --> Queue[Restricted SNS and SQS]
     Queue --> Verify[Validate source and correlate]

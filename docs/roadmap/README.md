@@ -16,6 +16,8 @@ M0–M2c kapsamındaki **40 görevin 34’ünde yerel geliştirme tamamlandı** 
 
 Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
+**M3 için yerel hazırlık tamamlandı.** [İki geliştirme adımı ve dört inceleme turu](phases/03-ses/qualification.md) sonunda 123 test geçti. Bunların 11’i M3’e özel. Beş M3 görevinin tamamı, onaylı ortamda sağlayıcı kanıtı gerektirdiği için `blocked` durumunda.
+
 ## Sıradaki işler
 
 1. **M2-09 · CI ve kalite kontrolleri.** Depo yöneticisi GitHub Actions çalıştırma engelini kaldırdıktan sonra [birleşme kontrolünü](https://github.com/HodeTech/HodeMail/actions/runs/51030906707) yeniden çalıştır. Mühendislik ekibi [SonarCloud kayıtlarını](phases/02-hardening/operations.md#pr-1-merge) güncel kodla karşılaştırsın ve sonucu kaydetsin.

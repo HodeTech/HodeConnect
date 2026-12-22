@@ -29,4 +29,17 @@ Review round 2 · Require documented bounce pairs, retry an outstanding database
 
 - Still required · Run the [simulator cases](../../../integrations/ses.md) under external approval. Capture actual tagged events, DNS and identity loss, independent paging and revocation timing, queue access and redrive, backlog drain and lag at the authorized rate. No claim about an AWS receipt, invoice, DNS change, IAM enforcement or mailbox placement.
 
+## Final local result
+
+| Work | Implementation | Review 1 fixes | Review 2 fixes |
+| --- | --- | --- | --- |
+| M3-01, M3-02, M3-05 | `186bdab` | `18a1f96` | `532810c` |
+| M3-03, M3-04 | `7b87d84` | `19ebbed` | `5fc30d6` |
+
+Each step had two separate agent review rounds covering policy, correctness, failure handling and operation. The findings above were checked against the local implementation. These reviews provide no account, independent paging or production approval.
+
+- `pnpm verify` passed 123 tests with no skips. `pnpm ses:drill` passed all 11 focused tests. The final focused run drained three messages in 2,997 ms. The full suite measured 3,220 ms. Both verified at least one second between reservations.
+- Earlier rehearsal failures exposed a FIFO assumption in the queue fixture, an immediate retry during an occupied rate window and timestamp truncation in test evidence. Delete now matches the receipt handle, the drain waits for capacity and synthetic provider events retain millisecond timestamps. The rate and freshness checks remain strict.
+- Configuration changes affect enabled staging simulators only. Keep the [reviewed access boundaries](../../../engineering/security.md), current schema 007 and [existing application contract](../../../application-api.md). The measurements do not establish sustained throughput or external cost. The five provider tasks stay blocked until evidence is independently recorded.
+
 **Rollback.** Keep simulator workers disabled while reverting code. Older binaries do not enforce the fingerprint or the persistent stop. Recheck the deployment under a higher epoch before resuming. Stop using the offline plan on drift, freeze affected routes and retain late intake, controls and ledger history. Follow the [operator procedure](../../../runbooks/ses.md). No production or provider qualification has been granted.

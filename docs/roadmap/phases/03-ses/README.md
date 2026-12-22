@@ -16,4 +16,4 @@
 
 **Stop and recovery.** Stop dispatch and remove worker send privileges. Keep the original event path alive for in-flight attempts. Roll back only owned DNS changes after verifying dependencies.
 
-[Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)
+[Local test results and review commits](qualification.md#final-local-result) · [Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)
