@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M3-03** · [SES handoffs](docs/integrations/ses.md) fail and release the reservation on a confirmed single-attempt permission denial. Uncertain responses still hold their reservations.
+
 - **M2c-08** · The [offline archive rehearsal](docs/roadmap/phases/02c-catalog/qualification.md) uses one test clock for admission and immediate dispatch across host and container clock differences. Runtime checks are unchanged.
 
 - **M3-02 and M3-03** · [Named mailbox tests](docs/runbooks/ses.md#named-mailbox-tests) add a private staging `ses-test` route with an exact recipient allowlist, separate opt-in and reviewed profile. Named tests require one non-login sender and one active template grant. Workers and intakes isolate one test binding each. A new test catalog generation invalidates older queued jobs. An uncertain test handoff logs only a bounded error category and available HTTP status. Existing simulator and sink deployments keep their behavior. No public request or schema change. The [one Stockholm mailbox attempt](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise) remains unresolved with dispatch disabled.

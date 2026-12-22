@@ -112,6 +112,18 @@ export class SesTransport implements ProviderPort {
         error.$metadata.httpStatusCode === 400
       )
         return { outcome: "not_accepted", reason: "policy" };
+      // A denial on a later SDK attempt cannot settle an earlier uncertain call.
+      if (
+        error instanceof SESv2ServiceException &&
+        error.name === "AccessDeniedException" &&
+        error.$metadata.httpStatusCode === 403 &&
+        error.$metadata.attempts === 1 &&
+        error.$metadata.requestId
+      ) {
+        if (this.route.type === "ses-test")
+          console.error("SES mailbox handoff denied", diagnostic(error));
+        return { outcome: "not_accepted", reason: "permission" };
+      }
       if (this.route.type === "ses-test") detail = diagnostic(error);
     }
     if (this.route.type === "ses-test")
