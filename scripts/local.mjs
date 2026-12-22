@@ -50,12 +50,28 @@ let container;
 let child;
 let explorer;
 let expiry;
+let forceExit;
+function closeExplorer() {
+  if (!explorer?.listening) return;
+  explorer.close();
+  explorer.closeAllConnections();
+}
 let stopping = false;
 function stop(signal) {
   if (!demo) process.exitCode = signal === "SIGINT" ? 130 : 143;
   stopping = true;
   abort.abort();
-  if (child && child.exitCode === null) child.kill("SIGTERM");
+  closeExplorer();
+  if (
+    child &&
+    child.exitCode === null &&
+    child.signalCode === null &&
+    !child.killed
+  ) {
+    child.kill("SIGTERM");
+    if (consoleDemo)
+      forceExit = setTimeout(() => child.kill("SIGKILL"), 5000).unref();
+  }
 }
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
@@ -278,8 +294,8 @@ try {
 } finally {
   try {
     clearTimeout(expiry);
-    explorer?.close();
-    explorer?.closeAllConnections();
+    clearTimeout(forceExit);
+    closeExplorer();
     if (container) docker("stop", "--time", "2", container);
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -267,11 +267,11 @@ function show(entry) {
     400: "Parametreleri ve başlıkları kontrol et.",
     401: "Demo oturumu sona erdi. Terminalde pnpm demo:ui ile yeniden başlat.",
     403: "Bu işlem veya şablon için izin yok.",
-    404: "Bu kimlikle bir mesaj bulunamadı.",
+    404: hasId() ? "Bu kimlikle bir mesaj bulunamadı." : "İşlem bulunamadı.",
     409: submission()
       ? "Bu anahtar farklı içerikle kullanıldı. Yeni bir mesaj için Başlıklar bölümünde yeni anahtar üret."
       : "Teslimata geçilmiş bir mesaj iptal edilemez.",
-    410: "İmlecin süresi dolmuş. İmleci temizleyip ilk sayfadan başla.",
+    410: "İmleç geçersiz. Önce takip ettiğin mesajları sorgulayıp kayıtlarınla karşılaştır. Sonra imleci temizleyip ilk sayfadan başla.",
     413: "İstek gövdesi 32 KiB sınırını aşıyor.",
     422:
       "İstek alanlarını ve UTC tarihlerini kontrol et." +
@@ -332,11 +332,12 @@ async function execute() {
   if (
     events() &&
     (!/^([1-9][0-9]?|100)$/.test(el("limit").value) ||
-      el("after").value.trim().length > 512)
+      (el("after").value.trim() &&
+        !/^[A-Za-z0-9_-]{16,512}$/.test(el("after").value.trim())))
   ) {
     tab("inputTabs", "params");
     return warn(
-      "Sayfa boyutu 1 ile 100 arasında olmalı. İmleç en çok 512 karakter olabilir.",
+      "Sayfa boyutu 1 ile 100 arasında olmalı. İmleç için önceki yanıttaki nextCursor değerini kullan.",
     );
   }
   if (submission()) {
@@ -433,7 +434,11 @@ function connect() {
   };
   el("json").oninput = lines;
   el("json").onscroll = () => (el("numbers").scrollTop = el("json").scrollTop);
-  for (const name of ["messageId", "limit", "after"]) el(name).oninput = route;
+  for (const name of ["messageId", "limit", "after"])
+    el(name).oninput = () => {
+      resetResponse();
+      route();
+    };
   el("format").onclick = () => {
     try {
       el("json").value = json(JSON.parse(el("json").value));
@@ -501,7 +506,19 @@ async function start() {
   select("submitMessage");
   newRequest();
   const response = await request(ops.get("getCapabilities").path);
-  if (!response.ok) throw Error();
+  if (!response.ok) {
+    const retry = response.headers.get("retry-after");
+    return disconnect(
+      response.status === 401
+        ? "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat."
+        : "Yetkiler okunamadı (HTTP " +
+            response.status +
+            "). " +
+            (retry
+              ? retry + " saniye bekle ve sayfayı yenile."
+              : "Demo bağlantısını kontrol edip sayfayı yenile."),
+    );
+  }
   const data = await response.json();
   if (
     data.organization !== "hodetech" ||
@@ -523,12 +540,14 @@ function signalConnection(ok) {
   el("connection").textContent = ok ? "Bağlı" : "Çevrimdışı";
   el("connection").className = "connection " + (ok ? "ok" : "bad");
 }
-function disconnect() {
+function disconnect(
+  message = "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.",
+) {
   connected = false;
   el("run").disabled = true;
   signalConnection(false);
-  warn(
-    "Demo bağlantısı yok. Terminalde pnpm demo:ui çalıştır ve sayfayı yenile.",
-  );
+  warn(message);
 }
-start().catch(disconnect);
+start().catch(() =>
+  disconnect("Demo bağlantısı yok. Terminali kontrol edip sayfayı yenile."),
+);

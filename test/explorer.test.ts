@@ -145,6 +145,7 @@ test("M1-01/02/03 | exercise all five demo calls through a real API and PostgreS
   const capabilities = await call("capabilities");
   assert.equal(capabilities.status, 200);
   assert(!(await capabilities.text()).includes(token));
+  assert.equal((await call("events?after=bad.cursor")).status, 400);
   const key = randomToken();
   const submit = (body: string) =>
     call("messages", {
@@ -181,3 +182,23 @@ test("M1-01/02/03 | exercise all five demo calls through a real API and PostgreS
   ).json();
   assert.equal(rest.items[0].message.state, "cancelled");
 });
+
+test(
+  "M1-01 | closing the console cancels an outstanding API request",
+  { timeout: 5000 },
+  async (t) => {
+    const upstream = createServer();
+    const port = await listen(t, upstream);
+    const proxy = createExplorer(app, token, port);
+    const origin = "http://127.0.0.1:" + (await listen(t, proxy));
+    const received = once(upstream, "request");
+    const failed = assert.rejects(
+      fetch(origin + "/v1/capabilities", { headers: demo }),
+    );
+    const [, response] = await received;
+    const closed = once(response, "close");
+    proxy.close();
+    proxy.closeAllConnections();
+    await Promise.all([failed, closed]);
+  },
+);

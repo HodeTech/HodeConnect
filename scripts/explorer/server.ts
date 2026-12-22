@@ -12,7 +12,7 @@ function allowed(method: string, path: string) {
     return (
       path === "/v1/capabilities" ||
       /^\/v1\/messages\/msg_[A-Za-z0-9_-]{16,64}$/.test(path) ||
-      /^\/v1\/events(?:\?[A-Za-z0-9_=&%+-]*)?$/.test(path)
+      /^\/v1\/events(?:\?[A-Za-z0-9_.~*=&%+-]*)?$/.test(path)
     );
   return (
     method === "POST" &&
@@ -146,12 +146,15 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
           Number(req.headers["content-length"] ?? 0) > 0
         )
           return stop(400, "bad_request");
+        if (res.destroyed) return;
+        const pending = new AbortController();
+        res.once("close", () => pending.abort());
         const result = await fetch(api + path, {
           method,
           headers,
           ...(body ? { body } : {}),
           redirect: "error",
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]),
         });
         const data = await result.text();
         if (result.headers.get("content-type") !== "application/json")
@@ -162,7 +165,7 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
         }
         res.writeHead(result.status).end(data);
       } catch {
-        stop(502, "demo_unavailable");
+        if (!res.destroyed) stop(502, "demo_unavailable");
       }
     },
   );
