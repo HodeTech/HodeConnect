@@ -29,8 +29,8 @@ Her işlemde **Dokümantasyon** ile yetkiyi, alan kurallarını, örnek yanıtı
 
 | Kural | Davranış |
 | --- | --- |
-| İstek öncesi | Seçili işlemin betik panelinde gösterilen alanları değiştirir. Gövdede var olan alanlara ve `body.reference` alanına yazabilirsin. Anahtar yalnızca Başlıklar’dan değiştirilir. Bir betik iptal hedefini değiştirirse önce yeni kimliği doğrula. |
-| Dinamik değerler | `{{uuid}}` ve UTC’de 300 saniye sonrası için `{{now+300}}` kullan. Değişkeni değerin tamamı olarak yaz. Aynı gönderimi tekrarlarken üretilen değerler korunur. Yeni gönderim için yeni anahtar üret. |
+| İstek öncesi | Seçili işlemin betik panelinde gösterilen alanları değiştirir. Gövdede var olan alanlara ve `body.reference` alanına yazabilirsin. Anahtar yalnızca Başlıklar’dan değiştirilir. Betik mesaj kimliğini değiştirirse yeni kimliği doğrula. Durumu sorgula ve Sonraki sayfa kısayolları seçtiğin kimliği veya imleci korur. |
+| Dinamik değerler | `{{uuid}}` ve UTC’de 300 saniye sonrası için `{{now+300}}` kullan. Değişkeni değerin tamamı olarak yaz. Aynı gönderimi tekrarlarken son 32 anahtarın üretilen değerleri korunur. Yeni gönderim için yeni anahtar üret. |
 | `expect` | Değer ve türü birlikte karşılaştırır. `{"exists":true}` alanın varlığını denetler. `body.items.0.kind` ilk olay türünü okur. |
 | `save` | Bütün kontroller geçerse seçilen tekil değerleri birlikte kaydeder. Hata olursa önceki değişkenler korunur. HTTP yanıtı ve test sonucu ayrı gösterilir. |
 

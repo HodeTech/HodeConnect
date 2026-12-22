@@ -265,6 +265,23 @@ test(
 test("M1-01 | an OpenAPI overlay can update labels and presets but not the contract or credential", () => {
   const source = readFileSync("contracts/openapi.console.overlay.yaml", "utf8");
   const overlay = parse(source);
+  const caps = consoleContract(source).paths["/v1/capabilities"].get;
+  const vars = new Map();
+  const demoChecks = plan(
+    JSON.stringify(caps["x-hodemail-console"].after),
+    vars,
+  );
+  assert(
+    evaluate(
+      demoChecks,
+      {
+        status: 200,
+        body: caps.responses[200].content["application/json"].example,
+        headers: {},
+      },
+      vars,
+    ).every((result) => result.pass),
+  );
   const paths = overlay.actions[0].update.paths;
   const operation = paths["/v1/messages"].post;
   operation.summary = "Synthetic console title";
@@ -298,6 +315,16 @@ test("M1-01 | an OpenAPI overlay can update labels and presets but not the contr
     paths["/v1/messages"].post = { ...operation, ...patch };
     assert.throws(() => consoleContract(stringify(overlay)));
   }
+  const oversized = {
+    expect: { status: 202, "body.reference": "x".repeat(4050) },
+  };
+  assert(
+    JSON.stringify(oversized).length <= 4096 &&
+      JSON.stringify(oversized, null, 2).length > 4096,
+  );
+  paths["/v1/messages"].post = operation;
+  operation["x-hodemail-console"].after = oversized;
+  assert.throws(() => consoleContract(stringify(overlay)), /4096/);
   delete paths["/v1/messages"];
   assert.throws(() => consoleContract(stringify(overlay)));
 });

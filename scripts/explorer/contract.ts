@@ -1,14 +1,31 @@
 import { readFileSync } from "node:fs";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
-import { plan, prepare } from "./steps.js";
+import { validCapabilities } from "../../src/api/openapi.js";
+import { plan, prepare, editorJSON } from "./steps.js";
 
 const prose = z.string().trim().min(1).max(2048);
 const dictionary = z.record(prose, prose);
 const operation = z.strictObject({
   summary: prose,
   description: prose,
-  responses: z.record(z.string(), z.strictObject({ description: prose })),
+  responses: z.record(
+    z.string(),
+    z.strictObject({
+      description: prose,
+      content: z
+        .strictObject({
+          "application/json": z.strictObject({
+            example: z.strictObject({
+              project: prose,
+              application: prose,
+              recipientLimitPerHour: z.int().positive(),
+            }),
+          }),
+        })
+        .optional(),
+    }),
+  ),
   "x-hodemail-console": z.strictObject({
     hint: prose,
     permission: prose,
@@ -80,8 +97,19 @@ export function consoleContract(source: string) {
         patch.responses,
         Object.keys(op.responses).filter((key) => key !== "default"),
       );
-      for (const [code, text] of Object.entries(patch.responses))
+      for (const [code, text] of Object.entries(patch.responses)) {
         op.responses[code].description = text.description;
+        if (text.content) {
+          if (op.operationId !== "getCapabilities" || code !== "200")
+            throw Error("Expected capabilities example");
+          const example = Object.assign(
+            op.responses[code].content["application/json"].example,
+            text.content["application/json"].example,
+          );
+          if (!validCapabilities(example))
+            throw Error("Invalid capabilities example");
+        }
+      }
       const fields: Record<string, string> = {
         "headers.Accept": "application/json",
       };
@@ -108,9 +136,9 @@ export function consoleContract(source: string) {
         if (meta.examples) throw Error("Unexpected request examples");
         samples.push(undefined);
       }
-      plan(JSON.stringify(meta.after), variables);
+      plan(editorJSON(meta.after), variables);
       for (const sample of samples)
-        prepare(JSON.stringify(meta.before), fields, sample, variables, {
+        prepare(editorJSON(meta.before), fields, sample, variables, {
           now: 0,
           uuid: "sample",
         });

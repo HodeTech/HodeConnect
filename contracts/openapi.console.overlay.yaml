@@ -13,7 +13,8 @@ actions:
           Aynı anahtar ve gövdeyi koru.
         help:
           - İstek öncesi kurallar her gönderimde uygulanır. Aynı gönderimi tekrarlarken tarih ve UUID korunur.
-            Yeni istek örneği ve anahtarı yeniler. Betikler işlem bazında kalır.
+            Son 32 anahtarın değerleri hatırlanır. Yeni istek örneği ve anahtarı yeniler. Betikler işlem bazında kalır.
+          - Durumu sorgula ve Sonraki sayfa kısayolları seçtiğin kimliği veya imleci korur.
           - Metin değerinde {{uuid}}, UTC’de 300 saniye sonrası için {{now+300}} veya kaydettiğin bir değişkeni
             {{mesaj}} biçiminde kullan.
           - Yanıtta status, body.id, body.items.0.kind veya headers.x-request-id gibi yolları kullan. Bir alanın
@@ -230,6 +231,13 @@ actions:
             responses:
               "200":
                 description: 200 yetki bilgisinin okunduğunu doğrular. Durdurulmuş bir serviste de bu işlem çalışabilir.
+                  Bu örnek yalnızca bir şablonu ve iki izni gösterir.
+                content:
+                  application/json:
+                    example:
+                      project: sample
+                      application: backend
+                      recipientLimitPerHour: 10
               "400":
                 description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
               "401":

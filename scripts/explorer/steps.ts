@@ -3,6 +3,42 @@ type Scalar = string | number | boolean | null;
 type Fields = Record<string, string>;
 type Variables = Map<string, Scalar>;
 type Check = { path: string; expected: Scalar; exists: boolean };
+export function editorJSON(value: unknown) {
+  return JSON.stringify(value, null, 2);
+}
+type Snapshot = {
+  now: number;
+  uuid: string;
+  script: string | null;
+  vars: Variables;
+};
+export function intentCache() {
+  const recent = new Map<string, Snapshot>();
+  return {
+    prepare(key: string | null, script: string, variables: Variables) {
+      const old = key ? recent.get(key) : undefined;
+      const snapshot: Snapshot = {
+        now: old?.now ?? Date.now(),
+        uuid: old?.uuid ?? crypto.randomUUID(),
+        script,
+        vars: old?.script === script ? old.vars : new Map(variables),
+      };
+      function commit() {
+        if (!key) return;
+        recent.delete(key);
+        recent.set(key, snapshot);
+        if (recent.size > 32) recent.delete(recent.keys().next().value!);
+      }
+      return { snapshot, commit };
+    },
+    clearVariables() {
+      for (const snapshot of recent.values()) {
+        snapshot.script = null;
+        snapshot.vars.clear();
+      }
+    },
+  };
+}
 export const formats = [
   "application/json",
   "application/json; charset=utf-8",
@@ -76,11 +112,13 @@ export function prepare(
   source: string | undefined,
   vars: Variables,
   dynamic: { now: number; uuid: string },
+  pin?: "params.messageId" | "params.after",
 ) {
   const patch = read(text, "İstek öncesi");
   const result = { ...fields };
   let body: unknown;
   for (const [path, input] of patch) {
+    if (path === pin) continue;
     const [root, ...keys] = parts(path);
     const value = resolve(input, vars, dynamic);
     if (root === "body" && keys.length && source !== undefined) {

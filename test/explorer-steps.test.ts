@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { prepare, plan, evaluate } from "../scripts/explorer/steps.js";
+import {
+  prepare,
+  plan,
+  evaluate,
+  intentCache,
+} from "../scripts/explorer/steps.js";
 
 const context = {
   now: Date.parse("2027-02-01T10:00:00Z"),
@@ -135,4 +140,34 @@ test("M1-02/03 | only complete passing checks export values for status and event
     assert.equal(vars.get("mesaj"), response.body.items[0]!.message.id);
     assert.equal(vars.size, 2);
   }
+});
+
+test("M1-01 | retries retain generated values across key switches and shortcuts preserve their target", () => {
+  const cache = intentCache();
+  const vars = new Map([["mesaj", "first"]]);
+  const first = cache.prepare("A", "rule", vars);
+  first.commit();
+  vars.set("mesaj", "second");
+  const other = cache.prepare("B", "rule", vars);
+  assert.notEqual(first.snapshot.uuid, other.snapshot.uuid);
+  other.commit();
+  assert.deepEqual(cache.prepare("A", "rule", vars).snapshot, first.snapshot);
+  const invalid = cache.prepare("A", "edited", vars);
+  assert.equal(invalid.snapshot.vars.get("mesaj"), "second");
+  assert.equal(
+    cache.prepare("A", "rule", vars).snapshot.vars.get("mesaj"),
+    "first",
+  );
+  const field = { "params.messageId": "selected" };
+  const rule = '{"params.messageId":"{{mesaj}}"}';
+  assert.equal(
+    prepare(rule, field, undefined, vars, context).fields["params.messageId"],
+    "second",
+  );
+  assert.deepEqual(
+    prepare(rule, field, undefined, vars, context, "params.messageId").fields,
+    field,
+  );
+  cache.clearVariables();
+  assert.equal(first.snapshot.vars.size, 0);
 });

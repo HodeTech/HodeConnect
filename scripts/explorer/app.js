@@ -330,22 +330,32 @@ async function execute(followup = false) {
   if (!connected || busy || !active) return;
   warn();
   if (submission()) {
+    if (!/^[a-zA-Z0-9_-]{16,96}$/.test(el("intent").value)) {
+      tab("inputTabs", "headers");
+      el("intent").focus();
+      return warn("Anahtar 16–96 harf, rakam, alt çizgi veya tire içermeli.");
+    }
+
     if (new Blob([el("json").value]).size > 32768)
       return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
     if (!sent && el("json").value === initial)
       el("json").value = initial = example();
   }
-  let program;
+  let applied;
   try {
-    const applied = forms.apply(submission());
-    program = applied.program;
+    const pin = followup
+      ? events()
+        ? "params.after"
+        : "params.messageId"
+      : undefined;
+    applied = forms.apply(submission(), pin);
     route();
     lines();
-    if (applied.changedTarget && (active.id === "cancelMessage" || followup)) {
+    if (applied.changedTarget) {
       resetResponse();
       tab("inputTabs", "params");
       return warn(
-        "Betik hedefi değiştirdi. Parametreleri kontrol ettikten sonra Gönder’e bas.",
+        "Betik mesaj kimliğini değiştirdi. Yeni kimliği doğrulayıp Gönder’e bas veya Betikler sekmesinden kuralı kaldır.",
       );
     }
   } catch (error) {
@@ -376,12 +386,6 @@ async function execute(followup = false) {
     );
   }
   if (submission()) {
-    if (!/^[a-zA-Z0-9_-]{16,96}$/.test(el("intent").value)) {
-      tab("inputTabs", "headers");
-      el("intent").focus();
-      return warn("Anahtar 16–96 harf, rakam, alt çizgi veya tire içermeli.");
-    }
-
     if (new Blob([el("json").value]).size > 32768)
       return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
     try {
@@ -400,6 +404,7 @@ async function execute(followup = false) {
     sent = true;
     el("requestNote").textContent = "Aynı istek aynı mesajı döndürür";
   }
+  applied.commit();
   busy = true;
   resetResponse();
   const controls = document.querySelectorAll(
@@ -421,7 +426,7 @@ async function execute(followup = false) {
     );
     if (response.status === 202) el("messageId").value = data.id;
     show({
-      checks: forms.check(program, {
+      checks: forms.check(applied.program, {
         status: response.status,
         body: data,
         headers,
