@@ -16,6 +16,10 @@ export const binding = (app: App, b: Submission) =>
   digest(
     canonicalize({
       route: app.route,
+      // Reinstating the same list must never revive an older approval.
+      ...(app.route.type === "ses-test" && {
+        generation: app.catalog?.generation,
+      }),
       sender: b.sender,
       from: app.from[b.sender] ?? null,
       support: b.replyTo ? (app.support ?? null) : null,

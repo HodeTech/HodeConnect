@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **M3-02 and M3-03** · [Named mailbox tests](docs/runbooks/ses.md#named-mailbox-tests) add a private staging `ses-test` route with an exact recipient allowlist, separate opt-in and reviewed profile. Existing simulator and sink deployments keep their behavior. No public request or schema change.
+- **M3-02 and M3-03** · [Named mailbox tests](docs/runbooks/ses.md#named-mailbox-tests) add a private staging `ses-test` route with an exact recipient allowlist, separate opt-in and reviewed profile. Named test workers and intakes isolate one SES binding each. A new test catalog generation invalidates older queued jobs. Existing simulator and sink deployments keep their behavior. No public request or schema change.
 
 - **M3-01, M3-02 and M3-05** · [Stockholm staging](docs/roadmap/phases/03-ses/qualification.md#stockholm-staging) now has verified SES domains and encrypted feedback resources. Generated SNS and SQS resource policies include distinct statement IDs. Reissue offline plan digests. Application dispatch remains disabled.
 

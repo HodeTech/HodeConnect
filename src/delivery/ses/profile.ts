@@ -49,6 +49,10 @@ export function verifySesStartup(
     ((simulator || test) && (env.HM_PRIVATE !== "yes" || mode === "all")) ||
     (simulator && env.HM_ALLOW_SIMULATOR !== "yes") ||
     (test && env.HM_ALLOW_SES_TEST !== "yes") ||
+    // SDK clients in a process share a credential chain.
+    (test &&
+      mode !== "api" &&
+      apps.filter((a) => a.route.type !== "sink").length !== 1) ||
     (mode === "intake" && !simulator && !test)
   )
     throw Error("SES route not authorized");

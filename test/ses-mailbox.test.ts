@@ -7,6 +7,7 @@ import { verifySesStartup, sesProfile } from "../src/delivery/ses/profile.js";
 import { evidenceRoute, leaseRoute, render } from "../src/messages/render.js";
 import { plan, testProfile } from "../scripts/ses/plan.js";
 import { normalize, queueUrl } from "../src/delivery/ses/events.js";
+import { guardedPoll, poller } from "../src/delivery/ses/poller.js";
 import { intakeHeartbeat } from "../src/storage/gate.js";
 import { gate, intake, services, vault } from "./private-fixture.js";
 import { address, lab, event, matrix } from "./ses-fixture.js";
@@ -38,6 +39,15 @@ test("M3-02 | private test profiles opt in independently and never echo recipien
     );
   }
   assert.throws(() => verifySesStartup([app], "all", env));
+  const second = lab("matrix").app;
+  const combined = {
+    ...env,
+    HM_ALLOW_SIMULATOR: "yes",
+    HM_SES_PROFILES: pin.profile + "," + sesProfile(second),
+  };
+  verifySesStartup([app, second], "api", combined);
+  for (const mode of ["worker", "intake"])
+    assert.throws(() => verifySesStartup([app, second], mode, combined));
   assert.throws(() =>
     verifySesStartup([app], "api", { ...env, HM_SES_PROFILES: undefined }),
   );
@@ -128,12 +138,24 @@ test("M3-03 | mTLS to SES capture and queue, exact address, revocation and late 
   await newer.write.ready(next);
   await assert.rejects(s.dispatch());
   await gate(next, 2);
-  await intakeHeartbeat(intake, next, 2, true);
-  assert(!(await newer.send.claim(next)));
-  assert.equal(
-    (await newer.write.get(newer.caller, queued.id)).state,
-    "failed",
+  const replacementRoute = next.route;
+  const replacement = guardedPoll(
+    poller(
+      newer.inbox,
+      next,
+      next.route,
+      {
+        async verifyAndNormalize(input) {
+          return normalize(replacementRoute, input);
+        },
+      },
+      undefined,
+      queue,
+    ),
+    new AbortController().signal,
+    (ok) => intakeHeartbeat(intake, next, 2, ok),
   );
+  await replacement();
   for (const to of ["other@example.org", "tester@example.org"]) {
     const proof = normalize(next.route, {
       transport: "queue",
@@ -147,7 +169,23 @@ test("M3-03 | mTLS to SES capture and queue, exact address, revocation and late 
     );
   }
   queue.push(event(r, calls[0]!, "Delivery"));
-  await s.cycle();
+  await replacement();
+  assert.equal(queue.pending.length, 0);
   assert.equal((await get(sent.id)).state, "delivered");
+  // The old job was never claimed while its recipient was absent.
+  const restored = structuredClone(app);
+  restored.catalog!.generation += 2;
+  const latest = services(restored, vault, 3);
+  await latest.write.ready(restored);
+  await gate(restored, 3);
+  await intakeHeartbeat(intake, restored, 3, true);
+  assert(!(await latest.send.claim(restored)));
+  assert.equal(
+    (await latest.write.get(latest.caller, queued.id)).state,
+    "failed",
+  );
+  latest.body.to.address = "tester@example.org";
+  await latest.post();
+  assert(await latest.send.claim(restored));
   assert.equal(calls.length, 1);
 });
