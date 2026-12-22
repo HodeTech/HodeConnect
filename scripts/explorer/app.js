@@ -338,7 +338,10 @@ async function execute(followup = false) {
 
     if (new Blob([el("json").value]).size > 32768)
       return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
-    if (!sent && el("json").value === initial)
+    if (
+      !sent &&
+      forms.canRefresh(el("intent").value, el("json").value, initial)
+    )
       el("json").value = initial = example();
   }
   let applied;
@@ -488,7 +491,6 @@ function connect() {
   el("newKey").onclick = () => {
     el("intent").value = crypto.randomUUID();
     warn();
-    sent = false;
     resetResponse();
     notice("Yeni anahtar hazır");
   };

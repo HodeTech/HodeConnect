@@ -121,5 +121,5 @@ export function setupForms(el, json, reset) {
     showVars();
     return results;
   }
-  return { select, apply, check };
+  return { select, apply, check, canRefresh: cache.canRefresh };
 }

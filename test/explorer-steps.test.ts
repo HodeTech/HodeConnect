@@ -171,3 +171,17 @@ test("M1-01 | retries retain generated values across key switches and shortcuts 
   cache.clearVariables();
   assert.equal(first.snapshot.vars.size, 0);
 });
+
+test("M1-01 | generating a key then restoring the submitted key leaves the visible dates intact", () => {
+  const cache = intentCache();
+  const original = JSON.stringify({
+    sendAt: "2027-02-01T10:05:00Z",
+    expiresAt: "2027-02-01T10:10:00Z",
+  });
+  const firstKey = crypto.randomUUID();
+  assert.equal(cache.canRefresh(firstKey, original, original), true);
+  cache.prepare(firstKey, "", new Map()).commit();
+  const newKey = crypto.randomUUID();
+  assert.equal(cache.canRefresh(newKey, original + " ", original), false);
+  assert.equal(cache.canRefresh(firstKey, original, original), false);
+});

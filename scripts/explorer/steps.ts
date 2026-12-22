@@ -15,6 +15,9 @@ type Snapshot = {
 export function intentCache() {
   const recent = new Map<string, Snapshot>();
   return {
+    canRefresh(key: string, body: string, original: string) {
+      return body === original && !recent.has(key);
+    },
     prepare(key: string | null, script: string, variables: Variables) {
       const old = key ? recent.get(key) : undefined;
       const snapshot: Snapshot = {
