@@ -42,7 +42,7 @@ The generated bundle binds each recipient key to its scope check. A mismatch fai
 
 ## Authorize a route
 
-The platform controller must independently validate the exact reviewed [route digest](../../src/messages/render.ts), account, sender, budget, intake health and approval expiry. An empty queue alone cannot prove that the provider publishes evidence. Keep the lease absent whenever proof is unavailable. There is no public management API or automatic approval loop. For a synthetic trial bind the scope, epoch and `evidenceRoute(app)` digest as parameters under `hm_platform`. Use `psql` variables `approved_scope`, `approved_epoch` and `route_digest` supplied by the controller. Use one transaction and check the affected row before commit.
+For SES, compare the [offline plan and observed controls](ses.md) first. The platform controller must independently validate the exact reviewed [route digest](../../src/messages/render.ts), account, sender, budget, intake health and approval expiry. An empty queue alone cannot prove that the provider publishes evidence. Keep the lease absent whenever proof is unavailable. There is no public management API or automatic approval loop. For a synthetic trial bind the scope, epoch and `evidenceRoute(app)` digest as parameters under `hm_platform`. Use `psql` variables `approved_scope`, `approved_epoch` and `route_digest` supplied by the controller. Use one transaction and check the affected row before commit.
 
 ```sql
 BEGIN;

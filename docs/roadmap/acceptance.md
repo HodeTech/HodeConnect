@@ -124,3 +124,7 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 
 - The [PR](https://github.com/HodeTech/HodeMail/actions/runs/51028487123) and [development push](https://github.com/HodeTech/HodeMail/actions/runs/51028480644) passed synthetic verification, including catalog, recovery, load, observability and release rehearsals. On the final PR revision CodeRabbit reported a rate limit, Sourcery skipped review and SonarCloud was cancelled. The [main job](https://github.com/HodeTech/HodeMail/actions/runs/51030906707) could not start. [M2-09](phases/02-hardening/operations.md#pr-1-merge) tracks that gap and the local verification of the merge.
 - [M2-10](phases/02-hardening/documentation.md) recorded local completion of M1, M2 and M2b. M0-01 through M0-04, M2c-05 and M2c-07 remain active. M2c-08 retains local evidence only. The [seven decisions](phases/00-scope/review.md) and the gates for M3 and M4 are unchanged. No release scenario received production approval.
+
+## M3 preparation · 22 December 2026
+
+- T10, T11, T14, T15 · [M3-01, M3-02 and M3-05](phases/03-ses/qualification.md) compare synthetic regional DNS, event path, identity, quota and cost inputs offline. The account, publisher policies, independent alarms and regional decision still require external evidence.

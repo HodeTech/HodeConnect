@@ -63,6 +63,7 @@ const application = z.strictObject({
     )
     .min(1),
 });
+export const reviewProfile = application.omit({ credentials: true });
 export type App = z.infer<typeof application>;
 export type SesRoute = Extract<App["route"], { type: "ses-simulator" }>;
 export const scope = (a: App) =>

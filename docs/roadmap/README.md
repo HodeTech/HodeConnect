@@ -25,7 +25,7 @@ Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/re
 
 ## Fazlar
 
-Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. 13 fazda toplam 71 görev var. M3 ve sonrasındaki 31 görev plan aşamasında. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.
+Faz bağlantıları iş listesini, giriş ve çıkış ölçütlerini, uygulama kayıtlarını ve geri dönüş adımlarını içerir. 13 fazda toplam 71 görev var. M3’ün beş görevi dış kanıt bekliyor. M4 ve sonrasındaki 26 görev plan aşamasında. Bağımlılıklar hangi işlerin paralel ilerleyebileceğini belirler.
 
 | Faz | İş listesi | Durum | Çıkış için bağımlılık | Sorumlu roller |
 | --- | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ flowchart LR
 
 ## İlk canlı ürüne giden sıra
 
-- [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Ayrı AWS deneme hesabı, bölge, veri aktarımı ve bütçe yetkisi alındıktan sonra M3-01 ile gönderici alan adı ve DNS doğrulanır. Sonraki deneyler SES simülatörüyle sınırlıdır.
+- [M3 çevrimdışı hazırlığında](phases/03-ses/qualification.md) DNS, yetki, olay yolu ve harcama planı ağ bağlantısı olmadan sınanır. [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Ayrı AWS deneme hesabı, bölge, veri aktarımı ve bütçe yetkisi alındıktan sonra M3-01 ile gönderici alan adı ve DNS doğrulanır. Sonraki deneyler SES simülatörüyle sınırlıdır.
 - [M4](phases/04-rollout/README.md) için M2c ve M3 kabul edilmeli. M4-01…03 kapsamında ortam izolasyonu, ürün entegrasyonu ve yedekten kurtarma doğrulanır. M4-04’te açık onayla sınırlı gönderim başlar. Giriş kodları M4-05’te ayrıca incelenir.
 - M4b–M9 kapsamındaki panel, ikinci sağlayıcı, ek bildirim akışları, ticari gönderim, gelen posta ve dış müşteri kararı sonraki aşamalardadır.
 

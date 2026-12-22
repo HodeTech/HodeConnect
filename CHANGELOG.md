@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M3-01, M3-02 and M3-05** · [Offline SES preparation](docs/runbooks/ses.md) compares a reviewed staging profile with supplied DNS, IAM, event path, quota and decision records. No provisioning, customer contract change or AWS authorization.
+
 [PR #1](https://github.com/HodeTech/HodeMail/pull/1) merged into `main` on 22 December 2026. [Merge verification](docs/roadmap/acceptance.md#pr-1-merge) records local completion of M1, M2 and M2b and the remaining hosted checks. No version, deployment or provider authorization changed.
 
 - **M1** · [REST contract and examples](docs/roadmap/phases/01-rest/implementation.md) preserve JSON errors on long-lived connections, define retry handling, validate recipient cases and distinguish private mTLS access. Reconcile expired cursors. After loss of feed order, [reset each subscriber’s revision baseline](docs/integrations/events.md) in a new feed generation before reopening. Reconcile pending effects independently of message revisions and deduplicate by product operation and action type across generations.

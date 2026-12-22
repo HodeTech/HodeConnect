@@ -1,8 +1,10 @@
 # Amazon SES · Integration qualification
 
-**State.** Local SDK mocks only. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) requires an explicit account policy, capacity tariff and shared safety controls before enabling a simulator. These are deployment prerequisites. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
+**State.** [Decision 0008](../decisions/0008-ses-qualification.md) separates offline checks from AWS evidence. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) requires an explicit account policy, capacity tariff and shared safety controls before enabling a simulator. These are deployment prerequisites. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
 
 **Process boundary.** [Private mode](../runbooks/private.md) separates API, sender and queue intake. Require a platform lease of at most five minutes for the exact route and epoch plus a healthy intake poll within 30 seconds. Polling success alone cannot establish end-to-end feedback or authorize a simulator run. After a cutover keep an authenticated intake on the original route for delayed evidence. Its heartbeat is separate from the new route. Retire old processes on the same route before advancing its epoch. Rehearse a stop, fresh epoch and retained evidence with egress blocked first.
+
+[Operator checklist and CLI](../runbooks/ses.md) · [Local proof and open tasks](../roadmap/phases/03-ses/qualification.md)
 
 ## Interface mapping
 
@@ -22,11 +24,13 @@
 | Successful simulation | One submitted or directly delivered projection. A late Send cannot undo delivery. |
 | Bounce or suppression | Permanent bounce records a local hold. A transient final bounce ends delivery without a permanent local hold. Provider suppression has its own projection. |
 | Complaint after delivery | Complaint wins. Further same-scope admissions for that destination are suppressed. |
-| Delay or rejection | Delay does not initiate a new attempt. Rejection after provider acceptance ends as failed. |
+| Delay or rejection | Delay does not initiate a new attempt. An asynchronous Reject after acceptance ends as failed with a debit. An explicit MessageRejected 400 before acceptance releases the reservation. |
 | Duplicate or early event | A committed fact is safe to acknowledge again. A matching early event can resolve dispatching or unknown before the SDK returns. |
 | Wrong source, unsupported event, mixed recipient or mismatched receipt | No projection change. No delete. Verify protected redrive after the configured threshold. |
 | Intake loss between commit and queue delete | Redelivery produces no additional transition. Compare provider evidence count and application revisions. |
 | Queue unavailable or sender verification lost | Independent alarm and route containment must be demonstrated before production. These automatic controls remain open. |
+
+The [AWS simulator scenarios](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html) have no rejection mailbox. Use separate offline fixtures for synchronous refusal and asynchronous Reject. Without approved provider evidence, keep the latter case open. OOTO is a transient auto-reply. Never substitute it for rejection or a real reply test.
 
 Retain only a sanitized evidence sheet per case with route revision, test time, opaque message and attempt, expected and actual state, latency, reviewer and unresolved discrepancy. Confirm account, sender, tracking, queue and role configuration independently. Never commit queue payloads or raw email. Use the [incident procedure](../runbooks/recovery.md) to stop dispatch without losing late evidence.
 

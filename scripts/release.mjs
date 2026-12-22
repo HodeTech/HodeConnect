@@ -128,6 +128,7 @@ function build(source) {
           source.revision,
           "src",
           "test",
+          "scripts/ses",
           "contracts",
           "db",
           "tsconfig.json",

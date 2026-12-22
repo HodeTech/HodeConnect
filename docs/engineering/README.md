@@ -15,6 +15,8 @@
 | Gönderimi durduracağım | [Canlı yetki kontrolü](../runbooks/access.md) → [Kurtarma](../runbooks/recovery.md) → [Kilit kararı](../decisions/0001-online-controls.md) |
 | Sürümü değerlendireceğim | [Sürüm süreci](delivery.md) → [Kabul senaryoları](../roadmap/acceptance.md) → [Kalan işler](../roadmap/phases/02-hardening/README.md) |
 
+[SES doğrulama kararı](../decisions/0008-ses-qualification.md) · [M3 görevleri ve onay koşulları](../roadmap/phases/03-ses/README.md)
+
 ## Hangi belge hangi konuda geçerli?
 
 - Alan adları ve yanıt şemaları için OpenAPI, uygulanan veri yapısı için [001](../../db/001.sql), [002](../../db/002.sql), [003](../../db/003.sql), [004](../../db/004.sql), [005](../../db/005.sql), [006](../../db/006.sql) ve [007](../../db/007.sql) sıralı geçişleri esas alınır.

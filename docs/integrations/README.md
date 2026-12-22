@@ -20,7 +20,7 @@ Aşağıdaki örneklerin tamamı sentetik verilerle yerelde çalışır. Relaviu
 | [Giriş kodu](identity.md) | `node scripts/example.mjs sign-in` | Aynı kimlik ve tek sentetik teslimat | Yerel |
 | [Yenileme hatırlatması](billing.md) | `node scripts/example.mjs renewal` | Zamanlanmış mesaj, ardından iptal olayı | Yerel |
 | [İzleme bildirimi](monitoring.md) | `node scripts/example.mjs incident` | Durum güncellemesi ve sentetik teslimat | Yerel |
-| [SES sağlayıcı bağlantısı](ses.md) | `pnpm test` | Ağ çağrısı olmadan istek ve olay eşleşmesi | Sahte veriler, M3 bekliyor |
+| [SES sağlayıcı bağlantısı](ses.md) | [Çevrimdışı prova](../runbooks/ses.md) | DNS, yetki, bütçe ve olay eşleşmesi | M3 için bağımsız ortam kanıtı bekleniyor |
 
 ## Yeni entegrasyon kaydı
 
