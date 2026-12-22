@@ -28,6 +28,7 @@ const channel = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("ses-test"),
     ...ses,
+    region: ses.region.refine((region) => !region.startsWith("cn-")),
     allowlist: z
       .array(address.refine(testMailbox))
       .min(1)

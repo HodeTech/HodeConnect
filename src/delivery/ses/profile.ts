@@ -15,6 +15,11 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
     !profile.capacity ||
     !catalog ||
     !Object.keys(from).length ||
+    (route.type === "ses-test" &&
+      (from.accounts !== undefined ||
+        Object.keys(from).length !== 1 ||
+        catalog.grants.filter((grant) => grant.state === "active").length !==
+          1)) ||
     (from.billing && !accountOrigin) ||
     Object.keys(from).some(
       (sender) => !published(catalog, sender as keyof typeof from).length,

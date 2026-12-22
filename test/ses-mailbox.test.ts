@@ -83,6 +83,38 @@ test("M3-02 | private test profiles opt in independently and never echo recipien
   ]) {
     assert.throws(() => registry([{ ...app, route: { ...r, allowlist } }]));
   }
+  const login = structuredClone(profile);
+  login.from = { accounts: profile.from.alerts! };
+  for (const product of login.catalog!.products) {
+    product.sender = "accounts";
+    product.key = "sign-in-code";
+    for (const copy of Object.values(product.copy)) copy.body = "Code {{code}}";
+  }
+  const mixed = structuredClone(profile);
+  mixed.from.accounts = login.from.accounts!;
+  mixed.catalog!.products.push({
+    ...login.catalog!.products[0]!,
+    revision: "login",
+  });
+  mixed.catalog!.grants.push({
+    ...login.catalog!.grants[0]!,
+    template: "login",
+  });
+  const split = structuredClone(profile);
+  const active = split.catalog!.grants[0]!;
+  active.locales = ["tr-TR"];
+  split.catalog!.grants[1]!.state = "active";
+  split.catalog!.grants[1]!.locales = ["en-US"];
+  for (const invalid of [login, mixed, split]) {
+    const [entry] = registry([{ ...invalid, credentials: app.credentials }]);
+    assert.throws(() => sesProfile(entry!), /Incomplete SES profile/);
+    assert.equal(cli(invalid).status, 1);
+  }
+  const unsupported = { ...profile, route: { ...r, region: "cn-north-1" } };
+  assert.throws(() =>
+    registry([{ ...unsupported, credentials: app.credentials }]),
+  );
+  assert.equal(cli(unsupported).status, 1);
   const bad = cli({
     ...profile,
     route: { ...r, allowlist: ["tester@example.org\n"] },

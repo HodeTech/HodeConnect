@@ -2,22 +2,22 @@
 
 **State.** [Decision 0008](../decisions/0008-ses-qualification.md) separates offline checks from AWS evidence. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) requires an explicit account policy, capacity tariff and shared safety controls before enabling a simulator. These are deployment prerequisites. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
 
-**Process boundary.** [Private mode](../runbooks/private.md) separates API, sender and queue intake. Require a platform lease of at most five minutes for the exact route and epoch plus a healthy intake poll within 30 seconds. Polling success alone cannot establish end-to-end feedback or authorize a simulator run. After a cutover keep an authenticated intake on the original route for delayed evidence. Its heartbeat is separate from the new route. Retire old processes on the same route before advancing its epoch. Rehearse a stop, fresh epoch and retained evidence with egress blocked first.
+**Process boundary.** [Private mode](../runbooks/private.md) separates API, sender and queue intake. Require a platform lease of at most five minutes for the exact route and epoch plus a healthy intake poll within 30 seconds. Polling success alone cannot establish end-to-end feedback or authorize a simulator run. Keep authenticated intake for delayed evidence on each distinct queue. If reusing a queue, retire the old consumers before starting the replacement under a higher epoch. Preserve recipient lookup keys and require a fresh heartbeat. Rehearse a stop, fresh epoch and retained evidence with egress blocked first.
 
 [Operator checklist and CLI](../runbooks/ses.md) · [Local proof and open tasks](../roadmap/phases/03-ses/qualification.md) · [Stockholm staging](../roadmap/phases/03-ses/qualification.md#stockholm-staging)
 
 Use a separate configuration set, topic and queue per application. Pin the exact From address in the application and sender permission. Domain verification alone does not enforce a mailbox restriction. Reissue the offline plan after the resource policy statement IDs change. Product requests and the runtime profile fingerprint are unchanged.
 
-**Local verification.** [Run the offline drill](../runbooks/ses.md#local-rehearsal). For enabled staging simulators both API and worker must pin the reviewed [profile fingerprints](../runbooks/private.md#simulator-startup). This has no impact on product request formats. A failed or stale heartbeat requires a higher epoch. Intake may still persist and acknowledge late evidence.
+**Local verification.** [Run the offline drill](../runbooks/ses.md#local-rehearsal). For enabled staging SES routes both API and worker must pin the reviewed [profile fingerprints](../runbooks/private.md#simulator-startup). This has no impact on product request formats. A failed or stale heartbeat requires a higher epoch. Intake may still persist and acknowledge late evidence.
 
 ## Interface mapping
 
-For [named mailbox tests](../runbooks/ses.md#named-mailbox-tests) the operator supplies a private [route](../../contracts/examples/ses-test-route.json). Send the usual [request](../../contracts/examples/incident.json) with an approved `to.address`. Matching is exact, including case and plus suffix. A well-formed unlisted recipient returns `403 forbidden` without queuing or redirecting it. Existing identical requests retain their original idempotent result. The allowlist is never a request field. SES simulator addresses remain exclusive to the simulator route among SES transports.
+For [named mailbox tests](../runbooks/ses.md#named-mailbox-tests) the operator supplies a private [route](../../contracts/examples/ses-test-route.json). Use one non-login sender and one active template grant. Submit the [request](../../contracts/examples/incident.json) with an approved `to.address`, a fresh `Idempotency-Key` for the new intent and `expiresAt` ten minutes ahead in UTC with whole seconds. Keep the same body and key for retries of that intent. Matching is exact, including case and plus suffix. A well-formed unlisted recipient returns `403 forbidden` without queuing or redirecting it. Existing identical requests retain their original idempotent result. The allowlist is never a request field. SES simulator addresses remain exclusive to the simulator route among SES transports.
 
 | HodeMail | AWS | Evidence |
 | --- | --- | --- |
 | Fixed From and optional support | FromEmailAddress, ReplyToAddresses | Match approved route, verify outbound identity and reply destination. |
-| One rendered recipient | Destination.ToAddresses | Simulator allowlist checked at admission and adapter. Never mix recipients. |
+| One rendered recipient | Destination.ToAddresses | Route allowlist checked at admission, claim and adapter. Never mix recipients. |
 | Subject, text and HTML | Simple message with UTF-8 content | Review localized rendering and absence of open or click tracking. |
 | Attempt ID and pinned binding | hm_attempt tag and ConfigurationSetName | Inspect mocked command. Confirm tags survive on actual events. |
 | Provider acceptance | SES MessageId | Persist submitted. A response timeout remains unknown, never a fallback trigger. |
