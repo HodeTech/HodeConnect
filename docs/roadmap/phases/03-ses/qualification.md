@@ -14,6 +14,8 @@
 
 **Local checks.** [Policy generation](../../../../scripts/ses/plan.ts) now supplies stable `Sid` values. [Regression coverage](../../../../test/ses-review.test.ts) checks their syntax and uniqueness. On macOS arm64 with Node 22, pnpm 12 and disposable PostgreSQL 16, `pnpm verify` passed 123 tests with no skips. Two additional offline command captures checked sender and configuration-set selection, queue URLs and rejection of non-simulator recipients. No AWS transport ran. Regenerate reviewed plan digests. Runtime pins, schema, API and grants are unchanged.
 
+**Review of `84c1daa` · 22 December 2026.** Two separate rounds reviewed policy generation, CLI compatibility, redaction, operational limits and rollback. No additional defects were identified. The deployed template passed regional CloudFormation lint. These reviews covered tracked code and guidance and do not constitute independent provider approval.
+
 **Hold and rollback.** The requested apex identities, null MX and existing DMARC text do not meet the [review profile](../../../runbooks/ses.md#independent-review). Preserve these DNS settings until the owners review sender isolation, alignment and reply routing. Do not substitute invented observations. Require scoped worker and intake identities, approved catalog, independent paging and [commissioning](../../../runbooks/ses.md#commissioning) before any probe. On drift block dispatch, retain evidence and intake, verify there are no dependent senders or pending messages and roll back only owned additions. Review the two separately created configuration sets, DNS and deployment permissions independently of the stack. Never remove a shared key while a topic still needs it.
 
 ### Original offline preparation
