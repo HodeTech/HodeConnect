@@ -1,3 +1,4 @@
+import { control } from "../src/access/control.js";
 import { spawn } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 import { privateDatabase } from "../src/access/keys.js";
@@ -45,6 +46,7 @@ function connect(name: string) {
   after(() => db.end());
   return db;
 }
+const legacy = connect("HM_DB");
 const api = connect("HM_API_DB"),
   worker = connect("HM_WORKER_DB"),
   intake = connect("HM_INBOX_DB"),
@@ -150,6 +152,8 @@ test("M2-05 | split role startup, independent claim, cancellation, lease revocat
     [api, "select payload from hm_message"],
     [intake, "select payload from hm_message"],
     [worker, "delete from hm_control where false"],
+    [worker, "update hm_message set route='test' where false"],
+    [intake, "update hm_message set tries=2 where false"],
     [platform, "select * from hm_event"],
     [intake, "select hm_lock_limits('{}')"],
     [api, "select hm_safety('{}',true)"],
@@ -407,7 +411,7 @@ test("M2-06 | private sweep rejects clock drift, expires live data and rotates o
   );
   await assert.rejects(oldClock.sweep(app), /Clock drift/);
   await scoped(
-    worker,
+    legacy,
     app,
     "update hm_message set deadline=clock_timestamp()-interval '1 ms' where id=$1",
     [first.id],
@@ -538,3 +542,98 @@ test(
     assert.fail("No sink confirmation");
   },
 );
+
+test("M2-05 | stale route cannot consume newer work, pause and claim age fence the last call", async () => {
+  const app = fixture("oldroute");
+  const { write, send, post, caller } = services(app, vault, 2);
+  await write.ready(app);
+  const m = await post();
+  await gate(app, 2);
+  const prior = { ...app, route: fixture("oldses", true).route };
+  const stale = services(prior).send;
+  await stale.ready(prior);
+  await assert.rejects(stale.claim(prior), { status: 503 });
+  assert.deepEqual(await write.get(caller, m.id), m);
+  assert.equal(
+    (await scoped(worker, app, "select count(*)::int n from hm_ledger"))[0].n,
+    0,
+  );
+  assert(await dispatch(send, app, new Sink()));
+  const operator = new Pool({ connectionString: process.env.HM_CONTROL_DB! });
+  try {
+    await post();
+    const next = (await send.claim(app))!;
+    await control(operator, [app], ["pause", scope(app), "0", "TEST-1"]);
+    await assert.rejects(send.fence(app, next.attemptId), { status: 503 });
+    await control(operator, [app], ["resume", scope(app), "1", "TEST-2"]);
+    await send.fence(app, next.attemptId);
+    await scoped(
+      worker,
+      app,
+      "update hm_message set changed=clock_timestamp()-interval '11 seconds' where attempt=$1",
+      [next.attemptId],
+    );
+    await assert.rejects(send.fence(app, next.attemptId), /Stale dispatch/);
+  } finally {
+    await operator.end();
+  }
+});
+
+test("M2-05 | evidence on a released attempt stops a claimed retry before transport", async () => {
+  const app = fixture("late", true);
+  const { write, send, post, inbox } = services(app);
+  await write.ready(app);
+  await gate(app);
+  await intakeHeartbeat(intake, app, 1, true);
+  const m = await post();
+  const first = (await send.claim(app))!;
+  await send.settle(app, first, {
+    outcome: "not_accepted",
+    reason: "throttled",
+  });
+  await scoped(
+    worker,
+    app,
+    "update hm_message set due=clock_timestamp() where id=$1",
+    [m.id],
+  );
+  const retry = (await send.claim(app))!;
+  await send.fence(app, retry.attemptId);
+  assert(
+    await inbox.feedback(app, {
+      attemptId: first.attemptId,
+      receiptId: "proven",
+      destination: first.to.address,
+      eventKey: "prior",
+      kind: "delivered",
+      occurredAt: null,
+    }),
+  );
+  await assert.rejects(send.fence(app, retry.attemptId), /Stale dispatch/);
+});
+
+test("M2-06 | private readers migrate legacy version zero without changing identity", async () => {
+  const app = fixture("zero");
+  const old = new Store(legacy, new Vault(root));
+  const { write, send, caller, body } = services(app);
+  await old.ready(app);
+  const key = randomToken();
+  const m = await old.submit(caller, body, key);
+  await write.ready(app);
+  await send.ready(app);
+  await send.sweep(app);
+  assert.equal((await write.submit(caller, body, key)).id, m.id);
+  assert.equal(
+    (
+      await scoped(
+        worker,
+        app,
+        "select payload_version from hm_message where id=$1",
+        [m.id],
+      )
+    )[0].payload_version,
+    1,
+  );
+  await gate(app);
+  assert(await dispatch(send, app, new Sink()));
+});

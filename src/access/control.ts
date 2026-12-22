@@ -58,7 +58,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       `select 1 from public.hm_stream
    where scope=$1 and row_security_active('public.hm_control')
    and has_column_privilege('public.hm_control','action','INSERT')
-   and not has_table_privilege('public.hm_message','SELECT')`,
+   and not has_any_column_privilege('public.hm_message','SELECT')`,
       [s],
     );
     if (!authorized.rowCount) throw Error("Scope or role unavailable");

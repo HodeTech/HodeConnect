@@ -41,7 +41,8 @@ const docker = (...args) =>
 const write = (name, value, mode = 0o444) =>
   writeFileSync(join(dir, name), value, { mode });
 let stopped = false;
-const shutdown = () => {
+const shutdown = (signal) => {
+  if (check) process.exitCode = signal === "SIGINT" ? 130 : 143;
   stopped = true;
 };
 process.once("SIGINT", shutdown);
@@ -128,7 +129,7 @@ try {
  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
  grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodemail;
  grant select,insert on hm_key to hodemail;
- grant execute on function hm_check,hm_trust,hm_prune_usage to hodemail;
+ grant execute on function hm_check,hm_trust,hm_window,hm_prune_usage to hodemail;
  grant select,insert on hm_review,hm_attempt_receipt to hodemail;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodemail;`,
   );
@@ -196,6 +197,49 @@ try {
     );
     console.log(
       "Collector outage, independent alert, continued delivery and recovery verified.",
+    );
+    assert.equal(inside("scripts/observe-storage.mjs"), "ok");
+    console.log(
+      "A bounded telemetry spool rejected writes and recovered after cleanup.",
+    );
+    docker("up", "-d", "--no-deps", "--scale", "worker=2", "worker");
+    const replica = (index) =>
+      docker(
+        "exec",
+        "-T",
+        "--index",
+        index,
+        "worker",
+        "node",
+        "scripts/observe-proof.mjs",
+        "replica",
+      ) === "ok";
+    assert.match(
+      inside("scripts/example.mjs", "incident"),
+      /verified delivered/,
+    );
+    await until(
+      () => replica("1") && replica("2"),
+      "Two workers did not observe the same five debits",
+    );
+    docker("up", "-d", "--no-deps", "--scale", "worker=1", "worker");
+    console.log("Two worker processes reconciled the shared delivery count.");
+    docker("stop", "-t", "8", "database");
+    await until(
+      () => probe("db-down"),
+      "Database outage not reflected in readiness and admission",
+    );
+    docker("start", "database");
+    await until(
+      () => probe("ready"),
+      "Database recovery did not restore readiness",
+    );
+    assert.match(
+      inside("scripts/example.mjs", "incident"),
+      /verified delivered/,
+    );
+    console.log(
+      "Database outage closed the API and readiness, then delivery recovered.",
     );
     const beforeOutage = checkpoint();
     docker("stop", "-t", "5", "prometheus", "alertmanager");

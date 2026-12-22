@@ -2,7 +2,7 @@
 
 **Kapsam.** Bu rehber yerel geliştirmeden kontrollü açılışa kadar ekiplerin devir noktalarını tanımlar. Bugün yalnızca geliştirme ortamı ve `sink` ile başlayın. [Uygulanan API](../integration.md) beş işlem sunuyor. Yeni marka ve şablonların çalışma anında kaydedilebildiği bir yönetim API’si yok.
 
-**Özel bağlantı.** [Kurulum](../runbooks/private.md) sırasında uygulama sertifikasının parmak izi ile sunucu anahtarı aynı kapsama bağlanır. Ortam, marka ve gönderici bilgisini HTTP başlıklarıyla değiştirmeyin. 429 yanıtında `Retry-After` süresini bekleyin ve aynı istek ile aynı anahtarı kullanın. Rota durduğunda 202 alan iş kuyrukta bekleyebilir. Durumu ve olayları izleyin. Belgelenen süreyi aşan bir iş için yeni bir anahtar üretmeyin.
+**Özel bağlantı.** [Kurulum](../runbooks/private.md) sırasında uygulama sertifikasının parmak izi ile sunucu anahtarı aynı kapsama bağlanır. Ortam, marka ve gönderici bilgisini HTTP başlıklarıyla değiştirmeyin. 429 yanıtında `Retry-After` süresini bekleyin ve aynı istek ile aynı anahtarı kullanın. Rota durduğunda 202 alan iş kuyrukta bekleyebilir. Gönderim ayrıldıktan sonra yeni bir engel veya çelişkili kanıt gelirse iş inceleme için belirsiz kalabilir. Durumu ve olayları izleyin. Belgelenen süreyi aşan bir iş için yeni bir anahtar üretmeyin.
 
 ## 1. Ürün sahibinin teslim edeceği bilgiler
 

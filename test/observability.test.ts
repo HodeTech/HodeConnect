@@ -14,6 +14,7 @@ import { certificates } from "./tls-fixture.js";
 import { syntheticCapacity } from "../src/access/capacity.js";
 import {
   diagnostics,
+  clockHealthy,
   snapshot,
   startDiagnostics,
 } from "../src/observability/diagnostics.js";
@@ -391,6 +392,7 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
   const s = await snapshot(pool, { ...app, app: "cardinality" });
   for (let i = 0; i < 16; i++) {
     const a = { ...app, app: "meter-" + i };
+    obs.register(a);
     obs.snapshot(a, s);
     obs.expect(a, "dispatch");
     obs.cycle(a, "dispatch", true);
@@ -488,4 +490,37 @@ test("M2b-06 | T09, T28 | private telemetry cannot fall back to the demo network
   process.env.HM_METRICS_TOKEN_FILE = join(dir, "scrape");
   writeFileSync(process.env.HM_METRICS_TOKEN_FILE, token, { mode: 0o600 });
   await assert.rejects(start(), /Separate product/);
+});
+
+test("M2b-07 | initial observation includes both status families, inventory and monotonic readiness", async () => {
+  const obs = new Observability("api", undefined, false);
+  try {
+    obs.register(app);
+    const data = await obs.registry.metrics();
+    for (const status of ["202", "503"])
+      assert.match(
+        data,
+        new RegExp(
+          'hodemail_http_requests_total\\{[^\\n]*operation="submit"[^\\n]*status="' +
+            status +
+            '"[^\\n]* 0\\n',
+        ),
+      );
+    assert.match(data, /hodemail_scope_expected\{[^\n]* 1\n/);
+    assert.match(
+      data,
+      /hodemail_transitions_total\{[^\n]*state="delivered"[^\n]* 0\n/,
+    );
+    obs.startedServing();
+    const primary = new Date();
+    obs.database(clockHealthy(primary, +primary + 2000), 0);
+    assert(obs.ready());
+    assert(!obs.ready(+primary - 1));
+    obs.database(clockHealthy(primary, +primary + 2001), 0);
+    assert(!obs.ready());
+    obs.database(clockHealthy(primary, +primary), 0);
+    assert(obs.ready());
+  } finally {
+    await obs.close();
+  }
 });

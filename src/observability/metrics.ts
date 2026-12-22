@@ -51,6 +51,7 @@ function operation(method: string | undefined, path: string | undefined) {
 export const trafficClasses = ["accounts", "alerts", "billing"] as const;
 export const dispositions = ["held", "debit", "release"] as const;
 export interface Snapshot {
+  observed: number;
   classes: Record<
     (typeof trafficClasses)[number],
     { ready: number; oldest: number }
@@ -240,6 +241,11 @@ export class Observability {
     "Oldest ready job by traffic class",
     [...identity, "profile"],
   );
+  private readonly inventory = this.gauge(
+    "scope_expected",
+    "Configured scope requires a worker snapshot",
+    identity,
+  );
   private readonly ledgerComplete = this.gauge(
     "ledger_complete",
     "Scoped estimate covers the entire requested period",
@@ -320,8 +326,13 @@ export class Observability {
       "capabilities",
       "cancel",
       "events",
-    ])
+    ]) {
       this.http.inc({ operation, status: "503" }, 0);
+      this.http.inc(
+        { operation, status: operation === "submit" ? "202" : "200" },
+        0,
+      );
+    }
     this.db.set(0);
     this.available.set(0);
   }
@@ -365,6 +376,29 @@ export class Observability {
   }
   transaction(start: number, result: "commit" | "rollback" | "error") {
     this.record(() => this.tx.observe({ result }, elapsed(start)));
+  }
+  register(app: App) {
+    const tags = labels(app);
+    this.inventory.set(tags, 1);
+    // The first increase after a scrape must include a one-shot transition.
+    for (const profile of Object.keys(app.from))
+      for (const state of [
+        "scheduled",
+        "queued",
+        "dispatching",
+        "retry_wait",
+        "unknown",
+        "submitted",
+        "delayed",
+        "delivered",
+        "bounced",
+        "complained",
+        "suppressed",
+        "failed",
+        "expired",
+        "cancelled",
+      ] satisfies State[])
+        this.mutations.inc({ ...tags, profile, state }, 0);
   }
   replay(app: App) {
     this.record(() => this.replays.inc(labels(app)));
@@ -508,7 +542,7 @@ export class Observability {
       this.holds.set(tag, s.held);
       this.awaiting.set(tag, s.awaiting);
       this.pause.set(tag, Number(s.paused));
-      this.snapshotAt.set(tag, Date.now() / 1000);
+      this.snapshotAt.set(tag, s.observed);
     });
   }
   startedServing() {
@@ -519,8 +553,11 @@ export class Observability {
       this.started &&
       !this.draining &&
       this.dbOk > 0 &&
+      now >= this.dbOk &&
       now - this.dbOk < 15000 &&
-      [...this.last.values()].every((t) => t > 0 && now - t < 45000);
+      [...this.last.values()].every(
+        (t) => t > 0 && now >= t && now - t < 45000,
+      );
     this.available.set(Number(up));
     return up;
   }

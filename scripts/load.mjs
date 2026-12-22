@@ -19,7 +19,7 @@ import { Sink } from "../dist/src/delivery/sink.js";
 import { dispatch } from "../dist/src/delivery/worker.js";
 import { iso } from "../dist/src/messages/model.js";
 import { snapshot } from "../dist/src/observability/diagnostics.js";
-import { Observability } from "../dist/src/observability/metrics.js";
+import { Observability, service } from "../dist/src/observability/metrics.js";
 import { Store } from "../dist/src/storage/store.js";
 
 const mode = process.argv[2] ?? "smoke";
@@ -120,7 +120,21 @@ class PacedSink extends Sink {
 
 // Cross-check independent per-scope counts, one debit per delivered message,
 // throttle releases, no outstanding holds and integer fixture costs.
-async function reconcile(app, expected, sink) {
+function metricLookup(samples, app) {
+  return (name, labels = {}, count = false) => {
+    const series = samples.find((m) => m.name === "hodemail_" + name);
+    assert(series, "Missing metric " + name);
+    const rows = series.values.filter(
+      (v) =>
+        (!count || v.metricName === series.name + "_count") &&
+        (!app || v.labels.service_id === service(app)) &&
+        Object.entries(labels).every(([key, value]) => v.labels[key] === value),
+    );
+    assert.equal(rows.length, 1, "Missing or duplicate measurement " + name);
+    return rows[0].value;
+  };
+}
+async function reconcile(app, expected, sink, samples, observed) {
   const client = await pool.connect();
   try {
     await client.query("begin read only");
@@ -157,6 +171,42 @@ async function reconcile(app, expected, sink) {
       sink.calls,
       rows.reduce((n, r) => n + r.attempts, 0),
     );
+    if (samples) {
+      const value = metricLookup(samples, app);
+      const total = rows.reduce((n, r) => n + r.delivered, 0);
+      assert.equal(value("replays_total"), total);
+      assert.equal(value("ledger_complete"), 1);
+      assert.equal(value("queue_ready"), 0);
+      assert.equal(value("ledger_attempts", { disposition: "held" }), 0);
+      assert.equal(value("ledger_usd_micros", { disposition: "held" }), 0);
+      for (const row of rows) {
+        const profile = row.profile;
+        assert.equal(
+          value("transitions_total", { profile, state: "delivered" }),
+          row.delivered,
+        );
+        assert.equal(
+          value("queue_wait_seconds", { profile }, true),
+          row.attempts,
+        );
+      }
+      const byPeriod = await client.query(
+        `select outcome,count(*)::int n,sum(micros) amount from hm_ledger
+        where scope=$1 and date_trunc('month',created,'UTC')=date_trunc('month',to_timestamp($2),'UTC') group by outcome`,
+        [scope(app), observed],
+      );
+      for (const disposition of ["debit", "release"]) {
+        const summary = byPeriod.rows.find((r) => r.outcome === disposition);
+        assert.equal(
+          value("ledger_attempts", { disposition }),
+          summary?.n ?? 0,
+        );
+        assert.equal(
+          value("ledger_usd_micros", { disposition }),
+          Number(summary?.amount ?? 0),
+        );
+      }
+    }
     return cost;
   } finally {
     await client.query("rollback");
@@ -168,6 +218,8 @@ async function phase(metrics, rate, duration) {
   const keys = Array.from({ length: 4 }, () => randomToken());
   const apps = profiles("load-" + metrics + "-" + rate, keys);
   const obs = metrics ? new Observability("all", undefined, false) : undefined;
+  for (const app of apps) obs?.register(app);
+  const observations = new Map();
   const stats = timings();
   let lastDelivery = 0;
   const store = new Store(pool, vault, Date.now, {
@@ -215,6 +267,7 @@ async function phase(metrics, rate, duration) {
     if (!obs) return;
     for (const app of apps) {
       const s = await snapshot(pool, app);
+      observations.set(app, s.observed);
       obs.snapshot(app, s);
       maxReady = Math.max(maxReady, s.ready);
       oldest = Math.max(oldest, s.oldest);
@@ -326,6 +379,7 @@ async function phase(metrics, rate, duration) {
         await wait(100);
         await consume();
       }
+      assert(now() <= end + 60000, "Consumer drain exceeded deadline");
       injected = true;
     }
     async function worker() {
@@ -375,8 +429,27 @@ async function phase(metrics, rate, duration) {
     ]);
     const elapsed = Math.max(end, lastDelivery) - start,
       used = process.cpuUsage(cpu);
+    assert(
+      lastDelivery > 0 && lastDelivery <= end + 60000,
+      "Delivery drain exceeded deadline",
+    );
+    const samples = await obs?.registry.getMetricsAsJSON();
+    if (samples) {
+      assert(peakSeries > 0 && peakSeries <= 6000);
+      assert.equal(metricLookup(samples)("instrumentation_errors_total"), 0);
+      assert.throws(
+        () =>
+          metricLookup(
+            samples.filter((m) => m.name !== "hodemail_replays_total"),
+            apps[0],
+          )("replays_total"),
+        /Missing metric/,
+      );
+    }
     const costs = await Promise.all(
-      runs.map((r) => reconcile(r.app, r.expected, r.sink)),
+      runs.map((r) =>
+        reconcile(r.app, r.expected, r.sink, samples, observations.get(r.app)),
+      ),
     );
     const admitted = n * apps.length;
     const releases = runs.reduce((sum, r) => sum + r.sink.throttles, 0);

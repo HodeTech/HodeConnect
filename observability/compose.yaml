@@ -54,6 +54,8 @@ services:
     mem_limit: 256m
   api:
     <<: *node
+    tmpfs:
+      - /run/hm-drill:rw,nosuid,noexec,size=256k,uid=1000,gid=1000,mode=0700
     environment:
       <<: *env
       HM_MODE: api

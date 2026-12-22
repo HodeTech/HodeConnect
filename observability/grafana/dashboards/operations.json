@@ -27,7 +27,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(hodemail_ready) * min(up{job=\"hodemail\"}) * (count(up{job=\"hodemail\"}) == bool 2)",
+          "expr": "min(hodemail_ready) * min(up{job=\"hodemail\"}) * (count(up{job=\"hodemail\"}) == bool 2) * (count(hodemail_ready{job=\"hodemail\"}) == bool 2)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -88,7 +88,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(hodemail:ready_messages:max)",
+          "expr": "sum(hodemail:ready_messages:max) and on () (hodemail:coverage:complete == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -153,7 +153,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max by (service_id) (hodemail_unknown_messages and on (job,instance,service_id) hodemail:snapshot:fresh))",
+          "expr": "sum(max by (service_id) (hodemail_unknown_messages and on (job,instance,service_id) hodemail:snapshot:fresh)) and on () (hodemail:coverage:complete == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -218,7 +218,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hodemail_auth_oldest_seconds and on (job,instance,service_id) hodemail:snapshot:fresh)",
+          "expr": "max(hodemail_auth_oldest_seconds and on (job,instance,service_id) hodemail:snapshot:fresh) and on () (hodemail:coverage:complete == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false

@@ -12,7 +12,40 @@ const prom = async (expr) =>
   (await get("prometheus:9090/api/v1/query?query=" + encodeURIComponent(expr)))
     .data.result;
 const mode = process.argv[2];
-if (mode === "enqueue") {
+if (mode === "db-down") {
+  for (const target of ["api:9464", "worker:9465"]) {
+    assert((await get(target + "/livez")).ok);
+    const response = await fetch("http://" + target + "/readyz", {
+      signal: AbortSignal.timeout(3000),
+    });
+    assert.equal(response.status, 503);
+  }
+  const token = readFileSync("/run/secrets/catalog-token", "utf8");
+  const status = await fetch("http://127.0.0.1:3100/v1/capabilities", {
+    headers: { authorization: "Bearer " + token },
+    signal: AbortSignal.timeout(6000),
+  });
+  assert.equal(status.status, 503);
+} else if (mode === "replica") {
+  assert((await get("127.0.0.1:9465/readyz")).ok);
+  const credential = readFileSync("/run/metrics", "utf8");
+  const data = await fetch("http://127.0.0.1:9465/metrics", {
+    headers: { authorization: "Bearer " + credential },
+    signal: AbortSignal.timeout(3000),
+  });
+  assert.equal(data.status, 200);
+  const samples = (await data.text()).split("\n");
+  const debits = samples.filter(
+    (s) =>
+      s.startsWith("hodemail_ledger_attempts{") &&
+      s.includes('disposition="debit"'),
+  );
+  assert.equal(debits.length, 2);
+  assert.equal(
+    debits.reduce((n, s) => n + Number(s.split(" ").at(-1)), 0),
+    5,
+  );
+} else if (mode === "enqueue") {
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
   const caps = await (
     await fetch("http://127.0.0.1:3100/v1/capabilities", {
@@ -98,12 +131,21 @@ if (mode === "enqueue") {
   if (mode === "baseline") {
     assert(health.prometheus && health.alertmanager);
     assert(Number.isSafeInteger(sequence));
-    console.log(sequence);
+    const up = await prom('up{job="collector"}');
+    assert.equal(up.length, 1);
+    assert.equal(up[0].value[1], "1");
+    assert.equal(
+      (await prom('ALERTS{job="collector",alertname="HodeMailTargetDown"}'))
+        .length,
+      0,
+    );
+    console.log(sequence + "-" + Date.now());
   } else {
     assert(
       ["firing", "resolved", "watch-firing", "watch-resolved"].includes(mode),
     );
-    const checkpoint = Number(process.argv[3]);
+    const [checkpoint, at] = process.argv[3].split("-").map(Number);
+    assert(Number.isSafeInteger(at));
     assert(Number.isSafeInteger(checkpoint));
     const watcher = mode.startsWith("watch-");
     for (const name of watcher
@@ -112,6 +154,7 @@ if (mode === "enqueue") {
       const events = history.filter(
         (e) =>
           e.sequence > checkpoint &&
+          e.incident >= at &&
           e.name === name &&
           e.source === (watcher ? "watchdog" : "collector"),
       );

@@ -10,6 +10,10 @@ groups:
         expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider,profile) (rate(hodemail_queue_wait_seconds_bucket[5m])))
       - record: hodemail:snapshot:fresh
         expr: (time() - hodemail_snapshot_timestamp_seconds < 20) and (time() - hodemail_snapshot_timestamp_seconds >= 0) and (hodemail_snapshot_timestamp_seconds > 0)
+      - record: hodemail:scope_missing
+        expr: max by (service_id,environment,provider) (hodemail_scope_expected == 1) unless on (service_id,environment,provider) hodemail:snapshot:fresh
+      - record: hodemail:coverage:complete
+        expr: (count(hodemail_scope_expected) > bool 0) unless on () hodemail:scope_missing
       - record: hodemail:ready_messages:max
         expr: max by (service_id,environment,provider) (hodemail_queue_ready and on (job,instance,service_id) hodemail:snapshot:fresh)
       - record: hodemail:feedback_seconds:p95
@@ -127,6 +131,11 @@ groups:
         for: 30s
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Review series dimensions and split before telemetry overload."}
+      - alert: HodeMailScopeMissing
+        expr: hodemail:scope_missing
+        for: 15s
+        labels: {severity: warning, owner: platform}
+        annotations: {summary: "Expected scope has no fresh worker snapshot."}
       - alert: HodeMailMissingWorker
         expr: up{job="hodemail",instance="worker:9465"} == 1 unless on (instance) hodemail_snapshot_timestamp_seconds
         for: 30s

@@ -16,6 +16,7 @@ import { control, credentialId, policy } from "../dist/src/access/control.js";
 import { Vault } from "../dist/src/access/vault.js";
 import { submission } from "../dist/src/api/openapi.js";
 import { iso } from "../dist/src/messages/model.js";
+import { safetyTags } from "../dist/src/storage/accounting.js";
 import { Store } from "../dist/src/storage/store.js";
 
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
@@ -26,13 +27,15 @@ grant select(id,state,revision) on hm_message to hm_restore_reader;
 grant select(sequence) on hm_event to hm_restore_reader;
 grant select(scope,revision,action,actor,recorded,ticket,credential_id) on hm_control to hm_restore_reader;
 grant select(reason) on hm_suppression to hm_restore_reader;
+grant execute on function hm_check to hm_restore_reader;
+grant select(attempt,route,receipt_hash) on hm_attempt_receipt to hm_restore_reader;
 grant select(kind) on hm_evidence to hm_restore_reader;
 grant select(kind,revision,digest) on hm_catalog_revision to hm_restore_reader;
 grant select on hm_ledger to hm_restore_reader;`;
 
 // Take one consistent projection. Never copy message variables, addresses,
 // raw event bodies, tokens, derived credential IDs or provider receipt IDs.
-async function observe(pool, s, vault, id) {
+async function observe(pool, s, vault, id, tags = []) {
   const db = await pool.connect();
   try {
     await db.query("begin isolation level repeatable read read only");
@@ -76,10 +79,22 @@ async function observe(pool, s, vault, id) {
     const { rows: decisions } = await db.query(
       "select revision,action,actor,recorded,ticket from hm_control order by revision",
     );
+    const { rows: bindings } = await db.query(
+      "select attempt,route,receipt_hash from hm_attempt_receipt order by attempt",
+    );
+    const {
+      rows: [shared],
+    } = await db.query(
+      "select count(*)::int n from unnest($1::text[]) tag where hm_check(array[tag])",
+      [tags],
+    );
     const controls = await policy(db, s, id);
     await db.query("commit");
     return {
       scope: s,
+      sharedHolds: shared.n,
+      receipts: bindings.length,
+      receiptDigest: digest(canonicalize(bindings)),
       sequence: stream.sequence,
       floor: stream.floor,
       payloadVersion: stream.payload_version,
@@ -89,7 +104,10 @@ async function observe(pool, s, vault, id) {
       messageDigest: digest(canonicalize(entries)),
       ledgerDigest: digest(canonicalize(ledger)),
       controls,
-      decisions,
+      decisions: decisions.map((d) => ({
+        ...d,
+        recorded: d.recorded.toISOString(),
+      })),
       ...counts,
     };
   } finally {
@@ -180,7 +198,16 @@ export async function restoreDrill({ container, admin, env }) {
     });
     const first = await store.submit(caller, body, randomToken());
     assert.equal(first.state, "queued");
-    const before = await observe(runtime, s, vault, id);
+    const tags = safetyTags(app, app.from.alerts, body.to.address, vault).slice(
+      0,
+      2,
+    );
+    assert.equal(tags.length, 2);
+    await control(operator, [app], ["pause", s, "0", "DRILL-1"]);
+    assert.equal(await store.claim(app), undefined);
+    assert.equal((await store.get(caller, first.id)).state, "queued");
+    await control(operator, [app], ["resume", s, "1", "DRILL-2"]);
+    const before = await observe(runtime, s, vault, id, tags);
     assert(
       before.queued === 1 &&
         !before.controls.revoked &&
@@ -208,8 +235,8 @@ export async function restoreDrill({ container, admin, env }) {
     const other = await store.claim(app);
     assert(other);
     await store.settle(app, other, { outcome: "unknown", reason: "timeout" });
-    await control(operator, [app], ["pause", s, "0", "DRILL-1"]);
-    await control(operator, [app], ["revoke", s, "1", "DRILL-2", id]);
+    await control(operator, [app], ["pause", s, "2", "DRILL-3"]);
+    await control(operator, [app], ["revoke", s, "3", "DRILL-4", id]);
     await assert.rejects(store.get(caller, first.id), { status: 401 });
     const closed = structuredClone(app);
     closed.catalog.generation++;
@@ -225,11 +252,11 @@ export async function restoreDrill({ container, admin, env }) {
     const newer = new Store(runtime, rotated);
     await newer.ready(closed);
     assert.equal(await newer.claim(closed), undefined);
-    const after = await observe(runtime, s, rotated, id);
+    const after = await observe(runtime, s, rotated, id, tags);
     assert(
       after.controls.paused &&
         after.controls.revoked &&
-        after.controls.revision === "2",
+        after.controls.revision === "4",
     );
     assert(
       after.holds === 1 &&
@@ -237,6 +264,25 @@ export async function restoreDrill({ container, admin, env }) {
         after.reserved === 1 &&
         after.unknown === 1,
     );
+    const checkSafety = (projection) => {
+      assert.equal(projection.sharedHolds, 2);
+      assert.equal(projection.receipts, 1);
+      assert.equal(
+        projection.receiptDigest,
+        digest(
+          canonicalize([
+            {
+              attempt: mail.attemptId,
+              route: digest(canonicalize(app.route)),
+              receipt_hash: digest("local-proof"),
+            },
+          ]),
+        ),
+      );
+    };
+    checkSafety(after);
+    assert.throws(() => checkSafety({ ...after, sharedHolds: 1 }));
+    assert.throws(() => checkSafety({ ...after, receipts: 0 }));
     const audit = retainAudit({
       snapshotAt,
       backupDigest: digest(backup),
@@ -301,7 +347,7 @@ export async function restoreDrill({ container, admin, env }) {
       ),
       { code: "ERR_ASSERTION" },
     );
-    const restored = await observe(reader, s, vault, id);
+    const restored = await observe(reader, s, vault, id, tags);
     phase = "independent comparison";
     const reference = audit.load();
     assert.deepEqual(restored, reference.before);
@@ -314,6 +360,8 @@ export async function restoreDrill({ container, admin, env }) {
         "debits",
         "reserved",
         "holds",
+        "sharedHolds",
+        "receipts",
         "evidence",
         "generation",
         "payloadVersion",
@@ -321,9 +369,15 @@ export async function restoreDrill({ container, admin, env }) {
     );
     assert(
       gap.messages === 1 &&
-        gap.events > 0 &&
+        gap.events === 6 &&
+        gap.debits === 1 &&
+        gap.reserved === 1 &&
+        restored.queued === 1 &&
+        fresh.decisions.length - restored.decisions.length === 2 &&
         gap.attempts === 2 &&
         gap.holds === 1 &&
+        gap.sharedHolds === 2 &&
+        gap.receipts === 1 &&
         gap.evidence === 1 &&
         gap.generation === 1 &&
         gap.payloadVersion === 1,

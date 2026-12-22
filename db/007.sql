@@ -64,6 +64,61 @@ end $$;
 create function public.hm_check(tags text[]) returns boolean
 language sql security definer set search_path=pg_catalog as $$ select public.hm_safety(tags,false) $$;
 
+-- Keep settled totals by original dispatch month. Late proof updates its
+-- original period. Unsettled amounts already live in the application pool.
+create table hm_private.totals (
+ scope text not null, period date not null, outcome text not null,
+ attempts bigint not null, micros numeric not null,
+ primary key(scope,period,outcome)
+);
+lock table hm_private.resolution in share row exclusive mode;
+insert into hm_private.totals
+ select a.scope,date_trunc('month',a.created at time zone 'UTC')::date,r.outcome,count(*),sum(a.micros)
+ from hm_private.resolution r join hm_private.attempt a using(attempt) group by 1,2,3;
+create function hm_private.tally() returns trigger language plpgsql set search_path=pg_catalog as $$
+begin
+ insert into hm_private.totals as t
+ select a.scope,date_trunc('month',a.created at time zone 'UTC')::date,new.outcome,1,a.micros
+ from hm_private.attempt a where a.attempt=new.attempt
+ on conflict(scope,period,outcome) do update set attempts=t.attempts+1,micros=t.micros+excluded.micros;
+ return new;
+end $$;
+create trigger tally after insert on hm_private.resolution for each row execute function hm_private.tally();
+
+-- No caller-supplied scope or arbitrary bucket. Use the query snapshot for
+-- counts, cost, completeness and the UTC reporting boundary.
+create function public.hm_window() returns table(ledger jsonb,daily int)
+language sql stable security definer set search_path=pg_catalog as $$
+ with args as (
+  select current_setting('hodemail.scope',true) s,
+    'application/'||current_setting('hodemail.scope',true) k,
+    date_trunc('month',statement_timestamp() at time zone 'UTC')::date period,
+    statement_timestamp()-interval '24 hours' boundary
+ ), ranges as (
+  select *,date_trunc('hour',boundary,'UTC')+interval '1 hour' edge from args
+ ), totals as (
+  select coalesce(p.held,0) held,coalesce(p.outstanding,0) opened,
+    coalesce(d.attempts,0) debits,coalesce(d.micros,0) spent,
+    coalesce(r.attempts,0) releases,coalesce(r.micros,0) released,
+    coalesce(m.spent,0) billed, p.policy, q.*
+  from ranges q left join hm_private.pool p on p.bucket=q.k
+  left join hm_private.monthly m on m.bucket=q.k and m.period=q.period
+  left join hm_private.totals d on d.scope=q.s and d.period=q.period and d.outcome='debit'
+  left join hm_private.totals r on r.scope=q.s and r.period=q.period and r.outcome='release'
+ )
+ select case when spent=billed and (policy is null or policy#>>'{tariff,currency}'='USD')
+   and held+spent+released<=9007199254740991
+   and not exists(select 1 from hm_private.attempt a where a.scope=t.s and a.created>statement_timestamp())
+   then jsonb_build_object(
+     'held',jsonb_build_object('attempts',opened,'micros',held),
+     'debit',jsonb_build_object('attempts',debits,'micros',spent),
+     'release',jsonb_build_object('attempts',releases,'micros',released)) end,
+  (coalesce((select sum(h.total) from hm_private.hourly h where h.bucket=t.k and h.hour_start>=t.edge),0)
+    +(select count(*) from hm_private.usage u where u.bucket=t.k and u.created>t.boundary and u.created<t.edge))::int
+ from totals t
+$$;
+revoke all on function public.hm_window from public;
+
 create index hm_usage_cleanup on hm_private.usage(created);
 create index hm_hourly_cleanup on hm_private.hourly(hour_start);
 create function public.hm_prune_usage() returns int

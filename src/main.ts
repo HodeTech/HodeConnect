@@ -113,9 +113,10 @@ async function main() {
     await verifyRuntime(pool, deployment?.role);
     monitoring = await startDiagnostics(HM_MODE, apps, HM_DB, pool);
     const store = new Store(pool, vault, Date.now, monitoring?.obs, deployment);
-    for (const app of apps) await store.ready(app);
-    if (HM_MODE === "api" || HM_MODE === "all") {
+    if (HM_MODE === "api" || HM_MODE === "all")
       api = server(apps, store, monitoring?.obs, tlsDir);
+    for (const app of apps) await store.ready(app);
+    if (api) {
       api.listen(Number(HM_PORT), "127.0.0.1");
       await once(api, "listening");
       console.log(

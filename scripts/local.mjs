@@ -39,7 +39,8 @@ const adminPassword = randomToken();
 let container;
 let child;
 let stopping = false;
-function stop() {
+function stop(signal) {
+  if (!demo) process.exitCode = signal === "SIGINT" ? 130 : 143;
   stopping = true;
   if (child && child.exitCode === null) child.kill("SIGTERM");
 }
@@ -84,7 +85,7 @@ async function prepare(port) {
   grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
   grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodemail;
  grant select,insert on hm_key to hodemail;
- grant execute on function hm_check,hm_trust,hm_prune_usage to hodemail;
+ grant execute on function hm_check,hm_trust,hm_window,hm_prune_usage to hodemail;
  grant select,insert on hm_review,hm_attempt_receipt to hodemail;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodemail;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls;

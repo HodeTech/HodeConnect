@@ -37,6 +37,8 @@ export async function claim(
   if (t.catalog.payload_version !== vault.version)
     throw Error("Stale worker key");
   if (!app.enabled || (await policy(t.db, t.s)).paused) return;
+  // A stale process must not even reject or erase a newer job.
+  if (t.epoch !== undefined) await verifyGate(t, app, t.epoch);
   t.now = new Date(clock());
   const { db, s, now } = t;
   const r = (
@@ -57,10 +59,7 @@ export async function claim(
       [s, waiting, now, skipped],
     )
   ).rows[0];
-  if (!r) {
-    if (t.epoch !== undefined) await verifyGate(t, app, t.epoch);
-    return;
-  }
+  if (!r) return;
   if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))) {
     await move(t, r, "suppressed", "policy");
     return;

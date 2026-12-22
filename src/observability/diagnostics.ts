@@ -17,31 +17,19 @@ export async function snapshot(pool: Pool, app: App) {
     await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
     const { rows } = await db.query<Snapshot>(
       `with available as (
-    select profile,extract(epoch from now()-due)::float8 as age from public.hm_message
-    where scope=$1 and state in ('queued','scheduled','retry_wait') and due<=now() and deadline>now()
+    select profile,extract(epoch from statement_timestamp()-due)::float8 as age from public.hm_message
+    where scope=$1 and state in ('queued','scheduled','retry_wait') and due<=statement_timestamp() and deadline>statement_timestamp()
    ), classes as (
      select p.profile,count(a.age)::int as ready,coalesce(max(a.age),0) as oldest
      from unnest(array['accounts','alerts','billing']) p(profile)
      left join available a on a.profile=p.profile group by p.profile
-   ), sample as materialized (
-     select created, micros, tariff->>'currency' currency, coalesce(outcome,'held') disposition
-     from public.hm_ledger where scope=$1 limit 50001
-   ), totals as (
-     select d.disposition,count(s.micros)::int as attempts,coalesce(sum(s.micros),0) as micros
-     from unnest(array['held','debit','release']) d(disposition)
-     left join sample s on s.disposition=d.disposition
-       and (s.disposition='held' or date_trunc('month',s.created,'UTC')=date_trunc('month',now(),'UTC'))
-     group by d.disposition
    ), outstanding as (
-    select state, greatest(0,extract(epoch from now()-changed)::float8) as age from public.hm_message
+    select state, greatest(0,extract(epoch from statement_timestamp()-changed)::float8) as age from public.hm_message
     where scope=$1 and state in ('unknown','submitted','delayed')
    )
    select (select jsonb_object_agg(profile,jsonb_build_object('ready',ready,'oldest',oldest)) from classes) classes,
-    case when (select count(*) from sample)<=50000
-      and not exists(select 1 from sample where currency is distinct from 'USD' or disposition not in ('held','debit','release') or created>now())
-      and (select sum(micros) from totals)<=9007199254740991
-      then (select jsonb_object_agg(disposition,jsonb_build_object('attempts',attempts,'micros',micros)) from totals) end ledger,
-    (select count(*)::int from sample where created>now()-interval '24 hours') daily,
+    extract(epoch from statement_timestamp())::float8 observed,
+    w.ledger,w.daily,
     exists(select 1 from public.hm_review where scope=$1) reviews,
     exists(select 1 from public.hm_suppression where scope=$1) suppressed,
     (select count(*)::int from available) as ready,
@@ -50,7 +38,7 @@ export async function snapshot(pool: Pool, app: App) {
     coalesce((select max(age) from outstanding where state='unknown'),0) as unknown,
     (select count(*)::int from outstanding where state='unknown') as held,
     coalesce((select max(age) from outstanding where state in ('submitted','delayed')),0) as awaiting,
-    coalesce((select action='pause' from public.hm_control where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused`,
+    coalesce((select action='pause' from public.hm_control where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused from public.hm_window() w`,
       [scope(app)],
     );
     await db.query("commit");
@@ -130,6 +118,9 @@ export function diagnostics(
   return server;
 }
 
+export function clockHealthy(primary: Date, now = Date.now()) {
+  return Math.abs(+primary - now) <= 2000;
+}
 export async function startDiagnostics(
   role: Role,
   apps: App[],
@@ -177,6 +168,7 @@ export async function startDiagnostics(
         )
       : undefined;
   const obs = new Observability(role, signals);
+  for (const app of apps) obs.register(app);
   const listener = diagnostics(obs, token, tlsDir);
   const monitor = new Pool({
     connectionString,
@@ -193,8 +185,12 @@ export async function startDiagnostics(
     if (checking) return;
     checking = true;
     try {
-      await monitor.query("select 1");
-      obs.database(true, runtime.waitingCount);
+      const primary = (
+        await monitor.query<{ instant: Date }>(
+          "select clock_timestamp() instant",
+        )
+      ).rows[0]!.instant;
+      obs.database(!isolated || clockHealthy(primary), runtime.waitingCount);
     } catch {
       obs.database(false, runtime.waitingCount);
     } finally {

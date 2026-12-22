@@ -14,7 +14,7 @@ GRANT SELECT, INSERT, DELETE ON hm_event TO hodemail;
 GRANT SELECT, INSERT ON hm_evidence, hm_suppression, hm_catalog_revision TO hodemail;
 GRANT SELECT ON hm_control, hm_ledger, hm_gate, hm_intake TO hodemail;
 GRANT SELECT, INSERT ON hm_key TO hodemail;
-GRANT EXECUTE ON FUNCTION hm_check, hm_trust, hm_prune_usage TO hodemail;
+GRANT EXECUTE ON FUNCTION hm_check, hm_trust, hm_window, hm_prune_usage TO hodemail;
 GRANT SELECT, INSERT ON hm_review, hm_attempt_receipt TO hodemail;
 GRANT EXECUTE ON FUNCTION hm_safety, hm_lock_limits, hm_reserve, hm_resolve TO hodemail;
 ```

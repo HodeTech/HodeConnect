@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M2 and M2b review 1** fence stale workers before changing jobs, recheck late evidence, tighten role checks, compare shared restrictions and receipt bindings on restore, keep monthly totals in 007 and hide partial monitoring aggregates. Interrupted checks fail.
+
 - **M2-05, M2-06, M2-07, M2-09** add [private roles, mTLS, bounded key rotation, mixed load, isolated restore and a signed release rehearsal](docs/roadmap/phases/02-hardening/operations.md). Apply [007 and role grants](docs/runbooks/private.md) before starting. The simulator now requires separate private processes and an authorized lease.
 - **M2b-06…10** add [private monitoring, class and cost panels, error budget rules and independent outage detection](docs/roadmap/phases/02b-observability/implementation.md). No real paging, provider approval or production access.
 

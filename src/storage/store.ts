@@ -7,10 +7,10 @@ import type {
 import { type Event, type Submission, Problem } from "../messages/model.js";
 import { waiting } from "../messages/transitions.js";
 import { type App, type Caller, capabilities } from "../access/registry.js";
-import { Transactions, find, move, view } from "./transaction.js";
+import { Transactions, find, move, view, blocked } from "./transaction.js";
 import { ensureCurrent } from "./catalog.js";
 import { admit } from "./admission.js";
-import { findAttempt } from "./accounting.js";
+import { findAttempt, safety } from "./accounting.js";
 import { verifyGate } from "./gate.js";
 import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
@@ -67,24 +67,35 @@ export class Store extends Transactions {
   }
   async fence(app: App, attempt: string) {
     if (!this.deployment) return;
-    await this.run(
-      app,
-      async (t) => {
-        ensureCurrent(t, app);
-        if (t.catalog.payload_version !== this.vault.version)
-          throw Error("Stale worker key");
-        if ((await policy(t.db, t.s)).paused)
-          throw new Problem(503, "unavailable");
-        await verifyGate(t, app, t.epoch!);
-        const result = await t.db.query(
-          `select 1 from hm_message where scope=$1 and attempt=$2 and state='dispatching'
-       and not content_revoked and deadline>clock_timestamp() and changed>clock_timestamp()-interval '10 seconds'`,
-          [t.s, attempt],
-        );
-        if (!result.rowCount) throw Error("Stale dispatch");
-      },
-      true,
-    );
+    // Serialize with same-scope evidence and acquire the shared recipient
+    // locks before the last clock and lease checks. Never hold across I/O.
+    await this.run(app, async (t) => {
+      ensureCurrent(t, app);
+      if (t.catalog.payload_version !== this.vault.version)
+        throw Error("Stale worker key");
+      if (!app.enabled || (await policy(t.db, t.s)).paused)
+        throw new Problem(503, "unavailable");
+      const r = await findAttempt(t, attempt);
+      if (
+        !r ||
+        r.attempt !== attempt ||
+        r.state !== "dispatching" ||
+        r.released
+      )
+        throw Error("Stale dispatch");
+      if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
+        throw new Problem(503, "unavailable");
+      const result = await t.db.query(
+        `select 1 from hm_message m where m.scope=$1 and m.attempt=$2
+         and not m.content_revoked and m.deadline>clock_timestamp()
+         and m.changed>clock_timestamp()-interval '10 seconds'
+         and not exists (select 1 from hm_ledger l join hm_review v using(scope,attempt)
+           where l.scope=m.scope and l.message_id=m.id and v.reason='settlement')`,
+        [t.s, attempt],
+      );
+      if (!result.rowCount) throw Error("Stale dispatch");
+      await verifyGate(t, app, t.epoch!);
+    });
   }
   async confirmSink(app: App, attempt: string) {
     if (app.route.type !== "sink") throw Error("Local confirmation only");

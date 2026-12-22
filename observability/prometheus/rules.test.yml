@@ -1,5 +1,6 @@
 rule_files: [rules.yml]
 evaluation_interval: 5s
+group_eval_order: [hodemail.aggregate, hodemail.alerts]
 tests:
   - name: scrape outage and recovery
     interval: 5s
@@ -149,3 +150,29 @@ tests:
         exp_samples:
           - labels: 'hodemail:transitions:increase5m{provider="sink",state="delivered"}'
             value: 18.75
+  - name: missing scope excludes misleading healthy aggregate
+    interval: 5s
+    input_series:
+      - series: 'hodemail_scope_expected{service_id="a"}'
+        values: '1x10'
+      - series: 'hodemail_scope_expected{service_id="b"}'
+        values: '1x10'
+      - series: 'hodemail_snapshot_timestamp_seconds{service_id="a",instance="w1"}'
+        values: '0+5x10'
+      - series: 'hodemail_snapshot_timestamp_seconds{service_id="b",instance="w2"}'
+        values: '0x5 30+5x4'
+    promql_expr_test:
+      - expr: hodemail:coverage:complete
+        eval_time: 20s
+        exp_samples: []
+      - expr: hodemail:coverage:complete
+        eval_time: 35s
+        exp_samples:
+          - labels: 'hodemail:coverage:complete{}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: HodeMailScopeMissing
+        exp_alerts:
+          - exp_labels: {service_id: b, severity: warning, owner: platform}
+            exp_annotations: {summary: "Expected scope has no fresh worker snapshot."}
