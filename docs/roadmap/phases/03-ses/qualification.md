@@ -8,6 +8,8 @@
 
 **Local verification.** macOS arm64, Node 22.23.1, pnpm 12.18, Python 3.12 and disposable PostgreSQL 16.15. `pnpm verify` passed all 116 tests, including four offline review tests. The example yielded a maximum of 2,280 micro-USD. Changing the staff MX priority stopped the check. Both paths left sending unauthorized.
 
+Review round 1 · Verified `186bdab` from a clean source archive. Added default event routing, forwarding, DNS length, TLS, queue consumer and all five monthly ceiling checks.
+
 - M3-01 · Infrastructure still needs regional identity, authoritative DNS, recorded staff MX before and after, and reply routing evidence.
 - M3-02 · Platform still needs effective role, subscription, key, tracking, redrive and publisher denial checks in the isolated account.
 - M3-05 · The account owner must attest actual limits, synthetic-only recipient sources, tariff, spend cap and production-access decision. An independent reviewer must confirm those records. Keep real traffic disabled even if the account has production access.

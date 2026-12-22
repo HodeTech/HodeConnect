@@ -42,13 +42,13 @@ The generated bundle binds each recipient key to its scope check. A mismatch fai
 
 ## Authorize a route
 
-For SES, compare the [offline plan and observed controls](ses.md) first. The platform controller must independently validate the exact reviewed [route digest](../../src/messages/render.ts), account, sender, budget, intake health and approval expiry. An empty queue alone cannot prove that the provider publishes evidence. Keep the lease absent whenever proof is unavailable. There is no public management API or automatic approval loop. For a synthetic trial bind the scope, epoch and `evidenceRoute(app)` digest as parameters under `hm_platform`. Use `psql` variables `approved_scope`, `approved_epoch` and `route_digest` supplied by the controller. Use one transaction and check the affected row before commit.
+For SES, compare the [offline plan and observed controls](ses.md) first. The platform controller must independently validate the exact reviewed [route digest](../../src/messages/render.ts), account, sender, budget, intake health and approval expiry. An empty queue alone cannot prove that the provider publishes evidence. Keep the lease absent whenever proof is unavailable. There is no public management API or automatic approval loop. For a synthetic trial bind the scope, epoch and `evidenceRoute(app)` digest as parameters under `hm_platform`. Use `psql` variables `approved_scope`, `approved_epoch`, `route_digest` and `approved_until` supplied by the controller. Use an absolute UTC cutoff no later than the earliest independent evidence expiry, including the SES check’s `evidenceExpiresAt`. Stop if the cutoff has passed. Use one transaction and check the affected row before commit.
 
 ```sql
 BEGIN;
 SELECT set_config('hodemail.scope', :'approved_scope', true);
 SELECT epoch, valid_until, enabled
-FROM hm_lease(:'approved_epoch'::integer, :'route_digest', clock_timestamp() + interval '2 minutes', true);
+FROM hm_lease(:'approved_epoch'::integer, :'route_digest', LEAST(clock_timestamp() + interval '2 minutes', :'approved_until'::timestamptz), true);
 COMMIT;
 ```
 

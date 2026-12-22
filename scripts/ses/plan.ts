@@ -48,11 +48,13 @@ function resources(
     Version: "2012-10-17",
     Statement,
   });
+  const consume = ["sqs:ReceiveMessage", "sqs:DeleteMessage"];
   function publisher(
     Service: string,
     Action: string,
     Resource: string,
     source: string,
+    ...restrictions: unknown[]
   ) {
     return policy(
       {
@@ -72,6 +74,14 @@ function resources(
         Resource,
         Condition: { ArnNotEquals: { "aws:SourceArn": source } },
       },
+      {
+        Effect: "Deny",
+        Principal: "*",
+        Action: Resource === queue ? [Action, ...consume] : Action,
+        Resource,
+        Condition: { Bool: { "aws:SecureTransport": "false" } },
+      },
+      ...restrictions,
     );
   }
   return {
@@ -94,7 +104,7 @@ function resources(
       role: role(target.intakeRole),
       policy: policy({
         Effect: "Allow",
-        Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage"],
+        Action: consume,
         Resource: queue,
       }),
     },
@@ -136,7 +146,15 @@ function resources(
       VisibilityTimeout: 120,
       MessageRetentionPeriod: 86400,
       RedrivePolicy: { deadLetterTargetArn: dlq, maxReceiveCount: 5 },
-      policy: publisher("sns.amazonaws.com", "sqs:SendMessage", queue, topic),
+      policy: publisher("sns.amazonaws.com", "sqs:SendMessage", queue, topic, {
+        Effect: "Deny",
+        Principal: "*",
+        Action: consume,
+        Resource: queue,
+        Condition: {
+          ArnNotEquals: { "aws:PrincipalArn": role(target.intakeRole) },
+        },
+      }),
     },
     dlq: {
       arn: dlq,
@@ -174,6 +192,7 @@ export function plan(input: unknown) {
   const domain = host.parse(senders[0]?.split("@")[1]);
   const mailFrom = host.parse("bounce." + domain);
   if (
+    domain.length + 32 + "._domainkey.".length > 253 ||
     !domain.endsWith("." + target.parent) ||
     senders.some((s) => s.split("@")[1] !== domain) ||
     Object.keys(app.from).some(

@@ -9,7 +9,10 @@ const time = z.iso.datetime().transform(Date.parse);
 const mx = z
   .array(z.tuple([z.int().min(0).max(65535), host]))
   .min(1)
-  .max(32);
+  .max(32)
+  .transform((rows) =>
+    rows.sort(([a, x], [b, y]) => a - b || (x < y ? -1 : x > y ? 1 : 0)),
+  );
 const records = z.array(z.string().max(512)).max(16);
 const observedSchema = z.strictObject({
   observedAt: time,
@@ -38,6 +41,8 @@ const observedSchema = z.strictObject({
   identity: z.strictObject({
     domain: host,
     VerifiedForSendingStatus: z.literal(true),
+    FeedbackForwardingStatus: z.literal(false),
+    ConfigurationSetName: z.string(),
     SigningEnabled: z.literal(true),
     DkimStatus: z.literal("SUCCESS"),
     SigningHostedZone: host.refine((s) => s.endsWith(".amazonses.com")),
@@ -50,7 +55,7 @@ const observedSchema = z.strictObject({
     parent: host,
     staffMxBefore: mx,
     staffMxAfter: mx,
-    signing: z.array(z.tuple([z.string(), host])).length(3),
+    signing: z.array(z.tuple([z.string().max(253), host])).length(3),
     mailFromMx: mx,
     mailFromSpf: records,
     dmarc: records,
@@ -88,7 +93,7 @@ export function review(input: unknown, approved: string, now = Date.now()) {
   requireCheck(approved === expected.digest, "plan-drift");
   requireCheck(
     o.observedAt <= now &&
-      now - o.observedAt <= 300000 &&
+      now - o.observedAt < 300000 &&
       a.expiresAt > now &&
       a.accountOwner !== a.independentReviewer,
     "review",
@@ -97,6 +102,7 @@ export function review(input: unknown, approved: string, now = Date.now()) {
     app.route.type === "ses-simulator" &&
       app.route.account === account.id &&
       app.route.region === account.region &&
+      app.route.configurationSet === identity.ConfigurationSetName &&
       (a.productionDecision === "granted") === account.ProductionAccessEnabled,
     "account",
   );
@@ -110,7 +116,13 @@ export function review(input: unknown, approved: string, now = Date.now()) {
   requireCheck(
     maximumMicros <= budgetMicros &&
       budgetMicros <= account.remainingBudgetMicros &&
-      budgetMicros <= capacity.provider.monthlyMicros,
+      budgetMicros <= capacity.provider.monthlyMicros &&
+      [
+        capacity.organization,
+        capacity.project,
+        capacity.application,
+        capacity.sender,
+      ].every((limit) => maximumMicros <= limit.monthlyMicros),
     "budget",
   );
   requireCheck(
@@ -158,7 +170,7 @@ export function review(input: unknown, approved: string, now = Date.now()) {
   requireCheck(isDeepStrictEqual(o.bindings, expected.expected), "bindings");
   requireCheck(
     feedback.lastCorrelatedAt <= o.observedAt &&
-      now - feedback.lastCorrelatedAt <= 300000 &&
+      now - feedback.lastCorrelatedAt < 300000 &&
       feedback.oldestPendingSeconds <= 60,
     "feedback",
   );
@@ -168,6 +180,9 @@ export function review(input: unknown, approved: string, now = Date.now()) {
     plan: expected.digest,
     route: expected.route,
     reviewedAt: new Date(now).toISOString(),
+    evidenceExpiresAt: new Date(
+      Math.min(a.expiresAt, feedback.lastCorrelatedAt + 300000),
+    ).toISOString(),
     productionDecision: a.productionDecision,
     maximumMicros,
   };

@@ -18,6 +18,19 @@ test("M3-01 | preserve staff MX and require regional verification, signing and a
   const ok = review(fixture, approved, now);
   assert.equal(ok.authorized, false);
   assert.equal(ok.maximumMicros, 2280);
+  const reordered = structuredClone(fixture);
+  reordered.observed.dns.staffMxBefore.push([10, "mx2.example.org"]);
+  reordered.observed.dns.staffMxAfter.unshift([10, "mx2.example.org"]);
+  review(reordered, approved, now);
+  refuse(({ observed: o }) =>
+    Object.assign(o.identity, { FeedbackForwardingStatus: true }),
+  );
+  refuse(({ observed: o }) => (o.identity.ConfigurationSetName = "other"));
+  const large = structuredClone(fixture.target);
+  const domain = "a".repeat(51).concat(".").repeat(4) + "example.org";
+  large.application.from.alerts = "a@" + domain;
+  for (const brand of large.application.catalog!.brands) brand.domain = domain;
+  assert.throws(() => plan(large), /identity/);
   refuse(({ observed: o }) => o.dns.staffMxAfter[0]![0]++);
   refuse(({ observed: o }) => o.dns.mailFromMx.push(...o.dns.staffMxBefore));
   refuse(({ observed: o }) => o.dns.mailFromSpf.push("v=spf1 -all"));
@@ -39,6 +52,26 @@ test("M3-01 | preserve staff MX and require regional verification, signing and a
 
 test("M3-02 | independent roles, fixed mailbox set, exact event path and fresh evidence", () => {
   const { expected: r } = plan(fixture.target);
+  const statements = r.queue.policy.Statement;
+  assert.deepEqual(statements.slice(-2), [
+    {
+      Effect: "Deny",
+      Principal: "*",
+      Action: ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage"],
+      Resource: r.queue.arn,
+      Condition: { Bool: { "aws:SecureTransport": "false" } },
+    },
+    {
+      Effect: "Deny",
+      Principal: "*",
+      Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage"],
+      Resource: r.queue.arn,
+      Condition: { ArnNotEquals: { "aws:PrincipalArn": r.intake.role } },
+    },
+  ]);
+  refuse(({ observed: o }) =>
+    (o.bindings as typeof r).queue.policy.Statement.pop(),
+  );
   assert.equal(r.subscription.Endpoint, r.queue.arn);
   assert.equal(r.queue.RedrivePolicy.deadLetterTargetArn, r.dlq.arn);
   assert.equal(r.dlq.RedriveAllowPolicy.sourceQueueArns[0], r.queue.arn);
@@ -57,10 +90,17 @@ test("M3-02 | independent roles, fixed mailbox set, exact event path and fresh e
       (o.feedback.lastCorrelatedAt = new Date(now - 300001).toISOString()),
   );
   refuse(({ observed: o }) => Object.assign(o.feedback, { deadLetters: 1 }));
-  refuse(({ target: t }) => (t.intakeRole = t.senderRole));
-  refuse(({ target: t }) => (t.application.sharedSafety = false));
-  refuse(({ target: t }) => (t.application.catalog!.grants = []));
-  refuse(({ target: t }) => Object.assign(t.application, { credentials: [] }));
+  for (const change of [
+    (t: typeof fixture.target) => (t.intakeRole = t.senderRole),
+    (t: typeof fixture.target) => (t.application.sharedSafety = false),
+    (t: typeof fixture.target) => (t.application.catalog!.grants = []),
+    (t: typeof fixture.target) =>
+      Object.assign(t.application, { credentials: [] }),
+  ]) {
+    const target = structuredClone(fixture.target);
+    change(target);
+    assert.throws(() => plan(target));
+  }
   refuse(({ observed: o }) => (o.account.region = "us-west-2"));
 });
 
@@ -76,6 +116,32 @@ test("M3-05 | no approval through stale, mismatched, over-budget or self-reviewe
   refuse(({ observed: o }) => (o.account.MaxSendRate = 0.5));
   refuse(({ observed: o }) => (o.account.Max24HourSend = 99));
   refuse(({ observed: o }) => (o.account.remainingBudgetMicros = 2000));
+  const cutoff = now + 270000;
+  assert.equal(
+    review(fixture, approved, cutoff - 1).evidenceExpiresAt,
+    new Date(cutoff).toISOString(),
+  );
+  assert.throws(() => review(fixture, approved, cutoff), /feedback/);
+  const brief = structuredClone(fixture);
+  brief.observed.authorization.expiresAt = new Date(now + 1000).toISOString();
+  assert.equal(
+    review(brief, approved, now).evidenceExpiresAt,
+    brief.observed.authorization.expiresAt,
+  );
+  for (const bucket of [
+    "organization",
+    "provider",
+    "project",
+    "application",
+    "sender",
+  ] as const) {
+    const limited = structuredClone(fixture);
+    limited.target.application.capacity![bucket].monthlyMicros = 1;
+    assert.throws(
+      () => review(limited, plan(limited.target).digest, now),
+      /budget/,
+    );
+  }
   const low = structuredClone(fixture);
   low.target.budgetMicros = 100;
   assert.throws(() => review(low, plan(low.target).digest, now), /budget/);

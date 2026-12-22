@@ -74,6 +74,8 @@ export function example(now = Date.now()) {
     identity: {
       domain,
       VerifiedForSendingStatus: true,
+      FeedbackForwardingStatus: false,
+      ConfigurationSetName: "hm-example",
       SigningEnabled: true,
       DkimStatus: "SUCCESS",
       SigningHostedZone: "dkim.amazonses.com",
