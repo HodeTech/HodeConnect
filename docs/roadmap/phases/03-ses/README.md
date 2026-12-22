@@ -1,6 +1,6 @@
 # M3 · Amazon SES qualification
 
-**22 December 2026 · M3-01, M3-02, M3-05.** [Stockholm staging](qualification.md#stockholm-staging) has two verified domain identities and separate encrypted feedback paths. The selected root domains fall outside the approved subdomain profile. Application dispatch remains disabled. All five qualification tasks still need independent evidence.
+**22 December 2026 · M3-01, M3-02, M3-03, M3-05.** [Stockholm staging](qualification.md#stockholm-staging) has two verified domain identities and separate encrypted feedback paths. The selected root domains fall outside the approved subdomain profile. The [one authorized mailbox attempt](qualification.md#named-mailbox-exercise) remains unknown. The lease and sender permission are revoked. Reconcile before considering any new attempt. All five qualification tasks still need independent evidence.
 
 **Entry.** M2, [M2b](../02b-observability/README.md) and [M2c](../02c-catalog/README.md) accepted, including independent paging without HodeMail. Explicitly authorize an isolated AWS test account, budget, region and simulator data transfer. [Decision 0009](../../../decisions/0009-test-recipients.md) separates a named staging mailbox test under M3-02 and M3-03 from simulator qualification and product rollout.
 

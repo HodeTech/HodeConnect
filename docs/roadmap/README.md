@@ -4,7 +4,7 @@
 
 ## Bugün nerede duruyoruz?
 
-M0–M2c kapsamındaki **40 görevin 34’ünde yerel geliştirme tamamlandı** (`local`). Altı görev sürüyor (`active`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği, gerçek alıcılara gönderim ve ücretli sağlayıcı denemesi kapalı.
+M0–M2c kapsamındaki **40 görevin 34’ünde yerel geliştirme tamamlandı** (`local`). Altı görev sürüyor (`active`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı. Tek seferlik M3 posta kutusu denemesinin sonucu aşağıda.
 
 | Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
@@ -16,9 +16,11 @@ M0–M2c kapsamındaki **40 görevin 34’ünde yerel geliştirme tamamlandı** 
 
 Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
-**M3 için yerel hazırlık tamamlandı.** [İki geliştirme adımı ve dört inceleme turu](phases/03-ses/qualification.md) sonunda 123 test geçti. Bunların 11’i M3’e özel. Beş M3 görevinin tamamı, onaylı ortamda sağlayıcı kanıtı gerektirdiği için `blocked` durumunda.
+**M3 için yerel hazırlık tamamlandı.** [İzin listesi ve hata kaydı çalışmalarıyla](phases/03-ses/qualification.md#named-mailbox-exercise) birlikte 126 test geçti. Bunların 14’ü M3’e özel. Beş M3 görevinin tamamı, onaylı ortamda sağlayıcı kanıtı gerektirdiği için `blocked` durumunda.
 
-[Stockholm deneme ortamında](phases/03-ses/qualification.md#stockholm-staging) iki alan adı ve DKIM doğrulandı. Ürünlere ayrı şifreli geri bildirim kanalları kuruldu. Kök alan adları, yanıtların alınamaması ve DMARC ayarları mevcut M3 doğrulama koşullarıyla uyuşmuyor. Uygulamada gönderim kapalı.
+[Stockholm deneme ortamında](phases/03-ses/qualification.md#stockholm-staging) iki alan adı ve DKIM doğrulandı. Ürünlere ayrı şifreli geri bildirim kanalları kuruldu. Kök alan adları, yanıtların alınamaması ve DMARC ayarları mevcut M3 doğrulama koşullarıyla uyuşmuyor. Gönderim kapalı.
+
+**M3-02 ve M3-03 · [Tek alıcı denemesi](phases/03-ses/qualification.md#named-mailbox-exercise).** Liste dışı istek kuyruğa girmedi. HodeMail izinli isteği kabul etti. Tek denemede SES ileti kimliği veya teslimat olayı alınmadı. Alıcı da yeni ileti görmedi. Kayıt `unknown` durumunda, maliyet rezervasyonu açık. Gönderim izni kaldırıldı. Önce bu denemenin sağlayıcı kayıtlarıyla [uzlaştırılması](../runbooks/recovery.md) gerekiyor. Otomatik tekrar yok.
 
 ## Sıradaki işler
 
