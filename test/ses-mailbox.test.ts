@@ -231,16 +231,21 @@ test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no re
   const mail = render(app, body, "att_" + "a".repeat(24));
   const logs: unknown[][] = [];
   t.mock.method(console, "error", (...args: unknown[]) => logs.push(args));
-  const service = (name: string, status: number) =>
+  const service = (name: string, status?: number) =>
     new SESv2ServiceException({
       name,
-      $metadata: { httpStatusCode: status, requestId: mail.attemptId },
+      $metadata: {
+        ...(status !== undefined && { httpStatusCode: status }),
+        requestId: mail.attemptId,
+      },
       $fault: "client",
       message: body.to.address,
     });
   for (const [cause, expected] of [
     [service("AccessDeniedException", 403), "403 AccessDeniedException"],
     [service(body.to.address, 500), "500 other_service_error"],
+    [service("BadRequestException", 999), "no_status BadRequestException"],
+    [service("AccessDenied"), "no_status AccessDenied"],
     [new Error(body.to.address), "client_or_transport"],
     [null, "missing_receipt"],
   ] as const) {
@@ -259,4 +264,24 @@ test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no re
       ["SES mailbox handoff unknown", expected],
     ]);
   }
+  const failure = async () => {
+    throw new Error(body.to.address);
+  };
+  const named = new SesTransport(r, failure);
+  assert.deepEqual(await named.sendOnce(mail, AbortSignal.abort()), {
+    outcome: "unknown",
+    reason: "timeout",
+  });
+  assert.deepEqual(logs.splice(0), [
+    ["SES mailbox handoff unknown", "aborted"],
+  ]);
+  const simulator = new SesTransport(lab("matrix").r, failure);
+  assert.deepEqual(
+    await simulator.sendOnce(
+      { ...mail, to: { address: address("success") } },
+      new AbortController().signal,
+    ),
+    { outcome: "unknown", reason: "ambiguous_response" },
+  );
+  assert.deepEqual(logs, []);
 });
