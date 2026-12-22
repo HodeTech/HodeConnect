@@ -2,7 +2,7 @@
 
 **Entry.** M2, [M2b](../02b-observability/README.md) and [M2c](../02c-catalog/README.md) accepted, including independent paging without HodeMail. Explicitly authorize an isolated AWS test account, budget, region and simulator data transfer. Live recipients remain disabled.
 
-[Decision 0008](../../../decisions/0008-ses-qualification.md) permits offline preparation. [Offline checks](qualification.md) cover the reviewed plan, DMARC, identity defaults, delivery permissions and shared budgets. The [local rehearsal](qualification.md) runs the API, delivery and stop procedures with synthetic transport. The status below tracks the actual provider exercises. [Infrastructure checklist](../../../providers.md) · [Runbook](../../../runbooks/ses.md) · [Simulator cases](../../../integrations/ses.md) · [Recovery](../../../runbooks/recovery.md)
+[Decision 0008](../../../decisions/0008-ses-qualification.md) permits offline preparation. [Offline checks](qualification.md) cover the reviewed plan, DMARC, identity defaults, delivery permissions and shared budgets. The [local rehearsal](qualification.md) runs the API, delivery, first-error stop and recovery procedures with synthetic transport. The status below tracks the actual provider exercises. [Infrastructure checklist](../../../providers.md) · [Runbook](../../../runbooks/ses.md) · [Simulator cases](../../../integrations/ses.md) · [Recovery](../../../runbooks/recovery.md)
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |

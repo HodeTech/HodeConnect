@@ -26,7 +26,7 @@
 | Successful simulation | One submitted or directly delivered projection. A late Send cannot undo delivery. |
 | Bounce or suppression | Permanent bounce records a local hold. A transient final bounce ends delivery without a permanent local hold. Provider suppression has its own projection. |
 | Complaint after delivery | Complaint wins. Further same-scope admissions for that destination are suppressed. |
-| [SES event bodies](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html) | Require an empty Send object, a documented Reject reason or a Rendering Failure with template and error. Keep malformed events unacknowledged. Map EmailValidationSuppressed to suppression. |
+| [SES event bodies](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html) | Require an empty Send object, a documented Reject reason or a Rendering Failure with template and error. Keep malformed events unacknowledged. Map permanent EmailValidationSuppressed bounces and account or tenant suppression subtypes (including Complaint events) to provider suppression. Quarantine contradictory bounce data. |
 | Delay or rejection | Delay does not initiate a new attempt. An asynchronous Reject after acceptance ends as failed with a debit. An explicit MessageRejected 400 before acceptance releases the reservation. |
 | Duplicate or early event | A committed fact is safe to acknowledge again. A matching early event can resolve dispatching or unknown before the SDK returns. |
 | Wrong source, unsupported event, mixed recipient or mismatched receipt | No projection change. No delete. Verify protected redrive after the configured threshold. |

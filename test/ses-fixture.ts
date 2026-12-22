@@ -105,7 +105,7 @@ export function event(
 }
 
 export function lab(
-  kind: "matrix" | "invalid" | "billing" | "outage",
+  kind: "matrix" | "invalid" | "billing" | "outage" | "batch",
   workload?: string,
 ) {
   const dossier = example();
@@ -133,6 +133,7 @@ export function lab(
       matrix: "990000003002",
       invalid: "990000003003",
       billing: "990000003004",
+      batch: "990000003005",
     }[kind];
     profile.capacity!.provider.second = 20;
   }
@@ -145,7 +146,12 @@ export function lab(
       credentials: [
         {
           sha256: digest(token),
-          scopes: ["messages.write", "messages.read", "events.read"],
+          scopes: [
+            "messages.write",
+            "messages.read",
+            "messages.cancel",
+            "events.read",
+          ],
           expiresAt: iso(Date.now() + 3600000),
         },
       ],

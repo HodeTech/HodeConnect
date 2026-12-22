@@ -114,14 +114,15 @@ async function main() {
             delay = ms;
             if (!signal.aborted) {
               monitoring?.obs.cycle(app, task, false);
-              const batch =
+              const safeFeedbackError =
                 task === "feedback" &&
                 error instanceof Error &&
-                /^Incomplete feedback batch during (normalize|acknowledge|persist)(, (normalize|acknowledge|persist))*$/.test(
-                  error.message,
-                );
+                (error.message === "Intake needs review" ||
+                  /^Incomplete feedback batch during (normalize|acknowledge|persist)(, (normalize|acknowledge|persist))*$/.test(
+                    error.message,
+                  ));
               console.error(
-                batch ? error.message : "Worker operation failed",
+                safeFeedbackError ? error.message : "Worker operation failed",
                 task,
               );
             }

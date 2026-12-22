@@ -40,9 +40,6 @@ export function verifySimulatorProfiles(
     .filter((a) => a.enabled && a.route.type === "ses-simulator")
     .map(simulatorProfile)
     .sort();
-  if (
-    expected.length &&
-    approved?.split(",").sort().join(",") !== expected.join(",")
-  )
+  if ((approved ?? "").split(",").sort().join(",") !== expected.join(","))
     throw Error("Simulator profile review required");
 }

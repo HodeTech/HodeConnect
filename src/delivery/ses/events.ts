@@ -54,17 +54,25 @@ function classify(
         deliveryDelay: z.object({ delayedRecipients: z.tuple([email]) }),
       }).parse(data);
       return "delayed";
-    case "Complaint":
-      z.object({
-        complaint: z.object({ complainedRecipients: z.tuple([email]) }),
-      }).parse(data);
-      return "complaint";
+    case "Complaint": {
+      const { complaint } = z
+        .object({
+          complaint: z.object({
+            complainedRecipients: z.tuple([email]),
+            complaintSubType: z
+              .enum(["OnAccountSuppressionList", "OnTenantSuppressionList"])
+              .nullish(),
+          }),
+        })
+        .parse(data);
+      return complaint.complaintSubType ? "suppressed" : "complaint";
+    }
     case "Bounce": {
       const { bounce } = z
         .object({
           bounce: z.object({
             bounceType: z.enum(["Permanent", "Transient", "Undetermined"]),
-            bounceSubType: z.string(),
+            bounceSubType: z.string().trim().min(1),
             bouncedRecipients: z.tuple([email]),
           }),
         })
@@ -76,8 +84,16 @@ function classify(
           "OnAccountSuppressionList",
           "OnTenantSuppressionList",
         ].includes(bounce.bounceSubType)
-      )
+      ) {
+        if (bounce.bounceType !== "Permanent")
+          throw Error("Inconsistent suppression");
         return "suppressed";
+      }
+      if (
+        bounce.bounceSubType === "AutoReply" &&
+        bounce.bounceType !== "Transient"
+      )
+        throw Error("Inconsistent auto reply");
       return bounce.bounceType === "Permanent" ? "hard_bounce" : "soft_bounce";
     }
     case "Reject":
