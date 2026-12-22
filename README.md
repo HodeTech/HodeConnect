@@ -2,7 +2,7 @@
 
 HodeTech ürünleri için ortak e-posta gönderim API’si. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeMail’de kalır.
 
-**0.4.0 · 22 Aralık 2026 · Yerel doğrulama.** Beş REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. SES adaptörü yalnızca AWS simülatör adreslerini kabul eder ve varsayılan olarak kapalıdır. Gerçek alıcılara gönderim ve dış müşteri erişimi henüz açık değil.
+**0.4.0 · 22 Aralık 2026 · Yerel doğrulama.** Beş REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. Yerel demo AWS’ye ileti göndermez. SES simülatörü ve [izinli posta kutusu testi](docs/runbooks/ses.md#named-mailbox-tests) ayrı, varsayılan olarak kapalı deneme ortamlarıdır. [Bir HodeMail test iletisinin ulaştığı doğrulandı](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise). Genel gönderim ve dış müşteri erişimi kapalı.
 
 ## Proje takibi
 

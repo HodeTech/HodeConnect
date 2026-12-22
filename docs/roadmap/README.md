@@ -20,7 +20,7 @@ Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/re
 
 [Stockholm deneme ortamında](phases/03-ses/qualification.md#stockholm-staging) iki alan adı ve DKIM doğrulandı. Ürünlere ayrı şifreli geri bildirim kanalları kuruldu. Kök alan adları, yanıtların alınamaması ve DMARC ayarları mevcut M3 doğrulama koşullarıyla uyuşmuyor. Gönderim kapalı.
 
-**M3-02 ve M3-03 · [İzinli posta kutusu testi](phases/03-ses/qualification.md#named-mailbox-exercise).** HodeMail üzerinden tek bir UptimeFinch test iletisi teslim edildi. SES kabulü ile teslimat olayı aynı kayıtla eşleşti. API kabulünden `delivered` durumuna geçiş 5,365 saniye sürdü. İki yetki reddinin rezervasyonları serbest bırakıldı. İlk deneme `unknown` durumunda ve [uzlaştırma](../runbooks/recovery.md) bekliyor. Onaylı test sona erdi. Gönderim izni kaldırıldı. Genel gönderim ve üretim onayı kapalı.
+**M3-02 ve M3-03 · [İzinli posta kutusu testi](phases/03-ses/qualification.md#named-mailbox-exercise).** Alıcı, HodeMail üzerinden gönderilen UptimeFinch test iletisinin ulaştığını doğruladı. SES kabulü ile teslimat olayı aynı kayıtla eşleşti. API kabulünden `delivered` durumuna geçiş 5,365 saniye sürdü. İki yetki reddinin rezervasyonları serbest bırakıldı. İlk deneme `unknown` durumunda ve [uzlaştırma](../runbooks/recovery.md) bekliyor. Onaylı test sona erdi. Gönderim izni kaldırıldı. Genel gönderim ve üretim onayı kapalı.
 
 ## Sıradaki işler
 
