@@ -56,8 +56,10 @@ for name in ("hodemail:burn:ratio5m", "hodemail:burn:ratio1h", "hodemail:ledger_
     require(name in records and any(name in t["expr"] for p in panels for t in p["targets"]), f"Missing panel for {name}")
 # Only raw counter ranges may feed reset correction. Check every occurrence,
 # including mixed expressions where another term already uses rate().
+matcher = r'[a-zA-Z_]\w*\s*(?:=~|!~|!=|=)\s*"(?:[^"\\]|\\.)*"'
 counter_range = re.compile(
     r"\b(?:increase|rate)\s*\(\s*[a-zA-Z_:][\w:]*_total\s*"
+    rf"(?:\{{\s*(?:{matcher}(?:\s*,\s*{matcher})*\s*,?)?\s*\}}\s*)?"
     r"\[\s*\d+(?:ms|[smhdwy])\s*\]\s*\)"
 )
 
@@ -66,12 +68,12 @@ def resets_before_aggregation(expr):
     return "_total" not in counter_range.sub("", expr)
 
 
-sample = "hodemail_provider_attempts_total"
-valid = f"sum by (outcome) (increase({sample}[5m]))"
-invalid = f"increase((sum by (outcome) ({sample}))[5m:])"
-require(resets_before_aggregation(valid), "Allow per-series increases")
-require(not resets_before_aggregation(invalid), "Reject resets after aggregation")
-require(not resets_before_aggregation(f"{valid} + {invalid}"), "Check every counter")
+for sample in ("hodemail_provider_attempts_total", 'hodemail_http_requests_total{status=~"5.."}'):
+    valid = f"sum by (outcome) (increase({sample}[5m]))"
+    invalid = f"increase((sum by (outcome) ({sample}))[5m:])"
+    require(resets_before_aggregation(valid), "Allow per-series increases")
+    require(not resets_before_aggregation(invalid), "Reject resets after aggregation")
+    require(not resets_before_aggregation(f"{valid} + {invalid}"), "Check every counter")
 for panel in panels:
     for target in panel["targets"]:
         require(resets_before_aggregation(target["expr"]),
