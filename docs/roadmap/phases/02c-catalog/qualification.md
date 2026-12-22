@@ -75,3 +75,5 @@ Yukarıdaki Darwin arm64 ortamında API ve katalogla sınırlı yerel çalışt�
 ## M2c-08 · Yerel saat farkı
 
 22 Aralık 2026 · T12, T17, T32, T34, T35 · `628def4` üzerinde macOS arm64, Node 22 ve Docker PostgreSQL 16. [Arşiv testi](../../../../test/catalog.test.ts) iki çalışmada da yeni işi anında alamadı. PostgreSQL saati yerel saatten 4–5 ms gerideydi. Çevrimdışı provada kabul ve teslim aynı sabit saati kullanır. Sıralama, eski işlerin kapalı kalması ve yeni içeriğin teslimi kontrolleri korunur. Özel çalışma ortamında birincil saat doğrulaması değişmez. Geri dönüş için yalnızca testteki saat enjeksiyonunu geri al. Bağımsız kabul koşulları değişmez.
+
+`0b5fb6e` değişikliğiyle aynı ortamda `pnpm verify` 126 testi, `pnpm ses:drill` 14 testi atlamadan geçti. `pnpm docs:change --base 628def4` beş dosyanın dokümantasyon etkisini doğruladı. İlk incelemede eksik olan doğrulama sonucu bu kayda eklendi.
