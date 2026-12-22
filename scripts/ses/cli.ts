@@ -32,16 +32,27 @@ try {
   console.log(JSON.stringify(await execute(process.argv.slice(2)), null, 2));
 } catch (error) {
   // Never echo account data, untrusted values, arguments or provider errors.
-  const section =
-    error instanceof z.ZodError ? error.issues[0]?.path[0] : undefined;
+  const [section, field] =
+    error instanceof z.ZodError ? (error.issues[0]?.path ?? []) : [];
+  const labels =
+    section === "observed"
+      ? [
+          "authorization",
+          "account",
+          "identity",
+          "dns",
+          "bindings",
+          "feedback",
+          "observedAt",
+          "planDigest",
+        ]
+      : ["target", "application"];
   const check =
     error instanceof CheckError
       ? error.message
-      : section === "target" ||
-          section === "observed" ||
-          section === "application"
-        ? section
-        : "input-or-profile";
+      : (labels.find(
+          (label) => label === (section === "observed" ? field : section),
+        ) ?? (section === "observed" ? "observed" : "input-or-profile"));
   console.error(
     JSON.stringify({
       status: "blocked",

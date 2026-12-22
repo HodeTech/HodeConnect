@@ -15,6 +15,7 @@ const mx = z
   );
 const records = z.array(z.string().max(512)).max(16);
 const observedSchema = z.strictObject({
+  planDigest: z.string().regex(/^[a-f0-9]{64}$/),
   observedAt: time,
   authorization: z.strictObject({
     prerequisiteReview: ticket,
@@ -85,12 +86,16 @@ export function review(input: unknown, approved: string, now = Date.now()) {
   const {
     application: app,
     parent,
+    dmarcPolicy,
     maxMessages,
     budgetMicros,
   } = target as Target;
   const { authorization: a, account, dns, identity, feedback } = o;
   const capacity = app.capacity!;
-  requireCheck(approved === expected.digest, "plan-drift");
+  requireCheck(
+    approved === expected.digest && o.planDigest === approved,
+    "plan-drift",
+  );
   requireCheck(
     o.observedAt <= now &&
       now - o.observedAt < 300000 &&
@@ -153,9 +158,7 @@ export function review(input: unknown, approved: string, now = Date.now()) {
   );
   requireCheck(
     dns.dmarc.length === 1 &&
-      /^v=DMARC1; p=(none|quarantine|reject); adkim=s; aspf=r$/.test(
-        dns.dmarc[0]!,
-      ),
+      dns.dmarc[0] === `v=DMARC1; p=${dmarcPolicy}; adkim=s; aspf=r`,
     "dmarc",
   );
   for (const [part, value] of Object.entries(expected.expected)) {

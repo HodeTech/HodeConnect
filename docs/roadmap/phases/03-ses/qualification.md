@@ -10,6 +10,8 @@
 
 Review round 1 · Verified `186bdab` from a clean source archive. Added default event routing, forwarding, DNS length, TLS, queue consumer and all five monthly ceiling checks.
 
+Review round 2 · Bound observations and DMARC policy to the approved plan, added safe section diagnostics and distinguished one-attempt commissioning from renewal. No commissioning grant was issued.
+
 - M3-01 · Infrastructure still needs regional identity, authoritative DNS, recorded staff MX before and after, and reply routing evidence.
 - M3-02 · Platform still needs effective role, subscription, key, tracking, redrive and publisher denial checks in the isolated account.
 - M3-05 · The account owner must attest actual limits, synthetic-only recipient sources, tariff, spend cap and production-access decision. An independent reviewer must confirm those records. Keep real traffic disabled even if the account has production access.

@@ -18,6 +18,15 @@ test("M3-01 | preserve staff MX and require regional verification, signing and a
   const ok = review(fixture, approved, now);
   assert.equal(ok.authorized, false);
   assert.equal(ok.maximumMicros, 2280);
+  const changed = structuredClone(fixture);
+  changed.target.dmarcPolicy = "reject";
+  const updated = plan(changed.target).digest;
+  assert.notEqual(updated, approved);
+  assert.throws(() => review(changed, updated, now), /plan-drift/);
+  changed.observed.planDigest = updated;
+  assert.throws(() => review(changed, updated, now), /dmarc/);
+  changed.observed.dns.dmarc = ["v=DMARC1; p=reject; adkim=s; aspf=r"];
+  review(changed, updated, now);
   const reordered = structuredClone(fixture);
   reordered.observed.dns.staffMxBefore.push([10, "mx2.example.org"]);
   reordered.observed.dns.staffMxAfter.unshift([10, "mx2.example.org"]);
@@ -137,6 +146,7 @@ test("M3-05 | no approval through stale, mismatched, over-budget or self-reviewe
   ] as const) {
     const limited = structuredClone(fixture);
     limited.target.application.capacity![bucket].monthlyMicros = 1;
+    limited.observed.planDigest = plan(limited.target).digest;
     assert.throws(
       () => review(limited, plan(limited.target).digest, now),
       /budget/,
@@ -144,6 +154,7 @@ test("M3-05 | no approval through stale, mismatched, over-budget or self-reviewe
   }
   const low = structuredClone(fixture);
   low.target.budgetMicros = 100;
+  low.observed.planDigest = plan(low.target).digest;
   assert.throws(() => review(low, plan(low.target).digest, now), /budget/);
 });
 
@@ -161,6 +172,11 @@ test("M3-01/02/05 | executable review accepts only bounded inputs and never echo
   assert.equal(result.status, 0);
   assert.equal(JSON.parse(result.stdout).authorized, false);
   assert(!result.stdout.includes(data.observed.account.id));
+  data.observed.identity.VerifiedForSendingStatus = false;
+  const drift = run(["check", digest], JSON.stringify(data));
+  assert.equal(drift.status, 1);
+  assert.equal(JSON.parse(drift.stderr).check, "identity");
+  assert(!drift.stderr.includes(data.observed.identity.domain));
   for (const value of [
     '{"target":"sensitive","target":{}}',
     '{"sensitive":"private"}',

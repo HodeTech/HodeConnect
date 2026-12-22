@@ -23,6 +23,7 @@ export const host = z
 const targetSchema = z.strictObject({
   application: reviewProfile,
   parent: host,
+  dmarcPolicy: z.enum(["none", "quarantine", "reject"]),
   senderRole: label,
   intakeRole: label,
   topicKeyId: z.uuid(),

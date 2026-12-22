@@ -39,6 +39,7 @@ export function example(now = Date.now()) {
       },
     },
     parent: "example.org",
+    dmarcPolicy: "none",
     senderRole: "hm-sender",
     intakeRole: "hm-reader",
     topicKeyId: "00000000-0000-4000-8000-000000000001",
@@ -48,6 +49,7 @@ export function example(now = Date.now()) {
   const expected = plan(target);
   const Tokens = ["a", "b", "c"].map((c) => c.repeat(32));
   const observed: Observation = {
+    planDigest: expected.digest,
     observedAt: new Date(now).toISOString(),
     authorization: {
       prerequisiteReview: "DEMO-ENTRY",
