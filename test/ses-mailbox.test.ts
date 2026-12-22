@@ -1,0 +1,153 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { registry } from "../src/access/registry.js";
+import { allowedRecipient } from "../src/delivery/routing.js";
+import { verifySesStartup, sesProfile } from "../src/delivery/ses/profile.js";
+import { evidenceRoute, leaseRoute, render } from "../src/messages/render.js";
+import { plan, testProfile } from "../scripts/ses/plan.js";
+import { normalize, queueUrl } from "../src/delivery/ses/events.js";
+import { intakeHeartbeat } from "../src/storage/gate.js";
+import { gate, intake, services, vault } from "./private-fixture.js";
+import { address, lab, event, matrix } from "./ses-fixture.js";
+
+test("M3-02 | private test profiles opt in independently and never echo recipients", () => {
+  const { app, r, dossier } = lab("mailbox");
+  assert(r.type === "ses-test");
+  const profile = dossier.target.application;
+  const pin = testProfile(profile);
+  assert.equal(pin.profile, sesProfile(app));
+  assert.equal(pin.authorized, false);
+  assert.throws(() => plan(dossier.target));
+  const env = {
+    HM_PRIVATE: "yes",
+    HM_ALLOW_SES_TEST: "yes",
+    HM_SES_PROFILES: pin.profile,
+  };
+  for (const mode of ["api", "worker", "intake"]) {
+    verifySesStartup([app], mode, env);
+    assert.throws(() =>
+      verifySesStartup([app], mode, { ...env, HM_PRIVATE: "no" }),
+    );
+    assert.throws(() =>
+      verifySesStartup([app], mode, {
+        ...env,
+        HM_ALLOW_SES_TEST: "no",
+        HM_ALLOW_SIMULATOR: "yes",
+      }),
+    );
+  }
+  assert.throws(() => verifySesStartup([app], "all", env));
+  assert.throws(() =>
+    verifySesStartup([app], "api", { ...env, HM_SES_PROFILES: undefined }),
+  );
+  assert.throws(() =>
+    registry([{ ...app, environment: "development", catalog: undefined }]),
+  );
+  assert.throws(() =>
+    registry([{ ...app, route: { ...r, type: "ses-simulator" } }]),
+  );
+  assert.throws(() =>
+    registry([{ ...app, route: { type: "sink", allowlist: r.allowlist } }]),
+  );
+  const cli = (input: unknown) =>
+    spawnSync(process.execPath, ["dist/scripts/ses/cli.js", "test-profile"], {
+      encoding: "utf8",
+      input: JSON.stringify(input),
+    });
+  const ok = cli(profile);
+  assert.equal(ok.status, 0);
+  assert.deepEqual(JSON.parse(ok.stdout), pin);
+  assert(!ok.stdout.includes("tester"));
+  for (const allowlist of [
+    undefined,
+    [],
+    ["*"],
+    ["*@example.org"],
+    ["tester@example.org\n"],
+    ["Tester <tester@example.org>"],
+    ["tester@example.org,other@example.org"],
+    [address("success")],
+    ["tester@example.org", "tester@example.org"],
+    Array.from({ length: 11 }, (_, i) => i + "@example.org"),
+  ]) {
+    assert.throws(() => registry([{ ...app, route: { ...r, allowlist } }]));
+  }
+  const bad = cli({
+    ...profile,
+    route: { ...r, allowlist: ["tester@example.org\n"] },
+  });
+  assert.equal(bad.status, 1);
+  assert(!(bad.stderr + bad.stdout).includes("tester"));
+  assert(!allowedRecipient(lab("matrix").r, "tester@example.org"));
+  const changed = structuredClone(app);
+  assert(changed.route.type === "ses-test");
+  changed.route.allowlist = ["other@example.org"];
+  assert.throws(() => verifySesStartup([changed], "worker", env));
+  assert.notEqual(leaseRoute(app), leaseRoute(changed));
+  assert.equal(evidenceRoute(app), evidenceRoute(changed));
+});
+
+test("M3-03 | mTLS to SES capture and queue, exact address, revocation and late feedback", async (t) => {
+  const { app, r, calls, queue, provider, s, post, deny, get } = await matrix(
+    t,
+    "mailbox",
+  );
+  assert(r.type === "ses-test");
+  await gate(app);
+  await s.cycle();
+  for (const denied of [
+    "Tester@example.org",
+    "tester+extra@example.org",
+    "tester@example.org.attacker.com",
+    "other@example.org",
+    address("success"),
+  ]) {
+    s.body.to.address = denied;
+    await deny();
+    const mail = render(app, s.body, "att_" + "a".repeat(24));
+    assert.deepEqual(
+      await provider.sendOnce(mail, new AbortController().signal),
+      { outcome: "not_accepted", reason: "policy" },
+    );
+  }
+  assert.equal(calls.length, 0);
+  s.body.to.address = "tester@example.org";
+  const sent = await post();
+  assert(await s.dispatch());
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0]!.input.Destination, {
+    ToAddresses: ["tester@example.org"],
+  });
+  const queued = await post();
+  const next = structuredClone(app);
+  assert(next.route.type === "ses-test");
+  next.route.allowlist = ["other@example.org"];
+  next.catalog!.generation++;
+  const newer = services(next, vault, 2);
+  await newer.write.ready(next);
+  await assert.rejects(s.dispatch());
+  await gate(next, 2);
+  await intakeHeartbeat(intake, next, 2, true);
+  assert(!(await newer.send.claim(next)));
+  assert.equal(
+    (await newer.write.get(newer.caller, queued.id)).state,
+    "failed",
+  );
+  for (const to of ["other@example.org", "tester@example.org"]) {
+    const proof = normalize(next.route, {
+      transport: "queue",
+      queueRef: queueUrl(next.route),
+      raw: Buffer.from(event(r, calls[0]!, "Send", { destination: [to] })),
+    });
+    assert(proof.outcome === "verified");
+    assert.equal(
+      await newer.inbox.feedback(next, proof.events[0]!),
+      to === "tester@example.org",
+    );
+  }
+  queue.push(event(r, calls[0]!, "Delivery"));
+  await s.cycle();
+  assert.equal((await get(sent.id)).state, "delivered");
+  assert.equal(calls.length, 1);
+});

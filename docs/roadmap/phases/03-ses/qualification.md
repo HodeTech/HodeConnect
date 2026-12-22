@@ -4,6 +4,14 @@
 
 ## M3-01, M3-02 and M3-05 · T10, T11, T14, T15
 
+### Named mailbox exercise
+
+22 December 2026 · M3-02 and M3-03 · Platform and backend · T08, T10, T14, T15 · Development baseline `2e07430`. [Decision 0009](../../../decisions/0009-test-recipients.md) adds a private, staging-only [test route](../../../../contracts/examples/ses-test-route.json). The earlier console message reached a user-confirmed inbox. It did not traverse HodeMail.
+
+The [registry](../../../../src/access/registry.ts) limits each list to ten explicit mailboxes. [Startup](../../../../src/delivery/ses/profile.ts) checks opt-in and profile pins. [Admission](../../../../src/storage/admission.ts), [claim](../../../../src/storage/dispatch.ts) and [transport](../../../../src/delivery/ses/send.ts) enforce the same [recipient policy](../../../../src/delivery/routing.ts). [Late evidence](../../../../src/storage/feedback.ts) uses the original recipient tag and [stable inbound path](../../../../src/messages/render.ts). No database, REST or default sink changes. Updating the list requires renewed deployment approval.
+
+On macOS arm64, Node 22 and disposable PostgreSQL 16, [mailbox tests](../../../../test/ses-mailbox.test.ts) cover mTLS rejection, no outbound call to other addresses, a captured SES command, revocation while queued, stale worker rejection and delayed feedback. The [operator procedure](../../../runbooks/ses.md#named-mailbox-tests) covers preflight and rollback. Independent incident exercises, sender alignment, reply handling, financial controls and production approval remain open.
+
 ### Stockholm staging
 
 22 December 2026 · Platform and infrastructure · Development baseline `e2ca8e7` · T10, T11, T14, T15. The account owner approved setup in `eu-north-1`, the encrypted event path and additive DNS records for two product domains. No runtime credentials, simulator transfer, production request or mail delivery. Private resource identifiers and the disabled local profiles stay outside the repository.

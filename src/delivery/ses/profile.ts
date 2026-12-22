@@ -4,13 +4,10 @@ import { catalogDigest, published } from "../../messages/catalog.js";
 
 // Used after schema and catalog validation. Rotate credentials independently.
 // Delayed evidence keeps its original route identifier across profile changes.
-export function simulatorProfile({
-  credentials: _credentials,
-  ...profile
-}: App) {
+export function sesProfile({ credentials: _credentials, ...profile }: App) {
   const { route, catalog, from, support, accountOrigin } = profile;
   if (
-    route.type !== "ses-simulator" ||
+    route.type === "sink" ||
     profile.environment !== "staging" ||
     !profile.enabled ||
     !profile.workload ||
@@ -23,7 +20,7 @@ export function simulatorProfile({
       (sender) => !published(catalog, sender as keyof typeof from).length,
     )
   )
-    throw Error("Incomplete simulator profile");
+    throw Error("Incomplete SES profile");
   return digest(
     canonicalize({
       profile,
@@ -32,14 +29,28 @@ export function simulatorProfile({
   );
 }
 
-export function verifySimulatorProfiles(
-  apps: App[],
-  approved: string | undefined,
-) {
+export function verifySesProfiles(apps: App[], approved: string | undefined) {
   const expected = apps
-    .filter((a) => a.enabled && a.route.type === "ses-simulator")
-    .map(simulatorProfile)
+    .filter((a) => a.enabled && a.route.type !== "sink")
+    .map(sesProfile)
     .sort();
   if ((approved ?? "").split(",").sort().join(",") !== expected.join(","))
-    throw Error("Simulator profile review required");
+    throw Error("SES profile review required");
+}
+
+export function verifySesStartup(
+  apps: App[],
+  mode: string,
+  env: NodeJS.ProcessEnv,
+) {
+  const simulator = apps.some((a) => a.route.type === "ses-simulator");
+  const test = apps.some((a) => a.route.type === "ses-test");
+  if (
+    ((simulator || test) && (env.HM_PRIVATE !== "yes" || mode === "all")) ||
+    (simulator && env.HM_ALLOW_SIMULATOR !== "yes") ||
+    (test && env.HM_ALLOW_SES_TEST !== "yes") ||
+    (mode === "intake" && !simulator && !test)
+  )
+    throw Error("SES route not authorized");
+  if (mode !== "intake") verifySesProfiles(apps, env.HM_SES_PROFILES);
 }

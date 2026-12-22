@@ -5,7 +5,7 @@ import { Pool } from "pg";
 import { Vault } from "../src/access/vault.js";
 import { scope, randomToken, type App } from "../src/access/registry.js";
 import { iso } from "../src/messages/model.js";
-import { evidenceRoute } from "../src/messages/render.js";
+import { leaseRoute } from "../src/messages/render.js";
 import { submission } from "../src/api/openapi.js";
 import { Store } from "../src/storage/store.js";
 function connect(name: string) {
@@ -77,6 +77,6 @@ export async function gate(app: App, epoch = 1, seconds = 120, enabled = true) {
     platform,
     app,
     `select * from hm_lease($1,$2,clock_timestamp()+make_interval(secs=>$3),$4)`,
-    [epoch, evidenceRoute(app), seconds, enabled],
+    [epoch, leaseRoute(app), seconds, enabled],
   );
 }

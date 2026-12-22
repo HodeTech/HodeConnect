@@ -12,7 +12,7 @@ import type {
 } from "../../../contracts/provider.js";
 import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
-import { simulatorAddress } from "../routing.js";
+import { allowedRecipient } from "../routing.js";
 import { normalize } from "./events.js";
 type Send = (
   cmd: SendEmailCommand,
@@ -26,8 +26,7 @@ function transport(r: SesRoute): Send {
   });
   return (cmd, signal) => client.send(cmd, { abortSignal: signal });
 }
-// This adapter can send only to the fixed AWS mailbox simulator addresses.
-export class Simulator implements ProviderPort {
+export class SesTransport implements ProviderPort {
   readonly features = features;
   constructor(
     private readonly route: SesRoute,
@@ -40,7 +39,7 @@ export class Simulator implements ProviderPort {
     mail: RenderedMail,
     signal: AbortSignal,
   ): Promise<DispatchResult> {
-    if (!simulatorAddress(mail.to.address))
+    if (!allowedRecipient(this.route, mail.to.address))
       return { outcome: "not_accepted", reason: "policy" };
     const content = (Data: string) => ({ Data, Charset: "UTF-8" });
     // Encode the optional display name as one or more RFC 2047 encoded words.

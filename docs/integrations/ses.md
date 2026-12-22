@@ -12,6 +12,8 @@ Use a separate configuration set, topic and queue per application. Pin the exact
 
 ## Interface mapping
 
+For [named mailbox tests](../runbooks/ses.md#named-mailbox-tests) the operator supplies a private [route](../../contracts/examples/ses-test-route.json). Send the usual [request](../../contracts/examples/incident.json) with an approved `to.address`. Matching is exact, including case and plus suffix. A well-formed unlisted recipient returns `403 forbidden` without queuing or redirecting it. Existing identical requests retain their original idempotent result. The allowlist is never a request field. SES simulator addresses remain exclusive to the simulator route among SES transports.
+
 | HodeMail | AWS | Evidence |
 | --- | --- | --- |
 | Fixed From and optional support | FromEmailAddress, ReplyToAddresses | Match approved route, verify outbound identity and reply destination. |

@@ -5,7 +5,7 @@ import { ensureCurrent } from "./catalog.js";
 import { edition } from "../messages/catalog.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { evidenceRoute, binding } from "../messages/render.js";
-import { simulatorAddress } from "../delivery/routing.js";
+import { allowedRecipient } from "../delivery/routing.js";
 import { safety, safetyTags } from "./accounting.js";
 import { checkLimits } from "./limits.js";
 import {
@@ -53,7 +53,7 @@ export async function admit(
     !matchesTemplate(b) ||
     !app.from[b.sender] ||
     (b.replyTo && !app.support) ||
-    (app.route.type === "ses-simulator" && !simulatorAddress(b.to.address))
+    (app.route.type !== "sink" && !allowedRecipient(app.route, b.to.address))
   )
     throw new Problem(403, "forbidden");
   const recipient = vault.recipient(s, b.to.address);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M3-02 and M3-03** · [Named mailbox tests](docs/runbooks/ses.md#named-mailbox-tests) add a private staging `ses-test` route with an exact recipient allowlist, separate opt-in and reviewed profile. Existing simulator and sink deployments keep their behavior. No public request or schema change.
+
 - **M3-01, M3-02 and M3-05** · [Stockholm staging](docs/roadmap/phases/03-ses/qualification.md#stockholm-staging) now has verified SES domains and encrypted feedback resources. Generated SNS and SQS resource policies include distinct statement IDs. Reissue offline plan digests. Application dispatch remains disabled.
 
 - **M3-03 and M3-04** · [Local simulator rehearsal](docs/runbooks/ses.md#local-rehearsal) covers English and Turkish, replay, rejection and recovery. Enabled simulator API and worker deployments require new `HM_SES_PROFILES` pins from reissued plans. The first invalid item stops dispatch while intake continues. Recognize account and tenant suppression in complaint events and quarantine contradictory bounce pairs. Recorded intake failure or expiry requires a higher epoch. Preserve late intake and independent send denial during recovery.

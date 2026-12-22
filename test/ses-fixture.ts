@@ -13,7 +13,7 @@ import {
   type SendEmailCommandInput,
 } from "@aws-sdk/client-sesv2";
 import { example } from "../scripts/ses/example.js";
-import { plan } from "../scripts/ses/plan.js";
+import { plan, testProfile } from "../scripts/ses/plan.js";
 import {
   digest,
   randomToken,
@@ -21,9 +21,9 @@ import {
   type SesRoute,
 } from "../src/access/registry.js";
 import { iso, type Message } from "../src/messages/model.js";
-import { Simulator } from "../src/delivery/ses/send.js";
+import { SesTransport } from "../src/delivery/ses/send.js";
 import { guardedPoll, poller, type Inbox } from "../src/delivery/ses/poller.js";
-import { verifySimulatorProfiles } from "../src/delivery/ses/profile.js";
+import { verifySesProfiles } from "../src/delivery/ses/profile.js";
 import { dispatch } from "../src/delivery/worker.js";
 import { intakeHeartbeat } from "../src/storage/gate.js";
 import { intake, scoped, services, worker, vault } from "./private-fixture.js";
@@ -109,7 +109,7 @@ export function event(
 }
 
 export function lab(
-  kind: "matrix" | "invalid" | "billing" | "outage" | "batch",
+  kind: "matrix" | "invalid" | "billing" | "outage" | "batch" | "mailbox",
   workload?: string,
 ) {
   const dossier = example();
@@ -138,12 +138,18 @@ export function lab(
       invalid: "990000003003",
       billing: "990000003004",
       batch: "990000003005",
+      mailbox: "990000003006",
     }[kind];
     profile.capacity!.provider.second = 20;
   }
   if (workload) profile.workload = workload;
   const token = randomToken();
-  const approved = plan(target);
+  if (kind === "mailbox") {
+    profile.route = JSON.parse(
+      readFileSync("contracts/examples/ses-test-route.json", "utf8"),
+    );
+  }
+  const approved = kind === "mailbox" ? testProfile(profile) : plan(target);
   const app = registry([
     {
       ...profile,
@@ -161,13 +167,13 @@ export function lab(
       ],
     },
   ])[0]!;
-  verifySimulatorProfiles([app], approved.profile);
+  verifySesProfiles([app], approved.profile);
   const r = app.route;
-  assert(r.type === "ses-simulator");
+  assert(r.type !== "sink");
   const queue = new Queue();
   const calls: Handoff[] = [];
   const transport = { refuse: false };
-  const provider = new Simulator(r, async (cmd) => {
+  const provider = new SesTransport(r, async (cmd) => {
     const receipt = randomToken();
     calls.push({ input: cmd.input, receipt, sentAt: new Date().toISOString() });
     if (transport.refuse)
@@ -228,7 +234,10 @@ export function lab(
   };
 }
 
-export async function matrix(t: TestContext) {
+export async function matrix(
+  t: TestContext,
+  kind: "matrix" | "mailbox" = "matrix",
+) {
   const dir = mkdtempSync(join(tmpdir(), "hm-matrix-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   certificates(dir);
@@ -237,7 +246,7 @@ export async function matrix(t: TestContext) {
   const fingerprint = new X509Certificate(cert).fingerprint256
     .replaceAll(":", "")
     .toLowerCase();
-  const fixture = lab("matrix", fingerprint);
+  const fixture = lab(kind, fingerprint);
   const s = await fixture.start();
   const api = server([fixture.app], s.write, undefined, dir);
   api.listen(0, "127.0.0.1");
@@ -248,7 +257,10 @@ export async function matrix(t: TestContext) {
   });
   const location = api.address();
   assert(location && typeof location !== "string");
-  const call = async (id?: string): Promise<Message> => {
+  const call = async (
+    id?: string,
+    expected = id ? 200 : 202,
+  ): Promise<Message> => {
     const req = request({
       hostname: "127.0.0.1",
       port: location.port,
@@ -273,8 +285,15 @@ export async function matrix(t: TestContext) {
     const [res] = (await response) as [import("node:http").IncomingMessage];
     let text = "";
     for await (const chunk of res.setEncoding("utf8")) text += chunk;
-    assert.equal(res.statusCode, id ? 200 : 202);
+    assert.equal(res.statusCode, expected);
+    if (expected === 403) assert(!text.includes(s.body.to.address));
     return JSON.parse(text);
   };
-  return { ...fixture, s, post: () => call(), get: (id: string) => call(id) };
+  return {
+    ...fixture,
+    s,
+    post: () => call(),
+    deny: () => call(undefined, 403),
+    get: (id: string) => call(id),
+  };
 }

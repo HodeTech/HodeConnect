@@ -1,0 +1,9 @@
+{
+  "type": "ses-test",
+  "account": "990000003006",
+  "region": "eu-central-1",
+  "configurationSet": "hm-example",
+  "topic": "hm-example",
+  "queue": "hm-test-feedback",
+  "allowlist": ["tester@example.org"]
+}

@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { decode } from "../../src/shared/json.js";
 import { example } from "./example.js";
-import { plan } from "./plan.js";
+import { plan, testProfile } from "./plan.js";
 import { CheckError, review } from "./review.js";
 
 const usage =
-  "Build first with pnpm build. Use ses:example, ses:plan < target.json, or ses:check APPROVED_SHA256 < review.json. Offline only.";
+  "Build first with pnpm build. Use ses:example, ses:plan < target.json, ses:test-profile < profile.json, or ses:check APPROVED_SHA256 < review.json. Offline only.";
 async function read() {
   const parts: Buffer[] = [];
   let size = 0;
@@ -22,6 +22,8 @@ async function execute([command, approved, ...extra]: string[]) {
   if (!extra.length) {
     if (command === "example" && !approved) return example();
     if (command === "plan" && !approved) return plan(await read());
+    if (command === "test-profile" && !approved)
+      return testProfile(await read());
     if (command === "check" && approved && /^[a-f0-9]{64}$/.test(approved))
       return review(await read(), approved);
   }

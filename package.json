@@ -15,6 +15,7 @@
     "ses:drill": "pnpm build && node scripts/local.mjs ses",
     "ses:example": "node dist/scripts/ses/cli.js example",
     "ses:plan": "node dist/scripts/ses/cli.js plan",
+    "ses:test-profile": "node dist/scripts/ses/cli.js test-profile",
     "ses:check": "node dist/scripts/ses/cli.js check",
     "control": "node dist/src/operator.js",
     "start": "node dist/src/main.js",

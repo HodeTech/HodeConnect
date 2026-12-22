@@ -10,39 +10,36 @@ import { edition } from "../src/messages/catalog.js";
 import { render } from "../src/messages/render.js";
 import { guardedPoll } from "../src/delivery/ses/poller.js";
 import { normalize, queueUrl } from "../src/delivery/ses/events.js";
-import { verifySimulatorProfiles } from "../src/delivery/ses/profile.js";
+import { verifySesProfiles } from "../src/delivery/ses/profile.js";
 import { encodedBytes } from "../src/storage/accounting.js";
 import { gate, scoped, worker } from "./private-fixture.js";
 import { address, lab, event, matrix } from "./ses-fixture.js";
 test("M3-03 | simulator requires the independently reviewed profile, allows bearer rotation", () => {
   const { app, approved } = lab("matrix");
-  assert.throws(() => verifySimulatorProfiles([app], undefined));
+  assert.throws(() => verifySesProfiles([app], undefined));
   app.credentials[0]!.sha256 = digest(randomToken());
-  verifySimulatorProfiles([app], approved.profile);
+  verifySesProfiles([app], approved.profile);
   const other = lab("billing");
-  verifySimulatorProfiles(
+  verifySesProfiles(
     [app, other.app],
     [approved.profile, other.approved.profile].sort().reverse().join(","),
   );
   assert.throws(() =>
-    verifySimulatorProfiles(
-      [{ ...app, workload: "2".repeat(64) }],
-      approved.profile,
-    ),
+    verifySesProfiles([{ ...app, workload: "2".repeat(64) }], approved.profile),
   );
   const sink = { ...app, route: { type: "sink" as const } };
-  verifySimulatorProfiles([sink], undefined);
-  assert.throws(() => verifySimulatorProfiles([sink], approved.profile));
+  verifySesProfiles([sink], undefined);
+  assert.throws(() => verifySesProfiles([sink], approved.profile));
   app.capacity!.provider.second++;
-  assert.throws(() => verifySimulatorProfiles([app], approved.profile));
+  assert.throws(() => verifySesProfiles([app], approved.profile));
   app.capacity!.provider.second--;
   app.catalog!.generation++;
-  assert.throws(() => verifySimulatorProfiles([app], approved.profile));
+  assert.throws(() => verifySesProfiles([app], approved.profile));
   delete app.catalog;
-  assert.throws(() => verifySimulatorProfiles([app], approved.profile));
+  assert.throws(() => verifySesProfiles([app], approved.profile));
   app.enabled = false;
-  assert.throws(() => verifySimulatorProfiles([app], approved.profile));
-  verifySimulatorProfiles([app], undefined);
+  assert.throws(() => verifySesProfiles([app], approved.profile));
+  verifySesProfiles([app], undefined);
 });
 
 test("M3-03 | approved bilingual commands, receipts, out-of-order outcomes and one settlement", async (t) => {
@@ -305,9 +302,11 @@ test("M3-04 | first invalid item fences dispatch before the next acknowledgement
 test("M3-04 | intake loss, independent identity stop, late replay and rate-limited drain", async (t) => {
   const { app, r, approved, dossier, calls, queue, start, evidence, ledger } =
     lab("outage");
+  assert("digest" in approved);
+  const planDigest = approved.digest;
   const first = await start();
   await first.cycle();
-  review(dossier, approved.digest);
+  review(dossier, planDigest);
   await gate(app);
   const sent = await first.post();
   assert(await first.dispatch());
@@ -348,7 +347,7 @@ test("M3-04 | intake loss, independent identity stop, late replay and rate-limit
     return data;
   }
   function verifyRecovery(observation: typeof dossier, cutoff: number) {
-    review(observation, approved.digest);
+    review(observation, planDigest);
     assert(
       Date.parse(observation.observed.feedback.lastCorrelatedAt) > cutoff,
       "pre-stop evidence",
@@ -385,7 +384,7 @@ test("M3-04 | intake loss, independent identity stop, late replay and rate-limit
 
   const lost = structuredClone(renewed);
   Object.assign(lost.observed.identity, { VerifiedForSendingStatus: false });
-  assert.throws(() => review(lost, approved.digest));
+  assert.throws(() => review(lost, planDigest));
   // Only the simulated controller has the platform role.
   await gate(app, 2, 0, false);
   const loss = Date.now();

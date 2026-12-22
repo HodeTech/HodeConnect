@@ -30,7 +30,7 @@ import {
   type App,
   type SesRoute,
 } from "../src/access/registry.js";
-import { Simulator } from "../src/delivery/ses/send.js";
+import { SesTransport } from "../src/delivery/ses/send.js";
 import { Sink } from "../src/delivery/sink.js";
 import { dispatch } from "../src/delivery/worker.js";
 import { queueUrl } from "../src/delivery/ses/events.js";
@@ -625,7 +625,7 @@ test("SES adapter offline send, event binding and recipient checks", async (t) =
   const attempt = opaque("att");
   const job = render(app, { ...code, to: { address: destination } }, attempt);
   let calls = 0;
-  const adapter = new Simulator(r, async (cmd) => {
+  const adapter = new SesTransport(r, async (cmd) => {
     calls++;
     assert.equal(cmd.input.Destination?.ToAddresses?.[0], destination);
     assert.equal(cmd.input.EmailTags?.[0]?.Value, attempt);

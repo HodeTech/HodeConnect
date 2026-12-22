@@ -15,10 +15,10 @@ import { sealCatalogProfile } from "./storage/catalog.js";
 import { Store } from "./storage/store.js";
 import { Vault } from "./access/vault.js";
 import { server } from "./api/http.js";
-import { Simulator } from "./delivery/ses/send.js";
+import { SesTransport } from "./delivery/ses/send.js";
 import { Sink } from "./delivery/sink.js";
 import { dispatch } from "./delivery/worker.js";
-import { verifySimulatorProfiles } from "./delivery/ses/profile.js";
+import { verifySesStartup } from "./delivery/ses/profile.js";
 import { guardedPoll, poller } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
 
@@ -67,12 +67,7 @@ async function main() {
       throw Error();
   } else if (tlsDir || HM_MODE === "intake" || secrets) throw Error();
   const HM_DB = secrets ? privateDatabase(secrets) : process.env.HM_DB!;
-  const simulator = apps.some((a) => a.route.type === "ses-simulator");
-  if (simulator && (!isolated || process.env.HM_ALLOW_SIMULATOR !== "yes"))
-    throw Error();
-  if (HM_MODE === "intake" && !simulator) throw Error();
-  if (HM_MODE !== "intake")
-    verifySimulatorProfiles(apps, process.env.HM_SES_PROFILES);
+  verifySesStartup(apps, HM_MODE, process.env);
   const deployment =
     isolated && HM_MODE !== "all"
       ? ({ role: HM_MODE, epoch } as const)
@@ -154,7 +149,7 @@ async function main() {
       for (const app of apps) {
         const r = app.route;
         if (HM_MODE === "intake") {
-          if (r.type !== "ses-simulator") continue;
+          if (r.type === "sink") continue;
           const poll = poller(
             store,
             app,
@@ -186,7 +181,7 @@ async function main() {
           },
           5000,
         );
-        const adapter = r.type === "sink" ? new Sink() : new Simulator(r);
+        const adapter = r.type === "sink" ? new Sink() : new SesTransport(r);
         if (app.enabled)
           run(
             app,

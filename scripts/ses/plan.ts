@@ -8,8 +8,8 @@ import {
   type SesRoute,
 } from "../../src/access/registry.js";
 import { checkCatalog } from "../../src/messages/catalog.js";
-import { simulatorProfile } from "../../src/delivery/ses/profile.js";
-import { evidenceRoute } from "../../src/messages/render.js";
+import { sesProfile } from "../../src/delivery/ses/profile.js";
+import { leaseRoute } from "../../src/messages/render.js";
 import { simulatorRecipients } from "../../src/delivery/routing.js";
 
 const label = z.string().regex(/^[a-z][a-z0-9-]{0,46}[a-z0-9]$/);
@@ -28,6 +28,19 @@ const targetSchema = z.strictObject({
   budgetMicros: z.int().positive(),
 });
 export type Target = z.infer<typeof targetSchema>;
+
+// Deliberately separate from the simulator dossier. No addresses in CLI output.
+export function testProfile(input: unknown) {
+  const app = { ...reviewProfile.parse(input), credentials: [] };
+  if (app.route.type !== "ses-test" || !app.catalog) throw Error("profile");
+  checkCatalog(app.catalog, scope(app), app.from);
+  return {
+    profile: sesProfile(app),
+    route: leaseRoute(app),
+    recipientCount: app.route.allowlist.length,
+    authorized: false,
+  };
+}
 
 function resources(
   r: SesRoute,
@@ -182,7 +195,7 @@ export function plan(input: unknown) {
   )
     throw new Error("profile");
   checkCatalog(catalog, scope(app), app.from);
-  const profile = simulatorProfile(app);
+  const profile = sesProfile(app);
   const senders = Object.values(app.from)
     .filter((s): s is string => !!s)
     .sort();
@@ -207,7 +220,7 @@ export function plan(input: unknown) {
     ),
     profile,
     scope: scope(app),
-    route: evidenceRoute(app),
+    route: leaseRoute(app),
     domain,
     mailFrom,
     expected,

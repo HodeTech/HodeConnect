@@ -4,6 +4,7 @@ import { templates } from "../messages/templates.js";
 import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Problem, iso } from "../messages/model.js";
+import { testMailbox } from "../delivery/routing.js";
 
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
 const address = z.email().max(254);
@@ -14,15 +15,24 @@ const rights = [
   "events.read",
 ] as const;
 export type Right = (typeof rights)[number];
+const ses = {
+  region: z.string().regex(/^[a-z]{2}-[a-z]+-\d+$/),
+  account: z.string().regex(/^\d{12}$/),
+  configurationSet: slug,
+  topic: slug,
+  queue: slug,
+};
 const channel = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("sink") }),
+  z.strictObject({ type: z.literal("ses-simulator"), ...ses }),
   z.strictObject({
-    type: z.literal("ses-simulator"),
-    region: z.string().regex(/^[a-z]{2}-[a-z]+-\d+$/),
-    account: z.string().regex(/^\d{12}$/),
-    configurationSet: slug,
-    topic: slug,
-    queue: slug,
+    type: z.literal("ses-test"),
+    ...ses,
+    allowlist: z
+      .array(address.refine(testMailbox))
+      .min(1)
+      .max(10)
+      .refine((entries) => new Set(entries).size === entries.length),
   }),
 ]);
 const application = z.strictObject({
@@ -65,7 +75,7 @@ const application = z.strictObject({
 });
 export const reviewProfile = application.omit({ credentials: true });
 export type App = z.infer<typeof application>;
-export type SesRoute = Extract<App["route"], { type: "ses-simulator" }>;
+export type SesRoute = Exclude<App["route"], { type: "sink" }>;
 export const scope = (a: App) =>
   [a.organization, a.project, a.app, a.environment].join("/");
 export const digest = (token: string) =>
@@ -87,13 +97,10 @@ export function registry(input: unknown): App[] {
       throw Error("Incomplete sender profiles");
     if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
     const r = a.route;
-    if (r.type === "ses-simulator") {
+    if (r.type !== "sink") {
       if (a.enabled && (!a.capacity || !a.sharedSafety))
-        throw Error(
-          "Simulator requires approved capacity and shared restrictions",
-        );
-      if (a.environment !== "staging")
-        throw Error("Only staging may use the simulator");
+        throw Error("SES requires approved capacity and shared restrictions");
+      if (a.environment !== "staging") throw Error("Only staging may use SES");
       for (const k of ["queue", "topic", "configurationSet"] as const)
         unique([k, r.account, r.region, r[k]].join("/"));
     }

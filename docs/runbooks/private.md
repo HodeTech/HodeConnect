@@ -13,7 +13,7 @@
 | Process or controller | DB principal | Extra outbound allowance beyond protected database |
 | --- | --- | --- |
 | `api` | `hm_api` | None |
-| `worker` | `hm_worker` | None for sink. Only approved regional SES send for a separately authorized simulator exercise |
+| `worker` | `hm_worker` | None for sink. Only approved regional SES send for a separately authorized simulator or [named mailbox exercise](ses.md#named-mailbox-tests) |
 | `intake` | `hm_inbox` | Only the assigned SQS receive and delete operations during that exercise |
 | Independent lease controller | `hm_platform` | Independently checked identity, sender, route, DLQ and feedback health |
 | Emergency operator | Separate control login | Independent ticket and audit systems |
@@ -42,7 +42,7 @@ The generated bundle binds each recipient key to its scope check. A mismatch fai
 
 ## Simulator startup
 
-Before starting private API and worker processes, pin `HM_SES_PROFILES` from the independently approved [plans](ses.md). Use the `profile` value of each enabled simulator application, separated by commas without spaces. Each digest binds the credential-free registry profile, workload, catalog and renderer. Never derive these pins from the running process. Mismatch or missing pins stop startup. Remove stale pins when disabling an entry or moving it to the sink. Intake does not use these pins. Preserve `HM_ALLOW_SIMULATOR=yes` as a separate explicit opt-in.
+Before starting private API and worker processes, pin `HM_SES_PROFILES` from the independently approved [plans](ses.md). Use the `profile` value of each enabled SES application, separated by commas without spaces. Each digest binds the credential-free registry profile, workload, catalog and renderer. Never derive these pins from the running process. Mismatch or missing pins stop startup. Remove stale pins when disabling an entry or moving it to the sink. Intake does not use these pins. Use `HM_ALLOW_SIMULATOR=yes` for simulator routes and `HM_ALLOW_SES_TEST=yes` for named test routes. Each flag enables only its own type.
 
 ## Authorize a route
 

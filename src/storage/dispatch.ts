@@ -13,6 +13,7 @@ import {
 import { profileLimits } from "../access/domains.js";
 import { verifyGate } from "./gate.js";
 import { features } from "../delivery/features.js";
+import { allowedRecipient } from "../delivery/routing.js";
 import { ensureCurrent } from "./catalog.js";
 import { edition } from "../messages/catalog.js";
 import { randomInt } from "node:crypto";
@@ -104,6 +105,8 @@ export async function claim(
       ? !r.content_pin || !edition(app.catalog, body, r.content_pin)
       : r.content_pin !== null) ||
     expected !== r.route ||
+    (app.route.type !== "sink" &&
+      !allowedRecipient(app.route, body.to.address)) ||
     body.sender !== r.profile ||
     !matchesTemplate(body)
   ) {

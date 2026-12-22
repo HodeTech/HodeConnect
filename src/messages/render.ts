@@ -5,7 +5,13 @@ import type { Submission } from "./model.js";
 import { type App, digest } from "../access/registry.js";
 import { canonicalize } from "json-canonicalize";
 
-export const evidenceRoute = (app: App) => digest(canonicalize(app.route));
+export const leaseRoute = (app: App) => digest(canonicalize(app.route));
+export function evidenceRoute(app: App) {
+  if (app.route.type !== "ses-test") return leaseRoute(app);
+  // Bind grants and queued work to the list, but keep the inbound path stable.
+  const { allowlist: _allowlist, ...path } = app.route;
+  return digest(canonicalize(path));
+}
 export const binding = (app: App, b: Submission) =>
   digest(
     canonicalize({
