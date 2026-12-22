@@ -16,7 +16,7 @@ Her kayıt tek bir `organization / project / app / environment` birleşimidir. B
 | hodetech | relavium | billing | development | billing · renewal-reminder v2 yalnızca örnek. [Relavium tutar şartı](integrations/relavium.md) için v3 gerekiyor. |
 | hodetech | uptimefinch | notifier | development | alerts · monitor-change v1 |
 
-Bir servisin gönderim sürecine `messages.write`, durum sorgusuna `messages.read`, zamanlayıcısına gerekirse `messages.cancel` ver. Aynı servisin teslimat dinleyicisine ayrı bir `events.read` anahtarı tanımla. Bu anahtarlar aynı mesajları, kotaları ve tekrar önleme kayıtlarını paylaşır. Başka bir uygulama aynı projede olsa bile o olayları göremez. Birden fazla ürün izleyen dahili bir süreç, yetkili olduğu her servis için ayrı anahtar ve ayrı okuma konumu kullanır. Genel yetkili bir ürün anahtarı yoktur.
+Bir servisin gönderim sürecine `messages.write`, durum sorgusuna `messages.read`, zamanlayıcısına gerekirse `messages.cancel` ver. Aynı servisin teslimat dinleyicisine ayrı bir `events.read` anahtarı tanımla. `410` sonrası uzlaştırma için aynı kapsamda `messages.read` yetkili bir durum okuyucusu hazırla. Bu anahtarlar aynı mesajları, kotaları ve tekrar önleme kayıtlarını paylaşır. Başka bir uygulama aynı projede olsa bile o olayları göremez. Birden fazla ürün izleyen dahili bir süreç, yetkili olduğu her servis için ayrı anahtar ve ayrı okuma konumu kullanır. Genel yetkili bir ürün anahtarı yoktur.
 
 İstemci sadece kendi ürün sunucusuna erişir. HodeMail anahtarını mobil uygulamaya, tarayıcıya, masaüstü yazılımına ya da dağıtılan CLI’a koyma. Anahtarın kapsamı sunucudaki [kayıt dosyasından](pilot.md) gelir. Kullanıcı isteğinden kuruluş, sağlayıcı, konu, HTML, bağlantı adresi veya gerçek gönderen seçilemez.
 
@@ -82,18 +82,19 @@ Tek alıcı, en çok 32 KiB, UTF-8 JSON. `to.name` isteğe bağlı. Tarihler UTC
 
 ## 3. Durumu izle veya iptal et
 
-`GET /v1/messages/{messageId}` ile son sürümü oku. `POST /v1/messages/{messageId}/cancel` gövdesizdir. İkinci iptal de `200 cancelled` döner. Başka bir uygulamaya ait bir kimlik `404` verir.
+`GET /v1/messages/{messageId}` ile son sürümü oku. `POST /v1/messages/{messageId}/cancel` çağrısında gövde veya `Idempotency-Key` göndermek `400` döndürür. İkinci iptal de `200 cancelled` döner. Başka bir uygulamaya ait bir kimlik `404` verir.
 
 | Durum | Ürünün yapacağı işlem |
 | --- | --- |
 | scheduled, queued, retry_wait | Hâlâ gerekiyorsa bekle. Gerekmiyorsa iptal et. |
-| dispatching, submitted, delayed | Sağlayıcıya aktarım başladı. İkinci bir istek oluşturma. |
+| dispatching | Deneme kaydedildi. Sağlayıcı çağrısının başlayıp başlamadığı henüz bilinmiyor. İkinci bir istek oluşturma. |
+| submitted, delayed | Sağlayıcı iletiyi kabul etti. Sonucu izle. |
 | unknown | Sağlayıcı kabul etmiş olabilir. Operasyon sorumlusuna bildir ve doğrulanmış olayı bekle. |
 | delivered | Alıcı sunucusu kabul etti. Yerel sağlayıcıda bu bir simülasyondur. Okunma anlamına gelmez. |
 | bounced, complained, suppressed | Otomatik yeniden gönderme. Şikâyet ve kalıcı geri dönüşlerde ilgili alıcı engellenir. |
 | cancelled, expired, failed | Bu iş sona erdi. Yeni iş gerekiyorsa ürün uygunluğu yeniden değerlendirsin. |
 
-`409 conflict` aynı anahtarın farklı bir istekle kullanıldığını, `409 too_late` ise iptalin geç kaldığını belirtir. Beş işlemin her birinde süreç başına kaynak ve anahtar sınırı uygulanır. Yeni gönderimde kalıcı kota da denetlenir. `429` yanıtında `Retry-After` saniyesine uy. Aynı olay imlecini veya gönderim anahtarını ve gövdesini koru. Geçerli bir anahtar sonradan iptal edilirse 401 alınır. Servis duraklatıldığında yeni kayıtlar için 503 ve 30 saniyelik bekleme önerisi döner. Mevcut bir kaydı aynı istekle tekrar okuma, olay takibi ve iptal çalışır. 503 veya bağlantı kaybında varsa bekleme süresine uy ve aynı anahtarla sınırlı sayıda dene. Süresi geçmiş kodu yenilemek için önce eski kodu üründe geçersiz kıl. [Tüm hata kodları](application-api.md) ve [alan şemaları](../contracts/openapi.yaml) sözleşmenin parçasıdır.
+`409 conflict` aynı anahtarın farklı bir istekle kullanıldığını, `409 too_late` ise iptalin geç kaldığını belirtir. Beş işlemin her birinde süreç başına kaynak ve anahtar sınırı uygulanır. Yeni gönderimde kalıcı kota da denetlenir. `429` yanıtında `Retry-After` saniyesine uy. Gönderim için aynı anahtar ve gövdeyi, okumalar için aynı adres ve sorguyu, olaylarda son kalıcı `after` değerini koru. İptali aynı kimlikle gövdesiz ve anahtarsız yinele. Geçerli bir anahtar sonradan iptal edilirse 401 alınır. Servis duraklatıldığında yeni kayıtlar için 503 ve 30 saniyelik bekleme önerisi döner. Mevcut bir kaydı aynı istekle tekrar okuma, olay takibi ve iptal çalışır. 503 veya bağlantı kaybında varsa bekleme süresine uy. Aynı işlemi giderek uzayan ve rastgele değişen aralıklarla sınırlı sayıda dene. Süresi geçmiş kodu yenilemek için önce eski kodu üründe geçersiz kıl. [Tüm hata kodları](application-api.md) ve [alan şemaları](../contracts/openapi.yaml) sözleşmenin parçasıdır.
 
 ## 4. Olayları bağımsız tüket
 
@@ -134,6 +135,6 @@ sequenceDiagram
 2. Okuma konumunu kuruluş, ürün, servis, ortam ve tüketici adıyla sakla. Aynı tüketicinin birden çok kopyası çalışıyorsa tek birinin konumu ilerletmesini sağla.
 3. Kendi veritabanında `eventId` ile tekrarları ele. Her mesaj için yalnızca daha yüksek `revision` uygula. Tüm sayfa işlendikten sonra aynı işlemde `nextCursor` kaydet. Bir dış eylem gerekiyorsa bunu ürünün çıkış kuyruğuna yaz.
 4. Boş sayfada konumu koru. Kısa bir beklemeden sonra tekrar sor. Kesinti sonrası aynı sayfa yeniden gelebilir. Okuma diğer abonelerin kayıtlarını silmez.
-5. Son yedi günlük olaylar tutulur. `410 cursor_expired` alınırsa önce takip edilen kimlikleri durum sorgusuyla uzlaştır, ardından tutulan ilk sayfadan başlayarak örtüşen olayları işle ve en yüksek sürümleri koru. Geçmişin tamamı yeniden kurulamayabilir. Normal durum kayıtları 30 gün tutulur.
+5. Son yedi günlük olaylar tutulur. İmleç saklama aralığının dışında kaldığında `410 cursor_expired` alınır. Önce takip edilen kimlikleri `messages.read` yetkili durum sorgusuyla uzlaştır, ardından tutulan ilk sayfadan başlayarak örtüşen olayları işle ve en yüksek sürümleri koru. Geçmişin tamamı yeniden kurulamayabilir. Normal durum kayıtları 30 gün tutulur.
 
 SES’in SNS → SQS akışı HodeMail’in sağlayıcıdan teslimat bilgisi alması içindir. Ürünler bu kuyruğa erişmez. İleride imzalı webhook eklenirse aynı olay kimliği ve sürümü kullanılacak. Bağlantı kesintilerinde REST günlüğünden eksikler tamamlanabilecek.

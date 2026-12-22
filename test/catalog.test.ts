@@ -8,6 +8,7 @@ import {
   writeFileSync,
   rmSync,
   statSync,
+  symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -34,6 +35,7 @@ import {
 import { server } from "../src/api/http.js";
 import { render, binding } from "../src/messages/render.js";
 import { catalogDigest, edition } from "../src/messages/catalog.js";
+import { compose } from "../src/messages/engine.js";
 import { sealCatalogProfile } from "../src/storage/catalog.js";
 import { Store } from "../src/storage/store.js";
 import { dispatch } from "../src/delivery/worker.js";
@@ -184,6 +186,55 @@ test("M2c-01/02 | reject arbitrary tokens, missing required fields, unsafe conte
     );
 });
 
+test("M2c-01/02 | validate full-size catalogs, overlapping grants and escaped text nodes", () => {
+  const { app, catalog } = fixture("maxima");
+  const grant = catalog.grants[0]!;
+  const body = "{{code}}".padEnd(1000, "界");
+  const copy = { subject: "a".repeat(120), body };
+  catalog.brands = Array.from({ length: 16 }, (_, i) => ({
+    ...catalog.brands[0]!,
+    revision: "brand-" + i,
+    name: "a".repeat(60),
+  }));
+  catalog.products = Array.from({ length: 32 }, (_, i) => ({
+    ...catalog.products[0]!,
+    revision: "product-" + i,
+    copy: { "en-US": copy, "tr-TR": copy },
+  }));
+  catalog.grants = Array.from({ length: 64 }, (_, i) => ({
+    ...grant,
+    brand: "brand-" + Math.floor(i / 32),
+    template: "product-" + (i % 32),
+    state: i === 0 ? "active" : "draining",
+  }));
+  assert(Buffer.byteLength(JSON.stringify(app)) > 65536);
+  registry([app]);
+  for (const field of ["brands", "products", "grants"] as const)
+    assert.throws(() =>
+      registry([
+        {
+          ...app,
+          catalog: {
+            ...catalog,
+            [field]: [...catalog[field], catalog[field][0]],
+          },
+        },
+      ]),
+    );
+  catalog.grants[1]!.state = "active";
+  assert.throws(() => registry([app]), /Ambiguous grant/);
+
+  // Exercise the renderer independently of the stricter wire schema.
+  const { template } = message("incident");
+  assert(template.key === "monitor-change");
+  template.variables.monitor = '<b title="x">& {{state}}</b>';
+  const rendered = compose(template, undefined);
+  assert(rendered.text.includes(template.variables.monitor));
+  assert(
+    rendered.html.includes('&lt;b title="x"&gt;&amp; {{state}}&lt;/b&gt;'),
+  );
+});
+
 test("M2c-03 | REST discovery, language grants, idempotency and worker agree", async () => {
   const { token, app, catalog } = fixture("http");
   catalog.grants[0]!.locales = ["tr-TR"];
@@ -329,6 +380,83 @@ test("M2c-04 | removal stops a pending job, never downgrades, preserves replay a
   const legacy = { ...app, catalog: undefined };
   await assert.rejects(store.ready(legacy), { status: 503 });
   await assert.rejects(store.claim(legacy), { status: 503 });
+});
+
+test("M2c-04 | activation withdraws every page of a large pending queue", async () => {
+  const { app } = fixture("withdraw-pages");
+  const store = new Store(pool, vault);
+  await store.ready(app);
+  const s = scope(app);
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    // Only activation reads these synthetic rows. No recipient payload is required.
+    await db.query(
+      `insert into hm_message
+      (scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline,content_pin)
+      select $1,'row-'||i,'intent-'||i,'f','r','sink','accounts',1,'queued',1,
+        now(),now(),now(),now()+interval '1 minute',$2 from generate_series(1,501) i`,
+      [s, edition(app.catalog!, code())!.pin],
+    );
+    await db.query("commit");
+    const next = structuredClone(app);
+    next.catalog!.generation++;
+    next.catalog!.grants = [];
+    await store.ready(next);
+    await db.query("begin");
+    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    const result = await db.query(
+      "select count(*)::int n from hm_message where scope=$1 and content_revoked",
+      [s],
+    );
+    assert.equal(result.rows[0].n, 501);
+  } finally {
+    db.release(true);
+  }
+});
+
+test("M2c-04 | a combined worker cannot send a claimed edition after locale withdrawal and reinstatement", async (t) => {
+  const { app } = fixture("withdraw-claimed");
+  const publisher = new Store(pool, vault);
+  const worker = new Store(pool, vault);
+  await publisher.ready(app);
+  const original = await publisher.submit(
+    principal(app),
+    code(),
+    randomToken(),
+  );
+  const restricted = structuredClone(app);
+  restricted.catalog!.generation++;
+  restricted.catalog!.grants[0]!.locales = ["en-US"];
+  const restored = structuredClone(app);
+  restored.catalog!.generation += 2;
+  const claim = worker.claim.bind(worker);
+  t.mock.method(worker, "claim", async () => {
+    const job = await claim(app);
+    assert(job);
+    assert.equal(
+      (await publisher.get(principal(app), original.id)).state,
+      "dispatching",
+    );
+    await publisher.ready(restricted);
+    await publisher.ready(restored);
+    // Even a current worker must honor the persisted revocation.
+    await assert.rejects(
+      publisher.fence(restored, job.attemptId),
+      /Stale dispatch/,
+    );
+    return job;
+  });
+  const sink = new Sink();
+  const send = t.mock.method(sink, "sendOnce");
+  await assert.rejects(dispatch(worker, app, sink), { status: 503 });
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal(await publisher.claim(restored), undefined);
+  assert.equal(
+    (await publisher.get(principal(restored), original.id)).state,
+    "failed",
+  );
 });
 
 test("M2c-04 | pilot migration requires an empty active queue, content changes cannot rewrite pending work", async () => {
@@ -508,6 +636,11 @@ test("M2c-04 | scheduled work keeps its brand, and a changed billing destination
 test("M2c-05/07 | decorative pulse, readable copy and V1 clients in both languages", () => {
   const { app, catalog } = fixture("review-copy", 1);
   const brand = catalog.brands[0]!;
+  const variant = structuredClone(app);
+  variant.catalog!.brands[0]!.accent = "#112233";
+  const variantHTML = render(variant, message("incident"), "preview").html;
+  assert.match(variantHTML, /border-top:4px solid #112233/);
+  assert.equal(variantHTML.match(/background:#007660/g)?.length, 5);
   for (const change of [
     { logo: "other" },
     { logo: "https://example.org/x" },
@@ -677,6 +810,24 @@ test("M2c-05/08 | a parameter-only OpenAPI change blocks archive and restore", (
   writeFileSync(archive, JSON.stringify({ ...source, manifest: changed }));
   assert.throws(() => runRelease(dir, "archive"), { status: 1 });
   assert.throws(() => runRelease(dir, "restore", archive, "3"), { status: 1 });
+
+  // Keep OpenAPI intact while changing the profile, archive and input lock together.
+  writeFileSync(path, spec);
+  source.profile.catalog.brands[0].name = "Changed";
+  writeFileSync(
+    join(dir, "contracts/catalog/examples.json"),
+    JSON.stringify([source.profile]),
+  );
+  const altered = JSON.parse(runRelease(dir, "inspect"));
+  assert.equal(altered.openapiDigest, original.openapiDigest);
+  assert.notEqual(altered.profileDigest, original.profileDigest);
+  writeFileSync(
+    join(dir, "contracts/catalog/uptimefinch.lock.json"),
+    JSON.stringify(altered),
+  );
+  writeFileSync(archive, JSON.stringify({ ...source, manifest: altered }));
+  assert.throws(() => runRelease(dir, "archive"), { status: 1 });
+  assert.throws(() => runRelease(dir, "restore", archive, "3"), { status: 1 });
 });
 
 test("M2c-08 | archive validation, disabled restore, scoped reauthorization and independent third service", async (t) => {
@@ -699,6 +850,15 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
     JSON.parse(release("inspect")),
   );
   const damaged = join(dirname(archivePath), "damaged.json");
+  const link = join(dirname(archivePath), "link.json");
+  symlinkSync(archivePath, link);
+  assert.throws(() => release("restore", link, "3"), { status: 1 });
+  const limit = 512 * 1024;
+  const padded = contents + " ".repeat(limit - Buffer.byteLength(contents));
+  writeFileSync(damaged, padded, { mode: 0o600 });
+  file(release("restore", damaged, "3"));
+  writeFileSync(damaged, padded + " ");
+  assert.throws(() => release("restore", damaged, "3"), { status: 1 });
   writeFileSync(damaged, contents.replace("pulse-1", "pulse-2"), {
     mode: 0o600,
   });
@@ -740,18 +900,26 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
   await store.ready(base);
   await store.ready(third);
   const first = await store.submit(principal(base), body, key);
-  const uninspected = await store.submit(principal(base), body, randomToken());
+  const waiting = [first.id];
+  for (let i = 0; i < 16; i++) {
+    const queued = await store.submit(
+      principal(base),
+      { ...body, to: { address: "member" + i + "@example.org" } },
+      randomToken(),
+    );
+    waiting.push(queued.id);
+  }
   const independent = await store.submit(principal(third), body, key);
   assert.notEqual(first.id, independent.id);
   await assert.rejects(store.get(principal(third), first.id), { status: 404 });
   await store.ready(revoked);
   await assert.rejects(store.claim(base), { status: 503 });
   assert.equal(await store.claim(revoked), undefined);
-  const waiting = [first.id, uninspected.id];
   const states = await Promise.all(
     waiting.map((id) => store.get(principal(revoked), id)),
   );
-  assert.deepEqual(states.map((m) => m.state).sort(), ["failed", "queued"]);
+  assert.equal(states.filter((m) => m.state === "failed").length, 16);
+  assert.equal(states.filter((m) => m.state === "queued").length, 1);
   const separateMail = await store.claim(third);
   assert(separateMail);
   assert(separateMail.text.startsWith("Sample Operations"));

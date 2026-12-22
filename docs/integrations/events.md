@@ -1,6 +1,6 @@
 # Bağımsız olay tüketicisi
 
-**Sözleşme** [GET /v1/events](../integration.md), `events.read`. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeMail’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
+**Sözleşme** [GET /v1/events](../integration.md), `events.read`. Bu anahtar tek başına mesaj durumunu okuyamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeMail’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
 
 ## Ürün veritabanındaki kayıtlar
 
@@ -32,7 +32,9 @@ commit
 
 İlk çalıştırmada tek bir konum kaydını benzersiz kısıtla oluştur. HTTP isteği boyunca veritabanı kilidini açık tutma. Kilit yarışını kaybeden tüketici aldığı sayfayı atar. Uygulama işlem tamamlandıktan sonra çökerse yeni konum zaten kayıtlıdır. Daha önce çökerse aynı sayfa tekrar okunur. Dış eylemi yapan işçi de aynı anahtarla tekrarları güvenle karşılamalı.
 
-**Hata kuralları.** Boş sayfada son konumu koru ve bekle. 400 durumunda konumu ve kapsamı doğrula. 401 veya 403 durumunda kimlik bilgilerini ve izni düzelt. 410 durumunda önce takip ettiğin mesaj kimliklerini `messages.read` yetkisiyle sorgula, ardından en eski tutulan sayfadan başlayarak örtüşen olayları işle, en yüksek sürümü koru ve açık kalan boşluğu kaydet. Bir durum sorgusu kayıp tüm olayların yeniden oluşturulmasını garanti etmez. Tanınmayan bir durum otomatik yeniden gönderim başlatamaz.
+**Hata kuralları.** Boş sayfada son konumu koru ve bekle. 400 durumunda konumu ve kapsamı doğrula. 401 veya 403 durumunda kimlik bilgilerini ve izni düzelt. `429` yanıtında zorunlu, `503` yanıtında varsa `Retry-After` süresini bekle. Sınırlı tekrarlar arasında rastgele ek bekleme uygula. Aynı `after` ve `limit` ile tekrar oku, ilk sayfada yine `after` gönderme. Sayfa kaydedilmeden konumu ilerletme.
+
+**Kurtarma.** `410` durumunda önce takip ettiğin mesaj kimliklerini `messages.read` yetkisiyle sorgula, ardından en eski tutulan sayfadan başlayarak örtüşen olayları işle, en yüksek sürümü koru ve açık kalan boşluğu kaydet. Bir durum sorgusu kayıp tüm olayların yeniden oluşturulmasını garanti etmez. Tanınmayan bir durum otomatik yeniden gönderim başlatamaz.
 
 **Kabul.** Aynı sayfayı iki kez uygula, işlem ortasında kesinti oluştur, iki okuyucuyu yarıştır ve anahtarı değiştir. Her yan etkinin yalnız bir kez kuyruğa yazıldığını doğrula. Bu taslak ürün tarafında uygulanacaktır. Yerel örnekler sunucunun sayfalamasını gösterir.
 

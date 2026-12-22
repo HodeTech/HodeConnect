@@ -28,6 +28,11 @@ const labels = (app: App) => ({
   environment: app.environment,
   provider: app.route.type,
 });
+const unidentified = {
+  service_id: "unknown",
+  environment: "unknown",
+  provider: "unknown",
+};
 const identity = ["service_id", "environment", "provider"] as const;
 const buckets = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 2, 5, 10, 30, 60,
@@ -119,12 +124,12 @@ export class Observability {
   private readonly http = this.counter(
     "http_requests_total",
     "Request handler completions by result",
-    ["operation", "status"],
+    [...identity, "operation", "status", "status_family", "reason"],
   );
   private readonly duration = this.histogram(
     "http_request_duration_seconds",
     "Handler time through result preparation",
-    ["operation"],
+    [...identity, "operation", "status_family"],
   );
   private readonly tx = this.histogram(
     "transaction_duration_seconds",
@@ -301,24 +306,14 @@ export class Observability {
     defaults = true,
   ) {
     this.registry.setDefaultLabels({ role });
-    if (signals) {
-      let lastTraces = 0,
-        lastLogs = 0;
-      new Counter({
-        name: "hodemail_export_failures_total",
-        help: "Failed OTLP export batches",
-        registers: this.registers,
-        labelNames: ["signal"],
-        collect() {
-          this.inc({ signal: "traces" }, signals.failures.traces - lastTraces);
-          this.inc({ signal: "logs" }, signals.failures.logs - lastLogs);
-          lastTraces = signals.failures.traces;
-          lastLogs = signals.failures.logs;
-        },
-      });
-    }
+    if (signals) this.registry.registerMetric(signals.exportFailures);
     if (defaults)
       collectDefaultMetrics({ register: this.registry, prefix: "hodemail_" });
+    this.registerHttp(unidentified);
+    this.db.set(0);
+    this.available.set(0);
+  }
+  private registerHttp(tags: typeof unidentified) {
     // Include the first server error in a low-volume observation window.
     for (const operation of [
       "submit",
@@ -327,14 +322,47 @@ export class Observability {
       "cancel",
       "events",
     ]) {
-      this.http.inc({ operation, status: "503" }, 0);
       this.http.inc(
-        { operation, status: operation === "submit" ? "202" : "200" },
+        {
+          ...tags,
+          operation,
+          status: "503",
+          status_family: "5xx",
+          reason: "normal",
+        },
+        0,
+      );
+      this.http.inc(
+        {
+          ...tags,
+          operation,
+          status: operation === "submit" ? "202" : "200",
+          status_family: "2xx",
+          reason: "normal",
+        },
         0,
       );
     }
-    this.db.set(0);
-    this.available.set(0);
+    this.http.inc(
+      {
+        ...tags,
+        operation: "submit",
+        status: "503",
+        status_family: "5xx",
+        reason: "paused",
+      },
+      0,
+    );
+    this.http.inc(
+      {
+        ...tags,
+        operation: "submit",
+        status: "429",
+        status_family: "4xx",
+        reason: "quota",
+      },
+      0,
+    );
   }
   // Monitoring is never allowed to turn a successful business commit into a failure.
   private record<T>(fn: () => T): T | undefined {
@@ -358,10 +386,19 @@ export class Observability {
     );
     return {
       span,
-      finish: (status: number) =>
+      finish: (
+        status: number,
+        app?: App,
+        reason: "paused" | "quota" | "throttled" | "normal" = "normal",
+      ) =>
         this.record(() => {
-          this.http.inc({ operation: op, status: String(status) });
-          this.duration.observe({ operation: op }, elapsed(start));
+          const tags = {
+            ...(app ? labels(app) : unidentified),
+            operation: op,
+            status_family: Math.floor(status / 100) + "xx",
+          };
+          this.http.inc({ ...tags, status: String(status), reason });
+          this.duration.observe(tags, elapsed(start));
           this.signals?.finish(
             span,
             "http.completed",
@@ -380,6 +417,7 @@ export class Observability {
   register(app: App) {
     const tags = labels(app);
     this.inventory.set(tags, 1);
+    if (this.role === "api" || this.role === "all") this.registerHttp(tags);
     for (const outcome of ["accepted", "unknown", "not_accepted"])
       this.results.inc({ ...tags, outcome }, 0);
     // The first increase after a scrape must include a one-shot transition.

@@ -7,7 +7,10 @@ servers:
   - url: http://127.0.0.1:3100
     description: Local development only
   - url: https://api.hodemail.example
-    description: Reserved placeholder for deployment
+    description: Private placeholder. Requires both ApplicationToken and WorkloadCertificate. A missing or untrusted certificate fails during TLS. An expired token or a workload certificate with a lifetime over 24 hours returns 401. A valid workload bound to another application returns 403.
+    x-required-security:
+      ApplicationToken: []
+      WorkloadCertificate: []
 security:
   - ApplicationToken: []
 paths:
@@ -96,7 +99,7 @@ paths:
     post:
       operationId: cancelMessage
       summary: Cancel before the first irreversible handoff with messages.cancel
-      description: Repeated cancellation returns the cancelled projection. No body or second idempotency key is needed.
+      description: Repeated cancellation returns the cancelled projection. Omit the body and Idempotency-Key. Either one returns 400.
       responses:
         '200':
           description: Cancelled before dispatch
@@ -132,7 +135,7 @@ paths:
               schema: { $ref: '#/components/schemas/EventPage' }
               example: {"items":[{"eventId":"evt_0123456789abcdef","kind":"admission","recordedAt":"2027-02-01T10:00:00Z","message":{"id":"msg_0123456789abcdef","state":"queued","revision":1,"acceptedAt":"2027-02-01T10:00:00Z","updatedAt":"2027-02-01T10:00:00Z","expiresAt":"2027-02-01T10:05:00Z","reference":"challenge_01ABC"}}],"nextCursor":"1_0123456789abcdef0123456789abcdef0123456789a"}
         '410':
-          description: Cursor expired. Reconcile message IDs before restarting the feed.
+          description: Cursor outside the retained sequence. Reconcile message IDs with messages.read before restarting the feed with events.read.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -144,6 +147,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
+    WorkloadCertificate: {type: mutualTLS, description: "Required in addition to the bearer token on the private TLS 1.3 server only"}
     ApplicationToken: {type: http, scheme: bearer, description: "Opaque server credential scoped to organization, project, application and environment"}
   parameters:
     IdempotencyKey:
@@ -172,7 +176,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Problem' }
     Unavailable:
-      description: Service unavailable. Retain the original key and payload for retries within the deadline.
+      description: Service unavailable. Retry the same operation within the deadline. Keep the key and payload for submissions, the message ID for cancellation and the cursor for events.
       headers:
         Retry-After:
           description: Optional delay in seconds. A paused service suggests 30 seconds for new admissions.
@@ -190,6 +194,7 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Problem' }
+          example: {code: throttled, requestId: req_01ABC}
     Error:
       description: See the error table in the API guide
       content:
@@ -270,7 +275,7 @@ components:
           type: string
           format: email
           maxLength: 254
-          pattern: '^[A-Za-z0-9!#$%&\u0027*+/=?^_\u0060{|}~-]+(?:\.[A-Za-z0-9!#$%&\u0027*+/=?^_\u0060{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$(?![\s\S])'
+          pattern: '^(?=[^@]{1,64}@)[A-Za-z0-9!#$%&\u0027*+/=?^_\u0060{|}~-]+(?:\.[A-Za-z0-9!#$%&\u0027*+/=?^_\u0060{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$(?![\s\S])'
         name: { $ref: '#/components/schemas/PlainLabel' }
     Submission:
       type: object

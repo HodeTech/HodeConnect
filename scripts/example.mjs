@@ -8,23 +8,60 @@ assert(
   ["sign-in", "renewal", "incident"].includes(scenario),
   "Choose sign-in, renewal or incident",
 );
-const token = readFileSync(process.env.HM_TOKEN_FILE, "utf8").trim();
-async function call(path, options = {}) {
+function demoToken() {
+  try {
+    const token = readFileSync(process.env.HM_TOKEN_FILE, "utf8").trim();
+    if (/^[A-Za-z0-9_-]{43}$/.test(token)) return token;
+  } catch {
+    // Keep paths and credentials out of diagnostic output.
+  }
+  throw Error(
+    "Run the current demo export for HM_TOKEN_FILE and HM_EXPECTED_SCOPE",
+  );
+}
+const token = demoToken();
+async function call(path, options = {}, attempt = 0) {
   const response = await fetch("http://127.0.0.1:3100/v1/" + path, {
     ...options,
     redirect: "error",
     signal: AbortSignal.timeout(5000),
     headers: { Authorization: "Bearer " + token, ...options.headers },
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
   // Never print a cursor, token, request body or raw error.
   console.log(
     path.split("?")[0],
     response.status,
-    data.state ?? data.code ?? "ok",
+    data?.state ?? data?.code ?? (response.ok ? "ok" : "unknown"),
     response.headers.get("x-request-id"),
   );
-  assert.ok(response.ok);
+  if (!data || typeof data !== "object")
+    throw Error(
+      "Missing JSON response. Reconcile the operation before retrying",
+    );
+  if (response.status === 409)
+    throw Error(
+      data.code === "too_late"
+        ? "Cancellation lost the race. Read status"
+        : "Check the original intent and payload",
+    );
+  if ((response.status === 429 || response.status === 503) && attempt < 2) {
+    const hint = response.headers.get("retry-after");
+    if (
+      (hint === null && response.status === 503) ||
+      /^[1-5]$/.test(hint ?? "")
+    ) {
+      // Keep the exact path (including after), headers and serialized payload.
+      // Stop the short demo instead of retrying early on a longer delay.
+      await pause((Number(hint) || 1) * 1000 + Math.floor(Math.random() * 250));
+      return call(path, options, attempt + 1);
+    }
+    throw Error("Check Retry-After before resuming the operation");
+  }
+  assert.ok(
+    response.ok,
+    "Demo request failed. Check the application error code",
+  );
   return data;
 }
 const app = await call("capabilities");
@@ -94,8 +131,8 @@ for (let n = 0; n < 100 && !observed; n++) {
   observed = page.items.some(
     (e) => e.message.id === first.id && e.message.state === target,
   );
-  if (page.items.length < 100) break;
   cursor = page.nextCursor;
+  if (!observed && page.items.length < 100) await pause(200);
 }
 assert(observed, "Expected the final state in the local consumer feed");
 console.log(scenario, "verified", target);

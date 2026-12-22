@@ -5,7 +5,7 @@ The [quick start](../README.md) uses disposable PostgreSQL, a local-only credent
 ## Durable development instance
 
 1. Use Node 22.18 or newer with pnpm 12.18. Install with `pnpm install --frozen-lockfile` and run `pnpm build`. Keep `package.json` and `contracts/openapi.yaml` beside the `dist` directory. It supplies the actual request validators.
-2. Create a private PostgreSQL 16 database. Run [001.sql](../db/001.sql), [002.sql](../db/002.sql), [003.sql](../db/003.sql), [004.sql](../db/004.sql), [005.sql](../db/005.sql) [006.sql](../db/006.sql) and [007.sql](../db/007.sql) in order **once each** as the migration owner in the public schema. On upgrade, complete the [per-scope safety reconciliation after 006](engineering/delivery.md#deployment-order-through-schema-007) before applying 007 or starting any service. Provision a separate non-owner login `hodemail` without administrative privileges, role inheritance, schema creation or RLS bypass. Create a separate non-owner control login with the restrictions in the [operator runbook](runbooks/access.md). Grant database connection and schema usage, then apply the following grants as the owner. The [demo harness](../scripts/local.mjs) performs the equivalent setup in its disposable database.
+2. Create a private PostgreSQL 16 database. Run [001.sql](../db/001.sql), [002.sql](../db/002.sql), [003.sql](../db/003.sql), [004.sql](../db/004.sql), [005.sql](../db/005.sql), [006.sql](../db/006.sql) and [007.sql](../db/007.sql) in order **once each** as the migration owner in the public schema. On upgrade, complete the [per-scope safety reconciliation after 006](engineering/delivery.md#deployment-order-through-schema-007) before applying 007 or starting any service. Provision a separate non-owner login `hodemail` without administrative privileges, role inheritance, schema creation or RLS bypass. Create a separate non-owner control login with the restrictions in the [operator runbook](runbooks/access.md). Grant database connection and schema usage, then apply the following grants as the owner. The [demo harness](../scripts/local.mjs) performs the equivalent setup in its disposable database.
 
 ```sql
 GRANT SELECT, INSERT, UPDATE ON hm_stream TO hodemail;
@@ -14,7 +14,7 @@ GRANT SELECT, INSERT, DELETE ON hm_event TO hodemail;
 GRANT SELECT, INSERT ON hm_evidence, hm_suppression, hm_catalog_revision TO hodemail;
 GRANT SELECT ON hm_control, hm_ledger, hm_gate, hm_intake TO hodemail;
 GRANT SELECT, INSERT ON hm_key TO hodemail;
-GRANT EXECUTE ON FUNCTION hm_check, hm_trust, hm_window, hm_prune_usage TO hodemail;
+GRANT EXECUTE ON FUNCTION hm_check, hm_trust, hm_publish, hm_policies, hm_window, hm_prune_usage TO hodemail;
 GRANT SELECT, INSERT ON hm_review, hm_attempt_receipt TO hodemail;
 GRANT EXECUTE ON FUNCTION hm_safety, hm_lock_limits, hm_reserve, hm_resolve TO hodemail;
 ```

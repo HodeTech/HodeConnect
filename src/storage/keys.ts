@@ -5,8 +5,9 @@ export async function authorizeKeys(t: Tx, vault: Vault, publish: boolean) {
   const active = t.catalog.payload_version;
   if (vault.version < active || (!publish && vault.version !== active))
     throw Error("Stale payload key");
-  if (vault.version === 0) return;
-  if (publish)
+  if (vault.version === 0 && t.epoch !== undefined)
+    throw Error("Missing private payload key");
+  if (publish && vault.version)
     await t.db.query(
       "insert into hm_key(scope,version,verifier) values($1,$2,$3) on conflict do nothing",
       [t.s, vault.version, vault.verifier(t.s, vault.version)],
@@ -22,7 +23,12 @@ export async function authorizeKeys(t: Tx, vault: Vault, publish: boolean) {
     [t.s, vault.version],
   );
   for (const { version, verifier } of rows) {
-    if (version !== 0 && vault.verifier(t.s, version) !== verifier)
+    if (version === 0) {
+      // The legacy reader uses the same root already verified by key_check.
+      vault.verifier(t.s, 0);
+      continue;
+    }
+    if (vault.verifier(t.s, version) !== verifier)
       throw Error("Payload key mismatch");
   }
   if (vault.version > active)
@@ -45,6 +51,8 @@ export async function rotate(t: Tx, vault: Vault) {
   and deadline>$3 and state in ('queued','scheduled','retry_wait') order by payload_version,id limit 50 for update`,
     [t.s, vault.version, t.now],
   );
+  let changed = 0,
+    corrupt = 0;
   for (const row of rows) {
     if (
       t.epoch !== undefined &&
@@ -56,11 +64,18 @@ export async function rotate(t: Tx, vault: Vault) {
       ).rowCount
     )
       continue;
-    const data = vault.open(t.s, row.id, row.payload, row.payload_version);
+    let data;
+    try {
+      data = vault.open(t.s, row.id, row.payload, row.payload_version);
+    } catch {
+      corrupt++;
+      continue;
+    }
     await t.db.query(
       "update hm_message set payload=$3,payload_version=$4 where scope=$1 and id=$2",
       [t.s, row.id, vault.seal(t.s, row.id, data), vault.version],
     );
+    changed++;
   }
-  return rows.length;
+  return { changed, corrupt };
 }

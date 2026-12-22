@@ -73,6 +73,7 @@ export async function claim(
   }
   if (!r.payload || r.content_revoked) {
     await move(t, r, "failed", "policy");
+    if (r.content_revoked) return { revoked: true };
     return;
   }
   const attempt = opaque("att");
@@ -121,6 +122,12 @@ export async function claim(
     await move(t, r, "failed", "policy");
     return;
   }
+  // The offline combined harness also supports lazy initialization.
+  if (t.epoch === undefined)
+    await db.query("select public.hm_publish($1,$2)", [
+      r.profile,
+      limits.limits,
+    ]);
   await db.query("select public.hm_lock_limits($1)", [limits.limits]);
   // In the running service every replica uses the primary's time for budget
   // windows and the last deadline check. Offline tests inject a virtual clock.
@@ -164,6 +171,11 @@ export async function releaseUnsent(t: Tx, attempt: string) {
     return settle(t, attempt, { outcome: "not_accepted", reason: "policy" });
   if (r.state !== "dispatching") return;
   if ((await resolve(t, attempt, "release")) !== "release") return;
+  // Only provider calls consume the retry budget. The ledger entry remains.
+  await t.db.query(
+    "update hm_message set tries=tries-1 where scope=$1 and id=$2 and attempt=$3",
+    [t.s, r.id, attempt],
+  );
   if (t.now >= r.deadline) return move(t, r, "expired", "expiry");
   return retry(t, r, t.now);
 }
@@ -180,8 +192,10 @@ export async function settle(t: Tx, attempt: string, result: DispatchResult) {
       r.evidence_route ?? r.route,
       result.receiptId,
     ))
-  )
+  ) {
+    if (r.released) await dispute(t, r, attempt);
     return;
+  }
   if (r.released) {
     if (result.outcome === "accepted") await dispute(t, r, attempt);
     return;
@@ -190,7 +204,7 @@ export async function settle(t: Tx, attempt: string, result: DispatchResult) {
   if (result.outcome !== "unknown") {
     const decision = result.outcome === "accepted" ? "debit" : "release";
     const prior = await resolve(t, attempt, decision);
-    if (prior && prior !== decision) return;
+    if (prior !== decision) return;
     if (
       result.outcome === "accepted" &&
       r.receipt &&

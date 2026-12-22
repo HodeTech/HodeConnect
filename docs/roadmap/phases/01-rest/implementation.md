@@ -30,10 +30,20 @@ The original Store restart test simulated lost work in one process. Each [API te
 
 **Recovery.** The harness removes its disposable database. On any mismatch in a durable environment, freeze dispatch and follow [the recovery procedure](../../../runbooks/recovery.md). Preserve attempts, reservations, evidence and restrictions. Removing a test requires no schema change. [Acceptance](../../acceptance.md) · [Release notes](../../../../CHANGELOG.md) · [Phase](README.md)
 
-## M1-01 · Second operations review on b3eddc8
+## M1-01 · Second operations review · 5bb9c45 on b3eddc8
 
 22 December 2026. [OpenAPI](../../../../contracts/openapi.yaml) explicitly describes 429 and mandatory Retry-After on all five operations. The previous generic error response lacked the header. [Contract checks](../../../../checks/contract.py) and [real HTTP tests](../../../../test/private.test.ts) exercise every operation. Keep the request, key or feed cursor intact across retries. [Client guidance](../../../integration.md) distinguishes in-process pressure from persistent admission quotas. No payload shape changed. Restore a compatible API and matching catalog digest together on disagreement.
 
 ## M1-01 · PR 1 · Persistent connections
 
 22 December 2026 · On `e3444cb`, the [HTTP regression](../../../../test/api.test.ts) lost socket reuse on request 201. The [listener](../../../../src/api/http.ts) now leaves Node’s request count limit disabled. The same socket handled 201 synthetic 503 responses with a JSON code, matching request ID and 30-second retry hint. [Traffic ceilings](../../../engineering/security.md) and the wire schema are unchanged. [Client guidance](../../../integrations/onboarding.md) and [checks, limits and rollback](../02-hardening/operations.md) apply.
+
+## M1-01 and M1-03 · HTTP and feed review
+
+22 December 2026 · Backend and QA · Local changes on `8fe8da5` · [Acceptance](../../acceptance.md) T01–03, T08–09 and T11. The [OpenAPI contract](../../../../contracts/openapi.yaml) and [validator](../../../../src/api/openapi.ts) now share [recipient boundary cases](../../../../contracts/examples/recipient-cases.json). The schema reflects the existing 64-byte local-part and final DNS label checks. A date error inside a renewal now identifies `template`. Ambiguous failures can omit a field. The [listener](../../../../src/api/http.ts) accepts a quoted UTF-8 charset and distinguishes process pressure, durable quota and pause for instrumentation. The private server requires both credentials. The local server still uses bearer authentication alone.
+
+The [event reader](../../../../src/storage/store.ts) reads the retained range and page together. A signed cursor ahead of a restored stream also returns 410. [Recovery](../../../integrations/events.md) uses a separate same-scope status reader. The [loopback example](../../../../scripts/example.mjs) bounds retries and preserves the operation on 429 or 503. See [onboarding](../../../integrations/onboarding.md) and [client errors](../../../application-api.md).
+
+**Verification.** Darwin arm64, Node 22.23.1, pnpm 12.18.0, Python 3.12.13 and disposable Docker PostgreSQL 16. The [contract checks](../../../../checks/contract.py) covered 39 invalid cases. In a local run restricted to API and catalog files, all 24 [API tests](../../../../test/api.test.ts) passed. A fresh-scope retention fixture initially read before startup. It now calls `ready` before its read-only query. Tests exercise all five operations under credential pressure, both durable windows, exact replay, cursor recovery, cancellation, streamed and declared size limits, and error codes. Run `pnpm verify` for the full suite.
+
+**Recovery.** No new client fields, provider traffic or message data. Keep the [catalog reference](../02c-catalog/qualification.md) with the compatible build and OpenAPI. On mismatches pause admissions and preserve intents and checkpoints. Reconcile before resuming with a compatible build. Private deployment, client review and provider qualification remain open. [Phase](README.md) · [Release notes](../../../../CHANGELOG.md)

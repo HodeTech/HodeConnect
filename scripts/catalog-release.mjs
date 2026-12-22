@@ -30,6 +30,12 @@ import { render } from "../dist/src/messages/render.js";
 import { decode } from "../dist/src/shared/json.js";
 
 const candidate = "hodetech/uptimefinch/notifier/development";
+// Reviewed with the tool, independently of the input directory. The trusted
+// tool itself still needs separate custody for a real recovery.
+const referenceDigest =
+  "abb1c57a019038b44519b23040880a319cd0e83e43246748679d2a15da168d38";
+const archiveLimit = 512 * 1024;
+let stage = "arguments";
 const hash = (value) => digest(canonicalize(value));
 function requireCondition(condition) {
   if (!condition) throw Error("Catalog evidence mismatch");
@@ -96,24 +102,39 @@ function evidence(profile) {
 }
 
 function write(name, value) {
+  stage = "output";
+  const bytes = Buffer.from(canonicalize(value) + "\n");
+  requireCondition(bytes.length <= archiveLimit);
   mkdirSync(".local", { recursive: true, mode: 0o700 });
   const file = join(mkdtempSync(resolve(".local/catalog-release-")), name);
-  writeFileSync(file, canonicalize(value) + "\n", { mode: 0o600, flag: "wx" });
+  writeFileSync(file, bytes, { mode: 0o600, flag: "wx" });
   console.log(file);
 }
 
 function readArchive(path) {
+  stage = "archive input";
+  requireCondition(Boolean(constants.O_NOFOLLOW));
   const fd = openSync(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   );
   try {
     const file = fstatSync(fd);
-    requireCondition(file.isFile() && file.size <= 65536);
+    requireCondition(file.isFile() && file.size <= archiveLimit);
     return decode(readFileSync(fd));
   } finally {
     closeSync(fd);
   }
+}
+
+function reference() {
+  stage = "reference or OpenAPI";
+  const lock = decode(readFileSync("contracts/catalog/uptimefinch.lock.json"));
+  requireCondition(
+    hash(lock) === referenceDigest &&
+      lock.openapiDigest === runtimeContractDigest,
+  );
+  return lock;
 }
 
 function main([mode, path, generation, ...extra]) {
@@ -121,16 +142,15 @@ function main([mode, path, generation, ...extra]) {
   // Never read the current profile on restore. Trust the reviewed lock from
   // the separate build, never hashes supplied by an archive.
   if (mode === "restore") {
-    const lock = decode(
-      readFileSync("contracts/catalog/uptimefinch.lock.json"),
-    );
+    const lock = reference();
     const archive = readArchive(path);
+    stage = "archive evidence";
     requireCondition(
-      lock.openapiDigest === runtimeContractDigest &&
-        hash(archive) === hash({ profile: archive.profile, manifest: lock }) &&
+      hash(archive) === hash({ profile: archive.profile, manifest: lock }) &&
         hash(archive.profile) === lock.profileDigest &&
         hash(evidence(archive.profile)) === hash(lock),
     );
+    stage = "generation";
     const current = Number(generation);
     requireCondition(
       /^[1-9][0-9]{0,9}$/.test(generation) &&
@@ -150,6 +170,7 @@ function main([mode, path, generation, ...extra]) {
   requireCondition(
     path === undefined && (mode === "archive" || mode === "inspect"),
   );
+  stage = "fixture";
   const examples = decode(readFileSync("contracts/catalog/examples.json"));
   const profiles = examples.filter((p) => scope(p) === candidate);
   requireCondition(profiles.length === 1);
@@ -159,19 +180,15 @@ function main([mode, path, generation, ...extra]) {
     console.log(JSON.stringify(manifest, null, 2));
     return;
   }
-  const lock = decode(readFileSync("contracts/catalog/uptimefinch.lock.json"));
-  requireCondition(
-    lock.openapiDigest === runtimeContractDigest &&
-      hash(lock) === hash(manifest),
-  );
+  const lock = reference();
+  stage = "profile or output mismatch";
+  requireCondition(hash(lock) === hash(manifest));
   write("archive.json", { profile, manifest });
 }
 
 try {
   main(process.argv.slice(2));
 } catch {
-  console.error(
-    "Local catalog release refused. Check the fixture, evidence, archive and generation.",
-  );
+  console.error("Local catalog release refused at", stage);
   process.exitCode = 1;
 }

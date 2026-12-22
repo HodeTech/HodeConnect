@@ -21,7 +21,7 @@ function bad(): never {
 }
 async function body(req: IncomingMessage) {
   if (
-    !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(
+    !/^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/i.test(
       req.headers["content-type"] ?? "",
     ) ||
     req.headers["content-encoding"]
@@ -130,11 +130,13 @@ export function server(
   obs?: Pick<Observability, "request">,
   tlsDir?: string,
   sources = new Traffic(256, 500, 64),
+  keys = new Traffic(1024, 250, 32),
 ) {
-  const keys = new Traffic(1024, 250, 32);
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     let releaseSource: (() => void) | undefined,
       releaseKey: (() => void) | undefined;
+    let authenticatedApp: App | undefined;
+    let reason: "paused" | "quota" | "throttled" | undefined;
     const requestId = opaque("req");
     const observed = obs?.request(req.method, req.url, requestId);
     res.setHeader("X-Request-Id", requestId);
@@ -150,6 +152,7 @@ export function server(
       );
       if (tlsDir && caller.app.workload !== workload(req))
         throw new Problem(403, "forbidden");
+      authenticatedApp = caller.app;
       releaseKey = keys.acquire(caller.key.sha256);
       res.end(
         JSON.stringify(
@@ -166,13 +169,15 @@ export function server(
       if (p.status === 503 && !(error instanceof Problem))
         console.error("HodeMail request failed", requestId);
       if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
+      if (p.status === 429) reason = releaseKey ? "quota" : "throttled";
+      if (p.status === 503 && p.retryAfter === 30) reason = "paused";
       if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
       res.statusCode = p.status;
       res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
     } finally {
       releaseKey?.();
       releaseSource?.();
-      observed?.finish(res.statusCode);
+      observed?.finish(res.statusCode, authenticatedApp, reason);
     }
   };
   const options = {

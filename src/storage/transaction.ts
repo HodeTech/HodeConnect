@@ -1,5 +1,6 @@
 import { authorizeKeys } from "./keys.js";
 import type { Runtime } from "../access/database.js";
+import { capacity } from "../access/domains.js";
 import { trustDomains } from "../access/domains.js";
 import { activate, ensureCurrent, type CatalogState } from "./catalog.js";
 import type { Observability, Transition } from "../observability/metrics.js";
@@ -254,8 +255,19 @@ export class Transactions {
       const publish = !this.deployment || this.deployment.role === "api";
       if (this.deployment?.role !== "intake")
         await authorizeKeys(t, this.vault, publish);
-      if (publish) await activate(t, app);
-      else if (this.deployment?.role === "worker") ensureCurrent(t, app);
+      if (publish) {
+        await activate(t, app);
+        if (app.enabled)
+          for (const [profile, from] of Object.entries(app.from)) {
+            if (!from) continue;
+            const limits = capacity(app, from);
+            if (limits)
+              await t.db.query("select public.hm_publish($1,$2)", [
+                profile,
+                limits.limits,
+              ]);
+          }
+      } else if (this.deployment?.role === "worker") ensureCurrent(t, app);
     });
   }
   protected authorized<T>(
@@ -281,7 +293,7 @@ export class Transactions {
           throw new Problem(403, "forbidden");
         return action(t, state.paused);
       },
-      right === null || right === "messages.read",
+      right === null || right === "messages.read" || right === "events.read",
     );
   }
 }

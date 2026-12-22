@@ -1,20 +1,56 @@
-import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  type Stats,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import type { ServerOptions } from "node:https";
 import { TLSSocket } from "node:tls";
 import type { IncomingMessage } from "node:http";
 import { Problem } from "../messages/model.js";
 
-export function protectedFile(path: string) {
-  const stats = statSync(path);
-  if (!stats.isFile() || stats.size > 65536 || (stats.mode & 0o077) !== 0)
-    throw Error("Expected restricted secret file");
-  return readFileSync(path);
+function trusted(stats: Stats) {
+  return (
+    (stats.uid === 0 || stats.uid === process.getuid?.()) &&
+    (stats.mode & 0o022) === 0
+  );
+}
+export function protectedFile(
+  path: string,
+  maxBytes = 65536,
+  publicCertificate = false,
+) {
+  const dir = lstatSync(dirname(path));
+  if (!dir.isDirectory() || !trusted(dir))
+    throw Error("Expected restricted mount");
+  const fd = openSync(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const stats = fstatSync(fd);
+    if (
+      !stats.isFile() ||
+      !trusted(stats) ||
+      stats.size > maxBytes ||
+      (!publicCertificate && (stats.mode & 0o077) !== 0)
+    )
+      throw Error("Expected restricted secret file");
+    const data = readFileSync(fd);
+    if (data.length !== stats.size) throw Error("Unstable mount");
+    return data;
+  } finally {
+    closeSync(fd);
+  }
 }
 export function tlsConfig(dir: string): ServerOptions {
   return {
-    ca: readFileSync(join(dir, "ca.pem")),
-    cert: readFileSync(join(dir, "cert.pem")),
+    ca: protectedFile(join(dir, "ca.pem"), 65536, true),
+    cert: protectedFile(join(dir, "cert.pem"), 65536, true),
     key: protectedFile(join(dir, "key.pem")),
     requestCert: true,
     rejectUnauthorized: true,

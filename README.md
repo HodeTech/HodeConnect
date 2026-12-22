@@ -18,7 +18,7 @@ M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/pr
 
 ## İlk gönderim
 
-Node.js 22.18+, pnpm 12.18 ve çalışan bir yerel Docker ortamı gerekiyor. İlk çalıştırmada Docker, PostgreSQL 16 imajını indirebilir.
+Node.js 22.18+, pnpm 12.18, TLS testleri için OpenSSL ve çalışan bir yerel Docker ortamı gerekiyor. İlk çalıştırmada Docker, PostgreSQL 16 imajını indirebilir.
 
 ```sh
 pnpm install --frozen-lockfile

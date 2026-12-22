@@ -28,6 +28,15 @@ create table hm_private.pool (
   bucket text primary key, policy jsonb not null, held bigint not null default 0 check(held>=0),
   outstanding int not null default 0 check(outstanding>=0)
 );
+-- Imported spend has no corresponding HodeMail attempt.
+create table hm_private.opening (
+  bucket text not null, period date not null check(extract(day from period)=1),
+  spent bigint not null check(spent>=0), primary key(bucket,period)
+);
+create table hm_private.dispatch_policy (
+  scope text not null, profile text not null, buckets text[] not null,
+  primary key(scope,profile)
+);
 create table hm_private.monthly (
   bucket text not null, period date not null, spent bigint not null check(spent>=0),
   primary key(bucket,period)
@@ -90,13 +99,45 @@ begin
  return exists(select 1 from hm_private.restriction where tag=any(tags));
 end $$;
 
+-- Only the trusted registry publisher can pin ceilings and bind a profile.
+create function public.hm_publish(category text, limits jsonb) returns void
+language plpgsql security definer set search_path=pg_catalog as $$
+declare
+ s text := current_setting('hodemail.scope',true);
+ org text := split_part(s,'/',1)||'/'||split_part(s,'/',4);
+ keys text[]; k text; v jsonb; price jsonb := limits->('application/'||s)->'tariff';
+begin
+ select array_agg(x order by x) into keys from jsonb_object_keys(limits) x;
+ if (s<>'' and category in ('accounts','alerts','billing') and cardinality(keys)=5
+     and limits ?& array['application/'||s,'organization/'||org,'project/'||org||'/'||split_part(s,'/',2)]
+     and exists(select 1 from unnest(keys) b where b ~ ('^sender/'||org||'/[a-f0-9]{64}$'))
+     and exists(select 1 from unnest(keys) b where b='provider/sink/'||org or b ~ '^provider/ses/[0-9]{12}/[a-z]{2}-[a-z]+-[0-9]+$')
+     and price->>'currency'='USD' and price->>'revision' ~ '^[a-z][a-z0-9-]{0,47}$'
+     and (price->>'recipientMicros')::int between 1 and 1000000000
+     and (price->>'kibMicros')::int between 0 and 1000000000) is not true
+ then raise exception 'Invalid capacity binding'; end if;
+ foreach k in array keys loop
+   v := limits->k;
+   if (v->'tariff'=price and (v->>'second')::int between 1 and 10000
+       and (v->>'day')::int between 1 and 10000000 and (v->>'concurrent')::int between 1 and 10000
+       and (v->>'monthlyMicros')::bigint between 1 and 9007199254740991
+       and (v->>'authSlots')::int between 0 and least((v->>'second')::int,(v->>'day')::int,(v->>'concurrent')::int)-1) is not true
+   then raise exception 'Invalid capacity policy'; end if;
+   insert into hm_private.pool(bucket,policy) values(k,v) on conflict do nothing;
+   if not exists(select 1 from hm_private.pool where bucket=k and policy=v)
+   then raise exception 'Inconsistent capacity policy'; end if;
+ end loop;
+ insert into hm_private.dispatch_policy as d values(s,category,keys)
+ on conflict(scope,profile) do update set buckets=excluded.buckets where d.buckets<>excluded.buckets;
+end $$;
+
 -- Acquire all applicable counters before reading the clock and deciding.
 create function public.hm_lock_limits(limits jsonb) returns void
 language plpgsql security definer set search_path=pg_catalog as $$
 declare k text; stored jsonb;
 begin
  for k in select jsonb_object_keys(limits) order by 1 loop
-   insert into hm_private.pool(bucket,policy) values(k,limits->k) on conflict do nothing;
+   -- Dispatch can lock only existing policies.
    select policy into strict stored from hm_private.pool where bucket=k for update;
    if stored<>limits->k then raise exception 'Inconsistent capacity policy'; end if;
  end loop;
@@ -114,14 +155,32 @@ declare
 begin
  if s is distinct from current_setting('hodemail.scope',true) then raise exception 'Invalid scope'; end if;
  select array_agg(x order by x) into keys from jsonb_object_keys(limits) x;
- if cardinality(keys) is distinct from 5 then raise exception 'Missing limit'; end if;
+ if cardinality(keys) is distinct from 5 or not exists(
+   select 1 from hm_private.dispatch_policy where scope=s and profile=category and buckets=keys)
+ then raise exception 'Invalid capacity binding'; end if;
+ if (size_bytes between 1 and 131072 and tariff=limits->('application/'||s)->'tariff'
+    and cost=(tariff->>'recipientMicros')::bigint+((size_bytes+1023)/1024)*(tariff->>'kibMicros')::bigint) is not true
+ then raise exception 'Invalid dispatch cost'; end if;
+ -- Only the offline combined role can publish and dispatch with a virtual clock.
+ if at_time is null or not isfinite(at_time) or
+   (abs(extract(epoch from clock_timestamp()-at_time))>2 and not has_function_privilege(
+      coalesce(nullif(current_setting('role'),'none'),session_user::text),
+      'public.hm_publish(text,jsonb)','EXECUTE'))
+ then raise exception 'Invalid dispatch time'; end if;
+ perform 1 from public.hm_message m where m.scope=s and m.id=msg and profile=category
+   and state in ('queued','scheduled','retry_wait') and due<=at_time and deadline>at_time
+   and not content_revoked and payload is not null for update;
+ if not found or exists(select 1 from hm_private.attempt a left join hm_private.resolution r using(attempt)
+   where a.scope=s and a.message_id=msg and r.attempt is null)
+ then raise exception 'Invalid dispatch attempt'; end if;
  foreach k in array keys loop
    select * into strict p from hm_private.pool where bucket=k for update;
    if p.policy <> limits->k then raise exception 'Changed capacity policy'; end if;
    headroom := case when category='accounts' then 0 else (p.policy->>'authSlots')::int end;
    select spent into billed from hm_private.monthly where bucket=k and period=period_start;
+   billed := coalesce(billed,0)+coalesce((select spent from hm_private.opening where bucket=k and period=period_start),0);
    if p.outstanding >= (p.policy->>'concurrent')::int - headroom
-     or coalesce(billed,0)+p.held+cost > (p.policy->>'monthlyMicros')::bigint
+     or billed+p.held+cost > (p.policy->>'monthlyMicros')::bigint
      or exists(select 1 from hm_private.usage where bucket=k and created>at_time-interval '1 second'
        order by created desc offset ((p.policy->>'second')::int-headroom-1) limit 1)
      or (select coalesce(sum(total),0) from hm_private.hourly where bucket=k and hour_start>=next_hour)
@@ -143,8 +202,11 @@ language plpgsql security definer set search_path=pg_catalog as $$
 declare a hm_private.attempt; k text; prior text;
 begin
  if s is distinct from current_setting('hodemail.scope',true) then raise exception 'Invalid scope'; end if;
- select * into a from hm_private.attempt where attempt=id and scope=s;
- if not found then return null; end if;
+ if decision='release' and not has_function_privilege(
+    coalesce(nullif(current_setting('role'),'none'),session_user::text),
+    'public.hm_reserve(text,text,text,text,timestamptz,jsonb,jsonb,integer,bigint)','EXECUTE')
+ then raise exception 'Only dispatch may release'; end if;
+ select * into strict a from hm_private.attempt where attempt=id and scope=s;
  insert into hm_private.resolution values(id,decision,at_time) on conflict do nothing;
  if not found then
    select outcome into strict prior from hm_private.resolution where attempt=id;
@@ -159,5 +221,5 @@ begin
  end loop;
  return decision;
 end $$;
-revoke all on function public.hm_safety, public.hm_lock_limits, public.hm_reserve, public.hm_resolve from public;
+revoke all on function public.hm_publish, public.hm_safety, public.hm_lock_limits, public.hm_reserve, public.hm_resolve from public;
 commit;

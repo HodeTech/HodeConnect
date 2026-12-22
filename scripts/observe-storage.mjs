@@ -42,6 +42,18 @@ try {
     body,
     /hodemail_http_requests_total\{[^\n]*operation="capabilities"[^\n]*status="200"[^\n]* 1200\n/,
   );
+  for (const [name, count] of Object.entries(signals.failures)) {
+    assert.match(
+      body,
+      new RegExp(
+        'hodemail_export_failures_total\\{[^\\n]*signal="' +
+          name +
+          '"[^\\n]* ' +
+          count +
+          "\\n",
+      ),
+    );
+  }
   unlinkSync(file);
   obs.request("GET", "/v1/capabilities", "req_recovered").finish(200);
   await signals.flush();

@@ -13,6 +13,7 @@ import { Vault } from "../src/access/vault.js";
 import { syntheticCapacity, capacitySchema } from "../src/access/capacity.js";
 import { iso } from "../src/messages/model.js";
 import { submission } from "../src/api/openapi.js";
+import { estimate, encodedBytes } from "../src/storage/accounting.js";
 import { Store } from "../src/storage/store.js";
 import type { RenderedMail, FeedbackKind } from "../contracts/provider.js";
 const pool = new Pool({
@@ -431,4 +432,52 @@ test("M2-03 | impossible price stops without consuming capacity", async () => {
   assert(!(await store.claim(a)));
   assert.deepEqual(await ledger(a), []);
   assert.equal((await store.get(caller(a), m.id)).state, "failed");
+});
+
+test("M2-03 | unsent reservations retain history without consuming account retries", async () => {
+  const { app, store, send, caller, clock } = setup("unsent-login");
+  const a = app("a");
+  const m = await send(a, true);
+  const first = (await store.claim(a))!;
+  await store.releaseUnsent(a, first.attemptId);
+  await store.releaseUnsent(a, first.attemptId);
+  clock.now++;
+  const second = (await store.claim(a))!;
+  await store.settle(a, second, {
+    outcome: "not_accepted",
+    reason: "throttled",
+  });
+  assert.equal((await store.get(caller(a), m.id)).state, "retry_wait");
+  clock.now += 2000;
+  const last = (await store.claim(a))!;
+  await store.settle(a, last, { outcome: "accepted", receiptId: "received" });
+  assert.deepEqual(
+    (await ledger(a)).map((r) => r.outcome),
+    ["release", "release", "debit"],
+  );
+  assert.equal(estimate(syntheticCapacity.tariff, 1024), 101);
+  assert.equal(estimate(syntheticCapacity.tariff, 1025), 102);
+  const { traceParent: _, ...mail } = last;
+  const size = 3 * Buffer.byteLength(JSON.stringify(mail));
+  assert.equal(encodedBytes(mail), 8192 + size + Math.ceil(size / 72) * 3);
+});
+
+test("M2-04 | receipt collision on a released attempt also stops its retry", async () => {
+  const { app, store, send, caller, clock } = setup("released-collision");
+  const a = app("a");
+  await send(a);
+  const original = (await store.claim(a))!;
+  await store.settle(a, original, { outcome: "accepted", receiptId: "same" });
+  clock.now++;
+  const m = await send(a);
+  const second = (await store.claim(a))!;
+  await store.settle(a, second, {
+    outcome: "not_accepted",
+    reason: "throttled",
+  });
+  await store.settle(a, second, { outcome: "accepted", receiptId: "same" });
+  assert.equal((await store.get(caller(a), m.id)).state, "unknown");
+  clock.now += 5000;
+  assert.equal(await store.claim(a), undefined);
+  assert.equal((await ledger(a))[1]!.reviews, "2");
 });

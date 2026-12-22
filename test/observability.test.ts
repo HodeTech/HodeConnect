@@ -1,13 +1,19 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { type Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import { Pool } from "pg";
 import { InMemoryLogRecordExporter } from "@opentelemetry/sdk-logs";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace";
 import { Observability, service } from "../src/observability/metrics.js";
 import { get as secureGet } from "node:https";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { certificates } from "./tls-fixture.js";
@@ -84,6 +90,7 @@ test("M2b | T22–T24 | only committed transitions, bounded routes, redacted cro
   const obs = new Observability("all", signals, false);
   const api = server([app], new Store(pool, vault, Date.now, obs), obs);
   const worker = new Store(pool, vault, Date.now, obs);
+  await worker.ready(app);
   const base = await listen(api);
   try {
     const key = randomToken();
@@ -213,6 +220,7 @@ test("M2b | T25, T28 | scoped schedule, expired work and unresolved age survive 
   const who = { app: a, key: a.credentials[0]! };
   const obs = new Observability("worker", undefined, false);
   const store = new Store(pool, vault, () => Date.now() - 20000, obs);
+  await store.ready(a);
   await store.submit(who, sample(), randomToken());
   await store.submit(
     who,
@@ -266,10 +274,32 @@ test("M2b | T26 | an exporter failure never rolls back email work", async () => 
   const who = { app: a, key: a.credentials[0]! };
   const key = randomToken();
   const body = sample();
-  const m = await store.submit(who, body, key);
-  assert(await dispatch(store, a, new Sink(), obs));
-  await obs.close();
-  assert.equal((await store.submit(who, body, key)).id, m.id);
+  await store.ready(a);
+  try {
+    const m = await store.submit(who, body, key);
+    assert(await dispatch(store, a, new Sink(), obs));
+    await assert.rejects(signals.flush());
+    assert(signals.failures.traces > 0 && signals.failures.logs > 0);
+    const scrapes = await Promise.all([
+      obs.registry.metrics(),
+      obs.registry.metrics(),
+    ]);
+    for (const data of scrapes)
+      for (const [name, count] of Object.entries(signals.failures))
+        assert.match(
+          data,
+          new RegExp(
+            'hodemail_export_failures_total\\{[^\\n]*signal="' +
+              name +
+              '"[^\\n]* ' +
+              count +
+              "\\n",
+          ),
+        );
+    assert.equal((await store.submit(who, body, key)).id, m.id);
+  } finally {
+    await obs.close();
+  }
 });
 
 test("M2b | missing or future feedback time stays outside the delay histogram", async () => {
@@ -278,6 +308,7 @@ test("M2b | missing or future feedback time stays outside the delay histogram", 
   const obs = new Observability("worker", undefined, false);
   const store = new Store(pool, vault, () => now, obs);
   const caller = { app: a, key: a.credentials[0]! };
+  await store.ready(a);
   for (const occurredAt of [null, iso(now + 20000), iso(now - 5000)]) {
     await store.submit(caller, sample(), randomToken());
     const job = await store.claim(a);
@@ -319,6 +350,8 @@ test("M2b-10 | T06, T10, T11, T13 | scoped holds, estimates, classes and conflic
   const a = { ...app, organization: "metered", capacity };
   const caller = { app: a, key: a.credentials[0]! };
   const store = new Store(pool, vault);
+  assert.equal((await snapshot(pool, a)).ledger, null);
+  await store.ready(a);
   const send = () => store.submit(caller, sample(), randomToken());
   await send();
   const queued = await snapshot(pool, a);
@@ -360,10 +393,19 @@ test("M2b-10 | T06, T10, T11, T13 | scoped holds, estimates, classes and conflic
     release: { attempts: 1, micros: 100 },
     held: { attempts: 1, micros: 100 },
   });
-  const changed = structuredClone(a);
-  changed.capacity.application.monthlyMicros = 1000;
-  assert.equal((await snapshot(pool, changed)).ledger, null);
+  for (const bucket of [
+    "application",
+    "provider",
+    "organization",
+    "project",
+    "sender",
+  ] as const) {
+    const changed = structuredClone(a);
+    changed.capacity[bucket].monthlyMicros++;
+    assert.equal((await snapshot(pool, changed)).ledger, null);
+  }
   const empty = await snapshot(pool, { ...a, app: "another" });
+  assert.equal(empty.ledger, null);
   assert.equal(empty.daily, 0);
   assert.equal(empty.suppressed, false);
   assert.equal(empty.reviews, false);
@@ -392,7 +434,10 @@ test("M2b-10 | T06, T10, T11, T13 | scoped holds, estimates, classes and conflic
 
 test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the series budget", async (t) => {
   const obs = new Observability("worker", undefined, false);
-  const s = await snapshot(pool, { ...app, app: "cardinality" });
+  const fixture = { ...app, app: "cardinality" };
+  await new Store(pool, vault).ready(fixture);
+  const s = await snapshot(pool, fixture);
+  assert(s.ledger);
   for (let i = 0; i < 16; i++) {
     const a = { ...app, app: "meter-" + i };
     obs.register(a);
@@ -445,11 +490,11 @@ test("M2b-06 | T09, T23 | short-lived mTLS credentials and separate bearer are b
     listener.close();
     await obs.close();
   });
-  const url = (await listen(listener)).replace("http:", "https:") + "/metrics";
-  const get = (cert: boolean, bearer: string) =>
+  const url = (await listen(listener)).replace("http:", "https:");
+  const get = (cert: boolean, bearer: string, path = "/metrics") =>
     new Promise<number | undefined>((resolve, reject) => {
       secureGet(
-        url,
+        url + path,
         {
           agent: false,
           ca: read("ca"),
@@ -463,6 +508,10 @@ test("M2b-06 | T09, T23 | short-lived mTLS credentials and separate bearer are b
       ).on("error", reject);
     });
   await assert.rejects(get(false, key));
+  for (const path of ["/livez", "/readyz"])
+    await assert.rejects(get(false, key, path));
+  assert.equal(await get(true, token, "/livez"), 200);
+  assert.equal(await get(true, token, "/readyz"), 503);
   assert.equal(await get(true, token), 401);
   assert.equal(await get(true, key), 200);
 });
@@ -482,6 +531,8 @@ test("M2b-06 | T09, T28 | private telemetry cannot fall back to the demo network
     HM_OTLP: "on",
   };
   await assert.rejects(start(), /private telemetry/);
+  process.env = { HM_OTLP: "on" };
+  await assert.rejects(start(), /requires monitoring/);
   process.env = { HM_OBSERVABILITY: "local" };
   await assert.rejects(
     start([app, { ...app, environment: "staging" }]),
@@ -493,6 +544,10 @@ test("M2b-06 | T09, T28 | private telemetry cannot fall back to the demo network
   process.env.HM_METRICS_TOKEN_FILE = join(dir, "scrape");
   writeFileSync(process.env.HM_METRICS_TOKEN_FILE, token, { mode: 0o600 });
   await assert.rejects(start(), /Separate product/);
+  chmodSync(process.env.HM_METRICS_TOKEN_FILE, 0o644);
+  await assert.rejects(start(), /restricted secret file/);
+  process.env.HM_OBSERVABILITY = "demo-network";
+  await assert.rejects(start(), /restricted secret file/);
 });
 
 test("M2b-07 | initial observation includes both status families, inventory and monotonic readiness", async () => {
@@ -530,4 +585,71 @@ test("M2b-07 | initial observation includes both status families, inventory and 
   } finally {
     await obs.close();
   }
+});
+
+test("M2b-03 | T25 | local diagnostics start, report readiness and shut down", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hm-monitor-"));
+  const env = process.env;
+  t.after(() => {
+    process.env = env;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const probe = createServer();
+  const url = await listen(probe);
+  probe.close();
+  await once(probe, "close");
+  const file = join(dir, "token"),
+    key = randomToken();
+  writeFileSync(file, key, { mode: 0o600 });
+  process.env = {
+    HM_OBSERVABILITY: "local",
+    HM_METRICS_PORT: new URL(url).port,
+    HM_METRICS_TOKEN_FILE: file,
+  };
+  const started = await startDiagnostics("api", [app], env.HM_DB!, pool);
+  assert(started);
+  try {
+    started.obs.startedServing();
+    for (let i = 0; i < 60 && !started.obs.ready(); i++)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal((await fetch(url + "/readyz")).status, 200);
+    const metrics = await fetch(url + "/metrics", {
+      headers: { authorization: "Bearer " + key },
+    });
+    assert.equal(metrics.status, 200);
+    assert((await metrics.text()).includes(service(app)));
+  } finally {
+    await started.stop();
+  }
+  assert(!started.obs.ready());
+});
+
+test("M2b-07 | HTTP metrics separate authenticated scopes, quota, throttle and planned pause", async () => {
+  const obs = new Observability("api", undefined, false);
+  obs.register(app);
+  obs.request("POST", "/v1/messages", randomToken()).finish(503, app, "paused");
+  obs.request("POST", "/v1/messages", randomToken()).finish(429, app, "quota");
+  obs
+    .request("POST", "/v1/messages", randomToken())
+    .finish(429, undefined, "throttled");
+  const data = await obs.registry.metrics();
+  for (const [reason, family, id] of [
+    ["paused", "5xx", service(app)],
+    ["quota", "4xx", service(app)],
+    ["throttled", "4xx", "unknown"],
+  ]) {
+    const row = data
+      .split("\n")
+      .find(
+        (line) =>
+          line.startsWith("hodemail_http_requests_total{") &&
+          line.includes('reason="' + reason + '"') &&
+          line.endsWith(" 1"),
+      );
+    assert(
+      row?.includes('status_family="' + family + '"') &&
+        row.includes('service_id="' + id + '"'),
+    );
+  }
+  await obs.close();
 });

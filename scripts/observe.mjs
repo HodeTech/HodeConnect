@@ -12,6 +12,12 @@ import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 
 const check = process.argv[2] === "check";
+if (check)
+  execFileSync(
+    process.execPath,
+    ["--test", "scripts/observe-receiver.test.mjs"],
+    { stdio: "inherit" },
+  );
 const random = () => randomBytes(32).toString("base64url");
 const token = random();
 const password = random();
@@ -22,6 +28,7 @@ const dir = mkdtempSync(resolve(".local/lab-"));
 const env = {
   ...process.env,
   HM_LAB_DIR: dir,
+  HM_LAB_UID: String(process.getuid()),
   HM_LAB_MASTER: random(),
   HM_LAB_PASSWORD: password,
   HM_LAB_ADMIN: random(),
@@ -42,7 +49,7 @@ const write = (name, value, mode = 0o444) =>
   writeFileSync(join(dir, name), value, { mode });
 let stopped = false;
 const shutdown = (signal) => {
-  if (check) process.exitCode = signal === "SIGINT" ? 130 : 143;
+  process.exitCode = signal === "SIGINT" ? 130 : 143;
   stopped = true;
 };
 process.once("SIGINT", shutdown);
@@ -83,7 +90,11 @@ try {
       },
     ],
   };
-  write("metrics", random());
+  const metrics = random();
+  write("metrics", metrics, 0o400);
+  write("prometheus-token", metrics);
+  write("webhook-token", random());
+  write("history-token", random());
   write("grafana", grafana, 0o600);
   write(
     "registry.json",
@@ -122,14 +133,14 @@ try {
   );
   write(
     "099.sql",
-    `create role hodemail login password '${password}' nosuperuser nobypassrls;
+    `create role hodemail login password '${password}' noinherit nosuperuser nobypassrls;
  grant select,insert,update on hm_stream to hodemail;
  grant select,insert,update,delete on hm_message to hodemail;
  grant select,insert,delete on hm_event to hodemail;
  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
  grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodemail;
  grant select,insert on hm_key to hodemail;
- grant execute on function hm_check,hm_trust,hm_window,hm_prune_usage to hodemail;
+ grant execute on function hm_check,hm_trust,hm_publish,hm_policies,hm_window,hm_prune_usage to hodemail;
  grant select,insert on hm_review,hm_attempt_receipt to hodemail;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodemail;`,
   );
@@ -203,27 +214,18 @@ try {
       "A bounded telemetry spool rejected writes and recovered after cleanup.",
     );
     docker("up", "-d", "--no-deps", "--scale", "worker=2", "worker");
-    const replica = (index) =>
-      docker(
-        "exec",
-        "-T",
-        "--index",
-        index,
-        "worker",
-        "node",
-        "scripts/observe-proof.mjs",
-        "replica",
-      ) === "ok";
     assert.match(
       inside("scripts/example.mjs", "incident"),
       /verified delivered/,
     );
     await until(
-      () => replica("1") && replica("2"),
+      () => probe("replica"),
       "Two workers did not observe the same five debits",
     );
     docker("up", "-d", "--no-deps", "--scale", "worker=1", "worker");
-    console.log("Two worker processes reconciled the shared delivery count.");
+    console.log(
+      "Prometheus reconciled two workers and the shared delivery count.",
+    );
     docker("stop", "-t", "8", "database");
     await until(
       () => probe("db-down"),
@@ -284,9 +286,9 @@ try {
 } finally {
   try {
     docker("down", "-v", "--timeout", "3");
+    rmSync(dir, { recursive: true, force: true });
   } catch {
-    console.error("Cleanup incomplete for", project);
+    console.error("Cleanup incomplete for", project, "Retained directory", dir);
     process.exitCode = 1;
   }
-  rmSync(dir, { recursive: true, force: true });
 }

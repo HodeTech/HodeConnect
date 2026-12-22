@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- |
 | M0-01 | active | Product owner signs a notification inventory with a recovery path per producer. Review the Relavium contract candidates offline. | T01, T03, T17, T29, T30, T31 | [Relavium inventory review](relavium.md) |
 | M0-02 | active | Platform and finance approve peak rates, cost caps, service objectives and alerts | T11, T16 | [Review and measurements](review.md) |
-| M0-03 | active | Security and data owners decide permitted content, hosting, provider and storage lifetimes | T09, T12 | [Decision record](decisions.md) |
+| M0-03 | active | Security and data owners decide permitted content, hosting, provider and storage lifetimes with evidence tied to a revision | T09, T12 | [Decision record](decisions.md) |
 | M0-04 | active | Operations assigns primary, backup, incident channel and recovery objectives | T15, T17 | [Decision record](decisions.md) |
 | M0-05 | local | Review six product responsibilities and define a repeatable onboarding path | T03, T05, T09, T32 | [Boundary review](product-boundaries.md) |
 

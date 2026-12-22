@@ -95,6 +95,10 @@ def main():
                 require(all(phases[d] == "accepted" for d in dependencies), f"Premature start {task}")
             if state == "accepted":
                 require(status == "accepted", f"Open task {task} in accepted phase")
+            if state in {"planned", "blocked"}:
+                require(status in {"planned", "blocked"}, f"Premature start {task} in {state} phase")
+            if state == "local":
+                require(status in {"local", "accepted"}, f"Unverified task {task} in local phase")
             mapped = set(references.split(", "))
             require(mapped and mapped <= cases, f"Bad case mapping in {task}")
             linked.update(mapped)
@@ -105,6 +109,8 @@ def main():
                 records.add(record)
     require({f"M2c-{n:02}" for n in range(1, 9)} <= tasks, "Missing catalog deliverable")
     require({f"M4-{n:02}" for n in range(1, 5)} <= tasks, "Missing rollout deliverable")
+    if phases["M2b"] == "accepted":
+        require(task_states["M2-07"] == "accepted", "M2b exit requires the qualified load and soak")
     if task_states["M4-04"] in {"active", "local", "accepted"}:
         require(all(task_states[f"M4-{n:02}"] == "accepted" for n in range(1, 4)),
                 "Canary requires production isolation, staging and restore acceptance")

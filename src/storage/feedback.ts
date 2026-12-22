@@ -45,8 +45,10 @@ export async function persistFeedback(
     await review(t, e.attemptId, "event");
     return "unmatched" as const;
   }
-  if (!(await bindReceipt(t, e.attemptId, route, e.receiptId)))
+  if (!(await bindReceipt(t, e.attemptId, route, e.receiptId))) {
+    if (r.released) await dispute(t, r, e.attemptId);
     return "unmatched" as const;
+  }
   if (previous.rowCount) return "duplicate" as const;
   await db.query(
     "insert into hm_evidence(scope,route,event_key,message_id,kind,attempt) values ($1,$2,$3,$4,$5,$6)",
@@ -72,10 +74,17 @@ export async function persistFeedback(
   }
   await resolve(t, e.attemptId, "debit");
   const final = evidenceTransition("dispatching", e.kind);
+  const terminal = [
+    "delivered",
+    "bounced",
+    "failed",
+    "suppressed",
+    "complained",
+  ];
   if (
     final &&
-    ["delivered", "bounced", "failed", "suppressed"].includes(final) &&
-    ["delivered", "bounced", "failed", "suppressed"].includes(r.state) &&
+    terminal.includes(final) &&
+    terminal.includes(r.state) &&
     r.state !== final
   )
     await review(t, e.attemptId, "terminal");

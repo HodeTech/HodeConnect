@@ -1,0 +1,15 @@
+{
+  "accept": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.org",
+    "alias.with+tag@a1.sub.example.org"
+  ],
+  "reject": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.org",
+    "a@b.123",
+    "a@b.1abc",
+    "a@192.0.2.1",
+    "a@b..example.org",
+    "a@-b.example.org",
+    "a@example.org\n"
+  ]
+}

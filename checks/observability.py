@@ -30,7 +30,10 @@ for role, item in compose["services"].items():
 require(not compose["services"]["worker"].get("secrets"), "No application token on worker")
 receiver, = load("alertmanager.yml")["receivers"]
 require(set(receiver) == {"name", "webhook_configs"}, "Only local drill receiver allowed")
-require(receiver["webhook_configs"] == [{"url": "http://receiver:8099/events", "send_resolved": True}],
+require(receiver["webhook_configs"] == [{
+    "url": "http://receiver:8099/events", "send_resolved": True,
+    "http_config": {"authorization": {"credentials_file": "/run/secrets/webhook-token"}},
+}],
         "Expected local firing and resolution")
 panels = json.loads((lab / "grafana/dashboards/operations.json").read_text())["panels"]
 sources = {s["uid"] for s in load("grafana/provisioning/datasources/sources.yaml")["datasources"]}
@@ -38,6 +41,11 @@ require(sources == {"hm-prom", "hm-loki", "hm-tempo"}, "Missing data source")
 rules = [r for group in load("prometheus/rules.yml")["groups"] for r in group["rules"]]
 alerts = {r["alert"] for r in rules if "alert" in r}
 records = {r["record"] for r in rules if "record" in r}
+require(len(alerts) == 18 and len(records) == 21 and len(rules) == 39, "Unexpected rule inventory")
+require(len(panels) == len({p["id"] for p in panels}) == 29, "Unexpected dashboard inventory")
+tested = {example["alertname"] for case in load("prometheus/rules.test.yml")["tests"]
+          for example in case.get("alert_rule_test", []) if example["exp_alerts"]}
+require(tested == alerts, "Every alert needs a positive fixture")
 doc = (root / "docs/runbooks/observability.md").read_text()
 metrics = (root / "src/observability/metrics.ts").read_text()
 names = {"hodemail_" + name for name in re.findall(r'this\.(?:gauge|counter|histogram)\(\s*"(\w+)"', metrics)}
@@ -74,6 +82,9 @@ for sample in ("hodemail_provider_attempts_total", 'hodemail_http_requests_total
     require(resets_before_aggregation(valid), "Allow per-series increases")
     require(not resets_before_aggregation(invalid), "Reject resets after aggregation")
     require(not resets_before_aggregation(f"{valid} + {invalid}"), "Check every counter")
+for rule in rules:
+    require(resets_before_aggregation(rule["expr"]),
+            f"Handle counter resets before aggregation in {rule.get('record') or rule.get('alert')}")
 for panel in panels:
     for target in panel["targets"]:
         require(resets_before_aggregation(target["expr"]),

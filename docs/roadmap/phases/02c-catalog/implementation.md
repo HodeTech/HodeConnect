@@ -28,3 +28,9 @@ Yerel ARM64 geliştirme makinesi, Node 22.23.1, pnpm 12.18.0 ve geçici PostgreS
 [Dağıtım ve geri dönüş](../../../runbooks/catalog.md) için eski süreçleri durdurun, geçişleri ve yetkileri doğrulayın. Yeni nesli aynı paketle açın. Beklenmeyen `503`, görünmeyen izin, değişen çıktı veya artan politika reddinde etkilenen kapsamı durdurun. Onaylı içeriği ileri nesilde geri getirin. [Kuyruk](../../../engineering/queue-worker.md) ve kanıt kayıtlarını silmeyin.
 
 **Açık kanıtlar.** M2c-05 görsel varlık ve istemci uyumu, M2c-07 seçilmiş ilk ürün, gerçek metin, alan ve ikinci inceleme, M2c-08 bağımsız üçüncü ürün deneyi, arşiv, kontrollü dağıtım ve kurtarma. M2-03 ortak kapasite, M2b dış alarm ve M3 sağlayıcı yetkisi ayrıca açıktır. [Sürüm notları](../../../../CHANGELOG.md).
+
+## M2c-01, M2c-02 ve M2c-04 · İptal ve içerik sınırları
+
+22 Aralık 2026 · `8fe8da5` üzerine yerel değişiklik · Platform ve test · [Kabul](../../acceptance.md) T03, T05, T33–T34. [Yayın](../../../../src/storage/catalog.ts) 500 satırlık sayfalarla aynı işlemde tamamlanır. [Birleşik işçi](../../../../src/storage/store.ts) gönderim öncesi kayıtlı iptali de denetler. Tek seçim çağrısında en çok 16 iptal edilmiş iş kapatılır. [Katalog testi](../../../../test/catalog.test.ts) 501 işin işaretlenmesini, seçim sonrası dil izni kaldırılıp yeniden verilse bile taşıyıcıya çağrı yapılmamasını, en büyük marka, metin ve izin listelerini, çakışan izinleri ve HTML metin kaçışını sınar. `pulse-1` rengi ve eski içerik özetleri korunur. Son kontrolden sonraki dış çağrı geri çekilemeyebilir.
+
+[Çevrimdışı sonuçlar](qualification.md) ve [geri alma](../../../runbooks/catalog.md) geçerlidir. Büyük kuyruklarda kilit süresi ve gerçek teslimat ölçülmedi. Uyumsuzlukta gönderimi durdurun ve iptalleri koruyarak ileri nesilde onarımı doğrulayın. [Sürüm notları](../../../../CHANGELOG.md)

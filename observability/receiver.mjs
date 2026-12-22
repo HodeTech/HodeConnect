@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 // A disposable, isolated observer. Never forward the webhook or persist labels.
@@ -45,45 +47,90 @@ async function watch(target, url) {
   };
   await check();
 }
-void watch("prometheus", "http://prometheus:9090/-/ready");
-void watch("alertmanager", "http://alertmanager:9093/-/ready");
-
-createServer(async (req, res) => {
-  if (req.method === "GET" && req.url === "/events") {
-    res
-      .writeHead(200, { "Content-Type": "application/json" })
-      .end(JSON.stringify({ health, sequence, history }));
-    return;
-  }
-  if (req.method !== "POST" || req.url !== "/events") {
-    res.writeHead(404).end();
-    return;
-  }
-  try {
-    let body = "";
-    for await (const chunk of req) {
-      body += chunk;
-      if (body.length > 262144) throw Error();
-    }
-    for (const event of JSON.parse(body).alerts) {
-      const name = event.labels.alertname;
-      const started = Date.parse(event.startsAt);
-      if (
-        typeof name !== "string" ||
-        !/^HodeMail[A-Za-z]{1,64}$/.test(name) ||
-        !Number.isFinite(started) ||
-        !["firing", "resolved"].includes(event.status)
-      )
-        throw Error();
-      record(
-        event.labels.job === "collector" ? "collector" : "other",
-        name,
-        event.status,
-        started,
+export function receiver(webhook, historyKey) {
+  if (
+    webhook === historyKey ||
+    ![webhook, historyKey].every((v) => /^[A-Za-z0-9_-]{43}$/.test(v))
+  )
+    throw Error("Separate receiver credentials required");
+  const server = createServer(
+    {
+      requestTimeout: 5000,
+      headersTimeout: 4000,
+      connectionsCheckingInterval: 1000,
+      maxHeaderSize: 4096,
+    },
+    async (req, res) => {
+      if (!["GET", "POST"].includes(req.method) || req.url !== "/events") {
+        res.writeHead(404).end();
+        return;
+      }
+      const expected = Buffer.from(
+        "Bearer " + (req.method === "GET" ? historyKey : webhook),
       );
-    }
-    res.writeHead(200).end();
-  } catch {
-    res.writeHead(400).end();
-  }
-}).listen(8099, "0.0.0.0");
+      const provided = Buffer.from(req.headers.authorization ?? "");
+      if (
+        req.headersDistinct.authorization?.length !== 1 ||
+        provided.length !== expected.length ||
+        !timingSafeEqual(provided, expected)
+      ) {
+        res.writeHead(401, { Connection: "close" }).end();
+        return;
+      }
+      if (req.method === "GET") {
+        res
+          .writeHead(200, {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          })
+          .end(JSON.stringify({ health, sequence, history }));
+        return;
+      }
+      try {
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+          size += chunk.length;
+          if (size > 262144) {
+            res.writeHead(413, { Connection: "close" }).end();
+            return;
+          }
+          chunks.push(chunk);
+        }
+        const { alerts } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        if (!Array.isArray(alerts) || !alerts.length) throw Error();
+        const events = alerts.map((event) => {
+          const name = event.labels.alertname;
+          const started = Date.parse(event.startsAt);
+          if (
+            typeof name !== "string" ||
+            !/^HodeMail[A-Za-z]{1,64}$/.test(name) ||
+            !Number.isFinite(started) ||
+            !["firing", "resolved"].includes(event.status)
+          )
+            throw Error();
+          return [
+            event.labels.job === "collector" ? "collector" : "other",
+            name,
+            event.status,
+            started,
+          ];
+        });
+        for (const event of events) record(...event);
+        res.writeHead(200).end();
+      } catch {
+        res.writeHead(400).end();
+      }
+    },
+  );
+  server.maxConnections = 32;
+  return server;
+}
+
+if (import.meta.main) {
+  const read = (name) =>
+    readFileSync("/run/secrets/" + name + "-token", "utf8").trim();
+  receiver(read("webhook"), read("history")).listen(8099, "0.0.0.0");
+  void watch("prometheus", "http://prometheus:9090/-/ready");
+  void watch("alertmanager", "http://alertmanager:9093/-/ready");
+}

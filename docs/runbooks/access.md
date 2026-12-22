@@ -1,11 +1,11 @@
 # Bir servisi durdurma ve anahtar iptali
 
-**Kapsam** M2-01, sürüm 0.2.0. Komutlar ayrı bir PostgreSQL hesabıyla çalışır. İşletim işlemlerini müşteri API’sine açmaz. Önce yetkili bir test ortamında dene. Komutun kullandığı uygulama kaydı, hizmetin etkin kaydıyla aynı olmalı.
+**Kapsam** M2-01 ve M2-05, şema 007. Komutlar ayrı bir PostgreSQL hesabıyla çalışır. İşletim işlemlerini müşteri API’sine açmaz. Önce yetkili bir test ortamında dene. Komutun kullandığı uygulama kaydı, hizmetin etkin kaydıyla aynı olmalı.
 
 ## Hazırlık
 
-1. [Kurulum](../pilot.md) adımlarını izle. [002.sql](../../db/002.sql) geçişi uygulanmış, tüm API ve işçi süreçleri güncellenmiş, ilgili servis en az bir kez başlatılmış olmalı. Eski sürümler kısıtlamayı uygulamaz.
-2. Veritabanı sahibi, ayrı bir operatör hesabına bağlantı ve `public` şemasını kullanma izni verir. Hesap tablo sahibi olamaz. Yönetici, rol değiştirme, RLS atlama, şema oluşturma ve mesaj okuma yetkisi verme. Aşağıda örnek rol adı `hm_operator`. Kalıcı ortamda her operatör için ayrı oturum kimliği kullan.
+1. [Kurulum](../pilot.md) adımlarını izle. [007.sql](../../db/007.sql) dahil tüm geçişler ve [özel mod rolleri](private.md) uygulanmış, tüm API ve işçi süreçleri güncellenmiş, ilgili servis en az bir kez başlatılmış olmalı. Eski sürümler kısıtlamayı uygulamaz.
+2. Veritabanı sahibi, ayrı bir operatör hesabına bağlantı ve `public` şemasını kullanma izni verir. Hesap `NOINHERIT` olmalı. Başka bir role üye olmamalı ve tablo sahibi olmamalı. Yönetici, rol değiştirme, RLS atlama, şema oluşturma ve mesaj okuma yetkisi verme. Aşağıda örnek rol adı `hm_operator`. Kalıcı ortamda her operatör için ayrı oturum kimliği kullan.
 
 ```sql
 GRANT SELECT (scope) ON public.hm_stream TO hm_operator;
@@ -13,7 +13,7 @@ GRANT SELECT, INSERT (scope, revision, action, ticket, credential_id)
   ON public.hm_control TO hm_operator;
 ```
 
-3. Güvenilir bir operatör oturumuna sır yöneticisinden `HM_CONTROL_DB` ve korumalı kayıt dosyasının yolu `HM_REGISTRY` sağla. Operatörün `HM_MASTER`, uygulama anahtarı veya AWS erişimine ihtiyacı yoktur. Operatör bağlantısını API ve işçi süreçlerine verme. `pnpm build` ardından proje kökünde çalış. Demo operatör bağlantısını dışarı açmaz. `pnpm test` ayrı rollerle işlemleri otomatik doğrular.
+3. Güvenilir bir operatör oturumuna sır yöneticisinden `HM_CONTROL_DB` ve korumalı kayıt dosyasının yolu `HM_REGISTRY` sağla. Uzak bağlantıda `sslmode=verify-full` ve güvenilir sunucu sertifikası kullan. Operatörün `HM_MASTER`, uygulama anahtarı veya AWS erişimine ihtiyacı yoktur. Operatör bağlantısını API ve işçi süreçlerine verme. `pnpm build` ardından proje kökünde çalış. Demo operatör bağlantısını dışarı açmaz. `pnpm test` ayrı rollerle işlemleri otomatik doğrular.
 
 ## Müdahale sırası
 
@@ -49,3 +49,27 @@ pnpm control status "$scope"
 `paused=false` durumu gönderim engelini kaldırır. `enabled=false` veya iptal edilmiş anahtarı değiştirmez. Süresi dolmamış eski işler devam edebilir. Etkilenen ve bağımsız bir serviste sentetik birer örnek ve olay akışını izle.
 
 **Komut başarısızsa** önce `status` ile gerçek durumu belirle. Eski revizyon, yanlış rol, farklı kayıt dosyası, eksik geçiş veya kilit zaman aşımı olasıdır. Sonucu görmeden revizyon artırma. Kontrol veritabanına erişilemiyorsa [kurtarma talimatına](recovery.md) göre gönderim çıkışını altyapıdan kapat. Başarısız bir komutu durdurma kanıtı sayma.
+
+## Bekleyen kanıt ve mutabakat
+
+Veritabanı sahibi izole bir denetim oturumu için `NOINHERIT` özellikli, grup üyeliği ve yazma izni olmayan ayrı bir `hm_audit` hesabı hazırlayabilir. Kapsam ayarı bağlantı sahibi tarafından değiştirilebilir. Bu hesabı yalnızca yedekteki tüm kapsamlar için yetkili denetçiye, süreli ve kayıtlı olarak ver. Uygulamalara ve komut satırı operatörüne verme.
+
+```sql
+GRANT SELECT ON public.hm_review, public.hm_ledger TO hm_audit;
+GRANT SELECT(scope,id,state,changed) ON public.hm_message TO hm_audit;
+```
+
+Denetçi onaylı `approved_scope` değişkenini `psql` oturumunda ayarlar. Çıktıyı korumalı olay kaydında tutar.
+
+```sql
+BEGIN READ ONLY;
+SELECT set_config('hodemail.scope', :'approved_scope', true);
+SELECT attempt, message_id, created, micros FROM public.hm_ledger
+WHERE outcome IS NULL ORDER BY created, attempt LIMIT 100;
+SELECT id, state, changed FROM public.hm_message
+WHERE state IN ('unknown','submitted','delayed') ORDER BY changed, id LIMIT 100;
+SELECT attempt, reason, recorded FROM public.hm_review ORDER BY recorded DESC LIMIT 100;
+COMMIT;
+```
+
+Eksik kanıtta ilk girişimi, rotayı ve doğrulanmış geri bildirimi eşleştir. Çelişkiyi ve en eski açık kaydı nöbetçiye ilet. Mevcut adaptörler deneme kimliğiyle sağlayıcı sorgusunu desteklemiyor. Süre dolduğu için mali kaydı serbest bırakma, mesajı silme veya tekrar gönderme. Sağlayıcı kanıtı olmadan üst saklama sınırı ve istisna süreci için veri sahibinin M0 kararı gerekiyor. İnceleme bitince geçici erişimi kaldır.

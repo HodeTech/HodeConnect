@@ -1,10 +1,9 @@
 import { observeConnectionLoss } from "../access/database.js";
-import { syntheticCapacity } from "../access/capacity.js";
+import { capacity } from "../storage/accounting.js";
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type RequestListener } from "node:http";
 import { createServer as secureServer } from "node:https";
 import { tlsConfig, workload, protectedFile } from "../access/tls.js";
-import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { type App, digest, scope } from "../access/registry.js";
@@ -17,9 +16,9 @@ export async function snapshot(pool: Pool, app: App) {
   try {
     await db.query("begin read only");
     await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
-    const capacity =
-      app.capacity ??
-      (app.route.type === "sink" ? syntheticCapacity : undefined);
+    const expected = {};
+    for (const from of Object.values(app.from))
+      if (from) Object.assign(expected, capacity(app, from)?.limits);
     const { rows } = await db.query<Snapshot>(
       `with available as (
     select profile,extract(epoch from statement_timestamp()-due)::float8 as age from public.hm_message
@@ -34,7 +33,7 @@ export async function snapshot(pool: Pool, app: App) {
    )
    select (select jsonb_object_agg(profile,jsonb_build_object('ready',ready,'oldest',oldest)) from classes) classes,
     extract(epoch from statement_timestamp())::float8 observed,
-    case when w.limits is null or w.limits=$2::jsonb then w.ledger end ledger,w.daily,
+    case when public.hm_policies($2::jsonb) then w.ledger end ledger,w.daily,
     exists(select 1 from public.hm_review where scope=$1) reviews,
     exists(select 1 from public.hm_suppression where scope=$1) suppressed,
     (select count(*)::int from available) as ready,
@@ -44,10 +43,7 @@ export async function snapshot(pool: Pool, app: App) {
     (select count(*)::int from outstanding where state='unknown') as held,
     coalesce((select max(age) from outstanding where state in ('submitted','delayed')),0) as awaiting,
     coalesce((select action='pause' from public.hm_control where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused from public.hm_window() w`,
-      [
-        scope(app),
-        capacity ? { ...capacity.application, tariff: capacity.tariff } : null,
-      ],
+      [scope(app), expected],
     );
     await db.query("commit");
     return rows[0]!;
@@ -136,7 +132,10 @@ export async function startDiagnostics(
   runtime: Pool,
 ) {
   const mode = process.env.HM_OBSERVABILITY;
-  if (!mode || mode === "off") return;
+  if (!mode || mode === "off") {
+    if (process.env.HM_OTLP === "on") throw Error("OTLP requires monitoring");
+    return;
+  }
   const container = mode === "demo-network";
   if (mode !== "local" && !container) throw Error("Invalid monitoring mode");
   if (
@@ -156,9 +155,7 @@ export async function startDiagnostics(
     throw Error("Separate telemetry environments or split registry");
   const tokenFile = process.env.HM_METRICS_TOKEN_FILE;
   if (!tokenFile) throw Error("Missing metrics token file");
-  const token = (tlsDir ? protectedFile(tokenFile) : readFileSync(tokenFile))
-    .toString("utf8")
-    .trim();
+  const token = protectedFile(tokenFile).toString("utf8").trim();
   if (apps.some((a) => a.credentials.some((c) => c.sha256 === digest(token))))
     throw Error("Separate product and scrape credentials");
   const port = Number(

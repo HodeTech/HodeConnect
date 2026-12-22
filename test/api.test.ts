@@ -4,11 +4,12 @@ import { control, credentialId } from "../src/access/control.js";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Agent, get } from "node:http";
+import { Agent, get, request } from "node:http";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { z } from "zod";
 import { server } from "../src/api/http.js";
+import { Traffic } from "../src/api/traffic.js";
 import { Store } from "../src/storage/store.js";
 import { Vault, opaque } from "../src/access/vault.js";
 import { decode } from "../src/shared/json.js";
@@ -17,6 +18,7 @@ import {
   submission,
   validCapabilities,
   validMessage,
+  validProblem,
   validEvent,
   validCursor,
 } from "../src/api/openapi.js";
@@ -140,10 +142,10 @@ function setup(t: TestContext) {
     fact,
   };
 }
-async function httpSetup(t: TestContext) {
+async function httpSetup(t: TestContext, keys?: Traffic) {
   const ctx = setup(t);
   const { apps, store, token } = ctx;
-  const api = server(apps, store);
+  const api = server(apps, store, undefined, undefined, undefined, keys);
   t.after(() => {
     api.close();
   });
@@ -167,14 +169,8 @@ async function httpSetup(t: TestContext) {
     assert.equal(response.status, status, JSON.stringify(data));
     assert.equal(response.headers.get("cache-control"), "no-store");
     if (status >= 400) {
-      const problem = z
-        .strictObject({
-          code: z.string(),
-          requestId: z.string(),
-          field: z.string().optional(),
-        })
-        .parse(data);
-      assert.equal(response.headers.get("x-request-id"), problem.requestId);
+      assert(validProblem(data));
+      assert.equal(response.headers.get("x-request-id"), data.requestId);
       assert(!JSON.stringify(data).includes(code.to.address));
     }
     if (status === 503) assert.equal(response.headers.get("retry-after"), "30");
@@ -198,6 +194,165 @@ async function httpSetup(t: TestContext) {
     });
   return { ...ctx, call, send, url };
 }
+
+test("M1-01 | credential pressure affects all operations and leaves a sibling key usable", async (t) => {
+  const keys = new Traffic(5, 250, 1);
+  const { url, token, rotated, call } = await httpSetup(t, keys);
+  const release = keys.acquire(digest(token));
+  const id = opaque("msg");
+  for (const [method, path] of [
+    ["GET", "capabilities"],
+    ["GET", "events"],
+    ["GET", "messages/" + id],
+    ["POST", "messages/" + id + "/cancel"],
+    ["POST", "messages"],
+  ] as const) {
+    const res = await fetch(url + path, {
+      method,
+      headers: { Authorization: "Bearer " + token },
+    });
+    assert.equal(res.status, 429);
+    assert.equal(res.headers.get("retry-after"), "1");
+    const problem: unknown = await res.json();
+    assert(validProblem(problem));
+    assert.equal(problem.code, "throttled");
+    assert.equal(problem.requestId, res.headers.get("x-request-id"));
+  }
+  await call("capabilities", 200, rotated);
+  release();
+  await call("capabilities", 200);
+});
+
+test("M1-01 | durable windows throttle new submissions across credentials and permit exact replay", async (t) => {
+  const { url, app, clock, rotated, send } = await httpSetup(t);
+  app.limitPerMinute = 1;
+  app.recipientLimitPerHour = 1;
+  const key = randomToken();
+  const first = await send(key);
+  const next = randomToken();
+  for (const [payload, seconds] of [
+    [alert, "60"],
+    [code, "3600"],
+  ] as const) {
+    const res = await fetch(url + "messages", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + rotated,
+        "Content-Type": "application/json",
+        "Idempotency-Key": next,
+      },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(res.status, 429);
+    assert.equal(res.headers.get("retry-after"), seconds);
+    const problem: unknown = await res.json();
+    assert(validProblem(problem));
+    assert.equal(problem.code, "throttled");
+    assert.equal(problem.requestId, res.headers.get("x-request-id"));
+  }
+  assert.deepEqual(await send(key, code, 202, rotated), first);
+  clock.now += 60000;
+  await send(next, alert, 202, rotated);
+});
+
+test("M1-03 | 410 recovery requires same-scope status access", async (t) => {
+  const { reader, clock, app, store, call, send } = await httpSetup(t);
+  const before = pageSchema.parse(await call("events?limit=100", 200, reader));
+  await call("events?after=" + vault.cursor(scope(app), "1"), 410, reader);
+  const first = await send(randomToken());
+  assert(validMessage(first));
+  const path = "messages/" + first.id;
+  await call(path + "/cancel", 400, undefined, {
+    ...cancel,
+    headers: { "Idempotency-Key": randomToken() },
+  });
+  await call(path + "/cancel", 400, undefined, { ...cancel, body: "{}" });
+  const cancelled = await call(path + "/cancel", 200, undefined, cancel);
+  clock.now += 8 * 86400000;
+  await store.sweep(app);
+  const error = await call("events?after=" + before.nextCursor, 410, reader);
+  assert(validProblem(error));
+  assert.equal(error.code, "cursor_expired");
+  await call(path, 403, reader);
+  assert.deepEqual(await call(path, 200), cancelled);
+  assert.deepEqual(
+    pageSchema.parse(await call("events", 200, reader)).items,
+    [],
+  );
+});
+
+test("M1-01 | the JSON limit applies to declared and streamed bytes before parsing", async (t) => {
+  const { url, send, token, call } = await httpSetup(t);
+  const raw = JSON.stringify(code);
+  const body = raw + " ".repeat(32768 - Buffer.byteLength(raw));
+  await send(
+    randomToken(),
+    body,
+    202,
+    token,
+    'application/json; charset="utf-8"',
+  );
+  await send(randomToken(), body + " ", 413);
+  const req = request(url + "messages", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+      "Idempotency-Key": randomToken(),
+      "Transfer-Encoding": "chunked",
+    },
+  });
+  const received = once(req, "response");
+  req.write(body);
+  req.end(" ");
+  const [res] = await received;
+  assert.equal(res.statusCode, 413);
+  let response = "";
+  for await (const chunk of res) response += chunk;
+  assert.deepEqual(JSON.parse(response), {
+    code: "oversized",
+    requestId: res.headers["x-request-id"],
+  });
+  await call("messages", 400, token, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: raw,
+  });
+  await call("events?limit=101", 400);
+  const head = await fetch(url + "capabilities", {
+    method: "HEAD",
+    headers: { Authorization: "Bearer " + token },
+  });
+  assert.equal(head.status, 404);
+  assert.equal(await head.text(), "");
+});
+
+test("M1-01 | schema and mailbox checks agree, 422 hints never expose arbitrary properties", async (t) => {
+  const { send } = await httpSetup(t);
+  const cases = z
+    .object({ accept: z.array(z.string()), reject: z.array(z.string()) })
+    .parse(decode(readFileSync("contracts/examples/recipient-cases.json")));
+  for (const address of cases.accept)
+    await send(randomToken(), { ...code, to: { address } });
+  for (const address of cases.reject) {
+    const result = await send(randomToken(), { ...code, to: { address } }, 422);
+    assert(validProblem(result));
+    assert.equal(result.field, "to");
+  }
+  const bad = structuredClone(renewal);
+  assert(bad.template.key === "renewal-reminder");
+  bad.template.variables.renewalDate = "2027-02-29";
+  const result = await send(randomToken(), bad, 422);
+  assert(validProblem(result));
+  assert.equal(result.field, "template");
+  const unknown = await send(
+    randomToken(),
+    { ...code, arbitrary: "ignored" },
+    422,
+  );
+  assert(validProblem(unknown));
+  assert.equal(unknown.field, undefined);
+});
 
 test("M1-01 | keep-alive preserves JSON and retry hints beyond 200 requests", async (t) => {
   const { url, token, store } = await httpSetup(t);
@@ -440,6 +595,7 @@ test("feedback before receipt wins, stops queued copy, changed routes cannot sil
 test("cursor retention and status reconciliation", async (t) => {
   const { clock, store, fresh } = setup(t);
   const a = fresh("retention");
+  await store.ready(a);
   const cursor = (await store.events(principal(a), undefined, 10)).nextCursor;
   const m = await store.submit(principal(a), alert, randomToken());
   await dispatch(store, a, new Sink());

@@ -3,6 +3,7 @@ import json
 import re
 from copy import deepcopy
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
@@ -14,12 +15,22 @@ from relavium import check_relavium
 root = Path(__file__).resolve().parents[1]
 spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
-for path, item in spec["paths"].items():
-    for method in ("get", "post"):
-        if method in item and item[method]["responses"].get("429") != {"$ref": "#/components/responses/Throttled"}:
-            raise ValueError(f"Missing throttling contract on {method} {path}")
-if not spec["components"]["responses"]["Throttled"]["headers"]["Retry-After"]["required"]:
-    raise ValueError("Every throttled operation must include Retry-After")
+operations = [
+    (path, method, operation)
+    for path, item in spec["paths"].items()
+    for method, operation in item.items()
+    if method in ("get", "put", "post", "delete", "options", "head", "patch", "trace")
+]
+for path, method, operation in operations:
+    if operation["responses"].get("429") != {"$ref": "#/components/responses/Throttled"}:
+        raise ValueError(f"Missing throttling contract on {method} {path}")
+throttled = spec["components"]["responses"]["Throttled"]
+retry = throttled["headers"]["Retry-After"]
+if not retry["required"] or retry["schema"] != {"type": "integer", "minimum": 1}:
+    raise ValueError("Every throttled operation must include positive integer Retry-After seconds")
+problem = throttled["content"]["application/json"]
+if problem["schema"] != {"$ref": "#/components/schemas/Problem"} or problem["example"]["code"] != "throttled":
+    raise ValueError("Expected a throttled Problem")
 if spec["info"]["version"] != json.loads((root / "package.json").read_text())["version"]:
     raise ValueError("Contract and service release metadata disagree")
 checker = FormatChecker()
@@ -40,8 +51,14 @@ for key, example in examples.items():
     fixtures[key] = sample
 
 check_relavium(fixtures, accepts)
+addresses = json.loads((root / "contracts/examples/recipient-cases.json").read_text())
+for address in addresses["accept"]:
+    accepts("Recipient", {"address": address})
+accepts("Problem", problem["example"])
+accepts("Problem", dict(problem["example"], code="unsupported"), False)
 
 invalid = [
+    *(("login", "to.address", address) for address in addresses["reject"]),
     ("login", "provider", "ses"),
     ("login", "project", "foreign"),
     ("login", "to.address", "two@example.net,other@example.org"),
@@ -100,8 +117,7 @@ cap, login, queued, page = [json.loads(block) for block in re.findall(r"```json\
 if login != fixtures["login"]:
     raise ValueError("Integration guide disagrees with the sign-in fixture")
 responses = {}
-for path, item in spec["paths"].items():
-    operation = item.get("post", item.get("get"))
+for path, method, operation in operations:
     result = operation["responses"]
     payload = (result.get("202") or result["200"])["content"]["application/json"]
     accepts(payload["schema"]["$ref"].split("/")[-1], payload["example"])
@@ -122,10 +138,11 @@ for path in [*sorted(root.glob("*.md")), *sorted((root / "docs").rglob("*.md"))]
             if child.type not in ("link_open", "image"):
                 continue
             url = child.attrGet("href") or child.attrGet("src")
-            if url.startswith("https://"):
+            link = urlsplit(url)
+            if link.scheme in ("https", "http", "mailto") or not link.path:
                 continue
-            target = (path.parent / url.split("#")[0]).resolve()
+            target = (path.parent / unquote(link.path)).resolve()
             if root not in target.parents or not target.is_file():
                 raise ValueError(f"Missing or external file in {path.name}: {url}")
             links += 1
-print(f"OpenAPI, {len(fixtures)} fixtures, {len(invalid)+5} invalid cases, {len(responses)} responses, both guides and {links} local links passed")
+print(f"OpenAPI, {len(fixtures)} fixtures, {len(invalid)+6} invalid cases, {len(responses)} responses, both guides and {links} local links passed")

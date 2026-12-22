@@ -3,13 +3,13 @@ groups:
     interval: 5s
     rules:
       - record: hodemail:requests:rate5m
-        expr: sum by (operation,status) (rate(hodemail_http_requests_total[5m]))
+        expr: sum by (service_id,environment,provider,operation,status,status_family,reason) (rate(hodemail_http_requests_total[5m]))
       - record: hodemail:request_seconds:p95
-        expr: histogram_quantile(0.95, sum by (le,operation) (rate(hodemail_http_request_duration_seconds_bucket[5m])))
+        expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider,operation,status_family) (rate(hodemail_http_request_duration_seconds_bucket[5m])))
       - record: hodemail:queue_seconds:p95
         expr: histogram_quantile(0.95, sum by (le,service_id,environment,provider,profile) (rate(hodemail_queue_wait_seconds_bucket[5m])))
       - record: hodemail:snapshot:fresh
-        expr: (time() - hodemail_snapshot_timestamp_seconds < 20) and (time() - hodemail_snapshot_timestamp_seconds >= 0) and (hodemail_snapshot_timestamp_seconds > 0)
+        expr: (time() - hodemail_snapshot_timestamp_seconds < bool 20) == 1 and (time() - hodemail_snapshot_timestamp_seconds >= 0) and (hodemail_snapshot_timestamp_seconds > 0)
       - record: hodemail:scope_missing
         expr: max by (service_id,environment,provider) (hodemail_scope_expected == 1) unless on (service_id,environment,provider) hodemail:snapshot:fresh
       - record: hodemail:coverage:complete
@@ -22,26 +22,36 @@ groups:
         expr: max without (instance,job,role) (hodemail_class_ready and on (job,instance,service_id) hodemail:snapshot:fresh)
       - record: hodemail:class_oldest_seconds:max
         expr: max without (instance,job,role) (hodemail_class_oldest_seconds and on (job,instance,service_id) hodemail:snapshot:fresh)
+      - record: hodemail:ledger_complete:min
+        expr: |
+          min by (service_id,environment,provider) (
+            (hodemail_ledger_complete and on (job,instance,service_id,environment,provider) hodemail:snapshot:fresh)
+            or on (job,instance,service_id,environment,provider)
+              (0 * (hodemail:snapshot:fresh or hodemail_scope_expected{role=~"worker|all"}))
+          )
+      - record: hodemail:dispatch_configured:min
+        expr: |
+          min by (service_id,environment,provider) (
+            (hodemail_dispatch_configured and on (job,instance,service_id,environment,provider) hodemail:snapshot:fresh)
+            or on (job,instance,service_id,environment,provider)
+              (0 * (hodemail:snapshot:fresh or hodemail_scope_expected{role=~"worker|all"}))
+          )
       - record: hodemail:ledger_attempts:max
-        expr: max without (instance,job,role) (hodemail_ledger_attempts and on (job,instance,service_id) hodemail:snapshot:fresh and on (job,instance,service_id) (hodemail_ledger_complete == 1))
+        expr: max without (instance,job,role) (hodemail_ledger_attempts and on (job,instance,service_id) hodemail:snapshot:fresh) and on (service_id,environment,provider) (hodemail:ledger_complete:min == 1)
       - record: hodemail:ledger_usd_micros:max
-        expr: max without (instance,job,role) (hodemail_ledger_usd_micros and on (job,instance,service_id) hodemail:snapshot:fresh and on (job,instance,service_id) (hodemail_ledger_complete == 1))
+        expr: max without (instance,job,role) (hodemail_ledger_usd_micros and on (job,instance,service_id) hodemail:snapshot:fresh) and on (service_id,environment,provider) (hodemail:ledger_complete:min == 1)
       - record: hodemail:application_utilization_ratio:max
-        expr: max without (instance,job,role) (hodemail_application_utilization_ratio and on (job,instance,service_id) hodemail:snapshot:fresh and on (job,instance,service_id) (hodemail_ledger_complete == 1))
+        expr: max without (instance,job,role) (hodemail_application_utilization_ratio and on (job,instance,service_id) hodemail:snapshot:fresh) and on (service_id,environment,provider) (hodemail:ledger_complete:min == 1)
       - record: hodemail:scope_restricted:max
         expr: max without (instance,job,role) (hodemail_scope_restricted and on (job,instance,service_id) hodemail:snapshot:fresh)
-      - record: hodemail:dispatch_configured:max
-        expr: max without (instance,job,role) (hodemail_dispatch_configured and on (job,instance,service_id) hodemail:snapshot:fresh)
-      - record: hodemail:ledger_complete:max
-        expr: max without (instance,job,role) (hodemail_ledger_complete and on (job,instance,service_id) hodemail:snapshot:fresh)
       - record: hodemail:eligible:increase5m
-        expr: sum by (operation) (increase(hodemail_http_requests_total{operation!="other",status=~"2..|5.."}[5m]))
+        expr: sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[5m]))
       - record: hodemail:burn:ratio5m
-        expr: (sum by (operation) (increase(hodemail_http_requests_total{operation!="other",status=~"5.."}[5m])) / hodemail:eligible:increase5m) / 0.001
+        expr: (sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[5m])) / hodemail:eligible:increase5m) / 0.001
       - record: hodemail:eligible:increase1h
-        expr: sum by (operation) (increase(hodemail_http_requests_total{operation!="other",status=~"2..|5.."}[1h]))
+        expr: sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[1h]))
       - record: hodemail:burn:ratio1h
-        expr: (sum by (operation) (increase(hodemail_http_requests_total{operation!="other",status=~"5.."}[1h])) / hodemail:eligible:increase1h) / 0.001
+        expr: (sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[1h])) / hodemail:eligible:increase1h) / 0.001
       - record: hodemail:transitions:increase5m
         expr: sum by (state,provider) (increase(hodemail_transitions_total[5m]))
   - name: hodemail.alerts
@@ -53,7 +63,7 @@ groups:
         labels: {severity: critical, owner: platform}
         annotations: {summary: "Scrape failed. Check process and network before restarting."}
       - alert: HodeMailInventoryMissing
-        expr: absent(up{job="hodemail"}) or absent(up{job="collector"})
+        expr: absent(up{job="hodemail"}) or absent(up{job="collector"}) or absent(up{job="alertmanager"}) or absent(up{job="backends"})
         for: 1m
         labels: {severity: critical, owner: platform}
         annotations: {summary: "Expected scrape job is absent."}
@@ -84,9 +94,9 @@ groups:
         annotations: {summary: "Inspect outstanding provider evidence, delays and redrive."}
       - alert: HodeMailServerErrors
         expr: |
-          (sum by (operation) (increase(hodemail_http_requests_total{status=~"5.."}[5m]))
-            / sum by (operation) (increase(hodemail_http_requests_total[5m])) > 0.05)
-            and on (operation) sum by (operation) (increase(hodemail_http_requests_total[5m])) >= 20
+          (sum by (operation) (increase(hodemail_http_requests_total{operation!="other",reason!="paused",status=~"5.."}[5m]))
+            / hodemail:eligible:increase5m > 0.05)
+            and on (operation) hodemail:eligible:increase5m >= 20
         for: 1m
         labels: {severity: warning, owner: backend}
         annotations: {summary: "Sustained server errors. Check intentional stops and database health."}
@@ -122,7 +132,7 @@ groups:
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Check application capacity and open holds before increasing volume."}
       - alert: HodeMailLedgerIncomplete
-        expr: hodemail:ledger_complete:max == 0
+        expr: hodemail:ledger_complete:min == 0
         for: 15s
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Verify ledger size, currency and clock before interpreting costs."}
@@ -137,7 +147,7 @@ groups:
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Expected scope has no fresh worker snapshot."}
       - alert: HodeMailMissingWorker
-        expr: up{job="hodemail",instance="worker:9465"} == 1 unless on (instance) hodemail_snapshot_timestamp_seconds
+        expr: up{job="hodemail",role=~"worker|all"} == 1 unless on (job,instance) hodemail_snapshot_timestamp_seconds
         for: 30s
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Worker reachable but no queue snapshots."}

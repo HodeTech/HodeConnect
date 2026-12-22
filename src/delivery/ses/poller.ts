@@ -53,10 +53,11 @@ export function poller(
 ) {
   return async (signal: AbortSignal) => {
     const messages = await inbox.receive(signal);
-    let failed = false,
-      healthy = true;
+    const failures = new Set<string>();
+    let healthy = true;
     for (const m of messages) {
       if (signal.aborted) break;
+      let phase = "normalize";
       try {
         if (!m.Body || !m.ReceiptHandle) {
           healthy = false;
@@ -79,14 +80,19 @@ export function poller(
           obs?.feedback(app, "quarantine");
           continue;
         }
-        if (await store.feedback(app, item))
+        phase = "persist";
+        if (await store.feedback(app, item)) {
+          phase = "acknowledge";
           await inbox.remove(m.ReceiptHandle, signal);
-        else healthy = false;
+        } else healthy = false;
       } catch {
-        failed = true;
+        failures.add(phase);
       }
     }
-    if (failed) throw Error("Incomplete feedback batch");
+    if (failures.size)
+      throw Error(
+        "Incomplete feedback batch during " + [...failures].join(", "),
+      );
     return healthy && !signal.aborted;
   };
 }

@@ -7,11 +7,11 @@
 | M2c-01 | local | Sınırlı değişkenler, iki dil, güvenli metin ve HTML, deterministik üretim | T03, T33 | [Kanıt](implementation.md) |
 | M2c-02 | local | Kapsam, marka adı, renk, metin işareti ve gönderici alan adı kontrolü | T09, T32, T33 | [Kanıt](implementation.md) |
 | M2c-03 | local | Ürüne özgü şablonlar, açık izinler, keşif ve kabul eşleşmesi | T02, T03, T32 | [Kanıt](implementation.md) |
-| M2c-04 | local | Kalıcı nesil, içerik özeti, eski işçi engeli, önceki sürümü tüketme ve iptal | T04, T05, T08, T34 | [Kanıt](implementation.md) |
+| M2c-04 | local | Kalıcı nesil, içerik özeti, eski işçi engeli, önceki sürümü tüketme ve seçim sonrasında dil iznini iptal etme | T04, T05, T08, T34 | [Kanıt](implementation.md) |
 | M2c-05 | active | Marka dosyası onayı, statik logo ve erişilebilirlik, istemci uyumu, sözleşme ve içerik sürümlerinin bağımsız yayın denetimi | T03, T09, T33 | [Yerel inceleme](qualification.md) |
 | M2c-06 | local | İki ürün ve üçüncü kapsam için sentetik önizleme ve izolasyon kanıtı | T09, T32, T34 | [Kanıt](implementation.md) |
 | M2c-07 | active | İlk canlı ürünün gerçek içerikleri, yetkisi, iki dilde bağımsız inceleme ve geri alma provası | T05, T09, T33, T35 | [UptimeFinch](qualification.md) |
-| M2c-08 | local | İzni kaldırılmış eski işleri yeniden açmadan üçüncü ürün kabul deneyi, özel rollerde katalog geçişi ve güncel OpenAPI ile arşiv doğrulama, kapalı nesilden ayrı izinle geri dönüş ve onaylı teslim paketi | T12, T17, T32, T34, T35 | [Arşiv ve kurtarma](qualification.md) |
+| M2c-08 | local | İzni kaldırılmış eski işleri yeniden açmadan üçüncü ürün kabul deneyi, özel rollerde katalog geçişi, sabit referans ve güncel OpenAPI ile arşiv doğrulama, kapalı nesilden ayrı izinle geri dönüş ve yerel teslim provası | T12, T17, T32, T34, T35 | [Arşiv ve kurtarma](qualification.md) |
 
 [Kabul incelemesinde](../00-scope/review.md) M2c-08 için yalnız çevrimdışı teknik prova kabul edildi. Bağımsız ürün kabulü, korumalı arşivden kurtarma ve imzalı teslim kaydı zorunlu. M2c-05 ve M2c-07 için marka uyumu ve ürünün geçiş kararı açık.
 

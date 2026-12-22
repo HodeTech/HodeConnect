@@ -56,7 +56,17 @@ tests:
     interval: 5s
     input_series:
       - series: 'hodemail_http_requests_total{operation="submit",status="503"}'
-        values: '0+1x80'
+        values: '0+1x80 80+0x80'
+      - series: 'hodemail_http_requests_total{operation="submit",status="422"}'
+        values: '0+99x160'
+      - series: 'hodemail_http_requests_total{operation="submit",status="429"}'
+        values: '0+99x160'
+      - series: 'hodemail_http_requests_total{operation="events",status="422"}'
+        values: '0+99x160'
+      - series: 'hodemail_http_requests_total{operation="other",status="503"}'
+        values: '0+99x160'
+      - series: 'hodemail_http_requests_total{operation="status",status="503",reason="paused"}'
+        values: '0+99x160'
       - series: 'hodemail_http_requests_total{operation="events",status="503"}'
         values: '0 1+0x80'
     alert_rule_test:
@@ -65,6 +75,9 @@ tests:
         exp_alerts:
           - exp_labels: {operation: submit, severity: warning, owner: backend}
             exp_annotations: {summary: "Sustained server errors. Check intentional stops and database health."}
+      - eval_time: 12m
+        alertname: HodeMailServerErrors
+        exp_alerts: []
   - name: missing target inventory
     interval: 5s
     alert_rule_test:
@@ -74,6 +87,10 @@ tests:
           - exp_labels: {job: collector, owner: platform, severity: critical}
             exp_annotations: {summary: "Expected scrape job is absent."}
           - exp_labels: {job: hodemail, owner: platform, severity: critical}
+            exp_annotations: {summary: "Expected scrape job is absent."}
+          - exp_labels: {job: alertmanager, owner: platform, severity: critical}
+            exp_annotations: {summary: "Expected scrape job is absent."}
+          - exp_labels: {job: backends, owner: platform, severity: critical}
             exp_annotations: {summary: "Expected scrape job is absent."}
   - name: sustained burn versus a short spike, low traffic and recovery
     interval: 1m
@@ -187,3 +204,141 @@ tests:
         exp_samples:
           - labels: '{outcome="not_accepted"}'
             value: 1
+  - name: role discovery, freshness boundary, queue and service alarms
+    interval: 5s
+    input_series:
+      - series: 'up{job="hodemail",role="worker",instance="replica:9988"}'
+        values: '1x16'
+      - series: 'up{job="hodemail",role="api",instance="worker:9465"}'
+        values: '1x16'
+      - series: 'hodemail_snapshot_timestamp_seconds{instance="frozen"}'
+        values: '5x16'
+      - series: 'hodemail_snapshot_timestamp_seconds{instance="live"}'
+        values: '0+5x16'
+      - series: 'hodemail_unknown_oldest_seconds{instance="live"}'
+        values: '121x16'
+      - series: 'hodemail_feedback_oldest_seconds{instance="live"}'
+        values: '301x16'
+      - series: 'hodemail_ready'
+        values: '0x16'
+      - series: 'hodemail_pool_waiting'
+        values: '1x16'
+      - series: 'scrape_samples_scraped{job="hodemail"}'
+        values: '6001x16'
+      - series: 'hodemail_export_failures_total{instance="api",signal="logs"}'
+        values: '0 1x15'
+      - series: 'hodemail_feedback_total{result="complaint",service_id="a"}'
+        values: '0 1x15'
+      - series: 'hodemail_feedback_total{result="invalid",service_id="b"}'
+        values: '0 1x15'
+    promql_expr_test:
+      - expr: hodemail:snapshot:fresh{instance="frozen"}
+        eval_time: 20s
+        exp_samples:
+          - labels: 'hodemail:snapshot:fresh{instance="frozen"}'
+            value: 1
+      - expr: hodemail:snapshot:fresh{instance="frozen"}
+        eval_time: 25s
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 65s
+        alertname: HodeMailMissingWorker
+        exp_alerts:
+          - exp_labels: {instance: "replica:9988", job: hodemail, role: worker, severity: warning, owner: platform}
+            exp_annotations: {summary: "Worker reachable but no queue snapshots."}
+      - eval_time: 65s
+        alertname: HodeMailSnapshotStale
+        exp_alerts:
+          - exp_labels: {instance: frozen, severity: warning, owner: platform}
+            exp_annotations: {summary: "Queue gauges are stale. Do not interpret them as zero."}
+      - eval_time: 65s
+        alertname: HodeMailUnknownHandoff
+        exp_alerts:
+          - exp_labels: {instance: live, severity: critical, owner: delivery}
+            exp_annotations: {summary: "Unresolved handoff. Reconcile without resend."}
+      - eval_time: 65s
+        alertname: HodeMailFeedbackOutstanding
+        exp_alerts:
+          - exp_labels: {instance: live, severity: warning, owner: delivery}
+            exp_annotations: {summary: "Inspect outstanding provider evidence, delays and redrive."}
+      - eval_time: 65s
+        alertname: HodeMailNotReady
+        exp_alerts:
+          - exp_labels: {severity: critical, owner: platform}
+            exp_annotations: {summary: "Check primary connectivity and worker cycles."}
+      - eval_time: 65s
+        alertname: HodeMailPoolPressure
+        exp_alerts:
+          - exp_labels: {severity: warning, owner: backend}
+            exp_annotations: {summary: "Runtime database pool has persistent waiters."}
+      - eval_time: 65s
+        alertname: HodeMailSeriesBudget
+        exp_alerts:
+          - exp_labels: {job: hodemail, severity: warning, owner: platform}
+            exp_annotations: {summary: "Review series dimensions and split before telemetry overload."}
+      - eval_time: 65s
+        alertname: HodeMailSignalLoss
+        exp_alerts:
+          - exp_labels: {instance: api, severity: warning, owner: platform}
+            exp_annotations: {summary: "Telemetry failed. Check collector and storage separately from delivery."}
+      - eval_time: 65s
+        alertname: HodeMailComplaint
+        exp_alerts:
+          - exp_labels: {service_id: a, severity: warning, owner: delivery}
+            exp_annotations: {summary: "Review complaint and associated holds."}
+      - eval_time: 65s
+        alertname: HodeMailUnsafeFeedback
+        exp_alerts:
+          - exp_labels: {service_id: b, severity: warning, owner: delivery}
+            exp_annotations: {summary: "Check producer binding and protected redrive queue."}
+  - name: incomplete worker vetoes financial totals and dispatch until both recover
+    interval: 5s
+    input_series:
+      - series: 'hodemail_snapshot_timestamp_seconds{instance="one",service_id="a"}'
+        values: '0+5x16'
+      - series: 'hodemail_snapshot_timestamp_seconds{instance="two",service_id="a"}'
+        values: '0+5x16'
+      - series: 'hodemail_ledger_complete{instance="one",service_id="a"}'
+        values: '1x16'
+      - series: 'hodemail_ledger_complete{instance="two",service_id="a"}'
+        values: '0x5 1x10'
+      - series: 'hodemail_dispatch_configured{instance="one",service_id="a"}'
+        values: '1x16'
+      - series: 'hodemail_dispatch_configured{instance="two",service_id="a"}'
+        values: '0x5 1x10'
+      - series: 'hodemail_ledger_attempts{instance="one",service_id="a"}'
+        values: '3x16'
+      - series: 'hodemail_ledger_attempts{instance="two",service_id="a"}'
+        values: '3x16'
+      - series: 'hodemail_application_utilization_ratio{instance="one",service_id="a"}'
+        values: '0.8x16'
+      - series: 'hodemail_application_utilization_ratio{instance="two",service_id="a"}'
+        values: '0.8x16'
+    promql_expr_test:
+      - expr: hodemail:ledger_attempts:max
+        eval_time: 20s
+        exp_samples: []
+      - expr: hodemail:dispatch_configured:min
+        eval_time: 20s
+        exp_samples:
+          - labels: 'hodemail:dispatch_configured:min{service_id="a"}'
+            value: 0
+      - expr: hodemail:ledger_attempts:max
+        eval_time: 35s
+        exp_samples:
+          - labels: 'hodemail:ledger_attempts:max{service_id="a"}'
+            value: 3
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: HodeMailLedgerIncomplete
+        exp_alerts:
+          - exp_labels: {service_id: a, severity: warning, owner: delivery}
+            exp_annotations: {summary: "Verify ledger size, currency and clock before interpreting costs."}
+      - eval_time: 35s
+        alertname: HodeMailLedgerIncomplete
+        exp_alerts: []
+      - eval_time: 65s
+        alertname: HodeMailCapacityWarning
+        exp_alerts:
+          - exp_labels: {service_id: a, severity: warning, owner: delivery}
+            exp_annotations: {summary: "Check application capacity and open holds before increasing volume."}

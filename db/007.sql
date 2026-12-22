@@ -25,6 +25,28 @@ begin
  end loop;
 end $$;
 
+-- Cancellation and intake may clear ciphertext only as part of their state
+-- transition. The worker's cleanup grant is limited to eligible records.
+create function hm_private.guard_message() returns trigger
+language plpgsql security invoker set search_path=pg_catalog as $$
+begin
+ if tg_op='DELETE' then
+   if current_user='hm_worker' and (old.admitted>clock_timestamp()-interval '720 hours'
+     or old.state not in ('delivered','bounced','complained','suppressed','failed','expired','cancelled'))
+   then raise exception 'Message retention still active'; end if;
+   return old;
+ end if;
+ if current_user in ('hm_api','hm_inbox') and
+    (new.payload is not null or (current_user='hm_api' and new.state<>'cancelled')
+     or (current_user='hm_inbox' and new.state not in
+       ('unknown','delivered','delayed','submitted','failed','bounced','complained','suppressed')))
+ then raise exception 'Invalid payload transition'; end if;
+ return new;
+end $$;
+revoke all on function hm_private.guard_message from public;
+create trigger guard_message before update of payload or delete on public.hm_message
+ for each row execute function hm_private.guard_message();
+
 -- Only the platform controller may renew a route lease. Its exclusive policy
 -- lock orders revocation against the final dispatch checks.
 create function public.hm_order_gate() returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
@@ -75,7 +97,7 @@ create function public.hm_trust(domains text[], verifier_value text) returns voi
 language plpgsql security definer set search_path=pg_catalog as $$
 declare d text;
 begin
- if cardinality(domains)<>2 then raise exception 'Missing shared trust group'; end if;
+ if cardinality(domains) is distinct from 2 then raise exception 'Missing shared trust group'; end if;
  for d in select distinct unnest(domains) order by 1 loop
    insert into hm_private.trust_group values(d,verifier_value) on conflict do nothing;
    if not exists(select 1 from hm_private.trust_group where domain=d and verifier=verifier_value)
@@ -106,6 +128,14 @@ begin
 end $$;
 create trigger tally after insert on hm_private.resolution for each row execute function hm_private.tally();
 
+create function public.hm_policies(expected jsonb) returns boolean
+language sql stable security definer set search_path=pg_catalog as $$
+ select coalesce(expected ? ('application/'||current_setting('hodemail.scope',true))
+   and not exists(select 1 from jsonb_each(expected) e left join hm_private.pool p on p.bucket=e.key
+     where p.policy is distinct from e.value),false)
+$$;
+revoke all on function public.hm_policies, public.hm_order_gate, public.hm_intake_time, hm_private.tally from public;
+
 -- No caller-supplied scope or arbitrary bucket. Use the query snapshot for
 -- counts, cost, completeness and the UTC reporting boundary.
 create function public.hm_window() returns table(ledger jsonb,daily int,limits jsonb)
@@ -127,9 +157,9 @@ language sql stable security definer set search_path=pg_catalog as $$
   left join hm_private.totals d on d.scope=q.s and d.period=q.period and d.outcome='debit'
   left join hm_private.totals r on r.scope=q.s and r.period=q.period and r.outcome='release'
  )
- select case when spent=billed and (policy is null or policy#>>'{tariff,currency}'='USD')
+ select case when spent=billed and policy#>>'{tariff,currency}'='USD'
    and held+spent+released<=9007199254740991
-   and not exists(select 1 from hm_private.attempt a where a.scope=t.s and a.created>statement_timestamp())
+   and not exists(select 1 from hm_private.attempt a where a.scope=t.s and a.created>clock_timestamp())
    then jsonb_build_object(
      'held',jsonb_build_object('attempts',opened,'micros',held),
      'debit',jsonb_build_object('attempts',debits,'micros',spent),

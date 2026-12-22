@@ -17,12 +17,20 @@ const manifest = z.strictObject({
     material,
   ),
 });
-export function mountedVault(dir: string, lookupOnly = false) {
+export function mountedVault(dir: string, intake = false) {
+  if (intake)
+    return Vault.forIntake(
+      z
+        .record(
+          z.string(),
+          z.strictObject({ check: material, recipient: material }),
+        )
+        .parse(decode(protectedFile(join(dir, "intake.json"), 1048576))),
+    );
   const lookup = material.parse(
     protectedFile(join(dir, "lookup")).toString("utf8").trim(),
   );
   const root = Buffer.from(lookup, "base64url");
-  if (lookupOnly) return new Vault(root);
   const { current, keys } = manifest.parse(
     decode(protectedFile(join(dir, "payload.json"))),
   );
@@ -49,6 +57,9 @@ export function mountedVault(dir: string, lookupOnly = false) {
 // Restrict URI options so host and TLS policy have one source of truth.
 export function privateDatabase(dir: string) {
   const value = protectedFile(join(dir, "database")).toString("utf8").trim();
+  return databaseBinding(value);
+}
+export function databaseBinding(value: string) {
   const uri = new URL(value);
   if (
     !["postgres:", "postgresql:"].includes(uri.protocol) ||

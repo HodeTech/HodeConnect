@@ -1,6 +1,7 @@
 // Invoked only by the disposable loopback harness. No API or worker process.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,17 +14,19 @@ import {
   randomToken,
 } from "../dist/src/access/registry.js";
 import { control, credentialId, policy } from "../dist/src/access/control.js";
+import { verifyRuntime } from "../dist/src/access/database.js";
 import { Vault } from "../dist/src/access/vault.js";
 import { submission } from "../dist/src/api/openapi.js";
 import { iso } from "../dist/src/messages/model.js";
 import { safetyTags } from "../dist/src/storage/accounting.js";
 import { Store } from "../dist/src/storage/store.js";
+import { labURL, verifyLab } from "./upgrade-check.mjs";
 
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const grants = `
-grant select(scope,sequence,floor,key_check,catalog_generation,catalog_digest,payload_version) on hm_stream to hm_restore_reader;
+grant select(scope,sequence,floor,key_check,catalog_generation,catalog_digest,payload_version,safety) on hm_stream to hm_restore_reader;
 grant select(version,verifier) on hm_key to hm_restore_reader;
-grant select(id,state,revision,payload_version) on hm_message to hm_restore_reader;
+grant select(id,state,revision,payload_version,due,deadline) on hm_message to hm_restore_reader;
 grant select(sequence) on hm_event to hm_restore_reader;
 grant select(scope,revision,action,actor,recorded,ticket,credential_id) on hm_control to hm_restore_reader;
 grant select(reason) on hm_suppression to hm_restore_reader;
@@ -44,10 +47,11 @@ async function observe(pool, s, vault, id, tags = []) {
       rows: [stream],
     } = await db.query(
       `select sequence::int, floor::int,
-       catalog_generation, catalog_digest, key_check, payload_version from hm_stream where scope=$1`,
+       catalog_generation, catalog_digest, key_check, payload_version,safety from hm_stream where scope=$1`,
       [s],
     );
     assert(stream && stream.key_check === vault.tag(s, "key-check", "v1"));
+    assert.equal(stream.safety, true);
     const { rows: keys } = await db.query(
       `select needed.version,k.verifier from
         (select $1::int version union select payload_version from hm_message
@@ -72,7 +76,7 @@ async function observe(pool, s, vault, id, tags = []) {
       (select count(attempt) from hm_ledger where outcome is null)::int reserved`);
     assert.equal(counts.events, stream.sequence - stream.floor);
     const { rows: entries } = await db.query(
-      'select id,revision,state from hm_message order by id collate "C"',
+      'select id,revision,state,payload_version,extract(epoch from due) due,extract(epoch from deadline) deadline from hm_message order by id collate "C"',
     );
     const { rows: ledger } = await db.query(
       'select attempt,message_id,outcome,micros from hm_ledger order by attempt collate "C"',
@@ -101,11 +105,17 @@ async function observe(pool, s, vault, id, tags = []) {
       receiptDigest: digest(canonicalize(bindings)),
       sequence: stream.sequence,
       floor: stream.floor,
+      safety: stream.safety,
       payloadVersion: stream.payload_version,
       generation: stream.catalog_generation,
       catalogDigest: stream.catalog_digest,
       editionDigest: digest(canonicalize(editions)),
-      messageDigest: digest(canonicalize(entries)),
+      messageDigest: digest(
+        canonicalize(
+          entries.map(({ id, revision, state }) => ({ id, revision, state })),
+        ),
+      ),
+      timingDigest: digest(canonicalize(entries)),
       ledgerDigest: digest(canonicalize(ledger)),
       controls,
       decisions: decisions.map((d) => ({
@@ -119,6 +129,86 @@ async function observe(pool, s, vault, id, tags = []) {
   }
 }
 
+// Only the disposable administrator can inspect plaintext and private rows.
+// The scoped reader never receives these grants, even during the exercise.
+async function inspect(pool, s, vault, body, projection) {
+  const db = await pool.connect();
+  try {
+    await db.query("begin isolation level repeatable read read only");
+    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    const { rows: queued } = await db.query(
+      "select id,payload,payload_version from hm_message where scope=$1 and state='queued'",
+      [s],
+    );
+    assert.equal(queued.length, projection.queued);
+    for (const row of queued)
+      assert.deepEqual(
+        submission(vault.open(s, row.id, row.payload, row.payload_version)),
+        body,
+      );
+    const events = await db.query(
+      "select sequence,body from hm_event where scope=$1 order by sequence",
+      [s],
+    );
+    assert.equal(events.rowCount, projection.events);
+    projection.eventDigest = digest(canonicalize(events.rows));
+    const {
+      rows: [window],
+    } = await db.query("select ledger,daily from hm_window()");
+    if (projection.attempts) {
+      assert.deepEqual(window, {
+        daily: 2,
+        ledger: {
+          held: { attempts: 1, micros: 113 },
+          debit: { attempts: 1, micros: 113 },
+          release: { attempts: 0, micros: 0 },
+        },
+      });
+    } else assert.equal(window.daily, 0);
+    const accounting = {};
+    for (const table of [
+      "pool",
+      "dispatch_policy",
+      "opening",
+      "monthly",
+      "usage",
+      "hourly",
+      "totals",
+      "trust_group",
+      "restriction",
+    ]) {
+      const { rows } = await db.query(
+        `select to_jsonb(t) as item from hm_private.${table} t order by to_jsonb(t)`,
+      );
+      accounting[table] = rows;
+    }
+    if (projection.attempts) {
+      assert.equal(
+        accounting.pool.filter(
+          ({ item }) => item.held === 113 && item.outstanding === 1,
+        ).length,
+        5,
+      );
+      assert.equal(accounting.monthly.length, 5);
+      assert(accounting.monthly.every(({ item }) => item.spent === 113));
+      assert.equal(accounting.usage.length, 10);
+      assert.equal(
+        accounting.hourly.reduce((sum, { item }) => sum + item.total, 0),
+        10,
+      );
+    }
+    projection.accountingDigest = digest(canonicalize({ accounting, window }));
+  } finally {
+    db.release(true);
+  }
+}
+
+function checkAudit(dir, key) {
+  const stored = readFileSync(join(dir, "record.json"));
+  assert(verify(null, stored, key, readFileSync(join(dir, "record.sig"))));
+  return JSON.parse(stored);
+}
+
 function retainAudit(record) {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const bytes = Buffer.from(canonicalize(record));
@@ -130,10 +220,8 @@ function retainAudit(record) {
     writeFileSync(path, value, { mode: 0o400, flag: "wx" });
   write(file, bytes);
   write(join(dir, "record.sig"), signature);
-  write(
-    join(dir, "observer.pub"),
-    publicKey.export({ type: "spki", format: "pem" }),
-  );
+  const key = join(mkdtempSync(".local/restore-key-"), "observer.pub");
+  write(key, publicKey.export({ type: "spki", format: "pem" }));
   assert(
     !verify(
       null,
@@ -144,33 +232,91 @@ function retainAudit(record) {
   );
   return {
     dir,
-    load() {
-      const stored = readFileSync(file);
-      assert(
-        verify(null, stored, publicKey, readFileSync(join(dir, "record.sig"))),
-      );
-      return JSON.parse(stored);
-    },
+    key,
+    load: () => checkAudit(dir, publicKey),
   };
 }
 
-export async function restoreDrill({ container, admin, env }) {
+function failure(phase, error) {
+  // Assertion diffs and subprocess output may contain snapshot data.
+  const code = error?.code;
+  const detail =
+    typeof code === "string" &&
+    /^(?:ERR_ASSERTION|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|[0-9]{2}[0-9A-Z]{3})$/.test(
+      code,
+    )
+      ? code
+      : "unclassified";
+  return Error(
+    `Isolated restore rehearsal failed at ${phase} (${detail}). Keep dispatch frozen.`,
+  );
+}
+
+export async function restoreDrill({ container, admin, env, signal }) {
+  for (const code of ["ERR_ASSERTION", "42501", "private-data"]) {
+    const error = failure("seed", { code, message: "private-data" });
+    assert(!error.message.includes("private-data"));
+    assert(
+      error.message.includes(code === "private-data" ? "unclassified" : code),
+    );
+  }
+  const readerURL = labURL(env.HM_DB, "hodemail");
+  labURL(env.HM_CONTROL_DB, "hm_operator", readerURL.port);
+  const targetURL = labURL(
+    admin.options.connectionString,
+    "postgres",
+    readerURL.port,
+  );
+  assert(/^[a-f0-9]{64}$/.test(container), "Expected lab container");
+  const run = promisify(execFile);
+  const port = await run("docker", ["port", container, "5432/tcp"], { signal });
+  assert(
+    port.stdout.trim() === "127.0.0.1:" + readerURL.port,
+    "Unexpected lab container",
+  );
   const runtime = new Pool({ connectionString: env.HM_DB });
   const operator = new Pool({ connectionString: env.HM_CONTROL_DB });
-  const readerURL = new URL(env.HM_DB);
-  assert.equal(readerURL.hostname, "127.0.0.1");
   readerURL.username = "hm_restore_reader";
-  readerURL.password = randomToken();
+  readerURL.password = randomBytes(32).toString("hex");
   readerURL.pathname = "/hm_restore";
   const reader = new Pool({ connectionString: readerURL.href });
-  const pg = (program, args, input) =>
-    execFileSync(
+  targetURL.pathname = "/hm_restore";
+  const restoredAdmin = new Pool({ connectionString: targetURL.href });
+  const pg = async (program, args, input) => {
+    const result = run(
       "docker",
       ["exec", "-i", container, program, "-U", "postgres", ...args],
-      { stdio: "pipe", input, timeout: 60000, maxBuffer: 16 * 1024 * 1024 },
+      {
+        signal,
+        encoding: "buffer",
+        timeout: 900000,
+        maxBuffer: 16 * 1024 * 1024,
+      },
     );
-  let phase = "seed";
+    result.child.stdin.on("error", () => result.child.kill()).end(input);
+    return (await result).stdout;
+  };
+  let phase = "lab identity";
+  let createdDB = false,
+    createdRole = false,
+    failed;
   try {
+    for (const [pool, login] of [
+      [admin, "postgres"],
+      [runtime, "hodemail"],
+      [operator, "hm_operator"],
+    ])
+      await verifyLab(pool, env.HM_LAB_NONCE, login);
+    const ensureAbsent = async () =>
+      assert(
+        (
+          await admin.query(`select not exists(select 1 from pg_database where datname='hm_restore')
+      and not exists(select 1 from pg_roles where rolname='hm_restore_reader') as absent`)
+        ).rows[0].absent,
+        "Restore target already exists",
+      );
+    await ensureAbsent();
+    phase = "seed";
     const lookup = Buffer.from(env.HM_MASTER, "base64url");
     const firstKey = randomBytes(32);
     const vault = new Vault(lookup, 1, new Map([[1, firstKey]]));
@@ -195,6 +341,10 @@ export async function restoreDrill({ container, admin, env }) {
     const caller = { app, key: app.credentials[0] };
     const s = scope(app),
       id = credentialId(caller.key.sha256);
+    await admin.query(
+      "insert into hm_private.opening(bucket,period,spent) values($1,date_trunc('month',now() at time zone 'UTC')::date,500)",
+      ["application/" + s],
+    );
     await store.ready(app);
     const body = submission({
       ...read("contracts/examples/incident.json"),
@@ -212,6 +362,7 @@ export async function restoreDrill({ container, admin, env }) {
     assert.equal((await store.get(caller, first.id)).state, "queued");
     await control(operator, [app], ["resume", s, "1", "DRILL-2"]);
     const before = await observe(runtime, s, vault, id, tags);
+    await inspect(admin, s, vault, body, before);
     assert(
       before.queued === 1 &&
         !before.controls.revoked &&
@@ -219,7 +370,7 @@ export async function restoreDrill({ container, admin, env }) {
     );
     phase = "dump";
     const snapshotAt = Date.now();
-    const backup = pg("pg_dump", ["-Fc", "-d", "postgres"]);
+    const backup = await pg("pg_dump", ["-Fc", "-d", "postgres"]);
     phase = "later evidence";
     const mail = await store.claim(app);
     assert(mail);
@@ -259,6 +410,7 @@ export async function restoreDrill({ container, admin, env }) {
     assert.equal(await newer.claim(closed), undefined);
     const retired = new Vault(lookup, 2, new Map([[2, secondKey]]));
     const after = await observe(runtime, s, retired, id, tags);
+    await inspect(admin, s, retired, body, after);
     const ordered = (items, key) =>
       items.sort((a, b) => (a[key] < b[key] ? -1 : 1));
     assert.equal(
@@ -341,24 +493,24 @@ export async function restoreDrill({ container, admin, env }) {
     const start = performance.now();
     assert.equal(digest(backup), audit.load().backupDigest);
     await admin.query("create database hm_restore template template0");
+    createdDB = true;
     await admin.query("revoke all on database hm_restore from public");
+    await assert.rejects(ensureAbsent(), /already exists/);
     await admin.query(`create role hm_restore_reader login password '${readerURL.password}'
       nosuperuser nobypassrls noinherit`);
+    createdRole = true;
     await admin.query(
       "grant connect on database hm_restore to hm_restore_reader",
     );
-    pg(
-      "pg_restore",
-      [
-        "--exit-on-error",
-        "--single-transaction",
-        "--no-acl",
-        "-d",
-        "hm_restore",
-      ],
-      backup,
-    );
-    pg(
+    const load = (bytes) =>
+      pg(
+        "pg_restore",
+        ["--exit-on-error", "--single-transaction", "-d", "hm_restore"],
+        bytes,
+      );
+    await assert.rejects(load(Buffer.from("invalid dump")), { code: 1 });
+    await load(backup);
+    await pg(
       "psql",
       ["-X", "-v", "ON_ERROR_STOP=1", "-d", "hm_restore"],
       Buffer.from(`
@@ -371,12 +523,29 @@ export async function restoreDrill({ container, admin, env }) {
       rows: [target],
     } = await reader.query(`select
       current_setting('transaction_read_only')='on' as frozen,
-      row_security_active('hm_message') as scoped,
+      (select count(*)=12 and bool_and(row_security_active(oid) and relforcerowsecurity)
+          from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'hm_%') as scoped,
       not has_column_privilege('hm_message','payload','SELECT') as redacted,
-      not has_table_privilege('hm_message','UPDATE') as no_update,
-      not has_database_privilege('hodemail',current_database(),'CONNECT') as runtime_blocked,
-      not has_database_privilege('hm_operator',current_database(),'CONNECT') as operator_blocked`);
+      not has_any_column_privilege('hm_message','UPDATE,INSERT') and not has_table_privilege('hm_message','DELETE,TRUNCATE') as read_only,
+      (select bool_and(not has_database_privilege(login,current_database(),'CONNECT'))
+        from unnest(array['hodemail','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
     assert(Object.values(target).every((value) => value === true));
+    // Exercise the restored ACLs without enabling service connections.
+    const acl = await restoredAdmin.connect();
+    try {
+      for (const [login, role] of [
+        ["hm_api", "api"],
+        ["hm_worker", "worker"],
+        ["hm_inbox", "intake"],
+        ["hodemail", "combined"],
+      ]) {
+        await acl.query(`begin read only; set local role ${login}`);
+        await verifyRuntime(acl, role);
+        await acl.query("rollback");
+      }
+    } finally {
+      acl.release(true);
+    }
     await assert.rejects(
       reader.query("update hm_message set state='queued' where false"),
       { code: "25006" },
@@ -398,7 +567,8 @@ export async function restoreDrill({ container, admin, env }) {
       /reader missing/,
     );
     const restored = await observe(reader, s, vault, id, tags);
-    phase = "independent comparison";
+    await inspect(restoredAdmin, s, vault, body, restored);
+    phase = "signed comparison";
     const reference = audit.load();
     assert.deepEqual(restored, reference.before);
     const fresh = reference.after;
@@ -452,24 +622,39 @@ export async function restoreDrill({ container, admin, env }) {
         gap,
         missingControls: fresh.decisions.length - restored.decisions.length,
         staleQueued: restored.queued,
-        dispatch: "frozen",
+        dispatch:
+          target.frozen && target.services_blocked ? "frozen" : "unsafe",
         audit: audit.dir,
+        observer: audit.key,
       }),
     );
   } catch (error) {
-    // Messages, assertion diffs and child process output may contain snapshot data.
-    const code = error?.code;
-    const detail =
-      typeof code === "string" &&
-      /^(?:ERR_ASSERTION|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|[0-9]{2}[0-9A-Z]{3})$/.test(
-        code,
-      )
-        ? code
-        : "unclassified";
-    throw Error(
-      `Isolated restore rehearsal failed at ${phase} (${detail}). Keep dispatch frozen.`,
-    );
+    failed = failure(phase, error);
   } finally {
-    await Promise.all([reader.end(), runtime.end(), operator.end()]);
+    const cleanup = async (action) => {
+      try {
+        await action();
+      } catch (error) {
+        failed ??= failure("cleanup", error);
+      }
+    };
+    for (const pool of [reader, restoredAdmin, runtime, operator])
+      await cleanup(() => pool.end());
+    if (createdDB) await cleanup(() => admin.query("drop database hm_restore"));
+    if (createdRole)
+      await cleanup(() => admin.query("drop role hm_restore_reader"));
+  }
+  if (failed) throw failed;
+}
+
+if (import.meta.main) {
+  try {
+    const [action, dir, key] = process.argv.slice(2);
+    assert(action === "verify" && process.argv.length === 5);
+    checkAudit(dir, readFileSync(key));
+    console.log("Local restore audit signature verified");
+  } catch {
+    console.error("Local restore audit verification failed");
+    process.exitCode = 1;
   }
 }

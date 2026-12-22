@@ -1,4 +1,5 @@
 import { observeConnectionLoss } from "./access/database.js";
+import { databaseBinding } from "./access/keys.js";
 import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { decode } from "./shared/json.js";
@@ -10,7 +11,7 @@ async function main() {
   if (!HM_CONTROL_DB || !HM_REGISTRY) throw Error();
   const apps = registry(decode(readFileSync(HM_REGISTRY)));
   const pool = new Pool({
-    connectionString: HM_CONTROL_DB,
+    connectionString: databaseBinding(HM_CONTROL_DB),
     max: 1,
     connectionTimeoutMillis: 3000,
     statement_timeout: 5000,

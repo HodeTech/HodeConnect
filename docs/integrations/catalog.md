@@ -34,7 +34,7 @@
 | `401` veya `403` | Anahtar, kapsam, şablon ve dil izinlerini denetleyin. Başka ürünün kimliğiyle denemeyin. |
 | `409` | Aynı niyet için farklı gövdeyi araştırın. Önceki isteği ve ürün kaydını uzlaştırın. |
 | `422` | İstek şeması ve süreleri düzeltin. Bilinmeyen bir marka veya içerik alanı kabul edilmez. |
-| `429` veya `503` | Varsa `Retry-After` ve ürün son tarihini gözetin. Aynı gövde ve anahtarla sınırlı tekrar yapın. Sürekli `503` için platform ekibi nesil uyumunu ve duraklatmayı kontrol etsin. |
+| `429` veya `503` | Varsa `Retry-After` ve ürün son tarihini gözetin. Gönderimi aynı gövde ve anahtarla, okumayı aynı imleç ve sorguyla, iptali aynı kimlikle gövdesiz ve anahtarsız yineleyin. Deneme sayısını sınırlayın. Sürekli `503` için platform ekibi nesil uyumunu ve duraklatmayı kontrol etsin. |
 | `failed` ve `policy` olayı | Yayın ve izin değişikliğini araştırın. Yeni markayla otomatik tekrar göndermeyin. |
 | `unknown` | [Kuyruk ve işçi rehberindeki](../engineering/queue-worker.md) uzlaştırma adımını izleyin. Sağlayıcıya doğrudan ikinci çağrı yapmayın. |
 

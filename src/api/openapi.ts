@@ -43,25 +43,30 @@ export const validKey = ajv.compile<string>(
   spec.components.parameters.IdempotencyKey.schema,
 );
 export const validCapabilities = schema<unknown>("Capabilities");
+export const validProblem = schema<{
+  requestId: string;
+  code: string;
+  field?: string;
+}>("Problem");
 
 export function submission(body: unknown): Submission {
   if (!validate(body)) {
-    const field = validate.errors?.[0]?.instancePath.split("/")[1];
-    invalid(
-      field &&
-        [
-          "sender",
-          "replyTo",
-          "to",
-          "template",
-          "sendAt",
-          "expiresAt",
-          "reference",
-          "labels",
-        ].includes(field)
-        ? field
-        : undefined,
-    );
+    // oneOf can report a root "not" or another branch's sender first.
+    // Expose only known top-level names, never an arbitrary input key.
+    for (const error of validate.errors ?? []) {
+      const field = error.instancePath
+        ? error.instancePath.split("/")[1]
+        : error.keyword === "required"
+          ? error.params.missingProperty
+          : undefined;
+      if (field === "sender" && error.keyword === "const") continue;
+      if (
+        field &&
+        Object.hasOwn(spec.components.schemas.Submission.properties, field)
+      )
+        invalid(field);
+    }
+    invalid();
   }
   if (!isEmailValid(body.to.address, { allowUnicode: false })) invalid("to");
   if (body.sendAt && !Number.isFinite(Date.parse(body.sendAt)))

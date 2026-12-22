@@ -2,7 +2,6 @@ import type { DispatchResult, ProviderPort } from "../../contracts/provider.js";
 import type { App } from "../access/registry.js";
 import type { Store } from "../storage/store.js";
 import type { Observability } from "../observability/metrics.js";
-import { iso } from "../messages/model.js";
 import { Sink } from "./sink.js";
 export async function dispatch(
   store: Store,
@@ -44,22 +43,12 @@ export async function dispatch(
     }
     measure?.(result);
   }
-  await store.settle(app, mail, result);
   if (
     app.route.type === "sink" &&
     port instanceof Sink &&
     result.outcome === "accepted"
   ) {
-    if (store.deployment) await store.confirmSink(app, mail.attemptId);
-    else
-      await store.feedback(app, {
-        destination: mail.to.address,
-        attemptId: mail.attemptId,
-        receiptId: result.receiptId,
-        eventKey: result.receiptId,
-        occurredAt: iso(store.clock()),
-        kind: "delivered",
-      });
-  }
+    await store.settleSink(app, mail, result.receiptId);
+  } else await store.settle(app, mail, result);
   return true;
 }

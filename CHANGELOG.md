@@ -2,27 +2,12 @@
 
 ## Unreleased
 
-- **M1-01, M2-05, M2-09, M2b-09** · Preserve [HTTP error responses](docs/roadmap/phases/01-rest/implementation.md) on reused connections, release [unsent reservations](docs/roadmap/phases/02-hardening/operations.md) and check [dashboard reset order](docs/roadmap/phases/02b-observability/implementation.md). Follow the [006 owner reconciliation](docs/engineering/delivery.md#deployment-order-through-schema-007). Upgrade and restore checks now verify intact grants and retain sanitized failure codes.
-
-- **M0-01…04, M2c-05, M2c-07 and M2c-08** · [Delegated review](docs/roadmap/phases/00-scope/review.md) records the UptimeFinch migration hold and brand mismatch. [Local catalog handoff](docs/roadmap/phases/02c-catalog/qualification.md) passed. Independent release approval remains open. No API, profile or deployment change.
-
-[Two-step local evidence and remaining approvals](docs/roadmap/phases/00-scope/decisions.md) · [Current phase status](docs/roadmap/README.md)
-
-- **M1-01, M2-05…07, M2-09, M2b and M2c review 2** cover retry hints for all five operations, complete packaged examples, private catalog activation, serialized lease changes and database loss between queries. The current [007](db/007.sql) and [role grants](db/roles.sql) are required. Replace earlier development snapshots in a disposable lab. Rehearse a compatible forward migration for any retained installation.
-
-- **M2 and M2b review 1** fence stale workers before changing jobs, recheck late evidence, tighten role checks, compare shared restrictions and receipt bindings on restore, keep monthly totals in 007 and hide partial monitoring aggregates. Interrupted checks fail.
-
-- **M2-05, M2-06, M2-07, M2-09** add [private roles, mTLS, bounded key rotation, mixed load, isolated restore and a signed release rehearsal](docs/roadmap/phases/02-hardening/operations.md). Apply [007 and role grants](docs/runbooks/private.md) before starting. The simulator now requires separate private processes and an authorized lease.
-- **M2b-06…10** add [private monitoring, class and cost panels, error budget rules and independent outage detection](docs/roadmap/phases/02b-observability/implementation.md). No real paging, provider approval or production access.
-
-- **M2-03 and M2c-08 review 2** stop a third handoff after prior proof, pin receipts, use primary time at reservation and prevent restored permissions from reactivating withdrawn jobs.
-
-- **M2-03 review 1** retains disputed prior attempts, rechecks admission time, lets independent senders progress, checks simulator configuration and tightens the M2c recovery exercise.
-
-- **M0-01…04, M1-01…04, M2-03, M2-04 and M2-08** record the [candidate](docs/roadmap/phases/00-scope/decisions.md), [process loss](docs/roadmap/phases/01-rest/implementation.md) and [dispatch accounting](docs/roadmap/phases/02-hardening/handoff.md). Apply 006 and grants before starting. No new REST fields.
-- **M2c-05, 07 and 08** add a [versioned UptimeFinch candidate, third fixture and disabled archive restore](docs/roadmap/phases/02c-catalog/qualification.md).
-
-- **M0-01** [Relavium inventory and offline comparison](docs/roadmap/phases/00-scope/relavium.md) document the account, device and renewal template gaps. [Product guide](docs/integrations/relavium.md) covers the remaining handoffs. The v1 API, grants and queued jobs are unchanged.
+- **M1** · [REST contract and examples](docs/roadmap/phases/01-rest/implementation.md) preserve JSON errors on long-lived connections, define retry handling, validate recipient cases and distinguish private mTLS access. Reconcile event cursors outside the retained interval, including a cursor ahead of a restored stream.
+- **M2** · [Delivery and accounting](docs/roadmap/phases/02-hardening/handoff.md) check all five capacity ceilings, imported spend, dispatch eligibility and estimated costs at reservation. Rejected pre-send checks release the hold without consuming a provider retry. The final check covers combined workers. Local sink delivery settles atomically. Older disputed evidence can still race a call after that check.
+- **M2** · Use the current [migration sequence](docs/engineering/delivery.md#deployment-order-through-schema-007) and [role and mount procedure](docs/runbooks/private.md). Reconcile safety and prior spend as owner. Provision intake with scoped material. API publishes capacity policy. [Restore, load and release rehearsals](docs/roadmap/phases/02-hardening/operations.md) verify the target lab, recovery evidence, exact Git revision and migration inventory. Rebuild disposable development snapshots. Retained installations need an approved forward path.
+- **M2b** · [Monitoring](docs/roadmap/phases/02b-observability/implementation.md) checks policy completeness across workers, corrects the server error denominator, tests counter resets and verifies independent outage handling. Replace receiver read and write credentials under the updated lab procedure.
+- **M2c** · [Catalog verification](docs/roadmap/phases/02c-catalog/qualification.md) binds the UptimeFinch candidate to the revised contract. Grant withdrawal is irreversible for pending jobs. The service processes withdrawals in bounded pages.
+- **M0** · [Product review](docs/roadmap/phases/00-scope/review.md) retains the UptimeFinch migration hold and [Relavium inventory](docs/roadmap/phases/00-scope/relavium.md). [Local evidence](docs/roadmap/phases/00-scope/decisions.md) leaves product, provider and production approvals open.
 
 ## 0.4.0 · 22 December 2026 · Local
 

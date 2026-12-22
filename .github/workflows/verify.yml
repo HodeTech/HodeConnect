@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   synthetic:
     runs-on: ubuntu-24.04
@@ -24,24 +28,46 @@ jobs:
           python-version: '3.12'
       - name: Install pinned tools and project dependencies
         run: |
-          npm install --global pnpm@12.18.0
+          # Install the Linux runner binary pinned in pnpm-lock.yaml.
+          tools=$(mktemp -d)
+          archive=$(npm pack --ignore-scripts --silent --pack-destination "$tools" @pnpm/exe.linux-x64@12.18.0)
+          test "$(openssl dgst -sha512 -binary "$tools/$archive" | openssl base64 -A)" = 'OJ+X2wcraldCwj75pCIerWARQSRpdfj0eBTs/2ODyhfeW46ylOnjTIE/GKra6Mn6E72/gBmXS8igrUioa+F9fQ=='
+          tar -xzf "$tools/$archive" -C "$tools" --strip-components=1 package/pnpm
+          chmod +x "$tools/pnpm"
+          echo "$tools" >> "$GITHUB_PATH"
+          export PATH="$tools:$PATH"
+          test "$(pnpm --version)" = 12.18.0
           pnpm install --frozen-lockfile
           python -m venv .venv
-          .venv/bin/python -m pip install -r checks/requirements.txt
+          .venv/bin/python -m pip install --require-hashes -r checks/requirements.txt
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Check contracts, documentation and PostgreSQL behavior
         run: pnpm verify
       - name: Check evidence against the comparison commit
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if [[ "$BASE" == 0000000000000000000000000000000000000000 ]]; then
-            BASE=$(git rev-parse --verify HEAD^)
+            BASE=$(git merge-base HEAD "origin/$DEFAULT_BRANCH" || true)
+            if [[ -z "$BASE" || "$BASE" == "$(git rev-parse HEAD)" ]]; then
+              BASE=$(git rev-list --first-parent --max-parents=0 HEAD)
+            fi
           fi
           pnpm docs:change --base "$BASE"
       - name: Check the catalog and rehearse recovery without provider access
         run: |
+          pnpm catalog:preview
           pnpm catalog:archive
           pnpm drill:restore
+      - name: Exercise the synthetic workload and observability lab
+        run: |
+          pnpm bench:load
+          pnpm observe:rules
+          pnpm observe:check
       - name: Verify a clean synthetic release
-        run: pnpm release:check
+        run: |
+          result=$(node scripts/release.mjs rehearse)
+          echo "$result"
+          node scripts/release.mjs verify "$(jq -er .dir <<<"$result")" \
+            "$(jq -er .artifact <<<"$result")" "$(jq -er .builder <<<"$result")" "$(jq -er .reviewer <<<"$result")"

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const get = async (path) => {
+const get = async (path, headers) => {
   const r = await fetch("http://" + path, {
+    headers,
     redirect: "error",
     signal: AbortSignal.timeout(3000),
   });
@@ -27,35 +28,35 @@ if (mode === "db-down") {
   });
   assert.equal(status.status, 503);
 } else if (mode === "replica") {
-  assert((await get("127.0.0.1:9465/readyz")).ok);
-  const credential = readFileSync("/run/metrics", "utf8");
-  const data = await fetch("http://127.0.0.1:9465/metrics", {
-    headers: { authorization: "Bearer " + credential },
-    signal: AbortSignal.timeout(3000),
-  });
-  assert.equal(data.status, 200);
-  const samples = (await data.text()).split("\n");
   const { service } = await import("../dist/src/observability/metrics.js");
   const apps = JSON.parse(readFileSync("/run/registry.json", "utf8"));
   assert.equal(apps.length, 2);
+  const workers = await prom('up{job="hodemail",role="worker"} == 1');
+  const instances = workers.map((s) => s.metric.instance).sort();
+  assert.equal(new Set(instances).size, 2);
   for (const app of apps) {
-    const value = (name, filter = "") => {
-      const lines = samples.filter(
-        (s) =>
-          s.startsWith("hodemail_" + name + "{") &&
-          s.includes('service_id="' + service(app) + '"') &&
-          s.includes(filter),
-      );
-      assert.equal(lines.length, 1);
-      return Number(lines[0].split(" ").at(-1));
-    };
-    const age = Date.now() / 1000 - value("snapshot_timestamp_seconds");
-    assert(age >= 0 && age < 20);
-    assert.equal(value("ledger_complete"), 1);
-    assert.equal(
-      value("ledger_attempts", 'disposition="debit"'),
-      app.project === "relavium" ? 1 : 4,
+    const id = service(app);
+    const expected = app.project === "relavium" ? 1 : 4;
+    const labels = 'role="worker",service_id="' + id + '"';
+    for (const [name, value] of [
+      ["hodemail:snapshot:fresh{" + labels + "}", 1],
+      ["hodemail_ledger_complete{" + labels + "}", 1],
+      [
+        "hodemail_ledger_attempts{" + labels + ',disposition="debit"}',
+        expected,
+      ],
+    ]) {
+      const rows = await prom(name);
+      assert.deepEqual(rows.map((s) => s.metric.instance).sort(), instances);
+      assert(rows.every((s) => Number(s.value[1]) === value));
+    }
+    const aggregate = await prom(
+      'hodemail:ledger_attempts:max{service_id="' +
+        id +
+        '",disposition="debit"}',
     );
+    assert.equal(aggregate.length, 1);
+    assert.equal(Number(aggregate[0].value[1]), expected);
   }
 } else if (mode === "enqueue") {
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
@@ -99,8 +100,47 @@ if (mode === "db-down") {
   const panels = JSON.parse(
     readFileSync("/work/dashboard.json", "utf8"),
   ).panels;
-  for (const p of panels)
-    if (p.datasource.uid === "hm-prom") await prom(p.targets[0].expr);
+  assert.equal(panels.length, 29);
+  for (const p of panels) {
+    for (const { expr } of p.targets) {
+      if (p.datasource.uid === "hm-loki") {
+        assert.equal(expr, '{service_name="hodemail"}');
+        continue;
+      }
+      const rows = await prom(expr);
+      // A percentile without observations can be NaN even with a valid series.
+      assert(rows.length > 0, "Empty panel: " + p.title);
+    }
+  }
+  const privateValues = ["demo-token", "catalog-token", "history-token"].map(
+    (name) => readFileSync("/run/secrets/" + name, "utf8").trim(),
+  );
+  privateValues.push(
+    readFileSync("/run/metrics", "utf8").trim(),
+    process.env.HM_MASTER,
+  );
+  for (const fixture of ["sign-in", "incident", "renewal"]) {
+    const { to, reference, template, labels } = JSON.parse(
+      readFileSync("contracts/examples/" + fixture + ".json", "utf8"),
+    );
+    privateValues.push(
+      ...Object.values(to),
+      reference,
+      ...Object.values(labels ?? {}),
+    );
+    for (const [key, value] of Object.entries(template.variables)) {
+      // Short numbers and the billing profile are legitimate metric values.
+      if (key === "validMinutes" || key === "accountPage")
+        privateValues.push(key);
+      else if (key === "code") privateValues.push('"' + value + '"');
+      else privateValues.push(value);
+    }
+  }
+  const redacted = (data) => {
+    for (const value of privateValues)
+      assert(!data.includes(value), "Private fixture data in telemetry");
+  };
+  redacted(JSON.stringify(await prom('{job="hodemail"}')));
   const durable = await prom(
     'sum(hodemail:ledger_attempts:max{disposition="debit"})',
   );
@@ -119,13 +159,14 @@ if (mode === "db-down") {
       encodeURIComponent('{service_name="hodemail"}'),
   );
   assert(JSON.stringify(logs).includes("message.transition"));
-  assert(!JSON.stringify(logs).includes("member@example.net"));
+  redacted(JSON.stringify(logs));
   const hits = await get("tempo:3200/api/search?limit=80");
   let linked = false;
   for (const hit of hits.traces) {
     const data = JSON.stringify(
       await get("tempo:3200/api/traces/" + hit.traceID),
     );
+    redacted(data);
     if (
       (!process.argv[3] || data.includes(process.argv[3])) &&
       data.includes("http.submit") &&
@@ -134,12 +175,14 @@ if (mode === "db-down") {
       JSON.stringify(logs).includes(hit.traceID)
     ) {
       linked = true;
-      break;
     }
   }
   assert(linked);
 } else {
-  const { history, sequence, health } = await get("receiver:8099/events");
+  const { history, sequence, health } = await get("receiver:8099/events", {
+    authorization:
+      "Bearer " + readFileSync("/run/secrets/history-token", "utf8").trim(),
+  });
   if (mode === "baseline") {
     assert(health.prometheus && health.alertmanager);
     assert(Number.isSafeInteger(sequence));

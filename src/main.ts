@@ -5,6 +5,7 @@ import { verifyRuntime, observeConnectionLoss } from "./access/database.js";
 import { startDiagnostics } from "./observability/diagnostics.js";
 import type { Loop } from "./observability/metrics.js";
 import type { App } from "./access/registry.js";
+import { protectedFile } from "./access/tls.js";
 import { readFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { once } from "node:events";
@@ -33,6 +34,8 @@ async function main() {
   if (
     (!isolated && !process.env.HM_DB) ||
     !HM_REGISTRY ||
+    !/^(0|[1-9][0-9]{0,4})$/.test(HM_PORT) ||
+    Number(HM_PORT) > 65535 ||
     (process.env.HM_PRIVATE !== undefined && !isolated) ||
     (HM_MODE !== "api" &&
       HM_MODE !== "worker" &&
@@ -40,7 +43,13 @@ async function main() {
       HM_MODE !== "all")
   )
     throw Error();
-  const apps = registry(decode(readFileSync(HM_REGISTRY)));
+  const apps = registry(
+    decode(
+      isolated
+        ? protectedFile(HM_REGISTRY, 1048576)
+        : readFileSync(HM_REGISTRY),
+    ),
+  );
   for (const app of apps) sealCatalogProfile(app);
   const epoch = Number(process.env.HM_EPOCH);
   if (isolated) {
@@ -98,11 +107,20 @@ async function main() {
             if (task === "dispatch" && app.route.type === "sink")
               delay = busy ? 0 : Math.min(500, Math.max(ms, delay * 2));
             monitoring?.obs.cycle(app, task, true);
-          } catch {
+          } catch (error) {
             delay = ms;
             if (!signal.aborted) {
               monitoring?.obs.cycle(app, task, false);
-              console.error("Worker operation failed");
+              const batch =
+                task === "feedback" &&
+                error instanceof Error &&
+                /^Incomplete feedback batch during (normalize|acknowledge|persist)(, (normalize|acknowledge|persist))*$/.test(
+                  error.message,
+                );
+              console.error(
+                batch ? error.message : "Worker operation failed",
+                task,
+              );
             }
           }
           if (!signal.aborted)
@@ -193,9 +211,19 @@ async function main() {
     await pool.end();
   }
 }
-main().catch(() => {
+main().catch((error: unknown) => {
+  const code =
+    error instanceof Error &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    /^(?:[0-9A-Z]{5}|ENOENT|EACCES|ELOOP|ECONNREFUSED|EADDRINUSE|ETIMEDOUT)$/.test(
+      error.code,
+    )
+      ? error.code
+      : "CONFIG";
   console.error(
     "HodeMail startup failed. Check registry, environment, port and database permissions.",
+    code,
   );
   process.exitCode = 1;
 });

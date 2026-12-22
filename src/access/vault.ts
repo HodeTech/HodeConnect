@@ -13,14 +13,42 @@ export const opaque = (name: string) =>
   name + "_" + randomBytes(18).toString("base64url");
 export class Vault {
   constructor(
-    private readonly secret: Buffer,
+    private readonly secret: Buffer | null,
     readonly version = 0,
     private readonly payloadKeys: ReadonlyMap<number, Buffer> = new Map(),
   ) {
-    if (secret.length !== 32)
+    if (secret && secret.length !== 32)
       throw Error("A 32 byte master secret is required");
   }
+  private readonly intake = new Map<string, Buffer>();
+  // Provision once outside the intake process. Never mount a root or a
+  // payload reader in a process responsible only for correlating evidence.
+  intakeMaterial(scope: string) {
+    return {
+      check: this.key(scope, "key-check").toString("base64url"),
+      recipient: this.key(scope, "recipient").toString("base64url"),
+    };
+  }
+  static forIntake(keys: Record<string, { check: string; recipient: string }>) {
+    const vault = new Vault(null);
+    for (const [scope, pair] of Object.entries(keys)) {
+      vault.intake.set(
+        scope + "/key-check",
+        Buffer.from(pair.check, "base64url"),
+      );
+      vault.intake.set(
+        scope + "/recipient",
+        Buffer.from(pair.recipient, "base64url"),
+      );
+    }
+    return vault;
+  }
   private key(scope: string, label: string) {
+    if (!this.secret) {
+      const key = this.intake.get(scope + "/" + label);
+      if (!key) throw Error("Key unavailable to intake");
+      return key;
+    }
     return Buffer.from(
       hkdfSync(
         "sha256",

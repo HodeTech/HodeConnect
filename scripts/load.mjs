@@ -21,6 +21,7 @@ import { iso } from "../dist/src/messages/model.js";
 import { snapshot } from "../dist/src/observability/diagnostics.js";
 import { Observability, service } from "../dist/src/observability/metrics.js";
 import { Store } from "../dist/src/storage/store.js";
+import { labURL, verifyLab } from "./upgrade-check.mjs";
 
 const mode = process.argv[2] ?? "smoke";
 const seconds = {
@@ -37,11 +38,7 @@ assert(
         ["1", "4"].includes(process.argv[3]))),
   "Expected --full, --burst [1|4] or --soak",
 );
-const db = new URL(process.env.HM_DB);
-assert(
-  db.hostname === "127.0.0.1" && !db.search && db.username === "hodemail",
-  "Expected the local lab",
-);
+const db = labURL(process.env.HM_DB, "hodemail");
 const pool = new Pool({
   connectionString: db.href,
   max: 10,
@@ -147,6 +144,10 @@ async function reconcile(app, expected, sink, samples, observed) {
     await client.query("select set_config('hodemail.scope',$1,true)", [
       scope(app),
     ]);
+    assert.equal(
+      (await client.query("select 1 from hm_review limit 1")).rowCount,
+      0,
+    );
     const { rows } = await client.query(
       `
       select l.profile, count(*)::int attempts,
@@ -225,8 +226,8 @@ async function reconcile(app, expected, sink, samples, observed) {
     );
     return { cost, times: timeline.encoded.map(Number) };
   } finally {
-    await client.query("rollback");
-    client.release();
+    // Discard also rolls back a failed transaction without masking its error.
+    client.release(true);
   }
 }
 
@@ -236,6 +237,7 @@ async function phase(metrics, rate, duration) {
   const obs = metrics ? new Observability("all", undefined, false) : undefined;
   for (const app of apps) obs?.register(app);
   const observations = new Map();
+  const tasks = [];
   const stats = timings();
   let lastDelivery = 0;
   const store = new Store(pool, vault, Date.now, {
@@ -331,13 +333,24 @@ async function phase(metrics, rate, duration) {
         "events?limit=100" + (cursor ? "&after=" + cursor : ""),
       );
       for (const { message } of page.items) {
+        const entry = pending.get(message.id);
+        assert(entry, "Unexpected message");
         assert.equal(
           message.revision,
-          pending.get(message.id) + 1,
+          ++entry.revision,
           "Unexpected scope or revision",
         );
-        if (message.state === "delivered") pending.delete(message.id);
-        else {
+        for (const snapshot of entry.snapshots)
+          if (snapshot.revision === message.revision)
+            assert.deepEqual(
+              message,
+              snapshot,
+              "Read did not match event revision",
+            );
+        if (message.state === "delivered") {
+          assert(entry.snapshots.every((s) => s.revision <= message.revision));
+          pending.delete(message.id);
+        } else {
           assert(
             [
               "scheduled",
@@ -348,7 +361,6 @@ async function phase(metrics, rate, duration) {
             ].includes(message.state),
             "Unexpected terminal state",
           );
-          pending.set(message.id, message.revision);
         }
       }
       cursor = page.nextCursor;
@@ -376,17 +388,29 @@ async function phase(metrics, rate, duration) {
         };
         if (body.sendAt) body.sendAt = iso(Date.now() + 2000);
         const key = randomToken();
-        const { id } = await request("admit", "messages", body, key);
+        const admission = await request("admit", "messages", body, key);
+        const { id } = admission;
+        assert.equal(admission.revision, 1);
+        assert.equal(admission.state, body.sendAt ? "scheduled" : "queued");
+        assert.equal(admission.expiresAt, body.expiresAt);
+        assert.equal(admission.reference, body.reference);
         lastWrite = now();
         expected[body.sender] = (expected[body.sender] ?? 0) + 1;
         assert(!pending.has(id));
-        pending.set(id, 0);
+        const snapshots = [admission];
+        pending.set(id, { revision: 0, snapshots });
         maxPending = Math.max(maxPending, pending.size);
         assert(pending.size <= 256, "Consumer backlog limit");
         const replay = await request("replay", "messages", body, key);
-        assert(replay.id === id);
         const status = await request("status", "messages/" + id);
-        assert(status.id === id);
+        for (const snapshot of [replay, status]) {
+          assert.equal(snapshot.id, id);
+          assert(
+            Number.isInteger(snapshot.revision) &&
+              snapshot.revision >= snapshots.at(-1).revision,
+          );
+          snapshots.push(snapshot);
+        }
         await consume();
       }
       if (stopped) return;
@@ -412,7 +436,9 @@ async function phase(metrics, rate, duration) {
         await wait(delay);
       }
     }
-    await Promise.all([produce(), worker()]);
+    const pair = [produce(), worker()];
+    tasks.push(...pair);
+    await Promise.all(pair);
     finished++;
     return { app, expected, sink };
   }
@@ -440,9 +466,11 @@ async function phase(metrics, rate, duration) {
     if (!stopped) await sample();
   }
   try {
+    const monitoring = monitor();
+    tasks.push(monitoring);
     const [runs] = await Promise.all([
       Promise.all(apps.map(exercise)),
-      monitor(),
+      monitoring,
     ]);
     const elapsed = Math.max(end, lastDelivery) - start,
       used = process.cpuUsage(cpu);
@@ -485,7 +513,7 @@ async function phase(metrics, rate, duration) {
     }
     if (rate === 4)
       assert(
-        rollingPeak >= 12 - authSlots,
+        rollingPeak >= (mode === "--burst" ? 13 - authSlots : 12 - authSlots),
         "Insufficient contention at overload",
       );
     const admitted = n * apps.length;
@@ -528,11 +556,13 @@ async function phase(metrics, rate, duration) {
     stopped = true;
     api.close();
     api.closeAllConnections();
+    await Promise.allSettled(tasks);
     await obs?.close();
   }
 }
 
 try {
+  await verifyLab(pool, process.env.HM_LAB_NONCE, "hodemail");
   console.log(
     JSON.stringify({
       mode,

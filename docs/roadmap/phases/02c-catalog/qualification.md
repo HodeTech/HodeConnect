@@ -4,7 +4,7 @@
 
 ## Değişiklik
 
-`2de3f3e` tabanı ve bu kaydı içeren değişiklik. Platform derlemeyi, ürün ekibi [UptimeFinch adayını](../../../integrations/monitoring.md), operasyon kurtarma provasını yürütür. [İlk katalog uygulamasındaki](implementation.md) markalar ve beş REST işlemi korunur. Yeni bir istemci alanına, veri geçişine veya çalışma bağımlılığına gerek yoktur.
+`2de3f3e` tabanı üzerinde `362f33b` ile başlayan tarihsel prova. Platform derlemeyi, ürün ekibi [UptimeFinch adayını](../../../integrations/monitoring.md), operasyon kurtarma provasını yürütür. [İlk katalog uygulamasındaki](implementation.md) markalar ve beş REST işlemi korunur. Logo alanı için istemci değişikliği veya ek çalışma bağımlılığı gerekmedi. Güncel kurulum [005–007 geçişlerini ve rol yetkilerini](../../../runbooks/catalog.md) gerektirir.
 
 | İş | Yerel davranış ve sınırı |
 | --- | --- |
@@ -12,7 +12,7 @@
 | M2c-07 | [Profil](../../../../contracts/catalog/examples.json) ikinci nesilde iki dilde yeni marka ve metni etkinleştirir. Önceki sürüm yalnız bekleyen işler içindir. [İstek](../../../../contracts/examples/incident.json) hâlâ `alerts / monitor-change / 1` kullanır. Ürün tercihleri ve iş olayı kararı HodeMail dışında kalır. |
 | M2c-08 | [Araç](../../../../scripts/catalog-release.mjs) geliştirme paketini [ayrı referansla](../../../../contracts/catalog/uptimefinch.lock.json) karşılaştırır. Arşivden izinleri temizlenmiş kapalı bir üst nesil üretir. [Bağımsız örnek](../../../../contracts/catalog/third.json) aynı API sözleşmesini kendi markası, metni, kapsamı ve göndericisiyle kullanır. |
 
-## Sınamalar ve sonuç
+## İlk prova · 362f33b
 
 Darwin arm64, Node 22.23.1, pnpm 12.18.0, Docker ve geçici PostgreSQL 16. [Teslimat kontrollerindeki](../../../engineering/delivery.md) test ortamı kullanıldı. Bu kaydın ölçümü katalogla sınırlıdır.
 
@@ -23,7 +23,7 @@ Darwin arm64, Node 22.23.1, pnpm 12.18.0, Docker ve geçici PostgreSQL 16. [Tesl
 
 Çevrimdışı Chromium 161 ile altı HTML önizlemesini 320, 375 ve 1024 piksel genişliklerde açtık. 18 görünümde yatay taşma yoktu, dil niteliği ve gövde metni mevcuttu. 320 piksel Türkçe UptimeFinch görünümünde marka ve olay kodu okunabildi. Bu prova masaüstü veya mobil e-posta uygulamasının davranışını doğrulamaz.
 
-## M2c-05 ve M2c-08 · İlk inceleme sonrası düzeltme
+## M2c-05 ve M2c-08 · İlk inceleme sonrası düzeltme · 07cd74d
 
 22 Aralık 2026 · `362f33b` üzerine. [Arşiv aracı](../../../../scripts/catalog-release.mjs) artık [OpenAPI belgesinin](../../../../contracts/openapi.yaml) tamamını ve şema bölümünü ayrı özetlerle karşılaştırır. [Referansa](../../../../contracts/catalog/uptimefinch.lock.json) tam sözleşme özeti eklendi. Eski arşivler bu özet olmadan açılmaz. Özgün dosyaları koruyun ve [yeni arşiv prosedürünü](../../../runbooks/catalog.md) izleyin. REST işlemleri, istemci alanları ve içerik çıktıları değişmedi.
 
@@ -37,11 +37,11 @@ Kurtarma için iki nesil ayrıldı. Etkin nesil 2147483645 iken kapalı paket ü
 
 M2c-05 için gerçek marka ve erişilebilirlik incelemesi, posta istemcileri ve bağımsız yayın yetkisi açık. M2c-07 için gönderici sahibi ve alan adı, gerçek metinlerin iki dilde bağımsız onayı ve ürün yetkisi bekleniyor. M2c-08 için ayrı ekibin ürün kabulü, korumalı sürüm arşivi, kesinti sonrası kontrollü geri yükleme ve imzalı teslim kaydı gerekli. [M0](../00-scope/README.md), [M3](../03-ses/README.md) ve [M4](../04-rollout/README.md) onayları ayrıca gereklidir. Sağlayıcı çağrısı yapılmadı. [Sürüm notları](../../../../CHANGELOG.md).
 
-## İkinci inceleme · 07cd74d
+## İkinci inceleme · 9ec8dde
 
 İptal sırasındaki bekleyen ve devam eden işlerde kaldırılan içerik izni [006](../../../../db/006.sql) ile kalıcı olarak işaretlenir. İşçi yeniden yetkilendirme sonrasında bile eski işi seçemez. İlk denemede yalnızca iptal anında incelenen iş kapsanıyordu. Yeni [deney](../../../../test/catalog.test.ts) ikinci işin dördüncü nesilde kuyrukta kaldığını ve beşincide gönderilemediğini de doğrular. Katalog yayını sırasında kapsam kilidi altındaki toplu güncelleme için bakım penceresi ayırın. Arşiv ve kurtarma, çağıran dizindeki sözleşme ve referans birlikte değişse bile çalışan doğrulayıcının sözleşmesiyle uyuşmazlığı reddeder.
 
-## M2c-08 · İkinci operasyon incelemesi · b3eddc8
+## M2c-08 · İkinci operasyon incelemesi · 5bb9c45
 
 22 Aralık 2026. Beş işlem için bekleme başlığını belgeleyen [OpenAPI](../../../../contracts/openapi.yaml) değişikliği nedeniyle [onay adayı kaydında](../../../../contracts/catalog/uptimefinch.lock.json) yalnızca tam sözleşmenin özeti değişti. Şema, profil, motor ve altı çıktı özeti korundu. `pnpm catalog:archive` ve [özel rol testi](../../../../test/private.test.ts) çalıştı. Kataloğu API yayımladı, işçi yeni nesli tek başına etkinleştiremedi ve iptal sonrasında eski nesil gönderim yapamadı. Önceki arşivi önceki sözleşme kaydıyla birlikte koruyun. İnsan onayı ve gerçek istemci doğrulaması hâlâ açık.
 
@@ -51,7 +51,7 @@ M2c-05 için gerçek marka ve erişilebilirlik incelemesi, posta istemcileri ve 
 
 **M2c-05.** [Görüntüleme motoru](../../../../src/messages/engine.ts) ve [katalog testleri](../../../../test/catalog.test.ts) üzerinden değerlendirdim. [Marka rehberi](https://github.com/HodeTech/UptimeFinch/blob/fa4ffb03329f983029ff34c9684717b04b3c1079/website/assets/brand/guide.txt) ispinoz simgesini ve belirli renklerle yazı tiplerini tanımlıyor. `pulse-1`, yeşil vurgu ve Arial kullanan örneği marka olarak onaylamadım. Ürün onaylı e-posta uyarlamasını ayrı bir marka sürümünde ele alın. Önceki çıktıları değiştirmeyin.
 
-Yeniden ölçmek için [arşiv aracındaki](../../../../scripts/catalog-release.mjs) `evidence` döngüsü gibi `incident.json` örneğinde iki dil ve üç durumu `render` ile üretin. Her konu, düz metin ve HTML üçlüsünün özetini referansla karşılaştırın. Her HTML gövdesini çevrimdışı, UTF-8 boş belgede açın. Tarayıcı açık ve koyu renk tercihinde 320, 375 ve 1024 CSS piksel genişliğinde belge taşmasını, gövde dilini, dekoratif işaretin `aria-hidden` niteliğini ve boşluklar birleştirildikten sonra düz metin ile görünen metni karşılaştırın. Bu deney geçici Playwright 1.65.0 betiğiyle yapıldı. Standart önizleme komutu yalnızca tek olay durumunu üretir.
+Yeniden ölçmek için [arşiv aracındaki](../../../../scripts/catalog-release.mjs) `evidence` döngüsü gibi `incident.json` örneğinde iki dil ve üç durumu `render` ile üretin. Her konu, düz metin ve HTML üçlüsünün özetini referansla karşılaştırın. Her HTML gövdesini çevrimdışı, UTF-8 boş belgede açın. Tarayıcı açık ve koyu renk tercihinde 320, 375 ve 1024 CSS piksel genişliğinde belge taşmasını, gövde dilini, dekoratif işaretin `aria-hidden` niteliğini ve boşluklar birleştirildikten sonra düz metin ile görünen metni karşılaştırın. Bu tarihsel deney geçici Playwright 1.65.0 betiğiyle yapıldı. Betik ve tarayıcı çıktıları depoda bulunmuyor. Aşağıdaki 72 görünüm ve 12 metin kontrolü `pnpm verify` kapsamında tekrarlanmıyor. Standart önizleme komutu yalnızca tek olay durumunu üretir.
 
 | Tarayıcı motoru | 6 çıktı × 2 tercih × 3 genişlik | Stiller kaldırılınca 320 pikselde metin sırası | Dış istek |
 | --- | --- | --- | --- |
@@ -64,4 +64,10 @@ Gövde metninin beyaz zeminle kontrastı 16,09:1’in üzerindeydi. [W3C kontras
 
 **M2c-08.** Yerel teknik provayı kabul ettim. [Arşiv prosedürü](../../../runbooks/catalog.md) ile ikinci nesil paketi doğruladım. Üçüncü nesilden kurtarmada dördüncü nesil kapalı ve izinleri boş üretildi. [Katalog testi](../../../../test/catalog.test.ts) üçüncü uygulama izolasyonunu ve beşinci nesilde ayrı izin verilmesini kapsıyor. İzin kaldırıldıktan sonraki ilk seçimde iki eski işten biri `failed`, diğeri `queued` durumundaydı. Yeniden yetkilendirme sonrasındaki seçimde ikisi de gönderilmeden `failed` durumuna ulaşmıştı. [Özel rol testi](../../../../test/private.test.ts) yayın sırasını sınar.
 
-Temiz kaynakta [yayın provası ve ayrı doğrulama](../../../engineering/delivery.md) için `pnpm release:check` ve çıktıda tutulan değerlerle `node scripts/release.mjs verify` geçti. 86 bağımlılık kaydı doğrulandı ve 9 olumsuz örnek reddedildi. Paket SHA-256 `38a550bfa2943a0d1578ca86bf71601c875def45a4cc005d44a399f60c69f47f`. Paketin `files` alanındaki OpenAPI, üç istek örneği, katalog profilleri ve referans dosyası kaynakla bayt düzeyinde eşleşti. İki geçici anahtar aynı provada üretildi. Bağımsız imza, korumalı arşiv ve başka ekibin teslim onayı açık. Önceki durdurma ve geri alma adımları geçerli.
+Yalnız `29189a2` revizyonuna ait tarihsel paket için temiz kaynakta [yayın provası ve ayrı doğrulama](../../../engineering/delivery.md) için `pnpm release:check` ve çıktıda tutulan değerlerle `node scripts/release.mjs verify` geçti. 86 bağımlılık kaydı doğrulandı ve 9 olumsuz örnek reddedildi. Paket SHA-256 `38a550bfa2943a0d1578ca86bf71601c875def45a4cc005d44a399f60c69f47f`. Paketin `files` alanındaki OpenAPI, üç istek örneği, katalog profilleri ve referans dosyası kaynakla bayt düzeyinde eşleşti. İki geçici anahtar aynı provada üretildi. Bağımsız imza, korumalı arşiv ve başka ekibin teslim onayı açık. Önceki durdurma ve geri alma adımları geçerli.
+
+## M2c-08 · Referans ve arşiv denetimi
+
+22 Aralık 2026 · `8fe8da5` üzerine yerel değişiklik · Platform ve operasyon · [Kabul](../../acceptance.md) T32–T35. [REST düzeltmeleri](../01-rest/implementation.md) nedeniyle [referansta](../../../../contracts/catalog/uptimefinch.lock.json) tam sözleşme ve şema özetleri değişti. Profil, marka, metin, motor ve altı çıktı özeti aynı kaldı. [Araç](../../../../scripts/catalog-release.mjs) referansın kanonik özetini kendi sabit değeriyle karşılaştırır. Eski arşivleri kendi sözleşmesi ve aracıyla saklayın. Uyumsuzlukta [kurtarmayı durdurun](../../../runbooks/catalog.md). Bağımsız imza ve korumalı arşiv hâlâ gereklidir.
+
+Yukarıdaki Darwin arm64 ortamında API ve katalogla sınırlı yerel çalıştırmada 17 [katalog testi](../../../../test/catalog.test.ts) geçti. Profil, arşiv ve referansın birlikte değiştirilmesi, sembolik bağlantı ve 512 KiB sınırını aşan girdi reddedildi. Tam sınırdaki geçerli arşiv kapalı nesil üretti. Güncel denemede 17 iptal edilmiş işin ilk 16’sı tek çağrıda kapandı. Sonuncusu izin geri verildikten sonra da gönderilmedi. Bu sonuçlar M2c-05 veya M2c-07 için ürün onayı sağlamaz.

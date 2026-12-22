@@ -91,10 +91,16 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 
 - [M0-01](phases/00-scope/review.md) compares the two producer profiles. Six direct validator rejections include three unsupported locales (partial T03). The checks used no queue, product or network. T01 and T29–T31 still need producer evidence. UptimeFinch migration is on hold.
 - [M0-02…04](phases/00-scope/review.md) retain synthetic evidence for T09, T11, T12 and T15–T17. The short load and isolated read trials do not establish sustained capacity, deletion from backups or safe production dispatch.
-- [M2c-05 and M2c-07](phases/02c-catalog/qualification.md) add 72 offline browser views and 12 checks with styles removed to the rendering portion of T33. Brand and product approval remain open.
+- [M2c-05 and M2c-07](phases/02c-catalog/qualification.md) add 72 historical manual offline browser views and 12 checks with styles removed (temporary runner, no committed artifact) to the rendering portion of T33. Brand and product approval remain open.
 - [M2c-08](phases/02c-catalog/qualification.md) verified restricted publication, third-service isolation (T32), queued grant withdrawal and disabled restore with separate reauthorization (T34). The foreign status check adds limited T09 evidence. These catalog exercises do not cover cancellation during a lease (T05). T12 and T17 need environmental evidence. T35 still requires an independently authorized handoff. M3 and M4 remain blocked.
 
 ## PR 1 review · 22 December 2026
 
-- [M1-01](phases/01-rest/implementation.md) exercised 201 requests on one socket with JSON and retry hints. [M2-05 and M2-09](phases/02-hardening/operations.md) cover T05–T07, T09, T15 and T17 locally. Lease rejection skipped transport, released the attempt and allowed either one later delivery or cancellation. A concurrent sweep closed without replay after proof of non-dispatch. Existing safety pins were reconciled under the owner. Role verification passed before each revoke. Restore errors retained only bounded diagnostics.
+- [M1-01](phases/01-rest/implementation.md) exercised 201 requests on one socket with JSON and retry hints. [M2-05 and M2-09](phases/02-hardening/operations.md) cover T05, T06, T09, T15 and T17 locally. [M2-03](phases/02-hardening/handoff.md) covers T07 throttling. Lease rejection skipped transport, released the attempt and allowed either one later delivery or cancellation. A concurrent sweep closed without replay after proof of non-dispatch. Existing safety pins were reconciled under the owner. Role verification passed before each revoke. Restore errors retained only bounded diagnostics.
 - [M2b-09](phases/02b-observability/implementation.md) checked T28 dashboard reset ordering, including a partially correct mixed expression. Release and provider approvals remain open.
+
+## PR 1 follow-up against 8fe8da5
+
+- T01, T03–T12, T15–T18 · [Dispatch](phases/02-hardening/handoff.md) and [operations](phases/02-hardening/operations.md) cover both sides of the final check, unsent retry accounting, imported spend, protected files, conflicting proof, isolated recovery and role drift. A call racing later evidence remains possible.
+- T02, T04, T08, T12, T29–T35 · [HTTP tests](phases/01-rest/implementation.md) and [catalog evidence](phases/02c-catalog/qualification.md) cover source and key limits, quota headers, cursor recovery, activation pages and withdrawn content. Browser results are historical. Product approval remains open.
+- T22–T28 · [Monitoring](phases/02b-observability/implementation.md) covers the HTTP denominator, missing or stale worker readings, shared policy mismatch, rejected export, real lab queries and outage recovery. Local exercises confer no external paging or production authority.
