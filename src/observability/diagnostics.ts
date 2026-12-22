@@ -16,9 +16,9 @@ export async function snapshot(pool: Pool, app: App) {
   try {
     await db.query("begin read only");
     await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
-    const expected = {};
-    for (const from of Object.values(app.from))
-      if (from) Object.assign(expected, capacity(app, from)?.limits);
+    const expected: Record<string, unknown> = {};
+    for (const [profile, from] of Object.entries(app.from))
+      if (from) expected[profile] = capacity(app, from)?.limits;
     const { rows } = await db.query<Snapshot>(
       `with available as (
     select profile,extract(epoch from statement_timestamp()-due)::float8 as age from public.hm_message
@@ -33,7 +33,7 @@ export async function snapshot(pool: Pool, app: App) {
    )
    select (select jsonb_object_agg(profile,jsonb_build_object('ready',ready,'oldest',oldest)) from classes) classes,
     extract(epoch from statement_timestamp())::float8 observed,
-    case when public.hm_policies($2::jsonb) then w.ledger end ledger,w.daily,
+    case when public.hm_policies($2::jsonb) then w.ledger end ledger,w.daily,w.opening::float8 opening,
     exists(select 1 from public.hm_review where scope=$1) reviews,
     exists(select 1 from public.hm_suppression where scope=$1) suppressed,
     (select count(*)::int from available) as ready,

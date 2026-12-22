@@ -404,6 +404,11 @@ test("M2b-10 | T06, T10, T11, T13 | scoped holds, estimates, classes and conflic
     changed.capacity[bucket].monthlyMicros++;
     assert.equal((await snapshot(pool, changed)).ledger, null);
   }
+  const swapped = {
+    ...a,
+    from: { accounts: a.from.billing!, billing: a.from.accounts! },
+  };
+  assert.equal((await snapshot(pool, swapped)).ledger, null);
   const empty = await snapshot(pool, { ...a, app: "another" });
   assert.equal(empty.ledger, null);
   assert.equal(empty.daily, 0);
@@ -415,6 +420,12 @@ test("M2b-10 | T06, T10, T11, T13 | scoped holds, estimates, classes and conflic
   assert.match(
     data,
     /hodemail_application_utilization_ratio\{[^\n]*month[^\n]* 0\.8\n/,
+  );
+  assert.equal(s.opening, 0);
+  obs.snapshot(a, { ...s, opening: 25 });
+  assert.match(
+    await obs.registry.metrics(),
+    /hodemail_application_utilization_ratio\{[^\n]*month[^\n]* 0\.9\n/,
   );
   assert(!data.includes(third.attemptId) && !data.includes(proof.receiptId));
   obs.snapshot(a);
@@ -433,7 +444,7 @@ test("M2b-10 | T06, T10, T11, T13 | scoped holds, estimates, classes and conflic
 });
 
 test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the series budget", async (t) => {
-  const obs = new Observability("worker", undefined, false);
+  const obs = new Observability("all", undefined, false);
   const fixture = { ...app, app: "cardinality" };
   await new Store(pool, vault).ready(fixture);
   const s = await snapshot(pool, fixture);
@@ -442,6 +453,15 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
     const a = { ...app, app: "meter-" + i };
     obs.register(a);
     obs.snapshot(a, s);
+    for (const [method, path] of [
+      ["GET", "/v1/capabilities"],
+      ["GET", "/v1/events"],
+      ["GET", "/v1/messages/id"],
+      ["POST", "/v1/messages"],
+      ["POST", "/v1/messages/id/cancel"],
+    ] as const)
+      for (const status of [200, 429, 503])
+        obs.request(method, path, randomToken()).finish(status, a);
     obs.expect(a, "dispatch");
     obs.cycle(a, "dispatch", true);
     for (const profile of ["accounts", "alerts", "billing"]) {

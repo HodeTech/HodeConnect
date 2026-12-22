@@ -1081,3 +1081,73 @@ test("M2-05 | original fence failure survives failed cleanup and retains the hol
     [{ outcome: null }],
   );
 });
+
+test("M2-04 | a verified late complaint survives a pre-ledger delivery", async () => {
+  const app = fixture("legacy-proof");
+  const { write, caller, post, inbox, body } = services(app);
+  await write.ready(app);
+  const m = await post();
+  await scoped(
+    legacy,
+    app,
+    "update hm_message set state='delivered',attempt='prior',receipt='legacy',payload=null where id=$1",
+    [m.id],
+  );
+  assert(
+    await inbox.feedback(app, {
+      attemptId: "prior",
+      receiptId: "legacy",
+      destination: body.to.address,
+      kind: "complaint",
+      occurredAt: null,
+      eventKey: "historical",
+    }),
+  );
+  assert.equal((await write.get(caller, m.id)).state, "complained");
+  assert.equal((await post()).state, "suppressed");
+  assert.deepEqual(await scoped(worker, app, "select reason from hm_review"), [
+    { reason: "settlement" },
+  ]);
+  assert.deepEqual(
+    await scoped(worker, app, "select attempt from hm_ledger"),
+    [],
+  );
+});
+
+test("M2-06 | corrupt ciphertext does not undo rotation of healthy rows", async () => {
+  const app = fixture("corrupt-rotation");
+  const { post, write } = services(app);
+  await write.ready(app);
+  const bad = await post();
+  const good = await post();
+  await scoped(
+    worker,
+    app,
+    "update hm_message set payload=decode('01','hex') where id=$1",
+    [bad.id],
+  );
+  const newer = services(
+    app,
+    new Vault(
+      root,
+      2,
+      new Map([
+        [1, material],
+        [2, randomBytes(32)],
+      ]),
+    ),
+  );
+  await newer.write.ready(app);
+  await assert.rejects(newer.send.sweep(app), /Incomplete payload rotation/);
+  assert.deepEqual(
+    await scoped(
+      worker,
+      app,
+      "select id,payload_version from hm_message order by payload_version",
+    ),
+    [
+      { id: bad.id, payload_version: 1 },
+      { id: good.id, payload_version: 2 },
+    ],
+  );
+});

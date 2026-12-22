@@ -113,12 +113,14 @@ export async function findAttempt(t: Tx, attempt: string) {
         recipient: string;
         safety_tags: string[];
         released: boolean;
+        recorded: boolean;
       }
     >(
-      `select ${columns},attempt,receipt,tries,route,evidence_route,recipient,safety_tags,
- exists(select 1 from hm_ledger where scope=$1 and attempt=$2 and outcome='release') released
+      `with prior as (select message_id,outcome from hm_ledger where scope=$1 and attempt=$2)
+ select ${columns},attempt,receipt,tries,route,evidence_route,recipient,safety_tags,
+ exists(select 1 from prior) recorded,exists(select 1 from prior where outcome='release') released
  from hm_message where scope=$1 and id=coalesce(
- (select message_id from hm_ledger where scope=$1 and attempt=$2),
+ (select message_id from prior),
  (select id from hm_message where scope=$1 and attempt=$2))`,
       [t.s, attempt],
     )

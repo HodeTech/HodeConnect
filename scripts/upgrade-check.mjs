@@ -128,12 +128,13 @@ export async function verifyUpgrade(admin, migration, isolation, nonce) {
     assert.deepEqual(
       (
         await db.query(
-          "select ledger->'release' released,ledger->'debit' debited,daily from hm_window()",
+          "select ledger->'release' released,ledger->'debit' debited,daily,opening from hm_window()",
         )
       ).rows[0],
       {
         released: { micros: 0, attempts: 0 },
         debited: { micros: 110, attempts: 1 },
+        opening: "500",
         daily: 0,
       },
     );
@@ -273,6 +274,7 @@ export async function verifyGrants(admin) {
       "grant update(safety_tags) on hm_message to hm_api",
       "grant execute on function hm_lease to public",
       "create policy broad on hm_message using(true)",
+      "drop policy isolate on hm_message; create policy isolate on hm_message using(scope=current_setting('hodemail.scope',true))",
     ]) {
       await db.query("rollback; begin; set local role hm_api");
       await verifyRuntime(db, "api");

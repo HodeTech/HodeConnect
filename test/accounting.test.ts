@@ -481,3 +481,20 @@ test("M2-04 | receipt collision on a released attempt also stops its retry", asy
   assert.equal(await store.claim(a), undefined);
   assert.equal((await ledger(a))[1]!.reviews, "2");
 });
+
+test("M2-04 | complaint and delivery can coexist in either order, a bounce conflicts", async () => {
+  for (const order of [
+    ["delivered", "complaint"],
+    ["complaint", "delivered"],
+  ] as const) {
+    const { app, store, send } = setup("complaint-" + order[0]);
+    const a = app("a");
+    await send(a);
+    const job = (await store.claim(a))!;
+    for (const kind of order)
+      assert(await store.feedback(a, evidence(job, kind)));
+    assert.equal((await ledger(a))[0]!.reviews, "0");
+    assert(await store.feedback(a, evidence(job, "hard_bounce")));
+    assert.equal((await ledger(a))[0]!.reviews, "1");
+  }
+});

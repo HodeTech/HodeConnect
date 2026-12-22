@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { chmodSync, writeFileSync } from "node:fs";
 import { control, credentialId } from "../src/access/control.js";
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -951,6 +951,9 @@ test("M2-01 | separate CLI process applies policy without runtime secrets", asyn
       })
       .parse(JSON.parse(output));
   }
+  chmodSync(path, 0o644);
+  assert.throws(() => cli("status"));
+  chmodSync(path, 0o600);
   const first = cli("status");
   assert.equal(first.revision, "0");
   const key = first.keys[0]!;

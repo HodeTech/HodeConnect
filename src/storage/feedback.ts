@@ -72,7 +72,6 @@ export async function persistFeedback(
     await dispute(t, r, e.attemptId);
     return "fresh" as const;
   }
-  await resolve(t, e.attemptId, "debit");
   const final = evidenceTransition("dispatching", e.kind);
   const terminal = [
     "delivered",
@@ -81,11 +80,18 @@ export async function persistFeedback(
     "suppressed",
     "complained",
   ];
+  // Completed pre-006 messages can have a receipt without a ledger.
+  // Preserve late complaints and flag the missing financial history.
+  if (!r.recorded && r.receipt && terminal.includes(r.state))
+    await review(t, e.attemptId, "settlement");
+  else await resolve(t, e.attemptId, "debit");
   if (
     final &&
     terminal.includes(final) &&
     terminal.includes(r.state) &&
-    r.state !== final
+    r.state !== final &&
+    !(r.state === "delivered" && final === "complained") &&
+    !(r.state === "complained" && final === "delivered")
   )
     await review(t, e.attemptId, "terminal");
   const state = evidenceTransition(r.state, e.kind);

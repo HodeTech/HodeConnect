@@ -66,13 +66,13 @@ The initial `pnpm bench:load --full` ran during step 2 integration on the same h
 
 Each mode reconciled 3,360 debits for 369,600 synthetic USD micro-units and 216 releases. The provisional test peak had authentication p95 below 0.5 s. At twice peak one window exceeded the provisional two-second objective at 2.55 s. Billing p95 reached 30.56 s. A permanently overloaded provider cannot drain this mix. Keep non-critical work bounded and review traffic reservations before setting production rates.
 
-After review, the two-project driver checked every rolling provider window and the exported counters in a short rerun. Peak occupancy reached 12 in each overload, with 84 deliveries and 12 releases per mode. In one concurrent cold run the 12-intent metrics-on normal window reached 281 ms admission p95. This misses the 250 ms candidate goal and is too small to estimate steady-state latency. A sustained run on an isolated target, alternating order, is still required. There is no production qualification or 24-hour soak result.
+After review, the two-project driver checked every rolling provider window and the exported counters in a short rerun. Peak occupancy reached 12 in each overload, with 84 deliveries and 12 releases per mode. In a historical concurrent cold run without a retained raw artifact the 12-intent metrics-on normal window reached 281 ms admission p95. This misses the 250 ms candidate goal and is too small to estimate steady-state latency. A sustained run on an isolated target, alternating order, is still required. There is no production qualification or 24-hour soak result.
 
 ### Paired overload exercise after review
 
 Using the same two-project driver, four active writers and 12 shared attempts per rolling second, offer 16 new intents/s for 30 seconds. Exercise four reserved authentication slots first, then one. Both use the same profile mix and throttle pattern. Each row reconciled 480 delivered IDs, 32 releases and 52,800 USD micro-units. The maximum observed rolling count was 12 in all four runs. The last short rerun of the normal, peak and overload windows recorded admission p95 from 13 to 34 ms. The earlier cold-start exception remains relevant.
 
-| Reserved slots | Metrics | Delivered/s | Admission p95 (ms) | Accounts p95 (ms) | Alerts p95 (ms) | Billing p95 (ms) | Drain (s) |
+| Reserved slots | Metrics | Delivered/s | Admission p95 (ms) | Accounts queue wait p95 (ms) | Alerts queue wait p95 (ms) | Billing queue wait p95 (ms) | Drain (s) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | Off | 9.9 | 83.0 | 1084.4 | 11157.5 | 29900.8 | 18.47 |
 | 1 | On | 9.81 | 24.5 | 2057.2 | 16498.7 | 35815.4 | 18.92 |

@@ -4,7 +4,7 @@
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
-| M2-01 | local | Separate operator, online pause, revision guard, non-reversible credential denial and scoped audit | T05, T09 | [Control implementation](access-controls.md) |
+| M2-01 | local | Separate operator with a protected registry, online pause, revision guard, non-reversible credential denial and scoped audit | T05, T09 | [Control implementation](access-controls.md) |
 | M2-02 | local | Bound admission quota queries, compute reopening time, benchmark and test boundaries | T02, T11, T16 | [Quota measurement](quota.md) |
 | M2-03 | local | Backend reserves shared provider capacity and currency amounts once per dispatch. Pin profile and price, verify imported spend, retain each attempt, enforce a single debit or release on early evidence and late results, keep ambiguous holds and qualify encoded size before parallel sends. | T01, T07, T11 | [Dispatch evidence](handoff.md) |
 | M2-04 | local | Backend maps sender and project holds across apps and routes. Pin receipts per attempt. Include refusal-first complaints and evidence on a retained route after cutover. | T05, T08, T10, T18 | [Dispatch evidence](handoff.md) |

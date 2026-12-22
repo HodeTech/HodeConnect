@@ -66,6 +66,7 @@ export interface Snapshot {
     { attempts: number; micros: number }
   > | null;
   daily: number;
+  opening: number;
   reviews: boolean;
   suppressed: boolean;
   ready: number;
@@ -107,12 +108,13 @@ export class Observability {
     name: string,
     help: string,
     labelNames: readonly T[],
+    boundaries = buckets,
   ) {
     return new Histogram<T>({
       name: "hodemail_" + name,
       help,
       labelNames: [...labelNames],
-      buckets,
+      buckets: boundaries,
       registers: this.registers,
     });
   }
@@ -130,6 +132,8 @@ export class Observability {
     "http_request_duration_seconds",
     "Handler time through result preparation",
     [...identity, "operation", "status_family"],
+    // Keep the dense HTTP dimensions within the per-process sample budget.
+    [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10],
   );
   private readonly tx = this.histogram(
     "transaction_duration_seconds",
@@ -568,7 +572,8 @@ export class Observability {
       if (limit && s.ledger) {
         this.utilization.set(
           { ...tag, window: "month" },
-          (s.ledger.held.micros + s.ledger.debit.micros) / limit.monthlyMicros,
+          (s.opening + s.ledger.held.micros + s.ledger.debit.micros) /
+            limit.monthlyMicros,
         );
         this.utilization.set({ ...tag, window: "day" }, s.daily / limit.day);
       } else {

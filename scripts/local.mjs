@@ -160,7 +160,7 @@ try {
     };
     if (!demo && !bench && !review)
       env.HM_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
-    if (load || restore) env.HM_LAB_NONCE = nonce;
+    if (load || restore || review) env.HM_LAB_NONCE = nonce;
     if (test)
       for (const { name, password } of serviceRoles)
         env[name.toUpperCase() + "_DB"] =

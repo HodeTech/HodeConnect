@@ -130,15 +130,18 @@ create trigger tally after insert on hm_private.resolution for each row execute 
 
 create function public.hm_policies(expected jsonb) returns boolean
 language sql stable security definer set search_path=pg_catalog as $$
- select coalesce(expected ? ('application/'||current_setting('hodemail.scope',true))
-   and not exists(select 1 from jsonb_each(expected) e left join hm_private.pool p on p.bucket=e.key
-     where p.policy is distinct from e.value),false)
+ select coalesce(bool_and(
+   d.buckets is not distinct from array(select jsonb_object_keys(profile.value) order by 1)
+   and not exists(select 1 from jsonb_each(profile.value) e left join hm_private.pool p on p.bucket=e.key
+     where p.policy is distinct from e.value)),false)
+ from jsonb_each(expected) profile left join hm_private.dispatch_policy d
+   on d.scope=current_setting('hodemail.scope',true) and d.profile=profile.key
 $$;
 revoke all on function public.hm_policies, public.hm_order_gate, public.hm_intake_time, hm_private.tally from public;
 
 -- No caller-supplied scope or arbitrary bucket. Use the query snapshot for
 -- counts, cost, completeness and the UTC reporting boundary.
-create function public.hm_window() returns table(ledger jsonb,daily int,limits jsonb)
+create function public.hm_window() returns table(ledger jsonb,daily int,limits jsonb,opening bigint)
 language sql stable security definer set search_path=pg_catalog as $$
  with args as (
   select current_setting('hodemail.scope',true) s,
@@ -151,21 +154,22 @@ language sql stable security definer set search_path=pg_catalog as $$
   select coalesce(p.held,0) held,coalesce(p.outstanding,0) opened,
     coalesce(d.attempts,0) debits,coalesce(d.micros,0) spent,
     coalesce(r.attempts,0) releases,coalesce(r.micros,0) released,
-    coalesce(m.spent,0) billed, p.policy, q.*
+    coalesce(m.spent,0) billed, coalesce(o.spent,0) imported, p.policy, q.*
   from ranges q left join hm_private.pool p on p.bucket=q.k
+  left join hm_private.opening o on o.bucket=q.k and o.period=q.period
   left join hm_private.monthly m on m.bucket=q.k and m.period=q.period
   left join hm_private.totals d on d.scope=q.s and d.period=q.period and d.outcome='debit'
   left join hm_private.totals r on r.scope=q.s and r.period=q.period and r.outcome='release'
  )
  select case when spent=billed and policy#>>'{tariff,currency}'='USD'
-   and held+spent+released<=9007199254740991
-   and not exists(select 1 from hm_private.attempt a where a.scope=t.s and a.created>clock_timestamp())
+   and imported+held+spent+released<=9007199254740991
+   and not exists(select 1 from hm_private.attempt a where a.scope=t.s and a.created>(select clock_timestamp()))
    then jsonb_build_object(
      'held',jsonb_build_object('attempts',opened,'micros',held),
      'debit',jsonb_build_object('attempts',debits,'micros',spent),
      'release',jsonb_build_object('attempts',releases,'micros',released)) end,
   (coalesce((select sum(h.total) from hm_private.hourly h where h.bucket=t.k and h.hour_start>=t.edge),0)
-    +(select count(*) from hm_private.usage u where u.bucket=t.k and u.created>t.boundary and u.created<t.edge))::int, policy
+    +(select count(*) from hm_private.usage u where u.bucket=t.k and u.created>t.boundary and u.created<t.edge))::int, policy, imported
  from totals t
 $$;
 revoke all on function public.hm_window from public;
