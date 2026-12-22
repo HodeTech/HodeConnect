@@ -1,39 +1,136 @@
+import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-// Private drill receiver. Retain only the last 100 alert names and states.
+
+// A disposable, isolated observer. Never forward the webhook or persist labels.
 const history = [];
-createServer(async (req, res) => {
-  if (req.method === "GET" && req.url === "/events") {
-    res
-      .writeHead(200, { "Content-Type": "application/json" })
-      .end(JSON.stringify(history));
-    return;
-  }
-  if (req.method !== "POST" || req.url !== "/events") {
-    res.writeHead(404).end();
-    return;
-  }
-  try {
-    let body = "";
-    for await (const chunk of req) {
-      body += chunk;
-      if (body.length > 262144) throw Error();
-    }
-    for (const event of JSON.parse(body).alerts) {
-      if (
-        !/^HodeMail[A-Za-z]+$/.test(event.labels.alertname) ||
-        !["firing", "resolved"].includes(event.status)
-      )
-        throw Error();
-      history.push({
-        collector: event.labels.job === "collector",
-        name: event.labels.alertname,
-        status: event.status,
-        at: new Date().toISOString(),
+let sequence = 0;
+function record(source, name, status, incident) {
+  history.push({
+    sequence: ++sequence,
+    source,
+    name,
+    status,
+    incident,
+    at: new Date().toISOString(),
+  });
+  if (history.length > 100) history.shift();
+}
+
+// This timer and local incident log survive simultaneous failure of both
+// monitoring processes. No HodeMail call or Alertmanager route is involved.
+const health = {};
+async function watch(target, url) {
+  let misses = 0;
+  let incident;
+  const check = async () => {
+    try {
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(1500),
+        redirect: "error",
       });
-      if (history.length > 100) history.shift();
+      await response.body?.cancel();
+      if (!response.ok) throw Error();
+      if (incident) record("watchdog", target, "resolved", incident);
+      incident = undefined;
+      misses = 0;
+      health[target] = true;
+    } catch {
+      health[target] = false;
+      if (++misses === 2) {
+        incident = Date.now();
+        record("watchdog", target, "firing", incident);
+      }
+    } finally {
+      setTimeout(check, 2000);
     }
-    res.writeHead(200).end();
-  } catch {
-    res.writeHead(400).end();
-  }
-}).listen(8099, "0.0.0.0");
+  };
+  await check();
+}
+export function receiver(webhook, historyKey) {
+  if (
+    webhook === historyKey ||
+    ![webhook, historyKey].every((v) => /^[A-Za-z0-9_-]{43}$/.test(v))
+  )
+    throw Error("Separate receiver credentials required");
+  const server = createServer(
+    {
+      requestTimeout: 5000,
+      headersTimeout: 4000,
+      connectionsCheckingInterval: 1000,
+      maxHeaderSize: 4096,
+    },
+    async (req, res) => {
+      if (!["GET", "POST"].includes(req.method) || req.url !== "/events") {
+        res.writeHead(404).end();
+        return;
+      }
+      const expected = Buffer.from(
+        "Bearer " + (req.method === "GET" ? historyKey : webhook),
+      );
+      const provided = Buffer.from(req.headers.authorization ?? "");
+      if (
+        req.headersDistinct.authorization?.length !== 1 ||
+        provided.length !== expected.length ||
+        !timingSafeEqual(provided, expected)
+      ) {
+        res.writeHead(401, { Connection: "close" }).end();
+        return;
+      }
+      if (req.method === "GET") {
+        res
+          .writeHead(200, {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          })
+          .end(JSON.stringify({ health, sequence, history }));
+        return;
+      }
+      try {
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+          size += chunk.length;
+          if (size > 262144) {
+            res.writeHead(413, { Connection: "close" }).end();
+            return;
+          }
+          chunks.push(chunk);
+        }
+        const { alerts } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        if (!Array.isArray(alerts) || !alerts.length) throw Error();
+        const events = alerts.map((event) => {
+          const name = event.labels.alertname;
+          const started = Date.parse(event.startsAt);
+          if (
+            typeof name !== "string" ||
+            !/^HodeMail[A-Za-z]{1,64}$/.test(name) ||
+            !Number.isFinite(started) ||
+            !["firing", "resolved"].includes(event.status)
+          )
+            throw Error();
+          return [
+            event.labels.job === "collector" ? "collector" : "other",
+            name,
+            event.status,
+            started,
+          ];
+        });
+        for (const event of events) record(...event);
+        res.writeHead(200).end();
+      } catch {
+        res.writeHead(400).end();
+      }
+    },
+  );
+  server.maxConnections = 32;
+  return server;
+}
+
+if (import.meta.main) {
+  const read = (name) =>
+    readFileSync("/run/secrets/" + name + "-token", "utf8").trim();
+  receiver(read("webhook"), read("history")).listen(8099, "0.0.0.0");
+  void watch("prometheus", "http://prometheus:9090/-/ready");
+  void watch("alertmanager", "http://alertmanager:9093/-/ready");
+}

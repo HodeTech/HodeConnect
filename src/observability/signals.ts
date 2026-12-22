@@ -1,3 +1,4 @@
+import { Counter } from "@prometheus-io/client";
 import {
   trace,
   ROOT_CONTEXT,
@@ -27,7 +28,7 @@ import { createRequire } from "node:module";
 const release: { version: string } = createRequire(import.meta.url)(
   "../../../package.json",
 );
-export type Role = "api" | "worker" | "all";
+export type Role = "api" | "worker" | "intake" | "all";
 const batch = {
   scheduledDelayMillis: 1000,
   exportTimeoutMillis: 2000,
@@ -55,6 +56,16 @@ function parent(raw: string | null | undefined) {
 }
 export class Signals {
   readonly failures = { traces: 0, logs: 0 };
+  readonly exportFailures = new Counter({
+    name: "hodemail_export_failures_total",
+    help: "Failed OTLP export batches",
+    registers: [],
+    labelNames: ["signal"],
+  });
+  private failed(signal: keyof Signals["failures"]) {
+    this.failures[signal]++;
+    this.exportFailures.inc({ signal });
+  }
   private readonly traces: TracerProvider;
   private readonly logs: LoggerProvider;
   constructor(
@@ -65,6 +76,8 @@ export class Signals {
   ) {
     if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1)
       throw Error("Invalid sampling rate");
+    for (const signal of ["traces", "logs"])
+      this.exportFailures.inc({ signal }, 0);
     const resource = resourceFromAttributes({
       "service.name": "hodemail",
       "service.namespace": "hodetech",
@@ -82,7 +95,7 @@ export class Signals {
           exporter: {
             export: (items, done) =>
               spans.export(items, (result) => {
-                if (result.code !== 0) this.failures.traces++;
+                if (result.code !== 0) this.failed("traces");
                 done(result);
               }),
             shutdown: () => spans.shutdown(),
@@ -99,7 +112,7 @@ export class Signals {
           exporter: {
             export: (items, done) =>
               logs.export(items, (result) => {
-                if (result.code !== 0) this.failures.logs++;
+                if (result.code !== 0) this.failed("logs");
                 done(result);
               }),
             shutdown: () => logs.shutdown(),
@@ -149,7 +162,12 @@ export class Signals {
     });
   }
   async flush() {
-    await Promise.all([this.traces.forceFlush(), this.logs.forceFlush()]);
+    const results = await Promise.allSettled([
+      this.traces.forceFlush(),
+      this.logs.forceFlush(),
+    ]);
+    for (const result of results)
+      if (result.status === "rejected") throw result.reason;
   }
   async close() {
     await Promise.allSettled([this.traces.shutdown(), this.logs.shutdown()]);

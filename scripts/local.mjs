@@ -7,10 +7,16 @@ import { setTimeout as pause } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { digest, randomToken } from "../dist/src/access/registry.js";
+import { verifyLab } from "./upgrade-check.mjs";
 
+const test = process.argv[2] === "test";
+const load = process.argv[2] === "load";
+const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
 const bench = process.argv[2] === "quota";
 const demo = process.argv[2] === "demo";
+if (!(test || load || restore || review || bench || demo))
+  throw Error("Expected test, load, restore, review, quota or demo");
 const project = demo ? process.argv[3] : undefined;
 const preview = project
   ? JSON.parse(readFileSync("contracts/catalog/examples.json", "utf8")).find(
@@ -28,14 +34,21 @@ if (
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8" }).trim();
 const dir = mkdtempSync(join(tmpdir(), "hodemail-pilot-"));
+const nonce = randomBytes(32).toString("hex");
+const abort = new AbortController();
 const rolePassword = randomBytes(32).toString("hex");
+const serviceRoles = ["hm_api", "hm_worker", "hm_inbox", "hm_platform"].map(
+  (name) => ({ name, password: randomBytes(32).toString("hex") }),
+);
 const operatorPassword = randomBytes(32).toString("hex");
-const adminPassword = randomToken();
+const adminPassword = randomBytes(32).toString("hex");
 let container;
 let child;
 let stopping = false;
-function stop() {
+function stop(signal) {
+  if (!demo) process.exitCode = signal === "SIGINT" ? 130 : 143;
   stopping = true;
+  abort.abort();
   if (child && child.exitCode === null) child.kill("SIGTERM");
 }
 process.on("SIGINT", stop);
@@ -56,6 +69,7 @@ async function prepare(port) {
         await pause(250);
       }
     }
+    await verifyLab(admin, nonce, "postgres");
     await admin.query(readFileSync("db/001.sql", "utf8"));
     await admin.query(readFileSync("db/002.sql", "utf8"));
     await admin.query(readFileSync("db/003.sql", "utf8"));
@@ -64,15 +78,43 @@ async function prepare(port) {
       await measureCascade(admin, readFileSync("db/004.sql", "utf8"));
     } else await admin.query(readFileSync("db/004.sql", "utf8"));
     await admin.query(readFileSync("db/005.sql", "utf8"));
-    await admin.query(`create role hodemail login password '${rolePassword}' nosuperuser nobypassrls;
+    const migration = readFileSync("db/006.sql", "utf8");
+    if (test) {
+      const { verifyUpgrade } = await import("./upgrade-check.mjs");
+      await verifyUpgrade(
+        admin,
+        migration,
+        readFileSync("db/007.sql", "utf8"),
+        nonce,
+      );
+    } else {
+      await admin.query(migration);
+      await admin.query(readFileSync("db/007.sql", "utf8"));
+    }
+    await admin.query(`create role hodemail login password '${rolePassword}' nosuperuser nobypassrls noinherit;
   grant select,insert,update on hm_stream to hodemail;
   grant select,insert,update,delete on hm_message to hodemail;
   grant select,insert,delete on hm_event to hodemail;
   grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
-  grant select on hm_control to hodemail;
-  create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls;
+  grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodemail;
+ grant select,insert on hm_key to hodemail;
+ grant execute on function hm_check,hm_trust,hm_publish,hm_policies,hm_window,hm_prune_usage to hodemail;
+ grant select,insert on hm_review,hm_attempt_receipt to hodemail;
+ grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodemail;
+  create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
   grant select(scope) on hm_stream to hm_operator;
   grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
+    if (test || restore) {
+      for (const { name, password } of serviceRoles)
+        await admin.query(
+          `create role ${name} login password '${password}' nosuperuser nobypassrls noinherit`,
+        );
+      await admin.query(readFileSync("db/roles.sql", "utf8"));
+    }
+    if (test) {
+      const { verifyGrants } = await import("./upgrade-check.mjs");
+      await verifyGrants(admin);
+    }
     if (bench)
       await admin.query(`
      insert into hm_stream(scope,key_check) values ('sample/bench/api/development','fixture');
@@ -96,7 +138,9 @@ try {
       "127.0.0.1::5432",
       "-e",
       "POSTGRES_PASSWORD",
-      "postgres:16-alpine",
+      "postgres@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+      "-c",
+      "hodemail.lab_nonce=" + nonce,
     ],
     {
       encoding: "utf8",
@@ -116,62 +160,85 @@ try {
     };
     if (!demo && !bench && !review)
       env.HM_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
-    if (demo) {
-      const token = randomToken();
-      const entry = {
-        organization: "hodetech",
-        project: "sample",
-        app: "backend",
-        environment: "development",
-        enabled: true,
-        limitPerMinute: 30,
-        recipientLimitPerHour: 10,
-        route: { type: "sink" },
-        from: {
-          accounts: "accounts@example.org",
-          billing: "billing@example.org",
-          alerts: "alerts@example.org",
-        },
-        support: "support@example.org",
-        accountOrigin: "https://app.example.org",
-        credentials: [
-          {
-            sha256: digest(token),
-            scopes: [
-              "messages.write",
-              "messages.read",
-              "messages.cancel",
-              "events.read",
-            ],
-            expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    if (load || restore || review) env.HM_LAB_NONCE = nonce;
+    if (test)
+      for (const { name, password } of serviceRoles)
+        env[name.toUpperCase() + "_DB"] =
+          `postgres://${name}:${password}@127.0.0.1:${port}/postgres`;
+    if (restore) {
+      const { restoreDrill } = await import("./restore.mjs");
+      const admin = new Pool({
+        connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,
+      });
+      try {
+        await restoreDrill({ container, admin, env, signal: abort.signal });
+      } finally {
+        await admin.end();
+      }
+    } else {
+      if (demo) {
+        const token = randomToken();
+        const entry = {
+          organization: "hodetech",
+          project: "sample",
+          app: "backend",
+          environment: "development",
+          enabled: true,
+          limitPerMinute: 30,
+          recipientLimitPerHour: 10,
+          route: { type: "sink" },
+          from: {
+            accounts: "accounts@example.org",
+            billing: "billing@example.org",
+            alerts: "alerts@example.org",
           },
-        ],
-      };
-      const selected = preview
-        ? { ...preview, credentials: entry.credentials }
-        : entry;
-      writeFileSync(registry, JSON.stringify([selected]), { mode: 0o600 });
-      writeFileSync(join(dir, "token"), token, { mode: 0o600 });
-      console.log(
-        "Local sink only. In another terminal run",
-        `export HM_TOKEN_FILE='${join(dir, "token")}'`,
+          support: "support@example.org",
+          accountOrigin: "https://app.example.org",
+          credentials: [
+            {
+              sha256: digest(token),
+              scopes: [
+                "messages.write",
+                "messages.read",
+                "messages.cancel",
+                "events.read",
+              ],
+              expiresAt: new Date(Date.now() + 3600000).toISOString(),
+            },
+          ],
+        };
+        const selected = preview
+          ? { ...preview, credentials: entry.credentials }
+          : entry;
+        writeFileSync(registry, JSON.stringify([selected]), { mode: 0o600 });
+        writeFileSync(join(dir, "token"), token, { mode: 0o600 });
+        console.log(
+          "Local sink only. In another terminal run",
+          `export HM_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HM_TOKEN_FILE='${join(dir, "token")}'`,
+        );
+      }
+      child = spawn(
+        process.execPath,
+        load
+          ? ["scripts/load.mjs", ...process.argv.slice(3)]
+          : demo
+            ? ["dist/src/main.js"]
+            : review
+              ? ["scripts/review.mjs"]
+              : bench
+                ? ["scripts/quota.mjs"]
+                : ["--test", "dist/test/*.test.js"],
+        { env, stdio: "inherit" },
       );
+      // events.once rejects on a spawn error, before any exit event.
+      const [code] = await once(child, "exit");
+      if (!stopping) process.exitCode = code ?? 1;
     }
-    child = spawn(
-      process.execPath,
-      demo
-        ? ["dist/src/main.js"]
-        : review
-          ? ["scripts/review.mjs"]
-          : bench
-            ? ["scripts/quota.mjs"]
-            : ["--test", "dist/test/*.test.js"],
-      { env, stdio: "inherit" },
-    );
-    const [code] = await once(child, "exit");
-    if (!stopping) process.exitCode = code ?? 1;
   }
 } finally {
-  if (container) docker("stop", "--time", "2", container);
-  rmSync(dir, { recursive: true, force: true });
+  try {
+    if (container) docker("stop", "--time", "2", container);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

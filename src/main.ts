@@ -1,6 +1,11 @@
+import { mountedVault, privateDatabase } from "./access/keys.js";
+import { intakeHeartbeat } from "./storage/gate.js";
+import { normalize } from "./delivery/ses/events.js";
+import { verifyRuntime, observeConnectionLoss } from "./access/database.js";
 import { startDiagnostics } from "./observability/diagnostics.js";
 import type { Loop } from "./observability/metrics.js";
 import type { App } from "./access/registry.js";
+import { protectedFile } from "./access/tls.js";
 import { readFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { once } from "node:events";
@@ -18,34 +23,70 @@ import { decode } from "./shared/json.js";
 
 async function main() {
   const {
-    HM_DB,
     HM_MASTER,
     HM_REGISTRY,
     HM_MODE = "all",
     HM_PORT = "3100",
   } = process.env;
+  const isolated = process.env.HM_PRIVATE === "yes";
+  const secrets = process.env.HM_SECRETS_DIR;
+  const tlsDir = process.env.HM_API_TLS_DIR;
   if (
-    !HM_DB ||
-    !HM_MASTER ||
+    (!isolated && !process.env.HM_DB) ||
     !HM_REGISTRY ||
-    (HM_MODE !== "api" && HM_MODE !== "worker" && HM_MODE !== "all")
+    !/^(0|[1-9][0-9]{0,4})$/.test(HM_PORT) ||
+    Number(HM_PORT) > 65535 ||
+    (process.env.HM_PRIVATE !== undefined && !isolated) ||
+    (HM_MODE !== "api" &&
+      HM_MODE !== "worker" &&
+      HM_MODE !== "intake" &&
+      HM_MODE !== "all")
   )
     throw Error();
-  const apps = registry(decode(readFileSync(HM_REGISTRY)));
+  const apps = registry(
+    decode(
+      isolated
+        ? protectedFile(HM_REGISTRY, 1048576)
+        : readFileSync(HM_REGISTRY),
+    ),
+  );
   for (const app of apps) sealCatalogProfile(app);
-  if (
-    apps.some((a) => a.route.type === "ses-simulator") &&
-    (process.env.HM_ALLOW_SIMULATOR !== "yes" || HM_MODE === "all")
-  )
+  const epoch = Number(process.env.HM_EPOCH);
+  if (isolated) {
+    if (
+      !secrets ||
+      HM_MASTER ||
+      process.env.HM_DB ||
+      HM_MODE === "all" ||
+      !Number.isSafeInteger(epoch) ||
+      epoch <= 0 ||
+      epoch > 2147483647 ||
+      (HM_MODE === "api" && (!tlsDir || apps.some((a) => !a.workload)))
+    )
+      throw Error();
+  } else if (tlsDir || HM_MODE === "intake" || secrets) throw Error();
+  const HM_DB = secrets ? privateDatabase(secrets) : process.env.HM_DB!;
+  const simulator = apps.some((a) => a.route.type === "ses-simulator");
+  if (simulator && (!isolated || process.env.HM_ALLOW_SIMULATOR !== "yes"))
     throw Error();
+  if (HM_MODE === "intake" && !simulator) throw Error();
+  const deployment =
+    isolated && HM_MODE !== "all"
+      ? ({ role: HM_MODE, epoch } as const)
+      : undefined;
+  const vault = secrets
+    ? mountedVault(secrets, HM_MODE === "intake")
+    : new Vault(Buffer.from(HM_MASTER ?? "", "base64url"));
   const pool = new Pool({
     connectionString: HM_DB,
     connectionTimeoutMillis: 3000,
     statement_timeout: 5000,
     idle_in_transaction_session_timeout: 10000,
   });
-  pool.on("error", () => console.error("Database connection interrupted"));
-  const vault = new Vault(Buffer.from(HM_MASTER, "base64url"));
+  observeConnectionLoss(pool, () =>
+    console.error("Database connection interrupted"),
+  );
+
   let monitoring: Awaited<ReturnType<typeof startDiagnostics>>;
   const stop = new AbortController();
   const { signal } = stop;
@@ -62,15 +103,24 @@ async function main() {
         while (!signal.aborted) {
           try {
             const busy = await work();
-            // A local sink has no shared supplier budget. Keep simulator pacing fixed.
+            // Idle backoff is separate from the shared reservation controls.
             if (task === "dispatch" && app.route.type === "sink")
               delay = busy ? 0 : Math.min(500, Math.max(ms, delay * 2));
             monitoring?.obs.cycle(app, task, true);
-          } catch {
+          } catch (error) {
             delay = ms;
             if (!signal.aborted) {
               monitoring?.obs.cycle(app, task, false);
-              console.error("Worker operation failed");
+              const batch =
+                task === "feedback" &&
+                error instanceof Error &&
+                /^Incomplete feedback batch during (normalize|acknowledge|persist)(, (normalize|acknowledge|persist))*$/.test(
+                  error.message,
+                );
+              console.error(
+                batch ? error.message : "Worker operation failed",
+                task,
+              );
             }
           }
           if (!signal.aborted)
@@ -80,41 +130,67 @@ async function main() {
     );
   }
   try {
-    const result = await pool.query<{
-      safe: boolean;
-    }>(`select not (rolsuper or rolbypassrls) and
-   (select bool_and(row_security_active(oid)) and count(*)=7 from pg_class
-   where relnamespace='public'::regnamespace and relname in ('hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision'))
-   and has_table_privilege('public.hm_catalog_revision','SELECT')
-   and has_table_privilege('public.hm_catalog_revision','INSERT')
-   and not has_any_column_privilege('public.hm_catalog_revision','UPDATE')
-   and not has_table_privilege('public.hm_catalog_revision','DELETE,TRUNCATE')
-   and has_table_privilege('public.hm_control','SELECT')
-   and not has_any_column_privilege('public.hm_control','INSERT,UPDATE')
-   and not has_table_privilege('public.hm_control','DELETE,TRUNCATE') safe
-   from pg_roles where rolname=current_user`);
-    if (!result.rows[0]?.safe) throw Error();
-    await pool.query(
-      "select trace_parent,evidence_route,content_pin from public.hm_message limit 0",
-    );
+    await verifyRuntime(pool, deployment?.role);
     monitoring = await startDiagnostics(HM_MODE, apps, HM_DB, pool);
-    const store = new Store(pool, vault, Date.now, monitoring?.obs);
+    const store = new Store(pool, vault, Date.now, monitoring?.obs, deployment);
+    if (HM_MODE === "api" || HM_MODE === "all")
+      api = server(apps, store, monitoring?.obs, tlsDir);
     for (const app of apps) await store.ready(app);
-    if (HM_MODE !== "worker") {
-      api = server(apps, store, monitoring?.obs);
+    if (api) {
       api.listen(Number(HM_PORT), "127.0.0.1");
       await once(api, "listening");
-      console.log("HodeMail listening on http://127.0.0.1:" + HM_PORT);
+      console.log(
+        "HodeMail listening on " +
+          (tlsDir ? "https" : "http") +
+          "://127.0.0.1:" +
+          (api.address() as import("node:net").AddressInfo).port,
+      );
     }
     if (HM_MODE !== "api")
       for (const app of apps) {
-        run(app, "sweep", () => store.sweep(app), 5000);
         const r = app.route;
-        const adapter = r.type === "sink" ? new Sink() : new Simulator(r);
-        if (r.type === "ses-simulator" && adapter instanceof Simulator) {
-          const poll = poller(store, app, r, adapter, monitoring?.obs);
-          run(app, "feedback", () => poll(signal), 1000);
+        if (HM_MODE === "intake") {
+          if (r.type !== "ses-simulator") continue;
+          const poll = poller(
+            store,
+            app,
+            r,
+            {
+              async verifyAndNormalize(input) {
+                return normalize(r, input);
+              },
+            },
+            monitoring?.obs,
+          );
+          run(
+            app,
+            "feedback",
+            async () => {
+              try {
+                const healthy = await poll(signal);
+                if (!healthy || signal.aborted)
+                  throw Error("Intake needs review");
+                await intakeHeartbeat(pool, app, epoch, true);
+              } catch (error) {
+                await intakeHeartbeat(pool, app, epoch, false);
+                throw error;
+              }
+            },
+            1000,
+          );
+          continue;
         }
+        run(
+          app,
+          "sweep",
+          async () => {
+            await store.sweep(app);
+            if (app === apps[0])
+              await pool.query("select public.hm_prune_usage()");
+          },
+          5000,
+        );
+        const adapter = r.type === "sink" ? new Sink() : new Simulator(r);
         if (app.enabled)
           run(
             app,
@@ -135,9 +211,19 @@ async function main() {
     await pool.end();
   }
 }
-main().catch(() => {
+main().catch((error: unknown) => {
+  const code =
+    error instanceof Error &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    /^(?:[0-9A-Z]{5}|ENOENT|EACCES|ELOOP|ECONNREFUSED|EADDRINUSE|ETIMEDOUT)$/.test(
+      error.code,
+    )
+      ? error.code
+      : "CONFIG";
   console.error(
     "HodeMail startup failed. Check registry, environment, port and database permissions.",
+    code,
   );
   process.exitCode = 1;
 });

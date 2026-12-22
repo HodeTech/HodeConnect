@@ -1,0 +1,384 @@
+// Local-only build and second-review protocol exercise. No deployment path.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  createHash,
+  createPublicKey,
+  generateKeyPairSync,
+  sign,
+  verify,
+} from "node:crypto";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join, sep } from "node:path";
+import { canonicalize } from "json-canonicalize";
+import { parseAllDocuments } from "yaml";
+
+const sha = (data) => createHash("sha256").update(data).digest("hex");
+const git = (...args) =>
+  execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
+const current = () => ({
+  revision: git("rev-parse", "HEAD"),
+  clean: git("status", "--porcelain", "--untracked-files=all") === "",
+});
+const lifetime = 3600000;
+const policy = "hodemail-local-rehearsal-v1";
+let phase = "arguments";
+function check(ok) {
+  if (!ok) throw Error("Release evidence rejected");
+}
+
+// pnpm 12 records its own distribution and the application separately.
+function inventory(files) {
+  const pkg = JSON.parse(files["package.json"]);
+  const documents = parseAllDocuments(files["pnpm-lock.yaml"]);
+  check(
+    documents.length === 2 &&
+      documents.every((d) => !d.errors.length && !d.warnings.length),
+  );
+  const [tool, app] = documents.map((d) => d.toJS());
+  check(
+    "pnpm@" + tool.importers["."].packageManagerDependencies.pnpm.version ===
+      pkg.packageManager,
+  );
+  for (const group of ["dependencies", "devDependencies"]) {
+    const direct = app.importers["."][group];
+    check(Object.keys(direct).length === Object.keys(pkg[group]).length);
+    for (const [name, version] of Object.entries(pkg[group])) {
+      check(
+        direct[name].specifier === version &&
+          direct[name].version.split("(")[0] === version &&
+          app.packages[name + "@" + version],
+      );
+    }
+  }
+  return [tool, app].flatMap((doc, index) =>
+    Object.keys(doc.packages)
+      .sort()
+      .map((id) => {
+        const integrity = doc.packages[id].resolution.integrity;
+        check(/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity));
+        return { source: index ? "project" : "manager", id, integrity };
+      }),
+  );
+}
+
+function examples(files) {
+  const [doc] = parseAllDocuments(files["contracts/openapi.yaml"]);
+  check(doc && !doc.errors.length);
+  const examples =
+    doc.toJS().paths["/v1/messages"].post.requestBody.content[
+      "application/json"
+    ].examples;
+  const links = Object.values(examples).map((e) => e.externalValue);
+  check(links.length >= 3 && new Set(links).size === links.length);
+  return links.map((link) => {
+    check(/^\.\/examples\/[a-z0-9-]+\.json$/.test(link));
+    return "contracts/" + link.slice(2);
+  });
+}
+
+const migrations = Array.from({ length: 7 }, (_, i) => `db/00${i + 1}.sql`);
+const metadata = [
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "db/roles.sql",
+  "contracts/openapi.yaml",
+  "contracts/catalog/examples.json",
+  "contracts/catalog/uptimefinch.lock.json",
+];
+function manifest(files) {
+  for (const key of [
+    "dist/src/main.js",
+    ...metadata,
+    ...migrations,
+    ...examples(files),
+  ])
+    check(typeof files[key] === "string" && files[key].trim().length > 0);
+  assert.deepEqual(
+    Object.keys(files)
+      .filter((key) => /^db\/\d+\.sql$/.test(key))
+      .sort(),
+    migrations,
+  );
+}
+
+function build(source) {
+  phase = "source snapshot";
+  mkdirSync(".local", { recursive: true, mode: 0o700 });
+  const dir = mkdtempSync(".local/build-");
+  const output = join(dir, "compile");
+  const root = source.clean ? join(dir, "checkout") : ".";
+  try {
+    if (source.clean) {
+      mkdirSync(root);
+      const archive = execFileSync(
+        "git",
+        [
+          "archive",
+          "--format=tar",
+          source.revision,
+          "src",
+          "test",
+          "contracts",
+          "db",
+          "tsconfig.json",
+          ...metadata.slice(0, 3),
+        ],
+        { stdio: "pipe", maxBuffer: 32 * 1024 * 1024 },
+      );
+      execFileSync("tar", ["-xf", "-", "-C", root], {
+        stdio: "pipe",
+        input: archive,
+      });
+    }
+    phase = "TypeScript compilation";
+    execFileSync(
+      process.execPath,
+      [
+        "node_modules/typescript/bin/tsc",
+        "-p",
+        root,
+        "--outDir",
+        output,
+        "--newLine",
+        "lf",
+      ],
+      { stdio: "pipe", timeout: 120000 },
+    );
+    const files = {};
+    phase = "artifact manifest";
+    function add(key, path = join(root, key)) {
+      check(lstatSync(path).isFile());
+      files[key] = readFileSync(path, "utf8");
+    }
+    for (const name of readdirSync(join(output, "src"), { recursive: true })) {
+      if (name.endsWith(".js"))
+        add("dist/src/" + name.split(sep).join("/"), join(output, "src", name));
+    }
+    for (const name of readdirSync(join(root, "db"))) {
+      if (/^[0-9]+\.sql$/.test(name)) add("db/" + name);
+    }
+    for (const name of metadata) add(name);
+    for (const file of examples(files)) add(file);
+    manifest(files);
+    phase = "lock inventory";
+    return Buffer.from(canonicalize({ files, inventory: inventory(files) }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const publicBytes = (key) => key.export({ format: "der", type: "spki" });
+const fingerprint = (key) => sha(publicBytes(key));
+function attest(statement, role, pair) {
+  return {
+    publicKey: publicBytes(pair.publicKey).toString("base64url"),
+    signature: sign(
+      null,
+      Buffer.from(canonicalize({ role, statement })),
+      pair.privateKey,
+    ).toString("base64url"),
+  };
+}
+
+function validate(bytes, proof, expected, now, reference) {
+  phase = "policy, revision, digest and time";
+  const s = proof.statement;
+  check(
+    s.policy === policy &&
+      s.decision === "synthetic-only" &&
+      s.revision === expected.revision &&
+      s.clean === expected.clean &&
+      s.artifact === expected.artifact &&
+      sha(bytes) === s.artifact &&
+      Number.isSafeInteger(s.created) &&
+      s.created <= now &&
+      now < s.created + lifetime &&
+      expected.builder !== expected.reviewer,
+  );
+  for (const role of ["builder", "reviewer"]) {
+    phase = role + " signature";
+    const entry = proof[role];
+    check(
+      entry &&
+        typeof entry.publicKey === "string" &&
+        typeof entry.signature === "string",
+    );
+    const key = createPublicKey({
+      key: Buffer.from(entry.publicKey, "base64url"),
+      format: "der",
+      type: "spki",
+    });
+    const signature = Buffer.from(entry.signature, "base64url");
+    check(
+      key.asymmetricKeyType === "ed25519" &&
+        fingerprint(key) === expected[role] &&
+        s[role] === expected[role] &&
+        publicBytes(key).toString("base64url") === entry.publicKey &&
+        signature.toString("base64url") === entry.signature &&
+        verify(
+          null,
+          Buffer.from(canonicalize({ role, statement: s })),
+          key,
+          signature,
+        ),
+    );
+  }
+  phase = "verified manifest";
+  const artifact = JSON.parse(bytes);
+  manifest(artifact.files);
+  phase = "comparison with revision build";
+  check(bytes.equals(reference));
+  phase = "fixture and inventory checks";
+  for (const file of examples(artifact.files))
+    check(JSON.parse(artifact.files[file])?.template?.key);
+  check(
+    canonicalize(artifact.inventory) ===
+      canonicalize(inventory(artifact.files)),
+  );
+  return artifact.inventory.length;
+}
+
+function read(dir) {
+  return [
+    readFileSync(join(dir, "artifact.json")),
+    JSON.parse(readFileSync(join(dir, "proof.json"), "utf8")),
+  ];
+}
+
+function rehearse(allowDirty) {
+  phase = "clean checkout";
+  const source = current();
+  check(source.clean || (allowDirty && process.env.GITHUB_ACTIONS !== "true"));
+  const bytes = build(source);
+  phase = "local signing";
+  const dir = mkdtempSync(".local/release-");
+  const builder = generateKeyPairSync("ed25519"),
+    reviewer = generateKeyPairSync("ed25519");
+  const expected = {
+    ...source,
+    artifact: sha(bytes),
+    builder: fingerprint(builder.publicKey),
+    reviewer: fingerprint(reviewer.publicKey),
+  };
+  const statement = {
+    ...expected,
+    policy,
+    decision: "synthetic-only",
+    created: Date.now(),
+    node: process.version,
+  };
+  const signed = (statement) => ({
+    statement,
+    builder: attest(statement, "builder", builder),
+    reviewer: attest(statement, "reviewer", reviewer),
+  });
+  const proof = signed(statement);
+  const save = (name, data) =>
+    writeFileSync(join(dir, name), data, { flag: "wx", mode: 0o400 });
+  save("artifact.json", bytes);
+  save("proof.json", canonicalize(proof));
+  const [stored, record] = read(dir);
+  const now = Date.now();
+  assert.deepEqual(current(), source);
+  const packages = validate(stored, record, expected, now, bytes);
+  let rejections = 0;
+  const rejected = (...args) => {
+    assert.throws(() => validate(...args, bytes));
+    rejections++;
+  };
+  rejected(Buffer.concat([stored, Buffer.from("x")]), record, expected, now);
+  rejected(stored, { ...record, reviewer: null }, expected, now);
+  rejected(stored, { ...record, reviewer: record.builder }, expected, now);
+  rejected(
+    stored,
+    { ...record, statement: { ...statement, node: "changed" } },
+    expected,
+    now,
+  );
+  rejected(stored, record, { ...expected, reviewer: expected.builder }, now);
+  rejected(stored, record, { ...expected, revision: "other" }, now);
+  rejected(stored, record, expected, now + lifetime);
+  rejected(stored, record, expected, statement.created - 1);
+  rejected(
+    stored,
+    signed({ ...statement, decision: "production" }),
+    expected,
+    now,
+  );
+  for (const key of ["db/004.sql", "dist/src/main.js"]) {
+    const changed = JSON.parse(stored);
+    if (key.startsWith("db/")) delete changed.files[key];
+    else changed.files[key] += "\n// changed";
+    const altered = Buffer.from(canonicalize(changed));
+    const artifact = sha(altered);
+    rejected(
+      altered,
+      signed({ ...statement, artifact }),
+      { ...expected, artifact },
+      now,
+    );
+    assert.equal(
+      phase,
+      key.startsWith("db/")
+        ? "verified manifest"
+        : "comparison with revision build",
+    );
+  }
+  console.log(
+    JSON.stringify({
+      policy,
+      dir,
+      ...expected,
+      packages,
+      rejections,
+      expiresAt: new Date(statement.created + lifetime).toISOString(),
+    }),
+  );
+}
+
+try {
+  const [action, dir, artifact, builder, reviewer, ...extra] =
+    process.argv.slice(2);
+  if (
+    action === "rehearse" &&
+    (dir === undefined || (dir === "--allow-dirty" && artifact === undefined))
+  )
+    rehearse(dir === "--allow-dirty");
+  else {
+    check(
+      action === "verify" &&
+        !extra.length &&
+        [artifact, builder, reviewer].every((v) => /^[a-f0-9]{64}$/.test(v)),
+    );
+    phase = "clean checkout";
+    const source = current();
+    check(source.clean);
+    phase = "reading proof";
+    const [bytes, proof] = read(dir);
+    const reference = build(source);
+    assert.deepEqual(current(), source);
+    const packages = validate(
+      bytes,
+      proof,
+      { ...source, artifact, builder, reviewer },
+      Date.now(),
+      reference,
+    );
+    console.log(
+      JSON.stringify({ policy, packages, artifact, revision: source.revision }),
+    );
+  }
+} catch {
+  console.error(`Local release check failed at ${phase}.`);
+  process.exitCode = 1;
+}

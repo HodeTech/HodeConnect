@@ -1,4 +1,7 @@
-import { activate, type CatalogState } from "./catalog.js";
+import { authorizeKeys } from "./keys.js";
+import type { Runtime } from "../access/database.js";
+import { profileLimits, trustDomains } from "../access/domains.js";
+import { activate, ensureCurrent, type CatalogState } from "./catalog.js";
 import type { Observability, Transition } from "../observability/metrics.js";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -37,10 +40,18 @@ export interface Tx {
   s: string;
   now: Date;
   floor: string;
+  epoch?: number;
   committed: Transition[];
   replay: boolean;
 }
 
+export async function primaryTime(db: PoolClient, clock: () => number) {
+  const primary = (
+    await db.query<{ instant: Date }>("select clock_timestamp() instant")
+  ).rows[0]!.instant;
+  if (Math.abs(+primary - clock()) > 2000) throw Error("Clock drift");
+  return primary;
+}
 export function view(r: Row): Message {
   return {
     id: r.id,
@@ -81,6 +92,28 @@ export async function move(
   kind: Kind,
   options: { attempt?: string; receipt?: string; due?: Date } = {},
 ) {
+  // A cancellation or evidence writer has no permission to read encrypted
+  // payloads. Only dispatch may retain the ciphertext for another transition.
+  const disputed =
+    kind === "reconciliation" && state === "unknown" && !!options.attempt;
+  if (kind === "cancellation" || kind === "feedback" || disputed) {
+    const result = await t.db.query<Row>(
+      `update hm_message set changed=$3,revision=revision+1,state=$4,payload=null
+       ${kind === "feedback" ? ",receipt=coalesce($5,receipt)" : disputed ? ",attempt=$5" : ""} where scope=$1 and id=$2 returning ${columns}`,
+      [
+        t.s,
+        r.id,
+        t.now,
+        state,
+        ...(kind === "feedback"
+          ? [options.receipt]
+          : disputed
+            ? [options.attempt]
+            : []),
+      ],
+    );
+    return emit(t, result.rows[0]!, kind);
+  }
   const result = await t.db.query<Row>(
     `update hm_message set changed=$3,revision=revision+1,state=$4,
  payload=case when $4 in ('dispatching','retry_wait') then payload else null end,
@@ -126,6 +159,7 @@ export class Transactions {
       | "sweep"
       | "feedback"
     >,
+    readonly deployment?: { role: Exclude<Runtime, "combined">; epoch: number },
   ) {}
   // One stream lock per application orders commits, reservations and cursor positions.
   protected async run<T>(
@@ -152,26 +186,37 @@ export class Transactions {
         [s],
       );
       const check = this.vault.tag(s, "key-check", "v1");
-      if (!read)
+      if (!read && (!this.deployment || this.deployment.role === "api")) {
+        if (app.sharedSafety)
+          await db.query("select hm_trust($1,$2)", [
+            trustDomains(app),
+            this.vault.tag("shared", "safety-check", "v1"),
+          ]);
         await db.query(
-          "insert into hm_stream(scope,key_check) values ($1,$2) on conflict do nothing",
-          [s, check],
+          "insert into hm_stream(scope,key_check,safety) values ($1,$2,$3) on conflict do nothing",
+          [s, check, app.sharedSafety ?? false],
         );
+      }
       const { rows } = await db.query<
-        CatalogState & { floor: string; key_check: string }
+        CatalogState & { floor: string; key_check: string; safety: boolean }
       >(
-        "select floor,key_check,catalog_generation,catalog_digest from hm_stream where scope=$1" +
+        "select safety,floor,key_check,catalog_generation,catalog_digest,payload_version from hm_stream where scope=$1" +
           (read ? "" : " for update"),
         [s],
       );
       if (rows[0]?.key_check !== check) throw Error("Master key mismatch");
+      if (rows[0].safety !== (app.sharedSafety ?? false))
+        throw Error("Safety domain mismatch");
       const tx: Tx = {
+        ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
         catalog: rows[0]!,
         committed: [],
         replay: false,
         db,
         s,
-        now: new Date(this.clock()),
+        now: this.deployment
+          ? await primaryTime(db, this.clock)
+          : new Date(this.clock()),
         floor: rows[0]!.floor,
       };
       const result = await action(tx);
@@ -205,7 +250,18 @@ export class Transactions {
     }
   }
   async ready(app: App) {
-    await this.run(app, (t) => activate(t, app));
+    await this.run(app, async (t) => {
+      const publish = !this.deployment || this.deployment.role === "api";
+      if (this.deployment?.role !== "intake")
+        await authorizeKeys(t, this.vault, publish);
+      if (publish) {
+        await activate(t, app);
+        if (app.enabled)
+          await t.db.query("select public.hm_publish($1)", [
+            profileLimits(app),
+          ]);
+      } else if (this.deployment?.role === "worker") ensureCurrent(t, app);
+    });
   }
   protected authorized<T>(
     caller: Caller,
@@ -217,7 +273,9 @@ export class Transactions {
       app,
       async (t) => {
         const state = await policy(t.db, t.s, credentialId(key.sha256));
-        t.now = new Date(this.clock());
+        t.now = this.deployment
+          ? await primaryTime(t.db, this.clock)
+          : new Date(this.clock());
         if (
           !app.credentials.includes(key) ||
           state.revoked ||
@@ -228,7 +286,7 @@ export class Transactions {
           throw new Problem(403, "forbidden");
         return action(t, state.paused);
       },
-      right === null || right === "messages.read",
+      right === null || right === "messages.read" || right === "events.read",
     );
   }
 }

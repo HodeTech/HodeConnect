@@ -26,19 +26,22 @@ const copy = z.strictObject({
 export const translations = z.strictObject({ "tr-TR": copy, "en-US": copy });
 type Copy = z.infer<typeof copy>;
 export const revision = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
-export const brandProfile = z.strictObject({
-  revision,
-  name: text(60).refine((s) => !/[{}]/u.test(s)),
-  domain: z
-    .string()
-    .max(253)
-    .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
-  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  mark: z
-    .string()
-    .regex(/^[A-Z0-9]{1,5}$/)
-    .optional(),
-});
+export const brandProfile = z
+  .strictObject({
+    revision,
+    name: text(60).refine((s) => !/[{}]/u.test(s)),
+    domain: z
+      .string()
+      .max(253)
+      .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
+    accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    mark: z
+      .string()
+      .regex(/^[A-Z0-9]{1,5}$/)
+      .optional(),
+    logo: z.literal("pulse-1").optional(),
+  })
+  .refine((brand) => !(brand.mark && brand.logo), "Choose one decorative mark");
 type Brand = z.infer<typeof brandProfile>;
 
 const fields: Record<Key, string[]> = {
@@ -129,6 +132,17 @@ function values(
 const escape = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+// The logo ID is part of the immutable brand and the queued edition.
+// Keep this rendering stable. A future design requires a new ID.
+const pulse = `<span aria-hidden="true" style="display:inline-block;vertical-align:middle;white-space:nowrap;margin-right:8px">${[
+  8, 16, 24, 12, 6,
+]
+  .map(
+    (height) =>
+      `<span style="display:inline-block;vertical-align:middle;width:4px;height:${height}px;margin:0 1px;border-radius:2px;background:#007660"></span>`,
+  )
+  .join("")}</span>`;
+
 // Copy and presentation come from the validated server bundle. No evaluation,
 // recursive interpolation, external assets or HTTP-provided markup.
 export function compose(
@@ -145,6 +159,14 @@ export function compose(
   const paragraph = "<p>" + escape(content) + "</p>";
   if (!edition) return { purpose, subject, text: content, html: paragraph };
   const { brand } = edition;
+  if (brand.logo === "pulse-1") {
+    return {
+      purpose,
+      subject,
+      text: brand.name + "\n\n" + content,
+      html: `<div lang="${t.locale}" style="max-width:560px;padding:24px;border-top:4px solid ${brand.accent};background:#ffffff;color:#202124;font:16px/1.5 Arial,sans-serif;overflow-wrap:anywhere;word-break:break-word"><strong style="font-size:20px">${pulse}${escape(brand.name)}</strong>${paragraph}</div>`,
+    };
+  }
   const badge = brand.mark
     ? `<span aria-hidden="true" style="font-weight:bold">${brand.mark}</span> · `
     : "";

@@ -1,0 +1,67 @@
+import { execFileSync } from "node:child_process";
+import { chmodSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+export function certificates(dir: string) {
+  function ssl(...args: string[]) {
+    execFileSync("openssl", args, { cwd: dir, stdio: "ignore" });
+  }
+  const key = ["-newkey", "rsa:2048", "-nodes", "-sha256"];
+  writeFileSync(
+    join(dir, "test.cnf"),
+    "[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:true\nkeyUsage=critical,keyCertSign,cRLSign\n[server]\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n[client]\nextendedKeyUsage=clientAuth\n",
+  );
+  ssl(
+    "req",
+    "-x509",
+    ...key,
+    "-config",
+    "test.cnf",
+    "-extensions",
+    "ca",
+    "-days",
+    "1",
+    "-subj",
+    "/CN=Offline CA",
+    "-keyout",
+    "ca-key.pem",
+    "-out",
+    "ca.pem",
+  );
+  for (const [kind, cert, secret, serial] of [
+    ["server", "cert.pem", "key.pem", "2"],
+    ["client", "client.pem", "client-key.pem", "3"],
+  ] as const) {
+    ssl(
+      "req",
+      "-new",
+      ...key,
+      "-subj",
+      "/CN=" + kind,
+      "-keyout",
+      secret,
+      "-out",
+      kind + ".csr",
+    );
+    chmodSync(join(dir, secret), 0o600);
+    ssl(
+      "x509",
+      "-req",
+      "-in",
+      kind + ".csr",
+      "-CA",
+      "ca.pem",
+      "-CAkey",
+      "ca-key.pem",
+      "-set_serial",
+      serial,
+      "-days",
+      "1",
+      "-extfile",
+      "test.cnf",
+      "-extensions",
+      kind,
+      "-out",
+      cert,
+    );
+  }
+}

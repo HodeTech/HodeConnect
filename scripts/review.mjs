@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
+import { verifyLab, labURL } from "./upgrade-check.mjs";
 import { Pool } from "pg";
 import {
   randomToken,
@@ -64,6 +65,7 @@ export async function measureCascade(admin, migration) {
 }
 
 async function exercise() {
+  labURL(process.env.HM_DB, "hodemail");
   const pool = new Pool({
     connectionString: process.env.HM_DB,
     max: 10,
@@ -104,6 +106,7 @@ async function exercise() {
       randomToken(),
     );
   try {
+    await verifyLab(pool, process.env.HM_LAB_NONCE, "hodemail");
     const jobs = await Promise.all(callers.slice(0, 4).map(send));
     const series = { 1: [], 4: [] };
     for (const count of [4, 1, 1, 4, 4, 1, 1, 4]) {

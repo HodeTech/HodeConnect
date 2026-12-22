@@ -1,6 +1,18 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
+import { dirname, basename, join, resolve } from "node:path";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -21,7 +33,9 @@ import {
   validMessage,
 } from "../src/api/openapi.js";
 import { server } from "../src/api/http.js";
-import { render } from "../src/messages/render.js";
+import { render, binding } from "../src/messages/render.js";
+import { catalogDigest, edition } from "../src/messages/catalog.js";
+import { compose } from "../src/messages/engine.js";
 import { sealCatalogProfile } from "../src/storage/catalog.js";
 import { Store } from "../src/storage/store.js";
 import { dispatch } from "../src/delivery/worker.js";
@@ -172,6 +186,55 @@ test("M2c-01/02 | reject arbitrary tokens, missing required fields, unsafe conte
     );
 });
 
+test("M2c-01/02 | validate full-size catalogs, overlapping grants and escaped text nodes", () => {
+  const { app, catalog } = fixture("maxima");
+  const grant = catalog.grants[0]!;
+  const body = "{{code}}".padEnd(1000, "界");
+  const copy = { subject: "a".repeat(120), body };
+  catalog.brands = Array.from({ length: 16 }, (_, i) => ({
+    ...catalog.brands[0]!,
+    revision: "brand-" + i,
+    name: "a".repeat(60),
+  }));
+  catalog.products = Array.from({ length: 32 }, (_, i) => ({
+    ...catalog.products[0]!,
+    revision: "product-" + i,
+    copy: { "en-US": copy, "tr-TR": copy },
+  }));
+  catalog.grants = Array.from({ length: 64 }, (_, i) => ({
+    ...grant,
+    brand: "brand-" + Math.floor(i / 32),
+    template: "product-" + (i % 32),
+    state: i === 0 ? "active" : "draining",
+  }));
+  assert(Buffer.byteLength(JSON.stringify(app)) > 65536);
+  registry([app]);
+  for (const field of ["brands", "products", "grants"] as const)
+    assert.throws(() =>
+      registry([
+        {
+          ...app,
+          catalog: {
+            ...catalog,
+            [field]: [...catalog[field], catalog[field][0]],
+          },
+        },
+      ]),
+    );
+  catalog.grants[1]!.state = "active";
+  assert.throws(() => registry([app]), /Ambiguous grant/);
+
+  // Exercise the renderer independently of the stricter wire schema.
+  const { template } = message("incident");
+  assert(template.key === "monitor-change");
+  template.variables.monitor = '<b title="x">& {{state}}</b>';
+  const rendered = compose(template, undefined);
+  assert(rendered.text.includes(template.variables.monitor));
+  assert(
+    rendered.html.includes('&lt;b title="x"&gt;&amp; {{state}}&lt;/b&gt;'),
+  );
+});
+
 test("M2c-03 | REST discovery, language grants, idempotency and worker agree", async () => {
   const { token, app, catalog } = fixture("http");
   catalog.grants[0]!.locales = ["tr-TR"];
@@ -319,6 +382,83 @@ test("M2c-04 | removal stops a pending job, never downgrades, preserves replay a
   await assert.rejects(store.claim(legacy), { status: 503 });
 });
 
+test("M2c-04 | activation withdraws every page of a large pending queue", async () => {
+  const { app } = fixture("withdraw-pages");
+  const store = new Store(pool, vault);
+  await store.ready(app);
+  const s = scope(app);
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    // Only activation reads these synthetic rows. No recipient payload is required.
+    await db.query(
+      `insert into hm_message
+      (scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline,content_pin)
+      select $1,'row-'||i,'intent-'||i,'f','r','sink','accounts',1,'queued',1,
+        now(),now(),now(),now()+interval '1 minute',$2 from generate_series(1,501) i`,
+      [s, edition(app.catalog!, code())!.pin],
+    );
+    await db.query("commit");
+    const next = structuredClone(app);
+    next.catalog!.generation++;
+    next.catalog!.grants = [];
+    await store.ready(next);
+    await db.query("begin");
+    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    const result = await db.query(
+      "select count(*)::int n from hm_message where scope=$1 and content_revoked",
+      [s],
+    );
+    assert.equal(result.rows[0].n, 501);
+  } finally {
+    db.release(true);
+  }
+});
+
+test("M2c-04 | a combined worker cannot send a claimed edition after locale withdrawal and reinstatement", async (t) => {
+  const { app } = fixture("withdraw-claimed");
+  const publisher = new Store(pool, vault);
+  const worker = new Store(pool, vault);
+  await publisher.ready(app);
+  const original = await publisher.submit(
+    principal(app),
+    code(),
+    randomToken(),
+  );
+  const restricted = structuredClone(app);
+  restricted.catalog!.generation++;
+  restricted.catalog!.grants[0]!.locales = ["en-US"];
+  const restored = structuredClone(app);
+  restored.catalog!.generation += 2;
+  const claim = worker.claim.bind(worker);
+  t.mock.method(worker, "claim", async () => {
+    const job = await claim(app);
+    assert(job);
+    assert.equal(
+      (await publisher.get(principal(app), original.id)).state,
+      "dispatching",
+    );
+    await publisher.ready(restricted);
+    await publisher.ready(restored);
+    // Even a current worker must honor the persisted revocation.
+    await assert.rejects(
+      publisher.fence(restored, job.attemptId),
+      /Stale dispatch/,
+    );
+    return job;
+  });
+  const sink = new Sink();
+  const send = t.mock.method(sink, "sendOnce");
+  await assert.rejects(dispatch(worker, app, sink), { status: 503 });
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal(await publisher.claim(restored), undefined);
+  assert.equal(
+    (await publisher.get(principal(restored), original.id)).state,
+    "failed",
+  );
+});
+
 test("M2c-04 | pilot migration requires an empty active queue, content changes cannot rewrite pending work", async () => {
   const { app } = fixture("migrate");
   const legacy = { ...app, catalog: undefined };
@@ -380,7 +520,8 @@ test("M2c-06 | same product copy, isolated brand, template grants and delivery c
   other.project = "example-two";
   other.catalog!.scope = scope(other);
   other.catalog!.brands[0]!.name = "Second Service";
-  other.catalog!.brands[0]!.domain = "second.example.org";
+  for (const brand of other.catalog!.brands)
+    brand.domain = "second.example.org";
   other.from.alerts = "notify@second.example.org";
   other.credentials[0]!.sha256 = digest(randomToken());
   const apps = registry([app, other]);
@@ -490,4 +631,356 @@ test("M2c-04 | scheduled work keeps its brand, and a changed billing destination
     (await store.get(principal(changed), first.id)).state,
     "submitted",
   );
+});
+
+test("M2c-05/07 | decorative pulse, readable copy and V1 clients in both languages", () => {
+  const { app, catalog } = fixture("review-copy", 1);
+  const brand = catalog.brands[0]!;
+  const variant = structuredClone(app);
+  variant.catalog!.brands[0]!.accent = "#112233";
+  const variantHTML = render(variant, message("incident"), "preview").html;
+  assert.match(variantHTML, /border-top:4px solid #112233/);
+  assert.equal(variantHTML.match(/background:#007660/g)?.length, 5);
+  for (const change of [
+    { logo: "other" },
+    { logo: "https://example.org/x" },
+    { mark: "UF" },
+  ]) {
+    const bad = structuredClone(app);
+    bad.catalog!.brands[0] = { ...brand, ...change } as typeof brand;
+    assert.throws(() => registry([bad]));
+  }
+  const grants = capabilities(principal(app)).templates;
+  assert.deepEqual(grants, [
+    {
+      key: "monitor-change",
+      sender: "alerts",
+      version: 1,
+      schedule: false,
+      replyProfiles: [],
+      locales: ["en-US", "tr-TR"],
+    },
+  ]);
+  const states = {
+    down: "erişilemiyor",
+    degraded: "performans düştü",
+    recovered: "düzeldi",
+  } as const;
+  for (const locale of ["tr-TR", "en-US"] as const) {
+    for (const state of ["down", "degraded", "recovered"] as const) {
+      const body = message("incident");
+      assert(body.template.key === "monitor-change");
+      body.template.locale = locale;
+      body.template.variables = {
+        monitor: "A & B",
+        state,
+        incidentId: "x".repeat(96),
+      };
+      const { subject, text, html } = render(app, submission(body), "preview");
+      assert.equal(
+        subject,
+        locale === "tr-TR"
+          ? "UptimeFinch durum güncellemesi"
+          : "UptimeFinch monitor update",
+      );
+      assert(text.includes(locale === "tr-TR" ? states[state] : state));
+      assert(text.includes(body.template.variables.incidentId));
+      assert.match(html, /<strong[^>]*><span aria-hidden="true"[^>]*>/);
+      assert.match(html, /overflow-wrap:anywhere/);
+      assert.match(html, /color:#202124/);
+      assert.match(html, /background:#ffffff/);
+      assert.doesNotMatch(html, /<img|href=|src=|url\(|https?:|<svg|<script/i);
+      // Removing all presentation and CSS leaves the same reading order.
+      assert.equal(
+        html
+          .replace("<p>", "\n\n")
+          .replace(/<[^>]*>/g, "")
+          .replaceAll("&amp;", "&"),
+        text,
+      );
+    }
+  }
+});
+
+test("M2c-05/07 | generation 1 bindings and queued HTML survive the logo rollout", async () => {
+  const token = randomToken();
+  const current = registry([
+    { ...profiles[1], credentials: [credential(token)] },
+  ])[0]!;
+  const old = structuredClone(current);
+  const c = old.catalog!;
+  c.generation = 1;
+  c.brands.shift();
+  c.products.shift();
+  c.grants.shift();
+  c.grants[0]!.state = "active";
+  const legacy = registry([old])[0]!;
+  const body = { ...message("incident"), expiresAt: iso(Date.now() + 600000) };
+  // Captured against 2de3f3e before adding the optional logo field.
+  assert.equal(
+    catalogDigest(c, legacy.from, undefined, undefined, legacy.route),
+    "1e76d83c575e77acf30993407f13ee6dd7b759b76425410f18c196a624189c11",
+  );
+  assert.equal(
+    binding(legacy, body),
+    "7fc3916dad3834266850aec9b486864a3f1fc7cece564feaf8b03267719389bf",
+  );
+  assert.equal(
+    edition(c, body)?.pin,
+    "152351ad39a0323992a79f35818ae85e4d56da278752e6b5087c226e6d1e3a35",
+  );
+  for (const app of [legacy, current]) {
+    app.app = "logo-upgrade";
+    app.catalog!.scope = scope(app);
+  }
+  const store = new Store(pool, vault);
+  await store.ready(legacy);
+  await store.submit(principal(legacy), body, randomToken());
+  await store.ready(current);
+  const retained = await store.claim(current);
+  assert(retained);
+  assert.equal(
+    digest(retained.html),
+    "e3d1a3fe05735df48eeddcafb5cfbb68de712d5aacfbe8731f1117c948266f80",
+  );
+  await store.settle(current, retained, {
+    outcome: "accepted",
+    receiptId: "retained",
+  });
+  await store.submit(principal(current), body, randomToken());
+  const fresh = await store.claim(current);
+  assert(fresh);
+  assert.equal(fresh.html, render(current, body, "new").html);
+  assert.notEqual(fresh.html, retained.html);
+  await store.settle(current, fresh, {
+    outcome: "accepted",
+    receiptId: "fresh",
+  });
+});
+
+const runRelease = (cwd: string, ...args: string[]) =>
+  execFileSync(
+    process.execPath,
+    [resolve("scripts/catalog-release.mjs"), ...args],
+    {
+      cwd,
+      encoding: "utf8",
+      stdio: "pipe",
+    },
+  ).trim();
+const release = (...args: string[]) => runRelease(process.cwd(), ...args);
+
+test("M2c-05/08 | a parameter-only OpenAPI change blocks archive and restore", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hodemail-contract-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const path of [
+    "contracts/catalog/examples.json",
+    "contracts/catalog/uptimefinch.lock.json",
+    "contracts/examples/incident.json",
+    "contracts/openapi.yaml",
+  ]) {
+    const target = join(dir, path);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(path, target);
+  }
+  const archive = runRelease(dir, "archive");
+  const original = JSON.parse(runRelease(dir, "inspect"));
+  const path = join(dir, "contracts/openapi.yaml");
+  const spec = readFileSync(path, "utf8");
+  const edited = spec.replace(
+    "name: Idempotency-Key",
+    "name: Revised-Idempotency-Key",
+  );
+  assert.notEqual(edited, spec);
+  writeFileSync(path, edited);
+  const changed = JSON.parse(runRelease(dir, "inspect"));
+  assert.notEqual(changed.openapiDigest, original.openapiDigest);
+  assert.deepEqual(
+    { ...changed, openapiDigest: original.openapiDigest },
+    original,
+  );
+  assert.throws(() => runRelease(dir, "archive"), { status: 1 });
+  assert.throws(() => runRelease(dir, "restore", archive, "3"), { status: 1 });
+  // Even a matching working directory lock must agree with the compiled runtime.
+  writeFileSync(
+    join(dir, "contracts/catalog/uptimefinch.lock.json"),
+    JSON.stringify(changed),
+  );
+  const source = JSON.parse(readFileSync(archive, "utf8"));
+  writeFileSync(archive, JSON.stringify({ ...source, manifest: changed }));
+  assert.throws(() => runRelease(dir, "archive"), { status: 1 });
+  assert.throws(() => runRelease(dir, "restore", archive, "3"), { status: 1 });
+
+  // Keep OpenAPI intact while changing the profile, archive and input lock together.
+  writeFileSync(path, spec);
+  source.profile.catalog.brands[0].name = "Changed";
+  writeFileSync(
+    join(dir, "contracts/catalog/examples.json"),
+    JSON.stringify([source.profile]),
+  );
+  const altered = JSON.parse(runRelease(dir, "inspect"));
+  assert.equal(altered.openapiDigest, original.openapiDigest);
+  assert.notEqual(altered.profileDigest, original.profileDigest);
+  writeFileSync(
+    join(dir, "contracts/catalog/uptimefinch.lock.json"),
+    JSON.stringify(altered),
+  );
+  writeFileSync(archive, JSON.stringify({ ...source, manifest: altered }));
+  assert.throws(() => runRelease(dir, "archive"), { status: 1 });
+  assert.throws(() => runRelease(dir, "restore", archive, "3"), { status: 1 });
+});
+
+test("M2c-08 | archive validation, disabled restore, scoped reauthorization and independent third service", async (t) => {
+  const file = (path: string) => {
+    const dir = dirname(path);
+    assert.equal(dirname(dir), resolve(".local"));
+    assert.match(basename(dir), /^catalog-release-[a-zA-Z0-9]+$/);
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    assert.equal(statSync(path).mode & 0o077, 0);
+    return readFileSync(path, "utf8");
+  };
+  const archivePath = release("archive");
+  const contents = file(archivePath);
+  assert.doesNotMatch(
+    contents,
+    /credential|recipient@|oncall@|inc_01ABC|sha256|HM_/i,
+  );
+  assert.deepEqual(
+    JSON.parse(contents).manifest,
+    JSON.parse(release("inspect")),
+  );
+  const damaged = join(dirname(archivePath), "damaged.json");
+  const link = join(dirname(archivePath), "link.json");
+  symlinkSync(archivePath, link);
+  assert.throws(() => release("restore", link, "3"), { status: 1 });
+  const limit = 512 * 1024;
+  const padded = contents + " ".repeat(limit - Buffer.byteLength(contents));
+  writeFileSync(damaged, padded, { mode: 0o600 });
+  file(release("restore", damaged, "3"));
+  writeFileSync(damaged, padded + " ");
+  assert.throws(() => release("restore", damaged, "3"), { status: 1 });
+  writeFileSync(damaged, contents.replace("pulse-1", "pulse-2"), {
+    mode: 0o600,
+  });
+  for (const [path, generation] of [
+    [damaged, "3"],
+    [archivePath, "1"],
+    [archivePath, "2147483646"],
+    [archivePath, "2147483647"],
+  ] as const)
+    assert.throws(() => release("restore", path, generation));
+  const last = file(release("restore", archivePath, "2147483645"));
+  assert.equal(JSON.parse(last).catalog.generation, 2147483646);
+  const restored = file(release("restore", archivePath, "3"));
+  assert.doesNotMatch(restored, /credential/i);
+  const fromFixture = (raw: string) =>
+    registry([
+      {
+        ...z.record(z.string(), z.unknown()).parse(decode(Buffer.from(raw))),
+        credentials: [credential(randomToken())],
+      },
+    ])[0]!;
+  const third = fromFixture(
+    readFileSync("contracts/catalog/third.json", "utf8"),
+  );
+  const disabled = fromFixture(restored);
+  assert.equal(disabled.enabled, false);
+  assert.deepEqual(disabled.catalog!.grants, []);
+  assert.equal(disabled.catalog!.generation, 4);
+  const base = registry([
+    { ...profiles[1], credentials: [credential(randomToken())] },
+  ])[0]!;
+  assert.equal(scope(base), scope(disabled));
+  const revoked = structuredClone(base);
+  revoked.catalog!.generation = 3;
+  revoked.catalog!.grants = [];
+  const store = new Store(pool, vault);
+  const key = randomToken();
+  const body = { ...message("incident"), expiresAt: iso(Date.now() + 600000) };
+  await store.ready(base);
+  await store.ready(third);
+  const first = await store.submit(principal(base), body, key);
+  const waiting = [first.id];
+  for (let i = 0; i < 16; i++) {
+    const queued = await store.submit(
+      principal(base),
+      { ...body, to: { address: "member" + i + "@example.org" } },
+      randomToken(),
+    );
+    waiting.push(queued.id);
+  }
+  const independent = await store.submit(principal(third), body, key);
+  assert.notEqual(first.id, independent.id);
+  await assert.rejects(store.get(principal(third), first.id), { status: 404 });
+  await store.ready(revoked);
+  await assert.rejects(store.claim(base), { status: 503 });
+  assert.equal(await store.claim(revoked), undefined);
+  const states = await Promise.all(
+    waiting.map((id) => store.get(principal(revoked), id)),
+  );
+  assert.equal(states.filter((m) => m.state === "failed").length, 16);
+  assert.equal(states.filter((m) => m.state === "queued").length, 1);
+  const separateMail = await store.claim(third);
+  assert(separateMail);
+  assert(separateMail.text.startsWith("Sample Operations"));
+  assert(!separateMail.html.includes("UptimeFinch"));
+  await store.settle(third, separateMail, {
+    outcome: "accepted",
+    receiptId: "independent",
+  });
+
+  await store.ready(disabled);
+  await assert.rejects(store.claim(revoked), { status: 503 });
+  assert.equal(await store.claim(disabled), undefined);
+  await assert.rejects(store.submit(principal(disabled), body, randomToken()), {
+    status: 403,
+  });
+
+  // A new synthetic approval authorizes only English, independently of the archive.
+  const recovered = registry([
+    {
+      ...disabled,
+      enabled: true,
+      catalog: {
+        ...disabled.catalog,
+        generation: 5,
+        grants: [
+          {
+            brand: "uptimefinch-brand-2",
+            template: "uptimefinch-copy-2",
+            locales: ["en-US"],
+            state: "active",
+          },
+        ],
+      },
+    },
+  ])[0]!;
+  const worker = new Store(pool, vault);
+  await worker.ready(recovered);
+  await assert.rejects(store.ready(disabled), { status: 503 });
+  assert.deepEqual(
+    (await worker.describe(principal(recovered))).templates[0]?.locales,
+    ["en-US"],
+  );
+  const unapproved = structuredClone(body);
+  unapproved.template.locale = "tr-TR";
+  await assert.rejects(
+    worker.submit(principal(recovered), unapproved, randomToken()),
+    { status: 403 },
+  );
+  assert.equal(
+    (await worker.submit(principal(recovered), body, key)).id,
+    first.id,
+  );
+  assert.equal(await worker.claim(recovered), undefined);
+  for (const id of waiting)
+    assert.equal((await worker.get(principal(recovered), id)).state, "failed");
+  await worker.submit(principal(recovered), body, randomToken());
+  const mail = await worker.claim(recovered);
+  assert(mail);
+  assert.equal(mail.html, render(base, body, "preview").html);
+  await worker.settle(recovered, mail, {
+    outcome: "accepted",
+    receiptId: "recovered",
+  });
 });

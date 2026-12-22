@@ -1,4 +1,4 @@
-import { type App } from "../access/registry.js";
+import { type Caller } from "../access/registry.js";
 import { Vault, opaque } from "../access/vault.js";
 import { Problem, timing, type Submission } from "../messages/model.js";
 import { ensureCurrent } from "./catalog.js";
@@ -6,6 +6,7 @@ import { edition } from "../messages/catalog.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { evidenceRoute, binding } from "../messages/render.js";
 import { simulatorAddress } from "../delivery/routing.js";
+import { safety, safetyTags } from "./accounting.js";
 import { checkLimits } from "./limits.js";
 import {
   type Row,
@@ -13,18 +14,21 @@ import {
   columns,
   view,
   emit,
+  primaryTime,
   blocked,
 } from "./transaction.js";
 export async function admit(
   t: Tx,
   paused: boolean,
-  app: App,
+  caller: Caller,
+  clock: () => number,
   vault: Vault,
   b: Submission,
   key: string,
   parent?: string,
 ) {
-  const { db, s, now } = t;
+  const { app } = caller;
+  const { db, s } = t;
   const intent = vault.tag(s, "intent", key);
   const fingerprint = vault.tag(s, "request", b);
   const original = (
@@ -40,6 +44,8 @@ export async function admit(
     return view(original);
   }
   ensureCurrent(t, app);
+  if (t.catalog.payload_version !== vault.version)
+    throw new Problem(503, "unavailable");
   const content = app.catalog ? edition(app.catalog, b) : undefined;
   if (paused) throw new Problem(503, "unavailable", undefined, 30);
   if (
@@ -50,8 +56,14 @@ export async function admit(
     (app.route.type === "ses-simulator" && !simulatorAddress(b.to.address))
   )
     throw new Problem(403, "forbidden");
-  const { due, end } = timing(b, +now);
   const recipient = vault.recipient(s, b.to.address);
+  const tags = safetyTags(app, app.from[b.sender]!, b.to.address, vault);
+  const suppressed = (await blocked(t, recipient)) || (await safety(t, tags));
+  const now = (t.now =
+    t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));
+  if (Date.parse(caller.key.expiresAt) <= +now)
+    throw new Problem(401, "unauthenticated");
+  const { due, end } = timing(b, +now);
   await checkLimits(
     db,
     s,
@@ -61,13 +73,12 @@ export async function admit(
     app.recipientLimitPerHour,
   );
   const id = opaque("msg");
-  const suppressed = await blocked(t, recipient);
   const payload = suppressed ? null : vault.seal(s, id, b);
   const state = suppressed ? "suppressed" : due > +now ? "scheduled" : "queued";
   const result = await db.query<Row>(
     `insert into hm_message
-   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin)
-   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17) returning ${columns}`,
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19) returning ${columns}`,
     [
       s,
       id,
@@ -86,6 +97,8 @@ export async function admit(
       parent,
       evidenceRoute(app),
       content?.pin ?? null,
+      tags,
+      vault.version,
     ],
   );
   return emit(t, result.rows[0]!, "admission");

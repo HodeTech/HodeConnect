@@ -4,7 +4,7 @@ For the current PostgreSQL job, pull feed, worker loops and handoff guarantees s
 
 **Product boundaries.** The [six responsibilities](engineering/product-architecture.md) govern code ownership, authority and versioning. See [runtime modules](decisions/0004-module-boundaries.md) and [telemetry](engineering/observability.md).
 
-**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The private console, control API, lease management, cost reservations and full reconciliation in this design are later work. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeMail. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
+**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The [private rehearsal](runbooks/private.md) separates API, dispatch and intake. It exercises route leases, shared cost reservations and evidence settlement against a local database. A hosted controller, management API, console, provider-side deduplication and invoice reconciliation remain open. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeMail. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
 
 ```mermaid
 flowchart LR
@@ -28,9 +28,9 @@ flowchart LR
 
 Use one repository and one migration history. Isolate API, administration, rendering, dispatch and provider ingestion with separate identities and database grants. Only dispatch needs outbound send permission. A dashboard outage must leave existing approved routes usable while their policy remains current. A policy authority outage stops new submissions to providers. Keep secrets in the deployment secret store. An application has no direct path to a provider.
 
-The local service uses [private operator commands](runbooks/access.md) for scoped stops and revocation. Their [locking decision](decisions/0001-online-controls.md) and the [implementation map](engineering/workflows.md) explain the current boundary. Shared cost holds, lease fencing, control API and multi-revision routes below remain target behavior.
+The local service uses [private operator commands](runbooks/access.md) for scoped stops and revocation. Their [locking decision](decisions/0001-online-controls.md) and the [implementation map](engineering/workflows.md) explain the current boundary. The [handoff implementation](decisions/0006-handoff.md) keeps five shared ceilings. The final check serializes evidence through its commit. Later evidence can still race the transport call. A worker may already be able to transmit, so the service preserves disputes and blocks further automatic retries. M3 must qualify provider guarantees before any claim of exactly-once delivery.
 
-See [product mail and versioned brand profiles](decisions/0002-product-templates.md) for the current single-revision mapping and the proposed scoped catalog.
+See [product mail and versioned brand profiles](decisions/0002-product-templates.md) for the original mapping. [Decision 0005](decisions/0005-catalog.md) describes the implemented versioned catalog and grant withdrawal.
 
 ## Records and invariants
 
@@ -65,12 +65,13 @@ stateDiagram-v2
   queued --> suppressed
   queued --> dispatching: commit attempt and reserve
   dispatching --> retry_wait: proven temporary refusal
-  retry_wait --> queued: delay elapsed
+  retry_wait --> dispatching: delay elapsed and new reservation
   dispatching --> failed: final refusal
   dispatching --> unknown: ambiguous handoff
   dispatching --> submitted: provider receipt
   unknown --> submitted: verified evidence
-  unknown --> retry_wait: proven refusal and still eligible
+  unknown --> failed: proven late refusal before deadline
+  unknown --> expired: proven late refusal after deadline
   submitted --> delayed
   submitted --> delivered
   submitted --> bounced
@@ -82,8 +83,8 @@ stateDiagram-v2
 The diagram shows common paths. The following rules also cover direct feedback, races and exceptions.
 
 1. **Before handoff.** Resolve and render the approved snapshot, validate the encoded size, then recheck expiry, application generation, current permission, sender verification, route, suppression, consent and capacity in the dispatch transaction. An explicit withdrawal or permanent incompatibility ends in failed or suppressed. A pause or transient capacity shortage holds eligible work until expiry. All undispatched states can expire, cancel or become suppressed. Cancellation and dispatch serialize on the same row.
-2. **Commit a single attempt.** Reserve rate and budget atomically before transmission. Fence a stale worker at handoff. Persist dispatching before invoking the network. Transport, SDK, proxy and job-level retries must not independently replay a send. If a lease expires before this transaction, reclaim it. If the process crashes after the transaction, treat it as unknown even if the network might never have been called. Isolate an old sender before resolving a disputed attempt.
-3. **Proven negative.** Release a hold only against evidence the provider did not accept the message. Retry transient failures on the same approved route with bounded exponential backoff, jitter and provider delay. Proposed limits are three total attempts for normal mail and two for authentication. Clip retries to the deadline. A permanent refusal or exhausted budget ends in failed. A subsequent attempt gets a new ID. A route change requires the [cutover procedure](providers.md).
+2. **Commit a single attempt.** Reserve rate and budget atomically before transmission. Fence a stale worker at handoff. Persist dispatching before invoking the network. Transport, SDK, proxy and job-level retries must not independently replay a send. A lapsed route lease requires a newly authorized epoch. If the process crashes after the transaction, treat it as unknown even if the network might never have been called. Isolate an old sender before resolving a disputed attempt.
+3. **Proven negative.** Release a hold only against evidence the provider did not accept the message. Retry transient failures on the same approved route with bounded exponential backoff, jitter and provider delay. Allow up to three provider calls for normal mail and two for authentication. A proven pre-send refusal preserves provider retries and still consumes pacing. Clip retries to the deadline. A definitive refusal ends in `failed` before the deadline or `expired` at or after it. Capacity shortage leaves the job waiting until capacity returns or the original deadline expires. A subsequent attempt gets a new ID. A route change requires the [cutover procedure](providers.md).
 4. **Ambiguous outcome.** Timeout, process failure, partial write, an undocumented 5xx response or unreadable receipt moves to unknown. Block replay and automatic failover. Keep the reservation, poll only supported lookups and correlate later evidence. Missing logs or an expired deadline never prove a negative. Flag unresolved items for review. An explicit new user challenge requires product-side invalidation of the old code and a new intent. It never reuses expired material.
 5. **Provider-owned delivery.** Accepted receipts become submitted. A receiving server may delay, accept or reject later. Never resubmit after a soft bounce, delay or provider retry. A final soft bounce becomes bounced without permanent suppression. A policy rejection after acceptance becomes failed. The deadline prevents a new dispatch, never retracts accepted mail. Provider-side suppression is recorded even if the provider originally returned success.
 6. **Evidence wins over arrival order.** A verified delivery, complaint or bounce may precede the API return and resolve dispatching or unknown directly. Record acceptance once when proven. Never regress to submitted on a late receipt. Duplicate receipts are harmless. A complaint takes precedence over delivery. A delayed event cannot undo a final outcome. Contradictory terminal evidence freezes automatic correction for review and retains all restrictions. Record genuine later complaints even after delivery. Reconcile costs separately.

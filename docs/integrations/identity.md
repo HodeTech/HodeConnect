@@ -6,7 +6,7 @@
 | --- | --- |
 | Üretici | `hodetech/relavium/identity/development`, `messages.write`. Sadece `accounts` profili. |
 | Şablon | [sign-in-code v1](../../contracts/examples/sign-in.json), `tr-TR` veya `en-US`. `code` altı rakamdan oluşan metin, `validMinutes` 1–10. |
-| Okuyucu | Ayrı `events.read` yetkisi. Destek için gerekirse sınırlı `messages.read`. |
+| Okuyucu | Ayrı `events.read` yetkisi. `410` sonrası uzlaştırma için aynı kapsamda `messages.read` yetkili ayrı durum okuyucusu. |
 
 1. Ürün kimlik isteğini yetkilendirir, kötüye kullanım sınırlarını uygular ve tek kullanımlık bir doğrulama kaydı açar. Gerçek kodun üretimi ve doğrulaması ürüne aittir. HodeMail hiçbir kullanıcıya oturum açma yetkisi vermez.
 2. Aynı işlemde korumalı bir çıkış kaydı ve rastgele tekrar anahtarı sakla. `expiresAt` ürünün ilk oluşturma anına bağlıdır. Tekrar denemede süreyi uzatma. `reference` yalnız opak bir korelasyon kimliği taşır. Zamanlama ve özel konu gönderme.

@@ -1,0 +1,1226 @@
+import { control } from "../src/access/control.js";
+import { spawn, spawnSync } from "node:child_process";
+import { setTimeout as pause } from "node:timers/promises";
+import { capacity, estimate } from "../src/storage/accounting.js";
+import { protectedFile } from "../src/access/tls.js";
+import { databaseBinding, privateDatabase } from "../src/access/keys.js";
+import { after, test } from "node:test";
+import { join } from "node:path";
+import {
+  symlinkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  chmodSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { randomBytes, X509Certificate } from "node:crypto";
+import { get } from "node:https";
+import { once } from "node:events";
+import { Pool } from "pg";
+import assert from "node:assert/strict";
+import { Vault } from "../src/access/vault.js";
+import { mountedVault } from "../src/access/keys.js";
+import {
+  verifyRuntime,
+  observeConnectionLoss,
+} from "../src/access/database.js";
+import {
+  digest,
+  registry,
+  scope,
+  randomToken,
+  type App,
+} from "../src/access/registry.js";
+import { iso } from "../src/messages/model.js";
+import { evidenceRoute } from "../src/messages/render.js";
+import { submission } from "../src/api/openapi.js";
+import { server } from "../src/api/http.js";
+import { Traffic } from "../src/api/traffic.js";
+import { Store } from "../src/storage/store.js";
+import { intakeHeartbeat } from "../src/storage/gate.js";
+import { dispatch } from "../src/delivery/worker.js";
+import { Sink } from "../src/delivery/sink.js";
+import { certificates } from "./tls-fixture.js";
+import { syntheticCapacity } from "../src/access/capacity.js";
+function connect(name: string) {
+  const connectionString = process.env[name];
+  if (!connectionString) throw Error("Use the isolated test harness");
+  const db = new Pool({ connectionString, statement_timeout: 4000 });
+  after(() => db.end());
+  return db;
+}
+const legacy = connect("HM_DB");
+const api = connect("HM_API_DB"),
+  worker = connect("HM_WORKER_DB"),
+  intake = connect("HM_INBOX_DB"),
+  platform = connect("HM_PLATFORM_DB");
+const root = randomBytes(32),
+  material = randomBytes(32);
+const vault = new Vault(root, 1, new Map([[1, material]]));
+const tokens = new Map<App, string>();
+function fixture(name: string, ses = false) {
+  const token = randomToken();
+  const app = registry([
+    {
+      organization: "private-" + name,
+      project: "notifier",
+      app: "alerts",
+      environment: ses ? "staging" : "development",
+      enabled: true,
+      limitPerMinute: 500,
+      recipientLimitPerHour: 500,
+      sharedSafety: true,
+      capacity: syntheticCapacity,
+      from: { alerts: "status@example.org" },
+      route: ses
+        ? {
+            type: "ses-simulator",
+            account: "990000000001",
+            region: "eu-central-1",
+            topic: "events",
+            configurationSet: "test",
+            queue: "feedback",
+          }
+        : { type: "sink" },
+      credentials: [
+        {
+          sha256: digest(token),
+          scopes: [
+            "messages.read",
+            "messages.write",
+            "messages.cancel",
+            "events.read",
+          ],
+          expiresAt: iso(Date.now() + 3600000),
+        },
+      ],
+    },
+  ])[0]!;
+  tokens.set(app, token);
+  return app;
+}
+function services(app: App, key = vault, epoch = 1) {
+  const caller = { app, key: app.credentials[0]! };
+  const write = new Store(api, key, Date.now, undefined, {
+    role: "api",
+    epoch,
+  });
+  const send = new Store(worker, key, Date.now, undefined, {
+    role: "worker",
+    epoch,
+  });
+  const inbox = new Store(
+    intake,
+    Vault.forIntake({ [scope(app)]: vault.intakeMaterial(scope(app)) }),
+    Date.now,
+    undefined,
+    {
+      role: "intake",
+      epoch,
+    },
+  );
+  const body = submission(
+    JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
+  );
+  body.expiresAt = iso(Date.now() + 300000);
+  if (app.route.type === "ses-simulator")
+    body.to.address = "success@simulator.amazonses.com";
+  const post = (id = randomToken()) => write.submit(caller, body, id);
+  return { caller, write, send, inbox, body, post };
+}
+async function scoped(db: Pool, app: App, sql: string, params: unknown[] = []) {
+  const c = await db.connect();
+  try {
+    await c.query("begin");
+    await c.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    const result = await c.query(sql, params);
+    await c.query("commit");
+    return result.rows;
+  } catch (err) {
+    await c.query("rollback");
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+async function gate(app: App, epoch = 1, seconds = 120, enabled = true) {
+  await scoped(
+    platform,
+    app,
+    `select * from hm_lease($1,$2,clock_timestamp()+make_interval(secs=>$3),$4)`,
+    [epoch, evidenceRoute(app), seconds, enabled],
+  );
+}
+test("M2-05 | split role startup, independent claim, cancellation, lease revocation and epoch fence", async () => {
+  await verifyRuntime(api, "api");
+  await verifyRuntime(worker, "worker");
+  await verifyRuntime(intake, "intake");
+  await assert.rejects(verifyRuntime(api, "worker"));
+  for (const [db, sql] of [
+    [api, "select payload from hm_message"],
+    [intake, "select payload from hm_message"],
+    [intake, "select * from hm_key"],
+    [intake, "select revision from hm_control"],
+    [worker, "select * from hm_catalog_revision"],
+    [worker, "select hm_publish('{}')"],
+    [api, "select * from hm_gate"],
+    [worker, "delete from hm_control where false"],
+    [worker, "update hm_message set route='test' where false"],
+    [intake, "update hm_message set tries=2 where false"],
+    [platform, "select * from hm_event"],
+    [intake, "select hm_lock_limits('{}')"],
+    [api, "select hm_safety('{}',true)"],
+  ] as const)
+    await assert.rejects(db.query(sql), { code: "42501" });
+  const app = fixture("roles");
+  const { caller, write, send, post } = services(app);
+  await write.ready(app);
+  await send.ready(app);
+  const cancelled = await post();
+  for (const [db, state] of [
+    [api, "cancelled"],
+    [intake, "delivered"],
+  ] as const)
+    await assert.rejects(
+      scoped(db, app, "update hm_message set state=$1 where id=$2", [
+        state,
+        cancelled.id,
+      ]),
+      /Invalid payload transition/,
+    );
+  assert.equal((await write.cancel(caller, cancelled.id)).state, "cancelled");
+  const id = await post();
+  await assert.rejects(send.claim(app), { status: 503 });
+  await assert.rejects(gate(app, 1, 400), /stale/);
+  await gate(app, 1, 0);
+  await assert.rejects(send.claim(app), { status: 503 });
+  await assert.rejects(gate(app, 1), /Advance/);
+  await gate(app, 2);
+  await assert.rejects(send.claim(app), { status: 503 });
+  const fresh = services(app, vault, 2).send;
+  const job = await fresh.claim(app);
+  assert(job);
+  await fresh.fence(app, job.attemptId);
+  await gate(app, 2, 20, false);
+  await assert.rejects(fresh.fence(app, job.attemptId), { status: 503 });
+  await fresh.settle(app, job, { outcome: "not_accepted", reason: "policy" });
+  assert.equal((await write.get(caller, id.id)).state, "failed");
+  await gate(app, 3);
+  const live = services(app, vault, 3).send;
+  const ok = await post();
+  assert(await dispatch(live, app, new Sink()));
+  assert.equal((await write.get(caller, ok.id)).state, "delivered");
+  assert.equal((await write.events(caller, undefined, 100)).items.length, 9);
+});
+test("M2-05 | a failed pre-send lease check releases only the unsent claim", async (t) => {
+  const app = fixture("unsent");
+  const { write, send, caller, post } = services(app);
+  await write.ready(app);
+  await gate(app);
+  const message = await post();
+  const sink = new Sink();
+  const calls = t.mock.method(sink, "sendOnce");
+  const check = send.fence.bind(send);
+  const fence = t.mock.method(
+    send,
+    "fence",
+    async (a: App, attempt: string) => {
+      await gate(a, 1, 20, false);
+      return check(a, attempt);
+    },
+  );
+  await assert.rejects(dispatch(send, app, sink), { status: 503 });
+  assert.equal(calls.mock.callCount(), 0);
+  const attempt = fence.mock.calls[0]!.arguments[1];
+  assert.equal((await write.get(caller, message.id)).state, "retry_wait");
+  assert.deepEqual(
+    await scoped(
+      worker,
+      app,
+      "select tries, attempt is null cleared, payload is not null retained from hm_message where id=$1",
+      [message.id],
+    ),
+    [{ tries: 0, cleared: true, retained: true }],
+  );
+  const ledger = () =>
+    scoped(
+      worker,
+      app,
+      "select attempt,outcome from hm_ledger where message_id=$1 order by created",
+      [message.id],
+    );
+  assert.deepEqual(await ledger(), [{ attempt, outcome: "release" }]);
+  await gate(app, 2);
+  const resumed = services(app, vault, 2).send;
+  assert(await dispatch(resumed, app, sink));
+  assert.equal(calls.mock.callCount(), 1);
+  assert.equal((await write.get(caller, message.id)).state, "delivered");
+  const history = await ledger();
+  assert.deepEqual(
+    history.map((r) => r.outcome),
+    ["release", "debit"],
+  );
+  assert.notEqual(history[1].attempt, attempt);
+
+  const pending = await post();
+  const rejection = Error("fence refused");
+  t.mock.method(resumed, "fence", async () => {
+    throw rejection;
+  });
+  await assert.rejects(
+    dispatch(resumed, app, sink),
+    (err) => err === rejection,
+  );
+  assert.equal((await write.cancel(caller, pending.id)).state, "cancelled");
+  assert.equal(calls.mock.callCount(), 1);
+});
+
+test("M2-05 | a sweep before fence rejection releases the hold without replay", async (t) => {
+  const app = fixture("swept");
+  const { write, send, caller, post } = services(app);
+  await write.ready(app);
+  await gate(app);
+  const m = await post();
+  const check = send.fence.bind(send);
+  t.mock.method(send, "fence", async (a: App, attempt: string) => {
+    await scoped(
+      worker,
+      a,
+      "update hm_message set changed=clock_timestamp()-interval '61 seconds' where attempt=$1",
+      [attempt],
+    );
+    await send.sweep(a);
+    assert.equal((await write.get(caller, m.id)).state, "unknown");
+    return check(a, attempt);
+  });
+  await assert.rejects(dispatch(send, app, new Sink()), /Stale dispatch/);
+  assert.equal((await write.get(caller, m.id)).state, "failed");
+  assert.deepEqual(
+    await scoped(
+      worker,
+      app,
+      "select outcome from hm_ledger where message_id=$1",
+      [m.id],
+    ),
+    [{ outcome: "release" }],
+  );
+  assert.equal(await send.claim(app), undefined);
+});
+
+test("M2-05 | intake health expires separately from dispatch and only correlated proof settles", async () => {
+  const app = fixture("inbox", true);
+  const { caller, write, send, post, inbox } = services(app);
+  await write.ready(app);
+  await send.ready(app);
+  await inbox.ready(app);
+  await gate(app);
+  const m = await post();
+  await assert.rejects(send.claim(app), { status: 503 });
+  await intakeHeartbeat(intake, app, 1, true);
+  const job = (await send.claim(app))!;
+  await intakeHeartbeat(intake, app, 1, false);
+  await assert.rejects(send.fence(app, job.attemptId), { status: 503 });
+  const e = {
+    attemptId: job.attemptId,
+    receiptId: "test",
+    destination: job.to.address,
+    eventKey: "delivery",
+    occurredAt: null,
+    kind: "delivered" as const,
+  };
+  assert(await inbox.feedback(app, e));
+  assert.equal((await write.get(caller, m.id)).state, "delivered");
+  assert(
+    await inbox.feedback(app, {
+      ...e,
+      kind: "complaint",
+      eventKey: "complaint",
+    }),
+  );
+  assert.equal((await post()).state, "suppressed");
+});
+test("M2-06 | stale writers and wrong readers are denied, rotation preserves idempotency and live payload erasure", async () => {
+  const app = fixture("rotation");
+  const original = services(app);
+  await original.write.ready(app);
+  const key = randomToken();
+  const { id } = await original.post(key);
+  const query = "select payload,payload_version from hm_message where id=$1";
+  const [before] = await scoped(worker, app, query, [id]);
+  assert.equal(before.payload_version, 1);
+  const replacement = randomBytes(32);
+  const current = new Vault(
+    root,
+    2,
+    new Map([
+      [1, material],
+      [2, replacement],
+    ]),
+  );
+  const next = services(app, current);
+  await assert.rejects(
+    services(app, new Vault(root, 2, new Map([[2, replacement]]))).write.ready(
+      app,
+    ),
+    /reader missing/,
+  );
+  await next.write.ready(app);
+  await assert.rejects(original.post(), { status: 503 });
+  await assert.rejects(original.send.claim(app), /Stale worker/);
+  await assert.rejects(
+    services(
+      app,
+      new Vault(
+        root,
+        2,
+        new Map([
+          [1, material],
+          [2, randomBytes(32)],
+        ]),
+      ),
+    ).send.ready(app),
+    /mismatch/,
+  );
+  await next.send.sweep(app);
+  const [afterRow] = await scoped(worker, app, query, [id]);
+  assert.equal(afterRow.payload_version, 2);
+  assert.notDeepEqual(afterRow.payload, before.payload);
+  const retired = services(
+    app,
+    new Vault(root, 2, new Map([[2, replacement]])),
+  );
+  await retired.send.ready(app);
+  await retired.write.ready(app);
+  assert.equal(
+    (await retired.write.submit(retired.caller, original.body, key)).id,
+    id,
+  );
+  await gate(app);
+  assert(await dispatch(retired.send, app, new Sink()));
+  assert.equal((await scoped(worker, app, query, [id]))[0].payload, null);
+  const sibling = { ...app, app: "sibling" };
+  await assert.rejects(
+    services(
+      sibling,
+      new Vault(randomBytes(32), 1, new Map([[1, material]])),
+    ).write.ready(sibling),
+    /Shared safety key/,
+  );
+});
+test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted versions and request ceilings", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hm-mtls-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  certificates(dir);
+  const file = (name: string) => readFileSync(join(dir, name));
+  const path = join(dir, "payload.json");
+  writeFileSync(join(dir, "lookup"), root.toString("base64url"), {
+    mode: 0o600,
+  });
+  writeFileSync(
+    path,
+    JSON.stringify({
+      current: 1,
+      keys: { "1": material.toString("base64url") },
+    }),
+    { mode: 0o600 },
+  );
+  const keys = mountedVault(dir);
+  const saved = file("payload.json");
+  for (const keys of [
+    {},
+    { "1": root.toString("base64url") },
+    { "1": "short" },
+    {
+      "1": material.toString("base64url"),
+      "2": material.toString("base64url"),
+    },
+  ]) {
+    writeFileSync(path, JSON.stringify({ current: 1, keys }));
+    assert.throws(() => mountedVault(dir));
+  }
+  writeFileSync(path, saved);
+  chmodSync(path, 0o644);
+  assert.throws(() => mountedVault(dir), /restricted/);
+  chmodSync(path, 0o600);
+  const app = fixture("tls"),
+    other = fixture("foreign");
+  app.workload = new X509Certificate(file("client.pem")).fingerprint256
+    .replaceAll(":", "")
+    .toLowerCase();
+  other.workload = "0".repeat(64);
+  const { write } = services(app, keys);
+  await write.ready(app);
+  await write.ready(other);
+  const listener = server([app, other], write, undefined, dir);
+  listener.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  t.after(() => {
+    listener.close();
+    listener.closeAllConnections();
+  });
+  const address = listener.address();
+  assert(address && typeof address !== "string");
+  const request = (a: App, proof: boolean, oldTls = false) =>
+    new Promise<number | undefined>((resolve, reject) => {
+      get(
+        {
+          hostname: "127.0.0.1",
+          agent: false,
+          port: address.port,
+          ...(oldTls ? { maxVersion: "TLSv1.2" as const } : {}),
+          path: "/v1/capabilities",
+          ca: file("ca.pem"),
+          headers: { authorization: "Bearer " + tokens.get(a) },
+          ...(proof
+            ? { cert: file("client.pem"), key: file("client-key.pem") }
+            : {}),
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      ).on("error", reject);
+    });
+  await assert.rejects(request(app, false));
+  await assert.rejects(request(app, true, true));
+  assert.equal(await request(other, true), 403);
+  assert.equal(await request(app, true), 200);
+  const budget = new Traffic(1, 2, 1);
+  const release = budget.acquire("a", 0);
+  assert.throws(() => budget.acquire("a", 2), { status: 429 });
+  release();
+  budget.acquire("a", 2)();
+  assert.throws(() => budget.acquire("a", 3), { status: 429 });
+  assert.throws(() => budget.acquire("b", 999), { status: 429 });
+  budget.acquire("b", 1000)();
+});
+
+test("M2-05 | a new epoch needs fresh intake and the inbox can quarantine a retry on late proof", async () => {
+  const app = fixture("dispute", true);
+  const { caller, write, send, post, inbox } = services(app, vault, 2);
+  await write.ready(app);
+  await intakeHeartbeat(intake, app, 1, true);
+  await gate(app, 2);
+  const message = await post();
+  await assert.rejects(send.claim(app), { status: 503 });
+  await intakeHeartbeat(intake, app, 2, true);
+  await assert.rejects(intakeHeartbeat(intake, app, 1, true), /Stale intake/);
+  const job = (await send.claim(app))!;
+  await send.settle(app, job, { outcome: "not_accepted", reason: "throttled" });
+  assert.equal((await write.get(caller, message.id)).state, "retry_wait");
+  assert(
+    await inbox.feedback(app, {
+      attemptId: job.attemptId,
+      receiptId: "retry-proof",
+      destination: job.to.address,
+      eventKey: "retry-proof",
+      kind: "delivered",
+      occurredAt: null,
+    }),
+  );
+  assert.equal((await write.get(caller, message.id)).state, "unknown");
+  assert.equal(await send.claim(app), undefined);
+});
+test("M2-06 | private sweep rejects clock drift, expires live data and rotates only one page", async () => {
+  const app = fixture("page");
+  const { write, post } = services(app);
+  await write.ready(app);
+  const first = await post();
+  for (let i = 0; i < 51; i++) await post();
+  const next = new Vault(
+    root,
+    2,
+    new Map([
+      [1, material],
+      [2, randomBytes(32)],
+    ]),
+  );
+  const { write: publisher, send } = services(app, next);
+  await publisher.ready(app);
+  const oldClock = new Store(
+    worker,
+    next,
+    () => Date.now() + 3600000,
+    undefined,
+    { role: "worker", epoch: 1 },
+  );
+  await assert.rejects(oldClock.sweep(app), /Clock drift/);
+  await scoped(
+    legacy,
+    app,
+    "update hm_message set deadline=clock_timestamp()-interval '1 ms' where id=$1",
+    [first.id],
+  );
+  const counts = () =>
+    scoped(
+      worker,
+      app,
+      `select count(*) filter(where state='expired' and payload is null)::int expired,
+  count(*) filter(where payload_version=1 and payload is not null)::int remaining,
+  count(*) filter(where payload_version=2)::int rotated from hm_message`,
+    );
+  await send.sweep(app);
+  assert.deepEqual((await counts())[0], {
+    expired: 1,
+    remaining: 1,
+    rotated: 50,
+  });
+  await send.sweep(app);
+  assert.deepEqual((await counts())[0], {
+    expired: 1,
+    remaining: 0,
+    rotated: 51,
+  });
+});
+
+test(
+  "M2-05 | separate mounted API and worker processes serve only their leased sink",
+  { timeout: 60000 },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "hm-offline-"));
+    const app = fixture("process");
+    const { post, write, caller } = services(app);
+    const file = (name: string) => readFileSync(join(dir, name));
+    const save = (name: string, data: string) =>
+      writeFileSync(join(dir, name), data, { mode: 0o600 });
+    const stops: (() => Promise<void>)[] = [];
+    t.after(async () => {
+      try {
+        await Promise.all(stops.map((stop) => stop()));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+    certificates(dir);
+    app.workload = new X509Certificate(file("client.pem")).fingerprint256
+      .replaceAll(":", "")
+      .toLowerCase();
+    save("registry", JSON.stringify([app]));
+    save("database", "postgres://db@example.org/mail");
+    assert.throws(() => privateDatabase(dir));
+    save("database", "postgres://db@example.org/mail?sslmode=verify-full");
+    assert(privateDatabase(dir).endsWith("verify-full"));
+    for (const mode of ["api", "worker"] as const) {
+      mkdirSync(join(dir, mode));
+      save(mode + "/lookup", root.toString("base64url"));
+      save(
+        mode + "/payload.json",
+        JSON.stringify({
+          current: 1,
+          keys: { "1": material.toString("base64url") },
+        }),
+      );
+      save(
+        mode + "/database",
+        process.env["HM_" + mode.toUpperCase() + "_DB"]!,
+      );
+    }
+    for (const override of [
+      { HM_PORT: "65536" },
+      { HM_EPOCH: "0" },
+      { HM_MODE: "all" },
+      { HM_MODE: "intake" },
+      { HM_MASTER: "unexpected" },
+    ]) {
+      const failed = spawnSync(process.execPath, ["dist/src/main.js"], {
+        env: {
+          HM_PRIVATE: "yes",
+          HM_REGISTRY: join(dir, "registry"),
+          HM_MODE: "api",
+          HM_SECRETS_DIR: join(dir, "api"),
+          HM_API_TLS_DIR: dir,
+          HM_PORT: "0",
+          HM_EPOCH: "1",
+          ...override,
+        },
+        encoding: "utf8",
+        timeout: 10000,
+      });
+      assert.equal(failed.status, 1);
+      assert.match(failed.stderr, /startup failed/);
+      assert(!failed.stderr.includes("unexpected"));
+    }
+    assert.deepEqual(await scoped(api, app, "select scope from hm_stream"), []);
+    const run = (role: "api" | "worker") => {
+      const proc = spawn(process.execPath, ["dist/src/main.js"], {
+        env: {
+          HM_PRIVATE: "yes",
+          HM_REGISTRY: join(dir, "registry"),
+          HM_MODE: role,
+          HM_PORT: "0",
+          HM_EPOCH: "1",
+          HM_SECRETS_DIR: join(dir, role),
+          ...(role === "api" ? { HM_API_TLS_DIR: dir } : {}),
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const done = once(proc, "exit");
+      let error = false;
+      proc.stderr.on("data", () => {
+        error = true;
+      });
+      stops.push(async () => {
+        proc.kill("SIGTERM");
+        const [code] = await done;
+        assert.equal(code, 0);
+        assert(!error);
+      });
+      return proc;
+    };
+    const service = run("api");
+    const [line] = await once(service.stdout, "data", {
+      signal: AbortSignal.timeout(20000),
+    });
+    const port = Number(String(line).match(/127\.0\.0\.1:(\d+)/)?.[1]);
+    assert(port > 0);
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      get(
+        {
+          hostname: "127.0.0.1",
+          port,
+          path: "/v1/capabilities",
+          agent: false,
+          ca: file("ca.pem"),
+          cert: file("client.pem"),
+          key: file("client-key.pem"),
+          headers: { authorization: "Bearer " + tokens.get(app) },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      ).on("error", reject);
+    });
+    assert.equal(status, 200);
+    const m = await post();
+    await gate(app);
+    run("worker");
+    for (let i = 0; i < 100; i++) {
+      const result = await write.get(caller, m.id);
+      if (result.state === "delivered") return;
+      await pause(75);
+    }
+    assert.fail("No sink confirmation");
+  },
+);
+
+test("M2-05 | stale route cannot consume newer work, pause and claim age fence the last call", async () => {
+  const app = fixture("oldroute");
+  const { write, send, post, caller } = services(app, vault, 2);
+  await write.ready(app);
+  const m = await post();
+  await gate(app, 2);
+  const prior = { ...app, route: fixture("oldses", true).route };
+  const stale = services(prior).send;
+  await stale.ready(prior);
+  await assert.rejects(stale.claim(prior), { status: 503 });
+  assert.deepEqual(await write.get(caller, m.id), m);
+  assert.equal(
+    (await scoped(worker, app, "select count(*)::int n from hm_ledger"))[0].n,
+    0,
+  );
+  assert(await dispatch(send, app, new Sink()));
+  const operator = new Pool({ connectionString: process.env.HM_CONTROL_DB! });
+  try {
+    await post();
+    const next = (await send.claim(app))!;
+    await control(operator, [app], ["pause", scope(app), "0", "TEST-1"]);
+    await assert.rejects(send.fence(app, next.attemptId), { status: 503 });
+    await control(operator, [app], ["resume", scope(app), "1", "TEST-2"]);
+    await send.fence(app, next.attemptId);
+    await scoped(
+      worker,
+      app,
+      "update hm_message set changed=clock_timestamp()-interval '11 seconds' where attempt=$1",
+      [next.attemptId],
+    );
+    await assert.rejects(send.fence(app, next.attemptId), /Stale dispatch/);
+  } finally {
+    await operator.end();
+  }
+});
+
+for (const phase of ["before", "after"])
+  test(
+    "M2-05 | proof on a released attempt " +
+      phase +
+      " the single transport fence",
+    async (t) => {
+      const app = fixture("late-" + phase, true);
+      const { write, send, post, inbox } = services(app);
+      await write.ready(app);
+      await gate(app);
+      await intakeHeartbeat(intake, app, 1, true);
+      const m = await post();
+      const first = (await send.claim(app))!;
+      await send.settle(app, first, {
+        outcome: "not_accepted",
+        reason: "throttled",
+      });
+      await scoped(
+        worker,
+        app,
+        "update hm_message set due=clock_timestamp() where id=$1",
+        [m.id],
+      );
+      const proof = async () =>
+        assert(
+          await inbox.feedback(app, {
+            attemptId: first.attemptId,
+            receiptId: "proven",
+            destination: first.to.address,
+            eventKey: "prior",
+            kind: "delivered",
+            occurredAt: null,
+          }),
+        );
+      const check = send.fence.bind(send);
+      const fence = t.mock.method(
+        send,
+        "fence",
+        async (a: App, attempt: string) => {
+          if (phase === "before") await proof();
+          const result = await check(a, attempt);
+          if (phase === "after") await proof();
+          return result;
+        },
+      );
+      const sink = new Sink();
+      const calls = t.mock.method(
+        sink,
+        "sendOnce",
+        async () => ({ outcome: "not_accepted", reason: "throttled" }) as const,
+      );
+      if (phase === "before")
+        await assert.rejects(dispatch(send, app, sink), /Stale dispatch/);
+      else assert(await dispatch(send, app, sink));
+      assert.equal(fence.mock.callCount(), 1);
+      assert.equal(calls.mock.callCount(), phase === "before" ? 0 : 1);
+      assert.equal(
+        (await write.get(services(app).caller, m.id)).state,
+        "unknown",
+      );
+      assert.equal(await send.claim(app), undefined);
+      assert.deepEqual(
+        await scoped(
+          worker,
+          app,
+          "select reason from hm_review where attempt=$1",
+          [first.attemptId],
+        ),
+        [{ reason: "settlement" }],
+      );
+    },
+  );
+
+test("M2-06 | private readers migrate legacy version zero without changing identity", async () => {
+  const app = fixture("zero");
+  const old = new Store(legacy, new Vault(root));
+  const { write, send, caller, body } = services(app);
+  await old.ready(app);
+  const key = randomToken();
+  const m = await old.submit(caller, body, key);
+  await write.ready(app);
+  await send.ready(app);
+  await send.sweep(app);
+  assert.equal((await write.submit(caller, body, key)).id, m.id);
+  assert.equal(
+    (
+      await scoped(
+        worker,
+        app,
+        "select payload_version from hm_message where id=$1",
+        [m.id],
+      )
+    )[0].payload_version,
+    1,
+  );
+  await gate(app);
+  assert(await dispatch(send, app, new Sink()));
+});
+
+test("M2-05 | all five operations advertise process backpressure with Retry-After", async (t) => {
+  const app = fixture("traffic");
+  const { write } = services(app);
+  await write.ready(app);
+  const http = server([app], write, undefined, undefined, new Traffic(1, 0, 1));
+  t.after(() => {
+    http.close();
+    http.closeAllConnections();
+  });
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address();
+  assert(address && typeof address !== "string");
+  for (const [verb, path] of [
+    ["GET", "capabilities"],
+    ["GET", "events"],
+    ["GET", "messages/msg_0123456789abcdef"],
+    ["POST", "messages"],
+    ["POST", "messages/msg_0123456789abcdef/cancel"],
+  ] as const) {
+    const response: Response = await fetch(
+      "http://127.0.0.1:" + address.port + "/v1/" + path,
+      { method: verb, headers: { authorization: "Bearer " + tokens.get(app) } },
+    );
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("Retry-After"), "1");
+    assert.equal(
+      ((await response.json()) as { code: string }).code,
+      "throttled",
+    );
+  }
+});
+
+test("M2-05 | renewal cannot reopen a concurrent revoke, previous intake still correlates after cutover", async () => {
+  const app = fixture("cutover", true);
+  const { write, post, send, inbox, caller } = services(app);
+  await write.ready(app);
+  await gate(app);
+  await intakeHeartbeat(intake, app, 1, true);
+  const m = await post();
+  const first = (await send.claim(app))!;
+  await send.settle(app, first, { outcome: "unknown", reason: "timeout" });
+  const [, stop] = await Promise.allSettled([
+    gate(app),
+    gate(app, 1, 1, false),
+  ]);
+  assert.equal(stop.status, "fulfilled");
+  assert.equal(
+    (await scoped(platform, app, "select enabled from hm_gate"))[0].enabled,
+    false,
+  );
+  const moved = structuredClone(app);
+  if (moved.route.type !== "ses-simulator") assert.fail();
+  moved.route.queue = "another";
+  await gate(moved, 2);
+  await intakeHeartbeat(intake, moved, 2, true);
+  await intakeHeartbeat(intake, app, 1, true);
+  const fresh = services(moved, vault, 2);
+  assert.equal(await fresh.send.claim(moved), undefined);
+  assert(
+    await inbox.feedback(app, {
+      attemptId: first.attemptId,
+      receiptId: "old-route",
+      destination: first.to.address,
+      eventKey: "old-route",
+      kind: "delivered",
+      occurredAt: null,
+    }),
+  );
+  assert.equal((await write.get(caller, m.id)).state, "delivered");
+});
+
+test("M2-06 | primary time owns expiry inside the allowed skew", async () => {
+  const app = fixture("skew");
+  const { write, post, caller } = services(app);
+  await write.ready(app);
+  const m = await post();
+  await gate(app);
+  const fast = new Store(worker, vault, () => Date.now() + 1900, undefined, {
+    role: "worker",
+    epoch: 1,
+  });
+  await scoped(
+    legacy,
+    app,
+    "update hm_message set deadline=clock_timestamp()+interval '1500 milliseconds' where id=$1",
+    [m.id],
+  );
+  await fast.sweep(app);
+  assert.equal((await write.get(caller, m.id)).state, "queued");
+  assert(await dispatch(fast, app, new Sink()));
+  assert.equal((await write.get(caller, m.id)).state, "delivered");
+});
+
+test("M2c-08 | only private API publishes a catalog and a withdrawn generation fences old workers", async () => {
+  const entry = (
+    JSON.parse(readFileSync("contracts/catalog/examples.json", "utf8")) as App[]
+  ).find((a) => a.project === "uptimefinch")!;
+  const profile = fixture("editions");
+  const app = registry([
+    {
+      ...entry,
+      organization: profile.organization,
+      catalog: {
+        ...entry.catalog!,
+        scope: scope({ ...entry, organization: profile.organization }),
+      },
+      credentials: profile.credentials,
+      workload: "a".repeat(64),
+    },
+  ])[0]!;
+  const { write, post, send, caller } = services(app);
+  await write.ready(app);
+  await send.ready(app);
+  await gate(app);
+  const m = await post();
+  const closed = structuredClone(app);
+  closed.catalog!.generation++;
+  closed.catalog!.grants = [];
+  await assert.rejects(send.ready(closed), { status: 503 });
+  await write.ready(closed);
+  await assert.rejects(send.claim(app), { status: 503 });
+  await send.ready(closed);
+  assert.equal(await send.claim(closed), undefined);
+  assert.equal((await write.get(caller, m.id)).state, "failed");
+});
+
+test("M2-05 M2b-09 | connection loss between queries is observed, discarded and recoverable", async () => {
+  const pool = new Pool({ connectionString: process.env.HM_DB!, max: 1 });
+  let errors = 0;
+  observeConnectionLoss(pool, () => {
+    errors++;
+  });
+  const c = await pool.connect();
+  try {
+    await c.query("begin");
+    const {
+      rows: [{ pid }],
+    } = await c.query("select pg_backend_pid() pid");
+    const ended = once(c, "end", { signal: AbortSignal.timeout(5000) }).catch(
+      () => {},
+    );
+    await legacy.query("select pg_terminate_backend($1)", [pid]);
+    await ended;
+    assert(errors > 0);
+    await assert.rejects(c.query("select 1"));
+  } finally {
+    c.release(true);
+  }
+  try {
+    assert.equal((await pool.query("select 1")).rowCount, 1);
+  } finally {
+    await pool.end();
+  }
+});
+
+test("M2-03 | database validates published route, price, time, message and settlement authority", async () => {
+  const app = fixture("reserve");
+  const { post, write, send } = services(app);
+  await write.ready(app);
+  await gate(app);
+  const m = await post();
+  const { limits, tariff } = capacity(app, app.from.alerts!)!;
+  const price = estimate(tariff, 1025);
+  const reserve = (
+    options: {
+      bytes?: number;
+      charge?: number;
+      category?: string;
+      time?: Date;
+      msg?: string;
+      policy?: unknown;
+      rate?: unknown;
+    } = {},
+  ) =>
+    scoped(worker, app, "select hm_reserve($1,$2,$3,$4,$5,$6,$7,$8,$9)", [
+      scope(app),
+      randomToken(),
+      options.msg ?? m.id,
+      options.category ?? "alerts",
+      options.time ?? new Date(),
+      options.policy ?? limits,
+      options.rate ?? tariff,
+      options.bytes ?? 1025,
+      options.charge ?? price,
+    ]);
+  await assert.rejects(
+    scoped(
+      intake,
+      app,
+      "update hm_message set payload=decode('ff','hex') where id=$1",
+      [m.id],
+    ),
+    /payload/,
+  );
+  await assert.rejects(
+    scoped(worker, app, "delete from hm_message where id=$1", [m.id]),
+    /retention/,
+  );
+  await assert.rejects(reserve({ bytes: 1024 }), /dispatch cost/);
+  await assert.rejects(reserve({ charge: price - 1 }), /dispatch cost/);
+  await assert.rejects(
+    reserve({ rate: { ...tariff, revision: "other" } }),
+    /dispatch cost/,
+  );
+  await assert.rejects(reserve({ category: "accounts" }), /capacity binding/);
+  await assert.rejects(reserve({ msg: "missing" }), /dispatch attempt/);
+  await assert.rejects(
+    reserve({ time: new Date(Date.now() - 60000) }),
+    /dispatch time/,
+  );
+  await assert.rejects(reserve({ policy: {} }), /capacity binding/);
+  const job = (await send.claim(app))!;
+  await assert.rejects(reserve(), /dispatch attempt/);
+  await assert.rejects(
+    scoped(intake, app, "select hm_resolve($1,$2,'release',now())", [
+      scope(app),
+      job.attemptId,
+    ]),
+    /Only dispatch/,
+  );
+  await assert.rejects(
+    scoped(worker, app, "select hm_resolve($1,'missing','release',now())", [
+      scope(app),
+    ]),
+    { code: "P0002" },
+  );
+  await send.releaseUnsent(app, job.attemptId);
+});
+
+test("M2-06 | restricted mounts, per-scope intake material and database bindings", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hm-secret-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const path = join(dir, "intake.json");
+  const s = scope(fixture("mount"));
+  writeFileSync(path, JSON.stringify({ [s]: vault.intakeMaterial(s) }), {
+    mode: 0o600,
+  });
+  const broken = vault.intakeMaterial(s);
+  broken.recipient = vault.intakeMaterial("other").recipient;
+  assert.throws(() => Vault.forIntake({ [s]: broken }), /Intake key mismatch/);
+  const keys = mountedVault(dir, true);
+  assert.equal(
+    keys.recipient(s, "a@example.org"),
+    vault.recipient(s, "a@example.org"),
+  );
+  assert.throws(() => keys.cursor(s, "0"));
+  assert.throws(() => keys.verifier(s, 0));
+  assert.throws(() => keys.recipient("other", "a@example.org"));
+  symlinkSync(path, join(dir, "lookup"));
+  assert.throws(() => mountedVault(dir));
+  assert.throws(() => protectedFile(path, 10));
+  chmodSync(dir, 0o777);
+  assert.throws(() => protectedFile(path), /restricted/);
+  chmodSync(dir, 0o700);
+  chmodSync(path, 0o644);
+  assert.throws(() => mountedVault(dir, true), /restricted/);
+  for (const value of [
+    "postgres://db@example.org/mail",
+    "postgres://db@example.org/mail?sslmode=require",
+    "postgres://db@example.org/mail?sslmode=verify-full&sslmode=disable",
+    "postgres://db@127.0.0.1/mail?host=remote",
+  ])
+    assert.throws(() => databaseBinding(value));
+});
+
+test("M2-05 | original fence failure survives failed cleanup and retains the hold", async (t) => {
+  const app = fixture("abort-cleanup");
+  const { write, send, post } = services(app);
+  await write.ready(app);
+  await gate(app);
+  const m = await post();
+  const reason = Error("fence refused");
+  t.mock.method(send, "fence", async () => {
+    throw reason;
+  });
+  t.mock.method(send, "releaseUnsent", async () => {
+    throw Error("database unavailable");
+  });
+  const sink = new Sink();
+  const calls = t.mock.method(sink, "sendOnce");
+  await assert.rejects(dispatch(send, app, sink), (err) => err === reason);
+  assert.equal(calls.mock.callCount(), 0);
+  assert.deepEqual(
+    await scoped(
+      worker,
+      app,
+      "select outcome from hm_ledger where message_id=$1",
+      [m.id],
+    ),
+    [{ outcome: null }],
+  );
+});
+
+test("M2-04 | a verified late complaint survives a pre-ledger delivery", async () => {
+  const app = fixture("legacy-proof");
+  const { write, caller, post, inbox, body } = services(app);
+  await write.ready(app);
+  const m = await post();
+  await scoped(
+    legacy,
+    app,
+    "update hm_message set state='delivered',attempt='prior',receipt='legacy',payload=null where id=$1",
+    [m.id],
+  );
+  assert(
+    await inbox.feedback(app, {
+      attemptId: "prior",
+      receiptId: "legacy",
+      destination: body.to.address,
+      kind: "complaint",
+      occurredAt: null,
+      eventKey: "historical",
+    }),
+  );
+  assert.equal((await write.get(caller, m.id)).state, "complained");
+  assert.equal((await post()).state, "suppressed");
+  assert.deepEqual(await scoped(worker, app, "select reason from hm_review"), [
+    { reason: "settlement" },
+  ]);
+  assert.deepEqual(
+    await scoped(worker, app, "select attempt from hm_ledger"),
+    [],
+  );
+});
+
+test("M2-06 | corrupt ciphertext does not undo rotation of healthy rows", async () => {
+  const app = fixture("corrupt-rotation");
+  const { post, write } = services(app);
+  await write.ready(app);
+  const bad = await post();
+  const good = await post();
+  await scoped(
+    worker,
+    app,
+    "update hm_message set payload=decode('01','hex') where id=$1",
+    [bad.id],
+  );
+  const newer = services(
+    app,
+    new Vault(
+      root,
+      2,
+      new Map([
+        [1, material],
+        [2, randomBytes(32)],
+      ]),
+    ),
+  );
+  await newer.write.ready(app);
+  await assert.rejects(newer.send.sweep(app), /Incomplete payload rotation/);
+  assert.deepEqual(
+    await scoped(
+      worker,
+      app,
+      "select id,payload_version from hm_message order by payload_version",
+    ),
+    [
+      { id: bad.id, payload_version: 1 },
+      { id: good.id, payload_version: 2 },
+    ],
+  );
+});
+
+test("M2-05 | profile withdrawal fences the previous grant without losing its hold history", async () => {
+  const app = fixture("removed");
+  const { post, send, write } = services(app);
+  await write.ready(app);
+  await gate(app);
+  await post();
+  const job = (await send.claim(app))!;
+  const changed = { ...app, from: { accounts: "accounts@example.org" } };
+  await write.ready(changed);
+  await assert.rejects(send.fence(app, job.attemptId), /Stale dispatch/);
+  await send.releaseUnsent(app, job.attemptId);
+  await assert.rejects(send.claim(app), /capacity binding/);
+  assert.deepEqual(await scoped(worker, app, "select outcome from hm_ledger"), [
+    { outcome: "release" },
+  ]);
+  await write.ready(app);
+  assert(await dispatch(send, app, new Sink()));
+});

@@ -1,0 +1,39 @@
+-- Apply after 007 to separately provisioned non-owner logins of these names.
+begin;
+grant select on hm_stream to hm_api,hm_worker,hm_inbox;
+grant select(scope,action,revision,credential_id) on hm_control to hm_api,hm_worker;
+grant select on hm_catalog_revision to hm_api;
+grant select on hm_key to hm_api,hm_worker;
+grant select on hm_gate to hm_worker;
+grant select on hm_intake to hm_worker,hm_inbox;
+grant update(sequence) on hm_stream to hm_api,hm_worker,hm_inbox;
+grant insert on hm_event to hm_api,hm_worker,hm_inbox;
+grant select(scope,id,state,profile,revision,admitted,changed,due,deadline,reference,trace_parent,recipient,payload_version)
+  on hm_message to hm_api,hm_inbox;
+grant update(state,changed,revision,payload) on hm_message to hm_api,hm_inbox;
+grant execute on function hm_check to hm_api,hm_worker;
+grant execute on function hm_trust,hm_publish to hm_api;
+
+grant insert,update(catalog_generation,catalog_digest,payload_version) on hm_stream to hm_api;
+grant select(intent,fingerprint,content_pin,content_revoked),insert,update(content_revoked) on hm_message to hm_api;
+grant select on hm_event,hm_suppression to hm_api;
+grant insert on hm_catalog_revision,hm_key to hm_api;
+
+grant select,update(changed,revision,state,payload,payload_version,tries,attempt,receipt,due),delete on hm_message to hm_worker;
+grant update(floor) on hm_stream to hm_worker;
+grant select,delete on hm_event to hm_worker;
+grant select on hm_suppression to hm_worker;
+grant execute on function hm_lock_limits,hm_reserve,hm_policies,hm_window,hm_prune_usage to hm_worker;
+
+grant select on hm_ledger to hm_worker,hm_inbox;
+grant select,insert on hm_attempt_receipt,hm_review to hm_worker,hm_inbox;
+grant execute on function hm_resolve to hm_worker,hm_inbox;
+
+grant select(attempt,receipt,route,evidence_route,tries,safety_tags),update(receipt,attempt) on hm_message to hm_inbox;
+grant insert(scope,route,epoch,healthy),update(route,epoch,healthy) on hm_intake to hm_inbox;
+grant insert on hm_suppression to hm_inbox;
+grant select,insert on hm_evidence to hm_inbox;
+grant execute on function hm_safety to hm_inbox;
+grant select on hm_gate to hm_platform;
+grant execute on function hm_lease to hm_platform;
+commit;

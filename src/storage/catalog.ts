@@ -1,9 +1,10 @@
 import type { Tx } from "./transaction.js";
 import { scope, type App } from "../access/registry.js";
-import { artifacts, catalogDigest } from "../messages/catalog.js";
+import { artifacts, catalogDigest, retainedPins } from "../messages/catalog.js";
 import { Problem } from "../messages/model.js";
 
 export interface CatalogState {
+  payload_version: number;
   catalog_generation: number;
   catalog_digest: string | null;
 }
@@ -73,6 +74,23 @@ export async function activate(t: Tx, app: App) {
   );
   if (known.rowCount !== revisions.length)
     throw Error("Catalog revision content changed");
+  // Withdrawal is irreversible for already admitted jobs, including a job
+  // that may receive a safe refusal while the worker is on the network.
+  const pins = retainedPins(app.catalog);
+  let after = "";
+  for (;;) {
+    const page = await t.db.query<{ last: string; n: number }>(
+      `with page as (select id,state,content_revoked,content_pin from hm_message
+        where scope=$1 and id>$3 order by id limit 500),
+       withdrawn as (update hm_message m set content_revoked=true from page p
+        where m.scope=$1 and m.id=p.id and p.state in ('scheduled','queued','retry_wait','dispatching')
+        and not p.content_revoked and p.content_pin is not null and p.content_pin<>all($2::text[]))
+       select max(id) as last,count(*)::int as n from page`,
+      [t.s, pins, after],
+    );
+    if (page.rows[0]!.n < 500) break;
+    after = page.rows[0]!.last;
+  }
   await t.db.query(
     "update hm_stream set catalog_generation=$2,catalog_digest=$3 where scope=$1",
     [t.s, app.catalog.generation, digest(app)],

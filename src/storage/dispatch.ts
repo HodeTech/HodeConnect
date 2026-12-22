@@ -1,3 +1,18 @@
+import {
+  capacity,
+  findAttempt,
+  dispute,
+  encodedBytes,
+  estimate,
+  bindReceipt,
+  reserve,
+  resolve,
+  review,
+  safety,
+} from "./accounting.js";
+import { profileLimits } from "../access/domains.js";
+import { verifyGate } from "./gate.js";
+import { features } from "../delivery/features.js";
 import { ensureCurrent } from "./catalog.js";
 import { edition } from "../messages/catalog.js";
 import { randomInt } from "node:crypto";
@@ -9,46 +24,71 @@ import { submission } from "../api/openapi.js";
 import { binding, legacyBinding, render } from "../messages/render.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { settlement, waiting } from "../messages/transitions.js";
-import { type Tx, type Row, columns, move, blocked } from "./transaction.js";
+import {
+  type Tx,
+  type Row,
+  columns,
+  move,
+  blocked,
+  primaryTime,
+} from "./transaction.js";
 import type { DispatchResult } from "../../contracts/provider.js";
 export async function claim(
   t: Tx,
   app: App,
   vault: Vault,
   clock: () => number,
+  skipped: string[],
+  maxBytes = features.maxEncodedBytes,
 ) {
   ensureCurrent(t, app);
+  if (t.catalog.payload_version !== vault.version)
+    throw Error("Stale worker key");
   if (!app.enabled || (await policy(t.db, t.s)).paused) return;
-  t.now = new Date(clock());
+  // A stale process must not even reject or erase a newer job.
+  if (t.epoch !== undefined) await verifyGate(t, app, t.epoch);
+  if (t.epoch === undefined) t.now = new Date(clock());
   const { db, s, now } = t;
   const r = (
     await db.query<
       Row & {
+        safety_tags: string[];
         content_pin: string | null;
+        content_revoked: boolean;
+        payload_version: number;
         payload: Buffer | null;
         route: string;
         evidence_route: string | null;
         recipient: string;
       }
     >(
-      `select ${columns},payload,route,evidence_route,recipient,content_pin from hm_message where scope=$1 and state=any($2)
-   and due<=$3 and deadline>$3 order by priority,due,id limit 1 for update`,
-      [s, waiting, now],
+      `select ${columns},payload_version,payload,route,evidence_route,recipient,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
+   and due<=$3 and deadline>$3 and profile<>all($4::text[]) order by priority,due,id limit 1 for update`,
+      [s, waiting, now, skipped],
     )
   ).rows[0];
   if (!r) return;
-  if (await blocked(t, r.recipient)) {
+  if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))) {
     await move(t, r, "suppressed", "policy");
     return;
   }
-  if (!r.payload) {
+  if (!r.payload || r.content_revoked) {
     await move(t, r, "failed", "policy");
+    if (r.content_revoked) return { revoked: true };
     return;
   }
   const attempt = opaque("att");
   // Key or integrity failures abort the transaction. Only a deciphered, incompatible
   // submission is a per-record policy rejection and may let the next job proceed.
-  const input = vault.open(s, r.id, r.payload);
+  if (t.epoch !== undefined) {
+    t.now = await primaryTime(t.db, clock);
+    await verifyGate(t, app, t.epoch);
+    if (t.now >= r.deadline) {
+      await move(t, r, "expired", "expiry");
+      return;
+    }
+  }
+  const input = vault.open(s, r.id, r.payload, r.payload_version);
   let body;
   try {
     body = submission(input);
@@ -71,18 +111,107 @@ export async function claim(
     return;
   }
   const mail = render(app, body, attempt, r.content_pin ?? undefined);
+  const bytes = encodedBytes(mail);
+  if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
+    await move(t, r, "failed", "policy");
+    return;
+  }
+  const limits = capacity(app, mail.from.address);
+  if (!limits) return;
+  const cost = estimate(limits.tariff, bytes);
+  if (Object.values(limits.limits).some((c) => cost > c.monthlyMicros)) {
+    await move(t, r, "failed", "policy");
+    return;
+  }
+  // The offline combined harness also supports lazy initialization.
+  if (t.epoch === undefined)
+    await db.query("select public.hm_publish($1,true)", [profileLimits(app)]);
+  await db.query("select public.hm_lock_limits($1)", [limits.limits]);
+  // In the running service every replica uses the primary's time for budget
+  // windows and the last deadline check. Offline tests inject a virtual clock.
+  t.now =
+    clock === Date.now || t.epoch !== undefined
+      ? (await db.query<{ instant: Date }>("select clock_timestamp() instant"))
+          .rows[0]!.instant
+      : new Date(clock());
+  if (t.epoch !== undefined) {
+    if (Math.abs(+t.now - clock()) > 2000) throw Error("Clock drift");
+    await verifyGate(t, app, t.epoch);
+  }
+  if (t.now >= r.deadline) {
+    await move(t, r, "expired", "expiry");
+    return;
+  }
+  if (
+    t.now < r.due ||
+    !(await reserve(t, limits, r.id, r.profile, mail, bytes))
+  )
+    return { deferred: r.profile };
   await move(t, r, "dispatching", "dispatch", { attempt });
   return { ...mail, traceParent: r.trace_parent };
 }
+async function retry(t: Tx, r: Row, due: Date) {
+  const dispute = await t.db.query(
+    `select 1 from hm_ledger l join hm_review v using(scope,attempt)
+      where l.scope=$1 and l.message_id=$2 and v.reason='settlement' limit 1`,
+    [t.s, r.id],
+  );
+  if (dispute.rowCount) return move(t, r, "unknown", "reconciliation");
+  return move(t, r, "retry_wait", "dispatch", { due });
+}
+
+// Keep the committed attempt in history even though transport never started.
+export async function releaseUnsent(t: Tx, attempt: string) {
+  const r = await findAttempt(t, attempt);
+  if (r?.attempt !== attempt || r.released) return;
+  // A concurrent sweep already erased the payload. Close as a late refusal.
+  if (r.state === "unknown")
+    return settle(t, attempt, { outcome: "not_accepted", reason: "policy" });
+  if (r.state !== "dispatching") return;
+  if ((await resolve(t, attempt, "release")) !== "release") return;
+  // Only provider calls consume the retry budget. The ledger entry remains.
+  await t.db.query(
+    "update hm_message set tries=tries-1 where scope=$1 and id=$2 and attempt=$3",
+    [t.s, r.id, attempt],
+  );
+  if (t.now >= r.deadline) return move(t, r, "expired", "expiry");
+  return retry(t, r, t.now);
+}
+
 export async function settle(t: Tx, attempt: string, result: DispatchResult) {
-  const { db, s, now } = t;
-  const r = (
-    await db.query<Row & { tries: number }>(
-      `select ${columns},tries from hm_message where scope=$1 and attempt=$2`,
-      [s, attempt],
-    )
-  ).rows[0];
+  const { now } = t;
+  const r = await findAttempt(t, attempt);
   if (!r) return;
+  if (
+    result.outcome === "accepted" &&
+    !(await bindReceipt(
+      t,
+      attempt,
+      r.evidence_route ?? r.route,
+      result.receiptId,
+    ))
+  ) {
+    if (r.released) await dispute(t, r, attempt);
+    return;
+  }
+  if (r.released) {
+    if (result.outcome === "accepted") await dispute(t, r, attempt);
+    return;
+  }
+  if (r.attempt !== attempt) return;
+  if (result.outcome !== "unknown") {
+    const decision = result.outcome === "accepted" ? "debit" : "release";
+    const prior = await resolve(t, attempt, decision);
+    if (prior !== decision) return;
+    if (
+      result.outcome === "accepted" &&
+      r.receipt &&
+      result.receiptId !== r.receipt
+    ) {
+      await review(t, attempt, "receipt");
+      return;
+    }
+  }
   const decision = settlement(
     r.state,
     result,
@@ -93,6 +222,7 @@ export async function settle(t: Tx, attempt: string, result: DispatchResult) {
     randomInt(500),
   );
   if (!decision) return;
+  if (decision.state === "retry_wait") return retry(t, r, decision.due);
   return move(
     t,
     r,

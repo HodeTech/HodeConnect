@@ -2,7 +2,7 @@
 x-node: &node
   image: node@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3
   init: true
-  user: "node"
+  user: "${HM_LAB_UID:?}"
   working_dir: /work
   command: [node, dist/src/main.js]
   read_only: true
@@ -43,6 +43,8 @@ services:
       - ../db/003.sql:/docker-entrypoint-initdb.d/003.sql:ro
       - ../db/004.sql:/docker-entrypoint-initdb.d/004.sql:ro
       - ../db/005.sql:/docker-entrypoint-initdb.d/005.sql:ro
+      - ../db/006.sql:/docker-entrypoint-initdb.d/006.sql:ro
+      - ../db/007.sql:/docker-entrypoint-initdb.d/007.sql:ro
       - ${HM_LAB_DIR:?}/099.sql:/docker-entrypoint-initdb.d/099.sql:ro
     healthcheck:
       test: ["CMD","pg_isready","-U","postgres","-h","127.0.0.1"]
@@ -52,11 +54,13 @@ services:
     mem_limit: 256m
   api:
     <<: *node
+    tmpfs:
+      - /run/hm-drill:rw,nosuid,noexec,size=256k,uid=${HM_LAB_UID:?},gid=1000,mode=0700
     environment:
       <<: *env
       HM_MODE: api
       HM_TOKEN_FILE: /run/secrets/demo-token
-    secrets: [demo-token, catalog-token]
+    secrets: [demo-token, catalog-token, history-token]
   worker:
     <<: *node
     environment:
@@ -85,19 +89,23 @@ services:
     command: ["--config.file=/etc/hm/prometheus.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=6h","--storage.tsdb.retention.size=128MB"]
     volumes:
       - ./prometheus:/etc/hm:ro
-      - ${HM_LAB_DIR:?}/metrics:/etc/hm-token:ro
+      - ${HM_LAB_DIR:?}/prometheus-token:/etc/hm-token:ro
     mem_limit: 256m
   alertmanager:
     image: prom/alertmanager@sha256:690c7b525f4367aa91f73e2f91c632206d32e97c6384bdbf2fb7a861b420340d
     command: ["--config.file=/etc/hm-alerts.yml","--cluster.listen-address="]
     volumes:
       - ./alertmanager.yml:/etc/hm-alerts.yml:ro
+    secrets: [webhook-token]
     mem_limit: 128m
   receiver:
     image: node@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3
     command: ["node","/receiver.mjs"]
     user: node
     read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    secrets: [webhook-token, history-token]
     volumes:
       - ./receiver.mjs:/receiver.mjs:ro
     mem_limit: 96m
@@ -121,6 +129,10 @@ services:
     ports: ["127.0.0.1::3000"]
     mem_limit: 512m
 secrets:
+  history-token:
+    file: ${HM_LAB_DIR:?}/history-token
+  webhook-token:
+    file: ${HM_LAB_DIR:?}/webhook-token
   catalog-token:
     file: ${HM_LAB_DIR:?}/catalog-token
   demo-token:

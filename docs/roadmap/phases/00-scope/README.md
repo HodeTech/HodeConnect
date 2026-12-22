@@ -5,12 +5,14 @@
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
 | M0-01 | active | Product owner signs a notification inventory with a recovery path per producer. Review the Relavium contract candidates offline. | T01, T03, T17, T29, T30, T31 | [Relavium inventory review](relavium.md) |
-| M0-02 | planned | Platform and finance approve peak rates, cost caps, service objectives and alerts | T11, T16 | [Measurement plan](../../../engineering/performance.md) |
-| M0-03 | planned | Security and data owners decide permitted content, hosting, provider and storage lifetimes | T09, T12 | [Data lifecycle](../../../engineering/data.md) |
-| M0-04 | planned | Operations assigns primary, backup, incident channel and recovery objectives | T15, T17 | [Incident guide](../../../runbooks/recovery.md) |
+| M0-02 | active | Platform and finance approve peak rates, cost caps, service objectives and alerts | T11, T16 | [Review and measurements](review.md) |
+| M0-03 | active | Security and data owners decide permitted content, hosting, provider and storage lifetimes with evidence tied to a revision | T09, T12 | [Decision record](decisions.md) |
+| M0-04 | active | Operations assigns primary, backup, incident channel and recovery objectives | T15, T17 | [Decision record](decisions.md) |
 | M0-05 | local | Review six product responsibilities and define a repeatable onboarding path | T03, T05, T09, T32 | [Boundary review](product-boundaries.md) |
 
 [M2c ürün hazırlığı](../02c-catalog/README.md) için ilk adayın içerik sahibini, marka ve alan adı sorumlusunu, dil desteğini ve geri alma yetkisini kaydet.
+
+The [delegated review](review.md) covers M0-01 through M0-04. UptimeFinch is on hold for integration. Keep only synthetic examples. The [UptimeFinch candidate and two-step evidence](decisions.md) supplement the M0-01 Relavium inventory. The two implementation steps are locally verified. Owner decisions remain active.
 
 ## Decision form
 

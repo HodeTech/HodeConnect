@@ -30,7 +30,10 @@ for role, item in compose["services"].items():
 require(not compose["services"]["worker"].get("secrets"), "No application token on worker")
 receiver, = load("alertmanager.yml")["receivers"]
 require(set(receiver) == {"name", "webhook_configs"}, "Only local drill receiver allowed")
-require(receiver["webhook_configs"] == [{"url": "http://receiver:8099/events", "send_resolved": True}],
+require(receiver["webhook_configs"] == [{
+    "url": "http://receiver:8099/events", "send_resolved": True,
+    "http_config": {"authorization": {"credentials_file": "/run/secrets/webhook-token"}},
+}],
         "Expected local firing and resolution")
 panels = json.loads((lab / "grafana/dashboards/operations.json").read_text())["panels"]
 sources = {s["uid"] for s in load("grafana/provisioning/datasources/sources.yaml")["datasources"]}
@@ -38,6 +41,16 @@ require(sources == {"hm-prom", "hm-loki", "hm-tempo"}, "Missing data source")
 rules = [r for group in load("prometheus/rules.yml")["groups"] for r in group["rules"]]
 alerts = {r["alert"] for r in rules if "alert" in r}
 records = {r["record"] for r in rules if "record" in r}
+require(len(alerts) == 18 and len(records) == 21 and len(rules) == 39, "Unexpected rule inventory")
+require(len(panels) == len({p["id"] for p in panels}) == 29, "Unexpected dashboard inventory")
+fixtures = load("prometheus/rules.test.yml")["tests"]
+readiness = next(p for p in panels if p["id"] == 1)["targets"][0]["expr"]
+tested_ready = next(case for case in fixtures if case["name"] == "discovered role readiness")
+require(all(c["expr"] == readiness for c in tested_ready["promql_expr_test"]),
+        "Exercise the deployed readiness query for missing and combined roles")
+tested = {example["alertname"] for case in fixtures
+          for example in case.get("alert_rule_test", []) if example["exp_alerts"]}
+require(tested == alerts, "Every alert needs a positive fixture")
 doc = (root / "docs/runbooks/observability.md").read_text()
 metrics = (root / "src/observability/metrics.ts").read_text()
 names = {"hodemail_" + name for name in re.findall(r'this\.(?:gauge|counter|histogram)\(\s*"(\w+)"', metrics)}
@@ -51,6 +64,36 @@ for r in rules:
 for p in panels:
     require(p["datasource"]["uid"] in sources, p["title"])
     expressions.extend(t["expr"] for t in p["targets"])
+require(not compose["services"]["receiver"].get("depends_on"), "Watcher must start independently")
+for name in ("hodemail:burn:ratio5m", "hodemail:burn:ratio1h", "hodemail:ledger_usd_micros:max", "hodemail:class_oldest_seconds:max"):
+    require(name in records and any(name in t["expr"] for p in panels for t in p["targets"]), f"Missing panel for {name}")
+# Only raw counter ranges may feed reset correction. Check every occurrence,
+# including mixed expressions where another term already uses rate().
+matcher = r'[a-zA-Z_]\w*\s*(?:=~|!~|!=|=)\s*"(?:[^"\\]|\\.)*"'
+counter_range = re.compile(
+    r"\b(?:increase|rate)\s*\(\s*[a-zA-Z_:][\w:]*_total\s*"
+    rf"(?:\{{\s*(?:{matcher}(?:\s*,\s*{matcher})*\s*,?)?\s*\}}\s*)?"
+    r"\[\s*\d+(?:ms|[smhdwy])\s*\]\s*\)"
+)
+
+
+def resets_before_aggregation(expr):
+    return "_total" not in counter_range.sub("", expr)
+
+
+for sample in ("hodemail_provider_attempts_total", 'hodemail_http_requests_total{status=~"5.."}'):
+    valid = f"sum by (outcome) (increase({sample}[5m]))"
+    invalid = f"increase((sum by (outcome) ({sample}))[5m:])"
+    require(resets_before_aggregation(valid), "Allow per-series increases")
+    require(not resets_before_aggregation(invalid), "Reject resets after aggregation")
+    require(not resets_before_aggregation(f"{valid} + {invalid}"), "Check every counter")
+for rule in rules:
+    require(resets_before_aggregation(rule["expr"]),
+            f"Handle counter resets before aggregation in {rule.get('record') or rule.get('alert')}")
+for panel in panels:
+    for target in panel["targets"]:
+        require(resets_before_aggregation(target["expr"]),
+                f"Handle counter resets before aggregation in {panel['title']}")
 for name in re.findall(r'\bhodemail[_:][\w:]+', "\n".join(expressions)):
     require(name.removesuffix("_bucket") in names | records, f"Unknown signal {name}")
 print(f"{len(alerts)} alerts, {len(records)} recording rules, {len(panels)} panels and lab boundaries checked")

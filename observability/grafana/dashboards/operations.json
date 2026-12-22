@@ -12,7 +12,7 @@
   "timezone": "utc",
   "refresh": "10s",
   "schemaVersion": 40,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "panels": [
     {
@@ -27,7 +27,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(hodemail_ready) * min(up{job=\"hodemail\"})",
+          "expr": "(min(hodemail_ready{job=\"hodemail\"}) * min(up{job=\"hodemail\"}) * (count(hodemail_ready{job=\"hodemail\"}) == bool count(up{job=\"hodemail\"})) and on() (up{job=\"hodemail\",role=~\"api|all\"} == 1) and on() (up{job=\"hodemail\",role=~\"worker|all\"} == 1)) or vector(0)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -88,7 +88,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(hodemail:ready_messages:max)",
+          "expr": "sum(hodemail:ready_messages:max) and on () (hodemail:coverage:complete == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -153,7 +153,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max by (service_id) (hodemail_unknown_messages and on (instance,service_id) (time()-hodemail_snapshot_timestamp_seconds < 20)))",
+          "expr": "sum(max by (service_id) (hodemail_unknown_messages and on (job,instance,service_id) hodemail:snapshot:fresh)) and on () (hodemail:coverage:complete == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -218,7 +218,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hodemail_auth_oldest_seconds and on (instance,service_id) (time()-hodemail_snapshot_timestamp_seconds < 20))",
+          "expr": "max(hodemail_auth_oldest_seconds and on (job,instance,service_id) hodemail:snapshot:fresh) and on () (hodemail:coverage:complete == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -284,7 +284,7 @@
         {
           "refId": "A",
           "expr": "hodemail:requests:rate5m",
-          "legendFormat": "{{operation}} · {{status}}",
+          "legendFormat": "{{service_id}} · {{operation}} · {{status}} · {{reason}}",
           "instant": false,
           "range": true
         }
@@ -331,7 +331,7 @@
         {
           "refId": "A",
           "expr": "hodemail:request_seconds:p95",
-          "legendFormat": "{{operation}}",
+          "legendFormat": "{{service_id}} · {{operation}} · {{status_family}}",
           "instant": false,
           "range": true
         }
@@ -377,7 +377,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:ready_messages:max",
+          "expr": "hodemail:ready_messages:max and on () (hodemail:coverage:complete == 1)",
           "legendFormat": "{{service_id}} · {{provider}}",
           "instant": false,
           "range": true
@@ -460,9 +460,9 @@
       }
     },
     {
-      "title": "Durum değişiklikleri",
+      "title": "Durum değişiklikleri · 5 dk",
       "id": 9,
-      "description": "Süreç başlangıcından beri gözlenen kalıcı geçişler. Fatura verisi olarak kullanılmaz.",
+      "description": "Kopya başına beş dakikalık artış tahmini. Süreç yeniden başlatmalarını hesaba katar.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -471,7 +471,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (state,provider) (hodemail_transitions_total)",
+          "expr": "hodemail:transitions:increase5m",
           "legendFormat": "{{provider}} · {{state}}",
           "instant": false,
           "range": true
@@ -507,9 +507,9 @@
       }
     },
     {
-      "title": "Sağlayıcı · Aktarım sonuçları",
+      "title": "Sağlayıcı · Aktarım sonuçları · 5 dk",
       "id": 10,
-      "description": "Sağlayıcı kabulü alıcıya teslim anlamına gelmez.",
+      "description": "Kopya başına beş dakikalık artış tahmini. Süreç yeniden başlatmalarını hesaba katar.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -518,7 +518,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (provider,outcome) (hodemail_provider_attempts_total)",
+          "expr": "sum by (provider,outcome) (increase(hodemail_provider_attempts_total[5m]))",
           "legendFormat": "{{provider}} · {{outcome}}",
           "instant": false,
           "range": true
@@ -612,7 +612,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (service_id) (hodemail_feedback_oldest_seconds and on (instance,service_id) (time()-hodemail_snapshot_timestamp_seconds < 20))",
+          "expr": "max by (service_id) (hodemail_feedback_oldest_seconds and on (job,instance,service_id) hodemail:snapshot:fresh) and on () (hodemail:coverage:complete == 1)",
           "legendFormat": "{{service_id}}",
           "instant": false,
           "range": true
@@ -789,9 +789,9 @@
       }
     },
     {
-      "title": "Sinyal kaybı",
+      "title": "Sinyal kaybı · 5 dk",
       "id": 16,
-      "description": "Başarısız OTLP gönderim grupları.",
+      "description": "Kopya başına beş dakikalık artış tahmini. Süreç yeniden başlatmalarını hesaba katar.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -800,7 +800,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (role,signal) (hodemail_export_failures_total)",
+          "expr": "sum by (role,signal) (increase(hodemail_export_failures_total[5m]))",
           "legendFormat": "{{role}} · {{signal}}",
           "instant": false,
           "range": true
@@ -809,6 +809,571 @@
       "gridPos": {
         "x": 12,
         "y": 44,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Sınıfa göre bekleyenler",
+      "id": 18,
+      "description": "Zamanı gelmiş, süresi dolmamış işler. Duraklatılan servisler dahildir.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:class_ready:max and on () (hodemail:coverage:complete == 1)",
+          "legendFormat": "{{service_id}} · {{profile}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Sınıfa göre en eski iş",
+      "id": 19,
+      "description": "İlk gönderim ve tekrarlar için güncel uygunluk anından itibaren.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:class_oldest_seconds:max and on () (hodemail:coverage:complete == 1)",
+          "legendFormat": "{{service_id}} · {{profile}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Deneme defteri",
+      "id": 20,
+      "description": "Tüm açık rezervasyonlar ve UTC ayındaki denemelerin harcama veya iade sayısı.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:ledger_attempts:max",
+          "legendFormat": "{{service_id}} · {{disposition}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Tahmini maliyet · USD",
+      "id": 21,
+      "description": "Tüm açık rezervasyonlar ve UTC ayı denemeleri. İadeler harcamadan ayrı gösterilir.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:ledger_usd_micros:max / 1000000",
+          "legendFormat": "{{service_id}} · {{disposition}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 6
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Uygulama kotası ve bütçesi",
+      "id": 22,
+      "description": "Son 24 saat denemeleri veya aylık harcama ve açık rezervasyonlar. Ortak tavanlar daha düşük olabilir.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:application_utilization_ratio:max",
+          "legendFormat": "{{service_id}} · {{window}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Kısıtlama ve inceleme",
+      "id": 23,
+      "description": "1, yerel alıcı engeli veya kayıtlı inceleme olduğunu gösterir.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:scope_restricted:max",
+          "legendFormat": "{{service_id}} · {{reason}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 68,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Gönderim ayarları",
+      "id": 24,
+      "description": "1, servis etkin, ücret tanımlı ve duraklatılmamış. Rota ve iş izni ayrıca sınanır.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:dispatch_configured:min",
+          "legendFormat": "{{service_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 76,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Maliyet hesabı tam mı?",
+      "id": 25,
+      "description": "1 tam, 0 hesaplanamadı. Boşluk taze örnek olmadığını gösterir.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:ledger_complete:min",
+          "legendFormat": "{{service_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 76,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Hata bütçesi tüketim hızı · 5 dk",
+      "id": 26,
+      "description": "%99,9 taslak hedefiyle yerel 5xx oranı.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:burn:ratio5m",
+          "legendFormat": "{{operation}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 84,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Hata bütçesi tüketim hızı · 1 sa",
+      "id": 27,
+      "description": "Yetkisiz istekler ve 4xx yanıtlardan arındırılmış uzun pencere.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hodemail:burn:ratio1h",
+          "legendFormat": "{{operation}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 84,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Örnek yaşı",
+      "id": 28,
+      "description": "20 saniyede ölçüm geçersiz olur. İlk başarı öncesinde sıfır zaman damgası geçersizdir.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - (hodemail_snapshot_timestamp_seconds > 0)",
+          "legendFormat": "{{instance}} · {{service_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 92,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Tarama başına örnek",
+      "id": 29,
+      "description": "Yerel bütçe süreç başına 6.000 seri.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hm-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "scrape_samples_scraped{job=\"hodemail\"}",
+          "legendFormat": "{{instance}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 92,
         "w": 12,
         "h": 8
       },
@@ -845,7 +1410,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 100,
         "w": 24,
         "h": 10
       },

@@ -18,3 +18,5 @@
 **Rollback and gaps.** Retain the table and freeze traffic on a downgrade. A pre-M2 binary ignores this policy. There is no revoke reversal. Issue a fresh key and never recycle a verifier across scopes. The separate DB operator is trusted across configured services. MFA, independent approval, protected audit export and non-cooperating worker isolation remain M2-05 and M2-06. No public administration route was introduced.
 
 [Phase](README.md)
+
+**M2-01 · Follow-up review.** The [CLI regression](../../../../test/api.test.ts) confirms a broad registry file mode is rejected before the same operator succeeds with a protected file. The REST contract is unchanged. Recheck [operator access](../../../runbooks/access.md) before resuming.

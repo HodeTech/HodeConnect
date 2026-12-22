@@ -1,3 +1,4 @@
+import { syntheticCapacity } from "../access/capacity.js";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import {
   Registry,
@@ -27,6 +28,11 @@ const labels = (app: App) => ({
   environment: app.environment,
   provider: app.route.type,
 });
+const unidentified = {
+  service_id: "unknown",
+  environment: "unknown",
+  provider: "unknown",
+};
 const identity = ["service_id", "environment", "provider"] as const;
 const buckets = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 2, 5, 10, 30, 60,
@@ -47,7 +53,22 @@ function operation(method: string | undefined, path: string | undefined) {
   }
   return "other";
 }
+export const trafficClasses = ["accounts", "alerts", "billing"] as const;
+export const dispositions = ["held", "debit", "release"] as const;
 export interface Snapshot {
+  observed: number;
+  classes: Record<
+    (typeof trafficClasses)[number],
+    { ready: number; oldest: number }
+  >;
+  ledger: Record<
+    (typeof dispositions)[number],
+    { attempts: number; micros: number }
+  > | null;
+  daily: number;
+  opening: number;
+  reviews: boolean;
+  suppressed: boolean;
   ready: number;
   oldest: number;
   auth: number;
@@ -87,12 +108,13 @@ export class Observability {
     name: string,
     help: string,
     labelNames: readonly T[],
+    boundaries = buckets,
   ) {
     return new Histogram<T>({
       name: "hodemail_" + name,
       help,
       labelNames: [...labelNames],
-      buckets,
+      buckets: boundaries,
       registers: this.registers,
     });
   }
@@ -104,12 +126,14 @@ export class Observability {
   private readonly http = this.counter(
     "http_requests_total",
     "Request handler completions by result",
-    ["operation", "status"],
+    [...identity, "operation", "status", "status_family", "reason"],
   );
   private readonly duration = this.histogram(
     "http_request_duration_seconds",
     "Handler time through result preparation",
-    ["operation"],
+    [...identity, "operation", "status_family"],
+    // Keep the dense HTTP dimensions within the per-process sample budget.
+    [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10],
   );
   private readonly tx = this.histogram(
     "transaction_duration_seconds",
@@ -216,6 +240,51 @@ export class Observability {
     "Scope dispatch stop in effect",
     identity,
   );
+  private readonly classSize = this.gauge(
+    "class_ready",
+    "Jobs ready by time and traffic class",
+    [...identity, "profile"],
+  );
+  private readonly classAge = this.gauge(
+    "class_oldest_seconds",
+    "Oldest ready job by traffic class",
+    [...identity, "profile"],
+  );
+  private readonly inventory = this.gauge(
+    "scope_expected",
+    "Configured scope requires a worker snapshot",
+    identity,
+  );
+  private readonly ledgerComplete = this.gauge(
+    "ledger_complete",
+    "Scoped estimate covers the entire requested period",
+    identity,
+  );
+  private readonly ledgerCount = this.gauge(
+    "ledger_attempts",
+    "Unresolved attempts or this UTC month's settled attempts by dispatch date",
+    [...identity, "disposition"],
+  );
+  private readonly ledgerMicros = this.gauge(
+    "ledger_usd_micros",
+    "All holds or this UTC month's estimated USD micro-units by dispatch date",
+    [...identity, "disposition"],
+  );
+  private readonly utilization = this.gauge(
+    "application_utilization_ratio",
+    "Estimated application use relative to configured cap",
+    [...identity, "window"],
+  );
+  private readonly restriction = this.gauge(
+    "scope_restricted",
+    "Review records or local recipient restrictions exist",
+    [...identity, "reason"],
+  );
+  private readonly eligible = this.gauge(
+    "dispatch_configured",
+    "Enabled, priced and unpaused. Individual authorization still required",
+    identity,
+  );
   private readonly db = this.gauge(
     "database_up",
     "Last independent database check succeeded",
@@ -241,26 +310,63 @@ export class Observability {
     defaults = true,
   ) {
     this.registry.setDefaultLabels({ role });
-    if (signals) {
-      let lastTraces = 0,
-        lastLogs = 0;
-      new Counter({
-        name: "hodemail_export_failures_total",
-        help: "Failed OTLP export batches",
-        registers: this.registers,
-        labelNames: ["signal"],
-        collect() {
-          this.inc({ signal: "traces" }, signals.failures.traces - lastTraces);
-          this.inc({ signal: "logs" }, signals.failures.logs - lastLogs);
-          lastTraces = signals.failures.traces;
-          lastLogs = signals.failures.logs;
-        },
-      });
-    }
+    if (signals) this.registry.registerMetric(signals.exportFailures);
     if (defaults)
       collectDefaultMetrics({ register: this.registry, prefix: "hodemail_" });
+    this.registerHttp(unidentified);
     this.db.set(0);
     this.available.set(0);
+  }
+  private registerHttp(tags: typeof unidentified) {
+    // Include the first server error in a low-volume observation window.
+    for (const operation of [
+      "submit",
+      "status",
+      "capabilities",
+      "cancel",
+      "events",
+    ]) {
+      this.http.inc(
+        {
+          ...tags,
+          operation,
+          status: "503",
+          status_family: "5xx",
+          reason: "normal",
+        },
+        0,
+      );
+      this.http.inc(
+        {
+          ...tags,
+          operation,
+          status: operation === "submit" ? "202" : "200",
+          status_family: "2xx",
+          reason: "normal",
+        },
+        0,
+      );
+    }
+    this.http.inc(
+      {
+        ...tags,
+        operation: "submit",
+        status: "503",
+        status_family: "5xx",
+        reason: "paused",
+      },
+      0,
+    );
+    this.http.inc(
+      {
+        ...tags,
+        operation: "submit",
+        status: "429",
+        status_family: "4xx",
+        reason: "quota",
+      },
+      0,
+    );
   }
   // Monitoring is never allowed to turn a successful business commit into a failure.
   private record<T>(fn: () => T): T | undefined {
@@ -284,10 +390,19 @@ export class Observability {
     );
     return {
       span,
-      finish: (status: number) =>
+      finish: (
+        status: number,
+        app?: App,
+        reason: "paused" | "quota" | "throttled" | "normal" = "normal",
+      ) =>
         this.record(() => {
-          this.http.inc({ operation: op, status: String(status) });
-          this.duration.observe({ operation: op }, elapsed(start));
+          const tags = {
+            ...(app ? labels(app) : unidentified),
+            operation: op,
+            status_family: Math.floor(status / 100) + "xx",
+          };
+          this.http.inc({ ...tags, status: String(status), reason });
+          this.duration.observe(tags, elapsed(start));
           this.signals?.finish(
             span,
             "http.completed",
@@ -302,6 +417,32 @@ export class Observability {
   }
   transaction(start: number, result: "commit" | "rollback" | "error") {
     this.record(() => this.tx.observe({ result }, elapsed(start)));
+  }
+  register(app: App) {
+    const tags = labels(app);
+    this.inventory.set(tags, 1);
+    if (this.role === "api" || this.role === "all") this.registerHttp(tags);
+    for (const outcome of ["accepted", "unknown", "not_accepted"])
+      this.results.inc({ ...tags, outcome }, 0);
+    // The first increase after a scrape must include a one-shot transition.
+    for (const profile of Object.keys(app.from))
+      for (const state of [
+        "scheduled",
+        "queued",
+        "dispatching",
+        "retry_wait",
+        "unknown",
+        "submitted",
+        "delayed",
+        "delivered",
+        "bounced",
+        "complained",
+        "suppressed",
+        "failed",
+        "expired",
+        "cancelled",
+      ] satisfies State[])
+        this.mutations.inc({ ...tags, profile, state }, 0);
   }
   replay(app: App) {
     this.record(() => this.replays.inc(labels(app)));
@@ -397,6 +538,48 @@ export class Observability {
         this.snapshotAt.set(tag, 0);
         return;
       }
+      // Invalidate before publishing. A recorder fault must never leave partial fresh data.
+      this.snapshotAt.set(tag, 0);
+      for (const profile of trafficClasses) {
+        const row = s.classes[profile];
+        this.classSize.set({ ...tag, profile }, row.ready);
+        this.classAge.set({ ...tag, profile }, row.oldest);
+      }
+      const limit = (
+        app.capacity ??
+        (app.route.type === "sink" ? syntheticCapacity : undefined)
+      )?.application;
+      this.eligible.set(
+        tag,
+        Number(Boolean(limit && app.enabled && !s.paused && s.ledger)),
+      );
+      this.restriction.set({ ...tag, reason: "review" }, Number(s.reviews));
+      this.restriction.set(
+        { ...tag, reason: "suppression" },
+        Number(s.suppressed),
+      );
+      this.ledgerComplete.set(tag, Number(s.ledger !== null));
+      for (const disposition of dispositions) {
+        const row = s.ledger?.[disposition];
+        if (row) {
+          this.ledgerCount.set({ ...tag, disposition }, row.attempts);
+          this.ledgerMicros.set({ ...tag, disposition }, row.micros);
+        } else {
+          this.ledgerCount.remove({ ...tag, disposition });
+          this.ledgerMicros.remove({ ...tag, disposition });
+        }
+      }
+      if (limit && s.ledger) {
+        this.utilization.set(
+          { ...tag, window: "month" },
+          (s.opening + s.ledger.held.micros + s.ledger.debit.micros) /
+            limit.monthlyMicros,
+        );
+        this.utilization.set({ ...tag, window: "day" }, s.daily / limit.day);
+      } else {
+        this.utilization.remove({ ...tag, window: "month" });
+        this.utilization.remove({ ...tag, window: "day" });
+      }
       this.queue.set(tag, s.ready);
       this.oldest.set(tag, s.oldest);
       this.auth.set(tag, s.auth);
@@ -404,7 +587,7 @@ export class Observability {
       this.holds.set(tag, s.held);
       this.awaiting.set(tag, s.awaiting);
       this.pause.set(tag, Number(s.paused));
-      this.snapshotAt.set(tag, Date.now() / 1000);
+      this.snapshotAt.set(tag, s.observed);
     });
   }
   startedServing() {
@@ -415,8 +598,11 @@ export class Observability {
       this.started &&
       !this.draining &&
       this.dbOk > 0 &&
+      now >= this.dbOk &&
       now - this.dbOk < 15000 &&
-      [...this.last.values()].every((t) => t > 0 && now - t < 45000);
+      [...this.last.values()].every(
+        (t) => t > 0 && now >= t && now - t < 45000,
+      );
     this.available.set(Number(up));
     return up;
   }

@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { isolatedRole } from "./database.js";
 import { z } from "zod";
 import { digest, scope, type App } from "./registry.js";
 
@@ -56,9 +57,14 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     );
     const authorized = await db.query(
       `select 1 from public.hm_stream
-   where scope=$1 and row_security_active('public.hm_control')
+   where scope=$1 and exists(select 1 from pg_roles where rolname=current_user and ${isolatedRole})
+   and not has_any_column_privilege('public.hm_control','UPDATE')
+   and not has_any_column_privilege('public.hm_stream','INSERT,UPDATE')
+   and not has_table_privilege('public.hm_stream','DELETE,TRUNCATE')
+   and not has_table_privilege('public.hm_control','DELETE,TRUNCATE')
+   and not has_function_privilege('public.hm_lease(integer,text,timestamptz,boolean)','EXECUTE')
    and has_column_privilege('public.hm_control','action','INSERT')
-   and not has_table_privilege('public.hm_message','SELECT')`,
+   and not has_any_column_privilege('public.hm_message','SELECT')`,
       [s],
     );
     if (!authorized.rowCount) throw Error("Scope or role unavailable");

@@ -33,7 +33,7 @@ def git(*args):
 
 
 def changed(base):
-    revision = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip()
+    revision = git("rev-parse", "--verify", "--end-of-options", base + "^{tree}").strip()
     tracked = git("diff", "--name-only", "-z", revision, "--")
     new = git("ls-files", "-z", "--others", "--exclude-standard")
     return set((tracked + new).split("\0")) - {""}
@@ -41,7 +41,7 @@ def changed(base):
 
 def check_impact(base, records):
     paths = changed(base)
-    shipping = ("src/", "db/", "scripts/", "contracts/", "test/", "checks/", "prototype/", "observability/")
+    shipping = (".github/workflows/", "src/", "db/", "scripts/", "contracts/", "test/", "checks/", "prototype/", "observability/")
     if not any(p.startswith(shipping) or p in {"package.json", "pnpm-lock.yaml", "tsconfig.json", "pnpm-workspace.yaml"} for p in paths):
         return
     evidence = [p for p in records if p.relative_to(root).as_posix() in paths]
@@ -68,18 +68,19 @@ def main():
     cases = set(re.findall(r"^\| (T\d{2}) \|", tests, re.M))
     require({f"T{n:02}" for n in range(1, 22)} <= cases, "Missing baseline acceptance scenario")
     tasks, linked, phases, indexes, records = set(), set(), {}, set(), set()
-    gates = {"M2c": {"M0", "M1"}, "M3": {"M2", "M2b", "M2c"}, "M4": {"M2c", "M3"}}
+    gates = {"M2b": {"M1", "M2-07"}, "M2c": {"M0", "M1"}, "M3": {"M2", "M2b", "M2c"}, "M4": {"M2c", "M3"}}
     task_states = {}
     for phase, name, state, parents, owner in rows(catalog):
         require(re.fullmatch(r"M\d+[a-z]?", phase) and phase not in phases, f"Invalid phase {phase}")
         require(state in states and owner, f"Invalid phase state or owner {phase}")
         dependencies = [] if parents == "—" else parents.split(", ")
-        require(all(dep in phases for dep in dependencies), f"Undefined or out-of-order dependency for {phase}")
+        predecessors = phases | task_states
+        require(all(dep in predecessors for dep in dependencies), f"Undefined or out-of-order dependency for {phase}")
         require(gates.get(phase, set()) <= set(dependencies), f"Release gate missing for {phase}")
         if phase in {"M3", "M4"} and state in {"active", "local"}:
-            require(all(phases[d] == "accepted" for d in dependencies), f"Premature start {phase}")
+            require(all(predecessors[d] == "accepted" for d in dependencies), f"Premature start {phase}")
         if state == "accepted":
-            require(all(phases[d] == "accepted" for d in dependencies), f"Open predecessor of {phase}")
+            require(all(predecessors[d] == "accepted" for d in dependencies), f"Open predecessor of {phase}")
         phases[phase] = state
         path = link(catalog, name)
         require(path not in indexes and path.read_text().startswith("# " + phase + " ·"), f"Phase ID mismatch in {path}")
@@ -92,9 +93,13 @@ def main():
             require(status in states and summary, f"Invalid task {task}")
             task_states[task] = status
             if phase in {"M3", "M4"} and status in {"active", "local", "accepted"}:
-                require(all(phases[d] == "accepted" for d in dependencies), f"Premature start {task}")
+                require(all(predecessors[d] == "accepted" for d in dependencies), f"Premature start {task}")
             if state == "accepted":
                 require(status == "accepted", f"Open task {task} in accepted phase")
+            if state in {"planned", "blocked"}:
+                require(status in {"planned", "blocked"}, f"Premature start {task} in {state} phase")
+            if state == "local":
+                require(status in {"local", "accepted"}, f"Unverified task {task} in local phase")
             mapped = set(references.split(", "))
             require(mapped and mapped <= cases, f"Bad case mapping in {task}")
             linked.update(mapped)

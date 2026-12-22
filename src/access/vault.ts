@@ -12,11 +12,49 @@ import { decode } from "../shared/json.js";
 export const opaque = (name: string) =>
   name + "_" + randomBytes(18).toString("base64url");
 export class Vault {
-  constructor(private readonly secret: Buffer) {
-    if (secret.length !== 32)
+  constructor(
+    private readonly secret: Buffer | null,
+    readonly version = 0,
+    private readonly payloadKeys: ReadonlyMap<number, Buffer> = new Map(),
+  ) {
+    if (secret && secret.length !== 32)
       throw Error("A 32 byte master secret is required");
   }
+  private readonly intake = new Map<string, Buffer>();
+  // Provision once outside the intake process. Never mount a root or a
+  // payload reader in a process responsible only for correlating evidence.
+  intakeMaterial(scope: string) {
+    const recipient = this.key(scope, "recipient").toString("base64url");
+    return {
+      check: this.key(scope, "key-check").toString("base64url"),
+      recipient,
+      binding: this.tag(scope, "key-check", recipient),
+    };
+  }
+  static forIntake(
+    keys: Record<string, { check: string; recipient: string; binding: string }>,
+  ) {
+    const vault = new Vault(null);
+    for (const [scope, pair] of Object.entries(keys)) {
+      vault.intake.set(
+        scope + "/key-check",
+        Buffer.from(pair.check, "base64url"),
+      );
+      vault.intake.set(
+        scope + "/recipient",
+        Buffer.from(pair.recipient, "base64url"),
+      );
+      if (vault.tag(scope, "key-check", pair.recipient) !== pair.binding)
+        throw Error("Intake key mismatch");
+    }
+    return vault;
+  }
   private key(scope: string, label: string) {
+    if (!this.secret) {
+      const key = this.intake.get(scope + "/" + label);
+      if (!key) throw Error("Key unavailable to intake");
+      return key;
+    }
     return Buffer.from(
       hkdfSync(
         "sha256",
@@ -40,11 +78,30 @@ export class Vault {
       address.slice(0, split + 1) + address.slice(split + 1).toLowerCase(),
     );
   }
+  private payloadKey(scope: string, version: number) {
+    if (version === 0) return this.key(scope, "payload");
+    const secret = this.payloadKeys.get(version);
+    if (secret?.length !== 32) throw Error("Payload reader missing");
+    return Buffer.from(
+      hkdfSync(
+        "sha256",
+        secret,
+        Buffer.from(scope),
+        "hodemail-v1/payload/" + version,
+        32,
+      ),
+    );
+  }
+  verifier(scope: string, version: number) {
+    return createHmac("sha256", this.payloadKey(scope, version))
+      .update("hodemail-payload-check")
+      .digest("base64url");
+  }
   seal(scope: string, id: string, data: unknown) {
     const iv = randomBytes(12);
     const cipher = createCipheriv(
       "aes-256-gcm",
-      this.key(scope, "payload"),
+      this.payloadKey(scope, this.version),
       iv,
     );
     cipher.setAAD(Buffer.from(id));
@@ -54,10 +111,10 @@ export class Vault {
     ]);
     return Buffer.concat([iv, cipher.getAuthTag(), body]);
   }
-  open(scope: string, id: string, raw: Buffer) {
+  open(scope: string, id: string, raw: Buffer, version = this.version) {
     const decipher = createDecipheriv(
       "aes-256-gcm",
-      this.key(scope, "payload"),
+      this.payloadKey(scope, version),
       raw.subarray(0, 12),
     );
     decipher.setAAD(Buffer.from(id));

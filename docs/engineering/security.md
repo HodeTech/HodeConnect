@@ -29,7 +29,7 @@ flowchart TD
 | Actor | Present authority | Excluded authority | Production evidence |
 | --- | --- | --- | --- |
 | Product server | One registry scope, permitted template profiles and explicit grants | Provider settings, other applications, operator controls | Isolated workload credential, verified network client, per-key and per-origin limits. |
-| API and worker | Currently share runtime DB grants and a master secret. API does not need AWS credentials in split mode. | Runtime cannot append control entries. | Separate send, intake, admission and read roles, KMS policy, deny-by-default egress and role-level integration tests. |
+| Private API, worker and intake | [Distinct grants](../../db/roles.sql) and mounts. API and intake cannot read ciphertext. Only the worker reserves. Only intake records provider evidence. The disposable sink can still use one combined role. | Runtime cannot append controls or authorize a route. | Independent platform identity, KMS, network enforcement and access audit. |
 | Operator | List key IDs, pause service, resume it or deny a key under the selected scope | No message table access or control history edits with documented grants | Individual short-lived authentication with MFA, ticket approval, scope authorization, audited break-glass and second-person restoration. |
 | Database owner | Migration, backup and recovery boundary | Never a service login | Separate controlled custody, audited access, restore test, independent copy of denials and restrictions. |
 | Provider | One rendered recipient per attempt | No product login authority or control writes | Approved account, region, sender, encryption and authenticated delivery source. |
@@ -40,13 +40,17 @@ A single scoped key may have multiple rights. Deny absent rights. An authorized 
 
 | Exposure | Local response | Open proof and owner |
 | --- | --- | --- |
-| Credential disclosure or reuse | Random 32-byte server token, stored verifier, fixed scope, expiry and [online revocation](../runbooks/access.md). No capability to re-enable the same key. | M2-05 platform provisions automatic rotation, workload authentication, failed-auth limits and alerting. M9 reviews external ownership. |
+| Credential disclosure or reuse | Random 32-byte server token, stored verifier, fixed scope, expiry and [online revocation](../runbooks/access.md). No capability to re-enable the same key. | Platform qualifies [workload identity](../runbooks/private.md), automated renewal, edge limits and alerting. M9 reviews external ownership. |
 | Cross-service data leakage | Scope from registry, transaction-local RLS, scoped IDs, foreign 404, scoped cursor validation and 400 for invalid cursors. | M2-05 security verifies all role combinations, backup and telemetry access. |
-| Excess traffic and spend | Strict single-recipient JSON, 32 KiB before parsing, no arbitrary headers or provider routing, rolling limits and worker isolation by app. | M2-03 shared cost and quota controls. M2-05 bound unauthenticated traffic, connection count, slow requests and per-client concurrency. |
+| Excess traffic and spend | Strict single-recipient JSON, 32 KiB before parsing, no arbitrary headers or provider routing, rolling limits and worker isolation by app. | Qualify shared limits, traffic ceilings and private ingress under sustained load. |
 | Content and link misuse | Closed versioned templates, controlled origins, escaped HTML and no raw subject or HTML. Treat monitor and plan labels as trusted product inputs only. | [M2c](../roadmap/phases/02c-catalog/README.md) must verify brand, sender and template grants at discovery, admission and handoff. Review URL policy, visible text, localization, scanner behavior, asset access, attachment quarantine and abuse reporting. |
-| Duplicate delivery | Transactional intent and event, one committed attempt, no replay on uncertainty. | M2-08 crash and process fencing evidence, including a stale worker resuming after a long pause. |
+| Duplicate delivery | Transactional intent and event, one committed attempt, no replay on uncertainty. | Prove infrastructure fencing after a final check, including a paused host. Local termination and epoch checks cover only the service boundary. |
 | False or delayed feedback | Private queue path plus expected topic, account, configuration, recipient, attempt and receipt checks. | M3 prove producer and queue policies, DLQ access and feedback silence stop. M5 validate second-provider signed callbacks independently. |
 | Sensitive payloads in diagnostics | Redacted errors, no request-body logging, encrypted job payload. Metadata, references, SQL diagnostics, backup and provider copies still need controls. | M2-06 inspect redacted test traces, access entitlements, restore behavior and deletion records. |
+
+## Local ceilings
+
+The [listener](../../src/api/http.ts) allows 256 connections, 8 KiB headers and 10/15 second header/request timeouts. Keep-alive sockets have a five-second idle timeout. Requests go through the application guard even after 200 uses of a socket so Node does not issue a bare 503 at a socket request limit. The [in-process guard](../../src/api/traffic.ts) bounds each immediate peer to 500 requests per fixed second and 64 active handlers. Each recognized credential gets 250 and 32 respectively. Maps hold at most 256 peers and 1,024 credentials. Saturation yields a 429 with a one-second retry hint. A loopback proxy shares one source allowance. Forwarded identity headers grant no extra capacity. Per-replica limits complement durable quotas. Apply fleet-wide controls and test the actual deployment separately.
 
 ## Production request and change flow
 

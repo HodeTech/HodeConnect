@@ -1,8 +1,16 @@
+import {
+  bindReceipt,
+  findAttempt,
+  dispute,
+  safety,
+  review,
+  resolve,
+} from "./accounting.js";
 import { type App } from "../access/registry.js";
 import { Vault } from "../access/vault.js";
 import { legacyBinding, evidenceRoute } from "../messages/render.js";
 import { evidenceTransition } from "../messages/transitions.js";
-import { type Row, type Tx, columns, move } from "./transaction.js";
+import { type Tx, move } from "./transaction.js";
 import type { Feedback } from "../../contracts/provider.js";
 export async function persistFeedback(
   t: Tx,
@@ -12,49 +20,80 @@ export async function persistFeedback(
 ) {
   const { db, s } = t;
   if (!e.receiptId || !e.attemptId) return "unmatched" as const;
-  const r = (
-    await db.query<
-      Row & {
-        route: string;
-        evidence_route: string | null;
-        recipient: string;
-        receipt: string | null;
-      }
-    >(
-      `select ${columns},route,evidence_route,recipient,receipt from hm_message where scope=$1 and attempt=$2`,
-      [s, e.attemptId],
-    )
-  ).rows[0];
+  const r = await findAttempt(t, e.attemptId);
   if (
     !r ||
     (r.evidence_route === null
       ? r.route !== legacyBinding(app)
       : r.evidence_route !== evidenceRoute(app)) ||
     r.recipient !== vault.recipient(s, e.destination) ||
-    (r.receipt && r.receipt !== e.receiptId) ||
-    (!r.receipt && !["dispatching", "unknown"].includes(r.state))
+    (!r.released && !r.receipt && !["dispatching", "unknown"].includes(r.state))
   )
     return "unmatched" as const;
-  const write = await db.query(
-    "insert into hm_evidence(scope,route,event_key,message_id,kind) values ($1,$2,$3,$4,$5) on conflict do nothing",
-    [s, r.evidence_route ?? r.route, e.eventKey, r.id, e.kind],
-  );
-  if (!write.rowCount) {
-    const duplicate = await db.query(
-      "select 1 from hm_evidence where scope=$1 and route=$2 and event_key=$3 and message_id=$4 and kind=$5",
-      [s, r.evidence_route ?? r.route, e.eventKey, r.id, e.kind],
-    );
-    return duplicate.rowCount === 1
-      ? ("duplicate" as const)
-      : ("unmatched" as const);
+  if (r.attempt === e.attemptId && r.receipt && r.receipt !== e.receiptId) {
+    await review(t, e.attemptId, "receipt");
+    return "unmatched" as const;
   }
+  const route = r.evidence_route ?? r.route;
+  // Scoped writers hold the stream lock. Reject reused evidence keys before
+  // pinning a new receipt, including a collision on the same message.
+  const previous = await db.query<{ same: boolean }>(
+    "select message_id=$4 and kind=$5 and (attempt is null or attempt=$6) same from hm_evidence where scope=$1 and route=$2 and event_key=$3",
+    [s, route, e.eventKey, r.id, e.kind, e.attemptId],
+  );
+  if (previous.rowCount && !previous.rows[0]!.same) {
+    await review(t, e.attemptId, "event");
+    return "unmatched" as const;
+  }
+  if (!(await bindReceipt(t, e.attemptId, route, e.receiptId))) {
+    if (r.released) await dispute(t, r, e.attemptId);
+    return "unmatched" as const;
+  }
+  if (previous.rowCount) return "duplicate" as const;
+  await db.query(
+    "insert into hm_evidence(scope,route,event_key,message_id,kind,attempt) values ($1,$2,$3,$4,$5,$6)",
+    [s, route, e.eventKey, r.id, e.kind, e.attemptId],
+  );
   if (["complaint", "hard_bounce", "suppressed"].includes(e.kind)) {
+    await safety(
+      t,
+      e.kind === "suppressed"
+        ? r.safety_tags.slice(2)
+        : r.safety_tags.slice(0, 2),
+      true,
+    );
     await db.query(
       "insert into hm_suppression(scope,recipient,reason) values ($1,$2,$3) on conflict do nothing",
       [s, r.recipient, e.kind],
     );
   }
 
+  if (r.released) {
+    await dispute(t, r, e.attemptId);
+    return "fresh" as const;
+  }
+  const final = evidenceTransition("dispatching", e.kind);
+  const terminal = [
+    "delivered",
+    "bounced",
+    "failed",
+    "suppressed",
+    "complained",
+  ];
+  // Completed pre-006 messages can have a receipt without a ledger.
+  // Preserve late complaints and flag the missing financial history.
+  if (!r.recorded && r.receipt && terminal.includes(r.state))
+    await review(t, e.attemptId, "settlement");
+  else await resolve(t, e.attemptId, "debit");
+  if (
+    final &&
+    terminal.includes(final) &&
+    terminal.includes(r.state) &&
+    r.state !== final &&
+    !(r.state === "delivered" && final === "complained") &&
+    !(r.state === "complained" && final === "delivered")
+  )
+    await review(t, e.attemptId, "terminal");
   const state = evidenceTransition(r.state, e.kind);
   if (state) await move(t, r, state, "feedback", { receipt: e.receiptId });
   return "fresh" as const;

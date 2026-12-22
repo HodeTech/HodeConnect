@@ -1,3 +1,4 @@
+import { capacitySchema } from "./capacity.js";
 import { catalogSchema, checkCatalog, published } from "../messages/catalog.js";
 import { templates } from "../messages/templates.js";
 import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
@@ -33,6 +34,12 @@ const application = z.strictObject({
   limitPerMinute: z.int().positive().max(10000),
   recipientLimitPerHour: z.int().positive().max(1000),
   route: channel,
+  workload: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  sharedSafety: z.boolean().optional(),
+  capacity: capacitySchema.optional(),
   catalog: catalogSchema.optional(),
   from: z.strictObject({
     accounts: address.optional(),
@@ -73,12 +80,17 @@ export function registry(input: unknown): App[] {
   };
   for (const a of apps) {
     unique(scope(a));
+    if (a.workload) unique(a.workload);
     for (const c of a.credentials) unique(c.sha256);
     if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
       throw Error("Incomplete sender profiles");
     if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
     const r = a.route;
     if (r.type === "ses-simulator") {
+      if (a.enabled && (!a.capacity || !a.sharedSafety))
+        throw Error(
+          "Simulator requires approved capacity and shared restrictions",
+        );
       if (a.environment !== "staging")
         throw Error("Only staging may use the simulator");
       for (const k of ["queue", "topic", "configurationSet"] as const)

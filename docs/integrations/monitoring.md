@@ -1,14 +1,20 @@
 # İzleme bildirimi · S03
 
-**Aday** UptimeFinch bildirim servisi. **Durum** Yerel örnek. HodeMail’i izleyen tek alarm kanalı HodeMail üzerinden çalışmamalı.
+**M0-01 ve M2c-07 · Yalnız çevrimdışı örnek.** [Ürün sahibinin geçişi bekletme kararı ve uyum incelemesi](../roadmap/phases/00-scope/review.md) geçerli. Mevcut hesap postasını koruyun. Bu örneği abonelik doğrulaması, bakım veya genel durum duyuruları için kullanmayın.
+
+[UptimeFinch bildirim servisi](../roadmap/phases/00-scope/decisions.md) şirket içinde isteğe bağlı, kritik olmayan durum güncellemeleri için seçildi. Eski gönderici onaylı geçişe kadar sorumlu kalır. Nöbet çağrıları ve HodeMail kesinti alarmı için ayrı kanal gerekir. Henüz gerçek ürün bağlantısı veya gönderim onayı yok.
 
 Abonelik kararları ve durum yayını UptimeFinch’e aittir. [Relavium Portal](relavium.md) ile alıcı listesi, uygulama anahtarı veya olay konumu paylaşma. S03 örneği genel durum sayfası bildirimlerini tek başına doğrulamaz.
 
 1. `notifier` servisine `alerts` profili ve `messages.write` tanımla. Her alıcı için ilgili aboneliği ve tercihleri ürün kontrol eder. Bir durum geçişi ve alıcı için bir iş anahtarı sakla. Aynı olayın farklı geçişlerinde farklı anahtar kullan.
 2. [monitor-change v1](../../contracts/examples/incident.json) içinde `monitor` güvenli görünen etikettir. `state` alanına `down`, `degraded` veya `recovered` gönder. `incidentId` opak olmalıdır. Tam URL, yetkilendirme başlığı, yanıt gövdesi veya hata yığını gönderme.
 3. Ürün art arda gelen aynı durumları birleştirir ve geçiş sırasını tutar. En fazla 15 dakikalık geçerlilik tanımla. `sendAt` yasaktır. Bir iyileşme halinde önceki bekleyen mesaj gerekiyorsa ayrı iptal yetkisiyle iptal edilebilir. Aktarılmış e-postaların geliş sırası garanti edilmez.
-4. [Olay tüketicisi](events.md) mesaj sürümlerini izler. Farklı mesajların sürüm sayıları bir olayın iş sırasını göstermez. Hizmet kesintisi, 429, 503 veya geç kalmış mesajda bağımsız olay kanalını kullan. HodeMail hataları sınırsız e-posta döngüsü başlatmamalı.
+4. [Olay tüketicisi](events.md) `events.read` ile mesaj sürümlerini izler. `410` sonrası uzlaştırma için aynı kapsamda `messages.read` yetkili durum okuyucusunu kullan. Farklı mesajların sürüm sayıları bir olayın iş sırasını göstermez. Hizmet kesintisi, 429, 503 veya geç kalmış mesajda bağımsız olay kanalını kullan. HodeMail hataları sınırsız e-posta döngüsü başlatmamalı.
 
-**Doğrulama.** `node scripts/example.mjs incident` ile sentetik teslimatı sınayabilirsin. Gerçek entegrasyonda hızlı durum değişimini, tekilleştirmeyi, eski bildirimin süresini ve ikincil alarm kanalını ayrıca doğrula. Geri dönüşte yeni olayların sahipliğini tek kanala taşı.
+**İçerik.** `hodetech/uptimefinch/notifier/development` için [ikinci nesil](../../contracts/catalog/examples.json) `uptimefinch-brand-2` ve `uptimefinch-copy-2` kullanır. `tr-TR` konusu “UptimeFinch durum güncellemesi”, `en-US` konusu “UptimeFinch monitor update”. Durum, olay kodu ve güncel bilgiyi üründe kontrol etme önerisi iki dilde de gövdededir. REST sürümü 1 kalır. İstemci marka, logo, ham metin, `replyTo` veya URL gönderemez.
+
+**Doğrulama.** [Katalog demosunda](catalog.md) `pnpm demo:catalog uptimefinch` sürecinin yazdığı kapsam ve dosya yolunu ikinci terminale aktar. `node scripts/example.mjs incident` ile sentetik teslimatı sına. Gerçek entegrasyonda hızlı durum değişimini, tekilleştirmeyi, eski bildirimin süresini ve ikincil alarm kanalını ayrıca doğrula.
+
+**Durdurma.** Kapsam uyuşmazlığında, izinsiz içerikte veya mükerrer teslimatta yeni olayları durdur. Zaman aşımı ya da `unknown` halinde aynı işi başka kanaldan tekrar gönderme. Bekleyen kimlikleri [uzlaştır](../engineering/queue-worker.md). [İçeriği geri yükledikten](../runbooks/catalog.md) sonra yalnızca doğrulanmış yeni niyetleri tek bir yetkili göndericiye aç. [İnceleme kaydı](../roadmap/phases/02c-catalog/qualification.md) açık onayları gösterir.
 
 [Entegrasyonlar](README.md)

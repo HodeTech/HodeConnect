@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const get = async (path) => {
+const get = async (path, headers) => {
   const r = await fetch("http://" + path, {
+    headers,
     redirect: "error",
     signal: AbortSignal.timeout(3000),
   });
@@ -12,7 +13,52 @@ const prom = async (expr) =>
   (await get("prometheus:9090/api/v1/query?query=" + encodeURIComponent(expr)))
     .data.result;
 const mode = process.argv[2];
-if (mode === "enqueue") {
+if (mode === "db-down") {
+  for (const target of ["api:9464", "worker:9465"]) {
+    assert((await get(target + "/livez")).ok);
+    const response = await fetch("http://" + target + "/readyz", {
+      signal: AbortSignal.timeout(3000),
+    });
+    assert.equal(response.status, 503);
+  }
+  const token = readFileSync("/run/secrets/catalog-token", "utf8");
+  const status = await fetch("http://127.0.0.1:3100/v1/capabilities", {
+    headers: { authorization: "Bearer " + token },
+    signal: AbortSignal.timeout(6000),
+  });
+  assert.equal(status.status, 503);
+} else if (mode === "replica") {
+  const { service } = await import("../dist/src/observability/metrics.js");
+  const apps = JSON.parse(readFileSync("/run/registry.json", "utf8"));
+  assert.equal(apps.length, 2);
+  const workers = await prom('up{job="hodemail",role="worker"} == 1');
+  const instances = workers.map((s) => s.metric.instance).sort();
+  assert.equal(new Set(instances).size, 2);
+  for (const app of apps) {
+    const id = service(app);
+    const expected = app.project === "relavium" ? 1 : 4;
+    const labels = 'role="worker",service_id="' + id + '"';
+    for (const [name, value] of [
+      ["hodemail:snapshot:fresh{" + labels + "}", 1],
+      ["hodemail_ledger_complete{" + labels + "}", 1],
+      [
+        "hodemail_ledger_attempts{" + labels + ',disposition="debit"}',
+        expected,
+      ],
+    ]) {
+      const rows = await prom(name);
+      assert.deepEqual(rows.map((s) => s.metric.instance).sort(), instances);
+      assert(rows.every((s) => Number(s.value[1]) === value));
+    }
+    const aggregate = await prom(
+      'hodemail:ledger_attempts:max{service_id="' +
+        id +
+        '",disposition="debit"}',
+    );
+    assert.equal(aggregate.length, 1);
+    assert.equal(Number(aggregate[0].value[1]), expected);
+  }
+} else if (mode === "enqueue") {
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
   const caps = await (
     await fetch("http://127.0.0.1:3100/v1/capabilities", {
@@ -49,13 +95,71 @@ if (mode === "enqueue") {
     assert.equal((await fetch("http://" + target + "/metrics")).status, 401);
   }
   const result = await prom("up");
-  assert(result.length >= 6 && result.every((m) => m.value[1] === "1"));
+  // The lab has one API and one worker at each steady-state checkpoint.
+  // A removed DNS target can still report its previous successful scrape.
+  assert.deepEqual(
+    result
+      .map(({ metric }) =>
+        metric.job === "hodemail" ? metric.role : metric.job,
+      )
+      .sort(),
+    ["alertmanager", "api", "backends", "backends", "collector", "worker"],
+  );
+  assert(result.every((m) => m.value[1] === "1"));
 } else if (mode === "signals") {
   const panels = JSON.parse(
     readFileSync("/work/dashboard.json", "utf8"),
   ).panels;
-  for (const p of panels)
-    if (p.datasource.uid === "hm-prom") await prom(p.targets[0].expr);
+  assert.equal(panels.length, 29);
+  for (const p of panels) {
+    for (const { expr } of p.targets) {
+      if (p.datasource.uid === "hm-loki") {
+        assert.equal(expr, '{service_name="hodemail"}');
+        continue;
+      }
+      const rows = await prom(expr);
+      // A percentile without observations can be NaN even with a valid series.
+      assert(rows.length > 0, "Empty panel: " + p.title);
+    }
+  }
+  const privateValues = ["demo-token", "catalog-token", "history-token"].map(
+    (name) => readFileSync("/run/secrets/" + name, "utf8").trim(),
+  );
+  privateValues.push(
+    readFileSync("/run/metrics", "utf8").trim(),
+    process.env.HM_MASTER,
+  );
+  for (const fixture of ["sign-in", "incident", "renewal"]) {
+    const { to, reference, template, labels } = JSON.parse(
+      readFileSync("contracts/examples/" + fixture + ".json", "utf8"),
+    );
+    privateValues.push(
+      ...Object.values(to),
+      reference,
+      ...Object.values(labels ?? {}),
+    );
+    for (const [key, value] of Object.entries(template.variables)) {
+      // Short numbers and the billing profile are legitimate metric values.
+      if (key === "validMinutes" || key === "accountPage")
+        privateValues.push(key);
+      else if (key === "code") privateValues.push('"' + value + '"');
+      else privateValues.push(value);
+    }
+  }
+  const redacted = (data) => {
+    for (const value of privateValues)
+      assert(!data.includes(value), "Private fixture data in telemetry");
+  };
+  redacted(JSON.stringify(await prom('{job="hodemail"}')));
+  const durable = await prom(
+    'sum(hodemail:ledger_attempts:max{disposition="debit"})',
+  );
+  assert.equal(Number(durable[0].value[1]), process.argv[3] ? 3 : 2);
+  const series = await prom('scrape_samples_scraped{job="hodemail"}');
+  assert(
+    series.length === 2 &&
+      series.every((s) => Number(s.value[1]) > 0 && Number(s.value[1]) <= 6000),
+  );
   const total = await prom(
     'sum(hodemail_transitions_total{state="delivered"})',
   );
@@ -65,13 +169,14 @@ if (mode === "enqueue") {
       encodeURIComponent('{service_name="hodemail"}'),
   );
   assert(JSON.stringify(logs).includes("message.transition"));
-  assert(!JSON.stringify(logs).includes("member@example.net"));
+  redacted(JSON.stringify(logs));
   const hits = await get("tempo:3200/api/search?limit=80");
   let linked = false;
   for (const hit of hits.traces) {
     const data = JSON.stringify(
       await get("tempo:3200/api/traces/" + hit.traceID),
     );
+    redacted(data);
     if (
       (!process.argv[3] || data.includes(process.argv[3])) &&
       data.includes("http.submit") &&
@@ -80,18 +185,55 @@ if (mode === "enqueue") {
       JSON.stringify(logs).includes(hit.traceID)
     ) {
       linked = true;
-      break;
     }
   }
   assert(linked);
 } else {
-  assert(["firing", "resolved"].includes(mode));
-  const history = await get("receiver:8099/events");
-  assert(
-    history.some(
-      (e) =>
-        e.name === "HodeMailTargetDown" && e.status === mode && e.collector,
-    ),
-  );
+  const { history, sequence, health } = await get("receiver:8099/events", {
+    authorization:
+      "Bearer " + readFileSync("/run/secrets/history-token", "utf8").trim(),
+  });
+  if (mode === "baseline") {
+    assert(health.prometheus && health.alertmanager);
+    assert(Number.isSafeInteger(sequence));
+    const up = await prom('up{job="collector"}');
+    assert.equal(up.length, 1);
+    assert.equal(up[0].value[1], "1");
+    assert.equal(
+      (await prom('ALERTS{job="collector",alertname="HodeMailTargetDown"}'))
+        .length,
+      0,
+    );
+    console.log(sequence + "-" + Date.now());
+  } else {
+    assert(
+      ["firing", "resolved", "watch-firing", "watch-resolved"].includes(mode),
+    );
+    const [checkpoint, at] = process.argv[3].split("-").map(Number);
+    assert(Number.isSafeInteger(at));
+    assert(Number.isSafeInteger(checkpoint));
+    const watcher = mode.startsWith("watch-");
+    for (const name of watcher
+      ? ["prometheus", "alertmanager"]
+      : ["HodeMailTargetDown"]) {
+      const events = history.filter(
+        (e) =>
+          e.sequence > checkpoint &&
+          e.incident >= at &&
+          e.name === name &&
+          e.source === (watcher ? "watchdog" : "collector"),
+      );
+      const first = events.find((e) => e.status === "firing");
+      assert(first);
+      const resolved = events.some(
+        (e) =>
+          e.sequence > first.sequence &&
+          e.status === "resolved" &&
+          first.incident === e.incident,
+      );
+      assert.equal(resolved, mode.endsWith("resolved"));
+      if (watcher) assert.equal(health[name], resolved);
+    }
+  }
 }
-if (mode !== "enqueue") console.log("ok");
+if (!["enqueue", "baseline"].includes(mode)) console.log("ok");

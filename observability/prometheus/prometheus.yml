@@ -13,7 +13,21 @@ scrape_configs:
     authorization:
       credentials_file: /etc/hm-token
     static_configs:
-      - targets: [api:9464,worker:9465]
+      - targets: [api:9464]
+        labels: {role: api}
+    dns_sd_configs:
+      - names: [worker]
+        type: A
+        port: 9465
+        refresh_interval: 5s
+    relabel_configs:
+      - source_labels: [__meta_dns_name]
+        regex: 'worker\.?'
+        target_label: role
+        replacement: worker
+    metric_relabel_configs:
+      - action: labeldrop
+        regex: exported_role
   - job_name: collector
     static_configs:
       - targets: [collector:8888]

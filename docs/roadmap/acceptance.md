@@ -70,3 +70,50 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 ## Local evidence for 0.4.0 · 22 December 2026
 
 [M2c-01 to 04 and 06](phases/02c-catalog/implementation.md) exercise T02–T05, T08–T09 and T32–T34 locally. Three isolated development profiles, two languages, a reused template, version retirement, grant withdrawal, stale workers, revision conflicts and rollback at a higher generation have synthetic evidence. The tracker checks the ordering part of T35. It cannot approve content, impersonate a reviewer, authorize a provider or open a route. M2c-05, 07 and 08, M3 and M4 remain open.
+
+## Development step 1 · 22 December 2026
+
+- [M0-01…04](phases/00-scope/decisions.md) fix local assumptions for the UptimeFinch candidate. Signatures, live caps, domain and data decisions are outstanding.
+- [M1 and M2-08](phases/01-rest/implementation.md) exercise T01, T04, T06, T08 and T10 with two killed Node processes, SQL rollback and an in-memory dead-letter queue. [M2-03 and M2-04](phases/02-hardening/handoff.md) add T05, T07, T11 and a synthetic account change for T18. No live transport, invoice or foreign provider testing.
+- [M2c-05, 07 and 08](phases/02c-catalog/qualification.md) exercise T03, T05, T09 and T32–T34 with versioned example profiles. Disabled content recovery and phase ordering are partial checks only. They do not exercise T12 erasure, T17 database recovery or T35 owner authorization. Real client, content owner and release approvals remain open.
+
+## Development step 2 · 22 December 2026
+
+- [M2-05 and M2-06](phases/02-hardening/operations.md) exercise T03, T09, T12, T15 and T17 locally with separate processes, scoped grants, short leases, certificate binding, stale worker and key rotation. Physical backup deletion, independent access review and infrastructure fencing remain open.
+- [M2-07 and M2-09](phases/02-hardening/operations.md) add mixed traffic, read-only recovery and release checks for T04, T11–T12 and T15–T17. A simulated second signature cannot authorize a deployment. The restore deliberately stops before dispatch.
+- [M2b-06…10](phases/02b-observability/implementation.md) exercise parts of T06, T09–T13, T15–T17 and T22–T28. Local receiver, TLS, ledger, concurrent readers, burn rules and outage recovery have synthetic evidence. Actual provider feedback, invoice, off-host paging, telemetry custody and long-running resource limits need separate qualification.
+
+**Step 2 review 1.** The [dispatch and recovery record](phases/02-hardening/operations.md) adds post-claim pause and dispute coverage for T05, T06 and T15 plus prior-reader, restriction and receipt checks for T09, T12 and T17. The [monitoring review](phases/02b-observability/implementation.md) adds missing-scope and export storage evidence for T13, T16, T25, T26 and T28.
+
+**Step 2 review 2.** [M1](phases/01-rest/implementation.md) records rate-limit headers and [M2c](phases/02c-catalog/qualification.md) records the updated contract digest and private publisher. [M2](phases/02-hardening/operations.md) covers T05, T09–T12, T15–T17 and synthetic retained intake in T18. [M2b](phases/02b-observability/implementation.md) covers T23, T25–T28 with incomplete policy, scoped replica counts and live connection loss. The [performance record](../engineering/performance.md) reports the overload and cold-start exceptions. No new authority is inferred for M3 or M4.
+
+## Delegated technical review · 22 December 2026
+
+- [M0-01](phases/00-scope/review.md) compares the two producer profiles. Six direct validator rejections include three unsupported locales (partial T03). The checks used no queue, product or network. T01 and T29–T31 still need producer evidence. UptimeFinch migration is on hold.
+- [M0-02…04](phases/00-scope/review.md) retain synthetic evidence for T09, T11, T12 and T15–T17. The short load and isolated read trials do not establish sustained capacity, deletion from backups or safe production dispatch.
+- [M2c-05 and M2c-07](phases/02c-catalog/qualification.md) add 72 historical manual offline browser views and 12 checks with styles removed (temporary runner, no committed artifact) to the rendering portion of T33. Brand and product approval remain open.
+- [M2c-08](phases/02c-catalog/qualification.md) verified restricted publication, third-service isolation (T32), queued grant withdrawal and disabled restore with separate reauthorization (T34). The foreign status check adds limited T09 evidence. These catalog exercises do not cover cancellation during a lease (T05). T12 and T17 need environmental evidence. T35 still requires an independently authorized handoff. M3 and M4 remain blocked.
+
+## PR 1 review · 22 December 2026
+
+- [M1-01](phases/01-rest/implementation.md) exercised 201 requests on one socket with JSON and retry hints. [M2-05 and M2-09](phases/02-hardening/operations.md) cover T05, T06, T09, T15 and T17 locally. [M2-03](phases/02-hardening/handoff.md) covers T07 throttling. Lease rejection skipped transport, released the attempt and allowed either one later delivery or cancellation. A concurrent sweep closed without replay after proof of non-dispatch. Existing safety pins were reconciled under the owner. Role verification passed before each revoke. Restore errors retained only bounded diagnostics.
+- [M2b-09](phases/02b-observability/implementation.md) checked T28 dashboard reset ordering, including a partially correct mixed expression. Release and provider approvals remain open.
+
+## PR 1 follow-up against 8fe8da5 · 22 December 2026
+
+Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolated monitoring lab.
+
+- T01, T03–T12, T15–T18 · [M2-03, M2-04, M2-08](phases/02-hardening/handoff.md) and [M2-01, M2-05–M2-07, M2-09, M2-12](phases/02-hardening/operations.md) cover both sides of the final check, withdrawn profiles, an incorrect intake key pairing, restored nonzero balances, unsent retry accounting, imported spend, protected files, conflicting proof, isolated recovery and role drift. A call racing later evidence remains possible.
+- T02, T08 · [M1-01 and M1-03](phases/01-rest/implementation.md) cover source and key limits, quota headers and cursor recovery.
+- T04, T12, T32–T35 · [M2c-01, M2c-02 and M2c-04](phases/02c-catalog/implementation.md) cover activation pages and withdrawn content. [M2c-08](phases/02c-catalog/qualification.md) covers archive recovery. Browser results are historical. T29–T31 retain only the earlier [M0-01 field review](phases/00-scope/relavium.md). Product approval remains open.
+- T22–T28 · [Monitoring work on M2b-01 through M2b-10](phases/02b-observability/implementation.md) covers the HTTP denominator, missing API or worker roles, stale readings, shared policy mismatch, rejected export, real lab queries and outage recovery. Local exercises confer no external paging or production authority.
+
+## PR 1 follow-up against 925b43c · 22 December 2026
+
+- T08 · [M1-03](phases/01-rest/implementation.md) reviewed a lower restored revision with a new subscriber baseline. Product reconciliation remains untested.
+- T05, T09, T17 · [M2-05 and M2-09](phases/02-hardening/operations.md) exercised state-only writes and the UTC month boundary on disposable PostgreSQL 16. [M2-10](phases/02-hardening/documentation.md) checked initial history and exit dependencies in local fixtures.
+- T27 · [M2b-05](phases/02b-observability/implementation.md) verified the API-only inventory alert offline. No production approval changed.
+
+## PR 1 follow-up against a761bf1 · 22 December 2026
+
+- T08 · [M1-03](phases/01-rest/implementation.md) checked a local model of 410 and restore recovery. An event matching the status revision queued one pending effect. Replaying it after completion under a new event ID queued none. Product verification remains open.

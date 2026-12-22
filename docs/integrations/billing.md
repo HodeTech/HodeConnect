@@ -2,7 +2,7 @@
 
 **Aday** Ürünün faturalama servisi. **Durum** Yerel örnek. Genel örnek M4 için değerlendirilebilir. [Relavium Portal](relavium.md) beklenen USD tutarını zorunlu tutar. Mevcut v2 bunu kabul etmez. M6-06 için hazırlanan v3 taslağı kullanıma açılmadı. Ödeme sağlayıcısının aynı bildirimi göndermediği kanıtlanmadan etkinleştirme.
 
-- Ayrı `billing` kaydına `messages.write` ve planlayıcıya `messages.cancel` tanımla. Durum sorgusu gerekiyorsa `messages.read` ekle. Sonuçları [ayrı tüketici](events.md) okusun.
+- Ayrı `billing` kaydına `messages.write` ve planlayıcıya `messages.cancel` tanımla. Sonuçları `events.read` yetkili [ayrı tüketici](events.md) okusun. `410` sonrası uzlaştırma için aynı kapsamda `messages.read` yetkili durum okuyucusunu kullan.
 - [renewal-reminder v2](../../contracts/examples/renewal.json) için `plan` güvenilir katalog etiketi, `renewalDate` kullanıcının doğru yerel takvim tarihi, `accountPage` sabit `billing` değeridir. HTTPS kaynağını yönetici belirler. Destek adresi kayıtlıysa `replyTo=support` kullanılabilir. Kart bilgisi, ödeme bağlantısı ve fatura içeriği ekleme.
 - Ürünün değişmez yenileme olayı başına tek anahtar üret. `sendAt` ve `expiresAt` alanlarını UTC olarak sakla. 202 sonrasında kimliği abonelik olayıyla ilişkilendir. Gönderim anında uygunluğun yeniden doğrulanması gerekiyorsa zamanlamayı ürün içinde yap.
 - Plan değişirse eski mesaja gövdesiz `POST /v1/messages/{messageId}/cancel` uygula. 200 tekrarlanabilir. 409 alınırsa ileti daha önce aktarılmış olabilir. Son durumu incele, yanlışlıkla ikinci bir hatırlatma üretme. Kullanıcı hesabına girişte güncel abonelik bilgilerini göster.

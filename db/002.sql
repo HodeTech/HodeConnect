@@ -39,4 +39,5 @@ begin
 end $$;
 create trigger order_control before insert on public.hm_control
   for each row execute function public.hm_order_control();
+revoke all on function public.hm_order_control from public;
 commit;

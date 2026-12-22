@@ -115,6 +115,19 @@ export function catalogDigest(
   });
 }
 
+function contentPin(
+  c: Catalog,
+  selected: ReturnType<typeof resolve>,
+  locale: Locale,
+) {
+  return hash({ engineRevision, scope: c.scope, ...selected, locale });
+}
+export function retainedPins(c: Catalog) {
+  return c.grants.flatMap((g) =>
+    g.locales.map((locale) => contentPin(c, resolve(c, g), locale)),
+  );
+}
+
 // Discovery and admission use active entries. A worker can additionally use a
 // retained entry only when the stored content hash matches that exact edition.
 export function edition(c: Catalog, body: Submission, pin?: string) {
@@ -132,13 +145,7 @@ export function edition(c: Catalog, body: Submission, pin?: string) {
       product.version !== t.version
     )
       continue;
-    const fingerprint = hash({
-      engineRevision,
-      scope: c.scope,
-      brand,
-      product,
-      locale: t.locale,
-    });
+    const fingerprint = contentPin(c, { brand, product }, t.locale);
     if (pin === undefined || pin === fingerprint)
       return { brand, copy: product.copy[t.locale], pin: fingerprint };
   }

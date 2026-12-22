@@ -1,3 +1,5 @@
+import { profileLimits } from "../access/domains.js";
+import { policy } from "../access/control.js";
 import type {
   Feedback,
   DispatchResult,
@@ -6,11 +8,14 @@ import type {
 import { type Event, type Submission, Problem } from "../messages/model.js";
 import { waiting } from "../messages/transitions.js";
 import { type App, type Caller, capabilities } from "../access/registry.js";
-import { Transactions, find, move, view } from "./transaction.js";
+import { Transactions, find, move, view, blocked } from "./transaction.js";
 import { ensureCurrent } from "./catalog.js";
 import { admit } from "./admission.js";
+import { findAttempt, safety } from "./accounting.js";
+import { verifyGate } from "./gate.js";
+import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
-import { claim, settle } from "./dispatch.js";
+import { claim, releaseUnsent, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 export class Store extends Transactions {
   describe(caller: Caller) {
@@ -21,7 +26,7 @@ export class Store extends Transactions {
   }
   submit(caller: Caller, b: Submission, key: string, parent?: string) {
     return this.authorized(caller, "messages.write", (t, paused) =>
-      admit(t, paused, caller.app, this.vault, b, key, parent),
+      admit(t, paused, caller, this.clock, this.vault, b, key, parent),
     );
   }
   get(caller: Caller, id: string) {
@@ -38,15 +43,27 @@ export class Store extends Transactions {
     });
   }
   events(caller: Caller, after: string | undefined, limit: number) {
-    return this.authorized(caller, "events.read", async ({ db, s, floor }) => {
-      const pos = after ? this.vault.position(s, after) : floor;
-      if (BigInt(pos) < BigInt(floor)) throw new Problem(410, "cursor_expired");
-      const { rows } = await db.query<{ sequence: string; body: Event }>(
-        "select sequence,body from hm_event where scope=$1 and sequence>$2 order by sequence limit $3",
-        [s, pos, limit],
+    return this.authorized(caller, "events.read", async ({ db, s }) => {
+      const afterPos = after ? this.vault.position(s, after) : null;
+      // Read the prefix, high water mark and page in one statement snapshot.
+      const { rows } = await db.query<{
+        floor: string;
+        head: string;
+        sequence: string | null;
+        body: Event | null;
+      }>(
+        `select st.floor,st.sequence as head,e.sequence,e.body from hm_stream st
+         left join lateral (select sequence,body from hm_event
+           where scope=st.scope and sequence>coalesce($2::bigint,st.floor)
+           order by sequence limit $3) e on true where st.scope=$1 order by e.sequence`,
+        [s, afterPos, limit],
       );
+      const { floor, head } = rows[0]!;
+      const pos = afterPos ?? floor;
+      if (BigInt(pos) < BigInt(floor) || BigInt(pos) > BigInt(head))
+        throw new Problem(410, "cursor_expired");
       return {
-        items: rows.map((r) => r.body),
+        items: rows.flatMap((r) => (r.body ? [r.body] : [])),
         nextCursor: this.vault.cursor(s, rows.at(-1)?.sequence ?? pos),
       };
     });
@@ -58,10 +75,103 @@ export class Store extends Transactions {
     const counts = await this.run(app, prune);
     this.obs?.sweep(app, "events", counts.events);
     this.obs?.sweep(app, "messages", counts.messages);
+    if (this.vault.version) {
+      const rotated = await this.run(app, (t) => rotate(t, this.vault));
+      if (rotated.corrupt) throw Error("Incomplete payload rotation");
+    }
     return { resolved, ...counts };
   }
-  claim(app: App) {
-    return this.run(app, (t) => claim(t, app, this.vault, this.clock));
+  async fence(app: App, attempt: string) {
+    // Serialize with same-scope evidence and acquire the shared recipient
+    // locks before the last clock and lease checks. Never hold across I/O.
+    return this.run(app, async (t) => {
+      ensureCurrent(t, app);
+      if (t.catalog.payload_version !== this.vault.version)
+        throw Error("Stale worker key");
+      if (!app.enabled || (await policy(t.db, t.s)).paused)
+        throw new Problem(503, "unavailable");
+      const r = await findAttempt(t, attempt);
+      if (
+        !r ||
+        r.attempt !== attempt ||
+        r.state !== "dispatching" ||
+        r.released
+      )
+        throw Error("Stale dispatch");
+      if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
+        throw new Problem(503, "unavailable");
+      const result = await t.db.query(
+        `select 1 from hm_message m where m.scope=$1 and m.attempt=$2
+         and public.hm_policies($4)
+         and not m.content_revoked and m.deadline>coalesce($3::timestamptz,clock_timestamp())
+         and m.changed>coalesce($3::timestamptz,clock_timestamp())-interval '10 seconds'
+         and not exists (select 1 from hm_ledger l join hm_review v using(scope,attempt)
+           where l.scope=m.scope and l.message_id=m.id and v.reason='settlement')`,
+        [
+          t.s,
+          attempt,
+          t.epoch === undefined ? t.now : null,
+          profileLimits(app),
+        ],
+      );
+      if (!result.rowCount) throw Error("Stale dispatch");
+      if (t.epoch === undefined) return;
+      await verifyGate(t, app, t.epoch);
+      // Bound the provider timeout by the database deadline. Charge the
+      // last round trip and commit against the measured remaining duration.
+      const start = performance.now();
+      const { rows } = await t.db.query<{ instant: Date }>(
+        "select clock_timestamp() instant",
+      );
+      return { start, remaining: +r.deadline - Number(rows[0]!.instant) };
+    });
+  }
+  releaseUnsent(app: App, attempt: string) {
+    return this.run(app, (t) => releaseUnsent(t, attempt));
+  }
+  async settleSink(app: App, mail: RenderedMail, receiptId: string) {
+    if (app.route.type !== "sink") throw Error("Local confirmation only");
+    const attempt = mail.attemptId;
+    const fresh = await this.run(app, async (t) => {
+      await settle(t, attempt, { outcome: "accepted", receiptId });
+      const r = await findAttempt(t, attempt);
+      if (
+        r?.attempt !== attempt ||
+        r.state !== "submitted" ||
+        r.receipt !== receiptId
+      )
+        return;
+      if (this.deployment) {
+        await move(t, r, "delivered", "feedback");
+        return;
+      }
+      return persistFeedback(t, app, this.vault, {
+        destination: mail.to.address,
+        attemptId: attempt,
+        receiptId,
+        eventKey: receiptId,
+        occurredAt: t.now.toISOString(),
+        kind: "delivered",
+      });
+    });
+    if (fresh === "fresh") this.obs?.feedback(app, "delivered", 0);
+  }
+  async claim(app: App, maxBytes?: number) {
+    // Release shared locks before trying another sender to keep one lock order.
+    const skipped: string[] = [];
+    let revoked = 0;
+    while (revoked < 16 && skipped.length < Object.keys(app.from).length) {
+      const item = await this.run(app, (t) =>
+        claim(t, app, this.vault, this.clock, skipped, maxBytes),
+      );
+      if (item && "revoked" in item) {
+        revoked++;
+        continue;
+      }
+      if (!item || !("deferred" in item)) return item;
+      skipped.push(item.deferred);
+    }
+    return undefined;
   }
   settle(app: App, mail: RenderedMail, result: DispatchResult) {
     return this.run(app, (t) => settle(t, mail.attemptId, result));

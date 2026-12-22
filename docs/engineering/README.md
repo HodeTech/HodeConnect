@@ -11,12 +11,13 @@
 | Bir ürünü bağlayacağım | [Entegrasyon sözleşmesi](../integration.md) → [Ürün rehberleri](../integrations/README.md) → [İstemci deneyimi](experience.md) |
 | Bir API değişikliği yapacağım | [Fazlar](../roadmap/README.md) → [OpenAPI](../../contracts/openapi.yaml) → [İş akışları](workflows.md) → [Değişiklik kaydı](change-template.md) |
 | Üretim tasarımını inceleyeceğim | [Hedef mimari](../architecture.md) → [Güvenlik](security.md) → [Veri](data.md) → [Performans](performance.md) |
+| Özel çalışma modu | [Rol ayrımı, mTLS ve anahtar değişimi](../runbooks/private.md) → [Erişim](../runbooks/access.md) |
 | Gönderimi durduracağım | [Canlı yetki kontrolü](../runbooks/access.md) → [Kurtarma](../runbooks/recovery.md) → [Kilit kararı](../decisions/0001-online-controls.md) |
 | Sürümü değerlendireceğim | [Sürüm süreci](delivery.md) → [Kabul senaryoları](../roadmap/acceptance.md) → [Kalan işler](../roadmap/phases/02-hardening/README.md) |
 
 ## Hangi belge hangi konuda geçerli?
 
-- Alan adları ve yanıt şemaları için OpenAPI, uygulanan veri yapısı için [001](../../db/001.sql), [002](../../db/002.sql), [003](../../db/003.sql), [004](../../db/004.sql) ve [005](../../db/005.sql) sıralı geçişleri esas alınır.
+- Alan adları ve yanıt şemaları için OpenAPI, uygulanan veri yapısı için [001](../../db/001.sql), [002](../../db/002.sql), [003](../../db/003.sql), [004](../../db/004.sql), [005](../../db/005.sql), [006](../../db/006.sql) ve [007](../../db/007.sql) sıralı geçişleri esas alınır.
 - [Pilot kurulumu](../pilot.md) ve [iş akışları](workflows.md) bugün çalışan davranışı açıklar. Hedef mimari, panel ve işletim önerileri gelecekteki işleri de içerir.
 - İş durumu ilgili fazdaki tek satırda tutulur. Kararlar gerekçeyi, uygulama kaydı değişikliği, kabul tablosu doğrulama sınırını gösterir. Yeni bir karar öncekinin yerini alırsa eski kayıt korunur.
 - Sürüm kaydı, kanıt ve kullanıcı rehberi aynı değişiklikle güncellenir. [Katkı kuralları](../../CONTRIBUTING.md) gelecekteki geliştirmeleri de kapsar.

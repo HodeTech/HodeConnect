@@ -6,11 +6,13 @@
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
-| M1-01 | local | Scoped contract, request validation and discovery, reusable client example | T01, T02, T03 | [Pilot record](implementation.md) |
-| M1-02 | local | Transactional admission, queue, expiry, cancellation, rendering and handoff state | T04, T05, T06, T07 | [Pilot record](implementation.md) |
-| M1-03 | local | Recording feedback, suppressions, ordered events, key rotation and scoped reads | T08, T09, T10 | [Pilot record](implementation.md) |
-| M1-04 | local | Offline SES adapter fixtures, simulator-only send guard, sink delivery | T10, T14 | [Pilot record](implementation.md) |
+| M1-01 | local | Scoped contract, recipient boundaries, credential and quota retry hints across persistent connections, validation, discovery and replay after losing the HTTP response | T01, T02, T03 | [Pilot record](implementation.md) |
+| M1-02 | local | Transactional admission, rollback, expiry, cancellation, rendering and recovery after worker loss | T04, T05, T06, T07 | [Pilot record](implementation.md) |
+| M1-03 | local | Feedback, suppressions, ordered events, HTTP cursor recovery, pending effect reconciliation independent of message revisions and deduplication across feed generations, key rotation, scoped reads and duplicate evidence after restart | T08, T09, T10 | [Pilot record](implementation.md) |
+| M1-04 | local | Offline SES fixtures, malformed envelope redrive, simulator-only send guard and sink delivery | T10, T14 | [Pilot record](implementation.md) |
 
-**Exit.** [Demo](../../../../README.md) returns one identity across retries and the matching delivery event. Local checks cover portions of the listed release scenarios. Reassess with controlled process kills in M2 and a real provider in M3. **Rollback.** Stop the disposable demo and discard its synthetic database. Durable instances must follow [migration guidance](../../../engineering/delivery.md).
+**Exit.** [Demo](../../../../README.md) returns one identity across retries and the matching delivery event. [M2-08 exercises](implementation.md#local-process-loss-and-replay) cover local process loss and SQL rollback. Provider behavior, real queue redrive and IAM still require [M3](../03-ses/README.md).
+
+**Rollback.** Stop the disposable demo and discard its synthetic database. Durable instances must follow [migration guidance](../../../engineering/delivery.md).
 
 [Phase tracker](../../README.md)

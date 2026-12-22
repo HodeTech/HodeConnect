@@ -1,6 +1,6 @@
 # Ürün markası ve şablonuyla ilk gönderim
 
-**M2c · 0.4.0 · geliştirme.** Yeni bir ürün, mevcut mesaj türlerinden biriyle çalışabiliyorsa yalnız [uygulama kaydına](../pilot.md) kendi kataloğunu ekler. Ürün sunucusu iş kuralını, alıcıyı ve dili seçer. HodeMail markayı, metni, yetkiyi ve göndericiyi doğrular. Örnek adlar ve alan adları sentetiktir. Bir ürünün gerçek entegrasyonunu veya metin onayını göstermez.
+**M2c · geliştirme.** Yeni bir ürün, mevcut mesaj türlerinden biriyle çalışabiliyorsa yalnız [uygulama kaydına](../pilot.md) kendi kataloğunu ekler. Ürün sunucusu iş kuralını, alıcıyı ve dili seçer. HodeMail markayı, metni, yetkiyi ve göndericiyi doğrular. Örnek adlar ve alan adları sentetiktir. Bir ürünün gerçek entegrasyonunu veya metin onayını göstermez.
 
 ## İki dilde önizleme
 
@@ -12,12 +12,14 @@
 | `uptimefinch / notifier` | `alerts / monitor-change / 1` | [incident](../../contracts/examples/incident.json) | İzleme adı, durum ve olay kimliği, sentetik teslimat |
 | `sample / billing` | `billing / renewal-reminder / 2` | [renewal](../../contracts/examples/renewal.json) | Sabit ödeme hedefi, zamanlanmış işin iptali |
 
+[UptimeFinch adayı](monitoring.md) ikinci katalog neslini kullanır. İki dilde HTML ve metinde marka, izleme adı, durum ve olay kodunu karşılaştırın. HTML biçimlendirmesi kaldırıldığında aynı bilgi aynı sırada kalmalıdır. [Yayın provası](../runbooks/catalog.md) üç durumun iki dildeki çıktısını ayrı doğrular. Bağımsız [üçüncü ürün profili](../../contracts/catalog/third.json) yalnız testte kullanılır.
+
 ## Gerçek HTTP ve geçici PostgreSQL ile deneme
 
 1. Docker açıkken ilk terminalde `pnpm demo:catalog uptimefinch` çalıştırın. Komut yerel `sink` kullanır. Başka bir demo 3100 portunu kullanıyorsa önce onu durdurun.
-2. Yalnızca bu sürecin yazdığı `export HM_TOKEN_FILE=…` satırını ikinci terminalde çalıştırın. Dosya içeriğini kopyalamayın.
+2. Yalnızca bu sürecin yazdığı `export HM_EXPECTED_SCOPE=… HM_TOKEN_FILE=…` satırını ikinci terminalde çalıştırın. Kapsam `hodetech/uptimefinch/notifier/development` olmalıdır. Dosya içeriğini kopyalamayın.
 3. İkinci terminalde `node scripts/example.mjs incident` çalıştırın. [İstemci](../../scripts/example.mjs) yetenekleri okur, zamanları yeniler, aynı niyeti iki kez gönderir, kimliklerin eşleştiğini ve teslimat olayının görüldüğünü doğrular. Beklenen son satır `incident verified delivered`.
-4. İlk terminalde Ctrl+C ile geçici ortamı kapatın. İkinci terminalde `unset HM_TOKEN_FILE` çalıştırın. Diğer eşleşmeler için ayrı ayrı `pnpm demo:catalog relavium` ile `sign-in` ve `pnpm demo:catalog sample` ile `renewal` deneyin. Projeler aynı kimlik bilgisini paylaşmaz.
+4. İlk terminalde Ctrl+C ile geçici ortamı kapatın. İkinci terminalde `unset HM_TOKEN_FILE HM_EXPECTED_SCOPE` çalıştırın. Diğer eşleşmeler için ayrı ayrı `pnpm demo:catalog relavium` ile `sign-in` ve `pnpm demo:catalog sample` ile `renewal` deneyin. Her başlatmada yeni satırı aktarın. Kapsam değişkeni yoksa istemci genel demonun `hodetech/sample/backend/development` kapsamını bekler. Demo tek anahtarla okur ve yazar. Üründe [olay okuyucusunu](events.md) ayrı yetkilendirin.
 
 ## Ürün sunucusu sözleşmesi
 
@@ -32,8 +34,10 @@
 | `401` veya `403` | Anahtar, kapsam, şablon ve dil izinlerini denetleyin. Başka ürünün kimliğiyle denemeyin. |
 | `409` | Aynı niyet için farklı gövdeyi araştırın. Önceki isteği ve ürün kaydını uzlaştırın. |
 | `422` | İstek şeması ve süreleri düzeltin. Bilinmeyen bir marka veya içerik alanı kabul edilmez. |
-| `429` veya `503` | Varsa `Retry-After` ve ürün son tarihini gözetin. Aynı gövde ve anahtarla sınırlı tekrar yapın. Sürekli `503` için platform ekibi nesil uyumunu ve duraklatmayı kontrol etsin. |
+| `429` veya `503` | Varsa `Retry-After` ve ürün son tarihini gözetin. Gönderimi aynı gövde ve anahtarla, okumayı aynı imleç ve sorguyla, iptali aynı kimlikle gövdesiz ve anahtarsız yineleyin. Deneme sayısını sınırlayın. Sürekli `503` için platform ekibi nesil uyumunu ve duraklatmayı kontrol etsin. |
 | `failed` ve `policy` olayı | Yayın ve izin değişikliğini araştırın. Yeni markayla otomatik tekrar göndermeyin. |
 | `unknown` | [Kuyruk ve işçi rehberindeki](../engineering/queue-worker.md) uzlaştırma adımını izleyin. Sağlayıcıya doğrudan ikinci çağrı yapmayın. |
 
 İlk canlı ürün için [M2c çıkış kanıtı](../roadmap/phases/02c-catalog/README.md), M3 ve [M4 ürün doğrulaması](../roadmap/phases/04-rollout/README.md) gereklidir.
+
+İzin kaldırıldığında bekleyen iş o izni kalıcı olarak kaybeder. Aynı metni daha yüksek nesilde yeniden yetkilendirmek bekleyen eski niyetleri açmaz. Geçerli yeni bir iş kararı varsa ürün kendi çıkış tablosunda yeni niyet oluşturur. Belirsiz sonuç için bunu otomatik yapmayın.
