@@ -18,7 +18,8 @@ import { server } from "./api/http.js";
 import { Simulator } from "./delivery/ses/send.js";
 import { Sink } from "./delivery/sink.js";
 import { dispatch } from "./delivery/worker.js";
-import { poller } from "./delivery/ses/poller.js";
+import { verifySimulatorProfiles } from "./delivery/ses/profile.js";
+import { guardedPoll, poller } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
 
 async function main() {
@@ -70,6 +71,8 @@ async function main() {
   if (simulator && (!isolated || process.env.HM_ALLOW_SIMULATOR !== "yes"))
     throw Error();
   if (HM_MODE === "intake" && !simulator) throw Error();
+  if (HM_MODE !== "intake")
+    verifySimulatorProfiles(apps, process.env.HM_SES_PROFILES);
   const deployment =
     isolated && HM_MODE !== "all"
       ? ({ role: HM_MODE, epoch } as const)
@@ -165,17 +168,9 @@ async function main() {
           run(
             app,
             "feedback",
-            async () => {
-              try {
-                const healthy = await poll(signal);
-                if (!healthy || signal.aborted)
-                  throw Error("Intake needs review");
-                await intakeHeartbeat(pool, app, epoch, true);
-              } catch (error) {
-                await intakeHeartbeat(pool, app, epoch, false);
-                throw error;
-              }
-            },
+            guardedPoll(poll, signal, (healthy) =>
+              intakeHeartbeat(pool, app, epoch, healthy),
+            ),
             1000,
           );
           continue;

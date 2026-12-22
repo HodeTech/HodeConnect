@@ -42,6 +42,7 @@ function classify(
   const email = z.object({ emailAddress: z.literal(address) });
   switch (type) {
     case "Send":
+      z.object({ send: z.strictObject({}) }).parse(data);
       return "accepted";
     case "Delivery":
       z.object({
@@ -71,6 +72,7 @@ function classify(
       if (
         [
           "Suppressed",
+          "EmailValidationSuppressed",
           "OnAccountSuppressionList",
           "OnTenantSuppressionList",
         ].includes(bounce.bounceSubType)
@@ -79,7 +81,17 @@ function classify(
       return bounce.bounceType === "Permanent" ? "hard_bounce" : "soft_bounce";
     }
     case "Reject":
+      z.object({
+        reject: z.object({ reason: z.literal("Bad content") }),
+      }).parse(data);
+      return "rejected";
     case "Rendering Failure":
+      z.object({
+        failure: z.object({
+          templateName: z.string().trim().min(1),
+          errorMessage: z.string().trim().min(1),
+        }),
+      }).parse(data);
       return "rejected";
   }
 }

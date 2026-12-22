@@ -43,6 +43,28 @@ function queue(r: SesRoute): Inbox {
   };
 }
 
+// Keep consuming late evidence, but never turn a failed cycle green on
+// an empty receive, even when the first failure could not reach PostgreSQL.
+export function guardedPoll(
+  poll: (signal: AbortSignal) => Promise<boolean>,
+  signal: AbortSignal,
+  heartbeat: (healthy: boolean) => Promise<boolean>,
+) {
+  let stopped = false;
+  return async () => {
+    try {
+      const clean = await poll(signal);
+      if (!clean || signal.aborted) stopped = true;
+      if (!(await heartbeat(!stopped))) stopped = true;
+    } catch (error) {
+      stopped = true;
+      await heartbeat(false);
+      throw error;
+    }
+    if (stopped) throw Error("Intake needs review");
+  };
+}
+
 export function poller(
   store: Pick<Store, "feedback">,
   app: App,

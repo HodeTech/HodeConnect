@@ -9,14 +9,15 @@ import { Pool } from "pg";
 import { digest, randomToken } from "../dist/src/access/registry.js";
 import { verifyLab } from "./upgrade-check.mjs";
 
-const test = process.argv[2] === "test";
+const ses = process.argv[2] === "ses";
+const test = process.argv[2] === "test" || ses;
 const load = process.argv[2] === "load";
 const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
 const bench = process.argv[2] === "quota";
 const demo = process.argv[2] === "demo";
 if (!(test || load || restore || review || bench || demo))
-  throw Error("Expected test, load, restore, review, quota or demo");
+  throw Error("Expected test, ses, load, restore, review, quota or demo");
 const project = demo ? process.argv[3] : undefined;
 const preview = project
   ? JSON.parse(readFileSync("contracts/catalog/examples.json", "utf8")).find(
@@ -227,7 +228,10 @@ try {
               ? ["scripts/review.mjs"]
               : bench
                 ? ["scripts/quota.mjs"]
-                : ["--test", "dist/test/*.test.js"],
+                : [
+                    "--test",
+                    ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js",
+                  ],
         { env, stdio: "inherit" },
       );
       // events.once rejects on a spawn error, before any exit event.

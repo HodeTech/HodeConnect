@@ -1,0 +1,82 @@
+import { after } from "node:test";
+import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { Pool } from "pg";
+import { Vault } from "../src/access/vault.js";
+import { scope, randomToken, type App } from "../src/access/registry.js";
+import { iso } from "../src/messages/model.js";
+import { evidenceRoute } from "../src/messages/render.js";
+import { submission } from "../src/api/openapi.js";
+import { Store } from "../src/storage/store.js";
+function connect(name: string) {
+  const connectionString = process.env[name];
+  if (!connectionString) throw Error("Use the isolated test harness");
+  const db = new Pool({ connectionString, statement_timeout: 4000 });
+  after(() => db.end());
+  return db;
+}
+export const legacy = connect("HM_DB");
+export const api = connect("HM_API_DB"),
+  worker = connect("HM_WORKER_DB"),
+  intake = connect("HM_INBOX_DB"),
+  platform = connect("HM_PLATFORM_DB");
+export const root = randomBytes(32),
+  material = randomBytes(32);
+export const vault = new Vault(root, 1, new Map([[1, material]]));
+export function services(app: App, key = vault, epoch = 1) {
+  const caller = { app, key: app.credentials[0]! };
+  const write = new Store(api, key, Date.now, undefined, {
+    role: "api",
+    epoch,
+  });
+  const send = new Store(worker, key, Date.now, undefined, {
+    role: "worker",
+    epoch,
+  });
+  const inbox = new Store(
+    intake,
+    Vault.forIntake({ [scope(app)]: vault.intakeMaterial(scope(app)) }),
+    Date.now,
+    undefined,
+    {
+      role: "intake",
+      epoch,
+    },
+  );
+  const body = submission(
+    JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
+  );
+  body.expiresAt = iso(Date.now() + 300000);
+  if (app.route.type === "ses-simulator")
+    body.to.address = "success@simulator.amazonses.com";
+  const post = (id = randomToken()) => write.submit(caller, body, id);
+  return { caller, write, send, inbox, body, post };
+}
+export async function scoped(
+  db: Pool,
+  app: App,
+  sql: string,
+  params: unknown[] = [],
+) {
+  const c = await db.connect();
+  try {
+    await c.query("begin");
+    await c.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    const result = await c.query(sql, params);
+    await c.query("commit");
+    return result.rows;
+  } catch (err) {
+    await c.query("rollback");
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+export async function gate(app: App, epoch = 1, seconds = 120, enabled = true) {
+  await scoped(
+    platform,
+    app,
+    `select * from hm_lease($1,$2,clock_timestamp()+make_interval(secs=>$3),$4)`,
+    [epoch, evidenceRoute(app), seconds, enabled],
+  );
+}

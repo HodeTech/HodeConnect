@@ -6,6 +6,8 @@
 
 [Operator checklist and CLI](../runbooks/ses.md) · [Local proof and open tasks](../roadmap/phases/03-ses/qualification.md)
 
+**Local verification.** [Run the offline drill](../runbooks/ses.md#local-rehearsal). For enabled staging simulators both API and worker must pin the reviewed [profile fingerprints](../runbooks/private.md#simulator-startup). This has no impact on product request formats. A failed or stale heartbeat requires a higher epoch. Intake may still persist and acknowledge late evidence.
+
 ## Interface mapping
 
 | HodeMail | AWS | Evidence |
@@ -24,6 +26,7 @@
 | Successful simulation | One submitted or directly delivered projection. A late Send cannot undo delivery. |
 | Bounce or suppression | Permanent bounce records a local hold. A transient final bounce ends delivery without a permanent local hold. Provider suppression has its own projection. |
 | Complaint after delivery | Complaint wins. Further same-scope admissions for that destination are suppressed. |
+| [SES event bodies](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html) | Require an empty Send object, a documented Reject reason or a Rendering Failure with template and error. Keep malformed events unacknowledged. Map EmailValidationSuppressed to suppression. |
 | Delay or rejection | Delay does not initiate a new attempt. An asynchronous Reject after acceptance ends as failed with a debit. An explicit MessageRejected 400 before acceptance releases the reservation. |
 | Duplicate or early event | A committed fact is safe to acknowledge again. A matching early event can resolve dispatching or unknown before the SDK returns. |
 | Wrong source, unsupported event, mixed recipient or mismatched receipt | No projection change. No delete. Verify protected redrive after the configured threshold. |

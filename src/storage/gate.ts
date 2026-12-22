@@ -28,12 +28,18 @@ export async function intakeHeartbeat(
   try {
     await db.query("begin");
     await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
-    await db.query(
+    // A failure or expired heartbeat requires a higher epoch. Persist this
+    // across restarts and concurrent intakes under the existing scope lock.
+    const result = await db.query<{ healthy: boolean }>(
       `insert into hm_intake(scope,route,epoch,healthy) values($1,$2,$3,$4)
- on conflict(scope,route) do update set epoch=excluded.epoch,healthy=excluded.healthy`,
+ on conflict(scope,route) do update set epoch=excluded.epoch,
+ healthy=excluded.healthy and (excluded.epoch>hm_intake.epoch or
+ (hm_intake.healthy and hm_intake.checked between excluded.checked-interval '30 seconds' and excluded.checked))
+ returning healthy`,
       [scope(app), evidenceRoute(app), epoch, healthy],
     );
     await db.query("commit");
+    return result.rows[0]!.healthy;
   } catch (err) {
     try {
       await db.query("rollback");

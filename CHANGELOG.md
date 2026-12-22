@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M3-03 and M3-04** · [Local simulator rehearsal](docs/runbooks/ses.md#local-rehearsal) covers English and Turkish, replay, rejection and recovery. Enabled simulator API and worker deployments require new `HM_SES_PROFILES` pins from reissued plans. Invalid feedback stays unacknowledged. Recorded intake failure or expiry requires a higher epoch. Preserve late intake and independent send denial during recovery.
+
 - **M3-01, M3-02 and M3-05** · [Offline SES preparation](docs/runbooks/ses.md) compares a reviewed staging profile with plan-specific DNS, DMARC, IAM, event routing, quota, five budget ceilings and decision records. No provisioning, customer contract change or AWS authorization.
 
 [PR #1](https://github.com/HodeTech/HodeMail/pull/1) merged into `main` on 22 December 2026. [Merge verification](docs/roadmap/acceptance.md#pr-1-merge) records local completion of M1, M2 and M2b and the remaining hosted checks. No version, deployment or provider authorization changed.

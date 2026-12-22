@@ -7,11 +7,8 @@ import {
   scope,
   type SesRoute,
 } from "../../src/access/registry.js";
-import {
-  catalogDigest,
-  checkCatalog,
-  published,
-} from "../../src/messages/catalog.js";
+import { checkCatalog } from "../../src/messages/catalog.js";
+import { simulatorProfile } from "../../src/delivery/ses/profile.js";
 import { evidenceRoute } from "../../src/messages/render.js";
 import { simulatorRecipients } from "../../src/delivery/routing.js";
 
@@ -172,21 +169,16 @@ function resources(
 export function plan(input: unknown) {
   const target = targetSchema.parse(input);
   const app = { ...target.application, credentials: [] };
-  const { route, catalog, capacity } = app;
+  const { route, catalog } = app;
   if (
     route.type !== "ses-simulator" ||
-    app.environment !== "staging" ||
-    !app.enabled ||
-    !app.workload ||
-    (app.from.billing && !app.accountOrigin) ||
-    !app.sharedSafety ||
-    !capacity ||
     !catalog ||
     target.senderRole.toLowerCase() === target.intakeRole.toLowerCase() ||
     route.region.startsWith("cn-")
   )
     throw new Error("profile");
   checkCatalog(catalog, scope(app), app.from);
+  const profile = simulatorProfile(app);
   const senders = Object.values(app.from)
     .filter((s): s is string => !!s)
     .sort();
@@ -196,9 +188,6 @@ export function plan(input: unknown) {
     domain.length + 32 + "._domainkey.".length > 253 ||
     !domain.endsWith("." + target.parent) ||
     senders.some((s) => s.split("@")[1] !== domain) ||
-    Object.keys(app.from).some(
-      (s) => !published(catalog, s as keyof typeof app.from).length,
-    ) ||
     app.support?.split("@")[1]?.toLowerCase() === mailFrom
   )
     throw new Error("identity");
@@ -206,18 +195,13 @@ export function plan(input: unknown) {
   return {
     digest: digest(
       canonicalize({
-        version: 1,
+        version: 2,
         target,
         expected,
-        catalog: catalogDigest(
-          catalog,
-          app.from,
-          app.support,
-          app.accountOrigin,
-          route,
-        ),
+        profile,
       }),
     ),
+    profile,
     scope: scope(app),
     route: evidenceRoute(app),
     domain,

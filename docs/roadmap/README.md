@@ -62,7 +62,7 @@ flowchart LR
 
 ## İlk canlı ürüne giden sıra
 
-- [M3 çevrimdışı hazırlığında](phases/03-ses/qualification.md) DNS, yetki, olay yolu ve harcama planı ağ bağlantısı olmadan sınanır. [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Ayrı AWS deneme hesabı, bölge, veri aktarımı ve bütçe yetkisi alındıktan sonra M3-01 ile gönderici alan adı ve DNS doğrulanır. Sonraki deneyler SES simülatörüyle sınırlıdır.
+- [M3 çevrimdışı hazırlığında](phases/03-ses/qualification.md) DNS, yetki, olay yolu ve harcama planı dış bağlantı olmadan sınanır. `pnpm ses:drill` yerel mTLS API’si ve PostgreSQL ile iki dilde gönderimi, geri bildirimleri, durdurmayı ve kuyruk toparlanmasını sentetik olarak doğrular. [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Ayrı AWS deneme hesabı, bölge, veri aktarımı ve bütçe yetkisi alındıktan sonra M3-01 ile gönderici alan adı ve DNS doğrulanır. Sonraki deneyler SES simülatörüyle sınırlıdır.
 - [M4](phases/04-rollout/README.md) için M2c ve M3 kabul edilmeli. M4-01…03 kapsamında ortam izolasyonu, ürün entegrasyonu ve yedekten kurtarma doğrulanır. M4-04’te açık onayla sınırlı gönderim başlar. Giriş kodları M4-05’te ayrıca incelenir.
 - M4b–M9 kapsamındaki panel, ikinci sağlayıcı, ek bildirim akışları, ticari gönderim, gelen posta ve dış müşteri kararı sonraki aşamalardadır.
 

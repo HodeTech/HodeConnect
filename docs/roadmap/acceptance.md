@@ -128,3 +128,4 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 ## M3 preparation · 22 December 2026
 
 - T10, T11, T14, T15 · [M3-01, M3-02 and M3-05](phases/03-ses/qualification.md) compare synthetic regional DNS, event path, identity, quota and cost inputs offline. The account, publisher policies, independent alarms and regional decision still require external evidence.
+- T08, T14–T16 · [M3-03 and M3-04](phases/03-ses/qualification.md) exercise the local mTLS API, split PostgreSQL roles, bilingual SES commands, feedback deduplication, intake failure and controlled backlog recovery. Queue and provider responses are synthetic. Actual authorization, independent stop and alert delivery, sustained load and provider outcomes remain open.

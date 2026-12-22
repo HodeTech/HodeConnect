@@ -4,7 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { capacity, estimate } from "../src/storage/accounting.js";
 import { protectedFile } from "../src/access/tls.js";
 import { databaseBinding, privateDatabase } from "../src/access/keys.js";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { join } from "node:path";
 import {
   symlinkSync,
@@ -35,8 +35,6 @@ import {
   type App,
 } from "../src/access/registry.js";
 import { iso } from "../src/messages/model.js";
-import { evidenceRoute } from "../src/messages/render.js";
-import { submission } from "../src/api/openapi.js";
 import { server } from "../src/api/http.js";
 import { Traffic } from "../src/api/traffic.js";
 import { Store } from "../src/storage/store.js";
@@ -45,21 +43,19 @@ import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";
 import { certificates } from "./tls-fixture.js";
 import { syntheticCapacity } from "../src/access/capacity.js";
-function connect(name: string) {
-  const connectionString = process.env[name];
-  if (!connectionString) throw Error("Use the isolated test harness");
-  const db = new Pool({ connectionString, statement_timeout: 4000 });
-  after(() => db.end());
-  return db;
-}
-const legacy = connect("HM_DB");
-const api = connect("HM_API_DB"),
-  worker = connect("HM_WORKER_DB"),
-  intake = connect("HM_INBOX_DB"),
-  platform = connect("HM_PLATFORM_DB");
-const root = randomBytes(32),
-  material = randomBytes(32);
-const vault = new Vault(root, 1, new Map([[1, material]]));
+import {
+  legacy,
+  api,
+  worker,
+  intake,
+  platform,
+  root,
+  material,
+  vault,
+  services,
+  scoped,
+  gate,
+} from "./private-fixture.js";
 const tokens = new Map<App, string>();
 function fixture(name: string, ses = false) {
   const token = randomToken();
@@ -101,58 +97,6 @@ function fixture(name: string, ses = false) {
   ])[0]!;
   tokens.set(app, token);
   return app;
-}
-function services(app: App, key = vault, epoch = 1) {
-  const caller = { app, key: app.credentials[0]! };
-  const write = new Store(api, key, Date.now, undefined, {
-    role: "api",
-    epoch,
-  });
-  const send = new Store(worker, key, Date.now, undefined, {
-    role: "worker",
-    epoch,
-  });
-  const inbox = new Store(
-    intake,
-    Vault.forIntake({ [scope(app)]: vault.intakeMaterial(scope(app)) }),
-    Date.now,
-    undefined,
-    {
-      role: "intake",
-      epoch,
-    },
-  );
-  const body = submission(
-    JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
-  );
-  body.expiresAt = iso(Date.now() + 300000);
-  if (app.route.type === "ses-simulator")
-    body.to.address = "success@simulator.amazonses.com";
-  const post = (id = randomToken()) => write.submit(caller, body, id);
-  return { caller, write, send, inbox, body, post };
-}
-async function scoped(db: Pool, app: App, sql: string, params: unknown[] = []) {
-  const c = await db.connect();
-  try {
-    await c.query("begin");
-    await c.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
-    const result = await c.query(sql, params);
-    await c.query("commit");
-    return result.rows;
-  } catch (err) {
-    await c.query("rollback");
-    throw err;
-  } finally {
-    c.release();
-  }
-}
-async function gate(app: App, epoch = 1, seconds = 120, enabled = true) {
-  await scoped(
-    platform,
-    app,
-    `select * from hm_lease($1,$2,clock_timestamp()+make_interval(secs=>$3),$4)`,
-    [epoch, evidenceRoute(app), seconds, enabled],
-  );
 }
 test("M2-05 | split role startup, independent claim, cancellation, lease revocation and epoch fence", async () => {
   await verifyRuntime(api, "api");

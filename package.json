@@ -12,6 +12,7 @@
     "docs:change": "python3 checks/roadmap.py",
     "verify": "prettier --check src test scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test",
     "build": "tsc",
+    "ses:drill": "pnpm build && node scripts/local.mjs ses",
     "ses:example": "node dist/scripts/ses/cli.js example",
     "ses:plan": "node dist/scripts/ses/cli.js plan",
     "ses:check": "node dist/scripts/ses/cli.js check",

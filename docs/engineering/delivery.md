@@ -24,6 +24,7 @@ pnpm bench:load
 pnpm catalog:preview
 pnpm catalog:archive
 pnpm drill:restore
+pnpm ses:drill
 pnpm release:check
 pnpm observe:rules
 pnpm observe:check

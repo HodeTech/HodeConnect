@@ -66,6 +66,8 @@ One item defines one stable service environment. The example uses a placeholder 
 
 The [provider adapter](../src/delivery/ses/send.ts) uses the [SES v2 SendEmail API](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) with one SDK attempt, UTF-8 text and HTML, an opaque attempt tag and a configuration set. It accepts only the enumerated [simulator addresses](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html). A simulator run transmits data to AWS. No such run is part of the local tests.
 
+Run [the offline rehearsal](runbooks/ses.md#local-rehearsal) with `pnpm ses:drill`. The [plan](runbooks/ses.md) supplies the separate `profile` fingerprint. Set `HM_SES_PROFILES` on private API and worker processes to the exact comma-separated set of reviewed fingerprints for enabled simulator apps. Require a workload and active M2c catalog grants for each sender. This startup check preserves original intake access across profile changes.
+
 An authorized test requires `environment=staging`, [private](runbooks/private.md) API, worker and intake processes, explicit `HM_ALLOW_SIMULATOR=yes` in all three, a verified sender and an isolated route. Enabled simulator profiles must also set `sharedSafety: true` and supply all five limits and an explicit tariff under [capacity](engineering/workflows.md). Do not enable sharing on an existing service by editing the registry. A new trust boundary requires independent data approval and migration. The following shape illustrates resource names only.
 
 ```json
