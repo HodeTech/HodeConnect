@@ -4,7 +4,7 @@
 
 ## Bugün nerede duruyoruz?
 
-[İki geliştirme adımı ve dört inceleme turu](phases/00-scope/decisions.md) tamamlandı. M0, M1, M2, M2b ve M2c kapsamındaki 40 görevin 33’ünde yerel doğrulama var. M0-01…04 ve M2c-05, 07, 08 için sorumlu onayı veya ortam kanıtları bekleniyor. M2 ve M2b görevlerinin yerel testleri geçti. Bu fazların çıkışı için [performans ölçümleri](../engineering/performance.md), 24 saatlik dayanım deneyi, gerçek altyapı, bağımsız nöbet ve kurtarma kanıtı incelenecek. M3 ile M4 kapalı kalıyor.
+[İki geliştirme adımı ve dört inceleme turu](phases/00-scope/decisions.md) tamamlandı. M0, M1, M2, M2b ve M2c kapsamındaki 40 görevin 34’ü `local`, 6’sı `active`. [Yedi kabul kararı](phases/00-scope/review.md) içinde M2c-08’in teknik provası yerelde kabul edildi. M0-01…04, M2c-05 ve M2c-07 için çalışmalar sürüyor. Yedi görevin tam kabulü için sorumlu onayı veya ortam kanıtları bekleniyor. M2 ve M2b görevlerinin yerel testleri geçti. Bu fazların çıkışı için [performans ölçümleri](../engineering/performance.md), 24 saatlik dayanım deneyi, gerçek altyapı, bağımsız nöbet ve kurtarma kanıtı incelenecek. M3 ile M4 kapalı kalıyor.
 
 | Faz | Yerel doğrulama | Üretim öncesi gerekenler |
 | --- | ---: | --- |
@@ -12,10 +12,10 @@
 | [M1](phases/01-rest/README.md) | 4 / 4 | Aynı REST akışlarını onaylı hedef ortamda tekrar doğrulama |
 | [M2](phases/02-hardening/README.md) | 13 / 13 | Altyapı ve anahtar yönetimi, yük ve dayanım, yayın onayı ve gerçek kurtarma |
 | [M2b](phases/02b-observability/README.md) | 10 / 10 | İzleme erişimi, bağımsız bildirim, uzun süreli kaynak ve maliyet sınırları |
-| [M2c](phases/02c-catalog/README.md) | 5 / 8 | Marka, iki dilde içerik, gerçek posta istemcileri ve onaylı yayın paketi |
+| [M2c](phases/02c-catalog/README.md) | 6 / 8 | Marka, iki dilde içerik, gerçek posta istemcileri ve onaylı yayın paketi |
 
 
-- **Ürün ve altyapı** M0 kapsamında [ilk aday UptimeFinch için](phases/00-scope/decisions.md) kritik olmayan bildirimi, sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
+- **Ürün ve altyapı** M0 kapsamında [UptimeFinch geçişinin beklemede olduğunu](phases/00-scope/review.md) dikkate alır. İlk canlı kullanım için sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
 - **Mühendislik** M1, [M2 özel çalışma modu, yük ve kurtarma](phases/02-hardening/operations.md), M2-01 ve M2-02 ile [teknik inceleme düzeltmelerini](phases/02-hardening/review.md), [ortak kapasiteyi, engelleri ve süreç kesintilerini](phases/02-hardening/handoff.md) yerelde sınadı. [İki adımlı plan](phases/00-scope/decisions.md) UptimeFinch adayını ve operasyon hedeflerini kaydeder.
 - **Yeni ürünler** [altı sorumluluk alanı](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) ile başlar. Şablon motoru, marka profilleri ve ürün şablonları **M2c** kapsamında. İlk canlı üründen önce tamamlanır.
 - **Gözlemlenebilirlik** [M2b](phases/02b-observability/README.md) kapsamında iki işçi, kesintiler, mali mutabakat ve 29 panelli yerel gösterge tablosu sınandı. Canlı çağrı zinciri, maliyet ve erişim kanıtı açık.

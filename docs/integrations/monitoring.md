@@ -1,6 +1,8 @@
 # İzleme bildirimi · S03
 
-**M0-01 ve M2c-07 · Yerel aday.** [UptimeFinch bildirim servisi](../roadmap/phases/00-scope/decisions.md) şirket içinde isteğe bağlı, kritik olmayan durum güncellemeleri için seçildi. Eski gönderici onaylı geçişe kadar sorumlu kalır. Nöbet çağrıları ve HodeMail kesinti alarmı için ayrı kanal gerekir. Henüz gerçek ürün bağlantısı veya gönderim onayı yok.
+**M0-01 ve M2c-07 · Yalnız çevrimdışı örnek.** [Ürün sahibinin geçişi bekletme kararı ve uyum incelemesi](../roadmap/phases/00-scope/review.md) geçerli. Mevcut hesap postasını koruyun. Bu örneği abonelik doğrulaması, bakım veya genel durum duyuruları için kullanmayın.
+
+[UptimeFinch bildirim servisi](../roadmap/phases/00-scope/decisions.md) şirket içinde isteğe bağlı, kritik olmayan durum güncellemeleri için seçildi. Eski gönderici onaylı geçişe kadar sorumlu kalır. Nöbet çağrıları ve HodeMail kesinti alarmı için ayrı kanal gerekir. Henüz gerçek ürün bağlantısı veya gönderim onayı yok.
 
 Abonelik kararları ve durum yayını UptimeFinch’e aittir. [Relavium Portal](relavium.md) ile alıcı listesi, uygulama anahtarı veya olay konumu paylaşma. S03 örneği genel durum sayfası bildirimlerini tek başına doğrulamaz.
 

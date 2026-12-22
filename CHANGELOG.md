@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M0-01…04, M2c-05, M2c-07 and M2c-08** · [Delegated review](docs/roadmap/phases/00-scope/review.md) records the UptimeFinch migration hold and brand mismatch. [Local catalog handoff](docs/roadmap/phases/02c-catalog/qualification.md) passed. Independent release approval remains open. No API, profile or deployment change.
+
 [Two-step local evidence and remaining approvals](docs/roadmap/phases/00-scope/decisions.md) · [Current phase status](docs/roadmap/README.md)
 
 - **M1-01, M2-05…07, M2-09, M2b and M2c review 2** cover retry hints for all five operations, complete packaged examples, private catalog activation, serialized lease changes and database loss between queries. The current [007](db/007.sql) and [role grants](db/roles.sql) are required. Replace earlier development snapshots in a disposable lab. Rehearse a compatible forward migration for any retained installation.

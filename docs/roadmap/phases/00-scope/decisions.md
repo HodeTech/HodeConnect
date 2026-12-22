@@ -9,6 +9,8 @@
 | M0-03 | Local Docker and sink only. No cloud, real addresses, payment data, commercial copy or inbound mail. Synthetic variables encrypted until settlement or expiry cleanup. Seven days feed, 30 days resolved metadata, restricted unresolved evidence. Destroy lab storage after exercise. | Security and data owners approve region, sender domain control, processors, permission lifecycle, key custody, incident response, backup deletion and unresolved exceptions. |
 | M0-04 | Platform on call leads, operations backup. Local independent receiver for rehearsal. Freeze on any duplicate or unaccounted gap. Test objective ≤15 minutes to safe isolated read, zero unaccounted intents before dispatch. Reconcile every gap before reopening. | Named primary and backup, independent channel and escalation, RTO and RPO by service, exercise time, second-person recovery authorization. |
 
+[Updated decisions for all seven tasks](review.md) limit the UptimeFinch candidate to synthetic exercises while its owner holds migration.
+
 ## Implementation and verification plan
 
 1. M0 and M1 alignment, M2-03/04/08 and M2c. Test exact replay, last-slot races, holds across cutover, abort and process loss, review conflicts, restore content at a higher generation and verify client output. Keep the five REST operations stable. Freeze on disagreement.

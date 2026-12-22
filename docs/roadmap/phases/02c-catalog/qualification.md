@@ -44,3 +44,24 @@ M2c-05 için gerçek marka ve erişilebilirlik incelemesi, posta istemcileri ve 
 ## M2c-08 · İkinci operasyon incelemesi · b3eddc8
 
 22 Aralık 2026. Beş işlem için bekleme başlığını belgeleyen [OpenAPI](../../../../contracts/openapi.yaml) değişikliği nedeniyle [onay adayı kaydında](../../../../contracts/catalog/uptimefinch.lock.json) yalnızca tam sözleşmenin özeti değişti. Şema, profil, motor ve altı çıktı özeti korundu. `pnpm catalog:archive` ve [özel rol testi](../../../../test/private.test.ts) çalıştı. Kataloğu API yayımladı, işçi yeni nesli tek başına etkinleştiremedi ve iptal sonrasında eski nesil gönderim yapamadı. Önceki arşivi önceki sözleşme kaydıyla birlikte koruyun. İnsan onayı ve gerçek istemci doğrulaması hâlâ açık.
+
+## M2c-05, M2c-07 ve M2c-08 · Kabul incelemesi
+
+22 Aralık 2026 · [İnceleme yetkisi, ürün kayıtları, ortam ve açık koşullar](../00-scope/review.md) · HodeMail `29189a2`. Çevrimdışı örneğin altı çıktısı ve sözleşme özeti [referansla](../../../../contracts/catalog/uptimefinch.lock.json) eşleşti. Ürün kararı gerçek entegrasyonu bekletiyor.
+
+**M2c-05.** [Görüntüleme motoru](../../../../src/messages/engine.ts) ve [katalog testleri](../../../../test/catalog.test.ts) üzerinden değerlendirdim. [Marka rehberi](https://github.com/HodeTech/UptimeFinch/blob/fa4ffb03329f983029ff34c9684717b04b3c1079/website/assets/brand/guide.txt) ispinoz simgesini ve belirli renklerle yazı tiplerini tanımlıyor. `pulse-1`, yeşil vurgu ve Arial kullanan örneği marka olarak onaylamadım. Ürün onaylı e-posta uyarlamasını ayrı bir marka sürümünde ele alın. Önceki çıktıları değiştirmeyin.
+
+Yeniden ölçmek için [arşiv aracındaki](../../../../scripts/catalog-release.mjs) `evidence` döngüsü gibi `incident.json` örneğinde iki dil ve üç durumu `render` ile üretin. Her konu, düz metin ve HTML üçlüsünün özetini referansla karşılaştırın. Her HTML gövdesini çevrimdışı, UTF-8 boş belgede açın. Tarayıcı açık ve koyu renk tercihinde 320, 375 ve 1024 CSS piksel genişliğinde belge taşmasını, gövde dilini, dekoratif işaretin `aria-hidden` niteliğini ve boşluklar birleştirildikten sonra düz metin ile görünen metni karşılaştırın. Bu deney geçici Playwright 1.65.0 betiğiyle yapıldı. Standart önizleme komutu yalnızca tek olay durumunu üretir.
+
+| Tarayıcı motoru | 6 çıktı × 2 tercih × 3 genişlik | Stiller kaldırılınca 320 pikselde metin sırası | Dış istek |
+| --- | --- | --- | --- |
+| Chromium 161.0.8219.4 | 36 geçti | 6 geçti | 0 |
+| WebKit 27.2 | 36 geçti | 6 geçti | 0 |
+
+Gövde metninin beyaz zeminle kontrastı 16,09:1’in üzerindeydi. [W3C kontrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) ve [dar görünüm](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) ölçütlerini bu iki kontrolle sınırlı kullandım. Firefox geçici profili açamadığı için değerlendirme dışı. Renk tercihi değiştiğinde içerik zemini beyaz kaldı. [Gmail stil kuralları](https://developers.google.com/workspace/gmail/design/css) gibi uygulamaya özgü işlemler, gerçek okuyucu, ekran okuyucu ve kapsamlı erişilebilirlik incelemesi açık.
+
+**M2c-07.** Türkçe ve İngilizce gövdelerde performans kaybı, erişilememe ve düzelme anlamları, olay kodu ve güncel bilgiyi kontrol etme yönlendirmesi tutarlı. Konu aynı dilde üç durumda da aynı. Örnekler kullanıcıya etkisini, çalışmaya devam eden işlemleri ve sonraki güncellemenin zaman dilimli saatini sağlamıyor. Üreticinin doğrulamadığı bilgiyi eklemeyin. Gerçek akış için içerik kapsamını üreticiyle kararlaştırın. Bağımsız dil onayı ve ürünle geri dönüş kanıtı bekleniyor.
+
+**M2c-08.** Yerel teknik provayı kabul ettim. [Arşiv prosedürü](../../../runbooks/catalog.md) ile ikinci nesil paketi doğruladım. Üçüncü nesilden kurtarmada dördüncü nesil kapalı ve izinleri boş üretildi. [Katalog testi](../../../../test/catalog.test.ts) üçüncü uygulama izolasyonunu, eski işin iptalini ve ayrı beşinci nesil iznini kapsıyor. [Özel rol testi](../../../../test/private.test.ts) yayın sırasını sınar.
+
+Temiz kaynakta [yayın provası ve ayrı doğrulama](../../../engineering/delivery.md) için `pnpm release:check` ve çıktıda tutulan değerlerle `node scripts/release.mjs verify` geçti. 86 bağımlılık kaydı doğrulandı ve 9 olumsuz örnek reddedildi. Paket SHA-256 `38a550bfa2943a0d1578ca86bf71601c875def45a4cc005d44a399f60c69f47f`. Paketin `files` alanındaki OpenAPI, üç istek örneği, katalog profilleri ve referans dosyası kaynakla bayt düzeyinde eşleşti. İki geçici anahtar aynı provada üretildi. Bağımsız imza, korumalı arşiv ve başka ekibin teslim onayı açık. Önceki durdurma ve geri alma adımları geçerli.
