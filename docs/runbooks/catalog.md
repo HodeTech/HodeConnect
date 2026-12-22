@@ -2,6 +2,13 @@
 
 **M2c · Yerel geliştirme.** Bu prosedürü yalnız yalıtılmış geliştirme ortamında uygulayın. Platform mühendisi dağıtımı yürütür. Ürün ve içerik sahipleri metni ve hedefi, güvenlik sorumlusu izin ve veri kapsamını inceler. M2c-05, 07 ve 08 kanıtları tamamlanmadan üretime çıkılmaz.
 
+## 0.5.0 geçişi
+
+1. Tüm kapsamların onaylı kaynak dosyalarını ve her metin sürümünün gerçek sahibini karşılaştırın. Kullanılmayan ve `draining` sürümler dahil her `catalog.products[]` kaydına doğrulanmış tam `owner` değerini yazın. Kapsamı bilinmeyen bir kayda üst dizinin adını otomatik eklemeyin. Başka üründen kopyalanmış bir metni incelemeden yeniden etiketlemeyin.
+2. Önceki dosya yeni süreçte sahiplik olmadan açılmaz. Yalnız sahiplik beyanı eklemek mevcut nesil, sürüm ve kuyruk özetlerini korur. SQL veya yetki değişikliği gerekmez. Profil dosyasının ve OpenAPI'nin arşiv özetleri değişir. Eski paketi ve doğrulayıcısını saklayın. Güncel [katalog kilidini](../../contracts/catalog/uptimefinch.lock.json) karşılaştırın. Eski SES profili onayını taşımayın. Dosyayı, planı ve izinleri tekrar inceleyin.
+3. Kopyaları varsayılan olarak kapalı tutun. Yetki gerekiyorsa yeni bir `alerts` metin sürümü, `allowCopies: true`, açık dil izni ve daha yüksek nesil kullanın. Hesabı her alıcı için ayrı yapın. İzinli gerçek posta kutusu testlerinde bu seçenek yasaktır. İptal için bekleyen sürümü `draining` bırakırsanız gönderebilir. Engellemek için izni kaldırın.
+4. Eski ve yeni süreçleri karıştırmayın. Gönderimler kapalıyken API, ardından aynı dosyayla işçi ve geri bildirim süreçlerini başlatın. Yazma yetkili anahtarla `GET /v1/templates` sahiplik, dil, parametre ve kopya sınırlarını doğrulayın. Sorunda kabul ve taşımayı durdurun. Bekleyen her kimliği uzlaştırın. Onaylı dosya ve uyumlu derleme ile daha yüksek nesilde düzeltin. Eski işçiyi kopyalı işlerle çalıştırmayın.
+
 ## Başlangıç ve şema önkoşulları
 
 1. Kuruluş, proje, uygulama ve ortamın tamamını doğrulayın. Bilinen son sağlam uygulama derlemesini, gözden geçirilmiş içerik paketini, veritabanı geri yükleme noktasını ve değişiklik kaydını belirleyin. Anahtarları, ham istekleri veya kayıt dosyasını iş takip sistemine eklemeyin.

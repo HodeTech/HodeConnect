@@ -20,12 +20,18 @@ function demoToken() {
   );
 }
 const token = demoToken();
+const expected =
+  process.env.HM_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
 async function call(path, options = {}, attempt = 0) {
   const response = await fetch("http://127.0.0.1:3100/v1/" + path, {
     ...options,
     redirect: "error",
     signal: AbortSignal.timeout(5000),
-    headers: { Authorization: "Bearer " + token, ...options.headers },
+    headers: {
+      Authorization: "Bearer " + token,
+      "X-HodeMail-Expected-Scope": expected,
+      ...options.headers,
+    },
   });
   const data = await response.json().catch(() => null);
   // Never print a cursor, token, request body or raw error.
@@ -66,8 +72,6 @@ async function call(path, options = {}, attempt = 0) {
 }
 const app = await call("capabilities");
 assert.equal(app.environment, "development");
-const expected =
-  process.env.HM_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
 assert.equal(
   [app.organization, app.project, app.application, app.environment].join("/"),
   expected,
@@ -94,6 +98,17 @@ assert(
       (!body.replyTo || t.replyProfiles.includes(body.replyTo)),
   ),
 );
+const { templates } = await call("templates");
+const entry = templates.find(
+  (t) =>
+    t.owner === expected &&
+    t.sender.profile === body.sender &&
+    t.key === body.template.key &&
+    t.version === body.template.version &&
+    t.locale === body.template.locale,
+);
+assert(entry, "Missing active template for this application");
+body.sender = entry.sender;
 const now = Date.now();
 const utc = (ms) => new Date(ms).toISOString().slice(0, 19) + "Z";
 if (scenario === "renewal") {

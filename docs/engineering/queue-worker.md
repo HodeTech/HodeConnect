@@ -1,6 +1,8 @@
 # HodeMail kuyruğu ve işçi süreçleri
 
-**0.4.0 · yerel çalışma modeli.** Gönderim kuyruğu PostgreSQL’deki `hm_message` tablosudur. Mesajın durumu ve zamanı, gönderim için seçilip seçilemeyeceğini belirler. Ayrı bir broker’a ikinci bir yazma gerekmiyor. Uygulamanın kendi veritabanı ile HodeMail arasında ortak işlem yoktur. Ürün, iş kararı ile e-posta niyetini kendi çıkış tablosunda birlikte saklar ve aynı niyeti sabit bir anahtarla gönderir.
+**0.5.0 · yerel çalışma modeli.** Gönderim kuyruğu PostgreSQL’deki `hm_message` tablosudur. Mesajın durumu ve zamanı, gönderim için seçilip seçilemeyeceğini belirler. Ayrı bir broker’a ikinci bir yazma gerekmiyor. Uygulamanın kendi veritabanı ile HodeMail arasında ortak işlem yoktur. Ürün, iş kararı ile e-posta niyetini kendi çıkış tablosunda birlikte saklar ve aynı niyeti sabit bir anahtarla gönderir.
+
+[Kopyalı istekte](../decisions/0010-scoped-submission.md) her alıcı ayrı bir iş ve olay dizisi alır. Tüm ilk kayıtlar tek işlemde yazılır. Asıl iş eski niyet özetini, kopyalar aynı anahtar ve listedeki konumdan türetilen ayrı özetleri kullanır. Eksik veya değişmiş eşleşme tekrar kabulde `409` verir. İşçi şifreli kayıttaki hedefleri satırın alıcı özetiyle eşleştirir. Her zarfın deneme, iptal, son tarih, kota ve kanıt kuralları aşağıdaki gibidir.
 
 ## Üç ayrı akış
 

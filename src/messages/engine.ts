@@ -44,7 +44,7 @@ export const brandProfile = z
   .refine((brand) => !(brand.mark && brand.logo), "Choose one decorative mark");
 type Brand = z.infer<typeof brandProfile>;
 
-const fields: Record<Key, string[]> = {
+export const fields: Record<Key, string[]> = {
   "sign-in-code": ["code"],
   "monitor-change": ["monitor", "state", "incidentId"],
   "renewal-reminder": ["plan", "renewalDate", "billingUrl"],

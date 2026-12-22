@@ -11,7 +11,7 @@
 | Kuyruk | [İş seçimi, tekrar ve kanıt](engineering/queue-worker.md), [ortak bütçe ve rezervasyon](roadmap/phases/02-hardening/handoff.md) | [Onaylı tarife, hacim ve maliyet sınırları](roadmap/phases/00-scope/README.md) |
 | Gözlemlenebilirlik | [M2b panel, iz, metrik ve alarm deneyi](runbooks/observability.md) | [Üretim gereksinimleri](roadmap/phases/02b-observability/README.md) |
 | Teknik inceleme | [Temizlik, okuma, işçi ve kanıt deneyleri](roadmap/phases/02-hardening/review.md) | [Birleşme sonrası CI ve SonarCloud takibi](roadmap/phases/02-hardening/operations.md#pr-1-merge) |
-| Uygulama sözleşmesi | [Beş REST işlemi](../contracts/openapi.yaml), üç örnek ve Türkçe istemci rehberi | Gerçek ürünün çıkış kuyruğu, şablon onayı ve sürüm uyumu |
+| Uygulama sözleşmesi | [Altı REST işlemi](../contracts/openapi.yaml), dört örnek ve Türkçe istemci rehberi | Gerçek ürünün çıkış kuyruğu, şablon onayı ve sürüm uyumu |
 | Servis ayrımı | [Ayrı roller, mTLS](runbooks/private.md), anahtar kapsamı ve satır politikaları | [Hedef ağ ve kimlik yönetimi](engineering/security.md) |
 | İş akışı | Tekilleştirme, planlama, iptal, olay günlüğü ve [süreç kesintileri](roadmap/phases/01-rest/implementation.md) | [Ürün tüketicisinde uzlaştırma](integrations/events.md) |
 | Operasyon | [Anahtar iptali ve durdurma](runbooks/access.md), [yalıtılmış kurtarma](runbooks/recovery.md) | [Bağımsız nöbet ve şifreli yedekten kurtarma onayı](runbooks/recovery.md) |

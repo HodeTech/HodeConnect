@@ -32,7 +32,7 @@ HodeMail gives product backends a consistent delivery API and gives operators ev
 | S17 · Operations | A key leaks or one application suddenly sends too much | Stop that app, revoke keys, preserve evidence, maintain isolated capacity | Investigate queued items before resuming. |
 | S18 · Later evaluation | External organizations request independent projects or white-label sending | Revisit onboarding, brand ownership, contracts, billing, isolation and abuse reviews | No public self-service or shared production accounts without a separate decision. |
 | S19 · Development | Local previews, integration tests and staging | Offline sink by default, deterministic events, synthetic contacts | Disallow production credentials and real recipient routing. Vendor tests require separate approval. |
-| S20 · Legacy | A tool only supports SMTP or needs CC and BCC | Evaluate a constrained authenticated gateway and thread semantics | Pilot rejects raw MIME, arbitrary headers and multi-recipient delivery. |
+| S20 · Legacy | A tool only supports SMTP or needs CC and BCC | Evaluate a constrained authenticated gateway and thread semantics | Clients cannot submit raw MIME or arbitrary headers. [Scoped alert copies](decisions/0010-scoped-submission.md) create independent deliveries. |
 
 ## Eligibility and unsubscribe order
 

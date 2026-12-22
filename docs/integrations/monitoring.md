@@ -4,6 +4,8 @@
 
 [UptimeFinch bildirim servisi](../roadmap/phases/00-scope/decisions.md) şirket içinde isteğe bağlı, kritik olmayan durum güncellemeleri için seçildi. Eski gönderici onaylı geçişe kadar sorumlu kalır. Nöbet çağrıları ve HodeMail kesinti alarmı için ayrı kanal gerekir. Henüz gerçek ürün bağlantısı veya gönderim onayı yok.
 
+[Kopya örneği](../../contracts/examples/alert-copies.json) yalnız konsol kataloğunda açıktır. UptimeFinch’in mevcut ürün izni kopya içermez. CC tüm alıcılara görünür. Aboneleri birbirine açıklayacak bir CC listesi oluşturma. İzinli bir iç alarmda bile her alıcının erişim hakkını denetle.
+
 Abonelik kararları ve durum yayını UptimeFinch’e aittir. [Relavium Portal](relavium.md) ile alıcı listesi, uygulama anahtarı veya olay konumu paylaşma. S03 örneği genel durum sayfası bildirimlerini tek başına doğrulamaz.
 
 1. `notifier` servisine `alerts` profili ve `messages.write` tanımla. Her alıcı için ilgili aboneliği ve tercihleri ürün kontrol eder. Bir durum geçişi ve alıcı için bir iş anahtarı sakla. Aynı olayın farklı geçişlerinde farklı anahtar kullan.

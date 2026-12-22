@@ -1,0 +1,114 @@
+{
+  "organization": "hodetech",
+  "project": "sample",
+  "app": "backend",
+  "environment": "development",
+  "enabled": true,
+  "limitPerMinute": 30,
+  "recipientLimitPerHour": 10,
+  "route": {
+    "type": "sink"
+  },
+  "support": "support@example.org",
+  "accountOrigin": "https://app.example.org",
+  "catalog": {
+    "scope": "hodetech/sample/backend/development",
+    "generation": 1,
+    "brands": [
+      {
+        "revision": "sample-1",
+        "domain": "example.org",
+        "name": "Sample",
+        "accent": "#007660"
+      }
+    ],
+    "products": [
+      {
+        "owner": "hodetech/sample/backend/development",
+        "revision": "sample-accounts-1",
+        "sender": "accounts",
+        "key": "sign-in-code",
+        "version": 1,
+        "copy": {
+          "tr-TR": {
+            "subject": "Sample giriş kodunuz",
+            "body": "Sample giriş kodunuz {{code}}. Bu kodu kimseyle paylaşmayın."
+          },
+          "en-US": {
+            "subject": "Your Sample sign-in code",
+            "body": "Your Sample sign-in code is {{code}}. Do not share this code."
+          }
+        }
+      },
+      {
+        "owner": "hodetech/sample/backend/development",
+        "revision": "sample-alerts-1",
+        "sender": "alerts",
+        "key": "monitor-change",
+        "version": 1,
+        "allowCopies": true,
+        "copy": {
+          "tr-TR": {
+            "subject": "Sample durum güncellemesi",
+            "body": "{{monitor}} için durum değişti ({{state}}). Olay kodu {{incidentId}}. Güncel bilgiyi Sample üzerinden kontrol edin."
+          },
+          "en-US": {
+            "subject": "Sample monitor update",
+            "body": "The status of {{monitor}} changed to {{state}}. Incident ID {{incidentId}}. Check Sample for the latest status."
+          }
+        }
+      },
+      {
+        "owner": "hodetech/sample/backend/development",
+        "revision": "sample-billing-1",
+        "sender": "billing",
+        "key": "renewal-reminder",
+        "version": 2,
+        "copy": {
+          "tr-TR": {
+            "subject": "Aboneliğiniz yenilenecek",
+            "body": "{{plan}} aboneliğiniz {{renewalDate}} tarihinde yenilenecek. Aboneliğinizi yönetin {{billingUrl}}"
+          },
+          "en-US": {
+            "subject": "Upcoming renewal",
+            "body": "Your {{plan}} subscription renews on {{renewalDate}}. Manage your plan at {{billingUrl}}"
+          }
+        }
+      }
+    ],
+    "grants": [
+      {
+        "brand": "sample-1",
+        "template": "sample-accounts-1",
+        "locales": [
+          "tr-TR",
+          "en-US"
+        ],
+        "state": "active"
+      },
+      {
+        "brand": "sample-1",
+        "template": "sample-alerts-1",
+        "locales": [
+          "tr-TR",
+          "en-US"
+        ],
+        "state": "active"
+      },
+      {
+        "brand": "sample-1",
+        "template": "sample-billing-1",
+        "locales": [
+          "tr-TR",
+          "en-US"
+        ],
+        "state": "active"
+      }
+    ]
+  },
+  "from": {
+    "accounts": "accounts@example.org",
+    "billing": "billing@example.org",
+    "alerts": "alerts@example.org"
+  }
+}

@@ -16,6 +16,7 @@
     ],
     "products": [
       {
+        "owner": "hodetech/sample-ops/watcher/development",
         "revision": "watcher-1",
         "sender": "alerts",
         "key": "monitor-change",

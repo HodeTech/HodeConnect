@@ -202,6 +202,7 @@ test("M1-01 | credential pressure affects all operations and leaves a sibling ke
   const id = opaque("msg");
   for (const [method, path] of [
     ["GET", "capabilities"],
+    ["GET", "templates"],
     ["GET", "events"],
     ["GET", "messages/" + id],
     ["POST", "messages/" + id + "/cancel"],
@@ -875,12 +876,14 @@ test("M2-01 | online revocation across HTTP, rotation, pause and isolation", asy
     );
     await act("revoke", "0", "INC-48", id);
     await call("capabilities", 401);
+    await call("templates", 401);
     await call("messages/" + submitted.id, 401);
     await call("messages/" + submitted.id + "/cancel", 401, token, cancel);
     await call("events", 401);
     await send(k, code, 401);
     assert.deepEqual(await send(k, code, 202, rotated), submitted);
     await act("pause", "1", "INC-48");
+    await call("templates", 200, rotated);
     await send(randomToken(), code, 503, rotated);
     assert.deepEqual(await send(k, code, 202, rotated), submitted);
     await send(randomToken(), code, 202, other);

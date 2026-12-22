@@ -11,6 +11,7 @@ const max = 32768;
 function allowed(method: string, path: string) {
   if (method === "GET")
     return (
+      path === "/v1/templates" ||
       path === "/v1/capabilities" ||
       /^\/v1\/messages\/msg_[A-Za-z0-9_-]{16,64}$/.test(path) ||
       /^\/v1\/events(?:\?[A-Za-z0-9_.~*=&%+-]*)?$/.test(path)
@@ -138,6 +139,7 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
           return stop(403, "forbidden");
         const headers: Record<string, string> = {
           authorization: "Bearer " + token,
+          "X-HodeMail-Expected-Scope": scope(app),
         };
         const accept = req.headers.accept ?? "application/json";
         if (!accepts.includes(accept)) return stop(400, "bad_request");

@@ -1,0 +1,23 @@
+{
+  "sender": {
+    "organization": "hodetech",
+    "project": "sample",
+    "application": "backend",
+    "environment": "development",
+    "profile": "alerts"
+  },
+  "to": {
+    "address": "oncall@example.org",
+    "cc": [{"address": "operations@example.org"}],
+    "bcc": [{"address": "audit@example.org"}]
+  },
+  "template": {
+    "key": "monitor-change",
+    "version": 1,
+    "locale": "tr-TR",
+    "variables": {"monitor": "Public API", "state": "degraded", "incidentId": "inc_01ABC"}
+  },
+  "reference": "incident_01ABC",
+  "expiresAt": "2027-02-01T10:10:00Z",
+  "labels": {"feature": "monitoring"}
+}

@@ -1,6 +1,6 @@
 # Bir ürünü HodeMail’e bağlamak
 
-Ürününüze özel metin ve marka için [katalog denemesini](integrations/catalog.md) izleyin. İstemci isteği değişmez. Keşif yalnız etkin izinleri gösterir. [İşçi](engineering/queue-worker.md) kuyruktaki mesajı kabul edildiği içerikle işler.
+Ürününüze özel metin ve marka için [katalog denemesini](integrations/catalog.md) izleyin. Tek alıcılı eski istekler geçerlidir. Keşif yalnız etkin izinleri gösterir. [İşçi](engineering/queue-worker.md) kuyruktaki mesajı kabul edildiği içerikle işler.
 
 Bu rehber [yerel pilot](../README.md) içindir. Ürün, alıcının kim olduğunu ve mesajın ne zaman geçersiz olacağını belirler. HodeMail kayıt, şablon, kuyruk, sağlayıcı ve teslimat takibini yönetir. Ürünün kendi işlem kaydıyla gönderim niyetini birlikte sakla. Bir ödeme ya da oturum açma işlemini e-posta durumuna dayanarak onaylama.
 
@@ -14,9 +14,10 @@ Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md)
 2. **Mesaj gönder** içinde bir örnek seç. İlk gönderimde düzenlenmemiş örneğin tarihleri güncellenir. Düzenlediğin JSON için UTC tarihlerini kendin kontrol et. **Gönder** ile dönen `202` kaydı doğrular. **Durumu sorgula** son durumu getirir. Bu demoda `delivered` yerel teslimat simülasyonudur.
 3. Aynı içeriği aynı anahtarla tekrar gönderdiğinde aynı kimlik döner. İçeriği değiştirirsen `409` alırsın. Yeni bir mesaj için **Başlıklar → Yeni anahtar üret** düzenlediğin gövdeyi korur. **Yeni istek** örneği güncel tarihler ve yeni anahtarla baştan yükler.
 4. **Planlı yenileme → Gönder → İptale geç → Gönder** ile beş dakika sonrasına planlanan mesajı iptal et. **Olay akışı → Gönder** ile değişiklikleri ve sonraki sayfanın imlecini incele.
-5. Oturum bitince `pnpm demo:ui` ile yeniden başlat ve sayfayı yenile. Önceki mesajlar yeni demoya taşınmaz.
+5. **Şablonlar → Gönder** ile etkin dilleri ve değişkenleri gör. **monitor-change · v1 · tr-TR → CC/BCC ile hazırla** seçeneği yeni bir örnek doldurur. **Gönder** sonrasında sağ alttaki listeden **Asıl**, **CC 1** veya **BCC 1** seçip **Durumu sorgula** ile yalnız seçtiğin alıcıyı izle.
+6. Oturum bitince `pnpm demo:ui` ile yeniden başlat ve sayfayı yenile. Önceki mesajlar yeni demoya taşınmaz.
 
-Güvendiğin, paylaşılmayan bir geliştirme bilgisayarında yalnızca sentetik verilerle çalış. Konsol, beş işlemi yerel sunucu üzerinden çağırır. Makinedeki diğer süreçler de bu demoya erişebilir. Portları paylaşma veya dışarı yönlendirme. Ürün uygulamalarında erişim anahtarını kendi sunucunda tut.
+Güvendiğin, paylaşılmayan bir geliştirme bilgisayarında yalnızca sentetik verilerle çalış. Konsol, altı işlemi yerel sunucu üzerinden çağırır. Makinedeki diğer süreçler de bu demoya erişebilir. Portları paylaşma veya dışarı yönlendirme. Ürün uygulamalarında erişim anahtarını kendi sunucunda tut.
 
 ### İstekleri düzenle ve kontrol et
 
@@ -29,7 +30,7 @@ Her işlemde **Dokümantasyon** ile yetkiyi, alan kurallarını, örnek yanıtı
 
 | Kural | Davranış |
 | --- | --- |
-| İstek öncesi | Seçili işlemin betik panelinde gösterilen alanları değiştirir. Gövdede var olan alanlara ve `body.reference` alanına yazabilirsin. Anahtar yalnızca Başlıklar’dan değiştirilir. Betik mesaj kimliğini değiştirirse yeni kimliği doğrula. Durumu sorgula ve Sonraki sayfa kısayolları seçtiğin kimliği veya imleci korur. |
+| İstek öncesi | Seçili işlemin betik panelinde gösterilen alanları değiştirir. Gövdede var olan alanlara ve `body.reference` alanına yazabilirsin. Örneğin `body.to.cc.0.address` ilk CC adresini değiştirir. `body.copies.bcc.0.id` yanıtında ilk gizli alıcının kimliğini verir. Anahtar yalnızca Başlıklar’dan değiştirilir. Betik mesaj kimliğini değiştirirse yeni kimliği doğrula. Durumu sorgula ve Sonraki sayfa kısayolları seçtiğin kimliği veya imleci korur. |
 | Dinamik değerler | `{{uuid}}` ve UTC’de 300 saniye sonrası için `{{now+300}}` kullan. Değişkeni değerin tamamı olarak yaz. Aynı gönderimi tekrarlarken son 32 anahtarın üretilen değerleri korunur. Yeni gönderim için yeni anahtar üret. |
 | `expect` | Değer ve türü birlikte karşılaştırır. `{"exists":true}` alanın varlığını denetler. `body.items.0.kind` ilk olay türünü okur. |
 | `save` | Bütün kontroller geçerse seçilen tekil değerleri birlikte kaydeder. Hata olursa önceki değişkenler korunur. HTTP yanıtı ve test sonucu ayrı gösterilir. |
@@ -44,6 +45,7 @@ Betikler yalnızca bu sayfanın belleğinde tutulur. Her editör için 4096 kara
 | --- | --- |
 | `summary`, `description`, `responses.<kod>.description` | İşlem adı, rehber, yanıtlar ve hata önerileri |
 | `x-hodemail-console.hint`, `permission`, `fields`, `usage` | Kısa açıklama, yetki, alan kılavuzu ve işleme özel kullanım |
+| `x-hodemail-console.variables` | Şablonlar kartlarında `şablon-anahtarı.alan` karşılığı Türkçe açıklama. Türler ve sınırlar API’den gelir. |
 | `x-hodemail-console.examples` | Gönderim örneklerinin adları ve sırası. Gövde verileri temel sözleşmedeki dosyalardan gelir. |
 | `x-hodemail-console.before`, `after`, `beforeHint` | İki editördeki **Örnek yükle** seçenekleri ve isteğe bağlı açıklama |
 | Kök `x-hodemail-console` | Ortak erişim açıklaması, istek takibi ve betik yardımı |
@@ -122,7 +124,19 @@ Her çağrıda `Authorization: Bearer <anahtar>` gönder. Örnek bir kimlik serv
 | [billing](../contracts/examples/renewal.json) | `plan`, `renewalDate` (YYYY-MM-DD), `accountPage=billing`. İsteğe bağlı `replyTo=support` ve `labels.feature=subscription` | İsteğe bağlı `sendAt` en çok 7 gün ileri, son geçerlilik planlanan zamandan en çok 24 saat sonra. |
 | [alerts](../contracts/examples/incident.json) | `monitor`, `state` (down, degraded, recovered), `incidentId`. İsteğe bağlı `labels.feature=monitoring` | Hemen, en çok 15 dakika. |
 
-Tek alıcı, en çok 32 KiB, UTF-8 JSON. `to.name` isteğe bağlı. Tarihler UTC ve tam saniye. `reference` en fazla 96 karakterlik isteğe bağlı, kişisel veri taşımayan bir iş referansıdır. Okuyuculara ve olaylara aynen gider. Şablonlardaki serbest metinleri yalnızca güvenilir ürün verisinden doldur. Kodları, adresleri veya anahtarları loglama.
+Bir asıl alıcı ve izinli bildirimlerde isteğe bağlı kopyalar, en çok 32 KiB, UTF-8 JSON. `to.name` isteğe bağlı. Tarihler UTC ve tam saniye. `reference` en fazla 96 karakterlik isteğe bağlı, kişisel veri taşımayan bir iş referansıdır. Okuyuculara ve olaylara aynen gider. Şablonlardaki serbest metinleri yalnızca güvenilir ürün verisinden doldur. Kodları, adresleri veya anahtarları loglama.
+
+## Uygulama ve kopyalar
+
+Anahtarı kendi yapılandırmandaki kurum, proje, uygulama ve ortamla karşılaştır. Altı işlemde de isteğe bağlı `X-HodeMail-Expected-Scope: hodetech/sample/backend/development` başlığı yanlış anahtarla işlem yapılmasını önler. Kapsamı sunucu belirler. Farklı bir değer gönderirsen `403` alırsın. Beklediğin kapsamı aynı çağrının cevabından üretme.
+
+`messages.write` ile `GET /v1/templates` çağır. `owner`, `key`, `version` ve `locale` eşleşen kaydın `sender` nesnesini gönder. `variables` bir JSON Schema nesnesidir. `required` alanlarını ve `properties` içindeki tipleri, seçenekleri ve sınırları doğrula. [Katalog yazımı](integrations/catalog.md) metnin nasıl değiştirildiğini açıklar. Eski `"sender": "alerts"` biçimi anahtarın kapsamını kullanır. Hatalı bir anahtarı ayrıca tespit etmek için yeni nesneyi veya kapsam başlığını kullan.
+
+[Kopyalı istek örneğinde](../contracts/examples/alert-copies.json) `to.address` asıl alıcıdır. `to.cc` ve `to.bcc` ayrı ayrı en fazla dört adet `{"address":"…","name":"…"}` nesnesi alır. İsim isteğe bağlıdır. Boş listeyi hiç gönderme. Adresler büyük küçük harf farkıyla dahi tekrarlanamaz. Asıl adres ve CC herkese görünür. Bir kopyayı iptal etmek, görünen adresini diğer iletilerden silmez. Gizli adresleri gövdeye, etiketlere veya referansa yazma.
+
+Kopyalar yalnız `maxCopiesPerList` sıfırdan büyükse kullanılabilir. Kayıt tüm alıcılar için aynı işlemde gerçekleşir. Hatalı alan veya dakika kotasından büyük grup `422`, izin eksikliği `403`, geçici kota aşımı `429` verir. Bir adresin engeli yalnız o adreste `suppressed` üretir. Tüm alıcılar kota kullanır. Tekrar için anahtarı, gönderici biçimini, liste sırasını ve zamanı sabit tut.
+
+`202` ve `Location` asıl mesajı gösterir. Kopya varsa `copies.cc` ve `copies.bcc` içinde her alıcının kimliği ve durumu istek sırasıyla döner. Adresler dönmez. Her kimliği ayrı kaydet. Durum, iptal, olay, yeniden deneme ve ücretlendirme alıcı bazındadır. Aynı referans altında farklı sonuçlar oluşabilir.
 
 ## 3. Durumu izle veya iptal et
 
@@ -138,7 +152,7 @@ Tek alıcı, en çok 32 KiB, UTF-8 JSON. `to.name` isteğe bağlı. Tarihler UTC
 | bounced, complained, suppressed | Otomatik yeniden gönderme. Şikâyet ve kalıcı geri dönüşlerde ilgili alıcı engellenir. |
 | cancelled, expired, failed | Bu iş sona erdi. Yeni iş gerekiyorsa ürün uygunluğu yeniden değerlendirsin. |
 
-`409 conflict` aynı anahtarın farklı bir istekle kullanıldığını, `409 too_late` ise iptalin geç kaldığını belirtir. Beş işlemin her birinde süreç başına kaynak ve anahtar sınırı uygulanır. Yeni gönderimde kalıcı kota da denetlenir. `429` yanıtında `Retry-After` saniyesine uy. Gönderim için aynı anahtar ve gövdeyi, okumalar için aynı adres ve sorguyu, olaylarda son kalıcı `after` değerini koru. İptali aynı kimlikle gövdesiz ve anahtarsız yinele. Geçerli bir anahtar sonradan iptal edilirse 401 alınır. Servis duraklatıldığında yeni kayıtlar için 503 ve 30 saniyelik bekleme önerisi döner. Mevcut bir kaydı aynı istekle tekrar okuma, olay takibi ve iptal çalışır. 503 veya bağlantı kaybında varsa bekleme süresine uy. Aynı işlemi giderek uzayan ve rastgele değişen aralıklarla sınırlı sayıda dene. Süresi geçmiş kodu yenilemek için önce eski kodu üründe geçersiz kıl. [Tüm hata kodları](application-api.md) ve [alan şemaları](../contracts/openapi.yaml) sözleşmenin parçasıdır.
+`409 conflict` aynı anahtarın farklı bir istekle kullanıldığını, `409 too_late` ise iptalin geç kaldığını belirtir. Altı işlemin her birinde süreç başına kaynak ve anahtar sınırı uygulanır. Yeni gönderimde kalıcı kota da denetlenir. `429` yanıtında `Retry-After` saniyesine uy. Gönderim için aynı anahtar ve gövdeyi, okumalar için aynı adres ve sorguyu, olaylarda son kalıcı `after` değerini koru. İptali aynı kimlikle gövdesiz ve anahtarsız yinele. Geçerli bir anahtar sonradan iptal edilirse 401 alınır. Servis duraklatıldığında yeni kayıtlar için 503 ve 30 saniyelik bekleme önerisi döner. Mevcut bir kaydı aynı istekle tekrar okuma, olay takibi ve iptal çalışır. 503 veya bağlantı kaybında varsa bekleme süresine uy. Aynı işlemi giderek uzayan ve rastgele değişen aralıklarla sınırlı sayıda dene. Süresi geçmiş kodu yenilemek için önce eski kodu üründe geçersiz kıl. [Tüm hata kodları](application-api.md) ve [alan şemaları](../contracts/openapi.yaml) sözleşmenin parçasıdır.
 
 ## 4. Olayları bağımsız tüket
 

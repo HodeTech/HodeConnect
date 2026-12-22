@@ -1,8 +1,8 @@
 import { compose, engineRevision } from "./engine.js";
 import { edition } from "./catalog.js";
 import type { RenderedMail } from "../../contracts/provider.js";
-import type { Submission } from "./model.js";
-import { type App, digest } from "../access/registry.js";
+import type { Submission, Recipient } from "./model.js";
+import { type App, digest, scope } from "../access/registry.js";
 import { canonicalize } from "json-canonicalize";
 
 export const leaseRoute = (app: App) => digest(canonicalize(app.route));
@@ -40,12 +40,24 @@ export const legacyBinding = (app: App) =>
       renderer: "pilot-1",
     }),
   );
+function mailbox(recipient: Recipient) {
+  return {
+    address: recipient.address,
+    ...(recipient.name ? { displayName: recipient.name } : {}),
+  };
+}
 export function render(
   app: App,
   b: Submission,
   attemptId: string,
   pin?: string,
+  destination: Recipient = b.to,
 ): RenderedMail {
+  if (
+    (b.expectedScope && b.expectedScope !== scope(app)) ||
+    (app.catalog && app.catalog.scope !== scope(app))
+  )
+    throw Error("Foreign application");
   const t = b.template;
   const from = app.from[b.sender];
   if (!from || (b.replyTo && !app.support)) throw Error("Sender unavailable");
@@ -66,10 +78,10 @@ export function render(
     expiresAt: b.expiresAt,
     tracking: "disabled",
     from: { address: from },
-    to: {
-      address: b.to.address,
-      ...(b.to.name ? { displayName: b.to.name } : {}),
-    },
+    to: mailbox(destination),
+    ...((b.to.cc || b.to.bcc) && {
+      visible: { to: mailbox(b.to), cc: (b.to.cc ?? []).map(mailbox) },
+    }),
     ...(b.replyTo && app.support ? { replyTo: { address: app.support } } : {}),
   };
 }

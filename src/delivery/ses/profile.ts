@@ -16,7 +16,8 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
     !catalog ||
     !Object.keys(from).length ||
     (route.type === "ses-test" &&
-      (from.accounts !== undefined ||
+      (catalog.products.some((p) => p.allowCopies) ||
+        from.accounts !== undefined ||
         Object.keys(from).length !== 1 ||
         catalog.grants.filter((grant) => grant.state === "active").length !==
           1)) ||

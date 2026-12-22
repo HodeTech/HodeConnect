@@ -31,6 +31,7 @@ const operation = z.strictObject({
     permission: prose,
     fields: dictionary,
     usage: dictionary.optional(),
+    variables: dictionary.optional(),
     before: z.record(z.string(), z.unknown()),
     after: z.record(z.string(), z.unknown()),
     beforeHint: prose.optional(),

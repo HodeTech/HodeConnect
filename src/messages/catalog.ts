@@ -14,6 +14,8 @@ import {
 import { templates } from "./templates.js";
 
 const product = z.strictObject({
+  owner: z.string().min(1).max(200),
+  allowCopies: z.literal(true).optional(),
   revision,
   sender: z.enum(["accounts", "alerts", "billing"]),
   key: z.enum(["sign-in-code", "monitor-change", "renewal-reminder"]),
@@ -38,11 +40,20 @@ type Profiles = Partial<Record<Sender, string | undefined>>;
 type Grant = z.infer<typeof grant>;
 const hash = (value: unknown) =>
   createHash("sha256").update(canonicalize(value)).digest("hex");
+// The owner is a mandatory assertion of the scope already in the pin,
+// generation digest and scoped revision key. Keep pre-assertion hashes stable.
+function definition(
+  c: Catalog,
+  { owner, ...record }: Catalog["products"][number],
+) {
+  if (owner !== c.scope) throw Error("Foreign template owner");
+  return record;
+}
 function resolve(c: Catalog, permission: Grant) {
   const brand = c.brands.find((b) => b.revision === permission.brand);
   const product = c.products.find((t) => t.revision === permission.template);
   if (!brand || !product) throw Error("Missing catalog revision");
-  return { brand, product };
+  return { brand, product: definition(c, product) };
 }
 export function checkCatalog(c: Catalog, scope: string, from: Profiles) {
   if (c.scope !== scope) throw Error("Foreign catalog scope");
@@ -51,6 +62,9 @@ export function checkCatalog(c: Catalog, scope: string, from: Profiles) {
       throw Error("Duplicate revision");
   }
   for (const t of c.products) {
+    definition(c, t);
+    if (t.allowCopies && t.sender !== "alerts")
+      throw Error("Unsupported copy permission");
     const allowed = templates[t.sender];
     if (t.version !== allowed.version || t.key !== allowed.key)
       throw Error("Unsupported product contract");
@@ -84,6 +98,14 @@ export function published(c: Catalog, sender: Sender) {
   }
   return locale.options.filter((lang) => available.has(lang));
 }
+export function activeProduct(c: Catalog, sender: Sender, language: Locale) {
+  for (const g of c.grants) {
+    if (g.state !== "active" || !g.locales.includes(language)) continue;
+    const { product } = resolve(c, g);
+    if (product.sender === sender) return product;
+  }
+  return undefined;
+}
 export function artifacts(c: Catalog) {
   return [
     ...c.brands.map((b) => ({
@@ -94,7 +116,7 @@ export function artifacts(c: Catalog) {
     ...c.products.map((p) => ({
       kind: "product",
       revision: p.revision,
-      digest: hash(p),
+      digest: hash(definition(c, p)),
     })),
   ];
 }
@@ -106,7 +128,7 @@ export function catalogDigest(
   route: unknown,
 ) {
   return hash({
-    catalog: c,
+    catalog: { ...c, products: c.products.map((p) => definition(c, p)) },
     engineRevision,
     from,
     support: support ?? null,
@@ -140,6 +162,7 @@ export function edition(c: Catalog, body: Submission, pin?: string) {
       continue;
     const { brand, product } = resolve(c, grant);
     if (
+      ((body.to.cc || body.to.bcc) && !product.allowCopies) ||
       product.sender !== body.sender ||
       product.key !== t.key ||
       product.version !== t.version

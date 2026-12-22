@@ -438,3 +438,59 @@ test("M3-04 | intake loss, independent identity stop, late replay and rate-limit
     `synthetic drain: ${pending.length} deliveries, ${elapsed.toFixed(0)} ms, limit ${app.capacity!.provider.second}/s, no pending messages`,
   );
 });
+
+test("M3-03 | private copy admission, one simulator envelope per attempt, separate feedback and accounting", async () => {
+  const { app, r, calls, queue, start, ledger } = lab("copies");
+  const s = await start();
+  await gate(app);
+  await s.cycle();
+  const denied = {
+    ...s.body,
+    to: { ...s.body.to, bcc: [{ address: "outside@example.org" }] },
+  };
+  await assert.rejects(s.write.submit(s.caller, denied, randomToken()), {
+    status: 403,
+  });
+  s.body.to.cc = [{ address: address("bounce") }];
+  s.body.to.bcc = [{ address: address("complaint") }];
+  const key = randomToken();
+  const receipt = await s.post(key);
+  const ids = [
+    receipt.id,
+    receipt.copies!.cc[0]!.id,
+    receipt.copies!.bcc[0]!.id,
+  ];
+  for (const _ of ids) {
+    assert(await s.dispatch());
+    const call = calls.at(-1)!;
+    const destinations = call.input.Destination!.ToAddresses!;
+    assert.equal(destinations.length, 1);
+    const raw = Buffer.from(call.input.Content!.Raw!.Data!).toString();
+    assert(
+      raw.includes("To: " + address("success")) &&
+        raw.includes("Cc: " + address("bounce")),
+    );
+    assert(!raw.includes(address("complaint")));
+    queue.push(
+      event(
+        r,
+        call,
+        destinations[0] === address("bounce")
+          ? "Bounce"
+          : destinations[0] === address("complaint")
+            ? "Complaint"
+            : "Delivery",
+      ),
+    );
+    await s.cycle();
+  }
+  assert.equal(new Set(calls.map((c) => c.receipt)).size, 3);
+  const retry = await s.post(key);
+  assert.deepEqual(
+    [retry.state, retry.copies!.cc[0]!.state, retry.copies!.bcc[0]!.state],
+    ["delivered", "bounced", "complained"],
+  );
+  for (const id of ids)
+    assert.deepEqual(await ledger(id), [{ outcome: "debit" }]);
+  assert(!(await s.dispatch()));
+});

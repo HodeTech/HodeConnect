@@ -27,6 +27,7 @@
       ],
       "products": [
         {
+          "owner": "hodetech/relavium/identity/development",
           "revision": "relavium-copy-1",
           "sender": "accounts",
           "key": "sign-in-code",
@@ -91,6 +92,7 @@
       ],
       "products": [
         {
+          "owner": "hodetech/uptimefinch/notifier/development",
           "revision": "uptimefinch-copy-2",
           "sender": "alerts",
           "key": "monitor-change",
@@ -107,6 +109,7 @@
           }
         },
         {
+          "owner": "hodetech/uptimefinch/notifier/development",
           "revision": "uptimefinch-copy-1",
           "sender": "alerts",
           "key": "monitor-change",
@@ -175,6 +178,7 @@
       ],
       "products": [
         {
+          "owner": "hodetech/sample/billing/development",
           "revision": "sample-copy-1",
           "sender": "billing",
           "key": "renewal-reminder",

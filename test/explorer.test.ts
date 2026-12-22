@@ -16,21 +16,7 @@ import { Store } from "../src/storage/store.js";
 const token = randomToken();
 const app = registry([
   {
-    organization: "hodetech",
-    project: "sample",
-    app: "backend",
-    environment: "development",
-    enabled: true,
-    limitPerMinute: 30,
-    recipientLimitPerHour: 10,
-    route: { type: "sink" },
-    from: {
-      accounts: "accounts@example.org",
-      alerts: "alerts@example.org",
-      billing: "billing@example.org",
-    },
-    support: "support@example.org",
-    accountOrigin: "https://app.example.org",
+    ...JSON.parse(readFileSync("contracts/catalog/console.json", "utf8")),
     credentials: [
       {
         sha256: digest(token),
@@ -158,7 +144,7 @@ test("M1-01 | the browser console is limited to a local sample and public contra
   assert.deepEqual(await error.json(), { code: "demo_unavailable" });
 });
 
-test("M1-01/02/03 | exercise all five demo calls through a real API and PostgreSQL", async (t) => {
+test("M1-01/02/03 | exercise all six demo calls through a real API and PostgreSQL", async (t) => {
   const pool = new Pool({ connectionString: process.env.HM_DB! });
   t.after(() => pool.end());
   const clock = Date.parse("2027-02-01T10:00:00Z");
@@ -179,6 +165,20 @@ test("M1-01/02/03 | exercise all five demo calls through a real API and PostgreS
   };
   const call = (path: string, options: RequestInit = {}) =>
     fetch(origin + "/v1/" + path, { headers, ...options });
+  const templates = await call("templates");
+  assert.equal(templates.status, 200);
+  const available = (await templates.json()).templates;
+  assert.equal(available.length, 6);
+  const example = parse(readFileSync("contracts/openapi.yaml", "utf8")).paths[
+    "/v1/templates"
+  ].get.responses[200].content["application/json"].example;
+  assert.deepEqual(
+    available.find(
+      (entry: { key: string; locale: string }) =>
+        entry.key === "monitor-change" && entry.locale === "en-US",
+    ),
+    example.templates[0],
+  );
   const capabilities = await call("capabilities");
   assert.equal(capabilities.status, 200);
   assert(!(await capabilities.text()).includes(token));

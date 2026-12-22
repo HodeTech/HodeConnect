@@ -200,22 +200,17 @@ try {
     } else {
       if (demo) {
         const token = randomToken();
+        const sample = JSON.parse(
+          readFileSync("contracts/catalog/console.json", "utf8"),
+        );
+        if (
+          sample.route.type !== "sink" ||
+          sample.environment !== "development"
+        )
+          throw Error("Expected local sample");
+        if (!consoleDemo) delete sample.catalog;
         const entry = {
-          organization: "hodetech",
-          project: "sample",
-          app: "backend",
-          environment: "development",
-          enabled: true,
-          limitPerMinute: 30,
-          recipientLimitPerHour: 10,
-          route: { type: "sink" },
-          from: {
-            accounts: "accounts@example.org",
-            billing: "billing@example.org",
-            alerts: "alerts@example.org",
-          },
-          support: "support@example.org",
-          accountOrigin: "https://app.example.org",
+          ...sample,
           credentials: [
             {
               sha256: digest(token),

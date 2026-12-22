@@ -11,7 +11,12 @@ import { submission, validKey, validId, validCursor } from "./openapi.js";
 import { Problem } from "../messages/model.js";
 import { decode } from "../shared/json.js";
 import type { Observability } from "../observability/metrics.js";
-import { type App, type Right, authenticate } from "../access/registry.js";
+import {
+  type App,
+  type Right,
+  authenticate,
+  scope,
+} from "../access/registry.js";
 import { Store } from "../storage/store.js";
 import { opaque } from "../access/vault.js";
 
@@ -52,6 +57,7 @@ async function route(
     "idempotency-key",
     "content-encoding",
     "host",
+    "x-hodemail-expected-scope",
   ]) {
     if ((req.headersDistinct[header]?.length ?? 0) > 1) bad();
   }
@@ -64,6 +70,9 @@ async function route(
     "x-provider",
   ])
     if (req.headers[k] !== undefined) bad();
+  const expected = req.headers["x-hodemail-expected-scope"];
+  if (expected !== undefined && expected !== scope(caller.app))
+    throw new Problem(403, "forbidden");
   const { key } = caller;
   const need = (right: Right) => {
     if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
@@ -95,6 +104,10 @@ async function route(
   )
     bad();
   if (get && path === "/v1/capabilities") return store.describe(caller);
+  if (get && path === "/v1/templates") {
+    need("messages.write");
+    return store.templates(caller);
+  }
   if (get && path === "/v1/events") {
     need("events.read");
     const params = new URLSearchParams(query);

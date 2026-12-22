@@ -8,7 +8,7 @@ actions:
   - target: $
     update:
       x-hodemail-console:
-        authorization: Authorization başlığını yerel demo sunucusu ekler. Uygulama anahtarını tarayıcıya girme.
+        authorization: Authorization başlığını yerel demo sunucusu ekler. Uygulama anahtarını tarayıcıya girme. Tüm işlemlerde X-HodeMail-Expected-Scope başlığıyla beklenen kurum/proje/uygulama/ortam kontrol edilir.
         trace: Yanıttaki X-Request-Id ile isteği izleyebilirsin. Konsolun 502 yanıtı gönderimin sonucunu doğrulamaz.
           Aynı anahtar ve gövdeyi koru.
         help:
@@ -24,13 +24,12 @@ actions:
         /v1/messages:
           post:
             summary: Mesaj gönder
-            description: Tek alıcı için bir şablon isteğini kalıcı kuyruğa kaydeder. 202 alırsan aynı mesajı Durumu sorgula
+            description: Asıl alıcıyı ve izinli kopyaları aynı işlemde kuyruğa kaydeder. 202 alırsan aynı mesajı Durumu sorgula
               ile izle. Yanıttaki Location durum adresidir. Tarayıcı demosunda tüm teslimatlar simüle edilir.
             responses:
               "202":
                 description: id sabit mesaj kimliğidir. state son bilinen durumu gösterir. revision her değişiklikte artar.
-                  acceptedAt kayıt, updatedAt son değişiklik, expiresAt son gönderim zamanıdır. Yanıt alıcı
-                  adresini ve içeriği taşımaz.
+                  acceptedAt kayıt, updatedAt son değişiklik, expiresAt son gönderim zamanıdır. Kopya varsa copies.cc ve copies.bcc istek sırasındaki kayıtları içerir. Her kimliği ayrı izle ve iptal et. Yanıtta adres veya içerik bulunmaz.
               "400":
                 description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
               "401":
@@ -51,6 +50,7 @@ actions:
                 description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
             x-hodemail-console:
               hint: Şablonu seç ve JSON gövdesini düzenle. Gerçek e-posta gönderilmez.
+              beforeHint: Kopyalı örnekte body.to.cc.0.address ile ilk CC adresini düzenle.
               permission: messages.write
               fields:
                 Idempotency-Key · zorunlu başlık: Her yeni gönderim için 16–96 harf, rakam, alt çizgi veya tire. 30 gün boyunca
@@ -58,9 +58,10 @@ actions:
                   anahtarı değiştirme.
                 Content-Type · zorunlu başlık: application/json ile UTF-8 JSON gönder. En fazla 32 KiB. Bilinmeyen veya
                   tekrarlanan alan kabul edilmez.
-                sender · zorunlu: Onaylı gönderici profili. Adres veya sağlayıcı girilmez.
+                sender · zorunlu: Şablonlar yanıtındaki sender nesnesini kullan. organization, project, application ve environment anahtarla eşleşmeli. profile onaylı göndericiyi seçer. Eski profil metni de geçerlidir.
                 to.address · zorunlu: Tek e-posta adresi, en çok 254 karakter. to.name isteğe bağlıdır, en çok 80 karakter.
                   Demoda yalnızca örnek veri kullan.
+                to.cc ve to.bcc · isteğe bağlı: İzinli olay bildirimlerinde her listeye en çok dört ayrı address ve isteğe bağlı name içeren nesne ekle. Asıl adres ve CC tüm alıcılara görünür. BCC gizlidir. Giriş ve yenileme tek alıcı alır.
                 template · zorunlu: key ve version birlikte şablonu seçer. locale değeri tr-TR veya en-US olmalı. variables
                   alanlarının tamamı seçtiğin şablona uymalı.
                 expiresAt · zorunlu: Gönderimin son geçerli anı. UTC, tam saniye ve Z son eki kullan. Planlanmışsa sendAt
@@ -92,12 +93,56 @@ actions:
                   mesaj: body.id
               examples:
                 incident: Olay bildirimi
+                copies: Olay · CC ve BCC
                 login: Giriş kodu
                 renewal: Planlı yenileme
+        /v1/templates:
+          get:
+            summary: Şablonlar
+            description: Yalnızca bu uygulamanın etkin şablonlarını dil başına bir kayıtla listeler. Örnek hazırlamak için bir dil ve şablon seç.
+            responses:
+              "200":
+                description: templates dizisi boşsa yeni gönderim yapma. owner tam kapsamı, sender gönderici profilini ve uygulamayı, revision yayımlanan metnin sürümünü gösterir.
+              "400":
+                description: Sorgu veya gövde ekleme.
+              "401":
+                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+              "403":
+                description: Beklenen kapsamı ve messages.write iznini kontrol et.
+              "429":
+                description: Retry-After kadar saniye bekle.
+              "503":
+                description: Katalog nesli ve bağlantı durumunu denetle.
+            x-hodemail-console:
+              hint: İzinli şablonları, sahiplerini ve değişkenleri incelemek için isteği gönder.
+              permission: messages.write
+              fields:
+                Gövdesiz GET: Parametre gerekmez. Kapsamı erişim anahtarı belirler.
+              variables:
+                sign-in-code.code: Altı haneli tek kullanımlık kod
+                sign-in-code.validMinutes: Geçerlilik süresi (dakika)
+                monitor-change.monitor: İzlenen hizmetin adı
+                monitor-change.state: Yeni durum
+                monitor-change.incidentId: Ürünün olay kimliği
+                renewal-reminder.plan: Abonelik planı
+                renewal-reminder.renewalDate: Yenileme günü (YYYY-MM-DD)
+                renewal-reminder.accountPage: Hesap sayfasının sabit adı
+              usage:
+                variables: required zorunlu alanları, properties tipleri, sabitleri, uzunluk ve biçim kurallarını tanımlar. Yalnızca bu alanları template.variables içinde gönder.
+                placeholders: Metin içindeki yer tutucular. Kodun geçerlilik süresi metinde yer almaz. billingUrl sunucuda üretilir.
+                Sürümler: İstek için key, version ve locale kullan. revision içerik sürümüdür ve sunucu tarafından seçilir.
+                maxCopiesPerList: Sıfırsa kopya gönderilemez. Aksi halde CC ve BCC için ayrı ayrı üst sınırdır.
+              before:
+                headers.Accept: application/json
+              after:
+                expect:
+                  status: 200
+                  body.templates:
+                    exists: true
         /v1/messages/{messageId}:
           get:
             summary: Mesaj durumu
-            description: Kaydedilen bir mesajın güncel durumunu getirir. Son gönderimin kimliği otomatik doldurulur. Başka
+            description: Seçilen alıcının güncel durumunu getirir. Her kopyanın kendi kimliği vardır. Son gönderimin kimliği otomatik doldurulur. Başka
               bir test için kimliği elle değiştirebilirsin.
             responses:
               "200":
@@ -169,7 +214,7 @@ actions:
               fields:
                 messageId · zorunlu: Mesajı kaydederken dönen id değerini URL yolunda kullan. msg_ ile başlar. Sonrasında 16–64
                   harf, rakam, alt çizgi veya tire bulunur.
-                Gövdesiz POST: Gövde ve Idempotency-Key gönderilmez. İptal edilmiş bir mesaj için aynı işlemi tekrar yapmak
+                Gövdesiz POST: Gövde ve Idempotency-Key gönderilmez. İptal yalnız seçilen kimliği etkiler. İptal edilmiş bir mesaj için aynı işlemi tekrar yapmak
                   güvenlidir.
               before:
                 headers.Accept: application/json
@@ -180,7 +225,7 @@ actions:
         /v1/events:
           get:
             summary: Olay akışı
-            description: Uygulama ve ortam kapsamındaki olayları kayda eklenme sırasıyla okur. Mesajın kaydını, gönderim
+            description: Her alıcı için ayrı oluşan uygulama ve ortam kapsamındaki olayları kayda eklenme sırasıyla okur. Mesajın kaydını, gönderim
               denemesini ve teslimat ya da iptal olaylarını izle.
             responses:
               "200":

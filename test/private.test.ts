@@ -892,6 +892,10 @@ test("M2c-08 | only private API publishes a catalog and a withdrawn generation f
       catalog: {
         ...entry.catalog!,
         scope: scope({ ...entry, organization: profile.organization }),
+        products: entry.catalog!.products.map((p) => ({
+          ...p,
+          owner: scope({ ...entry, organization: profile.organization }),
+        })),
       },
       credentials: profile.credentials,
       workload: "a".repeat(64),

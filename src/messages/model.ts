@@ -1,7 +1,10 @@
 export type Sender = "accounts" | "alerts" | "billing";
+export type Recipient = { address: string; name?: string };
 export type Submission = {
   sender: Sender;
-  to: { address: string; name?: string };
+  // Derived only from a validated structured sender. Never a routing input.
+  expectedScope?: string;
+  to: Recipient & { cc?: Recipient[]; bcc?: Recipient[] };
   replyTo?: "support";
   reference?: string;
   sendAt?: string;
@@ -65,6 +68,9 @@ export interface Message {
   revision: number;
   reference?: string;
 }
+export type Admission = Message & {
+  copies?: { cc: Message[]; bcc: Message[] };
+};
 export interface Event {
   eventId: string;
   kind: Kind;

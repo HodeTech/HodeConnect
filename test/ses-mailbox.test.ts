@@ -87,6 +87,10 @@ test("M3-02 | private test profiles opt in independently and never echo recipien
   ]) {
     assert.throws(() => registry([{ ...app, route: { ...r, allowlist } }]));
   }
+  const copies = structuredClone(profile);
+  copies.catalog!.products[0]!.allowCopies = true;
+  assert.throws(() => testProfile(copies));
+  assert.throws(() => registry([{ ...copies, credentials: app.credentials }]));
   const login = structuredClone(profile);
   login.from = { accounts: profile.from.alerts! };
   for (const product of login.catalog!.products) {

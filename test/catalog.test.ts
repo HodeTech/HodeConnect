@@ -63,6 +63,7 @@ function fixture(name: string, index = 0) {
   const catalog = app.catalog!;
   app.app = name;
   catalog.scope = scope(app);
+  for (const product of catalog.products) product.owner = catalog.scope;
   return { token, app, catalog };
 }
 const principal = (app: App) => ({ app, key: app.credentials[0]! });
@@ -519,6 +520,8 @@ test("M2c-06 | same product copy, isolated brand, template grants and delivery c
   const other = structuredClone(app);
   other.project = "example-two";
   other.catalog!.scope = scope(other);
+  for (const product of other.catalog!.products)
+    product.owner = other.catalog!.scope;
   other.catalog!.brands[0]!.name = "Second Service";
   for (const brand of other.catalog!.brands)
     brand.domain = "second.example.org";
@@ -732,6 +735,8 @@ test("M2c-05/07 | generation 1 bindings and queued HTML survive the logo rollout
   for (const app of [legacy, current]) {
     app.app = "logo-upgrade";
     app.catalog!.scope = scope(app);
+    for (const product of app.catalog!.products)
+      product.owner = app.catalog!.scope;
   }
   const store = new Store(pool, vault);
   await store.ready(legacy);

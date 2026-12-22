@@ -39,7 +39,7 @@ flowchart LR
 
 | Ölçüm ailesi | Ne gösterir? | Yorum sınırı |
 | --- | --- | --- |
-| `http_requests_total`, `http_request_duration_seconds` | İşlem, yanıt kodu ve sunucuda yanıt hazırlama süresi | İstemcinin yanıtı aldığını, giriş katmanındaki kaybı veya ağ gecikmesini kanıtlamaz. Tanınmayan yol `other`. Kimlik doğrulanmadan önce hizmet, ortam ve sağlayıcı `unknown` olur. Sonrasında bu etiketler onaylı profilden gelir. |
+| `http_requests_total`, `http_request_duration_seconds` | İşlem, yanıt kodu ve sunucuda yanıt hazırlama süresi. Yetki ve şablon sorguları sayaç ve izlerde `capabilities` ve `templates` olarak ayrılır. Süre histogramı ve p95 iki keşif işlemini `capabilities` altında birleştirir. | İstemcinin yanıtı aldığını, giriş katmanındaki kaybı veya ağ gecikmesini kanıtlamaz. Tanınmayan yol `other`. Kimlik doğrulanmadan önce hizmet, ortam ve sağlayıcı `unknown` olur. Sonrasında bu etiketler onaylı profilden gelir. |
 | `transaction_duration_seconds`, `pool_acquire_seconds`, `pool_waiting` | Bağlantı dahil işlem, bağlantı bekleme süresi, bekleyen sayısı | Kilit süresini tek başına vermez. Yavaş sorgu incelemesinde parametreleri taşımayın. |
 | `transitions_total`, `replays_total`, `sweep_rows_total` | Kaydedilen durum, birebir tekrar, dönüştürülen işler ve silinen olay veya mesaj sayısı | Olay sayısı benzersiz alıcı veya ücretli teslim sayısı değildir. |
 | `queue_ready`, `queue_oldest_seconds`, `auth_oldest_seconds`, `paused` | Zamanı gelmiş ve süresi geçmemiş iş ile en eski hazır bekleme | Durdurulmuş kapsam dahil. Gelecek işler, süresi geçmişler ve devam eden çağrılar hariç. |

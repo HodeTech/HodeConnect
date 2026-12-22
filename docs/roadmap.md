@@ -11,7 +11,7 @@ The phase tracker owns live execution status. This page preserves the original d
 | D01 | Confirmed | Prioritize a single REST API, documented parameters, event consumption, security and replaceable providers. Build UI and usage reports later. | A separate product must run independently. |
 | D02 | Confirmed | HodeTech internal product backends first, with an organization boundary for possible future customers. | External customer, sender ownership or billing requirements appear. |
 | D03 | Pilot choice | SES v2 first, Zoho second. Keep an offline fake for all deterministic tests. | Regional approval, data location, policy or support prevents use. |
-| D04 | Implemented locally | One recipient per durable intent. A request key survives credential rotation. | Batch cost or thread semantics justify a separate API. |
+| D04 | Implemented locally | One recipient per delivery. [Approved alert copies](decisions/0010-scoped-submission.md) share one admission transaction. A request key survives credential rotation. | Batch cost or thread semantics justify a separate API. |
 | D05 | Implemented locally | PostgreSQL coordinates jobs and an ordered pull feed. Each subscriber owns a checkpoint. API and workers can run separately. | Measured queue lag, contention or recovery needs justify extra infrastructure. |
 | D06 | Implemented locally | No automatic replay after an ambiguous handoff. Keep original bindings until evidence resolves. | A provider supplies an enforceable, independently tested guarantee covering the complete retry window. |
 | D07 | Proposed | Separate campaign, reply routing and mailbox responsibilities. | Consent, content and abuse controls are independently qualified. |

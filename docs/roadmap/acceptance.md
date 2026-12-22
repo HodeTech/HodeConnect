@@ -41,6 +41,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T33 | Invalid placeholders, colors, destination, locale or caller-supplied brand | Fail before dispatch. Trusted text renders identically in independent processes and HTML escapes all values. |
 | T34 | Queue under one generation, publish a second, restart a stale worker, then drain or revoke | Admission and discovery agree. Retained revisions render original copy. Removed grants stop the job. Stale processes cannot fall back. |
 | T35 | Attempt to release without owner approval, rollback evidence or simulator proof | M2c precedes M3 and M4. A local test alone never qualifies a product. |
+| T36 | Cross application assertions, template discovery, visible and blind copies, quota exhaustion and replay | Reject mixed owners and unauthorized copies. Admit the entire intent once. Track, restrict and settle each envelope separately without leaking blind addresses. |
 
 ## Relavium inventory · 22 December 2026
 
@@ -142,3 +143,14 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 
 - M1-01, M1-02, M1-03 · T01, T02, T05, T08 · [Browser and local HTTP checks](phases/01-rest/implementation.md#local-api-console) cover ordinary replay, edited-body conflict, pre-dispatch cancellation and ordered pages on the sample sink. The console adds no provider evidence or production approval.
 - M1-01, M1-02, M1-03 · T01, T02, T03, T05, T08 · [Editable request checks](phases/01-rest/implementation.md#request-editing-and-checks) exercise header choices, deterministic request fields, result comparisons, rejected scripts and use of a captured ID in a status read.
+
+## 0.5.0 · Scoped template and copy review
+
+23 December 2026 · Development baseline `7a00666` · macOS arm64, Node 22.23.1 and disposable PostgreSQL 16.15. Local technical verification only.
+
+| Cases | Responsible work and result | Remaining evidence |
+| --- | --- | --- |
+| T01–T05, T08–T10, T36 | [M1-01, M1-02, M1-03](phases/01-rest/implementation.md#scoped-sending-and-copy-receipts) verified scoped sends, separate projections, atomic quota refusal, replay, cancellation, suppression and revocation. | Product authorization, failure drills and production capacity. |
+| T28 | [M2b-09](phases/02b-observability/implementation.md#m2b-09--six-operation-budget) kept six operations within the existing series budget. | Sustained load and cost approval. |
+| T02, T03, T32, T36 | [M2c-03](phases/02c-catalog/implementation.md) verified ownership, current schema discovery and active locale grants. | Independent content review and archive custody. |
+| T08, T14, T36 | [M3-03](phases/03-ses/qualification.md#m3-03--offline-copy-envelopes) exercised separate simulator commands and feedback using offline test doubles. | Provider envelope confirmation and approval for any real traffic. |

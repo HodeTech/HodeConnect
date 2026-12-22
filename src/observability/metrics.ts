@@ -43,6 +43,7 @@ const elapsed = (start: number) => (performance.now() - start) / 1000;
 function operation(method: string | undefined, path: string | undefined) {
   const url = path?.split("?")[0] ?? "";
   if (method === "GET") {
+    if (url === "/v1/templates") return "templates";
     if (url === "/v1/capabilities") return "capabilities";
     if (url === "/v1/events") return "events";
     if (/^\/v1\/messages\/[^/]+$/.test(url)) return "status";
@@ -130,7 +131,7 @@ export class Observability {
   );
   private readonly duration = this.histogram(
     "http_request_duration_seconds",
-    "Handler time through result preparation",
+    "Handler time through result preparation. Capabilities includes template discovery.",
     [...identity, "operation", "status_family"],
     // Keep the dense HTTP dimensions within the per-process sample budget.
     [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10],
@@ -323,6 +324,7 @@ export class Observability {
       "submit",
       "status",
       "capabilities",
+      "templates",
       "cancel",
       "events",
     ]) {
@@ -402,7 +404,12 @@ export class Observability {
             status_family: Math.floor(status / 100) + "xx",
           };
           this.http.inc({ ...tags, status: String(status), reason });
-          this.duration.observe(tags, elapsed(start));
+          // Keep separate counters and spans. Both grant discovery reads
+          // share the existing latency distribution and its bucket budget.
+          this.duration.observe(
+            op === "templates" ? { ...tags, operation: "capabilities" } : tags,
+            elapsed(start),
+          );
           this.signals?.finish(
             span,
             "http.completed",

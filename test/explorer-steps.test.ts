@@ -185,3 +185,46 @@ test("M1-01 | generating a key then restoring the submitted key leaves the visib
   assert.equal(cache.canRefresh(newKey, original + " ", original), false);
   assert.equal(cache.canRefresh(firstKey, original, original), false);
 });
+
+test("M1-01 | copy scripts edit only existing addresses and can save a blind message id", () => {
+  const payload = JSON.stringify({
+    to: { cc: [{ address: "first@example.org" }] },
+  });
+  const vars = new Map();
+  const result = prepare(
+    '{"body.to.cc.0.address":"second@example.org"}',
+    fields,
+    payload,
+    vars,
+    context,
+  );
+  assert.equal(JSON.parse(result.body!).to.cc[0].address, "second@example.org");
+  for (const path of [
+    "1.address",
+    "length",
+    "0",
+    "0.unknown",
+    "__proto__",
+    "01.address",
+  ]) {
+    assert.throws(() =>
+      prepare(
+        JSON.stringify({ ["body.to.cc." + path]: "invalid" }),
+        fields,
+        payload,
+        vars,
+        context,
+      ),
+    );
+  }
+  evaluate(
+    plan('{"save":{"blind":"body.copies.bcc.0.id"}}', vars),
+    {
+      status: 202,
+      body: { copies: { bcc: [{ id: "synthetic" }] } },
+      headers: {},
+    },
+    vars,
+  );
+  assert.equal(vars.get("blind"), "synthetic");
+});

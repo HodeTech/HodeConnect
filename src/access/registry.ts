@@ -98,6 +98,8 @@ export function registry(input: unknown): App[] {
       throw Error("Incomplete sender profiles");
     if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
     const r = a.route;
+    if (r.type === "ses-test" && a.catalog?.products.some((p) => p.allowCopies))
+      throw Error("Named mailbox tests must be single recipient");
     if (r.type !== "sink") {
       if (a.enabled && (!a.capacity || !a.sharedSafety))
         throw Error("SES requires approved capacity and shared restrictions");

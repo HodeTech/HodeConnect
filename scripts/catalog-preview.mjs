@@ -7,6 +7,7 @@ import { submission } from "../dist/src/api/openapi.js";
 import { published } from "../dist/src/messages/catalog.js";
 
 const examples = decode(readFileSync("contracts/catalog/examples.json"));
+examples.push(decode(readFileSync("contracts/catalog/console.json")));
 const apps = registry(
   examples.map((profile) => ({
     ...profile,

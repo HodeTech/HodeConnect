@@ -60,6 +60,15 @@ accepts("Problem", dict(problem["example"], code="unsupported"), False)
 invalid = [
     *(("login", "to.address", address) for address in addresses["reject"]),
     ("login", "provider", "ses"),
+    ("login", "to.cc", [{"address": "copy@example.org"}]),
+    ("renewal", "to.bcc", [{"address": "blind@example.org"}]),
+    ("copies", "sender.profile", "accounts"),
+    ("copies", "sender.organization", "invalid/owner"),
+    ("copies", "sender.from", "other@example.org"),
+    ("copies", "to.bcc", []),
+    ("copies", "to.cc", [{"address": "copy@example.org"}] * 5),
+    ("copies", "to.bcc", [{"address": "copy@example.org", "bcc": []}]),
+    ("copies", "template.owner", "other/project/app/development"),
     ("login", "project", "foreign"),
     ("login", "to.address", "two@example.net,other@example.org"),
     ("login", "to.address", "member@example.net\n"),
@@ -124,6 +133,14 @@ for path, method, operation in operations:
     responses[operation["operationId"]] = payload["example"]
 if [responses[key] for key in ["getCapabilities", "submitMessage", "listEvents"]] != [cap, queued, page]:
     raise ValueError("Integration guide disagrees with OpenAPI responses")
+alert = responses["listTemplates"]["templates"][0]
+visible = fixtures["copies"]
+if alert["sender"] != visible["sender"] or alert["owner"] != "/".join(
+    visible["sender"][field] for field in ("organization", "project", "application", "environment")
+):
+    raise ValueError("Scoped example and active template owner disagree")
+if not Draft202012Validator(alert["variables"], format_checker=checker).is_valid(visible["template"]["variables"]):
+    raise ValueError("Alert variables disagree with discovery")
 if page["items"][0]["message"] != queued:
     raise ValueError("Admission event does not match the message")
 for example in spec["components"]["responses"]["Conflict"]["content"]["application/json"]["examples"].values():

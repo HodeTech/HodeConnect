@@ -462,6 +462,7 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
     obs.snapshot(a, s);
     for (const [method, path] of [
       ["GET", "/v1/capabilities"],
+      ["GET", "/v1/templates"],
       ["GET", "/v1/events"],
       ["GET", "/v1/messages/id"],
       ["POST", "/v1/messages"],
@@ -494,6 +495,19 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
   for (let i = 0; i < 1000; i++)
     obs.request("GET", "/" + randomToken(), randomToken()).finish(404);
   assert.equal(await count(), initial);
+  const metrics = await obs.registry.metrics();
+  assert.match(
+    metrics,
+    /hodemail_http_requests_total[^\n]*operation="templates"[^\n]* 1\n/,
+  );
+  assert.doesNotMatch(
+    metrics,
+    /hodemail_http_request_duration_seconds_bucket[^\n]*operation="templates"/,
+  );
+  assert.match(
+    metrics,
+    /hodemail_http_request_duration_seconds_count[^\n]*operation="capabilities"[^\n]* 2\n/,
+  );
   assert(initial > 0 && initial <= 6000);
   t.diagnostic(
     "16 scopes, 1000 paths: " +

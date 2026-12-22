@@ -11,13 +11,15 @@ Katalog, her uygulamanın güvenilir `HM_REGISTRY` kaydındaki isteğe bağlı `
 | `scope` | `organization/project/app/environment` birleşimiyle tam eşleşme. Başka uygulamaya aynı dosya olduğu gibi taşınamaz. |
 | `generation` | 1…2.147.483.647 arası artan tam sayı. Aynı nesil yalnız aynı içerik ve bağlı ayar özetiyle yeniden açılır. 0 katalog kullanmamış kapsam içindir. |
 | `brands[]` | 1–16 marka. `revision` tekil, `name` görünen ad, `accent` altı basamaklı renk, `domain` izinli gönderici alan adı. İsteğe bağlı tek işaret seçilir. `mark` en çok beş büyük ASCII harf veya rakam, `logo` yalnız `pulse-1` olabilir. Görsel dosyası veya harici URL alınmaz. |
-| `products[]` | 1–32 ürün metni. Tekil `revision`, `sender`, `key`, `version` ve `copy`. İki dilde de konu ve gövde zorunlu. Gönderen ve açık API sürümü [anahtar eşlemesiyle](../../src/messages/templates.ts) uyumlu olmalı. |
+| `products[]` | 1–32 ürün metni. Her metnin `owner` alanı tam `scope` değerine eşittir. Tekil `revision`, `sender`, `key`, `version` ve `copy` zorunludur. `allowCopies: true` yalnız izleme bildirimlerinde, ayrı sürüm ve izinle eklenir. İki dilde de konu ve gövde zorunlu. Gönderen ve açık API sürümü [anahtar eşlemesiyle](../../src/messages/templates.ts) uyumlu olmalı. |
 | `grants[]` | 0–64 izin. Her satır `brand` ve `template` sürümlerini `locales` ve `state` ile bağlar. Her gönderen ve dil için tek etkin seçim. Yinelenen izin, eksik sürüm, eşleşmeyen gönderici alan adı veya aynı dilde iki etkin sürüm reddedilir. |
 | `active` | Keşif ve yeni kabul için görünür. Bekleyen aynı içeriğin gönderimine de izin verir. |
 | `draining` | Keşifte ve yeni kabulde görünmez. Yalnızca önceden sabitlenmiş tam eşleşmeyi gönderebilir. |
 | İznin kaldırılması | Güncel işçi ilgili bekleyen işi `failed / policy` ile kapatır. Önceden kesinleşmiş dış deneme geri çekilemez. Eşleşen geç geri bildirim ayrıca işlenebilir. |
 
 Bir içerik sürümü, ürün API’sindeki şablon sürümünden bağımsızdır. Örneğin `sign-in-code` v1 sözleşmesini koruyup Türkçe metni değiştirmek için yeni ürün metni sürümü ve yeni nesil yayımlanır. Tutar, farklı amaç veya yeni anahtar gerektiğinde API sözleşmesi ayrıca incelenir. Başvuru şemasını yalnızca metin değişikliğiyle genişletemezsiniz.
+
+[Karar 0010](../decisions/0010-scoped-submission.md) kapsamında sahiplik kullanılmayan metinler dahil başlangıçta ve sürüm çözümlendiğinde doğrulanır. Sahiplik doğrulaması, içerik bağına zaten giren kapsamı tekrarlar. Eski işlerin içerik özetini korumak için `owner` ikinci kez özetlenmez. Kopya izni özete dahildir. Katalog kullanmayan pilotta yalnız sabit genel metinler bulunur. Bu metinler de istekte bulunan uygulamanın kapsamı ve izinli profilleriyle sunulur. Kopya izni yoktur.
 
 ## Motor
 

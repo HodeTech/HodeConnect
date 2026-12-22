@@ -135,6 +135,14 @@ export function prepare(
       let target = body;
       const leaf = keys.pop()!;
       for (const key of keys) {
+        if (
+          Array.isArray(target) &&
+          /^(0|[1-9][0-9]*)$/.test(key) &&
+          Object.hasOwn(target, key)
+        ) {
+          target = target[Number(key)];
+          continue;
+        }
         if (!record(target) || !Object.hasOwn(target, key))
           throw Error("Gövde yolu bulunamadı · " + path);
         target = target[key];

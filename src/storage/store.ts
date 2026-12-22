@@ -10,6 +10,7 @@ import { waiting } from "../messages/transitions.js";
 import { type App, type Caller, capabilities } from "../access/registry.js";
 import { Transactions, find, move, view, blocked } from "./transaction.js";
 import { ensureCurrent } from "./catalog.js";
+import { describeTemplates } from "../api/templates.js";
 import { admit } from "./admission.js";
 import { findAttempt, safety } from "./accounting.js";
 import { verifyGate } from "./gate.js";
@@ -22,6 +23,14 @@ export class Store extends Transactions {
     return this.authorized(caller, null, async (t) => {
       ensureCurrent(t, caller.app);
       return capabilities(caller);
+    });
+  }
+  templates(caller: Caller) {
+    return this.authorized(caller, null, async (t) => {
+      if (!caller.key.scopes.includes("messages.write"))
+        throw new Problem(403, "forbidden");
+      ensureCurrent(t, caller.app);
+      return describeTemplates(caller);
     });
   }
   submit(caller: Caller, b: Submission, key: string, parent?: string) {

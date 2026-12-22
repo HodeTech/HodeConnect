@@ -13,6 +13,7 @@ import type {
 import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
 import { allowedRecipient } from "../routing.js";
+import { rawAlert } from "./copies.js";
 import { normalize } from "./events.js";
 
 // SES errors can contain mailboxes, content or account identifiers. Only emit
@@ -73,6 +74,17 @@ export class SesTransport implements ProviderPort {
   ): Promise<DispatchResult> {
     if (!allowedRecipient(this.route, mail.to.address))
       return { outcome: "not_accepted", reason: "policy" };
+    if (
+      mail.visible &&
+      (this.route.type !== "ses-simulator" ||
+        mail.purpose !== "alert" ||
+        mail.replyTo ||
+        !/^[!-~]+@[a-z0-9.-]+$/i.test(mail.from.address) ||
+        [mail.visible.to, ...mail.visible.cc].some(
+          (box) => !allowedRecipient(this.route, box.address),
+        ))
+    )
+      return { outcome: "not_accepted", reason: "policy" };
     const content = (Data: string) => ({ Data, Charset: "UTF-8" });
     // Encode the optional display name as one or more RFC 2047 encoded words.
     const name = mail.to.displayName
@@ -84,14 +96,16 @@ export class SesTransport implements ProviderPort {
     const to = name ? `${name} <${mail.to.address}>` : mail.to.address;
     const cmd = new SendEmailCommand({
       FromEmailAddress: mail.from.address,
-      Destination: { ToAddresses: [to] },
+      Destination: { ToAddresses: [mail.visible ? mail.to.address : to] },
       ...(mail.replyTo ? { ReplyToAddresses: [mail.replyTo.address] } : {}),
-      Content: {
-        Simple: {
-          Subject: content(mail.subject),
-          Body: { Html: content(mail.html), Text: content(mail.text) },
-        },
-      },
+      Content: mail.visible
+        ? { Raw: { Data: rawAlert(mail, mail.visible) } }
+        : {
+            Simple: {
+              Subject: content(mail.subject),
+              Body: { Html: content(mail.html), Text: content(mail.text) },
+            },
+          },
       ConfigurationSetName: this.route.configurationSet,
       EmailTags: [{ Name: "hm_attempt", Value: mail.attemptId }],
     });

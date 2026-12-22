@@ -23,6 +23,8 @@ let disconnectedReason = "",
   busy = false,
   last,
   initial,
+  chosen,
+  applicationContext,
   sent,
   timer;
 const history = [];
@@ -116,6 +118,13 @@ function example() {
   const body = structuredClone(
     active.requestBody.content["application/json"].examples[name].value,
   );
+  if (typeof body.sender === "string") {
+    body.sender = { ...applicationContext, profile: body.sender };
+  }
+  if (chosen) {
+    body.sender = chosen.sender;
+    body.template.locale = chosen.locale;
+  }
   const now = Date.now();
   if (name === "renewal") {
     body.sendAt = stamp(now + 300000);
@@ -124,7 +133,8 @@ function example() {
   body.expiresAt = stamp(now + (name === "login" ? 240000 : 600000));
   return json(body);
 }
-function newRequest() {
+function newRequest(template) {
+  chosen = template;
   el("media").selectedIndex = 0;
   initial = example();
   sent = false;
@@ -187,6 +197,11 @@ function resetResponse() {
   el("result").replaceChildren();
   el("metrics").replaceChildren();
   el("actions").replaceChildren();
+  if (active?.id === "listTemplates")
+    el("forTemplates").replaceChildren(
+      node("strong", "Parametre gerekmiyor"),
+      node("p", active.description),
+    );
   el("checksTab").disabled = true;
   el("checksTab").textContent = "Testler";
   el("checksTab").classList.remove("failed-check");
@@ -221,6 +236,7 @@ function select(id) {
   el("fields").hidden = submission();
   el("forId").hidden = !hasId();
   el("forCaps").hidden = id !== "getCapabilities";
+  el("forTemplates").hidden = id !== "listTemplates";
   el("forEvents").hidden = !events();
   el("requestNote").textContent = submission()
     ? sent
@@ -237,6 +253,91 @@ function action(label, work) {
   const button = node("button", label, "text");
   button.onclick = work;
   el("actions").append(button);
+  return button;
+}
+function showTemplates(templates) {
+  const target = el("forTemplates");
+  target.replaceChildren(
+    node(
+      "strong",
+      templates.length ? "Etkin şablonlar" : "Etkin şablon bulunamadı",
+    ),
+  );
+  const examples =
+    ops.get("submitMessage").requestBody.content["application/json"].examples;
+  for (const item of templates) {
+    const card = node("section", "", "template-card");
+    card.append(
+      node("strong", item.key + " · v" + item.version + " · " + item.locale),
+      node("small", item.owner),
+      node(
+        "p",
+        item.sender.profile +
+          " · " +
+          item.revision +
+          (item.maxCopiesPerList
+            ? " · CC ve BCC başına en çok " + item.maxCopiesPerList
+            : " · Tek alıcı"),
+      ),
+    );
+    for (const [name, rule] of Object.entries(item.variables.properties)) {
+      const line = node("div", "");
+      const constraints =
+        rule.enum?.join(" / ") ??
+        rule.const ??
+        rule.format ??
+        (rule.minimum !== undefined
+          ? rule.minimum + "–" + rule.maximum
+          : rule.maxLength
+            ? "en çok " + rule.maxLength + " karakter"
+            : null);
+      line.append(
+        node("code", name),
+        node(
+          "span",
+          [
+            active["x-hodemail-console"].variables?.[item.key + "." + name],
+            { string: "metin", integer: "tam sayı" }[rule.type] ?? rule.type,
+            constraints,
+            item.variables.required.includes(name) ? "zorunlu" : null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      );
+      card.append(line);
+    }
+    for (const [name, { value }] of Object.entries(examples)) {
+      const copies = value.to.cc || value.to.bcc;
+      if (
+        value.template.key !== item.key ||
+        value.template.version !== item.version ||
+        (copies && !item.maxCopiesPerList)
+      )
+        continue;
+      const prepare = node(
+        "button",
+        copies ? "CC/BCC ile hazırla" : "İstek hazırla",
+        "text",
+      );
+      prepare.onclick = () => {
+        if (busy || !connected) return;
+        if (
+          (sent || el("json").value !== initial) &&
+          !confirm(
+            "Gönderim düzenleyicisindeki istek ve anahtar yenilenecek. Devam edilsin mi?",
+          )
+        )
+          return;
+        el("example").value = name;
+        select("submitMessage");
+        newRequest(item);
+        el("json").focus();
+      };
+      card.append(prepare);
+    }
+    target.append(card);
+  }
 }
 function show(entry) {
   last = entry;
@@ -265,15 +366,40 @@ function show(entry) {
     data.code ??
     (events() ? data.items.length + " olay" : "Başarılı");
   el("actions").replaceChildren();
+  if (status === 200 && active.id === "listTemplates") {
+    showTemplates(data.templates);
+    el("params").scrollTop = 0;
+    tab("inputTabs", "params");
+  }
   if (status === 202 || (status === 200 && hasId())) {
+    let selected = data;
+    if (data.copies) {
+      const choices = [["Asıl", data]];
+      for (const role of ["cc", "bcc"])
+        data.copies[role].forEach((item, i) =>
+          choices.push([role.toUpperCase() + " " + (i + 1), item]),
+        );
+      const picker = node("select", "");
+      picker.setAttribute("aria-label", "İzlenecek alıcı");
+      for (const [name, item] of choices) picker.add(new Option(name, item.id));
+      picker.onchange = () => {
+        selected = choices[picker.selectedIndex][1];
+        el("messageId").value = selected.id;
+        el("status").textContent = selected.state;
+        cancel.hidden = !canCancel();
+      };
+      el("actions").append(picker);
+    }
     const next = (id, send) => {
-      el("messageId").value = data.id;
+      el("messageId").value = selected.id;
       select(id);
       if (send) execute(true);
       else el("run").focus();
     };
-    if (["scheduled", "queued", "retry_wait"].includes(data.state))
-      action("İptale geç", () => next("cancelMessage", false));
+    const canCancel = () =>
+      ["scheduled", "queued", "retry_wait"].includes(selected.state);
+    const cancel = action("İptale geç", () => next("cancelMessage", false));
+    cancel.hidden = !canCancel();
     action("Durumu sorgula", () => next("getMessage", true));
   }
   if (events() && data.items?.length && data.nextCursor) {
@@ -446,7 +572,9 @@ async function execute(followup = false) {
     if (response.status === 401) disconnect();
     else if (connected) signalConnection(response.status !== 502);
     if (response.ok && matchMedia("(max-width:760px)").matches)
-      el("result").closest(".panel").scrollIntoView({ block: "start" });
+      el(active.id === "listTemplates" ? "forTemplates" : "result")
+        .closest(".panel")
+        .scrollIntoView({ block: "start" });
   } catch {
     signalConnection(false);
     el("emptyTitle").textContent = "Yanıt alınamadı";
@@ -486,8 +614,8 @@ function connect() {
     });
   el("closeGuide").onclick = () => el("guide").close();
   el("run").onclick = () => execute();
-  el("example").onchange = newRequest;
-  el("fresh").onclick = newRequest;
+  el("example").onchange = () => newRequest();
+  el("fresh").onclick = () => newRequest(chosen);
   el("newKey").onclick = () => {
     el("intent").value = crypto.randomUUID();
     warn();
@@ -583,12 +711,11 @@ async function start() {
     button.dataset.op = id;
     button.title = op.method + " " + op.path;
     button.append(method(op), node("span", op.summary));
-    button.onclick = () => select(id);
+    button.onclick = () => {
+      if (connected) select(id);
+    };
     el("operations").append(button);
   }
-  connect();
-  select("submitMessage");
-  newRequest();
   const response = await request(ops.get("getCapabilities").path);
   if (!response.ok) {
     const retry = response.headers.get("retry-after");
@@ -611,6 +738,15 @@ async function start() {
     data.project !== "sample"
   )
     throw Error();
+  applicationContext = {
+    organization: data.organization,
+    project: data.project,
+    application: data.application,
+    environment: data.environment,
+  };
+  connect();
+  select("submitMessage");
+  newRequest();
   connected = true;
   el("run").disabled = false;
   signalConnection(true);

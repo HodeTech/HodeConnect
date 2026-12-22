@@ -1,9 +1,9 @@
 {
   "scope": "hodetech/uptimefinch/notifier/development",
   "generation": 2,
-  "profileDigest": "6e96212a6cacf3edf18652d28b9b6e12c9e1293e7d4117a7b4698e062aeab589",
-  "openapiDigest": "28ae2c561ffc6d77ddc00079f87da2b49c459539fde2417f8331e5e0c6125f49",
-  "schemaDigest": "db818283520e3d3ac65742d2374abe11138ca7c7cd8fbd2e9b54de73efad285e",
+  "profileDigest": "d45dd1875ca4703d23ecb218cfb1fdcbba541f74f37507cffac8f0e4721e71ce",
+  "openapiDigest": "e0f6d7a5fa2f5e2bc4f0617d0472cce056bd795850b0660953f48eafe5a129ae",
+  "schemaDigest": "931c8785c3c7f7f372919b6b448b5344419ccb98aba06824dcbffc73b63622bb",
   "engineRevision": "text-html-1",
   "artifacts": [
     {

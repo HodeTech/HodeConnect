@@ -2,7 +2,7 @@
 
 HodeTech ürünleri için ortak e-posta gönderim API’si. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeMail’de kalır.
 
-**0.4.0 · 22 Aralık 2026 · Yerel doğrulama.** Beş REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. Yerel demo AWS’ye ileti göndermez. SES simülatörü ve [izinli posta kutusu testi](docs/runbooks/ses.md#named-mailbox-tests) ayrı, varsayılan olarak kapalı deneme ortamlarıdır. [Bir HodeMail test iletisinin ulaştığı doğrulandı](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise). Genel gönderim ve dış müşteri erişimi kapalı.
+**0.5.0 · 23 Aralık 2026 · Yerel doğrulama.** Altı REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. Yerel demo AWS’ye ileti göndermez. SES simülatörü ve [izinli posta kutusu testi](docs/runbooks/ses.md#named-mailbox-tests) ayrı, varsayılan olarak kapalı deneme ortamlarıdır. [Bir HodeMail test iletisinin ulaştığı doğrulandı](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise). Genel gönderim ve dış müşteri erişimi kapalı.
 
 ## Proje takibi
 
@@ -47,14 +47,15 @@ node scripts/example.mjs renewal
 node scripts/example.mjs incident
 ```
 
-Örnekler yetkileri okur, her isteği iki kez yollar ve iki yanıtın aynı mesaj kimliğini taşıdığını doğrular. Giriş kodu ve uyarı sentetik olarak teslim edilir. Zamanlanmış yenileme mesajı iptal edilir. Anahtar bir saat geçerlidir. Demoyu Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir. Gerçek müşteri bilgisi kullanma.
+Örnekler yetkileri ve şablon tanımlarını okur, her isteği iki kez yollar ve iki yanıtın aynı mesaj kimliğini taşıdığını doğrular. Giriş kodu ve uyarı sentetik olarak teslim edilir. Zamanlanmış yenileme mesajı iptal edilir. Anahtar bir saat geçerlidir. Demoyu Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir. Gerçek müşteri bilgisi kullanma.
 
 ## Uygulama sözleşmesi
 
 | İşlem | İzin | Sonuç |
 | --- | --- | --- |
 | `GET /v1/capabilities` | Geçerli anahtar | Ürün, servis, ortam, izinler, şablonlar ve kotalar |
-| `POST /v1/messages` | `messages.write` | Tek alıcının isteğini kalıcı kayda alır. `202` ve mesaj kimliği döner. |
+| `GET /v1/templates` | `messages.write` | [Şablon sahibi, dil, değişken şeması ve kopya izni](docs/integrations/catalog.md) |
+| `POST /v1/messages` | `messages.write` | [Uygulama bilgisi ve izinli kopyalar](contracts/examples/alert-copies.json) ile tek işlemde kayıt. `202` ve her alıcının kimliği döner. |
 | `GET /v1/messages/{messageId}` | `messages.read` | İçeriksiz son durum ve sürüm |
 | `POST /v1/messages/{messageId}/cancel` | `messages.cancel` | Gönderim başlamadan iptal. Yarışı işçi kazanmışsa `409`. |
 | `GET /v1/events?after=…&limit=50` | `events.read` | Sıralı olaylar ve sonraki sayfanın konumu |

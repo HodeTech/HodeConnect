@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import formatPlugin from "ajv-formats";
-import { isEmailValid } from "@hapi/address";
+import { validateRecipients } from "../messages/recipients.js";
+import type { Sender } from "../messages/model.js";
 import {
+  type Admission,
   type Message,
   type Event,
   type Submission,
@@ -34,7 +36,54 @@ function schema<T>(name: string) {
     $ref: "#/components/schemas/" + name,
   });
 }
-const validate = schema<Submission>("Submission");
+type Request = Omit<Submission, "sender" | "expectedScope"> & {
+  sender:
+    | Sender
+    | {
+        organization: string;
+        project: string;
+        application: string;
+        environment: string;
+        profile: Sender;
+      };
+};
+const validate = schema<Request>("Submission");
+const validSender = ajv.compile({
+  components: spec.components,
+  $ref: "#/components/schemas/Submission/properties/sender",
+});
+export const validTemplateList = schema<unknown>("TemplateList");
+export const validAdmission = schema<Admission>("Admission");
+export const maxCopiesPerList: number =
+  spec.components.schemas.CopyList.maxItems;
+const variables = new Map<string, object>();
+for (const entry of spec.components.schemas.Submission.properties.template
+  .oneOf) {
+  const name = entry.$ref.split("/").at(-1);
+  const {
+    key,
+    version,
+    variables: shape,
+  } = spec.components.schemas[name].properties;
+  const properties = Object.fromEntries(
+    Object.entries(shape.properties).map(([field, rule]) => {
+      if (rule && typeof rule === "object" && "$ref" in rule) {
+        const { $ref, ...annotations } = rule;
+        const target = String($ref).split("/").at(-1)!;
+        const resolved = spec.components.schemas[target];
+        if (!resolved || resolved.$ref) throw Error("Invalid variable schema");
+        return [field, { ...resolved, ...annotations }];
+      }
+      return [field, rule];
+    }),
+  );
+  variables.set(key.const + "/" + version.const, { ...shape, properties });
+}
+export function variableSchema(key: string, version: number) {
+  const shape = variables.get(key + "/" + version);
+  if (!shape) throw Error("Missing template contract");
+  return structuredClone(shape);
+}
 export const validMessage = schema<Message>("Message");
 export const validEvent = schema<Event>("Event");
 export const validId = schema<string>("MessageId");
@@ -51,15 +100,25 @@ export const validProblem = schema<{
 
 export function submission(body: unknown): Submission {
   if (!validate(body)) {
-    // oneOf can report a root "not" or another branch's sender first.
+    // Ignore errors from unrelated branches of the sender/template union.
     // Expose only known top-level names, never an arbitrary input key.
+    const input = body as Partial<Request> | null;
+    if (input && Object.hasOwn(input, "sender") && !validSender(input.sender))
+      invalid("sender");
+    const sender =
+      typeof input?.sender === "string" ? input.sender : input?.sender?.profile;
+    const selected = ["accounts", "billing", "alerts"].indexOf(sender ?? "");
     for (const error of validate.errors ?? []) {
+      const branch = /^#\/components\/schemas\/Submission\/oneOf\/(\d+)\//.exec(
+        error.schemaPath,
+      );
+      if (branch && Number(branch[1]) !== selected) continue;
       const field = error.instancePath
         ? error.instancePath.split("/")[1]
         : error.keyword === "required"
           ? error.params.missingProperty
           : undefined;
-      if (field === "sender" && error.keyword === "const") continue;
+      if (field === "sender" && input?.sender !== undefined) continue;
       if (
         field &&
         Object.hasOwn(spec.components.schemas.Submission.properties, field)
@@ -68,9 +127,23 @@ export function submission(body: unknown): Submission {
     }
     invalid();
   }
-  if (!isEmailValid(body.to.address, { allowUnicode: false })) invalid("to");
+  const { sender } = body;
+  const normalized: Submission =
+    typeof sender === "string"
+      ? { ...body, sender }
+      : {
+          ...body,
+          sender: sender.profile,
+          expectedScope: [
+            sender.organization,
+            sender.project,
+            sender.application,
+            sender.environment,
+          ].join("/"),
+        };
+  validateRecipients(normalized);
   if (body.sendAt && !Number.isFinite(Date.parse(body.sendAt)))
     invalid("sendAt");
   if (!Number.isFinite(Date.parse(body.expiresAt))) invalid("expiresAt");
-  return body;
+  return normalized;
 }

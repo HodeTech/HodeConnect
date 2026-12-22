@@ -13,7 +13,7 @@ import {
 import { profileLimits } from "../access/domains.js";
 import { verifyGate } from "./gate.js";
 import { features } from "../delivery/features.js";
-import { allowedRecipient } from "../delivery/routing.js";
+import { allowedDelivery } from "../delivery/routing.js";
 import { ensureCurrent } from "./catalog.js";
 import { edition } from "../messages/catalog.js";
 import { randomInt } from "node:crypto";
@@ -23,6 +23,7 @@ import { Vault, opaque } from "../access/vault.js";
 import { Problem } from "../messages/model.js";
 import { submission } from "../api/openapi.js";
 import { binding, legacyBinding, render } from "../messages/render.js";
+import { recipients } from "../messages/recipients.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { settlement, waiting } from "../messages/transitions.js";
 import {
@@ -98,6 +99,10 @@ export async function claim(
     await move(t, r, "failed", "policy");
     return;
   }
+  const list = recipients(body);
+  const destination = list.find(
+    (item) => vault.recipient(s, item.address) === r.recipient,
+  );
   const expected =
     r.evidence_route === null ? legacyBinding(app) : binding(app, body);
   if (
@@ -105,15 +110,22 @@ export async function claim(
       ? !r.content_pin || !edition(app.catalog, body, r.content_pin)
       : r.content_pin !== null) ||
     expected !== r.route ||
-    (app.route.type !== "sink" &&
-      !allowedRecipient(app.route, body.to.address)) ||
+    !destination ||
+    (body.expectedScope !== undefined && body.expectedScope !== s) ||
+    !allowedDelivery(app, body.sender, list) ||
     body.sender !== r.profile ||
     !matchesTemplate(body)
   ) {
     await move(t, r, "failed", "policy");
     return;
   }
-  const mail = render(app, body, attempt, r.content_pin ?? undefined);
+  const mail = render(
+    app,
+    body,
+    attempt,
+    r.content_pin ?? undefined,
+    destination,
+  );
   const bytes = encodedBytes(mail);
   if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
     await move(t, r, "failed", "policy");

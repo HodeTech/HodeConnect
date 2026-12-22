@@ -17,6 +17,10 @@ export function example(now = Date.now()) {
       catalog: {
         ...fixture.catalog,
         scope: "hodetech/uptimefinch/notifier/staging",
+        products: fixture.catalog.products.map((product: object) => ({
+          ...product,
+          owner: "hodetech/uptimefinch/notifier/staging",
+        })),
       },
       capacity: {
         ...syntheticCapacity,

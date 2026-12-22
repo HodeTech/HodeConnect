@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **0.5.0 · M1-01, M2c-03, M3-03** · [Scoped sender, template discovery and optional alert copies](docs/integration.md#uygulama-ve-kopyalar). Six console operations, active variable schemas and a separate receipt per delivery. Older single-recipient clients remain compatible. Registry owners must [add template ownership and refresh profile approvals](docs/runbooks/catalog.md) before startup. No SQL migration or live copy approval.
+
 - **M1-01, M1-02, M1-03** · `pnpm demo:ui` serves a [local API console](docs/integration.md#api-konsolu) for the five sample sink operations, with [OpenAPI-managed guides and presets](contracts/openapi.console.overlay.yaml), editable requests and optional [JSON checks](docs/integration.md#api-konsolu). The service contract and delivery routes are unchanged.
 
 - **M3-03** · [SES handoffs](docs/integrations/ses.md) fail and release the reservation on a confirmed single-attempt permission denial. Uncertain responses still hold their reservations.

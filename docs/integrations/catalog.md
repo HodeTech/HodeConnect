@@ -2,9 +2,23 @@
 
 **M2c · geliştirme.** Yeni bir ürün, mevcut mesaj türlerinden biriyle çalışabiliyorsa yalnız [uygulama kaydına](../pilot.md) kendi kataloğunu ekler. Ürün sunucusu iş kuralını, alıcıyı ve dili seçer. HodeMail markayı, metni, yetkiyi ve göndericiyi doğrular. Örnek adlar ve alan adları sentetiktir. Bir ürünün gerçek entegrasyonunu veya metin onayını göstermez.
 
+## Şablonu bulma ve düzenleme
+
+| İhtiyaç | Kaynak |
+| --- | --- |
+| Hangi uygulama kullanabilir? | Güvenilir `HM_REGISTRY` JSON dosyasında uygulamanın `catalog.scope` ve her `products[].owner` alanı aynı tam kapsamı taşır. Konsolda bu değer [örnek kayıtta](../../contracts/catalog/console.json) `hodetech/sample/backend/development` olarak tanımlıdır. |
+| Metin nerede? | `catalog.products[].copy.tr-TR` ve `copy.en-US` içinde `subject` sabit konu, `body` yer tutuculu düz metindir. HTML ve düz metni [motor](../../src/messages/engine.ts) üretir. PostgreSQL nesil ve özetleri tutar. Düzenlenebilir metni kaynak dosyada saklayın. |
+| Hangi alanlar gönderilir? | `GET /v1/templates` içindeki `variables.required` ve `variables.properties` doğrudan [OpenAPI](../../contracts/openapi.yaml) ile eşleşir. `key`, `version`, `locale` ve `sender` değerlerini beklenen sahiplikle karşılaştırın. |
+| Gövdeye ne yazabilirim? | `placeholders` içindeki her belirteci tam bir kez çift süslü parantezle yazın. Girişte `{{code}}`, olayda `{{monitor}}`, `{{state}}`, `{{incidentId}}`, yenilemede `{{plan}}`, `{{renewalDate}}`, `{{billingUrl}}` kullanılır. `validMinutes` süre denetimidir. Ödeme bağlantısını sunucu üretir. |
+| Hangi dil ve kopya izni? | `grants[]` marka ve metin sürümünü dil bazında bağlar. `active` yeni istek alır. `draining` yalnız sabitlenmiş işleri tamamlar. `allowCopies: true` yalnız onaylı izleme sürümüne yazılabilir. Varsayılan tek alıcıdır. |
+
+**Örnek metin değişikliği.** Konsol profilinde `sample-alerts-1` kaydını `sample-alerts-2` adıyla çoğaltın. `owner` değerini koruyun. Türkçe `body` için `{{monitor}} durumu {{state}} olarak değişti. Olay {{incidentId}}.` yazın. İngilizce metni de inceleyin. Mevcut izni `draining` yapın. Aynı marka ve dillerle yeni sürümü işaret eden bir `active` izni ekleyin. `catalog.generation` değerini artırın. `template.version` aynı kalır. `pnpm catalog:preview` ile iki çıktıyı kontrol edin. Konsolu durdurup `pnpm demo:ui` ile yeni geçici oturum açın. **Şablonlar → Gönder** ile sürümü ve alanları doğrulayın.
+
+Kalıcı ortamda [yayın ve geri dönüş adımlarını](../runbooks/catalog.md) izleyin. Gönderim anahtarıyla metin düzenlenemez. Serbest HTML ve çalışma anında şablon kaydı kapalıdır. Yeni bir parametre türü veya iş anlamı eklemek [sürümlü sözleşme, motor ve uyumluluk testleri](onboarding.md) gerektirir.
+
 ## İki dilde önizleme
 
-[Kurulum](../../README.md) sonrasında proje kökünde `pnpm catalog:preview` çalıştırın. [Araç](../../scripts/catalog-preview.mjs) ağ bağlantısı, çalışan API, Docker veya müşteri verisi gerektirmez. Yeni özel `.local/catalog-preview-…` dizininde her ürün ve dil için HTML ve düz metin verir. Dosyalar Git’e eklenmez. Araç yalnız [depo örneklerini](../../contracts/catalog/examples.json) işler. Gerçek kayıt dosyasını bu örneklerin yerine koymayın.
+[Kurulum](../../README.md) sonrasında proje kökünde `pnpm catalog:preview` çalıştırın. [Araç](../../scripts/catalog-preview.mjs) ağ bağlantısı, çalışan API, Docker veya müşteri verisi gerektirmez. Yeni özel `.local/catalog-preview-…` dizininde her ürün ve dil için HTML ve düz metin verir. Dosyalar Git’e eklenmez. Araç [ürün örneklerini](../../contracts/catalog/examples.json) ve [konsol profilini](../../contracts/catalog/console.json) işler. Gerçek kayıt dosyasını bu örneklerin yerine koymayın.
 
 | Geliştirme kaydı | API eşleşmesi | İstemci örneği | Beklenen sonuç |
 | --- | --- | --- | --- |
@@ -25,7 +39,7 @@
 
 - Hizmet kaydında kuruluş, proje, uygulama ve ortamı kalıcı seçin. Sunucuda `catalog.scope` bu dört alanla birebir eşleşmelidir. [Katalog alanları](../engineering/catalog.md) ve [yayın prosedürü](../runbooks/catalog.md) platform ekibinin sorumluluğundadır.
 - `GET /v1/capabilities` yanıtında kapsam, `messages.write` ve `templates[]` içindeki `sender`, `key`, `version` ve `locales` değerlerini denetleyin. Örneğin izleme uygulaması yalnızca `alerts / monitor-change / 1` ve izinli dilleri görür. Liste boşsa yeni gönderim yapmayın. `draining` sürümleri keşifte görünmez.
-- `POST /v1/messages` için [mevcut başlık ve alanları](../integration.md) kullanın. `Idempotency-Key` tek alıcı ve iş olayı için sabit kalır. Marka, içerik sürümü, renk, HTML, konu, bağlantı ya da rota eklemeyin. `template.version` değişken sözleşmesinin sürümüdür. Metin düzeltmesi bu sayıyı değiştirmez.
+- `POST /v1/messages` için [mevcut başlık ve alanları](../integration.md) kullanın. `Idempotency-Key` aynı iş olayı ve sıralı alıcı kümesi için sabit kalır. [Kopya kurallarına](../integration.md#uygulama-ve-kopyalar) uyun. Marka, içerik sürümü, renk, HTML, konu, bağlantı ya da rota eklemeyin. `template.version` değişken sözleşmesinin sürümüdür. Metin düzeltmesi bu sayıyı değiştirmez.
 - `202` yanıtındaki `id`, `state`, `revision` ve zamanları saklayın. `revision` durum güncelleme sırasıdır. Aynı anahtar ve gövde sonraki katalog neslinde de saklanan kaydı döndürür. Yeni gönderi oluşturmaz. [Durum ve olaylar](events.md) üzerinden takip edin.
 - Kullanım amacı veya zorunlu veri değiştiğinde yeni API sözleşmesi gerekir. Örneğin tutar içeren yenileme bildirimi için mevcut v2 uygun değildir. Serbest metin alanına tutar veya URL yerleştirmeyin.
 

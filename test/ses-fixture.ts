@@ -109,7 +109,14 @@ export function event(
 }
 
 export function lab(
-  kind: "matrix" | "invalid" | "billing" | "outage" | "batch" | "mailbox",
+  kind:
+    | "matrix"
+    | "invalid"
+    | "billing"
+    | "outage"
+    | "batch"
+    | "mailbox"
+    | "copies",
   workload?: string,
 ) {
   const dossier = example();
@@ -132,6 +139,8 @@ export function lab(
       profile.app,
       profile.environment,
     ].join("/");
+    for (const product of profile.catalog!.products)
+      product.owner = profile.catalog!.scope;
     assert(profile.route.type === "ses-simulator");
     profile.route.account = {
       matrix: "990000003002",
@@ -139,9 +148,11 @@ export function lab(
       billing: "990000003004",
       batch: "990000003005",
       mailbox: "990000003006",
+      copies: "990000003007",
     }[kind];
     profile.capacity!.provider.second = 20;
   }
+  if (kind === "copies") profile.catalog!.products[0]!.allowCopies = true;
   if (workload) profile.workload = workload;
   const token = randomToken();
   if (kind === "mailbox") {
