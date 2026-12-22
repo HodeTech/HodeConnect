@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { SESv2ServiceException } from "@aws-sdk/client-sesv2";
+import { settlement } from "../src/messages/transitions.js";
 import { dispatch } from "../src/delivery/worker.js";
 import { SesTransport } from "../src/delivery/ses/send.js";
 import { registry } from "../src/access/registry.js";
@@ -265,7 +266,29 @@ test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no re
       $fault: "client",
       message: body.to.address,
     });
+  let attempts = 0;
+  const denied = new SesTransport(r, async () => {
+    attempts++;
+    throw service("AccessDeniedException", 403, 1);
+  });
+  const result = await denied.sendOnce(mail, new AbortController().signal);
+  assert.deepEqual(result, { outcome: "not_accepted", reason: "permission" });
+  assert.equal(attempts, 1);
+  assert.deepEqual(logs.splice(0), [
+    ["SES mailbox handoff denied", "403 AccessDeniedException"],
+  ]);
+  const deadline = new Date(mail.expiresAt);
+  assert.deepEqual(
+    settlement("dispatching", result, deadline, deadline, 1, 3, 0),
+    { state: "expired" },
+  );
+  const missing = service("AccessDeniedException", 403, 1);
+  delete missing.$metadata.requestId;
+  const empty = service("AccessDeniedException", 403, 1);
+  empty.$metadata.requestId = "";
   for (const [cause, expected] of [
+    [missing, "403 AccessDeniedException"],
+    [empty, "403 AccessDeniedException"],
     [service("AccessDeniedException", 403), "403 AccessDeniedException"],
     [service("AccessDeniedException", 403, 2), "403 AccessDeniedException"],
     [service("AccessDeniedException", 500, 1), "500 AccessDeniedException"],

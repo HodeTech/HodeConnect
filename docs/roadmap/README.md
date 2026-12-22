@@ -4,7 +4,7 @@
 
 ## Bugün nerede duruyoruz?
 
-M0–M2c kapsamındaki **40 görevin 34’ünde yerel geliştirme tamamlandı** (`local`). Altı görev sürüyor (`active`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı. Tek seferlik M3 posta kutusu denemesinin sonucu aşağıda.
+M0–M2c kapsamındaki **40 görevin 34’ünde yerel geliştirme tamamlandı** (`local`). Altı görev sürüyor (`active`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı. M3 posta kutusu denemelerinin sonuçları aşağıda.
 
 | Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
@@ -20,7 +20,7 @@ Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/re
 
 [Stockholm deneme ortamında](phases/03-ses/qualification.md#stockholm-staging) iki alan adı ve DKIM doğrulandı. Ürünlere ayrı şifreli geri bildirim kanalları kuruldu. Kök alan adları, yanıtların alınamaması ve DMARC ayarları mevcut M3 doğrulama koşullarıyla uyuşmuyor. Gönderim kapalı.
 
-**M3-02 ve M3-03 · [Tek alıcı denemesi](phases/03-ses/qualification.md#named-mailbox-exercise).** Liste dışı istek kuyruğa girmedi. HodeMail izinli isteği kabul etti. Tek denemede SES ileti kimliği veya teslimat olayı alınmadı. Alıcı da yeni ileti görmedi. Kayıt `unknown` durumunda, maliyet rezervasyonu açık. Gönderim izni kaldırıldı. Önce bu denemenin sağlayıcı kayıtlarıyla [uzlaştırılması](../runbooks/recovery.md) gerekiyor. Otomatik tekrar yok.
+**M3-02 ve M3-03 · [Tek alıcı denemesi](phases/03-ses/qualification.md#named-mailbox-exercise).** Liste dışı istek kuyruğa girmedi. HodeMail izinli isteği kabul etti. İlk denemede SES ileti kimliği veya teslimat olayı alınmadı. İlk kayıt `unknown` durumunda ve rezervasyonu açık. İkinci istek SES tarafından 403 ile reddedildi. Yalnızca bu isteğin rezervasyonu serbest bırakıldı. Gönderim izni kaldırıldı. Önce bu denemenin sağlayıcı kayıtlarıyla [uzlaştırılması](../runbooks/recovery.md) gerekiyor. Otomatik tekrar yok.
 
 ## Sıradaki işler
 
