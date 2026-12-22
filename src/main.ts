@@ -1,3 +1,6 @@
+import { mountedVault, privateDatabase } from "./access/keys.js";
+import { intakeHeartbeat } from "./storage/gate.js";
+import { normalize } from "./delivery/ses/events.js";
 import { verifyRuntime } from "./access/database.js";
 import { startDiagnostics } from "./observability/diagnostics.js";
 import type { Loop } from "./observability/metrics.js";
@@ -19,26 +22,52 @@ import { decode } from "./shared/json.js";
 
 async function main() {
   const {
-    HM_DB,
     HM_MASTER,
     HM_REGISTRY,
     HM_MODE = "all",
     HM_PORT = "3100",
   } = process.env;
+  const isolated = process.env.HM_PRIVATE === "yes";
+  const secrets = process.env.HM_SECRETS_DIR;
+  const tlsDir = process.env.HM_API_TLS_DIR;
   if (
-    !HM_DB ||
-    !HM_MASTER ||
+    (!isolated && !process.env.HM_DB) ||
     !HM_REGISTRY ||
-    (HM_MODE !== "api" && HM_MODE !== "worker" && HM_MODE !== "all")
+    (process.env.HM_PRIVATE !== undefined && !isolated) ||
+    (HM_MODE !== "api" &&
+      HM_MODE !== "worker" &&
+      HM_MODE !== "intake" &&
+      HM_MODE !== "all")
   )
     throw Error();
   const apps = registry(decode(readFileSync(HM_REGISTRY)));
   for (const app of apps) sealCatalogProfile(app);
-  if (
-    apps.some((a) => a.route.type === "ses-simulator") &&
-    (process.env.HM_ALLOW_SIMULATOR !== "yes" || HM_MODE === "all")
-  )
+  const epoch = Number(process.env.HM_EPOCH);
+  if (isolated) {
+    if (
+      !secrets ||
+      HM_MASTER ||
+      process.env.HM_DB ||
+      HM_MODE === "all" ||
+      !Number.isSafeInteger(epoch) ||
+      epoch <= 0 ||
+      epoch > 2147483647 ||
+      (HM_MODE === "api" && (!tlsDir || apps.some((a) => !a.workload)))
+    )
+      throw Error();
+  } else if (tlsDir || HM_MODE === "intake" || secrets) throw Error();
+  const HM_DB = secrets ? privateDatabase(secrets) : process.env.HM_DB!;
+  const simulator = apps.some((a) => a.route.type === "ses-simulator");
+  if (simulator && (!isolated || process.env.HM_ALLOW_SIMULATOR !== "yes"))
     throw Error();
+  if (HM_MODE === "intake" && !simulator) throw Error();
+  const deployment =
+    isolated && HM_MODE !== "all"
+      ? ({ role: HM_MODE, epoch } as const)
+      : undefined;
+  const vault = secrets
+    ? mountedVault(secrets, HM_MODE === "intake")
+    : new Vault(Buffer.from(HM_MASTER ?? "", "base64url"));
   const pool = new Pool({
     connectionString: HM_DB,
     connectionTimeoutMillis: 3000,
@@ -46,7 +75,7 @@ async function main() {
     idle_in_transaction_session_timeout: 10000,
   });
   pool.on("error", () => console.error("Database connection interrupted"));
-  const vault = new Vault(Buffer.from(HM_MASTER, "base64url"));
+
   let monitoring: Awaited<ReturnType<typeof startDiagnostics>>;
   const stop = new AbortController();
   const { signal } = stop;
@@ -63,7 +92,7 @@ async function main() {
         while (!signal.aborted) {
           try {
             const busy = await work();
-            // A local sink has no shared supplier budget. Keep simulator pacing fixed.
+            // Idle backoff is separate from the shared reservation controls.
             if (task === "dispatch" && app.route.type === "sink")
               delay = busy ? 0 : Math.min(500, Math.max(ms, delay * 2));
             monitoring?.obs.cycle(app, task, true);
@@ -81,25 +110,66 @@ async function main() {
     );
   }
   try {
-    await verifyRuntime(pool);
+    await verifyRuntime(pool, deployment?.role);
     monitoring = await startDiagnostics(HM_MODE, apps, HM_DB, pool);
-    const store = new Store(pool, vault, Date.now, monitoring?.obs);
+    const store = new Store(pool, vault, Date.now, monitoring?.obs, deployment);
     for (const app of apps) await store.ready(app);
-    if (HM_MODE !== "worker") {
-      api = server(apps, store, monitoring?.obs);
+    if (HM_MODE === "api" || HM_MODE === "all") {
+      api = server(apps, store, monitoring?.obs, tlsDir);
       api.listen(Number(HM_PORT), "127.0.0.1");
       await once(api, "listening");
-      console.log("HodeMail listening on http://127.0.0.1:" + HM_PORT);
+      console.log(
+        "HodeMail listening on " +
+          (tlsDir ? "https" : "http") +
+          "://127.0.0.1:" +
+          (api.address() as import("node:net").AddressInfo).port,
+      );
     }
     if (HM_MODE !== "api")
       for (const app of apps) {
-        run(app, "sweep", () => store.sweep(app), 5000);
         const r = app.route;
-        const adapter = r.type === "sink" ? new Sink() : new Simulator(r);
-        if (r.type === "ses-simulator" && adapter instanceof Simulator) {
-          const poll = poller(store, app, r, adapter, monitoring?.obs);
-          run(app, "feedback", () => poll(signal), 1000);
+        if (HM_MODE === "intake") {
+          if (r.type !== "ses-simulator") continue;
+          const poll = poller(
+            store,
+            app,
+            r,
+            {
+              async verifyAndNormalize(input) {
+                return normalize(r, input);
+              },
+            },
+            monitoring?.obs,
+          );
+          run(
+            app,
+            "feedback",
+            async () => {
+              try {
+                const healthy = await poll(signal);
+                if (!healthy || signal.aborted)
+                  throw Error("Intake needs review");
+                await intakeHeartbeat(pool, app, epoch, true);
+              } catch (error) {
+                await intakeHeartbeat(pool, app, epoch, false);
+                throw error;
+              }
+            },
+            1000,
+          );
+          continue;
         }
+        run(
+          app,
+          "sweep",
+          async () => {
+            await store.sweep(app);
+            if (app === apps[0])
+              await pool.query("select public.hm_prune_usage()");
+          },
+          5000,
+        );
+        const adapter = r.type === "sink" ? new Sink() : new Simulator(r);
         if (app.enabled)
           run(
             app,

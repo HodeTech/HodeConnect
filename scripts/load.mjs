@@ -1,0 +1,443 @@
+// M2-07 / M2b-09. Run under scripts/local.mjs with a disposable database.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { cpus, totalmem } from "node:os";
+import { createHistogram } from "node:perf_hooks";
+import { setTimeout as wait } from "node:timers/promises";
+import { Pool } from "pg";
+import {
+  digest,
+  randomToken,
+  registry,
+  scope,
+} from "../dist/src/access/registry.js";
+import { syntheticCapacity } from "../dist/src/access/capacity.js";
+import { Vault } from "../dist/src/access/vault.js";
+import { server } from "../dist/src/api/http.js";
+import { Sink } from "../dist/src/delivery/sink.js";
+import { dispatch } from "../dist/src/delivery/worker.js";
+import { iso } from "../dist/src/messages/model.js";
+import { snapshot } from "../dist/src/observability/diagnostics.js";
+import { Observability } from "../dist/src/observability/metrics.js";
+import { Store } from "../dist/src/storage/store.js";
+
+const mode = process.argv[2] ?? "smoke";
+const seconds = {
+  smoke: [3, 3, 3],
+  "--full": [600, 60, 30],
+  "--soak": [43110, 60, 30],
+};
+assert(
+  Object.hasOwn(seconds, mode) && process.argv.length <= 3,
+  "Expected --full or --soak",
+);
+const db = new URL(process.env.HM_DB);
+assert(
+  db.hostname === "127.0.0.1" && !db.search && db.username === "hodemail",
+  "Expected the local lab",
+);
+const pool = new Pool({
+  connectionString: db.href,
+  max: 10,
+  connectionTimeoutMillis: 5000,
+  statement_timeout: 10000,
+});
+const vault = new Vault(Buffer.from(process.env.HM_MASTER, "base64url"));
+const fixtures = ["sign-in", "incident", "renewal"].map((name) =>
+  JSON.parse(readFileSync("contracts/examples/" + name + ".json", "utf8")),
+);
+const timings = () => {
+  const series = new Map();
+  return {
+    add(key, ms) {
+      if (!series.has(key)) series.set(key, createHistogram());
+      series.get(key).record(Math.max(1, Math.round(ms * 1000)));
+    },
+    report() {
+      return Object.fromEntries(
+        Array.from(series, ([k, h]) => [
+          k,
+          [h.count, ...[50, 95, 99].map((p) => h.percentile(p) / 1000)],
+        ]),
+      );
+    },
+  };
+};
+const round = (n) => Number(n.toFixed(2));
+const now = () => performance.now();
+const until = (deadline) => wait(Math.max(0, deadline - now()));
+
+function profiles(name, keys) {
+  const capacity = structuredClone(syntheticCapacity);
+  // Deliberate bottleneck between aggregate peak and overload.
+  Object.assign(capacity.provider, { second: 12, authSlots: 1 });
+  return registry(
+    keys.map((key, i) => ({
+      organization: name,
+      project: "synthetic",
+      app: "scope-" + i,
+      environment: "development",
+      enabled: true,
+      route: { type: "sink" },
+      sharedSafety: true,
+      capacity,
+      limitPerMinute: 500,
+      recipientLimitPerHour: 500,
+      from: {
+        accounts: "accounts@example.org",
+        alerts: "alerts@example.org",
+        billing: "billing@example.org",
+      },
+      accountOrigin: "https://app.example.org",
+      support: "help@example.org",
+      credentials: [
+        {
+          sha256: digest(key),
+          expiresAt: iso(Date.now() + 86400000),
+          scopes: ["messages.write", "messages.read", "events.read"],
+        },
+      ],
+    })),
+  );
+}
+
+class PacedSink extends Sink {
+  retries = new Set();
+  calls = 0;
+  throttles = 0;
+  async sendOnce(mail) {
+    if (++this.calls % 10 === 0) await wait(100);
+    const recipient = mail.to.address;
+    if (recipient.startsWith("retry-") && !this.retries.delete(recipient)) {
+      this.retries.add(recipient);
+      this.throttles++;
+      return { outcome: "not_accepted", reason: "throttled" };
+    }
+    return super.sendOnce();
+  }
+}
+
+// Cross-check independent per-scope counts, one debit per delivered message,
+// throttle releases, no outstanding holds and integer fixture costs.
+async function reconcile(app, expected, sink) {
+  const client = await pool.connect();
+  try {
+    await client.query("begin read only");
+    await client.query("select set_config('hodemail.scope',$1,true)", [
+      scope(app),
+    ]);
+    const { rows } = await client.query(
+      `
+      select l.profile, count(*)::int attempts,
+        count(*) filter(where outcome='debit')::int debits,
+        count(distinct message_id) filter(where outcome='debit')::int delivered,
+        count(*) filter(where outcome='release')::int releases,
+        bool_and(m.id is not null and m.state='delivered' and m.profile=l.profile
+          and micros=100+(bytes+1023)/1024) valid,
+        sum(micros) filter(where outcome='debit') cost
+      from hm_ledger l left join hm_message m on m.scope=l.scope and m.id=l.message_id
+      where l.scope=$1 group by l.profile`,
+      [scope(app)],
+    );
+    assert.equal(rows.length, Object.keys(expected).length);
+    let releases = 0,
+      cost = 0;
+    for (const row of rows) {
+      assert(row.valid);
+      assert.equal(row.debits, expected[row.profile]);
+      assert.equal(row.delivered, row.debits);
+      assert.equal(row.attempts, row.debits + row.releases);
+      cost += Number(row.cost);
+      releases += row.releases;
+    }
+    assert.equal(releases, sink.throttles);
+    assert.equal(sink.retries.size, 0);
+    assert.equal(
+      sink.calls,
+      rows.reduce((n, r) => n + r.attempts, 0),
+    );
+    return cost;
+  } finally {
+    await client.query("rollback");
+    client.release();
+  }
+}
+
+async function phase(metrics, rate, duration) {
+  const keys = Array.from({ length: 4 }, () => randomToken());
+  const apps = profiles("load-" + metrics + "-" + rate, keys);
+  const obs = metrics ? new Observability("all", undefined, false) : undefined;
+  const stats = timings();
+  let lastDelivery = 0;
+  const store = new Store(pool, vault, Date.now, {
+    acquired(t) {
+      stats.add("pool", now() - t);
+      obs?.acquired(t);
+    },
+    transaction(t, result) {
+      stats.add("transaction", now() - t);
+      obs?.transaction(t, result);
+    },
+    transition(app, event, committed) {
+      if (event.state === "delivered") lastDelivery = now();
+      if (event.due !== undefined) {
+        const ms = committed - event.due;
+        stats.add("queue/" + event.profile, ms);
+        stats.add("queue/" + app.app, ms);
+      }
+      obs?.transition(app, event, committed);
+    },
+    feedback: (...args) => obs?.feedback(...args),
+    replay: (app) => obs?.replay(app),
+    sweep: (...args) => obs?.sweep(...args),
+  });
+  await Promise.all(apps.map((app) => store.ready(app)));
+  const api = server(apps, store, obs);
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  const base = "http://127.0.0.1:" + api.address().port + "/v1/";
+  const n = rate * duration;
+  const start = now(),
+    end = start + duration * 1000,
+    cpu = process.cpuUsage();
+  let stopped = false,
+    finished = 0,
+    maxRss = 0,
+    maxReady = 0,
+    oldest = 0;
+  let peakSeries = 0,
+    peakBytes = 0,
+    maxPending = 0,
+    lastWrite = 0;
+  async function sample() {
+    maxRss = Math.max(maxRss, process.memoryUsage.rss());
+    if (!obs) return;
+    for (const app of apps) {
+      const s = await snapshot(pool, app);
+      obs.snapshot(app, s);
+      maxReady = Math.max(maxReady, s.ready);
+      oldest = Math.max(oldest, s.oldest);
+    }
+    const body = await obs.registry.metrics();
+    peakSeries = Math.max(
+      peakSeries,
+      body.split("\n").filter((line) => line && !line.startsWith("#")).length,
+    );
+    peakBytes = Math.max(peakBytes, Buffer.byteLength(body));
+  }
+
+  async function exercise(app, i) {
+    const sink = new PacedSink();
+    const expected = {};
+    const pending = new Map();
+    let cursor,
+      injected = false;
+    async function request(op, path, body, key) {
+      const t = now();
+      const res = await fetch(base + path, {
+        method: body ? "POST" : "GET",
+        signal: AbortSignal.timeout(10000),
+        headers: {
+          authorization: "Bearer " + keys[i],
+          ...(body
+            ? { "content-type": "application/json", "idempotency-key": key }
+            : {}),
+        },
+        body: body && JSON.stringify(body),
+      });
+      const result = await res.json();
+      assert.equal(res.status, body ? 202 : 200, op + " HTTP " + res.status);
+      const ms = now() - t;
+      stats.add(op, ms);
+      if (op === "admit") {
+        stats.add("admit/" + app.app, ms);
+        stats.add("admit/" + body.sender, ms);
+      }
+      return result;
+    }
+    async function consume() {
+      const page = await request(
+        "events",
+        "events?limit=100" + (cursor ? "&after=" + cursor : ""),
+      );
+      for (const { message } of page.items) {
+        assert.equal(
+          message.revision,
+          pending.get(message.id) + 1,
+          "Unexpected scope or revision",
+        );
+        if (message.state === "delivered") pending.delete(message.id);
+        else {
+          assert(
+            [
+              "scheduled",
+              "queued",
+              "dispatching",
+              "submitted",
+              "retry_wait",
+            ].includes(message.state),
+            "Unexpected terminal state",
+          );
+          pending.set(message.id, message.revision);
+        }
+      }
+      cursor = page.nextCursor;
+    }
+    async function produce() {
+      for (let j = 0; j < n && !stopped; j++) {
+        const due = start + (1000 * j) / rate;
+        await until(due);
+        const lag = now() - due;
+        assert(lag < 5000, "Producer more than five seconds behind");
+        stats.add("producerLag", lag);
+        const fixture = fixtures[j % fixtures.length];
+        const body = {
+          ...fixture,
+          to: {
+            address:
+              (j % 16 === 1 ? "retry-" : "load-") +
+              i +
+              "-" +
+              j +
+              "@example.org",
+          },
+          expiresAt: iso(Date.now() + 240000),
+        };
+        if (body.sendAt) body.sendAt = iso(Date.now() + 2000);
+        const key = randomToken();
+        const { id } = await request("admit", "messages", body, key);
+        lastWrite = now();
+        expected[body.sender] = (expected[body.sender] ?? 0) + 1;
+        assert(!pending.has(id));
+        pending.set(id, 0);
+        maxPending = Math.max(maxPending, pending.size);
+        assert(pending.size <= 256, "Consumer backlog limit");
+        const replay = await request("replay", "messages", body, key);
+        assert(replay.id === id);
+        const status = await request("status", "messages/" + id);
+        assert(status.id === id);
+        await consume();
+      }
+      if (stopped) return;
+      await until(end);
+      while (pending.size && !stopped) {
+        assert(now() < end + 60000, "Drain timeout");
+        await wait(100);
+        await consume();
+      }
+      injected = true;
+    }
+    async function worker() {
+      let delay = 100,
+        sweep = start + 5000;
+      while (!injected && !stopped) {
+        if (now() >= sweep) {
+          await store.sweep(app);
+          sweep = now() + 5000;
+        }
+        const busy = await dispatch(store, app, sink, obs);
+        delay = busy ? 0 : Math.min(500, Math.max(100, delay * 2));
+        await wait(delay);
+      }
+    }
+    await Promise.all([produce(), worker()]);
+    finished++;
+    return { app, expected, sink };
+  }
+  async function monitor() {
+    let nextProgress = start + 600000;
+    while (finished < apps.length && !stopped) {
+      await sample();
+      if (now() >= nextProgress) {
+        console.log(
+          JSON.stringify({
+            metrics,
+            rate,
+            elapsedSeconds: round((now() - start) / 1000),
+            maxRss,
+            maxPending,
+            peakSeries,
+          }),
+        );
+        nextProgress = now() + 600000;
+      }
+      const ticks = mode === "smoke" ? 4 : 20;
+      for (let i = 0; i < ticks && finished < apps.length && !stopped; i++)
+        await wait(250);
+    }
+    if (!stopped) await sample();
+  }
+  try {
+    const [runs] = await Promise.all([
+      Promise.all(apps.map(exercise)),
+      monitor(),
+    ]);
+    const elapsed = Math.max(end, lastDelivery) - start,
+      used = process.cpuUsage(cpu);
+    const costs = await Promise.all(
+      runs.map((r) => reconcile(r.app, r.expected, r.sink)),
+    );
+    const admitted = n * apps.length;
+    const releases = runs.reduce((sum, r) => sum + r.sink.throttles, 0);
+    assert.equal(releases, apps.length * Math.floor((n + 14) / 16));
+    const latency = stats.report();
+    assert.equal(latency.admit[0], admitted);
+    assert.equal(
+      fixtures.reduce((s, f) => s + latency["queue/" + f.sender][0], 0),
+      admitted + releases,
+    );
+    const dbBytes = (
+      await pool.query("select pg_database_size(current_database()) bytes")
+    ).rows[0].bytes;
+    const report = {
+      metrics,
+      rate,
+      duration,
+      admitted,
+      releases,
+      debitedMicros: costs.reduce((a, b) => a + b, 0),
+      admittedPerSec: round(
+        (1000 * admitted) / Math.max(duration * 1000, lastWrite - start),
+      ),
+      deliveredPerSec: round((1000 * admitted) / elapsed),
+      drainMs: round(elapsed - duration * 1000),
+      cpuMs: round((used.user + used.system) / 1000),
+      maxRssMiB: round(maxRss / 1048576),
+      dbMiB: round(Number(dbBytes) / 1048576),
+      maxPending,
+      ...(metrics
+        ? { peakSeries, peakBytes, maxReady, oldest: round(oldest) }
+        : {}),
+      latency,
+    };
+    console.log(JSON.stringify(report));
+  } finally {
+    stopped = true;
+    api.close();
+    api.closeAllConnections();
+    await obs?.close();
+  }
+}
+
+try {
+  console.log(
+    JSON.stringify({
+      mode,
+      node: process.version,
+      arch: process.arch,
+      cpu: cpus()[0]?.model,
+      memoryGiB: round(totalmem() / 2 ** 30),
+      postgres: (await pool.query("show server_version")).rows[0]
+        .server_version,
+      latency: "count,p50ms,p95ms,p99ms",
+    }),
+  );
+  for (const metrics of [false, true]) {
+    for (const [index, duration] of seconds[mode].entries()) {
+      await phase(metrics, 2 ** index, duration);
+    }
+  }
+} finally {
+  await pool.end();
+}

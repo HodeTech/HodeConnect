@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **M2-05, M2-06, M2-07, M2-09** add [private roles, mTLS, bounded key rotation, mixed load, isolated restore and a signed release rehearsal](docs/roadmap/phases/02-hardening/operations.md). Apply [007 and role grants](docs/runbooks/private.md) before starting. The simulator now requires separate private processes and an authorized lease.
+- **M2b-06…10** add [private monitoring, class and cost panels, error budget rules and independent outage detection](docs/roadmap/phases/02b-observability/implementation.md). No real paging, provider approval or production access.
+
 - **M2-03 and M2c-08 review 2** stop a third handoff after prior proof, pin receipts, use primary time at reservation and prevent restored permissions from reactivating withdrawn jobs.
 
 - **M2-03 review 1** retains disputed prior attempts, rechecks admission time, lets independent senders progress, checks simulator configuration and tightens the M2c recovery exercise.

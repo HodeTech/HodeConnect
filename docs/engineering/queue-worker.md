@@ -49,12 +49,12 @@ sequenceDiagram
 
 ## Çalışma ve kapasite
 
-[Başlangıç kodu](../../src/main.ts) `HM_MODE=api` ile yalnız HTTP, `worker` ile arka plan döngüleri, `all` ile aynı süreçte ikisini çalıştırır. Varsayılan `all` yerel deneme içindir. SES simülatörü için ayrı süreçler ve açık izin gerekir. İşçi süreci aşağıdaki döngüleri çalıştırır.
+[Başlangıç kodu](../../src/main.ts) `HM_MODE=api` ile yalnız HTTP, `worker` ile arka plan döngüleri, `all` ile aynı süreçte ikisini çalıştırır. Varsayılan `all` yerel deneme içindir. SES simülatörü [özel çalışma modunda](../runbooks/private.md) ayrı `api`, `worker` ve `intake` süreçleri, açık izin, güncel geri bildirim ve kısa süreli rota yetkisi gerektirir. Gönderim ve bakım işçide, sağlayıcı kanıtı yalnız `intake` içinde çalışır.
 
 | Döngü | Sıklık ve kapasite |
 | --- | --- |
 | Gönderim | Etkin uygulama başına süreçte tek çağrı. Dolu yerel kuyrukta ek sabit bekleme yoktur. Boşta bekleme 500 ms’ye kadar artar. SES simülatöründe tur sonrasında 1.100 ms beklenir. |
-| Bakım | Turdan sonra 5 saniye. [Süpürücü](../../src/storage/retention.ts) en çok 100 süresi geçmiş veya terk edilmiş işi dönüştürür. Ayrı işlemde en çok 100 eski olay ve 100 sonuçlanmış mesajı siler. |
+| Bakım | Turdan sonra 5 saniye. [Süpürücü](../../src/storage/retention.ts) en çok 100 süresi geçmiş veya terk edilmiş işi dönüştürür. Ayrı işlemde en çok 100 eski olay ve 100 sonuçlanmış mesajı siler. Özel modda bir turda en fazla 50 bekleyen iş yeni anahtara taşınır. |
 | Sağlayıcı kanıtı | SES simülatöründe SQS’den en çok 10 zarf alınır. Uzun yoklama süresi 10 saniyedir. Turdan sonra 1 saniye beklenir. Her zarf tek olay taşır. Başarısız öğe yeniden işlenebilir. |
 | İzleme | İsteğe bağlı ayrı bağlantı havuzuyla 5 saniyede bir görünüm alınır. [Ölçümler](observability.md) bekleyen iş yaşını, döngülerin son başarısını, denemeleri ve geciken kanıtları gösterir. |
 

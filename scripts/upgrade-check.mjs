@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 // Only the synthetic test harness calls this, before any application exists.
-export async function verifyUpgrade(admin, migration) {
+export async function verifyUpgrade(admin, migration, isolation) {
   const db = await admin.connect();
   try {
     await db.query(`create role hm_migrator nosuperuser nobypassrls;
@@ -27,6 +27,7 @@ export async function verifyUpgrade(admin, migration) {
       "reset role; delete from hm_message where scope='upgrade'; delete from hm_stream where scope='upgrade'; set role hm_migrator",
     );
     await db.query(migration);
+    await db.query(isolation);
     assert(
       (
         await db.query(

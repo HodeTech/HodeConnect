@@ -27,7 +27,7 @@ import { createRequire } from "node:module";
 const release: { version: string } = createRequire(import.meta.url)(
   "../../../package.json",
 );
-export type Role = "api" | "worker" | "all";
+export type Role = "api" | "worker" | "intake" | "all";
 const batch = {
   scheduledDelayMillis: 1000,
   exportTimeoutMillis: 2000,

@@ -13,6 +13,7 @@ export async function dispatch(
   const job = await store.claim(app, port.features.maxEncodedBytes);
   if (!job) return false;
   const { traceParent, ...mail } = job;
+  await store.fence(app, mail.attemptId);
   const remaining = Date.parse(mail.expiresAt) - store.clock();
   let result: DispatchResult;
   if (remaining <= 0) {
@@ -35,14 +36,16 @@ export async function dispatch(
     port instanceof Sink &&
     result.outcome === "accepted"
   ) {
-    await store.feedback(app, {
-      destination: mail.to.address,
-      attemptId: mail.attemptId,
-      receiptId: result.receiptId,
-      eventKey: result.receiptId,
-      occurredAt: iso(store.clock()),
-      kind: "delivered",
-    });
+    if (store.deployment) await store.confirmSink(app, mail.attemptId);
+    else
+      await store.feedback(app, {
+        destination: mail.to.address,
+        attemptId: mail.attemptId,
+        receiptId: result.receiptId,
+        eventKey: result.receiptId,
+        occurredAt: iso(store.clock()),
+        kind: "delivered",
+      });
   }
   return true;
 }

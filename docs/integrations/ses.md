@@ -2,6 +2,8 @@
 
 **State.** Local SDK mocks only. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) requires an explicit account policy, capacity tariff and shared safety controls before enabling a simulator. These are deployment prerequisites. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
 
+**Process boundary.** [Private mode](../runbooks/private.md) separates API, sender and queue intake. Require a platform lease of at most five minutes for the exact route and epoch plus a healthy intake poll within 30 seconds. Polling success alone cannot establish end-to-end feedback or authorize a simulator run. Rehearse a stop, fresh epoch and retained evidence with egress blocked first.
+
 ## Interface mapping
 
 | HodeMail | AWS | Evidence |

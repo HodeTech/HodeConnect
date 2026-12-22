@@ -76,3 +76,9 @@ No release case is signed off for production. [M1](phases/01-rest/implementation
 - [M0-01…04](phases/00-scope/decisions.md) fix local assumptions for the UptimeFinch candidate. Signatures, live caps, domain and data decisions are outstanding.
 - [M1 and M2-08](phases/01-rest/implementation.md) exercise T01, T04, T06, T08 and T10 with two killed Node processes, SQL rollback and an in-memory dead-letter queue. [M2-03 and M2-04](phases/02-hardening/handoff.md) add T05, T07, T11 and a synthetic account change for T18. No live transport, invoice or foreign provider testing.
 - [M2c-05, 07 and 08](phases/02c-catalog/qualification.md) exercise T03, T05, T09 and T32–T34 with versioned example profiles. Disabled content recovery and phase ordering are partial checks only. They do not exercise T12 erasure, T17 database recovery or T35 owner authorization. Real client, content owner and release approvals remain open.
+
+## Development step 2 · 22 December 2026
+
+- [M2-05 and M2-06](phases/02-hardening/operations.md) exercise T03, T09, T12, T15 and T17 locally with separate processes, scoped grants, short leases, certificate binding, stale worker and key rotation. Physical backup deletion, independent access review and infrastructure fencing remain open.
+- [M2-07 and M2-09](phases/02-hardening/operations.md) add mixed traffic, read-only recovery and release checks for T04, T11–T12 and T15–T17. A simulated second signature cannot authorize a deployment. The restore deliberately stops before dispatch.
+- [M2b-06…10](phases/02b-observability/implementation.md) exercise parts of T06, T09–T13, T15–T17 and T22–T28. Local receiver, TLS, ledger, concurrent readers, burn rules and outage recovery have synthetic evidence. Actual provider feedback, invoice, off-host paging, telemetry custody and long-running resource limits need separate qualification.

@@ -4,6 +4,7 @@ import { artifacts, catalogDigest, retainedPins } from "../messages/catalog.js";
 import { Problem } from "../messages/model.js";
 
 export interface CatalogState {
+  payload_version: number;
   catalog_generation: number;
   catalog_digest: string | null;
 }

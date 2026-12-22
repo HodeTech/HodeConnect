@@ -1,6 +1,6 @@
 # Incident response and recovery
 
-This is the release rehearsal plan. Only the [local controls](access.md) have been implemented. No production environment, paging destination or approved RTO/RPO exists. Record the responsible incident lead, event time, scope, last known revision, evidence source and next decision in an access-controlled incident record. Alert outside HodeMail.
+The [local controls](access.md) and synthetic snapshot comparison below can be rehearsed offline. No production environment, paging destination or approved RTO/RPO exists. Record the responsible incident lead, event time, scope, last known revision, evidence source and next decision in an access-controlled incident record. Alert outside HodeMail.
 
 | Signal | Immediate containment | Verify before resuming |
 | --- | --- | --- |
@@ -10,7 +10,19 @@ This is the release rehearsal plan. Only the [local controls](access.md) have be
 | Database failure, replication lag or lost key | Stop ingress and all workers, disable send credentials at the infrastructure boundary. Fence the former writer. Do not create an empty replacement ledger. | Restore using the sequence below. Test role permissions, key check and sample controlled reads before enabling writes. |
 | Capacity or cost threshold | Stop lower priority work, preserve authentication headroom and shed new intents with explicit client backoff. | Account for outstanding reservations, measure queue age and estimated drain time. Do not raise caps solely to clear a spike. |
 
-## Restore drill for M2-09 and M4-03
+## Offline snapshot comparison for M2-06 and M2-09
+
+Run `pnpm drill:restore` from the root after [local setup](../engineering/delivery.md). The [disposable harness](../../scripts/local.mjs) supplies a synthetic PostgreSQL 16 instance and temporary credentials. The [drill](../../scripts/restore.mjs) starts no HTTP server, provider client or dispatch loop.
+
+1. The source admits one UptimeFinch notification. The drill captures the scoped stream and a custom-format `pg_dump` in memory. It then simulates a timeout resolved by a complaint, another admission with an unknown handoff, a pause, a credential revocation, a newer catalog without grants and a payload key rotation. The denied credential must fail and the paused source must return no new claim.
+2. A separate local file records the snapshot digest, observation times, synthetic scope, control actions, actor, ticket, key version, counts and digests of message projections, catalog editions and attempt outcomes. It omits payloads, addresses, provider receipts, credential identifiers and raw event bodies. The drill signs the record with a disposable Ed25519 key, rejects altered bytes and verifies the stored record with the public key held in memory. The evidence in `.local/restore-audit-…` survives container disposal. Keep the observer public key separately for later comparisons. Keep real audit custody outside the runtime account and failure domain. Local files alone cannot establish independent retention.
+3. `pg_restore` loads the snapshot into a second database on the disposable server. Runtime and operator logins have no connection grant. The new reader has limited SELECT privileges, active row policies and a read-only database default. The drill checks that a write fails, the reader cannot select the payload, and that mismatched lookup or payload keys fail consistency checks. A restored database is never connected to a worker.
+4. The restored projection must equal the earlier signed observation. Compare it with the later record. Expect one missing admission, two attempts, one debit, one unresolved reservation, one hold, one feedback fact, two controls, one catalog generation and one payload key version. An old queued job now corresponds to a complaint. The output includes the missing event count. `dispatch` must remain `frozen` even when the exercise passes. Never replay the restored queue.
+5. Record `safeReadMs` from isolated database creation through checked comparison, and `observedWindowMs` from dump start through the later source observation. The first must meet the [local 15-minute target](../roadmap/phases/00-scope/decisions.md). The second measures this fixture's change window. Neither establishes production recovery or data-loss guarantees. Keep the affected route closed on any discrepancy or failed check.
+
+The rehearsal uses synthetic encrypted application payloads in one disposable server. It does not prove separate-host recovery, encrypted backup custody, retention enforcement, deletion from backups, subscriber reconstruction or authorization to resume. Reconcile these with the data owner and a second operator before the controlled exercise.
+
+## Controlled restore for M2-09 and M4-03
 
 1. Take a controlled backup including migrations, scoped streams, control history, catalog generation, revision digests, independently archived release packages, attempts, financial dispositions, message ledger, events, suppression, evidence and the independent key version inventory. Document recovery point and last known business admission separately.
 2. Restore to an isolated environment without provider send permission. Verify schema, grants, RLS, clocks, master-key checks, stream floor and sequence monotonicity. Disable all restored dispatch loops. Do not assume a restored pause is current.

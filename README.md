@@ -8,7 +8,7 @@ HodeTech ürünleri için ortak e-posta gönderim API’si. Her ürünün sunucu
 
 [Dokümantasyon dizini](docs/README.md) · **[Fazlar ve güncel işler](docs/roadmap/README.md)** · [Mühendislik el kitabı](docs/engineering/README.md) · [Ürün entegrasyonları](docs/integrations/README.md) · [Sürüm kayıtları](CHANGELOG.md)
 
-M2 aşamasında anahtar iptali, servis bazlı duraklatma ve kota sorgusu yerelde doğrulandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [006’ya kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
+M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [007’ye kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
 
 [Ürün mimarisi](docs/engineering/product-architecture.md) · [Yeni servis ekleme](docs/integrations/onboarding.md) · [Teknik inceleme sonuçları](docs/roadmap/phases/02-hardening/review.md)
 

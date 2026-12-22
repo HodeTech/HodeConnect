@@ -4,11 +4,11 @@
 
 ## Bugün nerede duruyoruz?
 
-- **Ürün ve altyapı** M0 kapsamında ilk kritik olmayan bildirimi, sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
+- **Ürün ve altyapı** M0 kapsamında [ilk aday UptimeFinch için](phases/00-scope/decisions.md) kritik olmayan bildirimi, sorumlu kişileri, gönderici alan adını, veri sınırlarını, trafik profilini ve bütçeyi netleştirir. [Karar formu](phases/00-scope/README.md) açıktır.
 - **Mühendislik** M1, M2-01 ve M2-02 ile [teknik inceleme düzeltmelerini](phases/02-hardening/review.md), [ortak kapasiteyi, engelleri ve süreç kesintilerini](phases/02-hardening/handoff.md) yerelde sınadı. [İki adımlı plan](phases/00-scope/decisions.md) UptimeFinch adayını ve operasyon hedeflerini kaydeder.
 - **Yeni ürünler** [altı sorumluluk alanı](../engineering/product-architecture.md) ve [entegrasyon adımları](../integrations/onboarding.md) ile başlar. Şablon motoru, marka profilleri ve ürün şablonları **M2c** kapsamında. İlk canlı üründen önce tamamlanır.
 - **Gözlemlenebilirlik** [M2b](phases/02b-observability/README.md) yerel ölçüm, iz, günlük, panel ve alarm tatbikatını kapsar. Canlı çağrı zinciri, maliyet ve erişim kanıtı açık.
-- **Operasyon** [durdurma ve anahtar iptali](../runbooks/access.md) adımlarını ayrı yetkiyle sınar. Üretim öncesi bağımsız güvenlik değerlendirmesi ve geri yükleme tatbikatı bekleniyor.
+- **Operasyon** [durdurma ve anahtar iptali](../runbooks/access.md) adımlarını ayrı yetkiyle sınar. [Özel mod ve yalıtılmış geri yükleme](phases/02-hardening/operations.md) yerelde sınandı. Gerçek ağ, saklama, bağımsız inceleme ve gönderimi yeniden açma kanıtı bekleniyor.
 
 [Relavium Portal gereksinimleri](../integrations/relavium.md) M0-01 kapsamında incelenir. Marka ve şablon kataloğu ile ilk ürünün içerikleri M2c’de, sonradan eklenecek iş akışları M6’da ele alınır. İlk canlı bildirim için mevcut şablonlarla uyumlu, kritik olmayan bir kullanım seçilir.
 
@@ -50,8 +50,8 @@ flowchart LR
 
 ## İlk canlı ürüne giden sıra
 
-1. M1 yerel API tabanını kullan. M0 ürün sahibi, kapsam, alan adı ve trafik kararlarını toplarken M2, M2b ve M2c sentetik geliştirmelerini paralel yürüt.
-2. M2c’de motor, marka, ürün metni, yetki, kuyruktaki sürüm ve geri alma testlerini tamamla. İlk canlı ürünün iki dildeki gerçek içeriği ile bağımsız inceleme kanıtını kaydet. M2 ve M2b operasyon kanıtlarını tamamla.
+1. M1 yerel API tabanını kullan. M0 ürün sahibi, kapsam, alan adı ve trafik kararlarını toplarken M2 ve M2b için [uzun yük ve ortam kanıtlarını](../engineering/performance.md) topla.
+2. M2c’de [yerel sınamaları](phases/02c-catalog/qualification.md) onaylı marka ve gerçek e-posta istemcileriyle tekrarla. İlk canlı ürünün iki dildeki gerçek içeriği ile bağımsız inceleme kanıtını kaydet. M2 ve M2b operasyon kanıtlarını tamamla.
 3. M3’te aynı sürümleri onaylı SES simülatöründe sına. M4 girişinde M2c ve M3 kabul kayıtlarını yeniden denetle. M4-02 hazırlık ortamı ve M4-03 geri yükleme tatbikatı bitmeden M4-04 canlı denemesine geçme.
 4. M6 sonraki işlem ailelerini ve entegrasyon seçeneklerini kapsar. İlk ürüne gerekli şablonları M6’ya erteleme. [Kuyruk ve işçi](../engineering/queue-worker.md) bu sıradaki saklama ve teslimat sınırlarını açıklar.
 

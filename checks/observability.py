@@ -51,6 +51,14 @@ for r in rules:
 for p in panels:
     require(p["datasource"]["uid"] in sources, p["title"])
     expressions.extend(t["expr"] for t in p["targets"])
+require(not compose["services"]["receiver"].get("depends_on"), "Watcher must start independently")
+for name in ("hodemail:burn:ratio5m", "hodemail:burn:ratio1h", "hodemail:ledger_usd_micros:max", "hodemail:class_oldest_seconds:max"):
+    require(name in records and any(name in t["expr"] for p in panels for t in p["targets"]), f"Missing panel for {name}")
+for panel in panels:
+    for target in panel["targets"]:
+        expr = target["expr"]
+        if "_total" in expr:
+            require("increase(" in expr or "rate(" in expr, "Handle counter resets before summing")
 for name in re.findall(r'\bhodemail[_:][\w:]+', "\n".join(expressions)):
     require(name.removesuffix("_bucket") in names | records, f"Unknown signal {name}")
 print(f"{len(alerts)} alerts, {len(records)} recording rules, {len(panels)} panels and lab boundaries checked")

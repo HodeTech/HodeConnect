@@ -56,6 +56,15 @@ if (mode === "enqueue") {
   ).panels;
   for (const p of panels)
     if (p.datasource.uid === "hm-prom") await prom(p.targets[0].expr);
+  const durable = await prom(
+    'sum(hodemail:ledger_attempts:max{disposition="debit"})',
+  );
+  assert.equal(Number(durable[0].value[1]), process.argv[3] ? 3 : 2);
+  const series = await prom('scrape_samples_scraped{job="hodemail"}');
+  assert(
+    series.length === 2 &&
+      series.every((s) => Number(s.value[1]) > 0 && Number(s.value[1]) <= 6000),
+  );
   const total = await prom(
     'sum(hodemail_transitions_total{state="delivered"})',
   );
@@ -85,13 +94,38 @@ if (mode === "enqueue") {
   }
   assert(linked);
 } else {
-  assert(["firing", "resolved"].includes(mode));
-  const history = await get("receiver:8099/events");
-  assert(
-    history.some(
-      (e) =>
-        e.name === "HodeMailTargetDown" && e.status === mode && e.collector,
-    ),
-  );
+  const { history, sequence, health } = await get("receiver:8099/events");
+  if (mode === "baseline") {
+    assert(health.prometheus && health.alertmanager);
+    assert(Number.isSafeInteger(sequence));
+    console.log(sequence);
+  } else {
+    assert(
+      ["firing", "resolved", "watch-firing", "watch-resolved"].includes(mode),
+    );
+    const checkpoint = Number(process.argv[3]);
+    assert(Number.isSafeInteger(checkpoint));
+    const watcher = mode.startsWith("watch-");
+    for (const name of watcher
+      ? ["prometheus", "alertmanager"]
+      : ["HodeMailTargetDown"]) {
+      const events = history.filter(
+        (e) =>
+          e.sequence > checkpoint &&
+          e.name === name &&
+          e.source === (watcher ? "watchdog" : "collector"),
+      );
+      const first = events.find((e) => e.status === "firing");
+      assert(first);
+      const resolved = events.some(
+        (e) =>
+          e.sequence > first.sequence &&
+          e.status === "resolved" &&
+          first.incident === e.incident,
+      );
+      assert.equal(resolved, mode.endsWith("resolved"));
+      if (watcher) assert.equal(health[name], resolved);
+    }
+  }
 }
-if (mode !== "enqueue") console.log("ok");
+if (!["enqueue", "baseline"].includes(mode)) console.log("ok");

@@ -1,3 +1,6 @@
+import { createServer as secureServer } from "node:https";
+import { tlsConfig, workload } from "../access/tls.js";
+import { Traffic } from "./traffic.js";
 import { encodeParent } from "../observability/signals.js";
 import {
   createServer,
@@ -39,7 +42,7 @@ async function body(req: IncomingMessage) {
 async function route(
   req: IncomingMessage,
   res: ServerResponse,
-  apps: App[],
+  caller: ReturnType<typeof authenticate>,
   store: Store,
   parent?: string,
 ) {
@@ -61,7 +64,6 @@ async function route(
     "x-provider",
   ])
     if (req.headers[k] !== undefined) bad();
-  const caller = authenticate(apps, req.headers.authorization, store.clock());
   const { key } = caller;
   const need = (right: Right) => {
     if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
@@ -126,38 +128,64 @@ export function server(
   apps: App[],
   store: Store,
   obs?: Pick<Observability, "request">,
+  tlsDir?: string,
 ) {
-  return createServer(
-    { requestTimeout: 15000, headersTimeout: 10000, maxHeaderSize: 8192 },
-    async (req, res) => {
-      const requestId = opaque("req");
-      const observed = obs?.request(req.method, req.url, requestId);
-      res.setHeader("X-Request-Id", requestId);
-      res.setHeader("Content-Type", "application/json");
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Cache-Control", "no-store");
-      try {
-        res.end(
-          JSON.stringify(
-            await route(req, res, apps, store, encodeParent(observed?.span)),
-          ),
-        );
-      } catch (error) {
-        const p =
-          error instanceof Problem ? error : new Problem(503, "unavailable");
-        if (!req.complete) {
-          res.setHeader("Connection", "close");
-          req.resume();
-        }
-        if (p.status === 503 && !(error instanceof Problem))
-          console.error("HodeMail request failed", requestId);
-        if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
-        if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
-        res.statusCode = p.status;
-        res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
-      } finally {
-        observed?.finish(res.statusCode);
+  const sources = new Traffic(256, 500, 64);
+  const keys = new Traffic(1024, 250, 32);
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    let releaseSource: (() => void) | undefined,
+      releaseKey: (() => void) | undefined;
+    const requestId = opaque("req");
+    const observed = obs?.request(req.method, req.url, requestId);
+    res.setHeader("X-Request-Id", requestId);
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      releaseSource = sources.acquire(req.socket.remoteAddress ?? "unknown");
+      const caller = authenticate(
+        apps,
+        req.headers.authorization,
+        store.clock(),
+      );
+      if (tlsDir && caller.app.workload !== workload(req))
+        throw new Problem(403, "forbidden");
+      releaseKey = keys.acquire(caller.key.sha256);
+      res.end(
+        JSON.stringify(
+          await route(req, res, caller, store, encodeParent(observed?.span)),
+        ),
+      );
+    } catch (error) {
+      const p =
+        error instanceof Problem ? error : new Problem(503, "unavailable");
+      if (!req.complete) {
+        res.setHeader("Connection", "close");
+        req.resume();
       }
-    },
-  );
+      if (p.status === 503 && !(error instanceof Problem))
+        console.error("HodeMail request failed", requestId);
+      if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
+      if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
+      res.statusCode = p.status;
+      res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
+    } finally {
+      releaseKey?.();
+      releaseSource?.();
+      observed?.finish(res.statusCode);
+    }
+  };
+  const options = {
+    requestTimeout: 15000,
+    headersTimeout: 10000,
+    maxHeaderSize: 8192,
+    connectionsCheckingInterval: 1000,
+  };
+  const api = tlsDir
+    ? secureServer({ ...options, ...tlsConfig(tlsDir) }, handle)
+    : createServer(options, handle);
+  api.maxConnections = 256;
+  api.maxRequestsPerSocket = 200;
+  api.keepAliveTimeout = 5000;
+  return api;
 }

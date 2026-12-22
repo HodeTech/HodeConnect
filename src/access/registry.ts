@@ -34,6 +34,10 @@ const application = z.strictObject({
   limitPerMinute: z.int().positive().max(10000),
   recipientLimitPerHour: z.int().positive().max(1000),
   route: channel,
+  workload: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   sharedSafety: z.boolean().optional(),
   capacity: capacitySchema.optional(),
   catalog: catalogSchema.optional(),
@@ -76,6 +80,7 @@ export function registry(input: unknown): App[] {
   };
   for (const a of apps) {
     unique(scope(a));
+    if (a.workload) unique(a.workload);
     for (const c of a.credentials) unique(c.sha256);
     if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
       throw Error("Incomplete sender profiles");

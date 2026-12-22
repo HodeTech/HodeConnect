@@ -1,21 +1,10 @@
+import { groups } from "../access/domains.js";
 import { syntheticCapacity } from "../access/capacity.js";
 import type { RenderedMail } from "../../contracts/provider.js";
-import { digest, scope, type App } from "../access/registry.js";
+import { digest, type App } from "../access/registry.js";
 import type { Vault } from "../access/vault.js";
 import { type Tx, type Row, columns, move } from "./transaction.js";
 
-function groups(app: App, from: string) {
-  const r = app.route;
-  const org = app.organization + "/" + app.environment;
-  return {
-    organization: org,
-    provider:
-      r.type === "sink" ? "sink/" + org : "ses/" + r.account + "/" + r.region,
-    project: org + "/" + app.project,
-    sender: org + "/" + digest(from.toLowerCase()),
-    application: scope(app),
-  };
-}
 export function safetyTags(app: App, from: string, to: string, vault: Vault) {
   if (!app.sharedSafety) return [];
   const { project, sender, provider } = groups(app, from);
@@ -26,10 +15,12 @@ export function safetyTags(app: App, from: string, to: string, vault: Vault) {
 export async function safety(t: Tx, tags: string[], deny = false) {
   if (!tags.length) return false;
   return (
-    await t.db.query<{ held: boolean }>("select public.hm_safety($1,$2) held", [
-      tags,
-      deny,
-    ])
+    await t.db.query<{ held: boolean }>(
+      deny
+        ? "select public.hm_safety($1,true) held"
+        : "select public.hm_check($1) held",
+      [tags],
+    )
   ).rows[0]!.held;
 }
 // Bound the UTF-8 transfer for the current text + HTML port. Allow worst-case

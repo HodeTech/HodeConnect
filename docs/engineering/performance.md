@@ -15,6 +15,41 @@
 
 Provider acceptance, receiving-server acceptance and inbox placement are distinct. Keep these separate from service uptime. Metrics above are design goals. The [local signal lab](observability.md) exercises measurements. Operational SLOs and permanent backends remain open.
 
+## Reproduce the mixed workload · M2-07 and M2b-09
+
+Use the [local toolchain](delivery.md) and the [disposable PostgreSQL harness](../../scripts/local.mjs). The [load driver](../../scripts/load.mjs) runs the [HTTP service](../../src/api/http.ts), four writers and four [dispatch loops](../../src/delivery/worker.ts) in one Node process on loopback. They share ten database connections. All recipients use synthetic example domains and all transport calls use the local sink. The harness removes the database at exit. Interrupt with Ctrl+C if resources run low.
+
+| Command | Normal, peak and overload windows **per mode** | Intended use |
+| --- | --- | --- |
+| `pnpm bench:load` | 3 s, 3 s, 3 s | Quick check of the mix, reconciliation and output |
+| `pnpm bench:load --full` | 10 min, 60 s, 30 s | Warm baseline and bounded bursts |
+| `pnpm bench:load --soak` | 11 h 58 min 30 s, 60 s, 30 s | 24 hours of offered traffic across the two modes, plus drains. Budget for 346,800 messages and their events, indexes and WAL. |
+
+Each run starts with metrics off and repeats with application metrics on. Each window uses a fresh group of four scopes sharing one project, sender set and provider pool. Writers aim for [1, 2 and 4 new intents/s per scope](../roadmap/phases/00-scope/decisions.md), synchronized across scopes. Every writer rotates sign-in, incident and scheduled renewal fixtures. It submits each intent twice with one key, reads status and consumes the scoped event feed. The next iteration waits for the previous one to finish. Inspect producer lag alongside throughput to detect a slow generator.
+
+The synthetic provider allows 12 attempts per rolling second across the four scopes, reserving one slot for authentication. This puts 16 new intents/s above the configured ceiling. Every sixteenth intent starting with the second receives one proven throttle. Every tenth call per scope adds 100 ms. The driver checks exact replay, contiguous per-message revisions, delivery of every admitted ID, distinct debits by class, tariff arithmetic, release counts and zero unresolved attempts against the [ledger](../decisions/0006-handoff.md). A producer lag of five seconds, over 256 pending IDs per writer, an unexpected status or state, a discrepancy or a drain beyond 60 seconds fails the run.
+
+Read the JSON lines as follows.
+
+- Each latency array gives sample count, p50, p95 and p99 in milliseconds. Admission includes the loopback reply. Queue time runs from the current due time to dispatch commit acknowledgement, including a separate sample for each retry. The driver keeps fixed histograms and discards completed IDs.
+- Rates aggregate the four scopes. Admission uses the longer of the planned window and time to the last new reply. Delivery includes any extra time to the last delivery commit. `maxPending` includes scheduled jobs and events still waiting for the client to read them.
+- CPU covers the Node process through final sampling. RSS and queue maxima are samples. Database size accumulates across windows. Metrics mode collects [scoped snapshots](../../src/observability/diagnostics.ts) and serializes the local registry at roughly one-second intervals for the quick check and five seconds for longer runs. `peakSeries` counts sample lines and `peakBytes` measures one uncompressed exposition. Process collectors, OTLP, external scraping, long-term storage and billing are outside this comparison.
+
+### Local baseline · 22 December 2026
+
+One quick run used service build `9ec8dde` with the [007 migration](../../db/007.sql), Node 22.23.1 on Apple M5 Max ARM64 with 36 GiB and PostgreSQL 16.15 in Docker. Each metrics mode admitted 84 intents, consumed 84 deliveries and reconciled 84 debits totaling 9,240 synthetic USD micro-units plus 12 releases. All six windows met the offered admission rate. The table groups queue p95 by accounts, alerts and billing in that order.
+
+| Metrics | Admitted/s | Delivered/s including drain | Admission p95 / p99 (ms) | Queue p95 by class (ms) | Drain (ms) | Node CPU (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 4 | 2.99 | 29.8 / 34.0 | 224 / 499 / 194 | 1,018 | 285 |
+| Off | 8 | 6.26 | 14.0 / 14.2 | 292 / 151 / 745 | 834 | 270 |
+| Off | 16 | 9.79 | 12.7 / 13.7 | 688 / 1,579 / 2,083 | 1,902 | 469 |
+| On | 4 | 3.01 | 14.3 / 15.9 | 223 / 460 / 454 | 992 | 161 |
+| On | 8 | 5.15 | 11.0 / 11.3 | 297 / 206 / 888 | 1,657 | 411 |
+| On | 16 | 9.87 | 13.5 / 15.2 | 318 / 1,965 / 2,004 | 1,863 | 513 |
+
+At peak with metrics, individual scopes had admission p95 of 10.1–11.3 ms and queue p95 of 691–1,071 ms across classes. Overload pushed billing waits to about two seconds in both modes. The largest exposition had 532 series and 72,550 bytes. Sampled RSS reached 142.23 MiB. The database ended at 10.69 MiB. CPU varied in both directions. Fixed order, cold caches, retry jitter and only 12–48 admissions per window prevent assigning an overhead percentage or qualifying a sustained rate. Recheck after integration, repeat in alternating order and complete the longer runs below before setting capacity or monitoring budgets.
+
 ## Load protocol for M2-07
 
 1. Record revision, runtime versions, hardware, database size and indexes, pool settings, concurrent consumers, configured rates, fixture seed and injection schedule. Use the offline provider and synthetic mailboxes. Do not send an uncontrolled load to an external service.

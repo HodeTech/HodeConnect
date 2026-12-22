@@ -1,6 +1,6 @@
 # Gözlemlenebilirlik sözleşmesi
 
-**0.3.0 · M2b.** [Tasarım kararı](../decisions/0003-observability.md), [faz ve çıkış ölçütleri](../roadmap/phases/02b-observability/README.md), [çalıştırma ve müdahale](../runbooks/observability.md). Varsayılan olarak ağ çıkışı ve tanılama portu kapalıdır. Aşağıdaki kurulum sentetik veriye özeldir.
+**M2b · Yerel uygulama.** [Tasarım kararı](../decisions/0003-observability.md), [faz ve çıkış ölçütleri](../roadmap/phases/02b-observability/README.md), [çalıştırma ve müdahale](../runbooks/observability.md). Varsayılan olarak ağ çıkışı ve tanılama portu kapalıdır. Aşağıdaki kurulum sentetik veriye özeldir.
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,8 @@ flowchart LR
   P -->|Sağlık| C
   P --> AM[Alertmanager]
   AM --> Receiver[Yerel test alıcısı]
+  Receiver -. Bağımsız denetim .-> P
+  Receiver -. Bağımsız denetim .-> AM
   G[Grafana] --> P
   G --> Loki
   G --> Tempo
@@ -46,11 +48,19 @@ flowchart LR
 | `unknown_messages`, `unknown_oldest_seconds`, `feedback_oldest_seconds` | Belirsiz sayı ve yaş, `submitted` veya `delayed` durumundaki en eski son geçiş | Geri bildirim kuyruğunun gerçek derinliği ayrıca ölçülmelidir. |
 | `feedback_total`, `feedback_lag_seconds`, `feedback_time_unavailable_total` | Yeni, yinelenen, eşleşmeyen ve geçersiz kanıtlar. Olay zamanından yerel işlem onayına kadar süre | Yalnız yeni, saati bilinen ve gelecekte olmayan olaylar histogramdadır. [SES alanlarında](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html) `mail.timestamp` yalnız gönderim zamanı olarak kullanılır. |
 | `ready`, `database_up`, `worker_cycles_total`, `worker_last_success_timestamp_seconds` | Süreç, birincil DB ve beklenen döngülerin bağımsız durumları | Başarılı boş tur geçerlidir. Sağlayıcı sağlığı ayrıca değerlendirilir. |
+| `class_ready`, `class_oldest_seconds` | Sınıf bazında zamanı gelmiş geçerli iş sayısı ve en büyük yaş | Üç sabit sınıf. Duraklatılan kapsam dahil. |
+| `ledger_complete`, `ledger_attempts`, `ledger_usd_micros` | Kapsamın mali görünümü tam mı, kaç deneme ve tahmini kaç mikro USD var | `held` tüm açık rezervasyonlar. `debit` ve `release` içinde bulunulan UTC ayında başlayan denemeler. İade tutarı daha önce harcanmış sayılmaz. |
+| `scope_restricted`, `dispatch_configured` | Kapsamda inceleme kaydı veya yerel engel varlığı, etkinlik ve tarife tanımlı olup duraklatılmama | Geçmiş kayıtlar dahil. Tek alıcıya izin, paylaşılan kısıt, güncel rota sağlığı veya son teslim kararı bu göstergelerden çıkarılamaz. |
+| `application_utilization_ratio` | Uygulamanın 24 saatlik deneme sayısı veya UTC ayındaki harcama ve tüm açık rezervasyonların ilgili tavana oranı | Kesin ret de 24 saatlik deneme sayısına dahildir. Kuruluş ve taşıyıcı kotaları ayrıca sınırlayabilir. |
 | `snapshot_timestamp_seconds`, `export_failures_total`, `instrumentation_errors_total` | Örnek tazeliği, başarısız aktarım partileri ve ölçüm kaydı hataları | Aktarıcıların tamponda kaybettiği tüm olayları sayamaz. Collector ve arka uçlar da bağımsız taranır. |
 
 **Canlılık ve tazelik.** [Tanılama](../../src/observability/diagnostics.ts) bağımsız en fazla iki bağlantı kullanır. Beş saniyede bir DB ve işçi görünümü okunur. Aynı örnekleme üst üste binmez. DB başarısız, son başarılı kontrol 15 saniyeden eski, başlangıç eksik, görev ilk turunu tamamlamamış, son görev başarısı 45 saniyeyi aşmış veya kapanış başlamışsa hazır sinyali kapanır. Collector kaybı tek başına hazır sinyalini kapatmaz. Örnekleme hatasında zaman sıfırlanır ve eski değerler kalabilir. 20 saniyeden eski örnekler kuyruk sorgularından çıkarılır. İlk örnek yoksa boş paneli sıfır olarak yorumlamayın.
 
 **Çoklu kopya.** Süreç sayaçlarında önce kopya başına `rate` veya `increase` hesaplayın, sonra toplayın. Histogram yüzdeliklerini `le` ve ilgili boyutlarda kova hızlarını birleştirerek bulun. Aynı DB görünümünü okuyan işçilerde taze örnekleri filtreleyip kapsam başına `max` kullanın. İki kopyanın gördüğü 7 iş toplamda 7’dir. Bu yöntem küçük zaman farklarında yüksek tahmin verebilir. Göstergeyi mali kayıt olarak kullanmayın.
+
+**Mali görünüm.** [Örnekleyici](../../src/observability/diagnostics.ts) aynı salt okunur SQL ifadesinde kapsamı belirlenmiş [defter](../../db/006.sql), kuyruk, inceleme ve yerel engel kayıtlarını okur. Kapsamda 50.000 denemeden fazla kayıt, yabancı para birimi, ileri tarihli deneme, tanımsız karar veya güvenli tam sayı sınırını aşan toplam varsa mali serileri kaldırır. `ledger_complete=0` yayımlar. Sorgu zaman aşımı tüm örneği geçersiz kılar. Yalnız 0–20 saniye aralığındaki örnekler geçerlidir. Sıfır zaman damgası ve tam 20 saniye geçersizdir. Hesap uygulama düzeyinde tahmindir. Fatura karşılaştırması ve yüksek hacimde kalıcı özet tablosu ayrıca gerekir.
+
+**İstek hataları.** Laboratuvar, bilinen işlem başına 5xx yanıtlarını 2xx ve 5xx toplamına böler. 5 dk ve 1 sa pencerelerini ayrı ayrı 0,001 taslak hata bütçesine oranlar. Örnek sayısı sınırları düşük hacimde çağrıyı önler. İlk saat kısmi olabilir. Planlı duruşlar 503 sayılır. Uçtan uca erişim ve kaybolmuş istekler için bağımsız sentetik istemci gerekir.
 
 ## Hedef, kayıp ve kaynak denetimi
 
@@ -59,5 +69,5 @@ flowchart LR
 1. **Erişilebilirlik.** Sözleşmeye uygun istekler içinde beklenmedik 5xx, zaman aşımı ve taahhüt edilen kapasite altındaki retleri sayın. Oran `1 - kötü / uygun`. İstemci yanlışları, planlı duruş ve kota reddini ayrı raporlayın. Payda sıfırsa ya da dış gözlem eksikse durumu bilinmiyor gösterin. 30 günlük %99,9 taslağında tüketim hızı `kötü oranı / 0,001` olur. Kısa ve uzun pencereler aynı anda aşıldığında çağrı açılmasını düşük trafik senaryosuyla sınayın.
 2. **Gecikme ve kayıp.** Özel giriş katmanından yanıt alınmasına kadar p95/p99, sınıf bazında kuyruk beklemesi, süresi geçen kodlar, sağlayıcı ve olay zamanı farkını izleyin. Yetkisiz olay, iki kere gönderim ve alıcı engeli ihlali için bütçe beklemeyin. Acil inceleme açın.
 3. **Yük sınırı.** Uygulama içindeki her OTLP işlemcisi 512 kayıtlık kuyruk, 64 kayıtlık parti, 1 saniye aralık, 1,5 saniye istemci ve 2 saniye dışa aktarım süresi kullanır. [Collector](../../observability/collector.yml) bellek sınırı, 64 partilik kuyruk ve en çok 15 saniye deneme penceresi uygular. Aşırı yükte sinyal kaybı mümkündür. E-posta gönderimi ihracat yanıtını beklemez.
-4. **Maliyet ve güven.** M2b-06 ve M2b-09 için aktif seri sayısı, örnek/sn, saklama boyutu, günlük giriş hacmi, sorgu maliyeti, CPU ve p99 farkını açık ve kapalı koşullarda ölçün. Uygulama sayısı ve histogram kovaları için üst sınır belirleyin. Yeni etiket eklemeden seri sayısını projekte edin. Kota aşımında iz örneklemesini düşürün. Güvenlik kayıtlarını örnekleme ile silmeyin. Gizli içeriğe izin veren otomatik yakalamayı açmayın.
+4. **Maliyet ve güven.** Tek ortamda en çok 16 kapsam, süreç başına 6.000 örnek/tarama, 5 saniye aralıkla 1.200 örnek/sn yerel uyarı bütçesidir. Seri sayısı 6.000’i aşınca uyarı gelir. Laboratuvar kontrolü bu sınırı ayrıca sınar. M2b-06 ve M2b-09 için aktif seri sayısı, örnek/sn, saklama boyutu, günlük giriş hacmi, sorgu maliyeti, CPU ve p99 farkını açık ve kapalı koşullarda ölçün. Uygulama sayısı ve histogram kovaları için üst sınır belirleyin. Yeni etiket eklemeden seri sayısını projekte edin. Kota aşımında iz örneklemesini düşürün. Güvenlik kayıtlarını örnekleme ile silmeyin. Gizli içeriğe izin veren otomatik yakalamayı açmayın.
 5. **Saklama.** Yerel Prometheus 6 saat veya 128 MB sınırı, Tempo 6 saat blok süresi ve Loki 24 saat yapılandırması kullanır. Laboratuvar kapanınca geçici veriler temizlenir. Canlı ortam için yetki gözden geçirmesi, bölgeler, anahtarlar, geri yükleme ve silme kanıtı gerekir. Denetim kayıtları ayrı korunmalıdır.

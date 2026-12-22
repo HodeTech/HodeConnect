@@ -10,6 +10,7 @@ import {
   review,
   safety,
 } from "./accounting.js";
+import { verifyGate } from "./gate.js";
 import { features } from "../delivery/features.js";
 import { ensureCurrent } from "./catalog.js";
 import { edition } from "../messages/catalog.js";
@@ -33,6 +34,8 @@ export async function claim(
   maxBytes = features.maxEncodedBytes,
 ) {
   ensureCurrent(t, app);
+  if (t.catalog.payload_version !== vault.version)
+    throw Error("Stale worker key");
   if (!app.enabled || (await policy(t.db, t.s)).paused) return;
   t.now = new Date(clock());
   const { db, s, now } = t;
@@ -42,18 +45,22 @@ export async function claim(
         safety_tags: string[];
         content_pin: string | null;
         content_revoked: boolean;
+        payload_version: number;
         payload: Buffer | null;
         route: string;
         evidence_route: string | null;
         recipient: string;
       }
     >(
-      `select ${columns},payload,route,evidence_route,recipient,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
+      `select ${columns},payload_version,payload,route,evidence_route,recipient,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
    and due<=$3 and deadline>$3 and profile<>all($4::text[]) order by priority,due,id limit 1 for update`,
       [s, waiting, now, skipped],
     )
   ).rows[0];
-  if (!r) return;
+  if (!r) {
+    if (t.epoch !== undefined) await verifyGate(t, app, t.epoch);
+    return;
+  }
   if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))) {
     await move(t, r, "suppressed", "policy");
     return;
@@ -65,7 +72,7 @@ export async function claim(
   const attempt = opaque("att");
   // Key or integrity failures abort the transaction. Only a deciphered, incompatible
   // submission is a per-record policy rejection and may let the next job proceed.
-  const input = vault.open(s, r.id, r.payload);
+  const input = vault.open(s, r.id, r.payload, r.payload_version);
   let body;
   try {
     body = submission(input);
@@ -104,10 +111,14 @@ export async function claim(
   // In the running service every replica uses the primary's time for budget
   // windows and the last deadline check. Offline tests inject a virtual clock.
   t.now =
-    clock === Date.now
+    clock === Date.now || t.epoch !== undefined
       ? (await db.query<{ instant: Date }>("select clock_timestamp() instant"))
           .rows[0]!.instant
       : new Date(clock());
+  if (t.epoch !== undefined) {
+    if (Math.abs(+t.now - clock()) > 2000) throw Error("Clock drift");
+    await verifyGate(t, app, t.epoch);
+  }
   if (t.now >= r.deadline) {
     await move(t, r, "expired", "expiry");
     return;

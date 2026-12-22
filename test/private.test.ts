@@ -1,0 +1,540 @@
+import { spawn } from "node:child_process";
+import { setTimeout as pause } from "node:timers/promises";
+import { privateDatabase } from "../src/access/keys.js";
+import { after, test } from "node:test";
+import { join } from "node:path";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  chmodSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { randomBytes, X509Certificate } from "node:crypto";
+import { get } from "node:https";
+import { once } from "node:events";
+import { Pool } from "pg";
+import assert from "node:assert/strict";
+import { Vault } from "../src/access/vault.js";
+import { mountedVault } from "../src/access/keys.js";
+import { verifyRuntime } from "../src/access/database.js";
+import {
+  digest,
+  registry,
+  scope,
+  randomToken,
+  type App,
+} from "../src/access/registry.js";
+import { iso } from "../src/messages/model.js";
+import { evidenceRoute } from "../src/messages/render.js";
+import { submission } from "../src/api/openapi.js";
+import { server } from "../src/api/http.js";
+import { Traffic } from "../src/api/traffic.js";
+import { Store } from "../src/storage/store.js";
+import { intakeHeartbeat } from "../src/storage/gate.js";
+import { dispatch } from "../src/delivery/worker.js";
+import { Sink } from "../src/delivery/sink.js";
+import { certificates } from "./tls-fixture.js";
+import { syntheticCapacity } from "../src/access/capacity.js";
+function connect(name: string) {
+  const connectionString = process.env[name];
+  if (!connectionString) throw Error("Use the isolated test harness");
+  const db = new Pool({ connectionString, statement_timeout: 4000 });
+  after(() => db.end());
+  return db;
+}
+const api = connect("HM_API_DB"),
+  worker = connect("HM_WORKER_DB"),
+  intake = connect("HM_INBOX_DB"),
+  platform = connect("HM_PLATFORM_DB");
+const root = randomBytes(32),
+  material = randomBytes(32);
+const vault = new Vault(root, 1, new Map([[1, material]]));
+const tokens = new Map<App, string>();
+function fixture(name: string, ses = false) {
+  const token = randomToken();
+  const app = registry([
+    {
+      organization: "private-" + name,
+      project: "notifier",
+      app: "alerts",
+      environment: ses ? "staging" : "development",
+      enabled: true,
+      limitPerMinute: 500,
+      recipientLimitPerHour: 500,
+      sharedSafety: true,
+      capacity: syntheticCapacity,
+      from: { alerts: "status@example.org" },
+      route: ses
+        ? {
+            type: "ses-simulator",
+            account: "990000000001",
+            region: "eu-central-1",
+            topic: "events",
+            configurationSet: "test",
+            queue: "feedback",
+          }
+        : { type: "sink" },
+      credentials: [
+        {
+          sha256: digest(token),
+          scopes: [
+            "messages.read",
+            "messages.write",
+            "messages.cancel",
+            "events.read",
+          ],
+          expiresAt: iso(Date.now() + 3600000),
+        },
+      ],
+    },
+  ])[0]!;
+  tokens.set(app, token);
+  return app;
+}
+function services(app: App, key = vault, epoch = 1) {
+  const caller = { app, key: app.credentials[0]! };
+  const write = new Store(api, key, Date.now, undefined, {
+    role: "api",
+    epoch,
+  });
+  const send = new Store(worker, key, Date.now, undefined, {
+    role: "worker",
+    epoch,
+  });
+  const inbox = new Store(intake, new Vault(root), Date.now, undefined, {
+    role: "intake",
+    epoch,
+  });
+  const body = submission(
+    JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
+  );
+  body.expiresAt = iso(Date.now() + 300000);
+  if (app.route.type === "ses-simulator")
+    body.to.address = "success@simulator.amazonses.com";
+  const post = (id = randomToken()) => write.submit(caller, body, id);
+  return { caller, write, send, inbox, body, post };
+}
+async function scoped(db: Pool, app: App, sql: string, params: unknown[] = []) {
+  const c = await db.connect();
+  try {
+    await c.query("begin");
+    await c.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    const result = await c.query(sql, params);
+    await c.query("commit");
+    return result.rows;
+  } catch (err) {
+    await c.query("rollback");
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+async function gate(app: App, epoch = 1, seconds = 120, enabled = true) {
+  await scoped(
+    platform,
+    app,
+    `insert into hm_gate(scope,epoch,route,valid_until,enabled) values ($1,$2,$3,clock_timestamp()+make_interval(secs=>$4),$5)
+ on conflict(scope) do update set epoch=excluded.epoch,route=excluded.route,valid_until=excluded.valid_until,enabled=excluded.enabled`,
+    [scope(app), epoch, evidenceRoute(app), seconds, enabled],
+  );
+}
+test("M2-05 | split role startup, independent claim, cancellation, lease revocation and epoch fence", async () => {
+  await verifyRuntime(api, "api");
+  await verifyRuntime(worker, "worker");
+  await verifyRuntime(intake, "intake");
+  await assert.rejects(verifyRuntime(api, "worker"));
+  for (const [db, sql] of [
+    [api, "select payload from hm_message"],
+    [intake, "select payload from hm_message"],
+    [worker, "delete from hm_control where false"],
+    [platform, "select * from hm_event"],
+    [intake, "select hm_lock_limits('{}')"],
+    [api, "select hm_safety('{}',true)"],
+  ] as const)
+    await assert.rejects(db.query(sql), { code: "42501" });
+  const app = fixture("roles");
+  const { caller, write, send, post } = services(app);
+  await write.ready(app);
+  await send.ready(app);
+  const cancelled = await post();
+  assert.equal((await write.cancel(caller, cancelled.id)).state, "cancelled");
+  const id = await post();
+  await assert.rejects(send.claim(app), { status: 503 });
+  await assert.rejects(gate(app, 1, 400), /stale/);
+  await gate(app, 1, 0);
+  await assert.rejects(send.claim(app), { status: 503 });
+  await assert.rejects(gate(app, 1), /Advance/);
+  await gate(app, 2);
+  await assert.rejects(send.claim(app), { status: 503 });
+  const fresh = services(app, vault, 2).send;
+  const job = await fresh.claim(app);
+  assert(job);
+  await fresh.fence(app, job.attemptId);
+  await gate(app, 2, 20, false);
+  await assert.rejects(fresh.fence(app, job.attemptId), { status: 503 });
+  await fresh.settle(app, job, { outcome: "not_accepted", reason: "policy" });
+  assert.equal((await write.get(caller, id.id)).state, "failed");
+  await gate(app, 3);
+  const live = services(app, vault, 3).send;
+  const ok = await post();
+  assert(await dispatch(live, app, new Sink()));
+  assert.equal((await write.get(caller, ok.id)).state, "delivered");
+  assert.equal((await write.events(caller, undefined, 100)).items.length, 9);
+});
+test("M2-05 | intake health expires separately from dispatch and only correlated proof settles", async () => {
+  const app = fixture("inbox", true);
+  const { caller, write, send, post, inbox } = services(app);
+  await write.ready(app);
+  await send.ready(app);
+  await inbox.ready(app);
+  await gate(app);
+  const m = await post();
+  await assert.rejects(send.claim(app), { status: 503 });
+  await intakeHeartbeat(intake, app, 1, true);
+  const job = (await send.claim(app))!;
+  await intakeHeartbeat(intake, app, 1, false);
+  await assert.rejects(send.fence(app, job.attemptId), { status: 503 });
+  const e = {
+    attemptId: job.attemptId,
+    receiptId: "test",
+    destination: job.to.address,
+    eventKey: "delivery",
+    occurredAt: null,
+    kind: "delivered" as const,
+  };
+  assert(await inbox.feedback(app, e));
+  assert.equal((await write.get(caller, m.id)).state, "delivered");
+  assert(
+    await inbox.feedback(app, {
+      ...e,
+      kind: "complaint",
+      eventKey: "complaint",
+    }),
+  );
+  assert.equal((await post()).state, "suppressed");
+});
+test("M2-06 | stale writers and wrong readers are denied, rotation preserves idempotency and live payload erasure", async () => {
+  const app = fixture("rotation");
+  const original = services(app);
+  await original.write.ready(app);
+  const key = randomToken();
+  const { id } = await original.post(key);
+  const query = "select payload,payload_version from hm_message where id=$1";
+  const [before] = await scoped(worker, app, query, [id]);
+  assert.equal(before.payload_version, 1);
+  const replacement = randomBytes(32);
+  const current = new Vault(
+    root,
+    2,
+    new Map([
+      [1, material],
+      [2, replacement],
+    ]),
+  );
+  const next = services(app, current);
+  await assert.rejects(
+    services(app, new Vault(root, 2, new Map([[2, replacement]]))).write.ready(
+      app,
+    ),
+    /reader missing/,
+  );
+  await next.write.ready(app);
+  await assert.rejects(original.post(), { status: 503 });
+  await assert.rejects(original.send.claim(app), /Stale worker/);
+  await assert.rejects(
+    services(
+      app,
+      new Vault(
+        root,
+        2,
+        new Map([
+          [1, material],
+          [2, randomBytes(32)],
+        ]),
+      ),
+    ).send.ready(app),
+    /mismatch/,
+  );
+  await next.send.sweep(app);
+  const [afterRow] = await scoped(worker, app, query, [id]);
+  assert.equal(afterRow.payload_version, 2);
+  assert.notDeepEqual(afterRow.payload, before.payload);
+  const retired = services(
+    app,
+    new Vault(root, 2, new Map([[2, replacement]])),
+  );
+  await retired.send.ready(app);
+  await retired.write.ready(app);
+  assert.equal(
+    (await retired.write.submit(retired.caller, original.body, key)).id,
+    id,
+  );
+  await gate(app);
+  assert(await dispatch(retired.send, app, new Sink()));
+  assert.equal((await scoped(worker, app, query, [id]))[0].payload, null);
+  const sibling = { ...app, app: "sibling" };
+  await assert.rejects(
+    services(
+      sibling,
+      new Vault(randomBytes(32), 1, new Map([[1, material]])),
+    ).write.ready(sibling),
+    /Shared safety key/,
+  );
+});
+test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted versions and request ceilings", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hm-mtls-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  certificates(dir);
+  const file = (name: string) => readFileSync(join(dir, name));
+  const path = join(dir, "payload.json");
+  writeFileSync(join(dir, "lookup"), root.toString("base64url"), {
+    mode: 0o600,
+  });
+  writeFileSync(
+    path,
+    JSON.stringify({
+      current: 1,
+      keys: { "1": material.toString("base64url") },
+    }),
+    { mode: 0o600 },
+  );
+  const keys = mountedVault(dir);
+  chmodSync(path, 0o644);
+  assert.throws(() => mountedVault(dir), /restricted/);
+  chmodSync(path, 0o600);
+  const app = fixture("tls"),
+    other = fixture("foreign");
+  app.workload = new X509Certificate(file("client.pem")).fingerprint256
+    .replaceAll(":", "")
+    .toLowerCase();
+  other.workload = "0".repeat(64);
+  const { write } = services(app, keys);
+  await write.ready(app);
+  await write.ready(other);
+  const listener = server([app, other], write, undefined, dir);
+  listener.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  t.after(() => {
+    listener.close();
+    listener.closeAllConnections();
+  });
+  const address = listener.address();
+  assert(address && typeof address !== "string");
+  const request = (a: App, proof: boolean) =>
+    new Promise<number | undefined>((resolve, reject) => {
+      get(
+        {
+          hostname: "127.0.0.1",
+          agent: false,
+          port: address.port,
+          path: "/v1/capabilities",
+          ca: file("ca.pem"),
+          headers: { authorization: "Bearer " + tokens.get(a) },
+          ...(proof
+            ? { cert: file("client.pem"), key: file("client-key.pem") }
+            : {}),
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      ).on("error", reject);
+    });
+  await assert.rejects(request(app, false));
+  assert.equal(await request(other, true), 403);
+  assert.equal(await request(app, true), 200);
+  const budget = new Traffic(1, 2, 1);
+  const release = budget.acquire("a", 0);
+  assert.throws(() => budget.acquire("a", 2), { status: 429 });
+  release();
+  budget.acquire("a", 2)();
+  assert.throws(() => budget.acquire("a", 3), { status: 429 });
+  assert.throws(() => budget.acquire("b", 999), { status: 429 });
+  budget.acquire("b", 1000)();
+});
+
+test("M2-05 | a new epoch needs fresh intake and the inbox can quarantine a retry on late proof", async () => {
+  const app = fixture("dispute", true);
+  const { caller, write, send, post, inbox } = services(app, vault, 2);
+  await write.ready(app);
+  await intakeHeartbeat(intake, app, 1, true);
+  await gate(app, 2);
+  const message = await post();
+  await assert.rejects(send.claim(app), { status: 503 });
+  await intakeHeartbeat(intake, app, 2, true);
+  await assert.rejects(intakeHeartbeat(intake, app, 1, true), /Stale intake/);
+  const job = (await send.claim(app))!;
+  await send.settle(app, job, { outcome: "not_accepted", reason: "throttled" });
+  assert.equal((await write.get(caller, message.id)).state, "retry_wait");
+  assert(
+    await inbox.feedback(app, {
+      attemptId: job.attemptId,
+      receiptId: "retry-proof",
+      destination: job.to.address,
+      eventKey: "retry-proof",
+      kind: "delivered",
+      occurredAt: null,
+    }),
+  );
+  assert.equal((await write.get(caller, message.id)).state, "unknown");
+  assert.equal(await send.claim(app), undefined);
+});
+test("M2-06 | private sweep rejects clock drift, expires live data and rotates only one page", async () => {
+  const app = fixture("page");
+  const { write, post } = services(app);
+  await write.ready(app);
+  const first = await post();
+  for (let i = 0; i < 51; i++) await post();
+  const next = new Vault(
+    root,
+    2,
+    new Map([
+      [1, material],
+      [2, randomBytes(32)],
+    ]),
+  );
+  const { write: publisher, send } = services(app, next);
+  await publisher.ready(app);
+  const oldClock = new Store(
+    worker,
+    next,
+    () => Date.now() + 3600000,
+    undefined,
+    { role: "worker", epoch: 1 },
+  );
+  await assert.rejects(oldClock.sweep(app), /Clock drift/);
+  await scoped(
+    worker,
+    app,
+    "update hm_message set deadline=clock_timestamp()-interval '1 ms' where id=$1",
+    [first.id],
+  );
+  const counts = () =>
+    scoped(
+      worker,
+      app,
+      `select count(*) filter(where state='expired' and payload is null)::int expired,
+  count(*) filter(where payload_version=1 and payload is not null)::int remaining,
+  count(*) filter(where payload_version=2)::int rotated from hm_message`,
+    );
+  await send.sweep(app);
+  assert.deepEqual((await counts())[0], {
+    expired: 1,
+    remaining: 1,
+    rotated: 50,
+  });
+  await send.sweep(app);
+  assert.deepEqual((await counts())[0], {
+    expired: 1,
+    remaining: 0,
+    rotated: 51,
+  });
+});
+
+test(
+  "M2-05 | separate mounted API and worker processes serve only their leased sink",
+  { timeout: 30000 },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "hm-offline-"));
+    const app = fixture("process");
+    const { post, write, caller } = services(app);
+    const file = (name: string) => readFileSync(join(dir, name));
+    const save = (name: string, data: string) =>
+      writeFileSync(join(dir, name), data, { mode: 0o600 });
+    const stops: (() => Promise<void>)[] = [];
+    t.after(async () => {
+      try {
+        await Promise.all(stops.map((stop) => stop()));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+    certificates(dir);
+    app.workload = new X509Certificate(file("client.pem")).fingerprint256
+      .replaceAll(":", "")
+      .toLowerCase();
+    save("registry", JSON.stringify([app]));
+    save("database", "postgres://db@example.org/mail");
+    assert.throws(() => privateDatabase(dir));
+    save("database", "postgres://db@example.org/mail?sslmode=verify-full");
+    assert(privateDatabase(dir).endsWith("verify-full"));
+    for (const mode of ["api", "worker"] as const) {
+      mkdirSync(join(dir, mode));
+      save(mode + "/lookup", root.toString("base64url"));
+      save(
+        mode + "/payload.json",
+        JSON.stringify({
+          current: 1,
+          keys: { "1": material.toString("base64url") },
+        }),
+      );
+      save(
+        mode + "/database",
+        process.env["HM_" + mode.toUpperCase() + "_DB"]!,
+      );
+    }
+    const run = (role: "api" | "worker") => {
+      const proc = spawn(process.execPath, ["dist/src/main.js"], {
+        env: {
+          HM_PRIVATE: "yes",
+          HM_REGISTRY: join(dir, "registry"),
+          HM_MODE: role,
+          HM_PORT: "0",
+          HM_EPOCH: "1",
+          HM_SECRETS_DIR: join(dir, role),
+          ...(role === "api" ? { HM_API_TLS_DIR: dir } : {}),
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const done = once(proc, "exit");
+      let error = false;
+      proc.stderr.on("data", () => {
+        error = true;
+      });
+      stops.push(async () => {
+        proc.kill("SIGTERM");
+        const [code] = await done;
+        assert.equal(code, 0);
+        assert(!error);
+      });
+      return proc;
+    };
+    const service = run("api");
+    const [line] = await once(service.stdout, "data", {
+      signal: AbortSignal.timeout(10000),
+    });
+    const port = Number(String(line).match(/127\.0\.0\.1:(\d+)/)?.[1]);
+    assert(port > 0);
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      get(
+        {
+          hostname: "127.0.0.1",
+          port,
+          path: "/v1/capabilities",
+          agent: false,
+          ca: file("ca.pem"),
+          cert: file("client.pem"),
+          key: file("client-key.pem"),
+          headers: { authorization: "Bearer " + tokens.get(app) },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      ).on("error", reject);
+    });
+    assert.equal(status, 200);
+    const m = await post();
+    await gate(app);
+    run("worker");
+    for (let i = 0; i < 100; i++) {
+      const result = await write.get(caller, m.id);
+      if (result.state === "delivered") return;
+      await pause(75);
+    }
+    assert.fail("No sink confirmation");
+  },
+);

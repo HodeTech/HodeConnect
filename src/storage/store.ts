@@ -1,3 +1,4 @@
+import { policy } from "../access/control.js";
 import type {
   Feedback,
   DispatchResult,
@@ -9,6 +10,9 @@ import { type App, type Caller, capabilities } from "../access/registry.js";
 import { Transactions, find, move, view } from "./transaction.js";
 import { ensureCurrent } from "./catalog.js";
 import { admit } from "./admission.js";
+import { findAttempt } from "./accounting.js";
+import { verifyGate } from "./gate.js";
+import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
 import { claim, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
@@ -58,7 +62,37 @@ export class Store extends Transactions {
     const counts = await this.run(app, prune);
     this.obs?.sweep(app, "events", counts.events);
     this.obs?.sweep(app, "messages", counts.messages);
+    if (this.vault.version) await this.run(app, (t) => rotate(t, this.vault));
     return { resolved, ...counts };
+  }
+  async fence(app: App, attempt: string) {
+    if (!this.deployment) return;
+    await this.run(
+      app,
+      async (t) => {
+        ensureCurrent(t, app);
+        if (t.catalog.payload_version !== this.vault.version)
+          throw Error("Stale worker key");
+        if ((await policy(t.db, t.s)).paused)
+          throw new Problem(503, "unavailable");
+        await verifyGate(t, app, t.epoch!);
+        const result = await t.db.query(
+          `select 1 from hm_message where scope=$1 and attempt=$2 and state='dispatching'
+       and not content_revoked and deadline>clock_timestamp() and changed>clock_timestamp()-interval '10 seconds'`,
+          [t.s, attempt],
+        );
+        if (!result.rowCount) throw Error("Stale dispatch");
+      },
+      true,
+    );
+  }
+  async confirmSink(app: App, attempt: string) {
+    if (app.route.type !== "sink") throw Error("Local confirmation only");
+    return this.run(app, async (t) => {
+      const r = await findAttempt(t, attempt);
+      if (r && r.attempt === attempt && r.state === "submitted")
+        await move(t, r, "delivered", "feedback");
+    });
   }
   async claim(app: App, maxBytes?: number) {
     // Release shared locks before trying another sender to keep one lock order.

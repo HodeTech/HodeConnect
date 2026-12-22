@@ -43,6 +43,8 @@ export async function admit(
     return view(original);
   }
   ensureCurrent(t, app);
+  if (t.catalog.payload_version !== vault.version)
+    throw new Problem(503, "unavailable");
   const content = app.catalog ? edition(app.catalog, b) : undefined;
   if (paused) throw new Problem(503, "unavailable", undefined, 30);
   if (
@@ -73,8 +75,8 @@ export async function admit(
   const state = suppressed ? "suppressed" : due > +now ? "scheduled" : "queued";
   const result = await db.query<Row>(
     `insert into hm_message
-   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags)
-   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18) returning ${columns}`,
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19) returning ${columns}`,
     [
       s,
       id,
@@ -94,6 +96,7 @@ export async function admit(
       evidenceRoute(app),
       content?.pin ?? null,
       tags,
+      vault.version,
     ],
   );
   return emit(t, result.rows[0]!, "admission");

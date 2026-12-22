@@ -57,7 +57,9 @@ async function until(fn, reason, seconds = 60) {
   }
   throw Error(reason);
 }
-const probe = (name) => inside("scripts/observe-proof.mjs", name) === "ok";
+const probe = (...args) =>
+  inside("scripts/observe-proof.mjs", ...args) === "ok";
+const checkpoint = () => inside("scripts/observe-proof.mjs", "baseline");
 try {
   write("token", token);
   const catalogToken = random();
@@ -124,7 +126,9 @@ try {
  grant select,insert,update,delete on hm_message to hodemail;
  grant select,insert,delete on hm_event to hodemail;
  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
- grant select on hm_control,hm_ledger to hodemail;
+ grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodemail;
+ grant select,insert on hm_key to hodemail;
+ grant execute on function hm_check,hm_trust,hm_prune_usage to hodemail;
  grant select,insert on hm_review,hm_attempt_receipt to hodemail;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodemail;`,
   );
@@ -173,24 +177,43 @@ try {
     console.log(
       "A catalog message admitted while the worker was down kept its original trace.",
     );
+    const beforeCollector = checkpoint();
     docker("stop", "-t", "2", "collector");
     assert.match(
       inside("scripts/example.mjs", "incident"),
       /verified delivered/,
     );
     await until(
-      () => probe("firing"),
+      () => probe("firing", beforeCollector),
       "Target failure did not reach the local receiver",
       75,
     );
     docker("start", "collector");
     await until(
-      () => probe("resolved"),
+      () => probe("resolved", beforeCollector),
       "Recovery did not reach the local receiver",
       75,
     );
     console.log(
       "Collector outage, independent alert, continued delivery and recovery verified.",
+    );
+    const beforeOutage = checkpoint();
+    docker("stop", "-t", "5", "prometheus", "alertmanager");
+    await until(
+      () => probe("watch-firing", beforeOutage),
+      "Independent watcher missed monitoring outage",
+    );
+    docker("start", "alertmanager", "prometheus");
+    await until(
+      () => probe("watch-resolved", beforeOutage),
+      "Independent watcher missed recovery",
+    );
+    await until(
+      () => probe("ready"),
+      "Monitoring did not return to healthy scrapes",
+    );
+    console.log(
+      "Independent observer recorded Prometheus and Alertmanager outage and recovery.",
     );
   } else {
     console.log(

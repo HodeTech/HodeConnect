@@ -70,6 +70,10 @@ A scheduled or retrying record can go directly to dispatching. Suppressed admiss
 
 [Retention and late results](../roadmap/phases/02-hardening/review.md) detail the two bounded cleanup transactions, provisional unknowns and final rejections. A proven late rejection never schedules a new handoff. A late complaint on the matching route still applies after an unrelated brand edit.
 
+## Private process boundaries
+
+[Deployment](../runbooks/private.md) separates API, worker and intake. Private claims verify current key version, catalog, route epoch, lease and any required polling heartbeat. Before the external call, a second transaction checks the attempt, pause, time, catalog and lease. Loss of proof leaves an existing handoff for reconciliation. No automatic replay or provider fallback follows a failed fence. No network call holds a transaction open. Once a worker passes the last check, infrastructure must fence it before replacement.
+
 ## M2-03 reservations and M2-04 restrictions
 
 [Accounting decision](../decisions/0006-handoff.md) · [Registry schema](../../src/access/capacity.ts) · [Dispatch](../../src/storage/dispatch.ts) · [Migration](../../db/006.sql)

@@ -1,3 +1,4 @@
+import { syntheticCapacity } from "../access/capacity.js";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import {
   Registry,
@@ -47,7 +48,20 @@ function operation(method: string | undefined, path: string | undefined) {
   }
   return "other";
 }
+export const trafficClasses = ["accounts", "alerts", "billing"] as const;
+export const dispositions = ["held", "debit", "release"] as const;
 export interface Snapshot {
+  classes: Record<
+    (typeof trafficClasses)[number],
+    { ready: number; oldest: number }
+  >;
+  ledger: Record<
+    (typeof dispositions)[number],
+    { attempts: number; micros: number }
+  > | null;
+  daily: number;
+  reviews: boolean;
+  suppressed: boolean;
   ready: number;
   oldest: number;
   auth: number;
@@ -216,6 +230,46 @@ export class Observability {
     "Scope dispatch stop in effect",
     identity,
   );
+  private readonly classSize = this.gauge(
+    "class_ready",
+    "Jobs ready by time and traffic class",
+    [...identity, "profile"],
+  );
+  private readonly classAge = this.gauge(
+    "class_oldest_seconds",
+    "Oldest ready job by traffic class",
+    [...identity, "profile"],
+  );
+  private readonly ledgerComplete = this.gauge(
+    "ledger_complete",
+    "Scoped estimate covers the entire requested period",
+    identity,
+  );
+  private readonly ledgerCount = this.gauge(
+    "ledger_attempts",
+    "Unresolved attempts or this UTC month's settled attempts by dispatch date",
+    [...identity, "disposition"],
+  );
+  private readonly ledgerMicros = this.gauge(
+    "ledger_usd_micros",
+    "All holds or this UTC month's estimated USD micro-units by dispatch date",
+    [...identity, "disposition"],
+  );
+  private readonly utilization = this.gauge(
+    "application_utilization_ratio",
+    "Estimated application use relative to configured cap",
+    [...identity, "window"],
+  );
+  private readonly restriction = this.gauge(
+    "scope_restricted",
+    "Review records or local recipient restrictions exist",
+    [...identity, "reason"],
+  );
+  private readonly eligible = this.gauge(
+    "dispatch_configured",
+    "Enabled, priced and unpaused. Individual authorization still required",
+    identity,
+  );
   private readonly db = this.gauge(
     "database_up",
     "Last independent database check succeeded",
@@ -259,6 +313,15 @@ export class Observability {
     }
     if (defaults)
       collectDefaultMetrics({ register: this.registry, prefix: "hodemail_" });
+    // Include the first server error in a low-volume observation window.
+    for (const operation of [
+      "submit",
+      "status",
+      "capabilities",
+      "cancel",
+      "events",
+    ])
+      this.http.inc({ operation, status: "503" }, 0);
     this.db.set(0);
     this.available.set(0);
   }
@@ -396,6 +459,47 @@ export class Observability {
       if (!s) {
         this.snapshotAt.set(tag, 0);
         return;
+      }
+      // Invalidate before publishing. A recorder fault must never leave partial fresh data.
+      this.snapshotAt.set(tag, 0);
+      for (const profile of trafficClasses) {
+        const row = s.classes[profile];
+        this.classSize.set({ ...tag, profile }, row.ready);
+        this.classAge.set({ ...tag, profile }, row.oldest);
+      }
+      const limit = (
+        app.capacity ??
+        (app.route.type === "sink" ? syntheticCapacity : undefined)
+      )?.application;
+      this.eligible.set(
+        tag,
+        Number(Boolean(limit && app.enabled && !s.paused)),
+      );
+      this.restriction.set({ ...tag, reason: "review" }, Number(s.reviews));
+      this.restriction.set(
+        { ...tag, reason: "suppression" },
+        Number(s.suppressed),
+      );
+      this.ledgerComplete.set(tag, Number(s.ledger !== null));
+      for (const disposition of dispositions) {
+        const row = s.ledger?.[disposition];
+        if (row) {
+          this.ledgerCount.set({ ...tag, disposition }, row.attempts);
+          this.ledgerMicros.set({ ...tag, disposition }, row.micros);
+        } else {
+          this.ledgerCount.remove({ ...tag, disposition });
+          this.ledgerMicros.remove({ ...tag, disposition });
+        }
+      }
+      if (limit && s.ledger) {
+        this.utilization.set(
+          { ...tag, window: "month" },
+          (s.ledger.held.micros + s.ledger.debit.micros) / limit.monthlyMicros,
+        );
+        this.utilization.set({ ...tag, window: "day" }, s.daily / limit.day);
+      } else {
+        this.utilization.remove({ ...tag, window: "month" });
+        this.utilization.remove({ ...tag, window: "day" });
       }
       this.queue.set(tag, s.ready);
       this.oldest.set(tag, s.oldest);

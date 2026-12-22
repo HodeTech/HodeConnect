@@ -1,0 +1,274 @@
+// Local-only build and second-review protocol exercise. No deployment path.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  createHash,
+  createPublicKey,
+  generateKeyPairSync,
+  sign,
+  verify,
+} from "node:crypto";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { canonicalize } from "json-canonicalize";
+import { parseAllDocuments } from "yaml";
+
+const sha = (data) => createHash("sha256").update(data).digest("hex");
+const git = (...args) =>
+  execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
+const current = () => ({
+  revision: git("rev-parse", "HEAD"),
+  clean: git("status", "--porcelain", "--untracked-files=all") === "",
+});
+const lifetime = 3600000;
+const policy = "hodemail-local-rehearsal-v1";
+function check(ok) {
+  if (!ok) throw Error("Release evidence rejected");
+}
+
+// pnpm 12 records its own distribution and the application separately.
+function inventory(files) {
+  const pkg = JSON.parse(files["package.json"]);
+  const documents = parseAllDocuments(files["pnpm-lock.yaml"]);
+  check(
+    documents.length === 2 &&
+      documents.every((d) => !d.errors.length && !d.warnings.length),
+  );
+  const [tool, app] = documents.map((d) => d.toJS());
+  check(
+    "pnpm@" + tool.importers["."].packageManagerDependencies.pnpm.version ===
+      pkg.packageManager,
+  );
+  for (const group of ["dependencies", "devDependencies"]) {
+    const direct = app.importers["."][group];
+    check(Object.keys(direct).length === Object.keys(pkg[group]).length);
+    for (const [name, version] of Object.entries(pkg[group])) {
+      check(
+        direct[name].specifier === version &&
+          direct[name].version.split("(")[0] === version &&
+          app.packages[name + "@" + version],
+      );
+    }
+  }
+  return [tool, app].flatMap((doc, index) =>
+    Object.keys(doc.packages)
+      .sort()
+      .map((id) => {
+        const integrity = doc.packages[id].resolution.integrity;
+        check(/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity));
+        return { source: index ? "project" : "manager", id, integrity };
+      }),
+  );
+}
+
+function build(dir) {
+  const output = join(dir, "compile");
+  try {
+    execFileSync(
+      process.execPath,
+      ["node_modules/typescript/bin/tsc", "--outDir", output],
+      { stdio: "pipe", timeout: 120000 },
+    );
+    const files = {};
+    function add(key, path = key) {
+      check(lstatSync(path).isFile());
+      files[key] = readFileSync(path, "utf8");
+    }
+    for (const name of readdirSync(join(output, "src"), { recursive: true })) {
+      if (name.endsWith(".js"))
+        add("dist/src/" + name, join(output, "src", name));
+    }
+    for (const name of readdirSync("db")) {
+      if (/^[0-9]{3}\.sql$/.test(name)) add("db/" + name);
+    }
+    for (const name of [
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "db/roles.sql",
+      "contracts/openapi.yaml",
+      "contracts/catalog/examples.json",
+      "contracts/catalog/uptimefinch.lock.json",
+    ])
+      add(name);
+    check(
+      files["dist/src/main.js"] && files["db/001.sql"] && files["db/007.sql"],
+    );
+    return Buffer.from(canonicalize({ files, inventory: inventory(files) }));
+  } finally {
+    rmSync(output, { recursive: true, force: true });
+  }
+}
+
+const publicBytes = (key) => key.export({ format: "der", type: "spki" });
+const fingerprint = (key) => sha(publicBytes(key));
+function attest(statement, role, pair) {
+  return {
+    publicKey: publicBytes(pair.publicKey).toString("base64url"),
+    signature: sign(
+      null,
+      Buffer.from(canonicalize({ role, statement })),
+      pair.privateKey,
+    ).toString("base64url"),
+  };
+}
+
+function validate(bytes, proof, expected, now) {
+  const s = proof.statement;
+  check(
+    s.policy === policy &&
+      s.decision === "synthetic-only" &&
+      s.revision === expected.revision &&
+      s.clean === expected.clean &&
+      s.artifact === expected.artifact &&
+      sha(bytes) === s.artifact &&
+      Number.isSafeInteger(s.created) &&
+      s.created <= now &&
+      now < s.created + lifetime &&
+      expected.builder !== expected.reviewer,
+  );
+  for (const role of ["builder", "reviewer"]) {
+    const entry = proof[role];
+    check(
+      entry &&
+        typeof entry.publicKey === "string" &&
+        typeof entry.signature === "string",
+    );
+    const key = createPublicKey({
+      key: Buffer.from(entry.publicKey, "base64url"),
+      format: "der",
+      type: "spki",
+    });
+    const signature = Buffer.from(entry.signature, "base64url");
+    check(
+      key.asymmetricKeyType === "ed25519" &&
+        fingerprint(key) === expected[role] &&
+        s[role] === expected[role] &&
+        publicBytes(key).toString("base64url") === entry.publicKey &&
+        signature.toString("base64url") === entry.signature &&
+        verify(
+          null,
+          Buffer.from(canonicalize({ role, statement: s })),
+          key,
+          signature,
+        ),
+    );
+  }
+  const artifact = JSON.parse(bytes);
+  check(
+    canonicalize(artifact.inventory) ===
+      canonicalize(inventory(artifact.files)),
+  );
+  return artifact.inventory.length;
+}
+
+function read(dir) {
+  return [
+    readFileSync(join(dir, "artifact.json")),
+    JSON.parse(readFileSync(join(dir, "proof.json"), "utf8")),
+  ];
+}
+
+function rehearse() {
+  const source = current();
+  if (process.env.GITHUB_ACTIONS === "true") check(source.clean);
+  mkdirSync(".local", { recursive: true, mode: 0o700 });
+  const dir = mkdtempSync(".local/release-");
+  const bytes = build(dir);
+  const builder = generateKeyPairSync("ed25519"),
+    reviewer = generateKeyPairSync("ed25519");
+  const expected = {
+    ...source,
+    artifact: sha(bytes),
+    builder: fingerprint(builder.publicKey),
+    reviewer: fingerprint(reviewer.publicKey),
+  };
+  const statement = {
+    ...expected,
+    policy,
+    decision: "synthetic-only",
+    created: Date.now(),
+    node: process.version,
+  };
+  const proof = {
+    statement,
+    builder: attest(statement, "builder", builder),
+    reviewer: attest(statement, "reviewer", reviewer),
+  };
+  const save = (name, data) =>
+    writeFileSync(join(dir, name), data, { flag: "wx", mode: 0o400 });
+  save("artifact.json", bytes);
+  save("proof.json", canonicalize(proof));
+  const [stored, record] = read(dir);
+  const now = Date.now();
+  assert.deepEqual(current(), source);
+  const packages = validate(stored, record, expected, now);
+  const rejected = (...args) => assert.throws(() => validate(...args));
+  rejected(Buffer.concat([stored, Buffer.from("x")]), record, expected, now);
+  rejected(stored, { ...record, reviewer: null }, expected, now);
+  rejected(stored, { ...record, reviewer: record.builder }, expected, now);
+  rejected(
+    stored,
+    { ...record, statement: { ...statement, node: "changed" } },
+    expected,
+    now,
+  );
+  rejected(stored, record, { ...expected, reviewer: expected.builder }, now);
+  rejected(stored, record, { ...expected, revision: "other" }, now);
+  rejected(stored, record, expected, now + lifetime);
+  rejected(stored, record, expected, statement.created - 1);
+  rejected(
+    stored,
+    { ...record, statement: { ...statement, decision: "production" } },
+    expected,
+    now,
+  );
+  console.log(
+    JSON.stringify({
+      policy,
+      dir,
+      ...expected,
+      packages,
+      rejections: 9,
+      expiresAt: new Date(statement.created + lifetime).toISOString(),
+    }),
+  );
+}
+
+try {
+  const [action, dir, artifact, builder, reviewer, ...extra] =
+    process.argv.slice(2);
+  if (action === "rehearse" && dir === undefined) rehearse();
+  else {
+    check(
+      action === "verify" &&
+        !extra.length &&
+        [artifact, builder, reviewer].every((v) => /^[a-f0-9]{64}$/.test(v)),
+    );
+    const source = current();
+    check(source.clean);
+    const [bytes, proof] = read(dir);
+    const packages = validate(
+      bytes,
+      proof,
+      { ...source, artifact, builder, reviewer },
+      Date.now(),
+    );
+    console.log(
+      JSON.stringify({ policy, packages, artifact, revision: source.revision }),
+    );
+  }
+} catch {
+  console.error(
+    "Local release check failed. Check the clean revision, build, lock inventory, pinned digest, time and both signatures.",
+  );
+  process.exitCode = 1;
+}

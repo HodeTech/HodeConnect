@@ -21,7 +21,7 @@ tests:
       - series: 'hodemail_auth_oldest_seconds{instance="w",service_id="id"}'
         values: '14+0x9'
       - series: 'hodemail_snapshot_timestamp_seconds{instance="w",service_id="id"}'
-        values: '0+0x9'
+        values: '1+0x9'
       - series: 'hodemail_queue_ready{instance="w",service_id="id"}'
         values: '7+0x9'
       - series: 'hodemail_queue_ready{instance="w2",service_id="id"}'
@@ -74,3 +74,78 @@ tests:
             exp_annotations: {summary: "Expected scrape job is absent."}
           - exp_labels: {job: hodemail, owner: platform, severity: critical}
             exp_annotations: {summary: "Expected scrape job is absent."}
+  - name: sustained burn versus a short spike, low traffic and recovery
+    interval: 1m
+    input_series:
+      - series: 'hodemail_http_requests_total{operation="submit",status="503"}'
+        values: '0+2x65 130+0x10'
+      - series: 'hodemail_http_requests_total{operation="submit",status="202"}'
+        values: '0+98x76'
+      - series: 'hodemail_http_requests_total{operation="events",status="503"}'
+        values: '0+0x60 2+2x4 10+0x10'
+      - series: 'hodemail_http_requests_total{operation="events",status="200"}'
+        values: '0+98x76'
+      - series: 'hodemail_http_requests_total{operation="cancel",status="503"}'
+        values: '0 1+0x75'
+      - series: 'hodemail_http_requests_total{operation="submit",status="403"}'
+        values: '0+1000x76'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: HodeMailBudgetBurn
+        exp_alerts:
+          - exp_labels: {operation: submit, owner: backend, severity: critical}
+            exp_annotations: {summary: "Sustained error budget burn. Inspect both windows and planned stops."}
+      - eval_time: 75m
+        alertname: HodeMailBudgetBurn
+        exp_alerts: []
+  - name: scoped USD duplicate replica, future, invalid and stale samples
+    interval: 5s
+    input_series:
+      - series: 'hodemail_snapshot_timestamp_seconds{instance="one",service_id="a"}'
+        values: '1+0x9'
+      - series: 'hodemail_snapshot_timestamp_seconds{instance="two",service_id="a"}'
+        values: '9+0x9'
+      - series: 'hodemail_ledger_usd_micros{instance="one",service_id="a",disposition="held"}'
+        values: '200+0x9'
+      - series: 'hodemail_ledger_usd_micros{instance="two",service_id="a",disposition="held"}'
+        values: '200+0x9'
+      - series: 'hodemail_ledger_complete{instance="one",service_id="a"}'
+        values: '1+0x9'
+      - series: 'hodemail_ledger_complete{instance="two",service_id="a"}'
+        values: '1+0x9'
+      - series: 'hodemail_snapshot_timestamp_seconds{instance="two",service_id="b"}'
+        values: '1+5x9'
+      - series: 'hodemail_ledger_usd_micros{instance="two",service_id="b",disposition="held"}'
+        values: '400+0x9'
+      - series: 'hodemail_ledger_complete{instance="two",service_id="b"}'
+        values: '0+0x9'
+    promql_expr_test:
+      - expr: hodemail:ledger_usd_micros:max
+        eval_time: 0s
+        exp_samples: []
+      - expr: hodemail:ledger_usd_micros:max
+        eval_time: 10s
+        exp_samples:
+          - labels: 'hodemail:ledger_usd_micros:max{disposition="held",service_id="a"}'
+            value: 200
+      - expr: hodemail:ledger_usd_micros:max
+        eval_time: 25s
+        exp_samples:
+          - labels: 'hodemail:ledger_usd_micros:max{disposition="held",service_id="a"}'
+            value: 200
+      - expr: hodemail:ledger_usd_micros:max
+        eval_time: 35s
+        exp_samples: []
+  - name: a restarted process cannot erase another replica's progress
+    interval: 1m
+    input_series:
+      - series: 'hodemail_transitions_total{instance="one",state="delivered",provider="sink"}'
+        values: '0 10 12 1 3 5'
+      - series: 'hodemail_transitions_total{instance="two",state="delivered",provider="sink"}'
+        values: '0 10 12 14 16 18'
+    promql_expr_test:
+      - expr: hodemail:transitions:increase5m
+        eval_time: 5m
+        exp_samples:
+          - labels: 'hodemail:transitions:increase5m{provider="sink",state="delivered"}'
+            value: 18.75
