@@ -4,6 +4,7 @@ import { templates } from "../messages/templates.js";
 import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Problem, iso } from "../messages/model.js";
+import { canary, checkCanary } from "../delivery/canary.js";
 import { testMailbox } from "../delivery/routing.js";
 
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
@@ -24,6 +25,7 @@ const ses = {
   queue: slug,
 };
 const channel = z.discriminatedUnion("type", [
+  z.strictObject({ ...canary, ...ses }),
   z.strictObject({ type: z.literal("sink") }),
   z.strictObject({ type: z.literal("ses-simulator"), ...ses }),
   z.strictObject({
@@ -40,7 +42,7 @@ const application = z.strictObject({
   organization: slug,
   project: slug,
   app: slug,
-  environment: z.enum(["development", "staging"]),
+  environment: z.enum(["development", "staging", "production"]),
   enabled: z.boolean(),
   limitPerMinute: z.int().positive().max(10000),
   recipientLimitPerHour: z.int().positive().max(1000),
@@ -87,12 +89,13 @@ function validateDelivery(a: App, unique: (value: string) => void) {
     throw new Error("Incomplete sender profiles");
   if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
   const r = a.route;
+  if (a.environment === "production" || r.type === "ses-canary") checkCanary(a);
   if (r.type === "ses-test" && a.catalog?.products.some((p) => p.allowCopies))
     throw new Error("Named mailbox tests must be single recipient");
   if (r.type !== "sink") {
     if (a.enabled && (!a.capacity || !a.sharedSafety))
       throw new Error("SES requires approved capacity and shared restrictions");
-    if (a.environment !== "staging")
+    if (r.type !== "ses-canary" && a.environment !== "staging")
       throw new Error("Only staging may use SES");
     for (const k of ["queue", "topic", "configurationSet"] as const)
       unique([k, r.account, r.region, r[k]].join("/"));
@@ -101,6 +104,8 @@ function validateDelivery(a: App, unique: (value: string) => void) {
 
 export function registry(input: unknown): App[] {
   const apps = z.array(application).min(1).parse(input);
+  if (apps.length !== 1 && apps.some((a) => a.environment === "production"))
+    throw Error("Dedicated production process required");
   const seen = new Set<string>();
   const unique = (value: string) => {
     if (seen.has(value))

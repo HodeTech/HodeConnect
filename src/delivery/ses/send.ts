@@ -12,6 +12,7 @@ import type {
 } from "../../../contracts/provider.js";
 import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
+import { inWindow } from "../canary.js";
 import { allowedRecipient } from "../routing.js";
 import { rawAlert } from "./copies.js";
 import { normalize } from "./events.js";
@@ -95,6 +96,15 @@ function refusal(
 }
 function permitted(route: SesRoute, mail: RenderedMail) {
   if (!allowedRecipient(route, mail.to.address)) return false;
+  if (route.type === "ses-canary")
+    return (
+      !mail.visible &&
+      !mail.replyTo &&
+      mail.purpose === "alert" &&
+      mail.from.address === route.from &&
+      inWindow(route, Date.now()) &&
+      Date.parse(mail.expiresAt) > Date.now()
+    );
   if (!mail.visible) return true;
   return (
     route.type === "ses-simulator" &&

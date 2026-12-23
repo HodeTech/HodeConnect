@@ -193,3 +193,7 @@ M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#son
 | T08, T10, T11, T14–16, T36 | [M3-01…05](phases/03-ses/qualification.md#pr-2-merge) · Offline implementation and focused tests. | Full regional and simulator qualification. Preserve the unresolved hold from the earlier [mailbox exercise](phases/03-ses/qualification.md#named-mailbox-exercise). |
 
 [M2-10](phases/02-hardening/documentation.md) keeps the [seven pending decisions](phases/00-scope/review.md) open. M4-01 follows M2c and M3 acceptance. M4b-04 covers the planned template editor. M6-08 covers a possible SMS assessment.
+
+## Offline rollout · 23 December 2026
+
+[M4-01…05 local record](phases/04-rollout/implementation.md) maps the synthetic PostgreSQL, product, SES capture, identity and encrypted recovery exercises to T01, T02, T05–T09, T11, T12, T14–T17, T19 and T31. External acceptance, real canary and identity rollout remain closed.

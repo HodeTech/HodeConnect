@@ -137,7 +137,7 @@ export class Store extends Transactions {
       );
       if (!result.rowCount) throw Error("Stale dispatch");
       if (t.epoch === undefined) return;
-      await verifyGate(t, app, t.epoch);
+      await verifyGate(t, app, t.epoch, attempt);
       // Bound the provider timeout by the database deadline. Charge the
       // last round trip and commit against the measured remaining duration.
       const start = performance.now();

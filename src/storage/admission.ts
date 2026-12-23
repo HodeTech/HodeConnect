@@ -1,3 +1,4 @@
+import { inWindow } from "../delivery/canary.js";
 import { type Caller } from "../access/registry.js";
 import { Vault, opaque } from "../access/vault.js";
 import { recipients, deliveryBody } from "../messages/recipients.js";
@@ -122,6 +123,28 @@ export async function admit(
   if (Date.parse(caller.key.expiresAt) <= +now)
     throw new Problem(401, "unauthenticated");
   const { due, end } = timing(b, +now);
+  const r = app.route;
+  if (r.type === "ses-canary") {
+    if (
+      !t.epoch ||
+      !inWindow(r, +now) ||
+      b.expectedScope !== s ||
+      b.template.content ||
+      content?.version !== 1 ||
+      end > Date.parse(r.closes)
+    )
+      throw new Problem(403, "forbidden");
+    // Stream lock serializes admissions and the same intent returned above.
+    const seen = await db.query(
+      "select recipient from hm_message where scope=$1 and admitted>=$2 limit $3",
+      [s, r.opens, r.maxAttempts],
+    );
+    if (
+      seen.rows.length >= r.maxAttempts ||
+      seen.rows.some((x) => x.recipient === jobs[0]!.recipient)
+    )
+      throw new Problem(403, "forbidden");
+  }
   await checkLimits(
     db,
     s,

@@ -20,3 +20,7 @@ Abonelik kararları ve durum yayını UptimeFinch’e aittir. [Relavium Portal](
 **Durdurma.** Kapsam uyuşmazlığında, izinsiz içerikte veya mükerrer teslimatta yeni olayları durdur. Zaman aşımı ya da `unknown` halinde aynı işi başka kanaldan tekrar gönderme. Bekleyen kimlikleri [uzlaştır](../engineering/queue-worker.md). [İçeriği geri yükledikten](../runbooks/catalog.md) sonra yalnızca doğrulanmış yeni niyetleri tek bir yetkili göndericiye aç. [İnceleme kaydı](../roadmap/phases/02c-catalog/qualification.md) açık onayları gösterir.
 
 [Entegrasyonlar](README.md)
+
+## M4-02 · Yerel geçiş deneyi
+
+[Sentetik üretici](../../scripts/rollout/product.ts) yalnız örnek adresle çalışır. [Test](../../test/rollout.test.ts) kayıt sonrası yanıt kaybını ve aynı anahtarla geri dönüşü, iptali ve tüketici kurtarmasını sınar. Gerçek üründe tek yetkili göndericiyi ve güncel izni ürün işlemi içinde doğrulayın. Üretim adayı her çağrıda `X-HodeConnect-Expected-Scope` ve kabulde kapsamlı `sender` ister. Yalnız `alerts`, tek onaylı alıcı ve varsayılan içerik geçerlidir. Kapalı pencere ve kapsam uyuşmazlığında 403 sonrası durun. [Canlı geçiş](../runbooks/rollout.md) kapalı.

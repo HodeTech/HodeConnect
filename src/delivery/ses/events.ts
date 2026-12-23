@@ -137,7 +137,7 @@ export function normalize(r: SesRoute, input: Incoming): EvidenceResult {
     if (
       // A removed test recipient can still report a late complaint. Storage
       // matches the original recipient tag, route, attempt and receipt.
-      !(r.type === "ses-test"
+      !(r.type !== "ses-simulator"
         ? testMailbox(destination)
         : simulatorAddress(destination)) ||
       mail.sendingAccountId !== r.account ||

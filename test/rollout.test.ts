@@ -1,0 +1,405 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+import {
+  scope,
+  registry,
+  randomToken,
+  digest,
+} from "../src/access/registry.js";
+import { submission } from "../src/api/openapi.js";
+import { server } from "../src/api/http.js";
+import { iso, type Message, type Event } from "../src/messages/model.js";
+import { dispatch } from "../src/delivery/worker.js";
+import { Sink } from "../src/delivery/sink.js";
+import { Store } from "../src/storage/store.js";
+import { SesTransport } from "../src/delivery/ses/send.js";
+import { intakeHeartbeat } from "../src/storage/gate.js";
+import {
+  productionMailbox,
+  registryPin,
+  releaseArtifacts,
+} from "../src/delivery/canary.js";
+import { verifySesStartup } from "../src/delivery/ses/profile.js";
+import { lab } from "./ses-fixture.js";
+import {
+  gate,
+  services,
+  legacy,
+  vault,
+  intake,
+  scoped,
+  worker,
+} from "./private-fixture.js";
+import { Pilot, type Client } from "../scripts/rollout/product.js";
+import { assess, qualifyIdentity } from "../scripts/rollout/decision.js";
+
+function candidate() {
+  const { app, r } = lab("matrix");
+  const zone = "notify." + digest(randomToken()).slice(0, 24) + ".com";
+  const to = "a@" + zone;
+  const now = Date.now();
+  app.organization = "rollout";
+  app.environment = "production";
+  app.workload = digest(randomToken());
+  app.catalog!.scope = scope(app);
+  for (const b of app.catalog!.brands) b.domain = zone;
+  for (const p of app.catalog!.products) p.owner = scope(app);
+  app.catalog!.grants = app.catalog!.grants.filter((g) => g.state === "active");
+  app.from.alerts = "alerts@" + zone;
+  app.capacity!.application = {
+    authSlots: 0,
+    concurrent: 1,
+    day: 2,
+    monthlyMicros: 1000,
+    second: 2,
+  };
+  app.credentials = [
+    "messages.write",
+    "messages.read",
+    "messages.cancel",
+    "events.read",
+  ].map((s) => ({
+    ...app.credentials[0]!,
+    scopes: [s as "messages.write"],
+    sha256: digest(randomToken()),
+  }));
+  app.route = {
+    ...r,
+    type: "ses-canary",
+    account: "999000000041",
+    from: app.from.alerts,
+    allowlist: [to, "b@" + zone],
+    version: app.catalog!.generation,
+    opens: iso(now - 1000),
+    closes: iso(now + 600000),
+    observeMinutes: 30,
+    maxAttempts: 2,
+    budgetMicros: 1000,
+  };
+  const a = registry([app])[0]!;
+  assert(a.route.type === "ses-canary");
+  return { a, r: a.route, to };
+}
+test("M4-01 | private release pins, independent profiles and reserved destinations", (t) => {
+  const { a, r } = candidate();
+  const tmp = mkdtempSync(join(tmpdir(), "hc-review-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const file = join(tmp, "review");
+  const env = { HC_PRIVATE: "yes", HC_EPOCH: "1", HC_CANARY_REVIEW: file };
+  const proof = {
+    registry: registryPin(a),
+    m2c: releaseArtifacts(a),
+    m3: releaseArtifacts(a),
+    epoch: 1,
+    nonProduction: {
+      credentials: [digest("token")],
+      workloads: [digest("workload")],
+      accounts: ["111111111111"],
+      testRecipients: ["tester@example.org"],
+    },
+    approved: {
+      isolation: true,
+      staging: true,
+      restore: true,
+      pager: true,
+      optIn: true,
+      previousSenderStopped: true,
+    },
+  };
+  const write = (v: unknown) =>
+    writeFileSync(file, JSON.stringify(v), { mode: 0o600 });
+  write(proof);
+  for (const role of ["api", "worker", "intake"]) {
+    verifySesStartup([a], role, env);
+    assert.throws(() => verifySesStartup([a], role, { ...env, HC_EPOCH: "2" }));
+    assert.throws(() =>
+      verifySesStartup([a], role, { ...env, HC_ALLOW_SIMULATOR: "yes" }),
+    );
+  }
+  for (const p of [
+    { m3: digest("different") },
+    { approved: { ...proof.approved, restore: false } },
+    ...Object.entries({
+      accounts: r.account,
+      credentials: a.credentials[0]!.sha256,
+      testRecipients: r.allowlist[0],
+      workloads: a.workload,
+    }).map(([k, v]) => ({
+      nonProduction: { ...proof.nonProduction, [k]: [v] },
+    })),
+  ]) {
+    write({ ...proof, ...p });
+    assert.throws(() => verifySesStartup([a], "worker", env));
+  }
+  assert.throws(() => registry([a, lab("outage").app]));
+  for (const addr of [
+    "a@example.org",
+    "a@test.org",
+    "a@a.invalid",
+    "a@sub.example.com",
+    "success@SIMULATOR.amazonses.com",
+  ]) {
+    assert(!productionMailbox(addr));
+    assert.throws(() =>
+      registry([{ ...a, route: { ...r, allowlist: [addr] } }]),
+    );
+  }
+  assert.throws(() => registry([{ ...a, route: { ...r, maxAttempts: 1 } }]));
+  assert.throws(() => registry([{ ...a, route: { type: "sink" } }]));
+});
+test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile one service", async () => {
+  const { a, r, to } = candidate();
+  const s = services(a);
+  for (const store of [s.write, s.send, s.inbox]) await store.ready(a);
+  await gate(a);
+  await intakeHeartbeat(intake, a, 1, true);
+  s.body.to.address = to;
+  await assert.rejects(s.post(), { status: 403 });
+  s.body.expectedScope = scope(a);
+  const first = await s.post();
+  await assert.rejects(s.post(), { status: 403 });
+  s.body.to.address = r.allowlist[1]!;
+  const second = await s.post();
+  const sent: string[] = [];
+  const capture = new SesTransport(r, async (cmd) => {
+    sent.push(cmd.input.EmailTags![0]!.Value!);
+    return { MessageId: "receipt" + sent.length };
+  });
+  assert(await dispatch(s.send, a, capture));
+  await assert.rejects(dispatch(s.send, a, capture), { status: 503 });
+  assert.equal(sent.length, 1);
+  const deliver = async (index: number, kind: "delivered" | "complaint") => {
+    const [row] = await scoped(
+      worker,
+      a,
+      "select recipient from hm_message where attempt=$1",
+      [sent[index]],
+    );
+    const destination = r.allowlist.find(
+      (x) => vault.recipient(scope(a), x) === row.recipient,
+    )!;
+    await s.inbox.feedback(a, {
+      kind,
+      receiptId: "receipt" + (index + 1),
+      attemptId: sent[index]!,
+      eventKey: kind + index,
+      occurredAt: iso(Date.now()),
+      destination,
+    });
+  };
+  await deliver(0, "delivered");
+  assert(await dispatch(s.send, a, capture));
+  await deliver(1, "delivered");
+  const entries = await scoped(
+    worker,
+    a,
+    "select m.id,m.state,l.attempt,l.micros from hm_ledger l join hm_message m on m.id=l.message_id",
+  );
+  const observed = {
+    product: [first.id, second.id],
+    ledger: entries.map((v) => ({
+      ...v,
+      micros: Number(v.micros),
+      receipt: "receipt" + (sent.indexOf(v.attempt) + 1),
+    })),
+    provider: ["receipt1", "receipt2"],
+    healthy: true,
+    verified: true,
+    pager: true,
+  };
+  assert.equal(assess(r, observed, Date.now()), "observe");
+  const end = Date.parse(r.closes) + 1800000;
+  assert.equal(assess(r, observed, end), "review-one-service");
+  assert.equal(
+    assess(r, { ...observed, provider: ["receipt1", "receipt1"] }, end),
+    "freeze",
+  );
+  await deliver(0, "complaint");
+  await assert.rejects(s.send.claim(a), { status: 503 });
+});
+
+function sample(name: string) {
+  return submission(
+    JSON.parse(readFileSync("contracts/examples/" + name + ".json", "utf8")),
+  );
+}
+function local(kind: string, token: string) {
+  const [app] = registry([
+    {
+      organization: "pilot",
+      project: kind,
+      app: "sender",
+      environment: "staging",
+      route: { type: "sink" },
+      enabled: true,
+      limitPerMinute: 200,
+      recipientLimitPerHour: 100,
+      from: { alerts: "alerts@example.org", accounts: "login@example.org" },
+      credentials: [
+        {
+          sha256: digest(token),
+          scopes: [
+            "messages.write",
+            "messages.cancel",
+            "messages.read",
+            "events.read",
+          ],
+          expiresAt: iso(Date.now() + 3600000),
+        },
+      ],
+    },
+  ]);
+  return app!;
+}
+test("M4-02 | product restart after commit, duplicate owner, cancellation and subscriber restore", async (t) => {
+  const token = randomToken(),
+    app = local("outbox", token);
+  const store = new Store(legacy, vault);
+  await store.ready(app);
+  const api = server([app], store);
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  t.after(() => {
+    api.close();
+    api.closeAllConnections();
+  });
+  const address = api.address();
+  assert(address && typeof address === "object");
+  const port = address.port;
+  async function call<T>(
+    path: string,
+    post = false,
+    body?: unknown,
+    key?: string,
+  ) {
+    const res = await fetch("http://127.0.0.1:" + port + "/v1/" + path, {
+      method: post ? "POST" : "GET",
+      redirect: "error",
+      signal: AbortSignal.timeout(3000),
+      headers: {
+        authorization: "Bearer " + token,
+        "x-hodeconnect-expected-scope": scope(app),
+        ...(key
+          ? { "idempotency-key": key, "content-type": "application/json" }
+          : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    assert(res.ok, String(res.status));
+    return (await res.json()) as T;
+  }
+  let lost = true;
+  const client: Client = {
+    submit: async (b, k) => {
+      const m = await call<Message>("messages", true, b, k);
+      if (lost) {
+        lost = false;
+        throw Error("lost response");
+      }
+      return m;
+    },
+    status: (id) => call("messages/" + id),
+    cancel: (id) => call("messages/" + id + "/cancel", true),
+    events: (after) => call("events" + (after ? "?after=" + after : "")),
+  };
+  const dir = mkdtempSync(join(tmpdir(), "hc-outbox-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = join(dir, "product.db");
+  let p = new Pilot(db, scope(app), client);
+  const b = sample("incident");
+  b.expiresAt = iso(Date.now() + 300000);
+  assert.throws(() => p.stage("one", b, false, true));
+  assert.throws(() => p.stage("one", b, true, false));
+  p.stage("one", b, true, true);
+  await assert.rejects(p.send("one"), /lost/);
+  p.close();
+  p = new Pilot(db, scope(app), client);
+  t.after(() => p.close());
+  const id = await p.send("one");
+  assert.equal(await p.send("one"), id);
+  p.stage("two", b, true, true);
+  await p.send("two");
+  await p.withdraw("two");
+  assert(await dispatch(store, app, new Sink()));
+  assert(!(await dispatch(store, app, new Sink())));
+  await p.page();
+  assert.equal(p.snapshot().effects.length, 1);
+  assert.equal(p.snapshot().messages[1]!.state, "cancelled");
+  await p.reconcile(false);
+  assert.equal(p.snapshot().effects.length, 1);
+  const m = await client.status(id);
+  client.status = async (mid) =>
+    mid === id
+      ? { ...m, revision: 1, state: "queued" }
+      : call("messages/" + mid);
+  client.events = async () => ({ items: [] as Event[], nextCursor: "resume" });
+  await p.reconcile(true);
+  assert.equal(p.snapshot().messages[0]!.rev, 1);
+  assert.equal(p.snapshot().effects.length, 1);
+  assert.equal(p.snapshot().feed.frozen, 1);
+});
+test("M4-05 | both locales, peak and retry, expiry from issuance, independent escalation", async () => {
+  const app = local("identity", randomToken()),
+    store = new Store(legacy, vault);
+  await store.ready(app);
+  const caller = { app, key: app.credentials[0]! };
+  const issued = Math.floor(Date.now() / 1000) * 1000,
+    deadline = issued + 300000;
+  const trials = await Promise.all(
+    Array.from({ length: 20 }, async (_, i) => {
+      const b = sample("sign-in");
+      b.expiresAt = iso(deadline);
+      b.template.locale = i % 2 ? "tr-TR" : "en-US";
+      const key = randomToken();
+      const m = await store.submit(caller, b, key);
+      if (i === 0) await store.cancel(caller, m.id);
+      const retry = await store.submit(caller, b, key);
+      assert.equal(retry.id, m.id);
+      return {
+        id: m.id,
+        locale: b.template.locale,
+        issued,
+        deadline,
+        dispatch: null as number | null,
+        retry: false,
+      };
+    }),
+  );
+  // Only the product can invalidate the old challenge or confirm paging.
+  const invalidated = trials.shift()!;
+  for (let i = 0; i < trials.length; i++)
+    assert(await dispatch(store, app, new Sink()));
+  const samples = await scoped(
+    legacy,
+    app,
+    `select m.id,l.created,m.due from hm_ledger l join hm_message m on l.message_id=m.id where m.scope=$1 and l.outcome='debit'`,
+    [scope(app)],
+  );
+  assert.equal(samples.length, 19);
+  for (const x of trials)
+    x.dispatch = Number(samples.find((row) => row.id === x.id)!.created);
+  const waits = samples
+    .map((row) => Number(row.created) - Number(row.due))
+    .sort((a, b) => a - b);
+  console.log("M4-05 queue p95 ms", waits[Math.ceil(0.95 * waits.length) - 1]);
+  assert(!(await dispatch(store, app, new Sink())));
+  const duplicate = { ...trials[0]!, retry: true };
+  const negative = qualifyIdentity([...trials, duplicate], 19, true, false);
+  assert(!negative.pass);
+  assert(
+    !qualifyIdentity([...trials, duplicate, invalidated], 19, true, true).pass,
+  );
+  console.log("M4-05 synthetic upper bound ms", negative.p95);
+  assert(
+    !qualifyIdentity(
+      [{ ...duplicate, dispatch: deadline }, ...trials],
+      19,
+      true,
+      true,
+    ).pass,
+  );
+});

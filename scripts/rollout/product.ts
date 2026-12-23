@@ -1,0 +1,195 @@
+import { DatabaseSync } from "node:sqlite";
+import { randomToken } from "../../src/access/registry.js";
+import type { Message, Event, Submission } from "../../src/messages/model.js";
+import { canonicalize } from "json-canonicalize";
+
+// Synthetic producer reference. One database per application and subscriber.
+// No provider access. Only a product-side delivery acknowledgement is queued.
+export interface Client {
+  submit(body: Submission, key: string): Promise<Message>;
+  cancel(id: string): Promise<Message>;
+  status(id: string): Promise<Message>;
+  events(after?: string): Promise<{ items: Event[]; nextCursor: string }>;
+}
+export class Pilot {
+  private readonly db: DatabaseSync;
+  constructor(
+    file: string,
+    scope: string,
+    private client: Client,
+  ) {
+    if (!scope.endsWith("/development") && !scope.endsWith("/staging"))
+      throw Error("Rehearsal only");
+    this.db = new DatabaseSync(file);
+    this.db.exec(`
+ create table if not exists feed(scope text primary key, generation integer, cursor text, lock integer, frozen integer);
+ create table if not exists work(business text primary key, intent text unique, body text, message text unique, rev integer, state text, opted integer);
+ create table if not exists seen(event text primary key);
+ create table if not exists effects(business text primary key, done integer);
+ `);
+    this.db
+      .prepare(
+        "insert into feed select ?,1,null,0,0 where not exists(select 1 from feed)",
+      )
+      .run(scope);
+    if (!this.db.prepare("select 1 from feed where scope=?").get(scope)) {
+      this.close();
+      throw Error("Wrong scope");
+    }
+  }
+  close() {
+    this.db.close();
+  }
+  private atomic<T>(fn: () => T) {
+    this.db.exec("begin immediate");
+    try {
+      const result = fn();
+      this.db.exec("commit");
+      return result;
+    } catch (e) {
+      this.db.exec("rollback");
+      throw e;
+    }
+  }
+  stage(
+    business: string,
+    body: Submission,
+    previousStopped: boolean,
+    optIn: boolean,
+  ) {
+    if (
+      !business ||
+      !previousStopped ||
+      !optIn ||
+      body.sender !== "alerts" ||
+      body.template.key !== "monitor-change" ||
+      body.to.cc ||
+      body.to.bcc ||
+      body.sendAt ||
+      !body.to.address.endsWith("@example.org")
+    )
+      throw Error("Ineligible transition");
+    const json = canonicalize(body);
+    this.atomic(() => {
+      this.db
+        .prepare("insert or ignore into work values(?,?,?,null,0,null,1)")
+        .run(business, randomToken(), json);
+      if (
+        !this.db
+          .prepare("select 1 from work where business=? and body=? and opted=1")
+          .get(business, json)
+      )
+        throw Error("Conflicting transition");
+    });
+  }
+  private feed() {
+    return this.db.prepare("select * from feed").get()!;
+  }
+  private apply(m: Message) {
+    this.db
+      .prepare("update work set rev=?,state=? where message=? and rev<?")
+      .run(m.revision, m.state, m.id, m.revision);
+    if (m.state === "delivered")
+      this.db
+        .prepare(
+          "insert or ignore into effects select business,0 from work where message=? and opted=1",
+        )
+        .run(m.id);
+  }
+  async send(business: string) {
+    const row = this.db
+      .prepare("select * from work where business=? and opted=1")
+      .get(business);
+    if (!row || this.feed().frozen) throw Error("Stopped");
+    if (row.message) return String(row.message);
+    const body = JSON.parse(String(row.body));
+    if (Date.parse(body.expiresAt) <= Date.now()) throw Error("Expired");
+    const m = await this.client.submit(body, String(row.intent));
+    this.atomic(() => {
+      if (
+        !this.db
+          .prepare(
+            "update work set message=? where business=? and (message is null or message=?)",
+          )
+          .run(m.id, business, m.id).changes
+      )
+        throw Error("Investigate conflicting receipt");
+      this.apply(m);
+    });
+    if (
+      !this.db
+        .prepare("select 1 from work where business=? and opted=1")
+        .get(business)
+    )
+      await this.withdraw(business);
+    return m.id;
+  }
+  async withdraw(business: string) {
+    const row = this.db
+      .prepare("update work set opted=0 where business=? returning message")
+      .get(business);
+    if (!row) throw Error("Unknown transition");
+    if (row.message) {
+      const m = await this.client.cancel(String(row.message));
+      if (m.id !== row.message) throw Error("Unexpected cancellation");
+      this.atomic(() => this.apply(m));
+    }
+  }
+  async page() {
+    const current = this.feed();
+    const p = await this.client.events(
+      current.cursor ? String(current.cursor) : undefined,
+    );
+    this.atomic(() => {
+      if (
+        !this.db
+          .prepare("update feed set cursor=?,lock=lock+1 where lock=?")
+          .run(p.nextCursor, current.lock!).changes
+      )
+        throw Error("Stale subscriber");
+      for (const e of p.items)
+        if (
+          this.db.prepare("insert or ignore into seen values(?)").run(e.eventId)
+            .changes
+        )
+          this.apply(e.message);
+    });
+  }
+  // On 410 retain the revision fence. On restore start an explicit new generation.
+  async reconcile(restored: boolean) {
+    const start = this.db
+      .prepare("update feed set frozen=1,lock=lock+1 returning lock")
+      .get()!;
+    const states: Message[] = [];
+    for (const { message } of this.db
+      .prepare("select message from work where message is not null")
+      .all()) {
+      const m = await this.client.status(String(message));
+      if (m.id !== message) throw Error("Unexpected restored identity");
+      states.push(m);
+    }
+    this.atomic(() => {
+      if (
+        !this.db
+          .prepare(
+            "update feed set cursor=null,generation=generation+?,lock=lock+1 where lock=?",
+          )
+          .run(Number(restored), start.lock!).changes
+      )
+        throw Error("Reconcile again");
+      if (restored)
+        this.db.exec("delete from seen;update work set rev=0,state=null");
+      for (const m of states) this.apply(m);
+    });
+    await this.page();
+  }
+  snapshot() {
+    return {
+      feed: this.feed(),
+      messages: this.db
+        .prepare("select business,rev,state,opted from work order by business")
+        .all(),
+      effects: this.db.prepare("select business,done from effects").all(),
+    };
+  }
+}

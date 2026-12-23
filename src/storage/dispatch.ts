@@ -43,6 +43,8 @@ export async function claim(
   skipped: string[],
   maxBytes = features.maxEncodedBytes,
 ) {
+  if (app.route.type === "ses-canary" && t.epoch === undefined)
+    throw new Problem(503, "unavailable");
   ensureCurrent(t, app);
   if (t.catalog.payload_version !== vault.version)
     throw Error("Stale worker key");
@@ -108,6 +110,10 @@ export async function claim(
   const content = await pinned(t, app, body, r);
   if (
     !content ||
+    (app.route.type === "ses-canary" &&
+      (body.template.content ||
+        content.source?.version !== 1 ||
+        +r.deadline > Date.parse(app.route.closes))) ||
     expected !== r.route ||
     !destination ||
     (body.expectedScope !== undefined && body.expectedScope !== s) ||

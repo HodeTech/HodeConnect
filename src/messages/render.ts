@@ -14,6 +14,12 @@ export const leaseRoute = (app: App) =>
     ),
   );
 export function evidenceRoute(app: App) {
+  if (app.route.type === "ses-canary") {
+    const { type, region, account, configurationSet, topic, queue } = app.route;
+    return digest(
+      canonicalize({ type, region, account, configurationSet, topic, queue }),
+    );
+  }
   if (app.route.type !== "ses-test") return leaseRoute(app);
   // Bind grants and queued work to the list, but keep the inbound path stable.
   const { allowlist: _allowlist, ...path } = app.route;

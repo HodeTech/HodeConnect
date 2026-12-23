@@ -148,6 +148,7 @@ function build(source) {
           "src",
           "test",
           "scripts/ses",
+          "scripts/rollout",
           "scripts/explorer",
           "contracts",
           "db",

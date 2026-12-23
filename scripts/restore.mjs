@@ -460,7 +460,24 @@ export async function restoreDrill({ container, admin, env, signal }) {
     );
     phase = "dump";
     const snapshotAt = Date.now();
-    const backup = await pg("pg_dump", ["-Fc", "-d", "postgres"]);
+    await admin.query(
+      "insert into hm_gate values ($1,1,$2,clock_timestamp()+interval '2 minutes',true)",
+      [s, digest("lab")],
+    );
+    const rawDump = await pg("pg_dump", ["-Fc", "-d", "postgres"]);
+    const backupVault = new Vault(randomBytes(32));
+    const backup = backupVault.seal(
+      s,
+      "offline-backup",
+      rawDump.toString("base64"),
+    );
+    rawDump.fill(0);
+    const unseal = (key, data) =>
+      Buffer.from(key.open(s, "offline-backup", data), "base64");
+    assert.throws(() => unseal(new Vault(randomBytes(32)), backup));
+    const altered = Buffer.from(backup);
+    altered[altered.length - 1] ^= 1;
+    assert.throws(() => unseal(backupVault, altered));
     phase = "later evidence";
     const mail = await store.claim(app);
     assert(mail);
@@ -633,7 +650,26 @@ export async function restoreDrill({ container, admin, env, signal }) {
         bytes,
       );
     await assert.rejects(load(Buffer.from("invalid dump")), { code: 1 });
-    await load(backup);
+    const plain = unseal(backupVault, backup);
+    try {
+      await load(plain);
+    } finally {
+      plain.fill(0);
+    }
+    // Restored grants must never become current while reconciling.
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "update hm_gate set enabled=false,valid_until=clock_timestamp() where enabled",
+        )
+      ).rowCount,
+      1,
+    );
+    await restoredAdmin.query("delete from hm_intake");
+    await assert.rejects(
+      restoredAdmin.query("update hm_gate set enabled=true"),
+      /Advance the dispatch epoch/,
+    );
     await pg(
       "psql",
       ["-X", "-v", "ON_ERROR_STOP=1", "-d", "hm_restore"],
@@ -783,6 +819,41 @@ export async function restoreDrill({ container, admin, env, signal }) {
     } finally {
       await recoveryPool.end();
     }
+    phase = "reapply later restrictions";
+    const fix = await restoredAdmin.connect();
+    try {
+      await fix.query("begin read write");
+      await fix.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+      await fix.query(
+        "insert into hm_control(scope,revision,action,ticket,credential_id) values ($1,3,'pause','DRILL-3',null),($1,4,'revoke','DRILL-4',$2)",
+        [s, id],
+      );
+      await fix.query(
+        "insert into hm_suppression(scope,recipient,reason) values($1,$2,'complaint')",
+        [s, vault.recipient(s, body.to.address)],
+      );
+      await fix.query("select public.hm_safety($1,true)", [tags]);
+      assert((await policy(fix, s, id)).revoked);
+      assert((await policy(fix, s, id)).paused);
+      assert.equal(
+        (await fix.query("select 1 from hm_gate where enabled")).rowCount,
+        0,
+      );
+      await fix.query("commit");
+    } finally {
+      fix.release(true);
+    }
+    const guarded = await observe(reader, s, vault, id, tags);
+    assert.equal(guarded.holds, fresh.holds);
+    assert.equal(guarded.sharedHolds, fresh.sharedHolds);
+    assert.notEqual(guarded.ledgerDigest, fresh.ledgerDigest);
+    // Later attempts and the independent product opt-out prevent reopening.
+    const consent = { atSnapshot: true, latest: false };
+    const reopen =
+      consent.latest &&
+      guarded.ledgerDigest === fresh.ledgerDigest &&
+      !guarded.controls.paused;
+    assert.equal(reopen, false);
     const readMs = Math.ceil(performance.now() - start);
     assert(readMs <= 900000);
     console.log(

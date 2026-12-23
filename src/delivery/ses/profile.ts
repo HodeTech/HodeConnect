@@ -1,3 +1,6 @@
+import { verifyCanary } from "../canary.js";
+import { protectedFile } from "../../access/tls.js";
+import { decode } from "../../shared/json.js";
 import { canonicalize } from "json-canonicalize";
 import { digest, type App } from "../../access/registry.js";
 import { catalogDigest, published } from "../../messages/catalog.js";
@@ -8,7 +11,8 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
   const { route, catalog, from, support, accountOrigin } = profile;
   if (
     route.type === "sink" ||
-    profile.environment !== "staging" ||
+    profile.environment !==
+      (route.type === "ses-canary" ? "production" : "staging") ||
     !profile.enabled ||
     !profile.workload ||
     !profile.sharedSafety ||
@@ -54,6 +58,27 @@ export function verifySesStartup(
   mode: string,
   env: NodeJS.ProcessEnv,
 ) {
+  const prod = apps.find((a) => a.route.type === "ses-canary");
+  if (prod) {
+    if (
+      apps.length !== 1 ||
+      env.HC_PRIVATE !== "yes" ||
+      !["api", "worker", "intake"].includes(mode) ||
+      env.HC_ALLOW_SES_TEST ||
+      env.HC_ALLOW_SIMULATOR ||
+      env.HC_SES_PROFILES ||
+      !env.HC_CANARY_REVIEW
+    )
+      throw Error("Production route not authorized");
+    verifyCanary(
+      prod,
+      decode(protectedFile(env.HC_CANARY_REVIEW)),
+      Number(env.HC_EPOCH),
+    );
+    return;
+  }
+  if (env.HC_CANARY_REVIEW)
+    throw Error("Canary settings require dedicated production");
   const simulator = apps.some((a) => a.route.type === "ses-simulator");
   const test = apps.some((a) => a.route.type === "ses-test");
   if (

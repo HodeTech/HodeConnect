@@ -204,7 +204,7 @@ components:
     ExpectedScope:
       name: X-HodeConnect-Expected-Scope
       in: header
-      description: Optional organization/project/application/environment assertion. A mismatch returns 403. Never selects an application.
+      description: Organization/project/application/environment assertion. Required in production, optional elsewhere. A mismatch returns 403. Never selects an application.
       schema: { $ref: '#/components/schemas/Scope' }
     IdempotencyKey:
       name: Idempotency-Key
@@ -275,7 +275,7 @@ components:
         organization: { $ref: '#/components/schemas/Slug' }
         project: { $ref: '#/components/schemas/Slug' }
         application: { $ref: '#/components/schemas/Slug' }
-        environment: { type: string, enum: [development, staging] }
+        environment: { type: string, enum: [development, staging, production] }
         scopes:
           type: array
           uniqueItems: true
@@ -324,7 +324,7 @@ components:
       pattern: '^[^\u0000-\u001f\u007f<>]+$(?![\s\S])'
     Scope:
       type: string
-      pattern: '^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging)$(?![\s\S])'
+      pattern: '^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\s\S])'
     ScopedSender:
       type: object
       additionalProperties: false
@@ -334,7 +334,7 @@ components:
         organization: { $ref: '#/components/schemas/Slug' }
         project: { $ref: '#/components/schemas/Slug' }
         application: { $ref: '#/components/schemas/Slug' }
-        environment: {type: string, enum: [development, staging]}
+        environment: {type: string, enum: [development, staging, production]}
         profile: {type: string, enum: [accounts, alerts, billing]}
     ContentSelection:
       type: object
@@ -414,7 +414,7 @@ components:
           default: email
           description: Email only. Omitting this field represents the same email intent. Other channels are rejected before admission.
         sender:
-          description: Prefer the scoped sender. A legacy profile string uses the authenticated application.
+          description: Production requires a scoped alert sender. Elsewhere a legacy profile string uses the authenticated application.
           oneOf:
             - { $ref: '#/components/schemas/ScopedSender' }
             - {type: string, enum: [accounts, alerts, billing]}

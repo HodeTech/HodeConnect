@@ -78,6 +78,8 @@ async function route(
     previous = req.headers[previousScopeHeader];
   if (current !== undefined && previous !== undefined) bad();
   const expected = current ?? previous;
+  if (caller.app.environment === "production" && !current)
+    throw new Problem(403, "forbidden");
   if (expected !== undefined && expected !== scope(caller.app))
     throw new Problem(403, "forbidden");
   const { key } = caller;
