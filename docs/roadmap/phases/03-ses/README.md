@@ -1,6 +1,6 @@
 # M3 · Amazon SES qualification
 
-**23 December 2026 · M3-02, M3-03, M3-05.** [Stockholm access review](qualification.md#stockholm-access-review) records the console refusal, redacted diagnostics, shutdown and subsequent regional access review. AWS Support requested more information. Keep dispatch off. The exact permission and the account decision need separate follow-up.
+**23 December 2026 · M3-02, M3-03, M3-05.** [Stockholm access review](qualification.md#stockholm-access-review) records the console refusal, redacted diagnostics, shutdown and subsequent regional access review. The owner-approved response to AWS Support is on file. Keep dispatch off. The exact permission and the account decision need separate follow-up.
 
 **23 December 2026 · M3-02, M3-03.** [Operator-confirmed local console](qualification.md#local-amazon-console) connects the API, worker, intake and staff reporting under a single staging setup. Local verification uses synthetic AWS responses. [Sandbox console](qualification.md#sandbox-console) records the separate live startup. Qualification remains open.
 

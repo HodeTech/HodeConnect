@@ -2,7 +2,7 @@
 
 23 Aralık 2026 · M3-02, M3-03, M4b-01, M4b-02 · [Karar 0014](../decisions/0014-amazon-console.md) · [Sağlayıcı koşulları](ses.md#named-mailbox-tests)
 
-**23 Aralık 2026 · [Stockholm durumu](../roadmap/phases/03-ses/qualification.md#stockholm-access-review).** Üretim erişimi kapalı ve AWS destek ekibi ek bilgi istedi. Test oturumu durduruldu ve gönderim izni kaldırıldı. Bu kurulumda `pnpm dev:check` ve `pnpm dev` yetki kontrolünde durur. Yeni bir test kapsamı onaylanana kadar gönderimi kapalı tutun. `pnpm demo:staff` yalnızca sentetik deneme içindir.
+**23 Aralık 2026 · [Stockholm durumu](../roadmap/phases/03-ses/qualification.md#stockholm-access-review).** Üretim erişimi kapalı. AWS’nin istediği ek bilgiler iletildi. Destek kaydındaki ilerleme tek başına gönderim izni sağlamaz. Test oturumu durduruldu ve gönderim izni kaldırıldı. Bu kurulumda `pnpm dev:check` ve `pnpm dev` yetki kontrolünde durur. Yeni bir test kapsamı onaylanana kadar gönderimi kapalı tutun. `pnpm demo:staff` yalnızca sentetik deneme içindir.
 
 ## Başlatma
 
