@@ -129,7 +129,6 @@ export async function admit(
       !t.epoch ||
       !inWindow(r, +now) ||
       b.expectedScope !== s ||
-      b.template.content ||
       content?.version !== 1 ||
       end > Date.parse(r.closes)
     )

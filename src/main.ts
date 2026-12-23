@@ -19,7 +19,7 @@ import { SesTransport } from "./delivery/ses/send.js";
 import { Sink } from "./delivery/sink.js";
 import { dispatch } from "./delivery/worker.js";
 import { verifySesStartup } from "./delivery/ses/profile.js";
-import { guardedPoll, poller } from "./delivery/ses/poller.js";
+import { guardedPoll, poller, queue } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
 
 async function main() {
@@ -75,7 +75,7 @@ async function main() {
   } else if (tlsDir || HC_MODE === "intake" || secrets)
     throw new Error("Private settings require isolated mode");
   const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
-  verifySesStartup(apps, HC_MODE, process.env);
+  const session = verifySesStartup(apps, HC_MODE, process.env);
   const deployment =
     isolated && HC_MODE !== "all"
       ? ({ role: HC_MODE, epoch } as const)
@@ -170,6 +170,7 @@ async function main() {
               },
             },
             monitoring?.obs,
+            queue(r, session),
           );
           run(
             app,
@@ -191,7 +192,8 @@ async function main() {
           },
           5000,
         );
-        const adapter = r.type === "sink" ? new Sink() : new SesTransport(r);
+        const adapter =
+          r.type === "sink" ? new Sink() : SesTransport.deployed(r, session);
         if (app.enabled)
           run(
             app,

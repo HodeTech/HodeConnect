@@ -111,7 +111,7 @@ export async function claim(
   if (
     !content ||
     (app.route.type === "ses-canary" &&
-      (body.template.content ||
+      (content.source?.id !== content.source?.base ||
         content.source?.version !== 1 ||
         +r.deadline > Date.parse(app.route.closes))) ||
     expected !== r.route ||

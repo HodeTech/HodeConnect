@@ -13,7 +13,7 @@
 | Process or controller | DB principal | Extra outbound allowance beyond protected database |
 | --- | --- | --- |
 | `api` | `hm_api` | None |
-| `worker` | `hm_worker` | None for sink. Only approved regional SES send for a separately authorized simulator or [named mailbox exercise](ses.md#named-mailbox-tests) |
+| `worker` | `hm_worker` | None for sink. Only approved regional SES send for a separately authorized simulator or [named mailbox exercise](ses.md#named-mailbox-tests). For the separate production candidate follow [M4 isolation](rollout.md) |
 | `intake` | `hm_inbox` | Only the assigned SQS receive and delete operations during that exercise |
 | Independent lease controller | `hm_platform` | Independently checked identity, sender, route, DLQ and feedback health |
 | Emergency operator | Separate control login | Independent ticket and audit systems |
@@ -42,7 +42,7 @@ The generated bundle binds each recipient key to its scope check. A mismatch fai
 
 ## Simulator startup
 
-Before starting private API and worker processes, pin `HC_SES_PROFILES` from the independently approved [plans](ses.md). Use the `profile` value of each enabled SES application, separated by commas without spaces. Each digest binds the credential-free registry profile, workload, catalog and renderer. Never derive these pins from the running process. Mismatch or missing pins stop startup. Remove stale pins when disabling an entry or moving it to the sink. Intake does not use these pins. Use `HC_ALLOW_SIMULATOR=yes` for simulator routes and `HC_ALLOW_SES_TEST=yes` for named test routes. Each flag enables only its own type.
+For staging only, before starting private API and worker processes, pin `HC_SES_PROFILES` from the independently approved [plans](ses.md). Use the `profile` value of each enabled SES application, separated by commas without spaces. Each digest binds the credential-free registry profile, workload, catalog and renderer. Never derive these pins from the running process. Mismatch or missing pins stop startup. Remove stale pins when disabling an entry or moving it to the sink. Intake does not use these pins. Use `HC_ALLOW_SIMULATOR=yes` for simulator routes and `HC_ALLOW_SES_TEST=yes` for named test routes. Each flag enables only its own type.
 
 ## Authorize a route
 

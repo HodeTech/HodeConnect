@@ -1,3 +1,4 @@
+import { sessionOptions, type Session } from "../canary.js";
 import {
   SESv2Client,
   SendEmailCommand,
@@ -52,9 +53,10 @@ type Send = (
   cmd: SendEmailCommand,
   signal: AbortSignal,
 ) => Promise<{ MessageId?: string | undefined }>;
-function transport(r: SesRoute): Send {
+function transport(r: SesRoute, session?: Session): Send {
   const client = new SESv2Client({
     region: r.region,
+    ...sessionOptions(r, session),
     maxAttempts: 1,
     ignoreConfiguredEndpointUrls: true,
   });
@@ -144,6 +146,9 @@ function emailCommand(mail: RenderedMail, route: SesRoute) {
 
 export class SesTransport implements ProviderPort {
   readonly features = features;
+  static deployed(r: SesRoute, session?: Session) {
+    return new SesTransport(r, transport(r, session));
+  }
   constructor(
     private readonly route: SesRoute,
     private readonly send: Send = transport(route),

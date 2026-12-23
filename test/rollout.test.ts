@@ -20,6 +20,7 @@ import { SesTransport } from "../src/delivery/ses/send.js";
 import { intakeHeartbeat } from "../src/storage/gate.js";
 import {
   productionMailbox,
+  sessionPin,
   registryPin,
   releaseArtifacts,
 } from "../src/delivery/canary.js";
@@ -34,7 +35,11 @@ import {
   scoped,
   worker,
 } from "./private-fixture.js";
-import { Pilot, type Client } from "../scripts/rollout/product.js";
+import {
+  DefinitiveRejection,
+  Pilot,
+  type Client,
+} from "../scripts/rollout/product.js";
 import { assess, qualifyIdentity } from "../scripts/rollout/decision.js";
 
 function candidate() {
@@ -108,7 +113,17 @@ test("M4-01 | private release pins, independent profiles and reserved destinatio
     return releaseArtifacts(x);
   };
   assert.notEqual(source("staging", "foreign"), releaseArtifacts(a));
+  const sessions = ["worker", "intake"].map(() => ({
+    accessKeyId: "ASIA" + digest(randomToken()).slice(0, 16).toUpperCase(),
+    secretAccessKey: randomToken(),
+    sessionToken: randomToken(),
+    expiresAt: iso(Date.now() + 3600000),
+  }));
   const proof = {
+    sessions: {
+      worker: sessionPin(sessions[0]),
+      intake: sessionPin(sessions[1]),
+    },
     registry: registryPin(a),
     m2c: source("development"),
     m3: source("staging"),
@@ -131,8 +146,22 @@ test("M4-01 | private release pins, independent profiles and reserved destinatio
   const write = (v: unknown) =>
     writeFileSync(file, JSON.stringify(v), { mode: 0o600 });
   write(proof);
+  assert.throws(() => new SesTransport(r));
   for (const role of ["api", "worker", "intake"]) {
-    verifySesStartup([a], role, env);
+    const providerFile = join(tmp, "session");
+    if (role !== "api") {
+      assert.throws(() => verifySesStartup([a], role, env));
+      writeFileSync(
+        providerFile,
+        JSON.stringify(sessions[role === "worker" ? 0 : 1]),
+        { mode: 0o600 },
+      );
+      const scoped = { ...env, HC_CANARY_SESSION: providerFile };
+      assert.throws(() =>
+        verifySesStartup([a], role === "worker" ? "intake" : "worker", scoped),
+      );
+      assert(verifySesStartup([a], role, scoped));
+    } else verifySesStartup([a], role, env);
     assert.throws(() => verifySesStartup([a], role, { ...env, HC_EPOCH: "2" }));
     assert.throws(() =>
       verifySesStartup([a], role, { ...env, HC_ALLOW_SIMULATOR: "yes" }),
@@ -168,6 +197,9 @@ test("M4-01 | private release pins, independent profiles and reserved destinatio
   }
   assert.throws(() => registry([{ ...a, route: { ...r, maxAttempts: 1 } }]));
   assert.throws(() => registry([{ ...a, route: { type: "sink" } }]));
+  const impossible = structuredClone(a);
+  impossible.capacity!.application.monthlyMicros = 216;
+  assert.throws(() => registry([impossible]));
 });
 test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile one service", async () => {
   const now = Date.now(),
@@ -185,6 +217,15 @@ test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile o
   s.body.to.address = to;
   await assert.rejects(s.post(), { status: 403 });
   s.body.expectedScope = scope(a);
+  const tpl = (await s.write.templates(s.caller)).templates.find(
+    (x) => x.locale === s.body.template.locale,
+  )!;
+  assert("content" in tpl && tpl.content);
+  const selected = tpl.content as { id: string; version: number };
+  assert.equal(selected.version, 1);
+  s.body.template.content = { ...selected, version: 2 };
+  await assert.rejects(s.post(), { status: 403 });
+  s.body.template.content = selected;
   const first = await s.post();
   await assert.rejects(s.post(), { status: 403 });
   s.body.to.address = r.allowlist[1]!;
@@ -382,6 +423,7 @@ test("M4-02 | product restart after commit, duplicate owner, cancellation and su
   assert.equal(p.snapshot().effects.length, 1);
   assert.equal(p.snapshot().messages[1]!.state, "cancelled");
   await p.reconcile(false);
+  assert.equal(p.snapshot().feed.frozen, 0);
   assert.equal(p.snapshot().effects.length, 1);
   const m = await client.status(id);
   client.status = async (mid) =>
@@ -502,4 +544,75 @@ test("M4-02 | lost response and opt-out freeze until a known receipt can be canc
   } finally {
     p.close();
   }
+});
+
+test("M4-02 | first refusal permits progress, pending cancellation blocks new work", async () => {
+  const b = sample("incident");
+  b.expiresAt = iso(Date.now() + 90000);
+  const accepted: Message = {
+    id: "known",
+    state: "queued",
+    revision: 1,
+    expiresAt: b.expiresAt,
+    acceptedAt: iso(Date.now()),
+    updatedAt: iso(Date.now()),
+  };
+  let refuse = true,
+    timeout = true;
+  const p = new Pilot(":memory:", "lab/p/service/staging", {
+    submit: async () => {
+      if (refuse) throw new DefinitiveRejection();
+      return accepted;
+    },
+    cancel: async () => {
+      if (timeout) throw Error("timeout");
+      return { ...accepted, state: "cancelled", revision: 2 };
+    },
+    status: async () => accepted,
+    events: async () => ({ items: [], nextCursor: "idle" }),
+  });
+  try {
+    p.stage("one", b, true, true);
+    await assert.rejects(p.send("one"), DefinitiveRejection);
+    await p.page();
+    refuse = false;
+    await p.send("one");
+    await assert.rejects(p.withdraw("one"), /timeout/);
+    assert.equal(p.snapshot().messages[0]!.cancelling, 1);
+    p.stage("two", b, true, true);
+    await assert.rejects(p.send("two"), /Stopped/);
+    timeout = false;
+    await p.withdraw("one");
+    assert.equal(p.snapshot().messages[0]!.cancelling, 0);
+  } finally {
+    p.close();
+  }
+});
+test("M4-05 | ambiguous outage pages once independently and never resends after expiry", async () => {
+  let now = Date.now();
+  const app = local("outage", randomToken()),
+    store = new Store(legacy, vault, () => now);
+  await store.ready(app);
+  const caller = { app, key: app.credentials[0]! };
+  const b = sample("sign-in");
+  b.expiresAt = iso(now + 60000);
+  const key = randomToken(),
+    m = await store.submit(caller, b, key);
+  let calls = 0;
+  const alerts: string[] = [];
+  const port = new Sink();
+  port.sendOnce = async () => {
+    calls++;
+    throw Error("offline");
+  };
+  await dispatch(store, app, port);
+  const status = await store.get(caller, m.id);
+  if (status.state === "unknown") alerts.push(status.id);
+  assert.deepEqual(alerts, [m.id]);
+  assert.equal((await store.submit(caller, b, key)).id, m.id);
+  assert(!(await dispatch(store, app, port)));
+  now += 70000;
+  await store.sweep(app);
+  assert(!(await dispatch(store, app, port)));
+  assert.equal(calls, 1);
 });

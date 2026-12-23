@@ -5,6 +5,7 @@ import { canonicalize } from "json-canonicalize";
 
 // Synthetic producer reference. One database per application and subscriber.
 // No provider access. Only a product-side delivery acknowledgement is queued.
+export class DefinitiveRejection extends Error {}
 export interface Client {
   submit(body: Submission, key: string): Promise<Message>;
   cancel(id: string): Promise<Message>;
@@ -23,7 +24,7 @@ export class Pilot {
     this.db = new DatabaseSync(file);
     this.db.exec(`
  create table if not exists feed(scope text primary key, generation integer, cursor text, lock integer, frozen integer);
- create table if not exists work(business text primary key, intent text unique, body text, message text unique, rev integer, state text, opted integer,attempted integer default 0);
+ create table if not exists work(business text primary key, intent text unique, body text, message text unique, rev integer, state text, opted integer,attempted integer default 0,cancelling integer default 0);
  create table if not exists seen(event text primary key);
  create table if not exists effects(business text primary key, done integer);
  `);
@@ -72,7 +73,7 @@ export class Pilot {
     const json = canonicalize(body);
     this.atomic(() => {
       this.db
-        .prepare("insert or ignore into work values(?,?,?,null,0,null,1,0)")
+        .prepare("insert or ignore into work values(?,?,?,null,0,null,1,0,0)")
         .run(business, randomToken(), json);
       if (
         !this.db
@@ -107,13 +108,23 @@ export class Pilot {
     if (
       !this.db
         .prepare(
-          "update work set attempted=1 where business=? and opted=1 and not exists(select 1 from feed where frozen=1)",
+          "update work set attempted=attempted+1 where business=? and opted=1 and not exists(select 1 from work where cancelling=1) and not exists(select 1 from feed where frozen=1)",
         )
         .run(business).changes
     )
       throw Error("Stopped");
     const generation = this.feed().generation;
-    const m = await this.client.submit(body, String(row.intent));
+    const m = await this.client
+      .submit(body, String(row.intent))
+      .catch((error) => {
+        if (!row.attempted && error instanceof DefinitiveRejection)
+          this.db
+            .prepare(
+              "update work set attempted=0 where business=? and message is null and attempted=1",
+            )
+            .run(business);
+        throw error;
+      });
     if (this.feed().generation !== generation) throw Error("Stale response");
     await this.bind(business, m);
     return m.id;
@@ -124,7 +135,7 @@ export class Pilot {
       if (
         !this.db
           .prepare(
-            "update work set message=? where business=? and attempted=1 and (message is null or message=?)",
+            "update work set message=? where business=? and attempted>0 and (message is null or message=?)",
           )
           .run(m.id, business, m.id).changes
       )
@@ -141,7 +152,7 @@ export class Pilot {
   async withdraw(business: string) {
     const row = this.db
       .prepare(
-        "update work set opted=0 where business=? returning message,attempted",
+        "update work set opted=0,cancelling=attempted>0 where business=? returning message,attempted",
       )
       .get(business);
     if (!row) throw Error("Unknown transition");
@@ -154,13 +165,19 @@ export class Pilot {
       const m = await this.client.cancel(String(row.message));
       if (this.feed().generation !== generation) throw Error("Stale response");
       if (m.id !== row.message) throw Error("Unexpected cancellation");
-      this.atomic(() => this.apply(m));
+      this.atomic(() => {
+        if (m.state !== "cancelled") throw Error("Cancellation needs review");
+        this.apply(m);
+        this.db
+          .prepare("update work set cancelling=0 where business=?")
+          .run(business);
+      });
     }
   }
   private requireBound() {
     if (
       this.db
-        .prepare("select 1 from work where attempted=1 and message is null")
+        .prepare("select 1 from work where attempted>0 and message is null")
         .get()
     )
       throw Error("Pending admission");
@@ -190,10 +207,11 @@ export class Pilot {
       if (p.items.length && p.nextCursor === current.cursor)
         throw Error("Non-advancing feed");
     });
-    return p.items.length;
+    return { count: p.items.length, lock: Number(current.lock) + 1 };
   }
   // On 410 retain the revision fence. On restore start an explicit new generation.
   async reconcile(restored: boolean) {
+    const wasFrozen = this.feed().frozen;
     const start = this.db
       .prepare("update feed set frozen=1,lock=lock+1 returning lock")
       .get()!;
@@ -219,14 +237,31 @@ export class Pilot {
         this.db.exec("delete from seen;update work set rev=0,state=null");
       for (const m of states) this.apply(m);
     });
-    for (let page = 0; page < 100; page++) if (!(await this.page())) return;
+    for (let page = 0; page < 100; page++) {
+      const result = await this.page();
+      if (!result.count) {
+        if (
+          !restored &&
+          !wasFrozen &&
+          !this.db
+            .prepare(
+              "update feed set frozen=0 where lock=? and not exists(select 1 from work where cancelling=1)",
+            )
+            .run(result.lock).changes
+        )
+          throw Error("Recovery requires review");
+        return;
+      }
+    }
     throw Error("Incomplete overlap, remain frozen");
   }
   snapshot() {
     return {
       feed: this.feed(),
       messages: this.db
-        .prepare("select business,rev,state,opted from work order by business")
+        .prepare(
+          "select business,rev,state,opted,cancelling from work order by business",
+        )
         .all(),
       effects: this.db.prepare("select business,done from effects").all(),
     };

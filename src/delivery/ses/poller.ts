@@ -1,3 +1,4 @@
+import { sessionOptions, type Session } from "../canary.js";
 import {
   SQSClient,
   ReceiveMessageCommand,
@@ -17,9 +18,10 @@ export interface Inbox {
   >;
   remove(handle: string, signal: AbortSignal): Promise<void>;
 }
-function queue(r: SesRoute): Inbox {
+export function queue(r: SesRoute, session?: Session): Inbox {
   const client = new SQSClient({
     region: r.region,
+    ...sessionOptions(r, session),
     ignoreConfiguredEndpointUrls: true,
   });
   const QueueUrl = queueUrl(r);

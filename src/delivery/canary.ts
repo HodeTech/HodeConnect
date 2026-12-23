@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isEmailValid } from "@hapi/address";
 import type { App } from "../access/registry.js";
 import { artifacts } from "../messages/catalog.js";
+import { features } from "./features.js";
 import { engineRevision } from "../messages/engine.js";
 import { canonicalize } from "json-canonicalize";
 import { createHash } from "node:crypto";
@@ -58,7 +59,9 @@ export function checkCanary(a: App) {
       return (
         limit.day - limit.authSlots < r.maxAttempts ||
         limit.monthlyMicros <
-          r.maxAttempts * (price.recipientMicros + 8 * price.kibMicros)
+          r.maxAttempts *
+            (price.recipientMicros +
+              Math.ceil(features.maxEncodedBytes / 1024) * price.kibMicros)
       );
     }) ||
     cap.monthlyMicros > r.budgetMicros ||
@@ -96,6 +99,9 @@ export function releaseArtifacts(app: App) {
 const pin = z.string().regex(/^[0-9a-f]{64}$/);
 const review = z.strictObject({
   registry: pin,
+  sessions: z
+    .strictObject({ worker: pin, intake: pin })
+    .refine((v) => v.worker !== v.intake),
   m2c: pin,
   m3: pin,
   epoch: z.int().positive(),
@@ -139,4 +145,32 @@ export function verifyCanary(app: App, input: unknown, epoch: number) {
     )
   )
     throw Error("Canary review mismatch");
+  return p.sessions;
+}
+
+const session = z.strictObject({
+  accessKeyId: z.string().regex(/^ASIA[A-Z0-9]{16}$/),
+  secretAccessKey: z.string().min(32),
+  sessionToken: z.string().min(32),
+  expiresAt: z.iso.datetime(),
+});
+export function sessionPin(value: unknown) {
+  return hash(value);
+}
+export function approvedSession(raw: unknown, expected: string) {
+  const parsed = session.safeParse(raw);
+  if (
+    !parsed.success ||
+    sessionPin(parsed.data) !== expected ||
+    Date.parse(parsed.data.expiresAt) <= Date.now()
+  )
+    throw Error("Unapproved production session");
+  const { expiresAt, ...credentials } = parsed.data;
+  return { ...credentials, expiration: new Date(expiresAt) };
+}
+export type Session = ReturnType<typeof approvedSession>;
+export function sessionOptions(r: App["route"], credentials?: Session) {
+  if (r.type !== "ses-canary") return {};
+  if (!credentials) throw Error("Dedicated session required");
+  return { credentials };
 }

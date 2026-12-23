@@ -1,4 +1,4 @@
-import { verifyCanary } from "../canary.js";
+import { approvedSession, verifyCanary } from "../canary.js";
 import { protectedFile } from "../../access/tls.js";
 import { decode } from "../../shared/json.js";
 import { canonicalize } from "json-canonicalize";
@@ -70,14 +70,23 @@ export function verifySesStartup(
       !env.HC_CANARY_REVIEW
     )
       throw Error("Production route not authorized");
-    verifyCanary(
+    const pins = verifyCanary(
       prod,
       decode(protectedFile(env.HC_CANARY_REVIEW)),
       Number(env.HC_EPOCH),
     );
-    return;
+    if (mode === "api") {
+      if (env.HC_CANARY_SESSION)
+        throw Error("API must not receive provider credentials");
+      return;
+    }
+    if (!env.HC_CANARY_SESSION) throw Error("Missing production session");
+    return approvedSession(
+      decode(protectedFile(env.HC_CANARY_SESSION)),
+      mode === "worker" ? pins.worker : pins.intake,
+    );
   }
-  if (env.HC_CANARY_REVIEW)
+  if (env.HC_CANARY_REVIEW || env.HC_CANARY_SESSION)
     throw Error("Canary settings require dedicated production");
   const simulator = apps.some((a) => a.route.type === "ses-simulator");
   const test = apps.some((a) => a.route.type === "ses-test");
