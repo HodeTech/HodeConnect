@@ -12,6 +12,8 @@
 | Ürün kataloğu | [İki dilde önizleme ve HTTP denemesi](integrations/catalog.md) · [Katalog ve arşiv provası](runbooks/catalog.md) | [M2c ilk ürün, marka ve bağımsız arşiv onayı](roadmap/phases/02c-catalog/README.md) |
 | Kuyruk | [İş seçimi, tekrar ve kanıt](engineering/queue-worker.md), [ortak bütçe ve rezervasyon](roadmap/phases/02-hardening/handoff.md) | [Onaylı tarife, hacim ve maliyet sınırları](roadmap/phases/00-scope/README.md) |
 | Gözlemlenebilirlik | [M2b panel, iz, metrik ve alarm deneyi](runbooks/observability.md) | [Üretim gereksinimleri](roadmap/phases/02b-observability/README.md) |
+| Kontrollü geçiş | [M4 yerel uygulaması](roadmap/phases/04-rollout/implementation.md) · [Gönderim ve durdurma koşulları](runbooks/rollout.md) | Ürün ve alıcı izni, ayrı altyapı, maliyet ve doğrulanmış kurtarma |
+| Personel deneyimi | [Paneli çalıştır](runbooks/staff.md) · [Şablonları düzenle](integrations/template-library.md) · [M4b provaları](roadmap/phases/04b-console/implementation.md) | Bağımsız çok faktörlü giriş, kayıt saklama, gerçek fatura ve kullanıcı kabulü |
 | Teknik inceleme | [Temizlik, okuma ve işçi deneyleri](roadmap/phases/02-hardening/review.md) · [PR #2 incelemesi](roadmap/phases/02-hardening/operations.md#pr-2-review) | [PR #2 sonrası SonarCloud ve bağımsız yayın kontrolleri](roadmap/phases/02-hardening/operations.md#pr-2-merge) |
 | Uygulama sözleşmesi | [Altı uygulama işlemi](../contracts/openapi.yaml), [on şablon yönetim işlemi](../contracts/templates.openapi.yaml) ve [Türkçe konsol rehberi](integration.md#api-konsolu) | Gerçek ürünün çıkış kuyruğu, şablon onayı ve sürüm uyumu |
 | Servis ayrımı | [Ayrı roller, mTLS](runbooks/private.md), anahtar kapsamı ve satır politikaları | [Hedef ağ ve kimlik yönetimi](engineering/security.md) |
@@ -23,7 +25,7 @@
 
 ## Belge ağacı
 
-- **Ürün** [Kullanım senaryoları](scenarios.md), [işletim ve sonraki panel](operations.md), [sağlayıcı karşılaştırması](providers.md).
+- **Ürün** [Kullanım senaryoları](scenarios.md), [işletim ve rapor tanımları](operations.md), [sağlayıcı karşılaştırması](providers.md).
 - **Entegrasyon** [Alanlar ve hata yönetimi](application-api.md), [kimlik](integrations/identity.md), [faturalama](integrations/billing.md), [izleme](integrations/monitoring.md) ve [olay aboneliği](integrations/events.md).
 - **Tasarım** [Hedef mimari](architecture.md), [veri yaşam döngüsü](engineering/data.md), [karar geçmişi](roadmap.md) ve [eşzamanlı erişim kararı](decisions/0001-online-controls.md).
 - **Geliştirme** [El kitabı](engineering/README.md), [yerel kurulum](pilot.md), [sürüm süreci](engineering/delivery.md), [kabul kanıtları](roadmap/acceptance.md), [değişiklik günlüğü](../CHANGELOG.md) ve [katkı kuralları](../CONTRIBUTING.md).

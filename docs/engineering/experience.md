@@ -18,6 +18,6 @@
 | On-call operator | Find the exact app and environment, pause it, verify another continues, deny one key and recover held work safely. | Sanitized ticket, actor, revision, elapsed time and independent observation of active state. |
 | Support or finance | Later, explain an unknown delivery or inconsistent invoice without opening message content. | Scopes enforced, distinct unknown and zero counts, keyboard-only flow, explicit timezone, freshness and empty states. |
 
-These are planned user studies, separate from automated API tests. Feed each finding into the owning phase. Before adopting an SDK, prove two independently implemented server clients using the same fixtures and error semantics. Keep the REST quick start available without the SDK.
+Run [the disposable panel](../runbooks/staff.md) for the automated baseline. `pnpm test:staff` checks roles, keyboard entry, draft conflicts, narrow layouts, denied writes and continued API access. The exercises above still require independent human users. Feed each finding into the owning phase. Before adopting an SDK, prove two independently implemented server clients using the same fixtures and error semantics. Keep the REST quick start available without the SDK.
 
-[Consumer protocol](../integrations/events.md) · [Future console](../operations.md) · [Release checks](delivery.md)
+[Consumer protocol](../integrations/events.md) · [Operator metrics](../operations.md) · [Release checks](delivery.md)

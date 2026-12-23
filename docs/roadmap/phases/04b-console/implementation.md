@@ -17,7 +17,7 @@ Apply 010 after 009 with writers stopped and recheck grants. The additive migrat
 
 ## First review · 23 December 2026
 
-Reviewed `13f6f93` across role boundaries, operator workflow and ledger semantics. M4b-01 distinguishes rejected stale controls from uncertain writes. M4b-02 retains [first eligibility](../../../../src/storage/admission.ts), separates retry time, rejects ambiguous invoice revisions and renders the selected UTC interval. M4b-03 and M4b-04 retain edits through conflicts and require a fresh version for lifecycle changes. Confirmed with `pnpm verify` (168 tests plus receiver) and `pnpm test:staff`, including stale control then successful pause. The [upgrade](../../../engineering/delivery.md#schema-010--m4b-02) includes all three nullable times.
+Reviewed `13f6f93` across role boundaries, operator workflow and ledger semantics. M4b-01 distinguishes rejected stale controls from uncertain writes. M4b-02 retains [first eligibility](../../../../src/storage/admission.ts), separates retry time, rejects ambiguous invoice revisions and renders the selected UTC interval. M4b-03 and M4b-04 retain edits through conflicts and require a fresh version for lifecycle changes. Confirmed with `pnpm verify` (168 tests plus receiver) and `pnpm test:staff`, including stale control then successful pause. That revision of [010](../../../engineering/delivery.md#schema-010--m4b-02) included three timestamps. The next review added a fourth.
 
 ## Second review · 23 December 2026
 

@@ -1,6 +1,6 @@
 # M4b · Operator experience and reporting
 
-**23 December 2026 · [Decision 0013](../../../decisions/0013-controlled-release.md).** Offline engineering and negative cases can proceed. The task states track external qualification. Synthetic evidence cannot satisfy entry or authorize rollout.
+**23 December 2026 · [Decision 0013](../../../decisions/0013-controlled-release.md).** Local development and both review rounds are complete. The task states track external qualification. Synthetic evidence cannot satisfy entry or authorize rollout.
 
 **Entry.** M4 provides a real ledger, authorization boundaries and reporting requirements. Retain headless operating controls.
 

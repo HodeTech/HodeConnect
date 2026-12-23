@@ -205,3 +205,16 @@ M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#son
 First review · 23 December 2026 · M4b-01…04 · [T03, T09, T13, T37](phases/04b-console/implementation.md#first-review--23-december-2026). Confirmed retry isolation, invoice conflicts, period changes and stale-write recovery with synthetic data.
 
 Second review · 23 December 2026 · M4b-01…04 · [T03, T09, T13, T37](phases/04b-console/implementation.md#second-review--23-december-2026). Verified stale result removal, field errors, read-only retry, journal failure isolation, late settlement and contradictory evidence in the disposable lab. No real operator, invoice, identity or release approval.
+
+## M4 and M4b local verification · 23 December 2026
+
+HodeConnect `development`, Node 22.23.1, pnpm 12.18.0, Docker PostgreSQL 16.15, Chromium and synthetic data on an Apple M5 Max with 36 GiB RAM. [Decision and pre-implementation review](../decisions/0013-controlled-release.md). The code under review ends at `ab1fa7a`.
+
+| Tasks | Implementation → first review fixes → independent second review fixes | Result and boundary |
+| --- | --- | --- |
+| [M4-01…05](phases/04-rollout/implementation.md) | `9e5812a` → `f0c7180` → `b68a54d` | On the integrated build, 19 dispatched login jobs had a queue p95 of 693 ms. One further challenge was cancelled. Synthetic restore reached comparison in 992 ms over a 620 ms observed window and correctly kept dispatch frozen. These are individual runs. No real challenge, release or recovery objective was qualified. |
+| [M4b-01…04](phases/04b-console/implementation.md) | `13f6f93` → `73397f5` → `ab1fa7a` | Four staff roles, two locales and 320, 390 and 1440 pixel viewports. The failure drill locked console writes and independently confirmed the original message via REST. Real operator identity, protected audit retention, invoice data, publication approval and human accessibility checks remain open. |
+
+[Local checks](../engineering/delivery.md) passed with the frozen lockfile. `pnpm verify` counted 170 tests plus the receiver. Both browser suites, 15 offline SES cases, catalog preview and archive, restore, alert rules and the observability lab passed. Short quota, review and load exercises passed. The six three-second load samples admitted 12, 24 and 48 intents with metrics off and on. At 16 intents/s the admission p95 was 115.711 and 26.927 ms respectively. Alert queue p95 reached 2.902 s in the overload sample with metrics on. These samples overlap other local work and cannot establish a metrics cost or replace [sustained capacity evidence](../engineering/performance.md).
+
+Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream field acceptance gates open. No new AWS traffic, production credentials, subscriber rollout or customer data were used.

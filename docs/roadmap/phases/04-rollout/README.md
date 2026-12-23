@@ -1,6 +1,6 @@
 # M4 · Controlled product rollout
 
-**23 December 2026 · [Decision 0013](../../../decisions/0013-controlled-release.md).** Offline engineering and negative cases can proceed. The task states track external qualification. Synthetic evidence cannot satisfy entry or authorize rollout.
+**23 December 2026 · [Decision 0013](../../../decisions/0013-controlled-release.md).** Local development and both review rounds are complete. The task states track external qualification. Synthetic evidence cannot satisfy entry or authorize rollout.
 
 **Entry.** [M2c](../02c-catalog/README.md) and M3 accepted. Verify the selected scope, production candidate brand, product copy, approved locales and rollback evidence before any product integration. Named release owner, criticality and opt-in list approved. After two reviews the [local implementation](implementation.md) remains unapproved for live use.
 

@@ -1,6 +1,6 @@
 # Operations and console
 
-For the running API see [pilot operations](pilot.md). The [interactive Turkish prototype](../prototype/index.html) is a local design exercise with 30 days of deterministic sample data. Open it in a browser. Switch between all apps and one project, select 1, 7 or 30 UTC days, inspect daily bars and open the application, provider and review views. Both providers are simulated. The prototype makes no requests and performs no administrative actions.
+For the running API see [pilot operations](pilot.md). Launch [the local staff panel](runbooks/staff.md) with `pnpm demo:staff` to inspect the current disposable database. The [interactive Turkish prototype](../prototype/index.html) is a local design exercise with 30 days of deterministic sample data. Open it in a browser. Switch between all apps and one project, select 1, 7 or 30 UTC days, inspect daily bars and open the application, provider and review views. Both providers are simulated. The prototype makes no requests and performs no administrative actions.
 
 ## What operators need to decide
 
@@ -29,6 +29,8 @@ A cohort is the set of distinct message IDs admitted in the selected UTC interva
 | Queue time / handoff time | p50, p95, p99 from ready time to first dispatch and from dispatch to provider acknowledgement. Exclude scheduled wait. Track unresolved age separately. |
 | Unknown / delayed / expired | Unresolved provider handoffs, accepted mail awaiting delivery feedback, and work expiring before handoff. Break down by class and oldest age. |
 | Cost | Use integer micro-units and ISO currency with the effective route tariff. Show confirmed attempt estimates, unresolved reserves and invoiced adjustments separately. Deduplicate webhooks. Round totals only for display. |
+
+[Local reports](roadmap/phases/04b-console/implementation.md) separate queued work, submitted messages awaiting feedback, explicit delays and unknown outcomes. Use original dispatch eligibility for the queue sample. A debit inferred from later evidence without a direct acknowledgement has no handoff sample. A valid delivery followed by a complaint contributes to both totals. A disputed attempt flags the cohort and withholds rates. Invoice periods use attempt creation time, independently of the admission cohort.
 
 Show an unavailable rate for zero denominators. Distinguish zero events from lost ingestion. Do not sum different currencies. Daily limits count rolling 24-hour reservations at dispatch even if charts use calendar days. The mock application cards illustrate an admission cap for the most recent UTC day, separate from provider quotas.
 
