@@ -87,7 +87,7 @@ function permissions(role: Role): Record<string, Permissions> {
           (api
             ? " content_revoked"
             : worker
-              ? " payload_version tries attempt receipt due"
+              ? " payload_version tries attempt receipt due acknowledged_at"
               : " receipt attempt"),
       worker,
     ],
@@ -162,9 +162,9 @@ export async function verifyRuntime(
   role: Runtime = "combined",
 ) {
   const evidence = await pool.query(
-    "select 1 from pg_attribute where ((attrelid='public.hm_evidence'::regclass and attname in ('occurred_at','received_at')) or (attrelid='public.hm_message'::regclass and attname='initial_due')) and atttypid='timestamptz'::regtype and not attisdropped",
+    "select 1 from pg_attribute where ((attrelid='public.hm_evidence'::regclass and attname in ('occurred_at','received_at')) or (attrelid='public.hm_message'::regclass and attname in ('initial_due','acknowledged_at'))) and atttypid='timestamptz'::regtype and not attisdropped",
   );
-  if (evidence.rowCount !== 3)
+  if (evidence.rowCount !== 4)
     throw Error("Apply migration 010 before startup");
   if (!(await verifyPrivileges(pool, role)))
     throw new Error("Unexpected runtime grants");

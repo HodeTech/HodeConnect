@@ -7,6 +7,7 @@ let english = false,
   session = "",
   user,
   timer,
+  warning,
   busy = false,
   dirty = false,
   current;
@@ -57,6 +58,8 @@ window.onbeforeunload = (e) => {
 };
 function clear() {
   clearTimeout(timer);
+  clearTimeout(warning);
+  $("#expiry").hidden = true;
   user = null;
   session = "";
   dirty = false;
@@ -132,6 +135,24 @@ async function post(path, data) {
   return payload;
 }
 const command = (action, fields = {}) => post("command", { action, ...fields });
+function invalidField(field, text) {
+  let hint = field.parentElement.querySelector(".field-error");
+  if (!hint) {
+    hint = el("small", "", "field-error");
+    hint.id = "error-" + field.dataset.field;
+    field.after(hint);
+    field.addEventListener("input", () => {
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+      hint.hidden = true;
+    });
+  }
+  hint.textContent = text;
+  hint.hidden = false;
+  field.setAttribute("aria-invalid", "true");
+  field.setAttribute("aria-describedby", hint.id);
+  field.focus();
+}
 async function run(fn) {
   if (busy) return;
   busy = true;
@@ -145,10 +166,7 @@ async function run(fn) {
     const field = [...document.querySelectorAll("[data-field]")].find(
       (x) => x.dataset.field === e.field,
     );
-    if (field) {
-      field.setAttribute("aria-invalid", "true");
-      field.focus();
-    }
+    if (field) invalidField(field, field.dataset.hint ?? message(e.status));
   } finally {
     busy = false;
     document.body.removeAttribute("aria-busy");
@@ -197,6 +215,7 @@ const ui = {
   run,
   command,
   notice,
+  invalidField,
   confirmChange,
   leave,
   setDirty: (value) => (dirty = value),
@@ -276,8 +295,8 @@ async function report(days = 7) {
         el(
           "p",
           t(
-            "Eksik veya eski kanıt. Oran hesaplanmadı.",
-            "Incomplete or stale evidence. Rate unavailable.",
+            "Eksik, çelişkili veya eski kanıt. Oran hesaplanmadı.",
+            "Incomplete, disputed or stale evidence. Rate unavailable.",
           ),
           "stale",
         ),
@@ -301,11 +320,27 @@ async function report(days = 7) {
         [t("Şikâyet oranı", "Complaint rate"), percentage(d.complaintRate)],
         [t("Kalıcı ret oranı", "Hard bounce rate"), percentage(d.bounceRate)],
         [t("Bekleyen", "Pending"), s.pending],
+        [
+          t("Teslim kanıtı bekleyen", "Awaiting delivery evidence"),
+          s.submitted,
+        ],
+        [t("İnceleme gereken", "Under review"), s.disputed],
         [t("Belirsiz", "Unknown"), s.unknown],
         [t("Geciken", "Delayed"), s.delayed],
         [t("Süresi dolan", "Expired"), s.expired],
       ]),
     );
+    if (s.missing_ack)
+      root.append(
+        el(
+          "p",
+          t(
+            "Doğrudan onay süresi bilinmeyen kabul sayısı · ",
+            "Acceptances without direct acknowledgement timing · ",
+          ) + s.missing_ack,
+          "stale",
+        ),
+      );
     if (s.missing_ready)
       root.append(
         el(
@@ -389,6 +424,17 @@ async function report(days = 7) {
       ),
     ),
   );
+  if (d.invoiceError)
+    costs.append(
+      el(
+        "p",
+        t(
+          "Fatura dosyası okunamadı veya kayıtlar çelişkili. Dosya izinlerini, biçimi ve sürümleri kontrol edin. Yalnız defter verileri gösteriliyor.",
+          "Invoice file unavailable or inconsistent. Check permissions, format and revisions. Showing ledger data only.",
+        ),
+        "stale",
+      ),
+    );
   if (!d.costs.length)
     costs.append(
       el(
@@ -417,12 +463,19 @@ function find() {
   id.placeholder = "msg_…";
   id.setAttribute("aria-label", t("Mesaj kimliği", "Message ID"));
   const result = box("stack");
+  result.setAttribute("aria-live", "polite");
+  id.oninput = () => result.replaceChildren();
   const submit = button(t("Durumu getir", "Find status"), async () => {
     result.replaceChildren();
-    const { message: m, timeline } = await command("find", {
-      id: id.value.trim(),
-    });
+    const requested = id.value.trim();
+    const {
+      message: m,
+      timeline,
+      truncated,
+    } = await command("find", { id: requested });
+    if (id.value.trim() !== requested || m.id !== requested) return;
     result.append(
+      el("code", m.id),
       el("h2", m.state + " · " + m.profile + " · r" + m.revision),
       el(
         "p",
@@ -439,6 +492,17 @@ function find() {
           m.deadline,
       ),
     );
+    if (truncated)
+      result.append(
+        el(
+          "p",
+          t(
+            "Yalnız son 50 kayıt gösteriliyor. Alınma zamanı bilinmeyenler en sonda.",
+            "Only the latest 50 records are shown. Unknown receipt times sort last.",
+          ),
+          "stale",
+        ),
+      );
     if (!timeline.length)
       result.append(
         el("p", t("Sağlayıcı kanıtı yok.", "No provider evidence.")),
@@ -511,7 +575,17 @@ async function controls() {
             ...(key ? { key } : {}),
           });
         } catch (e) {
-          if (e.status === 409) await navigate("controls");
+          if (e.status === 409) {
+            await navigate("controls");
+            notice(
+              t(
+                "Uygulama durumu değişti. Güncel durumu kontrol edin.",
+                "Application status changed. Review the refreshed state.",
+              ),
+              true,
+            );
+            return;
+          }
           throw e;
         }
         await navigate("controls");
@@ -596,7 +670,12 @@ async function start() {
     finance: ["report"],
     editor: ["library"],
   }[user.role];
-  $("#scope").textContent = user.scope;
+  const scope = $("#scope");
+  scope.replaceChildren();
+  for (const part of user.scope.split("/")) {
+    if (scope.childNodes.length) scope.append("/", el("wbr"));
+    scope.append(part);
+  }
   $("#identity").textContent =
     user.actor +
     " · " +
@@ -617,6 +696,10 @@ async function start() {
 function labels() {
   document.documentElement.lang = english ? "en" : "tr";
   document.title = "HodeConnect · " + t("Operasyon", "Operations");
+  $("#expiry").textContent = t(
+    "Oturum iki dakika içinde kapanacak. Kaydedilmemiş değişiklikler silinir.",
+    "Your session ends within two minutes. Unsaved edits will be cleared.",
+  );
   $("#language").textContent = t("English", "Türkçe");
   $("#logout").textContent = t("Oturumu kapat", "Sign out");
   $("#login h1").textContent = t("Personel girişi", "Staff sign-in");
@@ -658,6 +741,10 @@ $("#login form").onsubmit = (e) => {
     form.reset();
     session = (await post("login", data)).session;
     user = await command("profile");
+    warning = setTimeout(
+      () => ($("#expiry").hidden = false),
+      Math.max(0, user.until - Date.now() - 120000),
+    );
     timer = setTimeout(
       () => {
         clear();

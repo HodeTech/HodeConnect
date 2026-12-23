@@ -64,11 +64,12 @@ export function reconcile(
 
 const cohort = `with facts as (
  select m.id,m.state,m.admitted,m.initial_due as due,m.changed,m.profile,
-   l.accepted,l.first_at,l.transport,(e.delivered or m.state='delivered') delivered,e.complaint,e.bounce,e.missing
+   l.accepted,l.first_at,l.transport,l.disputed,(e.delivered or m.state='delivered') delivered,e.complaint,e.bounce,e.missing
  from hm_message m left join lateral (
  select bool_or(outcome='debit') accepted,min(created) first_at,
- min(recorded-created) filter(where outcome='debit' and recorded>=created) transport
- from hm_ledger where scope=m.scope and message_id=m.id
+ min(m.acknowledged_at-a.created) filter(where outcome='debit' and a.attempt=m.attempt and m.acknowledged_at>=a.created) transport,
+ bool_or(exists(select 1 from hm_review v where v.scope=a.scope and v.attempt=a.attempt)) disputed
+ from hm_ledger a where a.scope=m.scope and a.message_id=m.id
  ) l on true left join lateral (
  select bool_or(kind='delivered') delivered,bool_or(kind='complaint') complaint,
  bool_or(kind='hard_bounce') bounce,bool_or(occurred_at is null or received_at is null) missing
@@ -80,7 +81,10 @@ select count(*)::int admitted,
  count(*) filter(where delivered)::int delivered,
  count(*) filter(where complaint)::int complaints,
  count(*) filter(where bounce)::int bounces,
- count(*) filter(where missing or (delivered or complaint or bounce) and accepted is not true)::int incomplete,
+ count(*) filter(where disputed or missing or (delivered or complaint or bounce) and accepted is not true)::int incomplete,
+ count(*) filter(where disputed)::int disputed,
+ count(*) filter(where accepted and transport is null)::int missing_ack,
+ count(*) filter(where state='submitted')::int submitted,
  count(*) filter(where state='unknown')::int unknown,
  count(*) filter(where first_at is not null and due is null)::int missing_ready,
  count(*) filter(where state='delayed')::int delayed,
@@ -115,10 +119,14 @@ export async function read(
       );
       if (!rows[0]) throw new Denied(404);
       const timeline = await db.query(
-        "select kind,occurred_at,received_at from hm_evidence where scope=$1 and message_id=$2 order by received_at limit 50",
+        "select kind,occurred_at,received_at from hm_evidence where scope=$1 and message_id=$2 order by received_at desc nulls last, occurred_at desc nulls last, kind limit 51",
         [s, request.id],
       );
-      return { message: rows[0], timeline: timeline.rows };
+      return {
+        message: rows[0],
+        timeline: timeline.rows.slice(0, 50),
+        truncated: timeline.rows.length > 50,
+      };
     }
     const instant: Date = (
       await db.query("select transaction_timestamp() as snapshot_at")
@@ -133,8 +141,22 @@ export async function read(
       end = new Date(Date.parse(start) + request.days * 86400000).toISOString();
     const args = [s, start, end];
     const { rows } = await db.query<Cost>(billing, args);
-    const costs = reconcile(rows, invoices, s, start, end);
-    const range = { start, end, asOf: instant.toISOString(), costs };
+    let costs,
+      invoiceError = false;
+    try {
+      costs = reconcile(rows, invoices, s, start, end);
+    } catch (e) {
+      if (!(e instanceof z.ZodError || e instanceof Denied)) throw e;
+      invoiceError = true;
+      costs = reconcile(rows, [], s, start, end);
+    }
+    const range = {
+      start,
+      end,
+      asOf: instant.toISOString(),
+      costs,
+      invoiceError,
+    };
     if (request.finance) return range;
     const summary = (await db.query(cohort, args)).rows[0];
     const arrivals = await db.query(
@@ -145,7 +167,7 @@ export async function read(
     );
     const ages = await db.query(
       `select profile,state,count(*)::int count,floor(max(extract(epoch from (transaction_timestamp()-changed))))::int seconds
-      from hm_message where scope=$1 and admitted>=$2 and admitted<$3 and state in ('unknown','expired','delayed') group by profile,state order by profile,state`,
+      from hm_message where scope=$1 and admitted>=$2 and admitted<$3 and state in ('unknown','expired','delayed','submitted') group by profile,state order by profile,state`,
       args,
     );
     const feed =

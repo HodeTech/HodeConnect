@@ -11,7 +11,7 @@
 | M4b-03 | blocked | UX and operations test keyboard flow, localizations, mobile layout, empty, stale and denied states, explicit app confirmation and independent console failure. | T09, T13 | [Local evidence](implementation.md) |
 | M4b-04 | blocked | Şablon kütüphanesi, iki dilde ekleme, düzenleme, taslak kaydetme, karşılaştırma, HTML ve metin önizlemeleri, yayınlama, geri alma, kapatma ve silme | T03, T09, T37 | [Local evidence](implementation.md) |
 
-**Local review.** [First review](implementation.md#first-review--23-december-2026) covers control conflicts, invoice corrections, retry timing and draft protection.
+**Local reviews.** [First review](implementation.md#first-review--23-december-2026) covers control conflicts, invoice corrections, retry timing and draft protection. [Second review](implementation.md#second-review--23-december-2026) covers contradictory events, provider acknowledgement, independent API operation and error recovery.
 
 **Exit.** A scoped operator explains delayed delivery and cost without revealing content. Totals match ledger fixtures including later complaints. Audit records identify each change.
 

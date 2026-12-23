@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync, existsSync } from "node:fs";
+import {
+  readFileSync,
+  existsSync,
+  renameSync,
+  mkdirSync,
+  rmdirSync,
+  writeFileSync,
+  unlinkSync,
+} from "node:fs";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
@@ -39,6 +47,7 @@ try {
   async function login(actor, width) {
     const page = await browser.newPage({ viewport: { width, height: 940 } });
     page.setDefaultTimeout(6000);
+    if (actor === "editor") await page.clock.install();
     page.on("pageerror", (e) => errors.push(e.name));
     page.on("response", (r) => {
       if (r.status() >= 400)
@@ -101,10 +110,36 @@ try {
   await support.press("#view input", "Enter");
   await support.waitForSelector("#view h2");
   assert(!(await support.innerText("#view")).includes(b.to.address));
+  assert.equal(await support.innerText("#view code"), id);
   await layout(support);
+  const anotherId = "msg_" + "A".repeat(24);
+  await support.fill("#view input", anotherId);
+  assert.equal(await support.locator("#view h2").count(), 0);
+  const delayed = Promise.withResolvers();
+  const waiting = Promise.withResolvers();
+  await support.route(
+    origin + "/command",
+    async (route) => {
+      waiting.resolve();
+      await delayed.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await support.fill("#view input", id);
+  await support.press("#view input", "Enter");
+  await waiting.promise;
+  await support.fill("#view input", anotherId);
+  delayed.resolve();
+  await support.waitForSelector("body:not([aria-busy=true])");
+  assert.equal(await support.locator("#view h2").count(), 0);
   await support.click("#language");
   await support.getByText("Trace a message").waitFor();
+  const invoices = join(dir, "staff-audit.invoices");
+  writeFileSync(invoices, "[{}]", { mode: 0o600 });
   const finance = await login("finance", 390);
+  await finance.getByText(/Fatura dosyası okunamadı/).waitFor();
+  unlinkSync(invoices);
   await layout(finance);
   assert.equal(await finance.locator("nav button").count(), 1);
   const page = await login("editor", 1440);
@@ -116,6 +151,28 @@ try {
     await p.click("dialog .primary");
   };
   const readyForNext = () => page.waitForSelector("body:not([aria-busy=true])");
+  for (const [source, parameter, placeholder] of [
+    ["accounts", "validMinutes", "code"],
+    ["billing", "accountPage", "billingUrl"],
+  ]) {
+    await page
+      .locator("#list button")
+      .filter({ hasText: "sample-" + source + "-1" })
+      .click();
+    await readyForNext();
+    const previewFields = await page.locator("#view code").allTextContents();
+    assert(previewFields.includes(parameter));
+    assert(!previewFields.join("").includes("{{" + parameter + "}}"));
+    assert(previewFields.join("").includes("{{" + placeholder + "}}"));
+    if (source === "billing")
+      assert((await page.innerText("#view")).includes("= billing"));
+    await click("Önizle");
+    await page.waitForSelector("iframe");
+    await readyForNext();
+    const content = page.frameLocator("iframe");
+    await content.locator("body strong").waitFor();
+    assert.equal(await content.locator("a,script,img,form").count(), 0);
+  }
   await page
     .locator("#list button")
     .filter({ hasText: "sample-alerts-1" })
@@ -125,24 +182,75 @@ try {
   await click("Bu kaynaktan yeni şablon");
   await page.fill("[data-field=id]", "custom.downtime");
   const tr = "[data-field='copy.tr-TR.subject']";
+  const body = page.getByRole("textbox", { name: "Gövde · en-US" });
+  const oldBody = await body.inputValue();
+  await body.fill("");
+  await click("Taslak oluştur");
+  await readyForNext();
+  assert(await body.evaluate((el) => el === document.activeElement));
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  assert.equal(
+    await body.getAttribute("aria-describedby"),
+    "error-copy.en-US.body",
+  );
+  await body.fill(oldBody);
+  assert.equal(await body.getAttribute("aria-invalid"), null);
   await page.fill(tr, "http://example.org");
   await click("Önizle");
   await readyForNext();
   assert.equal(await page.getAttribute(tr, "aria-invalid"), "true");
+  assert.equal(
+    await page.getAttribute(tr, "aria-describedby"),
+    "error-copy.tr-TR.subject",
+  );
   await page.fill(tr, "Yeni durum");
+  const previewLocale = page.getByLabel("Önizleme dili");
+  await previewLocale.selectOption("en-US");
+  await click("Önizle");
+  const frame = page.frameLocator("iframe");
+  await frame.locator('[lang="en-US"]').waitFor();
+  assert((await frame.locator("body").innerText()).includes("Sample API"));
+  await readyForNext();
+  await previewLocale.selectOption("tr-TR");
+  assert.equal(await page.locator("iframe").count(), 0);
   await click("Önizle");
   await page.waitForSelector("iframe");
   assert.equal(await page.getAttribute("iframe", "sandbox"), "");
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 940 });
     await layout(page);
+    await page.locator("iframe").scrollIntoViewIfNeeded();
+    await frame.locator('[lang="tr-TR"]').waitFor();
+    assert((await frame.locator("body").innerText()).includes("Sample API"));
+    assert(
+      await frame
+        .locator("body")
+        .evaluate(
+          (el) =>
+            el.scrollWidth <= el.ownerDocument.documentElement.clientWidth,
+        ),
+    );
+    await page
+      .locator("iframe")
+      .screenshot({ path: ".local/staff-preview-" + width + ".png" });
     await page.screenshot({
       path: ".local/staff-" + width + ".png",
       fullPage: true,
     });
   }
+  await page.route(
+    origin + "/command",
+    (route) =>
+      route.request().postDataJSON().action === "list"
+        ? route.fulfill({ status: 503, json: {} })
+        : route.continue(),
+    { times: 2 },
+  );
   await click("Taslak oluştur");
   await confirm();
+  await readyForNext();
+  await page.getByText(/İşlem kaydedildi. custom.downtime/).waitFor();
+  await click("Listeyi yenile");
   await readyForNext();
   await page
     .getByRole("heading", { name: "custom.downtime", exact: true })
@@ -227,6 +335,43 @@ try {
   const log = readFileSync(join(dir, "staff-audit"), "utf8");
   assert(!log.includes("Taslak v2") && !log.includes(b.to.address));
   assert.equal(log.split('"applied"').length - 1, 8);
+  const records = log
+    .trim()
+    .split("\n")
+    .map((row) => JSON.parse(row));
+  assert(records.every((r) => r.role === r.actor && r.scope === scope));
+  for (const item of records.filter((r) => r.result === "pending"))
+    assert.equal(
+      records.filter((r) => r.id === item.id && r.result !== "pending").length,
+      1,
+    );
+  // Force a genuine journal I/O failure in this disposable instance.
+  const audit = join(dir, "staff-audit");
+  renameSync(audit, audit + ".saved");
+  mkdirSync(audit);
+  const revoke = async (status) => {
+    await ops.getByRole("button", { name: "Yetkiyi kaldır" }).first().click();
+    const response = ops.waitForResponse(origin + "/command");
+    await confirm(ops);
+    assert.equal((await response).status(), status);
+    await ops.waitForSelector("body:not([aria-busy=true])");
+  };
+  try {
+    await revoke(503);
+  } finally {
+    rmdirSync(audit);
+    renameSync(audit + ".saved", audit);
+  }
+  await revoke(423);
+  const independent = await fetch("http://127.0.0.1:3100/v1/messages/" + id, {
+    headers: {
+      authorization: "Bearer " + readFileSync(join(dir, "token"), "utf8"),
+    },
+  });
+  assert.equal(independent.status, 200);
+  assert.equal((await independent.json()).id, id);
+  await page.clock.fastForward(13 * 60 * 1000);
+  await page.waitForSelector("#expiry");
   await page.click("#logout");
   await page.waitForSelector("#login");
   assert.equal(await page.innerText("#view"), "");

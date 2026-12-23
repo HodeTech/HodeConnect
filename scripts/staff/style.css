@@ -342,3 +342,18 @@ nav button {
     margin-top: 18px;
   }
 }
+
+.field-error {
+  color: #9e2c20;
+}
+#expiry {
+  position: sticky;
+  top: 0;
+  padding: 10px;
+  background: #ffe7b3;
+  color: #603800;
+  z-index: 1;
+}
+body:has(#expiry:not([hidden])) :focus {
+  scroll-margin-top: 7rem;
+}

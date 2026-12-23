@@ -19,12 +19,12 @@ import { Store } from "../src/storage/store.js";
 import { submission } from "../src/api/openapi.js";
 import { iso } from "../src/messages/model.js";
 import { legacy, vault } from "./private-fixture.js";
-function setup() {
+function setup(organization = "staff-review") {
   const data = JSON.parse(
     readFileSync("contracts/catalog/console.json", "utf8"),
   );
-  data.organization = "staff-review";
-  data.catalog.scope = "staff-review/sample/backend/development";
+  data.organization = organization;
+  data.catalog.scope = organization + "/sample/backend/development";
   for (const product of data.catalog.products)
     product.owner = data.catalog.scope;
   const token = randomToken();
@@ -249,10 +249,7 @@ test("M4b-03 | origin, session and process isolation", async (t) => {
 });
 
 test("M4b-02 | retry backoff does not contaminate the accepted handoff", async () => {
-  const app = setup();
-  app.organization = "staff-retry";
-  app.catalog!.scope = scope(app);
-  for (const product of app.catalog!.products) product.owner = scope(app);
+  const app = setup("staff-retry");
   let now = Date.now() - 30000;
   const store = new Store(legacy, vault, () => now);
   await store.ready(app);
@@ -278,4 +275,92 @@ test("M4b-02 | retry backoff does not contaminate the accepted handoff", async (
   assert.equal(data.summary.queue[0], 200);
   assert.equal(data.summary.handoff[0], 125);
   assert.equal(data.costs[0]?.attempts, 1);
+});
+
+test("M4b-02 | conflicts block rates, pending acceptance has age, partial timeline includes latest", async () => {
+  const app = setup("staff-dispute");
+  const store = new Store(legacy, vault);
+  await store.ready(app);
+  const b = submission(
+    JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
+  );
+  b.expiresAt = iso(Date.now() + 300000);
+  const m = await store.submit(
+    { app, key: app.credentials[0]! },
+    b,
+    randomToken(),
+  );
+  const job = await store.claim(app);
+  assert(job);
+  const receiptId = "review-test";
+  await store.settle(app, job, { outcome: "accepted", receiptId });
+  const waiting = await read(legacy, app, { days: 7 }, null);
+  assert("summary" in waiting);
+  assert.equal(waiting.summary.submitted, 1);
+  assert.equal(waiting.ages[0].state, "submitted");
+  assert.equal(waiting.invoiceError, true);
+  assert.equal(waiting.costs[0]?.attempts, 1);
+  const event = {
+    attemptId: job.attemptId,
+    receiptId,
+    destination: b.to.address,
+    occurredAt: iso(Date.now() - 5000),
+  };
+  for (let i = 0; i < 50; i++)
+    await store.feedback(app, {
+      ...event,
+      kind: "accepted",
+      eventKey: "a" + i,
+    });
+  await store.feedback(app, {
+    ...event,
+    kind: "delivered",
+    eventKey: "delivery",
+  });
+  await store.feedback(app, {
+    ...event,
+    kind: "hard_bounce",
+    eventKey: "bounce",
+  });
+  const result = await read(legacy, app, { days: 7 });
+  assert("summary" in result);
+  assert.equal(result.summary.disputed, 1);
+  assert.equal(result.summary.submitted, 0);
+  assert.equal(result.rate, null);
+  assert.equal(result.bounceRate, null);
+  assert.equal(result.costs[0]?.attempts, 1);
+  const recent = await read(legacy, app, { days: 1, id: m.id });
+  assert("timeline" in recent);
+  assert.equal(recent.truncated, true);
+  assert.equal(recent.timeline.length, 50);
+  assert.equal(recent.timeline[0]?.kind, "hard_bounce");
+});
+test("M4b-02 | late evidence settles cost without inventing direct acknowledgement time", async () => {
+  const app = setup("staff-late");
+  let now = Date.now() - 20000;
+  const store = new Store(legacy, vault, () => now);
+  await store.ready(app);
+  const b = submission(
+    JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
+  );
+  b.expiresAt = iso(now + 300000);
+  await store.submit({ app, key: app.credentials[0]! }, b, randomToken());
+  const job = await store.claim(app);
+  assert(job);
+  await store.settle(app, job, { outcome: "unknown", reason: "timeout" });
+  now += 10000;
+  await store.feedback(app, {
+    attemptId: job.attemptId,
+    receiptId: "late",
+    eventKey: "delivered",
+    kind: "delivered",
+    destination: b.to.address,
+    occurredAt: iso(now),
+  });
+  const data = await read(legacy, app, { days: 7 });
+  assert("summary" in data);
+  assert.equal(data.summary.handoff, null);
+  assert.equal(data.summary.missing_ack, 1);
+  assert.equal(data.costs[0]?.attempts, 1);
+  assert.equal(data.rate, 1);
 });

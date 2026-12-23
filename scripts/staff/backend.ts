@@ -188,9 +188,14 @@ export class Backend {
     const s = scope(this.app);
     if (c.action === "report") {
       const path = this.journal + ".invoices";
-      const invoices = existsSync(path)
-        ? decode(protectedFile(path, 65536))
-        : [];
+      let invoices: unknown = [];
+      if (existsSync(path)) {
+        try {
+          invoices = decode(protectedFile(path, 65536));
+        } catch {
+          invoices = null;
+        }
+      }
       return read(
         this.data,
         this.app,
@@ -280,6 +285,7 @@ export class Backend {
     const record = {
       id,
       actor: user.actor,
+      role: user.role,
       scope: user.scope,
       action: c.action,
       reason: c.reason,

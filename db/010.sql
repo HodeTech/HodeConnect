@@ -2,7 +2,9 @@
 -- Leave missing historical timestamps unknown. Never invent the receipt time.
 begin;
 -- Retain first eligibility while due advances during retry.
-alter table public.hm_message add column initial_due timestamptz;
+-- A later feedback debit is not a direct provider acknowledgement.
+alter table public.hm_message add column initial_due timestamptz,
+ add column acknowledged_at timestamptz;
 alter table public.hm_evidence add column occurred_at timestamptz,
  add column received_at timestamptz;
 alter table public.hm_evidence alter column received_at set default clock_timestamp();

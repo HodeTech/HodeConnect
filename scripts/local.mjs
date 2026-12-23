@@ -179,9 +179,10 @@ async function prepare(port) {
   grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
     if (staff)
       await admin.query(`create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;
-    grant select(scope,id,state,profile,revision,admitted,changed,due,initial_due,deadline) on hm_message to hm_reports;
+    grant select(scope,id,state,profile,revision,admitted,changed,due,attempt,initial_due,acknowledged_at,deadline) on hm_message to hm_reports;
     grant select(scope,message_id,kind,occurred_at,received_at) on hm_evidence to hm_reports;
-    grant select(scope,message_id,created,tariff,micros,outcome,recorded) on hm_ledger to hm_reports;`);
+    grant select(scope,attempt) on hm_review to hm_reports;
+    grant select(scope,attempt,message_id,created,tariff,micros,outcome) on hm_ledger to hm_reports;`);
     if (test || restore) {
       for (const { name, password } of serviceRoles)
         await admin.query(

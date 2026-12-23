@@ -5,7 +5,7 @@ export async function library(ui) {
     button,
     el,
     select,
-    run,
+    invalidField,
     command,
     notice,
     confirmChange,
@@ -164,12 +164,16 @@ export async function library(ui) {
           open(id, true),
         ),
       );
-    const params = box("stack", el("h3", t("Değişkenler", "Parameters")));
+    const params = box(
+      "stack",
+      el("h3", t("API parametreleri", "API parameters")),
+    );
     for (const [key, v] of Object.entries(schema.variables.properties)) {
       const types = [
-        v.type,
+        v.type ?? (v.const !== undefined ? typeof v.const : null),
+        v.const !== undefined ? "= " + v.const : null,
+        v.format,
         v.enum?.join(" / "),
-
         v.minimum != null ? "≥ " + v.minimum : null,
         v.maximum != null ? "≤ " + v.maximum : null,
         v.maxLength ? t("en çok ", "max ") + v.maxLength : null,
@@ -177,7 +181,7 @@ export async function library(ui) {
       params.append(
         box(
           "row",
-          el("code", "{{" + key + "}}"),
+          el("code", key),
           el(
             "small",
             types.join(" · ") +
@@ -195,6 +199,7 @@ export async function library(ui) {
     );
     params.append(
       rules,
+      el("h3", t("Gövde belirteçleri", "Body placeholders")),
       el(
         "p",
         t(
@@ -220,10 +225,20 @@ export async function library(ui) {
         input.dataset.field = "copy." + locale + "." + key;
         input.value = copy[locale][key];
         input.lang = locale;
+        input.required = true;
+        input.dataset.hint =
+          key === "subject"
+            ? t(
+                "Konu 1–120 karakter olmalı. Belirteç, adres, HTML veya bağlantı kullanmayın.",
+                "Use 1–120 characters without placeholders, addresses, HTML or links.",
+              )
+            : t(
+                "Gövde 1–1000 karakter ve tek satır olmalı. Yalnız listelenen belirteçleri birer kez kullanın.",
+                "Use one line of 1–1000 characters, with each listed placeholder exactly once.",
+              );
         input.maxLength = key === "subject" ? 120 : 1000;
         input.oninput = () => {
           copy[locale][key] = input.value;
-          input.removeAttribute("aria-invalid");
           changed = true;
           setDirty(true);
           preview.replaceChildren();
@@ -231,12 +246,20 @@ export async function library(ui) {
         };
         card.append(
           label(
-            key === "subject" ? t("Konu", "Subject") : t("Gövde", "Body"),
+            (key === "subject" ? t("Konu", "Subject") : t("Gövde", "Body")) +
+              " · " +
+              locale,
             input,
           ),
         );
       }
       fields.append(card);
+    }
+    function complete() {
+      const empty = inputs.find((input) => !input.value.trim());
+      if (!empty) return true;
+      invalidField(empty, t("Bu alan zorunludur.", "This field is required."));
+      return false;
     }
     function compare(remote, v) {
       comparison.replaceChildren(
@@ -300,14 +323,13 @@ export async function library(ui) {
       }
       const target = creating ? name.value : id;
       if (creating && !/^custom\.[a-z][a-z0-9-]{0,47}$/.test(target)) {
-        name.setAttribute("aria-invalid", "true");
-        notice(
+        invalidField(
+          name,
           t("Örnek kimlik · custom.outage", "Example ID · custom.outage"),
-          true,
         );
-        name.focus();
         return;
       }
+      if (["create", "save"].includes(action) && !complete()) return;
       const confirm = await confirmChange(
         label,
         target + (v ? " · v" + v : "") + " — " + warning,
@@ -323,12 +345,9 @@ export async function library(ui) {
         ...(["create", "save"].includes(action) ? { copy } : {}),
       };
       panel.inert = true;
+      let applied;
       try {
-        await command(action, data);
-        setDirty(false);
-        panel.replaceChildren();
-        await refresh(target);
-        notice(t("İşlem kaydedildi.", "Change recorded."));
+        applied = await command(action, data);
       } catch (e) {
         if (e.status === 412) {
           save.disabled = true;
@@ -386,6 +405,39 @@ export async function library(ui) {
       } finally {
         panel.inert = false;
       }
+      setDirty(false);
+      panel.replaceChildren();
+      list.replaceChildren();
+      const message =
+        t("İşlem kaydedildi.", "Change recorded.") +
+        " " +
+        target +
+        (applied.revision ? " · r" + applied.revision : "");
+      async function reload() {
+        try {
+          await refresh(target);
+          notice(message);
+        } catch (e) {
+          if (e.status === 401) throw e;
+          list.replaceChildren();
+          panel.replaceChildren(
+            box(
+              "card",
+              el("h2", message),
+              el(
+                "p",
+                t(
+                  "Liste yenilenemedi. İşlemi tekrar göndermeyin.",
+                  "Refresh failed. Do not repeat the change.",
+                ),
+              ),
+              button(t("Listeyi yenile", "Refresh list"), reload),
+            ),
+          );
+          panel.querySelector("button").focus();
+        }
+      }
+      await reload();
     }
     const locale = select(
       head.locales.map((l) => [l, l]),
@@ -394,16 +446,24 @@ export async function library(ui) {
     );
     const show = button(t("Önizle", "Preview"), async () => {
       preview.replaceChildren();
+      if (!complete()) return;
       const snapshot = JSON.stringify(copy),
-        language = locale.value;
-      const result = await command("preview", {
-        id,
-        locale: locale.value,
-        version: head.latest,
-        copy,
-      });
-      if (snapshot !== JSON.stringify(copy) || language !== locale.value)
-        return;
+        language = locale.value,
+        current = () =>
+          snapshot === JSON.stringify(copy) && language === locale.value;
+      let result;
+      try {
+        result = await command("preview", {
+          id,
+          locale: language,
+          version: head.latest,
+          copy,
+        });
+      } catch (e) {
+        if (e.status === 422 && !current()) return;
+        throw e;
+      }
+      if (!current()) return;
       const frame = el("iframe");
       frame.title = t("Yalıtılmış e-posta", "Isolated email");
       frame.setAttribute("sandbox", "");

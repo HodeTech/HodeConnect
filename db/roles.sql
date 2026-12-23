@@ -1,4 +1,4 @@
--- Apply after 009 to separately provisioned non-owner logins of these names.
+-- Apply after 010 to separately provisioned non-owner logins of these names.
 begin;
 grant select on hm_stream to hm_api,hm_worker,hm_inbox;
 grant select(scope,action,revision,credential_id) on hm_control to hm_api,hm_worker;
@@ -22,7 +22,7 @@ grant select(intent,fingerprint,content_pin,content_revoked),insert,update(conte
 grant select on hm_event,hm_suppression to hm_api;
 grant insert on hm_catalog_revision,hm_key to hm_api;
 
-grant select,update(changed,revision,state,payload,payload_version,tries,attempt,receipt,due),delete on hm_message to hm_worker;
+grant select,update(changed,revision,state,payload,payload_version,tries,attempt,receipt,due,acknowledged_at),delete on hm_message to hm_worker;
 grant update(floor) on hm_stream to hm_worker;
 grant select,delete on hm_event to hm_worker;
 grant select on hm_suppression to hm_worker;
