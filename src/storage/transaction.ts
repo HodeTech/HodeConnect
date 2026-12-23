@@ -50,7 +50,7 @@ export async function primaryTime(db: PoolClient, clock: () => number) {
   const primary = (
     await db.query<{ instant: Date }>("select clock_timestamp() instant")
   ).rows[0]!.instant;
-  if (Math.abs(+primary - clock()) > 2000) throw Error("Clock drift");
+  if (Math.abs(+primary - clock()) > 2000) throw new Error("Clock drift");
   return primary;
 }
 export function view(r: Row): Message {
@@ -204,9 +204,9 @@ export class Transactions {
           (read ? "" : " for update"),
         [s],
       );
-      if (rows[0]?.key_check !== check) throw Error("Master key mismatch");
+      if (rows[0]?.key_check !== check) throw new Error("Master key mismatch");
       if (rows[0].safety !== (app.sharedSafety ?? false))
-        throw Error("Safety domain mismatch");
+        throw new Error("Safety domain mismatch");
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
         catalog: rows[0]!,

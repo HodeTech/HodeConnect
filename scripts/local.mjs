@@ -18,6 +18,13 @@ const review = process.argv[2] === "review";
 const bench = process.argv[2] === "quota";
 const consoleDemo = process.argv[2] === "demo-ui";
 const demo = consoleDemo || process.argv[2] === "demo";
+function childArguments() {
+  if (load) return ["scripts/load.mjs", ...process.argv.slice(3)];
+  if (demo) return ["dist/src/main.js"];
+  if (review) return ["scripts/review.mjs"];
+  if (bench) return ["scripts/quota.mjs"];
+  return ["--test", ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js"];
+}
 const usage =
   "Usage: node scripts/local.mjs test|ses|restore|quota|review|demo-ui|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
@@ -295,27 +302,12 @@ try {
         );
       }
       if (stopping) throw new Error("Startup cancelled");
-      child = spawn(
-        process.execPath,
-        load
-          ? ["scripts/load.mjs", ...process.argv.slice(3)]
-          : demo
-            ? ["dist/src/main.js"]
-            : review
-              ? ["scripts/review.mjs"]
-              : bench
-                ? ["scripts/quota.mjs"]
-                : [
-                    "--test",
-                    ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js",
-                  ],
-        {
-          env,
-          stdio: consoleDemo
-            ? ["ignore", "inherit", "inherit", "ipc"]
-            : "inherit",
-        },
-      );
+      child = spawn(process.execPath, childArguments(), {
+        env,
+        stdio: consoleDemo
+          ? ["ignore", "inherit", "inherit", "ipc"]
+          : "inherit",
+      });
       // events.once rejects on a spawn error, before any exit event.
       const exited = once(child, "exit");
       if (explorer) {

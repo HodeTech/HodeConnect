@@ -179,3 +179,5 @@ Platform, backend and operations · [Changes, methods and decisions](phases/02-h
 ## SonarCloud follow-up · 23 December 2026 · 439d995
 
 M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#sonarcloud-review-of-439d995). T12, T15 and T17 cover migration equivalence and restore. M1-01 and M2c-09 cover T36–38 with browser retries, keyboard navigation, scope and version checks. M2b-05 covers T27 in the local outage drill. M3-02 and M3-03 cover T10 and T14 using offline profile approval and refusal tests. The six reported functions meet the local complexity threshold. Independent cloud analysis and provider approval remain separate.
+
+23 December 2026 · [Follow-up on 8dff892](phases/02-hardening/operations.md#follow-up-on-8dff892) · M1-01, M2-09, M2b-05 and M2c-09. Checked local origin enforcement, response navigation, catalog selection, deterministic release ordering and lab sequence handling. The hosted check remains inconclusive.

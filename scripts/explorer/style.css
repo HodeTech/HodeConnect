@@ -412,7 +412,7 @@ select {
 .tabs button[aria-pressed="true"]::after {
   content: "";
   position: absolute;
-  inset: auto 0 -1px;
+  inset: auto 0 0;
   background: var(--accent);
   height: 2px;
 }
@@ -433,6 +433,7 @@ select {
   background: #fcfdff;
 }
 pre,
+:where(#result),
 textarea {
   font: 13px/1.72 var(--mono);
   tab-size: 2;
@@ -441,7 +442,7 @@ textarea {
   padding: 15px 12px 15px 14px;
   text-align: right;
   overflow: hidden;
-  color: #8794ae;
+  color: #586885;
   border-right: 1px solid #edf1f6;
   background: #f8faff;
   user-select: none;
@@ -645,6 +646,7 @@ kbd {
     gap: 12px;
   }
   pre,
+  :where(#result),
   textarea {
     font-size: 12px;
   }
@@ -841,9 +843,6 @@ kbd {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
-}
-.tabs button[aria-pressed="true"]::after {
-  bottom: 0;
 }
 #guide {
   width: min(760px, 95vw);

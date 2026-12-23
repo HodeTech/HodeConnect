@@ -77,6 +77,9 @@ export function checkCatalog(c: Catalog, scope: string, from: Profiles) {
       throw new Error("Unsupported product contract");
     for (const copy of Object.values(t.copy)) validateCopy(t.key, copy.body);
   }
+  checkGrants(c, from);
+}
+function checkGrants(c: Catalog, from: Profiles) {
   const active = new Set<string>();
   const permissions = new Set<string>();
   for (const g of c.grants) {
@@ -165,6 +168,28 @@ export function retainedPins(c: Catalog) {
   );
 }
 
+function matchesSelection(template: Submission["template"], content?: Content) {
+  if (!template.content) return !content || content.id === content.base;
+  return (
+    template.content.id === content?.id &&
+    template.content.version === content.version
+  );
+}
+
+function matchesProduct(
+  product: Omit<Product, "owner">,
+  body: Submission,
+  content?: Content,
+) {
+  if ((body.to.cc || body.to.bcc) && !product.allowCopies) return false;
+  return (
+    product.sender === body.sender &&
+    product.key === body.template.key &&
+    product.version === body.template.version &&
+    (!content || content.base === product.revision)
+  );
+}
+
 // Discovery and admission use active entries. A worker can additionally use a
 // retained entry only when the stored content hash matches that exact edition.
 export function edition(
@@ -174,12 +199,7 @@ export function edition(
   content?: Content,
 ) {
   const t = body.template;
-  if (
-    t.content &&
-    (t.content.id !== content?.id || t.content.version !== content.version)
-  )
-    return undefined;
-  if (content && !t.content && content.id !== content.base) return undefined;
+  if (!matchesSelection(t, content)) return undefined;
   for (const grant of c.grants) {
     if (
       (pin === undefined && grant.state !== "active") ||
@@ -187,14 +207,7 @@ export function edition(
     )
       continue;
     const { brand, product } = resolve(c, grant);
-    if (
-      ((body.to.cc || body.to.bcc) && !product.allowCopies) ||
-      product.sender !== body.sender ||
-      product.key !== t.key ||
-      product.version !== t.version
-    )
-      continue;
-    if (content && content.base !== product.revision) continue;
+    if (!matchesProduct(product, body, content)) continue;
     const basePin = contentPin(c, { brand, product }, t.locale);
     const fingerprint =
       content && (content.id !== content.base || content.version !== 1)

@@ -140,6 +140,15 @@ test("M1-01 | the browser console is limited to a local sample and public contra
     403,
   );
   assert.equal(
+    (
+      await fetch(origin + "/v1/messages", {
+        method: "POST",
+        headers: { ...demo, origin: "https://example.org" },
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
     (await fetch(origin + "/metrics", { headers: demo })).status,
     404,
   );

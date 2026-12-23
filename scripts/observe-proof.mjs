@@ -212,7 +212,7 @@ if (mode === "db-down") {
   });
   if (mode === "baseline") {
     assert(health.prometheus && health.alertmanager);
-    assert(Number.isSafeInteger(sequence));
+    assert(Number.isSafeInteger(sequence) && sequence >= 0);
     const up = await prom('up{job="collector"}');
     assert.equal(up.length, 1);
     assert.equal(up[0].value[1], "1");
@@ -221,7 +221,7 @@ if (mode === "db-down") {
         .length,
       0,
     );
-    console.log(sequence + "-" + Date.now());
+    console.log(sequence.toString(10) + "-" + Date.now());
   } else {
     assert(
       ["firing", "resolved", "watch-firing", "watch-resolved"].includes(mode),

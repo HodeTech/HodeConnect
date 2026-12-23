@@ -97,7 +97,7 @@ function resolve(
   if (!name)
     throw new Error("Değişkeni tek başına kullan. Örneğin {{messageId}}");
   if (dynamic && name === "uuid") return dynamic.uuid;
-  if (dynamic && /^now\+[0-9]{1,6}$/.test(name))
+  if (dynamic && /^now\+\d{1,6}$/.test(name))
     return (
       new Date(dynamic.now + Number(name.slice(4)) * 1000)
         .toISOString()
@@ -108,6 +108,59 @@ function resolve(
       "Değişken bulunamadı. Önce ilgili isteği çalıştır veya değişken adını kontrol et.",
     );
   return vars.get(name)!;
+}
+
+function readBody(source: string): unknown {
+  try {
+    return JSON.parse(source);
+  } catch {
+    throw new Error("Gövde geçerli bir JSON olmalı.");
+  }
+}
+
+function setBodyField(
+  body: unknown,
+  keys: string[],
+  path: string,
+  value: Scalar,
+) {
+  let target: unknown = body;
+  const leaf = keys.pop()!;
+  for (const key of keys) {
+    if (
+      Array.isArray(target) &&
+      /^(0|[1-9][0-9]*)$/.test(key) &&
+      Object.hasOwn(target, key)
+    ) {
+      target = target[Number(key)];
+      continue;
+    }
+    if (!record(target) || !Object.hasOwn(target, key))
+      throw new Error("Gövde yolu bulunamadı · " + path);
+    target = target[key];
+  }
+  if (
+    !record(target) ||
+    (!Object.hasOwn(target, leaf) &&
+      !(keys.length === 0 && leaf === "reference"))
+  )
+    throw new Error("Gövde alanı bulunamadı · " + path);
+  target[leaf] = value;
+}
+
+function setField(fields: Fields, result: Fields, path: string, value: Scalar) {
+  if (
+    !Object.hasOwn(fields, path) ||
+    (typeof value !== "string" && typeof value !== "number")
+  )
+    throw new Error("Bu işlemde düzenlenemeyen alan · " + path);
+  const val = String(value);
+  if (
+    (path === "headers.Accept" && !accepts.includes(val)) ||
+    (path === "headers.Content-Type" && !formats.includes(val))
+  )
+    throw new Error("Başlıklar sekmesindeki değerlerden birini seç.");
+  result[path] = val;
 }
 
 export function prepare(
@@ -126,47 +179,9 @@ export function prepare(
     const [root, ...keys] = parts(path);
     const value = resolve(input, vars, dynamic);
     if (root === "body" && keys.length && source !== undefined) {
-      if (body === undefined) {
-        try {
-          body = JSON.parse(source);
-        } catch {
-          throw new Error("Gövde geçerli bir JSON olmalı.");
-        }
-      }
-      let target = body;
-      const leaf = keys.pop()!;
-      for (const key of keys) {
-        if (
-          Array.isArray(target) &&
-          /^(0|[1-9][0-9]*)$/.test(key) &&
-          Object.hasOwn(target, key)
-        ) {
-          target = target[Number(key)];
-          continue;
-        }
-        if (!record(target) || !Object.hasOwn(target, key))
-          throw new Error("Gövde yolu bulunamadı · " + path);
-        target = target[key];
-      }
-      if (
-        !record(target) ||
-        (!Object.hasOwn(target, leaf) &&
-          !(keys.length === 0 && leaf === "reference"))
-      )
-        throw new Error("Gövde alanı bulunamadı · " + path);
-      target[leaf] = value;
-    } else if (
-      Object.hasOwn(fields, path) &&
-      (typeof value === "string" || typeof value === "number")
-    ) {
-      const val = String(value);
-      if (
-        (path === "headers.Accept" && !accepts.includes(val)) ||
-        (path === "headers.Content-Type" && !formats.includes(val))
-      )
-        throw new Error("Başlıklar sekmesindeki değerlerden birini seç.");
-      result[path] = val;
-    } else throw new Error("Bu işlemde düzenlenemeyen alan · " + path);
+      if (body === undefined) body = readBody(source);
+      setBodyField(body, keys, path, value);
+    } else setField(fields, result, path, value);
   }
   return {
     fields: result,
@@ -185,23 +200,24 @@ function responsePath(path: string) {
   return path;
 }
 
+function expectation(path: string, value: unknown, vars: Variables): Check {
+  const exists =
+    record(value) && value.exists === true && Object.keys(value).length === 1;
+  return {
+    path: responsePath(path),
+    exists,
+    expected: exists ? null : resolve(value, vars),
+  };
+}
+
 // Compile before dispatch. A malformed post-request step must never trigger a write.
 export function plan(text: string, vars: Variables) {
   const checks: Check[] = [];
   const saves = new Map<string, string>();
   for (const [action, params] of read(text, "Yanıt sonrası")) {
     if (action === "expect") {
-      for (const [path, value] of entries(params)) {
-        const exists =
-          record(value) &&
-          value.exists === true &&
-          Object.keys(value).length === 1;
-        checks.push({
-          path: responsePath(path),
-          exists,
-          expected: exists ? null : resolve(value, vars),
-        });
-      }
+      for (const [path, value] of entries(params))
+        checks.push(expectation(path, value, vars));
     } else if (action === "save") {
       for (const [name, path] of entries(params)) {
         if (!variable.test(name) || name === "uuid" || typeof path !== "string")

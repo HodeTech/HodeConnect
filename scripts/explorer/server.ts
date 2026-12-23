@@ -40,14 +40,15 @@ async function payload(req: IncomingMessage) {
 
 type Stop = (status: number, code: string) => void;
 
-function sameOrigin(req: IncomingMessage, host: string) {
+function sameOrigin(req: IncomingMessage) {
+  const host = "127.0.0.1:" + req.socket.localPort;
+  const origin = "http://127.0.0.1:" + req.socket.localPort;
   return (
     req.socket.localAddress === "127.0.0.1" &&
     req.socket.remoteAddress === "127.0.0.1" &&
     req.headers.host === host &&
     req.headersDistinct.host?.length === 1 &&
-    (req.headers.origin === undefined ||
-      req.headers.origin === "http://" + host)
+    (req.headers.origin === undefined || req.headers.origin === origin)
   );
 }
 
@@ -226,7 +227,6 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
     async (req, res) => {
       const path = req.url ?? "";
       const method = req.method ?? "";
-      const host = "127.0.0.1:" + req.socket.localPort;
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
@@ -244,12 +244,12 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
         res.writeHead(status).end(JSON.stringify({ code }));
       }
       try {
-        if (!sameOrigin(req, host)) return stop(403, "forbidden");
+        if (!sameOrigin(req)) return stop(403, "forbidden");
         if (method === "GET" && serveFile(path, res, stop)) return;
         if (!allowed(method, path)) return stop(404, "missing");
         if (
           req.headers["x-hodeconnect-demo"] !== "1" ||
-          (method === "POST" && req.headers.origin !== "http://" + host) ||
+          (method === "POST" && req.headers.origin === undefined) ||
           (req.headers["sec-fetch-site"] &&
             req.headers["sec-fetch-site"] !== "same-origin")
         )

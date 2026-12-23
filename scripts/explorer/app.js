@@ -59,9 +59,9 @@ function tokenClass(value, next) {
   return value.startsWith('"') ? "val" : "num";
 }
 function showJSON(result, str) {
-  // Only JSON punctuation goes through the tokenizer. Never render HTML.
-  const pattern =
-    /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi;
+  // json() has already serialized the response. Match complete quoted strings
+  // first, then unquoted primitives (including signed exponents). Render as text.
+  const pattern = /"(?:\\.|[^"\\])*"|[\w.+-]+/g;
   let start = 0;
   for (const match of str.matchAll(pattern)) {
     result.append(str.slice(start, match.index));
@@ -564,7 +564,12 @@ function requestOptions() {
   }
   return options;
 }
-async function execute(followup = false) {
+function execute(followup = false) {
+  sendRequest(followup).catch(() => {
+    warn("İstek tamamlanamadı. Sonucu kontrol etmeden yeni anahtar üretme.");
+  });
+}
+async function sendRequest(followup) {
   if (!connected || busy || !active) return;
   warn();
   const applied = applyRules(followup);
@@ -825,6 +830,8 @@ function disconnect(
   signalConnection(false);
   warn(message);
 }
-start().catch(() =>
-  disconnect("Demo bağlantısı yok. Terminali kontrol edip sayfayı yenile."),
-);
+try {
+  await start();
+} catch {
+  disconnect("Demo bağlantısı yok. Terminali kontrol edip sayfayı yenile.");
+}

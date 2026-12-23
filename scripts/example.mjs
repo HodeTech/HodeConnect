@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 
@@ -59,7 +59,7 @@ async function call(path, options = {}, attempt = 0) {
     ) {
       // Keep the exact path (including after), headers and serialized payload.
       // Stop the short demo instead of retrying early on a longer delay.
-      await pause((Number(hint) || 1) * 1000 + Math.floor(Math.random() * 250));
+      await pause((Number(hint) || 1) * 1000 + randomInt(250));
       return call(path, options, attempt + 1);
     }
     throw new Error("Check Retry-After before resuming the operation");

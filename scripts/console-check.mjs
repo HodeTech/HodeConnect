@@ -125,6 +125,10 @@ try {
       JSON.parse(await page.textContent("#result")).id,
       result.copies.bcc[0].id,
     );
+    assert.equal(
+      await page.getByRole("region", { name: "Sunucu yanıtı" }).count(),
+      1,
+    );
     await page.focus("#copyResult");
     await page.keyboard.press("Tab");
     assert(

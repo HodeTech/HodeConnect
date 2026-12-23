@@ -24,4 +24,4 @@ Darwin arm64, Node 22.23.1, pnpm 12.18, geçici PostgreSQL 16, yerel HTTP ve sen
 
 ## M2c-09 · 23 Aralık 2026 · T37
 
-[Editör](../../../../src/storage/editor.ts) geçmişi okuma, sürüm doğrulama, önizleme ve durum değişimlerini ayrı işlevlerde yürütüyor. Yetki, kapsam kilidi ve revizyon kontrolü aynı işlemde kaldı. [Yaşam döngüsü testleri](../../../../test/library.test.ts) geçti. [Doğrulama ve geri dönüş](../02-hardening/operations.md#sonarcloud-review-of-439d995).
+[Editör](../../../../src/storage/editor.ts) geçmişi okuma, sürüm doğrulama, önizleme ve durum değişimlerini ayrı işlevlerde yürütüyor. Yetki, kapsam kilidi ve revizyon kontrolü aynı işlemde kaldı. [Katalog](../../../../src/messages/catalog.ts) gönderici iznini ve istenen içerik sürümünü ayrı adımlarda doğruluyor. [Yaşam döngüsü testleri](../../../../test/library.test.ts) geçti. [Doğrulama ve geri dönüş](../02-hardening/operations.md#sonarcloud-review-of-439d995).

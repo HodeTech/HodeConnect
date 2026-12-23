@@ -132,7 +132,7 @@ export function authenticate(
   authorization: string | undefined,
   now: number,
 ) {
-  const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization ?? "")?.[1];
+  const token = /^Bearer ([a-z\d_-]{43})$/i.exec(authorization ?? "")?.[1];
   if (!token) throw new Problem(401, "unauthenticated");
   const hash = Buffer.from(digest(token), "hex");
   for (const app of apps) {

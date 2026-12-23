@@ -80,4 +80,4 @@ A pinned application policy mismatch now invalidates estimates and closes the co
 
 ## M2b-05 · 23 Aralık 2026 · T27
 
-[Prova istemcisi](../../../../scripts/observe-proof.mjs) yalnız belirlenmiş yerel hedeflere gider, yönlendirmeleri reddeder ve her isteğe zaman sınırı koyar. `pnpm observe:check` ile kesinti, [depolama sınırı](../../../../scripts/observe-storage.mjs), ikinci işçi ve toparlanma doğrulandı. [HTTP kullanım gerekçesi ve geri dönüş](../02-hardening/operations.md#sonarcloud-review-of-439d995).
+[Prova istemcisi](../../../../scripts/observe-proof.mjs) yalnız belirlenmiş yerel hedeflere gider, yönlendirmeleri reddeder ve her isteğe zaman sınırı koyar. Başlangıç sıra numarası yalnızca sıfır veya pozitif güvenli bir tam sayıysa yazılır. `pnpm observe:check` ile kesinti, [depolama sınırı](../../../../scripts/observe-storage.mjs), ikinci işçi ve toparlanma doğrulandı. [HTTP kullanım gerekçesi ve geri dönüş](../02-hardening/operations.md#sonarcloud-review-of-439d995).

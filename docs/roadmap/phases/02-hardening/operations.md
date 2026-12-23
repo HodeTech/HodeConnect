@@ -157,3 +157,13 @@ The local `eslint-plugin-sonarjs` 3.0.7 cognitive complexity rule reproduced the
 ### Evidence and rollback
 
 Darwin arm64, Node 22.23.1, pnpm 12.18, Python 3.12 and disposable Docker PostgreSQL 16.15. Ran `pnpm verify`, `pnpm test:console`, `pnpm ses:drill`, `pnpm drill:restore`, `pnpm bench:review` and `pnpm observe:check`. The local SonarJS check ran separately from the release with no new service dependency. No rule exclusions or changes to hosted project settings. No live sends. [Acceptance](../../acceptance.md) still requires hosted analysis and independent review. Roll back with a compatible 009 build and matching console assets, preserving all grants, history, holds and existing delivery decisions. Keep dispatch frozen if the profile inventory cannot be reconciled.
+
+### Follow-up on 8dff892
+
+23 December 2026 · M2-09, M1-01, M2b-05, M2c-09. Both [push](https://github.com/HodeTech/HodeConnect/actions/runs/51211808396) and [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51211816038) verification passed. The [next cloud check](https://github.com/HodeTech/HodeConnect/runs/158180467217) again ended `cancelled` and exposed a different selection of 16 failures and 34 warnings. Comparing those counts cannot establish the overall issue count or a quality gate result.
+
+- [Console](../../../../scripts/explorer/index.html) responses use a named section with visible keyboard focus. [Browser checks](../../../../scripts/console-check.mjs) verify the accessible name and keyboard path. Increased line number contrast and handled rejected requests. [Proxy tests](../../../../test/explorer.test.ts) cover a mismatched origin. The demo requires its exact loopback origin for POST.
+- Separated [rule application](../../../../scripts/explorer/steps.ts), [catalog grants and edition selection](../../../../src/messages/catalog.ts) and local child arguments. The targeted local complexity check passes at 15. The [release inventory](../../../../scripts/release.mjs) retains locale-independent ordering for reproducible signatures.
+- The [lab](../../../../scripts/observe-proof.mjs) already required a safe integer before printing the sequence. It now also rejects negative values and prints decimal digits explicitly. Synthetic load and outage drills use the same isolated environment and rollback procedure above.
+
+This follow-up covers the affected paths. Additional complexity reports for API routing, dispatch, polling and the load harness require separate assessment. No cloud issue has been marked resolved or excluded.

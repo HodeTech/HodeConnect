@@ -32,7 +32,13 @@ const lifetime = 3600000;
 const policy = "hodeconnect-local-rehearsal-v1";
 let phase = "arguments";
 function check(ok) {
-  if (!ok) throw Error("Release evidence rejected");
+  if (!ok) throw new Error("Release evidence rejected");
+}
+
+// Signed inventories use identical UTF-16 code unit order in every locale.
+function compareIds(left, right) {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
 }
 
 // pnpm 12 records its own distribution and the application separately.
@@ -61,13 +67,13 @@ function inventory(files) {
   }
   return [tool, app].flatMap((doc, index) =>
     Object.keys(doc.packages)
-      .sort()
+      .sort(compareIds)
       .map((id) => {
         const integrity = doc.packages[id].resolution.integrity;
         check(/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity));
         const snapshots = Object.keys(doc.snapshots ?? {})
           .filter((key) => key === id || key.startsWith(id + "("))
-          .sort();
+          .sort(compareIds);
         return {
           source: index ? "project" : "manager",
           id,
@@ -119,7 +125,7 @@ function manifest(files) {
   assert.deepEqual(
     Object.keys(files)
       .filter((key) => /^db\/\d+\.sql$/.test(key))
-      .sort(),
+      .sort(compareIds),
     migrations,
   );
 }

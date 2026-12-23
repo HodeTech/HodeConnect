@@ -60,7 +60,7 @@
       <span class="product">API Konsolu</span
       ><span class="version" id="version"></span>
       <div class="mast-actions">
-        <span class="connection" id="connection" role="status">Bağlanıyor</span>
+        <output class="connection" id="connection">Bağlanıyor</output>
         <a class="outline" href="/openapi.yaml" download
           ><svg aria-hidden="true" class="icon"><use href="#down" /></svg
           >OpenAPI</a
@@ -355,13 +355,12 @@
               <strong id="emptyTitle">Henüz yanıt yok</strong>
               <p id="emptyHint">Yanıtı görmek için bir istek gönder.</p>
             </div>
-            <pre
+            <section
               id="result"
-              role="region"
-              tabindex="0"
               aria-label="Sunucu yanıtı"
+              tabindex="0"
               hidden
-            ></pre>
+            ></section>
             <footer>
               <output id="status">İstek bekleniyor</output>
               <div id="actions"></div>
@@ -380,6 +379,6 @@
       </header>
       <article id="guideBody" tabindex="0"></article>
     </dialog>
-    <div id="toast" role="status" hidden></div>
+    <output id="toast" hidden></output>
   </body>
 </html>
