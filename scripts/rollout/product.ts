@@ -1,4 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
+import { submission } from "../../src/api/openapi.js";
+import { timing, Problem } from "../../src/messages/model.js";
+import { testMailbox } from "../../src/delivery/routing.js";
 import { randomToken } from "../../src/access/registry.js";
 import type { Message, Event, Submission } from "../../src/messages/model.js";
 import { canonicalize } from "json-canonicalize";
@@ -12,6 +15,15 @@ export interface Client {
   status(id: string): Promise<Message>;
   events(after?: string): Promise<{ items: Event[]; nextCursor: string }>;
 }
+const terminal = new Set([
+  "cancelled",
+  "delivered",
+  "complained",
+  "bounced",
+  "suppressed",
+  "failed",
+  "expired",
+]);
 export class Pilot {
   private readonly db: DatabaseSync;
   constructor(
@@ -20,7 +32,7 @@ export class Pilot {
     private client: Client,
   ) {
     if (!scope.endsWith("/development") && !scope.endsWith("/staging"))
-      throw Error("Rehearsal only");
+      throw new Error("Rehearsal only");
     this.db = new DatabaseSync(file);
     this.db.exec(`
  create table if not exists feed(scope text primary key, generation integer, cursor text, lock integer, frozen integer);
@@ -28,14 +40,27 @@ export class Pilot {
  create table if not exists seen(event text primary key);
  create table if not exists effects(business text primary key, done integer);
  `);
+    if (
+      !this.db
+        .prepare(
+          "select 1 from pragma_table_info('feed') where name='review_hold'",
+        )
+        .get()
+    ) {
+      this.atomic(() =>
+        this.db.exec(
+          "alter table feed add column review_hold integer not null default 0;update feed set review_hold=frozen",
+        ),
+      );
+    }
     this.db
       .prepare(
-        "insert into feed select ?,1,null,0,0 where not exists(select 1 from feed)",
+        "insert into feed(scope,generation,cursor,lock,frozen) select ?,1,null,0,0 where not exists(select 1 from feed)",
       )
       .run(scope);
     if (!this.db.prepare("select 1 from feed where scope=?").get(scope)) {
       this.close();
-      throw Error("Wrong scope");
+      throw new Error("Wrong scope");
     }
   }
   close() {
@@ -58,10 +83,14 @@ export class Pilot {
     previousStopped: boolean,
     optIn: boolean,
   ) {
+    submission(body);
+    timing(body, Date.now());
     if (
       !business ||
-      !previousStopped ||
-      !optIn ||
+      previousStopped !== true ||
+      optIn !== true ||
+      body.replyTo ||
+      !testMailbox(body.to.address) ||
       body.sender !== "alerts" ||
       body.template.key !== "monitor-change" ||
       body.to.cc ||
@@ -69,7 +98,7 @@ export class Pilot {
       body.sendAt ||
       !body.to.address.endsWith("@example.org")
     )
-      throw Error("Ineligible transition");
+      throw new Error("Ineligible transition");
     const json = canonicalize(body);
     this.atomic(() => {
       this.db
@@ -80,7 +109,7 @@ export class Pilot {
           .prepare("select 1 from work where business=? and body=? and opted=1")
           .get(business, json)
       )
-        throw Error("Conflicting transition");
+        throw new Error("Conflicting transition");
     });
   }
   private feed() {
@@ -101,10 +130,11 @@ export class Pilot {
     const row = this.db
       .prepare("select * from work where business=? and opted=1")
       .get(business);
-    if (!row || this.feed().frozen) throw Error("Stopped");
+    if (!row || this.feed().frozen) throw new Error("Stopped");
     if (row.message) return String(row.message);
     const body = JSON.parse(String(row.body));
-    if (Date.parse(body.expiresAt) <= Date.now()) throw Error("Expired");
+    if (!row.attempted && Date.parse(body.expiresAt) <= Date.now())
+      throw new Error("Expired");
     if (
       !this.db
         .prepare(
@@ -112,20 +142,21 @@ export class Pilot {
         )
         .run(business).changes
     )
-      throw Error("Stopped");
+      throw new Error("Stopped");
     const generation = this.feed().generation;
     const m = await this.client
       .submit(body, String(row.intent))
       .catch((error) => {
-        if (!row.attempted && error instanceof DefinitiveRejection)
+        if (error instanceof DefinitiveRejection)
           this.db
             .prepare(
-              "update work set attempted=0 where business=? and message is null and attempted=1",
+              "update work set attempted=attempted-1,cancelling=case when attempted=1 then 0 else cancelling end where business=? and message is null and attempted>0",
             )
             .run(business);
         throw error;
       });
-    if (this.feed().generation !== generation) throw Error("Stale response");
+    if (this.feed().generation !== generation)
+      throw new Error("Stale response");
     await this.bind(business, m);
     return m.id;
   }
@@ -139,7 +170,7 @@ export class Pilot {
           )
           .run(m.id, business, m.id).changes
       )
-        throw Error("Investigate conflicting receipt");
+        throw new Error("Investigate conflicting receipt");
       this.apply(m);
     });
     if (
@@ -155,18 +186,29 @@ export class Pilot {
         "update work set opted=0,cancelling=attempted>0 where business=? returning message,attempted",
       )
       .get(business);
-    if (!row) throw Error("Unknown transition");
+    if (!row) throw new Error("Unknown transition");
     if (row.attempted && !row.message) {
       this.db.exec("update feed set frozen=1,lock=lock+1");
-      throw Error("Unknown admission, reconcile before cancellation");
+      throw new Error("Unknown admission, reconcile before cancellation");
     }
     if (row.message) {
       const generation = this.feed().generation;
-      const m = await this.client.cancel(String(row.message));
-      if (this.feed().generation !== generation) throw Error("Stale response");
-      if (m.id !== row.message) throw Error("Unexpected cancellation");
+      const id = String(row.message);
+      const m = await this.client.cancel(id).catch((error) => {
+        if (
+          error instanceof Problem &&
+          error.status === 409 &&
+          error.code === "too_late"
+        )
+          return this.client.status(id);
+        throw error;
+      });
+      if (this.feed().generation !== generation)
+        throw new Error("Stale response");
+      if (m.id !== row.message) throw new Error("Unexpected cancellation");
       this.atomic(() => {
-        if (m.state !== "cancelled") throw Error("Cancellation needs review");
+        if (!terminal.has(m.state))
+          throw new Error("Cancellation needs review");
         this.apply(m);
         this.db
           .prepare("update work set cancelling=0 where business=?")
@@ -180,14 +222,19 @@ export class Pilot {
         .prepare("select 1 from work where attempted>0 and message is null")
         .get()
     )
-      throw Error("Pending admission");
+      throw new Error("Pending admission");
   }
   async page() {
     this.requireBound();
     const current = this.feed();
-    const p = await this.client.events(
-      current.cursor ? String(current.cursor) : undefined,
-    );
+    const p = await this.client
+      .events(current.cursor ? String(current.cursor) : undefined)
+      .catch((err) => {
+        this.db
+          .prepare("update feed set frozen=1,lock=lock+1 where lock=?")
+          .run(current.lock!);
+        throw err;
+      });
     this.atomic(() => {
       this.requireBound();
       if (
@@ -195,7 +242,7 @@ export class Pilot {
           .prepare("update feed set cursor=?,lock=lock+1 where lock=?")
           .run(p.nextCursor, current.lock!).changes
       )
-        throw Error("Stale subscriber");
+        throw new Error("Stale subscriber");
       for (const e of p.items) {
         if (
           this.db.prepare("insert or ignore into seen values(?)").run(e.eventId)
@@ -205,23 +252,24 @@ export class Pilot {
           this.apply(e.message);
       }
       if (p.items.length && p.nextCursor === current.cursor)
-        throw Error("Non-advancing feed");
+        throw new Error("Non-advancing feed");
     });
     return { count: p.items.length, lock: Number(current.lock) + 1 };
   }
   // On 410 retain the revision fence. On restore start an explicit new generation.
   async reconcile(restored: boolean) {
-    const wasFrozen = this.feed().frozen;
     const start = this.db
-      .prepare("update feed set frozen=1,lock=lock+1 returning lock")
-      .get()!;
+      .prepare(
+        "update feed set frozen=1,review_hold=max(review_hold,?),lock=lock+1 returning lock,review_hold",
+      )
+      .get(Number(restored))!;
     this.requireBound();
     const states: Message[] = [];
     for (const { message } of this.db
       .prepare("select message from work where message is not null")
       .all()) {
       const m = await this.client.status(String(message));
-      if (m.id !== message) throw Error("Unexpected restored identity");
+      if (m.id !== message) throw new Error("Unexpected restored identity");
       states.push(m);
     }
     this.atomic(() => {
@@ -232,7 +280,7 @@ export class Pilot {
           )
           .run(Number(restored), start.lock!).changes
       )
-        throw Error("Reconcile again");
+        throw new Error("Reconcile again");
       if (restored)
         this.db.exec("delete from seen;update work set rev=0,state=null");
       for (const m of states) this.apply(m);
@@ -241,19 +289,32 @@ export class Pilot {
       const result = await this.page();
       if (!result.count) {
         if (
-          !restored &&
-          !wasFrozen &&
+          !start.review_hold &&
           !this.db
             .prepare(
-              "update feed set frozen=0 where lock=? and not exists(select 1 from work where cancelling=1)",
+              "update feed set frozen=0 where lock=? and review_hold=0 and not exists(select 1 from work where cancelling=1 or (attempted>0 and message is null))",
             )
             .run(result.lock).changes
         )
-          throw Error("Recovery requires review");
+          throw new Error("Recovery requires review");
         return;
       }
     }
-    throw Error("Incomplete overlap, remain frozen");
+    throw new Error("Incomplete overlap, remain frozen");
+  }
+  // The downstream consumer must deduplicate the business key across retries.
+  async drain(acknowledge: (business: string) => Promise<void>) {
+    const pending = this.db
+      .prepare(
+        "select business from effects join work using(business) where done=0 and opted=1 and not exists(select 1 from feed where frozen=1) order by business limit 1",
+      )
+      .get();
+    if (!pending) return false;
+    await acknowledge(String(pending.business));
+    this.db
+      .prepare("update effects set done=1 where business=?")
+      .run(pending.business!);
+    return true;
   }
   snapshot() {
     return {

@@ -1,3 +1,4 @@
+import { resources } from "../../dist/scripts/ses/plan.js";
 // No cloud commands, personal configuration or network provider. Exercise the actual
 // browser, mTLS, application stores, runtime grants and dedicated message selection.
 import assert from "node:assert/strict";
@@ -36,7 +37,7 @@ import { SesTransport } from "../../dist/src/delivery/ses/send.js";
 import { dispatch } from "../../dist/src/delivery/worker.js";
 import { controller, database, storeFile } from "./database.mjs";
 import { checkAWS } from "./aws.mjs";
-import { runtime, settings } from "./setup.mjs";
+import { runtime, settings, recoverLocalState } from "./setup.mjs";
 
 function fixture(root) {
   const { workload, ...application } = example().target.application;
@@ -95,7 +96,59 @@ function pool(connectionString) {
 }
 try {
   const { app: application, bindings, pin } = fixture(root);
+  const auditFile = join(root, "audit-check.jsonl");
+  storeFile(
+    auditFile,
+    JSON.stringify({ id: "change", result: "pending" }) + "\n",
+  );
+  assert.throws(() => recoverLocalState(root), /Pending staff change/);
+  appendFileSync(
+    auditFile,
+    JSON.stringify({ id: "change", result: "applied" }) + "\n",
+  );
+  recoverLocalState(root);
   const verified = await verifyPreflight(application, bindings);
+  // Prove a killed setup can be retried and a name collision cannot replace an unrelated container.
+  const tokenLabel = randomBytes(16).toString("hex");
+  const docker = (...args) =>
+    execFileSync("docker", args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  // Fault after Docker startup. No migrations exist in this temporary directory.
+  const project = process.cwd();
+  try {
+    process.chdir(root);
+    await assert.rejects(database(root, pin, name), {
+      code: "ENOENT",
+      path: "db/001.sql",
+    });
+  } finally {
+    process.chdir(project);
+  }
+  assert(!existsSync(join(root, "database.json")));
+  assert(!existsSync(join(root, "database.pending")));
+  assert.equal(docker("ps", "-aq", "--filter", "name=^/" + name + "$"), "");
+  const scratch = docker(
+    "create",
+    "--name",
+    name,
+    "--label",
+    "com.hodeconnect.install=" + tokenLabel,
+    "postgres@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+  );
+  try {
+    await assert.rejects(database(root, pin, name));
+    assert.equal(docker("inspect", "--format", "{{.Id}}", name), scratch);
+    assert(!existsSync(join(root, "database.json")));
+    storeFile(join(root, "database.pending"), {
+      pid: 2147483646,
+      token: tokenLabel,
+    });
+  } catch (error) {
+    docker("rm", "-fv", scratch);
+    throw error;
+  }
   const db = await database(root, pin, name);
   const until = Date.now() + 3600000;
   const { app, token, profile, tls, env } = runtime(
@@ -178,6 +231,11 @@ try {
   const address = "tester@example.org";
   assert.equal(await post({ to: { address: "elsewhere@example.net" } }), 403);
   assert.equal(await post({ to: { address, bcc: [address] } }), 403);
+  assert.equal(
+    await post({ to: { address }, sendAt: new Date().toISOString() }),
+    403,
+  );
+  assert.equal(await post({ to: { address }, replyTo: "support" }), 403);
   const executablePath = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
@@ -194,6 +252,14 @@ try {
   await page.route("**/*", (r) =>
     new URL(r.request().url()).origin === origin ? r.continue() : r.abort(),
   );
+  await page.route(
+    "**/model.json",
+    (route) => route.fulfill({ json: { code: "demo_contract_invalid" } }),
+    { times: 1 },
+  );
+  await page.goto(origin + "/#" + session);
+  await page.waitForURL(origin + "/");
+  await page.goto("about:blank");
   await page.goto(origin + "/#" + session);
   await page.waitForSelector("#run:enabled");
   assert.equal(page.url(), origin + "/");
@@ -274,7 +340,11 @@ try {
       role,
       until,
     );
-    const code = new TOTP({ secret: Secret.fromBase32(secret) }).generate();
+    const otp = new TOTP({ secret: Secret.fromBase32(secret) });
+    const remaining = otp.remaining();
+    if (remaining < 3000)
+      await new Promise((r) => setTimeout(r, remaining + 100));
+    const code = otp.generate();
     const ticket = await users.login({ actor, password, code });
     await assert.rejects(backend.execute(ticket, { action: "list" }), {
       status: 403,
@@ -388,6 +458,11 @@ async function verifyPreflight(app, bindings) {
       Bool: { "aws:SecureTransport": "true" },
     },
   };
+  const domain = from.alerts.split("@")[1];
+  const keyId = "00000000-0000-4000-8000-000000000001";
+  const plan = resources(r, { ...bindings, topicKeyId: keyId }, domain, [
+    from.alerts,
+  ]);
   const attributes = {
     SqsManagedSseEnabled: "true",
     VisibilityTimeout: "120",
@@ -396,16 +471,31 @@ async function verifyPreflight(app, bindings) {
     ApproximateNumberOfMessagesDelayed: "0",
   };
   const observation = {
+    "describe-key": {
+      KeyMetadata: {
+        KeyId: keyId,
+        Arn: plan.kms.keyArn,
+        KeyState: "Enabled",
+        AWSAccountId: r.account,
+      },
+    },
     "get-caller-identity": { Account: r.account },
     "get-account": {
       SendingEnabled: true,
       ProductionAccessEnabled: false,
+      EnforcementStatus: "HEALTHY",
       SendQuota: { Max24HourSend: 200, SentLast24Hours: 4, MaxSendRate: 1 },
     },
     "get-email-identity": {
       VerifiedForSendingStatus: true,
+      FeedbackForwardingStatus: false,
+      ConfigurationSetName: r.configurationSet,
       DkimAttributes: { Status: "SUCCESS", SigningEnabled: true },
-      MailFromAttributes: { MailFromDomainStatus: "SUCCESS" },
+      MailFromAttributes: {
+        MailFromDomainStatus: "SUCCESS",
+        MailFromDomain: "bounce." + domain,
+        BehaviorOnMxFailure: "REJECT_MESSAGE",
+      },
     },
     "list-email-identities": {
       EmailIdentities: [
@@ -428,6 +518,7 @@ async function verifyPreflight(app, bindings) {
     },
     "get-configuration-set": {
       SendingOptions: { SendingEnabled: true },
+      VdmOptions: { DashboardOptions: { EngagementMetrics: "DISABLED" } },
       DeliveryOptions: { TlsPolicy: "REQUIRE" },
     },
     "get-configuration-set-event-destinations": {
@@ -435,24 +526,44 @@ async function verifyPreflight(app, bindings) {
         {
           Enabled: true,
           SnsDestination: { TopicArn: topic },
-          MatchingEventTypes: ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT"],
+          MatchingEventTypes: [
+            "SEND",
+            "DELIVERY",
+            "BOUNCE",
+            "COMPLAINT",
+            "REJECT",
+          ],
         },
       ],
     },
     "get-topic-attributes": {
-      Attributes: { TopicArn: topic, KmsMasterKeyId: "example-key" },
+      Attributes: {
+        TopicArn: topic,
+        KmsMasterKeyId: plan.kms.keyArn,
+        Policy: JSON.stringify(plan.topic.policy),
+      },
     },
     "get-queue-attributes": {
       Attributes: {
         ...attributes,
         QueueArn: queue,
+        MessageRetentionPeriod: "86400",
+        Policy: JSON.stringify(plan.queue.policy),
         RedrivePolicy: JSON.stringify({
           maxReceiveCount: 5,
           deadLetterTargetArn: queue + "-dlq",
         }),
       },
     },
-    dlq: { Attributes: { ...attributes, QueueArn: queue + "-dlq" } },
+    dlq: {
+      Attributes: {
+        ...attributes,
+        QueueArn: queue + "-dlq",
+        MessageRetentionPeriod: "345600",
+        Policy: JSON.stringify(plan.dlq.policy),
+        RedriveAllowPolicy: JSON.stringify(plan.dlq.RedriveAllowPolicy),
+      },
+    },
     "describe-stacks": {
       Stacks: [
         {
@@ -508,7 +619,25 @@ async function verifyPreflight(app, bindings) {
       async (_, cmd, flag, value) =>
         source[flag === "--queue-url" && value.endsWith("-dlq") ? "dlq" : cmd],
     );
+  assert(!(await verify(observation)).verified("another@verified.example.org"));
+  bindings.domains = ["verified.example.org"];
   const grants = await verify(observation);
+  const paged = structuredClone(observation);
+  const inventory = paged["list-email-identities"];
+  const last = inventory.EmailIdentities.splice(1);
+  inventory.NextToken = "second";
+  const extra = await checkAWS(app, bindings, async (_, cmd, flag, value) => {
+    if (cmd === "list-email-identities" && value === "second")
+      return { EmailIdentities: last };
+    return paged[
+      flag === "--queue-url" && value.endsWith("-dlq") ? "dlq" : cmd
+    ];
+  });
+  assert(extra.verified("another@VERIFIED.EXAMPLE.ORG"));
+  assert.equal(
+    extra.canonical("Named@VERIFIED.EXAMPLE.ORG"),
+    "Named@verified.example.org",
+  );
   assert.deepEqual(grants.intake, [
     {
       Effect: "Allow",
@@ -519,8 +648,10 @@ async function verifyPreflight(app, bindings) {
   assert.equal(grants.worker.length, 2);
   assert.equal(grants.worker[0].Action, "ses:SendEmail");
   assert.deepEqual(grants.worker[0].Resource, [
-    ses + "identity/*",
     ses + "configuration-set/" + r.configurationSet,
+    ses + "identity/" + domain,
+    ses + "identity/verified.example.org",
+    ses + "identity/tester@example.org",
   ]);
   assert.deepEqual(grants.worker[1], tracking);
   const reordered = structuredClone(observation);
@@ -528,6 +659,25 @@ async function verifyPreflight(app, bindings) {
   assert.deepEqual((await verify(reordered)).worker, grants.worker);
   const overrides = (x) => x["get-role-policy"].PolicyDocument.Statement[1];
   for (const change of [
+    (x) =>
+      x[
+        "get-configuration-set-event-destinations"
+      ].EventDestinations[0].MatchingEventTypes.pop(),
+    (x) => delete x["get-configuration-set"].SendingOptions.SendingEnabled,
+    (x) => delete x["get-configuration-set"].VdmOptions,
+    (x) => (x["get-email-identity"].FeedbackForwardingStatus = true),
+    (x) => (x["get-email-identity"].ConfigurationSetName = "other"),
+    (x) =>
+      (x["get-email-identity"].MailFromAttributes.MailFromDomain = "other"),
+    (x) => (x["get-queue-attributes"].Attributes.VisibilityTimeout = "60"),
+    (x) => (x["get-queue-attributes"].Attributes.Policy = "{}"),
+    (x) => (x["get-topic-attributes"].Attributes.Policy = "{}"),
+    (x) => (x["describe-key"].KeyMetadata.KeyState = "Disabled"),
+    (x) =>
+      x["list-subscriptions-by-topic"].Subscriptions.push({
+        Protocol: "email",
+      }),
+    (x) => (x["get-account"].SendQuota.SentLast24Hours = 200),
     (x) => (x["get-caller-identity"].Account = "000000000000"),
     (x) =>
       (x["describe-stacks"].Stacks[0].Parameters[0].ParameterValue = "false"),

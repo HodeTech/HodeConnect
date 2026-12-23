@@ -1,28 +1,40 @@
+import { z } from "zod";
 import { registryPin } from "../../src/delivery/canary.js";
 import type { App } from "../../src/access/registry.js";
 
 // Evidence comparison never grants a lease. Count and correlate every receipt.
-type RecordSet = {
-  registry: string;
-  from: number;
-  through: number;
-  gaps: number;
-  disputes: number;
-  product: string[];
-  ledger: { id: string; receipt: string; micros: number; state: string }[];
-  provider: string[];
-  pager: boolean;
-  verified: boolean;
-  healthy: boolean;
-};
-export function assess(app: App, observed: RecordSet, now: number) {
+const id = z.string().min(1).regex(/^\S+$/);
+const evidence = z.object({
+  registry: z.string(),
+  from: z.int().nonnegative(),
+  through: z.int().nonnegative(),
+  gaps: z.literal(0),
+  disputes: z.literal(0),
+  pager: z.literal(true),
+  verified: z.literal(true),
+  healthy: z.literal(true),
+  product: z.array(id).max(25),
+  provider: z.array(id).max(25),
+  ledger: z
+    .array(
+      z.object({
+        id,
+        receipt: id,
+        micros: z.int().positive(),
+        state: z.literal("delivered"),
+      }),
+    )
+    .max(25),
+});
+export function assess(app: App, input: unknown, now: number) {
+  const result = evidence.safeParse(input);
+  if (!result.success) return "freeze";
+  const observed = result.data;
   const route = app.route;
   if (
     route.type !== "ses-canary" ||
     observed.registry !== registryPin(app) ||
-    observed.gaps !== 0 ||
-    observed.disputes !== 0 ||
-    ![observed.from, observed.through, now].every(Number.isSafeInteger) ||
+    !Number.isSafeInteger(now) ||
     observed.from > Date.parse(route.opens) ||
     observed.through < Date.parse(route.opens) ||
     observed.through > now ||
@@ -39,23 +51,8 @@ export function assess(app: App, observed: RecordSet, now: number) {
     receipts.size === ledger.length &&
     product.length === ledger.length &&
     provider.length === ledger.length &&
-    ledger.every(
-      (a) =>
-        a.id &&
-        a.receipt &&
-        ids.delete(a.id) &&
-        receipts.delete(a.receipt) &&
-        a.state === "delivered" &&
-        Number.isSafeInteger(a.micros) &&
-        a.micros > 0,
-    );
-  if (
-    !consistent ||
-    spent > route.budgetMicros ||
-    !observed.pager ||
-    !observed.verified ||
-    !observed.healthy
-  )
+    ledger.every((a) => ids.delete(a.id) && receipts.delete(a.receipt));
+  if (!consistent || !Number.isSafeInteger(spent) || spent > route.budgetMicros)
     return "freeze";
   return observed.through >=
     Date.parse(route.closes) + route.observeMinutes * 60000
@@ -63,20 +60,26 @@ export function assess(app: App, observed: RecordSet, now: number) {
     : "observe";
 }
 
+const trialList = z.array(
+  z.object({
+    locale: z.enum(["tr-TR", "en-US"]),
+    issued: z.int().nonnegative(),
+    deadline: z.int().nonnegative(),
+    dispatch: z.int().nonnegative().nullable(),
+    ready: z.int().nonnegative(),
+    id,
+    retryId: id,
+  }),
+);
 export function qualifyIdentity(
-  trials: {
-    locale: string;
-    issued: number;
-    deadline: number;
-    dispatch: number | null;
-    ready: number;
-    id: string;
-    retryId: string;
-  }[],
+  input: unknown,
   peak: number,
   invalidated: boolean,
   paged: boolean,
 ) {
+  const checked = trialList.safeParse(input);
+  if (!checked.success) return { pass: false, p95: Infinity };
+  const trials = checked.data;
   const delays = trials
     .map((t) => (t.dispatch ?? Infinity) - t.ready)
     .sort((x, y) => x - y);
@@ -84,8 +87,8 @@ export function qualifyIdentity(
   const pass =
     Number.isSafeInteger(peak) &&
     peak > 0 &&
-    paged &&
-    invalidated &&
+    paged === true &&
+    invalidated === true &&
     p95 < 2000 &&
     ["tr-TR", "en-US"].every((locale) =>
       trials.some((t) => t.locale === locale),

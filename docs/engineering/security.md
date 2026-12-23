@@ -1,6 +1,6 @@
 # Security architecture and review
 
-**Staff rehearsal.** [Separate loopback server](../runbooks/staff.md) with ephemeral sessions, independent operator and column-limited reporting connections and a server-side editor credential. Only the disposable launcher creates these accounts. Local demo users can read their own setup secrets on the same machine. This does not establish independent MFA or privileged audit custody. Do not forward the port or share the machine.
+**Staff rehearsal.** [Separate loopback server](../runbooks/staff.md) with ephemeral sessions, independent operator and column-limited reporting connections and a server-side editor credential. The demo and [Amazon launcher](../runbooks/amazon.md) generate local staff logins. Anyone controlling the OS account can read all generated passwords and TOTP seeds and may also control Docker, the database and local AWS sessions. Staging pauses and revocations affect persistent state. This does not establish independent MFA or privileged audit custody. Do not forward the port or share the machine.
 
 **Private mailbox tests.** [Decision 0009](../decisions/0009-test-recipients.md) requires a dedicated staging route, explicit startup flag, independently pinned profile and matching recipient restrictions in IAM. Treat the entire profile and AWS policies as private. The [revocation procedure](../runbooks/ses.md#named-mailbox-tests) invalidates worker authority while keeping historical delivery evidence usable.
 

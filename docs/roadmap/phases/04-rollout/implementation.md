@@ -12,7 +12,7 @@
 
 ## Verification and rollback
 
-Run `pnpm verify` and `pnpm drill:restore` with Node 22, pnpm 12 and disposable Docker PostgreSQL. One restore measured 1,190 ms to checked comparison with a 386 ms change window. Two newer attempts, two later controls and a stale queued job precluded reopening. The checks use synthetic data in a disposable database and private temporary directories. No new public endpoint or schema migration. Production requires a separate database. Keep staging deployments unchanged. Roll back with dispatch denied, preserve intake, evidence, subscriber decisions and unsettled holds. [Recovery](../../../runbooks/recovery.md) and [release notes](../../../../CHANGELOG.md).
+Run `pnpm verify` and `pnpm drill:restore` with Node 22, pnpm 12 and disposable Docker PostgreSQL. The initial M4-only rehearsal before the first review measured 1,190 ms to checked comparison with a 386 ms change window. Two newer attempts, two later controls and a stale queued job precluded reopening. The checks use synthetic data in a disposable database and private temporary directories. M4 alone added no endpoint or migration. The integrated build includes [M4b schema 010](../../../engineering/delivery.md#schema-010--m4b-02). The [integrated rehearsal](../../acceptance.md) was a separate run after both reviews. Production requires a separate database. Keep staging deployments unchanged. Roll back with dispatch denied, preserve intake, evidence, subscriber decisions and unsettled holds. [Recovery](../../../runbooks/recovery.md) and [release notes](../../../../CHANGELOG.md).
 
 ### Review of 9e5812a · 23 December 2026
 
@@ -21,3 +21,7 @@ M4-01…05, two independent code reviews. A lost response plus opt-out could lea
 ### Review of f0c7180 · 23 December 2026
 
 M4-01…05. Two fresh reviewers checked provider isolation and recovery. The production adapter now requires explicit scoped temporary sessions. Role identity still requires independent platform verification. Capacity covers maximum encoded size and the approved selector from discovery works. Verified pending cancellation, initial refusal versus uncertain admission, same-generation recovery and a synthetic ambiguous login outage without fallback. After round one the repeated queue p95 was 1,059 ms. The login exercise still requires independent paging and identity ownership evidence.
+
+## PR 3 recovery review
+
+24 December 2026 · M4-01…05. [Gate](../../../../src/storage/gate.ts), [producer](../../../../scripts/rollout/product.ts), [decision](../../../../scripts/rollout/decision.ts) and [tests](../../../../test/rollout.test.ts) cover bounded retry, direct acknowledgement, unknown and rejected admissions, cancellation after delivery, durable holds and evidence types. The reference effect handler may repeat after a crash. Deduplicate by business identity across generations. [Restore](../../../../scripts/restore.mjs) reads synthetic consent independently. See [local evidence](../../acceptance.md#pr-3-local-review). Independent recipient, billing, identity and pager evidence remains open. Freeze and reconcile before rollback under the [isolated procedure](../../../runbooks/rollout.md).

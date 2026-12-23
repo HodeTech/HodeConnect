@@ -90,6 +90,7 @@ export class Directory {
         user.otp.validate({ token: code, timestamp: at, window: 0 }) !== 0
       )
         throw new Denied(401);
+      if (this.bucket === window) this.attempts--;
       user.counter = counter;
       for (const [key, s] of this.sessions)
         if (s.grant === user || s.until <= at) this.sessions.delete(key);

@@ -2,18 +2,24 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
-import { mkdtempSync, rmSync, existsSync, renameSync } from "node:fs";
+import { rmSync, existsSync, renameSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { createExplorer } from "../../dist/scripts/explorer/server.js";
 import { randomToken } from "../../dist/src/access/registry.js";
 import { state, checkAWS, sessions } from "./aws.mjs";
 import { controller, database } from "./database.mjs";
-import { runtime, settings } from "./setup.mjs";
+import {
+  runtime,
+  settings,
+  sessionFolder,
+  recoverLocalState,
+} from "./setup.mjs";
 
 process.umask(0o077);
 const done = Promise.withResolvers();
 const children = [];
-let dir,
+let renewal,
+  dir,
   gate,
   explorer,
   expiry,
@@ -48,17 +54,46 @@ function launch(file, env, critical = true) {
   return child;
 }
 async function startup(child, expected) {
-  const [message] = await once(child, "message", {
-    signal: AbortSignal.timeout(20000),
-  });
-  if (message.event !== expected || closing) throw Error();
+  const controller = new AbortController();
+  const signal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(20000),
+  ]);
+  let message;
+  try {
+    if (child.exitCode !== null || child.signalCode !== null)
+      throw new Error("Child exited");
+    [message] = await Promise.race([
+      once(child, "message", { signal }),
+      once(child, "exit", { signal }).then(() => {
+        throw new Error("Child exited");
+      }),
+    ]);
+  } finally {
+    controller.abort();
+  }
+  if (message.event !== expected || closing)
+    throw new Error("Startup interrupted");
+}
+function applySessionScope(bindings) {
+  bindings.domains =
+    process.env.HC_SANDBOX_DOMAINS?.toLowerCase().split(",").filter(Boolean) ??
+    [];
+  bindings.companions = process.env.HC_SANDBOX_COMPANION_QUEUE
+    ? [process.env.HC_SANDBOX_COMPANION_QUEUE]
+    : [];
 }
 async function start() {
   const check = process.argv[2] === "--check";
-  if (process.argv.length !== (check ? 3 : 2)) throw Error();
+  if (process.argv.length !== (check ? 3 : 2))
+    throw new Error("Startup interrupted");
   const { app: application, pin, bindings } = settings(state);
+  stage = "Önceki oturumu ve bekleyen personel denetim kayıtlarını inceleyin.";
+  if (!check) recoverLocalState(state);
   stage =
     "AWS oturumunu pnpm dev:login ile yenileyin ve test izinlerini kontrol edin.";
+  applySessionScope(bindings);
+  const checkedAt = performance.now();
   let roles;
   try {
     roles = await sessions(application, bindings);
@@ -68,7 +103,7 @@ async function start() {
   }
   if (check) {
     console.log(
-      "AWS · Hesap, bölge, SES, test kuyruğu ve iki geçici rol doğrulandı. İleti gönderilmedi.",
+      "AWS · Profil, SES ve kuyruk kontrolleri geçti. İki geçici oturum alındı. Etkin IAM izinlerini ve KMS politikasını ayrıca doğrulayın. İleti gönderilmedi.",
     );
     return;
   }
@@ -77,7 +112,7 @@ async function start() {
   stage =
     "Kalıcı test defteri açılamadı. Docker ve yerel kayıtların bütünlüğünü kontrol edin.";
   const db = await database(state, pin);
-  dir = mkdtempSync(join(state, "session-"));
+  dir = sessionFolder(state, "session-");
   const { app, tls, profile, token, file, env } = runtime(
     dir,
     application,
@@ -111,17 +146,25 @@ async function start() {
     if (message.event === "settled") pending = false;
   });
   const session = randomToken();
-  let currentlyVerified = roles.verified;
+  let currentlyVerified = roles.verified,
+    lastCheck = checkedAt;
   stage = "Konsol açılamadı. 3201 portunu kontrol edin.";
   explorer = createExplorer(app, token, 3200, {
     tls,
     session,
     profile,
+    canonical: roles.canonical,
     verified: (address) =>
       roles.verified(address) && currentlyVerified(address),
-    ready: async () => !closing && !pending && (await gate.ready()),
+    ready: async () =>
+      !closing &&
+      !pending &&
+      (await gate.ready()) &&
+      !closing &&
+      performance.now() - lastCheck < 90000,
     dispatch(id) {
-      if (closing || pending || !worker.connected) throw Error();
+      if (closing || pending || !worker.connected)
+        throw new Error("Startup interrupted");
       pending = true;
       worker.send(id, (error) => {
         if (error) stop(1);
@@ -164,16 +207,23 @@ async function start() {
   expiry = setTimeout(() => stop(), Math.max(0, until - Date.now()));
   async function renew() {
     try {
+      const started = performance.now();
       currentlyVerified = (await checkAWS(app, bindings)).verified;
+      lastCheck = started;
       if (closing) return;
       await gate.renew();
-      if (!closing) watch = setTimeout(renew, 75000);
+      if (!closing)
+        watch = setTimeout(() => {
+          renewal = renew();
+        }, 60000);
     } catch {
       console.error("AWS veya kuyruk kontrolü geçemedi. Gönderim durduruldu.");
       stop(1);
     }
   }
-  watch = setTimeout(renew, 75000);
+  watch = setTimeout(() => {
+    renewal = renew();
+  }, 60000);
   await done.promise;
 }
 try {
@@ -190,6 +240,7 @@ try {
   explorer?.close();
   explorer?.closeAllConnections();
   try {
+    await renewal;
     await gate?.close();
   } catch {
     console.error(

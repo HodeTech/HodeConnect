@@ -1,5 +1,6 @@
+import { Pool } from "pg";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, after } from "node:test";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +20,8 @@ import { Store } from "../src/storage/store.js";
 import { submission } from "../src/api/openapi.js";
 import { iso } from "../src/messages/model.js";
 import { legacy, vault } from "./private-fixture.js";
+const reader = new Pool({ connectionString: process.env.HC_REPORTS_DB! });
+after(() => reader.end());
 function setup(organization = "staff-review") {
   const data = JSON.parse(
     readFileSync("contracts/catalog/console.json", "utf8"),
@@ -119,7 +122,7 @@ test("M4b-02 | one cohort, duplicate evidence, distinct clocks and later complai
     JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
   );
   b.expiresAt = iso(Date.now() + 300000);
-  const before = await read(legacy, app, { days: 7 });
+  const before = await read(reader, app, { days: 7 });
   assert("rate" in before && before.rate === null);
   const m = await store.submit(
     { app, key: app.credentials[0]! },
@@ -139,7 +142,7 @@ test("M4b-02 | one cohort, duplicate evidence, distinct clocks and later complai
   };
   await store.feedback(app, event);
   await store.feedback(app, event);
-  const data = await read(legacy, app, { days: 7 });
+  const data = await read(reader, app, { days: 7 });
   assert("summary" in data);
   assert.equal(data.summary.admitted, 1);
   assert.equal(data.summary.complaints, 1);
@@ -159,13 +162,13 @@ test("M4b-02 | one cohort, duplicate evidence, distinct clocks and later complai
         topic: "test",
       },
     };
-    const report = await read(legacy, provider, { days: 7 }, [], at);
+    const report = await read(reader, provider, { days: 7 }, [], at);
     assert("rate" in report);
     assert.equal(report.rate, null);
     assert.equal(report.feed, at ? "stale" : "missing");
   }
   assert.equal(data.costs[0]!.attempts, 1);
-  const timeline = await read(legacy, app, { days: 1, id: m.id });
+  const timeline = await read(reader, app, { days: 1, id: m.id });
   assert("timeline" in timeline);
   assert.equal(timeline.timeline.length, 2);
   assert(
@@ -173,11 +176,11 @@ test("M4b-02 | one cohort, duplicate evidence, distinct clocks and later complai
       timeline.timeline.find((x) => x.kind === "complaint").received_at,
   );
   assert(!JSON.stringify(timeline).includes("example.org"));
-  const finance = await read(legacy, app, { days: 7, finance: true });
+  const finance = await read(reader, app, { days: 7, finance: true });
   assert(!("summary" in finance));
   assert(!JSON.stringify(finance).includes(m.id));
   const foreign = { ...app, organization: "foreign" };
-  await assert.rejects(read(legacy, foreign, { days: 1, id: m.id }), {
+  await assert.rejects(read(reader, foreign, { days: 1, id: m.id }), {
     status: 404,
   });
 });
@@ -270,7 +273,7 @@ test("M4b-02 | retry backoff does not contaminate the accepted handoff", async (
   assert(second);
   now += 125;
   await store.settleSink(app, second, "retry");
-  const data = await read(legacy, app, { days: 7 });
+  const data = await read(reader, app, { days: 7 });
   assert("summary" in data);
   assert.equal(data.summary.queue[0], 200);
   assert.equal(data.summary.handoff[0], 125);
@@ -294,9 +297,11 @@ test("M4b-02 | conflicts block rates, pending acceptance has age, partial timeli
   assert(job);
   const receiptId = "review-test";
   await store.settle(app, job, { outcome: "accepted", receiptId });
-  const waiting = await read(legacy, app, { days: 7 }, null);
+  const waiting = await read(reader, app, { days: 7 }, null);
   assert("summary" in waiting);
   assert.equal(waiting.summary.submitted, 1);
+  assert.equal(waiting.rate, null);
+  assert.equal(waiting.summary.incomplete, 1);
   assert.equal(waiting.ages[0].state, "submitted");
   assert.equal(waiting.invoiceError, true);
   assert.equal(waiting.costs[0]?.attempts, 1);
@@ -322,14 +327,14 @@ test("M4b-02 | conflicts block rates, pending acceptance has age, partial timeli
     kind: "hard_bounce",
     eventKey: "bounce",
   });
-  const result = await read(legacy, app, { days: 7 });
+  const result = await read(reader, app, { days: 7 });
   assert("summary" in result);
   assert.equal(result.summary.disputed, 1);
   assert.equal(result.summary.submitted, 0);
   assert.equal(result.rate, null);
   assert.equal(result.bounceRate, null);
   assert.equal(result.costs[0]?.attempts, 1);
-  const recent = await read(legacy, app, { days: 1, id: m.id });
+  const recent = await read(reader, app, { days: 1, id: m.id });
   assert("timeline" in recent);
   assert.equal(recent.truncated, true);
   assert.equal(recent.timeline.length, 50);
@@ -357,10 +362,48 @@ test("M4b-02 | late evidence settles cost without inventing direct acknowledgeme
     destination: b.to.address,
     occurredAt: iso(now),
   });
-  const data = await read(legacy, app, { days: 7 });
+  const data = await read(reader, app, { days: 7 });
   assert("summary" in data);
   assert.equal(data.summary.handoff, null);
   assert.equal(data.summary.missing_ack, 1);
+  await store.settle(app, job, { outcome: "accepted", receiptId: "late" });
+  const afterAck = await read(reader, app, { days: 7 });
+  assert("summary" in afterAck);
+  assert.equal(afterAck.summary.missing_ack, 0);
+  assert.equal(afterAck.summary.delivered, 1);
   assert.equal(data.costs[0]?.attempts, 1);
   assert.equal(data.rate, 1);
+});
+
+test("M4b-02 | bucket soft bounces and provider suppressions separately, withhold delayed rates", async () => {
+  for (const kind of ["soft_bounce", "suppressed", "delayed"] as const) {
+    const app = setup("staff-" + kind.replace("_", "-"));
+    const store = new Store(legacy, vault);
+    await store.ready(app);
+    const body = submission(
+      JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
+    );
+    body.expiresAt = iso(Date.now() + 300000);
+    await store.submit({ app, key: app.credentials[0]! }, body, randomToken());
+    const job = await store.claim(app);
+    assert(job);
+    await store.feedback(app, {
+      kind,
+      eventKey: kind,
+      attemptId: job.attemptId,
+      receiptId: kind,
+      destination: body.to.address,
+      occurredAt: iso(Date.now()),
+    });
+    const report = await read(reader, app, { days: 30 });
+    assert("summary" in report);
+    assert.equal(report.summary.soft_bounces, Number(kind === "soft_bounce"));
+    assert.equal(report.summary.suppressed, Number(kind === "suppressed"));
+    assert.equal(report.summary.bounces, 0);
+    assert.equal(report.rate, kind === "delayed" ? null : 0);
+    assert.equal(
+      Date.parse(report.end) - Date.parse(report.start),
+      30 * 86400000,
+    );
+  }
 });

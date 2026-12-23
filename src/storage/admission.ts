@@ -11,7 +11,7 @@ import {
   type Submission,
 } from "../messages/model.js";
 import { ensureCurrent } from "./catalog.js";
-import { selectContent } from "./library.js";
+import { canaryContent, selectContent } from "./library.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { evidenceRoute, binding } from "../messages/render.js";
 import { allowedDelivery } from "../delivery/routing.js";
@@ -129,7 +129,7 @@ export async function admit(
       !t.epoch ||
       !inWindow(r, +now) ||
       b.expectedScope !== s ||
-      content?.version !== 1 ||
+      !canaryContent(content) ||
       end > Date.parse(r.closes)
     )
       throw new Problem(403, "forbidden");

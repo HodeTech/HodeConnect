@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- **M3-02, M3-03** · [SES worker permission fix](docs/roadmap/phases/03-ses/qualification.md#tracking-override). Apply the [disable-only tracking grant](docs/runbooks/ses.md#tracking-permission) to both the worker role and session before startup. Renew the simulator plan digest. Stockholm sandbox delivery confirmed. No API, schema, recipient or retry changes.
+- **M1-05, M2-09, M2-10, M3-02…03, M4-01…05, M4b-01…04** · [PR #3 corrections](docs/roadmap/phases/02-hardening/operations.md#pr-3-review). The isolated `production` profile requires the current `X-HodeConnect-Expected-Scope` header. Retryable throttles preserve the bounded retry. Product recovery preserves review holds. Reports withhold incomplete delivery rates. Apply [010 once and refresh grants](docs/engineering/delivery.md#schema-010--m4b-02). The [sandbox](docs/runbooks/amazon.md) now requires explicit domain and companion queue approval. Recheck AWS configuration and pending staff operations before restart.
+
+- **M3-02, M3-03** · [SES worker permission fix](docs/roadmap/phases/03-ses/qualification.md#tracking-override). Apply the [disable-only tracking grant](docs/runbooks/ses.md#tracking-permission) to both the worker role and session before startup. Renew the simulator plan digest. One correlated Stockholm sandbox delivery event was observed. Inbox placement and qualification remain unverified. No API, schema, recipient or retry changes.
 
 - **M3-02, M3-03** · [Timed sandbox investigation](docs/roadmap/phases/03-ses/qualification.md#timed-sandbox-test) covers region-aware IAM simulation and additional SES quoting formats for redacted test diagnostics. Delivery and retry rules are unchanged.
 
@@ -10,7 +12,7 @@
 
 - **M3-02, M3-03** · [Stockholm sandbox](docs/runbooks/amazon.md#yeni-alıcı) now uses verified SES identities with a temporary recipient policy and the regional sandbox quota. Live startup verified. The standalone named mailbox profile keeps its fixed list. The startup checks did not send a message or file a production request.
 
-- **M3-02, M3-03, M4b-01, M4b-02** · [Local Amazon console](docs/runbooks/amazon.md) with a private staging profile, temporary AWS sessions, mTLS, one confirmed recipient and targeted dispatch. Persistent local PostgreSQL and restricted staff reports use the existing schema. No new public fields, AWS provisioning, automatic sending or production authorization. Offline demos and CI stay synthetic.
+- **M3-02, M3-03, M4b-01, M4b-02** · [Local Amazon console](docs/runbooks/amazon.md) with a private staging profile, temporary AWS sessions, mTLS, one confirmed recipient and targeted dispatch. Persistent local PostgreSQL and restricted staff reports require schema 010 and refreshed role grants. No new public fields, AWS provisioning, automatic sending or production authorization. Offline demos and CI stay synthetic.
 
 - **M4b-01…04** · [Disposable staff panel](docs/runbooks/staff.md) with role checks, cost and event reports and bilingual editor. [Migration 010](db/010.sql) adds receipt, occurrence, first eligibility and direct acceptance times. Reapply [worker grants](db/roles.sql). Disputed evidence suppresses rates. Missing invoice data leaves the ledger available. Reports exclude retry waits from handoff and reject conflicting invoice revisions. Recheck stale editor and control decisions. Apply before startup.
 

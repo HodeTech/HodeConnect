@@ -20,7 +20,7 @@ export async function verifyGate(
     const result = await t.db.query(
       `select clock_timestamp()>=$2 and clock_timestamp()<$3 and
       not exists(select 1 from hm_message where scope=$1 and
-       (state in ('unknown','delayed','complained','bounced','failed','suppressed','retry_wait','expired'))) and
+       (state in ('unknown','delayed','complained','bounced','failed','suppressed','expired'))) and
       not exists(select 1 from hm_review where scope=$1) as ok,not exists(select 1 from hm_message where scope=$1 and (state='submitted' or (state='dispatching' and attempt is distinct from $4))) as ready`,
       [t.s, route.opens, route.closes, current ?? null],
     );

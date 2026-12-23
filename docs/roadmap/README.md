@@ -1,5 +1,7 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
+**24 Aralık 2026 · [PR #3 incelemesi](phases/02-hardening/operations.md#pr-3-review).** Tekrar denemeleri, belirsiz kabul, raporlar ve Amazon ön kontrolleri yerelde doğrulandı. [010 geçişi ve yetki yenileme](../engineering/delivery.md#schema-010--m4b-02) mevcut kurulumlar için de geçerli. Saha kabulü değişmedi.
+
 **23 Aralık 2026 · M3-02, M3-03, M3-05.** Stockholm SES üretim erişimi kapalı. SES API’si `DENIED` gösteriyor. AWS’nin istediği ek bilgiler mevcut destek kaydına iletildi. Yeni değerlendirme bekleniyor. [Yerel konsolda](../runbooks/amazon.md) mesaj takibini kapatmak için eksik olan izin düzeltildi. [Stockholm sandbox denemesinde](phases/03-ses/qualification.md#tracking-override) SES kabulü ve teslimat olayı aynı iletiyle eşleşti. Üretim erişimi ayrı izleniyor.
 
 **23 Aralık 2026 · M4 ve M4b yerel çalışması tamamlandı.** [Karar 0013](../decisions/0013-controlled-release.md) iki aşamanın sınırlarını tanımlar. Dokuz görevin saha kabulü `blocked` durumunda. Gerçek ürün bağlantısı, sağlayıcı gönderimi ve üretim personel erişimi açılmadı.

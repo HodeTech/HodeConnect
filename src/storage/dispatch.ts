@@ -15,7 +15,7 @@ import { verifyGate } from "./gate.js";
 import { features } from "../delivery/features.js";
 import { allowedDelivery } from "../delivery/routing.js";
 import { ensureCurrent } from "./catalog.js";
-import { pinned, type Binding } from "./library.js";
+import { canaryContent, pinned, type Binding } from "./library.js";
 import { randomInt } from "node:crypto";
 import { type App } from "../access/registry.js";
 import { policy } from "../access/control.js";
@@ -54,6 +54,11 @@ export async function claim(
   if (t.epoch !== undefined) if (!(await verifyGate(t, app, t.epoch))) return;
   if (t.epoch === undefined) t.now = new Date(clock());
   const { db, s, now } = t;
+  // Until the throttled message settles, no other canary may pass it.
+  const retryOnly =
+    app.route.type === "ses-canary"
+      ? "and (state='retry_wait' or not exists(select 1 from hm_message where scope=$1 and state='retry_wait'))"
+      : "";
   const r = (
     await db.query<
       Row &
@@ -68,7 +73,7 @@ export async function claim(
         }
     >(
       `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
-   and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${target === undefined ? "" : "and id=$5"} order by priority,due,id limit 1 for update`,
+   ${retryOnly} and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${target === undefined ? "" : "and id=$5"} order by priority,due,id limit 1 for update`,
       target === undefined
         ? [s, waiting, now, skipped]
         : [s, waiting, now, skipped, target],
@@ -114,8 +119,7 @@ export async function claim(
   if (
     !content ||
     (app.route.type === "ses-canary" &&
-      (content.source?.id !== content.source?.base ||
-        content.source?.version !== 1 ||
+      (!canaryContent(content.source) ||
         +r.deadline > Date.parse(app.route.closes))) ||
     expected !== r.route ||
     !destination ||
@@ -235,6 +239,13 @@ export async function settle(t: Tx, attempt: string, result: DispatchResult) {
       await review(t, attempt, "receipt");
       return;
     }
+  }
+  // A correlated direct response may arrive after feedback or the unknown sweep.
+  if (result.outcome === "accepted" && r.state !== "dispatching") {
+    await t.db.query(
+      "update hm_message set acknowledged_at=$3 where scope=$1 and attempt=$2 and acknowledged_at is null",
+      [t.s, attempt, now],
+    );
   }
   const decision = settlement(
     r.state,

@@ -800,6 +800,8 @@ function buildOperations() {
   }
 }
 async function start() {
+  const access = location.hash.slice(1);
+  if (location.hash) window.history.replaceState(null, "", "/");
   const configuration = await fetch("/model.json", {
     credentials: "omit",
     redirect: "error",
@@ -832,8 +834,7 @@ async function start() {
       "Amazon SES · Staging";
     document.querySelector(".session p").textContent =
       "SES sandbox · Doğrulanmış adresler ve alan adları. 202 sonrası Durumu sorgula ile teslimatı izle.";
-    const access = location.hash.slice(1);
-    window.history.replaceState(null, "", "/");
+
     consoleSession = access || prompt("Terminaldeki geçici konsol kodunu gir.");
     if (!/^[a-zA-Z0-9_-]{43}$/.test(consoleSession ?? ""))
       return disconnect("Terminaldeki güncel SES konsolu bağlantısını aç.");

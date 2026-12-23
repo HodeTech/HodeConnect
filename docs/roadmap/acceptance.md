@@ -192,7 +192,7 @@ M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#son
 | T09, T11, T12, T15–17, T27 | [M2-05, M2-07, M2-09, M2-10](phases/02-hardening/operations.md#pr-2-merge), [M2b-05, M2b-09](phases/02b-observability/implementation.md) · Role, restore, short load, alert and release checks. | Sustained capacity, independent recovery, paging and release controls. |
 | T08, T10, T11, T14–16, T36 | [M3-01…05](phases/03-ses/qualification.md#pr-2-merge) · Offline implementation and focused tests. | Full regional and simulator qualification. Preserve the unresolved hold from the earlier [mailbox exercise](phases/03-ses/qualification.md#named-mailbox-exercise). |
 
-[M2-10](phases/02-hardening/documentation.md) keeps the [seven pending decisions](phases/00-scope/review.md) open. M4-01 follows M2c and M3 acceptance. M4b-04 covers the planned template editor. M6-08 covers a possible SMS assessment.
+[M2-10](phases/02-hardening/documentation.md) keeps the [seven pending decisions](phases/00-scope/review.md) open. M4-01 follows M2c and M3 acceptance. M4b-04 covers the locally implemented template editor. External acceptance remains open. M6-08 covers a possible SMS assessment.
 
 ## Offline rollout · 23 December 2026
 
@@ -215,7 +215,7 @@ HodeConnect `development`, Node 22.23.1, pnpm 12.18.0, Docker PostgreSQL 16.15, 
 | [M4-01…05](phases/04-rollout/implementation.md) | `9e5812a` → `f0c7180` → `b68a54d` | On the integrated build, 19 dispatched login jobs had a queue p95 of 693 ms. One further challenge was cancelled. Synthetic restore reached comparison in 992 ms over a 620 ms observed window and correctly kept dispatch frozen. These are individual runs. No real challenge, release or recovery objective was qualified. |
 | [M4b-01…04](phases/04b-console/implementation.md) | `13f6f93` → `73397f5` → `ab1fa7a` | Four staff roles, two locales and 320, 390 and 1440 pixel viewports. The failure drill locked console writes and independently confirmed the original message via REST. Real operator identity, protected audit retention, invoice data, publication approval and human accessibility checks remain open. |
 
-[Local checks](../engineering/delivery.md) passed with the frozen lockfile. `pnpm verify` counted 170 tests plus the receiver. Both browser suites, 15 offline SES cases, catalog preview and archive, restore, alert rules and the observability lab passed. Short quota, review and load exercises passed. The six three-second load samples admitted 12, 24 and 48 intents with metrics off and on. At 16 intents/s the admission p95 was 115.711 and 26.927 ms respectively. Alert queue p95 reached 2.902 s in the overload sample with metrics on. These samples overlap other local work and cannot establish a metrics cost or replace [sustained capacity evidence](../engineering/performance.md).
+[Local checks](../engineering/delivery.md) passed with the frozen lockfile. `pnpm verify` counted 170 tests plus the receiver. The console and staff browser suites, 15 offline SES cases, catalog preview and archive, restore, alert rules and the observability lab passed. Short quota, review and load exercises passed. The six three-second load samples admitted 12, 24 and 48 intents with metrics off and on. At 16 intents/s the admission p95 was 115.711 and 26.927 ms respectively. Alert queue p95 reached 2.902 s in the overload sample with metrics on. The overload sample exceeded the 2 s target. These are local summaries from the integrated M4 and M4b run, separate from earlier [benchmark runs](../engineering/performance.md). The raw integrated samples were not archived with the release. These samples overlap other local work and cannot establish a metrics cost or replace [sustained capacity evidence](../engineering/performance.md).
 
 Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream field acceptance gates open. No new AWS traffic, production credentials, subscriber rollout or customer data were used.
 
@@ -238,3 +238,11 @@ Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream fiel
 ## Tracking override
 
 23 December 2026 · M3-02, M3-03 · T08, T10, T14, T15 · Platform and backend. [Stockholm SES and local PostgreSQL](phases/03-ses/qualification.md#tracking-override) recorded a confirmed tracking permission refusal, a restricted role and session update, then a new intent with one debit and correlated acceptance and delivery. The account is still in the sandbox. Inbox placement and independent provider qualification remain unverified.
+
+## PR 3 local review
+
+24 December 2026 · `96eef4c` follow-up · M1-05, M2-05, M2-07, M2-09, M2-10, M3-02, M3-03, M4-01…05, M4b-01…04 · Backend, platform and staff · [Findings and rollback](phases/02-hardening/operations.md#pr-3-review).
+
+- T01, T05, T06, T08, T09, T10, T11, T12, T14, T15, T16, T17, T19, T31, T37 · [Local checks](../engineering/delivery.md) on macOS arm64, Node 22.23.1, pnpm 12.18 and disposable PostgreSQL 16.15. 175 tests plus the receiver, three Chromium browser suites and 16 synthetic SES cases passed. The [upgrade rehearsal](../../scripts/upgrade-check.mjs) checks retained 009 data and restricted grants.
+- [Recovery rehearsal](../../scripts/restore.mjs) reached comparison in 367 ms over a 164 ms window on this run. Two post-backup attempts, one debit, one reservation and two missing controls were detected. Dispatch stayed frozen. Measurements do not qualify a recovery objective.
+- No cloud commands, recipient tests, real account changes or production decisions. Final lease closure and cloud permission removal after the earlier tracking exercise still require independent evidence.

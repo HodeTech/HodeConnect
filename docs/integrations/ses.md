@@ -1,6 +1,6 @@
 # Amazon SES · Integration qualification
 
-**Local operator test.** Use the [Amazon console](../runbooks/amazon.md) with a [sandbox profile](../../contracts/examples/ses-sandbox-route.json). Choose a verified address or a mailbox in a verified domain. Restart after adding a new identity. The original named test route retains its exact list. The local proxy requires a session and a confirmation for each submission. Keep these headers out of product clients. The API contract stays unchanged. The [offline test](../../scripts/amazon/check.mjs) never invokes AWS.
+**Local operator test.** Use the [Amazon console](../runbooks/amazon.md) with a [sandbox profile](../../contracts/examples/ses-sandbox-route.json). Choose an individually verified address or a mailbox in a verified domain explicitly enabled with `HC_SANDBOX_DOMAINS`. Restart after adding a new identity. The original named test route retains its exact list. The local proxy requires a session and a confirmation for each submission. Keep these headers out of product clients. The API contract stays unchanged. The [offline test](../../scripts/amazon/check.mjs) never invokes AWS.
 
 **State.** [Decision 0008](../decisions/0008-ses-qualification.md) separates offline checks from AWS evidence. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) requires an explicit account policy, capacity tariff and shared safety controls before enabling a simulator. These are deployment prerequisites. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
 
@@ -12,7 +12,7 @@
 
 Use a separate configuration set, topic and queue per application. Pin the exact From address in the application and sender permission. Domain verification alone does not enforce a mailbox restriction. Reissue the offline plan after the resource policy statement IDs change. Product requests and the runtime profile fingerprint are unchanged.
 
-**Local verification.** [Run the offline drill](../runbooks/ses.md#local-rehearsal). For enabled staging SES routes both API and worker must pin the reviewed [profile fingerprints](../runbooks/private.md#simulator-startup). This has no impact on product request formats. A failed or stale heartbeat requires a higher epoch. Intake may still persist and acknowledge late evidence.
+**Local verification.** [Run the offline drill](../runbooks/ses.md#local-rehearsal). For enabled staging SES routes both API and worker (also intake for the local sandbox) must pin the reviewed [profile fingerprints](../runbooks/private.md#simulator-startup). This has no impact on product request formats. A failed or stale heartbeat requires a higher epoch. Intake may still persist and acknowledge late evidence.
 
 ## Interface mapping
 
@@ -29,7 +29,7 @@ For [named mailbox tests](../runbooks/ses.md#named-mailbox-tests) the operator s
 | HodeConnect | AWS | Evidence |
 | --- | --- | --- |
 | Fixed From and optional support | FromEmailAddress, ReplyToAddresses | Match approved route, verify outbound identity and reply destination. |
-| One rendered recipient | Destination.ToAddresses | Route allowlist checked at admission, claim and adapter. Never mix recipients. |
+| One rendered recipient | Destination.ToAddresses | Admission, claim and adapter enforce exact mailbox lists for `ses-test` and `ses-canary` or fixed simulator addresses. For `ses-sandbox`, `allowedRecipient` checks mailbox syntax and excludes simulator destinations. The console proxy separately checks verified identities before forwarding submissions. Temporary IAM grants restrict delivery. Never mix recipients. |
 | Subject, text and HTML | Simple message with UTF-8 content | Review localized rendering and absence of open or click tracking. |
 | Attempt ID and pinned binding | hm_attempt tag and ConfigurationSetName | Inspect mocked command. Confirm tags survive on actual events. |
 | Provider acceptance | SES MessageId | Persist submitted. A response timeout remains unknown, never a fallback trigger. Named tests report bounded diagnostics on the worker. They cannot establish acceptance or authorize another attempt. |

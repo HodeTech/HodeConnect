@@ -1,5 +1,7 @@
 # M4b · Operator experience and reporting
 
+**24 December 2026.** M4b-01…04 · [Staff review](implementation.md#pr-3-staff-review) covers incomplete rates, pending writes, session expiry and editor navigation. External evidence remains open.
+
 **23 December 2026 · M4b-01, M4b-02.** [Amazon test reporting](implementation.md#amazon-test-reporting) adds scoped access to the local mailbox ledger. Production access remains blocked.
 
 **23 December 2026 · [Decision 0013](../../../decisions/0013-controlled-release.md).** Local development and both review rounds are complete. The task states track external qualification. Synthetic evidence cannot satisfy entry or authorize rollout.

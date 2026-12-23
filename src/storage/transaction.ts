@@ -224,18 +224,7 @@ export class Transactions {
       };
       const result = await action(tx);
       await db.query("commit");
-      // The business outcome is final. A failed observer must never trigger a rollback path.
-      try {
-        const committedAt = this.clock();
-        this.obs?.transaction(start, "commit");
-        if (this.obs) {
-          if (tx.replay) this.obs.replay(app);
-          for (const event of tx.committed)
-            this.obs.transition(app, event, committedAt);
-        }
-      } catch {
-        console.error("Post-commit observation failed");
-      }
+      this.observeCommit(start, app, tx);
       return result;
     } catch (error) {
       try {
@@ -250,6 +239,20 @@ export class Transactions {
       throw error;
     } finally {
       db.release(discard);
+    }
+  }
+  private observeCommit(start: number, app: App, tx: Tx) {
+    // The business outcome is final. A failed observer must never trigger a rollback path.
+    try {
+      const committedAt = this.clock();
+      this.obs?.transaction(start, "commit");
+      if (this.obs) {
+        if (tx.replay) this.obs.replay(app);
+        for (const event of tx.committed)
+          this.obs.transition(app, event, committedAt);
+      }
+    } catch {
+      console.error("Post-commit observation failed");
     }
   }
   async ready(app: App) {

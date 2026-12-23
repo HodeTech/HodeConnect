@@ -335,6 +335,26 @@ export async function verifyGrants(admin) {
       "reset role; revoke update(epoch) on hm_intake from hm_inbox; set local role hm_inbox",
     );
     await assert.rejects(verifyRuntime(db, "intake"));
+    await db.query("rollback;begin;set local role hm_inbox");
+    await assert.rejects(
+      db.query("insert into hm_evidence(received_at) values(now())"),
+      { code: "42501" },
+    );
+    for (const ddl of [
+      "alter table hm_evidence alter column received_at drop default",
+      "drop index hm_evidence_received",
+      "grant select(payload) on hm_message to hm_reports",
+      "grant select(scope) on hm_message to hm_reports with grant option",
+      "grant create on database postgres to hm_reports",
+    ]) {
+      await db.query("rollback;begin;set local role hm_reports");
+      await verifyRuntime(db, "reports");
+      await db.query("reset role;" + ddl + ";set local role hm_reports");
+      await assert.rejects(
+        verifyRuntime(db, "reports"),
+        /migration 010|runtime grants/,
+      );
+    }
     const platform = async () => {
       const { rows } =
         await db.query(`select has_function_privilege('public.hm_lease(integer,text,timestamptz,boolean)','EXECUTE')

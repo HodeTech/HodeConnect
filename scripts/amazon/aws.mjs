@@ -2,17 +2,24 @@
 // nor the panel receives the CLI environment or any AWS credentials.
 import { execFile } from "node:child_process";
 import { isDeepStrictEqual, promisify } from "node:util";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { resources } from "../../dist/scripts/ses/plan.js";
+import { sessionFolder } from "./setup.mjs";
+import { existsSync, writeFileSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { disableTrackingGrant } from "../../dist/scripts/ses/permissions.js";
 import { testMailbox } from "../../dist/src/delivery/routing.js";
 import { queueUrl } from "../../dist/src/delivery/ses/events.js";
 const run = promisify(execFile);
+export const awsBinary = [
+  "/usr/local/bin/aws",
+  "/usr/bin/aws",
+  "/opt/homebrew/bin/aws",
+].find(existsSync);
 export const state = join(process.cwd(), ".local", "amazon");
 export const config = join(homedir(), ".aws", "hodeconnect");
 export const awsEnv = {
-  PATH: process.env.PATH,
+  PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
   HOME: homedir(),
   AWS_CONFIG_FILE: join(config, "config"),
   AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
@@ -31,7 +38,7 @@ export const awsOptions = [
 async function aws(...args) {
   try {
     const { stdout } = await run(
-      "aws",
+      awsBinary,
       [...args, ...awsOptions, "--output", "json"],
       { env: awsEnv, timeout: 20000 },
     );
@@ -45,7 +52,126 @@ async function aws(...args) {
   }
 }
 function requireCheck(ok, name) {
-  if (!ok) throw Error("AWS kontrolü başarısız · " + name);
+  if (!ok) throw new Error("AWS kontrolü başarısız · " + name);
+}
+// AWS CLI ordinarily auto-paginates. Refuse truncated or cyclic inventories.
+async function inventory(call, service, command, field, ...params) {
+  const rows = [],
+    seen = new Set();
+  let token;
+  do {
+    const page = await call(
+      service,
+      command,
+      ...params,
+      ...(token ? ["--starting-token", token] : []),
+    );
+    requireCheck(Array.isArray(page?.[field]), "liste biçimi");
+    rows.push(...page[field]);
+    token = page.NextToken;
+    requireCheck(
+      !token ||
+        (typeof token === "string" && !seen.has(token) && seen.size < 20),
+      "liste sınırı",
+    );
+    seen.add(token);
+  } while (token);
+  return rows;
+}
+function policyMatches(raw, expected) {
+  try {
+    const policy = JSON.parse(raw);
+    return (
+      policy.Version === expected.Version &&
+      policy.Statement.length === expected.Statement.length &&
+      expected.Statement.every(({ Sid, ...want }) =>
+        policy.Statement.some(({ Sid, ...actual }) =>
+          isDeepStrictEqual(actual, want),
+        ),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+async function verifyResources(
+  call,
+  r,
+  bindings,
+  domain,
+  sender,
+  topic,
+  source,
+  dead,
+) {
+  const key = topic.KmsMasterKeyId;
+  const metadata = await call("kms", "describe-key", "--key-id", key);
+  const expected = resources(
+    r,
+    { ...bindings, topicKeyId: metadata.KeyMetadata?.KeyId },
+    domain,
+    [sender],
+  );
+  requireCheck(
+    metadata.KeyMetadata?.KeyState === "Enabled" &&
+      metadata.KeyMetadata.Arn === expected.kms.keyArn &&
+      metadata.KeyMetadata.AWSAccountId === r.account,
+    "SNS anahtarı",
+  );
+  requireCheck(
+    policyMatches(topic.Policy, expected.topic.policy) &&
+      policyMatches(source.Policy, expected.queue.policy) &&
+      policyMatches(dead.Policy, expected.dlq.policy),
+    "yayıncı ve kuyruk politikaları",
+  );
+  requireCheck(
+    isDeepStrictEqual(
+      JSON.parse(dead.RedriveAllowPolicy || "{}"),
+      expected.dlq.RedriveAllowPolicy,
+    ),
+    "DLQ kaynak kuyruğu",
+  );
+}
+function recipientInventory(identities, bindings) {
+  // Keep the verified inventory private and session-bound. Never interpolate
+  // an untrusted IAM pattern or policy variable from an email local part.
+  const addresses = new Set(),
+    domains = new Set();
+  for (const item of identities) {
+    const name = item.IdentityName;
+    if (
+      item.VerificationStatus !== "SUCCESS" ||
+      typeof name !== "string" ||
+      /[`$*?{}]/.test(name)
+    )
+      continue;
+    if (item.IdentityType === "EMAIL_ADDRESS" && testMailbox(name))
+      addresses.add(name);
+    if (
+      item.IdentityType === "DOMAIN" &&
+      /^[a-zA-Z0-9.-]+$/.test(name) &&
+      bindings.domains?.includes(name.toLowerCase()) &&
+      testMailbox("test@" + name)
+    )
+      domains.add(name.toLowerCase());
+  }
+  const recipients = [
+    ...addresses,
+    ...Array.from(domains, (name) => "*@" + name),
+  ];
+  requireCheck(
+    recipients.length > 0,
+    "SES doğrulaması tamamlanmış alıcı veya alan adı",
+  );
+  const canonical = (address) =>
+    addresses.has(address)
+      ? address
+      : address.replace(/@[^@]+$/, (part) => part.toLowerCase());
+  const verified = (address) =>
+    testMailbox(address) &&
+    (addresses.has(address) ||
+      domains.has(address.split("@")[1]?.toLowerCase() ?? ""));
+  return { addresses, domains, recipients, verified, canonical };
 }
 export async function checkAWS(app, bindings, call = aws) {
   const r = app.route,
@@ -102,7 +228,7 @@ export async function checkAWS(app, bindings, call = aws) {
       "All",
     ),
     call("cloudformation", "describe-stacks", "--stack-name", bindings.stack),
-    call("sesv2", "list-email-identities"),
+    inventory(call, "sesv2", "list-email-identities", "EmailIdentities"),
     call("sns", "get-topic-attributes", "--topic-arn", topic),
   ]);
   const current = stack.Stacks?.[0];
@@ -117,45 +243,15 @@ export async function checkAWS(app, bindings, call = aws) {
   );
   requireCheck(
     status.ProductionAccessEnabled === false &&
-      status.SendingEnabled &&
+      status.SendingEnabled === true &&
       status.SendQuota?.Max24HourSend - status.SendQuota?.SentLast24Hours >=
         1 &&
       status.SendQuota.MaxSendRate >= 1 &&
-      !status.EnforcementStatus?.includes("SHUTDOWN"),
+      status.EnforcementStatus === "HEALTHY",
     "Stockholm sandbox durumu, gönderim veya kota",
   );
-  // Keep the verified inventory private and session-bound. Never interpolate
-  // an untrusted IAM pattern or policy variable from an email local part.
-  const addresses = new Set(),
-    domains = new Set();
-  for (const item of identities.EmailIdentities ?? []) {
-    const name = item.IdentityName;
-    if (
-      item.VerificationStatus !== "SUCCESS" ||
-      typeof name !== "string" ||
-      /[`$*?{}]/.test(name)
-    )
-      continue;
-    if (item.IdentityType === "EMAIL_ADDRESS" && testMailbox(name))
-      addresses.add(name);
-    if (
-      item.IdentityType === "DOMAIN" &&
-      /^[a-zA-Z0-9.-]+$/.test(name) &&
-      testMailbox("test@" + name)
-    )
-      domains.add(name.toLowerCase());
-  }
-  const recipients = [
-    ...addresses,
-    ...Array.from(domains, (name) => "*@" + name),
-  ];
-  requireCheck(
-    recipients.length > 0,
-    "SES doğrulaması tamamlanmış alıcı veya alan adı",
-  );
-  const verified = (address) =>
-    testMailbox(address) &&
-    (addresses.has(address) || domains.has(address.split("@")[1]));
+  const { addresses, domains, recipients, verified, canonical } =
+    recipientInventory(identities, bindings);
   requireCheck(
     topicStatus.Attributes?.TopicArn === topic &&
       topicStatus.Attributes.KmsMasterKeyId,
@@ -163,25 +259,29 @@ export async function checkAWS(app, bindings, call = aws) {
   );
   requireCheck(
     Object.keys(identity.Policies ?? {}).length === 0 &&
-      identity.VerifiedForSendingStatus &&
+      identity.VerifiedForSendingStatus === true &&
+      identity.FeedbackForwardingStatus === false &&
+      identity.ConfigurationSetName === r.configurationSet &&
+      identity.MailFromAttributes?.MailFromDomain === "bounce." + domain &&
+      identity.MailFromAttributes.BehaviorOnMxFailure === "REJECT_MESSAGE" &&
       identity.DkimAttributes?.Status === "SUCCESS" &&
-      identity.DkimAttributes.SigningEnabled &&
+      identity.DkimAttributes.SigningEnabled === true &&
       identity.MailFromAttributes?.MailFromDomainStatus === "SUCCESS",
     "gönderici, DKIM veya MAIL FROM",
   );
   requireCheck(
-    configuration.SendingOptions?.SendingEnabled !== false &&
+    configuration.SendingOptions?.SendingEnabled === true &&
       configuration.DeliveryOptions?.TlsPolicy === "REQUIRE" &&
       !configuration.TrackingOptions &&
-      configuration.VdmOptions?.DashboardOptions?.EngagementMetrics !==
-        "ENABLED",
+      configuration.VdmOptions?.DashboardOptions?.EngagementMetrics ===
+        "DISABLED",
     "SES yapılandırması",
   );
   const destinations = events.EventDestinations?.filter((x) => x.Enabled);
   requireCheck(
     destinations?.length === 1 &&
       destinations[0].SnsDestination?.TopicArn === topic &&
-      ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT"].every((kind) =>
+      ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT", "REJECT"].every((kind) =>
         destinations[0].MatchingEventTypes.includes(kind),
       ) &&
       !destinations[0].MatchingEventTypes.some((kind) =>
@@ -194,7 +294,9 @@ export async function checkAWS(app, bindings, call = aws) {
   const redrive = JSON.parse(source?.RedrivePolicy || "{}");
   requireCheck(
     source?.QueueArn === sqs &&
-      Number(source.VisibilityTimeout) >= 60 &&
+      Number(source.VisibilityTimeout) === 120 &&
+      Number(source.MessageRetentionPeriod) === 86400 &&
+      Number(dead?.MessageRetentionPeriod) === 345600 &&
       Number(redrive.maxReceiveCount) === 5 &&
       source.SqsManagedSseEnabled === "true" &&
       dead?.QueueArn === sqs + "-dlq" &&
@@ -207,13 +309,41 @@ export async function checkAWS(app, bindings, call = aws) {
       ].every((k) => dead[k] === "0"),
     "test kuyruğu veya DLQ",
   );
-  const subscription = await call(
+  await verifyResources(
+    call,
+    r,
+    bindings,
+    domain,
+    sender,
+    topicStatus.Attributes,
+    source,
+    dead,
+  );
+  const subscriptions = await inventory(
+    call,
     "sns",
     "list-subscriptions-by-topic",
+    "Subscriptions",
     "--topic-arn",
     topic,
   );
-  const connections = subscription.Subscriptions?.filter(
+  const allowedQueues = new Set([
+    sqs,
+    ...(bindings.companions ?? []).map(
+      (q) => "arn:aws:sqs:" + r.region + ":" + r.account + ":" + q,
+    ),
+  ]);
+  requireCheck(
+    subscriptions.length === allowedQueues.size &&
+      subscriptions.every(
+        (x) =>
+          x.Protocol === "sqs" &&
+          x.SubscriptionArn?.startsWith(topic + ":") &&
+          allowedQueues.delete(x.Endpoint),
+      ),
+    "SNS abonelikleri",
+  );
+  const connections = subscriptions.filter(
     (x) => x.Protocol === "sqs" && x.Endpoint === sqs,
   );
   requireCheck(
@@ -228,7 +358,7 @@ export async function checkAWS(app, bindings, call = aws) {
     connections[0].SubscriptionArn,
   );
   requireCheck(
-    sub?.RawMessageDelivery !== "true" &&
+    sub?.RawMessageDelivery === "false" &&
       !sub?.FilterPolicy &&
       sub?.Endpoint === sqs &&
       sub.TopicArn === topic,
@@ -269,11 +399,19 @@ export async function checkAWS(app, bindings, call = aws) {
   );
   return {
     verified,
+    canonical,
     worker: [
       {
         Effect: "Allow",
         Action: "ses:SendEmail",
-        Resource: resources,
+        Resource: [
+          ...new Set([
+            ses + "configuration-set/" + r.configurationSet,
+            ...[domain, ...domains, ...addresses].map(
+              (name) => ses + "identity/" + name,
+            ),
+          ]),
+        ],
         Condition: {
           StringEquals: { "ses:FromAddress": sender },
           "ForAllValues:StringLike": { "ses:Recipients": recipients },
@@ -321,13 +459,14 @@ export async function sessions(app, bindings) {
   ]);
   return {
     verified: grants.verified,
+    canonical: grants.canonical,
     worker: worker.env,
     intake: intake.env,
     until: Math.min(worker.expires, intake.expires) - 60000,
   };
 }
 async function assume(arn, statements) {
-  const dir = mkdtempSync(join(tmpdir(), "hc-policy-"));
+  const dir = sessionFolder(state, "hc-policy-");
   try {
     const file = join(dir, "policy.json");
     const policy = JSON.stringify({

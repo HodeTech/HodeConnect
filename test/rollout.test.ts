@@ -1,3 +1,7 @@
+import { SESv2ServiceException } from "@aws-sdk/client-sesv2";
+import { scopeHeader, previousScopeHeader } from "../src/shared/protocol.js";
+import { allowedRecipient } from "../src/delivery/routing.js";
+import { Problem } from "../src/messages/model.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
@@ -42,12 +46,12 @@ import {
 } from "../scripts/rollout/product.js";
 import { assess, qualifyIdentity } from "../scripts/rollout/decision.js";
 
-function candidate() {
+function candidate(organization = "rollout") {
   const { app, r } = lab("matrix");
   const zone = "notify." + digest(randomToken()).slice(0, 24) + ".com";
   const to = "a@" + zone;
   const now = Date.now();
-  app.organization = "rollout";
+  app.organization = organization;
   app.environment = "production";
   app.workload = digest(randomToken());
   app.catalog!.scope = scope(app);
@@ -99,7 +103,9 @@ function candidate() {
   return { a, r: a.route, to };
 }
 test("M4-01 | private release pins, independent profiles and reserved destinations", (t) => {
-  const { a, r } = candidate();
+  const { a, r, to } = candidate();
+  assert(allowedRecipient(r, to));
+  assert(!allowedRecipient(r, to.replace(/^a@/, "A@")));
   const tmp = mkdtempSync(join(tmpdir(), "hc-review-"));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const file = join(tmp, "review");
@@ -146,7 +152,7 @@ test("M4-01 | private release pins, independent profiles and reserved destinatio
   const write = (v: unknown) =>
     writeFileSync(file, JSON.stringify(v), { mode: 0o600 });
   write(proof);
-  assert.throws(() => new SesTransport(r));
+  assert.throws(() => new SesTransport(r), /Dedicated session required/);
   for (const role of ["api", "worker", "intake"]) {
     const providerFile = join(tmp, "session");
     if (role !== "api") {
@@ -167,6 +173,11 @@ test("M4-01 | private release pins, independent profiles and reserved destinatio
       verifySesStartup([a], role, { ...env, HC_ALLOW_SIMULATOR: "yes" }),
     );
   }
+  const workerEnv = { ...env, HC_CANARY_SESSION: join(tmp, "session") };
+  writeFileSync(workerEnv.HC_CANARY_SESSION, JSON.stringify(sessions[0]), {
+    mode: 0o600,
+  });
+  assert(verifySesStartup([a], "worker", workerEnv));
   for (const p of [
     { m3: digest("different") },
     { approved: { ...proof.approved, restore: false } },
@@ -180,7 +191,10 @@ test("M4-01 | private release pins, independent profiles and reserved destinatio
     })),
   ]) {
     write({ ...proof, ...p });
-    assert.throws(() => verifySesStartup([a], "worker", env));
+    assert.throws(
+      () => verifySesStartup([a], "worker", workerEnv),
+      "approved" in p ? /Missing canary review/ : /Canary review mismatch/,
+    );
   }
   assert.throws(() => registry([a, lab("outage").app]));
   for (const addr of [
@@ -198,7 +212,7 @@ test("M4-01 | private release pins, independent profiles and reserved destinatio
   assert.throws(() => registry([{ ...a, route: { ...r, maxAttempts: 1 } }]));
   assert.throws(() => registry([{ ...a, route: { type: "sink" } }]));
   const impossible = structuredClone(a);
-  impossible.capacity!.application.monthlyMicros = 216;
+  impossible.capacity!.application.monthlyMicros = 1; // Below the cost of one full message.
   assert.throws(() => registry([impossible]));
 });
 test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile one service", async () => {
@@ -236,6 +250,7 @@ test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile o
     return { MessageId: "receipt" + sent.length };
   });
   assert(await dispatch(s.send, a, capture));
+
   assert.equal(await dispatch(s.send, a, capture), false);
   assert.equal(sent.length, 1);
   const deliver = async (index: number, kind: "delivered" | "complaint") => {
@@ -263,7 +278,7 @@ test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile o
   const entries = await scoped(
     worker,
     a,
-    "select m.id,m.state,l.attempt,l.micros from hm_ledger l join hm_message m on m.id=l.message_id",
+    "select m.id,m.state,l.attempt,l.micros from hm_ledger l join hm_message m on m.id=l.message_id where l.outcome='debit'",
   );
   const observed = {
     registry: registryPin(a),
@@ -287,6 +302,25 @@ test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile o
   assert.equal(assess(a, observed, end), "freeze");
   const fresh = { ...observed, through: end };
   assert.equal(assess(a, fresh, end), "review-one-service");
+  for (const invalid of [
+    { pager: "false" },
+    { healthy: 1 },
+    { verified: "true" },
+    { ledger: null },
+    { registry: "wrong" },
+    { from: observed.from + 1 },
+    { through: end + 1 },
+    { through: end - 30001 },
+    { through: Infinity },
+    { disputes: 1 },
+    { ledger: fresh.ledger.slice(1) },
+    { ledger: fresh.ledger.map((m) => ({ ...m, micros: r.budgetMicros })) },
+    { product: [first.id, first.id] },
+    { provider: ["receipt1", "unrelated"] },
+    { product: [null, null] },
+  ]) {
+    assert.equal(assess(a, { ...fresh, ...invalid }, end), "freeze");
+  }
   assert.equal(assess(a, { ...fresh, gaps: 1 }, end), "freeze");
   assert.equal(
     assess(a, { ...fresh, provider: ["receipt1", "receipt1"] }, end),
@@ -382,6 +416,13 @@ test("M4-02 | product restart after commit, duplicate owner, cancellation and su
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
+    if (
+      res.status === 409 &&
+      ((await res.clone().json()) as { code: string }).code === "too_late"
+    )
+      throw new Problem(409, "too_late");
+    if ([400, 401, 403, 404, 409, 422].includes(res.status))
+      throw new DefinitiveRejection(String(res.status));
     assert(res.ok, String(res.status));
     return (await res.json()) as T;
   }
@@ -422,6 +463,14 @@ test("M4-02 | product restart after commit, duplicate owner, cancellation and su
   await p.page();
   assert.equal(p.snapshot().effects.length, 1);
   assert.equal(p.snapshot().messages[1]!.state, "cancelled");
+  await assert.rejects(
+    p.drain(async () => {
+      throw new Error("crash");
+    }),
+    /crash/,
+  );
+  assert(await p.drain(async (key) => assert.equal(key, "one")));
+  assert.equal(await p.drain(async () => assert.fail()), false);
   await p.reconcile(false);
   assert.equal(p.snapshot().feed.frozen, 0);
   assert.equal(p.snapshot().effects.length, 1);
@@ -433,6 +482,7 @@ test("M4-02 | product restart after commit, duplicate owner, cancellation and su
   client.events = async () => ({ items: [] as Event[], nextCursor: "resume" });
   await p.reconcile(true);
   assert.equal(p.snapshot().messages[0]!.rev, 1);
+  await p.reconcile(false);
   assert.equal(p.snapshot().effects.length, 1);
   assert.equal(p.snapshot().feed.frozen, 1);
 });
@@ -483,13 +533,28 @@ test("M4-05 | both locales, peak and retry, expiry from issuance, independent es
   assert(!(await dispatch(store, app, new Sink())));
   const measurement = qualifyIdentity(trials, 19, true, false);
   assert(!measurement.pass);
-  console.log("M4-05 queue p95 ms", measurement.p95);
+  assert(Number.isFinite(measurement.p95));
   const fixed = trials.map((t) => ({
     ...t,
     ready: issued + 300,
     dispatch: issued + 400,
   }));
   assert(qualifyIdentity(fixed, 19, true, true).pass);
+  for (const change of [
+    { locale: "fr-FR" },
+    { dispatch: NaN },
+    { ready: Infinity },
+    { issued: 1.5 },
+  ]) {
+    assert(
+      !qualifyIdentity(
+        [{ ...fixed[0], ...change }, ...fixed.slice(1)],
+        19,
+        true,
+        true,
+      ).pass,
+    );
+  }
   assert(!qualifyIdentity(fixed, 19, false, true).pass);
   assert(!qualifyIdentity(fixed, 19, true, false).pass);
   assert(!qualifyIdentity([...fixed, invalidated], 19, true, true).pass);
@@ -541,6 +606,8 @@ test("M4-02 | lost response and opt-out freeze until a known receipt can be canc
     await p.bind("one", accepted);
     assert.equal(p.snapshot().messages[0]!.state, "cancelled");
     assert.equal(attempts, 1);
+    await p.reconcile(false);
+    assert.equal(p.snapshot().feed.frozen, 0);
   } finally {
     p.close();
   }
@@ -607,7 +674,8 @@ test("M4-05 | ambiguous outage pages once independently and never resends after 
   };
   await dispatch(store, app, port);
   const status = await store.get(caller, m.id);
-  if (status.state === "unknown") alerts.push(status.id);
+  assert.equal(status.state, "unknown");
+  alerts.push(status.id);
   assert.deepEqual(alerts, [m.id]);
   assert.equal((await store.submit(caller, b, key)).id, m.id);
   assert(!(await dispatch(store, app, port)));
@@ -615,4 +683,164 @@ test("M4-05 | ambiguous outage pages once independently and never resends after 
   await store.sweep(app);
   assert(!(await dispatch(store, app, port)));
   assert.equal(calls, 1);
+});
+
+test("M4-02 | parallel refusals, exact post-deadline replay, uncertainty and terminal opt-out", async (t) => {
+  const b = sample("incident"),
+    now = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now });
+  b.expiresAt = iso(now + 60000);
+  let mode = "reject",
+    failStatus = true,
+    failPage = true;
+  const msg: Message = {
+    id: "m",
+    state: "delivered",
+    revision: 4,
+    expiresAt: b.expiresAt,
+    acceptedAt: iso(now),
+    updatedAt: iso(now),
+  };
+  const calls: string[] = [];
+  const p = new Pilot(":memory:", "test/project/service/staging", {
+    submit: async (body, key) => {
+      calls.push(JSON.stringify([body, key]));
+      if (mode === "reject") throw new DefinitiveRejection();
+      if (mode === "lost") throw new Error("lost");
+      return msg;
+    },
+    status: async () => {
+      if (failStatus) throw new Error("offline");
+      return msg;
+    },
+    events: async () => {
+      if (failPage) throw new Error("gap");
+      return { items: [], nextCursor: "empty" };
+    },
+    cancel: async () => {
+      throw new Problem(409, "too_late");
+    },
+  });
+  t.after(() => p.close());
+  for (const invalid of [
+    { expiresAt: "invalid" },
+    { expiresAt: iso(now - 1000) },
+    { to: { address: "*@example.org" } },
+  ])
+    assert.throws(() => p.stage("bad", { ...b, ...invalid }, true, true));
+  p.stage("one", b, true, true);
+  p.stage("never", b, true, true);
+  await Promise.all(
+    [1, 2].map(() => assert.rejects(p.send("one"), DefinitiveRejection)),
+  );
+  await assert.rejects(p.withdraw("absent"), /Unknown transition/);
+  failPage = false;
+  await p.page();
+  mode = "lost";
+  await assert.rejects(p.send("one"), /lost/);
+  mode = "reject";
+  await assert.rejects(p.send("one"), DefinitiveRejection);
+  await assert.rejects(p.page(), /Pending admission/);
+  t.mock.timers.tick(65000);
+  await assert.rejects(p.send("never"), /Expired/);
+  mode = "lookup";
+  await p.send("one");
+  assert.equal(new Set(calls).size, 1);
+  await assert.rejects(p.reconcile(false), /offline/);
+  failStatus = false;
+  failPage = true;
+  await assert.rejects(p.reconcile(false), /gap/);
+  assert.equal(p.snapshot().feed.frozen, 1);
+  failPage = false;
+  await p.reconcile(false);
+  assert.equal(p.snapshot().feed.frozen, 0);
+  await p.withdraw("one");
+  assert.equal(
+    p.snapshot().messages.find((x) => x.business === "one")!.cancelling,
+    0,
+  );
+  assert.equal(await p.drain(async () => assert.fail()), false);
+});
+test("M4-01 | production requires the single current scope header", async (t) => {
+  const { a } = candidate(),
+    token = randomToken();
+  a.credentials[0]!.sha256 = digest(token);
+  const api = server([a], services(a).write);
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  t.after(() => {
+    api.close();
+    api.closeAllConnections();
+  });
+  const address = api.address();
+  assert(address && typeof address === "object");
+  for (const [headers, status] of [
+    [{}, 403],
+    [{ [scopeHeader]: "wrong" }, 403],
+    [{ [previousScopeHeader]: scope(a) }, 403],
+    [{ [scopeHeader]: scope(a), [previousScopeHeader]: scope(a) }, 400],
+    [{ [scopeHeader]: scope(a) }, 404],
+  ] as const) {
+    const res: Response = await fetch(
+      "http://127.0.0.1:" + address.port + "/v1/nonexistent",
+      {
+        headers: { authorization: "Bearer " + token, ...headers } as Record<
+          string,
+          string
+        >,
+      },
+    );
+    assert.equal(res.status, status);
+  }
+});
+
+test("M4-04 | throttle permits only the due retry, preserving attempt limits", async () => {
+  const { a, r, to } = candidate("retry");
+  const s = services(a);
+  for (const store of [s.write, s.send, s.inbox]) await store.ready(a);
+  await gate(a);
+  await intakeHeartbeat(intake, a, 1, true);
+  s.body.expectedScope = scope(a);
+  s.body.to.address = to;
+  s.body.expiresAt = iso(Math.min(Date.parse(r.closes), Date.now() + 300000));
+  const first = await s.post();
+  s.body.to.address = r.allowlist[1]!;
+  const second = await s.post();
+  const sent: string[] = [];
+  const capture = new SesTransport(r, async (cmd) => {
+    sent.push(cmd.input.Destination!.ToAddresses![0]!);
+    return { MessageId: "retry-only" };
+  });
+  let throttled = "";
+  const throttle = new SesTransport(r, async (cmd) => {
+    throttled = cmd.input.Destination!.ToAddresses![0]!;
+    throw new SESv2ServiceException({
+      name: "TooManyRequestsException",
+      $fault: "client",
+      $metadata: { httpStatusCode: 429, attempts: 1, requestId: "limited" },
+    });
+  });
+  assert(await dispatch(s.send, a, throttle));
+  const [waiting] = await scoped(
+    worker,
+    a,
+    "select id,due from hm_message where state='retry_wait'",
+  );
+  assert(waiting);
+  assert.equal(
+    await dispatch(
+      s.send,
+      a,
+      capture,
+      undefined,
+      waiting.id === first.id ? second.id : first.id,
+    ),
+    false,
+  );
+  await new Promise((resolve) =>
+    setTimeout(resolve, Math.max(1, +waiting.due - Date.now() + 50)),
+  );
+
+  assert(await dispatch(s.send, a, capture));
+  assert.deepEqual(sent, [throttled]);
 });

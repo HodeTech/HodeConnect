@@ -42,7 +42,7 @@ async function main() {
   if (
     (!isolated && !process.env.HC_DB) ||
     !HC_REGISTRY ||
-    !/^(0|[1-9][0-9]{0,4})$/.test(HC_PORT) ||
+    !/^(0|[1-9]\d{0,4})$/.test(HC_PORT) ||
     Number(HC_PORT) > 65535 ||
     (process.env.HC_PRIVATE !== undefined && !isolated) ||
     (HC_MODE !== "api" &&
@@ -85,7 +85,7 @@ async function main() {
       apps.length !== 1 ||
       apps[0]?.route.type !== "ses-sandbox")
   )
-    throw Error("Console dispatch requires a private mailbox worker");
+    throw new Error("Console dispatch requires a private mailbox worker");
   const deployment =
     isolated && HC_MODE !== "all"
       ? ({ role: HC_MODE, epoch } as const)
@@ -109,7 +109,21 @@ async function main() {
   const shutdown = () => stop.abort();
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
-  if (process.send && isolated && apps[0]?.route.type === "ses-sandbox")
+  const expiry =
+    session &&
+    setTimeout(
+      shutdown,
+      Math.max(
+        0,
+        Math.min(2147483647, +session.expiration - Date.now() - 15000),
+      ),
+    );
+  if (
+    process.send &&
+    isolated &&
+    (apps[0]?.route.type === "ses-sandbox" ||
+      apps[0]?.route.type === "ses-canary")
+  )
     process.once("disconnect", shutdown);
   const tasks: Promise<void>[] = [];
   let api: ReturnType<typeof server> | undefined;
@@ -245,6 +259,7 @@ async function main() {
     monitoring?.obs.startedServing();
     if (!signal.aborted) await once(signal, "abort");
   } finally {
+    clearTimeout(expiry);
     shutdown();
     monitoring?.obs.drain();
     if (api?.listening)

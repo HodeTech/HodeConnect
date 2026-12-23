@@ -3,7 +3,7 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 export function certificates(dir: string) {
   function ssl(...args: string[]) {
-    execFileSync("openssl", args, { cwd: dir, stdio: "ignore" });
+    execFileSync("/usr/bin/openssl", args, { cwd: dir, stdio: "ignore" });
   }
   const key = ["-newkey", "rsa:2048", "-nodes", "-sha256"];
   writeFileSync(

@@ -1,20 +1,38 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  linkSync,
+  rmSync,
+} from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { Client } from "pg";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { randomToken, scope } from "../../dist/src/access/registry.js";
+import { verifyRuntime } from "../../dist/src/access/database.js";
 import { leaseRoute } from "../../dist/src/messages/render.js";
 
-const docker = (args, env = {}) =>
-  execFileSync("docker", args, {
-    env: { ...process.env, ...env },
+const dockerBinary = [
+  "/usr/bin/docker",
+  "/usr/local/bin/docker",
+  "/opt/homebrew/bin/docker",
+].find(existsSync);
+const docker = (args, env = {}) => {
+  if (!dockerBinary) throw new Error("Docker required");
+  return execFileSync(dockerBinary, args, {
+    env: {
+      HOME: process.env.HOME,
+      PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+      ...env,
+    },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 60000,
   }).trim();
+};
 const roles = [
   "hm_api",
   "hm_worker",
@@ -42,13 +60,57 @@ function client(url) {
 // A missing or changed installation is never silently replaced on restart.
 export async function database(root, profilePin, name = "hc-amazon-staging") {
   const path = join(root, "database.json");
-  const fresh = !existsSync(path);
-  if (fresh) {
+  const endpoint = docker([
+    "context",
+    "inspect",
+    "--format",
+    "{{.Endpoints.docker.Host}}",
+  ]);
+  if (!endpoint.startsWith("unix://")) throw new Error("Local Docker required");
+  if (!existsSync(path)) await install(root, path, profilePin, name);
+  return reopen(path, profilePin, name);
+}
+const setupLabel = "com.hodeconnect.install";
+function abandoned(marker, name, path) {
+  if (!existsSync(marker)) return;
+  const { pid, token } = JSON.parse(protectedFile(marker));
+  if (!Number.isSafeInteger(pid) || pid < 1 || !/^[a-f0-9]{32}$/.test(token))
+    throw new Error("Review interrupted setup");
+  try {
+    process.kill(pid, 0);
+    throw new Error("Database setup in progress");
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
+  const id = docker([
+    "ps",
+    "-aq",
+    "--no-trunc",
+    "--filter",
+    "name=^/" + name + "$",
+    "--filter",
+    "label=" + setupLabel + "=" + token,
+  ]);
+  if (existsSync(path)) throw new Error("Existing installation");
+  if (/^[a-f0-9]{64}$/.test(id)) docker(["rm", "-fv", id]);
+  rmSync(marker);
+  rmSync(marker + ".ready", { force: true });
+}
+async function install(root, path, profilePin, name) {
+  const marker = join(root, "database.pending");
+  abandoned(marker, name, path);
+  const token = randomBytes(16).toString("hex");
+  storeFile(marker, { token, pid: process.pid });
+  let container;
+  try {
+    if (existsSync(path)) throw new Error("Existing installation");
     const password = randomToken();
-    const container = docker(
+    container = docker(
       [
         "run",
         "-d",
+        "--label",
+        setupLabel + "=" + token,
         "--name",
         name,
         "-p",
@@ -62,13 +124,13 @@ export async function database(root, profilePin, name = "hc-amazon-staging") {
     const passwords = Object.fromEntries(
       roles.map((role) => [role, randomBytes(32).toString("hex")]),
     );
-    storeFile(path, {
+    const data = {
       container,
       profilePin,
       passwords,
       lookup: randomToken(),
       payload: randomToken(),
-    });
+    };
     const port = localPort(container);
     let admin;
     try {
@@ -80,7 +142,7 @@ export async function database(root, profilePin, name = "hc-amazon-staging") {
           break;
         } catch {
           await admin.end();
-          if (i === 59) throw Error("Database startup");
+          if (i === 59) throw new Error("Database startup");
           await pause(250);
         }
       }
@@ -101,30 +163,40 @@ export async function database(root, profilePin, name = "hc-amazon-staging") {
             "' nosuperuser nobypassrls noinherit",
         );
       await admin.query(readFileSync("db/roles.sql", "utf8"));
-      await admin.query(`grant select(scope) on hm_stream to hm_operator;
+      await admin.query(
+        `grant select(scope) on hm_stream to hm_operator;
         grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;
-        grant select(scope,id,state,profile,revision,admitted,changed,due,attempt,initial_due,acknowledged_at,deadline) on hm_message to hm_reports;
-        grant select(scope,message_id,kind,occurred_at,received_at) on hm_evidence to hm_reports;
-        grant select(scope,attempt) on hm_review to hm_reports;
-        grant select(scope,attempt,message_id,created,tariff,micros,outcome) on hm_ledger to hm_reports;
-        grant select(scope,route,epoch,checked,healthy) on hm_intake to hm_reports;`);
+        ` + readFileSync("db/reports.sql", "utf8"),
+      );
     } finally {
       await admin?.end();
     }
+    // Publish only after a successful migration, grant setup and disconnect.
+    storeFile(marker + ".ready", data);
+    linkSync(marker + ".ready", path);
+  } catch (error) {
+    if (container && /^[a-f0-9]{64}$/.test(container) && !existsSync(path))
+      docker(["rm", "-fv", container]);
+    throw error;
+  } finally {
+    rmSync(marker + ".ready", { force: true });
+    rmSync(marker, { force: true });
   }
+}
+async function reopen(path, profilePin, name) {
   const saved = JSON.parse(protectedFile(path));
   if (
     saved.profilePin !== profilePin ||
     !/^[a-f0-9]{64}$/.test(saved.container)
   )
-    throw Error("Database binding mismatch");
+    throw new Error("Database binding mismatch");
   const [id, running] = docker([
     "inspect",
     "--format",
     "{{.Id}} {{.State.Running}}",
     name,
   ]).split(" ");
-  if (saved.container !== id) throw Error("Database identity mismatch");
+  if (saved.container !== id) throw new Error("Database identity mismatch");
   if (running !== "true") {
     docker(["start", id]);
     for (let attempt = 0; attempt < 60; attempt++) {
@@ -132,12 +204,26 @@ export async function database(root, profilePin, name = "hc-amazon-staging") {
         docker(["exec", id, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]);
         break;
       } catch {
-        if (attempt === 59) throw Error("Database unavailable");
+        if (attempt === 59) throw new Error("Database unavailable");
         await pause(250);
       }
     }
   }
   const port = localPort(id);
+  for (const [role, login] of [
+    ["reports", "hm_reports"],
+    ["intake", "hm_inbox"],
+    ["worker", "hm_worker"],
+    ["api", "hm_api"],
+  ]) {
+    const check = client(url(login, saved.passwords[login], port));
+    try {
+      await check.connect();
+      await verifyRuntime(check, role);
+    } finally {
+      await check.end();
+    }
+  }
   return {
     id,
     lookup: saved.lookup,
@@ -148,7 +234,7 @@ export async function database(root, profilePin, name = "hc-amazon-staging") {
 function localPort(id) {
   const binding = docker(["port", id, "5432/tcp"]);
   if (!/^127\.0\.0\.1:\d+$/.test(binding))
-    throw Error("Unexpected database listener");
+    throw new Error("Unexpected database listener");
   return Number(binding.split(":")[1]);
 }
 function url(role, password, port) {
@@ -161,9 +247,11 @@ export async function controller(db, app, until) {
     route = leaseRoute(app);
   const gate = client(db.connection("hm_platform")),
     read = client(db.connection("hm_reports"));
+  let closing = false;
   let enabled = false,
     epoch;
   async function lease(value) {
+    if (value) enabled = true;
     await gate.query(
       "select * from hm_lease($1,$2,least(clock_timestamp()+interval '150 seconds',$3::timestamptz),$4)",
       [epoch, route, new Date(until), value],
@@ -171,6 +259,7 @@ export async function controller(db, app, until) {
     enabled = value;
   }
   async function close() {
+    closing = true;
     try {
       if (enabled) await lease(false);
     } finally {
@@ -189,7 +278,7 @@ export async function controller(db, app, until) {
         )
       ).rows[0].ok
     )
-      throw Error("Console already running");
+      throw new Error("Console already running");
     const prior = (
       await gate.query(
         "select epoch,enabled and valid_until>clock_timestamp() as enabled from hm_gate where scope=$1",
@@ -203,7 +292,7 @@ export async function controller(db, app, until) {
       )
     ).rows[0];
     if (prior?.enabled)
-      throw Error("Previous lease not closed. Review required");
+      throw new Error("Previous lease not closed. Review required");
     epoch = Math.max(prior?.epoch ?? 0, intake.epoch ?? 0) + 1;
     async function healthy() {
       const state = await read.query(
@@ -235,7 +324,8 @@ export async function controller(db, app, until) {
       ready,
       close,
       async renew() {
-        if (!(await healthy())) throw Error("SQS heartbeat missing");
+        if (!(await healthy())) throw new Error("SQS heartbeat missing");
+        if (closing) return;
         await lease(true);
       },
     };

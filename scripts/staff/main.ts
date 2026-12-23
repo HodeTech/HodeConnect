@@ -1,8 +1,13 @@
-import { observeConnectionLoss } from "../../src/access/database.js";
+import { protectedFile } from "../../src/access/tls.js";
+import {
+  observeConnectionLoss,
+  verifyRuntime,
+  verifyPrivileges,
+} from "../../src/access/database.js";
 import { Pool } from "pg";
 import { once } from "node:events";
 import { join } from "node:path";
-import { writeFileSync, readFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { registry, scope } from "../../src/access/registry.js";
 import { Directory, roles } from "./access.js";
 import { Backend } from "./backend.js";
@@ -25,8 +30,10 @@ process.once(
     amazon?: { until: number; profile: string };
   }) => {
     try {
-      const [app] = registry(JSON.parse(readFileSync(file, "utf8")));
-      if (!app) throw Error();
+      const [app, ...extra] = registry(
+        JSON.parse(protectedFile(file, 1048576).toString()),
+      );
+      if (!app || extra.length) throw new Error("One staff scope required");
       const users = new Directory();
       const until = amazon?.until ?? Date.now() + 3600000;
       const login = join(dir, "accounts.json");
@@ -50,11 +57,16 @@ process.once(
         );
         return db;
       };
+      const reports = pool(reader),
+        controls = pool(operator);
+      await verifyRuntime(reports, "reports");
+      if (!(await verifyPrivileges(controls, "operator")))
+        throw new Error("Unexpected operator grants");
       const backend = new Backend(
         app,
-        amazon ? "" : readFileSync(join(dir, "template-token"), "utf8"),
-        pool(reader),
-        pool(operator),
+        amazon ? "" : protectedFile(join(dir, "template-token")).toString(),
+        reports,
+        controls,
         users,
         join(dir, "staff-audit"),
         amazon?.profile,
@@ -66,7 +78,7 @@ process.once(
       console.log(
         (amazon ? "SES login" : "Demo login") +
           " · node scripts/staff-code.mjs '" +
-          login +
+          login.replaceAll("'", "'\\''") +
           "' " +
           (amazon ? "operations" : "editor"),
       );

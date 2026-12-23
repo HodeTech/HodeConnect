@@ -65,7 +65,7 @@ export function reconcile(
 
 const cohort = `with facts as (
  select m.id,m.state,m.admitted,m.initial_due as due,m.changed,m.profile,
-   l.accepted,l.first_at,l.transport,l.disputed,(e.delivered or m.state='delivered') delivered,e.complaint,e.bounce,e.missing
+   l.accepted,l.first_at,l.transport,l.disputed,(e.delivered or m.state='delivered') delivered,e.complaint,e.bounce,e.soft,e.suppressed,e.missing
  from hm_message m left join lateral (
  select bool_or(outcome='debit') accepted,min(created) first_at,
  min(m.acknowledged_at-a.created) filter(where outcome='debit' and a.attempt=m.attempt and m.acknowledged_at>=a.created) transport,
@@ -73,7 +73,7 @@ const cohort = `with facts as (
  from hm_ledger a where a.scope=m.scope and a.message_id=m.id
  ) l on true left join lateral (
  select bool_or(kind='delivered') delivered,bool_or(kind='complaint') complaint,
- bool_or(kind='hard_bounce') bounce,bool_or(occurred_at is null or received_at is null) missing
+ bool_or(kind='hard_bounce') bounce,bool_or(kind='soft_bounce') soft,bool_or(kind='suppressed') suppressed,bool_or(occurred_at is null or received_at is null) missing
  from hm_evidence where scope=m.scope and message_id=m.id
  ) e on true where m.scope=$1 and admitted >= $2 and admitted < $3
 )
@@ -82,7 +82,10 @@ select count(*)::int admitted,
  count(*) filter(where delivered)::int delivered,
  count(*) filter(where complaint)::int complaints,
  count(*) filter(where bounce)::int bounces,
- count(*) filter(where disputed or missing or (delivered or complaint or bounce) and accepted is not true)::int incomplete,
+ count(*) filter(where soft)::int soft_bounces,
+ count(*) filter(where suppressed or state='suppressed')::int suppressed,
+ count(*) filter(where disputed or missing or state in ('submitted','unknown','delayed','dispatching')
+   or (delivered or complaint or bounce or soft or suppressed) and accepted is not true)::int incomplete,
  count(*) filter(where disputed)::int disputed,
  count(*) filter(where accepted and transport is null)::int missing_ack,
  count(*) filter(where state='submitted')::int submitted,
@@ -100,6 +103,46 @@ const billing = `select tariff->>'currency' currency,
  coalesce(sum(micros) filter(where outcome is null),0)::text held,
  count(*) filter(where outcome='debit')::int attempts
  from hm_ledger where scope=$1 and created >=$2 and created <$3 group by 1`;
+async function timelineFor(db: import("pg").PoolClient, s: string, id: string) {
+  const { rows } = await db.query(
+    "select id,state,profile,revision,admitted,changed,due,deadline from hm_message where scope=$1 and id=$2",
+    [s, id],
+  );
+  if (!rows[0]) throw new Denied(404);
+  const timeline = await db.query(
+    "select kind,occurred_at,received_at from hm_evidence where scope=$1 and message_id=$2 order by received_at desc nulls last, occurred_at desc nulls last, kind limit 51",
+    [s, id],
+  );
+  return {
+    message: rows[0],
+    timeline: timeline.rows.slice(0, 50),
+    truncated: timeline.rows.length > 50,
+  };
+}
+
+function invoiceCosts(
+  rows: Cost[],
+  invoices: unknown,
+  s: string,
+  start: string,
+  end: string,
+) {
+  let costs,
+    invoiceError = false;
+  try {
+    costs = reconcile(rows, invoices, s, start, end);
+  } catch (e) {
+    if (!(e instanceof z.ZodError || e instanceof Denied)) throw e;
+    invoiceError = true;
+    costs = reconcile(rows, [], s, start, end);
+  }
+  return { costs, invoiceError };
+}
+function feedStatus(app: App, heartbeat: number | undefined, now: number) {
+  if (app.route.type === "sink") return "synthetic";
+  if (heartbeat === undefined) return "missing";
+  return heartbeat > now || now - heartbeat > 30000 ? "stale" : "current";
+}
 export async function read(
   pool: Pool,
   app: App,
@@ -113,22 +156,7 @@ export async function read(
   try {
     await db.query("begin isolation level repeatable read read only");
     await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
-    if (request.id) {
-      const { rows } = await db.query(
-        "select id,state,profile,revision,admitted,changed,due,deadline from hm_message where scope=$1 and id=$2",
-        [s, request.id],
-      );
-      if (!rows[0]) throw new Denied(404);
-      const timeline = await db.query(
-        "select kind,occurred_at,received_at from hm_evidence where scope=$1 and message_id=$2 order by received_at desc nulls last, occurred_at desc nulls last, kind limit 51",
-        [s, request.id],
-      );
-      return {
-        message: rows[0],
-        timeline: timeline.rows.slice(0, 50),
-        truncated: timeline.rows.length > 50,
-      };
-    }
+    if (request.id) return await timelineFor(db, s, request.id);
     const instant: Date = (
       await db.query("select transaction_timestamp() as snapshot_at")
     ).rows[0].snapshot_at;
@@ -142,15 +170,7 @@ export async function read(
       end = new Date(Date.parse(start) + request.days * 86400000).toISOString();
     const args = [s, start, end];
     const { rows } = await db.query<Cost>(billing, args);
-    let costs,
-      invoiceError = false;
-    try {
-      costs = reconcile(rows, invoices, s, start, end);
-    } catch (e) {
-      if (!(e instanceof z.ZodError || e instanceof Denied)) throw e;
-      invoiceError = true;
-      costs = reconcile(rows, [], s, start, end);
-    }
+    const { costs, invoiceError } = invoiceCosts(rows, invoices, s, start, end);
     const range = {
       start,
       end,
@@ -178,14 +198,7 @@ export async function read(
       );
       if (status.rows[0]) heartbeat = +status.rows[0].checked;
     }
-    const feed =
-      app.route.type === "sink"
-        ? "synthetic"
-        : heartbeat === undefined
-          ? "missing"
-          : heartbeat > +instant || +instant - heartbeat > 30000
-            ? "stale"
-            : "current";
+    const feed = feedStatus(app, heartbeat, +instant);
     const rate =
       summary.accepted &&
       !summary.incomplete &&

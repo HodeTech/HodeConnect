@@ -115,7 +115,7 @@ Every successful application request now requires the control store. A valid reg
 | HTTP | Code | Client handling |
 | --- | --- | --- |
 | 400 / 413 / 415 | bad_request / oversized / unsupported_media | Repair encoding, syntax, size or content type. |
-| 401 / 403 | unauthenticated / forbidden | Fix credentials or grants. Do not try another project. |
+| 401 / 403 | unauthenticated / forbidden | Check credentials and grants. Production requires `X-HodeConnect-Expected-Scope`. Missing, wrong or legacy-only scope returns 403. Both spellings together return 400. Do not try another project. |
 | 404 / 410 | missing / cursor_expired | Hide foreign records. Reconcile an expired feed. |
 | 409 | conflict / too_late | Investigate a changed intent or a lost cancellation race. |
 | 422 | invalid_message | Fix the input. A safe top-level field hint is optional and can be absent for ambiguous schema failures. |

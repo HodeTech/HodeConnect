@@ -109,7 +109,7 @@ function validateDelivery(a: App, unique: (value: string) => void) {
 export function registry(input: unknown): App[] {
   const apps = z.array(application).min(1).parse(input);
   if (apps.length !== 1 && apps.some((a) => a.environment === "production"))
-    throw Error("Dedicated production process required");
+    throw new Error("Dedicated production process required");
   const seen = new Set<string>();
   const unique = (value: string) => {
     if (seen.has(value))

@@ -29,4 +29,6 @@ Fatura deneyi için yalnız sentetik kayıtları giriş dosyasının yanındaki 
 
 ## Sınırlar
 
-`Ctrl+C` veya bir saat sonunda geçici veritabanı ve hesap dosyaları silinir. Panel hatasında servis bağımsız çalışabilir. Komut satırı ve API kontrolünü ayrıca doğrulayın. Prova tek makinede parola ve TOTP üretir. İki faktörün bağımsız teslimi, gerçek personel kimliği ve ayrıcalık artışı onayı, korumalı denetim arşivi, kişisel veriler, gerçek faturalar ve erişilebilirlik kullanıcı çalışması [M4b](../roadmap/phases/04b-console/README.md) kabulünde ayrıca doğrulanır. Bu sunucuyu yayınlamayın.
+Rapor dönemi UTC takvim günlerini kapsar. Bitiş sınırı hariçtir. `asOf` raporun okuma zamanıdır. Zamanı eksik kayıtlar ve henüz kesinleşmeyen teslimatlar sıfır gecikme veya başarı sayılmaz. Geçici retler ile bastırılan iletileri kalıcı retlerden ayrı inceleyin.
+
+[SES staging panelinde](amazon.md) duraklatma ve erişim iptali kalıcıdır. Yalnız `pnpm demo:staff` için `Ctrl+C` veya bir saat sonunda geçici veritabanı ve hesap dosyaları silinir. Panel hatasında servis bağımsız çalışabilir. Komut satırı ve API kontrolünü ayrıca doğrulayın. Prova tek makinede parola ve TOTP üretir. İki faktörün bağımsız teslimi, gerçek personel kimliği ve ayrıcalık artışı onayı, korumalı denetim arşivi, kişisel veriler, gerçek faturalar ve erişilebilirlik kullanıcı çalışması [M4b](../roadmap/phases/04b-console/README.md) kabulünde ayrıca doğrulanır. Bu sunucuyu yayınlamayın.

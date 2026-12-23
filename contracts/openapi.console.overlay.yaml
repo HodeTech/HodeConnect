@@ -50,6 +50,23 @@ actions:
                 description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
             x-hodeconnect-console:
               hint: Şablonu seç ve JSON gövdesini düzenle. Göndermeden önce etkin ortamı kontrol et.
+              sandbox:
+                description: Operatör onayıyla tek alıcıya gerçek bir SES deneme iletisi gönderir. Planlama, yanıt profili ve kopyalar kapalıdır.
+                success: İstek kuyruğa alındı. Teslimatı id ile Durumu sorgula üzerinden izle.
+                hint: Göndermeden önce son alıcı adresini ve değişkenleri kontrol et.
+                fields:
+                  X-HodeConnect-Session: Konsolun geçici oturum başlığıdır. Konsol otomatik ekler. Paylaşma.
+                  X-HodeConnect-Confirm: Yalnız gönderim onayından sonra konsol ses-sandbox değerini ekler.
+                  Idempotency-Key: Her yeni işlem için ayrı anahtar kullan. Sonucu belirsiz istekte anahtar ve içeriği koru.
+                  to.address: SES tarafından doğrulanan tek adres veya oturum için açıkça onaylı doğrulanmış alan adındaki alıcı.
+                  expiresAt: En fazla 15 dakika ileriye UTC son tarih gir.
+                usage:
+                  alerts: monitor-change v1 için monitor, state ve incidentId değerlerini gir.
+                errors:
+                  console_session_required: Terminaldeki geçerli bağlantıyı aç.
+                  recipient_not_allowed: Alıcı doğrulamasını ve tek alıcı koşulunu kontrol et.
+                  ses_busy: Önce geçerli işlemin sonucunu bekle.
+                  ses_not_ready: İşçi, teslimat kanıtı ve kota durumunu kontrol et.
               beforeHint: Kopyalı örnekte body.to.cc.0.address ile ilk CC adresini düzenle.
               permission: messages.write
               fields:

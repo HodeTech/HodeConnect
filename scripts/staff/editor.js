@@ -69,7 +69,28 @@ export async function library(ui) {
       list.append(b);
     }
     if (!list.childElementCount)
-      list.append(el("p", t("Eşleşme yok.", "No matching templates.")));
+      list.append(
+        el(
+          "p",
+          items.length
+            ? t("Eşleşme yok.", "No matching templates.")
+            : t("Şablon yok.", "No templates."),
+        ),
+      );
+    if (
+      selected &&
+      !list.querySelector('[aria-current="true"]') &&
+      items.length
+    )
+      list.append(
+        el(
+          "small",
+          t(
+            "Açık şablon filtre dışında.",
+            "The open template is outside this filter.",
+          ),
+        ),
+      );
   }
   for (const s of [sender, status, language]) s.onchange = choices;
   const version = (id, v) => command("version", { id, version: v });
@@ -96,6 +117,11 @@ export async function library(ui) {
     }
     panel.querySelector("h2")?.focus();
   }
+  function focusResult(element) {
+    element.tabIndex = -1;
+    element.focus();
+    element.scrollIntoView({ block: "nearest" });
+  }
   async function loadTemplate(id, creating) {
     const head = await command("head", { id });
     const saved = await version(id, head.latest);
@@ -108,6 +134,10 @@ export async function library(ui) {
     name.placeholder = "custom.outage";
     name.maxLength = 55;
     name.dataset.field = "id";
+    name.dataset.hint = t(
+      "custom. ile başlayın. Küçük İngilizce harf, rakam veya tire kullanın.",
+      "Start with custom. and use lowercase letters, digits or hyphens.",
+    );
     const info = box(
       "card",
       box(
@@ -164,97 +194,115 @@ export async function library(ui) {
           open(id, true),
         ),
       );
-    const params = box(
-      "stack",
-      el("h3", t("API parametreleri", "API parameters")),
-    );
-    for (const [key, v] of Object.entries(schema.variables.properties)) {
-      const types = [
-        v.type ?? (v.const !== undefined ? typeof v.const : null),
-        v.const !== undefined ? "= " + v.const : null,
-        v.format,
-        v.enum?.join(" / "),
-        v.minimum != null ? "≥ " + v.minimum : null,
-        v.maximum != null ? "≤ " + v.maximum : null,
-        v.maxLength ? t("en çok ", "max ") + v.maxLength : null,
-      ].filter(Boolean);
-      params.append(
-        box(
-          "row",
-          el("code", key),
-          el(
-            "small",
-            types.join(" · ") +
-              (schema.variables.required?.includes(key)
-                ? t(" · zorunlu", " · required")
-                : ""),
+    if (!head.locales.length)
+      info.append(
+        el(
+          "p",
+          t(
+            "Etkin dil izni olmadığı için önizleme, kayıt ve yayın kapalı.",
+            "Preview, save and publish require an active locale.",
           ),
         ),
       );
-    }
-    const rules = el("details");
-    rules.append(
-      el("summary", t("Parametre kuralları", "Parameter rules")),
-      el("pre", JSON.stringify(schema.variables, null, 2)),
-    );
-    params.append(
-      rules,
-      el("h3", t("Gövde belirteçleri", "Body placeholders")),
-      el(
-        "p",
-        t(
-          "Gövde tek satır olmalı. Her belirteci bir kez kullanın. HTML ve bağlantı eklemeyin.",
-          "Use a single-line body and each placeholder once. No HTML or links.",
+    function parameters() {
+      const params = box(
+        "stack",
+        el("h3", t("API parametreleri", "API parameters")),
+      );
+      for (const [key, v] of Object.entries(schema.variables.properties)) {
+        const types = [
+          v.type ?? (v.const !== undefined ? typeof v.const : null),
+          v.const !== undefined ? "= " + v.const : null,
+          v.format,
+          v.enum?.join(" / "),
+          v.minimum != null ? "≥ " + v.minimum : null,
+          v.maximum != null ? "≤ " + v.maximum : null,
+          v.maxLength ? t("en çok ", "max ") + v.maxLength : null,
+        ].filter(Boolean);
+        params.append(
+          box(
+            "row",
+            el("code", key),
+            el(
+              "small",
+              types.join(" · ") +
+                (schema.variables.required?.includes(key)
+                  ? t(" · zorunlu", " · required")
+                  : ""),
+            ),
+          ),
+        );
+      }
+      const rules = el("details");
+      rules.append(
+        el("summary", t("Parametre kuralları", "Parameter rules")),
+        el("pre", JSON.stringify(schema.variables, null, 2)),
+      );
+      params.append(
+        rules,
+        el("h3", t("Gövde belirteçleri", "Body placeholders")),
+        el(
+          "p",
+          t(
+            "Gövde tek satır olmalı. Her belirteci bir kez kullanın. HTML ve bağlantı eklemeyin.",
+            "Use a single-line body and each placeholder once. No HTML or links.",
+          ),
         ),
-      ),
-      el("code", schema.placeholders.map((k) => "{{" + k + "}}").join("  ")),
-    );
-    info.append(params);
+        el("code", schema.placeholders.map((k) => "{{" + k + "}}").join("  ")),
+      );
+      return params;
+    }
+    info.append(parameters());
+
     const copy = structuredClone(schema.copy);
     const fields = box("pair"),
       preview = box("stack"),
       comparison = box("stack"),
       history = box("stack"),
       conflict = box("stack");
+    conflict.dataset.conflict = "";
     const inputs = [];
-    for (const locale of languages) {
-      const card = box("card", el("h3", locale));
-      for (const key of ["subject", "body"]) {
-        const input = el(key === "body" ? "textarea" : "input");
-        inputs.push(input);
-        input.dataset.field = "copy." + locale + "." + key;
-        input.value = copy[locale][key];
-        input.lang = locale;
-        input.required = true;
-        input.dataset.hint =
-          key === "subject"
-            ? t(
-                "Konu 1–120 karakter olmalı. Belirteç, adres, HTML veya bağlantı kullanmayın.",
-                "Use 1–120 characters without placeholders, addresses, HTML or links.",
-              )
-            : t(
-                "Gövde 1–1000 karakter ve tek satır olmalı. Yalnız listelenen belirteçleri birer kez kullanın.",
-                "Use one line of 1–1000 characters, with each listed placeholder exactly once.",
-              );
-        input.maxLength = key === "subject" ? 120 : 1000;
-        input.oninput = () => {
-          copy[locale][key] = input.value;
-          changed = true;
-          setDirty(true);
-          preview.replaceChildren();
-          comparison.replaceChildren();
-        };
-        card.append(
-          label(
-            (key === "subject" ? t("Konu", "Subject") : t("Gövde", "Body")) +
-              " · " +
-              locale,
-            input,
-          ),
-        );
+    function renderFields() {
+      for (const locale of languages) {
+        const card = box("card", el("h3", locale));
+        for (const key of ["subject", "body"]) {
+          const input = el(key === "body" ? "textarea" : "input");
+          inputs.push(input);
+          input.dataset.field = "copy." + locale + "." + key;
+          input.value = copy[locale][key];
+          input.lang = locale;
+          input.required = true;
+          input.dataset.hint =
+            key === "subject"
+              ? t(
+                  "Konu 1–120 karakter olmalı. Belirteç, adres, HTML veya bağlantı kullanmayın.",
+                  "Use 1–120 characters without placeholders, addresses, HTML or links.",
+                )
+              : t(
+                  "Gövde 1–1000 karakter ve tek satır olmalı. Yalnız listelenen belirteçleri birer kez kullanın. Kenar boşluğu, adres, HTML veya bağlantı eklemeyin.",
+                  "Use one line of 1–1000 characters, with each listed placeholder exactly once. Avoid surrounding whitespace, addresses, HTML and links.",
+                );
+          input.maxLength = key === "subject" ? 120 : 1000;
+          input.oninput = () => {
+            copy[locale][key] = input.value;
+            changed = true;
+            setDirty(true);
+            preview.replaceChildren();
+            comparison.replaceChildren();
+          };
+          card.append(
+            label(
+              (key === "subject" ? t("Konu", "Subject") : t("Gövde", "Body")) +
+                " · " +
+                locale,
+              input,
+            ),
+          );
+        }
+        fields.append(card);
       }
-      fields.append(card);
     }
+    renderFields();
     function complete() {
       const empty = inputs.find((input) => !input.value.trim());
       if (!empty) return true;
@@ -290,9 +338,10 @@ export async function library(ui) {
               ),
             );
         }
+        for (const line of block.querySelectorAll("pre")) line.lang = l;
         comparison.append(block);
       }
-      comparison.scrollIntoView({ block: "nearest" });
+      focusResult(comparison.querySelector("h2"));
     }
     const save = button(
       creating
@@ -310,7 +359,7 @@ export async function library(ui) {
       "primary",
     );
     save.disabled = !head.locales.length;
-    async function mutate(action, label, warning, v) {
+    function mustSave(action) {
       if (changed && !["create", "save"].includes(action)) {
         notice(
           t(
@@ -319,8 +368,79 @@ export async function library(ui) {
           ),
           true,
         );
+        return true;
+      }
+      return false;
+    }
+    async function handleConflict(action, e) {
+      if (e.status === 409 && !["create", "save"].includes(action)) {
+        await open(id);
+        notice(
+          t(
+            "Durum değişti. Güncel kayıt yüklendi.",
+            "State changed. Latest record loaded.",
+          ),
+          true,
+        );
         return;
       }
+      if (e.status === 412) {
+        save.disabled = true;
+        history.inert = true;
+        if (action !== "save") {
+          await open(id);
+          notice(
+            t(
+              "Güncel durum yüklendi. İşlem uygulanmadı.",
+              "Current status loaded. Nothing changed.",
+            ),
+            true,
+          );
+          return;
+        }
+        conflict.replaceChildren(
+          box(
+            "card",
+            el(
+              "strong",
+              t(
+                "Sunucuda daha yeni bir kayıt var.",
+                "A newer revision exists.",
+              ),
+            ),
+            button(t("Yeniden karşılaştır", "Compare again"), async () => {
+              const latest = await command("head", { id });
+              compare(
+                (await version(id, latest.latest)).definition.copy,
+                latest.latest,
+              );
+              conflict.replaceChildren(
+                box(
+                  "card",
+                  el("p", states[latest.state] + " · r" + latest.revision),
+                  button(
+                    t(
+                      "Yeni kayıt üzerine taslağımı kaydetmeye izin ver",
+                      "Allow saving my draft on the newer revision",
+                    ),
+                    () => {
+                      expected = latest.revision;
+                      save.disabled = false;
+                      conflict.replaceChildren();
+                      save.focus();
+                    },
+                  ),
+                ),
+              );
+              conflict.querySelector("button").focus();
+            }),
+          ),
+        );
+      }
+      throw e;
+    }
+    async function mutate(action, label, warning, v) {
+      if (mustSave(action)) return;
       const target = creating ? name.value : id;
       if (creating && !/^custom\.[a-z][a-z0-9-]{0,47}$/.test(target)) {
         invalidField(
@@ -349,59 +469,7 @@ export async function library(ui) {
       try {
         applied = await command(action, data);
       } catch (e) {
-        if (e.status === 412) {
-          save.disabled = true;
-          history.inert = true;
-          if (action !== "save") {
-            await open(id);
-            notice(
-              t(
-                "Güncel durum yüklendi. İşlem uygulanmadı.",
-                "Current status loaded. Nothing changed.",
-              ),
-              true,
-            );
-            return;
-          }
-          conflict.replaceChildren(
-            box(
-              "card",
-              el(
-                "strong",
-                t(
-                  "Sunucuda daha yeni bir kayıt var.",
-                  "A newer revision exists.",
-                ),
-              ),
-              button(t("Yeniden karşılaştır", "Compare again"), async () => {
-                const latest = await command("head", { id });
-                compare(
-                  (await version(id, latest.latest)).definition.copy,
-                  latest.latest,
-                );
-                conflict.replaceChildren(
-                  box(
-                    "card",
-                    el("p", states[latest.state] + " · r" + latest.revision),
-                    button(
-                      t(
-                        "Yeni kayıt üzerine taslağımı kaydetmeye izin ver",
-                        "Allow saving my draft on the newer revision",
-                      ),
-                      () => {
-                        expected = latest.revision;
-                        save.disabled = false;
-                        conflict.replaceChildren();
-                        save.focus();
-                      },
-                    ),
-                  ),
-                );
-              }),
-            ),
-          );
-        }
-        throw e;
+        return await handleConflict(action, e);
       } finally {
         panel.inert = false;
       }
@@ -468,11 +536,15 @@ export async function library(ui) {
       frame.title = t("Yalıtılmış e-posta", "Isolated email");
       frame.setAttribute("sandbox", "");
       frame.referrerPolicy = "no-referrer";
+      const documentView = new DOMParser().parseFromString(
+        result.html,
+        "text/html",
+      );
+      for (const anchor of documentView.querySelectorAll("a"))
+        anchor.replaceWith(...anchor.childNodes);
       frame.srcdoc =
         "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'\">" +
-        result.html
-          .replace(/<a\b[^>]*>/gi, "<span>")
-          .replaceAll("</a>", "</span>");
+        documentView.documentElement.outerHTML;
       preview.append(
         box(
           "card",
@@ -497,7 +569,9 @@ export async function library(ui) {
           el("pre", result.text),
         ),
       );
-      preview.scrollIntoView({ block: "nearest" });
+      for (const content of preview.querySelectorAll("h2,pre"))
+        content.lang = language;
+      focusResult(preview.querySelector("h2"));
     });
     show.disabled = !head.locales.length;
     const actions = box(
@@ -507,7 +581,8 @@ export async function library(ui) {
       save,
       button(t("Değişiklikleri geri al", "Discard changes"), () => open(id)),
     );
-    if (!creating) {
+    if (!creating) await lifecycle();
+    async function lifecycle() {
       const v = el("input");
       v.type = "number";
       v.min = "1";
@@ -534,6 +609,7 @@ export async function library(ui) {
             );
             return;
           }
+          if (mustSave("publish")) return;
           const selected = await version(id, n);
           compare(selected.definition.copy, n);
           await mutate(
@@ -610,7 +686,9 @@ export async function library(ui) {
           );
         if (page.nextBefore) {
           const more = button(t("Daha eski", "Earlier"), async () => {
+            const start = log.childElementCount;
             await logs(page.nextBefore);
+            focusResult(log.children[start] ?? log);
             more.remove();
           });
           log.append(more);

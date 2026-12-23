@@ -9,6 +9,10 @@ let english = false,
   timer,
   warning,
   busy = false,
+  sessionEpoch = 0,
+  pendingWrite = false,
+  controller = new AbortController(),
+  reportDays = 7,
   dirty = false,
   current;
 const t = (tr, en) => (english ? en : tr);
@@ -57,6 +61,12 @@ window.onbeforeunload = (e) => {
   if (dirty) e.preventDefault();
 };
 function clear() {
+  sessionEpoch++;
+  controller.abort();
+  controller = new AbortController();
+  reportDays = 7;
+  pendingWrite = false;
+  setBusy(false);
   clearTimeout(timer);
   clearTimeout(warning);
   $("#expiry").hidden = true;
@@ -117,11 +127,11 @@ function message(status) {
   );
 }
 async function post(path, data) {
-  const old = session;
+  const epoch = sessionEpoch;
   const res = await fetch("/" + path, {
     method: "POST",
     redirect: "error",
-    signal: AbortSignal.timeout(9000),
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
     headers: {
       "X-Staff": "1",
       "Content-Type": "application/json",
@@ -130,17 +140,42 @@ async function post(path, data) {
     body: JSON.stringify(data),
   });
   const payload = await res.json();
-  if (old !== session) throw { status: 401 };
-  if (!res.ok) throw { status: res.status, field: payload.field };
+  if (epoch !== sessionEpoch) throw new Error("Stale staff session");
+  if (!res.ok)
+    throw Object.assign(new Error("Request failed"), {
+      status: res.status,
+      field: payload.field,
+      action: data.action,
+    });
   return payload;
 }
-const command = (action, fields = {}) => post("command", { action, ...fields });
+async function command(action, fields = {}) {
+  const mutation = [
+    "pause",
+    "revoke",
+    "create",
+    "save",
+    "publish",
+    "disable",
+    "delete",
+  ].includes(action);
+  const epoch = sessionEpoch;
+  if (mutation) pendingWrite = true;
+  try {
+    return await post("command", { action, ...fields });
+  } catch (e) {
+    if (mutation && e.status === 401) e.uncertain = true;
+    throw e;
+  } finally {
+    if (mutation && epoch === sessionEpoch) pendingWrite = false;
+  }
+}
 function invalidField(field, text) {
-  let hint = field.parentElement.querySelector(".field-error");
+  let hint = document.getElementById("error-" + field.dataset.field);
   if (!hint) {
     hint = el("small", "", "field-error");
     hint.id = "error-" + field.dataset.field;
-    field.after(hint);
+    (field.closest("label") ?? field).after(hint);
     field.addEventListener("input", () => {
       field.removeAttribute("aria-invalid");
       field.removeAttribute("aria-describedby");
@@ -153,23 +188,57 @@ function invalidField(field, text) {
   field.setAttribute("aria-describedby", hint.id);
   field.focus();
 }
+function setBusy(value) {
+  busy = value;
+  $("#logout").disabled = value;
+  $("#login form button").disabled = value;
+  if (value) document.body.setAttribute("aria-busy", "true");
+  else document.body.removeAttribute("aria-busy");
+}
+function sessionEnded(uncertain) {
+  clear();
+  notice(
+    uncertain
+      ? t(
+          "Oturum kapandı. İşlem uygulanmış olabilir. Tekrarlamadan önce geçmişi ve denetim kaydını inceleyin.",
+          "Session ended during a change. Check history and audit before retrying.",
+        )
+      : message(401),
+    true,
+  );
+}
+function showFailure(e) {
+  if (e.status === 401 && session) {
+    sessionEnded(e.uncertain);
+    return;
+  }
+  let text = message(e.status);
+  if (e.action === "find" && e.status === 422)
+    text = t("Mesaj kimliğini kontrol edin.", "Check the message ID.");
+  if (e.status === 409 && e.action !== "create")
+    text = t(
+      "Durum değişti. Güncel kaydı kontrol edin.",
+      "State changed. Check the latest record.",
+    );
+  notice(text, true);
+  const field = [...document.querySelectorAll("[data-field]")].find(
+    (x) => x.dataset.field === e.field,
+  );
+  if (field) invalidField(field, field.dataset.hint ?? text);
+  if (e.status === 412) $("#view [data-conflict] button")?.focus();
+  if (!session) $("#login input").focus();
+}
 async function run(fn) {
   if (busy) return;
-  busy = true;
+  const epoch = sessionEpoch;
+  setBusy(true);
   notice("");
-  document.body.setAttribute("aria-busy", "true");
   try {
     await fn();
   } catch (e) {
-    if (e.status === 401) clear();
-    notice(message(e.status), true);
-    const field = [...document.querySelectorAll("[data-field]")].find(
-      (x) => x.dataset.field === e.field,
-    );
-    if (field) invalidField(field, field.dataset.hint ?? message(e.status));
+    if (epoch === sessionEpoch) showFailure(e);
   } finally {
-    busy = false;
-    document.body.removeAttribute("aria-busy");
+    if (epoch === sessionEpoch) setBusy(false);
   }
 }
 function confirmChange(title, info) {
@@ -228,10 +297,11 @@ function metrics(items) {
     ),
   );
 }
-async function report(days = 7) {
+async function report(days = reportDays) {
   const d = await command("report", { days });
+  reportDays = days;
   const choose = select(
-    [1, 7, 30].map((n) => [n, n + t(" gün", " days")]),
+    [1, 7, 30].map((n) => [n, n + t(" gün", n === 1 ? " day" : " days")]),
     t("Dönem", "Period"),
     async (n) => {
       choose.value = String(days);
@@ -252,170 +322,174 @@ async function report(days = 7) {
       "row",
       el("h1", t("Teslimat ve maliyet", "Delivery and costs")),
       choose,
+      button(t("Yenile", "Refresh"), () => navigate("report")),
     ),
     el(
       "p",
-      d.start.slice(0, 10) +
+      t("Kabul dönemi · UTC ", "Admission period · UTC ") +
+        d.start.slice(0, 10) +
         " → " +
+        d.end.slice(0, 10) +
+        t(" (bitiş hariç)", " (exclusive)"),
+    ),
+    el(
+      "p",
+      t("Veri anı · ", "Snapshot · ") +
         d.asOf.slice(0, 19).replace("T", " ") +
         " UTC",
     ),
   );
+  if (d.summary) appendSummary(root, d);
+  appendCosts(root, d);
+  return root;
+}
+function appendSummary(root, d) {
   const s = d.summary;
-  if (s) {
+  const feeds = {
+    synthetic: t("Geliştirme · Sentetik alıcı", "Development · Synthetic sink"),
+    current: t("Güncel", "Current"),
+    missing: t("Eksik", "Missing"),
+    stale: t("Güncel değil", "Stale"),
+  };
+  const tag =
+    user.environment === "staging"
+      ? t("Amazon SES · Gerçek test · ", "Amazon SES · Real test · ")
+      : "";
+  root.append(
+    el("p", tag + t("Olay akışı · ", "Feed · ") + feeds[d.feed], "tag"),
+  );
+  const percentage = (value) =>
+    value == null
+      ? "—"
+      : new Intl.NumberFormat(english ? "en" : "tr", {
+          style: "percent",
+          maximumFractionDigits: 2,
+        }).format(value);
+  if (!s.admitted)
     root.append(
       el(
         "p",
-        user.environment === "staging"
-          ? t(
-              "Amazon SES · Gerçek test · Kabul dönemine göre",
-              "Amazon SES · Real test · By admission period",
-            )
-          : t(
-              "Geliştirme · Sentetik alıcı · Kabul dönemine göre",
-              "Development · Synthetic sink · By admission period",
-            ),
-        "tag",
+        t(
+          d.feed === "synthetic"
+            ? "Bu dönemde mesaj yok. API konsolundan örnek oluşturabilirsiniz."
+            : "Bu dönemde mesaj yok. API konsolunda gönderimi onaylamak gerçek bir e-posta gönderebilir.",
+          d.feed === "synthetic"
+            ? "No messages in this period. Create a sample in the API console."
+            : "No messages in this period. Confirming a send in the API console may deliver real email.",
+        ),
       ),
     );
-    const percentage = (value) =>
-      value == null
-        ? "—"
-        : new Intl.NumberFormat(english ? "en" : "tr", {
-            style: "percent",
-            maximumFractionDigits: 2,
-          }).format(value);
-    if (!s.admitted)
-      root.append(
-        el(
-          "p",
-          t(
-            d.feed === "synthetic"
-              ? "Bu dönemde mesaj yok. API konsolundan örnek oluşturabilirsiniz."
-              : "Bu dönemde mesaj yok. API konsolunda gönderimi onaylamak gerçek bir e-posta gönderebilir.",
-            d.feed === "synthetic"
-              ? "No messages in this period. Create a sample in the API console."
-              : "No messages in this period. Confirming a send in the API console may deliver real email.",
-          ),
-        ),
-      );
-    if (s.incomplete || ["stale", "missing"].includes(d.feed))
-      root.append(
-        el(
-          "p",
-          t(
-            "Eksik, çelişkili veya eski kanıt. Oran hesaplanmadı.",
-            "Incomplete, disputed or stale evidence. Rate unavailable.",
-          ),
-          "stale",
-        ),
-      );
+  if (s.incomplete || ["stale", "missing"].includes(d.feed))
     root.append(
-      metrics([
-        [t("Kabul", "Admitted"), s.admitted],
-        [t("Sağlayıcı kabulü", "Accepted"), s.accepted],
-        [t("Teslim", "Delivered"), s.delivered],
-        [
-          t("Teslim oranı", "Delivery rate"),
-          d.rate == null
-            ? "—"
-            : new Intl.NumberFormat(english ? "en" : "tr", {
-                style: "percent",
-                maximumFractionDigits: 1,
-              }).format(d.rate),
-        ],
-        [t("Şikâyet", "Complaints"), s.complaints],
-        [t("Kalıcı ret", "Hard bounce"), s.bounces],
-        [t("Şikâyet oranı", "Complaint rate"), percentage(d.complaintRate)],
-        [t("Kalıcı ret oranı", "Hard bounce rate"), percentage(d.bounceRate)],
-        [t("Bekleyen", "Pending"), s.pending],
-        [
-          t("Teslim kanıtı bekleyen", "Awaiting delivery evidence"),
-          s.submitted,
-        ],
-        [t("İnceleme gereken", "Under review"), s.disputed],
-        [t("Belirsiz", "Unknown"), s.unknown],
-        [t("Geciken", "Delayed"), s.delayed],
-        [t("Süresi dolan", "Expired"), s.expired],
-      ]),
+      el(
+        "p",
+        t(
+          "Eksik, çelişkili veya eski kanıt. Oran hesaplanmadı.",
+          "Incomplete, disputed or stale evidence. Rate unavailable.",
+        ),
+        "stale",
+      ),
     );
-    if (s.missing_ack)
-      root.append(
-        el(
-          "p",
-          t(
-            "Doğrudan onay süresi bilinmeyen kabul sayısı · ",
-            "Acceptances without direct acknowledgement timing · ",
-          ) + s.missing_ack,
-          "stale",
-        ),
-      );
-    if (s.missing_ready)
-      root.append(
-        el(
-          "p",
-          t(
-            "İlk hazır olma zamanı eksik olan örnek sayısı · ",
-            "Missing initial ready samples · ",
-          ) + s.missing_ready,
-          "stale",
-        ),
-      );
-    for (const a of d.ages)
-      root.append(
-        el(
-          "p",
-          a.profile +
-            " · " +
-            a.state +
-            " × " +
-            a.count +
-            t(" · En eski ", " · Oldest ") +
-            a.seconds +
-            " s",
-        ),
-      );
-    const ms = (a) => a?.map(Math.round).join(" / ") ?? "—";
-    const events = box(
-      "card",
-      el("h2", t("Geri bildirim · Alınma günü", "Feedback · Receipt day")),
-    );
-    if (!d.arrivals.length) events.append(el("p", t("Olay yok", "No events")));
-    for (const v of d.arrivals)
-      events.append(
-        box(
-          "row",
-          el("b", v.day + " · " + v.kind + " × " + v.count),
-          el(
-            "small",
-            t("İlk olay / son alım ", "First event / last receipt ") +
-              (v.first_event ?? "—") +
-              " / " +
-              v.last_receipt,
-          ),
-        ),
-      );
+  root.append(
+    metrics([
+      [t("Kabul", "Admitted"), s.admitted],
+      [t("Sağlayıcı kabulü", "Accepted"), s.accepted],
+      [t("Teslim", "Delivered"), s.delivered],
+      [t("Teslim oranı", "Delivery rate"), percentage(d.rate)],
+      [t("Şikâyet", "Complaints"), s.complaints],
+      [t("Geçici ret", "Soft bounce"), s.soft_bounces],
+      [t("Engellenen", "Suppressed"), s.suppressed],
+      [t("Kalıcı ret", "Hard bounce"), s.bounces],
+      [t("Şikâyet oranı", "Complaint rate"), percentage(d.complaintRate)],
+      [t("Kalıcı ret oranı", "Hard bounce rate"), percentage(d.bounceRate)],
+      [t("Bekleyen", "Pending"), s.pending],
+      [t("Teslim kanıtı bekleyen", "Awaiting delivery evidence"), s.submitted],
+      [t("İnceleme gereken", "Under review"), s.disputed],
+      [t("Belirsiz", "Unknown"), s.unknown],
+      [t("Geciken", "Delayed"), s.delayed],
+      [t("Süresi dolan", "Expired"), s.expired],
+    ]),
+  );
+  if (s.missing_ack)
     root.append(
+      el(
+        "p",
+        t(
+          "Doğrudan onay süresi bilinmeyen kabul sayısı · ",
+          "Acceptances without direct acknowledgement timing · ",
+        ) + s.missing_ack,
+        "stale",
+      ),
+    );
+  if (s.missing_ready)
+    root.append(
+      el(
+        "p",
+        t(
+          "İlk hazır olma zamanı eksik olan örnek sayısı · ",
+          "Missing initial ready samples · ",
+        ) + s.missing_ready,
+        "stale",
+      ),
+    );
+  for (const a of d.ages)
+    root.append(
+      el(
+        "p",
+        a.profile +
+          " · " +
+          a.state +
+          " × " +
+          a.count +
+          t(" · En eski ", " · Oldest ") +
+          a.seconds +
+          " s",
+      ),
+    );
+  const ms = (a) =>
+    a?.map((value) => (value == null ? "—" : Math.round(value))).join(" / ") ??
+    "—";
+  const events = box(
+    "card",
+    el("h2", t("Geri bildirim · Alınma günü", "Feedback · Receipt day")),
+  );
+  if (!d.arrivals.length) events.append(el("p", t("Olay yok", "No events")));
+  for (const v of d.arrivals)
+    events.append(
       box(
-        "pair",
-        box(
-          "card",
-          el("h2", t("Gecikme · ms", "Latency · ms")),
-          el("small", "p50 / p95 / p99"),
-          el("b", t("Kuyruk ", "Queue ") + ms(s.queue)),
-          el("b", t("Aktarım ", "Handoff ") + ms(s.handoff)),
-          el(
-            "p",
-            t(
-              "En eski belirsiz veya geciken kayıt ",
-              "Oldest unknown or delayed ",
-            ) + (s.oldest == null ? "—" : Math.floor(s.oldest) + " s"),
-          ),
+        "row",
+        el("b", v.day + " · " + v.kind + " × " + v.count),
+        el(
+          "small",
+          t("İlk olay / son alım ", "First event / last receipt ") +
+            (v.first_event ?? "—") +
+            " / " +
+            v.last_receipt,
         ),
-        events,
       ),
     );
-  }
+  root.append(
+    box(
+      "pair",
+      box(
+        "card",
+        el("h2", t("Gecikme · ms", "Latency · ms")),
+        el("small", "p50 / p95 / p99"),
+        el("b", t("Kuyruk ", "Queue ") + ms(s.queue)),
+        el("b", t("Aktarım ", "Handoff ") + ms(s.handoff)),
+        el(
+          "p",
+          t(
+            "En eski belirsiz veya geciken kayıt ",
+            "Oldest unknown or delayed ",
+          ) + (s.oldest == null ? "—" : Math.floor(s.oldest) + " s"),
+        ),
+      ),
+      events,
+    ),
+  );
+}
+function appendCosts(root, d) {
   const costs = box(
     "card",
     el(
@@ -465,7 +539,6 @@ async function report(days = 7) {
       ]),
     );
   root.append(costs);
-  return root;
 }
 function find() {
   const id = el("input");
@@ -572,7 +645,7 @@ async function controls() {
     el("h2", c.paused ? t("Duraklatıldı", "Paused") : t("Etkin", "Active")),
   );
   function action(name, label, info, key) {
-    return button(
+    const control = button(
       label,
       async () => {
         const confirm = await confirmChange(label, info);
@@ -598,9 +671,13 @@ async function controls() {
           throw e;
         }
         await navigate("controls");
+        notice(t("İşlem kaydedildi.", "Change recorded."));
       },
       "danger",
     );
+    if (key)
+      control.setAttribute("aria-label", label + " · " + key.slice(0, 12));
+    return control;
   }
   if (!c.paused)
     panel.append(
@@ -739,19 +816,34 @@ $("#language").onclick = () =>
     labels();
     if (user) await start();
   });
-$("#logout").onclick = async () => {
-  if (!leave()) return;
-  const out = post("logout", {});
-  clear();
-  notice("");
-  await out.catch(() => {});
-};
+$("#logout").onclick = () =>
+  run(async () => {
+    if (!leave()) return;
+    const epoch = sessionEpoch;
+    let failed = false;
+    try {
+      await post("logout", {});
+    } catch {
+      failed = true;
+    }
+    if (epoch !== sessionEpoch) return;
+    clear();
+    if (failed)
+      notice(
+        t(
+          "Yerel oturum kapatıldı. Sunucuda çıkış doğrulanamadı.",
+          "Signed out locally. Server logout was not confirmed.",
+        ),
+        true,
+      );
+  });
 $("#login form").onsubmit = (e) => {
   e.preventDefault();
   run(async () => {
     const form = e.target;
     const data = Object.fromEntries(new FormData(form));
-    form.reset();
+    form.elements.password.value = "";
+    form.elements.code.value = "";
     session = (await post("login", data)).session;
     user = await command("profile");
     warning = setTimeout(
@@ -760,8 +852,7 @@ $("#login form").onsubmit = (e) => {
     );
     timer = setTimeout(
       () => {
-        clear();
-        notice(message(401), true);
+        sessionEnded(pendingWrite);
       },
       Math.max(0, user.until - Date.now()),
     );

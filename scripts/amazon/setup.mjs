@@ -1,5 +1,14 @@
 import { join } from "node:path";
-import { mkdirSync, readFileSync, rmSync, chmodSync } from "node:fs";
+import {
+  readdirSync,
+  existsSync,
+  renameSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  chmodSync,
+} from "node:fs";
 import { X509Certificate } from "node:crypto";
 import { z } from "zod";
 import { certificates } from "../../dist/scripts/explorer/certificates.js";
@@ -26,11 +35,67 @@ const configuration = z.strictObject({
     policy: role,
   }),
 });
+// These per-run directories are private to the local supervisor. An old
+// installation with no owner record needs manual inspection, never deletion.
+export function sessionFolder(root, prefix) {
+  const dir = mkdtempSync(join(root, prefix));
+  storeFile(join(dir, "owner.json"), { pid: process.pid });
+  return dir;
+}
+function ensureStopped(dir) {
+  const file = join(dir, "owner.json");
+  if (!existsSync(file)) throw new Error("Unowned session");
+  const { pid } = JSON.parse(protectedFile(file));
+  if (!Number.isSafeInteger(pid) || pid < 1)
+    throw new Error("Invalid session owner");
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error.code === "ESRCH") return;
+    throw error;
+  }
+  throw new Error("Active session");
+}
+export function recoverLocalState(root) {
+  for (const item of readdirSync(root, { withFileTypes: true })) {
+    if (
+      !item.isDirectory() ||
+      !/^(session|hc-policy)-[a-zA-Z0-9]{6}$/.test(item.name)
+    )
+      continue;
+    const dir = join(root, item.name);
+    ensureStopped(dir);
+    const audit = join(dir, "staff-audit");
+    if (existsSync(audit))
+      renameSync(audit, join(root, "audit-" + randomToken() + ".jsonl"));
+    rmSync(dir, { recursive: true });
+  }
+  for (const name of readdirSync(root).filter((name) =>
+    /^audit-[\w-]+\.jsonl$/.test(name),
+  )) {
+    verifyAudit(join(root, name));
+  }
+}
+function verifyAudit(file) {
+  const pending = new Set();
+  for (const line of protectedFile(file, 8388608).toString().split("\n")) {
+    if (!line) continue;
+    const { id, result } = JSON.parse(line);
+    if (
+      typeof id !== "string" ||
+      !["pending", "applied", "denied"].includes(result)
+    )
+      throw new Error("Invalid audit");
+    if (result === "pending") pending.add(id);
+    else if (!pending.delete(id)) throw new Error("Unmatched audit");
+  }
+  if (pending.size) throw new Error("Pending staff change");
+}
 export function settings(root) {
   const file = protectedFile(join(root, "staging.json"), 1048576);
   const pin = digest(file.toString());
   if (protectedFile(join(root, "review.sha256")).toString().trim() !== pin)
-    throw Error("Review required");
+    throw new Error("Review required");
   const { application: app, bindings } = configuration.parse(decode(file));
   if (
     app.environment !== "staging" ||
@@ -41,8 +106,9 @@ export function settings(root) {
     !app.from.alerts ||
     Object.keys(app.from).length !== 1 ||
     !/(^|-)test(-|$)/.test(app.route.queue) ||
-    !app.capacity ||
-    app.capacity.application.second !== 1 ||
+    app.support !== undefined ||
+    app.accountOrigin !== undefined ||
+    app.capacity?.application.second !== 1 ||
     app.capacity.application.day > 200 ||
     app.capacity.application.concurrent !== 1 ||
     app.catalog?.products.length !== 1 ||
@@ -51,8 +117,38 @@ export function settings(root) {
     !app.catalog.grants[0].locales.includes("tr-TR") ||
     bindings.senderRole === bindings.intakeRole
   )
-    throw Error("Invalid approved mailbox configuration");
+    throw new Error("Invalid approved mailbox configuration");
+  checkedProfile(
+    app,
+    randomToken(),
+    digest("validation"),
+    Date.now() + 3600000,
+  );
   return { app, bindings, pin };
+}
+function checkedProfile(application, token, workload, until) {
+  const [app] = registry([
+    {
+      ...application,
+      workload,
+      credentials: [
+        {
+          sha256: digest(token),
+          expiresAt: new Date(until).toISOString(),
+          scopes: [
+            "messages.write",
+            "messages.read",
+            "messages.cancel",
+            "events.read",
+          ],
+        },
+      ],
+    },
+  ]);
+  const profile = sesProfile(app);
+  if (app.route.type !== "ses-sandbox")
+    throw new Error("Expected a test route");
+  return { app, profile };
 }
 export function runtime(dir, application, db, until) {
   const folder = (name) => {
@@ -83,26 +179,7 @@ export function runtime(dir, application, db, until) {
     .replaceAll(":", "")
     .toLowerCase();
   const token = randomToken();
-  const [app] = registry([
-    {
-      ...application,
-      workload,
-      credentials: [
-        {
-          sha256: digest(token),
-          expiresAt: new Date(until).toISOString(),
-          scopes: [
-            "messages.write",
-            "messages.read",
-            "messages.cancel",
-            "events.read",
-          ],
-        },
-      ],
-    },
-  ]);
-  const profile = sesProfile(app);
-  if (app.route.type !== "ses-sandbox") throw Error("Expected a test route");
+  const { app, profile } = checkedProfile(application, token, workload, until);
   const file = join(dir, "registry.json");
   storeFile(file, [app]);
   const dirs = {};

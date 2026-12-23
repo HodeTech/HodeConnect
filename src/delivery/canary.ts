@@ -13,7 +13,7 @@ export function productionMailbox(value: string) {
     !!domain &&
     isEmailValid(value, { allowUnicode: false }) &&
     !/[\s*?]/.test(value) &&
-    !/(^|\.)(example|localhost|invalid|test|simulator)(\.|$)|(^|\.)amazonses\.com$/.test(
+    !/(^|\.)(?:(?:example|localhost|invalid|test|simulator)(?:\.|$)|amazonses\.com$)/.test(
       domain,
     )
   );
@@ -47,8 +47,7 @@ export function checkCanary(a: App) {
     a.environment !== "production" ||
     !a.workload ||
     !a.sharedSafety ||
-    !cap ||
-    cap.authSlots !== 0 ||
+    cap?.authSlots !== 0 ||
     cap.concurrent !== 1 ||
     cap.day !== r.maxAttempts ||
     (
@@ -80,7 +79,7 @@ export function checkCanary(a: App) {
     r.maxAttempts > r.allowlist.length ||
     a.credentials.some((k) => k.scopes.length !== 1)
   )
-    throw Error("Invalid production isolation");
+    throw new Error("Invalid production isolation");
 }
 const hash = (x: unknown) =>
   createHash("sha256").update(canonicalize(x)).digest("hex");
@@ -129,7 +128,7 @@ export function verifyCanary(app: App, input: unknown, epoch: number) {
   checkCanary(app);
   const result = review.safeParse(input);
   if (!result.success || app.route.type !== "ses-canary")
-    throw Error("Missing canary review");
+    throw new Error("Missing canary review");
   const p = result.data,
     blocked = p.nonProduction;
   if (
@@ -144,7 +143,7 @@ export function verifyCanary(app: App, input: unknown, epoch: number) {
       blocked.testRecipients.some((y) => x.toLowerCase() === y.toLowerCase()),
     )
   )
-    throw Error("Canary review mismatch");
+    throw new Error("Canary review mismatch");
   return p.sessions;
 }
 
@@ -164,13 +163,13 @@ export function approvedSession(raw: unknown, expected: string) {
     sessionPin(parsed.data) !== expected ||
     Date.parse(parsed.data.expiresAt) <= Date.now()
   )
-    throw Error("Unapproved production session");
+    throw new Error("Unapproved production session");
   const { expiresAt, ...credentials } = parsed.data;
   return { ...credentials, expiration: new Date(expiresAt) };
 }
 export type Session = ReturnType<typeof approvedSession>;
 export function sessionOptions(r: App["route"], credentials?: Session) {
   if (r.type !== "ses-canary") return {};
-  if (!credentials) throw Error("Dedicated session required");
+  if (!credentials) throw new Error("Dedicated session required");
   return { credentials };
 }

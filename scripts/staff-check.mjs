@@ -33,7 +33,10 @@ try {
   let file,
     ready = false;
   for await (const line of createInterface({ input: demo.stdout })) {
-    if (line.startsWith("Demo login")) file = line.split("'")[1];
+    if (line.startsWith("Demo login"))
+      file = line
+        .slice(line.indexOf("'") + 1, line.lastIndexOf("'"))
+        .replaceAll("'\\''", "'");
     if (line === "HodeConnect staff · " + origin) {
       ready = true;
       break;
@@ -47,7 +50,7 @@ try {
   async function login(actor, width) {
     const page = await browser.newPage({ viewport: { width, height: 940 } });
     page.setDefaultTimeout(6000);
-    if (actor === "editor") await page.clock.install();
+    if (["editor", "support"].includes(actor)) await page.clock.install();
     page.on("pageerror", (e) => errors.push(e.name));
     page.on("response", (r) => {
       if (r.status() >= 400)
@@ -63,7 +66,9 @@ try {
     const otp = new TOTP({ secret: Secret.fromBase32(user.secret) });
     await page.fill("[name=actor]", actor);
     await page.fill("[name=password]", user.password);
-    if (otp.remaining() < 1500) await new Promise((r) => setTimeout(r, 1600));
+    const remaining = otp.remaining();
+    if (remaining < 3500)
+      await new Promise((r) => setTimeout(r, remaining + 100));
     await page.fill("[name=code]", otp.generate());
     await page.press("[name=code]", "Enter");
     await page.waitForSelector("#view h1");
@@ -80,6 +85,10 @@ try {
   }
   const ops = await login("operations", 1440);
   await layout(ops);
+  await ops.setViewportSize({ width: 320, height: 900 });
+  await layout(ops);
+  await ops.setViewportSize({ width: 1440, height: 940 });
+  assert.match(await ops.innerText("#view"), /Veri anı/);
   for (const days of [1, 30]) {
     const prior = await ops.locator("#view p").first().innerText();
     await ops.selectOption("#view select", String(days));
@@ -115,6 +124,10 @@ try {
   const anotherId = "msg_" + "A".repeat(24);
   await support.fill("#view input", anotherId);
   assert.equal(await support.locator("#view h2").count(), 0);
+  const missing = support.waitForResponse(origin + "/command");
+  await support.press("#view input", "Enter");
+  assert.equal((await missing).status(), 404);
+  await support.waitForSelector("#notice:not([hidden])");
   const delayed = Promise.withResolvers();
   const waiting = Promise.withResolvers();
   await support.route(
@@ -135,6 +148,27 @@ try {
   assert.equal(await support.locator("#view h2").count(), 0);
   await support.click("#language");
   await support.getByText("Trace a message").waitFor();
+  const held = Promise.withResolvers(),
+    respond = Promise.withResolvers();
+  await support.route(
+    origin + "/command",
+    async (route) => {
+      held.resolve();
+      await respond.promise;
+      await route.fulfill({ status: 401, json: {} }).catch(() => {});
+    },
+    { times: 1 },
+  );
+  await support.fill("#view input", id);
+  await support.press("#view input", "Enter");
+  await held.promise;
+  assert(await support.isDisabled("#logout"));
+  await support.clock.fastForward(16 * 60 * 1000);
+  await support.waitForSelector("#login");
+  await support.fill("[name=actor]", "support");
+  respond.resolve();
+  await support.waitForSelector("#login button:enabled");
+  assert.equal(await support.inputValue("[name=actor]"), "support");
   const invoices = join(dir, "staff-audit.invoices");
   writeFileSync(invoices, "[{}]", { mode: 0o600 });
   const finance = await login("finance", 390);
@@ -278,6 +312,10 @@ try {
   await confirm();
   await readyForNext();
   assert.equal(await page.inputValue(tr), "Taslak v2");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.textContent),
+    "Yeniden karşılaştır",
+  );
   await click("Yeniden karşılaştır");
   await readyForNext();
   await page.getByText("Başka bir kayıt", { exact: true }).waitFor();
@@ -340,6 +378,12 @@ try {
     .split("\n")
     .map((row) => JSON.parse(row));
   assert(records.every((r) => r.role === r.actor && r.scope === scope));
+  assert(
+    records.some(
+      (r) => r.action === "create" && r.base && r.result === "applied",
+    ),
+  );
+  assert(records.every((r) => r.reason === "LAB-123"));
   for (const item of records.filter((r) => r.result === "pending"))
     assert.equal(
       records.filter((r) => r.id === item.id && r.result !== "pending").length,
@@ -372,9 +416,15 @@ try {
   assert.equal((await independent.json()).id, id);
   await page.clock.fastForward(13 * 60 * 1000);
   await page.waitForSelector("#expiry");
+  await page.route(
+    origin + "/logout",
+    (route) => route.fulfill({ status: 503, json: {} }),
+    { times: 1 },
+  );
   await page.click("#logout");
   await page.waitForSelector("#login");
   assert.equal(await page.innerText("#view"), "");
+  await page.getByText(/çıkış doğrulanamadı/).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Staff roles, keyboard, 320/390/1440, lifecycle, redaction and pause passed",

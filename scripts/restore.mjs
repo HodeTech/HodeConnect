@@ -460,7 +460,20 @@ export async function restoreDrill({ container, admin, env, signal }) {
     );
     phase = "dump";
     const snapshotAt = Date.now();
-    const consentAtDump = { revision: 1, allowed: true };
+    // Product consent belongs to an independent producer. Use a disposable
+    // table outside the service schema to model its earlier snapshot.
+    await admin.query(
+      "create table rehearsal_consent(scope text primary key,revision integer not null,allowed boolean not null)",
+    );
+    await admin.query("insert into rehearsal_consent values($1,1,true)", [s]);
+    const consent = async (db) =>
+      (
+        await db.query(
+          "select revision,allowed from rehearsal_consent where scope=$1",
+          [s],
+        )
+      ).rows[0];
+    const consentAtDump = await consent(admin);
     await admin.query(
       "insert into hm_intake(scope,route,epoch,healthy) values ($1,$2,1,true)",
       [s, digest("lab")],
@@ -471,19 +484,31 @@ export async function restoreDrill({ container, admin, env, signal }) {
     );
     const rawDump = await pg("pg_dump", ["-Fc", "-d", "postgres"]);
     const backupVault = new Vault(randomBytes(32));
-    const backup = backupVault.seal(
-      s,
-      "offline-backup",
-      rawDump.toString("base64"),
-    );
-    rawDump.fill(0);
+    let backup;
+    try {
+      backup = backupVault.seal(
+        s,
+        "offline-backup",
+        rawDump.toString("base64"),
+      );
+    } finally {
+      rawDump.fill(0);
+    }
     const unseal = (key, data) =>
       Buffer.from(key.open(s, "offline-backup", data), "base64");
     assert.throws(() => unseal(new Vault(randomBytes(32)), backup));
+    assert.throws(() => unseal(backupVault, backup.subarray(0, -1)));
+    assert.throws(() =>
+      backupVault.open(s + "-other", "offline-backup", backup),
+    );
     const altered = Buffer.from(backup);
     altered[altered.length - 1] ^= 1;
     assert.throws(() => unseal(backupVault, altered));
     phase = "later evidence";
+    await admin.query(
+      "update rehearsal_consent set allowed=false,revision=revision+1 where scope=$1",
+      [s],
+    );
     const mail = await store.claim(app);
     assert(mail);
     await store.settle(app, mail, { outcome: "unknown", reason: "timeout" });
@@ -630,13 +655,16 @@ export async function restoreDrill({ container, admin, env, signal }) {
     const audit = retainAudit({
       snapshotAt,
       consentAtDump,
-      consentAtReview: { revision: 2, allowed: false },
+      consentAtReview: await consent(admin),
       backupDigest: digest(backup),
       observedAt: Date.now(),
       before,
       after,
     });
 
+    assert.throws(() =>
+      checkAudit(audit.dir, generateKeyPairSync("ed25519").publicKey),
+    );
     phase = "restore";
     const start = performance.now();
     assert.equal(digest(backup), audit.load().backupDigest);
@@ -693,6 +721,25 @@ export async function restoreDrill({ container, admin, env, signal }) {
       alter database hm_restore set default_transaction_read_only=on;`),
     );
     phase = "target isolation";
+    assert.deepEqual(await consent(restoredAdmin), consentAtDump);
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "select count(*)::int n from hm_message where scope=$1 and initial_due is not null",
+          [s],
+        )
+      ).rows[0].n > 0,
+      true,
+    );
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "select count(*)::int n from hm_message where scope=$1 and acknowledged_at is not null",
+          [s],
+        )
+      ).rows[0].n,
+      1,
+    );
     const {
       rows: [target],
     } = await reader.query(`select
@@ -837,6 +884,16 @@ export async function restoreDrill({ container, admin, env, signal }) {
     const fix = await restoredAdmin.connect();
     try {
       await fix.query("begin read write");
+      const latest = reference.consentAtReview;
+      assert.equal(
+        (
+          await fix.query(
+            "update rehearsal_consent set allowed=$2,revision=$3 where scope=$1 and revision<$3",
+            [s, latest.allowed, latest.revision],
+          )
+        ).rowCount,
+        1,
+      );
       await fix.query("select set_config('hodeconnect.scope',$1,true)", [s]);
       await fix.query(
         "insert into hm_control(scope,revision,action,ticket,credential_id) values ($1,3,'pause','DRILL-3',null),($1,4,'revoke','DRILL-4',$2)",
@@ -866,7 +923,9 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert(
       reference.consentAtReview.revision > reference.consentAtDump.revision,
     );
-    if (!reference.consentAtReview.allowed) holds.push("opt-out");
+    const reconciledConsent = await consent(restoredAdmin);
+    assert.deepEqual(reconciledConsent, reference.consentAtReview);
+    if (!reconciledConsent.allowed) holds.push("opt-out");
     if (guarded.ledgerDigest !== fresh.ledgerDigest) holds.push("attempts");
     if (guarded.controls.paused) holds.push("paused");
     assert.deepEqual(holds, ["opt-out", "attempts", "paused"]);

@@ -36,6 +36,16 @@ const operation = z.strictObject({
     before: z.record(z.string(), z.unknown()),
     after: z.record(z.string(), z.unknown()),
     beforeHint: prose.optional(),
+    sandbox: z
+      .strictObject({
+        description: prose,
+        success: prose,
+        hint: prose,
+        fields: dictionary,
+        usage: dictionary,
+        errors: dictionary,
+      })
+      .optional(),
     examples: dictionary.optional(),
   }),
 });
@@ -209,6 +219,39 @@ export function consoleFiles(api: string, amazon?: AmazonContext) {
       incident.value.template.locale = "tr-TR";
       const controls = submit["x-hodeconnect-console"];
       controls.examples = { incident: controls.examples.incident };
+      const sandbox = controls.sandbox;
+      if (!sandbox) throw new OverlayMismatch("Missing sandbox guide");
+      submit.description = sandbox.description;
+      submit.responses["202"].description = sandbox.success;
+      controls.beforeHint = sandbox.hint;
+      controls.fields = { ...sandbox.fields, ...sandbox.errors };
+      controls.usage = sandbox.usage;
+      spec.components.schemas.ConsoleProblem = {
+        type: "object",
+        required: ["code", "requestId"],
+        properties: {
+          code: {
+            type: "string",
+            enum: [
+              "console_session_required",
+              "recipient_not_allowed",
+              "ses_busy",
+              "ses_not_ready",
+              "demo_contract_invalid",
+              "demo_unavailable",
+              "bad_request",
+              "missing",
+              "forbidden",
+              "unsupported_media",
+              "oversized",
+            ],
+          },
+          requestId: { type: "string", format: "uuid" },
+        },
+      };
+      spec["x-hodeconnect-console"].proxyProblem = {
+        $ref: "#/components/schemas/ConsoleProblem",
+      };
       const capabilities = spec.paths["/v1/capabilities"].get;
       Object.assign(capabilities["x-hodeconnect-console"].after.expect, {
         "body.project": project,

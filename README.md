@@ -87,4 +87,4 @@ node scripts/example.mjs incident
 | Veri modeli, kuyruk ve hata durumları | [Hedef mimari](docs/architecture.md) |
 | Canlıya geçiş koşulları ve dış müşteri planı | [Yol haritası](docs/roadmap/README.md) |
 
-İlk öncelik HodeTech servislerinin güvenli gönderim yapabilmesi. [Personel paneli](docs/runbooks/staff.md) geçici PostgreSQL veritabanıyla çalışır. [Örnek panel](prototype/index.html) yalnızca yerel örnek veri gösterir. [İşletim planı](docs/operations.md) tasarlanan ölçümleri ve olay müdahalesini açıklar.
+İlk öncelik HodeTech servislerinin güvenli gönderim yapabilmesi. [Personel paneli](docs/runbooks/staff.md) `pnpm demo:staff` ile geçici PostgreSQL veritabanında çalışır. [SES staging paneli](docs/runbooks/amazon.md) kalıcı test verisini ve gerçek gönderim kontrollerini kullanır. [Örnek panel](prototype/index.html) yalnızca yerel örnek veri gösterir. [İşletim planı](docs/operations.md) tasarlanan ölçümleri ve olay müdahalesini açıklar.

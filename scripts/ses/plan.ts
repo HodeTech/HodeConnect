@@ -43,9 +43,9 @@ export function testProfile(input: unknown) {
   };
 }
 
-function resources(
+export function resources(
   r: SesRoute,
-  target: Target,
+  target: Pick<Target, "intakeRole" | "senderRole" | "topicKeyId">,
   domain: string,
   from: string[],
 ) {

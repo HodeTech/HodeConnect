@@ -98,7 +98,7 @@ export class Store extends Transactions {
     this.obs?.sweep(app, "messages", counts.messages);
     if (this.vault.version) {
       const rotated = await this.run(app, (t) => rotate(t, this.vault));
-      if (rotated.corrupt) throw Error("Incomplete payload rotation");
+      if (rotated.corrupt) throw new Error("Incomplete payload rotation");
     }
     return { resolved, ...counts };
   }
@@ -108,7 +108,7 @@ export class Store extends Transactions {
     return this.run(app, async (t) => {
       ensureCurrent(t, app);
       if (t.catalog.payload_version !== this.vault.version)
-        throw Error("Stale worker key");
+        throw new Error("Stale worker key");
       if (!app.enabled || (await policy(t.db, t.s)).paused)
         throw new Problem(503, "unavailable");
       const r = await findAttempt(t, attempt);
@@ -118,7 +118,7 @@ export class Store extends Transactions {
         r.state !== "dispatching" ||
         r.released
       )
-        throw Error("Stale dispatch");
+        throw new Error("Stale dispatch");
       if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
         throw new Problem(503, "unavailable");
       const result = await t.db.query(
@@ -135,7 +135,7 @@ export class Store extends Transactions {
           profileLimits(app),
         ],
       );
-      if (!result.rowCount) throw Error("Stale dispatch");
+      if (!result.rowCount) throw new Error("Stale dispatch");
       if (t.epoch === undefined) return;
       await verifyGate(t, app, t.epoch, attempt);
       // Bound the provider timeout by the database deadline. Charge the
@@ -151,7 +151,7 @@ export class Store extends Transactions {
     return this.run(app, (t) => releaseUnsent(t, attempt));
   }
   async settleSink(app: App, mail: RenderedMail, receiptId: string) {
-    if (app.route.type !== "sink") throw Error("Local confirmation only");
+    if (app.route.type !== "sink") throw new Error("Local confirmation only");
     const attempt = mail.attemptId;
     const fresh = await this.run(app, async (t) => {
       await settle(t, attempt, { outcome: "accepted", receiptId });

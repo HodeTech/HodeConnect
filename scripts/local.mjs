@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
@@ -140,11 +141,30 @@ async function migrate(admin) {
     const { verifyScopeUpgrade } = await import("./upgrade-check.mjs");
     await verifyScopeUpgrade(admin, upgrade);
   } else await admin.query(upgrade);
+  if (test) {
+    const result = await admin.query(
+      "insert into hm_evidence(scope,route,event_key,message_id,kind) select scope,'old','old',id,'accepted' from hm_message where scope='legacy'",
+    );
+    assert.equal(result.rowCount, 1);
+  }
   await admin.query(
     "set role hm_migrator;" +
       readFileSync("db/010.sql", "utf8") +
       "\nreset role;",
   );
+  if (test) {
+    const legacy = await admin.query(
+      "select initial_due,acknowledged_at,occurred_at,received_at from hm_message join hm_evidence using(scope) where scope='legacy'",
+    );
+    assert.deepEqual(legacy.rows, [
+      {
+        initial_due: null,
+        acknowledged_at: null,
+        occurred_at: null,
+        received_at: null,
+      },
+    ]);
+  }
 }
 async function prepare(port) {
   const admin = new Pool({
@@ -177,12 +197,12 @@ async function prepare(port) {
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
   grant select(scope) on hm_stream to hm_operator;
   grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
-    if (staff)
-      await admin.query(`create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;
-    grant select(scope,id,state,profile,revision,admitted,changed,due,attempt,initial_due,acknowledged_at,deadline) on hm_message to hm_reports;
-    grant select(scope,message_id,kind,occurred_at,received_at) on hm_evidence to hm_reports;
-    grant select(scope,attempt) on hm_review to hm_reports;
-    grant select(scope,attempt,message_id,created,tariff,micros,outcome) on hm_ledger to hm_reports;`);
+    if (staff || test) {
+      await admin.query(
+        `create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;
+` + readFileSync("db/reports.sql", "utf8"),
+      );
+    }
     if (test || restore) {
       for (const { name, password } of serviceRoles)
         await admin.query(
@@ -240,6 +260,8 @@ try {
     if (!demo && !bench && !review)
       env.HC_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
     if (load || restore || review || bench) env.HC_LAB_NONCE = nonce;
+    if (test)
+      env.HC_REPORTS_DB = `postgres://hm_reports:${readerPassword}@127.0.0.1:${port}/postgres`;
     if (test)
       for (const { name, password } of serviceRoles)
         env["HC_" + name.slice(3).toUpperCase() + "_DB"] =

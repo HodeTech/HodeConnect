@@ -47,6 +47,11 @@ export function staffServer(
       );
       res.setHeader("Content-Type", "application/json");
       try {
+        if (
+          req.socket.localAddress !== "127.0.0.1" ||
+          req.socket.remoteAddress !== "127.0.0.1"
+        )
+          throw new Denied();
         const host = "127.0.0.1:" + req.socket.localPort;
         if (req.headers.host !== host || req.headersDistinct.host?.length !== 1)
           throw new Denied();

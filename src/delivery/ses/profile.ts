@@ -75,7 +75,7 @@ export function verifySesStartup(
       apps[0].route.type !== "ses-sandbox" ||
       apps[0].route.region !== "eu-north-1"
     )
-      throw Error("Local sandbox console required");
+      throw new Error("Local sandbox console required");
     verifySesProfiles(apps, env.HC_SES_PROFILES);
     return;
   }
@@ -90,7 +90,7 @@ export function verifySesStartup(
       env.HC_SES_PROFILES ||
       !env.HC_CANARY_REVIEW
     )
-      throw Error("Production route not authorized");
+      throw new Error("Production route not authorized");
     const pins = verifyCanary(
       prod,
       decode(protectedFile(env.HC_CANARY_REVIEW)),
@@ -98,17 +98,17 @@ export function verifySesStartup(
     );
     if (mode === "api") {
       if (env.HC_CANARY_SESSION)
-        throw Error("API must not receive provider credentials");
+        throw new Error("API must not receive provider credentials");
       return;
     }
-    if (!env.HC_CANARY_SESSION) throw Error("Missing production session");
+    if (!env.HC_CANARY_SESSION) throw new Error("Missing production session");
     return approvedSession(
       decode(protectedFile(env.HC_CANARY_SESSION)),
       mode === "worker" ? pins.worker : pins.intake,
     );
   }
   if (env.HC_CANARY_REVIEW || env.HC_CANARY_SESSION)
-    throw Error("Canary settings require dedicated production");
+    throw new Error("Canary settings require dedicated production");
   const simulator = apps.some((a) => a.route.type === "ses-simulator");
   const test = apps.some((a) => a.route.type === "ses-test");
   if (

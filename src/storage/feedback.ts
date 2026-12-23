@@ -54,6 +54,21 @@ export async function persistFeedback(
     "insert into hm_evidence(scope,route,event_key,message_id,kind,attempt,occurred_at) values ($1,$2,$3,$4,$5,$6,$7)",
     [s, route, e.eventKey, r.id, e.kind, e.attemptId, e.occurredAt],
   );
+  await recordSuppression(t, r, e);
+
+  if (r.released) {
+    await dispute(t, r, e.attemptId);
+    return "fresh" as const;
+  }
+  await settleEvidence(t, r, e);
+  return "fresh" as const;
+}
+async function recordSuppression(
+  t: Tx,
+  r: NonNullable<Awaited<ReturnType<typeof findAttempt>>>,
+  e: Feedback,
+) {
+  const { db, s } = t;
   if (["complaint", "hard_bounce", "suppressed"].includes(e.kind)) {
     await safety(
       t,
@@ -67,19 +82,14 @@ export async function persistFeedback(
       [s, r.recipient, e.kind],
     );
   }
-
-  if (r.released) {
-    await dispute(t, r, e.attemptId);
-    return "fresh" as const;
-  }
+}
+const terminal = ["delivered", "bounced", "failed", "suppressed", "complained"];
+async function settleEvidence(
+  t: Tx,
+  r: NonNullable<Awaited<ReturnType<typeof findAttempt>>>,
+  e: Feedback,
+) {
   const final = evidenceTransition("dispatching", e.kind);
-  const terminal = [
-    "delivered",
-    "bounced",
-    "failed",
-    "suppressed",
-    "complained",
-  ];
   // Completed pre-006 messages can have a receipt without a ledger.
   // Preserve late complaints and flag the missing financial history.
   if (!r.recorded && r.receipt && terminal.includes(r.state))
@@ -96,5 +106,4 @@ export async function persistFeedback(
     await review(t, e.attemptId, "terminal");
   const state = evidenceTransition(r.state, e.kind);
   if (state) await move(t, r, state, "feedback", { receipt: e.receiptId });
-  return "fresh" as const;
 }

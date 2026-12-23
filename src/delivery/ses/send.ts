@@ -134,7 +134,7 @@ function refusal(
   if (status === 403 && name === "AccessDeniedException")
     return { outcome: "not_accepted", reason: "permission" };
 }
-function permitted(route: SesRoute, mail: RenderedMail) {
+function permitted(route: SesRoute, mail: RenderedMail, now: number) {
   if (!allowedRecipient(route, mail.to.address)) return false;
   if (route.type === "ses-canary")
     return (
@@ -142,8 +142,9 @@ function permitted(route: SesRoute, mail: RenderedMail) {
       !mail.replyTo &&
       mail.purpose === "alert" &&
       mail.from.address === route.from &&
-      inWindow(route, Date.now()) &&
-      Date.parse(mail.expiresAt) > Date.now()
+      inWindow(route, now) &&
+      Date.parse(mail.expiresAt) > now &&
+      Date.parse(mail.expiresAt) <= Date.parse(route.closes)
     );
   if (!mail.visible) return true;
   return (
@@ -197,8 +198,9 @@ export class SesTransport implements ProviderPort {
   async sendOnce(
     mail: RenderedMail,
     signal: AbortSignal,
+    now = Date.now(),
   ): Promise<DispatchResult> {
-    if (!permitted(this.route, mail))
+    if (!permitted(this.route, mail, now))
       return { outcome: "not_accepted", reason: "policy" };
     const cmd = emailCommand(mail, this.route);
     let detail = "missing_receipt";

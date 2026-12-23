@@ -131,7 +131,7 @@ select,
 input,
 textarea {
   background: white;
-  border: 1px solid #acbeca;
+  border: 1px solid #6a7e8d;
   border-radius: 8px;
   padding: 9px 12px;
   min-height: 42px;
@@ -356,4 +356,13 @@ nav button {
 }
 body:has(#expiry:not([hidden])) :focus {
   scroll-margin-top: 7rem;
+}
+
+body[aria-busy="true"] #workspace {
+  cursor: progress;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #50677a;
+  opacity: 1;
 }

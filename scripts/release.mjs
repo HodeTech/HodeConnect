@@ -23,7 +23,10 @@ import { parseAllDocuments } from "yaml";
 
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 const git = (...args) =>
-  execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
+  execFileSync("/usr/bin/git", args, {
+    encoding: "utf8",
+    stdio: "pipe",
+  }).trim();
 const current = () => ({
   revision: git("rev-parse", "HEAD"),
   clean: git("status", "--porcelain", "--untracked-files=all") === "",
@@ -108,6 +111,7 @@ const metadata = [
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "db/roles.sql",
+  "db/reports.sql",
   "contracts/openapi.yaml",
   "contracts/templates.openapi.yaml",
   "contracts/openapi.console.overlay.yaml",
@@ -144,7 +148,7 @@ function build(source) {
     if (source.clean) {
       mkdirSync(root);
       const archive = execFileSync(
-        "git",
+        "/usr/bin/git",
         [
           "archive",
           "--format=tar",
@@ -162,7 +166,7 @@ function build(source) {
         ],
         { stdio: "pipe", maxBuffer: 32 * 1024 * 1024 },
       );
-      execFileSync("tar", ["-xf", "-", "-C", root], {
+      execFileSync("/usr/bin/tar", ["-xf", "-", "-C", root], {
         stdio: "pipe",
         input: archive,
       });
@@ -344,6 +348,8 @@ function rehearse(allowDirty) {
   );
   for (const key of [
     "db/004.sql",
+    "db/010.sql",
+    "db/reports.sql",
     "dist/src/main.js",
     "contracts/openapi.console.overlay.yaml",
     "contracts/catalog/console.json",

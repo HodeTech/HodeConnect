@@ -1,6 +1,14 @@
 import { protectedFile } from "../../src/access/tls.js";
 import { decode } from "../../src/shared/json.js";
-import { appendFileSync, existsSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  constants,
+  openSync,
+  closeSync,
+  fsyncSync,
+  fstatSync,
+} from "node:fs";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { control, ControlConflict } from "../../src/access/control.js";
@@ -22,7 +30,7 @@ const command = z.discriminatedUnion("action", [
   }),
   z.strictObject({
     action: z.literal("find"),
-    id: z.string().regex(/^msg_[a-zA-Z0-9_-]{24}$/),
+    id: z.string().regex(/^msg_[a-zA-Z0-9_-]{16,64}$/),
   }),
   z.strictObject({ action: z.literal("controls") }),
   z.strictObject({
@@ -51,7 +59,7 @@ const command = z.discriminatedUnion("action", [
   }),
   z.strictObject({
     action: z.literal("create"),
-    id: name,
+    id: name.refine((value) => value.startsWith("custom.")),
     base: name,
     copy: z.object({}).passthrough(),
     ...change,
@@ -74,6 +82,39 @@ const trials: Record<string, unknown> = {
     accountPage: "billing",
   },
 };
+function requiredRoles(action: Command["action"]) {
+  if (action === "profile") return;
+  if (action === "report") return ["operations", "finance"] as const;
+  if (action === "find") return ["operations", "support"] as const;
+  if (["pause", "revoke", "controls"].includes(action))
+    return ["operations"] as const;
+  return ["editor"] as const;
+}
+function appendAudit(file: string, entry: string) {
+  const fd = openSync(
+    file,
+    constants.O_CREAT |
+      constants.O_APPEND |
+      constants.O_WRONLY |
+      constants.O_NOFOLLOW |
+      constants.O_NONBLOCK,
+    0o600,
+  );
+  try {
+    const info = fstatSync(fd);
+    if (
+      !info.isFile() ||
+      info.nlink !== 1 ||
+      info.uid !== process.getuid?.() ||
+      info.mode & 0o077
+    )
+      throw new Error("Unsafe audit file");
+    appendFileSync(fd, entry);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
 export class Backend {
   private frozen = false;
   private busy = false;
@@ -245,16 +286,7 @@ export class Backend {
     const validation = command.safeParse(raw);
     if (!validation.success) throw new Denied(422);
     const c = validation.data;
-    const roles =
-      c.action === "profile"
-        ? undefined
-        : c.action === "report"
-          ? (["operations", "finance"] as const)
-          : c.action === "find"
-            ? (["operations", "support"] as const)
-            : ["pause", "revoke", "controls"].includes(c.action)
-              ? (["operations"] as const)
-              : (["editor"] as const);
+    const roles = requiredRoles(c.action);
     const authorize = () =>
       this.directory.current(ticket, scope(this.app), roles);
     const user = authorize();
@@ -292,7 +324,8 @@ export class Backend {
       return result;
     }
     if (c.confirm !== user.scope) throw new Denied();
-    if (this.frozen || this.busy) throw new Denied(423);
+    if (this.frozen) throw new Denied(423);
+    if (this.busy) throw new Denied(429);
     this.busy = true;
     const id = randomToken();
     const record = {
@@ -303,11 +336,12 @@ export class Backend {
       action: c.action,
       reason: c.reason,
       target: "id" in c ? c.id : (c.key ?? user.scope),
+      base: "base" in c ? c.base : null,
       expected: "revision" in c ? c.revision : null,
       version: "version" in c ? c.version : null,
     };
     const append = (result: string, revision?: number | string) =>
-      appendFileSync(
+      appendAudit(
         this.journal,
         JSON.stringify({
           ...record,
@@ -315,7 +349,6 @@ export class Backend {
           revision,
           at: new Date().toISOString(),
         }) + "\n",
-        { flush: true, mode: 0o600 },
       );
     let output;
     try {
@@ -340,7 +373,11 @@ export class Backend {
     } finally {
       this.busy = false;
     }
-    authorize();
+    try {
+      authorize();
+    } catch {
+      throw new Denied(503);
+    }
     return output;
   }
 }

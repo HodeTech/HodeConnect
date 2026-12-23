@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   createServer,
@@ -83,6 +84,7 @@ type Amazon = {
   session: string;
   profile: string;
   verified: (address: string) => boolean;
+  canonical?: (address: string) => string;
   ready: () => Promise<boolean>;
   dispatch: (id: string) => void;
 };
@@ -127,7 +129,7 @@ function secureProxy(
           try {
             const status = res.statusCode;
             if (!status || (status >= 300 && status < 400))
-              throw Error("Unexpected response");
+              throw new Error("Unexpected response");
             const headers = new Headers();
             for (const [name, value] of Object.entries(res.headers))
               if (typeof value === "string") headers.set(name, value);
@@ -166,12 +168,12 @@ export function createExplorer(
         .replaceAll(":", "")
         .toLowerCase() !== app.workload
     )
-      throw Error("Expected a reviewed private test console");
+      throw new Error("Expected a reviewed private test console");
   } else if (
     scope(app) !== "hodetech/sample/backend/development" ||
     route.type !== "sink"
   )
-    throw Error("Expected the local sample sink");
+    throw new Error("Expected the local sample sink");
   if (
     !app.enabled ||
     (app.credentials.length !== 1 &&
@@ -277,6 +279,48 @@ export function createExplorer(
     res.end(file[1]);
     return true;
   }
+  function sandboxSubmission(amazon: Amazon, body: Buffer<ArrayBuffer>) {
+    if (route.type !== "ses-sandbox") return { error: "forbidden" } as const;
+    let parsed;
+    try {
+      parsed = decode(body) as {
+        sendAt?: unknown;
+        replyTo?: unknown;
+        to?: { address?: unknown; cc?: unknown; bcc?: unknown };
+      };
+    } catch {
+      return { error: "bad_request" } as const;
+    }
+    if (parsed?.replyTo !== undefined || parsed?.sendAt !== undefined)
+      return { error: "forbidden" } as const;
+    const to = parsed?.to;
+    if (
+      !to ||
+      typeof to.address !== "string" ||
+      !allowedRecipient(route, to.address) ||
+      !amazon.verified(to.address) ||
+      to.cc !== undefined ||
+      to.bcc !== undefined
+    )
+      return { error: "recipient_not_allowed" } as const;
+    const canonical = amazon.canonical?.(to.address);
+    if (canonical && canonical !== to.address) {
+      if (!amazon.verified(canonical))
+        return { error: "recipient_not_allowed" } as const;
+      to.address = canonical;
+      body = Buffer.from(JSON.stringify(parsed));
+    }
+    return { body };
+  }
+  async function dispatchAccepted(amazon: Amazon, result: Response) {
+    const message = (await result.clone().json()) as {
+      id?: unknown;
+      state?: string;
+    };
+    if (!validId(message.id)) throw new Error("Invalid admission");
+    if (message.state === "queued" || message.state === "retry_wait")
+      amazon.dispatch(message.id);
+  }
   async function forward(
     req: IncomingMessage,
     res: ServerResponse,
@@ -313,30 +357,15 @@ export function createExplorer(
     res.once("close", () => pending.abort());
     const submission = path === "/v1/messages";
     if (amazon && submission) {
-      if (
-        req.headers["x-hodeconnect-confirm"] !== "ses-sandbox" ||
-        !body ||
-        route.type !== "ses-sandbox"
-      )
+      if (req.headers["x-hodeconnect-confirm"] !== "ses-sandbox" || !body)
         return stop(403, "forbidden");
-      let parsed;
-      try {
-        parsed = decode(body) as {
-          to?: { address?: unknown; cc?: unknown; bcc?: unknown };
-        };
-      } catch {
-        return stop(400, "bad_request");
-      }
-      const to = parsed?.to;
-      if (
-        !to ||
-        typeof to.address !== "string" ||
-        !allowedRecipient(route, to.address) ||
-        !amazon.verified(to.address) ||
-        to.cc !== undefined ||
-        to.bcc !== undefined
-      )
-        return stop(403, "recipient_not_allowed");
+      const reviewed = sandboxSubmission(amazon, body);
+      if ("error" in reviewed)
+        return stop(
+          reviewed.error === "bad_request" ? 400 : 403,
+          reviewed.error,
+        );
+      body = reviewed.body;
       if (!(await amazon.ready())) return stop(503, "ses_not_ready");
     }
     const signal = AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]);
@@ -349,15 +378,8 @@ export function createExplorer(
           redirect: "error",
           signal,
         });
-    if (amazon && submission && result.status === 202) {
-      const message = (await result.clone().json()) as {
-        id?: unknown;
-        state?: string;
-      };
-      if (!validId(message.id)) throw Error("Invalid admission");
-      if (message.state === "queued" || message.state === "retry_wait")
-        amazon.dispatch(message.id);
-    }
+    if (amazon && submission && result.status === 202)
+      await dispatchAccepted(amazon, result);
     await relay(result, res, stop);
   }
   let posting = false;
@@ -385,7 +407,10 @@ export function createExplorer(
           res.setHeader("Connection", "close");
           req.resume();
         }
-        res.writeHead(status).end(JSON.stringify({ code }));
+        const requestId = randomUUID();
+        res.setHeader("X-Request-Id", requestId);
+        if (status === 429 || status === 503) res.setHeader("Retry-After", "1");
+        res.writeHead(status).end(JSON.stringify({ code, requestId }));
       }
       try {
         if (!sameOrigin(req)) return stop(403, "forbidden");

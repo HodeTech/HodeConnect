@@ -36,7 +36,8 @@ grant select(attempt,receipt,route,evidence_route,tries,safety_tags),update(rece
 revoke update(route) on hm_intake from hm_inbox;
 grant insert(scope,route,epoch,healthy),update(epoch,healthy) on hm_intake to hm_inbox;
 grant insert on hm_suppression to hm_inbox;
-grant select,insert on hm_evidence to hm_inbox;
+revoke insert on hm_evidence from hm_inbox;
+grant select,insert(scope,route,event_key,message_id,kind,attempt,occurred_at) on hm_evidence to hm_inbox;
 grant execute on function hm_safety to hm_inbox;
 grant select on hm_gate to hm_platform;
 grant execute on function hm_lease to hm_platform;
