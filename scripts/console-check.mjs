@@ -1,0 +1,151 @@
+// M1-01. Own the disposable session. Never attach to another running API.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync } from "node:fs";
+import { createInterface } from "node:readline";
+import { chromium } from "playwright-core";
+
+const origin = "http://127.0.0.1:3101";
+const executablePath = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+].find((file) => existsSync(file));
+assert(
+  executablePath,
+  "Install Chrome, Brave or Chromium for the console check",
+);
+const session = spawn(process.execPath, ["scripts/local.mjs", "demo-ui"], {
+  stdio: ["ignore", "pipe", "inherit"],
+});
+const exit = once(session, "exit");
+const lines = createInterface({ input: session.stdout });
+const timeout = setTimeout(() => session.kill("SIGTERM"), 90000);
+let browser;
+try {
+  let ready = false;
+  for await (const line of lines)
+    if (line === "HodeConnect API console · " + origin) {
+      ready = true;
+      break;
+    }
+  assert(ready, "Failed to start the disposable console");
+  browser = await chromium.launch({ executablePath, headless: true });
+  for (const width of [1440, 390, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const errors = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.setDefaultTimeout(10000);
+    await page.route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin
+        ? route.continue()
+        : route.abort(),
+    );
+    await page.goto(origin);
+    await page.waitForSelector("#run:enabled");
+    assert.equal(await page.locator("nav button").count(), 6);
+    await page.click('[data-op="listTemplates"]');
+    await page.click("#run");
+    const card = page
+      .locator(".template-card")
+      .filter({ hasText: "monitor-change" })
+      .filter({ hasText: "tr-TR" });
+    await card.getByText("CC/BCC ile hazırla").click();
+    const payload = JSON.parse(await page.inputValue("#json"));
+    assert.equal(payload.template.content.id, "sample-alerts-1");
+    assert.equal(payload.channel, "email");
+    assert(payload.to.cc && payload.to.bcc);
+    // A validation failure must stop before transport and leave the draft editable.
+    const intent = await page.inputValue("#intent");
+    let sent = 0;
+    page.on("request", (req) => {
+      if (req.url() === origin + "/v1/messages") sent++;
+    });
+    await page.click('[data-view="headers"]');
+    await page.fill("#intent", "short");
+    await page.click("#run");
+    assert.match(await page.textContent("#alert"), /Anahtar 16/);
+    assert.equal(sent, 0);
+    assert.deepEqual(JSON.parse(await page.inputValue("#json")), payload);
+    await page.fill("#intent", intent);
+    await page.click("#scriptsTab");
+    await page.click("#afterExample");
+    await page.click("#beforeExample");
+    await page.click("#paramTab");
+    await page.route(
+      origin + "/v1/messages",
+      (route) =>
+        route.fulfill({ status: 502, json: { code: "demo_unavailable" } }),
+      { times: 1 },
+    );
+    await page.click("#run");
+    await page.waitForSelector("#metrics .failed");
+    const fields = async () =>
+      Promise.all(
+        ["#example", "#intent", "#json"].map((id) => page.inputValue(id)),
+      );
+    const original = await fields();
+    let asked = false;
+    page.once("dialog", (d) => {
+      asked = true;
+      return d.dismiss();
+    });
+    await page.selectOption("#example", "login");
+    assert(asked);
+    assert.deepEqual(await fields(), original);
+    await page.click("#run");
+    await page.waitForSelector("#actions select");
+    assert.deepEqual(await fields(), original);
+    const result = JSON.parse(await page.textContent("#result"));
+    assert.equal(result.copies.bcc.length, 1);
+    assert.equal(sent, 2, "One simulated 502 followed by one sink submission");
+    assert(!JSON.stringify(result).includes("@"));
+    assert.match(await page.textContent("#variables"), new RegExp(result.id));
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      "Overflow at " + width,
+    );
+    await page.selectOption("#actions select", result.copies.bcc[0].id);
+    await page.getByText("Durumu sorgula", { exact: true }).click();
+    await page.waitForSelector("#metrics .success");
+    assert.equal(
+      JSON.parse(await page.textContent("#result")).id,
+      result.copies.bcc[0].id,
+    );
+    assert.equal(await page.locator("output#metrics").count(), 1);
+    await page.click('[data-view="meta"]');
+    assert(JSON.parse(await page.textContent("#result"))["x-request-id"]);
+    await page.click('[data-view="body"]');
+    assert.equal(
+      JSON.parse(await page.textContent("#result")).id,
+      result.copies.bcc[0].id,
+    );
+    assert.equal(
+      await page.getByRole("region", { name: "Sunucu yanıtı" }).count(),
+      1,
+    );
+    await page.focus("#copyResult");
+    await page.keyboard.press("Tab");
+    assert(
+      await page.locator("#result:focus").count(),
+      "Response pane must be keyboard reachable",
+    );
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(
+      "Console retry, rules, templates, copies and status passed at",
+      width,
+    );
+  }
+} finally {
+  clearTimeout(timeout);
+  lines.close();
+  session.kill("SIGTERM");
+  await browser?.close();
+  await exit;
+}

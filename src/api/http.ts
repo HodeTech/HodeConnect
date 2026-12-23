@@ -1,5 +1,7 @@
 import { createServer as secureServer } from "node:https";
 import { tlsConfig, workload } from "../access/tls.js";
+import { scopeHeader, previousScopeHeader } from "../shared/protocol.js";
+import { libraryRoute } from "./library.js";
 import { Traffic } from "./traffic.js";
 import { encodeParent } from "../observability/signals.js";
 import {
@@ -11,7 +13,12 @@ import { submission, validKey, validId, validCursor } from "./openapi.js";
 import { Problem } from "../messages/model.js";
 import { decode } from "../shared/json.js";
 import type { Observability } from "../observability/metrics.js";
-import { type App, type Right, authenticate } from "../access/registry.js";
+import {
+  type App,
+  type Right,
+  authenticate,
+  scope,
+} from "../access/registry.js";
 import { Store } from "../storage/store.js";
 import { opaque } from "../access/vault.js";
 
@@ -37,7 +44,7 @@ async function body(req: IncomingMessage) {
     if (size > max) throw new Problem(413, "oversized");
     chunks.push(chunk);
   }
-  return submission(decode(Buffer.concat(chunks)));
+  return decode(Buffer.concat(chunks));
 }
 async function route(
   req: IncomingMessage,
@@ -52,6 +59,9 @@ async function route(
     "idempotency-key",
     "content-encoding",
     "host",
+    scopeHeader,
+    previousScopeHeader,
+    "if-match",
   ]) {
     if ((req.headersDistinct[header]?.length ?? 0) > 1) bad();
   }
@@ -64,6 +74,12 @@ async function route(
     "x-provider",
   ])
     if (req.headers[k] !== undefined) bad();
+  const current = req.headers[scopeHeader],
+    previous = req.headers[previousScopeHeader];
+  if (current !== undefined && previous !== undefined) bad();
+  const expected = current ?? previous;
+  if (expected !== undefined && expected !== scope(caller.app))
+    throw new Problem(403, "forbidden");
   const { key } = caller;
   const need = (right: Right) => {
     if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
@@ -71,18 +87,22 @@ async function route(
   const raw = req.url ?? "";
   if (!raw.startsWith("/") || raw.includes("#")) bad();
   const [path, query] = raw.split("?", 2);
+  if (raw.indexOf("?") !== raw.lastIndexOf("?")) bad();
   if (
-    raw.indexOf("?") !== raw.lastIndexOf("?") ||
-    (query !== undefined && path !== "/v1/events")
-  )
-    bad();
+    path === "/v1/template-library" ||
+    path?.startsWith("/v1/template-library/")
+  ) {
+    if (!expected) throw new Problem(403, "forbidden");
+    return libraryRoute(req, res, caller, store, () => body(req));
+  }
+  if (query !== undefined && path !== "/v1/events") bad();
   const post = req.method === "POST";
   const get = req.method === "GET";
   const intent = req.headers["idempotency-key"];
   if (post && path === "/v1/messages") {
     need("messages.write");
     if (!validKey(intent)) bad();
-    const payload = await body(req);
+    const payload = submission(await body(req));
     const result = await store.submit(caller, payload, intent, parent);
     res.statusCode = 202;
     res.setHeader("Location", "/v1/messages/" + result.id);
@@ -95,6 +115,10 @@ async function route(
   )
     bad();
   if (get && path === "/v1/capabilities") return store.describe(caller);
+  if (get && path === "/v1/templates") {
+    need("messages.write");
+    return store.templates(caller);
+  }
   if (get && path === "/v1/events") {
     need("events.read");
     const params = new URLSearchParams(query);
@@ -167,7 +191,7 @@ export function server(
         req.resume();
       }
       if (p.status === 503 && !(error instanceof Problem))
-        console.error("HodeMail request failed", requestId);
+        console.error("HodeConnect request failed", requestId);
       if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
       if (p.status === 429) reason = releaseKey ? "quota" : "throttled";
       if (p.status === 503 && p.retryAfter === 30) reason = "paused";

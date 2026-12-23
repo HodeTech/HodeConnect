@@ -1,5 +1,7 @@
 # Ürün entegrasyonları
 
+[Şablon yönetimi ve önizleme](template-library.md) için ayrı editör yetkisi ve [OpenAPI](../../contracts/templates.openapi.yaml) kullanılır.
+
 [Marka ve şablon denemesi](catalog.md) için üç uygulama profili, altı önizleme ve çalışan istemci örneğini kullanın. [M2c](../roadmap/phases/02c-catalog/README.md) ilk canlı entegrasyondan önce tamamlanır.
 
 **[Yeni ürünü bağlama adımları](onboarding.md)** · [Şablon ve marka sınırları](../engineering/product-architecture.md) · [Ölçüm ve hata takibi](../runbooks/observability.md)
@@ -9,6 +11,8 @@ Aşağıdaki örneklerin tamamı sentetik verilerle yerelde çalışır. Relaviu
 [Relavium Portal envanteri](relavium.md) çalışan örnekleri, eksik şablonları ve kabul adımlarını ayırır. Aday şablonları REST uçlarına gönderme.
 
 ## İlk bağlantı
+
+Altı REST işlemini tarayıcıdan denemek için [API konsolunu](../integration.md#api-konsolu) kullan. Terminalden entegrasyon için aşağıdaki adımları izle.
 
 1. [Demoyu başlat](../../README.md) ve ikinci terminale geçici dosya yolunu aktar. [İstemci](../../scripts/example.mjs) yalnızca yerel geliştirme adresini kullanır. Gerçek anahtar veya alıcı verme.
 2. Kullanacağın iş akışını seç. Demo bütün profillere sahip tek bir test uygulaması kullanır. Gerçek kurulumda farklı servisler için ayrı kayıt ve yetki ver.
@@ -20,7 +24,7 @@ Aşağıdaki örneklerin tamamı sentetik verilerle yerelde çalışır. Relaviu
 | [Giriş kodu](identity.md) | `node scripts/example.mjs sign-in` | Aynı kimlik ve tek sentetik teslimat | Yerel |
 | [Yenileme hatırlatması](billing.md) | `node scripts/example.mjs renewal` | Zamanlanmış mesaj, ardından iptal olayı | Yerel |
 | [İzleme bildirimi](monitoring.md) | `node scripts/example.mjs incident` | Durum güncellemesi ve sentetik teslimat | Yerel |
-| [SES sağlayıcı bağlantısı](ses.md) | `pnpm test` | Ağ çağrısı olmadan istek ve olay eşleşmesi | Sahte veriler, M3 bekliyor |
+| [SES sağlayıcı bağlantısı](ses.md) | [Çevrimdışı prova](../runbooks/ses.md) | DNS, yetki, bütçe ve olay eşleşmesi | M3 için bağımsız ortam kanıtı bekleniyor |
 
 ## Yeni entegrasyon kaydı
 

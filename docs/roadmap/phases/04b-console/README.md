@@ -7,8 +7,15 @@
 | M4b-01 | planned | Design redacted project, sender, application, provider and message views with scoped staff login, MFA, least privilege and reasoned actions. Verify role denials and rotation. | T09 | [Access matrix](../../../operations.md) |
 | M4b-02 | planned | Analytics derives idempotent cohorts from the ledger. Distinguish UTC event time, receipt time, missing data, zero denominators and corrections. Reconcile costs by currency to provider invoices. | T13 | [Metric rules](../../../operations.md) |
 | M4b-03 | planned | UX and operations test keyboard flow, localizations, mobile layout, empty, stale and denied states, explicit app confirmation and independent console failure. | T09, T13 | [Usability tests](../../../engineering/experience.md) |
+| M4b-04 | planned | Şablon kütüphanesi, iki dilde ekleme, düzenleme, taslak kaydetme, karşılaştırma, HTML ve metin önizlemeleri, yayınlama, geri alma, kapatma ve silme | T03, T09, T37 | [M2c-09](../02c-catalog/library.md) |
 
 **Exit.** A scoped operator explains delayed delivery and cost without revealing content. Totals match ledger fixtures including later complaints. Audit records identify each change.
+
+## M4b-04 · Şablon düzenleyicisi
+
+Uygulama ve ortamı görünür tut. Listeyi durum, dil ve göndericiye göre filtrele. İzinli kaynak şablondan yeni kayıt oluştur. Sunucudaki parametre tiplerini, zorunlu belirteçleri ve doğrulama hatalarını ilgili alanda göster. Kaydedilmemiş değişiklikleri sentetik verilerle dar ve geniş ekranda, ağ erişimi ve betikler kapalı yalıtılmış önizlemede göster. Metin karşılığını ve klavye ile kullanımını doğrula.
+
+Kaydetme yeni bir taslak sürümü üretir. Çakışmada yerel metni koru ve yeniden karşılaştır. Yayındaki ve taslak sürümleri, iki dildeki farkları ve işlem geçmişini ayır. Yayın ve önceki sürüme dönüş için açık onay al. Kapatma öncesinde kuyruk etkisini, silmede kalıcı kimlik engelini açıkla. Yetkisiz kullanıcıya içerik gösterme. M4b-01 personel yetkilendirmesi ile M4b-03 erişilebilirlik kontrollerini uygula.
 
 **Stop and recovery.** Disable writes and roll back the read model. Keep the API, subscriber cursors and private operational controls independent.
 

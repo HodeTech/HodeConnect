@@ -1,3 +1,4 @@
+import { importTemplates } from "./library.js";
 import { authorizeKeys } from "./keys.js";
 import type { Runtime } from "../access/database.js";
 import { profileLimits, trustDomains } from "../access/domains.js";
@@ -49,7 +50,7 @@ export async function primaryTime(db: PoolClient, clock: () => number) {
   const primary = (
     await db.query<{ instant: Date }>("select clock_timestamp() instant")
   ).rows[0]!.instant;
-  if (Math.abs(+primary - clock()) > 2000) throw Error("Clock drift");
+  if (Math.abs(+primary - clock()) > 2000) throw new Error("Clock drift");
   return primary;
 }
 export function view(r: Row): Message {
@@ -97,20 +98,19 @@ export async function move(
   const disputed =
     kind === "reconciliation" && state === "unknown" && !!options.attempt;
   if (kind === "cancellation" || kind === "feedback" || disputed) {
+    const values: unknown[] = [t.s, r.id, t.now, state];
+    let assignment = "";
+    if (kind === "feedback") {
+      assignment = ",receipt=coalesce($5,receipt)";
+      values.push(options.receipt);
+    } else if (disputed) {
+      assignment = ",attempt=$5";
+      values.push(options.attempt);
+    }
     const result = await t.db.query<Row>(
-      `update hm_message set changed=$3,revision=revision+1,state=$4,payload=null
-       ${kind === "feedback" ? ",receipt=coalesce($5,receipt)" : disputed ? ",attempt=$5" : ""} where scope=$1 and id=$2 returning ${columns}`,
-      [
-        t.s,
-        r.id,
-        t.now,
-        state,
-        ...(kind === "feedback"
-          ? [options.receipt]
-          : disputed
-            ? [options.attempt]
-            : []),
-      ],
+      `update hm_message set changed=$3,revision=revision+1,state=$4,payload=null${assignment}
+        where scope=$1 and id=$2 returning ${columns}`,
+      values,
     );
     return emit(t, result.rows[0]!, kind);
   }
@@ -182,7 +182,7 @@ export class Transactions {
           : "begin isolation level read committed",
       );
       await db.query(
-        "select set_config('hodemail.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
+        "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
         [s],
       );
       const check = this.vault.tag(s, "key-check", "v1");
@@ -204,9 +204,9 @@ export class Transactions {
           (read ? "" : " for update"),
         [s],
       );
-      if (rows[0]?.key_check !== check) throw Error("Master key mismatch");
+      if (rows[0]?.key_check !== check) throw new Error("Master key mismatch");
       if (rows[0].safety !== (app.sharedSafety ?? false))
-        throw Error("Safety domain mismatch");
+        throw new Error("Safety domain mismatch");
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
         catalog: rows[0]!,
@@ -256,6 +256,7 @@ export class Transactions {
         await authorizeKeys(t, this.vault, publish);
       if (publish) {
         await activate(t, app);
+        if (app.catalog) await importTemplates(t, app.catalog);
         if (app.enabled)
           await t.db.query("select public.hm_publish($1)", [
             profileLimits(app),

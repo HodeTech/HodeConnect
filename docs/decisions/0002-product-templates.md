@@ -1,6 +1,6 @@
 # 0002 · Product mail and versioned brand profiles
 
-**22 December 2026 · M0-01.** HodeTech selected HodeMail for product email integrations across its projects. The catalog design below is proposed for [M6-05](../roadmap/phases/06-service-mail/README.md). Approval of a brand, content, processing environment or live route remains separate.
+**22 December 2026 · M0-01.** HodeTech selected HodeConnect for product email integrations across its projects. The catalog design below is proposed for [M6-05](../roadmap/phases/06-service-mail/README.md). Approval of a brand, content, processing environment or live route remains separate.
 
 ## Current boundary
 

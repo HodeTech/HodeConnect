@@ -38,14 +38,14 @@ assert(
         ["1", "4"].includes(process.argv[3]))),
   "Expected --full, --burst [1|4] or --soak",
 );
-const db = labURL(process.env.HM_DB, "hodemail");
+const db = labURL(process.env.HC_DB, "hodeconnect");
 const pool = new Pool({
   connectionString: db.href,
   max: 10,
   connectionTimeoutMillis: 5000,
   statement_timeout: 10000,
 });
-const vault = new Vault(Buffer.from(process.env.HM_MASTER, "base64url"));
+const vault = new Vault(Buffer.from(process.env.HC_MASTER, "base64url"));
 const fixtures = ["sign-in", "incident", "renewal"].map((name) =>
   JSON.parse(readFileSync("contracts/examples/" + name + ".json", "utf8")),
 );
@@ -125,7 +125,7 @@ class PacedSink extends Sink {
 // throttle releases, no outstanding holds and integer fixture costs.
 function metricLookup(samples, app) {
   return (name, labels = {}, count = false) => {
-    const series = samples.find((m) => m.name === "hodemail_" + name);
+    const series = samples.find((m) => m.name === "hodeconnect_" + name);
     assert(series, "Missing metric " + name);
     const rows = series.values.filter(
       (v) =>
@@ -141,7 +141,7 @@ async function reconcile(app, expected, sink, samples, observed) {
   const client = await pool.connect();
   try {
     await client.query("begin read only");
-    await client.query("select set_config('hodemail.scope',$1,true)", [
+    await client.query("select set_config('hodeconnect.scope',$1,true)", [
       scope(app),
     ]);
     assert.equal(
@@ -485,7 +485,7 @@ async function phase(metrics, rate, duration) {
       assert.throws(
         () =>
           metricLookup(
-            samples.filter((m) => m.name !== "hodemail_replays_total"),
+            samples.filter((m) => m.name !== "hodeconnect_replays_total"),
             apps[0],
           )("replays_total"),
         /Missing metric/,
@@ -562,7 +562,7 @@ async function phase(metrics, rate, duration) {
 }
 
 try {
-  await verifyLab(pool, process.env.HM_LAB_NONCE, "hodemail");
+  await verifyLab(pool, process.env.HC_LAB_NONCE, "hodeconnect");
   console.log(
     JSON.stringify({
       mode,

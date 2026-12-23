@@ -29,10 +29,16 @@ const current = () => ({
   clean: git("status", "--porcelain", "--untracked-files=all") === "",
 });
 const lifetime = 3600000;
-const policy = "hodemail-local-rehearsal-v1";
+const policy = "hodeconnect-local-rehearsal-v1";
 let phase = "arguments";
 function check(ok) {
-  if (!ok) throw Error("Release evidence rejected");
+  if (!ok) throw new Error("Release evidence rejected");
+}
+
+// Signed inventories use identical UTF-16 code unit order in every locale.
+function compareIds(left, right) {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
 }
 
 // pnpm 12 records its own distribution and the application separately.
@@ -61,11 +67,19 @@ function inventory(files) {
   }
   return [tool, app].flatMap((doc, index) =>
     Object.keys(doc.packages)
-      .sort()
+      .sort(compareIds)
       .map((id) => {
         const integrity = doc.packages[id].resolution.integrity;
         check(/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity));
-        return { source: index ? "project" : "manager", id, integrity };
+        const snapshots = Object.keys(doc.snapshots ?? {})
+          .filter((key) => key === id || key.startsWith(id + "("))
+          .sort(compareIds);
+        return {
+          source: index ? "project" : "manager",
+          id,
+          integrity,
+          snapshots,
+        };
       }),
   );
 }
@@ -85,13 +99,18 @@ function examples(files) {
   });
 }
 
-const migrations = Array.from({ length: 7 }, (_, i) => `db/00${i + 1}.sql`);
+const migrations = Array.from({ length: 9 }, (_, i) => `db/00${i + 1}.sql`);
 const metadata = [
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "db/roles.sql",
   "contracts/openapi.yaml",
+  "contracts/templates.openapi.yaml",
+  "contracts/openapi.console.overlay.yaml",
+  "contracts/catalog/console.json",
+  "contracts/examples/ses-test-route.json",
+  "contracts/examples/ses-observation.json",
   "contracts/catalog/examples.json",
   "contracts/catalog/uptimefinch.lock.json",
 ];
@@ -106,7 +125,7 @@ function manifest(files) {
   assert.deepEqual(
     Object.keys(files)
       .filter((key) => /^db\/\d+\.sql$/.test(key))
-      .sort(),
+      .sort(compareIds),
     migrations,
   );
 }
@@ -128,6 +147,8 @@ function build(source) {
           source.revision,
           "src",
           "test",
+          "scripts/ses",
+          "scripts/explorer",
           "contracts",
           "db",
           "tsconfig.json",
@@ -165,7 +186,7 @@ function build(source) {
         add("dist/src/" + name.split(sep).join("/"), join(output, "src", name));
     }
     for (const name of readdirSync(join(root, "db"))) {
-      if (/^[0-9]+\.sql$/.test(name)) add("db/" + name);
+      if (/^\d+\.sql$/.test(name)) add("db/" + name);
     }
     for (const name of metadata) add(name);
     for (const file of examples(files)) add(file);
@@ -315,7 +336,14 @@ function rehearse(allowDirty) {
     expected,
     now,
   );
-  for (const key of ["db/004.sql", "dist/src/main.js"]) {
+  for (const key of [
+    "db/004.sql",
+    "dist/src/main.js",
+    "contracts/openapi.console.overlay.yaml",
+    "contracts/catalog/console.json",
+    "contracts/examples/ses-test-route.json",
+    "contracts/examples/ses-observation.json",
+  ]) {
     const changed = JSON.parse(stored);
     if (key.startsWith("db/")) delete changed.files[key];
     else changed.files[key] += "\n// changed";
@@ -347,6 +375,12 @@ function rehearse(allowDirty) {
 }
 
 try {
+  if (process.argv.length === 3 && process.argv[2] === "--help") {
+    console.log(
+      "Usage: node scripts/release.mjs rehearse [--allow-dirty] | verify DIR ARTIFACT BUILDER REVIEWER",
+    );
+    process.exit(0);
+  }
   const [action, dir, artifact, builder, reviewer, ...extra] =
     process.argv.slice(2);
   if (

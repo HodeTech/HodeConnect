@@ -12,8 +12,41 @@ import type {
 } from "../../../contracts/provider.js";
 import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
-import { simulatorAddress } from "../routing.js";
+import { allowedRecipient } from "../routing.js";
+import { rawAlert } from "./copies.js";
 import { normalize } from "./events.js";
+
+// SES errors can contain mailboxes, content or account identifiers. Only emit
+// bounded diagnostics for an operator's named test. Never infer a safe retry.
+const knownErrors = new Set([
+  "AccessDenied",
+  "AccessDeniedException",
+  "AccountSuspendedException",
+  "BadRequestException",
+  "LimitExceededException",
+  "MailFromDomainNotVerifiedException",
+  "MessageRejected",
+  "NotFoundException",
+  "SendingPausedException",
+  "TooManyRequestsException",
+  "ExpiredTokenException",
+  "InvalidSignatureException",
+  "UnrecognizedClientException",
+]);
+function diagnostic(error: unknown) {
+  if (!(error instanceof SESv2ServiceException)) return "client_or_transport";
+  const status = error.$metadata.httpStatusCode;
+  const name = error.name;
+  return [
+    typeof status === "number" &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+      ? status
+      : "no_status",
+    knownErrors.has(name) ? name : "other_service_error",
+  ].join(" ");
+}
 type Send = (
   cmd: SendEmailCommand,
   signal: AbortSignal,
@@ -26,8 +59,80 @@ function transport(r: SesRoute): Send {
   });
   return (cmd, signal) => client.send(cmd, { abortSignal: signal });
 }
-// This adapter can send only to the fixed AWS mailbox simulator addresses.
-export class Simulator implements ProviderPort {
+// A later rejection cannot disprove an earlier handoff. Only a recognized
+// client response with one attempt and a request id settles a refusal.
+function refusal(
+  error: unknown,
+): Extract<DispatchResult, { outcome: "not_accepted" }> | undefined {
+  if (
+    !(error instanceof SESv2ServiceException) ||
+    error.$fault !== "client" ||
+    error.$metadata.attempts !== 1 ||
+    !error.$metadata.requestId
+  )
+    return;
+  const {
+    name,
+    $metadata: { httpStatusCode: status },
+  } = error;
+  if (status === 429 && name === "TooManyRequestsException")
+    return { outcome: "not_accepted", reason: "throttled" };
+  if (
+    (status === 400 &&
+      [
+        "MessageRejected",
+        "BadRequestException",
+        "MailFromDomainNotVerifiedException",
+        "AccountSuspendedException",
+        "SendingPausedException",
+        "LimitExceededException",
+      ].includes(name)) ||
+    (status === 404 && name === "NotFoundException")
+  )
+    return { outcome: "not_accepted", reason: "policy" };
+  if (status === 403 && name === "AccessDeniedException")
+    return { outcome: "not_accepted", reason: "permission" };
+}
+function permitted(route: SesRoute, mail: RenderedMail) {
+  if (!allowedRecipient(route, mail.to.address)) return false;
+  if (!mail.visible) return true;
+  return (
+    route.type === "ses-simulator" &&
+    mail.purpose === "alert" &&
+    !mail.replyTo &&
+    /^[!-~]+@[a-z0-9.-]+$/i.test(mail.from.address) &&
+    [mail.visible.to, ...mail.visible.cc].every((box) =>
+      allowedRecipient(route, box.address),
+    )
+  );
+}
+
+function emailCommand(mail: RenderedMail, route: SesRoute) {
+  const content = (Data: string) => ({ Data, Charset: "UTF-8" });
+  return new SendEmailCommand({
+    FromEmailAddress: mail.from.address,
+    Destination: { ToAddresses: [mail.to.address] },
+    ConfigurationOverrides: {
+      Tracking: {
+        OpenTrackingEnabled: "DISABLED",
+        ClickTrackingEnabled: "DISABLED",
+      },
+    },
+    ...(mail.replyTo ? { ReplyToAddresses: [mail.replyTo.address] } : {}),
+    Content: mail.visible
+      ? { Raw: { Data: rawAlert(mail, mail.visible) } }
+      : {
+          Simple: {
+            Subject: content(mail.subject),
+            Body: { Html: content(mail.html), Text: content(mail.text) },
+          },
+        },
+    ConfigurationSetName: route.configurationSet,
+    EmailTags: [{ Name: "hm_attempt", Value: mail.attemptId }],
+  });
+}
+
+export class SesTransport implements ProviderPort {
   readonly features = features;
   constructor(
     private readonly route: SesRoute,
@@ -40,47 +145,25 @@ export class Simulator implements ProviderPort {
     mail: RenderedMail,
     signal: AbortSignal,
   ): Promise<DispatchResult> {
-    if (!simulatorAddress(mail.to.address))
+    if (!permitted(this.route, mail))
       return { outcome: "not_accepted", reason: "policy" };
-    const content = (Data: string) => ({ Data, Charset: "UTF-8" });
-    // Encode the optional display name as one or more RFC 2047 encoded words.
-    const name = mail.to.displayName
-      ?.match(/.{1,10}/gsu)
-      ?.map(
-        (chunk) => "=?UTF-8?B?" + Buffer.from(chunk).toString("base64") + "?=",
-      )
-      .join(" ");
-    const to = name ? `${name} <${mail.to.address}>` : mail.to.address;
-    const cmd = new SendEmailCommand({
-      FromEmailAddress: mail.from.address,
-      Destination: { ToAddresses: [to] },
-      ...(mail.replyTo ? { ReplyToAddresses: [mail.replyTo.address] } : {}),
-      Content: {
-        Simple: {
-          Subject: content(mail.subject),
-          Body: { Html: content(mail.html), Text: content(mail.text) },
-        },
-      },
-      ConfigurationSetName: this.route.configurationSet,
-      EmailTags: [{ Name: "hm_attempt", Value: mail.attemptId }],
-    });
+    const cmd = emailCommand(mail, this.route);
+    let detail = "missing_receipt";
     try {
       const receiptId = (await this.send(cmd, signal)).MessageId;
       if (receiptId) return { outcome: "accepted", receiptId };
     } catch (error) {
-      if (
-        error instanceof SESv2ServiceException &&
-        error.$metadata.httpStatusCode === 429 &&
-        error.name === "TooManyRequestsException"
-      )
-        return { outcome: "not_accepted", reason: "throttled" };
-      if (
-        error instanceof SESv2ServiceException &&
-        error.name === "MessageRejected" &&
-        error.$metadata.httpStatusCode === 400
-      )
-        return { outcome: "not_accepted", reason: "policy" };
+      const rejected = refusal(error);
+      if (this.route.type === "ses-test" && rejected?.reason === "permission")
+        console.error("SES mailbox handoff denied", diagnostic(error));
+      if (rejected) return rejected;
+      if (this.route.type === "ses-test") detail = diagnostic(error);
     }
+    if (this.route.type === "ses-test")
+      console.error(
+        "SES mailbox handoff unknown",
+        signal.aborted ? "aborted" : detail,
+      );
     return {
       outcome: "unknown",
       reason: signal.aborted ? "timeout" : "ambiguous_response",

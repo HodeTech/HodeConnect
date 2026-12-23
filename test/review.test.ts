@@ -18,11 +18,11 @@ import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
 
 const pool = new Pool({
-  connectionString: process.env.HM_DB!,
+  connectionString: process.env.HC_DB!,
   statement_timeout: 4000,
 });
 after(async () => pool.end());
-const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
 const start = Date.parse("2027-02-01T10:00:00Z");
 const day = 86400000;
 const example = (name: string) =>
@@ -127,7 +127,9 @@ test("M2-12 | status and discovery proceed during a stream write lock", async ()
   const db = await pool.connect();
   try {
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
     await db.query("select 1 from hm_stream where scope=$1 for update", [
       scope(app),
     ]);
@@ -241,7 +243,9 @@ test("M2-13 | original pilot bindings stay readable, malformed templates do not 
   const db = await pool.connect();
   try {
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
     await db.query(
       "update hm_message set route=$2, evidence_route=null where scope=$1",
       [scope(app), legacyBinding(app)],
@@ -253,7 +257,9 @@ test("M2-13 | original pilot bindings stay readable, malformed templates do not 
     clock.now += 1000;
     await send();
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
     await db.query(
       "update hm_message set payload=$3 where scope=$1 and id=$2",
       [

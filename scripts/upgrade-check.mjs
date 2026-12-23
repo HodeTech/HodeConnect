@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { v1Namespace } from "../dist/src/shared/protocol.js";
+const previousScope = v1Namespace + ".scope";
 
 // The harness supplies a fresh nonce both to postgres at startup and to
 // its children. A loopback address alone could be a forwarded connection.
@@ -8,7 +10,7 @@ export async function verifyLab(db, nonce, login) {
     "Missing disposable lab",
   );
   const { rows } = await db.query(
-    "select current_database()='postgres' and current_user=$1 and current_setting('hodemail.lab_nonce',true)=$2 as disposable",
+    "select current_database()='postgres' and current_user=$1 and current_setting('hodeconnect.lab_nonce',true)=$2 as disposable",
     [login, nonce],
   );
   assert(rows[0]?.disposable, "Unexpected lab instance");
@@ -39,13 +41,7 @@ export async function verifyUpgrade(admin, migration, isolation, nonce) {
       /Unexpected lab/,
     );
     await verifyLab(db, nonce, "postgres");
-    await db.query(`create role hm_migrator nosuperuser nobypassrls noinherit;
-    grant create on database postgres to hm_migrator;
-    grant create on schema public to hm_migrator;
-    alter table hm_stream owner to hm_migrator;
-    alter table hm_evidence owner to hm_migrator;
-    alter table hm_message owner to hm_migrator;
-    insert into hm_stream(scope,key_check) values('upgrade','check');
+    await db.query(`    insert into hm_stream(scope,key_check) values('upgrade','check');
     insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline)
      values ('upgrade','id','i','f','r','local','alerts',2,'unknown',2,now(),now(),now(),now());
     set role hm_migrator`);
@@ -75,11 +71,21 @@ export async function verifyUpgrade(admin, migration, isolation, nonce) {
     // Exercise the owner step with FORCE RLS still in effect. A disabled
     // profile without sharedSafety keeps the legacy false value.
     await db.query("begin");
+    await db.query("select set_config('hodeconnect.scope','upgrade',true)");
+    assert.equal(
+      (
+        await db.query(
+          "update public.hm_stream set safety=true where scope='upgrade'",
+        )
+      ).rowCount,
+      0,
+    );
+    await db.query("rollback; begin");
     for (const [scope, safety] of [
       ["upgrade", true],
       ["legacy", false],
     ]) {
-      await db.query("select set_config('hodemail.scope',$1,true)", [scope]);
+      await db.query("select set_config($1,$2,true)", [previousScope, scope]);
       const result = await db.query(
         "update public.hm_stream set safety=$2 where scope=$1 returning scope,safety",
         [scope, safety],
@@ -116,7 +122,7 @@ export async function verifyUpgrade(admin, migration, isolation, nonce) {
     await db.query(
       "insert into hm_private.opening values ('application/history',date_trunc('month',now() at time zone 'UTC')::date,500)",
     );
-    await db.query("select set_config('hodemail.scope','history',false)");
+    await db.query("select set_config($1,'history',false)", [previousScope]);
     assert.equal(
       (
         await db.query(
@@ -154,7 +160,7 @@ export async function verifyUpgrade(admin, migration, isolation, nonce) {
       1,
     );
     await db.query("rollback");
-    await db.query("select set_config('hodemail.scope','legacy',false)");
+    await db.query("select set_config($1,'legacy',false)", [previousScope]);
     assert.equal(
       (
         await db.query(
@@ -192,7 +198,7 @@ async function verifyOpening(db) {
   const key = "application/" + scope;
   limits[key].monthlyMicros = 600;
   await db.query("begin");
-  await db.query("select set_config('hodemail.scope',$1,true)", [scope]);
+  await db.query("select set_config($1,$2,true)", [previousScope, scope]);
   await db.query(
     "insert into hm_stream(scope,key_check) values ($1,'fixture')",
     [scope],
@@ -222,14 +228,91 @@ async function verifyOpening(db) {
   await db.query("rollback");
 }
 
-export async function verifyGrants(admin) {
-  const { verifyRuntime } = await import("../dist/src/access/database.js");
+// 009 must preserve the accounting, access and settlement definitions
+// installed by 006/007, changing only the transaction scope setting.
+async function definitions(db) {
+  const { rows } = await db.query(`select pg_get_functiondef(oid) as source
+    from pg_proc where pronamespace in ('public'::regnamespace,'hm_private'::regnamespace)
+    union all select pg_get_viewdef('public.hm_ledger'::regclass)
+    order by source`);
+  return rows.map(({ source }) => source);
+}
+
+async function verifyMigrationOwner(admin, upgrade) {
+  const owner = await admin.connect();
+  try {
+    await owner.query("set role hm_migrator");
+    const original = await definitions(owner);
+    const expected = original.map((sql) =>
+      sql.replaceAll(previousScope, "hodeconnect.scope"),
+    );
+    assert.notDeepEqual(original, expected);
+    assert(upgrade.includes("commit;"));
+    await assert.rejects(
+      owner.query(upgrade.replace("commit;", "select 1/0; commit;")),
+      { code: "22012" },
+    );
+    await owner.query("rollback");
+    assert.deepEqual(await definitions(owner), original);
+    await owner.query("select set_config($1,'legacy',false)", [previousScope]);
+    assert.equal((await owner.query("select 1 from hm_message")).rowCount, 1);
+    await owner.query(upgrade);
+    assert.deepEqual(await definitions(owner), expected);
+    await owner.query(upgrade);
+    assert.deepEqual(await definitions(owner), expected);
+    assert.equal(
+      (
+        await owner.query(`select relname from pg_class where relnamespace in ('public'::regnamespace,'hm_private'::regnamespace)
+          and relkind in ('r','v') and relowner<>current_user::regrole
+          union all select proname from pg_proc where pronamespace in ('public'::regnamespace,'hm_private'::regnamespace)
+          and proowner<>current_user::regrole`)
+      ).rowCount,
+      0,
+    );
+  } finally {
+    owner.release(true);
+  }
+}
+export async function verifyScopeUpgrade(admin, upgrade) {
+  await verifyMigrationOwner(admin, upgrade);
   const db = await admin.connect();
   try {
-    await db.query("begin; set local role hodemail");
+    await db.query("begin; set local role hm_migrator");
+    await db.query("select set_config($1,'legacy',true)", [previousScope]);
+    assert.equal((await db.query("select id from hm_message")).rowCount, 0);
+    await db.query("select set_config('hodeconnect.scope','legacy',true)");
+    assert.equal(
+      (
+        await db.query(
+          "select id from hm_message where payload=decode('abcd','hex') and payload_version=0",
+        )
+      ).rowCount,
+      1,
+    );
+    await db.query("select set_config('hodeconnect.scope','history',true)");
+    assert.equal(
+      (await db.query("select 1 from hm_ledger where outcome='debit'"))
+        .rowCount,
+      1,
+    );
+    assert.equal(
+      (await db.query("select opening::int from hm_window()")).rows[0].opening,
+      500,
+    );
+    await db.query("rollback");
+  } finally {
+    db.release(true);
+  }
+}
+export async function verifyGrants(admin) {
+  const { verifyRuntime, verifyPrivileges } =
+    await import("../dist/src/access/database.js");
+  const db = await admin.connect();
+  try {
+    await db.query("begin; set local role hodeconnect");
     await verifyRuntime(db);
     await db.query(
-      "reset role; revoke execute on function hm_reserve from hodemail; set local role hodemail",
+      "reset role; revoke execute on function hm_reserve from hodeconnect; set local role hodeconnect",
     );
     await assert.rejects(verifyRuntime(db));
     for (const [login, role, grant] of [
@@ -249,7 +332,7 @@ export async function verifyGrants(admin) {
     await db.query("rollback; begin; set local role hm_inbox");
     await verifyRuntime(db, "intake");
     await db.query(
-      "reset role; revoke update(route,epoch) on hm_intake from hm_inbox; set local role hm_inbox",
+      "reset role; revoke update(epoch) on hm_intake from hm_inbox; set local role hm_inbox",
     );
     await assert.rejects(verifyRuntime(db, "intake"));
     const platform = async () => {
@@ -268,13 +351,39 @@ export async function verifyGrants(admin) {
       );
       assert.equal(await platform(), false);
     }
+    for (const table of [
+      "hm_template_version",
+      "hm_template_change",
+      "hm_ledger",
+      "hm_event",
+      "hm_key",
+      "hm_suppression",
+      "hm_evidence",
+    ]) {
+      await db.query("rollback; begin; set local role hm_operator");
+      assert(await verifyPrivileges(db, "operator"));
+      await db.query(
+        `reset role; grant select on ` +
+          table +
+          ` to hm_operator; set local role hm_operator`,
+      );
+      assert.equal(await verifyPrivileges(db, "operator"), false);
+    }
     for (const drift of [
+      "grant truncate on hm_message to hm_api",
+      "grant trigger on hm_event to hm_api",
+      "grant references(route) on hm_intake to hm_api",
+      "grant update(safety) on hm_stream to hm_api",
+      "create function public.unexpected() returns int language sql security definer as 'select 1'",
+      "grant update(definition) on hm_template_version to hm_api",
+      "grant delete on hm_template_change to hm_api",
+      "revoke insert on hm_template_version from hm_api",
       "alter role hm_api inherit",
       "grant pg_monitor to hm_api",
       "grant update(safety_tags) on hm_message to hm_api",
       "grant execute on function hm_lease to public",
       "create policy broad on hm_message using(true)",
-      "drop policy isolate on hm_message; create policy isolate on hm_message using(scope=current_setting('hodemail.scope',true))",
+      "drop policy isolate on hm_message; create policy isolate on hm_message using(scope=current_setting('hodeconnect.scope',true))",
     ]) {
       await db.query("rollback; begin; set local role hm_api");
       await verifyRuntime(db, "api");

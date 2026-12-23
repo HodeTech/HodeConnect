@@ -15,6 +15,24 @@ from relavium import check_relavium
 root = Path(__file__).resolve().parents[1]
 spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
+library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text())
+validate(library)
+if library["info"]["version"] != spec["info"]["version"]:
+    raise ValueError("Template library release metadata disagree")
+for name, schema in library["components"]["schemas"].items():
+    shape = {"components": library["components"], "$ref": "#/components/schemas/" + name}
+    for example in schema.get("examples", []):
+        Draft202012Validator(shape, format_checker=FormatChecker()).validate(example)
+for path, item in library["paths"].items():
+    for method, operation in item.items():
+        if method == "parameters":
+            continue
+        responses = operation["responses"]
+        for code, response in (("429", "Throttled"), ("default", "Failure")):
+            if responses.get(code) != {"$ref": "#/components/responses/" + response}:
+                raise ValueError(f"Missing {code} response on {method} {path}")
+        if "200" not in responses and "201" not in responses:
+            raise ValueError(f"Missing success response on {method} {path}")
 operations = [
     (path, method, operation)
     for path, item in spec["paths"].items()
@@ -60,6 +78,17 @@ accepts("Problem", dict(problem["example"], code="unsupported"), False)
 invalid = [
     *(("login", "to.address", address) for address in addresses["reject"]),
     ("login", "provider", "ses"),
+    ("login", "channel", "sms"),
+    ("copies", "channel", None),
+    ("login", "to.cc", [{"address": "copy@example.org"}]),
+    ("renewal", "to.bcc", [{"address": "blind@example.org"}]),
+    ("copies", "sender.profile", "accounts"),
+    ("copies", "sender.organization", "invalid/owner"),
+    ("copies", "sender.from", "other@example.org"),
+    ("copies", "to.bcc", []),
+    ("copies", "to.cc", [{"address": "copy@example.org"}] * 5),
+    ("copies", "to.bcc", [{"address": "copy@example.org", "bcc": []}]),
+    ("copies", "template.owner", "other/project/app/development"),
     ("login", "project", "foreign"),
     ("login", "to.address", "two@example.net,other@example.org"),
     ("login", "to.address", "member@example.net\n"),
@@ -124,6 +153,14 @@ for path, method, operation in operations:
     responses[operation["operationId"]] = payload["example"]
 if [responses[key] for key in ["getCapabilities", "submitMessage", "listEvents"]] != [cap, queued, page]:
     raise ValueError("Integration guide disagrees with OpenAPI responses")
+alert = responses["listTemplates"]["templates"][0]
+visible = fixtures["copies"]
+if alert["sender"] != visible["sender"] or alert["owner"] != "/".join(
+    visible["sender"][field] for field in ("organization", "project", "application", "environment")
+):
+    raise ValueError("Scoped example and active template owner disagree")
+if not Draft202012Validator(alert["variables"], format_checker=checker).is_valid(visible["template"]["variables"]):
+    raise ValueError("Alert variables disagree with discovery")
 if page["items"][0]["message"] != queued:
     raise ValueError("Admission event does not match the message")
 for example in spec["components"]["responses"]["Conflict"]["content"]["application/json"]["examples"].values():

@@ -13,8 +13,9 @@ import {
 import { profileLimits } from "../access/domains.js";
 import { verifyGate } from "./gate.js";
 import { features } from "../delivery/features.js";
+import { allowedDelivery } from "../delivery/routing.js";
 import { ensureCurrent } from "./catalog.js";
-import { edition } from "../messages/catalog.js";
+import { pinned, type Binding } from "./library.js";
 import { randomInt } from "node:crypto";
 import { type App } from "../access/registry.js";
 import { policy } from "../access/control.js";
@@ -22,6 +23,7 @@ import { Vault, opaque } from "../access/vault.js";
 import { Problem } from "../messages/model.js";
 import { submission } from "../api/openapi.js";
 import { binding, legacyBinding, render } from "../messages/render.js";
+import { recipients } from "../messages/recipients.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { settlement, waiting } from "../messages/transitions.js";
 import {
@@ -51,18 +53,18 @@ export async function claim(
   const { db, s, now } = t;
   const r = (
     await db.query<
-      Row & {
-        safety_tags: string[];
-        content_pin: string | null;
-        content_revoked: boolean;
-        payload_version: number;
-        payload: Buffer | null;
-        route: string;
-        evidence_route: string | null;
-        recipient: string;
-      }
+      Row &
+        Binding & {
+          safety_tags: string[];
+          content_revoked: boolean;
+          payload_version: number;
+          payload: Buffer | null;
+          route: string;
+          evidence_route: string | null;
+          recipient: string;
+        }
     >(
-      `select ${columns},payload_version,payload,route,evidence_route,recipient,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
+      `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
    and due<=$3 and deadline>$3 and profile<>all($4::text[]) order by priority,due,id limit 1 for update`,
       [s, waiting, now, skipped],
     )
@@ -97,20 +99,33 @@ export async function claim(
     await move(t, r, "failed", "policy");
     return;
   }
+  const list = recipients(body);
+  const destination = list.find(
+    (item) => vault.recipient(s, item.address) === r.recipient,
+  );
   const expected =
     r.evidence_route === null ? legacyBinding(app) : binding(app, body);
+  const content = await pinned(t, app, body, r);
   if (
-    (app.catalog
-      ? !r.content_pin || !edition(app.catalog, body, r.content_pin)
-      : r.content_pin !== null) ||
+    !content ||
     expected !== r.route ||
+    !destination ||
+    (body.expectedScope !== undefined && body.expectedScope !== s) ||
+    !allowedDelivery(app, body.sender, list) ||
     body.sender !== r.profile ||
     !matchesTemplate(body)
   ) {
     await move(t, r, "failed", "policy");
     return;
   }
-  const mail = render(app, body, attempt, r.content_pin ?? undefined);
+  const mail = render(
+    app,
+    body,
+    attempt,
+    r.content_pin ?? undefined,
+    destination,
+    content.source,
+  );
   const bytes = encodedBytes(mail);
   if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
     await move(t, r, "failed", "policy");

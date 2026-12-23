@@ -1,5 +1,9 @@
 # M2 · Service hardening
 
+**23 December 2026.** [PR 2 review](operations.md#pr-2-review) records owner-only migration, privilege drift, restore reconciliation and release checks.
+
+[008 ve 009 geçişlerinde](../../../engineering/delivery.md) yayın rolleri ve [kurtarma provası](../../../runbooks/recovery.md) şablon kayıtlarını da kapsar.
+
 **Entry.** M1 operates on synthetic data. M0 must close before approving real limits, identities or data. Implement in the order below, with deployment work and test tooling in parallel. No public management endpoint is required.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
@@ -12,13 +16,15 @@
 | M2-06 | local | Protected mounts, restricted intake key material, payload rotation, clock checks, bounded cleanup, erasure and audit rehearsal. Managed custody and backup disposal remain open. | T09, T12, T17 | [Operational proof](operations.md) |
 | M2-07 | local | Reconcile two projects and four scopes under baseline, peak, overload and drain with telemetry off and on. Soak and owner sizing remain open. | T04, T11, T16 | [Operational proof](operations.md) |
 | M2-08 | local | Backend and QA kill actual processes at handoff and after admission, isolate suite clocks and exercise transaction abort, malformed evidence, DLQ replay and conflicting terminal events. | T01, T04, T06, T08, T10 | [Dispatch evidence](handoff.md) |
-| M2-09 | local | Check release revision and migration inventory, rehearse read-only restore, restore nonzero usage and holds within one UTC month, compare local and shared restrictions, receipt bindings and independent evidence and verify a signed synthetic package. Hosted enforcement and second-person approval remain open. | T12, T15, T17 | [Operational proof](operations.md) |
-| M2-10 | local | Track each change with case IDs, operating evidence, recursive document checks, initial push and branch comparisons, task dependencies and onboarding paths | T03, T09 | [Documentation workflow](documentation.md) |
+| M2-09 | local | Check release revision and migration inventory, rehearse read-only restore, restore nonzero usage and holds within one UTC month, compare local and shared restrictions, receipt bindings and independent evidence and verify a signed synthetic package. Review [50 SonarCloud annotations](operations.md#sonarcloud-review-of-439d995) and the [follow-up](operations.md#follow-up-on-8dff892) against current code. Hosted analysis, enforcement and second-person approval remain open. | T12, T15, T17 | [Operational proof](operations.md) |
+| M2-10 | local | Track each change with case IDs, operating evidence, recursive document checks, initial push and branch comparisons, task dependencies, merge evidence and onboarding paths | T03, T09 | [Documentation workflow](documentation.md) |
 | M2-11 | local | Bound retention, preserve expiry and feed prefix across repeated cleanup | T04, T08, T12 | [Technical review](review.md) |
 | M2-12 | local | Measure evidence cascade, independent status reads and synthetic worker drain | T04, T11, T16 | [Technical review](review.md) |
 | M2-13 | local | Separate storage, delivery, template and evidence boundaries, test late refusal and profile drift | T03, T06, T07, T08, T10 | [Technical review](review.md) |
 
 ## Closure review
+
+[PR #1](https://github.com/HodeTech/HodeConnect/pull/1) completed the local implementation of all 13 tasks. M2 is `local`. [Hosted checks](operations.md#pr-1-merge) and the following exit evidence remain open.
 
 - **Safety.** Demonstrate no duplicate external handoff after lost responses, no over-budget claim during parallel bursts and no new claim after a committed stop. Release gates T01–T12 require operational evidence beyond the unit and integration suite.
 - **Resilience.** Exercise stale workers and clock differences, DB unavailability and recovery from expired credentials. Record queue age, lost time, unknowns and surviving holds. Independent review must cover key handling and rollback.

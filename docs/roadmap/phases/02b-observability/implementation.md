@@ -69,3 +69,15 @@ A pinned application policy mismatch now invalidates estimates and closes the co
 ## M2b-05 · 22 December 2026 · T27
 
 [MissingWorker](../../../../observability/prometheus/rules.yml) checks for an empty worker set when the API target remains. The [offline promtool case](../../../../observability/prometheus/rules.test.yml) on Darwin arm64 with Docker reports readiness zero, no alert at 25 seconds and one job alert at 30 seconds without worker series. A reachable worker missing snapshots still produces an instance alert. Check [discovery](../../../runbooks/observability.md) manually if reverting rules. External paging remains unverified.
+
+## M2b-09 · Six operation budget
+
+23 December 2026 · T28 · Platform · 0.5.0 follow-up to `7a00666`. Adding the sixth method to the [series workload](../../../../test/observability.test.ts) exceeded the 6,000 sample ceiling with a separate histogram. [Counters and traces](../../../../src/observability/metrics.ts) retain separate operations. The [discovery histogram](../../../engineering/observability.md) combines template and capability reads. No alert threshold changed. In the [local REST environment](../01-rest/implementation.md#scoped-sending-and-copy-receipts) the same 16-scope run and 1,000 unknown paths produced 5,602 series and 944,433 bytes, compared with 5,586 series and 941,401 bytes before exercising template reads. `pnpm observe:rules` passed. Actual sustained load, infrastructure limits and costs remain open. Preserve the counters and previous buckets during repair. Disable new discovery clients before rolling back the endpoint.
+
+## PR 2 · M2b-05 · 23 Aralık 2026
+
+[Kurallar](../../../../observability/prometheus/rules.yml) ve [örnekler](../../../../observability/prometheus/rules.test.yml) kayıp API hedefi ile sürekli 429 yanıtlarını ayrıca izler. 20 alarm, 22 kayıt kuralı ve 29 panel doğrulandı. [Önek ve alıcı denetimi](../../../../checks/observability.py), [yönetim süreleri](../../../../src/observability/metrics.ts), [ayrı güven kökleri](../../../../test/observability.test.ts) ve kesinti provası geçti. [Yerel uygulama kaydı](../02-hardening/operations.md#pr-2-review). Üretimde giriş katmanı ölçümleri ve çağrı zinciri için ayrıca kanıt gerekir. Geri dönüşte aynı sürümün sayaç, kural ve alıcı paketini birlikte geri yükleyin.
+
+## M2b-05 · 23 Aralık 2026 · T27
+
+[Prova istemcisi](../../../../scripts/observe-proof.mjs) yalnız belirlenmiş yerel hedeflere gider, yönlendirmeleri reddeder ve her isteğe zaman sınırı koyar. Başlangıç sıra numarası yalnızca sıfır veya pozitif güvenli bir tam sayıysa yazılır. `pnpm observe:check` ile kesinti, [depolama sınırı](../../../../scripts/observe-storage.mjs), ikinci işçi ve toparlanma doğrulandı. [HTTP kullanım gerekçesi ve geri dönüş](../02-hardening/operations.md#sonarcloud-review-of-439d995).

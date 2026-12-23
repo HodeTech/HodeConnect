@@ -1,0 +1,269 @@
+{
+  "planDigest": "91dcafa5276e9d8042ff1b7afd0f4c31fbf9447e1a2d7974d92a9a39fa11e26b",
+  "bindings": {
+    "sender": {
+      "role": "arn:aws:iam::990000003001:role/hc-sender",
+      "policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "ses:SendEmail",
+            "Resource": [
+              "arn:aws:ses:eu-central-1:990000003001:identity/uptimefinch.example.org",
+              "arn:aws:ses:eu-central-1:990000003001:configuration-set/hc-example"
+            ],
+            "Condition": {
+              "StringEquals": {
+                "ses:FromAddress": [
+                  "alerts@uptimefinch.example.org"
+                ]
+              },
+              "ForAllValues:StringEquals": {
+                "ses:Recipients": [
+                  "success@simulator.amazonses.com",
+                  "bounce@simulator.amazonses.com",
+                  "complaint@simulator.amazonses.com",
+                  "ooto@simulator.amazonses.com",
+                  "suppressionlist@simulator.amazonses.com"
+                ]
+              },
+              "Null": {
+                "ses:Recipients": "false"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "intake": {
+      "role": "arn:aws:iam::990000003001:role/hc-reader",
+      "policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": [
+              "sqs:ReceiveMessage",
+              "sqs:DeleteMessage"
+            ],
+            "Resource": "arn:aws:sqs:eu-central-1:990000003001:hc-intake"
+          }
+        ]
+      }
+    },
+    "configurationSet": {
+      "name": "hc-example",
+      "sendingEnabled": true,
+      "DeliveryOptions": {
+        "TlsPolicy": "REQUIRE"
+      },
+      "engagementMetrics": "DISABLED",
+      "destinations": [
+        {
+          "Enabled": true,
+          "MatchingEventTypes": [
+            "BOUNCE",
+            "COMPLAINT",
+            "DELIVERY",
+            "DELIVERY_DELAY",
+            "REJECT",
+            "RENDERING_FAILURE",
+            "SEND"
+          ],
+          "SnsDestination": {
+            "TopicArn": "arn:aws:sns:eu-central-1:990000003001:hc-example"
+          }
+        }
+      ]
+    },
+    "topic": {
+      "arn": "arn:aws:sns:eu-central-1:990000003001:hc-example",
+      "KmsMasterKeyId": "arn:aws:kms:eu-central-1:990000003001:key/00000000-0000-4000-8000-000000000001",
+      "policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AllowBoundPublisher",
+            "Effect": "Allow",
+            "Principal": {
+              "Service": "ses.amazonaws.com"
+            },
+            "Action": "sns:Publish",
+            "Resource": "arn:aws:sns:eu-central-1:990000003001:hc-example",
+            "Condition": {
+              "StringEquals": {
+                "aws:SourceAccount": "990000003001"
+              },
+              "ArnEquals": {
+                "aws:SourceArn": "arn:aws:ses:eu-central-1:990000003001:configuration-set/hc-example"
+              }
+            }
+          },
+          {
+            "Sid": "DenyOtherPublishers",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "sns:Publish",
+            "Resource": "arn:aws:sns:eu-central-1:990000003001:hc-example",
+            "Condition": {
+              "ArnNotEquals": {
+                "aws:SourceArn": "arn:aws:ses:eu-central-1:990000003001:configuration-set/hc-example"
+              }
+            }
+          },
+          {
+            "Sid": "DenyInsecureTransport",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "sns:Publish",
+            "Resource": "arn:aws:sns:eu-central-1:990000003001:hc-example",
+            "Condition": {
+              "Bool": {
+                "aws:SecureTransport": "false"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "kms": {
+      "keyArn": "arn:aws:kms:eu-central-1:990000003001:key/00000000-0000-4000-8000-000000000001",
+      "enabled": true,
+      "publication": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AllowBoundSesPublication",
+            "Effect": "Allow",
+            "Principal": {
+              "Service": "ses.amazonaws.com"
+            },
+            "Action": [
+              "kms:GenerateDataKey*",
+              "kms:Decrypt"
+            ],
+            "Resource": "*",
+            "Condition": {
+              "StringEquals": {
+                "aws:SourceAccount": "990000003001",
+                "kms:EncryptionContext:aws:sns:topicArn": "arn:aws:sns:eu-central-1:990000003001:hc-example"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "subscription": {
+      "confirmed": true,
+      "TopicArn": "arn:aws:sns:eu-central-1:990000003001:hc-example",
+      "Protocol": "sqs",
+      "Endpoint": "arn:aws:sqs:eu-central-1:990000003001:hc-intake",
+      "RawMessageDelivery": false,
+      "filtered": false
+    },
+    "queue": {
+      "arn": "arn:aws:sqs:eu-central-1:990000003001:hc-intake",
+      "SqsManagedSseEnabled": true,
+      "VisibilityTimeout": 120,
+      "MessageRetentionPeriod": 86400,
+      "RedrivePolicy": {
+        "deadLetterTargetArn": "arn:aws:sqs:eu-central-1:990000003001:hc-intake-dlq",
+        "maxReceiveCount": 5
+      },
+      "policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AllowBoundPublisher",
+            "Effect": "Allow",
+            "Principal": {
+              "Service": "sns.amazonaws.com"
+            },
+            "Action": "sqs:SendMessage",
+            "Resource": "arn:aws:sqs:eu-central-1:990000003001:hc-intake",
+            "Condition": {
+              "StringEquals": {
+                "aws:SourceAccount": "990000003001"
+              },
+              "ArnEquals": {
+                "aws:SourceArn": "arn:aws:sns:eu-central-1:990000003001:hc-example"
+              }
+            }
+          },
+          {
+            "Sid": "DenyOtherPublishers",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "sqs:SendMessage",
+            "Resource": "arn:aws:sqs:eu-central-1:990000003001:hc-intake",
+            "Condition": {
+              "ArnNotEquals": {
+                "aws:SourceArn": "arn:aws:sns:eu-central-1:990000003001:hc-example"
+              }
+            }
+          },
+          {
+            "Sid": "DenyInsecureTransport",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": [
+              "sqs:SendMessage",
+              "sqs:ReceiveMessage",
+              "sqs:DeleteMessage"
+            ],
+            "Resource": "arn:aws:sqs:eu-central-1:990000003001:hc-intake",
+            "Condition": {
+              "Bool": {
+                "aws:SecureTransport": "false"
+              }
+            }
+          },
+          {
+            "Sid": "DenyOtherConsumers",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": [
+              "sqs:ReceiveMessage",
+              "sqs:DeleteMessage"
+            ],
+            "Resource": "arn:aws:sqs:eu-central-1:990000003001:hc-intake",
+            "Condition": {
+              "ArnNotEquals": {
+                "aws:PrincipalArn": "arn:aws:iam::990000003001:role/hc-reader"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "dlq": {
+      "arn": "arn:aws:sqs:eu-central-1:990000003001:hc-intake-dlq",
+      "SqsManagedSseEnabled": true,
+      "MessageRetentionPeriod": 345600,
+      "policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "DenyInsecureTransport",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "sqs:*",
+            "Resource": "arn:aws:sqs:eu-central-1:990000003001:hc-intake-dlq",
+            "Condition": {
+              "Bool": {
+                "aws:SecureTransport": "false"
+              }
+            }
+          }
+        ]
+      },
+      "RedriveAllowPolicy": {
+        "redrivePermission": "byQueue",
+        "sourceQueueArns": [
+          "arn:aws:sqs:eu-central-1:990000003001:hc-intake"
+        ]
+      }
+    }
+  }
+}

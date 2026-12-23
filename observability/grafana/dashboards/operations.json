@@ -1,8 +1,8 @@
 {
-  "uid": "hodemail-ops",
-  "title": "HodeMail · Gönderim ve hizmet sağlığı",
+  "uid": "hodeconnect-ops",
+  "title": "HodeConnect · Gönderim ve hizmet sağlığı",
   "tags": [
-    "hodemail",
+    "hodeconnect",
     "synthetic"
   ],
   "time": {
@@ -22,12 +22,12 @@
       "type": "stat",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "(min(hodemail_ready{job=\"hodemail\"}) * min(up{job=\"hodemail\"}) * (count(hodemail_ready{job=\"hodemail\"}) == bool count(up{job=\"hodemail\"})) and on() (up{job=\"hodemail\",role=~\"api|all\"} == 1) and on() (up{job=\"hodemail\",role=~\"worker|all\"} == 1)) or vector(0)",
+          "expr": "(min(hodeconnect_ready{job=\"hodeconnect\"}) * min(up{job=\"hodeconnect\"}) * (count(hodeconnect_ready{job=\"hodeconnect\"}) == bool count(up{job=\"hodeconnect\"})) and on() (up{job=\"hodeconnect\",role=~\"api|all\"} == 1) and on() (up{job=\"hodeconnect\",role=~\"worker|all\"} == 1)) or vector(0)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -83,12 +83,12 @@
       "type": "stat",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(hodemail:ready_messages:max) and on () (hodemail:coverage:complete == 1)",
+          "expr": "sum(hodeconnect:ready_messages:max) and on () (hodeconnect:coverage:complete == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -148,12 +148,12 @@
       "type": "stat",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max by (service_id) (hodemail_unknown_messages and on (job,instance,service_id) hodemail:snapshot:fresh)) and on () (hodemail:coverage:complete == 1)",
+          "expr": "sum(max by (service_id) (hodeconnect_unknown_messages and on (job,instance,service_id) hodeconnect:snapshot:fresh)) and on () (hodeconnect:coverage:complete == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -213,12 +213,12 @@
       "type": "stat",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hodemail_auth_oldest_seconds and on (job,instance,service_id) hodemail:snapshot:fresh) and on () (hodemail:coverage:complete == 1)",
+          "expr": "max(hodeconnect_auth_oldest_seconds and on (job,instance,service_id) hodeconnect:snapshot:fresh) and on () (hodeconnect:coverage:complete == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -278,12 +278,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:requests:rate5m",
+          "expr": "hodeconnect:requests:rate5m",
           "legendFormat": "{{service_id}} · {{operation}} · {{status}} · {{reason}}",
           "instant": false,
           "range": true
@@ -325,12 +325,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:request_seconds:p95",
+          "expr": "hodeconnect:request_seconds:p95",
           "legendFormat": "{{service_id}} · {{operation}} · {{status_family}}",
           "instant": false,
           "range": true
@@ -372,12 +372,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:ready_messages:max and on () (hodemail:coverage:complete == 1)",
+          "expr": "hodeconnect:ready_messages:max and on () (hodeconnect:coverage:complete == 1)",
           "legendFormat": "{{service_id}} · {{provider}}",
           "instant": false,
           "range": true
@@ -419,12 +419,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:queue_seconds:p95",
+          "expr": "hodeconnect:queue_seconds:p95",
           "legendFormat": "{{service_id}} · {{profile}}",
           "instant": false,
           "range": true
@@ -466,12 +466,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:transitions:increase5m",
+          "expr": "hodeconnect:transitions:increase5m",
           "legendFormat": "{{provider}} · {{state}}",
           "instant": false,
           "range": true
@@ -513,12 +513,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (provider,outcome) (increase(hodemail_provider_attempts_total[5m]))",
+          "expr": "sum by (provider,outcome) (increase(hodeconnect_provider_attempts_total[5m]))",
           "legendFormat": "{{provider}} · {{outcome}}",
           "instant": false,
           "range": true
@@ -560,12 +560,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:feedback_seconds:p95",
+          "expr": "hodeconnect:feedback_seconds:p95",
           "legendFormat": "{{service_id}}",
           "instant": false,
           "range": true
@@ -607,12 +607,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (service_id) (hodemail_feedback_oldest_seconds and on (job,instance,service_id) hodemail:snapshot:fresh) and on () (hodemail:coverage:complete == 1)",
+          "expr": "max by (service_id) (hodeconnect_feedback_oldest_seconds and on (job,instance,service_id) hodeconnect:snapshot:fresh) and on () (hodeconnect:coverage:complete == 1)",
           "legendFormat": "{{service_id}}",
           "instant": false,
           "range": true
@@ -654,12 +654,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail_pool_waiting",
+          "expr": "hodeconnect_pool_waiting",
           "legendFormat": "{{role}}",
           "instant": false,
           "range": true
@@ -701,12 +701,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "time() - hodemail_worker_last_success_timestamp_seconds > 0 and hodemail_worker_last_success_timestamp_seconds > 0",
+          "expr": "time() - hodeconnect_worker_last_success_timestamp_seconds > 0 and hodeconnect_worker_last_success_timestamp_seconds > 0",
           "legendFormat": "{{service_id}} · {{task}}",
           "instant": false,
           "range": true
@@ -748,7 +748,7 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
@@ -795,12 +795,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (role,signal) (increase(hodemail_export_failures_total[5m]))",
+          "expr": "sum by (role,signal) (increase(hodeconnect_export_failures_total[5m]))",
           "legendFormat": "{{role}} · {{signal}}",
           "instant": false,
           "range": true
@@ -842,12 +842,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:class_ready:max and on () (hodemail:coverage:complete == 1)",
+          "expr": "hodeconnect:class_ready:max and on () (hodeconnect:coverage:complete == 1)",
           "legendFormat": "{{service_id}} · {{profile}}",
           "instant": false,
           "range": true
@@ -889,12 +889,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:class_oldest_seconds:max and on () (hodemail:coverage:complete == 1)",
+          "expr": "hodeconnect:class_oldest_seconds:max and on () (hodeconnect:coverage:complete == 1)",
           "legendFormat": "{{service_id}} · {{profile}}",
           "instant": false,
           "range": true
@@ -936,12 +936,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:ledger_attempts:max",
+          "expr": "hodeconnect:ledger_attempts:max",
           "legendFormat": "{{service_id}} · {{disposition}}",
           "instant": false,
           "range": true
@@ -983,12 +983,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:ledger_usd_micros:max / 1000000",
+          "expr": "hodeconnect:ledger_usd_micros:max / 1000000",
           "legendFormat": "{{service_id}} · {{disposition}}",
           "instant": false,
           "range": true
@@ -1031,12 +1031,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:application_utilization_ratio:max",
+          "expr": "hodeconnect:application_utilization_ratio:max",
           "legendFormat": "{{service_id}} · {{window}}",
           "instant": false,
           "range": true
@@ -1078,12 +1078,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:scope_restricted:max",
+          "expr": "hodeconnect:scope_restricted:max",
           "legendFormat": "{{service_id}} · {{reason}}",
           "instant": false,
           "range": true
@@ -1125,12 +1125,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:dispatch_configured:min",
+          "expr": "hodeconnect:dispatch_configured:min",
           "legendFormat": "{{service_id}}",
           "instant": false,
           "range": true
@@ -1172,12 +1172,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:ledger_complete:min",
+          "expr": "hodeconnect:ledger_complete:min",
           "legendFormat": "{{service_id}}",
           "instant": false,
           "range": true
@@ -1219,12 +1219,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:burn:ratio5m",
+          "expr": "hodeconnect:burn:ratio5m",
           "legendFormat": "{{operation}}",
           "instant": false,
           "range": true
@@ -1266,12 +1266,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "hodemail:burn:ratio1h",
+          "expr": "hodeconnect:burn:ratio1h",
           "legendFormat": "{{operation}}",
           "instant": false,
           "range": true
@@ -1313,12 +1313,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "time() - (hodemail_snapshot_timestamp_seconds > 0)",
+          "expr": "time() - (hodeconnect_snapshot_timestamp_seconds > 0)",
           "legendFormat": "{{instance}} · {{service_id}}",
           "instant": false,
           "range": true
@@ -1360,12 +1360,12 @@
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "hm-prom"
+        "uid": "hc-prom"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "scrape_samples_scraped{job=\"hodemail\"}",
+          "expr": "scrape_samples_scraped{job=\"hodeconnect\"}",
           "legendFormat": "{{instance}}",
           "instant": false,
           "range": true
@@ -1406,7 +1406,7 @@
       "title": "Yapılandırılmış olaylar · İz kimliği için satırı aç",
       "datasource": {
         "type": "loki",
-        "uid": "hm-loki"
+        "uid": "hc-loki"
       },
       "gridPos": {
         "x": 0,
@@ -1417,7 +1417,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service_name=\"hodemail\"}",
+          "expr": "{service_name=\"hodeconnect\"}",
           "maxLines": 100
         }
       ],

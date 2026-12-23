@@ -4,12 +4,12 @@
 
 ## Değişiklik
 
-`2de3f3e` tabanı üzerinde `362f33b` ile başlayan tarihsel prova. Platform derlemeyi, ürün ekibi [UptimeFinch adayını](../../../integrations/monitoring.md), operasyon kurtarma provasını yürütür. [İlk katalog uygulamasındaki](implementation.md) markalar ve beş REST işlemi korunur. Logo alanı için istemci değişikliği veya ek çalışma bağımlılığı gerekmedi. Güncel kurulum [005–007 geçişlerini ve rol yetkilerini](../../../runbooks/catalog.md) gerektirir.
+`2de3f3e` tabanı üzerinde `362f33b` ile başlayan tarihsel prova. Platform derlemeyi, ürün ekibi [UptimeFinch adayını](../../../integrations/monitoring.md), operasyon kurtarma provasını yürütür. [İlk katalog uygulamasındaki](implementation.md) markalar ve beş REST işlemi korunur. Logo alanı için istemci değişikliği veya ek çalışma bağımlılığı gerekmedi. Güncel kurulum [005–009 geçişlerini ve rol yetkilerini](../../../runbooks/catalog.md) gerektirir.
 
 | İş | Yerel davranış ve sınırı |
 | --- | --- |
 | M2c-05 | [Motor](../../../../src/messages/engine.ts) yalnız sunucu markasında seçilen, sabit CSS ile çizilen dekoratif `pulse-1` işaretini destekler. Harici yükleme yoktur. [Katalog](../../../engineering/catalog.md) işareti marka sürümüne bağlar. Önceki çıktıları değiştirmemek için aynı motorun eski yolu korunmuştur. |
-| M2c-07 | [Profil](../../../../contracts/catalog/examples.json) ikinci nesilde iki dilde yeni marka ve metni etkinleştirir. Önceki sürüm yalnız bekleyen işler içindir. [İstek](../../../../contracts/examples/incident.json) hâlâ `alerts / monitor-change / 1` kullanır. Ürün tercihleri ve iş olayı kararı HodeMail dışında kalır. |
+| M2c-07 | [Profil](../../../../contracts/catalog/examples.json) ikinci nesilde iki dilde yeni marka ve metni etkinleştirir. Önceki sürüm yalnız bekleyen işler içindir. [İstek](../../../../contracts/examples/incident.json) hâlâ `alerts / monitor-change / 1` kullanır. Ürün tercihleri ve iş olayı kararı HodeConnect dışında kalır. |
 | M2c-08 | [Araç](../../../../scripts/catalog-release.mjs) geliştirme paketini [ayrı referansla](../../../../contracts/catalog/uptimefinch.lock.json) karşılaştırır. Arşivden izinleri temizlenmiş kapalı bir üst nesil üretir. [Bağımsız örnek](../../../../contracts/catalog/third.json) aynı API sözleşmesini kendi markası, metni, kapsamı ve göndericisiyle kullanır. |
 
 ## İlk prova · 362f33b
@@ -47,7 +47,7 @@ M2c-05 için gerçek marka ve erişilebilirlik incelemesi, posta istemcileri ve 
 
 ## M2c-05, M2c-07 ve M2c-08 · Kabul incelemesi
 
-22 Aralık 2026 · [İnceleme yetkisi, ürün kayıtları, ortam ve açık koşullar](../00-scope/review.md) · HodeMail `29189a2`. Çevrimdışı örneğin altı çıktısı ve sözleşme özeti [referansla](../../../../contracts/catalog/uptimefinch.lock.json) eşleşti. Ürün kararı gerçek entegrasyonu bekletiyor.
+22 Aralık 2026 · [İnceleme yetkisi, ürün kayıtları, ortam ve açık koşullar](../00-scope/review.md) · HodeConnect `29189a2`. Çevrimdışı örneğin altı çıktısı ve sözleşme özeti [referansla](../../../../contracts/catalog/uptimefinch.lock.json) eşleşti. Ürün kararı gerçek entegrasyonu bekletiyor.
 
 **M2c-05.** [Görüntüleme motoru](../../../../src/messages/engine.ts) ve [katalog testleri](../../../../test/catalog.test.ts) üzerinden değerlendirdim. [Marka rehberi](https://github.com/HodeTech/UptimeFinch/blob/fa4ffb03329f983029ff34c9684717b04b3c1079/website/assets/brand/guide.txt) ispinoz simgesini ve belirli renklerle yazı tiplerini tanımlıyor. `pulse-1`, yeşil vurgu ve Arial kullanan örneği marka olarak onaylamadım. Ürün onaylı e-posta uyarlamasını ayrı bir marka sürümünde ele alın. Önceki çıktıları değiştirmeyin.
 
@@ -71,3 +71,9 @@ Yalnız `29189a2` revizyonuna ait tarihsel paket için temiz kaynakta [yayın pr
 22 Aralık 2026 · `8fe8da5` üzerine yerel değişiklik · Platform ve operasyon · [Kabul](../../acceptance.md) T32–T35. [REST düzeltmeleri](../01-rest/implementation.md) nedeniyle [referansta](../../../../contracts/catalog/uptimefinch.lock.json) tam sözleşme ve şema özetleri değişti. Profil, marka, metin, motor ve altı çıktı özeti aynı kaldı. [Araç](../../../../scripts/catalog-release.mjs) referansın kanonik özetini kendi sabit değeriyle karşılaştırır. Eski arşivleri kendi sözleşmesi ve aracıyla saklayın. Uyumsuzlukta [kurtarmayı durdurun](../../../runbooks/catalog.md). Bağımsız imza ve korumalı arşiv hâlâ gereklidir.
 
 Yukarıdaki Darwin arm64 ortamında API ve katalogla sınırlı yerel çalıştırmada 17 [katalog testi](../../../../test/catalog.test.ts) geçti. Profil, arşiv ve referansın birlikte değiştirilmesi, sembolik bağlantı ve 512 KiB sınırını aşan girdi reddedildi. Tam sınırdaki geçerli arşiv kapalı nesil üretti. Güncel denemede 17 iptal edilmiş işin ilk 16’sı tek çağrıda kapandı. Sonuncusu izin geri verildikten sonra da gönderilmedi. Bu sonuçlar M2c-05 veya M2c-07 için ürün onayı sağlamaz.
+
+## M2c-08 · Yerel saat farkı
+
+22 Aralık 2026 · T12, T17, T32, T34, T35 · `628def4` üzerinde macOS arm64, Node 22 ve Docker PostgreSQL 16. [Arşiv testi](../../../../test/catalog.test.ts) iki çalışmada da yeni işi anında alamadı. PostgreSQL saati yerel saatten 4–5 ms gerideydi. Çevrimdışı provada kabul ve teslim aynı sabit saati kullanır. Sıralama, eski işlerin kapalı kalması ve yeni içeriğin teslimi kontrolleri korunur. Özel çalışma ortamında birincil saat doğrulaması değişmez. Geri dönüş için yalnızca testteki saat enjeksiyonunu geri al. Bağımsız kabul koşulları değişmez.
+
+`0b5fb6e` değişikliğiyle aynı ortamda `pnpm verify` 126 testi, `pnpm ses:drill` 14 testi atlamadan geçti. `pnpm docs:change --base 628def4` beş dosyanın dokümantasyon etkisini doğruladı. İlk incelemede eksik olan doğrulama sonucu bu kayda eklendi.

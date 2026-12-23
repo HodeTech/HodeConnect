@@ -30,16 +30,16 @@ import {
   type App,
   type SesRoute,
 } from "../src/access/registry.js";
-import { Simulator } from "../src/delivery/ses/send.js";
+import { SesTransport } from "../src/delivery/ses/send.js";
 import { Sink } from "../src/delivery/sink.js";
 import { dispatch } from "../src/delivery/worker.js";
 import { queueUrl } from "../src/delivery/ses/events.js";
 import { render } from "../src/messages/render.js";
 import type { FeedbackKind, RenderedMail } from "../contracts/provider.js";
 
-const pool = new Pool({ connectionString: process.env.HM_DB! });
+const pool = new Pool({ connectionString: process.env.HC_DB! });
 const start = Date.parse("2027-02-01T10:00:00Z");
-const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
 const fixture = (name: string) =>
   submission(decode(readFileSync("contracts/examples/" + name + ".json")));
 const code = fixture("sign-in"),
@@ -202,6 +202,7 @@ test("M1-01 | credential pressure affects all operations and leaves a sibling ke
   const id = opaque("msg");
   for (const [method, path] of [
     ["GET", "capabilities"],
+    ["GET", "templates"],
     ["GET", "events"],
     ["GET", "messages/" + id],
     ["POST", "messages/" + id + "/cancel"],
@@ -391,8 +392,16 @@ test("scoped discovery, revoked app, expired credential and rights", async (t) =
   await call("capabilities", 403, off);
   await send(randomToken(), code, 403, reader);
   await send(randomToken(), alert, 403, other);
-  assert.throws(() => registry([base, { ...base, project: "second" }]));
-  assert.throws(() => registry([{ ...base, environment: "production" }]));
+  assert.throws(
+    () => registry([base, { ...base, project: "second" }]),
+    /Duplicate application, credential or provider binding/,
+  );
+  assert.throws(
+    () => registry([{ ...base, environment: "production" }]),
+    (e: unknown) =>
+      e instanceof z.ZodError &&
+      e.issues.some((i) => i.path[1] === "environment"),
+  );
 });
 test("reject invalid wire inputs, duplicate keys, dates, recipient lists and unknown fields", async (t) => {
   const { clock, token, call, send } = await httpSetup(t);
@@ -457,7 +466,9 @@ test("concurrent admission across keys, foreign status and cursor, independent s
   try {
     assert.equal((await db.query("select * from hm_message")).rowCount, 0);
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
     const rows = await db.query<{ id: string; payload: Buffer }>(
       "select id,payload from hm_message",
     );
@@ -625,7 +636,7 @@ test("SES adapter offline send, event binding and recipient checks", async (t) =
   const attempt = opaque("att");
   const job = render(app, { ...code, to: { address: destination } }, attempt);
   let calls = 0;
-  const adapter = new Simulator(r, async (cmd) => {
+  const adapter = new SesTransport(r, async (cmd) => {
     calls++;
     assert.equal(cmd.input.Destination?.ToAddresses?.[0], destination);
     assert.equal(cmd.input.EmailTags?.[0]?.Value, attempt);
@@ -804,7 +815,7 @@ test("simulator gate and suppressed recipient apply independently per service", 
 
 test("M2-01 | scoped pause, stale revision, committed dispatch, replay and separate authority", async (t) => {
   const { clock, store, token, fresh, fact } = setup(t);
-  const admin = new Pool({ connectionString: process.env.HM_CONTROL_DB! });
+  const admin = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
   const a = fresh("pause");
   const who = principal(a);
   const act = (op: string, ...args: string[]) =>
@@ -862,7 +873,7 @@ test("M2-01 | scoped pause, stale revision, committed dispatch, replay and separ
 test("M2-01 | online revocation across HTTP, rotation, pause and isolation", async (t) => {
   const { token, rotated, reader, other, apps, app, call, send } =
     await httpSetup(t);
-  const admin = new Pool({ connectionString: process.env.HM_CONTROL_DB! });
+  const admin = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
   const act = (op: string, ...args: string[]) =>
     control(admin, apps, [op, scope(app), ...args]);
   try {
@@ -875,12 +886,14 @@ test("M2-01 | online revocation across HTTP, rotation, pause and isolation", asy
     );
     await act("revoke", "0", "INC-48", id);
     await call("capabilities", 401);
+    await call("templates", 401);
     await call("messages/" + submitted.id, 401);
     await call("messages/" + submitted.id + "/cancel", 401, token, cancel);
     await call("events", 401);
     await send(k, code, 401);
     assert.deepEqual(await send(k, code, 202, rotated), submitted);
     await act("pause", "1", "INC-48");
+    await call("templates", 200, rotated);
     await send(randomToken(), code, 503, rotated);
     assert.deepEqual(await send(k, code, 202, rotated), submitted);
     await send(randomToken(), code, 202, other);
@@ -931,14 +944,14 @@ test("M2-01 | separate CLI process applies policy without runtime secrets", asyn
   const { store, token, fresh } = setup(t);
   const a = fresh("cli");
   await store.ready(a);
-  const path = process.env.HM_REGISTRY!;
+  const path = process.env.HC_REGISTRY!;
   writeFileSync(path, JSON.stringify([a]), { mode: 0o600, flag: "wx" });
   function cli(action: string, ...args: string[]) {
     const output = execFileSync(
       process.execPath,
       ["dist/src/operator.js", action, scope(a), ...args],
       {
-        env: { HM_CONTROL_DB: process.env.HM_CONTROL_DB, HM_REGISTRY: path },
+        env: { HC_CONTROL_DB: process.env.HC_CONTROL_DB, HC_REGISTRY: path },
         encoding: "utf8",
       },
     );

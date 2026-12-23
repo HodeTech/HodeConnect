@@ -26,7 +26,7 @@ for role, item in compose["services"].items():
     if role != "grafana":
         require("networks" not in item and "network_mode" not in item, f"Isolate {role}")
     if role in {"api", "worker"}:
-        require(item["environment"]["HM_OBSERVABILITY"] == "demo-network", "Expected synthetic mode")
+        require(item["environment"]["HC_OBSERVABILITY"] == "demo-network", "Expected synthetic mode")
 require(not compose["services"]["worker"].get("secrets"), "No application token on worker")
 receiver, = load("alertmanager.yml")["receivers"]
 require(set(receiver) == {"name", "webhook_configs"}, "Only local drill receiver allowed")
@@ -37,11 +37,11 @@ require(receiver["webhook_configs"] == [{
         "Expected local firing and resolution")
 panels = json.loads((lab / "grafana/dashboards/operations.json").read_text())["panels"]
 sources = {s["uid"] for s in load("grafana/provisioning/datasources/sources.yaml")["datasources"]}
-require(sources == {"hm-prom", "hm-loki", "hm-tempo"}, "Missing data source")
+require(sources == {"hc-prom", "hc-loki", "hc-tempo"}, "Missing data source")
 rules = [r for group in load("prometheus/rules.yml")["groups"] for r in group["rules"]]
 alerts = {r["alert"] for r in rules if "alert" in r}
 records = {r["record"] for r in rules if "record" in r}
-require(len(alerts) == 18 and len(records) == 21 and len(rules) == 39, "Unexpected rule inventory")
+require(len(alerts) == 20 and len(records) == 22 and len(rules) == 42, "Unexpected rule inventory")
 require(len(panels) == len({p["id"] for p in panels}) == 29, "Unexpected dashboard inventory")
 fixtures = load("prometheus/rules.test.yml")["tests"]
 readiness = next(p for p in panels if p["id"] == 1)["targets"][0]["expr"]
@@ -53,19 +53,20 @@ tested = {example["alertname"] for case in fixtures
 require(tested == alerts, "Every alert needs a positive fixture")
 doc = (root / "docs/runbooks/observability.md").read_text()
 metrics = (root / "src/observability/metrics.ts").read_text()
-names = {"hodemail_" + name for name in re.findall(r'this\.(?:gauge|counter|histogram)\(\s*"(\w+)"', metrics)}
-names.add("hodemail_export_failures_total")
+names = {"hodeconnect_" + name for name in re.findall(r'this\.(?:gauge|counter|histogram)\(\s*"(\w+)"', metrics)}
+names.add("hodeconnect_export_failures_total")
 expressions = []
 for r in rules:
     expressions.append(r["expr"])
     if "alert" in r:
+        require(re.fullmatch(r"HodeConnect[A-Za-z]{1,64}", r["alert"]), "Receiver rejects alert name")
         require(r["labels"]["owner"] and r["labels"]["severity"] in {"critical", "warning"}, r["alert"])
-        require(r["alert"].removeprefix("HodeMail") in doc, f"Update runbook for {r['alert']}")
+        require(r["alert"].removeprefix("HodeConnect") in doc, f"Update runbook for {r['alert']}")
 for p in panels:
     require(p["datasource"]["uid"] in sources, p["title"])
     expressions.extend(t["expr"] for t in p["targets"])
 require(not compose["services"]["receiver"].get("depends_on"), "Watcher must start independently")
-for name in ("hodemail:burn:ratio5m", "hodemail:burn:ratio1h", "hodemail:ledger_usd_micros:max", "hodemail:class_oldest_seconds:max"):
+for name in ("hodeconnect:burn:ratio5m", "hodeconnect:burn:ratio1h", "hodeconnect:ledger_usd_micros:max", "hodeconnect:class_oldest_seconds:max"):
     require(name in records and any(name in t["expr"] for p in panels for t in p["targets"]), f"Missing panel for {name}")
 # Only raw counter ranges may feed reset correction. Check every occurrence,
 # including mixed expressions where another term already uses rate().
@@ -81,7 +82,7 @@ def resets_before_aggregation(expr):
     return "_total" not in counter_range.sub("", expr)
 
 
-for sample in ("hodemail_provider_attempts_total", 'hodemail_http_requests_total{status=~"5.."}'):
+for sample in ("hodeconnect_provider_attempts_total", 'hodeconnect_http_requests_total{status=~"5.."}'):
     valid = f"sum by (outcome) (increase({sample}[5m]))"
     invalid = f"increase((sum by (outcome) ({sample}))[5m:])"
     require(resets_before_aggregation(valid), "Allow per-series increases")
@@ -94,6 +95,6 @@ for panel in panels:
     for target in panel["targets"]:
         require(resets_before_aggregation(target["expr"]),
                 f"Handle counter resets before aggregation in {panel['title']}")
-for name in re.findall(r'\bhodemail[_:][\w:]+', "\n".join(expressions)):
+for name in re.findall(r'\bhode[a-zA-Z]+[_:][\w:]+', "\n".join(expressions)):
     require(name.removesuffix("_bucket") in names | records, f"Unknown signal {name}")
 print(f"{len(alerts)} alerts, {len(records)} recording rules, {len(panels)} panels and lab boundaries checked")

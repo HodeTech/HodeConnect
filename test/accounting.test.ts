@@ -17,11 +17,11 @@ import { estimate, encodedBytes } from "../src/storage/accounting.js";
 import { Store } from "../src/storage/store.js";
 import type { RenderedMail, FeedbackKind } from "../contracts/provider.js";
 const pool = new Pool({
-  connectionString: process.env.HM_DB!,
+  connectionString: process.env.HC_DB!,
   statement_timeout: 5000,
 });
 after(() => pool.end());
-const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
 const day = 86400000;
 function setup(org: string) {
   const clock = { now: Date.parse("2027-01-31T23:59:50Z") };
@@ -86,7 +86,9 @@ async function ledger(a: App) {
   const db = await pool.connect();
   try {
     await db.query("begin read only");
-    await db.query("select set_config('hodemail.scope',$1,true)", [scope(a)]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(a),
+    ]);
     return (
       await db.query<{
         outcome: string | null;

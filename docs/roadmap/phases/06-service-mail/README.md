@@ -9,6 +9,7 @@
 | M6-03 | planned | Design S10 file and batch contracts. Restrict content types, scan, meter encoded size, expire scoped asset references and isolate item results including partial rejection. | T03, T09, T12 | [Contract extensions](../../../application-api.md) |
 | M6-04 | planned | Implement optional outbound webhooks with destination ownership, protected egress, signed events, retry limits and cursor replay. Add language clients only after conformance examples. | T08, T10 | [Delivery consumer](../../../integrations/events.md) |
 | M6-06 | planned | Billing qualifies S02 renewal v3 with exact expected USD, local calendar date and approved management destination. Retain generic v2 for existing clients. Verify cancellation, merchant overlap and both locales. | T01, T02, T05, T29, T30 | [Billing](../../../integrations/billing.md) |
+| M6-08 | planned | Assess a separate SMS channel only if a product needs it. Review phone-number handling, recipient verification, consent and suppression, sender identities, template limits, segment costs, delivery evidence, cancellation and safe retries. Prove no silent cross-channel fallback. | T01, T03, T09, T11, T38 | [Channel boundary](../../../decisions/0012-message-channels.md) |
 
 **Exit.** Each new family has an approved data classification, positive and negative fixtures, versioned API and a runnable consumer example. A revoked asset stays inaccessible from old mail.
 

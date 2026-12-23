@@ -1,6 +1,6 @@
 # M0 ve M2c · Yedi kabul kararının incelemesi
 
-22 Aralık 2026 · HodeMail `development` · [29189a2](https://github.com/HodeTech/HodeMail/commit/29189a26955ab23b490a8f13f0f42185f809d53f) · Kullanıcının yetkilendirdiği teknik inceleyen Codex. 22 Ocak 2027’de veya ürün kararı, sözleşme, marka, ortam ya da kapsam değiştiğinde yeniden incele.
+22 Aralık 2026 · HodeConnect `development` · [29189a2](https://github.com/HodeTech/HodeConnect/commit/29189a26955ab23b490a8f13f0f42185f809d53f) · Kullanıcının yetkilendirdiği teknik inceleyen Codex. 22 Ocak 2027’de veya ürün kararı, sözleşme, marka, ortam ya da kapsam değiştiğinde yeniden incele.
 
 **Karar.** M2c-08’in çevrimdışı teknik provasını kabul ettim (`local`). Diğer altı görev `active` kalıyor. Yedi görevin tümünde [tam kabul](../../README.md) için eksik kanıt var. Bu kayıt ürün sahibi imzası, harcama izni veya bağımsız yayın yetkisi sağlamaz. [M3](../03-ses/README.md) ve [M4](../04-rollout/README.md) kapalı.
 
@@ -16,7 +16,7 @@
 
 ## M0-01 · Ürünlerin kendi kayıtları
 
-[UptimeFinch ürün kararı](https://github.com/HodeTech/UptimeFinch/blob/fa4ffb03329f983029ff34c9684717b04b3c1079/docs/reviews/owner.md#email-delivery--22-december-2026) HodeMail’i gelecekteki servis olarak seçiyor. Mevcut kurulum korunacak. [Geçiş belgesi](https://github.com/HodeTech/UptimeFinch/blob/fa4ffb03329f983029ff34c9684717b04b3c1079/docs/integrations/hodemail.md) ve [Portal profili](https://github.com/HodeTech/relavium-portal/blob/c1d69e55dc7b4b946790e4fd30148bd116caac5b/docs/reference/hodemail.md) yerel Git kopyalarındaki sabit revizyonlardan okundu. Her ikisinin önceki HodeMail karşılaştırması 0.2.0’a dayanıyor. Buradaki değerlendirme [güncel sözleşme](../../../../contracts/openapi.yaml) ve [katalog](../../../../contracts/catalog/examples.json) üzerinden yapıldı. GitHub konu aramasına erişilemedi. Harici onay varsayılmadı.
+[UptimeFinch ürün kararı](https://github.com/HodeTech/UptimeFinch/blob/fa4ffb03329f983029ff34c9684717b04b3c1079/docs/reviews/owner.md#email-delivery--22-december-2026) HodeConnect’i gelecekteki servis olarak seçiyor. Mevcut kurulum korunacak. [Geçiş belgesi](https://github.com/HodeTech/UptimeFinch/blob/fa4ffb03329f983029ff34c9684717b04b3c1079/docs/integrations/hodemail.md) ve [Portal profili](https://github.com/HodeTech/relavium-portal/blob/c1d69e55dc7b4b946790e4fd30148bd116caac5b/docs/reference/hodemail.md) yerel Git kopyalarındaki sabit revizyonlardan okundu. Her ikisinin önceki HodeConnect karşılaştırması 0.2.0’a dayanıyor. Buradaki değerlendirme [güncel sözleşme](../../../../contracts/openapi.yaml) ve [katalog](../../../../contracts/catalog/examples.json) üzerinden yapıldı. GitHub konu aramasına erişilemedi. Harici onay varsayılmadı.
 
 | Üretici ve akış | Uyum ve durdurma kararı |
 | --- | --- |
@@ -38,3 +38,7 @@ Darwin arm64, Node 22.23.1, pnpm 12.18.0, Docker, geçici PostgreSQL 16.15. [Kı
 **Etki ve geri dönüş.** Bu karar yalnız takip ve rehberleri değiştirir. Ürün depoları, REST, şablonlar, izinler, dağıtım ve veri aynı kaldı. Çelişki halinde ilgili yerel kararı geri çekin, görevi tekrar `active` izleyin, özgün kanıtı koruyun ve gönderimi açmadan [karar formunu](README.md) yenileyin. Kişi ve altyapı ayrıntılarını kısıtlı kayıtta tutun.
 
 [Önceki kararlar ve testler](decisions.md) · [Kabul senaryoları](../../acceptance.md) · [Sürüm notları](../../../../CHANGELOG.md)
+
+## M0-01 and M0-02 · 23 December 2026
+
+PR 2 · Corrected the [UptimeFinch](https://github.com/HodeTech/UptimeFinch/blob/fa4ffb03329f983029ff34c9684717b04b3c1079/docs/integrations/hodemail.md) and [Relavium](relavium.md) references. Verified both blobs against the pinned local Git objects. The historical filenames predate the rename. No external integration or owner approval changed.

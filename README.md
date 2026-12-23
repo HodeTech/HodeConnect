@@ -1,20 +1,24 @@
-# HodeMail
+# HodeConnect
 
-HodeTech ürünleri için ortak e-posta gönderim API’si. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeMail’de kalır.
+HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-postadır. [SMS için kapsam değerlendirmesi](docs/roadmap/phases/06-service-mail/README.md) daha sonraki bir aşamadadır. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeConnect’te kalır.
 
-**0.4.0 · 22 Aralık 2026 · Yerel doğrulama.** Beş REST işlemi, PostgreSQL kuyruğu, iki dilde üç şablon ve olay akışı çalışıyor. Yerel sağlayıcı teslimatı taklit eder. SES adaptörü yalnızca AWS simülatör adreslerini kabul eder ve varsayılan olarak kapalıdır. Gerçek alıcılara gönderim ve dış müşteri erişimi henüz açık değil.
+**0.7.0 · 23 Aralık 2026 · Yerel doğrulama.** Altı uygulama işlemi, PostgreSQL kuyruğu, iki dilde üç şablon sözleşmesi ve olay akışı çalışıyor. [Şablon yönetimi](docs/integrations/template-library.md) için ayrı yetkiyle on REST işlemi kullanılabilir. [Yönetim OpenAPI](contracts/templates.openapi.yaml) taslak, önizleme, yayın, kapatma ve silme işlemlerini tanımlar. Yerel sağlayıcı teslimatı taklit eder. Yerel demo AWS’ye ileti göndermez. SES simülatörü ve [izinli posta kutusu testi](docs/runbooks/ses.md#named-mailbox-tests) ayrı, varsayılan olarak kapalı deneme ortamlarıdır. [Bir HodeConnect test iletisinin ulaştığı doğrulandı](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise). Genel gönderim ve dış müşteri erişimi kapalı.
 
 ## Proje takibi
 
 [Dokümantasyon dizini](docs/README.md) · **[Fazlar ve güncel işler](docs/roadmap/README.md)** · [Mühendislik el kitabı](docs/engineering/README.md) · [Ürün entegrasyonları](docs/integrations/README.md) · [Sürüm kayıtları](CHANGELOG.md)
 
-M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [007’ye kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
+[PR #1](https://github.com/HodeTech/HodeConnect/pull/1) ile M1, M2 ve M2b’nin yerel geliştirmeleri tamamlandı. [Sıradaki işler](docs/roadmap/README.md) birleşme sonrası CI kontrolü, ilk ürün kararı ve ortam doğrulamasıdır. M3 ve M4 için onay bekleniyor.
+
+M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [009’a kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
 
 [Ürün mimarisi](docs/engineering/product-architecture.md) · [Yeni servis ekleme](docs/integrations/onboarding.md) · [Teknik inceleme sonuçları](docs/roadmap/phases/02-hardening/review.md)
 
 `pnpm observe` geçici Grafana panelini açar. `pnpm observe:check` API ve işçi arasındaki izi, kesintiyi ve alarmın düzelmesini sınar. [M2b işletim rehberi](docs/runbooks/observability.md) komutları ve erişim sınırlarını açıklar.
 
 [M2c](docs/roadmap/phases/02c-catalog/README.md) ile marka ve ürün metni sürümleri, şablon motoru ve uygulama izinleri ilk canlı entegrasyonun ön koşulu oldu. `pnpm catalog:preview` ile üç ürünün iki dildeki örneklerini oluşturabilirsiniz. [HTTP denemesi](docs/integrations/catalog.md) · [Kuyruk ve işçinin çalışma biçimi](docs/engineering/queue-worker.md) · [Katalog dağıtımı](docs/runbooks/catalog.md)
+
+[0.7 geçişi](docs/engineering/delivery.md#hodeconnect-07) yapılandırma, kapsam başlığı, metrik adları ve mevcut veritabanları için uygulanacak adımları içerir.
 
 ## İlk gönderim
 
@@ -23,10 +27,21 @@ Node.js 22.18+, pnpm 12.18, TLS testleri için OpenSSL ve çalışan bir yerel D
 ```sh
 pnpm install --frozen-lockfile
 pnpm test
+```
+
+### Tarayıcıdan dene
+
+`pnpm demo:ui` komutunu çalıştır ve [HodeConnect API Konsolu’nu](http://127.0.0.1:3101/) aç. **Mesaj gönder → Gönder → Durumu sorgula** ile ilk denemeni yapabilirsin. Her işlemin **Dokümantasyon** düğmesi alanları ve yanıtları açıklar. Rehberler ve hazır betikler [OpenAPI katmanından](contracts/openapi.console.overlay.yaml) düzenlenir. [Konsol rehberinde](docs/integration.md#api-konsolu) istekleri düzenlemeyi ve **Betikler** ile bir gönderimi doğrulayıp kimliğini sonraki isteğe aktarmayı deneyebilirsin.
+
+Konsol örnek uygulamanın API’sini de `127.0.0.1:3100` üzerinde başlatır. Aynı anda yalnızca bir demo çalıştır. Anahtar yerel sunucuda kalır. Teslimat simüle edilir. Yalnızca örnek veri kullan. Bir saat sonra veya Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir.
+
+### Terminalden dene
+
+```sh
 pnpm demo
 ```
 
-Demo yalnızca `127.0.0.1:3100` üzerinde çalışır. Çıktıdaki `export HM_EXPECTED_SCOPE=... HM_TOKEN_FILE=...` satırını ikinci terminalde çalıştır. Aynı dizinde şu komutu ver.
+Demo yalnızca `127.0.0.1:3100` üzerinde çalışır. Çıktıdaki `export HC_EXPECTED_SCOPE=... HC_TOKEN_FILE=...` satırını ikinci terminalde çalıştır. Aynı dizinde şu komutu ver.
 
 ```sh
 node scripts/example.mjs sign-in
@@ -34,14 +49,15 @@ node scripts/example.mjs renewal
 node scripts/example.mjs incident
 ```
 
-Örnekler yetkileri okur, her isteği iki kez yollar ve iki yanıtın aynı mesaj kimliğini taşıdığını doğrular. Giriş kodu ve uyarı sentetik olarak teslim edilir. Zamanlanmış yenileme mesajı iptal edilir. Anahtar bir saat geçerlidir. Demoyu Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir. Gerçek müşteri bilgisi kullanma.
+Örnekler yetkileri ve şablon tanımlarını okur, her isteği iki kez yollar ve iki yanıtın aynı mesaj kimliğini taşıdığını doğrular. Giriş kodu ve uyarı sentetik olarak teslim edilir. Zamanlanmış yenileme mesajı iptal edilir. Anahtar bir saat geçerlidir. Demoyu Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir. Gerçek müşteri bilgisi kullanma.
 
 ## Uygulama sözleşmesi
 
 | İşlem | İzin | Sonuç |
 | --- | --- | --- |
 | `GET /v1/capabilities` | Geçerli anahtar | Ürün, servis, ortam, izinler, şablonlar ve kotalar |
-| `POST /v1/messages` | `messages.write` | Tek alıcının isteğini kalıcı kayda alır. `202` ve mesaj kimliği döner. |
+| `GET /v1/templates` | `messages.write` | [Şablon sahibi, dil, değişken şeması ve kopya izni](docs/integrations/catalog.md) |
+| `POST /v1/messages` | `messages.write` | `channel: email` isteğe bağlıdır. [Uygulama bilgisi ve izinli kopyalar](contracts/examples/alert-copies.json) ile tek işlemde kayıt. `202` ve her alıcının kimliği döner. |
 | `GET /v1/messages/{messageId}` | `messages.read` | İçeriksiz son durum ve sürüm |
 | `POST /v1/messages/{messageId}/cancel` | `messages.cancel` | Gönderim başlamadan iptal. Yarışı işçi kazanmışsa `409`. |
 | `GET /v1/events?after=…&limit=50` | `events.read` | Sıralı olaylar ve sonraki sayfanın konumu |

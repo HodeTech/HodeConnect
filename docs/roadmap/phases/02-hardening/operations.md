@@ -46,7 +46,7 @@ Final local verification of these corrections passed 89 tests. In the paired 16/
 
 22 December 2026 · Base `e3444cb`. [Private regression](../../../../test/private.test.ts) reproduced a stranded `dispatching` job on lease withdrawal. Only the [dispatch loop](../../../../src/delivery/worker.ts) can attest that the final check failed before the transport call. The [store](../../../../src/storage/store.ts) and [dispatch transaction](../../../../src/storage/dispatch.ts) release the matching reservation, retain attempt history and allow a new claim or cancellation while eligible. Existing deadline and dispute checks still apply. The original error propagates. Review reproduced a concurrent sweep leaving the proven unsent job unknown. The regression now confirms a late refusal releases the hold, closes the swept job and never replays it. Preserve any unresolved hold if cleanup fails. [Recovery rules](../../../runbooks/private.md) are unchanged for ambiguous calls.
 
-[Upgrade checks](../../../../scripts/upgrade-check.mjs) apply the [006 owner step](../../../engineering/delivery.md#deployment-order-through-schema-007) to existing true and false safety profiles. Every isolated role passes verification before each target privilege is revoked and fails afterward. [Restore errors](../../../../scripts/restore.mjs) expose the phase and an allowed diagnostic code. Injected assertion, SQLSTATE and unrecognized code cases excluded raw error text. The isolated restore stayed frozen.
+[Upgrade checks](../../../../scripts/upgrade-check.mjs) apply the [006 owner step](../../../engineering/delivery.md#deployment-order-through-schema-009) to existing true and false safety profiles. Every isolated role passes verification before each target privilege is revoked and fails afterward. [Restore errors](../../../../scripts/restore.mjs) expose the phase and an allowed diagnostic code. Injected assertion, SQLSTATE and unrecognized code cases excluded raw error text. The isolated restore stayed frozen.
 
 Local checks on Darwin arm64, Node 22.23.1, pnpm 12.18.0 and disposable PostgreSQL 16.15 passed. No provider or hosted environment was exercised. On rollback pause dispatch, retain reservations and approved safety values, and use a compatible build. Do not reverse the schema or resend an unresolved attempt. [Acceptance](../../acceptance.md) · [Changes](../../../../CHANGELOG.md)
 
@@ -71,6 +71,99 @@ Local checks on Darwin arm64, Node 22.23.1, pnpm 12.18.0 and disposable PostgreS
 
 ## M2-05 and M2-09 · 22 December 2026 · T05, T09, T17
 
-Darwin arm64, Node 22.23.1, Docker PostgreSQL 16. [Private role tests](../../../../test/private.test.ts) rejected state-only API and inbox writes retaining payload under [007](../../../../db/007.sql). Cancellation and feedback still clear it. For retained databases include the trigger change in the [reviewed forward migration](../../../engineering/delivery.md#deployment-order-through-schema-007). Keep dispatch frozen on a mismatch.
+Darwin arm64, Node 22.23.1, Docker PostgreSQL 16. [Private role tests](../../../../test/private.test.ts) rejected state-only API and inbox writes retaining payload under [007](../../../../db/007.sql). Cancellation and feedback still clear it. For retained databases include the trigger change in the [reviewed forward migration](../../../engineering/delivery.md#deployment-order-through-schema-009). Keep dispatch frozen on a mismatch.
 
 The [restore drill](../../../../scripts/restore.mjs) compared the UTC seed month with each database window and verified the signed audit. Substituting the preceding month in a disposable copy stopped the drill with an explicit boundary message. Hold checks are unchanged. [Repeat from a fresh seed](../../../runbooks/recovery.md) before relying on the evidence. Independent recovery approval remains open.
+
+## PR 1 merge
+
+22 December 2026 · M2-09 · [Merged revision](https://github.com/HodeTech/HodeConnect/commit/44893d7e9823ebb4c43b760a7572d9776a992263). On Darwin arm64 with Node 22.23.1, pnpm 12.18.0, Python 3.12 and disposable PostgreSQL 16, `pnpm verify` passed 112 tests and the [documentation comparison](../../../../checks/roadmap.py) covered 119 paths against the first parent. The [release rehearsal](../../../../scripts/release.mjs) verified 86 packages and 11 rejection cases. Separate verification reproduced the PR package SHA-256 `23a2fe401ce695d0a0e5cceb9d8af68c0e89441930050ecf33640e6816cbd5da`. The signing keys were temporary.
+
+- **Repository administrator.** [Main attempt 2](https://github.com/HodeTech/HodeConnect/actions/runs/51030906707/attempts/2) passed on `44893d7` following the initial block. See [PR evidence](../../acceptance.md#pr-1-merge).
+- **Engineering.** SonarCloud was cancelled on the merge. Its [PR check](https://github.com/HodeTech/HodeConnect/runs/157546639342) listed 13 failure and 37 warning annotations. Validate them against the current code, record dispositions and obtain a completed analysis. The resolved GitHub review threads do not close these annotations.
+
+Keep deployment and dispatch closed pending the [release checks](../../../engineering/delivery.md) and independent approval. Preserve the reviewed commit and its evidence if verification fails.
+
+## PR 2 review
+
+23 December 2026 · [2030c47](https://github.com/HodeTech/HodeConnect/commit/2030c47e4aff3f1a63bda4df63b41b52c0b9ee5d) · Platform, backend and operations · M2-05, M2-07, M2-09 and linked tasks in [acceptance](../../acceptance.md). The first report uses Y and O numbers. The second uses P1, P2 and P3. Overlapping observations share one disposition.
+
+| Reports | Decision and evidence |
+| --- | --- |
+| Y-1, O-5, O-7, P2-11 | Follow the [retained database path](../../../engineering/delivery.md#deployment-order-through-schema-009). Wrong policy setting reproduced zero updates. With `ON_ERROR_STOP`, `\gset` already requires exactly one row. [Upgrade rehearsal](../../../../scripts/upgrade-check.mjs) exercises the old policy, owner execution, rollback, reapplication and access after 009. Refresh combined and isolated grants. |
+| Y-2, O-8, O-9, P2-3 to P2-5 | [M3 evidence](../03-ses/qualification.md) separates the pinned observation from generated policy. Require TLS, no identity policies, restricted publication key, confirmed subscription and reviewed DLQ. Plain envelope, disabled tracking, one route per SDK process, typed refusal and throttle tests. Preserve unknown holds when the response is insufficient. |
+| O-1, O-13, P2-1, P2-7 to P2-9, P2-15 | [M1](../01-rest/connect.md) covers error schema, copy count, partial group, process interruption, v1 compatibility and rejecting obsolete settings. Keep the v1 header until the compatibility window closes. Reject both spellings together. |
+| O-2, O-4, O-18, P1-1, P2-6 | [M2c-09](../02c-catalog/library.md) accepts descriptive schema updates, rejects incompatible imports, isolates a bad job and checks withdrawal across the 500-row boundary. The same stream lock covers every page. The transaction still scales with affected rows. |
+| O-3 | [Restore rehearsal](../../../../scripts/restore.mjs) compares source and actor digests, limits the reader and applies later disable and delete decisions before any claim. [Recovery](../../../runbooks/recovery.md) requires independent history. An unverified restore stays frozen. |
+| O-6, P2-12 | [Effective privilege checks](../../../../src/access/database.ts) cover runtime and operator tables, columns, routines, RLS, ownership and the write guard. [Role grants](../../../../db/roles.sql) remove unnecessary intake route updates. Positive controls precede privilege drift tests. |
+| O-10 to O-12, P2-20, P2-21 | [Console tests](../../../../test/explorer.test.ts) verify the explicit proxy list against OpenAPI, fixture checks and overlay failures. [Browser CI](../../../../.github/workflows/verify.yml) exercises retained drafts, real forms and scripts. The demo issues a separate editor token for documented terminal use. The browser receives neither token. |
+| O-14 | [Release rehearsal](../../../../scripts/release.mjs) covers the console and test fixtures, locked snapshots and tampered metadata. The UI remains a local tool. |
+| O-15 to O-17, P2-18, P2-19 | [External references](../00-scope/review.md) match the two pinned Git objects. Updated schema, onboarding, changelog and CI history. [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51183918088/attempts/2) and [push](https://github.com/HodeTech/HodeConnect/actions/runs/51183816941/attempts/2) passed on the reviewed base. SonarCloud was cancelled, CodeRabbit and Sourcery skipped. No independent approval inferred. |
+| P2-10, P2-16, P2-17 | [M2b](../02b-observability/implementation.md) rejects former signal names, tests API target loss and sustained throttling. Count early client timeouts at ingress. Preserve the server error budget. |
+| P2-2 | Kept separate discovery views. A disabled default disappears from capabilities. The custom edition still appears in templates and works with its explicit selector, verified over [HTTP](../../../../test/library.test.ts). |
+| P2-13 | Did not reproduce the proposed inversion. [Transactions](../../../../src/storage/transaction.ts) lock the same stream before either scoped writer can touch a shared message. Distinct scopes cannot lock each other's message row. Keep contention tests for shared limits. |
+| P2-14 | Preserve v1 recipient tags and suppression history. The domain is case-insensitive. The local part is retained. A stricter case-insensitive duplicate check applies within a single request. Changing existing identity needs an explicit migration. |
+
+### Lower priority observations
+
+- **Console.** Checked [loopback proxy](../../../../scripts/explorer/server.ts), UTF-8 responses, authentication challenge, current files, example dates, pointer escaping, focus and announcements. Limit accepted header values to the controls exposed in the UI. Keep [one strict overlay profile](../../../integration.md) and the API's own version. No executable extensions.
+- **Templates.** [Editor history](../../../../contracts/templates.openapi.yaml) includes the actor, accurate preconditions and private authentication. Reject mixed bases and domain-shaped placeholder joins. Keep tombstones and immutable versions. Automatic purging could invalidate queued work. The [storage guide](../../../engineering/data.md) records plaintext retention and the prerequisite for durable use.
+- **SES.** Standard partition only. Bind named leases to generation. Check available budget after prior use and holds. Leave transport-generated Date and Message-ID to [SES](../../../integrations/ses.md#interface-mapping). Do not treat the synthetic policies as deployable grants.
+- **Operations.** [Archive reads](../../../../scripts/catalog-release.mjs) are bounded, [quota](../../../../scripts/quota.mjs) requires a disposable lab and CLI misuse stops before work. The rehearsal retains the 16 MiB dump limit with an explicit, sanitized overflow code. [Metrics](../../../../src/observability/metrics.ts) separate editor latency. Check diagnostic trust roots and observe-receiver rejection in the normal verification path.
+- **Tests.** Added management response checks, fixture isolation, route coverage and reason assertions. Demo startup waits for child IPC. Database cases use distinct scopes in a disposable instance. Keep real PostgreSQL clock pacing and bounded polling for integration tests. The [load measurements](../../../engineering/performance.md) are short local runs. Live intake startup, external IAM, long-run latency and other browser engines require separate evidence.
+
+### Verification and rollback
+
+Darwin arm64, Node 22.23.1, pnpm 12.18, Python 3.12 and Docker PostgreSQL 16.15. [Local checks](../../../engineering/delivery.md) included `pnpm verify`, `pnpm test:console`, `pnpm drill:restore`, `pnpm catalog:archive`, `pnpm catalog:preview`, `pnpm ses:drill`, `pnpm bench:load`, `pnpm bench:quota`, `pnpm observe:rules` and `pnpm observe:check`. Only synthetic data and provider doubles. See [remaining acceptance](../../acceptance.md).
+
+Freeze dispatch, editor access and producers on failure. Retain 009, settlements, holds, revocations and template history. Reconcile every scope and deploy a corrected compatible build with matching roles, profiles, contract, telemetry and console files. Repeat the drills before reopening. Never reuse old provider approval.
+
+## SonarCloud review of 439d995
+
+23 December 2026 · M2-09 · Backend and platform · T12, T15, T17, T27, T36–38. The [GitHub check](https://github.com/HodeTech/HodeConnect/runs/158163506428) on [439d995](https://github.com/HodeTech/HodeConnect/commit/439d9958d1b49e172da98c8de0cd23904432696a) ended `cancelled`. It supplied 14 failure annotations and 36 warnings. These are static analysis findings. The check did not report a cause for the cancellation. This record covers all 50 locations in that snapshot. It does not assert complete cloud coverage or a passing quality gate.
+
+### Failure annotations
+
+The local `eslint-plugin-sonarjs` 3.0.7 cognitive complexity rule reproduced the six reported values. The second column measures the same entry points after the change, with a limit of 15. The helper functions in these files also meet that limit.
+
+| Entry point | Before → after | Verification |
+| --- | --- | --- |
+| [Template commands](../../../../src/storage/editor.ts) | 52 → 10 | [Lifecycle tests](../../../../test/library.test.ts) cover preview, version ownership, stale edits and withdrawal. The scope lock still covers the entire change. |
+| [Console request handler](../../../../scripts/explorer/server.ts) | 37 → 10 | [Proxy tests](../../../../test/explorer.test.ts) exercise loopback checks, payload limits, allowed headers and abort propagation. |
+| [SES sendOnce](../../../../src/delivery/ses/send.ts) | 33 → 14 | [Mailbox tests](../../../../test/ses-mailbox.test.ts) exercise recipient policy, typed refusal and unknown outcomes. The adapter makes a single handoff. |
+| [Console tabs](../../../../scripts/explorer/app.js) | 29 → 5 | [Browser checks](../../../../scripts/console-check.mjs) exercise header and body views and preserved retry state. |
+| [Disposable database preparation](../../../../scripts/local.mjs) | 20 → 13 | [Migration rehearsal](../../../../scripts/upgrade-check.mjs) checks owner, rollback, repeated 009 and unchanged definitions. |
+| [Authentication](../../../../src/access/registry.ts) | 16 → 6 | [API tests](../../../../test/api.test.ts) keep expired or unknown credentials separate from disabled applications. |
+
+**Two sorting findings.** [SES profiles](../../../../src/delivery/ses/profile.ts) match opaque digests once per enabled provider profile. Order and locale have no effect. [Tests](../../../../test/ses-drill.test.ts) cover reversal, missing, trailing empty, duplicate and extra entries, sink and disabled profiles.
+
+**Six SQL findings retained.** [006](../../../../db/006.sql) lines 66 and 122, [007](../../../../db/007.sql) line 67 and [009](../../../../db/009.sql) lines 47 and 205 use transaction setting names and JSON keys in independent functions, views and projections. A shared runtime lookup would couple independent migration steps and change their recorded digests. Keep their source intact. At 009 line 16 the line feed is whitespace in a [PostgreSQL string literal](https://www.postgresql.org/docs/16/sql-syntax-lexical.html#SQL-SYNTAX-STRINGS) used by `format`. PostgreSQL 16 executes it successfully. The rehearsal now compares actual routine and ledger view definitions across a failed migration, successful migration and second application. Only the reviewed scope setting may change. Runtime checks verify the resulting policies.
+
+### Warnings
+
+| Count | Action |
+| ---: | --- |
+| 16 | Use explicit `new Error` construction in the example client, overlay and script validation, lab and benchmark harnesses, registry, SES, catalog, render and telemetry paths. Preserve public error envelopes. |
+| 2 | Give [startup](../../../../src/main.ts) configuration errors meaningful internal messages and await startup at module scope. The external diagnostic still exposes only the bounded code. |
+| 5 | Split nested conditionals in the console, [OpenAPI validation](../../../../src/api/openapi.ts), [timing](../../../../src/messages/model.ts), [admission](../../../../src/storage/admission.ts) and [event updates](../../../../src/storage/transaction.ts). Pair the optional SQL assignment and its bound value. |
+| 1 | Consolidate the model import in OpenAPI validation. |
+| 2 | Use optional chaining for the demo profile and child shutdown checks. |
+| 2 | Use one raw pattern for both escapes in the [storage outage check](../../../../scripts/observe-storage.mjs). |
+| 3 | Simplify the [release filename pattern](../../../../scripts/release.mjs), sort a copy of [latency samples](../../../../scripts/review.mjs) and return an explicit promise from the [crash fixture](../../../../test/crash-child.ts). |
+| 2 | Merge the duplicate [tab selector](../../../../scripts/explorer/style.css) and use native [output elements](../../../../scripts/explorer/index.html) for response metrics and status. |
+| 1 | Keep `tabindex="0"` on the named, scrollable response region. Added visible keyboard focus and verified Tab reaches the pane after the copy button. Removing focus would prevent some keyboard users from scrolling long responses. |
+| 2 | Keep HTTP for the isolated [Compose lab](../../../../observability/compose.yaml). Its service probes have no TLS listeners. [Probe requests](../../../../scripts/observe-proof.mjs) now constrain destinations, reject redirects and bound waits. No change to private mTLS. |
+
+### Evidence and rollback
+
+Darwin arm64, Node 22.23.1, pnpm 12.18, Python 3.12 and disposable Docker PostgreSQL 16.15. Ran `pnpm verify`, `pnpm test:console`, `pnpm ses:drill`, `pnpm drill:restore`, `pnpm bench:review` and `pnpm observe:check`. The local SonarJS check ran separately from the release with no new service dependency. No rule exclusions or changes to hosted project settings. No live sends. [Acceptance](../../acceptance.md) still requires hosted analysis and independent review. Roll back with a compatible 009 build and matching console assets, preserving all grants, history, holds and existing delivery decisions. Keep dispatch frozen if the profile inventory cannot be reconciled.
+
+### Follow-up on 8dff892
+
+23 December 2026 · M2-09, M1-01, M2b-05, M2c-09. Both [push](https://github.com/HodeTech/HodeConnect/actions/runs/51211808396) and [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51211816038) verification passed. The [next cloud check](https://github.com/HodeTech/HodeConnect/runs/158180467217) again ended `cancelled` and exposed a different selection of 16 failures and 34 warnings. Comparing those counts cannot establish the overall issue count or a quality gate result.
+
+- [Console](../../../../scripts/explorer/index.html) responses use a named section with visible keyboard focus. [Browser checks](../../../../scripts/console-check.mjs) verify the accessible name and keyboard path. Increased line number contrast and handled rejected requests. [Proxy tests](../../../../test/explorer.test.ts) cover a mismatched origin. The demo requires its exact loopback origin for POST.
+- Separated [rule application](../../../../scripts/explorer/steps.ts), [catalog grants and edition selection](../../../../src/messages/catalog.ts) and local child arguments. The targeted local complexity check passes at 15. The [release inventory](../../../../scripts/release.mjs) retains locale-independent ordering for reproducible signatures.
+- The [lab](../../../../scripts/observe-proof.mjs) already required a safe integer before printing the sequence. It now also rejects negative values and prints decimal digits explicitly. Synthetic load and outage drills use the same isolated environment and rollback procedure above.
+
+This follow-up covers the affected paths. Additional complexity reports for API routing, dispatch, polling and the load harness require separate assessment. No cloud issue has been marked resolved or excluded.

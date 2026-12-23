@@ -1,18 +1,34 @@
 # Amazon SES · Integration qualification
 
-**State.** Local SDK mocks only. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) requires an explicit account policy, capacity tariff and shared safety controls before enabling a simulator. These are deployment prerequisites. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
+**State.** [Decision 0008](../decisions/0008-ses-qualification.md) separates offline checks from AWS evidence. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) requires an explicit account policy, capacity tariff and shared safety controls before enabling a simulator. These are deployment prerequisites. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
 
-**Process boundary.** [Private mode](../runbooks/private.md) separates API, sender and queue intake. Require a platform lease of at most five minutes for the exact route and epoch plus a healthy intake poll within 30 seconds. Polling success alone cannot establish end-to-end feedback or authorize a simulator run. After a cutover keep an authenticated intake on the original route for delayed evidence. Its heartbeat is separate from the new route. Retire old processes on the same route before advancing its epoch. Rehearse a stop, fresh epoch and retained evidence with egress blocked first.
+**Alert copies.** Only a reviewed simulator profile with an explicit template grant can use this code path. Each simulator command carries one allowed destination. A server-built [raw MIME](https://docs.aws.amazon.com/ses/latest/dg/send-email-raw.html) body carries only visible To/Cc headers. Distinct calls have separate receipts and feedback. Verify actual envelope behavior and authorization independently before qualification. Named mailbox tests always reject copies. Reissue profile approvals after [the owner migration](../runbooks/catalog.md).
+
+**Process boundary.** [Private mode](../runbooks/private.md) separates API, sender and queue intake. Require a platform lease of at most five minutes for the exact route and epoch plus a healthy intake poll within 30 seconds. Polling success alone cannot establish end-to-end feedback or authorize a simulator run. Keep authenticated intake for delayed evidence on each distinct queue. If reusing a queue, retire the old consumers before starting the replacement under a higher epoch. Preserve recipient lookup keys and require a fresh heartbeat. Rehearse a stop, fresh epoch and retained evidence with egress blocked first.
+
+[Operator checklist and CLI](../runbooks/ses.md) · [Local proof and open tasks](../roadmap/phases/03-ses/qualification.md) · [Stockholm staging](../roadmap/phases/03-ses/qualification.md#stockholm-staging)
+
+Use a separate configuration set, topic and queue per application. Pin the exact From address in the application and sender permission. Domain verification alone does not enforce a mailbox restriction. Reissue the offline plan after the resource policy statement IDs change. Product requests and the runtime profile fingerprint are unchanged.
+
+**Local verification.** [Run the offline drill](../runbooks/ses.md#local-rehearsal). For enabled staging SES routes both API and worker must pin the reviewed [profile fingerprints](../runbooks/private.md#simulator-startup). This has no impact on product request formats. A failed or stale heartbeat requires a higher epoch. Intake may still persist and acknowledge late evidence.
 
 ## Interface mapping
 
-| HodeMail | AWS | Evidence |
+Use a single SES route per worker and per intake process. The API can validate multiple profiles. Named test leases bind the allowlist and catalog generation. The [operator procedure](../runbooks/ses.md#independent-review) requires new approvals on changes.
+
+For both simple and raw [SendEmail](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) calls the envelope uses plain sender and recipient addresses. The request explicitly disables [open and click tracking](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_TrackingConfigurationOverrides.html). Simulator copy headers are separate from the envelope. SES [assigns Date and Message-ID](https://docs.aws.amazon.com/ses/latest/APIReference/API_SendRawEmail.html). Verify the delivered headers, tracking and feedback independently before qualification.
+
+Only recognized client exceptions matching the expected HTTP status, a request ID and one SDK attempt can establish immediate refusal. A typed 429 throttle releases the attempt for bounded retry. Recognized policy or permission denials close without retry. Missing metadata, a lost response, additional SDK attempts or inconsistent codes leave an unknown hold. Obtain correlated evidence and follow [recovery](../runbooks/recovery.md) before settlement. Never resend to investigate an unknown result.
+
+For [named mailbox tests](../runbooks/ses.md#named-mailbox-tests) the operator supplies a private [route](../../contracts/examples/ses-test-route.json). Use one non-login sender and one active template grant. Submit the [request](../../contracts/examples/incident.json) with an approved `to.address`, a fresh `Idempotency-Key` for the new intent and `expiresAt` ten minutes ahead in UTC with whole seconds. Keep the same body and key for retries of that intent. Matching is exact, including case and plus suffix. A well-formed unlisted recipient returns `403 forbidden` without queuing or redirecting it. Existing identical requests retain their original idempotent result. For the [Stockholm test](../roadmap/phases/03-ses/qualification.md#named-mailbox-exercise), the sender role also needed the sandbox mailbox identity ARN with both sender and recipient restrictions. Keep it out of product configuration and requests. The allowlist is never a request field. SES simulator addresses remain exclusive to the simulator route among SES transports.
+
+| HodeConnect | AWS | Evidence |
 | --- | --- | --- |
 | Fixed From and optional support | FromEmailAddress, ReplyToAddresses | Match approved route, verify outbound identity and reply destination. |
-| One rendered recipient | Destination.ToAddresses | Simulator allowlist checked at admission and adapter. Never mix recipients. |
+| One rendered recipient | Destination.ToAddresses | Route allowlist checked at admission, claim and adapter. Never mix recipients. |
 | Subject, text and HTML | Simple message with UTF-8 content | Review localized rendering and absence of open or click tracking. |
 | Attempt ID and pinned binding | hm_attempt tag and ConfigurationSetName | Inspect mocked command. Confirm tags survive on actual events. |
-| Provider acceptance | SES MessageId | Persist submitted. A response timeout remains unknown, never a fallback trigger. |
+| Provider acceptance | SES MessageId | Persist submitted. A response timeout remains unknown, never a fallback trigger. Named tests report bounded diagnostics on the worker. They cannot establish acceptance or authorize another attempt. |
 | Event destination | Non-raw SNS envelope through SQS | Authenticate transport, constrain publisher and queue, compare topic, account, configuration set, recipient, attempt and receipt. |
 
 ## Qualification matrix
@@ -22,11 +38,15 @@
 | Successful simulation | One submitted or directly delivered projection. A late Send cannot undo delivery. |
 | Bounce or suppression | Permanent bounce records a local hold. A transient final bounce ends delivery without a permanent local hold. Provider suppression has its own projection. |
 | Complaint after delivery | Complaint wins. Further same-scope admissions for that destination are suppressed. |
-| Delay or rejection | Delay does not initiate a new attempt. Rejection after provider acceptance ends as failed. |
+| [SES event bodies](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html) | Require an empty Send object, a documented Reject reason or a Rendering Failure with template and error. Keep malformed events unacknowledged. Map permanent EmailValidationSuppressed bounces and account or tenant suppression subtypes (including Complaint events) to provider suppression. Quarantine unknown or contradictory bounce type and subtype pairs. |
+| Delay or rejection | Delay does not initiate a new attempt. An asynchronous Reject after acceptance ends as failed with a debit. An explicit MessageRejected 400 before acceptance releases the reservation. |
+| Synchronous permission denial | A typed SES [AccessDeniedException](https://docs.aws.amazon.com/ses/latest/APIReference-V2/CommonErrors.html) with HTTP 403, a request ID and one SDK attempt maps to `not_accepted / permission`. Release once without retry. The message becomes `failed` before its deadline and `expired` at or after it. An unclassified 403 remains unknown. |
 | Duplicate or early event | A committed fact is safe to acknowledge again. A matching early event can resolve dispatching or unknown before the SDK returns. |
 | Wrong source, unsupported event, mixed recipient or mismatched receipt | No projection change. No delete. Verify protected redrive after the configured threshold. |
 | Intake loss between commit and queue delete | Redelivery produces no additional transition. Compare provider evidence count and application revisions. |
 | Queue unavailable or sender verification lost | Independent alarm and route containment must be demonstrated before production. These automatic controls remain open. |
+
+The [AWS simulator scenarios](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html) have no rejection mailbox. Use separate offline fixtures for synchronous refusal and asynchronous Reject. Without approved provider evidence, keep the latter case open. OOTO is a transient auto-reply. Never substitute it for rejection or a real reply test.
 
 Retain only a sanitized evidence sheet per case with route revision, test time, opaque message and attempt, expected and actual state, latency, reviewer and unresolved discrepancy. Confirm account, sender, tracking, queue and role configuration independently. Never commit queue payloads or raw email. Use the [incident procedure](../runbooks/recovery.md) to stop dispatch without losing late evidence.
 

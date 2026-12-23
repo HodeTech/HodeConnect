@@ -4,20 +4,22 @@
 
 ## Kayıt biçimi ve yetki sınırı
 
-Katalog, her uygulamanın güvenilir `HM_REGISTRY` kaydındaki isteğe bağlı `catalog` nesnesidir. Yönetim ve yayın dosya tabanlıdır. Sahiplik, şema ve izin denetimleri süreç başlarken yapılır. İstemciden marka, gönderici adresi, motor, görsel, başlık veya izin tanımı kabul edilmez. Anahtarla gelen uygulama, kayıtlı kapsamı belirler.
+Katalog, her uygulamanın güvenilir `HC_REGISTRY` kaydındaki isteğe bağlı `catalog` nesnesidir. Dosya marka, izin ve ilk sürümün kaynağıdır. [Karar 0011](../decisions/0011-template-library.md) ile kaynak metnin sürümleri ve yayın geçmişi PostgreSQL’de saklanır. Sahiplik, şema ve izin denetimleri süreç başlarken yapılır. Gönderim istemcisinden marka, gönderici adresi, motor, görsel, başlık veya izin tanımı kabul edilmez. Anahtarla gelen uygulama, kayıtlı kapsamı belirler.
 
 | Alan | Kural |
 | --- | --- |
 | `scope` | `organization/project/app/environment` birleşimiyle tam eşleşme. Başka uygulamaya aynı dosya olduğu gibi taşınamaz. |
 | `generation` | 1…2.147.483.647 arası artan tam sayı. Aynı nesil yalnız aynı içerik ve bağlı ayar özetiyle yeniden açılır. 0 katalog kullanmamış kapsam içindir. |
 | `brands[]` | 1–16 marka. `revision` tekil, `name` görünen ad, `accent` altı basamaklı renk, `domain` izinli gönderici alan adı. İsteğe bağlı tek işaret seçilir. `mark` en çok beş büyük ASCII harf veya rakam, `logo` yalnız `pulse-1` olabilir. Görsel dosyası veya harici URL alınmaz. |
-| `products[]` | 1–32 ürün metni. Tekil `revision`, `sender`, `key`, `version` ve `copy`. İki dilde de konu ve gövde zorunlu. Gönderen ve açık API sürümü [anahtar eşlemesiyle](../../src/messages/templates.ts) uyumlu olmalı. |
+| `products[]` | 1–32 ürün metni. Her metnin `owner` alanı tam `scope` değerine eşittir. Tekil `revision`, `sender`, `key`, `version` ve `copy` zorunludur. `allowCopies: true` yalnız izleme bildirimlerinde, ayrı sürüm ve izinle eklenir. İki dilde de konu ve gövde zorunlu. Gönderen ve açık API sürümü [anahtar eşlemesiyle](../../src/messages/templates.ts) uyumlu olmalı. |
 | `grants[]` | 0–64 izin. Her satır `brand` ve `template` sürümlerini `locales` ve `state` ile bağlar. Her gönderen ve dil için tek etkin seçim. Yinelenen izin, eksik sürüm, eşleşmeyen gönderici alan adı veya aynı dilde iki etkin sürüm reddedilir. |
 | `active` | Keşif ve yeni kabul için görünür. Bekleyen aynı içeriğin gönderimine de izin verir. |
 | `draining` | Keşifte ve yeni kabulde görünmez. Yalnızca önceden sabitlenmiş tam eşleşmeyi gönderebilir. |
 | İznin kaldırılması | Güncel işçi ilgili bekleyen işi `failed / policy` ile kapatır. Önceden kesinleşmiş dış deneme geri çekilemez. Eşleşen geç geri bildirim ayrıca işlenebilir. |
 
-Bir içerik sürümü, ürün API’sindeki şablon sürümünden bağımsızdır. Örneğin `sign-in-code` v1 sözleşmesini koruyup Türkçe metni değiştirmek için yeni ürün metni sürümü ve yeni nesil yayımlanır. Tutar, farklı amaç veya yeni anahtar gerektiğinde API sözleşmesi ayrıca incelenir. Başvuru şemasını yalnızca metin değişikliğiyle genişletemezsiniz.
+Bir içerik sürümü, ürün API’sindeki şablon sürümünden bağımsızdır. Örneğin `sign-in-code` v1 sözleşmesini koruyup Türkçe metni değiştirmek için [kütüphanede](../integrations/template-library.md) yeni bir içerik sürümü yayımlanır. Dosyadan izin değişikliği için yeni nesil gerekir. Tutar, farklı amaç veya yeni anahtar gerektiğinde API sözleşmesi ayrıca incelenir. Başvuru şemasını yalnızca metin değişikliğiyle genişletemezsiniz.
+
+[Karar 0010](../decisions/0010-scoped-submission.md) kapsamında sahiplik kullanılmayan metinler dahil başlangıçta ve sürüm çözümlendiğinde doğrulanır. Sahiplik doğrulaması, içerik bağına zaten giren kapsamı tekrarlar. Eski işlerin içerik özetini korumak için `owner` ikinci kez özetlenmez. Kopya izni özete dahildir. Katalog kullanmayan pilotta yalnız sabit genel metinler bulunur. Bu metinler de istekte bulunan uygulamanın kapsamı ve izinli profilleriyle sunulur. Kopya izni yoktur.
 
 ## Motor
 
@@ -35,6 +37,10 @@ Bir içerik sürümü, ürün API’sindeki şablon sürümünden bağımsızdı
 
 Bu seçim yeni bir marka sürümüne yazılır. Eski `text-html-1` çıktısı ve özetleri korunur. `pulse-1` çizimi değiştirilemez. Yeni bir tasarım için ayrı bir kimlik ve marka sürümü gerekir. Eski çalıştırılabilir dosyalar `logo` alanını tanımaz. Kataloğu yükseltmeden önce onları durdurun. [Özet kaydı](../../contracts/catalog/uptimefinch.lock.json) OpenAPI belgesinin tamamını, ayrıca şemalarını, profili, marka ve metin sürümlerini ve iki dilde altı çıktıyı karşılaştırmaya yarar. `engineRevision` bir sürüm kimliğidir. Uygulama motor kodunun özetini çalışma anında doğrulamaz. Çıktıyı değiştiren bir güncelleme için ayrı motor sürümü, mevcut işleri tüketme planı ve bağımsız derleme incelemesi gerekir.
 
+## Veritabanında sürüm ve yayın
+
+[008](../../db/008.sql) her `(scope, id, version)` için bir `hm_template_version` satırı saklar. `definition` JSONB alanı iki dilde kaynak metni, sözleşme anahtarı ve sürümünü, profili, kopya iznini, değişken şemasını, belirteçleri ve motor kimliğini içerir. `base` onaylı ürünü seçer. Durum ve işlem geçmişi `hm_template_change` tablosuna eklenir. Bir şablonun son `revision` değeri taslak ve yayındaki sürümü gösterir. İki tabloya yazma aynı kapsam kilidi ve veritabanı işlemi içindedir. Başka bir ürünün satırı seçilemez. [İşlem örnekleri](../integrations/template-library.md) sürüm seçimini açıklar.
+
 ## Kabul, sabitleme ve geri alma
 
 ```mermaid
@@ -42,7 +48,9 @@ flowchart TD
     C[Sunucu kaydı] --> V[Kapsam ve metin doğrulama]
     V --> L[Uygulama akış kilidi]
     L --> G[(Nesil ve değişmez sürüm özetleri)]
-    G --> D[Aktif izinleri keşfet]
+    G --> T[(Şablon sürümleri ve yayın geçmişi)]
+    H1[Editör] --> L
+    T --> D[Aktif izinleri keşfet]
     D --> A[Yeni istek]
     A --> I{Aynı niyet mi?}
     I -->|Evet| X[Önceki durum veya 409]
@@ -60,6 +68,6 @@ flowchart TD
 2. [Başlangıçta](../../src/main.ts) doğrulanmış kataloglu uygulama kaydı bellekte değişikliğe kapatılır. Hesaplanan özet süreç içinde yeniden kullanılır. Veritabanındaki güncel nesil ve özet her yeni kabul ve iş seçiminde denetlenir. [Etkinleştirme](../../src/storage/catalog.ts) uygulama akış kilidinde yapılır. İlk geçiş `queued`, `scheduled`, `retry_wait` veya `dispatching` durumunda pilot işi bulursa durur. Katalog, motor, gönderici, destek, hesap kökü ve rota özeti `hm_stream` üzerindedir. Marka ve ürün sürümlerinin ayrı özetleri `hm_catalog_revision` tablosunda kalır. Aynı kapsam ve sürüm adıyla değiştirilmiş dosya yeni nesille dahi etkinleşemez. İşlem hatası yeni satırları da geri alır.
 3. [Kabul](../../src/storage/admission.ts) yetkili tekrarları yeni izin çözümlemesinden önce yanıtlar. Yeni bir gönderi için sunucu nesli güncel olmalıdır. İzinli içerik, iki çevirisi, seçilen dil, marka, motor sürümü ve kapsam özeti `hm_message.content_pin` alanına yazılır. Gönderici, destek, kök, rota ve şablonun kullanımdaki bağı ayrıca denetlenir. Özetler kişisel alanlar, kullanıcı değişkenleri veya içerik arşivi taşımaz.
 4. [İşçi](../../src/storage/dispatch.ts) eski nesille iş seçemez. İzinli önceki sürüm korunuyorsa ilk içeriği üretir. Kaldırılan, değişen veya başka kapsama ait sürümle yeni bir deneme başlatmaz. [Son kontrolde](../../src/storage/store.ts) birleşik işçi de iptal kaydına bakar. Kontrolün tamamlanmasıyla dış çağrı arasında yapılan iptalin gönderimi durduracağı garanti edilemez. [Sağlayıcı kanıtı](../../src/storage/feedback.ts) yalnız taşıyıcı rotası, alıcı, deneme ve makbuzla ilişkilendirilir. Marka değişikliği eski kanıtı geçersiz kılmaz.
-5. Yeniden başlatma ve geri dönüş için eski onaylı dosyaları ayrıca tutun. Özetlerden içerik üretilemez. Geri alma daha yüksek nesille eski onaylı içeriğin tekrar seçilmesidir. Her uygulamanın etkinleştirme işlemi ayrı tamamlanır. Birden çok uygulamanın topluca atomik yayını henüz desteklenmez.
+5. Yeniden başlatma ve geri dönüş için eski onaylı dosyaları ayrıca tutun. Özetlerden içerik üretilemez. Katalog izni için geri alma daha yüksek nesille eski onaylı içeriğin tekrar seçilmesidir. Kütüphanede önceki metin sürümü güncel işlem sırası ile yeniden yayımlanır. Her uygulamanın etkinleştirme işlemi ayrı tamamlanır. Birden çok uygulamanın topluca atomik yayını henüz desteklenmez.
 
-**Kalan sınırlar.** `/v1` hâlâ her gönderen için tek açık anahtar ve sözleşme sürümü destekler. Aynı anda eski ve yeni metin sürümleri çalışabilir. Yeni müşteri tanımlı şablon, görsel dosyası ve çoklu API sürümü yayımlanamaz. M2c kapanmadan önce [M2c-05, 07 ve 08](../roadmap/phases/02c-catalog/README.md) kanıtları gerekir.
+**Kalan sınırlar.** `/v1` hâlâ her gönderen için tek açık anahtar ve sözleşme sürümü destekler. Aynı anda eski ve yeni metin sürümleri çalışabilir. Aynı sözleşmede birden çok adlandırılmış şablon olabilir. Özel parametre türü, görsel dosyası ve çoklu API sürümü desteklenmez. M2c kapanmadan önce [M2c-05, 07 ve 08](../roadmap/phases/02c-catalog/README.md) kanıtları gerekir.

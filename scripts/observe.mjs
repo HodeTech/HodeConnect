@@ -11,6 +11,15 @@ import { resolve, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 
+if (process.argv.length === 3 && process.argv[2] === "--help") {
+  console.log("Usage: node scripts/observe.mjs [check]");
+  process.exit(0);
+}
+if (
+  process.argv.length !== 2 &&
+  !(process.argv.length === 3 && process.argv[2] === "check")
+)
+  throw Error("Usage: node scripts/observe.mjs [check]");
 const check = process.argv[2] === "check";
 if (check)
   execFileSync(
@@ -22,17 +31,17 @@ const random = () => randomBytes(32).toString("base64url");
 const token = random();
 const password = random();
 const grafana = random();
-const project = "hm-lab-" + randomBytes(5).toString("hex");
+const project = "hc-lab-" + randomBytes(5).toString("hex");
 mkdirSync(".local", { recursive: true, mode: 0o700 });
 const dir = mkdtempSync(resolve(".local/lab-"));
 const env = {
   ...process.env,
-  HM_LAB_DIR: dir,
-  HM_LAB_UID: String(process.getuid()),
-  HM_LAB_MASTER: random(),
-  HM_LAB_PASSWORD: password,
-  HM_LAB_ADMIN: random(),
-  HM_LAB_GRAFANA: grafana,
+  HC_LAB_DIR: dir,
+  HC_LAB_UID: String(process.getuid()),
+  HC_LAB_MASTER: random(),
+  HC_LAB_PASSWORD: password,
+  HC_LAB_ADMIN: random(),
+  HC_LAB_GRAFANA: grafana,
 };
 const docker = (...args) =>
   execFileSync(
@@ -133,18 +142,18 @@ try {
   );
   write(
     "099.sql",
-    `create role hodemail login password '${password}' noinherit nosuperuser nobypassrls;
- grant select,insert,update on hm_stream to hodemail;
- grant select,insert,update,delete on hm_message to hodemail;
- grant select,insert,delete on hm_event to hodemail;
- grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision to hodemail;
- grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodemail;
- grant select,insert on hm_key to hodemail;
- grant execute on function hm_check,hm_trust,hm_publish,hm_policies,hm_window,hm_prune_usage to hodemail;
- grant select,insert on hm_review,hm_attempt_receipt to hodemail;
- grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodemail;`,
+    `create role hodeconnect login password '${password}' noinherit nosuperuser nobypassrls;
+ grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
+ grant select,insert,update,delete on hm_message to hodeconnect;
+ grant select,insert,delete on hm_event to hodeconnect;
+ grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;
+ grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
+ grant select,insert on hm_key to hodeconnect;
+ grant execute on function hm_check,hm_trust,hm_publish,hm_policies,hm_window,hm_prune_usage to hodeconnect;
+ grant select,insert on hm_review,hm_attempt_receipt to hodeconnect;
+ grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;`,
   );
-  console.log("Starting disposable HodeMail lab", project);
+  console.log("Starting disposable HodeConnect lab", project);
   docker("up", "-d", "--wait", "--wait-timeout", "75");
   const port = Number(docker("port", "grafana", "3000").split(":").at(-1));
   const url = "http://127.0.0.1:" + port;
@@ -162,8 +171,8 @@ try {
   };
   await until(
     async () =>
-      (await query("/api/dashboards/uid/hodemail-ops")).dashboard.uid ===
-      "hodemail-ops",
+      (await query("/api/dashboards/uid/hodeconnect-ops")).dashboard.uid ===
+      "hodeconnect-ops",
     "Grafana dashboard unavailable",
   );
   await until(() => probe("ready"), "Missing healthy scrape targets");
@@ -272,7 +281,7 @@ try {
   } else {
     console.log(
       "Grafana",
-      url + "/d/hodemail-ops",
+      url + "/d/hodeconnect-ops",
       "user admin. Temporary password file",
       join(dir, "grafana"),
     );

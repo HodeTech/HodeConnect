@@ -1,9 +1,9 @@
 apiVersion: 1
 providers:
-  - name: HodeMail
-    folder: HodeMail
+  - name: HodeConnect
+    folder: HodeConnect
     type: file
     updateIntervalSeconds: 30
     allowUiUpdates: false
     options:
-      path: /var/lib/hm-dashboard
+      path: /var/lib/hc-dashboard

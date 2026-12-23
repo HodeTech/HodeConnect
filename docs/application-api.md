@@ -1,6 +1,8 @@
 # Sending from an application
 
-In 0.4.0 the [optional server catalog](integrations/catalog.md) filters discovery by active sender, template and locale. An empty template list disables new sends for that application. The five v1 operations and client fields are unchanged. No client selects branding or a provider.
+`POST /v1/messages` accepts an optional `channel` of `email`. It is the sole supported channel in 0.7.0. An omitted channel and explicit email describe the same intent, so retries across an upgrade retain the existing IDs. Unknown channels, including `sms`, fail with 422 before admission. Applications cannot select the provider. See the [upgrade guide](engineering/delivery.md#hodeconnect-07).
+
+In 0.7.0 the [optional server catalog](integrations/catalog.md) filters discovery by active sender, template and locale. An empty `GET /v1/templates` list means no new sends are available. Existing requests and single-recipient responses remain valid. The sixth operation lists the template contracts. No client selects branding or a provider.
 
 **Local v1 pilot** · [OpenAPI 3.1](../contracts/openapi.yaml) defines the wire format. The [local service](pilot.md) listens on loopback. Remote hosts in examples are placeholders. Use a clock fixed at 2027-02-01 10:00 UTC for the examples. Generate fresh absolute deadlines for future tests.
 
@@ -13,14 +15,20 @@ Start with GET /v1/capabilities to check the calling organization, project, appl
 1. A HodeTech administrator creates an organization, a project and a separate environment for each of development, staging and production. Record a technical owner, escalation contact, allowed countries, data classes, rate and cost ceilings. An organization owns its projects. An application is a caller inside one project. One project can contain a web API and a worker with different rights.
 2. Verify a sending subdomain with the selected provider in each route. Bind branded sender profiles, response mailboxes and approved link origins to the application. Do not let a caller send as a sibling brand.
 3. Approve localized templates and their input schemas, permitted senders, category, expiry, retention, tracking and rate policies. Bind their immutable revisions to the caller. Test a synthetic preview in every locale.
-4. Issue a scoped, expiring server credential. Grant only the necessary subset of `messages.write`, `messages.read`, `messages.cancel` and `events.read`. Keep it in a secret manager. A client application, browser or CLI distributed to end users calls its own product backend. It never receives a HodeMail credential.
+4. Issue a scoped, expiring server credential. Grant only the necessary subset of `messages.write`, `messages.read`, `messages.cancel` and `events.read`. Keep it in a secret manager. A client application, browser or CLI distributed to end users calls its own product backend. It never receives a HodeConnect credential.
 5. Use the development sink locally. Staging has its own recipient allowlist and no production access. For production follow the [release checks](roadmap.md). Expose an explicit last-used time, rotation deadline and revoke action for every credential.
+
+## Confirm the application and template
+
+Set `X-HodeConnect-Expected-Scope` to the independently configured `organization/project/application/environment` on any operation. It is optional and cannot select a tenant. A mismatch returns 403. New clients should send the full `sender` object as shown in the [scoped example](../contracts/examples/alert-copies.json). Its four identity fields must match the authenticated caller, including on replay. `profile` selects a registered sender. Legacy strings such as `"alerts"` use the credential's scope.
+
+`GET /v1/templates` requires `messages.write` and no body, idempotency key or query. Match `owner`, `sender`, `key`, `version` and `locale` before preparing a request. Each active language has a separate entry. Validate `template.variables` against its standalone JSON Schema. `placeholders` describes the text renderer, which can derive fields such as `billingUrl`. Never send the grant `revision`, placeholders or owner as template inputs. Catalog entries include `content: {id, version}`. Match its id too when multiple entries share a contract. Pass it unchanged as `template.content` with a full scoped sender to require that publication. Missing, disabled, foreign or replaced selections fail with 403 on new intents. Omitting the selector chooses only the active default, as listed in capabilities. Strict discovery readers must accept the additional property and multiple entries per language. [Template administration](integrations/template-library.md) requires a separate credential and a mandatory scope header. An empty list means no active choices. Old `GET /v1/capabilities` readers retain their original shape. Neither response guarantees delivery.
 
 ## Submit one intent
 
 ```http
 POST /v1/messages HTTP/1.1
-Host: api.hodemail.example
+Host: api.hodeconnect.example
 Authorization: Bearer <server-credential>
 Idempotency-Key: renewal_01ABC_20270205
 Content-Type: application/json
@@ -64,8 +72,9 @@ The response records durable responsibility. Only an authenticated delivery even
 | --- | --- |
 | Authorization | Derive organization, project, app, environment, grants and sender allowlist from the credential. Never trust scope from a header, host alias or request body. |
 | Idempotency-Key | Required for submission. Persist a random, opaque key alongside the business operation before the first network call. Never embed an address, code, account or invoice number. Key space spans all credentials of one application and environment. |
-| sender, replyTo | Profile identifiers. Resolve to verified, approved mailboxes. The default reply policy belongs to the template. No arbitrary envelope, BCC, custom headers, provider, priority, webhook or tracking flags. |
-| to | One mailbox. Parse with a maintained mailbox library. Start with ASCII dot-atom local parts up to 64 bytes and validated ASCII DNS labels with a letter at the start of the final label. Reject control characters, comments, lists and address literals. Lowercase the domain only. Never fold dots, plus tags or local-part case. |
+| channel | Optional `email`. Other values are rejected. |
+| sender, replyTo | Scoped sender or legacy profile identifier and optional permitted reply profile. Resolve to verified, approved mailboxes. The default reply policy belongs to the template. No arbitrary envelope, custom headers, provider, priority, webhook or tracking flags. |
+| to | One primary mailbox and optional authorized alert copies. Each address is a single mailbox. Parse with a maintained mailbox library. Start with ASCII dot-atom local parts up to 64 bytes and validated ASCII DNS labels with a letter at the start of the final label. Reject control characters, comments, lists and address literals. Lowercase the domain only. Never fold dots, plus tags or local-part case. |
 | template | Pin key, immutable version, exact locale, renderer revision, variable schema and content digest. A missing translation fails closed. No caller-supplied subject, HTML or URLs. The catalog generates allowed HTTPS links from approved routes. |
 | reference | Optional opaque business correlation for authorized readers. Never used for deduplication or as proof of identity. No customer data. |
 | sendAt, expiresAt | UTC whole seconds. Absent sendAt means ready now. Maximum scheduling horizon 7 days. Deadline is exclusive, later than admission and scheduled time. For renewals allow at most 24 hours after the due time, alerts 15 minutes after admission, codes at most validMinutes after admission. Reject stale schedules. |
@@ -75,9 +84,15 @@ Strict JSON, UTF-8, 32 KiB maximum before parsing. Reject duplicates, unknown fi
 
 [Relavium draft fields](integrations/relavium.md) are reviewed offline. They are absent from the v1 pilot. Keep v2 renewal unchanged, including its refusal of an extra USD field.
 
-### Three pilot fixtures
+### Alert copies
 
-- [Sign-in code](../contracts/examples/sign-in.json) uses the accounts sender. The identity service generates and verifies a single-use challenge. It rate-limits requests, sets the real deadline and invalidates the previous challenge when issuing a replacement. Code lifetime starts at issuance. HodeMail may shorten the delivery window but never extend validity. Keep codes out of subjects, telemetry, operator screens, event bodies and replay tools. Disable open and click tracking.
+See [alert-copies.json](../contracts/examples/alert-copies.json). Each optional `to.cc` or `to.bcc` is a nonempty array of address objects with optional names. Each list is bounded by the active edition's `maxCopiesPerList` (0 or 4). Only explicitly enabled `monitor-change` editions support copies. The main address and CC remain visible to every recipient even if another delivery is suppressed or cancelled. Never put a blind recipient in visible fields. Reject repeats across all lists, including case-only variants. This conservative duplicate check does not change address matching for feedback or restrictions.
+
+All deliveries and first events commit together. Each consumes quota. A group larger than the configured minute limit is invalid (422). Temporary quota exhaustion returns 429 for the whole intent. A disabled copy grant or unapproved route destination returns 403. Suppression is a per-recipient result. Keep the exact request, list order and key through retries. Changing even one destination conflicts. The 202 body and Location refer to the primary message. When copies exist, `copies.cc` and `copies.bcc` contain additional redacted projections in input order. Save every ID separately for GET, cancellation, events and restore. Cancelling one ID leaves the others eligible. Outcomes, provider attempts and budget settlements are independent. Never combine projections by reference.
+
+### Three pilot templates
+
+- [Sign-in code](../contracts/examples/sign-in.json) uses the accounts sender. The identity service generates and verifies a single-use challenge. It rate-limits requests, sets the real deadline and invalidates the previous challenge when issuing a replacement. Code lifetime starts at issuance. HodeConnect may shorten the delivery window but never extend validity. Keep codes out of subjects, telemetry, operator screens, event bodies and replay tools. Disable open and click tracking.
 - [Renewal notice](../contracts/examples/renewal.json) uses the billing profile and optionally routes replies to support. The billing service owns the date, verifies eligibility and cancels outdated reminders before a plan change. Prefer scheduling in the product when revalidation at delivery is essential. Messages already handed off cannot be recalled. Suppress duplicate merchant notifications through an explicit responsibility matrix.
 - [Monitor alert](../contracts/examples/incident.json) uses an alerts sender. The monitor owns deduplication, subscription state and incident ordering. No endpoint URLs, request details or customer payloads enter the template. A stale alert expires. Keep an independent emergency notification channel.
 

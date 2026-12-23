@@ -1,11 +1,19 @@
 import { type Caller } from "../access/registry.js";
 import { Vault, opaque } from "../access/vault.js";
-import { Problem, timing, type Submission } from "../messages/model.js";
+import { recipients, deliveryBody } from "../messages/recipients.js";
+import {
+  Problem,
+  timing,
+  invalid,
+  type Message,
+  type Admission,
+  type Submission,
+} from "../messages/model.js";
 import { ensureCurrent } from "./catalog.js";
-import { edition } from "../messages/catalog.js";
+import { selectContent } from "./library.js";
 import { matchesTemplate } from "../messages/templates.js";
 import { evidenceRoute, binding } from "../messages/render.js";
-import { simulatorAddress } from "../delivery/routing.js";
+import { allowedDelivery } from "../delivery/routing.js";
 import { safety, safetyTags } from "./accounting.js";
 import { checkLimits } from "./limits.js";
 import {
@@ -17,6 +25,16 @@ import {
   primaryTime,
   blocked,
 } from "./transaction.js";
+function receipt(messages: Message[], cc: number): Admission {
+  const primary = messages[0]!;
+  return messages.length === 1
+    ? primary
+    : {
+        ...primary,
+        copies: { cc: messages.slice(1, 1 + cc), bcc: messages.slice(1 + cc) },
+      };
+}
+
 export async function admit(
   t: Tx,
   paused: boolean,
@@ -29,36 +47,76 @@ export async function admit(
 ) {
   const { app } = caller;
   const { db, s } = t;
-  const intent = vault.tag(s, "intent", key);
+  if (b.expectedScope !== undefined && b.expectedScope !== s)
+    throw new Problem(403, "forbidden");
+  const list = recipients(b);
+  const cc = b.to.cc?.length ?? 0;
+  const intents = list.map((_, index) =>
+    index === 0
+      ? vault.tag(s, "intent", key)
+      : vault.tag(s, "copy-intent", [key, index]),
+  );
   const fingerprint = vault.tag(s, "request", b);
-  const original = (
-    await db.query<Row & { fingerprint: string }>(
-      `select ${columns},fingerprint from hm_message where scope=$1 and intent=$2`,
-      [s, intent],
+  const { rows: originals } = await db.query<
+    Row & { intent: string; fingerprint: string }
+  >(
+    `select ${columns},intent,fingerprint from hm_message where scope=$1 and intent=any($2::text[])`,
+    [s, intents],
+  );
+  if (originals.length) {
+    if (
+      originals.length !== intents.length ||
+      originals.some((row) => row.fingerprint !== fingerprint)
     )
-  ).rows[0];
-  if (original) {
-    if (original.fingerprint !== fingerprint)
       throw new Problem(409, "conflict");
     t.replay = true;
-    return view(original);
+    return receipt(
+      intents.map((intent) =>
+        view(originals.find((row) => row.intent === intent)!),
+      ),
+      cc,
+    );
   }
   ensureCurrent(t, app);
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
-  const content = app.catalog ? edition(app.catalog, b) : undefined;
   if (paused) throw new Problem(503, "unavailable", undefined, 30);
   if (
-    (app.catalog && !content) ||
     !matchesTemplate(b) ||
     !app.from[b.sender] ||
     (b.replyTo && !app.support) ||
-    (app.route.type === "ses-simulator" && !simulatorAddress(b.to.address))
+    !allowedDelivery(app, b.sender, list)
   )
     throw new Problem(403, "forbidden");
-  const recipient = vault.recipient(s, b.to.address);
-  const tags = safetyTags(app, app.from[b.sender]!, b.to.address, vault);
-  const suppressed = (await blocked(t, recipient)) || (await safety(t, tags));
+  const content = await selectContent(t, app, b);
+  if (list.length > app.limitPerMinute) invalid("to");
+  const jobs = list.map((destination) => ({
+    destination,
+    recipient: vault.recipient(s, destination.address),
+    tags: safetyTags(app, app.from[b.sender]!, destination.address, vault),
+    suppressed: false,
+  }));
+  if (jobs.length === 1) {
+    const job = jobs[0]!;
+    job.suppressed =
+      (await blocked(t, job.recipient)) || (await safety(t, job.tags));
+  } else {
+    // Scope locks order local changes. Acquire the shared tag locks in the
+    // same global order as hm_safety, independent of the caller's list order.
+    const { rows } = await db.query<{ tag: string; held: boolean }>(
+      `with ordered as materialized
+      (select distinct unnest($1::text[]) tag order by 1)
+      select tag,public.hm_check(array[tag]) held from ordered
+      union all select recipient,true from hm_suppression where scope=$2 and recipient=any($3::text[])`,
+      [jobs.flatMap((job) => job.tags), s, jobs.map((job) => job.recipient)],
+    );
+    const denied = new Set(
+      rows.filter((row) => row.held).map((row) => row.tag),
+    );
+    for (const job of jobs)
+      job.suppressed =
+        denied.has(job.recipient) || job.tags.some((tag) => denied.has(tag));
+  }
   const now = (t.now =
     t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));
   if (Date.parse(caller.key.expiresAt) <= +now)
@@ -68,38 +126,53 @@ export async function admit(
     db,
     s,
     now,
-    recipient,
+    jobs.map((job) => job.recipient),
     app.limitPerMinute,
     app.recipientLimitPerHour,
   );
-  const id = opaque("msg");
-  const payload = suppressed ? null : vault.seal(s, id, b);
-  const state = suppressed ? "suppressed" : due > +now ? "scheduled" : "queued";
-  const result = await db.query<Row>(
-    `insert into hm_message
-   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version)
-   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19) returning ${columns}`,
-    [
-      s,
-      id,
-      intent,
-      fingerprint,
-      recipient,
-      binding(app, b),
-      b.sender,
-      { accounts: 1, alerts: 2, billing: 3 }[b.sender],
-      payload,
-      b.reference,
-      state,
-      now,
-      new Date(due),
-      new Date(end),
-      parent,
-      evidenceRoute(app),
-      content?.pin ?? null,
-      tags,
-      vault.version,
-    ],
-  );
-  return emit(t, result.rows[0]!, "admission");
+  const route = binding(app, b),
+    evidence = evidenceRoute(app);
+  const messages: Message[] = [];
+  const initialState = due > +now ? "scheduled" : "queued";
+  for (const [
+    index,
+    { destination, recipient, tags, suppressed },
+  ] of jobs.entries()) {
+    const id = opaque("msg");
+    const payload = suppressed
+      ? null
+      : vault.seal(s, id, deliveryBody(b, destination));
+    const state = suppressed ? "suppressed" : initialState;
+    const result = await db.query<Row>(
+      `insert into hm_message
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version,template_id,template_version,base_pin)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning ${columns}`,
+      [
+        s,
+        id,
+        intents[index],
+        fingerprint,
+        recipient,
+        route,
+        b.sender,
+        { accounts: 1, alerts: 2, billing: 3 }[b.sender],
+        payload,
+        b.reference,
+        state,
+        now,
+        new Date(due),
+        new Date(end),
+        parent,
+        evidence,
+        content?.pin ?? null,
+        tags,
+        vault.version,
+        content?.id ?? null,
+        content?.version ?? null,
+        content?.basePin ?? null,
+      ],
+    );
+    messages.push(await emit(t, result.rows[0]!, "admission"));
+  }
+  return receipt(messages, cc);
 }

@@ -2,7 +2,7 @@
 x-node: &node
   image: node@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3
   init: true
-  user: "${HM_LAB_UID:?}"
+  user: "${HC_LAB_UID:?}"
   working_dir: /work
   command: [node, dist/src/main.js]
   read_only: true
@@ -15,16 +15,16 @@ x-node: &node
     - ../contracts:/work/contracts:ro
     - ../scripts:/work/scripts:ro
     - ./grafana/dashboards/operations.json:/work/dashboard.json:ro
-    - ${HM_LAB_DIR:?}/registry.json:/run/registry.json:ro
-    - ${HM_LAB_DIR:?}/metrics:/run/metrics:ro
+    - ${HC_LAB_DIR:?}/registry.json:/run/registry.json:ro
+    - ${HC_LAB_DIR:?}/metrics:/run/metrics:ro
   environment: &env
-    HM_MASTER: ${HM_LAB_MASTER:?}
-    HM_DB: postgres://hodemail:${HM_LAB_PASSWORD:?}@database:5432/postgres
-    HM_REGISTRY: /run/registry.json
-    HM_OBSERVABILITY: demo-network
-    HM_METRICS_TOKEN_FILE: /run/metrics
-    HM_OTLP: "on"
-    HM_TRACE_RATIO: "1"
+    HC_MASTER: ${HC_LAB_MASTER:?}
+    HC_DB: postgres://hodeconnect:${HC_LAB_PASSWORD:?}@database:5432/postgres
+    HC_REGISTRY: /run/registry.json
+    HC_OBSERVABILITY: demo-network
+    HC_METRICS_TOKEN_FILE: /run/metrics
+    HC_OTLP: "on"
+    HC_TRACE_RATIO: "1"
   depends_on:
     database:
       condition: service_healthy
@@ -36,7 +36,7 @@ services:
   database:
     image: postgres@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685
     environment:
-      POSTGRES_PASSWORD: ${HM_LAB_ADMIN:?}
+      POSTGRES_PASSWORD: ${HC_LAB_ADMIN:?}
     volumes:
       - ../db/001.sql:/docker-entrypoint-initdb.d/001.sql:ro
       - ../db/002.sql:/docker-entrypoint-initdb.d/002.sql:ro
@@ -45,7 +45,9 @@ services:
       - ../db/005.sql:/docker-entrypoint-initdb.d/005.sql:ro
       - ../db/006.sql:/docker-entrypoint-initdb.d/006.sql:ro
       - ../db/007.sql:/docker-entrypoint-initdb.d/007.sql:ro
-      - ${HM_LAB_DIR:?}/099.sql:/docker-entrypoint-initdb.d/099.sql:ro
+      - ../db/008.sql:/docker-entrypoint-initdb.d/008.sql:ro
+      - ../db/009.sql:/docker-entrypoint-initdb.d/009.sql:ro
+      - ${HC_LAB_DIR:?}/099.sql:/docker-entrypoint-initdb.d/099.sql:ro
     healthcheck:
       test: ["CMD","pg_isready","-U","postgres","-h","127.0.0.1"]
       interval: 2s
@@ -55,17 +57,17 @@ services:
   api:
     <<: *node
     tmpfs:
-      - /run/hm-drill:rw,nosuid,noexec,size=256k,uid=${HM_LAB_UID:?},gid=1000,mode=0700
+      - /run/hc-drill:rw,nosuid,noexec,size=256k,uid=${HC_LAB_UID:?},gid=1000,mode=0700
     environment:
       <<: *env
-      HM_MODE: api
-      HM_TOKEN_FILE: /run/secrets/demo-token
+      HC_MODE: api
+      HC_TOKEN_FILE: /run/secrets/demo-token
     secrets: [demo-token, catalog-token, history-token]
   worker:
     <<: *node
     environment:
       <<: *env
-      HM_MODE: worker
+      HC_MODE: worker
   collector:
     image: otel/opentelemetry-collector-contrib@sha256:1f2c54a30e713fac6b3ae77a1ec84010c2007e29ced8ec666214fc2f6739c1cc
     command: ["--config=/etc/collector.yml"]
@@ -74,28 +76,28 @@ services:
     mem_limit: 256m
   loki:
     image: grafana/loki@sha256:cd6e176883a90c21755f0315688668991634143423f75bdedfef41441b0fdc3c
-    command: ["-config.file=/etc/hm-loki.yml"]
+    command: ["-config.file=/etc/hc-loki.yml"]
     volumes:
-      - ./loki.yml:/etc/hm-loki.yml:ro
+      - ./loki.yml:/etc/hc-loki.yml:ro
     mem_limit: 384m
   tempo:
     image: grafana/tempo@sha256:65a5789759435f1ef696f1953258b9bbdb18eb571d5ce711ff812d2e128288a4
-    command: ["-config.file=/etc/hm-tempo.yml"]
+    command: ["-config.file=/etc/hc-tempo.yml"]
     volumes:
-      - ./tempo.yml:/etc/hm-tempo.yml:ro
+      - ./tempo.yml:/etc/hc-tempo.yml:ro
     mem_limit: 384m
   prometheus:
     image: prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd
-    command: ["--config.file=/etc/hm/prometheus.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=6h","--storage.tsdb.retention.size=128MB"]
+    command: ["--config.file=/etc/hc/prometheus.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=6h","--storage.tsdb.retention.size=128MB"]
     volumes:
-      - ./prometheus:/etc/hm:ro
-      - ${HM_LAB_DIR:?}/prometheus-token:/etc/hm-token:ro
+      - ./prometheus:/etc/hc:ro
+      - ${HC_LAB_DIR:?}/prometheus-token:/etc/hc-token:ro
     mem_limit: 256m
   alertmanager:
     image: prom/alertmanager@sha256:690c7b525f4367aa91f73e2f91c632206d32e97c6384bdbf2fb7a861b420340d
-    command: ["--config.file=/etc/hm-alerts.yml","--cluster.listen-address="]
+    command: ["--config.file=/etc/hc-alerts.yml","--cluster.listen-address="]
     volumes:
-      - ./alertmanager.yml:/etc/hm-alerts.yml:ro
+      - ./alertmanager.yml:/etc/hc-alerts.yml:ro
     secrets: [webhook-token]
     mem_limit: 128m
   receiver:
@@ -112,7 +114,7 @@ services:
   grafana:
     image: grafana/grafana@sha256:9e1e77ade304069aee3196e9a4f210830e96e80ce9a2640891eccc324b152faf
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${HM_LAB_GRAFANA:?}
+      GF_SECURITY_ADMIN_PASSWORD: ${HC_LAB_GRAFANA:?}
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
@@ -120,23 +122,23 @@ services:
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/hm-dashboard/operations.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/hc-dashboard/operations.json
     volumes:
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
-      - ./grafana/dashboards:/var/lib/hm-dashboard:ro
+      - ./grafana/dashboards:/var/lib/hc-dashboard:ro
     networks: [default, ui]
     ports: ["127.0.0.1::3000"]
     mem_limit: 512m
 secrets:
   history-token:
-    file: ${HM_LAB_DIR:?}/history-token
+    file: ${HC_LAB_DIR:?}/history-token
   webhook-token:
-    file: ${HM_LAB_DIR:?}/webhook-token
+    file: ${HC_LAB_DIR:?}/webhook-token
   catalog-token:
-    file: ${HM_LAB_DIR:?}/catalog-token
+    file: ${HC_LAB_DIR:?}/catalog-token
   demo-token:
-    file: ${HM_LAB_DIR:?}/token
+    file: ${HC_LAB_DIR:?}/token
 networks:
   ui: {}
   default:

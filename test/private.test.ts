@@ -4,7 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { capacity, estimate } from "../src/storage/accounting.js";
 import { protectedFile } from "../src/access/tls.js";
 import { databaseBinding, privateDatabase } from "../src/access/keys.js";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { join } from "node:path";
 import {
   symlinkSync,
@@ -35,8 +35,6 @@ import {
   type App,
 } from "../src/access/registry.js";
 import { iso } from "../src/messages/model.js";
-import { evidenceRoute } from "../src/messages/render.js";
-import { submission } from "../src/api/openapi.js";
 import { server } from "../src/api/http.js";
 import { Traffic } from "../src/api/traffic.js";
 import { Store } from "../src/storage/store.js";
@@ -45,21 +43,19 @@ import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";
 import { certificates } from "./tls-fixture.js";
 import { syntheticCapacity } from "../src/access/capacity.js";
-function connect(name: string) {
-  const connectionString = process.env[name];
-  if (!connectionString) throw Error("Use the isolated test harness");
-  const db = new Pool({ connectionString, statement_timeout: 4000 });
-  after(() => db.end());
-  return db;
-}
-const legacy = connect("HM_DB");
-const api = connect("HM_API_DB"),
-  worker = connect("HM_WORKER_DB"),
-  intake = connect("HM_INBOX_DB"),
-  platform = connect("HM_PLATFORM_DB");
-const root = randomBytes(32),
-  material = randomBytes(32);
-const vault = new Vault(root, 1, new Map([[1, material]]));
+import {
+  legacy,
+  api,
+  worker,
+  intake,
+  platform,
+  root,
+  material,
+  vault,
+  services,
+  scoped,
+  gate,
+} from "./private-fixture.js";
 const tokens = new Map<App, string>();
 function fixture(name: string, ses = false) {
   const token = randomToken();
@@ -101,58 +97,6 @@ function fixture(name: string, ses = false) {
   ])[0]!;
   tokens.set(app, token);
   return app;
-}
-function services(app: App, key = vault, epoch = 1) {
-  const caller = { app, key: app.credentials[0]! };
-  const write = new Store(api, key, Date.now, undefined, {
-    role: "api",
-    epoch,
-  });
-  const send = new Store(worker, key, Date.now, undefined, {
-    role: "worker",
-    epoch,
-  });
-  const inbox = new Store(
-    intake,
-    Vault.forIntake({ [scope(app)]: vault.intakeMaterial(scope(app)) }),
-    Date.now,
-    undefined,
-    {
-      role: "intake",
-      epoch,
-    },
-  );
-  const body = submission(
-    JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
-  );
-  body.expiresAt = iso(Date.now() + 300000);
-  if (app.route.type === "ses-simulator")
-    body.to.address = "success@simulator.amazonses.com";
-  const post = (id = randomToken()) => write.submit(caller, body, id);
-  return { caller, write, send, inbox, body, post };
-}
-async function scoped(db: Pool, app: App, sql: string, params: unknown[] = []) {
-  const c = await db.connect();
-  try {
-    await c.query("begin");
-    await c.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
-    const result = await c.query(sql, params);
-    await c.query("commit");
-    return result.rows;
-  } catch (err) {
-    await c.query("rollback");
-    throw err;
-  } finally {
-    c.release();
-  }
-}
-async function gate(app: App, epoch = 1, seconds = 120, enabled = true) {
-  await scoped(
-    platform,
-    app,
-    `select * from hm_lease($1,$2,clock_timestamp()+make_interval(secs=>$3),$4)`,
-    [epoch, evidenceRoute(app), seconds, enabled],
-  );
 }
 test("M2-05 | split role startup, independent claim, cancellation, lease revocation and epoch fence", async () => {
   await verifyRuntime(api, "api");
@@ -411,7 +355,7 @@ test("M2-06 | stale writers and wrong readers are denied, rotation preserves ide
   );
 });
 test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted versions and request ceilings", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "hm-mtls-"));
+  const dir = mkdtempSync(join(tmpdir(), "hc-mtls-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   certificates(dir);
   const file = (name: string) => readFileSync(join(dir, name));
@@ -580,7 +524,7 @@ test(
   "M2-05 | separate mounted API and worker processes serve only their leased sink",
   { timeout: 60000 },
   async (t) => {
-    const dir = mkdtempSync(join(tmpdir(), "hm-offline-"));
+    const dir = mkdtempSync(join(tmpdir(), "hc-offline-"));
     const app = fixture("process");
     const { post, write, caller } = services(app);
     const file = (name: string) => readFileSync(join(dir, name));
@@ -615,25 +559,25 @@ test(
       );
       save(
         mode + "/database",
-        process.env["HM_" + mode.toUpperCase() + "_DB"]!,
+        process.env["HC_" + mode.toUpperCase() + "_DB"]!,
       );
     }
     for (const override of [
-      { HM_PORT: "65536" },
-      { HM_EPOCH: "0" },
-      { HM_MODE: "all" },
-      { HM_MODE: "intake" },
-      { HM_MASTER: "unexpected" },
+      { HC_PORT: "65536" },
+      { HC_EPOCH: "0" },
+      { HC_MODE: "all" },
+      { HC_MODE: "intake" },
+      { HC_MASTER: "unexpected" },
     ]) {
       const failed = spawnSync(process.execPath, ["dist/src/main.js"], {
         env: {
-          HM_PRIVATE: "yes",
-          HM_REGISTRY: join(dir, "registry"),
-          HM_MODE: "api",
-          HM_SECRETS_DIR: join(dir, "api"),
-          HM_API_TLS_DIR: dir,
-          HM_PORT: "0",
-          HM_EPOCH: "1",
+          HC_PRIVATE: "yes",
+          HC_REGISTRY: join(dir, "registry"),
+          HC_MODE: "api",
+          HC_SECRETS_DIR: join(dir, "api"),
+          HC_API_TLS_DIR: dir,
+          HC_PORT: "0",
+          HC_EPOCH: "1",
           ...override,
         },
         encoding: "utf8",
@@ -647,13 +591,13 @@ test(
     const run = (role: "api" | "worker") => {
       const proc = spawn(process.execPath, ["dist/src/main.js"], {
         env: {
-          HM_PRIVATE: "yes",
-          HM_REGISTRY: join(dir, "registry"),
-          HM_MODE: role,
-          HM_PORT: "0",
-          HM_EPOCH: "1",
-          HM_SECRETS_DIR: join(dir, role),
-          ...(role === "api" ? { HM_API_TLS_DIR: dir } : {}),
+          HC_PRIVATE: "yes",
+          HC_REGISTRY: join(dir, "registry"),
+          HC_MODE: role,
+          HC_PORT: "0",
+          HC_EPOCH: "1",
+          HC_SECRETS_DIR: join(dir, role),
+          ...(role === "api" ? { HC_API_TLS_DIR: dir } : {}),
         },
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -723,7 +667,7 @@ test("M2-05 | stale route cannot consume newer work, pause and claim age fence t
     0,
   );
   assert(await dispatch(send, app, new Sink()));
-  const operator = new Pool({ connectionString: process.env.HM_CONTROL_DB! });
+  const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
   try {
     await post();
     const next = (await send.claim(app))!;
@@ -842,7 +786,7 @@ test("M2-06 | private readers migrate legacy version zero without changing ident
   assert(await dispatch(send, app, new Sink()));
 });
 
-test("M2-05 | all five operations advertise process backpressure with Retry-After", async (t) => {
+test("M2-05 | all six operations advertise process backpressure with Retry-After", async (t) => {
   const app = fixture("traffic");
   const { write } = services(app);
   await write.ready(app);
@@ -857,6 +801,7 @@ test("M2-05 | all five operations advertise process backpressure with Retry-Afte
   assert(address && typeof address !== "string");
   for (const [verb, path] of [
     ["GET", "capabilities"],
+    ["GET", "templates"],
     ["GET", "events"],
     ["GET", "messages/msg_0123456789abcdef"],
     ["POST", "messages"],
@@ -948,6 +893,10 @@ test("M2c-08 | only private API publishes a catalog and a withdrawn generation f
       catalog: {
         ...entry.catalog!,
         scope: scope({ ...entry, organization: profile.organization }),
+        products: entry.catalog!.products.map((p) => ({
+          ...p,
+          owner: scope({ ...entry, organization: profile.organization }),
+        })),
       },
       credentials: profile.credentials,
       workload: "a".repeat(64),
@@ -970,7 +919,7 @@ test("M2c-08 | only private API publishes a catalog and a withdrawn generation f
 });
 
 test("M2-05 M2b-09 | connection loss between queries is observed, discarded and recoverable", async () => {
-  const pool = new Pool({ connectionString: process.env.HM_DB!, max: 1 });
+  const pool = new Pool({ connectionString: process.env.HC_DB!, max: 1 });
   let errors = 0;
   observeConnectionLoss(pool, () => {
     errors++;
@@ -1073,7 +1022,7 @@ test("M2-03 | database validates published route, price, time, message and settl
 });
 
 test("M2-06 | restricted mounts, per-scope intake material and database bindings", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "hm-secret-"));
+  const dir = mkdtempSync(join(tmpdir(), "hc-secret-"));
   t.after(() => rmSync(dir, { force: true, recursive: true }));
   const path = join(dir, "intake.json");
   const s = scope(fixture("mount"));
@@ -1223,4 +1172,24 @@ test("M2-05 | profile withdrawal fences the previous grant without losing its ho
   ]);
   await write.ready(app);
   assert(await dispatch(send, app, new Sink()));
+});
+
+test("M1-05 | mixed legacy environment stops before loading credentials in every process", async () => {
+  const { spawnSync } = await import("node:child_process");
+  for (const entry of ["main", "operator"])
+    for (const mode of ["all", "worker", "api", "intake"]) {
+      const result = spawnSync(
+        process.execPath,
+        ["dist/src/" + entry + ".js"],
+        {
+          env: { HC_MODE: mode, HM_OBSERVABILITY: "must-never-appear" },
+          timeout: 10000,
+          encoding: "utf8",
+        },
+      );
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Legacy environment rejected/);
+      assert.doesNotMatch(result.stderr, /must-never-appear/);
+      if (entry === "operator") break;
+    }
 });

@@ -41,6 +41,9 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T33 | Invalid placeholders, colors, destination, locale or caller-supplied brand | Fail before dispatch. Trusted text renders identically in independent processes and HTML escapes all values. |
 | T34 | Queue under one generation, publish a second, restart a stale worker, then drain or revoke | Admission and discovery agree. Retained revisions render original copy. Removed grants stop the job. Stale processes cannot fall back. |
 | T35 | Attempt to release without owner approval, rollback evidence or simulator proof | M2c precedes M3 and M4. A local test alone never qualifies a product. |
+| T36 | Cross application assertions, template discovery, visible and blind copies, quota exhaustion and replay | Reject mixed owners and unauthorized copies. Admit the entire intent once, including crash replay. Reject incomplete groups. Track, restrict and settle each envelope separately without leaking blind addresses. |
+| T37 | Save concurrently, preview without admission, publish and roll back, then disable and delete across a restart and a stale restore | One editor wins. Scope and variable rules hold. Jobs retain the admitted source. No retired work revives. A stale restore stays frozen. |
+| T38 | Replay an implicit email as explicit email, try a different channel and migrate an existing scope | The same IDs return. Unsupported channels return a schema-valid 422 and never queue. Scope assertions, stored payloads, denials and ledger access remain consistent. |
 
 ## Relavium inventory · 22 December 2026
 
@@ -117,3 +120,64 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 ## PR 1 follow-up against a761bf1 · 22 December 2026
 
 - T08 · [M1-03](phases/01-rest/implementation.md) checked a local model of 410 and restore recovery. An event matching the status revision queued one pending effect. Replaying it after completion under a new event ID queued none. Product verification remains open.
+
+## PR 1 merge
+
+22 December 2026 · M2-09 and M2-10 · [PR #1](https://github.com/HodeTech/HodeConnect/pull/1) merged into `main` as [44893d7](https://github.com/HodeTech/HodeConnect/commit/44893d7e9823ebb4c43b760a7572d9776a992263). All 12 review threads were resolved. The merge and reviewed head `7d79bde` have identical Git trees.
+
+- The [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51028487123) and [development push](https://github.com/HodeTech/HodeConnect/actions/runs/51028480644) passed synthetic verification, including catalog, recovery, load, observability and release rehearsals. On the final PR revision CodeRabbit reported a rate limit, Sourcery skipped review and SonarCloud was cancelled. The [main rerun](https://github.com/HodeTech/HodeConnect/actions/runs/51030906707/attempts/2) passed after the initial block. [M2-09](phases/02-hardening/operations.md#pr-1-merge) tracks analysis gaps and local verification of the merge.
+- [M2-10](phases/02-hardening/documentation.md) recorded local completion of M1, M2 and M2b. M0-01 through M0-04, M2c-05 and M2c-07 remain active. M2c-08 retains local evidence only. The [seven decisions](phases/00-scope/review.md) and the gates for M3 and M4 are unchanged. No release scenario received production approval.
+
+## M3 preparation · 22 December 2026
+
+- T08, T10, T14, T15 · [M3-02 and M3-03 mailbox tests](phases/03-ses/qualification.md#named-mailbox-exercise) exercise exact addressing, isolation, revocation, identity pins and historical event matching. The first authorized Stockholm attempt at `145f1cb` remains unknown with an open reservation. No receipt or correlated feedback was observed and the recipient reported no new message. The sender grant is revoked. The separately authorized request on `d107552` received a synchronous permission denial. Its original unknown state was reconciled to failed and only that reservation was released. On `1055974` an additional permission denial identified the sandbox recipient resource. After a scoped policy update, one request reached delivered with both provider events and one debit. The recipient confirmed receipt on 22 December 2026. Folder placement remains unverified. Neither refusal left a hold. The diagnostic regression checks redaction, single-attempt refusal, release and no retry. Simulator qualification and production approval remain blocked.
+
+- T10, T11, T14, T15 · [M3-01, M3-02 and M3-05](phases/03-ses/qualification.md) compare synthetic regional DNS, event path, identity, quota and cost inputs offline. The account, publisher policies, independent alarms and regional decision still require external evidence.
+- T08, T14–T16 · [M3-03 and M3-04](phases/03-ses/qualification.md) exercise the local mTLS API, split PostgreSQL roles, bilingual SES commands, feedback deduplication, intake failure and controlled backlog recovery. Queue and provider responses are synthetic. Actual authorization, independent stop and alert delivery, sustained load and provider outcomes remain open.
+- M3-01 through M3-05 · Development revision `5fc30d6`, macOS arm64, Node 22 and disposable PostgreSQL 16. [Final local results](phases/03-ses/qualification.md) cover 11 focused checks and both review rounds per step. No provider acceptance was issued.
+- T10, T11, T14, T15 · [M3-01, M3-02 and M3-05 in Stockholm](phases/03-ses/qualification.md#stockholm-staging) recorded regional sandbox limits, two verified domain identities, DNS before and after, encrypted queues and confirmed subscriptions. The initial setup preceded the mailbox exercises above. Reply handling, sender profile compatibility, simulator access and correlated simulator events remain open.
+
+## M2c-08 archive timing · 22 December 2026
+
+- T12, T17, T32, T34, T35 · [Local rehearsal](phases/02c-catalog/qualification.md) uses the same clock on both sides of the immediate claim. All independent release requirements remain open.
+
+## Local API console · 22 December 2026
+
+- M1-01, M1-02, M1-03 · T01, T02, T05, T08 · [Browser and local HTTP checks](phases/01-rest/implementation.md#local-api-console) cover ordinary replay, edited-body conflict, pre-dispatch cancellation and ordered pages on the sample sink. The console adds no provider evidence or production approval.
+- M1-01, M1-02, M1-03 · T01, T02, T03, T05, T08 · [Editable request checks](phases/01-rest/implementation.md#request-editing-and-checks) exercise header choices, deterministic request fields, result comparisons, rejected scripts and use of a captured ID in a status read.
+
+## 0.5.0 · Scoped template and copy review
+
+23 December 2026 · Development baseline `7a00666` · macOS arm64, Node 22.23.1 and disposable PostgreSQL 16.15. Local technical verification only.
+
+| Cases | Responsible work and result | Remaining evidence |
+| --- | --- | --- |
+| T01–T05, T08–T10, T36 | [M1-01, M1-02, M1-03](phases/01-rest/implementation.md#scoped-sending-and-copy-receipts) verified scoped sends, separate projections, atomic quota refusal, replay, cancellation, suppression and revocation. | Product authorization, failure drills and production capacity. |
+| T28 | [M2b-09](phases/02b-observability/implementation.md#m2b-09--six-operation-budget) kept six operations within the existing series budget. | Sustained load and cost approval. |
+| T02, T03, T32, T36 | [M2c-03](phases/02c-catalog/implementation.md) verified ownership, current schema discovery and active locale grants. | Independent content review and archive custody. |
+| T08, T14, T36 | [M3-03](phases/03-ses/qualification.md#m3-03--offline-copy-envelopes) exercised separate simulator commands and feedback using offline test doubles. | Provider envelope confirmation and approval for any real traffic. |
+
+## 23 December 2026 · M2c-09 · 0.6.0
+
+[T03, T05, T09, T17, T32–34, T37](phases/02c-catalog/library.md) · Local PostgreSQL 16 and HTTP, synthetic sink. The versioned library, SQL grant denials, concurrent save, scoped preview, reactivation without restoring revoked mail, pre-008 job handling and isolated restore with two missing library changes passed. No provider, independent approval or production qualification. [M4b-04](phases/04b-console/README.md) retains the staff UI and usability checks.
+
+## 23 December 2026 · M1-05 · 0.7.0
+
+[T01–03, T09, T12, T17, T36, T38](phases/01-rest/connect.md) · Synthetic local PostgreSQL, HTTP and browser runs on the renamed checkout. Scope migration, previous assertion handling, fixed v1 compatibility vectors and email idempotency passed. The [SMS assessment](phases/06-service-mail/README.md) is planned only. No external delivery is qualified.
+
+## PR 2 · 23 December 2026 · Review of 2030c47
+
+Platform, backend and operations · [Changes, methods and decisions](phases/02-hardening/operations.md#pr-2-review). Local synthetic evidence only.
+
+| Cases | Responsible tasks and result | Remaining evidence |
+| --- | --- | --- |
+| T01–T05, T36, T38 | [M1-01, M1-02, M1-05](phases/01-rest/connect.md) · Console retries, channel errors, old scopes, missing copies and crash replay passed. | Product integration and owner review. |
+| T09, T12, T15, T17, T37 | [M2-05, M2-09](phases/02-hardening/operations.md#pr-2-review), [M2c-09](phases/02c-catalog/library.md) · Migration owner, grant checks, isolated restore, concurrent editing, pinned job failure and withdrawal passed. | Independent restore inventory, operational freeze and retention approval. |
+| T11, T16, T27 | [M2-07](../engineering/performance.md), [M2b-05](phases/02b-observability/implementation.md) · Short load, quota, rule and outage checks passed. | Sustained target load, ingress metrics and independent paging. |
+| T08, T10, T11, T14, T15 | [M3-01 through M3-05](phases/03-ses/qualification.md) · 15 offline tests passed. | Account, IAM, DNS, mailbox and budget review. Resolve prior unknown delivery independently. |
+
+## SonarCloud follow-up · 23 December 2026 · 439d995
+
+M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#sonarcloud-review-of-439d995). T12, T15 and T17 cover migration equivalence and restore. M1-01 and M2c-09 cover T36–38 with browser retries, keyboard navigation, scope and version checks. M2b-05 covers T27 in the local outage drill. M3-02 and M3-03 cover T10 and T14 using offline profile approval and refusal tests. The six reported functions meet the local complexity threshold. Independent cloud analysis and provider approval remain separate.
+
+23 December 2026 · [Follow-up on 8dff892](phases/02-hardening/operations.md#follow-up-on-8dff892) · M1-01, M2-09, M2b-05 and M2c-09. Checked local origin enforcement, response navigation, catalog selection, deterministic release ordering and lab sequence handling. The hosted check remains inconclusive.

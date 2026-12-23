@@ -1,6 +1,16 @@
 # Security architecture and review
 
+**Private mailbox tests.** [Decision 0009](../decisions/0009-test-recipients.md) requires a dedicated staging route, explicit startup flag, independently pinned profile and matching recipient restrictions in IAM. Treat the entire profile and AWS policies as private. The [revocation procedure](../runbooks/ses.md#named-mailbox-tests) invalidates worker authority while keeping historical delivery evidence usable.
+
+**Application and copies.** [Decision 0010](../decisions/0010-scoped-submission.md) adds optional caller assertions. Compare the expected scope against independently provisioned configuration. `messages.write` can inspect active variable contracts through discovery. A copy-enabled edition needs independent owner review of To and CC visibility, the purpose of every blind recipient and the expansion in costs. Never copy challenges or billing data. Every recipient gets independent checks, accounting and evidence. The service cannot recall headers already delivered or prevent recipients from disclosing their copy in a reply. No live copy approval exists.
+
+**Template editor.** [Decision 0011](../decisions/0011-template-library.md) limits `templates.manage` to a separate development sink credential. The caller must confirm its full scope, and existing records require a current revision to change. The API can append source and audit rows under forced RLS. The worker reads pinned source without the actor or publication history. The editor cannot add sender, variable or copy privileges. Keep sample values synthetic, protect the database and its backups, and sandbox any preview rendering. The demo proxy exposes no management calls. Independent access, retention and release review remain open.
+
 **Catalog trust boundary.** [M2c](catalog.md) requires server-owned copy, allowed variables, exact sender domain and explicit locale grants. The API cannot override a brand. A worker checks the durable generation and original content before the irrevocable handoff. The [revision ledger](../../db/005.sql) permits runtime SELECT and INSERT only. Protect registry writes as deployment authority. An operator with a valid newer bundle can activate it at startup. Independent content review, artifact custody, monitored rollout, DNS proof and restore testing are still required. [Revocation procedure](../runbooks/catalog.md).
+
+**SES simulator.** [Decision 0008](../decisions/0008-ses-qualification.md) adds a deployment check to the trust model below. The [review tool](../runbooks/ses.md) has no authority over a service, queue, identity or lease. API and worker compare the enabled simulator set against approved [profile fingerprints](../runbooks/private.md#simulator-startup). Assign the reviewed pins independently of the registry. Anyone who controls both can replace both. The private intake retains the old route for late proof. A failed intake or expired heartbeat blocks dispatch for that epoch. The external identity owner, alarm path and stop controller still require separate qualification.
+
+**Local API console.** [The optional harness](../integration.md#api-konsolu) exposes six synthetic operations to local users on loopback port 3101 for at most one demo session. Any local process can use it. Use a trusted single-user host with no port forwarding. The [proxy](../../scripts/explorer/server.ts) checks host and browser origin, requires a custom header, injects the temporary sample credential server-side and fixes the upstream to the local API. Optional [request rules](../../scripts/explorer/steps.ts) accept bounded JSON data and use only listed fields and page-local variables. The browser never evaluates user code. No remote scripts, selectable targets or real mail routes. Close the process to discard the demo. The service artifact excludes the console.
 
 **Scope.** Internal service-to-service traffic. Local HTTP is loopback only. The existing controls reduce risk for trusted development. Enabling an externally reachable server, a production mail route or customer-controlled content requires the later gates below.
 
@@ -17,6 +27,8 @@ flowchart TD
     Control --> Gate[Claim gate]
     Msg --> Gate
     Gate -->|One committed attempt| Worker[Send worker]
+    Platform[Independent platform controller] -->|Short lease or explicit stop| Gate
+    Verify -->|Route and epoch health| Gate
     Worker -->|Restricted identity| Provider[SES simulator]
     Provider --> Queue[Restricted SNS and SQS]
     Queue --> Verify[Validate source and correlate]
@@ -42,7 +54,7 @@ A single scoped key may have multiple rights. Deny absent rights. An authorized 
 | --- | --- | --- |
 | Credential disclosure or reuse | Random 32-byte server token, stored verifier, fixed scope, expiry and [online revocation](../runbooks/access.md). No capability to re-enable the same key. | Platform qualifies [workload identity](../runbooks/private.md), automated renewal, edge limits and alerting. M9 reviews external ownership. |
 | Cross-service data leakage | Scope from registry, transaction-local RLS, scoped IDs, foreign 404, scoped cursor validation and 400 for invalid cursors. | M2-05 security verifies all role combinations, backup and telemetry access. |
-| Excess traffic and spend | Strict single-recipient JSON, 32 KiB before parsing, no arbitrary headers or provider routing, rolling limits and worker isolation by app. | Qualify shared limits, traffic ceilings and private ingress under sustained load. |
+| Excess traffic and spend | One primary recipient and up to four CC plus four BCC on permitted alerts, 32 KiB before parsing, no arbitrary headers or provider routing, rolling limits and worker isolation by app. | Qualify shared limits, traffic ceilings and private ingress under sustained load. |
 | Content and link misuse | Closed versioned templates, controlled origins, escaped HTML and no raw subject or HTML. Treat monitor and plan labels as trusted product inputs only. | [M2c](../roadmap/phases/02c-catalog/README.md) must verify brand, sender and template grants at discovery, admission and handoff. Review URL policy, visible text, localization, scanner behavior, asset access, attachment quarantine and abuse reporting. |
 | Duplicate delivery | Transactional intent and event, one committed attempt, no replay on uncertainty. | Prove infrastructure fencing after a final check, including a paused host. Local termination and epoch checks cover only the service boundary. |
 | False or delayed feedback | Private queue path plus expected topic, account, configuration, recipient, attempt and receipt checks. | M3 prove producer and queue policies, DLQ access and feedback silence stop. M5 validate second-provider signed callbacks independently. |

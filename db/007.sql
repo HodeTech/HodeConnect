@@ -21,7 +21,7 @@ begin
  foreach t in array array['hm_gate','hm_key','hm_intake'] loop
   execute format('alter table public.%I enable row level security',t);
   execute format('alter table public.%I force row level security',t);
-  execute format('create policy isolate on public.%I using (scope = current_setting(''hodemail.scope'',true)) with check(scope=current_setting(''hodemail.scope'',true))',t);
+  execute format('create policy isolate on public.%I using (scope = current_setting(''hodeconnect.scope'',true)) with check(scope=current_setting(''hodeconnect.scope'',true))',t);
  end loop;
 end $$;
 
@@ -64,7 +64,7 @@ create trigger order_gate before insert or update on public.hm_gate
 -- This also orders a direct stop against a concurrent insert-on-conflict.
 create function public.hm_lease(generation int, binding text, until_time timestamptz, allow_send boolean)
 returns public.hm_gate language plpgsql security definer set search_path=pg_catalog as $$
-declare s text := current_setting('hodemail.scope'); result public.hm_gate;
+declare s text := current_setting('hodeconnect.scope'); result public.hm_gate;
 begin
  if s='' or binding !~ '^[a-f0-9]{64}$' or allow_send is null then raise exception 'Invalid lease'; end if;
  perform pg_advisory_xact_lock(hashtextextended(s,0));
@@ -130,13 +130,13 @@ create trigger tally after insert on hm_private.resolution for each row execute 
 
 create function public.hm_policies(expected jsonb) returns boolean
 language sql stable security definer set search_path=pg_catalog as $$
- select (select count(*) from hm_private.dispatch_policy where scope=current_setting('hodemail.scope',true))=count(*)
+ select (select count(*) from hm_private.dispatch_policy where scope=current_setting('hodeconnect.scope',true))=count(*)
    and coalesce(bool_and(
    d.buckets is not distinct from array(select jsonb_object_keys(profile.value) order by 1)
    and not exists(select 1 from jsonb_each(profile.value) e left join hm_private.pool p on p.bucket=e.key
      where p.policy is distinct from e.value)),false)
  from jsonb_each(expected) profile left join hm_private.dispatch_policy d
-   on d.scope=current_setting('hodemail.scope',true) and d.profile=profile.key
+   on d.scope=current_setting('hodeconnect.scope',true) and d.profile=profile.key
 $$;
 revoke all on function public.hm_policies, public.hm_order_gate, public.hm_intake_time, hm_private.tally from public;
 
@@ -145,8 +145,8 @@ revoke all on function public.hm_policies, public.hm_order_gate, public.hm_intak
 create function public.hm_window() returns table(ledger jsonb,daily int,limits jsonb,opening bigint)
 language sql stable security definer set search_path=pg_catalog as $$
  with args as (
-  select current_setting('hodemail.scope',true) s,
-    'application/'||current_setting('hodemail.scope',true) k,
+  select current_setting('hodeconnect.scope',true) s,
+    'application/'||current_setting('hodeconnect.scope',true) k,
     date_trunc('month',statement_timestamp() at time zone 'UTC')::date period,
     statement_timestamp()-interval '24 hours' boundary
  ), ranges as (

@@ -1,6 +1,7 @@
 import { observeConnectionLoss } from "../access/database.js";
 import { profileLimits } from "../access/domains.js";
-import { timingSafeEqual } from "node:crypto";
+import { join } from "node:path";
+import { X509Certificate, timingSafeEqual } from "node:crypto";
 import { createServer, type RequestListener } from "node:http";
 import { createServer as secureServer } from "node:https";
 import { tlsConfig, workload, protectedFile } from "../access/tls.js";
@@ -15,7 +16,9 @@ export async function snapshot(pool: Pool, app: App) {
   let discard = false;
   try {
     await db.query("begin read only");
-    await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
     const { rows } = await db.query<Snapshot>(
       `with available as (
     select profile,extract(epoch from statement_timestamp()-due)::float8 as age from public.hm_message
@@ -61,7 +64,8 @@ export function diagnostics(
   token: string,
   tlsDir?: string,
 ) {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw Error("Invalid scrape token");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token))
+    throw new Error("Invalid scrape token");
   const secret = Buffer.from("Bearer " + token);
   const options = {
     requestTimeout: 5000,
@@ -128,45 +132,65 @@ export async function startDiagnostics(
   connectionString: string,
   runtime: Pool,
 ) {
-  const mode = process.env.HM_OBSERVABILITY;
+  const mode = process.env.HC_OBSERVABILITY;
   if (!mode || mode === "off") {
-    if (process.env.HM_OTLP === "on") throw Error("OTLP requires monitoring");
+    if (process.env.HC_OTLP === "on")
+      throw new Error("OTLP requires monitoring");
     return;
   }
   const container = mode === "demo-network";
-  if (mode !== "local" && !container) throw Error("Invalid monitoring mode");
+  if (mode !== "local" && !container)
+    throw new Error("Invalid monitoring mode");
   if (
     container &&
     apps.some((a) => a.environment !== "development" || a.route.type !== "sink")
   )
-    throw Error("Demo network is synthetic only");
-  const tlsDir = process.env.HM_METRICS_TLS_DIR;
-  const isolated = process.env.HM_PRIVATE === "yes";
+    throw new Error("Demo network is synthetic only");
+  const tlsDir = process.env.HC_METRICS_TLS_DIR;
+  const isolated = process.env.HC_PRIVATE === "yes";
   if (
     (isolated && (!tlsDir || role === "all")) ||
     (container && (tlsDir || role === "intake")) ||
-    ((isolated || tlsDir) && process.env.HM_OTLP === "on")
+    ((isolated || tlsDir) && process.env.HC_OTLP === "on")
   )
-    throw Error("Invalid private telemetry settings");
+    throw new Error("Invalid private telemetry settings");
+  const apiDir = process.env.HC_API_TLS_DIR;
+  if (tlsDir && apiDir) {
+    if (tlsDir === apiDir) throw new Error("Separate TLS trust roots required");
+    const roots = (dir: string) => {
+      const pem = protectedFile(join(dir, "ca.pem"), 65536, true).toString(
+        "utf8",
+      );
+      const certificate =
+        /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
+      const blocks = pem.match(certificate);
+      if (!blocks || pem.replace(certificate, "").trim())
+        throw new Error("Invalid TLS trust roots");
+      return blocks.map((block) => new X509Certificate(block).fingerprint256);
+    };
+    const apiRoots = new Set(roots(apiDir));
+    if (roots(tlsDir).some((fp) => apiRoots.has(fp)))
+      throw new Error("Separate TLS trust roots required");
+  }
   if (apps.length > 16 || new Set(apps.map((a) => a.environment)).size !== 1)
-    throw Error("Separate telemetry environments or split registry");
-  const tokenFile = process.env.HM_METRICS_TOKEN_FILE;
-  if (!tokenFile) throw Error("Missing metrics token file");
+    throw new Error("Separate telemetry environments or split registry");
+  const tokenFile = process.env.HC_METRICS_TOKEN_FILE;
+  if (!tokenFile) throw new Error("Missing metrics token file");
   const token = protectedFile(tokenFile).toString("utf8").trim();
   if (apps.some((a) => a.credentials.some((c) => c.sha256 === digest(token))))
-    throw Error("Separate product and scrape credentials");
+    throw new Error("Separate product and scrape credentials");
   const port = Number(
-    process.env.HM_METRICS_PORT ??
+    process.env.HC_METRICS_PORT ??
       (role === "worker" ? 9465 : role === "intake" ? 9466 : 9464),
   );
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
-    throw Error("Invalid metrics port");
+    throw new Error("Invalid metrics port");
   const signals =
-    process.env.HM_OTLP === "on"
+    process.env.HC_OTLP === "on"
       ? Signals.local(
           role,
           container,
-          Number(process.env.HM_TRACE_RATIO ?? 0.1),
+          Number(process.env.HC_TRACE_RATIO ?? 0.1),
         )
       : undefined;
   const obs = new Observability(role, signals);

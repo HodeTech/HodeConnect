@@ -6,7 +6,14 @@ import { render } from "../dist/src/messages/render.js";
 import { submission } from "../dist/src/api/openapi.js";
 import { published } from "../dist/src/messages/catalog.js";
 
+if (process.argv.length === 3 && process.argv[2] === "--help") {
+  console.log("Usage: node scripts/catalog-preview.mjs");
+  process.exit(0);
+}
+if (process.argv.length !== 2)
+  throw Error("Usage: node scripts/catalog-preview.mjs");
 const examples = decode(readFileSync("contracts/catalog/examples.json"));
+examples.push(decode(readFileSync("contracts/catalog/console.json")));
 const apps = registry(
   examples.map((profile) => ({
     ...profile,
@@ -42,7 +49,7 @@ for (const app of apps) {
       });
       writeFileSync(
         prefix + ".html",
-        `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'"><title>HodeMail</title></head><body>${mail.html}</body></html>`,
+        `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'"><title>HodeConnect</title></head><body>${mail.html}</body></html>`,
         { mode: 0o600 },
       );
       console.log(

@@ -4,7 +4,7 @@ For the current PostgreSQL job, pull feed, worker loops and handoff guarantees s
 
 **Product boundaries.** The [six responsibilities](engineering/product-architecture.md) govern code ownership, authority and versioning. See [runtime modules](decisions/0004-module-boundaries.md) and [telemetry](engineering/observability.md).
 
-**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The [private rehearsal](runbooks/private.md) separates API, dispatch and intake. It exercises route leases, shared cost reservations and evidence settlement against a local database. A hosted controller, management API, console, provider-side deduplication and invoice reconciliation remain open. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeMail. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
+**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The [private rehearsal](runbooks/private.md) separates API, dispatch and intake. It exercises route leases, shared cost reservations and evidence settlement against a local database. The [development template API](integrations/template-library.md) already supports versioned editing and preview. A hosted controller, broader policy management API, staff console, provider-side deduplication and invoice reconciliation remain open. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeConnect. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
 
 ```mermaid
 flowchart LR
@@ -12,6 +12,9 @@ flowchart LR
   API --> DB[(PostgreSQL ledger and due work)]
   Admin[Future private console] -.-> Control[Future policy and audit API]
   Control -.-> DB
+  Admin -.-> Library[Template library API]
+  Editor[Development editor] --> Library
+  Library --> DB
   DB --> W[Dispatch workers]
   W --> R[Template renderer and policy]
   R --> Adapter[Bound provider adapter]
@@ -30,7 +33,11 @@ Use one repository and one migration history. Isolate API, administration, rende
 
 The local service uses [private operator commands](runbooks/access.md) for scoped stops and revocation. Their [locking decision](decisions/0001-online-controls.md) and the [implementation map](engineering/workflows.md) explain the current boundary. The [handoff implementation](decisions/0006-handoff.md) keeps five shared ceilings. The final check serializes evidence through its commit. Later evidence can still race the transport call. A worker may already be able to transmit, so the service preserves disputes and blocks further automatic retries. M3 must qualify provider guarantees before any claim of exactly-once delivery.
 
-See [product mail and versioned brand profiles](decisions/0002-product-templates.md) for the original mapping. [Decision 0005](decisions/0005-catalog.md) describes the implemented versioned catalog and grant withdrawal.
+See [product mail and versioned brand profiles](decisions/0002-product-templates.md) for the original mapping. [Decision 0005](decisions/0005-catalog.md) describes the implemented versioned catalog and grant withdrawal. [Decision 0011](decisions/0011-template-library.md) extends it with immutable PostgreSQL source, scoped publication and permanent job withdrawals.
+
+## Message channels
+
+[Decision 0012](decisions/0012-message-channels.md) reserves `channel` at admission. Today only email reaches the email-specific schema, renderer, queue and provider port. The former v1 request remains valid. New channels require separate contract and lifecycle decisions.
 
 ## Records and invariants
 
@@ -41,9 +48,9 @@ Scope every business record to organization, project, application and environmen
 | Organization, project, application, environment | Ownership, classification, isolation, residency, allowed purposes, timezone for display, budget and responsible team. Production uses separate trust roots and data stores. |
 | Credential and grant | Opaque key ID, verifier, scopes, validity, last use, revocation generation. Keep a stable client identity across credential rotation. |
 | Domain, sender, reply profile | Verified ownership, DNS evidence, provider account and region, status, From and reply mapping, review and recheck times. Suspend on verification loss. |
-| Template revision | Immutable localized source, variable schema, renderer digest, link policy, purpose, sensitivity, expiry, approver. A new revision cannot alter queued content. |
+| Template revision | Explicit full owner scope, copy permission, immutable localized source, variable schema, renderer digest, link policy, purpose, sensitivity, expiry, approver. A new revision cannot alter queued content. |
 | Provider binding and route revision | Adapter version, account, region, secret reference, capability evidence, allowed sender and class, limits and status. Record history and a rollback target. |
-| Message and idempotency record | Unique scope + key, keyed fingerprint, opaque ID, approved profile and template snapshots, due and expiry, protected recipient reference, revision, state. One recipient only. |
+| Message and idempotency record | Unique scope + key, keyed fingerprint, opaque ID, approved profile and template snapshots, due and expiry, protected recipient reference, revision, state. One recipient per row. [An authorized alert](decisions/0010-scoped-submission.md) can create multiple rows in one transaction. |
 | Payload vault | Separately encrypted recipient and personalization with a per-message lifecycle. Work queues contain the ID only. Keep encryption keys away from operators. |
 | Work, attempt, reservation | Unique message + sequence, lease owner, fencing generation, frozen route, quota and cost hold, request correlation, receipt, resolution. At most one unresolved handoff. |
 | Feedback inbox, event journal | Scoped source ID + event key + item index, evidence time, ingestion time, correlation and disposition. Unique event per projection revision. Append corrections, preserve history. |

@@ -43,6 +43,8 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Check contracts, documentation and PostgreSQL behavior
         run: pnpm verify
+      - name: Exercise the local API console with Chrome
+        run: pnpm test:console
       - name: Check evidence against the comparison commit
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

@@ -1,6 +1,6 @@
 rule_files: [rules.yml]
 evaluation_interval: 5s
-group_eval_order: [hodemail.aggregate, hodemail.alerts]
+group_eval_order: [hodeconnect.aggregate, hodeconnect.alerts]
 tests:
   - name: scrape outage and recovery
     interval: 5s
@@ -9,84 +9,84 @@ tests:
         values: '1 0 0 0 0 1 1'
     alert_rule_test:
       - eval_time: 20s
-        alertname: HodeMailTargetDown
+        alertname: HodeConnectTargetDown
         exp_alerts:
           - exp_labels: {instance: "collector:8888", job: collector, severity: critical, owner: platform}
             exp_annotations: {summary: "Scrape failed. Check process and network before restarting."}
       - eval_time: 30s
-        alertname: HodeMailTargetDown
+        alertname: HodeConnectTargetDown
         exp_alerts: []
   - name: auth queue stale suppression and duplicate gauges
     interval: 5s
     input_series:
-      - series: 'hodemail_auth_oldest_seconds{instance="w",service_id="id"}'
+      - series: 'hodeconnect_auth_oldest_seconds{instance="w",service_id="id"}'
         values: '14+0x9'
-      - series: 'hodemail_snapshot_timestamp_seconds{instance="w",service_id="id"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="w",service_id="id"}'
         values: '1+0x9'
-      - series: 'hodemail_queue_ready{instance="w",service_id="id"}'
+      - series: 'hodeconnect_queue_ready{instance="w",service_id="id"}'
         values: '7+0x9'
-      - series: 'hodemail_queue_ready{instance="w2",service_id="id"}'
+      - series: 'hodeconnect_queue_ready{instance="w2",service_id="id"}'
         values: '7+0x9'
-      - series: 'hodemail_snapshot_timestamp_seconds{instance="w2",service_id="id"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="w2",service_id="id"}'
         values: '0+5x5 25+0x3'
     promql_expr_test:
-      - expr: hodemail:ready_messages:max
+      - expr: hodeconnect:ready_messages:max
         eval_time: 10s
         exp_samples:
-          - labels: 'hodemail:ready_messages:max{service_id="id"}'
+          - labels: 'hodeconnect:ready_messages:max{service_id="id"}'
             value: 7
-      - expr: hodemail:ready_messages:max
+      - expr: hodeconnect:ready_messages:max
         eval_time: 40s
         exp_samples:
-          - labels: 'hodemail:ready_messages:max{service_id="id"}'
+          - labels: 'hodeconnect:ready_messages:max{service_id="id"}'
             value: 7
-      - expr: hodemail:ready_messages:max
+      - expr: hodeconnect:ready_messages:max
         eval_time: 50s
         exp_samples: []
     alert_rule_test:
       - eval_time: 10s
-        alertname: HodeMailAuthQueueOld
+        alertname: HodeConnectAuthQueueOld
         exp_alerts:
           - exp_labels: {instance: w, service_id: id, severity: critical, owner: delivery}
             exp_annotations: {summary: "Authentication is waiting. Check pause, provider and capacity."}
       - eval_time: 40s
-        alertname: HodeMailAuthQueueOld
+        alertname: HodeConnectAuthQueueOld
         exp_alerts: []
   - name: low volume and high volume
     interval: 5s
     input_series:
-      - series: 'hodemail_http_requests_total{operation="submit",status="503"}'
+      - series: 'hodeconnect_http_requests_total{operation="submit",status="503"}'
         values: '0+1x80 80+0x80'
-      - series: 'hodemail_http_requests_total{operation="submit",status="422"}'
+      - series: 'hodeconnect_http_requests_total{operation="submit",status="422"}'
         values: '0+99x160'
-      - series: 'hodemail_http_requests_total{operation="submit",status="429"}'
+      - series: 'hodeconnect_http_requests_total{operation="submit",status="429"}'
         values: '0+99x160'
-      - series: 'hodemail_http_requests_total{operation="events",status="422"}'
+      - series: 'hodeconnect_http_requests_total{operation="events",status="422"}'
         values: '0+99x160'
-      - series: 'hodemail_http_requests_total{operation="other",status="503"}'
+      - series: 'hodeconnect_http_requests_total{operation="other",status="503"}'
         values: '0+99x160'
-      - series: 'hodemail_http_requests_total{operation="status",status="503",reason="paused"}'
+      - series: 'hodeconnect_http_requests_total{operation="status",status="503",reason="paused"}'
         values: '0+99x160'
-      - series: 'hodemail_http_requests_total{operation="events",status="503"}'
+      - series: 'hodeconnect_http_requests_total{operation="events",status="503"}'
         values: '0 1+0x80'
     alert_rule_test:
       - eval_time: 6m
-        alertname: HodeMailServerErrors
+        alertname: HodeConnectServerErrors
         exp_alerts:
           - exp_labels: {operation: submit, severity: warning, owner: backend}
             exp_annotations: {summary: "Sustained server errors. Check intentional stops and database health."}
       - eval_time: 12m
-        alertname: HodeMailServerErrors
+        alertname: HodeConnectServerErrors
         exp_alerts: []
   - name: missing target inventory
     interval: 5s
     alert_rule_test:
       - eval_time: 90s
-        alertname: HodeMailInventoryMissing
+        alertname: HodeConnectInventoryMissing
         exp_alerts:
           - exp_labels: {job: collector, owner: platform, severity: critical}
             exp_annotations: {summary: "Expected scrape job is absent."}
-          - exp_labels: {job: hodemail, owner: platform, severity: critical}
+          - exp_labels: {job: hodeconnect, owner: platform, severity: critical}
             exp_annotations: {summary: "Expected scrape job is absent."}
           - exp_labels: {job: alertmanager, owner: platform, severity: critical}
             exp_annotations: {summary: "Expected scrape job is absent."}
@@ -95,111 +95,111 @@ tests:
   - name: sustained burn versus a short spike, low traffic and recovery
     interval: 1m
     input_series:
-      - series: 'hodemail_http_requests_total{operation="submit",status="503"}'
+      - series: 'hodeconnect_http_requests_total{operation="submit",status="503"}'
         values: '0+2x65 130+0x10'
-      - series: 'hodemail_http_requests_total{operation="submit",status="202"}'
+      - series: 'hodeconnect_http_requests_total{operation="submit",status="202"}'
         values: '0+98x76'
-      - series: 'hodemail_http_requests_total{operation="events",status="503"}'
+      - series: 'hodeconnect_http_requests_total{operation="events",status="503"}'
         values: '0+0x60 2+2x4 10+0x10'
-      - series: 'hodemail_http_requests_total{operation="events",status="200"}'
+      - series: 'hodeconnect_http_requests_total{operation="events",status="200"}'
         values: '0+98x76'
-      - series: 'hodemail_http_requests_total{operation="cancel",status="503"}'
+      - series: 'hodeconnect_http_requests_total{operation="cancel",status="503"}'
         values: '0 1+0x75'
-      - series: 'hodemail_http_requests_total{operation="submit",status="403"}'
+      - series: 'hodeconnect_http_requests_total{operation="submit",status="403"}'
         values: '0+1000x76'
     alert_rule_test:
       - eval_time: 65m
-        alertname: HodeMailBudgetBurn
+        alertname: HodeConnectBudgetBurn
         exp_alerts:
           - exp_labels: {operation: submit, owner: backend, severity: critical}
             exp_annotations: {summary: "Sustained error budget burn. Inspect both windows and planned stops."}
       - eval_time: 75m
-        alertname: HodeMailBudgetBurn
+        alertname: HodeConnectBudgetBurn
         exp_alerts: []
   - name: scoped USD duplicate replica, future, invalid and stale samples
     interval: 5s
     input_series:
-      - series: 'hodemail_snapshot_timestamp_seconds{instance="one",service_id="a"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="one",service_id="a"}'
         values: '1+0x9'
-      - series: 'hodemail_snapshot_timestamp_seconds{instance="two",service_id="a"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="two",service_id="a"}'
         values: '9+0x9'
-      - series: 'hodemail_ledger_usd_micros{instance="one",service_id="a",disposition="held"}'
+      - series: 'hodeconnect_ledger_usd_micros{instance="one",service_id="a",disposition="held"}'
         values: '200+0x9'
-      - series: 'hodemail_ledger_usd_micros{instance="two",service_id="a",disposition="held"}'
+      - series: 'hodeconnect_ledger_usd_micros{instance="two",service_id="a",disposition="held"}'
         values: '200+0x9'
-      - series: 'hodemail_ledger_complete{instance="one",service_id="a"}'
+      - series: 'hodeconnect_ledger_complete{instance="one",service_id="a"}'
         values: '1+0x9'
-      - series: 'hodemail_ledger_complete{instance="two",service_id="a"}'
+      - series: 'hodeconnect_ledger_complete{instance="two",service_id="a"}'
         values: '1+0x9'
-      - series: 'hodemail_snapshot_timestamp_seconds{instance="two",service_id="b"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="two",service_id="b"}'
         values: '1+5x9'
-      - series: 'hodemail_ledger_usd_micros{instance="two",service_id="b",disposition="held"}'
+      - series: 'hodeconnect_ledger_usd_micros{instance="two",service_id="b",disposition="held"}'
         values: '400+0x9'
-      - series: 'hodemail_ledger_complete{instance="two",service_id="b"}'
+      - series: 'hodeconnect_ledger_complete{instance="two",service_id="b"}'
         values: '0+0x9'
     promql_expr_test:
-      - expr: hodemail:ledger_usd_micros:max
+      - expr: hodeconnect:ledger_usd_micros:max
         eval_time: 0s
         exp_samples: []
-      - expr: hodemail:ledger_usd_micros:max
+      - expr: hodeconnect:ledger_usd_micros:max
         eval_time: 10s
         exp_samples:
-          - labels: 'hodemail:ledger_usd_micros:max{disposition="held",service_id="a"}'
+          - labels: 'hodeconnect:ledger_usd_micros:max{disposition="held",service_id="a"}'
             value: 200
-      - expr: hodemail:ledger_usd_micros:max
+      - expr: hodeconnect:ledger_usd_micros:max
         eval_time: 25s
         exp_samples:
-          - labels: 'hodemail:ledger_usd_micros:max{disposition="held",service_id="a"}'
+          - labels: 'hodeconnect:ledger_usd_micros:max{disposition="held",service_id="a"}'
             value: 200
-      - expr: hodemail:ledger_usd_micros:max
+      - expr: hodeconnect:ledger_usd_micros:max
         eval_time: 35s
         exp_samples: []
   - name: a restarted process cannot erase another replica's progress
     interval: 1m
     input_series:
-      - series: 'hodemail_transitions_total{instance="one",state="delivered",provider="sink"}'
+      - series: 'hodeconnect_transitions_total{instance="one",state="delivered",provider="sink"}'
         values: '0 10 12 1 3 5'
-      - series: 'hodemail_transitions_total{instance="two",state="delivered",provider="sink"}'
+      - series: 'hodeconnect_transitions_total{instance="two",state="delivered",provider="sink"}'
         values: '0 10 12 14 16 18'
     promql_expr_test:
-      - expr: hodemail:transitions:increase5m
+      - expr: hodeconnect:transitions:increase5m
         eval_time: 5m
         exp_samples:
-          - labels: 'hodemail:transitions:increase5m{provider="sink",state="delivered"}'
+          - labels: 'hodeconnect:transitions:increase5m{provider="sink",state="delivered"}'
             value: 18.75
   - name: missing scope excludes misleading healthy aggregate
     interval: 5s
     input_series:
-      - series: 'hodemail_scope_expected{service_id="a"}'
+      - series: 'hodeconnect_scope_expected{service_id="a"}'
         values: '1x10'
-      - series: 'hodemail_scope_expected{service_id="b"}'
+      - series: 'hodeconnect_scope_expected{service_id="b"}'
         values: '1x10'
-      - series: 'hodemail_snapshot_timestamp_seconds{service_id="a",instance="w1"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{service_id="a",instance="w1"}'
         values: '0+5x10'
-      - series: 'hodemail_snapshot_timestamp_seconds{service_id="b",instance="w2"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{service_id="b",instance="w2"}'
         values: '0x5 30+5x4'
     promql_expr_test:
-      - expr: hodemail:coverage:complete
+      - expr: hodeconnect:coverage:complete
         eval_time: 20s
         exp_samples: []
-      - expr: hodemail:coverage:complete
+      - expr: hodeconnect:coverage:complete
         eval_time: 35s
         exp_samples:
-          - labels: 'hodemail:coverage:complete{}'
+          - labels: 'hodeconnect:coverage:complete{}'
             value: 1
     alert_rule_test:
       - eval_time: 20s
-        alertname: HodeMailScopeMissing
+        alertname: HodeConnectScopeMissing
         exp_alerts:
           - exp_labels: {service_id: b, severity: warning, owner: platform}
             exp_annotations: {summary: "Expected scope has no fresh worker snapshot."}
   - name: first provider refusal after registration is counted
     interval: 5s
     input_series:
-      - series: 'hodemail_provider_attempts_total{service_id="demo",outcome="not_accepted"}'
+      - series: 'hodeconnect_provider_attempts_total{service_id="demo",outcome="not_accepted"}'
         values: '0 0 1'
     promql_expr_test:
-      - expr: sum by (outcome) (increase(hodemail_provider_attempts_total[5m]))
+      - expr: sum by (outcome) (increase(hodeconnect_provider_attempts_total[5m]))
         eval_time: 10s
         exp_samples:
           - labels: '{outcome="not_accepted"}'
@@ -207,162 +207,162 @@ tests:
   - name: role discovery, freshness boundary, queue and service alarms
     interval: 5s
     input_series:
-      - series: 'up{job="hodemail",role="worker",instance="replica:9988"}'
+      - series: 'up{job="hodeconnect",role="worker",instance="replica:9988"}'
         values: '1x16'
-      - series: 'up{job="hodemail",role="api",instance="worker:9465"}'
+      - series: 'up{job="hodeconnect",role="api",instance="worker:9465"}'
         values: '1x16'
-      - series: 'hodemail_snapshot_timestamp_seconds{instance="frozen"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="frozen"}'
         values: '5x16'
-      - series: 'hodemail_snapshot_timestamp_seconds{instance="live"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="live"}'
         values: '0+5x16'
-      - series: 'hodemail_unknown_oldest_seconds{instance="live"}'
+      - series: 'hodeconnect_unknown_oldest_seconds{instance="live"}'
         values: '121x16'
-      - series: 'hodemail_feedback_oldest_seconds{instance="live"}'
+      - series: 'hodeconnect_feedback_oldest_seconds{instance="live"}'
         values: '301x16'
-      - series: 'hodemail_ready'
+      - series: 'hodeconnect_ready'
         values: '0x16'
-      - series: 'hodemail_pool_waiting'
+      - series: 'hodeconnect_pool_waiting'
         values: '1x16'
-      - series: 'scrape_samples_scraped{job="hodemail"}'
+      - series: 'scrape_samples_scraped{job="hodeconnect"}'
         values: '6001x16'
-      - series: 'hodemail_export_failures_total{instance="api",signal="logs"}'
+      - series: 'hodeconnect_export_failures_total{instance="api",signal="logs"}'
         values: '0 1x15'
-      - series: 'hodemail_feedback_total{result="complaint",service_id="a"}'
+      - series: 'hodeconnect_feedback_total{result="complaint",service_id="a"}'
         values: '0 1x15'
-      - series: 'hodemail_feedback_total{result="invalid",service_id="b"}'
+      - series: 'hodeconnect_feedback_total{result="invalid",service_id="b"}'
         values: '0 1x15'
     promql_expr_test:
-      - expr: hodemail:snapshot:fresh{instance="frozen"}
+      - expr: hodeconnect:snapshot:fresh{instance="frozen"}
         eval_time: 20s
         exp_samples:
-          - labels: 'hodemail:snapshot:fresh{instance="frozen"}'
+          - labels: 'hodeconnect:snapshot:fresh{instance="frozen"}'
             value: 1
-      - expr: hodemail:snapshot:fresh{instance="frozen"}
+      - expr: hodeconnect:snapshot:fresh{instance="frozen"}
         eval_time: 25s
         exp_samples: []
     alert_rule_test:
       - eval_time: 65s
-        alertname: HodeMailMissingWorker
+        alertname: HodeConnectMissingWorker
         exp_alerts:
-          - exp_labels: {instance: "replica:9988", job: hodemail, role: worker, severity: warning, owner: platform}
+          - exp_labels: {instance: "replica:9988", job: hodeconnect, role: worker, severity: warning, owner: platform}
             exp_annotations: {summary: "Check worker discovery and queue snapshots."}
       - eval_time: 65s
-        alertname: HodeMailSnapshotStale
+        alertname: HodeConnectSnapshotStale
         exp_alerts:
           - exp_labels: {instance: frozen, severity: warning, owner: platform}
             exp_annotations: {summary: "Queue gauges are stale. Do not interpret them as zero."}
       - eval_time: 65s
-        alertname: HodeMailUnknownHandoff
+        alertname: HodeConnectUnknownHandoff
         exp_alerts:
           - exp_labels: {instance: live, severity: critical, owner: delivery}
             exp_annotations: {summary: "Unresolved handoff. Reconcile without resend."}
       - eval_time: 65s
-        alertname: HodeMailFeedbackOutstanding
+        alertname: HodeConnectFeedbackOutstanding
         exp_alerts:
           - exp_labels: {instance: live, severity: warning, owner: delivery}
             exp_annotations: {summary: "Inspect outstanding provider evidence, delays and redrive."}
       - eval_time: 65s
-        alertname: HodeMailNotReady
+        alertname: HodeConnectNotReady
         exp_alerts:
           - exp_labels: {severity: critical, owner: platform}
             exp_annotations: {summary: "Check primary connectivity and worker cycles."}
       - eval_time: 65s
-        alertname: HodeMailPoolPressure
+        alertname: HodeConnectPoolPressure
         exp_alerts:
           - exp_labels: {severity: warning, owner: backend}
             exp_annotations: {summary: "Runtime database pool has persistent waiters."}
       - eval_time: 65s
-        alertname: HodeMailSeriesBudget
+        alertname: HodeConnectSeriesBudget
         exp_alerts:
-          - exp_labels: {job: hodemail, severity: warning, owner: platform}
+          - exp_labels: {job: hodeconnect, severity: warning, owner: platform}
             exp_annotations: {summary: "Review series dimensions and split before telemetry overload."}
       - eval_time: 65s
-        alertname: HodeMailSignalLoss
+        alertname: HodeConnectSignalLoss
         exp_alerts:
           - exp_labels: {instance: api, severity: warning, owner: platform}
             exp_annotations: {summary: "Telemetry failed. Check collector and storage separately from delivery."}
       - eval_time: 65s
-        alertname: HodeMailComplaint
+        alertname: HodeConnectComplaint
         exp_alerts:
           - exp_labels: {service_id: a, severity: warning, owner: delivery}
             exp_annotations: {summary: "Review complaint and associated holds."}
       - eval_time: 65s
-        alertname: HodeMailUnsafeFeedback
+        alertname: HodeConnectUnsafeFeedback
         exp_alerts:
           - exp_labels: {service_id: b, severity: warning, owner: delivery}
             exp_annotations: {summary: "Check producer binding and protected redrive queue."}
   - name: incomplete worker vetoes financial totals and dispatch until both recover
     interval: 5s
     input_series:
-      - series: 'hodemail_snapshot_timestamp_seconds{instance="one",service_id="a"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="one",service_id="a"}'
         values: '0+5x16'
-      - series: 'hodemail_snapshot_timestamp_seconds{instance="two",service_id="a"}'
+      - series: 'hodeconnect_snapshot_timestamp_seconds{instance="two",service_id="a"}'
         values: '0+5x16'
-      - series: 'hodemail_ledger_complete{instance="one",service_id="a"}'
+      - series: 'hodeconnect_ledger_complete{instance="one",service_id="a"}'
         values: '1x16'
-      - series: 'hodemail_ledger_complete{instance="two",service_id="a"}'
+      - series: 'hodeconnect_ledger_complete{instance="two",service_id="a"}'
         values: '0x5 1x10'
-      - series: 'hodemail_dispatch_configured{instance="one",service_id="a"}'
+      - series: 'hodeconnect_dispatch_configured{instance="one",service_id="a"}'
         values: '1x16'
-      - series: 'hodemail_dispatch_configured{instance="two",service_id="a"}'
+      - series: 'hodeconnect_dispatch_configured{instance="two",service_id="a"}'
         values: '0x5 1x10'
-      - series: 'hodemail_ledger_attempts{instance="one",service_id="a"}'
+      - series: 'hodeconnect_ledger_attempts{instance="one",service_id="a"}'
         values: '3x16'
-      - series: 'hodemail_ledger_attempts{instance="two",service_id="a"}'
+      - series: 'hodeconnect_ledger_attempts{instance="two",service_id="a"}'
         values: '3x16'
-      - series: 'hodemail_application_utilization_ratio{instance="one",service_id="a"}'
+      - series: 'hodeconnect_application_utilization_ratio{instance="one",service_id="a"}'
         values: '0.8x16'
-      - series: 'hodemail_application_utilization_ratio{instance="two",service_id="a"}'
+      - series: 'hodeconnect_application_utilization_ratio{instance="two",service_id="a"}'
         values: '0.8x16'
     promql_expr_test:
-      - expr: hodemail:ledger_attempts:max
+      - expr: hodeconnect:ledger_attempts:max
         eval_time: 20s
         exp_samples: []
-      - expr: hodemail:dispatch_configured:min
+      - expr: hodeconnect:dispatch_configured:min
         eval_time: 20s
         exp_samples:
-          - labels: 'hodemail:dispatch_configured:min{service_id="a"}'
+          - labels: 'hodeconnect:dispatch_configured:min{service_id="a"}'
             value: 0
-      - expr: hodemail:ledger_attempts:max
+      - expr: hodeconnect:ledger_attempts:max
         eval_time: 35s
         exp_samples:
-          - labels: 'hodemail:ledger_attempts:max{service_id="a"}'
+          - labels: 'hodeconnect:ledger_attempts:max{service_id="a"}'
             value: 3
     alert_rule_test:
       - eval_time: 20s
-        alertname: HodeMailLedgerIncomplete
+        alertname: HodeConnectLedgerIncomplete
         exp_alerts:
           - exp_labels: {service_id: a, severity: warning, owner: delivery}
             exp_annotations: {summary: "Verify ledger size, currency and clock before interpreting costs."}
       - eval_time: 35s
-        alertname: HodeMailLedgerIncomplete
+        alertname: HodeConnectLedgerIncomplete
         exp_alerts: []
       - eval_time: 65s
-        alertname: HodeMailCapacityWarning
+        alertname: HodeConnectCapacityWarning
         exp_alerts:
           - exp_labels: {service_id: a, severity: warning, owner: delivery}
             exp_annotations: {summary: "Check application capacity and open holds before increasing volume."}
   - name: discovered role readiness
     interval: 5s
     input_series:
-      - series: 'up{job="hodemail",role="api",instance="a"}'
+      - series: 'up{job="hodeconnect",role="api",instance="a"}'
         values: '1 stale _ 1 1'
-      - series: 'hodemail_ready{job="hodemail",role="api",instance="a"}'
+      - series: 'hodeconnect_ready{job="hodeconnect",role="api",instance="a"}'
         values: '1 stale _ 1 1'
-      - series: 'up{job="hodemail",role="worker",instance="w"}'
+      - series: 'up{job="hodeconnect",role="worker",instance="w"}'
         values: '_ 1 stale 1 1'
-      - series: 'hodemail_ready{job="hodemail",role="worker",instance="w"}'
+      - series: 'hodeconnect_ready{job="hodeconnect",role="worker",instance="w"}'
         values: '_ 1 stale 1 1'
-      - series: 'up{job="hodemail",role="worker",instance="w2"}'
+      - series: 'up{job="hodeconnect",role="worker",instance="w2"}'
         values: '_ _ _ 1 0'
-      - series: 'hodemail_ready{job="hodemail",role="worker",instance="w2"}'
+      - series: 'hodeconnect_ready{job="hodeconnect",role="worker",instance="w2"}'
         values: '_ _ _ 1 0'
-      - series: 'up{job="hodemail",role="all",instance="combined"}'
+      - series: 'up{job="hodeconnect",role="all",instance="combined"}'
         values: '_ _ 1 stale _'
-      - series: 'hodemail_ready{job="hodemail",role="all",instance="combined"}'
+      - series: 'hodeconnect_ready{job="hodeconnect",role="all",instance="combined"}'
         values: '_ _ 1 stale _'
     promql_expr_test:
-      - expr: &ready '(min(hodemail_ready{job="hodemail"}) * min(up{job="hodemail"}) * (count(hodemail_ready{job="hodemail"}) == bool count(up{job="hodemail"})) and on() (up{job="hodemail",role=~"api|all"} == 1) and on() (up{job="hodemail",role=~"worker|all"} == 1)) or vector(0)'
+      - expr: &ready '(min(hodeconnect_ready{job="hodeconnect"}) * min(up{job="hodeconnect"}) * (count(hodeconnect_ready{job="hodeconnect"}) == bool count(up{job="hodeconnect"})) and on() (up{job="hodeconnect",role=~"api|all"} == 1) and on() (up{job="hodeconnect",role=~"worker|all"} == 1)) or vector(0)'
         eval_time: 0s
         exp_samples:
           - labels: '{}'
@@ -390,9 +390,9 @@ tests:
   - name: worker DNS returns no targets while the API is healthy
     interval: 5s
     input_series:
-      - series: 'up{job="hodemail",role="api",instance="a"}'
+      - series: 'up{job="hodeconnect",role="api",instance="a"}'
         values: '1x8'
-      - series: 'hodemail_ready{job="hodemail",role="api",instance="a"}'
+      - series: 'hodeconnect_ready{job="hodeconnect",role="api",instance="a"}'
         values: '1x8'
     promql_expr_test:
       - expr: *ready
@@ -402,10 +402,42 @@ tests:
             value: 0
     alert_rule_test:
       - eval_time: 25s
-        alertname: HodeMailMissingWorker
+        alertname: HodeConnectMissingWorker
         exp_alerts: []
       - eval_time: 30s
-        alertname: HodeMailMissingWorker
+        alertname: HodeConnectMissingWorker
         exp_alerts:
-          - exp_labels: {job: hodemail, severity: warning, owner: platform}
+          - exp_labels: {job: hodeconnect, severity: warning, owner: platform}
             exp_annotations: {summary: "Check worker discovery and queue snapshots."}
+  - name: workers remain while API inventory disappears
+    interval: 5s
+    input_series:
+      - series: 'up{job="hodeconnect",role="worker",instance="w"}'
+        values: '1x10'
+      - series: 'up{job="hodeconnect",role="api",instance="a"}'
+        values: '_ _ _ _ _ _ _ 1 1'
+    alert_rule_test:
+      - eval_time: 25s
+        alertname: HodeConnectMissingApi
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: HodeConnectMissingApi
+        exp_alerts:
+          - exp_labels: {job: hodeconnect, severity: critical, owner: platform}
+            exp_annotations: {summary: "Check API discovery and scrape configuration."}
+      - eval_time: 40s
+        alertname: HodeConnectMissingApi
+        exp_alerts: []
+  - name: sustained quota refusals are distinct from server error budget
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_http_requests_total{status="429",reason="quota",operation="submit"}'
+        values: '0+1x80'
+      - series: 'hodeconnect_http_requests_total{status="429",reason="throttled",operation="submit"}'
+        values: '0+0x80'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HodeConnectRequestRejections
+        exp_alerts:
+          - exp_labels: {reason: quota, severity: warning, owner: backend}
+            exp_annotations: {summary: "Check admission limits and caller retry behavior."}

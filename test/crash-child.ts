@@ -33,11 +33,11 @@ const transport = {
       receiptId: "sink-" + mail.attemptId,
     });
   },
-  async verifyAndNormalize() {
-    return { outcome: "invalid" } as const;
+  verifyAndNormalize() {
+    return Promise.resolve({ outcome: "invalid" } as const);
   },
-  async reconcile() {
-    return { outcome: "unsupported" } as const;
+  reconcile() {
+    return Promise.resolve({ outcome: "unsupported" } as const);
   },
 };
 
@@ -45,8 +45,8 @@ process.once("disconnect", () => process.exit(1));
 process.once("message", async (exercise: Exercise) => {
   const app = registry([exercise.app])[0]!;
   assert.equal(app.route.type, "sink");
-  const pool = new Pool({ connectionString: process.env.HM_DB! });
-  const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+  const pool = new Pool({ connectionString: process.env.HC_DB! });
+  const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
   const Model = exercise.mode === "admit" ? Interrupted : Store;
   const store = new Model(pool, vault, () => exercise.now);
   await store.ready(app);

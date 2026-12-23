@@ -1,13 +1,19 @@
 export type Sender = "accounts" | "alerts" | "billing";
+export type Recipient = { address: string; name?: string };
 export type Submission = {
   sender: Sender;
-  to: { address: string; name?: string };
+  // Derived only from a validated structured sender. Never a routing input.
+  expectedScope?: string;
+  to: Recipient & { cc?: Recipient[]; bcc?: Recipient[] };
   replyTo?: "support";
   reference?: string;
   sendAt?: string;
   expiresAt: string;
   labels?: { feature: "monitoring" | "subscription" };
-  template: { locale: "tr-TR" | "en-US" } & (
+  template: {
+    locale: "tr-TR" | "en-US";
+    content?: { id: string; version: number };
+  } & (
     | {
         key: "sign-in-code";
         version: 1;
@@ -65,6 +71,9 @@ export interface Message {
   revision: number;
   reference?: string;
 }
+export type Admission = Message & {
+  copies?: { cc: Message[]; bcc: Message[] };
+};
 export interface Event {
   eventId: string;
   kind: Kind;
@@ -89,12 +98,10 @@ export function invalid(field?: string): never {
 export function timing(body: Submission, now: number) {
   const due = body.sendAt ? Date.parse(body.sendAt) : now;
   const end = Date.parse(body.expiresAt);
-  const maxMinutes =
-    body.template.key === "sign-in-code"
-      ? body.template.variables.validMinutes
-      : body.template.key === "monitor-change"
-        ? 15
-        : 1440;
+  let maxMinutes = 1440;
+  if (body.template.key === "sign-in-code")
+    maxMinutes = body.template.variables.validMinutes;
+  else if (body.template.key === "monitor-change") maxMinutes = 15;
   if (!Number.isFinite(due) || due < now || due > now + 7 * 86400000)
     invalid("sendAt");
   if (!Number.isFinite(end) || end <= due || end > due + maxMinutes * 60000)

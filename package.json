@@ -1,6 +1,6 @@
 {
-  "name": "@hodetech/hodemail",
-  "version": "0.4.0",
+  "name": "@hodetech/hodeconnect",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.18.0",
@@ -10,8 +10,13 @@
   "scripts": {
     "docs:check": "python3 checks/roadmap.py && python3 checks/contract.py && python3 checks/observability.py",
     "docs:change": "python3 checks/roadmap.py",
-    "verify": "prettier --check src test scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test",
+    "verify": "prettier --check src test scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test && node --test scripts/observe-receiver.test.mjs",
     "build": "tsc",
+    "ses:drill": "pnpm build && node scripts/local.mjs ses",
+    "ses:example": "node dist/scripts/ses/cli.js example",
+    "ses:plan": "node dist/scripts/ses/cli.js plan",
+    "ses:test-profile": "node dist/scripts/ses/cli.js test-profile",
+    "ses:check": "node dist/scripts/ses/cli.js check",
     "control": "node dist/src/operator.js",
     "start": "node dist/src/main.js",
     "observe": "pnpm build && node scripts/observe.mjs",
@@ -20,12 +25,14 @@
     "catalog:preview": "pnpm build && node scripts/catalog-preview.mjs",
     "demo:catalog": "pnpm build && node scripts/local.mjs demo",
     "demo": "pnpm build && node scripts/local.mjs demo",
+    "demo:ui": "pnpm build && node scripts/local.mjs demo-ui",
     "release:check": "node scripts/release.mjs rehearse",
     "drill:restore": "pnpm build && node scripts/local.mjs restore",
     "bench:load": "pnpm build && node scripts/local.mjs load",
     "bench:review": "pnpm build && node scripts/local.mjs review",
-    "observe:rules": "docker run --rm --network none --entrypoint /bin/promtool -v \"$PWD/observability/prometheus:/etc/hm:ro\" -w /etc/hm prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd test rules rules.test.yml",
+    "observe:rules": "docker run --rm --network none --entrypoint /bin/promtool -v \"$PWD/observability/prometheus:/etc/hc:ro\" -w /etc/hc prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd test rules rules.test.yml",
     "bench:quota": "pnpm build && node scripts/local.mjs quota",
+    "test:console": "pnpm build && node scripts/console-check.mjs",
     "test": "pnpm build && node scripts/local.mjs test",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write src test scripts contracts/provider.ts observability/receiver.mjs"
@@ -52,6 +59,7 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/pg": "8.20.0",
+    "playwright-core": "1.66.1",
     "prettier": "3.10.3",
     "typescript": "5.9.3"
   }

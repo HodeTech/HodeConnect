@@ -42,10 +42,10 @@ import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";
 
 const pool = new Pool({
-  connectionString: process.env.HM_DB!,
+  connectionString: process.env.HC_DB!,
   statement_timeout: 5000,
 });
-const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
 after(() => pool.end());
 const profiles = z
   .array(z.record(z.string(), z.unknown()))
@@ -63,6 +63,7 @@ function fixture(name: string, index = 0) {
   const catalog = app.catalog!;
   app.app = name;
   catalog.scope = scope(app);
+  for (const product of catalog.products) product.owner = catalog.scope;
   return { token, app, catalog };
 }
 const principal = (app: App) => ({ app, key: app.credentials[0]! });
@@ -390,7 +391,7 @@ test("M2c-04 | activation withdraws every page of a large pending queue", async 
   const db = await pool.connect();
   try {
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
     // Only activation reads these synthetic rows. No recipient payload is required.
     await db.query(
       `insert into hm_message
@@ -405,7 +406,7 @@ test("M2c-04 | activation withdraws every page of a large pending queue", async 
     next.catalog!.grants = [];
     await store.ready(next);
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [s]);
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
     const result = await db.query(
       "select count(*)::int n from hm_message where scope=$1 and content_revoked",
       [s],
@@ -519,6 +520,8 @@ test("M2c-06 | same product copy, isolated brand, template grants and delivery c
   const other = structuredClone(app);
   other.project = "example-two";
   other.catalog!.scope = scope(other);
+  for (const product of other.catalog!.products)
+    product.owner = other.catalog!.scope;
   other.catalog!.brands[0]!.name = "Second Service";
   for (const brand of other.catalog!.brands)
     brand.domain = "second.example.org";
@@ -732,6 +735,8 @@ test("M2c-05/07 | generation 1 bindings and queued HTML survive the logo rollout
   for (const app of [legacy, current]) {
     app.app = "logo-upgrade";
     app.catalog!.scope = scope(app);
+    for (const product of app.catalog!.products)
+      product.owner = app.catalog!.scope;
   }
   const store = new Store(pool, vault);
   await store.ready(legacy);
@@ -771,7 +776,7 @@ const runRelease = (cwd: string, ...args: string[]) =>
 const release = (...args: string[]) => runRelease(process.cwd(), ...args);
 
 test("M2c-05/08 | a parameter-only OpenAPI change blocks archive and restore", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "hodemail-contract-"));
+  const dir = mkdtempSync(join(tmpdir(), "hodeconnect-contract-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const path of [
     "contracts/catalog/examples.json",
@@ -843,7 +848,7 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
   const contents = file(archivePath);
   assert.doesNotMatch(
     contents,
-    /credential|recipient@|oncall@|inc_01ABC|sha256|HM_/i,
+    /credential|recipient@|oncall@|inc_01ABC|sha256|HC_/i,
   );
   assert.deepEqual(
     JSON.parse(contents).manifest,
@@ -894,9 +899,13 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
   const revoked = structuredClone(base);
   revoked.catalog!.generation = 3;
   revoked.catalog!.grants = [];
-  const store = new Store(pool, vault);
+  // Keep the offline admission and immediate claim on one clock. The
+  // container's primary clock may trail the host by a few milliseconds.
+  const now = Date.now();
+  const clock = () => now;
+  const store = new Store(pool, vault, clock);
   const key = randomToken();
-  const body = { ...message("incident"), expiresAt: iso(Date.now() + 600000) };
+  const body = { ...message("incident"), expiresAt: iso(now + 600000) };
   await store.ready(base);
   await store.ready(third);
   const first = await store.submit(principal(base), body, key);
@@ -955,7 +964,7 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
       },
     },
   ])[0]!;
-  const worker = new Store(pool, vault);
+  const worker = new Store(pool, vault, clock);
   await worker.ready(recovered);
   await assert.rejects(store.ready(disabled), { status: 503 });
   assert.deepEqual(

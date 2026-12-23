@@ -1,17 +1,23 @@
 # M3 · Amazon SES qualification
 
-**Entry.** M2, [M2b](../02b-observability/README.md) and [M2c](../02c-catalog/README.md) accepted, including independent paging without HodeMail. Explicitly authorize an isolated AWS test account, budget, region and simulator data transfer. Live recipients remain disabled.
+**23 December 2026.** [PR 2 review](qualification.md) updates the offline observation, policy and transport checks. The previous sandbox exercise did not clear the entry gates or authorize another send.
+
+**22 December 2026 · M3-01, M3-02, M3-03, M3-05.** [Stockholm staging](qualification.md#stockholm-staging) has two verified domain identities and separate encrypted feedback paths. The selected root domains fall outside the approved subdomain profile. The [initial mailbox attempt](qualification.md#named-mailbox-exercise) remains unknown. After two confirmed permission denials, a separately approved mailbox test reached delivered with matched Send and Delivery events and recipient confirmation. Both refusals released their reservations. The lease and worker permission are revoked. Preserve the first hold for reconciliation. All five qualification tasks still need independent evidence.
+
+**Entry.** M2, [M2b](../02b-observability/README.md) and [M2c](../02c-catalog/README.md) accepted, including independent paging without HodeConnect. Explicitly authorize an isolated AWS test account, budget, region and simulator data transfer. [Decision 0009](../../../decisions/0009-test-recipients.md) separates a named staging mailbox test under M3-02 and M3-03 from simulator qualification and product rollout.
+
+[Decision 0008](../../../decisions/0008-ses-qualification.md) permits offline preparation. [Offline checks](qualification.md) cover the reviewed plan, DMARC, identity defaults, delivery permissions and shared budgets. The [local rehearsal](qualification.md) runs the API, delivery, first-error stop and recovery with fresh correlated evidence with synthetic transport. The status below tracks the actual provider exercises. [Infrastructure checklist](../../../providers.md) · [Runbook](../../../runbooks/ses.md) · [Simulator cases](../../../integrations/ses.md) · [Recovery](../../../runbooks/recovery.md)
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
-| M3-01 | planned | Infrastructure verifies one sending subdomain, DKIM, MAIL FROM, DMARC alignment, existing MX and reply routing without disturbing staff mail. Capture per-region DNS evidence. | T14 | [Identity checklist](../../../providers.md) |
-| M3-02 | planned | Platform binds separate restricted sender and intake roles, configuration set, SNS topic, SQS queue and DLQ. Verify allowed publisher, queue consumer, redrive limits, encryption, event freshness and tracking disabled. | T10, T15 | [SES evidence](../../../integrations/ses.md) |
-| M3-03 | planned | Backend verifies M2c sender, approved content, versions, locale, reply profile and encoded size in the simulator, then sends synthetic success, bounce, suppression, complaint and rejection cases. Match account, recipient, attempt and receipt. Verify a duplicate and reordering have no extra effects. | T08, T14 | [Simulator matrix](../../../integrations/ses.md) |
-| M3-04 | planned | Operations drills queue outage and sender verification loss. Verify pause before a new claim, restore access, replay proof and record measured backlog drain at the authorized rate. | T15, T16 | [Containment](../../../runbooks/recovery.md) |
-| M3-05 | planned | Account owner verifies approved quota and documented recipient sources. Record regional production-access decision and independent review. | T11, T14 | [Provider approval](../../../providers.md) |
+| M3-01 | blocked | Infrastructure verifies one sending subdomain, DKIM, MAIL FROM, DMARC alignment, existing MX and reply routing without disturbing staff mail. Capture per-region DNS evidence. | T14 | [Qualification record](qualification.md) |
+| M3-02 | blocked | Platform binds separate restricted sender and intake roles, configuration set, SNS topic, SQS queue and DLQ. Verify exact profile approvals, allowed publisher, queue consumer, redrive limits, encryption, event freshness and tracking disabled. | T10, T15 | [Qualification record](qualification.md) |
+| M3-03 | blocked | Backend verifies M2c sender, approved content, versions, locale, reply profile and encoded size in the simulator, then sends synthetic success, bounce, suppression, complaint and rejection cases. Match account, recipient, attempt and receipt. Verify a duplicate and reordering have no extra effects. Check the separate private mailbox allowlist and revocation. Verify per-recipient simulator copy envelopes independently. | T08, T14, T36 | [Qualification record](qualification.md) |
+| M3-04 | blocked | Operations drills queue outage and sender verification loss. Verify pause before a new claim, restore access, replay proof and record measured backlog drain at the authorized rate. | T15, T16 | [Qualification record](qualification.md) |
+| M3-05 | blocked | Account owner verifies approved quota and documented recipient sources. Record regional production-access decision and independent review. | T11, T14 | [Qualification record](qualification.md) |
 
 **Exit.** Trace each simulator intent from API to evidence or a justified hold. Retain sanitized IDs, rates, DNS status, lag and review date. Authorize a production implementation separately.
 
 **Stop and recovery.** Stop dispatch and remove worker send privileges. Keep the original event path alive for in-flight attempts. Roll back only owned DNS changes after verifying dependencies.
 
-[Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)
+[Local test results and review commits](qualification.md#final-local-result) · [Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)

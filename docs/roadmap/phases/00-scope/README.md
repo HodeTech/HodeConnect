@@ -1,5 +1,7 @@
 # M0 · Deployment decisions
 
+**23 December 2026.** [UptimeFinch](review.md) and [Relavium](relavium.md) evidence uses the historical filenames at the pinned revisions. Owner decisions remain open.
+
 **Entry.** HodeTech products first. Three to four projects are expected. Monthly traffic, outage tolerance and the first signed-up owner are unknown. Synthetic work can proceed. Do not turn examples into policy.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
@@ -13,6 +15,8 @@
 [M2c ürün hazırlığı](../02c-catalog/README.md) için ilk adayın içerik sahibini, marka ve alan adı sorumlusunu, dil desteğini ve geri alma yetkisini kaydet.
 
 The [delegated review](review.md) covers M0-01 through M0-04. UptimeFinch is on hold for integration. Keep only synthetic examples. The [UptimeFinch candidate and two-step evidence](decisions.md) supplement the M0-01 Relavium inventory. The two implementation steps are locally verified. Owner decisions remain active.
+
+The [channel decision](../../../decisions/0012-message-channels.md) keeps today's product boundary at email. Require a separate scope and cost decision before adding SMS.
 
 ## Decision form
 

@@ -1,11 +1,30 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const get = async (path, headers) => {
-  const r = await fetch("http://" + path, {
-    headers,
-    redirect: "error",
+// Restricted to the disposable Compose network. All addresses are fixed by
+// the lab and no redirects are followed, including on authenticated checks.
+const labHosts = new Set([
+  "api:9464",
+  "worker:9465",
+  "prometheus:9090",
+  "tempo:3200",
+  "loki:3100",
+  "receiver:8099",
+  "127.0.0.1:3100",
+]);
+function request(path, options = {}) {
+  const url = new URL("http://" + path);
+  assert(
+    labHosts.has(url.host) && !url.username && !url.password,
+    "Expected a local lab target",
+  );
+  return fetch(url, {
     signal: AbortSignal.timeout(3000),
+    ...options,
+    redirect: "error",
   });
+}
+const get = async (path, headers) => {
+  const r = await request(path, { headers });
   assert.ok(r.ok);
   return r.json();
 };
@@ -16,13 +35,11 @@ const mode = process.argv[2];
 if (mode === "db-down") {
   for (const target of ["api:9464", "worker:9465"]) {
     assert((await get(target + "/livez")).ok);
-    const response = await fetch("http://" + target + "/readyz", {
-      signal: AbortSignal.timeout(3000),
-    });
+    const response = await request(target + "/readyz");
     assert.equal(response.status, 503);
   }
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
-  const status = await fetch("http://127.0.0.1:3100/v1/capabilities", {
+  const status = await request("127.0.0.1:3100/v1/capabilities", {
     headers: { authorization: "Bearer " + token },
     signal: AbortSignal.timeout(6000),
   });
@@ -31,7 +48,7 @@ if (mode === "db-down") {
   const { service } = await import("../dist/src/observability/metrics.js");
   const apps = JSON.parse(readFileSync("/run/registry.json", "utf8"));
   assert.equal(apps.length, 2);
-  const workers = await prom('up{job="hodemail",role="worker"} == 1');
+  const workers = await prom('up{job="hodeconnect",role="worker"} == 1');
   const instances = workers.map((s) => s.metric.instance).sort();
   assert.equal(new Set(instances).size, 2);
   for (const app of apps) {
@@ -39,10 +56,10 @@ if (mode === "db-down") {
     const expected = app.project === "relavium" ? 1 : 4;
     const labels = 'role="worker",service_id="' + id + '"';
     for (const [name, value] of [
-      ["hodemail:snapshot:fresh{" + labels + "}", 1],
-      ["hodemail_ledger_complete{" + labels + "}", 1],
+      ["hodeconnect:snapshot:fresh{" + labels + "}", 1],
+      ["hodeconnect_ledger_complete{" + labels + "}", 1],
       [
-        "hodemail_ledger_attempts{" + labels + ',disposition="debit"}',
+        "hodeconnect_ledger_attempts{" + labels + ',disposition="debit"}',
         expected,
       ],
     ]) {
@@ -51,7 +68,7 @@ if (mode === "db-down") {
       assert(rows.every((s) => Number(s.value[1]) === value));
     }
     const aggregate = await prom(
-      'hodemail:ledger_attempts:max{service_id="' +
+      'hodeconnect:ledger_attempts:max{service_id="' +
         id +
         '",disposition="debit"}',
     );
@@ -61,7 +78,7 @@ if (mode === "db-down") {
 } else if (mode === "enqueue") {
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
   const caps = await (
-    await fetch("http://127.0.0.1:3100/v1/capabilities", {
+    await request("127.0.0.1:3100/v1/capabilities", {
       headers: { authorization: "Bearer " + token },
     })
   ).json();
@@ -75,7 +92,7 @@ if (mode === "db-down") {
   );
   message.expiresAt =
     new Date(Date.now() + 240000).toISOString().slice(0, 19) + "Z";
-  const response = await fetch("http://127.0.0.1:3100/v1/messages", {
+  const response = await request("127.0.0.1:3100/v1/messages", {
     method: "POST",
     headers: {
       authorization: "Bearer " + token,
@@ -86,13 +103,13 @@ if (mode === "db-down") {
   });
   assert.equal(response.status, 202);
   assert.equal((await response.json()).state, "queued");
-  const request = response.headers.get("x-request-id");
-  assert(request);
-  console.log(request);
+  const requestId = response.headers.get("x-request-id");
+  assert(requestId);
+  console.log(requestId);
 } else if (mode === "ready") {
   for (const target of ["api:9464", "worker:9465"]) {
     assert((await get(target + "/readyz")).ok);
-    assert.equal((await fetch("http://" + target + "/metrics")).status, 401);
+    assert.equal((await request(target + "/metrics")).status, 401);
   }
   const result = await prom("up");
   // The lab has one API and one worker at each steady-state checkpoint.
@@ -100,7 +117,7 @@ if (mode === "db-down") {
   assert.deepEqual(
     result
       .map(({ metric }) =>
-        metric.job === "hodemail" ? metric.role : metric.job,
+        metric.job === "hodeconnect" ? metric.role : metric.job,
       )
       .sort(),
     ["alertmanager", "api", "backends", "backends", "collector", "worker"],
@@ -113,8 +130,8 @@ if (mode === "db-down") {
   assert.equal(panels.length, 29);
   for (const p of panels) {
     for (const { expr } of p.targets) {
-      if (p.datasource.uid === "hm-loki") {
-        assert.equal(expr, '{service_name="hodemail"}');
+      if (p.datasource.uid === "hc-loki") {
+        assert.equal(expr, '{service_name="hodeconnect"}');
         continue;
       }
       const rows = await prom(expr);
@@ -127,7 +144,7 @@ if (mode === "db-down") {
   );
   privateValues.push(
     readFileSync("/run/metrics", "utf8").trim(),
-    process.env.HM_MASTER,
+    process.env.HC_MASTER,
   );
   for (const fixture of ["sign-in", "incident", "renewal"]) {
     const { to, reference, template, labels } = JSON.parse(
@@ -150,23 +167,23 @@ if (mode === "db-down") {
     for (const value of privateValues)
       assert(!data.includes(value), "Private fixture data in telemetry");
   };
-  redacted(JSON.stringify(await prom('{job="hodemail"}')));
+  redacted(JSON.stringify(await prom('{job="hodeconnect"}')));
   const durable = await prom(
-    'sum(hodemail:ledger_attempts:max{disposition="debit"})',
+    'sum(hodeconnect:ledger_attempts:max{disposition="debit"})',
   );
   assert.equal(Number(durable[0].value[1]), process.argv[3] ? 3 : 2);
-  const series = await prom('scrape_samples_scraped{job="hodemail"}');
+  const series = await prom('scrape_samples_scraped{job="hodeconnect"}');
   assert(
     series.length === 2 &&
       series.every((s) => Number(s.value[1]) > 0 && Number(s.value[1]) <= 6000),
   );
   const total = await prom(
-    'sum(hodemail_transitions_total{state="delivered"})',
+    'sum(hodeconnect_transitions_total{state="delivered"})',
   );
   assert(Number(total[0].value[1]) >= (process.argv[3] ? 1 : 2));
   const logs = await get(
     "loki:3100/loki/api/v1/query_range?limit=300&query=" +
-      encodeURIComponent('{service_name="hodemail"}'),
+      encodeURIComponent('{service_name="hodeconnect"}'),
   );
   assert(JSON.stringify(logs).includes("message.transition"));
   redacted(JSON.stringify(logs));
@@ -195,16 +212,16 @@ if (mode === "db-down") {
   });
   if (mode === "baseline") {
     assert(health.prometheus && health.alertmanager);
-    assert(Number.isSafeInteger(sequence));
+    assert(Number.isSafeInteger(sequence) && sequence >= 0);
     const up = await prom('up{job="collector"}');
     assert.equal(up.length, 1);
     assert.equal(up[0].value[1], "1");
     assert.equal(
-      (await prom('ALERTS{job="collector",alertname="HodeMailTargetDown"}'))
+      (await prom('ALERTS{job="collector",alertname="HodeConnectTargetDown"}'))
         .length,
       0,
     );
-    console.log(sequence + "-" + Date.now());
+    console.log(sequence.toString(10) + "-" + Date.now());
   } else {
     assert(
       ["firing", "resolved", "watch-firing", "watch-resolved"].includes(mode),
@@ -215,7 +232,7 @@ if (mode === "db-down") {
     const watcher = mode.startsWith("watch-");
     for (const name of watcher
       ? ["prometheus", "alertmanager"]
-      : ["HodeMailTargetDown"]) {
+      : ["HodeConnectTargetDown"]) {
       const events = history.filter(
         (e) =>
           e.sequence > checkpoint &&

@@ -18,8 +18,8 @@ create index hm_control_state on public.hm_control(scope,revision desc)
 alter table public.hm_control enable row level security;
 alter table public.hm_control force row level security;
 create policy isolate on public.hm_control
-  using (scope = current_setting('hodemail.scope',true))
-  with check (scope = current_setting('hodemail.scope',true));
+  using (scope = current_setting('hodeconnect.scope',true))
+  with check (scope = current_setting('hodeconnect.scope',true));
 
 -- Operator transactions serialize with every protected runtime transaction.
 -- Read committed takes a fresh snapshot for the policy read after the lock.

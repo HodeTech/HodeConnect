@@ -20,6 +20,6 @@ create table public.hm_catalog_revision (
 alter table public.hm_catalog_revision enable row level security;
 alter table public.hm_catalog_revision force row level security;
 create policy isolate on public.hm_catalog_revision
-  using (scope = current_setting('hodemail.scope',true))
-  with check (scope = current_setting('hodemail.scope',true));
+  using (scope = current_setting('hodeconnect.scope',true))
+  with check (scope = current_setting('hodeconnect.scope',true));
 commit;

@@ -4,6 +4,7 @@ import { templates } from "../messages/templates.js";
 import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Problem, iso } from "../messages/model.js";
+import { testMailbox } from "../delivery/routing.js";
 
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
 const address = z.email().max(254);
@@ -12,17 +13,27 @@ const rights = [
   "messages.read",
   "messages.cancel",
   "events.read",
+  "templates.manage",
 ] as const;
 export type Right = (typeof rights)[number];
+const ses = {
+  region: z.string().regex(/^(?!cn-)[a-z]{2}-[a-z]+-\d+$/),
+  account: z.string().regex(/^\d{12}$/),
+  configurationSet: slug,
+  topic: slug,
+  queue: slug,
+};
 const channel = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("sink") }),
+  z.strictObject({ type: z.literal("ses-simulator"), ...ses }),
   z.strictObject({
-    type: z.literal("ses-simulator"),
-    region: z.string().regex(/^[a-z]{2}-[a-z]+-\d+$/),
-    account: z.string().regex(/^\d{12}$/),
-    configurationSet: slug,
-    topic: slug,
-    queue: slug,
+    type: z.literal("ses-test"),
+    ...ses,
+    allowlist: z
+      .array(address.refine(testMailbox))
+      .min(1)
+      .max(10)
+      .refine((entries) => new Set(entries).size === entries.length),
   }),
 ]);
 const application = z.strictObject({
@@ -63,39 +74,56 @@ const application = z.strictObject({
     )
     .min(1),
 });
+export const reviewProfile = application.omit({ credentials: true });
 export type App = z.infer<typeof application>;
-export type SesRoute = Extract<App["route"], { type: "ses-simulator" }>;
+export type SesRoute = Exclude<App["route"], { type: "sink" }>;
 export const scope = (a: App) =>
   [a.organization, a.project, a.app, a.environment].join("/");
 export const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 export const randomToken = () => randomBytes(32).toString("base64url");
+function validateDelivery(a: App, unique: (value: string) => void) {
+  if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
+    throw new Error("Incomplete sender profiles");
+  if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
+  const r = a.route;
+  if (r.type === "ses-test" && a.catalog?.products.some((p) => p.allowCopies))
+    throw new Error("Named mailbox tests must be single recipient");
+  if (r.type !== "sink") {
+    if (a.enabled && (!a.capacity || !a.sharedSafety))
+      throw new Error("SES requires approved capacity and shared restrictions");
+    if (a.environment !== "staging")
+      throw new Error("Only staging may use SES");
+    for (const k of ["queue", "topic", "configurationSet"] as const)
+      unique([k, r.account, r.region, r[k]].join("/"));
+  }
+}
+
 export function registry(input: unknown): App[] {
   const apps = z.array(application).min(1).parse(input);
   const seen = new Set<string>();
   const unique = (value: string) => {
     if (seen.has(value))
-      throw Error("Duplicate application, credential or provider binding");
+      throw new Error("Duplicate application, credential or provider binding");
     seen.add(value);
   };
   for (const a of apps) {
     unique(scope(a));
     if (a.workload) unique(a.workload);
-    for (const c of a.credentials) unique(c.sha256);
-    if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
-      throw Error("Incomplete sender profiles");
-    if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
-    const r = a.route;
-    if (r.type === "ses-simulator") {
-      if (a.enabled && (!a.capacity || !a.sharedSafety))
-        throw Error(
-          "Simulator requires approved capacity and shared restrictions",
+    for (const c of a.credentials) {
+      unique(c.sha256);
+      if (
+        c.scopes.includes("templates.manage") &&
+        (c.scopes.length !== 1 ||
+          !a.catalog ||
+          a.route.type !== "sink" ||
+          a.environment !== "development")
+      )
+        throw new Error(
+          "Template editor requires a separate development catalog credential",
         );
-      if (a.environment !== "staging")
-        throw Error("Only staging may use the simulator");
-      for (const k of ["queue", "topic", "configurationSet"] as const)
-        unique([k, r.account, r.region, r[k]].join("/"));
     }
+    validateDelivery(a, unique);
   }
   return apps;
 }
@@ -104,24 +132,26 @@ export function authenticate(
   authorization: string | undefined,
   now: number,
 ) {
-  const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization ?? "")?.[1];
-  if (token) {
-    const hash = Buffer.from(digest(token), "hex");
-    for (const app of apps)
-      for (const key of app.credentials) {
-        if (
-          timingSafeEqual(hash, Buffer.from(key.sha256, "hex")) &&
-          Date.parse(key.expiresAt) > now
-        ) {
-          if (!app.enabled) throw new Problem(403, "forbidden");
-          return { app, key };
-        }
-      }
+  const token = /^Bearer ([a-z\d_-]{43})$/i.exec(authorization ?? "")?.[1];
+  if (!token) throw new Problem(401, "unauthenticated");
+  const hash = Buffer.from(digest(token), "hex");
+  for (const app of apps) {
+    const key = app.credentials.find(
+      (candidate) =>
+        timingSafeEqual(hash, Buffer.from(candidate.sha256, "hex")) &&
+        Date.parse(candidate.expiresAt) > now,
+    );
+    if (!key) continue;
+    if (!app.enabled) throw new Problem(403, "forbidden");
+    return { app, key };
   }
   throw new Problem(401, "unauthenticated");
 }
 export type Caller = ReturnType<typeof authenticate>;
-export function capabilities({ app, key }: Caller) {
+export function capabilities(
+  { app, key }: Caller,
+  defaults?: ReadonlySet<string>,
+) {
   return {
     organization: app.organization,
     project: app.project,
@@ -137,7 +167,7 @@ export function capabilities({ app, key }: Caller) {
         sender,
         ...templates[sender],
         locales: app.catalog
-          ? published(app.catalog, sender)
+          ? published(app.catalog, sender, defaults)
           : ["en-US", "tr-TR"],
         schedule: sender === "billing",
         replyProfiles: sender === "billing" && app.support ? ["support"] : [],

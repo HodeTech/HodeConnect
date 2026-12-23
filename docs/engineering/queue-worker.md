@@ -1,12 +1,16 @@
-# HodeMail kuyruğu ve işçi süreçleri
+# HodeConnect kuyruğu ve işçi süreçleri
 
-**0.4.0 · yerel çalışma modeli.** Gönderim kuyruğu PostgreSQL’deki `hm_message` tablosudur. Mesajın durumu ve zamanı, gönderim için seçilip seçilemeyeceğini belirler. Ayrı bir broker’a ikinci bir yazma gerekmiyor. Uygulamanın kendi veritabanı ile HodeMail arasında ortak işlem yoktur. Ürün, iş kararı ile e-posta niyetini kendi çıkış tablosunda birlikte saklar ve aynı niyeti sabit bir anahtarla gönderir.
+**0.7.0 · yerel çalışma modeli.** [Kütüphane](../integrations/template-library.md) kullanan işte `template_id` ve `template_version` tek bir değişmez satırı seçer. `base_pin` katalog iznini, `content_pin` tam içeriği bağlar. İşçi yayın sırasındaki yeni seçimi okumaz. Kapatma henüz teslim edilmemiş işi `content_revoked` ile durdurur.
+
+Gönderim kuyruğu PostgreSQL’deki `hm_message` tablosudur. Mesajın durumu ve zamanı, gönderim için seçilip seçilemeyeceğini belirler. Ayrı bir broker’a ikinci bir yazma gerekmiyor. Uygulamanın kendi veritabanı ile HodeConnect arasında ortak işlem yoktur. Ürün, iş kararı ile e-posta niyetini kendi çıkış tablosunda birlikte saklar ve aynı niyeti sabit bir anahtarla gönderir.
+
+[Kopyalı istekte](../decisions/0010-scoped-submission.md) her alıcı ayrı bir iş ve olay dizisi alır. Tüm ilk kayıtlar tek işlemde yazılır. Asıl iş eski niyet özetini, kopyalar aynı anahtar ve listedeki konumdan türetilen ayrı özetleri kullanır. Eksik veya değişmiş eşleşme tekrar kabulde `409` verir. İşçi şifreli kayıttaki hedefleri satırın alıcı özetiyle eşleştirir. Her zarfın deneme, iptal, son tarih, kota ve kanıt kuralları aşağıdaki gibidir.
 
 ## Üç ayrı akış
 
 | Akış | Depo ve tüketici | Güvence |
 | --- | --- | --- |
-| Gönderilecek iş | `hm_message` → HodeMail worker | Mesaj ve ilk olay tek işlemde. Kabulün ardından API kapanırsa iş birincil veritabanında kalır. |
+| Gönderilecek iş | `hm_message` → HodeConnect worker | Mesaj ve ilk olay tek işlemde. Kabulün ardından API kapanırsa iş birincil veritabanında kalır. |
 | Ürün olayları | `hm_event` → ürün sunucusunun `GET /v1/events` tüketicisi | Her servis ve ortamın sıralı günlüğü var. Her tüketici kendi imlecini tutar. Bir okuyucu başka bir okuyucunun olayını tüketmez. |
 | Sağlayıcı geri bildirimi | Yerel `sink` kanıtı veya SES simülatörü → SNS → SQS → [geri bildirim işçisi](../../src/delivery/ses/poller.ts) | Kaynak, kapsam, deneme, alıcı ve makbuz uyumu kontrol edilir. Kalıcı kayıt sonrası silme yapılır. AWS bağlantısı varsayılan olarak kapalıdır. |
 
@@ -51,7 +55,7 @@ sequenceDiagram
 
 ## Çalışma ve kapasite
 
-[Başlangıç kodu](../../src/main.ts) `HM_MODE=api` ile yalnız HTTP, `worker` ile gönderim ve bakım, `intake` ile sağlayıcı geri bildirimi, `all` ile aynı süreçte HTTP ve yerel işçi çalıştırır. Varsayılan `all` yerel deneme içindir. SES simülatörü [özel çalışma modunda](../runbooks/private.md) ayrı `api`, `worker` ve `intake` süreçleri, açık izin, güncel geri bildirim ve kısa süreli rota yetkisi gerektirir. Gönderim ve bakım işçide, sağlayıcı kanıtı yalnız `intake` içinde çalışır.
+[Başlangıç kodu](../../src/main.ts) `HC_MODE=api` ile yalnız HTTP, `worker` ile gönderim ve bakım, `intake` ile sağlayıcı geri bildirimi, `all` ile aynı süreçte HTTP ve yerel işçi çalıştırır. Varsayılan `all` yerel deneme içindir. SES simülatörü [özel çalışma modunda](../runbooks/private.md) ayrı `api`, `worker` ve `intake` süreçleri, açık izin, güncel geri bildirim ve kısa süreli rota yetkisi gerektirir. Gönderim ve bakım işçide, sağlayıcı kanıtı yalnız `intake` içinde çalışır.
 
 | Döngü | Sıklık ve kapasite |
 | --- | --- |

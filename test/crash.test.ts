@@ -24,8 +24,8 @@ import type { Tx } from "../src/storage/transaction.js";
 import type { Exercise } from "./crash-child.js";
 
 const now = Date.parse("2027-02-01T10:00:00Z");
-const pool = new Pool({ connectionString: process.env.HM_DB! });
-const vault = new Vault(Buffer.from(process.env.HM_MASTER!, "base64url"));
+const pool = new Pool({ connectionString: process.env.HC_DB! });
+const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
 after(async () => {
   await pool.end();
 });
@@ -81,7 +81,7 @@ async function ledger(app: App) {
   const client = await pool.connect();
   try {
     await client.query("begin read only");
-    await client.query("select set_config('hodemail.scope',$1,true)", [
+    await client.query("select set_config('hodeconnect.scope',$1,true)", [
       scope(app),
     ]);
     return (
@@ -104,7 +104,7 @@ async function exercise<T>(
   run: (next: () => Promise<unknown>) => Promise<T>,
 ) {
   const child = fork(new URL("./crash-child.js", import.meta.url), [], {
-    env: { HM_DB: process.env.HM_DB, HM_MASTER: process.env.HM_MASTER },
+    env: { HC_DB: process.env.HC_DB, HC_MASTER: process.env.HC_MASTER },
     execArgv: [],
   });
   const exited = once(child, "exit");
@@ -360,4 +360,50 @@ test("M2-08 | T08, T10 | offline redrive isolates malformed evidence and replays
     (await events()).map((m) => m.state),
     ["queued", "dispatching", "delivered"],
   );
+});
+
+test("M2-08 | multi-recipient rollback and lost HTTP response preserve a single atomic intent", async () => {
+  const { app, caller, store, message, key, events, post } = fixture("copies");
+  const sample = JSON.parse(
+    readFileSync("contracts/catalog/console.json", "utf8"),
+  );
+  sample.catalog.scope = scope(app);
+  for (const p of sample.catalog.products) p.owner = scope(app);
+  app.catalog = sample.catalog;
+  app.from = sample.from;
+  app.support = sample.support;
+  app.accountOrigin = sample.accountOrigin;
+  app.limitPerMinute = 3;
+  message.to.cc = [{ address: "cc@example.org" }];
+  message.to.bcc = [{ address: "bcc@example.org" }];
+  await store.ready(app);
+  const broken = new Aborted(pool, vault, () => now);
+  await assert.rejects(broken.submit(caller, message, key), { code: "22012" });
+  assert.deepEqual(await events(), []);
+  const { admitted, response } = await exercise(
+    { app, now, mode: "admit" },
+    async (next) => {
+      const { port } = z.object({ port: z.number() }).parse(await next());
+      const committed = next();
+      const response = post(port).then(
+        (r) => r.status,
+        () => null,
+      );
+      return {
+        admitted: z.object({ admitted: z.string() }).parse(await committed)
+          .admitted,
+        response,
+      };
+    },
+  );
+  assert.equal(await response, null);
+  const replay = await store.submit(caller, message, key);
+  assert.equal(replay.id, admitted);
+  assert.deepEqual(
+    (await events()).map((x) => x.id),
+    [admitted, replay.copies!.cc[0]!.id, replay.copies!.bcc[0]!.id],
+  );
+  await assert.rejects(store.submit(caller, message, randomToken()), {
+    status: 429,
+  });
 });

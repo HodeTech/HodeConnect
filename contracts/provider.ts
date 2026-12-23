@@ -19,7 +19,8 @@ export type Mailbox = Readonly<{ address: string; displayName?: string }>;
 export type RenderedMail = Readonly<{
   attemptId: string;
   from: Mailbox;
-  to: Mailbox;
+  to: Mailbox; // sole envelope recipient
+  visible?: Readonly<{ to: Mailbox; cc: readonly Mailbox[] }>;
   replyTo?: Mailbox;
   purpose: "authentication" | "transactional" | "alert";
   subject: string;

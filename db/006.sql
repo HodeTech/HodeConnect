@@ -28,7 +28,7 @@ create table hm_private.pool (
   bucket text primary key, policy jsonb not null, held bigint not null default 0 check(held>=0),
   outstanding int not null default 0 check(outstanding>=0)
 );
--- Imported spend has no corresponding HodeMail attempt.
+-- Imported spend has no corresponding HodeConnect attempt.
 create table hm_private.opening (
   bucket text not null, period date not null check(extract(day from period)=1),
   spent bigint not null check(spent>=0), primary key(bucket,period)
@@ -63,7 +63,7 @@ create table hm_private.resolution (
 create view public.hm_ledger with (security_barrier=true) as
  select a.scope,a.attempt,a.message_id,a.profile,a.created,a.tariff,a.bytes,a.micros,r.outcome,r.recorded
  from hm_private.attempt a left join hm_private.resolution r using(attempt)
- where a.scope=current_setting('hodemail.scope',true);
+ where a.scope=current_setting('hodeconnect.scope',true);
 
 create table public.hm_attempt_receipt (
  scope text not null, attempt text not null, route text not null, receipt_hash text not null,
@@ -71,8 +71,8 @@ create table public.hm_attempt_receipt (
 );
 alter table public.hm_attempt_receipt enable row level security;
 alter table public.hm_attempt_receipt force row level security;
-create policy isolate on public.hm_attempt_receipt using(scope=current_setting('hodemail.scope',true))
- with check(scope=current_setting('hodemail.scope',true));
+create policy isolate on public.hm_attempt_receipt using(scope=current_setting('hodeconnect.scope',true))
+ with check(scope=current_setting('hodeconnect.scope',true));
 
 create table public.hm_review (
  scope text not null, attempt text not null, reason text not null check(reason in ('terminal','settlement','receipt','event')),
@@ -80,8 +80,8 @@ create table public.hm_review (
 );
 alter table public.hm_review enable row level security;
 alter table public.hm_review force row level security;
-create policy isolate on public.hm_review using(scope=current_setting('hodemail.scope',true))
- with check(scope=current_setting('hodemail.scope',true));
+create policy isolate on public.hm_review using(scope=current_setting('hodeconnect.scope',true))
+ with check(scope=current_setting('hodeconnect.scope',true));
 
 -- No business keys or recipient addresses in the shared deny set. Lock in
 -- sorted order before the membership query, so an earlier complaint is visible.
@@ -103,7 +103,7 @@ end $$;
 create function hm_private.pin(category text, limits jsonb) returns void
 language plpgsql security invoker set search_path=pg_catalog as $$
 declare
- s text := current_setting('hodemail.scope',true);
+ s text := current_setting('hodeconnect.scope',true);
  org text := split_part(s,'/',1)||'/'||split_part(s,'/',4);
  keys text[]; k text; v jsonb; price jsonb := limits->('application/'||s)->'tariff';
 begin
@@ -137,7 +137,7 @@ revoke all on function hm_private.pin from public;
 -- Retain historical pools and their balances when a sender is withdrawn.
 create function public.hm_publish(profiles jsonb, initialize_only boolean default false) returns void
 language plpgsql security definer set search_path=pg_catalog as $$
-declare s text := current_setting('hodemail.scope',true); item record;
+declare s text := current_setting('hodeconnect.scope',true); item record;
 begin
  if profiles is null or jsonb_typeof(profiles)<>'object' or profiles='{}'
  then raise exception 'Missing dispatch profiles'; end if;
@@ -170,7 +170,7 @@ declare
  next_hour timestamptz := date_trunc('hour',boundary,'UTC')+interval '1 hour';
  headroom int; period_start date := date_trunc('month',at_time at time zone 'UTC')::date;
 begin
- if s is distinct from current_setting('hodemail.scope',true) then raise exception 'Invalid scope'; end if;
+ if s is distinct from current_setting('hodeconnect.scope',true) then raise exception 'Invalid scope'; end if;
  select array_agg(x order by x) into keys from jsonb_object_keys(limits) x;
  if cardinality(keys) is distinct from 5 or not exists(
    select 1 from hm_private.dispatch_policy where scope=s and profile=category and buckets=keys)
@@ -218,7 +218,7 @@ create function public.hm_resolve(s text,id text,decision text,at_time timestamp
 language plpgsql security definer set search_path=pg_catalog as $$
 declare a hm_private.attempt; k text; prior text;
 begin
- if s is distinct from current_setting('hodemail.scope',true) then raise exception 'Invalid scope'; end if;
+ if s is distinct from current_setting('hodeconnect.scope',true) then raise exception 'Invalid scope'; end if;
  if decision='release' and not has_function_privilege(
     coalesce(nullif(current_setting('role'),'none'),session_user::text),
     'public.hm_reserve(text,text,text,text,timestamptz,jsonb,jsonb,integer,bigint)','EXECUTE')

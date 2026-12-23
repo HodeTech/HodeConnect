@@ -43,6 +43,41 @@ function queue(r: SesRoute): Inbox {
   };
 }
 
+// Keep consuming late evidence, but never turn a failed cycle green on
+// an empty receive, even when the first failure could not reach PostgreSQL.
+export function guardedPoll(
+  poll: (signal: AbortSignal, stop: () => Promise<void>) => Promise<boolean>,
+  signal: AbortSignal,
+  heartbeat: (healthy: boolean) => Promise<boolean>,
+) {
+  let stopped = false;
+  let recorded = false;
+  const stop = async () => {
+    stopped = true;
+    if (!recorded) {
+      await heartbeat(false);
+      recorded = true;
+    }
+  };
+  return async () => {
+    // A lost database connection can leave the previous heartbeat eligible.
+    // Retry outstanding stops before blocking on another long receive.
+    if (stopped && !recorded) await stop();
+    try {
+      const clean = await poll(signal, stop);
+      if (!clean || signal.aborted || stopped) await stop();
+      else if (!(await heartbeat(true))) {
+        stopped = true;
+        recorded = true;
+      }
+    } catch (error) {
+      await stop();
+      throw error;
+    }
+    if (stopped) throw Error("Intake needs review");
+  };
+}
+
 export function poller(
   store: Pick<Store, "feedback">,
   app: App,
@@ -51,13 +86,14 @@ export function poller(
   obs?: Pick<Observability, "feedback">,
   inbox: Inbox = queue(r),
 ) {
-  return async (signal: AbortSignal) => {
+  return async (signal: AbortSignal, stop?: () => Promise<void>) => {
     const messages = await inbox.receive(signal);
     const failures = new Set<string>();
     let healthy = true;
     for (const m of messages) {
       if (signal.aborted) break;
       let phase = "normalize";
+      const wasHealthy = healthy;
       try {
         if (!m.Body || !m.ReceiptHandle) {
           healthy = false;
@@ -86,7 +122,11 @@ export function poller(
           await inbox.remove(m.ReceiptHandle, signal);
         } else healthy = false;
       } catch {
+        healthy = false;
         failures.add(phase);
+      } finally {
+        // Fence dispatch before a later item can wait on storage or SQS.
+        if (wasHealthy && !healthy) await stop?.();
       }
     }
     if (failures.size)

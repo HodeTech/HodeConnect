@@ -2,7 +2,7 @@ import type { App } from "../access/registry.js";
 import { scope } from "../access/registry.js";
 import type { Pool } from "pg";
 import type { Tx } from "./transaction.js";
-import { evidenceRoute } from "../messages/render.js";
+import { leaseRoute } from "../messages/render.js";
 import { Problem } from "../messages/model.js";
 
 // hm_order_gate and hm_intake_time take the exclusive scope lock. During a
@@ -13,7 +13,7 @@ export async function verifyGate(t: Tx, app: App, epoch: number) {
    and ($4::boolean or exists(select 1 from hm_intake where scope=$1 and route=$3 and epoch=$2
      and healthy and checked between clock_timestamp()-interval '30 seconds' and clock_timestamp())) ok
    from hm_gate where scope=$1`,
-    [t.s, epoch, evidenceRoute(app), app.route.type === "sink"],
+    [t.s, epoch, leaseRoute(app), app.route.type === "sink"],
   );
   if (!rows[0]?.ok) throw new Problem(503, "unavailable");
 }
@@ -27,13 +27,21 @@ export async function intakeHeartbeat(
   let discard = false;
   try {
     await db.query("begin");
-    await db.query("select set_config('hodemail.scope',$1,true)", [scope(app)]);
-    await db.query(
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
+    // A failure or expired heartbeat requires a higher epoch. Persist this
+    // across restarts and concurrent intakes under the existing scope lock.
+    const result = await db.query<{ healthy: boolean }>(
       `insert into hm_intake(scope,route,epoch,healthy) values($1,$2,$3,$4)
- on conflict(scope,route) do update set epoch=excluded.epoch,healthy=excluded.healthy`,
-      [scope(app), evidenceRoute(app), epoch, healthy],
+ on conflict(scope,route) do update set epoch=excluded.epoch,
+ healthy=excluded.healthy and (excluded.epoch>hm_intake.epoch or
+ (hm_intake.healthy and hm_intake.checked between excluded.checked-interval '30 seconds' and excluded.checked))
+ returning healthy`,
+      [scope(app), leaseRoute(app), epoch, healthy],
     );
     await db.query("commit");
+    return result.rows[0]!.healthy;
   } catch (err) {
     try {
       await db.query("rollback");

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 
@@ -10,22 +10,28 @@ assert(
 );
 function demoToken() {
   try {
-    const token = readFileSync(process.env.HM_TOKEN_FILE, "utf8").trim();
+    const token = readFileSync(process.env.HC_TOKEN_FILE, "utf8").trim();
     if (/^[A-Za-z0-9_-]{43}$/.test(token)) return token;
   } catch {
     // Keep paths and credentials out of diagnostic output.
   }
-  throw Error(
-    "Run the current demo export for HM_TOKEN_FILE and HM_EXPECTED_SCOPE",
+  throw new Error(
+    "Run the current demo export for HC_TOKEN_FILE and HC_EXPECTED_SCOPE",
   );
 }
 const token = demoToken();
+const expected =
+  process.env.HC_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
 async function call(path, options = {}, attempt = 0) {
   const response = await fetch("http://127.0.0.1:3100/v1/" + path, {
     ...options,
     redirect: "error",
     signal: AbortSignal.timeout(5000),
-    headers: { Authorization: "Bearer " + token, ...options.headers },
+    headers: {
+      Authorization: "Bearer " + token,
+      "X-HodeConnect-Expected-Scope": expected,
+      ...options.headers,
+    },
   });
   const data = await response.json().catch(() => null);
   // Never print a cursor, token, request body or raw error.
@@ -36,11 +42,11 @@ async function call(path, options = {}, attempt = 0) {
     response.headers.get("x-request-id"),
   );
   if (!data || typeof data !== "object")
-    throw Error(
+    throw new Error(
       "Missing JSON response. Reconcile the operation before retrying",
     );
   if (response.status === 409)
-    throw Error(
+    throw new Error(
       data.code === "too_late"
         ? "Cancellation lost the race. Read status"
         : "Check the original intent and payload",
@@ -53,10 +59,10 @@ async function call(path, options = {}, attempt = 0) {
     ) {
       // Keep the exact path (including after), headers and serialized payload.
       // Stop the short demo instead of retrying early on a longer delay.
-      await pause((Number(hint) || 1) * 1000 + Math.floor(Math.random() * 250));
+      await pause((Number(hint) || 1) * 1000 + randomInt(250));
       return call(path, options, attempt + 1);
     }
-    throw Error("Check Retry-After before resuming the operation");
+    throw new Error("Check Retry-After before resuming the operation");
   }
   assert.ok(
     response.ok,
@@ -66,12 +72,10 @@ async function call(path, options = {}, attempt = 0) {
 }
 const app = await call("capabilities");
 assert.equal(app.environment, "development");
-const expected =
-  process.env.HM_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
 assert.equal(
   [app.organization, app.project, app.application, app.environment].join("/"),
   expected,
-  "Unexpected demo profile. Check HM_EXPECTED_SCOPE",
+  "Unexpected demo profile. Check HC_EXPECTED_SCOPE",
 );
 for (const right of [
   "messages.write",
@@ -94,6 +98,20 @@ assert(
       (!body.replyTo || t.replyProfiles.includes(body.replyTo)),
   ),
 );
+const { templates } = await call("templates");
+const entry = templates.find(
+  (t) =>
+    t.owner === expected &&
+    t.sender.profile === body.sender &&
+    t.key === body.template.key &&
+    t.version === body.template.version &&
+    t.locale === body.template.locale &&
+    (!t.content || t.content.id === t.revision),
+);
+assert(entry, "Missing active template for this application");
+body.channel = "email";
+body.sender = entry.sender;
+if (entry.content) body.template.content = entry.content;
 const now = Date.now();
 const utc = (ms) => new Date(ms).toISOString().slice(0, 19) + "Z";
 if (scenario === "renewal") {

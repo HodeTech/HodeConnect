@@ -5,7 +5,7 @@ import type {
   Incoming,
 } from "../../../contracts/provider.js";
 import { type SesRoute, digest } from "../../access/registry.js";
-import { simulatorAddress } from "../routing.js";
+import { simulatorAddress, testMailbox } from "../routing.js";
 import { decode } from "../../shared/json.js";
 const envelope = z.object({
   Type: z.literal("Notification"),
@@ -34,6 +34,24 @@ const event = z.object({
     }),
   }),
 });
+// Only documented pairs can change recipient restrictions. A permanent
+// classification paired with e.g. MailboxFull must never create a hold.
+const bounceKinds = new Map<string, FeedbackKind>([
+  ["Undetermined/Undetermined", "soft_bounce"],
+  ["Permanent/General", "hard_bounce"],
+  ["Permanent/NoEmail", "hard_bounce"],
+  ["Permanent/Suppressed", "suppressed"],
+  ["Permanent/OnAccountSuppressionList", "suppressed"],
+  ["Permanent/EmailValidationSuppressed", "suppressed"],
+  ["Permanent/OnTenantSuppressionList", "suppressed"],
+  ["Transient/General", "soft_bounce"],
+  ["Transient/AutoReply", "soft_bounce"],
+  ["Transient/MailboxFull", "soft_bounce"],
+  ["Transient/MessageTooLarge", "soft_bounce"],
+  ["Transient/CustomTimeoutExceeded", "soft_bounce"],
+  ["Transient/ContentRejected", "soft_bounce"],
+  ["Transient/AttachmentRejected", "soft_bounce"],
+]);
 function classify(
   data: unknown,
   type: z.infer<typeof event>["eventType"],
@@ -42,6 +60,7 @@ function classify(
   const email = z.object({ emailAddress: z.literal(address) });
   switch (type) {
     case "Send":
+      z.object({ send: z.strictObject({}) }).parse(data);
       return "accepted";
     case "Delivery":
       z.object({
@@ -53,33 +72,47 @@ function classify(
         deliveryDelay: z.object({ delayedRecipients: z.tuple([email]) }),
       }).parse(data);
       return "delayed";
-    case "Complaint":
-      z.object({
-        complaint: z.object({ complainedRecipients: z.tuple([email]) }),
-      }).parse(data);
-      return "complaint";
+    case "Complaint": {
+      const { complaint } = z
+        .object({
+          complaint: z.object({
+            complainedRecipients: z.tuple([email]),
+            complaintSubType: z
+              .enum(["OnAccountSuppressionList", "OnTenantSuppressionList"])
+              .nullish(),
+          }),
+        })
+        .parse(data);
+      return complaint.complaintSubType ? "suppressed" : "complaint";
+    }
     case "Bounce": {
       const { bounce } = z
         .object({
           bounce: z.object({
             bounceType: z.enum(["Permanent", "Transient", "Undetermined"]),
-            bounceSubType: z.string(),
+            bounceSubType: z.string().min(1).max(64),
             bouncedRecipients: z.tuple([email]),
           }),
         })
         .parse(data);
-      if (
-        [
-          "Suppressed",
-          "OnAccountSuppressionList",
-          "OnTenantSuppressionList",
-        ].includes(bounce.bounceSubType)
-      )
-        return "suppressed";
-      return bounce.bounceType === "Permanent" ? "hard_bounce" : "soft_bounce";
+      const kind = bounceKinds.get(
+        bounce.bounceType + "/" + bounce.bounceSubType,
+      );
+      if (!kind) throw Error("Inconsistent bounce");
+      return kind;
     }
     case "Reject":
+      z.object({
+        reject: z.object({ reason: z.literal("Bad content") }),
+      }).parse(data);
+      return "rejected";
     case "Rendering Failure":
+      z.object({
+        failure: z.object({
+          templateName: z.string().trim().min(1),
+          errorMessage: z.string().trim().min(1),
+        }),
+      }).parse(data);
       return "rejected";
   }
 }
@@ -102,7 +135,11 @@ export function normalize(r: SesRoute, input: Incoming): EvidenceResult {
     const { eventType, mail } = event.parse(data);
     const destination = mail.destination[0];
     if (
-      !simulatorAddress(destination) ||
+      // A removed test recipient can still report a late complaint. Storage
+      // matches the original recipient tag, route, attempt and receipt.
+      !(r.type === "ses-test"
+        ? testMailbox(destination)
+        : simulatorAddress(destination)) ||
       mail.sendingAccountId !== r.account ||
       mail.tags["ses:configuration-set"][0] !== r.configurationSet
     )

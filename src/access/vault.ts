@@ -1,3 +1,4 @@
+import { v1Namespace } from "../shared/protocol.js";
 import {
   createCipheriv,
   createDecipheriv,
@@ -60,7 +61,7 @@ export class Vault {
         "sha256",
         this.secret,
         Buffer.from(scope),
-        "hodemail-v1/" + label,
+        v1Namespace + "-v1/" + label,
         32,
       ),
     );
@@ -87,14 +88,14 @@ export class Vault {
         "sha256",
         secret,
         Buffer.from(scope),
-        "hodemail-v1/payload/" + version,
+        v1Namespace + "-v1/payload/" + version,
         32,
       ),
     );
   }
   verifier(scope: string, version: number) {
     return createHmac("sha256", this.payloadKey(scope, version))
-      .update("hodemail-payload-check")
+      .update(v1Namespace + "-payload-check")
       .digest("base64url");
   }
   seal(scope: string, id: string, data: unknown) {

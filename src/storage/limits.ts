@@ -3,23 +3,37 @@ import { Problem } from "../messages/model.js";
 
 // The Nth newest admission determines when capacity reopens, including after
 // a limit reduction. Use the existing scoped time and recipient/time indexes.
-export const quotaSql = `select
- (select admitted from hm_message where scope=$1 and admitted>$2::timestamptz-interval '1 minute'
-   order by admitted desc offset $4 limit 1) as service,
- (select admitted from hm_message where scope=$1 and recipient=$3 and admitted>$2::timestamptz-interval '1 hour'
-   order by admitted desc offset $5 limit 1) as recipient`;
+const service = `(select admitted from hm_message where scope=$1 and admitted>$2::timestamptz-interval '1 minute'
+   order by admitted desc offset $4 limit 1)`;
+const hourly = (
+  key: "$3" | "r.tag",
+) => `(select admitted from hm_message where scope=$1 and recipient=${key} and admitted>$2::timestamptz-interval '1 hour'
+   order by admitted desc offset $5 limit 1)`;
+export const quotaSql = `select ${service} as service, ${hourly("$3")} as recipient`;
+const copyQuotaSql = `select ${service} as service,
+ max(${hourly("r.tag")}) as recipient from unnest($3::text[]) r(tag)`;
+
 export async function checkLimits(
   db: PoolClient,
   s: string,
   now: Date,
-  recipient: string,
+  recipients: string[],
   perMinute: number,
   perHour: number,
 ) {
+  // All tags are distinct. Reserve room for the entire request and return
+  // the latest wait across the application and every individual recipient.
+  const one = recipients.length === 1;
   const { rows } = await db.query<{
     service: Date | null;
     recipient: Date | null;
-  }>(quotaSql, [s, now, recipient, perMinute - 1, perHour - 1]);
+  }>(one ? quotaSql : copyQuotaSql, [
+    s,
+    now,
+    one ? recipients[0] : recipients,
+    perMinute - recipients.length,
+    perHour - 1,
+  ]);
   const limit = rows[0]!;
   if (limit.service || limit.recipient) {
     const retry = Math.max(

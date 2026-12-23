@@ -14,5 +14,11 @@
     "skipLibCheck": true,
     "noEmitOnError": true
   },
-  "include": ["src", "test", "contracts/provider.ts"]
+  "include": [
+    "src",
+    "test",
+    "scripts/ses",
+    "scripts/explorer",
+    "contracts/provider.ts"
+  ]
 }

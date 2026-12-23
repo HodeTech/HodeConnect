@@ -44,7 +44,7 @@ export const brandProfile = z
   .refine((brand) => !(brand.mark && brand.logo), "Choose one decorative mark");
 type Brand = z.infer<typeof brandProfile>;
 
-const fields: Record<Key, string[]> = {
+export const fields: Record<Key, string[]> = {
   "sign-in-code": ["code"],
   "monitor-change": ["monitor", "state", "incidentId"],
   "renewal-reminder": ["plan", "renewalDate", "billingUrl"],
@@ -54,10 +54,11 @@ export function validateCopy(key: Key, body: string) {
   const used = Array.from(body.matchAll(placeholder), (m) => m[1]!);
   if (
     /[{}]/.test(body.replace(placeholder, "")) ||
+    /\}\}\.[\p{L}\p{N}]|[\p{L}\p{N}]\.\{\{/u.test(body) ||
     used.length !== fields[key].length ||
     !fields[key].every((name) => used.includes(name))
   )
-    throw Error("Invalid product template variables");
+    throw new Error("Invalid product template variables");
 }
 
 const standard: Record<Key, Record<Locale, Copy>> = {
@@ -116,7 +117,7 @@ function values(
       };
     }
     case "renewal-reminder": {
-      if (!origin) throw Error("Missing billing origin");
+      if (!origin) throw new Error("Missing billing origin");
       const { plan, renewalDate } = t.variables;
       return {
         purpose: "transactional",
@@ -143,7 +144,7 @@ const pulse = `<span aria-hidden="true" style="display:inline-block;vertical-ali
   )
   .join("")}</span>`;
 
-// Copy and presentation come from the validated server bundle. No evaluation,
+// Copy and presentation come from validated, versioned sources. No evaluation,
 // recursive interpolation, external assets or HTTP-provided markup.
 export function compose(
   t: Submission["template"],
@@ -153,7 +154,7 @@ export function compose(
   const { purpose, data } = values(t, origin);
   const { subject, body } = edition?.copy ?? standard[t.key][t.locale];
   const content = body.replace(placeholder, (_, name: string) => {
-    if (!Object.hasOwn(data, name)) throw Error("Missing template value");
+    if (!Object.hasOwn(data, name)) throw new Error("Missing template value");
     return data[name]!;
   });
   const paragraph = "<p>" + escape(content) + "</p>";
