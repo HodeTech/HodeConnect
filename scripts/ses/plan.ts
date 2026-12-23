@@ -11,6 +11,7 @@ import { checkCatalog } from "../../src/messages/catalog.js";
 import { sesProfile } from "../../src/delivery/ses/profile.js";
 import { leaseRoute } from "../../src/messages/render.js";
 import { simulatorRecipients } from "../../src/delivery/routing.js";
+import { disableTrackingGrant } from "./permissions.js";
 
 const label = z.string().regex(/^[a-z][a-z0-9-]{0,46}[a-z0-9]$/);
 export const host = z
@@ -101,18 +102,21 @@ function resources(
   return {
     sender: {
       role: role(target.senderRole),
-      policy: policy({
-        Effect: "Allow",
-        Action: "ses:SendEmail",
-        Resource: [prefix("ses") + "identity/" + domain, config],
-        Condition: {
-          StringEquals: { "ses:FromAddress": from },
-          "ForAllValues:StringEquals": {
-            "ses:Recipients": simulatorRecipients,
+      policy: policy(
+        {
+          Effect: "Allow",
+          Action: "ses:SendEmail",
+          Resource: [prefix("ses") + "identity/" + domain, config],
+          Condition: {
+            StringEquals: { "ses:FromAddress": from },
+            "ForAllValues:StringEquals": {
+              "ses:Recipients": simulatorRecipients,
+            },
+            Null: { "ses:Recipients": "false" },
           },
-          Null: { "ses:Recipients": "false" },
         },
-      }),
+        disableTrackingGrant(r.region),
+      ),
     },
     intake: {
       role: role(target.intakeRole),

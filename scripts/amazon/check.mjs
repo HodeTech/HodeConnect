@@ -375,6 +375,19 @@ async function verifyPreflight(app, bindings) {
   const topic = "arn:aws:sns" + regional + r.topic;
   const queue = "arn:aws:sqs" + regional + r.queue;
   const ses = "arn:aws:ses" + regional;
+  const tracking = {
+    Effect: "Allow",
+    Action: "ses:ApplyTrackingConfigurationOverrides",
+    Resource: "*",
+    Condition: {
+      StringEquals: {
+        "aws:RequestedRegion": r.region,
+        "ses:OpenTrackingEnabled": "DISABLED",
+        "ses:ClickTrackingEnabled": "DISABLED",
+      },
+      Bool: { "aws:SecureTransport": "true" },
+    },
+  };
   const attributes = {
     SqsManagedSseEnabled: "true",
     VisibilityTimeout: "120",
@@ -483,6 +496,7 @@ async function verifyPreflight(app, bindings) {
               StringEquals: { "ses:FromAddress": from.alerts },
             },
           },
+          tracking,
         ],
       },
     },
@@ -495,8 +509,24 @@ async function verifyPreflight(app, bindings) {
         source[flag === "--queue-url" && value.endsWith("-dlq") ? "dlq" : cmd],
     );
   const grants = await verify(observation);
-  assert.equal(grants.intake.Resource, queue);
-  assert.equal(grants.worker.Action, "ses:SendEmail");
+  assert.deepEqual(grants.intake, [
+    {
+      Effect: "Allow",
+      Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage"],
+      Resource: queue,
+    },
+  ]);
+  assert.equal(grants.worker.length, 2);
+  assert.equal(grants.worker[0].Action, "ses:SendEmail");
+  assert.deepEqual(grants.worker[0].Resource, [
+    ses + "identity/*",
+    ses + "configuration-set/" + r.configurationSet,
+  ]);
+  assert.deepEqual(grants.worker[1], tracking);
+  const reordered = structuredClone(observation);
+  reordered["get-role-policy"].PolicyDocument.Statement.reverse();
+  assert.deepEqual((await verify(reordered)).worker, grants.worker);
+  const overrides = (x) => x["get-role-policy"].PolicyDocument.Statement[1];
   for (const change of [
     (x) => (x["get-caller-identity"].Account = "000000000000"),
     (x) =>
@@ -514,6 +544,20 @@ async function verifyPreflight(app, bindings) {
         "ses:FromAddress"
       ] = "other@example.net"),
     (x) => x["get-role-policy"].PolicyDocument.Statement[0].Resource.push("*"),
+    (x) => x["get-role-policy"].PolicyDocument.Statement.pop(),
+    (x) => x["get-role-policy"].PolicyDocument.Statement.push(tracking),
+    (x) => (x["get-role-policy"].PolicyDocument.Statement[0] = tracking),
+    (x) => (overrides(x).Resource = ses + "identity/*"),
+    (x) => (overrides(x).Action = "ses:*"),
+    (x) =>
+      (overrides(x).Condition.StringEquals["ses:OpenTrackingEnabled"] =
+        "ENABLED"),
+    (x) =>
+      delete overrides(x).Condition.StringEquals["ses:ClickTrackingEnabled"],
+    (x) => delete overrides(x).Condition.Bool,
+    (x) =>
+      (overrides(x).Condition.StringEquals["aws:RequestedRegion"] =
+        "us-east-1"),
   ]) {
     const changed = structuredClone(observation);
     change(changed);
@@ -525,7 +569,7 @@ async function verifyPreflight(app, bindings) {
   assert(!grants.verified("another@unverified.example.org"));
   assert(!grants.verified("other@example.org"));
   assert.deepEqual(
-    grants.worker.Condition["ForAllValues:StringLike"]["ses:Recipients"],
+    grants.worker[0].Condition["ForAllValues:StringLike"]["ses:Recipients"],
     ["tester@example.org", "*@verified.example.org"],
   );
   return grants.verified;

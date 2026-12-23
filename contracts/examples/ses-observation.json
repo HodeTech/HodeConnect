@@ -1,5 +1,5 @@
 {
-  "planDigest": "91dcafa5276e9d8042ff1b7afd0f4c31fbf9447e1a2d7974d92a9a39fa11e26b",
+  "planDigest": "0d2cac7eb5e85a9563c9861c02897c0637ab50ea6030a1e7b1c65beaf7631e70",
   "bindings": {
     "sender": {
       "role": "arn:aws:iam::990000003001:role/hc-sender",
@@ -31,6 +31,19 @@
               "Null": {
                 "ses:Recipients": "false"
               }
+            }
+          },
+          {
+            "Effect": "Allow",
+            "Action": "ses:ApplyTrackingConfigurationOverrides",
+            "Resource": "*",
+            "Condition": {
+              "StringEquals": {
+                "aws:RequestedRegion": "eu-central-1",
+                "ses:OpenTrackingEnabled": "DISABLED",
+                "ses:ClickTrackingEnabled": "DISABLED"
+              },
+              "Bool": { "aws:SecureTransport": "true" }
             }
           }
         ]

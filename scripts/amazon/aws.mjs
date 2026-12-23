@@ -1,10 +1,11 @@
 // AWS CLI browser sign-in belongs only to the local supervisor. Neither the API
 // nor the panel receives the CLI environment or any AWS credentials.
 import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { disableTrackingGrant } from "../../dist/scripts/ses/permissions.js";
 import { testMailbox } from "../../dist/src/delivery/routing.js";
 import { queueUrl } from "../../dist/src/delivery/ses/events.js";
 const run = promisify(execFile);
@@ -247,11 +248,16 @@ export async function checkAWS(app, bindings, call = aws) {
     ses + "identity/*",
     ses + "configuration-set/" + r.configurationSet,
   ];
-  const grant = rules?.[0];
+  const tracking = disableTrackingGrant(r.region);
   requireCheck(
-    rules?.length === 1 &&
-      grant.Effect === "Allow" &&
-      grant.Action === "ses:SendEmail" &&
+    Array.isArray(rules) &&
+      rules.length === 2 &&
+      rules.some((rule) => isDeepStrictEqual(rule, tracking)),
+    "açılma ve tıklama takibini kapatma yetkisi",
+  );
+  const grant = rules.find((rule) => rule?.Action === "ses:SendEmail");
+  requireCheck(
+    grant?.Effect === "Allow" &&
       grant.Condition?.StringEquals?.["ses:FromAddress"] === sender &&
       grant.Condition?.Null?.["ses:Recipients"] === "false" &&
       grant.Condition?.Bool?.["aws:SecureTransport"] === "true" &&
@@ -263,30 +269,35 @@ export async function checkAWS(app, bindings, call = aws) {
   );
   return {
     verified,
-    worker: {
-      Effect: "Allow",
-      Action: "ses:SendEmail",
-      Resource: resources,
-      Condition: {
-        StringEquals: { "ses:FromAddress": sender },
-        "ForAllValues:StringLike": { "ses:Recipients": recipients },
-        Null: { "ses:Recipients": "false" },
-        Bool: { "aws:SecureTransport": "true" },
+    worker: [
+      {
+        Effect: "Allow",
+        Action: "ses:SendEmail",
+        Resource: resources,
+        Condition: {
+          StringEquals: { "ses:FromAddress": sender },
+          "ForAllValues:StringLike": { "ses:Recipients": recipients },
+          Null: { "ses:Recipients": "false" },
+          Bool: { "aws:SecureTransport": "true" },
+        },
       },
-    },
-    intake: {
-      Effect: "Allow",
-      Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage"],
-      Resource: sqs,
-    },
+      tracking,
+    ],
+    intake: [
+      {
+        Effect: "Allow",
+        Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage"],
+        Resource: sqs,
+      },
+    ],
   };
 }
 export async function sessions(app, bindings) {
   const grants = await checkAWS(app, bindings);
-  async function role(name, statement) {
+  async function role(name, statements) {
     const roleArn = "arn:aws:iam::" + app.route.account + ":role/" + name;
     // Pass the policy in a restricted temporary file rather than exposing mailboxes in argv.
-    const { Credentials: c } = await assume(roleArn, statement);
+    const { Credentials: c } = await assume(roleArn, statements);
     requireCheck(
       c?.AccessKeyId?.startsWith("ASIA") &&
         c.SessionToken &&
@@ -315,20 +326,16 @@ export async function sessions(app, bindings) {
     until: Math.min(worker.expires, intake.expires) - 60000,
   };
 }
-async function assume(arn, statement) {
+async function assume(arn, statements) {
   const dir = mkdtempSync(join(tmpdir(), "hc-policy-"));
   try {
     const file = join(dir, "policy.json");
-    requireCheck(
-      JSON.stringify({ Version: "2012-10-17", Statement: [statement] })
-        .length <= 2048,
-      "geçici AWS oturum politikası boyutu",
-    );
-    writeFileSync(
-      file,
-      JSON.stringify({ Version: "2012-10-17", Statement: [statement] }),
-      { mode: 0o600, flag: "wx" },
-    );
+    const policy = JSON.stringify({
+      Version: "2012-10-17",
+      Statement: statements,
+    });
+    requireCheck(policy.length <= 2048, "geçici AWS oturum politikası boyutu");
+    writeFileSync(file, policy, { mode: 0o600, flag: "wx" });
     return await aws(
       "sts",
       "assume-role",

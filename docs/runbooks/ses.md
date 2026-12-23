@@ -20,12 +20,34 @@ pnpm --silent ses:check "$(jq -er .digest "$work/plan.json")" < "$work/demo.json
 
 The example fabricates a two-language profile, identity and observations. It has no customer connection. It should return `consistent-offline`. Change a staff MX priority in the copy and rerun with the original digest. Expect exit 1, `blocked` and `domain-or-staff-mx`. Invalid input is also blocked. Only the failed section is reported. Inputs are strict UTF-8 JSON up to 512 KiB with unique keys. Keep the plan private because it contains resource identifiers. Remove the temporary files after the exercise.
 
+## Tracking permission
+
+All SES routes explicitly disable open and click tracking on each message. [AWS authorizes this override separately](https://docs.aws.amazon.com/ses/latest/dg/configuration-overrides.html). In the worker role and any restrictive session policy, keep `ses:SendEmail` scoped to its identities and configuration set. Add the [separate statement](../../scripts/ses/permissions.ts) below for Stockholm, substituting the approved region on other routes. Only this action requires `Resource: "*"` because it has no resource ARN.
+
+```json
+{
+  "Effect": "Allow",
+  "Action": "ses:ApplyTrackingConfigurationOverrides",
+  "Resource": "*",
+  "Condition": {
+    "StringEquals": {
+      "aws:RequestedRegion": "eu-north-1",
+      "ses:OpenTrackingEnabled": "DISABLED",
+      "ses:ClickTrackingEnabled": "DISABLED"
+    },
+    "Bool": { "aws:SecureTransport": "true" }
+  }
+}
+```
+
+Apply any test expiry to both actions. Confirm the override is denied with either setting enabled, either setting missing, a different region, insecure transport or an expired grant. Reissue the temporary session after the role update. Review the new simulator plan digest and obtain independent observations. Preserve the original queue, ledger and holds. To roll back, close dispatch, remove both grants and retire the session. Never remove the privacy override to make a send succeed.
+
 ## Named mailbox tests
 
 The [test route](../../contracts/examples/ses-test-route.json) is a private registry fragment. Use a separate staging scope with one approved non-critical active template grant and one non-login sender in the standard AWS partition. Keep the credential-free profile outside Git. Require explicit approval for the exact mailbox, content, maximum attempts, spend and time window. Confirm the account, region, [sandbox recipient verification](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html), default configuration set, TLS, DKIM and MAIL FROM. Record any test-only reply limitation. No product or login traffic.
 
 1. On the protected host, run `pnpm build` then `pnpm --silent ses:test-profile < profile.json`. Supply a complete enabled staging entry without `credentials`, including the approved workload, active catalog, shared safety and capacity. Independently compare the entire entry and the returned profile and lease route digests. The command cannot authorize sending. The simulator dossier remains simulator-only.
-2. Grant the worker only `ses:SendEmail` for the approved sender identity and configuration set. In the Stockholm sandbox, include the exact ARN of each separately verified and approved recipient identity in this same restricted statement. Keep mailbox parameters private. Do not use wildcard resources. Require exact `ses:FromAddress`, `ForAllValues:StringEquals` on `ses:Recipients` matching the list and `Null` set to false for that key. Use a separate encrypted queue, matching source policy and restricted intake role with receive and delete only. Verify the subscription, effective permissions, queue and DLQ counts. Simulate all required resources together with the actual region. Check that the recipient cannot act as From and that unauthorized senders, additional recipients and other destinations are denied. Simulation alone cannot prove the service has all required resources. Never purge unrelated evidence. Run only one SES binding per test worker or intake process. Independently check the account and role of each temporary session and keep AWS credentials out of API, repository, logs and requests.
+2. Grant the worker `ses:SendEmail` for the approved sender identity and configuration set, plus the separate [tracking permission](#tracking-permission). In the Stockholm sandbox, include the exact ARN of each separately verified and approved recipient identity in this same restricted statement. Keep mailbox parameters private. Do not use wildcard resources for this named send permission. Require exact `ses:FromAddress`, `ForAllValues:StringEquals` on `ses:Recipients` matching the list and `Null` set to false for that key. Use a separate encrypted queue, matching source policy and restricted intake role with receive and delete only. Verify the subscription, effective permissions, queue and DLQ counts. Simulate all required resources together with the actual region. Check that the recipient cannot act as From and that unauthorized senders, additional recipients and other destinations are denied. Simulation alone cannot prove the service has all required resources. Never purge unrelated evidence. Run only one SES binding per test worker or intake process. Independently check the account and role of each temporary session and keep AWS credentials out of API, repository, logs and requests.
 3. In [private mode](private.md) set `HC_ALLOW_SES_TEST=yes` explicitly on API, worker and intake. Include the reviewed profile in `HC_SES_PROFILES` on API and worker. The simulator flag is independent. Check a denied destination first. With a healthy intake and an independently enforced one-attempt limit, grant a short [lease](private.md#authorize-a-route) for the reviewed route. Send one explicitly approved non-critical test through the API. Revoke the lease after handoff. Retain intake until correlated feedback is persisted. Do not repeat on uncertainty. Record redacted receipt, event and queue outcomes. Inbox placement needs recipient confirmation.
 4. To change or revoke recipients, pause dispatch, revoke the lease, stop old workers and narrow IAM first. Advance the catalog generation, regenerate the profile and route and issue a higher epoch after review. Each new test catalog generation invalidates older queued jobs even if a previous list returns. Preserve the queue and lookup material for late evidence. Before starting replacement intake on that queue, drain and stop the old consumer. Reconcile any failed polls and require a fresh healthy heartbeat on the new route before granting its lease. To stop all sends disable the application and remove worker permissions. Never replace the list with a wildcard or enable the sink for existing jobs.
 

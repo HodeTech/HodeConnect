@@ -1,6 +1,6 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
-**23 Aralık 2026 · M3-02, M3-03, M3-05.** Stockholm SES üretim erişimi kapalı. SES API’si `DENIED` gösteriyor. AWS’nin istediği ek bilgiler mevcut destek kaydına iletildi. Yeni değerlendirme bekleniyor. [Süreli testte](phases/03-ses/qualification.md#timed-sandbox-test) doğrulanmış alıcıya gönderim için SES tekrar yetki hatası döndürdü. [Yerel konsol](../runbooks/amazon.md) gönderimi tekrarlamadı. Üretim erişimi ile testteki yetki hatası ayrı izleniyor.
+**23 Aralık 2026 · M3-02, M3-03, M3-05.** Stockholm SES üretim erişimi kapalı. SES API’si `DENIED` gösteriyor. AWS’nin istediği ek bilgiler mevcut destek kaydına iletildi. Yeni değerlendirme bekleniyor. [Yerel konsolda](../runbooks/amazon.md) mesaj takibini kapatmak için eksik olan izin düzeltildi. [Stockholm sandbox denemesinde](phases/03-ses/qualification.md#tracking-override) SES kabulü ve teslimat olayı aynı iletiyle eşleşti. Üretim erişimi ayrı izleniyor.
 
 **23 Aralık 2026 · M4 ve M4b yerel çalışması tamamlandı.** [Karar 0013](../decisions/0013-controlled-release.md) iki aşamanın sınırlarını tanımlar. Dokuz görevin saha kabulü `blocked` durumunda. Gerçek ürün bağlantısı, sağlayıcı gönderimi ve üretim personel erişimi açılmadı.
 

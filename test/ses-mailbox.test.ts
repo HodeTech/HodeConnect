@@ -277,6 +277,10 @@ test("M3-03 | sandbox denial hints contain only fixed labels for matching resour
   const recipient = arn + "identity/" + mail.to.address;
   for (const [text, hint] of [
     [
+      "is not authorized to perform ses:ApplyTrackingConfigurationOverrides",
+      " tracking-override",
+    ],
+    [
       "on resource: " +
         recipient +
         " because no session policy allows ses:SendEmail",

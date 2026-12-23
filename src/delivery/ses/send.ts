@@ -72,6 +72,8 @@ function denialHint(error: unknown, route: SesRoute, mail: RenderedMail) {
   const sender = matches(mail.from.address);
   const recipient = matches(mail.to.address);
   const hints = [base];
+  if (message.includes("ses:ApplyTrackingConfigurationOverrides"))
+    hints.push("tracking-override");
   if (resource === prefix + "configuration-set/" + route.configurationSet)
     hints.push("configuration-set");
   else if (sender && recipient) hints.push("shared-identity");

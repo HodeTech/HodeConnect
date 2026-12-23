@@ -229,8 +229,12 @@ Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream fiel
 
 ## Stockholm access review
 
-23 December 2026 · M3-02, M3-03, M3-05 · T08, T10, T11, T14, T15 · Platform and backend. [Stockholm SES and local PostgreSQL evidence](phases/03-ses/qualification.md#stockholm-access-review) records a single permission refusal with reservation release, stopped dispatch and a later regional access review. The requested details were supplied once. Production remains disabled. Diagnostic labels were tested offline. The exact permission, further AWS review and independent acceptance remain open.
+23 December 2026 · M3-02, M3-03, M3-05 · T08, T10, T11, T14, T15 · Platform and backend. [Stockholm SES and local PostgreSQL evidence](phases/03-ses/qualification.md#stockholm-access-review) records a single permission refusal with reservation release, stopped dispatch and a later regional access review. The requested details were supplied once. Production remains disabled. Diagnostic labels were tested offline. The [tracking override exercise](#tracking-override) follows up on the sandbox failure. Further AWS review and independent acceptance remain open.
 
 ## Timed sandbox test
 
 23 December 2026 · M3-02, M3-03 · T08, T10, T14, T15 · Platform and backend. [Stockholm test evidence](phases/03-ses/qualification.md#timed-sandbox-test) records a second operator-initiated refusal and the IAM simulation context. The extra resource formats were verified offline. The simulation cannot establish the cause of a live refusal.
+
+## Tracking override
+
+23 December 2026 · M3-02, M3-03 · T08, T10, T14, T15 · Platform and backend. [Stockholm SES and local PostgreSQL](phases/03-ses/qualification.md#tracking-override) recorded a confirmed tracking permission refusal, a restricted role and session update, then a new intent with one debit and correlated acceptance and delivery. The account is still in the sandbox. Inbox placement and independent provider qualification remain unverified.
