@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M3-02, M3-03** · [Timed sandbox investigation](docs/roadmap/phases/03-ses/qualification.md#timed-sandbox-test) covers region-aware IAM simulation and additional SES quoting formats for redacted test diagnostics. Delivery and retry rules are unchanged.
+
 - **M3-02, M3-03, M3-05** · [Stockholm access review](docs/roadmap/phases/03-ses/qualification.md#stockholm-access-review) records a refused test, dispatch shutdown and subsequent response to the AWS Support request for details. Production access remains disabled. Future confirmed test refusals can include redacted resource and policy hints. No API or retry changes.
 
 - **M3-02, M3-03** · [Stockholm sandbox](docs/runbooks/amazon.md#yeni-alıcı) now uses verified SES identities with a temporary recipient policy and the regional sandbox quota. Live startup verified. The standalone named mailbox profile keeps its fixed list. The startup checks did not send a message or file a production request.

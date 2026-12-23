@@ -60,9 +60,10 @@ function denialHint(error: unknown, route: SesRoute, mail: RenderedMail) {
   )
     return base;
   const message = error.message;
-  const resource = /on resource:? ['"]?(arn:aws:ses:[^\s'"]+)/.exec(
-    message,
-  )?.[1];
+  // SES may open a quoted ARN with a backtick and close it with an apostrophe.
+  const resource = /on resource:?\s+(\S+)/
+    .exec(message)?.[1]
+    ?.replace(/^[`'"]|[`'"]$/g, "");
   const prefix = "arn:aws:ses:" + route.region + ":" + route.account + ":";
   const identity = prefix + "identity/";
   const matches = (address: string) =>

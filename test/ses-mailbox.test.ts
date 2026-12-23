@@ -289,6 +289,14 @@ test("M3-03 | sandbox denial hints contain only fixed labels for matching resour
       " sender-identity identity-policy",
     ],
     [
+      "is not authorized to perform `ses:SendEmail' on resource `" +
+        recipient +
+        "'",
+      " recipient-identity",
+    ],
+    ["on resource `" + sender + "`", " sender-identity"],
+    ["on resource `" + sender + ".other'", ""],
+    [
       "on resource: " +
         arn +
         "configuration-set/" +
