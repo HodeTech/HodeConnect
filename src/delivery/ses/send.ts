@@ -49,6 +49,41 @@ function diagnostic(error: unknown) {
     knownErrors.has(name) ? name : "other_service_error",
   ].join(" ");
 }
+
+// Provider text is untrusted and may contain addresses, ARNs and message content.
+// A hint can help inspect a test grant. It never determines settlement.
+function denialHint(error: unknown, route: SesRoute, mail: RenderedMail) {
+  const base = diagnostic(error);
+  if (
+    !(error instanceof SESv2ServiceException) ||
+    typeof error.message !== "string"
+  )
+    return base;
+  const message = error.message;
+  const resource = /on resource:? ['"]?(arn:aws:ses:[^\s'"]+)/.exec(
+    message,
+  )?.[1];
+  const prefix = "arn:aws:ses:" + route.region + ":" + route.account + ":";
+  const identity = prefix + "identity/";
+  const matches = (address: string) =>
+    resource === identity + address ||
+    resource === identity + address.split("@")[1];
+  const sender = matches(mail.from.address);
+  const recipient = matches(mail.to.address);
+  const hints = [base];
+  if (resource === prefix + "configuration-set/" + route.configurationSet)
+    hints.push("configuration-set");
+  else if (sender && recipient) hints.push("shared-identity");
+  else if (sender) hints.push("sender-identity");
+  else if (recipient) hints.push("recipient-identity");
+  if (message.includes("because no session policy allows"))
+    hints.push("session-policy");
+  else if (message.includes("because no identity-based policy allows"))
+    hints.push("identity-policy");
+  else if (message.includes("with an explicit deny in"))
+    hints.push("explicit-deny");
+  return hints.join(" ");
+}
 type Send = (
   cmd: SendEmailCommand,
   signal: AbortSignal,
@@ -173,7 +208,10 @@ export class SesTransport implements ProviderPort {
         (this.route.type === "ses-test" || this.route.type === "ses-sandbox") &&
         rejected?.reason === "permission"
       )
-        console.error("SES mailbox handoff denied", diagnostic(error));
+        console.error(
+          "SES mailbox handoff denied",
+          denialHint(error, this.route, mail),
+        );
       if (rejected) return rejected;
       if (this.route.type === "ses-test" || this.route.type === "ses-sandbox")
         detail = diagnostic(error);

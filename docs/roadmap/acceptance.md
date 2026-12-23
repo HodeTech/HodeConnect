@@ -226,3 +226,7 @@ Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream fiel
 ## SES sandbox startup
 
 23 December 2026 · M3-02, M3-03 · T08, T10, T14, T15 · Platform and backend. [Sandbox evidence](phases/03-ses/qualification.md#sandbox-console) records live AWS session checks, intake startup and local HTTP reads. Multi-recipient selection across separate submissions and denial paths were exercised with synthetic data. Sending and production approval remain separate.
+
+## Stockholm access review
+
+23 December 2026 · M3-02, M3-03, M3-05 · T08, T10, T11, T14, T15 · Platform and backend. [Stockholm SES and local PostgreSQL evidence](phases/03-ses/qualification.md#stockholm-access-review) records a single permission refusal with reservation release, stopped dispatch and a later regional access review. Production remains disabled and AWS Support requested details. Diagnostic labels were tested offline. The exact permission, account follow-up and independent acceptance remain open.

@@ -265,6 +265,72 @@ test("M3-03 | mTLS to SES capture and queue, exact address, revocation and late 
   assert.equal(calls.length, 1);
 });
 
+test("M3-03 | sandbox denial hints contain only fixed labels for matching resources", async (t) => {
+  const { app, r } = lab("mailbox");
+  const { body } = services(app);
+  body.to.address = "tester@example.org";
+  const mail = render(app, body, "att_" + "a".repeat(24));
+  const logs: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => logs.push(args));
+  const arn = "arn:aws:ses:" + r.region + ":" + r.account + ":";
+  const sender = arn + "identity/" + mail.from.address;
+  const recipient = arn + "identity/" + mail.to.address;
+  for (const [text, hint] of [
+    [
+      "on resource: " +
+        recipient +
+        " because no session policy allows ses:SendEmail",
+      " recipient-identity session-policy",
+    ],
+    [
+      "on resource '" +
+        sender +
+        "' because no identity-based policy allows ses:SendEmail",
+      " sender-identity identity-policy",
+    ],
+    [
+      "on resource: " +
+        arn +
+        "configuration-set/" +
+        r.configurationSet +
+        " with an explicit deny in a policy",
+      " configuration-set explicit-deny",
+    ],
+    [
+      "on resource: " + arn + "identity/example.org",
+      mail.from.address.endsWith("@example.org")
+        ? " shared-identity"
+        : " recipient-identity",
+    ],
+    ["on resource: " + recipient + ".other", ""],
+    [
+      "on resource: arn:aws:ses:us-east-2:000000000000:identity/" +
+        mail.to.address,
+      "",
+    ],
+    [sender, ""],
+  ] as const) {
+    const transport = new SesTransport(
+      { ...r, type: "ses-sandbox" },
+      async () => {
+        throw new SESv2ServiceException({
+          name: "AccessDeniedException",
+          $fault: "client",
+          $metadata: { httpStatusCode: 403, attempts: 1, requestId: "fixture" },
+          message: "User: private " + text + "\n" + body.to.address,
+        });
+      },
+    );
+    assert.deepEqual(
+      await transport.sendOnce(mail, new AbortController().signal),
+      { outcome: "not_accepted", reason: "permission" },
+    );
+    assert.deepEqual(logs.splice(0), [
+      ["SES mailbox handoff denied", "403 AccessDeniedException" + hint],
+    ]);
+  }
+});
+
 test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no retry", async (t) => {
   const { app, r } = lab("mailbox");
   const { body } = services(app);

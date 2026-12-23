@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- **M3-02, M3-03** · [Stockholm sandbox](docs/runbooks/amazon.md#yeni-alıcı) now uses verified SES identities with a temporary recipient policy and the regional sandbox quota. Live startup verified. The standalone named mailbox profile keeps its fixed list. No message sent or production request filed.
+- **M3-02, M3-03, M3-05** · [Stockholm access review](docs/roadmap/phases/03-ses/qualification.md#stockholm-access-review) records a refused test, dispatch shutdown and subsequent request for more information from AWS Support. Production access remains disabled. Future confirmed test refusals can include redacted resource and policy hints. No API or retry changes.
+
+- **M3-02, M3-03** · [Stockholm sandbox](docs/runbooks/amazon.md#yeni-alıcı) now uses verified SES identities with a temporary recipient policy and the regional sandbox quota. Live startup verified. The standalone named mailbox profile keeps its fixed list. The startup checks did not send a message or file a production request.
 
 - **M3-02, M3-03, M4b-01, M4b-02** · [Local Amazon console](docs/runbooks/amazon.md) with a private staging profile, temporary AWS sessions, mTLS, one confirmed recipient and targeted dispatch. Persistent local PostgreSQL and restricted staff reports use the existing schema. No new public fields, AWS provisioning, automatic sending or production authorization. Offline demos and CI stay synthetic.
 

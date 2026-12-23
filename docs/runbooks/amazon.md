@@ -2,6 +2,8 @@
 
 23 Aralık 2026 · M3-02, M3-03, M4b-01, M4b-02 · [Karar 0014](../decisions/0014-amazon-console.md) · [Sağlayıcı koşulları](ses.md#named-mailbox-tests)
 
+**23 Aralık 2026 · [Stockholm durumu](../roadmap/phases/03-ses/qualification.md#stockholm-access-review).** Üretim erişimi kapalı ve AWS destek ekibi ek bilgi istedi. Test oturumu durduruldu ve gönderim izni kaldırıldı. Bu kurulumda `pnpm dev:check` ve `pnpm dev` yetki kontrolünde durur. Yeni bir test kapsamı onaylanana kadar gönderimi kapalı tutun. `pnpm demo:staff` yalnızca sentetik deneme içindir.
+
 ## Başlatma
 
 Bu kurulum tek kullanıcılı, güvenilir bir bilgisayarda Stockholm bölgesinde gerçek bir posta kutusu denemesi içindir. Gerçek e-posta ve AWS maliyeti oluşabilir. [Yerel araçlara](../engineering/delivery.md) ek olarak çalışan yerel Docker ve [tarayıcı oturumunu destekleyen AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) gerekir. Önce aşağıdaki özel kurulum ve hesap onayı tamamlanmış olmalı.
@@ -39,6 +41,8 @@ Konsoldaki **SES’te adres doğrula** bağlantısı [Stockholm kimliklerini](ht
 
 ## Sorun ve geri dönüş
 
-`401` için terminaldeki geçerli bağlantıyı kullanın. `403` için seçili posta kutusu ve kopya alanlarını kontrol edin. `ses_busy` için ilk isteğin sonucunu bekleyin. `ses_not_ready` için bekleyen gönderim, son 24 saatin denemeleri, kuyruk sağlığı, geri dönüş veya şikâyet kaydı ve AWS oturumunu inceleyin. Yeni bir anahtar üretmeyin. Bağlantı kesilirse uygulama defterinden son durumu sorgulayın.
+API’den `401` alınca terminaldeki geçerli bağlantıyı kullanın. API’den `403` alınca seçili posta kutusu ve kopya alanlarını kontrol edin. `ses_busy` için ilk isteğin sonucunu bekleyin. `ses_not_ready` için bekleyen gönderim, son 24 saatin denemeleri, kuyruk sağlığı, geri dönüş veya şikâyet kaydı ve AWS oturumunu inceleyin. Yeni bir anahtar üretmeyin. Bağlantı kesilirse uygulama defterinden son durumu sorgulayın.
+
+API `202` döndürdükten sonra durum `failed` olursa işçi terminalini kontrol edin. `SES mailbox handoff denied 403 AccessDeniedException`, SES’in gönderimi reddettiğini gösterir. Varsa `sender-identity`, `recipient-identity`, `shared-identity` veya `configuration-set` etiketiyle belirtilen kaynağı, rolü ve geçici oturum politikasını inceleyin. Etiket yalnızca ipucudur. Ham AWS hatasını paylaşmayın. Yetkiyi genişletmeden ve yeniden göndermeden önce nedeni doğrulayın.
 
 Durdurmak için önce yeni gönderimleri duraklatın. İşçiyi kapatın, gönderici yetkisini kaldırın ve [kuşkulu girişimleri inceleyin](ses.md#named-mailbox-tests). Geciken olaylar için SNS, SQS, hata kuyruğu, asıl defter ve anahtarları saklayın. Gerekirse [yalıtılmış okuyucuyu](private.md) aynı kayıt ve yeni dönemle ayrı çalıştırın. Duruş sırasında gelen olaylar kuyruk saklama süresine tabidir. Çalışan bir tüketici olmadan canlı takibi varsaymayın. `pnpm demo:staff` yalnız sentetik örneklerle 3100–3102 portlarında çalışır.
