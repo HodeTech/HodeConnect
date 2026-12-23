@@ -125,6 +125,7 @@ function resources(
     configurationSet: {
       name: r.configurationSet,
       sendingEnabled: true,
+      DeliveryOptions: { TlsPolicy: "REQUIRE" },
       engagementMetrics: "DISABLED",
       destinations: [
         {
@@ -147,7 +148,27 @@ function resources(
       KmsMasterKeyId: prefix("kms") + "key/" + target.topicKeyId,
       policy: publisher("ses.amazonaws.com", "sns:Publish", topic, config),
     },
+    // Normalized publication permissions only. Administrative statements
+    // and grants are separately reviewed. This is not a deployable key policy.
+    kms: {
+      keyArn: prefix("kms") + "key/" + target.topicKeyId,
+      enabled: true,
+      publication: policy({
+        Sid: "AllowBoundSesPublication",
+        Effect: "Allow",
+        Principal: { Service: "ses.amazonaws.com" },
+        Action: ["kms:GenerateDataKey*", "kms:Decrypt"],
+        Resource: "*",
+        Condition: {
+          StringEquals: {
+            "aws:SourceAccount": r.account,
+            "kms:EncryptionContext:aws:sns:topicArn": topic,
+          },
+        },
+      }),
+    },
     subscription: {
+      confirmed: true,
       TopicArn: topic,
       Protocol: "sqs",
       Endpoint: queue,
@@ -175,6 +196,14 @@ function resources(
       arn: dlq,
       SqsManagedSseEnabled: true,
       MessageRetentionPeriod: 345600,
+      policy: policy({
+        Sid: "DenyInsecureTransport",
+        Effect: "Deny",
+        Principal: "*",
+        Action: "sqs:*",
+        Resource: dlq,
+        Condition: { Bool: { "aws:SecureTransport": "false" } },
+      }),
       RedriveAllowPolicy: {
         redrivePermission: "byQueue",
         sourceQueueArns: [queue],

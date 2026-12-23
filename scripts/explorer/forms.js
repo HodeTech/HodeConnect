@@ -32,6 +32,7 @@ export function setupForms(el, json, reset) {
       before: el("before").value,
       post: el("afterScript").value,
       accept: el("accept").value,
+      media: el("media").value,
     });
     status();
     reset();
@@ -69,7 +70,10 @@ export function setupForms(el, json, reset) {
     el("before").value = draft?.before ?? "";
     el("afterScript").value = draft?.post ?? "";
     targets = { "headers.Accept": "accept" };
-    if (op.requestBody) targets["headers.Content-Type"] = "media";
+    if (op.requestBody) {
+      targets["headers.Content-Type"] = "media";
+      el("media").value = draft?.media ?? formats[0];
+    }
     for (const param of op.parameters) {
       if (param.in === "query") targets["params." + param.name] = param.name;
     }

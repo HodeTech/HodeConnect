@@ -7,6 +7,13 @@ import { registry } from "./access/registry.js";
 import { control } from "./access/control.js";
 
 async function main() {
+  if (Object.keys(process.env).some((key) => key.startsWith("HM_"))) {
+    console.error(
+      "Legacy environment rejected. Migrate all service settings to HC_*.",
+    );
+    process.exitCode = 1;
+    return;
+  }
   const { HC_CONTROL_DB, HC_REGISTRY } = process.env;
   if (!HC_CONTROL_DB || !HC_REGISTRY) throw Error();
   const apps = registry(decode(protectedFile(HC_REGISTRY, 1048576)));

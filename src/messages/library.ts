@@ -44,6 +44,38 @@ export type Version = Omit<Content, "copy"> & {
   definition: ReturnType<typeof definition>;
 };
 
+// Compare assertion keywords and actual content, ignoring only descriptive
+// metadata on the supported flat schema. Never strip keys from user data.
+function contract(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const {
+    description: _description,
+    title: _title,
+    examples: _examples,
+    ...rest
+  } = value as Record<string, unknown>;
+  if (
+    rest.properties &&
+    typeof rest.properties === "object" &&
+    !Array.isArray(rest.properties)
+  )
+    rest.properties = Object.fromEntries(
+      Object.entries(rest.properties).map(([k, v]) => [k, contract(v)]),
+    );
+  return rest;
+}
+export function compatible(a: Version["definition"], b: Version["definition"]) {
+  const comparable = (d: Version["definition"]) =>
+    canonicalize({ ...d, variables: contract(d.variables) });
+  return comparable(a) === comparable(b);
+}
+
+export class IncompatibleTemplate extends Problem {
+  constructor() {
+    super(503, "unavailable");
+  }
+}
+
 // Recheck persisted source and contract before use. The registry still owns
 // every grant, including the brand, sender domain and allowed locales.
 export function checkedContent(app: App, row: Version): Content {
@@ -52,10 +84,17 @@ export function checkedContent(app: App, row: Version): Content {
   const imported = id === base && version === 1;
   if (!product || (!imported && !editable(app)))
     throw new Problem(403, "forbidden");
-  const copy = imported
-    ? product.copy
-    : validCopy(product, row.definition.copy);
-  if (canonicalize(definition(product, copy)) !== canonicalize(row.definition))
-    throw Error("Incompatible stored template");
-  return { id, base, version, copy: row.definition.copy };
+  let copy = product.copy;
+  if (!imported) {
+    try {
+      copy = validCopy(product, row.definition.copy);
+    } catch (error) {
+      if (error instanceof Problem && error.code === "invalid_template")
+        throw new IncompatibleTemplate();
+      throw error;
+    }
+  }
+  if (!compatible(definition(product, copy), row.definition))
+    throw new IncompatibleTemplate();
+  return { id, base, version, copy };
 }

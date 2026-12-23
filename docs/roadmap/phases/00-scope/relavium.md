@@ -1,6 +1,6 @@
 # M0-01 · Relavium Portal notification inventory
 
-**22 December 2026 · Product and platform owners · Active · Local self-review.** Offline requirements and schema comparison on HodeConnect [4e8769e](https://github.com/HodeTech/HodeConnect/commit/4e8769e141cc0029605d08d69b1ac1204ecb4c3f) plus this change. Portal inputs were the local ADR-0013, `docs/reference/hodeconnect.md` and the P02, P06–P12 plans on top of [4d72c00](https://github.com/HodeTech/relavium-portal/commit/4d72c00df56228ddb22ab8007dfa1a56b3199d0a). The Portal mail profile was still uncommitted. Record immutable producer and consumer revisions together before qualifying a binding.
+**22 December 2026 · Product and platform owners · Active · Local self-review.** Offline requirements and schema comparison on HodeConnect [4e8769e](https://github.com/HodeTech/HodeConnect/commit/4e8769e141cc0029605d08d69b1ac1204ecb4c3f) plus this change. Portal inputs were the local ADR-0013, `docs/reference/hodemail.md` and the P02, P06–P12 plans on top of [4d72c00](https://github.com/HodeTech/relavium-portal/commit/4d72c00df56228ddb22ab8007dfa1a56b3199d0a). The Portal mail profile was still uncommitted. Record immutable producer and consumer revisions together before qualifying a binding.
 
 ## Scope
 

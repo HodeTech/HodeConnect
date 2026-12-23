@@ -44,6 +44,19 @@ test("M3-02 | private test profiles opt in independently and never echo recipien
   }
   assert.throws(() => verifySesStartup([app], "all", env));
   const second = lab("matrix").app;
+  for (const mode of ["intake", "worker"])
+    assert.throws(
+      () =>
+        verifySesStartup([second, second], mode, {
+          ...env,
+          HC_ALLOW_SIMULATOR: "yes",
+        }),
+      /SES route not authorized/,
+    );
+  const restored = structuredClone(app);
+  restored.catalog!.generation++;
+  assert.notEqual(leaseRoute(restored), leaseRoute(app));
+  assert.equal(evidenceRoute(restored), evidenceRoute(app));
   const combined = {
     ...env,
     HC_ALLOW_SIMULATOR: "yes",
@@ -286,6 +299,49 @@ test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no re
     settlement("dispatching", result, deadline, deadline, 1, 3, 0),
     { state: "expired" },
   );
+  for (const [name, status] of [
+    ["TooManyRequestsException", 429],
+    ["MessageRejected", 400],
+    ["BadRequestException", 400],
+    ["NotFoundException", 404],
+    ["SendingPausedException", 400],
+    ["MailFromDomainNotVerifiedException", 400],
+    ["AccountSuspendedException", 400],
+    ["LimitExceededException", 400],
+  ] as const) {
+    for (const count of [1, 2, undefined]) {
+      const provider = new SesTransport(r, async (cmd) => {
+        assert.deepEqual(cmd.input.Destination, {
+          ToAddresses: [mail.to.address],
+        });
+        throw service(name, status, count);
+      });
+      const rejected = await provider.sendOnce(
+        { ...mail, to: { ...mail.to, displayName: "Çağrı" } },
+        new AbortController().signal,
+      );
+      if (count === 1) {
+        assert.deepEqual(rejected, {
+          outcome: "not_accepted",
+          reason: status === 429 ? "throttled" : "policy",
+        });
+        if (status === 429)
+          assert.equal(
+            settlement(
+              "dispatching",
+              rejected,
+              new Date(+deadline - 60000),
+              deadline,
+              1,
+              3,
+              0,
+            )?.state,
+            "retry_wait",
+          );
+      } else assert.equal(rejected.outcome, "unknown");
+    }
+  }
+  logs.length = 0;
   const missing = service("AccessDeniedException", 403, 1);
   delete missing.$metadata.requestId;
   const empty = service("AccessDeniedException", 403, 1);

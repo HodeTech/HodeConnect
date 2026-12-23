@@ -11,6 +11,15 @@ import { resolve, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 
+if (process.argv.length === 3 && process.argv[2] === "--help") {
+  console.log("Usage: node scripts/observe.mjs [check]");
+  process.exit(0);
+}
+if (
+  process.argv.length !== 2 &&
+  !(process.argv.length === 3 && process.argv[2] === "check")
+)
+  throw Error("Usage: node scripts/observe.mjs [check]");
 const check = process.argv[2] === "check";
 if (check)
   execFileSync(
@@ -134,7 +143,7 @@ try {
   write(
     "099.sql",
     `create role hodeconnect login password '${password}' noinherit nosuperuser nobypassrls;
- grant select,insert,update on hm_stream to hodeconnect;
+ grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
  grant select,insert,update,delete on hm_message to hodeconnect;
  grant select,insert,delete on hm_event to hodeconnect;
  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;

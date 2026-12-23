@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import { validCapabilities } from "../../src/api/openapi.js";
-import { plan, prepare, editorJSON } from "./steps.js";
+import { plan, prepare, editorJSON, evaluate } from "./steps.js";
 
+const contracts = new URL("../../../contracts/", import.meta.url);
 const prose = z.string().trim().min(1).max(2048);
 const dictionary = z.record(prose, prose);
 const operation = z.strictObject({
@@ -67,11 +68,21 @@ function sameKeys(actual: object, expected: string[]) {
     Object.keys(actual).length !== expected.length ||
     expected.some((key) => !Object.hasOwn(actual, key))
   )
-    throw Error("Console overlay and OpenAPI disagree");
+    throw new OverlayMismatch(
+      "Console overlay missing " +
+        expected.filter((k) => !Object.hasOwn(actual, k)).join(",") +
+        " extra " +
+        Object.keys(actual)
+          .filter((k) => !expected.includes(k))
+          .map((k) => k.replace(/[^a-zA-Z0-9./{}_-]/g, "?").slice(0, 60))
+          .slice(0, 8)
+          .join(","),
+    );
 }
+export class OverlayMismatch extends Error {}
 export function consoleContract(source: string) {
   const update = overlay.parse(parse(source)).actions[0].update;
-  const spec = parse(readFileSync("contracts/openapi.yaml", "utf8"));
+  const spec = parse(readFileSync(new URL("openapi.yaml", contracts), "utf8"));
   sameKeys(update.paths, Object.keys(spec.paths));
   spec["x-hodeconnect-console"] = update["x-hodeconnect-console"];
   const variables = new Map<string, string>();
@@ -128,10 +139,7 @@ export function consoleContract(source: string) {
           const { externalValue } = examples[name];
           if (!/^\.\/examples\/[a-z0-9-]+\.json$/.test(externalValue))
             throw Error("Expected a local fixture");
-          const body = readFileSync(
-            "contracts/" + externalValue.slice(2),
-            "utf8",
-          );
+          const body = readFileSync(new URL(externalValue, contracts), "utf8");
           examples[name] = { summary, value: JSON.parse(body) };
           samples.push(body);
         }
@@ -139,7 +147,29 @@ export function consoleContract(source: string) {
         if (meta.examples) throw Error("Unexpected request examples");
         samples.push(undefined);
       }
-      plan(editorJSON(meta.after), variables);
+      const program = plan(editorJSON(meta.after), variables);
+      for (const code of Object.keys(op.responses).filter((k) =>
+        /^2\d\d$/.test(k),
+      )) {
+        const response = op.responses[code];
+        const body = response.content["application/json"].example;
+        const headers = Object.fromEntries(
+          Object.keys(response.headers ?? {}).map((name) => [
+            name.toLowerCase(),
+            "sample",
+          ]),
+        );
+        if (
+          !evaluate(
+            program,
+            { status: Number(code), body, headers },
+            new Map(variables),
+          ).every((r) => r.pass)
+        )
+          throw new OverlayMismatch(
+            "Console example checks failed for " + op.operationId + " " + code,
+          );
+      }
       for (const sample of samples)
         prepare(editorJSON(meta.before), fields, sample, variables, {
           now: 0,
@@ -154,24 +184,17 @@ export function consoleContract(source: string) {
 }
 
 export function consoleFiles(api: string) {
-  let previous: string | undefined;
-  const files = new Map<string, [string, string]>();
-  return (path: string) => {
+  // Only explicit model/download requests read files. Rebuild all inputs
+  // together so editing a linked example never leaves stale cached bytes.
+  return (path: string): [string, string] | undefined => {
     if (path !== "/model.json" && path !== "/openapi.yaml") return;
     const source = readFileSync(
-      "contracts/openapi.console.overlay.yaml",
+      new URL("openapi.console.overlay.yaml", contracts),
       "utf8",
     );
-    if (source !== previous) {
-      const spec = consoleContract(source);
-      const yaml = stringify(spec, { lineWidth: 0 });
-      files.set("/model.json", [
-        "application/json",
-        JSON.stringify({ api, spec }),
-      ]);
-      files.set("/openapi.yaml", ["application/yaml", yaml]);
-      previous = source;
-    }
-    return files.get(path);
+    const spec = consoleContract(source);
+    return path === "/model.json"
+      ? ["application/json", JSON.stringify({ api, spec })]
+      : ["application/yaml", stringify(spec, { lineWidth: 0 })];
   };
 }

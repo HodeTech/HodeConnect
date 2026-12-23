@@ -61,7 +61,10 @@ test("M1-01 | reject unknown fields, malformed scripts, unsupported headers and 
     '{"body.prototype":"x"}',
     " ".repeat(4097),
   ])
-    assert.throws(() => prepare(rule, fields, source, vars, context));
+    assert.throws(
+      () => prepare(rule, fields, source, vars, context),
+      /JSON|4096|Gövde|alan|Başlıklar|Değişken/,
+    );
   assert.throws(() =>
     prepare('{"body.reference":"x"}', fields, undefined, vars, context),
   );
@@ -80,7 +83,10 @@ test("M1-01 | reject unknown fields, malformed scripts, unsupported headers and 
       ),
     }),
   ])
-    assert.throws(() => plan(rule, vars));
+    assert.throws(
+      () => plan(rule, vars),
+      /JSON|Yanıt|[Aa]lan|yolu|[Dd]eğişken|save|[Kk]ayıt/,
+    );
   assert.equal(vars.size, 0);
 });
 

@@ -41,9 +41,9 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T33 | Invalid placeholders, colors, destination, locale or caller-supplied brand | Fail before dispatch. Trusted text renders identically in independent processes and HTML escapes all values. |
 | T34 | Queue under one generation, publish a second, restart a stale worker, then drain or revoke | Admission and discovery agree. Retained revisions render original copy. Removed grants stop the job. Stale processes cannot fall back. |
 | T35 | Attempt to release without owner approval, rollback evidence or simulator proof | M2c precedes M3 and M4. A local test alone never qualifies a product. |
-| T36 | Cross application assertions, template discovery, visible and blind copies, quota exhaustion and replay | Reject mixed owners and unauthorized copies. Admit the entire intent once. Track, restrict and settle each envelope separately without leaking blind addresses. |
+| T36 | Cross application assertions, template discovery, visible and blind copies, quota exhaustion and replay | Reject mixed owners and unauthorized copies. Admit the entire intent once, including crash replay. Reject incomplete groups. Track, restrict and settle each envelope separately without leaking blind addresses. |
 | T37 | Save concurrently, preview without admission, publish and roll back, then disable and delete across a restart and a stale restore | One editor wins. Scope and variable rules hold. Jobs retain the admitted source. No retired work revives. A stale restore stays frozen. |
-| T38 | Replay an implicit email as explicit email, try a different channel and migrate an existing scope | The same IDs return. Unsupported channels never queue. Scope assertions, stored payloads, denials and ledger access remain consistent. |
+| T38 | Replay an implicit email as explicit email, try a different channel and migrate an existing scope | The same IDs return. Unsupported channels return a schema-valid 422 and never queue. Scope assertions, stored payloads, denials and ledger access remain consistent. |
 
 ## Relavium inventory · 22 December 2026
 
@@ -125,7 +125,7 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 
 22 December 2026 · M2-09 and M2-10 · [PR #1](https://github.com/HodeTech/HodeConnect/pull/1) merged into `main` as [44893d7](https://github.com/HodeTech/HodeConnect/commit/44893d7e9823ebb4c43b760a7572d9776a992263). All 12 review threads were resolved. The merge and reviewed head `7d79bde` have identical Git trees.
 
-- The [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51028487123) and [development push](https://github.com/HodeTech/HodeConnect/actions/runs/51028480644) passed synthetic verification, including catalog, recovery, load, observability and release rehearsals. On the final PR revision CodeRabbit reported a rate limit, Sourcery skipped review and SonarCloud was cancelled. The [main job](https://github.com/HodeTech/HodeConnect/actions/runs/51030906707) could not start. [M2-09](phases/02-hardening/operations.md#pr-1-merge) tracks that gap and the local verification of the merge.
+- The [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51028487123) and [development push](https://github.com/HodeTech/HodeConnect/actions/runs/51028480644) passed synthetic verification, including catalog, recovery, load, observability and release rehearsals. On the final PR revision CodeRabbit reported a rate limit, Sourcery skipped review and SonarCloud was cancelled. The [main rerun](https://github.com/HodeTech/HodeConnect/actions/runs/51030906707/attempts/2) passed after the initial block. [M2-09](phases/02-hardening/operations.md#pr-1-merge) tracks analysis gaps and local verification of the merge.
 - [M2-10](phases/02-hardening/documentation.md) recorded local completion of M1, M2 and M2b. M0-01 through M0-04, M2c-05 and M2c-07 remain active. M2c-08 retains local evidence only. The [seven decisions](phases/00-scope/review.md) and the gates for M3 and M4 are unchanged. No release scenario received production approval.
 
 ## M3 preparation · 22 December 2026
@@ -164,3 +164,14 @@ Local synthetic checks on Darwin arm64 with Docker PostgreSQL 16 and the isolate
 ## 23 December 2026 · M1-05 · 0.7.0
 
 [T01–03, T09, T12, T17, T36, T38](phases/01-rest/connect.md) · Synthetic local PostgreSQL, HTTP and browser runs on the renamed checkout. Scope migration, previous assertion handling, fixed v1 compatibility vectors and email idempotency passed. The [SMS assessment](phases/06-service-mail/README.md) is planned only. No external delivery is qualified.
+
+## PR 2 · 23 December 2026 · Review of 2030c47
+
+Platform, backend and operations · [Changes, methods and decisions](phases/02-hardening/operations.md#pr-2-review). Local synthetic evidence only.
+
+| Cases | Responsible tasks and result | Remaining evidence |
+| --- | --- | --- |
+| T01–T05, T36, T38 | [M1-01, M1-02, M1-05](phases/01-rest/connect.md) · Console retries, channel errors, old scopes, missing copies and crash replay passed. | Product integration and owner review. |
+| T09, T12, T15, T17, T37 | [M2-05, M2-09](phases/02-hardening/operations.md#pr-2-review), [M2c-09](phases/02c-catalog/library.md) · Migration owner, grant checks, isolated restore, concurrent editing, pinned job failure and withdrawal passed. | Independent restore inventory, operational freeze and retention approval. |
+| T11, T16, T27 | [M2-07](../engineering/performance.md), [M2b-05](phases/02b-observability/implementation.md) · Short load, quota, rule and outage checks passed. | Sustained target load, ingress metrics and independent paging. |
+| T08, T10, T11, T14, T15 | [M3-01 through M3-05](phases/03-ses/qualification.md) · 15 offline tests passed. | Account, IAM, DNS, mailbox and budget review. Resolve prior unknown delivery independently. |

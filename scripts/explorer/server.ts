@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
-import { consoleFiles } from "./contract.js";
+import { consoleFiles, OverlayMismatch } from "./contract.js";
 import { accepts, formats } from "./steps.js";
 import { digest, registry, scope } from "../../src/access/registry.js";
 
@@ -8,7 +8,7 @@ const max = 32768;
 
 // The API token belongs to the disposable demo harness. Never inject it into
 // HTML, accept a target URL from the browser or follow an upstream redirect.
-function allowed(method: string, path: string) {
+export function allowed(method: string, path: string) {
   if (method === "GET")
     return (
       path === "/v1/templates" ||
@@ -43,25 +43,58 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
     scope(app) !== "hodetech/sample/backend/development" ||
     app.route.type !== "sink" ||
     !app.enabled ||
-    app.credentials.length !== 1 ||
+    (app.credentials.length !== 1 &&
+      !(
+        app.credentials.length === 2 &&
+        app.credentials[1]?.scopes.length === 1 &&
+        app.credentials[1]?.scopes[0] === "templates.manage"
+      )) ||
+    app.credentials[0]?.scopes.includes("templates.manage") ||
     app.credentials[0]?.sha256 !== digest(token)
   )
     throw Error("Expected the local sample sink");
 
   const contract = consoleFiles(api);
   const files = new Map<string, [string, string]>([
-    ["/", ["text/html", readFileSync("scripts/explorer/index.html", "utf8")]],
+    [
+      "/",
+      [
+        "text/html",
+        readFileSync(
+          new URL("../../../scripts/explorer/index.html", import.meta.url),
+          "utf8",
+        ),
+      ],
+    ],
     [
       "/app.js",
-      ["text/javascript", readFileSync("scripts/explorer/app.js", "utf8")],
+      [
+        "text/javascript",
+        readFileSync(
+          new URL("../../../scripts/explorer/app.js", import.meta.url),
+          "utf8",
+        ),
+      ],
     ],
     [
       "/forms.js",
-      ["text/javascript", readFileSync("scripts/explorer/forms.js", "utf8")],
+      [
+        "text/javascript",
+        readFileSync(
+          new URL("../../../scripts/explorer/forms.js", import.meta.url),
+          "utf8",
+        ),
+      ],
     ],
     [
       "/guide.js",
-      ["text/javascript", readFileSync("scripts/explorer/guide.js", "utf8")],
+      [
+        "text/javascript",
+        readFileSync(
+          new URL("../../../scripts/explorer/guide.js", import.meta.url),
+          "utf8",
+        ),
+      ],
     ],
     [
       "/steps.js",
@@ -72,7 +105,13 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
     ],
     [
       "/style.css",
-      ["text/css", readFileSync("scripts/explorer/style.css", "utf8")],
+      [
+        "text/css",
+        readFileSync(
+          new URL("../../../scripts/explorer/style.css", import.meta.url),
+          "utf8",
+        ),
+      ],
     ],
   ]);
 
@@ -105,6 +144,8 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
       }
       try {
         if (
+          req.socket.localAddress !== "127.0.0.1" ||
+          req.socket.remoteAddress !== "127.0.0.1" ||
           req.headers.host !== host ||
           req.headersDistinct.host?.length !== 1 ||
           (req.headers.origin !== undefined &&
@@ -115,7 +156,8 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
         if (method === "GET" && !file) {
           try {
             file = contract(path);
-          } catch {
+          } catch (error) {
+            if (error instanceof OverlayMismatch) console.error(error.message);
             return stop(503, "demo_contract_invalid");
           }
         }
@@ -172,9 +214,18 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
           signal: AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]),
         });
         const data = await result.text();
-        if (result.headers.get("content-type") !== "application/json")
+        if (
+          !/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i.test(
+            result.headers.get("content-type") ?? "",
+          )
+        )
           return stop(502, "demo_unavailable");
-        for (const key of ["x-request-id", "retry-after", "location"]) {
+        for (const key of [
+          "x-request-id",
+          "retry-after",
+          "location",
+          "www-authenticate",
+        ]) {
           const value = result.headers.get(key);
           if (value) res.setHeader(key, value);
         }

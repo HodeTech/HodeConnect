@@ -56,7 +56,7 @@ export function verifySesStartup(
     (simulator && env.HC_ALLOW_SIMULATOR !== "yes") ||
     (test && env.HC_ALLOW_SES_TEST !== "yes") ||
     // SDK clients in a process share a credential chain.
-    (test &&
+    ((test || simulator) &&
       mode !== "api" &&
       apps.filter((a) => a.route.type !== "sink").length !== 1) ||
     (mode === "intake" && !simulator && !test)

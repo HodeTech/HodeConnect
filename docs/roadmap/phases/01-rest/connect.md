@@ -17,3 +17,7 @@ Ayrı yerel oturumda Brave 1440 ve 390 piksel genişliklerde kapsamlı gönderim
 ## Geçiş ve geri dönüş
 
 [Geçiş rehberini](../../../engineering/delivery.md#hodeconnect-07) izleyin. Yazarları ve gönderimi durdurun. Mevcut 008 verisini koruyun. Şema, istemci ayarları ve gözlem araçlarını birlikte güncelleyin. Sorunda gönderimi kapalı tutarak 009 ile uyumlu ileri düzeltme uygulayın. Erişim iptallerini ve şablon geçmişini koruyun. [M6-08](../06-service-mail/README.md) yalnız gelecekteki SMS değerlendirmesidir.
+
+## PR 2 · M1-01, M1-02, M1-05 · 23 Aralık 2026
+
+[T36 ve T38](../../acceptance.md) için [kanal hatası](../../../../contracts/openapi.yaml), [eski kapsam başlığı, alıcı ve tekrar anahtarı](../../../../test/scoped-submission.test.ts), [çökme ve tekrar](../../../../test/crash.test.ts) kontrolleri eklendi. v1 alıcı etiketinde alan adı küçük harfe çevrilir, yerel bölüm korunur. Tek istekte yalnız harf büyüklüğüyle ayrılan adresler birlikte kabul edilmez. Eski müşteri kayıtlarını, kısıtları veya yinelenen istekleri farklı kimliklere bağlayacak bir dönüşüm yapılmadı. Eski ortam ayarları açık hata üretir. [Geçiş ve geri dönüş kaydı](../02-hardening/operations.md#pr-2-review).

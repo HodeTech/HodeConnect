@@ -786,7 +786,7 @@ test("M2-06 | private readers migrate legacy version zero without changing ident
   assert(await dispatch(send, app, new Sink()));
 });
 
-test("M2-05 | all five operations advertise process backpressure with Retry-After", async (t) => {
+test("M2-05 | all six operations advertise process backpressure with Retry-After", async (t) => {
   const app = fixture("traffic");
   const { write } = services(app);
   await write.ready(app);
@@ -801,6 +801,7 @@ test("M2-05 | all five operations advertise process backpressure with Retry-Afte
   assert(address && typeof address !== "string");
   for (const [verb, path] of [
     ["GET", "capabilities"],
+    ["GET", "templates"],
     ["GET", "events"],
     ["GET", "messages/msg_0123456789abcdef"],
     ["POST", "messages"],
@@ -1171,4 +1172,24 @@ test("M2-05 | profile withdrawal fences the previous grant without losing its ho
   ]);
   await write.ready(app);
   assert(await dispatch(send, app, new Sink()));
+});
+
+test("M1-05 | mixed legacy environment stops before loading credentials in every process", async () => {
+  const { spawnSync } = await import("node:child_process");
+  for (const entry of ["main", "operator"])
+    for (const mode of ["all", "worker", "api", "intake"]) {
+      const result = spawnSync(
+        process.execPath,
+        ["dist/src/" + entry + ".js"],
+        {
+          env: { HC_MODE: mode, HM_OBSERVABILITY: "must-never-appear" },
+          timeout: 10000,
+          encoding: "utf8",
+        },
+      );
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Legacy environment rejected/);
+      assert.doesNotMatch(result.stderr, /must-never-appear/);
+      if (entry === "operator") break;
+    }
 });

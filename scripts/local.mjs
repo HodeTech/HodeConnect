@@ -1,6 +1,6 @@
+import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { createInterface } from "node:readline";
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,9 +19,30 @@ const review = process.argv[2] === "review";
 const bench = process.argv[2] === "quota";
 const consoleDemo = process.argv[2] === "demo-ui";
 const demo = consoleDemo || process.argv[2] === "demo";
-if (consoleDemo && process.argv.length !== 3) throw Error("Use pnpm demo:ui");
-if (!(test || load || restore || review || bench || demo))
-  throw Error("Expected test, ses, load, restore, review, quota or demo");
+const usage =
+  "Usage: node scripts/local.mjs test|ses|restore|quota|review|demo-ui|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+const args = process.argv.slice(3);
+if (
+  (process.argv[2] === "--help" && !args.length) ||
+  (args.length === 1 && args[0] === "--help")
+) {
+  console.log(usage);
+  process.exit(0);
+}
+if (
+  !(test || load || restore || review || bench || demo) ||
+  (load
+    ? !(
+        args.length === 0 ||
+        (args.length === 1 &&
+          ["smoke", "--full", "--soak", "--burst"].includes(args[0])) ||
+        (args.length === 2 &&
+          args[0] === "--burst" &&
+          ["1", "4"].includes(args[1]))
+      )
+    : args.length > Number(demo && !consoleDemo))
+)
+  throw Error(usage);
 const project = demo ? process.argv[3] : undefined;
 const preview = project
   ? JSON.parse(readFileSync("contracts/catalog/examples.json", "utf8")).find(
@@ -80,9 +101,14 @@ process.on("SIGTERM", stop);
 // scoped setting. Demo, load and recovery use the clean-install scripts.
 function bootstrap(n) {
   const sql = readFileSync("db/00" + n + ".sql", "utf8");
-  return test
+  // Only 001–008 model the installed release. Apply 009 verbatim.
+  if (test && n === 9) return sql;
+  const migration = test
     ? sql.replaceAll("hodeconnect.scope", v1Namespace + ".scope")
     : sql;
+  // The populated upgrade fixture controls the owner transaction itself.
+  if (test && (n === 6 || n === 7)) return migration;
+  return "set role hm_migrator;\n" + migration + "\nreset role;";
 }
 async function prepare(port) {
   const admin = new Pool({
@@ -101,6 +127,9 @@ async function prepare(port) {
       }
     }
     await verifyLab(admin, nonce, "postgres");
+    await admin.query(`create role hm_migrator nosuperuser nobypassrls noinherit;
+      grant create on database postgres to hm_migrator;
+      grant create on schema public to hm_migrator;`);
     await admin.query(bootstrap(1));
     await admin.query(bootstrap(2));
     await admin.query(bootstrap(3));
@@ -118,13 +147,45 @@ async function prepare(port) {
       await admin.query(bootstrap(7));
     }
     await admin.query(bootstrap(8));
-    await admin.query(readFileSync("db/009.sql", "utf8"));
+    const upgrade = bootstrap(9);
+    if (test) {
+      const owner = await admin.connect();
+      try {
+        await owner.query("set role hm_migrator");
+        assert(upgrade.includes("commit;"));
+        await assert.rejects(
+          owner.query(upgrade.replace("commit;", "select 1/0; commit;")),
+          { code: "22012" },
+        );
+        await owner.query("rollback");
+        await owner.query("select set_config($1,'legacy',false)", [
+          v1Namespace + ".scope",
+        ]);
+        assert.equal(
+          (await owner.query("select 1 from hm_message")).rowCount,
+          1,
+        );
+        await owner.query(upgrade);
+        await owner.query(upgrade);
+        assert.equal(
+          (
+            await owner.query(`select relname from pg_class where relnamespace in ('public'::regnamespace,'hm_private'::regnamespace)
+          and relkind in ('r','v') and relowner<>current_user::regrole
+          union all select proname from pg_proc where pronamespace in ('public'::regnamespace,'hm_private'::regnamespace)
+          and proowner<>current_user::regrole`)
+          ).rowCount,
+          0,
+        );
+      } finally {
+        owner.release(true);
+      }
+    } else await admin.query(upgrade);
     if (test) {
       const { verifyScopeUpgrade } = await import("./upgrade-check.mjs");
       await verifyScopeUpgrade(admin);
     }
     await admin.query(`create role hodeconnect login password '${rolePassword}' nosuperuser nobypassrls noinherit;
-  grant select,insert,update on hm_stream to hodeconnect;
+  grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
   grant select,insert,update,delete on hm_message to hodeconnect;
   grant select,insert,delete on hm_event to hodeconnect;
   grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;
@@ -192,7 +253,7 @@ try {
     };
     if (!demo && !bench && !review)
       env.HC_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
-    if (load || restore || review) env.HC_LAB_NONCE = nonce;
+    if (load || restore || review || bench) env.HC_LAB_NONCE = nonce;
     if (test)
       for (const { name, password } of serviceRoles)
         env["HC_" + name.slice(3).toUpperCase() + "_DB"] =
@@ -261,7 +322,7 @@ try {
         if (consoleDemo) {
           const { createExplorer } =
             await import("../dist/scripts/explorer/server.js");
-          explorer = createExplorer(selected, token);
+          explorer = createExplorer({ ...selected, credentials }, token);
           expiry = setTimeout(() => stop("SIGTERM"), 3600000);
         }
         console.log(
@@ -284,20 +345,27 @@ try {
                     "--test",
                     ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js",
                   ],
-        { env, stdio: consoleDemo ? ["ignore", "pipe", "inherit"] : "inherit" },
+        {
+          env,
+          stdio: consoleDemo
+            ? ["ignore", "inherit", "inherit", "ipc"]
+            : "inherit",
+        },
       );
       // events.once rejects on a spawn error, before any exit event.
       const exited = once(child, "exit");
       if (explorer) {
         // Publish the console only once this child owns the API port.
-        const lines = createInterface({ input: child.stdout });
         try {
-          const [line] = await Promise.race([once(lines, "line"), exited]);
+          const [ready] = await Promise.race([
+            once(child, "message", { signal: AbortSignal.timeout(30000) }),
+            exited,
+          ]);
           if (
             !stopping &&
-            line === "HodeConnect listening on http://127.0.0.1:3100"
+            ready?.event === "listening" &&
+            ready.port === 3100
           ) {
-            console.log(line);
             explorer.listen(3101, "127.0.0.1");
             await once(explorer, "listening");
             console.log("HodeConnect API console · http://127.0.0.1:3101");
@@ -306,9 +374,6 @@ try {
           stop("SIGTERM");
           await exited;
           throw error;
-        } finally {
-          lines.close();
-          child.stdout.pipe(process.stdout);
         }
       }
       const [code] = await exited;

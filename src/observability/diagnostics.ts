@@ -1,6 +1,7 @@
 import { observeConnectionLoss } from "../access/database.js";
 import { profileLimits } from "../access/domains.js";
-import { timingSafeEqual } from "node:crypto";
+import { join } from "node:path";
+import { X509Certificate, timingSafeEqual } from "node:crypto";
 import { createServer, type RequestListener } from "node:http";
 import { createServer as secureServer } from "node:https";
 import { tlsConfig, workload, protectedFile } from "../access/tls.js";
@@ -150,6 +151,24 @@ export async function startDiagnostics(
     ((isolated || tlsDir) && process.env.HC_OTLP === "on")
   )
     throw Error("Invalid private telemetry settings");
+  const apiDir = process.env.HC_API_TLS_DIR;
+  if (tlsDir && apiDir) {
+    if (tlsDir === apiDir) throw new Error("Separate TLS trust roots required");
+    const roots = (dir: string) => {
+      const pem = protectedFile(join(dir, "ca.pem"), 65536, true).toString(
+        "utf8",
+      );
+      const certificate =
+        /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
+      const blocks = pem.match(certificate);
+      if (!blocks || pem.replace(certificate, "").trim())
+        throw new Error("Invalid TLS trust roots");
+      return blocks.map((block) => new X509Certificate(block).fingerprint256);
+    };
+    const apiRoots = new Set(roots(apiDir));
+    if (roots(tlsDir).some((fp) => apiRoots.has(fp)))
+      throw new Error("Separate TLS trust roots required");
+  }
   if (apps.length > 16 || new Set(apps.map((a) => a.environment)).size !== 1)
     throw Error("Separate telemetry environments or split registry");
   const tokenFile = process.env.HC_METRICS_TOKEN_FILE;

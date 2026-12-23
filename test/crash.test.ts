@@ -361,3 +361,49 @@ test("M2-08 | T08, T10 | offline redrive isolates malformed evidence and replays
     ["queued", "dispatching", "delivered"],
   );
 });
+
+test("M2-08 | multi-recipient rollback and lost HTTP response preserve a single atomic intent", async () => {
+  const { app, caller, store, message, key, events, post } = fixture("copies");
+  const sample = JSON.parse(
+    readFileSync("contracts/catalog/console.json", "utf8"),
+  );
+  sample.catalog.scope = scope(app);
+  for (const p of sample.catalog.products) p.owner = scope(app);
+  app.catalog = sample.catalog;
+  app.from = sample.from;
+  app.support = sample.support;
+  app.accountOrigin = sample.accountOrigin;
+  app.limitPerMinute = 3;
+  message.to.cc = [{ address: "cc@example.org" }];
+  message.to.bcc = [{ address: "bcc@example.org" }];
+  await store.ready(app);
+  const broken = new Aborted(pool, vault, () => now);
+  await assert.rejects(broken.submit(caller, message, key), { code: "22012" });
+  assert.deepEqual(await events(), []);
+  const { admitted, response } = await exercise(
+    { app, now, mode: "admit" },
+    async (next) => {
+      const { port } = z.object({ port: z.number() }).parse(await next());
+      const committed = next();
+      const response = post(port).then(
+        (r) => r.status,
+        () => null,
+      );
+      return {
+        admitted: z.object({ admitted: z.string() }).parse(await committed)
+          .admitted,
+        response,
+      };
+    },
+  );
+  assert.equal(await response, null);
+  const replay = await store.submit(caller, message, key);
+  assert.equal(replay.id, admitted);
+  assert.deepEqual(
+    (await events()).map((x) => x.id),
+    [admitted, replay.copies!.cc[0]!.id, replay.copies!.bcc[0]!.id],
+  );
+  await assert.rejects(store.submit(caller, message, randomToken()), {
+    status: 429,
+  });
+});

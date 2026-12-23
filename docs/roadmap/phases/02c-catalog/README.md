@@ -1,5 +1,7 @@
 # M2c · Şablon motoru, marka profilleri ve ürün şablonları
 
+**23 Aralık 2026.** [Kütüphane incelemesi](library.md) uyumsuz sürüm, toplu geri çekme, eski yedek ve eşzamanlı düzenleme sınamalarını kapsar.
+
 **Öncelik.** M1 üzerinde M2 ve M2b ile paralel başlar. Çıkış M0 kararlarına bağlıdır. Eski M6-05 kapsamı M2c-01…05, M6-07 kapsamı M2c-06 ve M2c-08 ile takip edilir. İlk canlı ürünün metinleri bu faza dahildir. Sonraki ürün senaryoları M6’da genişler.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |

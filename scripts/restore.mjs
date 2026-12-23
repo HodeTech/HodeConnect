@@ -138,6 +138,20 @@ async function observe(pool, s, vault, id, tags = []) {
   }
 }
 
+async function templateDigest(db, scope) {
+  const { rows: versions } = await db.query(
+    `select id,version,base,definition,actor from hm_template_version
+  where scope=$1 order by id collate "C",version`,
+    [scope],
+  );
+  const { rows: changes } = await db.query(
+    `select id,revision,latest,active,state,action,actor from hm_template_change
+  where scope=$1 order by id collate "C",revision`,
+    [scope],
+  );
+  return digest(canonicalize({ scope, versions, changes }));
+}
+
 // Only the disposable administrator can inspect plaintext and private rows.
 // The scoped reader never receives these grants, even during the exercise.
 async function inspect(pool, s, vault, body, projection, seedMonth) {
@@ -161,6 +175,9 @@ async function inspect(pool, s, vault, body, projection, seedMonth) {
     );
     assert.equal(events.rowCount, projection.events);
     projection.eventDigest = digest(canonicalize(events.rows));
+    // Keep content and actor identities out of the signed report. Hash the
+    // decision sequence independently of restore-time insertion timestamps.
+    projection.templateDigest = await templateDigest(db, s);
     const {
       rows: [{ month, ...window }],
     } = await db.query(
@@ -262,7 +279,7 @@ function failure(phase, error) {
     error === monthBoundary
       ? monthBoundary.message
       : typeof code === "string" &&
-          /^(?:ERR_ASSERTION|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|[0-9]{2}[0-9A-Z]{3})$/.test(
+          /^(?:ERR_ASSERTION|ERR_CHILD_PROCESS_STDIO_MAXBUFFER|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|[0-9]{2}[0-9A-Z]{3})$/.test(
             code,
           )
         ? code
@@ -273,7 +290,12 @@ function failure(phase, error) {
 }
 
 export async function restoreDrill({ container, admin, env, signal }) {
-  for (const code of ["ERR_ASSERTION", "42501", "private-data"]) {
+  for (const code of [
+    "ERR_ASSERTION",
+    "42501",
+    "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+    "private-data",
+  ]) {
     const error = failure("seed", { code, message: "private-data" });
     assert(!error.message.includes("private-data"));
     assert(
@@ -406,7 +428,15 @@ export async function restoreDrill({ container, admin, env, signal }) {
     const pending = await store.claim(app);
     assert(pending);
     await store.settle(app, pending, { outcome: "unknown", reason: "timeout" });
-    const first = await store.submit(caller, body, randomToken());
+    const pinned = {
+      ...body,
+      template: { ...body.template, content: { id: template, version: 1 } },
+    };
+    const first = await store.submit(
+      caller,
+      { ...pinned, expectedScope: s },
+      randomToken(),
+    );
     assert.equal(first.state, "queued");
     const tags = safetyTags(app, app.from.alerts, body.to.address, vault).slice(
       0,
@@ -418,7 +448,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.equal((await store.get(caller, first.id)).state, "queued");
     await control(operator, [app], ["resume", s, "1", "DRILL-2"]);
     const before = await observe(runtime, s, vault, id, tags);
-    await inspect(admin, s, vault, body, before, seedMonth);
+    await inspect(admin, s, vault, pinned, before, seedMonth);
     assert(
       before.debits === 1 &&
         before.unknown === 1 &&
@@ -621,7 +651,10 @@ export async function restoreDrill({ container, admin, env, signal }) {
           from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'hm_%') as scoped,
       not has_column_privilege('hm_message','payload','SELECT')
       and not has_column_privilege('hm_template_version','definition','SELECT')
+      and not has_column_privilege('hm_template_version','actor','SELECT')
       and not has_column_privilege('hm_template_change','actor','SELECT') as redacted,
+      not exists(select 1 from pg_class where relnamespace='public'::regnamespace and relkind='r' and
+        (has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES') or has_table_privilege(oid,'DELETE,TRUNCATE,TRIGGER'))) as no_writes,
       not has_any_column_privilege('hm_message','UPDATE,INSERT') and not has_table_privilege('hm_message','DELETE,TRUNCATE') as read_only,
       (select bool_and(not has_database_privilege(login,current_database(),'CONNECT'))
         from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
@@ -663,7 +696,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       /reader missing/,
     );
     const restored = await observe(reader, s, vault, id, tags);
-    await inspect(restoredAdmin, s, vault, body, restored, seedMonth);
+    await inspect(restoredAdmin, s, vault, pinned, restored, seedMonth);
     phase = "signed comparison";
     const reference = audit.load();
     assert.deepEqual(restored, reference.before);
@@ -711,6 +744,45 @@ export async function restoreDrill({ container, admin, env, signal }) {
       fresh.ledgerDigest !== restored.ledgerDigest &&
         fresh.messageDigest !== restored.messageDigest,
     );
+    phase = "template reconciliation";
+    assert.notEqual(fresh.templateDigest, restored.templateDigest);
+    // Disposable recovery connection only. Service logins stay blocked and
+    // every other connection (including the audit reader) stays read-only.
+    const recoveryPool = new Pool({
+      connectionString: targetURL.href,
+      options: "-c default_transaction_read_only=off -c role=hodeconnect",
+      max: 1,
+    });
+    try {
+      const recovered = new Store(recoveryPool, vault);
+      assert.equal((await recovered.get(caller, first.id)).state, "queued");
+      for (const [action, expected] of [
+        ["disable", 2],
+        ["delete", 3],
+      ])
+        await recovered.library(editor, { action, id: template, expected });
+      assert.equal(
+        await templateDigest(restoredAdmin, s),
+        fresh.templateDigest,
+      );
+      assert.equal(await recovered.claim(app), undefined);
+      assert.equal((await recovered.get(caller, first.id)).state, "failed");
+      assert.equal(
+        (
+          await restoredAdmin.query(
+            "select 1 from hm_message where scope=$1 and id=$2 and content_revoked and payload is null",
+            [s, first.id],
+          )
+        ).rowCount,
+        1,
+      );
+      await assert.rejects(
+        recovered.library(editor, { id: template, action: "get" }),
+        { status: 404 },
+      );
+    } finally {
+      await recoveryPool.end();
+    }
     const readMs = Math.ceil(performance.now() - start);
     assert(readMs <= 900000);
     console.log(

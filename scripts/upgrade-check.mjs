@@ -41,13 +41,7 @@ export async function verifyUpgrade(admin, migration, isolation, nonce) {
       /Unexpected lab/,
     );
     await verifyLab(db, nonce, "postgres");
-    await db.query(`create role hm_migrator nosuperuser nobypassrls noinherit;
-    grant create on database postgres to hm_migrator;
-    grant create on schema public to hm_migrator;
-    alter table hm_stream owner to hm_migrator;
-    alter table hm_evidence owner to hm_migrator;
-    alter table hm_message owner to hm_migrator;
-    insert into hm_stream(scope,key_check) values('upgrade','check');
+    await db.query(`    insert into hm_stream(scope,key_check) values('upgrade','check');
     insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline)
      values ('upgrade','id','i','f','r','local','alerts',2,'unknown',2,now(),now(),now(),now());
     set role hm_migrator`);
@@ -77,6 +71,16 @@ export async function verifyUpgrade(admin, migration, isolation, nonce) {
     // Exercise the owner step with FORCE RLS still in effect. A disabled
     // profile without sharedSafety keeps the legacy false value.
     await db.query("begin");
+    await db.query("select set_config('hodeconnect.scope','upgrade',true)");
+    assert.equal(
+      (
+        await db.query(
+          "update public.hm_stream set safety=true where scope='upgrade'",
+        )
+      ).rowCount,
+      0,
+    );
+    await db.query("rollback; begin");
     for (const [scope, safety] of [
       ["upgrade", true],
       ["legacy", false],
@@ -255,7 +259,8 @@ export async function verifyScopeUpgrade(admin) {
   }
 }
 export async function verifyGrants(admin) {
-  const { verifyRuntime } = await import("../dist/src/access/database.js");
+  const { verifyRuntime, verifyPrivileges } =
+    await import("../dist/src/access/database.js");
   const db = await admin.connect();
   try {
     await db.query("begin; set local role hodeconnect");
@@ -281,7 +286,7 @@ export async function verifyGrants(admin) {
     await db.query("rollback; begin; set local role hm_inbox");
     await verifyRuntime(db, "intake");
     await db.query(
-      "reset role; revoke update(route,epoch) on hm_intake from hm_inbox; set local role hm_inbox",
+      "reset role; revoke update(epoch) on hm_intake from hm_inbox; set local role hm_inbox",
     );
     await assert.rejects(verifyRuntime(db, "intake"));
     const platform = async () => {
@@ -300,7 +305,30 @@ export async function verifyGrants(admin) {
       );
       assert.equal(await platform(), false);
     }
+    for (const table of [
+      "hm_template_version",
+      "hm_template_change",
+      "hm_ledger",
+      "hm_event",
+      "hm_key",
+      "hm_suppression",
+      "hm_evidence",
+    ]) {
+      await db.query("rollback; begin; set local role hm_operator");
+      assert(await verifyPrivileges(db, "operator"));
+      await db.query(
+        `reset role; grant select on ` +
+          table +
+          ` to hm_operator; set local role hm_operator`,
+      );
+      assert.equal(await verifyPrivileges(db, "operator"), false);
+    }
     for (const drift of [
+      "grant truncate on hm_message to hm_api",
+      "grant trigger on hm_event to hm_api",
+      "grant references(route) on hm_intake to hm_api",
+      "grant update(safety) on hm_stream to hm_api",
+      "create function public.unexpected() returns int language sql security definer as 'select 1'",
       "grant update(definition) on hm_template_version to hm_api",
       "grant delete on hm_template_change to hm_api",
       "revoke insert on hm_template_version from hm_api",

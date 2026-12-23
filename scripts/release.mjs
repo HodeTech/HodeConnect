@@ -65,7 +65,15 @@ function inventory(files) {
       .map((id) => {
         const integrity = doc.packages[id].resolution.integrity;
         check(/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity));
-        return { source: index ? "project" : "manager", id, integrity };
+        const snapshots = Object.keys(doc.snapshots ?? {})
+          .filter((key) => key === id || key.startsWith(id + "("))
+          .sort();
+        return {
+          source: index ? "project" : "manager",
+          id,
+          integrity,
+          snapshots,
+        };
       }),
   );
 }
@@ -93,6 +101,10 @@ const metadata = [
   "db/roles.sql",
   "contracts/openapi.yaml",
   "contracts/templates.openapi.yaml",
+  "contracts/openapi.console.overlay.yaml",
+  "contracts/catalog/console.json",
+  "contracts/examples/ses-test-route.json",
+  "contracts/examples/ses-observation.json",
   "contracts/catalog/examples.json",
   "contracts/catalog/uptimefinch.lock.json",
 ];
@@ -318,7 +330,14 @@ function rehearse(allowDirty) {
     expected,
     now,
   );
-  for (const key of ["db/004.sql", "dist/src/main.js"]) {
+  for (const key of [
+    "db/004.sql",
+    "dist/src/main.js",
+    "contracts/openapi.console.overlay.yaml",
+    "contracts/catalog/console.json",
+    "contracts/examples/ses-test-route.json",
+    "contracts/examples/ses-observation.json",
+  ]) {
     const changed = JSON.parse(stored);
     if (key.startsWith("db/")) delete changed.files[key];
     else changed.files[key] += "\n// changed";
@@ -350,6 +369,12 @@ function rehearse(allowDirty) {
 }
 
 try {
+  if (process.argv.length === 3 && process.argv[2] === "--help") {
+    console.log(
+      "Usage: node scripts/release.mjs rehearse [--allow-dirty] | verify DIR ARTIFACT BUILDER REVIEWER",
+    );
+    process.exit(0);
+  }
   const [action, dir, artifact, builder, reviewer, ...extra] =
     process.argv.slice(2);
   if (

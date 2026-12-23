@@ -30,16 +30,16 @@ Her işlemde **Dokümantasyon** ile yetkiyi, alan kurallarını, örnek yanıtı
 
 | Kural | Davranış |
 | --- | --- |
-| İstek öncesi | Seçili işlemin betik panelinde gösterilen alanları değiştirir. Gövdede var olan alanlara ve `body.reference` alanına yazabilirsin. Örneğin `body.to.cc.0.address` ilk CC adresini değiştirir. `body.copies.bcc.0.id` yanıtında ilk gizli alıcının kimliğini verir. Anahtar yalnızca Başlıklar’dan değiştirilir. Betik mesaj kimliğini değiştirirse yeni kimliği doğrula. Durumu sorgula ve Sonraki sayfa kısayolları seçtiğin kimliği veya imleci korur. |
+| İstek öncesi | Seçili işlemin betik panelinde gösterilen alanları değiştirir. Gövdede var olan alanlara ve `body.reference` alanına yazabilirsin. Örneğin `body.to.cc.0.address` ilk CC adresini değiştirir. Anahtar yalnızca Başlıklar’dan değiştirilir. Betik mesaj kimliğini değiştirirse yeni kimliği doğrula. Durumu sorgula ve Sonraki sayfa kısayolları seçtiğin kimliği veya imleci korur. |
 | Dinamik değerler | `{{uuid}}` ve UTC’de 300 saniye sonrası için `{{now+300}}` kullan. Değişkeni değerin tamamı olarak yaz. Aynı gönderimi tekrarlarken son 32 anahtarın üretilen değerleri korunur. Yeni gönderim için yeni anahtar üret. |
-| `expect` | Değer ve türü birlikte karşılaştırır. `{"exists":true}` alanın varlığını denetler. `body.items.0.kind` ilk olay türünü okur. |
+| `expect` | Değer ve türü birlikte karşılaştırır. `{"exists":true}` alanın varlığını denetler. `body.items.0.kind` ilk olay türünü okur. Yanıtta `body.copies.bcc.0.id` ilk gizli alıcının kimliğini verir. |
 | `save` | Bütün kontroller geçerse seçilen tekil değerleri birlikte kaydeder. Hata olursa önceki değişkenler korunur. HTTP yanıtı ve test sonucu ayrı gösterilir. |
 
-Betikler yalnızca bu sayfanın belleğinde tutulur. Her editör için 4096 karakter, her kural nesnesi için 16 alan sınırı vardır. Betikler JavaScript çalıştırmaz, ağ isteği başlatmaz ve kalıcı kayıt oluşturmaz. Kurallar hatalıysa gönderim başlamaz. Yanıt testinin başarısız olması daha önce kabul edilen mesajı geri almaz. Gönderim belirsizse aynı anahtarı, kuralları ve gövdeyi koru. Yeni istek örneği sıfırlar, betikleri korur. Betik ve değişkenleri ayrı temizleyebilir veya sayfayı yenileyebilirsin.
+Betikler yalnızca bu sayfanın belleğinde tutulur. Her editör için 4096 karakter, her kural nesnesi için 16 alan sınırı vardır. Betikler JavaScript çalıştırmaz, ağ isteği başlatmaz ve kalıcı kayıt oluşturmaz. Kurallar hatalıysa gönderim başlamaz. Yanıt testinin başarısız olması daha önce kabul edilen mesajı geri almaz. Gönderim belirsizse aynı anahtarı, kuralları ve gövdeyi koru. Gönderimden sonra örneği değiştirirken sıfırlama onayını reddedersen taslak ve anahtar korunur. Yeni istek örneği sıfırlar, betikleri korur. Betik ve değişkenleri ayrı temizleyebilir veya sayfayı yenileyebilirsin.
 
 ### OpenAPI üzerinden konsolu güncelle
 
-[Konsol katmanında](../contracts/openapi.console.overlay.yaml) `actions[0].update.paths` altından yolu ve HTTP metodunu seç. [OpenAPI Overlay 1.0](https://spec.openapis.org/overlay/v1.0.0.html) biçiminin tek kök güncellemesi desteklenir. [Temel sözleşme](../contracts/openapi.yaml) katalog arşivinin doğruladığı dosyadır. Konsol metinleri ve test örnekleri için yalnızca katmanı düzenle.
+[Konsol katmanında](../contracts/openapi.console.overlay.yaml) `actions[0].update.paths` altından yolu ve HTTP metodunu seç. [OpenAPI Overlay 1.0](https://spec.openapis.org/overlay/v1.0.0.html) biçiminin tek kök güncellemesi desteklenir. [Temel sözleşme](../contracts/openapi.yaml) katalog arşivinin doğruladığı dosyadır. Metinler ve hazır betikler bu katmanda yer alır. Tüm temel işlemler, yanıt kodları ve örnek adları eşleşmelidir. Gövde verisini değiştirmek için temel sözleşmenin işaret ettiği örnek dosyasını düzenle. Konsol tek kök güncellemesine ve tanımlanmış alanlara izin verir. `info.title` ve `info.version` katmanı tanıtır. İndirilen API belgesinin başlığı ve sürümü temel sözleşmeden gelir. Bu profil yalnız `1.0.0` biçimini destekler.
 
 | OpenAPI alanı | Konsolda göründüğü yer |
 | --- | --- |

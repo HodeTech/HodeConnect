@@ -41,7 +41,7 @@ require(sources == {"hc-prom", "hc-loki", "hc-tempo"}, "Missing data source")
 rules = [r for group in load("prometheus/rules.yml")["groups"] for r in group["rules"]]
 alerts = {r["alert"] for r in rules if "alert" in r}
 records = {r["record"] for r in rules if "record" in r}
-require(len(alerts) == 18 and len(records) == 21 and len(rules) == 39, "Unexpected rule inventory")
+require(len(alerts) == 20 and len(records) == 22 and len(rules) == 42, "Unexpected rule inventory")
 require(len(panels) == len({p["id"] for p in panels}) == 29, "Unexpected dashboard inventory")
 fixtures = load("prometheus/rules.test.yml")["tests"]
 readiness = next(p for p in panels if p["id"] == 1)["targets"][0]["expr"]
@@ -59,6 +59,7 @@ expressions = []
 for r in rules:
     expressions.append(r["expr"])
     if "alert" in r:
+        require(re.fullmatch(r"HodeConnect[A-Za-z]{1,64}", r["alert"]), "Receiver rejects alert name")
         require(r["labels"]["owner"] and r["labels"]["severity"] in {"critical", "warning"}, r["alert"])
         require(r["alert"].removeprefix("HodeConnect") in doc, f"Update runbook for {r['alert']}")
 for p in panels:
@@ -94,6 +95,6 @@ for panel in panels:
     for target in panel["targets"]:
         require(resets_before_aggregation(target["expr"]),
                 f"Handle counter resets before aggregation in {panel['title']}")
-for name in re.findall(r'\bhodeconnect[_:][\w:]+', "\n".join(expressions)):
+for name in re.findall(r'\bhode[a-zA-Z]+[_:][\w:]+', "\n".join(expressions)):
     require(name.removesuffix("_bucket") in names | records, f"Unknown signal {name}")
 print(f"{len(alerts)} alerts, {len(records)} recording rules, {len(panels)} panels and lab boundaries checked")

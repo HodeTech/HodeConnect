@@ -466,6 +466,7 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
     for (const [method, path] of [
       ["GET", "/v1/capabilities"],
       ["GET", "/v1/templates"],
+      ["POST", "/v1/template-library/custom.test/preview"],
       ["GET", "/v1/events"],
       ["GET", "/v1/messages/id"],
       ["POST", "/v1/messages"],
@@ -511,6 +512,15 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
     metrics,
     /hodeconnect_http_request_duration_seconds_count[^\n]*operation="capabilities"[^\n]* 2\n/,
   );
+  assert.match(
+    metrics,
+    /hodeconnect_template_library_duration_seconds_count[^\n]* 16\n/,
+  );
+  assert.match(
+    metrics,
+    /hodeconnect_http_requests_total[^\n]*operation="library"/,
+  );
+  assert(!metrics.includes("custom.test"));
   assert(initial > 0 && initial <= 6000);
   t.diagnostic(
     "16 scopes, 1000 paths: " +
@@ -592,6 +602,19 @@ test("M2b-06 | T09, T28 | private telemetry cannot fall back to the demo network
   await assert.rejects(start(), /restricted secret file/);
   process.env.HC_OBSERVABILITY = "demo-network";
   await assert.rejects(start(), /restricted secret file/);
+  chmodSync(process.env.HC_METRICS_TOKEN_FILE, 0o600);
+  writeFileSync(process.env.HC_METRICS_TOKEN_FILE, randomToken());
+  await assert.rejects(
+    start([{ ...app, environment: "staging" }]),
+    /Demo network is synthetic only/,
+  );
+  process.env = {
+    HC_PRIVATE: "yes",
+    HC_OBSERVABILITY: "local",
+    HC_METRICS_TLS_DIR: dir,
+    HC_API_TLS_DIR: dir,
+  };
+  await assert.rejects(start(), /Separate TLS/);
 });
 
 test("M2b-07 | initial observation includes both status families, inventory and monotonic readiness", async () => {

@@ -392,8 +392,16 @@ test("scoped discovery, revoked app, expired credential and rights", async (t) =
   await call("capabilities", 403, off);
   await send(randomToken(), code, 403, reader);
   await send(randomToken(), alert, 403, other);
-  assert.throws(() => registry([base, { ...base, project: "second" }]));
-  assert.throws(() => registry([{ ...base, environment: "production" }]));
+  assert.throws(
+    () => registry([base, { ...base, project: "second" }]),
+    /Duplicate application, credential or provider binding/,
+  );
+  assert.throws(
+    () => registry([{ ...base, environment: "production" }]),
+    (e: unknown) =>
+      e instanceof z.ZodError &&
+      e.issues.some((i) => i.path[1] === "environment"),
+  );
 });
 test("reject invalid wire inputs, duplicate keys, dates, recipient lists and unknown fields", async (t) => {
   const { clock, token, call, send } = await httpSetup(t);

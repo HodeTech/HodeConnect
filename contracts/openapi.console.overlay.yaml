@@ -100,7 +100,7 @@ actions:
         /v1/templates:
           get:
             summary: Şablonlar
-            description: Yalnızca bu uygulamanın etkin şablonlarını dil başına bir kayıtla listeler. Örnek hazırlamak için bir dil ve şablon seç.
+            description: Yalnızca bu uygulamanın etkin şablonlarını listeler. Aynı dilde birden çok içerik olabilir. content.id ve content.version ile seçimi doğrula. Örnek hazırlamak için bir dil ve şablon seç.
             responses:
               "200":
                 description: templates dizisi boşsa yeni gönderim yapma. owner tam kapsamı, sender gönderici profilini ve uygulamayı, revision izin kaynağını, content.id ve content.version yayımdaki metni gösterir.

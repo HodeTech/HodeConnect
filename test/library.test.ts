@@ -92,13 +92,14 @@ async function setup(t: TestContext, name: string) {
     suffix: string,
     opts: {
       body?: unknown;
-      match?: number;
+      match?: number | string;
       method?: string;
       user?: string;
       owner?: string;
       status?: number;
       schema?: string;
       intent?: string;
+      concurrent?: boolean;
     } = {},
   ) {
     const {
@@ -122,13 +123,16 @@ async function setup(t: TestContext, name: string) {
           Authorization: "Bearer " + user,
           ...(owner && { "X-HodeConnect-Expected-Scope": owner }),
           ...(body !== undefined && { "Content-Type": "application/json" }),
-          ...(match && { "If-Match": '"' + match + '"' }),
+          ...(match !== undefined && {
+            "If-Match": typeof match === "string" ? match : '"' + match + '"',
+          }),
           ...(intent && { "Idempotency-Key": intent }),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
       },
     );
     const data = await res.json();
+    if (opts.concurrent) return res.status;
     assert.equal(
       res.status,
       status,
@@ -199,6 +203,7 @@ test("M2c-09 | authenticated library, unsaved preview, two languages, immutable 
     "{{monitor}} {{monitor}} {{incidentId}}",
     "<img>",
     "www.example.org",
+    "{{monitor}}.com {{state}} {{incidentId}}",
     "{{x}}",
     "\n",
   ]) {
@@ -251,18 +256,16 @@ test("M2c-09 | authenticated library, unsaved preview, two languages, immutable 
     match: 1,
     schema: "Head",
   });
-  const requests = await Promise.allSettled(
+  const requests = await Promise.all(
     [1, 2].map(() =>
-      store.library(
-        { app, key: app.credentials[1]! },
-        { action: "save", id: draft.id, copy: changed, expected: 2 },
-      ),
+      call(path + "/versions", {
+        body: { copy: changed },
+        match: 2,
+        concurrent: true,
+      }),
     ),
   );
-  assert.equal(requests.filter((r) => r.status === "fulfilled").length, 1);
-  assert(
-    requests.some((r) => r.status === "rejected" && r.reason.status === 412),
-  );
+  assert.deepEqual(requests.sort(), [200, 412]);
   await call(path + "/versions", {
     body: { copy: changed },
     match: 2,
@@ -523,7 +526,26 @@ test("M2c-09 | pre-008 pins render unchanged and cannot revive on disable and re
     version: 1,
   });
   const pending = await legacyJob();
+  // Cross the withdrawal page boundary with pre-008 pins. Keep the real
+  // job first in the dispatch queue and expire the synthetic copies later.
+  await scoped(
+    legacy,
+    app,
+    `insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline,content_pin)
+  select scope,'page-'||n,'intent-'||n,fingerprint,recipient,route,profile,priority,'scheduled',revision,admitted,changed,due+interval '1 minute',deadline,content_pin
+  from hm_message cross join generate_series(1,500) n where id=$1`,
+    [pending.id],
+  );
   await store.library(editor, { id, action: "disable", expected: 4 });
+  assert.deepEqual(
+    await scoped(
+      legacy,
+      app,
+      "select count(*)::int as n from hm_message where content_revoked and (id=$1 or id like 'page-%')",
+      [pending.id],
+    ),
+    [{ n: 501 }],
+  );
   await store.library(editor, {
     id,
     action: "publish",
@@ -566,4 +588,159 @@ test("M2c-09 | sign-in and billing previews distinguish submitted variables from
     },
     status: 422,
   });
+});
+
+test("M2c-09 | management preconditions, publication independence, pagination and capacity", async (t) => {
+  const { call, send, writer } = await setup(t, "bounds");
+  await call("", { body: draft, intent: randomToken(), status: 400 });
+  await call("?before=1", { status: 400 });
+  await call("", { body: draft });
+  await call(path, { method: "DELETE", body: {}, match: 1, status: 400 });
+  await call(path + "/disable", { method: "POST", match: 1, status: 409 });
+  const validMatch = ajv.compile(contract.components.parameters.Match.schema);
+  assert(validMatch('"2147483647"'));
+  for (const match of [0, 2147483648, '"01"', 'W/"1"', "*", "1", '"1","2"']) {
+    assert.equal(
+      validMatch(typeof match === "number" ? '"' + match + '"' : match),
+      false,
+    );
+    await call(path + "/publish", { body: { version: 1 }, match, status: 400 });
+  }
+  await call(path + "/publish", { body: { version: 1 }, match: 1 });
+  await call(path + "/publish", {
+    body: { version: 1 },
+    match: 2,
+    status: 409,
+  });
+  await call(path, { method: "DELETE", match: 2, status: 409 });
+  for (const [suffix, method, body] of [
+    ["", "DELETE", undefined],
+    ["/disable", "POST", undefined],
+    ["/publish", "POST", { version: 1 }],
+  ] as const)
+    await call(path + suffix, { method, match: 1, body, status: 412 });
+  await call("/" + draft.base + "/disable", { method: "POST", match: 1 });
+  const discovered = await call("@templates", { user: writer });
+  assert.equal(
+    discovered.templates.filter(
+      (v: { content: { id: string } }) => v.content.id === draft.id,
+    ).length,
+    2,
+  );
+  assert(
+    !discovered.templates.some(
+      (v: { content: { id: string } }) => v.content.id === draft.base,
+    ),
+  );
+  assert(
+    !(await call("@capabilities", { user: writer })).templates.some(
+      (v: { sender: string }) => v.sender === "alerts",
+    ),
+  );
+  await send(1);
+  await call("@messages", {
+    body: original(),
+    intent: randomToken(),
+    user: writer,
+    status: 403,
+  });
+  for (let i = 2; i <= 50; i++)
+    await call(path + "/versions", { match: i, body: { copy: draft.copy } });
+  const page = await call(path + "/history", { schema: "History" });
+  assert.equal(page.items.length, 50);
+  assert.equal(page.nextBefore, 2);
+  const end = await call(path + "/history?before=2", { schema: "History" });
+  assert.equal(end.items.length, 1);
+  assert.equal(end.items[0].revision, 1);
+  assert.equal(end.nextBefore, null);
+  for (let i = 1; i < 64; i++)
+    await call("", { body: { ...draft, id: "custom.extra" + i } });
+  await call("", { body: { ...draft, id: "custom.limit" }, status: 409 });
+  await call(path + "/disable", { method: "POST", match: 51 });
+  await call(path, { method: "DELETE", match: 52 });
+  await call(path + "/preview", { body: preview, status: 404 });
+  await call(path + "/history", { status: 404 });
+  await call("", { body: { ...draft, id: "custom.limit" } });
+});
+
+test("M2c-09 | incompatible pinned version fails only its job and preserves the next claim", async (t) => {
+  const { app, call, send, caller, store } = await setup(t, "incompatible");
+  await call("", { body: draft });
+  await call(path + "/publish", { match: 1, body: { version: 1 } });
+  const job = await send(1);
+  const args = [scope(app), draft.id];
+  await scoped(
+    legacy,
+    app,
+    `insert into hm_template_version(scope,id,version,base,definition,actor)
+   select scope,id,2,base,jsonb_set(definition,'{engine}','"retired"'),actor from hm_template_version
+   where scope=$1 and id=$2 and version=1`,
+    args,
+  );
+  await scoped(
+    legacy,
+    app,
+    "update hm_message set template_version=2 where id=$1",
+    [job.id],
+  );
+  await call(path + "/publish", {
+    body: { version: 2 },
+    match: 2,
+    status: 503,
+  });
+  assert.equal(await store.claim(app), undefined);
+  assert.equal((await store.get(caller, job.id)).state, "failed");
+  await send(1);
+  assert(await store.claim(app));
+  await assert.rejects(
+    scoped(
+      legacy,
+      app,
+      `insert into hm_template_version(scope,id,version,base,definition,actor)
+   values($1,$2,3,'invalid','{}','registry')`,
+      args,
+    ),
+    { code: "23514" },
+  );
+});
+
+test("M2c-09 | imported versions tolerate documentation edits but reject a different contract", async () => {
+  const { compatible, definition } = await import("../src/messages/library.js");
+  const { app } = fixture("compatibility");
+  const source = definition(app.catalog!.products[0]!);
+  assert(
+    compatible(source, {
+      ...source,
+      variables: { ...source.variables, description: "New prose" },
+    }),
+  );
+  assert(
+    !compatible(source, {
+      ...source,
+      variables: { ...source.variables, required: [] },
+    }),
+  );
+  assert(!compatible(source, { ...source, engine: "next" }));
+  const store = new Store(legacy, vault, now);
+  await store.ready(app);
+  const modified = structuredClone(app);
+  modified.catalog!.products[0]!.copy["en-US"].subject = "Replacement";
+  const { importTemplates } = await import("../src/storage/library.js");
+  const db = await legacy.connect();
+  try {
+    await db.query("begin");
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
+    await assert.rejects(
+      importTemplates(
+        { db, s: scope(app) } as import("../src/storage/transaction.js").Tx,
+        modified.catalog!,
+      ),
+      /Drain and migrate/,
+    );
+  } finally {
+    await db.query("rollback");
+    db.release();
+  }
 });

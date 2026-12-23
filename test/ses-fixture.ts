@@ -190,7 +190,7 @@ export function lab(
     if (transport.refuse)
       throw new SESv2ServiceException({
         name: "MessageRejected",
-        $metadata: { httpStatusCode: 400 },
+        $metadata: { httpStatusCode: 400, attempts: 1, requestId: "fixture" },
         $fault: "client",
       });
     return { MessageId: receipt };

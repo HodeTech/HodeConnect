@@ -23,128 +23,146 @@ export const isolatedRole = `
     'hm_review','hm_attempt_receipt','hm_key','hm_gate','hm_intake','hm_template_version','hm_template_change'))`;
 
 export type Runtime = "api" | "worker" | "intake" | "combined";
+type Role = Runtime | "operator";
+type Permissions = [
+  select?: string,
+  insert?: string,
+  update?: string,
+  remove?: boolean,
+];
+
+// Each position is a privilege. A star denotes every column, empty denies it.
+// Compare effective grants (including PUBLIC), not the text of GRANT statements.
+function permissions(role: Role): Record<string, Permissions> {
+  if (role === "operator")
+    return {
+      stream: ["scope"],
+      control: ["*", "scope revision action ticket credential_id"],
+    };
+  const all = role === "combined",
+    api = all || role === "api",
+    worker = all || role === "worker",
+    inbox = all || role === "intake";
+  const read =
+    "scope id state profile revision admitted changed due deadline reference trace_parent recipient payload_version";
+  const change = "state changed revision payload";
+  return {
+    stream: [
+      "*",
+      api ? "*" : "",
+      [
+        "sequence",
+        api ? "catalog_generation catalog_digest payload_version" : "",
+        worker ? "floor" : "",
+      ].join(" "),
+    ],
+    control: [all ? "*" : inbox ? "" : "scope action revision credential_id"],
+    template_version: api
+      ? ["*", "*"]
+      : worker
+        ? ["scope id version base definition created_at"]
+        : [],
+    template_change: api ? ["*", "*"] : [],
+    catalog_revision: api ? ["*", "*"] : [],
+    key: api ? ["*", "*"] : worker ? ["*"] : [],
+    gate: worker ? ["*"] : [],
+    intake:
+      role === "intake"
+        ? ["*", "scope route epoch healthy", "epoch healthy"]
+        : worker
+          ? ["*"]
+          : [],
+    event: [api || worker ? "*" : "", "*", "", worker],
+    message: [
+      worker
+        ? "*"
+        : read +
+          (api
+            ? " template_id template_version base_pin intent fingerprint content_pin content_revoked"
+            : " attempt receipt route evidence_route tries safety_tags"),
+      api ? "*" : "",
+      all
+        ? "*"
+        : change +
+          (api
+            ? " content_revoked"
+            : worker
+              ? " payload_version tries attempt receipt due"
+              : " receipt attempt"),
+      worker,
+    ],
+    suppression: [api || worker ? "*" : "", inbox ? "*" : ""],
+    ledger: worker || inbox ? ["*"] : [],
+    attempt_receipt: worker || inbox ? ["*", "*"] : [],
+    review: worker || inbox ? ["*", "*"] : [],
+    evidence: inbox ? ["*", "*"] : [],
+  };
+}
+
+const routines: Record<string, Role[]> = {
+  "hm_check(text[])": ["api", "worker"],
+  "hm_trust(text[],text)": ["api"],
+  "hm_publish(jsonb,boolean)": ["api"],
+  "hm_policies(jsonb)": ["worker"],
+  "hm_lease(integer,text,timestamptz,boolean)": [],
+  "hm_window()": ["worker"],
+  "hm_prune_usage()": ["worker"],
+  "hm_safety(text[],boolean)": ["intake"],
+  "hm_resolve(text,text,text,timestamptz)": ["worker", "intake"],
+  "hm_reserve(text,text,text,text,timestamptz,jsonb,jsonb,integer,bigint)": [
+    "worker",
+  ],
+  "hm_lock_limits(jsonb)": ["worker"],
+};
+
+export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
+  const grants = permissions(role);
+  const functions = Object.entries(routines).map(([name, roles]) => ({
+    name: "public." + name,
+    allowed: role === "combined" ? roles.length > 0 : roles.includes(role),
+  }));
+  const result = await pool.query<{ safe: boolean }>(
+    `
+ with expected as (select to_regprocedure(name) oid, allowed from jsonb_to_recordset($1::jsonb) as x(name text,allowed boolean)),
+ relation as (select oid, $2::jsonb->substr(relname,4) perms from pg_class
+  where relnamespace='public'::regnamespace and relkind in ('r','p','v','m','f') and left(relname,3)='hm_')
+ select ` +
+      isolatedRole +
+      ` and ($3::text is null or current_user=$3)
+ and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
+ and (select count(*)=15 and bool_and(
+   not has_table_privilege(oid,'TRUNCATE,TRIGGER') and not has_any_column_privilege(oid,'REFERENCES')
+   and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)
+ and not exists(select 1 from relation r join pg_attribute a on a.attrelid=r.oid and a.attnum>0 and not a.attisdropped
+  cross join (values ('SELECT',0),('INSERT',1),('UPDATE',2)) as p(priv,idx)
+  where has_column_privilege(r.oid,a.attnum,p.priv) is distinct from
+    coalesce((r.perms->>p.idx)='*' or a.attname=any(string_to_array(r.perms->>p.idx,' ')),false))
+ and not exists(select 1 from expected e left join pg_proc p on p.oid=e.oid
+   where p.oid is null or not p.prosecdef or p.proowner<>(select nspowner from pg_namespace where nspname='hm_private')
+    or p.proconfig is distinct from array['search_path=pg_catalog'] or has_function_privilege(p.oid,'EXECUTE')<>e.allowed)
+ and not exists(select 1 from pg_proc p where pronamespace='public'::regnamespace
+    and (prosecdef or left(proname,3)='hm_') and has_function_privilege(p.oid,'EXECUTE')
+    and not exists(select 1 from expected e where e.oid=p.oid and e.allowed))
+ as safe from pg_roles where rolname=current_user`,
+    [
+      JSON.stringify(functions),
+      grants,
+      role === "operator" || role === "combined"
+        ? null
+        : role === "intake"
+          ? "hm_inbox"
+          : "hm_" + role,
+    ],
+  );
+  return result.rows[0]?.safe === true;
+}
+
 export async function verifyRuntime(
   pool: Pool | PoolClient,
   role: Runtime = "combined",
 ) {
-  const combined = role === "combined",
-    api = combined || role === "api",
-    worker = combined || role === "worker",
-    intake = combined || role === "intake";
-  const result = await pool.query<{ safe: boolean }>(
-    `
- select ${isolatedRole}
-   and ($5::text is null or current_user=$5)
-   and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
-   and has_table_privilege('public.hm_stream','SELECT')
-   and has_any_column_privilege('public.hm_control','SELECT')=($1 or $2)
-   and has_column_privilege('public.hm_control','ticket','SELECT')=($1 and $2)
-   and has_table_privilege('public.hm_gate','SELECT')=$2
-   and not has_function_privilege('public.hm_lease(integer,text,timestamptz,boolean)','EXECUTE')
-   and has_table_privilege('public.hm_key','SELECT')=($1 or $2)
-   and has_table_privilege('public.hm_intake','SELECT')=($2 or $3)
-   and has_column_privilege('public.hm_stream','sequence','UPDATE')
-   and has_column_privilege('public.hm_stream','payload_version','UPDATE')=$1
-   and has_column_privilege('public.hm_stream','catalog_generation','UPDATE')=$1
-   and has_column_privilege('public.hm_stream','catalog_digest','UPDATE')=$1
-   and has_column_privilege('public.hm_stream','floor','UPDATE')=$2
-   and has_table_privilege('public.hm_stream','INSERT')=$1
-   and has_table_privilege('public.hm_event','INSERT')
-   and has_table_privilege('public.hm_event','SELECT')=($1 or $2)
-   and has_table_privilege('public.hm_event','DELETE')=$2
-   and has_table_privilege('public.hm_suppression','SELECT')=($1 or $2)
-   and has_table_privilege('public.hm_evidence','SELECT')=$3
-   and has_column_privilege('public.hm_message','payload','UPDATE')
-   and has_column_privilege('public.hm_message','attempt','UPDATE')=($2 or $3)
-   and has_column_privilege('public.hm_message','receipt','UPDATE')=($2 or $3)
-   and has_column_privilege('public.hm_message','tries','UPDATE')=$2
-   and has_column_privilege('public.hm_message','due','UPDATE')=$2
-   and has_column_privilege('public.hm_message','payload_version','UPDATE')=$2
-   and has_column_privilege('public.hm_message','route','UPDATE')=($1 and $2)
-   and has_any_column_privilege('public.hm_intake','UPDATE')=$4
-   and has_column_privilege('public.hm_intake','route','UPDATE')=$4
-   and has_column_privilege('public.hm_intake','epoch','UPDATE')=$4
-   and has_column_privilege('public.hm_intake','healthy','UPDATE')=$4
-   and has_table_privilege('public.hm_catalog_revision','SELECT')=$1
-   and has_column_privilege('public.hm_template_version','actor','SELECT')=$1
-   and not exists(select 1 from unnest(array['scope','id','version','base','definition','created_at']) col
-     where has_column_privilege('public.hm_template_version',col,'SELECT')<>($1 or $2))
-   and has_table_privilege('public.hm_template_change','SELECT')=$1
-   and has_table_privilege('public.hm_template_change','INSERT')=$1
-   and has_table_privilege('public.hm_template_version','INSERT')=$1
-   and has_column_privilege('public.hm_message','template_id','SELECT')=($1 or $2)
-   and has_column_privilege('public.hm_message','template_version','SELECT')=($1 or $2)
-   and has_column_privilege('public.hm_message','base_pin','SELECT')=($1 or $2)
-   and has_column_privilege('public.hm_message','base_pin','UPDATE')=($1 and $2)
-   and has_column_privilege('public.hm_message','template_id','UPDATE')=($1 and $2)
-   and has_column_privilege('public.hm_message','template_version','UPDATE')=($1 and $2)
-   and ($1 or not (has_any_column_privilege('public.hm_template_change','SELECT,INSERT')
-     or has_any_column_privilege('public.hm_template_version','INSERT')
-     or (not $2 and has_any_column_privilege('public.hm_template_version','SELECT'))))
-   and has_table_privilege('public.hm_catalog_revision','INSERT')=$1
-   and has_table_privilege('public.hm_key','INSERT')=$1
-   and has_any_column_privilege('public.hm_message','INSERT')=$1
-   and has_table_privilege('public.hm_message','INSERT')=$1
-   and has_column_privilege('public.hm_message','state','UPDATE')
-   and has_column_privilege('public.hm_message','changed','UPDATE')
-   and has_column_privilege('public.hm_message','revision','UPDATE')
-   and has_column_privilege('public.hm_message','content_revoked','UPDATE')=$1
-   and has_column_privilege('public.hm_message','fingerprint','SELECT')=($1 or $2)
-   and has_column_privilege('public.hm_message','safety_tags','SELECT')=($2 or $3)
-   and has_column_privilege('public.hm_message','payload','SELECT')=$2
-   and has_table_privilege('public.hm_message','DELETE')=$2
-   and has_table_privilege('public.hm_evidence','INSERT')=$3
-   and has_table_privilege('public.hm_suppression','INSERT')=$3
-   and has_any_column_privilege('public.hm_intake','INSERT')=$4
-   and has_column_privilege('public.hm_intake','scope','INSERT')=$4
-   and has_column_privilege('public.hm_intake','route','INSERT')=$4
-   and has_column_privilege('public.hm_intake','epoch','INSERT')=$4
-   and has_column_privilege('public.hm_intake','healthy','INSERT')=$4
-   and has_table_privilege('public.hm_ledger','SELECT')=($2 or $3)
-   and has_table_privilege('public.hm_attempt_receipt','SELECT')=($2 or $3)
-   and has_table_privilege('public.hm_attempt_receipt','INSERT')=($2 or $3)
-   and has_table_privilege('public.hm_review','SELECT')=($2 or $3)
-   and has_table_privilege('public.hm_review','INSERT')=($2 or $3)
-   and has_column_privilege('public.hm_message','safety_tags','UPDATE')=($1 and $2)
-   and (select count(*)=11 and bool_and(prosecdef and proowner=(select nspowner from pg_namespace where nspname='hm_private')
-    and proconfig is not distinct from array['search_path=pg_catalog'] and has_function_privilege(oid,'EXECUTE')=case
-    when proname='hm_lease' then false when proname='hm_check' then $1 or $2 when proname in ('hm_trust','hm_publish') then $1
-    when proname='hm_safety' then $3 when proname='hm_resolve' then $2 or $3 else $2 end)
-    from pg_proc where pronamespace='public'::regnamespace and proname in
-    ('hm_check','hm_trust','hm_publish','hm_policies','hm_lease','hm_window','hm_prune_usage','hm_safety','hm_resolve','hm_reserve','hm_lock_limits'))
-   and not exists(select 1 from unnest(array['hm_control','hm_gate','hm_catalog_revision','hm_template_change','hm_template_version','hm_key','hm_review','hm_attempt_receipt','hm_evidence','hm_suppression']) tbl
-    where has_any_column_privilege('public.'||tbl,'UPDATE')
-     or has_table_privilege('public.'||tbl,'DELETE,TRUNCATE')
-     or (tbl in ('hm_control','hm_gate') and has_any_column_privilege('public.'||tbl,'INSERT')))
-    safe from pg_roles where rolname=current_user`,
-    [
-      api,
-      worker,
-      intake,
-      role === "intake",
-      combined ? null : role === "intake" ? "hm_inbox" : "hm_" + role,
-    ],
-  );
-  if (!result.rows[0]?.safe) throw Error("Unexpected runtime grants");
-  await pool.query(
-    "select scope,id,profile,state,revision,admitted,changed,due,deadline,reference,trace_parent,recipient,payload_version from public.hm_message limit 0",
-  );
-  if (api || worker)
-    await pool.query(
-      "select scope,revision,action,credential_id from public.hm_control limit 0",
-    );
-  if (api)
-    await pool.query(
-      "select intent,fingerprint,content_pin,content_revoked from public.hm_message limit 0",
-    );
-  if (worker || intake)
-    await pool.query(
-      "select attempt,receipt,tries,route,evidence_route,safety_tags from public.hm_message limit 0",
-    );
-  if (worker)
-    await pool.query(
-      "select priority,payload,content_pin,content_revoked from public.hm_message limit 0",
-    );
+  if (!(await verifyPrivileges(pool, role)))
+    throw new Error("Unexpected runtime grants");
 }
 
 // pg-pool handles idle errors. A checked-out Client can emit a separate

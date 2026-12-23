@@ -23,6 +23,13 @@ import { guardedPoll, poller } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
 
 async function main() {
+  if (Object.keys(process.env).some((key) => key.startsWith("HM_"))) {
+    console.error(
+      "Legacy environment rejected. Migrate all service settings to HC_*.",
+    );
+    process.exitCode = 1;
+    return;
+  }
   const {
     HC_MASTER,
     HC_REGISTRY,
@@ -138,11 +145,13 @@ async function main() {
     if (api) {
       api.listen(Number(HC_PORT), "127.0.0.1");
       await once(api, "listening");
+      const port = (api.address() as import("node:net").AddressInfo).port;
+      process.send?.({ event: "listening", port });
       console.log(
         "HodeConnect listening on " +
           (tlsDir ? "https" : "http") +
           "://127.0.0.1:" +
-          (api.address() as import("node:net").AddressInfo).port,
+          port,
       );
     }
     if (HC_MODE !== "api")

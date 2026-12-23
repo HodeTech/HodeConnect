@@ -186,4 +186,11 @@ async function exercise() {
     await pool.end();
   }
 }
-if (process.argv[1]?.endsWith("/scripts/review.mjs")) await exercise();
+if (process.argv[1]?.endsWith("/scripts/review.mjs")) {
+  if (process.argv.length === 3 && process.argv[2] === "--help") {
+    console.log("Usage: node scripts/review.mjs");
+    process.exit(0);
+  }
+  if (process.argv.length !== 2) throw Error("Usage: node scripts/review.mjs");
+  await exercise();
+}

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { syntheticCapacity } from "../../src/access/capacity.js";
-import { plan, type Target } from "./plan.js";
+import { type Target } from "./plan.js";
 import type { Observation } from "./review.js";
 
 // All values are fictitious. No SDK, network, credential material or registry files.
@@ -50,10 +50,13 @@ export function example(now = Date.now()) {
     maxMessages: 10,
     budgetMicros: 3000,
   };
-  const expected = plan(target);
+  // Reviewed synthetic observation. Do not derive it from the planner under test.
+  const snapshot = JSON.parse(
+    readFileSync("contracts/examples/ses-observation.json", "utf8"),
+  );
   const Tokens = ["a", "b", "c"].map((c) => c.repeat(32));
   const observed: Observation = {
-    planDigest: expected.digest,
+    planDigest: snapshot.planDigest,
     observedAt: new Date(now).toISOString(),
     authorization: {
       prerequisiteReview: "DEMO-ENTRY",
@@ -79,6 +82,7 @@ export function example(now = Date.now()) {
     },
     identity: {
       domain,
+      Policies: {},
       VerifiedForSendingStatus: true,
       FeedbackForwardingStatus: false,
       ConfigurationSetName: "hc-example",
@@ -102,7 +106,7 @@ export function example(now = Date.now()) {
       mailFromSpf: ["v=spf1 include:amazonses.com ~all"],
       dmarc: ["v=DMARC1; p=none; adkim=s; aspf=r"],
     },
-    bindings: expected.expected,
+    bindings: snapshot.bindings,
     feedback: {
       lastCorrelatedAt: new Date(now - 30000).toISOString(),
       oldestPendingSeconds: 0,

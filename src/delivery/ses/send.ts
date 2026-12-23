@@ -86,17 +86,15 @@ export class SesTransport implements ProviderPort {
     )
       return { outcome: "not_accepted", reason: "policy" };
     const content = (Data: string) => ({ Data, Charset: "UTF-8" });
-    // Encode the optional display name as one or more RFC 2047 encoded words.
-    const name = mail.to.displayName
-      ?.match(/.{1,10}/gsu)
-      ?.map(
-        (chunk) => "=?UTF-8?B?" + Buffer.from(chunk).toString("base64") + "?=",
-      )
-      .join(" ");
-    const to = name ? `${name} <${mail.to.address}>` : mail.to.address;
     const cmd = new SendEmailCommand({
       FromEmailAddress: mail.from.address,
-      Destination: { ToAddresses: [mail.visible ? mail.to.address : to] },
+      Destination: { ToAddresses: [mail.to.address] },
+      ConfigurationOverrides: {
+        Tracking: {
+          OpenTrackingEnabled: "DISABLED",
+          ClickTrackingEnabled: "DISABLED",
+        },
+      },
       ...(mail.replyTo ? { ReplyToAddresses: [mail.replyTo.address] } : {}),
       Content: mail.visible
         ? { Raw: { Data: rawAlert(mail, mail.visible) } }
@@ -114,29 +112,38 @@ export class SesTransport implements ProviderPort {
       const receiptId = (await this.send(cmd, signal)).MessageId;
       if (receiptId) return { outcome: "accepted", receiptId };
     } catch (error) {
+      // Only settle an authenticated, single-attempt service response.
+      // A later rejection cannot disprove an earlier handoff.
       if (
         error instanceof SESv2ServiceException &&
-        error.$metadata.httpStatusCode === 429 &&
-        error.name === "TooManyRequestsException"
-      )
-        return { outcome: "not_accepted", reason: "throttled" };
-      if (
-        error instanceof SESv2ServiceException &&
-        error.name === "MessageRejected" &&
-        error.$metadata.httpStatusCode === 400
-      )
-        return { outcome: "not_accepted", reason: "policy" };
-      // A denial on a later SDK attempt cannot settle an earlier uncertain call.
-      if (
-        error instanceof SESv2ServiceException &&
-        error.name === "AccessDeniedException" &&
-        error.$metadata.httpStatusCode === 403 &&
+        error.$fault === "client" &&
         error.$metadata.attempts === 1 &&
         error.$metadata.requestId
       ) {
-        if (this.route.type === "ses-test")
-          console.error("SES mailbox handoff denied", diagnostic(error));
-        return { outcome: "not_accepted", reason: "permission" };
+        const {
+          name,
+          $metadata: { httpStatusCode: status },
+        } = error;
+        if (status === 429 && name === "TooManyRequestsException")
+          return { outcome: "not_accepted", reason: "throttled" };
+        if (
+          (status === 400 &&
+            [
+              "MessageRejected",
+              "BadRequestException",
+              "MailFromDomainNotVerifiedException",
+              "AccountSuspendedException",
+              "SendingPausedException",
+              "LimitExceededException",
+            ].includes(name)) ||
+          (status === 404 && name === "NotFoundException")
+        )
+          return { outcome: "not_accepted", reason: "policy" };
+        if (status === 403 && name === "AccessDeniedException") {
+          if (this.route.type === "ses-test")
+            console.error("SES mailbox handoff denied", diagnostic(error));
+          return { outcome: "not_accepted", reason: "permission" };
+        }
       }
       if (this.route.type === "ses-test") detail = diagnostic(error);
     }

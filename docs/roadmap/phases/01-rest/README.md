@@ -1,5 +1,7 @@
 # M1 · Local REST delivery
 
+**23 December 2026.** [PR 2 review](connect.md) covers channel validation, compatibility, multi-recipient retries and [automated browser checks](implementation.md).
+
 [Module map for current source paths](../../../decisions/0004-module-boundaries.md)
 
 **Entry.** Use deterministic fixtures, a disposable database and a sink. The acceptance boundary is a local backend submitting one delivery per recipient and reading redacted results.

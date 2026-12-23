@@ -7,11 +7,18 @@ import { review } from "../scripts/ses/review.js";
 import { simulatorAddress } from "../src/delivery/routing.js";
 const now = Date.parse("2026-12-22T12:00:00Z");
 const fixture = example(now);
-const approved = plan(fixture.target).digest;
-function refuse(mutate: (v: typeof fixture) => void) {
+const approved = fixture.observed.planDigest;
+function refuse(reason: string, mutate: (v: typeof fixture) => void) {
   const input = structuredClone(fixture);
   mutate(input);
-  assert.throws(() => review(input, approved, now));
+  assert.throws(
+    () => review(input, approved, now),
+    (err: unknown) =>
+      err instanceof Error &&
+      (err.name === "ZodError"
+        ? err.message.includes(`"` + reason + `"`)
+        : err.message === reason),
+  );
 }
 
 test("M3-01 | preserve staff MX and require regional verification, signing and alignment", () => {
@@ -31,36 +38,130 @@ test("M3-01 | preserve staff MX and require regional verification, signing and a
   reordered.observed.dns.staffMxBefore.push([10, "mx2.example.org"]);
   reordered.observed.dns.staffMxAfter.unshift([10, "mx2.example.org"]);
   review(reordered, approved, now);
-  refuse(({ observed: o }) =>
+  refuse("FeedbackForwardingStatus", ({ observed: o }) =>
     Object.assign(o.identity, { FeedbackForwardingStatus: true }),
   );
-  refuse(({ observed: o }) => (o.identity.ConfigurationSetName = "other"));
+  refuse(
+    "account",
+    ({ observed: o }) => (o.identity.ConfigurationSetName = "other"),
+  );
   const large = structuredClone(fixture.target);
   const domain = "a".repeat(51).concat(".").repeat(4) + "example.org";
   large.application.from.alerts = "a@" + domain;
   for (const brand of large.application.catalog!.brands) brand.domain = domain;
   assert.throws(() => plan(large), /identity/);
-  refuse(({ observed: o }) => o.dns.staffMxAfter[0]![0]++);
-  refuse(({ observed: o }) => o.dns.mailFromMx.push(...o.dns.staffMxBefore));
-  refuse(({ observed: o }) => o.dns.mailFromSpf.push("v=spf1 -all"));
-  refuse(({ observed: o }) => (o.dns.dmarc = []));
-  refuse(({ observed: o }) => (o.identity.Tokens[1] = o.identity.Tokens[0]!));
   refuse(
+    "domain-or-staff-mx",
+    ({ observed: o }) => o.dns.staffMxAfter[0]![0]++,
+  );
+  refuse("mail-from", ({ observed: o }) =>
+    o.dns.mailFromMx.push(...o.dns.staffMxBefore),
+  );
+  refuse("mail-from", ({ observed: o }) =>
+    o.dns.mailFromSpf.push("v=spf1 -all"),
+  );
+  refuse("dmarc", ({ observed: o }) => (o.dns.dmarc = []));
+  refuse(
+    "dkim",
+    ({ observed: o }) => (o.identity.Tokens[1] = o.identity.Tokens[0]!),
+  );
+  refuse(
+    "dkim",
     ({ observed: o }) => (o.identity.SigningHostedZone = "other.amazonses.com"),
   );
-  refuse(({ observed: o }) =>
+  refuse("SigningEnabled", ({ observed: o }) =>
     Object.assign(o.identity, { SigningEnabled: false }),
   );
-  refuse(({ observed: o }) =>
+  refuse("VerifiedForSendingStatus", ({ observed: o }) =>
     Object.assign(o.identity, { VerifiedForSendingStatus: false }),
   );
-  refuse(({ observed: o }) => (o.identity.MailFromDomain = "example.org"));
-  refuse(({ target: t }) => (t.application.support = "team@example.org"));
-  refuse(({ target: t }) => t.application.catalog!.generation++);
+  refuse(
+    "domain-or-staff-mx",
+    ({ observed: o }) => (o.identity.MailFromDomain = "example.org"),
+  );
+  refuse(
+    "plan-drift",
+    ({ target: t }) => (t.application.support = "team@example.org"),
+  );
+  refuse("plan-drift", ({ target: t }) => t.application.catalog!.generation++);
 });
 
 test("M3-02 | independent roles, fixed mailbox set, exact event path and fresh evidence", () => {
-  const { expected: r } = plan(fixture.target);
+  const { expected: r, digest } = plan(fixture.target);
+  assert.equal(digest, approved);
+  assert.deepEqual(r, fixture.observed.bindings);
+  assert.throws(
+    () =>
+      review(
+        {
+          ...fixture,
+          observed: {
+            ...fixture.observed,
+            identity: {
+              ...fixture.observed.identity,
+              Policies: { delegated: true },
+            },
+          },
+        },
+        approved,
+        now,
+      ),
+    /Policies/,
+  );
+  for (const [section, mutate] of [
+    [
+      "configurationSet",
+      (b: typeof r) => {
+        b.configurationSet.DeliveryOptions.TlsPolicy = "OPTIONAL";
+      },
+    ],
+    [
+      "subscription",
+      (b: typeof r) => {
+        b.subscription.confirmed = false;
+      },
+    ],
+    [
+      "kms",
+      (b: typeof r) => {
+        b.kms.publication.Statement.pop();
+      },
+    ],
+    [
+      "dlq",
+      (b: typeof r) => {
+        b.dlq.policy.Statement.pop();
+      },
+    ],
+    [
+      "topic",
+      (b: typeof r) => {
+        b.topic.policy.Statement.shift();
+      },
+    ],
+    [
+      "queue",
+      (b: typeof r) => {
+        b.queue.SqsManagedSseEnabled = false;
+      },
+    ],
+    [
+      "sender",
+      (b: typeof r) => {
+        b.sender.policy.Statement.pop();
+      },
+    ],
+    [
+      "intake",
+      (b: typeof r) => {
+        b.intake.role = b.sender.role;
+      },
+    ],
+  ] as const) {
+    const sample = structuredClone(fixture);
+    mutate(sample.observed.bindings as typeof r);
+    assert.throws(() => review(sample, approved, now), { message: section });
+  }
   const statements = r.queue.policy.Statement;
   for (const { policy } of [r.topic, r.queue]) {
     const ids = policy.Statement.map((s) => (s as { Sid: string }).Sid);
@@ -85,7 +186,7 @@ test("M3-02 | independent roles, fixed mailbox set, exact event path and fresh e
       Condition: { ArnNotEquals: { "aws:PrincipalArn": r.intake.role } },
     },
   ]);
-  refuse(({ observed: o }) =>
+  refuse("queue", ({ observed: o }) =>
     (o.bindings as typeof r).queue.policy.Statement.pop(),
   );
   assert.equal(r.subscription.Endpoint, r.queue.arn);
@@ -98,14 +199,17 @@ test("M3-02 | independent roles, fixed mailbox set, exact event path and fresh e
   assert(!simulatorAddress("reject@simulator.amazonses.com"));
   assert(!simulatorAddress("success@simulator.amazonses.com\n"));
   for (const name of Object.keys(r))
-    refuse(({ observed: o }) =>
+    refuse(name, ({ observed: o }) =>
       Object.assign(o.bindings as object, { [name]: {} }),
     );
   refuse(
+    "feedback",
     ({ observed: o }) =>
       (o.feedback.lastCorrelatedAt = new Date(now - 300001).toISOString()),
   );
-  refuse(({ observed: o }) => Object.assign(o.feedback, { deadLetters: 1 }));
+  refuse("deadLetters", ({ observed: o }) =>
+    Object.assign(o.feedback, { deadLetters: 1 }),
+  );
   for (const change of [
     (t: typeof fixture.target) => (t.intakeRole = t.senderRole),
     (t: typeof fixture.target) => (t.application.sharedSafety = false),
@@ -117,21 +221,31 @@ test("M3-02 | independent roles, fixed mailbox set, exact event path and fresh e
     change(target);
     assert.throws(() => plan(target));
   }
-  refuse(({ observed: o }) => (o.account.region = "us-west-2"));
+  refuse("account", ({ observed: o }) => (o.account.region = "us-west-2"));
 });
 
 test("M3-05 | no approval through stale, mismatched, over-budget or self-reviewed snapshots", () => {
   assert.throws(() => review(fixture, approved, now + 300001));
   assert.throws(() => review(fixture, approved, now - 1));
-  refuse(({ observed: o }) => (o.authorization.expiresAt = o.observedAt));
   refuse(
+    "review",
+    ({ observed: o }) => (o.authorization.expiresAt = o.observedAt),
+  );
+  refuse(
+    "review",
     ({ observed: o }) =>
       (o.authorization.accountOwner = o.authorization.independentReviewer),
   );
-  refuse(({ observed: o }) => (o.authorization.productionDecision = "granted"));
-  refuse(({ observed: o }) => (o.account.MaxSendRate = 0.5));
-  refuse(({ observed: o }) => (o.account.Max24HourSend = 99));
-  refuse(({ observed: o }) => (o.account.remainingBudgetMicros = 2000));
+  refuse(
+    "account",
+    ({ observed: o }) => (o.authorization.productionDecision = "granted"),
+  );
+  refuse("quota", ({ observed: o }) => (o.account.MaxSendRate = 0.5));
+  refuse("quota", ({ observed: o }) => (o.account.Max24HourSend = 99));
+  refuse(
+    "budget",
+    ({ observed: o }) => (o.account.remainingBudgetMicros = 2000),
+  );
   const cutoff = now + 270000;
   assert.equal(
     review(fixture, approved, cutoff - 1).evidenceExpiresAt,

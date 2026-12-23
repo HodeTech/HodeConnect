@@ -62,7 +62,8 @@
       <div class="mast-actions">
         <span class="connection" id="connection" role="status">Bağlanıyor</span>
         <a class="outline" href="/openapi.yaml" download
-          ><svg class="icon"><use href="#down" /></svg>OpenAPI</a
+          ><svg aria-hidden="true" class="icon"><use href="#down" /></svg
+          >OpenAPI</a
         >
       </div>
     </header>
@@ -78,7 +79,8 @@
         </section>
         <div class="session">
           <strong
-            ><svg class="icon"><use href="#shield" /></svg>Yerel demo</strong
+            ><svg aria-hidden="true" class="icon"><use href="#shield" /></svg
+            >Yerel demo</strong
           >
           <p>Teslimat simüle edilir. Gerçek e-posta gönderilmez.</p>
           <div id="expiry"></div>
@@ -97,14 +99,16 @@
               aria-haspopup="dialog"
               disabled
             >
-              <svg class="icon"><use href="#book" /></svg>Dokümantasyon
+              <svg aria-hidden="true" class="icon"><use href="#book" /></svg
+              >Dokümantasyon
             </button>
             <button
               class="outline"
               id="fresh"
               title="Yeni anahtar ve güncel tarihlerle örneği yükle"
             >
-              <svg class="icon"><use href="#plus" /></svg>Yeni istek
+              <svg aria-hidden="true" class="icon"><use href="#plus" /></svg
+              >Yeni istek
             </button>
           </div>
         </div>
@@ -117,10 +121,11 @@
             aria-label="Adresi kopyala"
             title="Adresi kopyala"
           >
-            <svg class="icon"><use href="#copy" /></svg>
+            <svg aria-hidden="true" class="icon"><use href="#copy" /></svg>
           </button>
           <button id="run" class="primary" disabled>
-            <svg class="icon"><use href="#send" /></svg><span>Gönder</span>
+            <svg aria-hidden="true" class="icon"><use href="#send" /></svg
+            ><span>Gönder</span>
           </button>
         </div>
         <div id="alert" role="alert" hidden></div>
@@ -143,7 +148,7 @@
                 title="JSON biçimlendir"
                 aria-label="JSON biçimlendir"
               >
-                <svg class="icon"><use href="#lines" /></svg>
+                <svg aria-hidden="true" class="icon"><use href="#lines" /></svg>
               </button>
             </div>
             <div id="params" class="pane">
@@ -222,8 +227,9 @@
                   maxlength="96"
                 />
                 <button class="text" id="newKey">
-                  <svg class="icon"><use href="#refresh" /></svg>Yeni anahtar
-                  üret
+                  <svg aria-hidden="true" class="icon">
+                    <use href="#refresh" /></svg
+                  >Yeni anahtar üret
                 </button>
                 <p>
                   Aynı anahtar ve içerik aynı mesajı döndürür. Yeni bir mesaj
@@ -300,7 +306,7 @@
                 title="Yanıtı kopyala"
                 aria-label="Yanıtı kopyala"
               >
-                <svg class="icon"><use href="#copy" /></svg>
+                <svg aria-hidden="true" class="icon"><use href="#copy" /></svg>
               </button>
             </div>
             <div class="placeholder" id="empty">
@@ -356,7 +362,9 @@
               hidden
             ></pre>
             <footer>
-              <span id="status">İstek bekleniyor</span>
+              <span id="status" role="status" aria-live="polite"
+                >İstek bekleniyor</span
+              >
               <div id="actions"></div>
             </footer>
           </section>

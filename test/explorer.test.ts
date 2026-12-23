@@ -7,7 +7,7 @@ import { Pool } from "pg";
 import { parse, stringify } from "yaml";
 import { consoleContract } from "../scripts/explorer/contract.js";
 import { evaluate, prepare, plan } from "../scripts/explorer/steps.js";
-import { createExplorer } from "../scripts/explorer/server.js";
+import { allowed, createExplorer } from "../scripts/explorer/server.js";
 import { digest, randomToken, registry } from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
 import { server } from "../src/api/http.js";
@@ -90,6 +90,13 @@ test("M1-01 | the browser console is limited to a local sample and public contra
       ][]) {
         for (const [method, op] of Object.entries(item)) {
           if (!op.operationId) continue;
+          assert(
+            allowed(
+              method.toUpperCase(),
+              path.replace("{messageId}", "msg_0123456789abcdef"),
+            ),
+            "Missing proxy route for " + method + " " + path,
+          );
           const raw = base.paths[path][method];
           assert.equal(op.operationId, raw.operationId);
           assert.deepEqual(op.parameters, raw.parameters);
@@ -296,6 +303,18 @@ test("M1-01 | an OpenAPI overlay can update labels and presets but not the contr
     operation["x-hodeconnect-console"].before,
   );
   for (const patch of [
+    {
+      "x-hodeconnect-console": {
+        ...operation["x-hodeconnect-console"],
+        after: { expect: { "body.typo": { exists: true } } },
+      },
+    },
+    {
+      "x-hodeconnect-console": {
+        ...operation["x-hodeconnect-console"],
+        after: { save: { wrong: "body.missing" } },
+      },
+    },
     { security: [] },
     { operationId: "other" },
     { requestBody: {} },

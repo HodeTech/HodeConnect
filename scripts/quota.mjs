@@ -2,7 +2,15 @@ import { Pool } from "pg";
 import assert from "node:assert/strict";
 import { quotaSql } from "../dist/src/storage/limits.js";
 
-const pool = new Pool({ connectionString: process.env.HC_DB });
+import { labURL, verifyLab } from "./upgrade-check.mjs";
+if (process.argv.length === 3 && process.argv[2] === "--help") {
+  console.log("Usage: node scripts/quota.mjs");
+  process.exit(0);
+}
+if (process.argv.length !== 2) throw Error("Usage: node scripts/quota.mjs");
+const pool = new Pool({
+  connectionString: labURL(process.env.HC_DB, "hodeconnect").href,
+});
 const db = await pool.connect();
 const s = "sample/bench/api/development";
 const now = new Date("2027-02-01T10:00:00Z");
@@ -10,6 +18,7 @@ const legacy = `select count(*) filter(where admitted>$2::timestamptz-interval '
  count(*) filter(where recipient=$3)::int as hour from hm_message
  where scope=$1 and admitted>$2::timestamptz-interval '1 hour'`;
 try {
+  await verifyLab(db, process.env.HC_LAB_NONCE, "hodeconnect");
   await db.query("begin");
   await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
   console.log(

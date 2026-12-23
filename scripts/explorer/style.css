@@ -52,7 +52,7 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid #90b2ff;
+  outline: 3px solid #3157ba;
   outline-offset: 1px;
 }
 .icon {
@@ -171,7 +171,7 @@ aside {
   text-transform: uppercase;
   font-weight: 650;
   letter-spacing: 1.35px;
-  color: #6b7991;
+  color: #54627a;
   font-size: 11px;
   justify-content: space-between;
 }
@@ -459,7 +459,7 @@ textarea {
   outline: none;
 }
 textarea:focus-visible {
-  outline: 2px solid #9bb6ff;
+  outline: 2px solid #3157ba;
   outline-offset: -2px;
 }
 #result {
@@ -954,4 +954,10 @@ kbd {
   .mast {
     padding: 0 12px;
   }
+}
+
+button,
+select {
+  min-height: 24px;
+  min-width: 24px;
 }

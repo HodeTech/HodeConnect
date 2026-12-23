@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
+  readSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -33,7 +34,7 @@ const candidate = "hodetech/uptimefinch/notifier/development";
 // Reviewed with the tool, independently of the input directory. The trusted
 // tool itself still needs separate custody for a real recovery.
 const referenceDigest =
-  "8362c8bfc2072f59dd615b5306790da4c9230041284f938023fed2ef277247c3";
+  "30746780d797cea1cfccd6aa500a23888d5fd58b1815455176a6cc69ca005b96";
 const archiveLimit = 512 * 1024;
 let stage = "arguments";
 const hash = (value) => digest(canonicalize(value));
@@ -121,7 +122,15 @@ function readArchive(path) {
   try {
     const file = fstatSync(fd);
     requireCondition(file.isFile() && file.size <= archiveLimit);
-    return decode(readFileSync(fd));
+    const data = Buffer.alloc(file.size + 1);
+    let n = 0;
+    while (n < data.length) {
+      const got = readSync(fd, data, n, data.length - n, null);
+      if (!got) break;
+      n += got;
+    }
+    requireCondition(n === file.size);
+    return decode(data.subarray(0, n));
   } finally {
     closeSync(fd);
   }

@@ -44,6 +44,8 @@ groups:
         expr: max without (instance,job,role) (hodeconnect_application_utilization_ratio and on (job,instance,service_id) hodeconnect:snapshot:fresh) and on (service_id,environment,provider) (hodeconnect:ledger_complete:min == 1)
       - record: hodeconnect:scope_restricted:max
         expr: max without (instance,job,role) (hodeconnect_scope_restricted and on (job,instance,service_id) hodeconnect:snapshot:fresh)
+      - record: hodeconnect:rejected:increase5m
+        expr: sum by (reason) (increase(hodeconnect_http_requests_total{status="429",reason=~"quota|throttled"}[5m]))
       - record: hodeconnect:eligible:increase5m
         expr: sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[5m]))
       - record: hodeconnect:burn:ratio5m
@@ -153,3 +155,13 @@ groups:
         for: 30s
         labels: {severity: warning, owner: platform}
         annotations: {summary: "Check worker discovery and queue snapshots."}
+      - alert: HodeConnectMissingApi
+        expr: absent(up{job="hodeconnect",role=~"api|all"}) and on (job) up{job="hodeconnect",role=~"worker|all"}
+        for: 30s
+        labels: {severity: critical, owner: platform}
+        annotations: {summary: "Check API discovery and scrape configuration."}
+      - alert: HodeConnectRequestRejections
+        expr: hodeconnect:rejected:increase5m >= 30
+        for: 1m
+        labels: {severity: warning, owner: backend}
+        annotations: {summary: "Check admission limits and caller retry behavior."}

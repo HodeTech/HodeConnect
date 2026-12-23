@@ -26,6 +26,8 @@ export function deliveryBody(b: Submission, recipient: Recipient) {
   const { expectedScope: _scope, ...body } = b;
   return {
     ...body,
-    to: bcc?.includes(recipient) ? { ...visible, bcc: [recipient] } : visible,
+    to: bcc?.some((item) => item.address === recipient.address)
+      ? { ...visible, bcc: [recipient] }
+      : visible,
   };
 }

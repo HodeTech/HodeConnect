@@ -41,6 +41,7 @@ const observedSchema = z.strictObject({
   }),
   identity: z.strictObject({
     domain: host,
+    Policies: z.strictObject({}),
     VerifiedForSendingStatus: z.literal(true),
     FeedbackForwardingStatus: z.literal(false),
     ConfigurationSetName: z.string(),

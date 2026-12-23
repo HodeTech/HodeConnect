@@ -42,7 +42,7 @@ const elapsed = (start: number) => (performance.now() - start) / 1000;
 // Never pass an incoming URL, exception object, body or header to a recorder.
 function operation(method: string | undefined, path: string | undefined) {
   const url = path?.split("?")[0] ?? "";
-  if (/^\/v1\/template-library(?:\/|$)/.test(url)) return "templates";
+  if (/^\/v1\/template-library(?:\/|$)/.test(url)) return "library";
   if (method === "GET") {
     if (url === "/v1/templates") return "templates";
     if (url === "/v1/capabilities") return "capabilities";
@@ -129,6 +129,11 @@ export class Observability {
     "http_requests_total",
     "Request handler completions by result",
     [...identity, "operation", "status", "status_family", "reason"],
+  );
+  private readonly libraryDuration = this.histogram(
+    "template_library_duration_seconds",
+    "Editor handler time by result family",
+    ["status_family"],
   );
   private readonly duration = this.histogram(
     "http_request_duration_seconds",
@@ -329,6 +334,7 @@ export class Observability {
       "status",
       "capabilities",
       "templates",
+      "library",
       "cancel",
       "events",
     ]) {
@@ -410,10 +416,18 @@ export class Observability {
           this.http.inc({ ...tags, status: String(status), reason });
           // Keep separate counters and spans. Both grant discovery reads
           // share the existing latency distribution and its bucket budget.
-          this.duration.observe(
-            op === "templates" ? { ...tags, operation: "capabilities" } : tags,
-            elapsed(start),
-          );
+          if (op === "library")
+            this.libraryDuration.observe(
+              { status_family: tags.status_family },
+              elapsed(start),
+            );
+          else
+            this.duration.observe(
+              op === "templates"
+                ? { ...tags, operation: "capabilities" }
+                : tags,
+              elapsed(start),
+            );
           this.signals?.finish(
             span,
             "http.completed",

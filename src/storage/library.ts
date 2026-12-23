@@ -2,6 +2,8 @@ import { type App } from "../access/registry.js";
 import { activeProduct, edition, type Catalog } from "../messages/catalog.js";
 import {
   checkedContent,
+  compatible,
+  IncompatibleTemplate,
   definition,
   type Version,
 } from "../messages/library.js";
@@ -28,14 +30,25 @@ export async function importTemplates(t: Tx, catalog: Catalog) {
     select $1,id,1,1,1,'published','import','registry' from created`,
     args,
   );
-  const known = await t.db.query(
-    `select 1 from hm_template_version v join ${incoming}
-    using(id,definition) where v.scope=$1 and v.version=1 and v.actor='registry'
-    and exists(select 1 from hm_template_change c where c.scope=v.scope and c.id=v.id and c.revision=1)`,
+  const known = await t.db.query<{
+    stored: Version["definition"];
+    expected: Version["definition"];
+  }>(
+    `select v.definition stored,x.definition expected from hm_template_version v join ` +
+      incoming +
+      `
+    using(id) where v.scope=$1 and v.version=1 and v.base=v.id and v.actor='registry'
+    and exists(select 1 from hm_template_change c where c.scope=v.scope and c.id=v.id
+      and c.revision=1 and c.action='import' and c.actor='registry')`,
     args,
   );
-  if (known.rowCount !== seeds.length)
-    throw Error("Stored template import mismatch");
+  if (
+    known.rowCount !== seeds.length ||
+    known.rows.some(({ stored, expected }) => !compatible(stored, expected))
+  )
+    throw new Error(
+      "Stored template import mismatch. Drain and migrate the catalog with a new product revision before startup.",
+    );
 }
 
 export type Head = {
@@ -128,9 +141,19 @@ export async function pinned(t: Tx, app: App, body: Submission, row: Binding) {
   if (row.template_id === null)
     return edition(app.catalog, body, row.content_pin) ? {} : undefined;
   const version = await readVersion(t, row.template_id, row.template_version!);
-  if (!version) throw Error("Missing pinned template");
+  if (!version) return;
   if (!app.catalog.products.some((p) => p.revision === version.base)) return;
-  const source = checkedContent(app, version);
+  let source;
+  try {
+    source = checkedContent(app, version);
+  } catch (error) {
+    if (
+      error instanceof IncompatibleTemplate ||
+      (error instanceof Problem && error.status === 403)
+    )
+      return;
+    throw error;
+  }
   const selected = edition(app.catalog, body, row.content_pin, source);
   if (selected && selected.basePin === row.base_pin) return { source };
 }

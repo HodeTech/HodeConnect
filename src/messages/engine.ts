@@ -54,6 +54,7 @@ export function validateCopy(key: Key, body: string) {
   const used = Array.from(body.matchAll(placeholder), (m) => m[1]!);
   if (
     /[{}]/.test(body.replace(placeholder, "")) ||
+    /\}\}\.[\p{L}\p{N}]|[\p{L}\p{N}]\.\{\{/u.test(body) ||
     used.length !== fields[key].length ||
     !fields[key].every((name) => used.includes(name))
   )

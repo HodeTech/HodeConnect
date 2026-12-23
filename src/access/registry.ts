@@ -17,7 +17,7 @@ const rights = [
 ] as const;
 export type Right = (typeof rights)[number];
 const ses = {
-  region: z.string().regex(/^[a-z]{2}-[a-z]+-\d+$/),
+  region: z.string().regex(/^(?!cn-)[a-z]{2}-[a-z]+-\d+$/),
   account: z.string().regex(/^\d{12}$/),
   configurationSet: slug,
   topic: slug,
@@ -29,7 +29,6 @@ const channel = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("ses-test"),
     ...ses,
-    region: ses.region.refine((region) => !region.startsWith("cn-")),
     allowlist: z
       .array(address.refine(testMailbox))
       .min(1)

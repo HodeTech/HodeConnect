@@ -35,7 +35,7 @@ export function services(app: App, key = vault, epoch = 1) {
   });
   const inbox = new Store(
     intake,
-    Vault.forIntake({ [scope(app)]: vault.intakeMaterial(scope(app)) }),
+    Vault.forIntake({ [scope(app)]: key.intakeMaterial(scope(app)) }),
     Date.now,
     undefined,
     {

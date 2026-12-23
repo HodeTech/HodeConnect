@@ -79,12 +79,27 @@ async function withdraw(t: Tx, c: Catalog, row: Head) {
           grants: c.grants.filter((g) => g.template === row.id),
         })
       : [];
-  await t.db.query(
-    `update hm_message set content_revoked=true where scope=$1
-    and state in ('scheduled','queued','retry_wait','dispatching') and not content_revoked
-    and (template_id=$2 or (template_id is null and content_pin=any($3::text[])))`,
-    [t.s, row.id, legacy],
-  );
+  // The stream lock excludes concurrent admissions. Each page leaves the
+  // pending partial index and the transaction commits the withdrawal once.
+  const groups: [string, string | string[]][] = [["template_id=$2", row.id]];
+  if (legacy.length)
+    groups.push([
+      "template_id is null and content_pin=any($2::text[])",
+      legacy,
+    ]);
+  for (const [match, value] of groups) {
+    for (;;) {
+      const result = await t.db.query(
+        `with page as materialized (select id from hm_message where scope=$1 and ` +
+          match +
+          `
+          and state in ('scheduled','queued','retry_wait','dispatching') and not content_revoked limit 500)
+        update hm_message m set content_revoked=true from page p where m.scope=$1 and m.id=p.id`,
+        [t.s, value],
+      );
+      if (result.rowCount !== 500) break;
+    }
+  }
 }
 
 // Every command runs under the scoped stream lock, including the comparison
@@ -113,7 +128,7 @@ export async function editTemplates(t: Tx, caller: Caller, cmd: Command) {
     if (cmd.action === "get") return describe(c, current);
     if (cmd.action === "history") {
       const { rows } = await t.db.query(
-        `select revision,action,latest,active,state,changed_at as "changedAt" from hm_template_change
+        `select revision,action,latest,active,state,actor,changed_at as "changedAt" from hm_template_change
         where scope=$1 and id=$2 and ($3::integer is null or revision<$3) order by revision desc limit 51`,
         [t.s, id, cmd.before ?? null],
       );
@@ -140,6 +155,7 @@ export async function editTemplates(t: Tx, caller: Caller, cmd: Command) {
     } else {
       const v = await readVersion(t, id, cmd.version);
       if (!v) throw missing();
+      if (v.base !== current.base) throw new Problem(503, "unavailable");
       if (cmd.action === "version") return { owner: t.s, ...v };
       const product = approved(c, current.base);
       const content = checkedContent(app, v);

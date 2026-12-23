@@ -18,6 +18,7 @@ import { server } from "../src/api/http.js";
 import {
   submission,
   validAdmission,
+  validProblem,
   validTemplateList,
 } from "../src/api/openapi.js";
 import { Store } from "../src/storage/store.js";
@@ -223,8 +224,13 @@ test("M1-01 | active schemas, scope assertions on every route, redacted durable 
     "messages/msg_0123456789abcdef/cancel",
     "events",
   ]) {
+    const wrong = "copies/wrong/backend/development";
     await call(path, 403, {
-      expected: "copies/wrong/backend/development",
+      previous: wrong,
+      ...(path === "messages" ? { body, key } : {}),
+    });
+    await call(path, 403, {
+      expected: wrong,
       ...(path === "messages" ? { body, key } : {}),
     });
   }
@@ -268,12 +274,47 @@ test("M1-01 | active schemas, scope assertions on every route, redacted durable 
       to: { ...body.to, bcc: [{ address: "other@example.org" }] },
     },
   });
+  await call("messages", 409, {
+    key,
+    body: {
+      ...body,
+      to: {
+        ...body.to,
+        cc: [...body.to.cc, { address: "second@example.org" }],
+      },
+    },
+  });
+  await call("messages", 409, {
+    key,
+    body: { ...body, to: { address: body.to.address } },
+  });
   await call("messages/" + ids[2] + "/cancel", 200);
   const replay = await call("messages", 202, { key, body });
   assert.equal(replay.id, id);
   assert.equal(replay.copies.bcc[0].state, "cancelled");
   assert.equal(replay.copies.cc[0].state, "queued");
   assert.equal((await call("messages/" + id, 200)).state, "queued");
+  assert.equal((await call("events", 200)).items.length, 4);
+  // Simulate an incomplete restore without changing the primary intent.
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
+    assert.equal(
+      (
+        await db.query("update hm_message set intent='orphan' where id=$1", [
+          ids[1],
+        ])
+      ).rowCount,
+      1,
+    );
+    await db.query("commit");
+  } finally {
+    db.release();
+  }
+  await call("messages", 409, { key, body });
   assert.equal((await call("events", 200)).items.length, 4);
 });
 
@@ -437,6 +478,10 @@ test("M1-01 | simulator MIME keeps blind envelopes out of visible headers, named
   let calls = 0;
   const provider = new SesTransport(route, async (cmd) => {
     calls++;
+    assert.deepEqual(cmd.input.ConfigurationOverrides?.Tracking, {
+      OpenTrackingEnabled: "DISABLED",
+      ClickTrackingEnabled: "DISABLED",
+    });
     assert.deepEqual(cmd.input.Destination, { ToAddresses: [bcc] });
     const raw = Buffer.from(cmd.input.Content!.Raw!.Data!).toString();
     assert(
@@ -536,6 +581,7 @@ test("M1-05 | explicit and implicit email share one intent, unknown channels nev
       body: { ...body, channel },
       key,
     });
+    assert.equal(validProblem(invalid), true);
     assert.equal(invalid.field, "channel");
   }
   assert.equal((await call("events", 200)).items.length, 0);
@@ -562,6 +608,36 @@ test("M1-05 | v1 scope markers, ciphertext, key verifiers and credential revocat
     v.tag(s, "key-check", "v1"),
     "sGZ0e0m1fpXOAgcFm8O27SBC4g2M_1N4o1ck4DImzdM",
   );
+  assert.equal(
+    v.recipient(s, "User@EXAMPLE.org"),
+    "cM5xcopPV2xg5zEEt6p4sDcK6ZzX0HHV-a11naMuD6Q",
+  );
+  assert.equal(
+    v.recipient(s, "User@EXAMPLE.org"),
+    v.recipient(s, "User@example.org"),
+  );
+  assert.notEqual(
+    v.recipient(s, "User@example.org"),
+    v.recipient(s, "user@example.org"),
+  );
+  assert.equal(
+    v.tag(s, "intent", "test"),
+    "82Jt5sSYdsoa4EMsZlUgomM2Auz368l_mK5zEW45xJk",
+  );
+  assert.equal(
+    v.tag(s, "copy-intent", ["test", 1]),
+    "wJQZDAGXTkMgeHbyRxiJpoPjL7yL-id_2Dwda5aNvgc",
+  );
+  assert.equal(
+    v.tag(s, "request", {
+      sender: "alerts",
+      to: { address: "User@example.org" },
+    }),
+    "IL5fWzvsmkwiDk6PPxzVtXyhkqeUW5iekTMHQjirqSU",
+  );
+  const cursor = "12_zrAcYzBWvjIMs5cak0UgvVNChSq9O5FhupTVAOn3ltE";
+  assert.equal(v.cursor(s, "12"), cursor);
+  assert.equal(v.position(s, cursor), "12");
   assert.equal(v.verifier(s, 2), "ra3DtUBXsB_lfO8U1Z-3I65CS4uCmC6_GVdIXueBcxg");
   assert.equal(
     credentialId("0".repeat(64)),

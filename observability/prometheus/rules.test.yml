@@ -409,3 +409,35 @@ tests:
         exp_alerts:
           - exp_labels: {job: hodeconnect, severity: warning, owner: platform}
             exp_annotations: {summary: "Check worker discovery and queue snapshots."}
+  - name: workers remain while API inventory disappears
+    interval: 5s
+    input_series:
+      - series: 'up{job="hodeconnect",role="worker",instance="w"}'
+        values: '1x10'
+      - series: 'up{job="hodeconnect",role="api",instance="a"}'
+        values: '_ _ _ _ _ _ _ 1 1'
+    alert_rule_test:
+      - eval_time: 25s
+        alertname: HodeConnectMissingApi
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: HodeConnectMissingApi
+        exp_alerts:
+          - exp_labels: {job: hodeconnect, severity: critical, owner: platform}
+            exp_annotations: {summary: "Check API discovery and scrape configuration."}
+      - eval_time: 40s
+        alertname: HodeConnectMissingApi
+        exp_alerts: []
+  - name: sustained quota refusals are distinct from server error budget
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_http_requests_total{status="429",reason="quota",operation="submit"}'
+        values: '0+1x80'
+      - series: 'hodeconnect_http_requests_total{status="429",reason="throttled",operation="submit"}'
+        values: '0+0x80'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HodeConnectRequestRejections
+        exp_alerts:
+          - exp_labels: {reason: quota, severity: warning, owner: backend}
+            exp_annotations: {summary: "Check admission limits and caller retry behavior."}

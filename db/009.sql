@@ -3,6 +3,7 @@
 -- New installations already use this setting. Existing installations run
 -- only this forward step, never replay the earlier bootstrap scripts.
 begin;
+set local lock_timeout='5s';
 set local search_path=pg_catalog;
 do $$
 declare t text;

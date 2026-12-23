@@ -29,7 +29,7 @@ Tüm yollar `/v1/template-library` altında. Başarılı işlemler `200` ve JSON
 | GET | kök | Geçerli katalogdaki varsayılanlar ve kapsamın silinmemiş özel şablonları. Kaynak metin içermez. En fazla 64 silinmemiş özel şablon. |
 | POST | kök | `id`, `base` ve `copy` ile sürüm 1 taslağını oluşturur. |
 | GET | `/{id}` | Durum, sürüm numaraları ve `ETag`. |
-| GET | `/{id}/versions/{version}` | İki dilde kaynak, motor, değişken şeması, belirteçler ve izinler. |
+| GET | `/{id}/versions/{version}` | İki dilde kaynak, motor, değişken şeması, belirteçler ve `allowCopies` sınırı. |
 | GET | `/{id}/history` | Son 50 işlem. `nextBefore` doluysa `?before=…` ile önceki sayfayı okuyun. |
 | POST | `/{id}/versions` | `If-Match` ve eksiksiz `{"copy":…}` ile yeni sürüm kaydeder. Mevcut yayın ve kapalı durum korunur. |
 | POST | `/{id}/preview` | `version`, `locale` ve sentetik `variables` ile konu, metin, HTML ve amaç döner. İsteğe bağlı tam `copy` ile kaydetmeden deneyin. Kuyruk, alıcı ve teslimat yoktur. |
@@ -90,3 +90,9 @@ Yayın sonrasında gönderim anahtarıyla `GET /v1/templates` listesini yenileyi
 - `404` erişilebilir kayıt veya sürüm bulunmadığını gösterir. `409` ad çakışması, dolu kapasite veya geçersiz durum geçişidir.
 - `412` durumunda yerel metni koruyup güncel kaydı karşılaştırın. `428` için güncel `If-Match` gerekir. Bağlantı kesildiğinde sonucu geçmişten ve sürüm kaydından kontrol edin. Yazmayı yeni sıra numarası ile körlemesine tekrarlamayın.
 - `422` için alanları, iki dili ve belirteçleri düzeltin. `429` yanıtındaki `Retry-After` süresine uyun. `503` veya belirsiz sonuçta önce durumu okuyun. Gönderimin [tekilleştirme kuralları](../integration.md) ayrıca geçerlidir.
+
+## Denetim ve saklama
+
+Geçmişteki `actor` işlemi yapan kimliğin tanımlayıcısıdır. Erişim anahtarı döndürülmez. Sürüm kaydı metni, değişken şemasını ve ürünün kopya sınırını korur. Güncel dil izinlerini `locales` alanından, geçerli gönderim seçeneklerini `GET /v1/templates` ile okuyun. Konu sabit metindir. Yalnız gövdedeki izinli yer tutucular değişken alır.
+
+Kapsam başına silinmemiş 64 kimlik sınırı vardır. Her kayıt yeni tam sürüm oluşturur. Silme adı kalıcı olarak ayırır, geçmişi ve kaynak metni fiziksel olarak silmez. Sürümler ve silme kayıtları kendiliğinden temizlenmez. Gerçek veri eklemeyin. Kalıcı kullanım öncesinde büyümeyi ölçün, saklama ve imha için onay alın. [Sözleşme geçişi](../runbooks/catalog.md#sözleşme-değişikliği) sırasında eski kuyrukları koruyun.

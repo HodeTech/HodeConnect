@@ -1,6 +1,6 @@
 # HodeConnect mühendislik el kitabı
 
-**Sürüm 0.4.0 · Yerel doğrulama.** Ürün API’si `/v1`. Canlı ortam tanımlı değil. Sağlayıcı kimlik bilgisi, kullanıcı verisi veya kurum adına harcama gerektirmeden [yerel deneme](../../README.md) yapılabilir.
+**Sürüm 0.7.0 · Yerel doğrulama.** Ürün API’si `/v1`. [Şablon kütüphanesi](../decisions/0011-template-library.md) ve [mesaj kanalları](../decisions/0012-message-channels.md) ayrı kararlarda tanımlanır. Canlı ortam tanımlı değil. Sağlayıcı kimlik bilgisi, kullanıcı verisi veya kurum adına harcama gerektirmeden [yerel deneme](../../README.md) yapılabilir.
 
 | Başlangıç noktası | Okuma sırası |
 | --- | --- |

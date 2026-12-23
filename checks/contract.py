@@ -19,10 +19,20 @@ library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text()
 validate(library)
 if library["info"]["version"] != spec["info"]["version"]:
     raise ValueError("Template library release metadata disagree")
-for name in ("Create", "Preview"):
+for name, schema in library["components"]["schemas"].items():
     shape = {"components": library["components"], "$ref": "#/components/schemas/" + name}
-    for example in library["components"]["schemas"][name]["examples"]:
-        Draft202012Validator(shape).validate(example)
+    for example in schema.get("examples", []):
+        Draft202012Validator(shape, format_checker=FormatChecker()).validate(example)
+for path, item in library["paths"].items():
+    for method, operation in item.items():
+        if method == "parameters":
+            continue
+        responses = operation["responses"]
+        for code, response in (("429", "Throttled"), ("default", "Failure")):
+            if responses.get(code) != {"$ref": "#/components/responses/" + response}:
+                raise ValueError(f"Missing {code} response on {method} {path}")
+        if "200" not in responses and "201" not in responses:
+            raise ValueError(f"Missing success response on {method} {path}")
 operations = [
     (path, method, operation)
     for path, item in spec["paths"].items()

@@ -1,5 +1,7 @@
 # M0 · Deployment decisions
 
+**23 December 2026.** [UptimeFinch](review.md) and [Relavium](relavium.md) evidence uses the historical filenames at the pinned revisions. Owner decisions remain open.
+
 **Entry.** HodeTech products first. Three to four projects are expected. Monthly traffic, outage tolerance and the first signed-up owner are unknown. Synthetic work can proceed. Do not turn examples into policy.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |

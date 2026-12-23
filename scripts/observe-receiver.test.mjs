@@ -28,6 +28,17 @@ test("M2b-08 | receiver separates access, bounds bytes and validates the whole b
   assert.equal((await call(read, [event])).status, 401);
   assert.equal((await call(write, [event, {}])).status, 400);
   assert.equal(
+    (
+      await call(write, [
+        {
+          ...event,
+          labels: { ...event.labels, alertname: "LegacyTargetDown" },
+        },
+      ])
+    ).status,
+    400,
+  );
+  assert.equal(
     (await call(write, [{ ...event, padding: "ü".repeat(135000) }])).status,
     413,
   );

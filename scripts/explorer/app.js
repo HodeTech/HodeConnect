@@ -23,6 +23,8 @@ let disconnectedReason = "",
   busy = false,
   last,
   initial,
+  originalKey,
+  originalExample,
   chosen,
   applicationContext,
   sent,
@@ -128,21 +130,38 @@ function example() {
     if (chosen.content) body.template.content = chosen.content;
   }
   const now = Date.now();
-  if (name === "renewal") {
+  if (body.template.key === "renewal-reminder") {
     body.sendAt = stamp(now + 300000);
     body.template.variables.renewalDate = stamp(now + 86400000).slice(0, 10);
   }
-  body.expiresAt = stamp(now + (name === "login" ? 240000 : 600000));
+  body.expiresAt = stamp(
+    now + (body.template.key === "sign-in-code" ? 240000 : 600000),
+  );
   return json(body);
 }
+function mayReplace() {
+  return (
+    !(
+      sent ||
+      el("json").value !== initial ||
+      el("intent").value !== originalKey ||
+      el("media").selectedIndex !== 0
+    ) ||
+    confirm(
+      "Gönderim gövdesi ve anahtar değişecek. Sonuç belirsizse aynı anahtar ve gövdeyle tekrar deneyin. Yeni istek oluşturulsun mu?",
+    )
+  );
+}
 function newRequest(template) {
+  originalExample = el("example").value;
   chosen = template;
   el("media").selectedIndex = 0;
+  el("media").dispatchEvent(new Event("input"));
   initial = example();
   sent = false;
   el("json").value = initial;
   el("json").scrollTop = el("json").scrollLeft = 0;
-  el("intent").value = crypto.randomUUID();
+  originalKey = el("intent").value = crypto.randomUUID();
   el("requestNote").textContent = "JSON · Yalnızca örnek veri kullan";
   tab("inputTabs", "params");
   resetResponse();
@@ -159,7 +178,10 @@ function schema() {
       ? obj.$ref
           .split("/")
           .slice(1)
-          .reduce((v, k) => v[k], model.spec)
+          .reduce(
+            (v, k) => v[k.replaceAll("~1", "/").replaceAll("~0", "~")],
+            model.spec,
+          )
       : obj;
   if (active.requestBody) {
     const shape = resolve(
@@ -326,13 +348,7 @@ function showTemplates(templates) {
       );
       prepare.onclick = () => {
         if (busy || !connected) return;
-        if (
-          (sent || el("json").value !== initial) &&
-          !confirm(
-            "Gönderim düzenleyicisindeki istek ve anahtar yenilenecek. Devam edilsin mi?",
-          )
-        )
-          return;
+        if (!mayReplace()) return;
         el("example").value = name;
         select("submitMessage");
         newRequest(item);
@@ -618,10 +634,25 @@ function connect() {
     });
   el("closeGuide").onclick = () => el("guide").close();
   el("run").onclick = () => execute();
-  el("example").onchange = () => newRequest();
-  el("fresh").onclick = () => newRequest(chosen);
+  el("example").onchange = () => {
+    if (!mayReplace()) {
+      el("example").value = originalExample;
+      return;
+    }
+    newRequest();
+  };
+  el("fresh").onclick = () => {
+    if (mayReplace()) newRequest(chosen);
+  };
   el("newKey").onclick = () => {
+    if (
+      sent &&
+      !confirm("Yeni anahtar ayrı bir gönderim başlatabilir. Devam edilsin mi?")
+    )
+      return;
     el("intent").value = crypto.randomUUID();
+    sent = false;
+    el("requestNote").textContent = "Yeni anahtar · Ayrı bir gönderim";
     warn();
     resetResponse();
     notice("Yeni anahtar hazır");

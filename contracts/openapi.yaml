@@ -555,4 +555,4 @@ components:
           type: string
           enum: [bad_request, unauthenticated, forbidden, missing, conflict, too_late, cursor_expired, oversized, unsupported_media, invalid_message, throttled, unavailable]
         requestId: { $ref: '#/components/schemas/Ref' }
-        field: {type: string, enum: [sender, replyTo, to, template, sendAt, expiresAt, reference, labels, after]}
+        field: {type: string, enum: [channel, sender, replyTo, to, template, sendAt, expiresAt, reference, labels, after]}

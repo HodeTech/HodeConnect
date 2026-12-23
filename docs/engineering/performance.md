@@ -96,3 +96,15 @@ Four slots preserved more authentication headroom and increased the drain for ot
 ## Operational telemetry contract
 
 Use operation, environment, bounded application identifier, traffic class, provider and result family as approved dimensions. Keep message IDs in restricted diagnostic records only. Never use address, code, reference, key, full URL or cursor as a label. Retain counts for admission, refusal, replay, attempts, outcomes, holds, feedback and cleanup lag. Each alert needs a sample size, freshness signal, owner, independent delivery path and a [runbook](../runbooks/recovery.md). Attribute total cost to provider recipients, data transfer, optional services, worker and DB capacity, storage, monitoring and support. Compare estimated versus invoiced spend by currency before raising the limit.
+
+## 0.7.0 · PR 2 smoke check · 23 December 2026
+
+M2-07 · Darwin arm64, Apple M5 Max, 36 GiB, Node 22.23.1 and disposable Docker PostgreSQL 16.15. [Load harness](../../scripts/load.mjs), four scopes, one authentication slot, three seconds per step, synthetic sink. Earlier measurements belong to their dated revisions.
+
+| Admissions/s | Count per run | p95 / p99 ms without metrics | p95 / p99 ms with metrics |
+| --- | ---: | ---: | ---: |
+| 4 | 12 | 30.74 / 34.46 | 22.99 / 25.28 |
+| 8 | 24 | 20.62 / 20.66 | 15.47 / 15.68 |
+| 16 | 48 | 19.46 / 22.90 | 16.06 / 22.72 |
+
+[Quota check](../../scripts/quota.mjs) measured bounded p95 at 0.549 and 0.616 ms for the two fixtures with 100 observations each. These short sequential runs catch regressions. They cannot establish a telemetry benefit, burst capacity, production latency or a sustained service level.

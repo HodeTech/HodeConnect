@@ -89,6 +89,12 @@ test("M3-03 | approved bilingual commands, receipts, out-of-order outcomes and o
     const utf8 = (Data: string) => ({ Data, Charset: "UTF-8" });
     assert.deepEqual(input, {
       FromEmailAddress: app.from.alerts,
+      ConfigurationOverrides: {
+        Tracking: {
+          OpenTrackingEnabled: "DISABLED",
+          ClickTrackingEnabled: "DISABLED",
+        },
+      },
       Destination: { ToAddresses: [s.body.to.address] },
       ConfigurationSetName: r.configurationSet,
       EmailTags: [{ Name: "hm_attempt", Value: attempt }],

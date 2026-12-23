@@ -14,6 +14,12 @@ Use a separate configuration set, topic and queue per application. Pin the exact
 
 ## Interface mapping
 
+Use a single SES route per worker and per intake process. The API can validate multiple profiles. Named test leases bind the allowlist and catalog generation. The [operator procedure](../runbooks/ses.md#independent-review) requires new approvals on changes.
+
+For both simple and raw [SendEmail](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) calls the envelope uses plain sender and recipient addresses. The request explicitly disables [open and click tracking](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_TrackingConfigurationOverrides.html). Simulator copy headers are separate from the envelope. SES [assigns Date and Message-ID](https://docs.aws.amazon.com/ses/latest/APIReference/API_SendRawEmail.html). Verify the delivered headers, tracking and feedback independently before qualification.
+
+Only recognized client exceptions matching the expected HTTP status, a request ID and one SDK attempt can establish immediate refusal. A typed 429 throttle releases the attempt for bounded retry. Recognized policy or permission denials close without retry. Missing metadata, a lost response, additional SDK attempts or inconsistent codes leave an unknown hold. Obtain correlated evidence and follow [recovery](../runbooks/recovery.md) before settlement. Never resend to investigate an unknown result.
+
 For [named mailbox tests](../runbooks/ses.md#named-mailbox-tests) the operator supplies a private [route](../../contracts/examples/ses-test-route.json). Use one non-login sender and one active template grant. Submit the [request](../../contracts/examples/incident.json) with an approved `to.address`, a fresh `Idempotency-Key` for the new intent and `expiresAt` ten minutes ahead in UTC with whole seconds. Keep the same body and key for retries of that intent. Matching is exact, including case and plus suffix. A well-formed unlisted recipient returns `403 forbidden` without queuing or redirecting it. Existing identical requests retain their original idempotent result. For the [Stockholm test](../roadmap/phases/03-ses/qualification.md#named-mailbox-exercise), the sender role also needed the sandbox mailbox identity ARN with both sender and recipient restrictions. Keep it out of product configuration and requests. The allowlist is never a request field. SES simulator addresses remain exclusive to the simulator route among SES transports.
 
 | HodeConnect | AWS | Evidence |

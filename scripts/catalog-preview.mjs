@@ -6,6 +6,12 @@ import { render } from "../dist/src/messages/render.js";
 import { submission } from "../dist/src/api/openapi.js";
 import { published } from "../dist/src/messages/catalog.js";
 
+if (process.argv.length === 3 && process.argv[2] === "--help") {
+  console.log("Usage: node scripts/catalog-preview.mjs");
+  process.exit(0);
+}
+if (process.argv.length !== 2)
+  throw Error("Usage: node scripts/catalog-preview.mjs");
 const examples = decode(readFileSync("contracts/catalog/examples.json"));
 examples.push(decode(readFileSync("contracts/catalog/console.json")));
 const apps = registry(

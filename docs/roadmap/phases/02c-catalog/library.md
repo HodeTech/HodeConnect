@@ -17,3 +17,7 @@ Darwin arm64, Node 22.23.1, pnpm 12.18, geçici PostgreSQL 16, yerel HTTP ve sen
 `pnpm observe:check` ile iki işçi, izleme ve veritabanı kesintileri, yeniden başlatma ve toparlanma doğrulandı. `pnpm bench:load` kısa denemesindeki altı koşuda toplam 168 sentetik kabul işlendi. Yük sürücüsü katalog kullanmayan pilotu ölçer. Bu sonuç sürümlü şablonların kapasite ölçümü değildir.
 
 [Dağıtım](../../../engineering/delivery.md) öncesi `pnpm docs:change --base a59a17e` ve temiz yayın provasını tekrarlayın. [Geri dönüş](../../../runbooks/catalog.md) için gerekirse önce bekleyen işleri durdurun. Uyumlu sürümle önceki metni yeniden yayınlayın. Şema ve geçmişi koruyun. Hedef yükte ölçüm, bağımsız güvenlik ve içerik incelemesi, saklama süresi, gerçek posta istemcisi, sağlayıcı ve üretim onayları açıktır.
+
+## PR 2 · M2c-09 · 23 Aralık 2026
+
+[Şablon tanımı](../../../../src/messages/library.ts) açıklama ile doğrulama kurallarını ayırır. [İşçi](../../../../src/storage/library.ts) uyumsuz kaydı göndermez ve sıradaki işi alabilir. [Editör](../../../../src/storage/editor.ts) geri çekmeyi tek işlemde en fazla 500 satırlık sorgularla uygular. [Testler](../../../../test/library.test.ts) 501 eski iş, aynı revizyona eşzamanlı yazma, kapasite, geçmiş, hatalı kaynak ve bağımsız özel yayınları kapsar. [Kurtarma provası](../../../../scripts/restore.mjs) eski yedeğe sonradan eklenen kapatma ve silme kararlarını yeniden uygular. [Geçiş](../../../runbooks/catalog.md) ve [kalan kanıtlar](../02-hardening/operations.md#pr-2-review). T37 yerel sonuçtur.

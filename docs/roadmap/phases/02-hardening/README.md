@@ -1,5 +1,7 @@
 # M2 · Service hardening
 
+**23 December 2026.** [PR 2 review](operations.md#pr-2-review) records owner-only migration, privilege drift, restore reconciliation and release checks.
+
 [008 ve 009 geçişlerinde](../../../engineering/delivery.md) yayın rolleri ve [kurtarma provası](../../../runbooks/recovery.md) şablon kayıtlarını da kapsar.
 
 **Entry.** M1 operates on synthetic data. M0 must close before approving real limits, identities or data. Implement in the order below, with deployment work and test tooling in parallel. No public management endpoint is required.
