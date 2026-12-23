@@ -181,3 +181,15 @@ Platform, backend and operations · [Changes, methods and decisions](phases/02-h
 M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#sonarcloud-review-of-439d995). T12, T15 and T17 cover migration equivalence and restore. M1-01 and M2c-09 cover T36–38 with browser retries, keyboard navigation, scope and version checks. M2b-05 covers T27 in the local outage drill. M3-02 and M3-03 cover T10 and T14 using offline profile approval and refusal tests. The six reported functions meet the local complexity threshold. Independent cloud analysis and provider approval remain separate.
 
 23 December 2026 · [Follow-up on 8dff892](phases/02-hardening/operations.md#follow-up-on-8dff892) · M1-01, M2-09, M2b-05 and M2c-09. Checked local origin enforcement, response navigation, catalog selection, deterministic release ordering and lab sequence handling. The hosted check remains inconclusive.
+
+## PR 2 merge
+
+23 December 2026 · M2-09 and M2-10 · [PR #2](https://github.com/HodeTech/HodeConnect/pull/2) merged 35 commits across 183 files into `main` as [b84e67c](https://github.com/HodeTech/HodeConnect/commit/b84e67c6027e957ea5db4ab29a04a7a78d056301). The reviewed head `085e974` and the merge have identical file trees. [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51213166503), [development](https://github.com/HodeTech/HodeConnect/actions/runs/51213159082) and [main](https://github.com/HodeTech/HodeConnect/actions/runs/51264571981) passed synthetic verification on Ubuntu 24.04. [Local replication and analysis gaps](phases/02-hardening/operations.md#pr-2-merge) include the cancelled SonarCloud checks. No deployment or provider authorization followed.
+
+| Cases | Completed in the merged revision | Evidence still required |
+| --- | --- | --- |
+| T01–T05, T08, T36–38 | [M1-01…03, M1-05](phases/01-rest/connect.md), [M2c-03, M2c-08, M2c-09](phases/02c-catalog/README.md) · Scope, copies, per-recipient results, console, versioned template API and local archive. | [M0-01](phases/00-scope/README.md#decision-form) product selection, real copy, client and independent archive review. |
+| T09, T11, T12, T15–17, T27 | [M2-05, M2-07, M2-09, M2-10](phases/02-hardening/operations.md#pr-2-merge), [M2b-05, M2b-09](phases/02b-observability/implementation.md) · Role, restore, short load, alert and release checks. | Sustained capacity, independent recovery, paging and release controls. |
+| T08, T10, T11, T14–16, T36 | [M3-01…05](phases/03-ses/qualification.md#pr-2-merge) · Offline implementation and focused tests. | Full regional and simulator qualification. Preserve the unresolved hold from the earlier [mailbox exercise](phases/03-ses/qualification.md#named-mailbox-exercise). |
+
+[M2-10](phases/02-hardening/documentation.md) keeps the [seven pending decisions](phases/00-scope/review.md) open. M4-01 follows M2c and M3 acceptance. M4b-04 covers the planned template editor. M6-08 covers a possible SMS assessment.

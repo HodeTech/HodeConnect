@@ -8,7 +8,9 @@ HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-p
 
 [Dokümantasyon dizini](docs/README.md) · **[Fazlar ve güncel işler](docs/roadmap/README.md)** · [Mühendislik el kitabı](docs/engineering/README.md) · [Ürün entegrasyonları](docs/integrations/README.md) · [Sürüm kayıtları](CHANGELOG.md)
 
-[PR #1](https://github.com/HodeTech/HodeConnect/pull/1) ile M1, M2 ve M2b’nin yerel geliştirmeleri tamamlandı. [Sıradaki işler](docs/roadmap/README.md) birleşme sonrası CI kontrolü, ilk ürün kararı ve ortam doğrulamasıdır. M3 ve M4 için onay bekleniyor.
+[PR #2](https://github.com/HodeTech/HodeConnect/pull/2) ile uygulamaya özel gönderim, izinli CC/BCC, sürümlü şablon kütüphanesi, OpenAPI tabanlı konsol ve SES’in çevrimdışı hazırlığı `main` dalına alındı. [Birleşme ve test kaydı](docs/roadmap/acceptance.md#pr-2-merge) yerel doğrulamanın kapsamını gösterir.
+
+**[Sıradaki iş](docs/roadmap/README.md#sıradaki-işler) M0-01.** İlk ürün için kritik olmayan, isteğe bağlı bir iç bildirim seçilecek. Önceki göndericiyi durdurma ve geri dönüş adımları ürün sahibiyle doğrulanacak. SES sağlayıcı kabulü ve kontrollü canlıya geçiş bekliyor.
 
 M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [009’a kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
 

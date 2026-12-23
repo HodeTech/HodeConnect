@@ -1,6 +1,6 @@
 # M3 · Amazon SES qualification
 
-**23 December 2026.** [PR 2 review](qualification.md) updates the offline observation, policy and transport checks. The previous sandbox exercise did not clear the entry gates or authorize another send.
+**23 December 2026 · [PR #2 merged](../../acceptance.md#pr-2-merge).** [Offline implementation and local tests](qualification.md#pr-2-merge) are complete for M3-01 through M3-05. The table tracks provider acceptance. All five tasks remain `blocked`. The previous sandbox exercise did not clear the entry gates or authorize another send.
 
 **22 December 2026 · M3-01, M3-02, M3-03, M3-05.** [Stockholm staging](qualification.md#stockholm-staging) has two verified domain identities and separate encrypted feedback paths. The selected root domains fall outside the approved subdomain profile. The [initial mailbox attempt](qualification.md#named-mailbox-exercise) remains unknown. After two confirmed permission denials, a separately approved mailbox test reached delivered with matched Send and Delivery events and recipient confirmation. Both refusals released their reservations. The lease and worker permission are revoked. Preserve the first hold for reconciliation. All five qualification tasks still need independent evidence.
 

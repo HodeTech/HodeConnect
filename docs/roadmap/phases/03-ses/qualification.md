@@ -108,3 +108,13 @@ The [independent example](../../../../contracts/examples/ses-observation.json) a
 ## M3-02 and M3-03 · 23 December 2026 · T10 and T14
 
 [Profile checks](../../../../src/delivery/ses/profile.ts) match exact digests without sorting. [Offline tests](../../../../test/ses-drill.test.ts) accept reordered approvals and reject duplicate or partial lists. [Sending](../../../../src/delivery/ses/send.ts) separates policy, request construction and refusal classification. [Provider tests](../../../../test/ses-mailbox.test.ts) preserve unknown outcomes. No cloud actions. See the [SonarCloud review](../02-hardening/operations.md#sonarcloud-review-of-439d995) for the environment and rollback.
+
+## PR 2 merge
+
+23 December 2026 · M3-01 through M3-05 · Platform, backend and operations · [b84e67c](../../acceptance.md#pr-2-merge). The following checklist covers the completed offline work only.
+
+- [x] M3-01, M3-02, M3-05 · T10, T11, T14, T15 · [Plan and observation tests](../../../../test/ses-review.test.ts) cover regional sender settings, encrypted feedback, role boundaries, quota and spend inputs.
+- [x] M3-02, M3-03 · T08, T10, T14, T36 · [Mailbox controls](../../../../test/ses-mailbox.test.ts) and [synthetic transport](../../../../test/ses-drill.test.ts) cover allowlisting, revocation, copies, refusal, holds and event matching.
+- [x] M3-03, M3-04 · T08, T14, T15, T16 · [Local drill](../../../../test/ses-drill.test.ts) covers feedback, first-error stop, replay and queue recovery.
+
+On macOS arm64 with Node 22.23.1 and disposable PostgreSQL 16, `pnpm ses:drill` passed all 15 focused tests. No AWS calls or messages were sent. The [original unknown attempt](#named-mailbox-exercise) still needs independent reconciliation. Keep its reservation and leave send permissions revoked. Use the [recovery procedure](../../../runbooks/recovery.md) on conflicting evidence. The [provider exit criteria](README.md) remain open.

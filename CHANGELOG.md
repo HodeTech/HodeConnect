@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+**23 December 2026 · M2-09, M2-10.** [PR #2](https://github.com/HodeTech/HodeConnect/pull/2) merged the 0.7.0 implementation into `main` at [b84e67c](https://github.com/HodeTech/HodeConnect/commit/b84e67c6027e957ea5db4ab29a04a7a78d056301). [Merge evidence](docs/roadmap/acceptance.md#pr-2-merge) covers the API, catalog, console, hardening and offline SES work. Hosted SonarCloud analysis remains open. No deployment, production authorization or renewed mailbox permission.
+
 - **0.7.0 · M2-09** · [SonarCloud review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-439d995) simplifies template changes, authentication, SES profile checks and console behavior. Improved line number contrast, added keyboard, origin and migration equivalence checks and constrained local probe destinations. No schema or wire format change.
 
 - **0.7.0 · PR 2 review** · [Upgrade and recovery checks](docs/roadmap/phases/02-hardening/operations.md#pr-2-review), narrower runtime grants, scoped version history and bounded withdrawal batches, independent SES review fixtures, API availability and throttling alerts, console retry protection and browser checks. Reapply grants and update all environment variables before startup. Renew any named test approval separately. No live traffic approved.

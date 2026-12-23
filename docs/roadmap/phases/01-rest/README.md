@@ -1,6 +1,6 @@
 # M1 · Local REST delivery
 
-**23 December 2026.** [PR 2 review](connect.md) covers channel validation, compatibility, multi-recipient retries and [automated browser checks](implementation.md).
+**23 December 2026 · [PR #2 merged](../../acceptance.md#pr-2-merge).** Local work for M1-01 through M1-03 and M1-05 is complete. [Channel validation and compatibility](connect.md), multi-recipient retries and [browser checks](implementation.md) passed. Product integration remains open.
 
 [Module map for current source paths](../../../decisions/0004-module-boundaries.md)
 
