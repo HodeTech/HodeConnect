@@ -16,21 +16,24 @@ process.once(
     dir,
     reader,
     operator,
+    amazon,
   }: {
     file: string;
     dir: string;
     reader: string;
     operator: string;
+    amazon?: { until: number; profile: string };
   }) => {
     try {
       const [app] = registry(JSON.parse(readFileSync(file, "utf8")));
       if (!app) throw Error();
       const users = new Directory();
-      const until = Date.now() + 3600000;
+      const until = amazon?.until ?? Date.now() + 3600000;
       const login = join(dir, "accounts.json");
       const records = [];
       for (const role of roles)
-        records.push(await users.rotate(role, scope(app), role, until));
+        if (!amazon || role !== "editor")
+          records.push(await users.rotate(role, scope(app), role, until));
       writeFileSync(login, JSON.stringify(records), {
         flag: "wx",
         mode: 0o600,
@@ -49,19 +52,26 @@ process.once(
       };
       const backend = new Backend(
         app,
-        readFileSync(join(dir, "template-token"), "utf8"),
+        amazon ? "" : readFileSync(join(dir, "template-token"), "utf8"),
         pool(reader),
         pool(operator),
         users,
         join(dir, "staff-audit"),
+        amazon?.profile,
       );
       const server = staffServer(users, backend);
-      server.listen(3102, "127.0.0.1");
+      const port = amazon ? 3202 : 3102;
+      server.listen(port, "127.0.0.1");
       await once(server, "listening");
       console.log(
-        "Demo login · node scripts/staff-code.mjs '" + login + "' editor",
+        (amazon ? "SES login" : "Demo login") +
+          " · node scripts/staff-code.mjs '" +
+          login +
+          "' " +
+          (amazon ? "operations" : "editor"),
       );
-      console.log("HodeConnect staff · http://127.0.0.1:3102");
+      console.log("HodeConnect staff · http://127.0.0.1:" + port);
+      process.send?.({ event: "listening", port });
     } catch {
       console.error(
         "Staff demo unavailable. Application API remains independent.",

@@ -266,10 +266,15 @@ async function report(days = 7) {
     root.append(
       el(
         "p",
-        t(
-          "Geliştirme · Sentetik alıcı · Kabul dönemine göre",
-          "Development · Synthetic sink · By admission period",
-        ),
+        user.environment === "staging"
+          ? t(
+              "Amazon SES · Gerçek test · Kabul dönemine göre",
+              "Amazon SES · Real test · By admission period",
+            )
+          : t(
+              "Geliştirme · Sentetik alıcı · Kabul dönemine göre",
+              "Development · Synthetic sink · By admission period",
+            ),
         "tag",
       ),
     );
@@ -285,8 +290,12 @@ async function report(days = 7) {
         el(
           "p",
           t(
-            "Bu dönemde mesaj yok. API konsolundan örnek oluşturabilirsiniz.",
-            "No messages in this period. Create a sample in the API console.",
+            d.feed === "synthetic"
+              ? "Bu dönemde mesaj yok. API konsolundan örnek oluşturabilirsiniz."
+              : "Bu dönemde mesaj yok. API konsolunda gönderimi onaylamak gerçek bir e-posta gönderebilir.",
+            d.feed === "synthetic"
+              ? "No messages in this period. Create a sample in the API console."
+              : "No messages in this period. Confirming a send in the API console may deliver real email.",
           ),
         ),
       );
@@ -704,8 +713,12 @@ function labels() {
   $("#logout").textContent = t("Oturumu kapat", "Sign out");
   $("#login h1").textContent = t("Personel girişi", "Staff sign-in");
   $("#login p").textContent = t(
-    "Yerel deneme için terminalden geçici hesap ve tek kullanımlık kod alın.",
-    "Use the terminal to get a temporary account and one-time code for this demo.",
+    location.port === "3202"
+      ? "Amazon SES · Gerçek test ortamı. Terminalden geçici hesap ve tek kullanımlık kod alın."
+      : "Yerel deneme için terminalden geçici hesap ve tek kullanımlık kod alın.",
+    location.port === "3202"
+      ? "Amazon SES · Live mailbox test. Get a temporary account and one-time code from the terminal."
+      : "Use the terminal to get a temporary account and one-time code for this demo.",
   );
   const text = [
     t("Kullanıcı", "Username"),

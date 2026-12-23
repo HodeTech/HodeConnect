@@ -1,5 +1,7 @@
 # SES qualification · operator guide
 
+For the separately authorized [local Amazon console](amazon.md), follow its account, session and stop procedure. The console uses real AWS services. The qualification tools below remain synthetic.
+
 [M3](../roadmap/phases/03-ses/README.md) is blocked. All commands below run locally without AWS clients or DNS access. Every successful check still reports `authorized: false`. Never pass a production registry, AWS keys, raw mail, access tokens or SQS bodies. Run from the repository root with [pinned dependencies](../engineering/delivery.md). Use a private directory outside source control for observations.
 
 ## Try the workflow

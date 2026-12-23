@@ -24,6 +24,10 @@ M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/pr
 
 [0.7 geçişi](docs/engineering/delivery.md#hodeconnect-07) yapılandırma, kapsam başlığı, metrik adları ve mevcut veritabanları için uygulanacak adımları içerir.
 
+## Gerçek Amazon SES testi
+
+[Kurulum ve kullanım](docs/runbooks/amazon.md) için özel test profili, hesap sahibinin gönderim izni, AWS CLI ve yerel Docker gerekir. İlk oturumda `pnpm dev:login` ve `pnpm dev:check` çalıştırın. Sonraki açılışlarda `pnpm dev` ile API, gönderim işçisi, SQS okuyucusu, API konsolu ve personel panelini birlikte başlatın. Terminaldeki 3201 bağlantısını açın, `to.address` alanına izinli adresi yazın ve gönderimi onaylayın. Gerçek e-posta gidebilir. Oturum veya yetki eksikse açılış durur.
+
 ## İlk gönderim
 
 Node.js 22.18+, pnpm 12.18, TLS testleri için OpenSSL ve çalışan bir yerel Docker ortamı gerekiyor. İlk çalıştırmada Docker, PostgreSQL 16 imajını indirebilir.

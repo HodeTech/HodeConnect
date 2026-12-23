@@ -1,5 +1,7 @@
 # Amazon SES · Integration qualification
 
+**Local operator test.** Use the [Amazon console](../runbooks/amazon.md) with a separately approved named mailbox. The local proxy requires a session and a confirmation for each submission. Keep these headers out of product clients. The API contract stays unchanged. The [offline test](../../scripts/amazon/check.mjs) never invokes AWS.
+
 **State.** [Decision 0008](../decisions/0008-ses-qualification.md) separates offline checks from AWS evidence. [M3](../roadmap/phases/03-ses/README.md) requires a separately approved test environment. [Pilot setup](../pilot.md) requires an explicit account policy, capacity tariff and shared safety controls before enabling a simulator. These are deployment prerequisites. [Provider setup](../providers.md) owns DNS, region, cost and identity prerequisites.
 
 **Alert copies.** Only a reviewed simulator profile with an explicit template grant can use this code path. Each simulator command carries one allowed destination. A server-built [raw MIME](https://docs.aws.amazon.com/ses/latest/dg/send-email-raw.html) body carries only visible To/Cc headers. Distinct calls have separate receipts and feedback. Verify actual envelope behavior and authorization independently before qualification. Named mailbox tests always reject copies. Reissue profile approvals after [the owner migration](../runbooks/catalog.md).

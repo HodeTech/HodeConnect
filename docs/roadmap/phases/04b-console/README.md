@@ -1,5 +1,7 @@
 # M4b · Operator experience and reporting
 
+**23 December 2026 · M4b-01, M4b-02.** [Amazon test reporting](implementation.md#amazon-test-reporting) adds scoped access to the local mailbox ledger. Production access remains blocked.
+
 **23 December 2026 · [Decision 0013](../../../decisions/0013-controlled-release.md).** Local development and both review rounds are complete. The task states track external qualification. Synthetic evidence cannot satisfy entry or authorize rollout.
 
 **Entry.** M4 provides a real ledger, authorization boundaries and reporting requirements. Retain headless operating controls.

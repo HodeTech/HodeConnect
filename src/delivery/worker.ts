@@ -8,8 +8,9 @@ export async function dispatch(
   app: App,
   port: ProviderPort,
   obs?: Pick<Observability, "provider">,
+  target?: string,
 ) {
-  const job = await store.claim(app, port.features.maxEncodedBytes);
+  const job = await store.claim(app, port.features.maxEncodedBytes, target);
   if (!job) return false;
   const { traceParent, ...mail } = job;
   let fence;

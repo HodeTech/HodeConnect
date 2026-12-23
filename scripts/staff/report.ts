@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import { z } from "zod";
+import { leaseRoute } from "../../src/messages/render.js";
 import { Denied } from "./access.js";
 import { scope, type App } from "../../src/access/registry.js";
 
@@ -170,6 +171,13 @@ export async function read(
       from hm_message where scope=$1 and admitted>=$2 and admitted<$3 and state in ('unknown','expired','delayed','submitted') group by profile,state order by profile,state`,
       args,
     );
+    if (app.route.type === "ses-test" && heartbeat === undefined) {
+      const status = await db.query(
+        "select checked from hm_intake where scope=$1 and route=$2 and healthy",
+        [s, leaseRoute(app)],
+      );
+      if (status.rows[0]) heartbeat = +status.rows[0].checked;
+    }
     const feed =
       app.route.type === "sink"
         ? "synthetic"

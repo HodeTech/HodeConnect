@@ -6,11 +6,17 @@ import {
 } from "node:http";
 import { consoleFiles, OverlayMismatch } from "./contract.js";
 import { accepts, formats } from "./steps.js";
+import { request as secureRequest } from "node:https";
+import { X509Certificate } from "node:crypto";
+import { sesProfile } from "../../src/delivery/ses/profile.js";
+import { allowedRecipient } from "../../src/delivery/routing.js";
+import { decode } from "../../src/shared/json.js";
+import { validId } from "../../src/api/openapi.js";
 import { digest, registry, scope } from "../../src/access/registry.js";
 
 const max = 32768;
 
-// The API token belongs to the disposable demo harness. Never inject it into
+// Never inject the server-side application token into
 // HTML, accept a target URL from the browser or follow an upstream redirect.
 export function allowed(method: string, path: string) {
   if (method === "GET")
@@ -72,14 +78,101 @@ async function relay(result: Response, res: ServerResponse, stop: Stop) {
   res.writeHead(result.status).end(data);
 }
 
-export function createExplorer(input: unknown, token: string, port = 3100) {
+type Amazon = {
+  tls: { ca: Buffer; cert: Buffer; key: Buffer };
+  session: string;
+  profile: string;
+  ready: () => Promise<boolean>;
+  dispatch: (id: string) => void;
+};
+
+// Fixed loopback peer, fresh TLS connection, no redirects or environment proxy.
+function secureProxy(
+  tls: Amazon["tls"],
+  port: number,
+  path: string,
+  method: string,
+  headers: Record<string, string>,
+  body: Buffer | undefined,
+  signal: AbortSignal,
+) {
+  return new Promise<Response>((resolve, reject) => {
+    const req = secureRequest(
+      {
+        hostname: "127.0.0.1",
+        port,
+        path,
+        method,
+        headers,
+        signal,
+        ca: tls.ca,
+        cert: tls.cert,
+        key: tls.key,
+        rejectUnauthorized: true,
+        minVersion: "TLSv1.3",
+        agent: false,
+      },
+      (res) => {
+        const bytes: Buffer[] = [];
+        let size = 0;
+        res.on("error", reject);
+        res.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > 2097152)
+            res.destroy(new Error("Unexpected API response size"));
+          else bytes.push(chunk);
+        });
+        res.on("end", () => {
+          try {
+            const status = res.statusCode;
+            if (!status || (status >= 300 && status < 400))
+              throw Error("Unexpected response");
+            const headers = new Headers();
+            for (const [name, value] of Object.entries(res.headers))
+              if (typeof value === "string") headers.set(name, value);
+            resolve(new Response(Buffer.concat(bytes), { status, headers }));
+          } catch (e) {
+            reject(e);
+          }
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+export function createExplorer(
+  input: unknown,
+  token: string,
+  port = 3100,
+  amazon?: Amazon,
+) {
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error("Expected a local API port");
-  const api = "http://127.0.0.1:" + port;
+  const api = (amazon ? "https" : "http") + "://127.0.0.1:" + port;
   const app = registry([input])[0]!;
-  if (
+  const route = app.route;
+  if (amazon) {
+    if (
+      route.type !== "ses-test" ||
+      route.allowlist.length !== 1 ||
+      !app.from.alerts ||
+      app.environment !== "staging" ||
+      app.credentials.length !== 1 ||
+      !/^[a-zA-Z0-9_-]{43}$/.test(amazon.session) ||
+      amazon.session === token ||
+      sesProfile(app) !== amazon.profile ||
+      new X509Certificate(amazon.tls.cert).fingerprint256
+        .replaceAll(":", "")
+        .toLowerCase() !== app.workload
+    )
+      throw Error("Expected a reviewed private test console");
+  } else if (
     scope(app) !== "hodetech/sample/backend/development" ||
-    app.route.type !== "sink" ||
+    route.type !== "sink"
+  )
+    throw Error("Expected the local sample sink");
+  if (
     !app.enabled ||
     (app.credentials.length !== 1 &&
       !(
@@ -92,7 +185,17 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
   )
     throw new Error("Expected the local sample sink");
 
-  const contract = consoleFiles(api);
+  const contract = consoleFiles(
+    api,
+    amazon && route.type === "ses-test"
+      ? {
+          scope: scope(app),
+          region: route.region,
+          sender: app.from.alerts!,
+          daily: app.capacity!.application.day,
+        }
+      : undefined,
+  );
   const files = new Map<string, [string, string]>([
     [
       "/",
@@ -208,15 +311,55 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
     if (res.destroyed) return;
     const pending = new AbortController();
     res.once("close", () => pending.abort());
-    const result = await fetch(api + path, {
-      method,
-      headers,
-      ...(body ? { body } : {}),
-      redirect: "error",
-      signal: AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]),
-    });
+    const submission = path === "/v1/messages";
+    if (amazon && submission) {
+      if (
+        req.headers["x-hodeconnect-confirm"] !== "ses-test" ||
+        !body ||
+        route.type !== "ses-test"
+      )
+        return stop(403, "forbidden");
+      let parsed;
+      try {
+        parsed = decode(body) as {
+          to?: { address?: unknown; cc?: unknown; bcc?: unknown };
+        };
+      } catch {
+        return stop(400, "bad_request");
+      }
+      const to = parsed?.to;
+      if (
+        !to ||
+        typeof to.address !== "string" ||
+        !allowedRecipient(route, to.address) ||
+        to.cc !== undefined ||
+        to.bcc !== undefined
+      )
+        return stop(403, "recipient_not_allowed");
+      if (!(await amazon.ready())) return stop(503, "ses_not_ready");
+    }
+    const signal = AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]);
+    const result = amazon
+      ? await secureProxy(amazon.tls, port, path, method, headers, body, signal)
+      : await fetch(api + path, {
+          method,
+          headers,
+          ...(body ? { body } : {}),
+          redirect: "error",
+          signal,
+        });
+    if (amazon && submission && result.status === 202) {
+      const message = (await result.clone().json()) as {
+        id?: unknown;
+        state?: string;
+      };
+      if (!validId(message.id)) throw Error("Invalid admission");
+      if (message.state === "queued" || message.state === "retry_wait")
+        amazon.dispatch(message.id);
+    }
     await relay(result, res, stop);
   }
+  let posting = false;
   const server = createServer(
     {
       requestTimeout: 15000,
@@ -247,6 +390,10 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
         if (!sameOrigin(req)) return stop(403, "forbidden");
         if (method === "GET" && serveFile(path, res, stop)) return;
         if (!allowed(method, path)) return stop(404, "missing");
+        if (amazon && req.headers["x-hodeconnect-session"] !== amazon.session)
+          return stop(401, "console_session_required");
+        if (!amazon && req.headers["x-hodeconnect-session"])
+          return stop(403, "forbidden");
         if (
           req.headers["x-hodeconnect-demo"] !== "1" ||
           (method === "POST" && req.headers.origin === undefined) ||
@@ -254,7 +401,15 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
             req.headers["sec-fetch-site"] !== "same-origin")
         )
           return stop(403, "forbidden");
-        await forward(req, res, stop, path, method);
+        if (amazon && path === "/v1/messages") {
+          if (posting) return stop(429, "ses_busy");
+          posting = true;
+          try {
+            await forward(req, res, stop, path, method);
+          } finally {
+            posting = false;
+          }
+        } else await forward(req, res, stop, path, method);
       } catch {
         if (!res.destroyed) stop(502, "demo_unavailable");
       }

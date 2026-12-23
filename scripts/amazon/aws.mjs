@@ -1,0 +1,315 @@
+// AWS CLI browser sign-in belongs only to the local supervisor. Neither the API
+// nor the panel receives the CLI environment or any AWS credentials.
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { queueUrl } from "../../dist/src/delivery/ses/events.js";
+const run = promisify(execFile);
+export const state = join(process.cwd(), ".local", "amazon");
+export const config = join(homedir(), ".aws", "hodeconnect");
+export const awsEnv = {
+  PATH: process.env.PATH,
+  HOME: homedir(),
+  AWS_CONFIG_FILE: join(config, "config"),
+  AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
+  AWS_LOGIN_CACHE_DIRECTORY: join(config, "login"),
+  AWS_EC2_METADATA_DISABLED: "true",
+  AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: "true",
+  AWS_PAGER: "",
+  AWS_CLI_AUTO_PROMPT: "off",
+};
+export const awsOptions = [
+  "--profile",
+  "hodeconnect",
+  "--region",
+  "eu-north-1",
+];
+async function aws(...args) {
+  try {
+    const { stdout } = await run(
+      "aws",
+      [...args, ...awsOptions, "--output", "json"],
+      { env: awsEnv, timeout: 20000 },
+    );
+    return JSON.parse(stdout);
+  } catch {
+    throw new Error(
+      "AWS " +
+        args.slice(0, 2).join(" ") +
+        " başarısız. Oturum için pnpm dev:login çalıştırın.",
+    );
+  }
+}
+function requireCheck(ok, name) {
+  if (!ok) throw Error("AWS kontrolü başarısız · " + name);
+}
+export async function checkAWS(app, bindings, call = aws) {
+  const r = app.route,
+    sender = app.from.alerts,
+    domain = sender.split("@")[1];
+  const account = await call("sts", "get-caller-identity");
+  requireCheck(account.Account === r.account, "hesap");
+  const ses = "arn:aws:ses:" + r.region + ":" + r.account + ":";
+  const sqs = "arn:aws:sqs:" + r.region + ":" + r.account + ":" + r.queue;
+  const topic = "arn:aws:sns:" + r.region + ":" + r.account + ":" + r.topic;
+  const [
+    status,
+    identity,
+    configuration,
+    events,
+    queue,
+    dlq,
+    stack,
+    identities,
+    topicStatus,
+  ] = await Promise.all([
+    call("sesv2", "get-account"),
+    call("sesv2", "get-email-identity", "--email-identity", domain),
+    call(
+      "sesv2",
+      "get-configuration-set",
+      "--configuration-set-name",
+      r.configurationSet,
+    ),
+    call(
+      "sesv2",
+      "get-configuration-set-event-destinations",
+      "--configuration-set-name",
+      r.configurationSet,
+    ),
+    call(
+      "sqs",
+      "get-queue-attributes",
+      "--queue-url",
+      queueUrl(r),
+      "--attribute-names",
+      "All",
+    ),
+    call(
+      "sqs",
+      "get-queue-attributes",
+      "--queue-url",
+      queueUrl(r) + "-dlq",
+      "--attribute-names",
+      "All",
+    ),
+    call("cloudformation", "describe-stacks", "--stack-name", bindings.stack),
+    call("sesv2", "list-email-identities"),
+    call("sns", "get-topic-attributes", "--topic-arn", topic),
+  ]);
+  const current = stack.Stacks?.[0];
+  requireCheck(
+    ["CREATE_COMPLETE", "UPDATE_COMPLETE"].includes(current?.StackStatus) &&
+      current.Parameters.some(
+        (p) =>
+          p.ParameterKey === "DispatchEnabled" && p.ParameterValue === "true",
+      ),
+    "test gönderici rolü kapalı veya yığın hazır değil",
+  );
+  requireCheck(
+    status.SendingEnabled &&
+      status.SendQuota?.Max24HourSend - status.SendQuota?.SentLast24Hours >=
+        1 &&
+      status.SendQuota.MaxSendRate >= 1 &&
+      !status.EnforcementStatus?.includes("SHUTDOWN"),
+    "bölgesel gönderim ve kota",
+  );
+  requireCheck(
+    identities.EmailIdentities?.some(
+      (x) =>
+        x.IdentityName === r.allowlist[0] &&
+        x.IdentityType === "EMAIL_ADDRESS" &&
+        x.VerificationStatus === "SUCCESS",
+    ),
+    "doğrulanmış test alıcısı",
+  );
+  requireCheck(
+    topicStatus.Attributes?.TopicArn === topic &&
+      topicStatus.Attributes.KmsMasterKeyId,
+    "şifreli SNS konusu",
+  );
+  requireCheck(
+    Object.keys(identity.Policies ?? {}).length === 0 &&
+      identity.VerifiedForSendingStatus &&
+      identity.DkimAttributes?.Status === "SUCCESS" &&
+      identity.DkimAttributes.SigningEnabled &&
+      identity.MailFromAttributes?.MailFromDomainStatus === "SUCCESS",
+    "gönderici, DKIM veya MAIL FROM",
+  );
+  requireCheck(
+    configuration.SendingOptions?.SendingEnabled !== false &&
+      configuration.DeliveryOptions?.TlsPolicy === "REQUIRE" &&
+      !configuration.TrackingOptions &&
+      configuration.VdmOptions?.DashboardOptions?.EngagementMetrics !==
+        "ENABLED",
+    "SES yapılandırması",
+  );
+  const destinations = events.EventDestinations?.filter((x) => x.Enabled);
+  requireCheck(
+    destinations?.length === 1 &&
+      destinations[0].SnsDestination?.TopicArn === topic &&
+      ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT"].every((kind) =>
+        destinations[0].MatchingEventTypes.includes(kind),
+      ) &&
+      !destinations[0].MatchingEventTypes.some((kind) =>
+        ["OPEN", "CLICK"].includes(kind),
+      ),
+    "SES → SNS",
+  );
+  const source = queue.Attributes,
+    dead = dlq.Attributes;
+  const redrive = JSON.parse(source?.RedrivePolicy || "{}");
+  requireCheck(
+    source?.QueueArn === sqs &&
+      Number(source.VisibilityTimeout) >= 60 &&
+      Number(redrive.maxReceiveCount) === 5 &&
+      source.SqsManagedSseEnabled === "true" &&
+      dead?.QueueArn === sqs + "-dlq" &&
+      dead.SqsManagedSseEnabled === "true" &&
+      redrive.deadLetterTargetArn === dead.QueueArn &&
+      [
+        "ApproximateNumberOfMessages",
+        "ApproximateNumberOfMessagesNotVisible",
+        "ApproximateNumberOfMessagesDelayed",
+      ].every((k) => dead[k] === "0"),
+    "test kuyruğu veya DLQ",
+  );
+  const subscription = await call(
+    "sns",
+    "list-subscriptions-by-topic",
+    "--topic-arn",
+    topic,
+  );
+  const connections = subscription.Subscriptions?.filter(
+    (x) => x.Protocol === "sqs" && x.Endpoint === sqs,
+  );
+  requireCheck(
+    connections?.length === 1 &&
+      connections[0].SubscriptionArn.startsWith(topic + ":"),
+    "SNS → test SQS",
+  );
+  const { Attributes: sub } = await call(
+    "sns",
+    "get-subscription-attributes",
+    "--subscription-arn",
+    connections[0].SubscriptionArn,
+  );
+  requireCheck(
+    sub?.RawMessageDelivery !== "true" &&
+      !sub?.FilterPolicy &&
+      sub?.Endpoint === sqs &&
+      sub.TopicArn === topic,
+    "SNS olay biçimi",
+  );
+  // Recheck the deployed role and restrict both temporary sessions again.
+  const policy = await call(
+    "iam",
+    "get-role-policy",
+    "--role-name",
+    bindings.senderRole,
+    "--policy-name",
+    bindings.policy,
+  );
+  const rules = policy.PolicyDocument?.Statement;
+  const resources = [
+    "identity/" + domain,
+    "identity/" + r.allowlist[0],
+    "configuration-set/" + r.configurationSet,
+  ].map((v) => ses + v);
+  const grant = rules?.[0];
+  const recipients = [
+    grant?.Condition?.["ForAllValues:StringEquals"]?.["ses:Recipients"],
+  ].flat();
+  requireCheck(
+    rules?.length === 1 &&
+      grant.Effect === "Allow" &&
+      grant.Action === "ses:SendEmail" &&
+      grant.Condition?.StringEquals?.["ses:FromAddress"] === sender &&
+      grant.Condition?.Null?.["ses:Recipients"] === "false" &&
+      grant.Condition?.Bool?.["aws:SecureTransport"] === "true" &&
+      recipients.length === 1 &&
+      recipients[0] === r.allowlist[0] &&
+      Array.isArray(grant.Resource) &&
+      grant.Resource.length === resources.length &&
+      resources.every((v) => grant.Resource.includes(v)),
+    "gönderici yetkisi veya izinli alıcı",
+  );
+  return {
+    worker: {
+      Effect: "Allow",
+      Action: "ses:SendEmail",
+      Resource: resources,
+      Condition: {
+        StringEquals: { "ses:FromAddress": sender },
+        "ForAllValues:StringEquals": { "ses:Recipients": r.allowlist },
+        Null: { "ses:Recipients": "false" },
+        Bool: { "aws:SecureTransport": "true" },
+      },
+    },
+    intake: {
+      Effect: "Allow",
+      Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage"],
+      Resource: sqs,
+    },
+  };
+}
+export async function sessions(app, bindings) {
+  const grants = await checkAWS(app, bindings);
+  async function role(name, statement) {
+    const roleArn = "arn:aws:iam::" + app.route.account + ":role/" + name;
+    // Pass the policy in a restricted temporary file rather than exposing mailboxes in argv.
+    const { Credentials: c } = await assume(roleArn, statement);
+    requireCheck(
+      c?.AccessKeyId?.startsWith("ASIA") &&
+        c.SessionToken &&
+        c.SecretAccessKey &&
+        Date.parse(c.Expiration) > Date.now() + 120000,
+      "kısa süreli rol",
+    );
+    return {
+      expires: Date.parse(c.Expiration),
+      env: {
+        AWS_ACCESS_KEY_ID: c.AccessKeyId,
+        AWS_SECRET_ACCESS_KEY: c.SecretAccessKey,
+        AWS_SESSION_TOKEN: c.SessionToken,
+        AWS_EC2_METADATA_DISABLED: "true",
+      },
+    };
+  }
+  const [worker, intake] = await Promise.all([
+    role(bindings.senderRole, grants.worker),
+    role(bindings.intakeRole, grants.intake),
+  ]);
+  return {
+    worker: worker.env,
+    intake: intake.env,
+    until: Math.min(worker.expires, intake.expires) - 60000,
+  };
+}
+async function assume(arn, statement) {
+  const dir = mkdtempSync(join(tmpdir(), "hc-policy-"));
+  try {
+    const file = join(dir, "policy.json");
+    writeFileSync(
+      file,
+      JSON.stringify({ Version: "2012-10-17", Statement: [statement] }),
+      { mode: 0o600, flag: "wx" },
+    );
+    return await aws(
+      "sts",
+      "assume-role",
+      "--role-arn",
+      arn,
+      "--role-session-name",
+      "HodeConnectConsole",
+      "--duration-seconds",
+      "3600",
+      "--policy",
+      "file://" + file,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

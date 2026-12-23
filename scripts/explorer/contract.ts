@@ -183,7 +183,13 @@ export function consoleContract(source: string) {
   return spec;
 }
 
-export function consoleFiles(api: string) {
+export type AmazonContext = {
+  scope: string;
+  region: string;
+  sender: string;
+  daily: number;
+};
+export function consoleFiles(api: string, amazon?: AmazonContext) {
   // Only explicit model/download requests read files. Rebuild all inputs
   // together so editing a linked example never leaves stale cached bytes.
   return (path: string): [string, string] | undefined => {
@@ -193,8 +199,27 @@ export function consoleFiles(api: string) {
       "utf8",
     );
     const spec = consoleContract(source);
+    if (amazon) {
+      const [, project, application, environment] = amazon.scope.split("/");
+      const submit = spec.paths["/v1/messages"].post;
+      const content = submit.requestBody.content["application/json"];
+      const { incident } = content.examples;
+      content.examples = { incident };
+      incident.value.to = { address: "" };
+      incident.value.template.locale = "tr-TR";
+      const controls = submit["x-hodeconnect-console"];
+      controls.examples = { incident: controls.examples.incident };
+      const capabilities = spec.paths["/v1/capabilities"].get;
+      Object.assign(capabilities["x-hodeconnect-console"].after.expect, {
+        "body.project": project,
+        "body.environment": environment,
+        "body.application": application,
+      });
+      delete capabilities.responses["200"].content["application/json"].example;
+      spec.servers = [{ url: api }];
+    }
     return path === "/model.json"
-      ? ["application/json", JSON.stringify({ api, spec })]
+      ? ["application/json", JSON.stringify({ api, spec, amazon })]
       : ["application/yaml", stringify(spec, { lineWidth: 0 })];
   };
 }

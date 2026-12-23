@@ -1,5 +1,7 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
+**23 Aralık 2026 · M3-02, M3-03.** [Yerel Amazon konsolu](../runbooks/amazon.md) tek onaylı posta kutusuna gerçek test gönderimi için hazırlandı. [Çevrimdışı kanıt](phases/03-ses/qualification.md#local-amazon-console) sağlayıcı kabulü veya yeni gönderim izni vermez.
+
 **23 Aralık 2026 · M4 ve M4b yerel çalışması tamamlandı.** [Karar 0013](../decisions/0013-controlled-release.md) iki aşamanın sınırlarını tanımlar. Dokuz görevin saha kabulü `blocked` durumunda. Gerçek ürün bağlantısı, sağlayıcı gönderimi ve üretim personel erişimi açılmadı.
 
 - [x] **M4-01…05** · [Yalıtılmış gönderim adayı ve yerel geçiş provası](phases/04-rollout/implementation.md). Gönderim sınırları, ürünün çıkış kuyruğu, iptal, abone kurtarma, şifreli yedek, sayı ve maliyet uzlaştırması ile ayrı giriş kodu deneyi.

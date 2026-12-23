@@ -1,5 +1,7 @@
 # HodeConnect · Yerel personel paneli
 
+**Amazon SES denemesi.** [`pnpm dev` ile başlatılan ortamda](amazon.md) panel 3202 portunu kullanır. Terminaldeki `operations` giriş komutuyla aynı kalıcı test defterini görüntüleyin. `support` ve `finance` da kullanılabilir. Düzenleme ve yayınlama bu profilde kapalıdır. Gönderim API konsolunda ayrıca onaylanır. Aşağıdaki 3102 kurulumu çevrimdışı demo içindir.
+
 ## Başlatma
 
 [Kurulumdan](../engineering/delivery.md) sonra `pnpm demo:staff` çalıştırın. Bu komut `demo:ui` yerine aynı API’yi, API konsolunu ve ek olarak [personel panelini](http://127.0.0.1:3102/) başlatır. Üç port da yalnız `127.0.0.1` üzerindedir. Güvenilir, tek kullanıcılı bir makine kullanın. Port yönlendirmesi yapmayın.

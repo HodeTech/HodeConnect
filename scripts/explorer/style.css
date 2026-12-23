@@ -959,3 +959,20 @@ select {
   min-height: 24px;
   min-width: 24px;
 }
+#amazon {
+  background: #fff0cf;
+  color: #603400;
+  border-bottom: 1px solid #ddb775;
+  font-weight: 650;
+  font-size: 14px;
+  padding: 10px 4%;
+  overflow-wrap: anywhere;
+}
+body.amazon-mode #run {
+  background: #973c11;
+  color: #fff;
+}
+body.amazon-mode .workspace {
+  height: auto;
+  min-height: 0;
+}

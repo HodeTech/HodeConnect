@@ -42,6 +42,7 @@ export async function claim(
   clock: () => number,
   skipped: string[],
   maxBytes = features.maxEncodedBytes,
+  target?: string,
 ) {
   if (app.route.type === "ses-canary" && t.epoch === undefined)
     throw new Problem(503, "unavailable");
@@ -67,8 +68,10 @@ export async function claim(
         }
     >(
       `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
-   and due<=$3 and deadline>$3 and profile<>all($4::text[]) order by priority,due,id limit 1 for update`,
-      [s, waiting, now, skipped],
+   and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${target === undefined ? "" : "and id=$5"} order by priority,due,id limit 1 for update`,
+      target === undefined
+        ? [s, waiting, now, skipped]
+        : [s, waiting, now, skipped, target],
     )
   ).rows[0];
   if (!r) return;

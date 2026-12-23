@@ -47,6 +47,8 @@ jobs:
         run: pnpm test:console
       - name: Exercise scoped staff views and template editing with Chrome
         run: pnpm test:staff
+      - name: Exercise the isolated Amazon console with synthetic transport
+        run: pnpm test:amazon
       - name: Check evidence against the comparison commit
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

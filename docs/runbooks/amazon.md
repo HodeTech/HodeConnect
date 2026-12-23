@@ -1,0 +1,35 @@
+# Amazon SES ile yerel gönderim
+
+23 Aralık 2026 · M3-02, M3-03, M4b-01, M4b-02 · [Karar 0014](../decisions/0014-amazon-console.md) · [Sağlayıcı koşulları](ses.md#named-mailbox-tests)
+
+## Başlatma
+
+Bu kurulum tek kullanıcılı, güvenilir bir bilgisayarda Stockholm bölgesinde gerçek bir posta kutusu denemesi içindir. Gerçek e-posta ve AWS maliyeti oluşabilir. [Yerel araçlara](../engineering/delivery.md) ek olarak çalışan yerel Docker ve [tarayıcı oturumunu destekleyen AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) gerekir. Önce aşağıdaki özel kurulum ve hesap onayı tamamlanmış olmalı.
+
+```sh
+pnpm dev:login
+pnpm dev:check
+pnpm dev
+```
+
+1. İlk kullanımda veya AWS oturumu sona erdiğinde `pnpm dev:login` çalıştırın. Tarayıcıda izin verilen hesabı seçin. Bölge sorulursa `eu-north-1` seçin. CLI, `hodeconnect` profili için `~/.aws/hodeconnect/config` kullanır. Anahtarları kaynak koduna, sohbet ekranına veya API konsoluna girmeyin.
+2. `pnpm dev:check` AWS ve rol kontrollerini çalıştırır. İleti göndermez, kuyruktan olay almaz. Başarısız bir kontrolü atlamayın. `pnpm dev` aynı kontrolleri tekrarladığı için sonraki açılışlarda geçerli oturumla yalnız bu komut yeterlidir.
+3. Terminaldeki **tam** `http://127.0.0.1:3201/#…` bağlantısını açın. Kişisel kod adres çubuğundan kaldırılır. Yenilemede aynı terminal bağlantısını tekrar açın. Konsol, 3200 portundaki mTLS API’sine bağlanır. Geçici bağlantıyı veya terminal çıktısını paylaşmayın.
+4. Üstte **Amazon SES · Gerçek test gönderimi** yazdığını ve göndereni kontrol edin. `POST /v1/messages` altında tek örneği seçin. `to.address` alanına onaylı adresi birebir yazın. `monitor-change` için sentetik değerler kullanın. CC, BCC, giriş kodu ve ileri tarihli gönderim kapalıdır. İsterseniz şablon listesinden dili seçin. Gönder düğmesi veya klavye kısayolundan sonra son adresleri okuyup yalnız istediğiniz iletiyi onaylayın.
+5. `202` uygulamanın kabulüdür. `msg_…` kimliğini saklayın. **Durumu sorgula** ile izleyin. `submitted` sağlayıcı kabulünü, `delivered` teslimat olayını gösterir. Gelen kutusu kontrolü ayrıdır. `queued` veya `retry_wait` için önce durum ve izinleri doğrulayın. İşçi kendiliğinden tekrar göndermez. Gerekirse aynı anahtar ve aynı gövdeyle yeniden onaylayın. Yeni anahtar ayrı bir gönderimdir. Belirsiz sonuçta durun ve [uzlaştırın](recovery.md).
+6. [Personel paneli](http://127.0.0.1:3202/) için terminalde yazan `node scripts/staff-code.mjs … operations` komutunu ikinci terminalde çalıştırın. Kullanıcı, parola ve tek kullanımlık kodu girin. `support` veya `finance` için son sözcüğü değiştirin. [Rol kapsamları](staff.md) geçerlidir. Düzenleyici ve şablon yazma yetkisi bu oturumda yoktur. Maliyetler yerel tarifeden tahmindir.
+7. İşiniz bitince önce bekleyen sonuçları kontrol edin, ardından `Ctrl+C` ile durdurun. `pnpm dev:logout` CLI oturumunu kapatır. Geçici rol oturumları ayrı sürelerle sınırlıdır. Kalıcı durdurma için test yığınının gönderim iznini de kaldırın.
+
+## Özel kurulum
+
+- Platform sorumlusu, onaylı test kapsamını `.local/amazon/staging.json` içine kaydeder. Dizin `0700`, dosyalar `0600` olmalı. [Sentetik örnekte](../../scripts/amazon/check.mjs) gösterildiği gibi üst düzeyde `application` ve `bindings` vardır. `application`, `credentials` ve `workload` hariç [uygulama profili](../../src/access/registry.ts) ile tek alıcılı [ses-test rotasını](../../contracts/examples/ses-test-route.json) içerir. Yeni istemci sertifikası ve geçici anahtar açılışta üretilir. Tek `alerts` göndericisi, tek etkin `monitor-change` sürümü ve Türkçe desteği gerekir. `bindings` içinde `senderRole`, `intakeRole`, `policy` ve `stack` adları bulunur.
+- Profilin tam dosya baytlarının gözden geçirilmiş SHA-256 özetini `review.sha256` içine kaydedin. Bu yerel değişiklik kontrolüdür. Hesap sahibinin alıcı, ücret, süre ve tekrar sayısı onayı ayrıca gereklidir. Dosyaları, gerçek hesap adlarını, alıcıyı veya oturum verilerini depoya eklemeyin.
+- Önceden incelenmiş test yığınında yalnız yetkili hesap sahibi `DispatchEnabled` ayarını açabilir. Önceki posta kutusu parametresini koruyun. Alan adı, gönderici, alıcı kimliği, yapılandırma seti ve [SES IAM koşulları](https://docs.aws.amazon.com/ses/latest/dg/control-user-access.html) eşleşmeli. Şifreli SNS konusuna bağlı ayrı test kuyruğu, `-dlq` son ekli boş hata kuyruğu ve bu kuyruğa özel tüketici gerekir. Eski tüketicileri durdurun ve bekleyen kanıtları kendi kayıtlarıyla uzlaştırın. Bir ürün kuyruğunu bağlamayın. Komutlar IAM, DNS veya yığın ayarı değiştirmez.
+- `pnpm dev` en çok bir saatlik ayrı gönderici ve okuyucu oturumları ister. API ve personel paneline AWS yetkisi verilmez. 24 saatte en çok 10 deneme, saniyede bir ve aynı anda bir gönderim geçerlidir. Uygulama defteri retleri de sayar. AWS kotaları ayrıca geçerlidir. Yetkiler sona ermeden bir dakika önce servisler kapanır.
+- PostgreSQL 16, `hc-amazon-staging` adlı kalıcı yerel Docker konteynerinde çalışır. Defter ve `.local/amazon/database.json` birlikte korunmalıdır. Yerel hesap ve Docker erişimini sınırlandırın. Oturum bitince konteyneri durdurabilirsiniz. `pnpm dev` aynı konteyneri yeniden başlatır. Kimlik veya profil uyuşmazlığında yeni defter açmayın. Önce eski kayıtları ve onay kapsamını inceleyin.
+
+## Sorun ve geri dönüş
+
+`401` için terminaldeki geçerli bağlantıyı kullanın. `403` için seçili posta kutusu ve kopya alanlarını kontrol edin. `ses_busy` için ilk isteğin sonucunu bekleyin. `ses_not_ready` için bekleyen gönderim, son 24 saatin denemeleri, kuyruk sağlığı, geri dönüş veya şikâyet kaydı ve AWS oturumunu inceleyin. Yeni bir anahtar üretmeyin. Bağlantı kesilirse uygulama defterinden son durumu sorgulayın.
+
+Durdurmak için önce yeni gönderimleri duraklatın. İşçiyi kapatın, gönderici yetkisini kaldırın ve [kuşkulu girişimleri inceleyin](ses.md#named-mailbox-tests). Geciken olaylar için SNS, SQS, hata kuyruğu, asıl defter ve anahtarları saklayın. Gerekirse [yalıtılmış okuyucuyu](private.md) aynı kayıt ve yeni dönemle ayrı çalıştırın. Duruş sırasında gelen olaylar kuyruk saklama süresine tabidir. Çalışan bir tüketici olmadan canlı takibi varsaymayın. `pnpm demo:staff` yalnız sentetik örneklerle 3100–3102 portlarında çalışır.

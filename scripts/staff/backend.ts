@@ -7,6 +7,7 @@ import { control, ControlConflict } from "../../src/access/control.js";
 import { scope, randomToken, type App } from "../../src/access/registry.js";
 import { Directory, Denied } from "./access.js";
 import { read } from "./report.js";
+import { sesProfile } from "../../src/delivery/ses/profile.js";
 
 const reason = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}$/);
 const name = z.string().regex(/^(?:custom\.)?[a-z][a-z0-9-]{0,47}$/);
@@ -83,8 +84,17 @@ export class Backend {
     private operator: Pool,
     private directory: Directory,
     private journal: string,
+    profile?: string,
   ) {
-    if (
+    if (profile !== undefined) {
+      if (
+        token !== "" ||
+        app.route.type !== "ses-test" ||
+        app.environment !== "staging" ||
+        sesProfile(app) !== profile
+      )
+        throw Error("Expected a reviewed test profile");
+    } else if (
       app.environment !== "development" ||
       app.route.type !== "sink" ||
       !app.catalog
@@ -228,6 +238,7 @@ export class Backend {
         keys: result.keys,
       };
     }
+    if (this.app.route.type !== "sink") throw new Denied();
     return this.library(c);
   }
   async execute(ticket: string, raw: unknown) {
@@ -247,6 +258,8 @@ export class Backend {
     const authorize = () =>
       this.directory.current(ticket, scope(this.app), roles);
     const user = authorize();
+    if (this.app.route.type !== "sink" && user.role === "editor")
+      throw new Denied();
     if (c.action === "profile") {
       const {
         project,

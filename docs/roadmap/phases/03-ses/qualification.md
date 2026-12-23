@@ -118,3 +118,11 @@ The [independent example](../../../../contracts/examples/ses-observation.json) a
 - [x] M3-03, M3-04 · T08, T14, T15, T16 · [Local drill](../../../../test/ses-drill.test.ts) covers feedback, first-error stop, replay and queue recovery.
 
 On macOS arm64 with Node 22.23.1 and disposable PostgreSQL 16, `pnpm ses:drill` passed all 15 focused tests. No AWS calls or messages were sent. The [original unknown attempt](#named-mailbox-exercise) still needs independent reconciliation. Keep its reservation and leave send permissions revoked. Use the [recovery procedure](../../../runbooks/recovery.md) on conflicting evidence. The [provider exit criteria](README.md) remain open.
+
+## Local Amazon console
+
+23 December 2026 · M3-02, M3-03 · Platform and backend · T08, T10, T14, T15 · Development baseline `d96bb9e` · [Decision 0014](../../../decisions/0014-amazon-console.md)
+
+- [Supervisor](../../../../scripts/amazon/start.mjs), [AWS checks](../../../../scripts/amazon/aws.mjs) and [persistent installation](../../../../scripts/amazon/database.mjs) bind one reviewed test configuration to a retained ledger. Temporary restricted roles and fresh intake are required. The [console](../../../../scripts/explorer/server.ts) forwards to a fixed mTLS peer. The [worker](../../../../src/main.ts) can select only the authorized [message ID](../../../../src/storage/dispatch.ts) in this mode. Offline demos, scheduled product jobs and the public contract are unchanged.
+- [`pnpm test:amazon`](../../../../scripts/amazon/check.mjs) on macOS arm64, Node 22.23.1, Docker PostgreSQL 16 and headless Chromium exercises AWS preflight fixtures, profile drift, consent cancellation, session and recipient checks, isolation from older jobs, one synthetic SES command, matched delivery, reporting and restart. [SES drill](../../../../test/ses-drill.test.ts) exercises transport fixtures separately.
+- [Operations and rollback](../../../runbooks/amazon.md) require explicit account authorization, a current login, live permission and event-path checks, then a human-confirmed send. No live acceptance is claimed. Preserve earlier exercises and their unresolved hold. Stop the supervisor, revoke the sender permission and preserve evidence paths. No schema migration for existing products.

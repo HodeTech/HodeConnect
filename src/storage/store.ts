@@ -177,13 +177,13 @@ export class Store extends Transactions {
     });
     if (fresh === "fresh") this.obs?.feedback(app, "delivered", 0);
   }
-  async claim(app: App, maxBytes?: number) {
+  async claim(app: App, maxBytes?: number, target?: string) {
     // Release shared locks before trying another sender to keep one lock order.
     const skipped: string[] = [];
     let revoked = 0;
     while (revoked < 16 && skipped.length < Object.keys(app.from).length) {
       const item = await this.run(app, (t) =>
-        claim(t, app, this.vault, this.clock, skipped, maxBytes),
+        claim(t, app, this.vault, this.clock, skipped, maxBytes, target),
       );
       if (item && "revoked" in item) {
         revoked++;

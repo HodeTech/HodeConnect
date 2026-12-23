@@ -8,6 +8,10 @@ Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md)
 
 ## API konsolu
 
+**Amazon SES testi.** [Özel kurulum](runbooks/amazon.md) tamamlandığında `pnpm dev` ile açın. Terminalin verdiği 3201 bağlantısında yalnız izinli tek alıcıya `monitor-change` gönderebilirsiniz. Betiklerden sonraki son adresi kontrol edin. `202` sonrasında **Durumu sorgula** ile gerçek sağlayıcı olaylarını izleyin. Bekleyen gönderim ve kesintilerde otomatik yeniden deneme yoktur. Uygulama API sözleşmesi değişmedi.
+
+### Çevrimdışı örnek
+
 [Kurulumu](../README.md#ilk-gönderim) tamamladıktan sonra proje dizininde `pnpm demo:ui` çalıştır. [Yerel konsol](http://127.0.0.1:3101/) yalnızca `hodetech/sample/backend/development` için çalışır. Açılışta yetkileri sorgular. Tarayıcıya anahtar girmen gerekmez. Bu demoda gerçek e-posta gönderilmez. İzin listesindeki adresler de buna dahildir.
 
 1. **Yetkiler → Gönder** ile kullanılabilir şablonları ve sınırları gör. **Şema** sekmesi seçili işlemin [OpenAPI](../contracts/openapi.yaml) tanımını özetler.

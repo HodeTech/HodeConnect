@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M3-02, M3-03, M4b-01, M4b-02** · [Local Amazon console](docs/runbooks/amazon.md) with a private staging profile, temporary AWS sessions, mTLS, one confirmed recipient and targeted dispatch. Persistent local PostgreSQL and restricted staff reports use the existing schema. No new public fields, AWS provisioning, automatic sending or production authorization. Offline demos and CI stay synthetic.
+
 - **M4b-01…04** · [Disposable staff panel](docs/runbooks/staff.md) with role checks, cost and event reports and bilingual editor. [Migration 010](db/010.sql) adds receipt, occurrence, first eligibility and direct acceptance times. Reapply [worker grants](db/roles.sql). Disputed evidence suppresses rates. Missing invoice data leaves the ledger available. Reports exclude retry waits from handoff and reject conflicting invoice revisions. Recheck stale editor and control decisions. Apply before startup.
 
 - **M4-01…05** · [Isolated alert candidate and offline rollout](docs/roadmap/phases/04-rollout/implementation.md), encrypted restore, synthetic outbox and separate identity qualification. Admission uncertainty freezes cancellation recovery. Dedicated temporary sessions replace ambient provider lookup for this candidate. The new production scope requires explicit review and an independent deployment. No live approval.

@@ -218,3 +218,7 @@ HodeConnect `development`, Node 22.23.1, pnpm 12.18.0, Docker PostgreSQL 16.15, 
 [Local checks](../engineering/delivery.md) passed with the frozen lockfile. `pnpm verify` counted 170 tests plus the receiver. Both browser suites, 15 offline SES cases, catalog preview and archive, restore, alert rules and the observability lab passed. Short quota, review and load exercises passed. The six three-second load samples admitted 12, 24 and 48 intents with metrics off and on. At 16 intents/s the admission p95 was 115.711 and 26.927 ms respectively. Alert queue p95 reached 2.902 s in the overload sample with metrics on. These samples overlap other local work and cannot establish a metrics cost or replace [sustained capacity evidence](../engineering/performance.md).
 
 Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream field acceptance gates open. No new AWS traffic, production credentials, subscriber rollout or customer data were used.
+
+## Local Amazon console
+
+23 December 2026 · M3-02, M3-03, M4b-01, M4b-02 · T08, T09, T10, T13, T14, T15 · Platform, backend and operations. [Synthetic browser and PostgreSQL evidence](phases/03-ses/qualification.md#local-amazon-console) covers explicit approval, exact recipient, target-only dispatch, replay, delivery and stop checks. [Staff evidence](phases/04b-console/implementation.md#amazon-test-reporting) covers scoped reports and denied editing. The [AWS setup](../runbooks/amazon.md) requires a new account decision and live validation. No real email was sent in these checks.

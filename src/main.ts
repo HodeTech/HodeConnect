@@ -76,6 +76,16 @@ async function main() {
     throw new Error("Private settings require isolated mode");
   const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
   const session = verifySesStartup(apps, HC_MODE, process.env);
+  const consoleDispatch = process.env.HC_CONSOLE_DISPATCH;
+  if (
+    consoleDispatch !== undefined &&
+    (consoleDispatch !== "on-demand" ||
+      HC_MODE !== "worker" ||
+      !process.send ||
+      apps.length !== 1 ||
+      apps[0]?.route.type !== "ses-test")
+  )
+    throw Error("Console dispatch requires a private mailbox worker");
   const deployment =
     isolated && HC_MODE !== "all"
       ? ({ role: HC_MODE, epoch } as const)
@@ -99,6 +109,8 @@ async function main() {
   const shutdown = () => stop.abort();
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
+  if (process.send && isolated && apps[0]?.route.type === "ses-test")
+    process.once("disconnect", shutdown);
   const tasks: Promise<void>[] = [];
   let api: ReturnType<typeof server> | undefined;
   function run(app: App, task: Loop, work: () => Promise<unknown>, ms: number) {
@@ -194,7 +206,35 @@ async function main() {
         );
         const adapter =
           r.type === "sink" ? new Sink() : SesTransport.deployed(r, session);
-        if (app.enabled)
+        if (consoleDispatch) {
+          // Nothing is eligible on process start. Each human confirmation names
+          // exactly one admitted record. A failed or lost command is never replayed.
+          let next: string | undefined;
+          process.on("message", (id: unknown) => {
+            if (
+              typeof id === "string" &&
+              /^msg_[a-zA-Z0-9_-]{24}$/.test(id) &&
+              !next
+            )
+              next = id;
+          });
+          run(
+            app,
+            "dispatch",
+            async () => {
+              if (!next) return false;
+              const id = next;
+              next = undefined;
+              try {
+                return await dispatch(store, app, adapter, monitoring?.obs, id);
+              } finally {
+                if (process.connected) process.send?.({ event: "settled" });
+              }
+            },
+            250,
+          );
+          process.send?.({ event: "ready" });
+        } else if (app.enabled)
           run(
             app,
             "dispatch",
