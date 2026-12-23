@@ -1,0 +1,165 @@
+import type { Pool } from "pg";
+import { z } from "zod";
+import { Denied } from "./access.js";
+import { scope, type App } from "../../src/access/registry.js";
+
+const invoice = z.strictObject({
+  scope: z.string(),
+  start: z.string(),
+  end: z.string(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  revision: z.int().positive(),
+  total: z.int().nonnegative(),
+  adjustment: z.int(),
+});
+type Cost = { currency: string; debit: string; held: string; attempts: number };
+export function reconcile(
+  costs: Cost[],
+  raw: unknown,
+  s: string,
+  start: string,
+  end: string,
+) {
+  const invoices = new Map<string, z.infer<typeof invoice>>();
+  for (const row of z.array(invoice).max(128).parse(raw)) {
+    if (row.scope !== s || row.start !== start || row.end !== end) continue;
+    const prior = invoices.get(row.currency);
+    if (
+      prior &&
+      prior.revision === row.revision &&
+      (prior.total !== row.total || prior.adjustment !== row.adjustment)
+    )
+      throw new Denied(409);
+    if (!prior || row.revision > prior.revision)
+      invoices.set(row.currency, row);
+  }
+  const currencies = new Set([
+    ...costs.map((c) => c.currency),
+    ...invoices.keys(),
+  ]);
+  return [...currencies].sort().map((currency) => {
+    const cost = costs.find((c) => c.currency === currency) ?? {
+      currency,
+      debit: "0",
+      held: "0",
+      attempts: 0,
+    };
+    const bill = invoices.get(currency);
+    return {
+      ...cost,
+      invoiced: bill?.total ?? null,
+      adjustment: bill?.adjustment ?? null,
+      revision: bill?.revision ?? null,
+      difference: bill
+        ? String(
+            BigInt(bill.total) - BigInt(bill.adjustment) - BigInt(cost.debit),
+          )
+        : null,
+    };
+  });
+}
+
+const cohort = `with facts as (
+ select m.id,m.state,m.admitted,m.due,m.changed,m.profile,
+   l.accepted,l.first_at,l.ack,e.delivered,e.complaint,e.bounce,e.missing
+ from hm_message m left join lateral (
+ select bool_or(outcome='debit') accepted,min(created) first_at,
+ min(recorded) filter(where outcome='debit') ack
+ from hm_ledger where scope=m.scope and message_id=m.id
+ ) l on true left join lateral (
+ select bool_or(kind='delivered') delivered,bool_or(kind='complaint') complaint,
+ bool_or(kind='hard_bounce') bounce,bool_or(occurred_at is null or received_at is null) missing
+ from hm_evidence where scope=m.scope and message_id=m.id
+ ) e on true where m.scope=$1 and admitted >= $2 and admitted < $3
+)
+select count(*)::int admitted,
+ count(*) filter(where accepted)::int accepted,
+ count(*) filter(where delivered)::int delivered,
+ count(*) filter(where complaint)::int complaints,
+ count(*) filter(where bounce)::int bounces,
+ count(*) filter(where missing or (delivered or complaint or bounce) and accepted is not true)::int incomplete,
+ count(*) filter(where state='unknown')::int unknown,
+ count(*) filter(where state='delayed')::int delayed,
+ count(*) filter(where state='expired')::int expired,
+ count(*) filter(where state in ('queued','scheduled','retry_wait','dispatching'))::int pending,
+ max(extract(epoch from (transaction_timestamp()-changed))) filter(where state in ('unknown','delayed'))::float8 oldest,
+ percentile_disc(array[0.5,0.95,0.99]) within group(order by extract(epoch from (first_at-due))::float8*1000) filter(where first_at>=due) queue,
+ percentile_disc(array[0.5,0.95,0.99]) within group(order by extract(epoch from (ack-first_at))::float8*1000) filter(where ack>=first_at) handoff
+from facts`;
+const billing = `select tariff->>'currency' currency,
+ coalesce(sum(micros) filter(where outcome='debit'),0)::text debit,
+ coalesce(sum(micros) filter(where outcome is null),0)::text held,
+ count(*) filter(where outcome='debit')::int attempts
+ from hm_ledger where scope=$1 and created >=$2 and created <$3 group by 1`;
+export async function read(
+  pool: Pool,
+  app: App,
+  request: { days: 1 | 7 | 30; id?: string; finance?: boolean },
+  invoices: unknown = [],
+  heartbeat?: number,
+) {
+  const db = await pool.connect(),
+    s = scope(app);
+  let discard = false;
+  try {
+    await db.query("begin isolation level repeatable read read only");
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+    if (request.id) {
+      const { rows } = await db.query(
+        "select id,state,profile,revision,admitted,changed,due,deadline from hm_message where scope=$1 and id=$2",
+        [s, request.id],
+      );
+      if (!rows[0]) throw new Denied(404);
+      const timeline = await db.query(
+        "select kind,occurred_at,received_at from hm_evidence where scope=$1 and message_id=$2 order by received_at limit 50",
+        [s, request.id],
+      );
+      return { message: rows[0], timeline: timeline.rows };
+    }
+    const instant: Date = (
+      await db.query("select transaction_timestamp() as snapshot_at")
+    ).rows[0].snapshot_at;
+    const start = new Date(
+        Date.UTC(
+          instant.getUTCFullYear(),
+          instant.getUTCMonth(),
+          instant.getUTCDate() + 1 - request.days,
+        ),
+      ).toISOString(),
+      end = new Date(Date.parse(start) + request.days * 86400000).toISOString();
+    const args = [s, start, end];
+    const { rows } = await db.query<Cost>(billing, args);
+    const costs = reconcile(rows, invoices, s, start, end);
+    const range = { start, end, asOf: instant.toISOString(), costs };
+    if (request.finance) return range;
+    const summary = (await db.query(cohort, args)).rows[0];
+    const arrivals = await db.query(
+      `select (received_at at time zone 'UTC')::date::text as day,kind,count(*)::int count,
+  min(occurred_at) as first_event,max(received_at) as last_receipt
+  from hm_evidence where scope=$1 and received_at>=$2 and received_at<$3 group by 1,2 order by 1 desc,2`,
+      args,
+    );
+    const feed =
+      app.route.type === "sink"
+        ? "synthetic"
+        : heartbeat === undefined
+          ? "missing"
+          : heartbeat > +instant || +instant - heartbeat > 30000
+            ? "stale"
+            : "current";
+    const rate =
+      summary.accepted &&
+      !summary.incomplete &&
+      !["missing", "stale"].includes(feed)
+        ? summary.delivered / summary.accepted
+        : null;
+    return { ...range, summary, rate, feed, arrivals: arrivals.rows };
+  } finally {
+    try {
+      await db.query("rollback");
+    } catch {
+      discard = true;
+    }
+    db.release(discard);
+  }
+}

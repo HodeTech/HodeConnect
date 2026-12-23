@@ -16,7 +16,8 @@ const load = process.argv[2] === "load";
 const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
 const bench = process.argv[2] === "quota";
-const consoleDemo = process.argv[2] === "demo-ui";
+const staff = process.argv[2] === "staff";
+const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
 function childArguments() {
   if (load) return ["scripts/load.mjs", ...process.argv.slice(3)];
@@ -26,7 +27,7 @@ function childArguments() {
   return ["--test", ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js"];
 }
 const usage =
-  "Usage: node scripts/local.mjs test|ses|restore|quota|review|demo-ui|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+  "Usage: node scripts/local.mjs test|ses|restore|quota|review|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
 if (
   (process.argv[2] === "--help" && !args.length) ||
@@ -76,9 +77,12 @@ const adminPassword = randomBytes(32).toString("hex");
 let container;
 let child;
 let explorer;
+let panel;
+const readerPassword = randomToken();
 let expiry;
 let forceExit;
 function closeExplorer() {
+  if (panel && !panel.killed) panel.kill("SIGTERM");
   if (!explorer?.listening) return;
   explorer.close();
   explorer.closeAllConnections();
@@ -136,6 +140,11 @@ async function migrate(admin) {
     const { verifyScopeUpgrade } = await import("./upgrade-check.mjs");
     await verifyScopeUpgrade(admin, upgrade);
   } else await admin.query(upgrade);
+  await admin.query(
+    "set role hm_migrator;" +
+      readFileSync("db/010.sql", "utf8") +
+      "\nreset role;",
+  );
 }
 async function prepare(port) {
   const admin = new Pool({
@@ -168,6 +177,11 @@ async function prepare(port) {
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
   grant select(scope) on hm_stream to hm_operator;
   grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
+    if (staff)
+      await admin.query(`create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;
+    grant select(scope,id,state,profile,revision,admitted,changed,due,deadline) on hm_message to hm_reports;
+    grant select(scope,message_id,kind,occurred_at,received_at) on hm_evidence to hm_reports;
+    grant select(scope,message_id,created,tariff,micros,outcome,recorded) on hm_ledger to hm_reports;`);
     if (test || restore) {
       for (const { name, password } of serviceRoles)
         await admin.query(
@@ -325,6 +339,19 @@ try {
             explorer.listen(3101, "127.0.0.1");
             await once(explorer, "listening");
             console.log("HodeConnect API console · http://127.0.0.1:3101");
+            if (staff) {
+              panel = spawn(process.execPath, ["dist/scripts/staff/main.js"], {
+                env: { PATH: process.env.PATH },
+                stdio: ["ignore", "inherit", "inherit", "ipc"],
+              });
+              panel.on("error", () => console.error("Staff panel unavailable"));
+              panel.send({
+                file: registry,
+                dir,
+                reader: `postgres://hm_reports:${readerPassword}@127.0.0.1:${port}/postgres`,
+                operator: `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`,
+              });
+            }
           } else if (!stopping)
             throw new Error("Local demo API failed to start");
         } catch (error) {

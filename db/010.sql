@@ -1,0 +1,8 @@
+-- M4b-02. Apply as migration owner with writers paused after 009.
+-- Leave missing historical timestamps unknown. Never invent the receipt time.
+begin;
+alter table public.hm_evidence add column occurred_at timestamptz,
+ add column received_at timestamptz;
+alter table public.hm_evidence alter column received_at set default clock_timestamp();
+create index hm_evidence_received on public.hm_evidence(scope,received_at);
+commit;

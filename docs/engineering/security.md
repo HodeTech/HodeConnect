@@ -1,5 +1,7 @@
 # Security architecture and review
 
+**Staff rehearsal.** [Separate loopback server](../runbooks/staff.md) with ephemeral sessions, independent operator and column-limited reporting connections and a server-side editor credential. Only the disposable launcher creates these accounts. Local demo users can read their own setup secrets on the same machine. This does not establish independent MFA or privileged audit custody. Do not forward the port or share the machine.
+
 **Private mailbox tests.** [Decision 0009](../decisions/0009-test-recipients.md) requires a dedicated staging route, explicit startup flag, independently pinned profile and matching recipient restrictions in IAM. Treat the entire profile and AWS policies as private. The [revocation procedure](../runbooks/ses.md#named-mailbox-tests) invalidates worker authority while keeping historical delivery evidence usable.
 
 **Application and copies.** [Decision 0010](../decisions/0010-scoped-submission.md) adds optional caller assertions. Compare the expected scope against independently provisioned configuration. `messages.write` can inspect active variable contracts through discovery. A copy-enabled edition needs independent owner review of To and CC visibility, the purpose of every blind recipient and the expansion in costs. Never copy challenges or billing data. Every recipient gets independent checks, accounting and evidence. The service cannot recall headers already delivered or prevent recipients from disclosing their copy in a reply. No live copy approval exists.

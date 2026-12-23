@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HodeConnect · Operasyon</title>
+    <link href="/style.css" rel="stylesheet" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36">
+          <rect width="36" height="36" rx="10" fill="#087669" />
+          <path
+            fill="none"
+            stroke="white"
+            stroke-width="3"
+            stroke-linecap="round"
+            d="M10 10v16m16-16v16M10 21l16-6"
+          />
+          <circle cx="18" cy="18" r="3" stroke="#087669" fill="white" />
+        </svg>
+        HodeConnect
+      </div>
+      <div id="scope" class="mono"></div>
+      <div class="tools">
+        <button id="language">English</button
+        ><button id="logout" hidden></button>
+      </div>
+    </header>
+    <main>
+      <div id="notice" role="alert" tabindex="-1" hidden></div>
+      <section id="login" class="card">
+        <div class="eyebrow">HodeConnect · Local</div>
+        <h1></h1>
+        <p></p>
+        <form>
+          <label
+            ><span></span><input name="actor" required autocomplete="username"
+          /></label>
+          <label
+            ><span></span
+            ><input
+              name="password"
+              type="password"
+              required
+              autocomplete="current-password"
+          /></label>
+          <label
+            ><span></span
+            ><input
+              name="code"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              required
+              autocomplete="one-time-code"
+          /></label>
+          <button class="primary"></button>
+        </form>
+      </section>
+      <div id="workspace" hidden>
+        <div class="bar">
+          <nav></nav>
+          <small id="identity"></small>
+        </div>
+        <div id="view"></div>
+      </div>
+    </main>
+    <dialog>
+      <form id="confirm">
+        <h2></h2>
+        <p></p>
+        <strong class="mono"></strong>
+        <label
+          ><span></span><input name="scope" autocomplete="off" required
+        /></label>
+        <label
+          ><span></span
+          ><input
+            name="reason"
+            placeholder="OPS-123"
+            pattern="[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}"
+            required
+        /></label>
+        <div class="tools">
+          <button type="button"></button><button class="primary"></button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

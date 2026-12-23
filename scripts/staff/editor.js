@@ -1,0 +1,571 @@
+export async function library(ui) {
+  const {
+    t,
+    box,
+    button,
+    el,
+    select,
+    run,
+    command,
+    notice,
+    confirmChange,
+    leave,
+    setDirty,
+  } = ui;
+  const languages = ["tr-TR", "en-US"];
+  const states = {
+    published: t("Yayında", "Published"),
+    draft: t("Taslak", "Draft"),
+    disabled: t("Kapalı", "Disabled"),
+  };
+  const status = select(
+    [["", t("Tüm durumlar", "All states")], ...Object.entries(states)],
+    t("Durum", "State"),
+  );
+  const language = select(
+    [["", t("Tüm diller", "All languages")], ...languages.map((l) => [l, l])],
+    t("Dil", "Language"),
+  );
+  const sender = select(
+    [
+      ["", t("Tüm göndericiler", "All senders")],
+      ...["alerts", "accounts", "billing"].map((s) => [s, s]),
+    ],
+    t("Gönderici", "Sender"),
+  );
+  const list = box("stack"),
+    panel = box("stack");
+  list.id = "list";
+  const root = box(
+    "grid",
+    box(
+      "card",
+      el("h1", t("Şablonlar", "Templates")),
+      status,
+      language,
+      sender,
+      list,
+    ),
+    panel,
+  );
+  let items, selected;
+  function choices() {
+    list.replaceChildren();
+    for (const item of items) {
+      if (
+        (status.value && status.value !== item.state) ||
+        (language.value && !item.locales.includes(language.value)) ||
+        (sender.value && item.sender !== sender.value)
+      )
+        continue;
+      const b = button(item.id, () => open(item.id), "choice");
+      b.append(
+        el(
+          "small",
+          states[item.state] + " · " + item.sender + " · v" + item.latest,
+        ),
+      );
+      b.setAttribute("aria-current", String(item.id === selected));
+      list.append(b);
+    }
+    if (!list.childElementCount)
+      list.append(el("p", t("Eşleşme yok.", "No matching templates.")));
+  }
+  for (const s of [sender, status, language]) s.onchange = choices;
+  const version = (id, v) => command("version", { id, version: v });
+  async function refresh(id) {
+    items = (await command("list")).items;
+    selected =
+      items.find((x) => x.id === id)?.id ??
+      items.find((x) => x.locales.length)?.id ??
+      items[0]?.id;
+    choices();
+    if (selected) await open(selected);
+    else
+      panel.replaceChildren(
+        el("p", t("İzinli şablon yok.", "No approved template.")),
+      );
+  }
+  async function open(id, creating = false) {
+    if (!leave()) return;
+    const head = await command("head", { id });
+    const saved = await version(id, head.latest);
+    const schema = saved.definition;
+    let expected = head.revision,
+      changed = creating;
+    selected = id;
+    choices();
+    setDirty(changed);
+    const title = el("h2", creating ? t("Yeni şablon", "New template") : id);
+    const name = el("input");
+    name.placeholder = "custom.outage";
+    name.maxLength = 55;
+    name.dataset.field = "id";
+    const info = box(
+      "card",
+      box(
+        "row",
+        title,
+        el(
+          "span",
+          creating ? t("Kaydedilmedi", "Unsaved") : states[head.state],
+          "tag",
+        ),
+      ),
+      el(
+        "p",
+        schema.sender +
+          " · " +
+          schema.key +
+          " v" +
+          schema.version +
+          " · " +
+          head.locales.join(", ") +
+          " · " +
+          head.base,
+      ),
+      el(
+        "p",
+        creating
+          ? t("Kaynak sürüm · ", "Source version · ") + id + " v" + head.latest
+          : t("Yayında ", "Active ") +
+              (head.active ?? "—") +
+              t("  /  Son kayıt ", "  /  Latest ") +
+              head.latest +
+              " · r" +
+              head.revision,
+      ),
+    );
+    const label = (text, input) => {
+      const l = el("label", text);
+      l.append(input);
+      return l;
+    };
+    if (creating)
+      info.append(
+        label(
+          t(
+            "Yeni kimlik · custom. ile başlayın",
+            "New ID · start with custom.",
+          ),
+          name,
+        ),
+      );
+    else if (head.locales.length)
+      info.append(
+        button(t("Bu kaynaktan yeni şablon", "Create from source"), () =>
+          open(id, true),
+        ),
+      );
+    const params = box("stack", el("h3", t("Değişkenler", "Parameters")));
+    for (const [key, v] of Object.entries(schema.variables.properties)) {
+      const types = [
+        v.type,
+        v.enum?.join(" / "),
+
+        v.minimum != null ? "≥ " + v.minimum : null,
+        v.maximum != null ? "≤ " + v.maximum : null,
+        v.maxLength ? t("en çok ", "max ") + v.maxLength : null,
+      ].filter(Boolean);
+      params.append(
+        box(
+          "row",
+          el("code", "{{" + key + "}}"),
+          el(
+            "small",
+            types.join(" · ") +
+              (schema.variables.required?.includes(key)
+                ? t(" · zorunlu", " · required")
+                : ""),
+          ),
+        ),
+      );
+    }
+    const rules = el("details");
+    rules.append(
+      el("summary", t("Parametre kuralları", "Parameter rules")),
+      el("pre", JSON.stringify(schema.variables, null, 2)),
+    );
+    params.append(
+      rules,
+      el(
+        "p",
+        t(
+          "Gövde tek satır olmalı. Her belirteci bir kez kullanın. HTML ve bağlantı eklemeyin.",
+          "Use a single-line body and each placeholder once. No HTML or links.",
+        ),
+      ),
+      el("code", schema.placeholders.map((k) => "{{" + k + "}}").join("  ")),
+    );
+    info.append(params);
+    const copy = structuredClone(schema.copy);
+    const fields = box("pair"),
+      preview = box("stack"),
+      comparison = box("stack"),
+      history = box("stack"),
+      conflict = box("stack");
+    const inputs = [];
+    for (const locale of languages) {
+      const card = box("card", el("h3", locale));
+      for (const key of ["subject", "body"]) {
+        const input = el(key === "body" ? "textarea" : "input");
+        inputs.push(input);
+        input.dataset.field = "copy." + locale + "." + key;
+        input.value = copy[locale][key];
+        input.lang = locale;
+        input.maxLength = key === "subject" ? 120 : 1000;
+        input.oninput = () => {
+          copy[locale][key] = input.value;
+          input.removeAttribute("aria-invalid");
+          changed = true;
+          setDirty(true);
+          preview.replaceChildren();
+          comparison.replaceChildren();
+        };
+        card.append(
+          label(
+            key === "subject" ? t("Konu", "Subject") : t("Gövde", "Body"),
+            input,
+          ),
+        );
+      }
+      fields.append(card);
+    }
+    function compare(remote, v) {
+      comparison.replaceChildren(
+        el("h2", t("Karşılaştırma", "Comparison") + " · v" + v),
+      );
+      for (const l of languages) {
+        const block = box("card", el("h3", l));
+        for (const k of ["subject", "body"]) {
+          const a = remote[l][k],
+            b = copy[l][k];
+          block.append(
+            el(
+              "strong",
+              k === "body" ? t("Gövde", "Body") : t("Konu", "Subject"),
+            ),
+          );
+          if (a === b) block.append(el("p", t("Aynı", "Unchanged")));
+          else
+            block.append(
+              box(
+                "pair",
+                box("stack", el("small", t("Kayıtlı", "Saved")), el("pre", a)),
+                box(
+                  "stack",
+                  el("small", t("Editörde", "In editor")),
+                  el("pre", b),
+                ),
+              ),
+            );
+        }
+        comparison.append(block);
+      }
+      comparison.scrollIntoView({ block: "nearest" });
+    }
+    const save = button(
+      creating
+        ? t("Taslak oluştur", "Create draft")
+        : t("Yeni sürüm kaydet", "Save version"),
+      () =>
+        mutate(
+          creating ? "create" : "save",
+          save.textContent,
+          t(
+            "Yeni bir taslak kaydedilir. Yayın değişmez.",
+            "Save a new draft. Publication stays unchanged.",
+          ),
+        ),
+      "primary",
+    );
+    save.disabled = !head.locales.length;
+    async function mutate(action, label, warning, v) {
+      if (changed && !["create", "save"].includes(action)) {
+        notice(
+          t(
+            "Önce metni kaydedin veya değişiklikleri geri alın.",
+            "Save or discard changes first.",
+          ),
+          true,
+        );
+        return;
+      }
+      const target = creating ? name.value : id;
+      if (creating && !/^custom\.[a-z][a-z0-9-]{0,47}$/.test(target)) {
+        name.setAttribute("aria-invalid", "true");
+        notice(
+          t("Örnek kimlik · custom.outage", "Example ID · custom.outage"),
+          true,
+        );
+        name.focus();
+        return;
+      }
+      const confirm = await confirmChange(
+        label,
+        target + (v ? " · v" + v : "") + " — " + warning,
+      );
+      if (!confirm) return;
+      const data = {
+        id: target,
+        ...confirm,
+        ...(creating ? { base: head.base } : { revision: expected }),
+        ...(v ? { version: v } : {}),
+        ...(["create", "save"].includes(action) ? { copy } : {}),
+      };
+      panel.inert = true;
+      try {
+        await command(action, data);
+        setDirty(false);
+        panel.replaceChildren();
+        await refresh(target);
+        notice(t("İşlem kaydedildi.", "Change recorded."));
+      } catch (e) {
+        if (e.status === 412) {
+          save.disabled = true;
+          conflict.replaceChildren(
+            box(
+              "card",
+              el(
+                "strong",
+                t(
+                  "Sunucuda daha yeni bir kayıt var.",
+                  "A newer revision exists.",
+                ),
+              ),
+              button(t("Yeniden karşılaştır", "Compare again"), async () => {
+                const latest = await command("head", { id });
+                compare(
+                  (await version(id, latest.latest)).definition.copy,
+                  latest.latest,
+                );
+                conflict.replaceChildren(
+                  box(
+                    "card",
+                    el("p", states[latest.state] + " · r" + latest.revision),
+                    button(
+                      t(
+                        "Yeni kayıt üzerine taslağımı kaydetmeye izin ver",
+                        "Allow saving my draft on the newer revision",
+                      ),
+                      () => {
+                        expected = latest.revision;
+                        save.disabled = false;
+                        conflict.replaceChildren();
+                        save.focus();
+                      },
+                    ),
+                  ),
+                );
+              }),
+            ),
+          );
+        }
+        throw e;
+      } finally {
+        panel.inert = false;
+      }
+    }
+    const locale = select(
+      head.locales.map((l) => [l, l]),
+      t("Önizleme dili", "Preview language"),
+      () => preview.replaceChildren(),
+    );
+    const show = button(t("Önizle", "Preview"), async () => {
+      preview.replaceChildren();
+      const snapshot = JSON.stringify(copy);
+      const result = await command("preview", {
+        id,
+        locale: locale.value,
+        version: head.latest,
+        copy,
+      });
+      if (snapshot !== JSON.stringify(copy)) return;
+      const frame = el("iframe");
+      frame.title = t("Yalıtılmış e-posta", "Isolated email");
+      frame.setAttribute("sandbox", "");
+      frame.referrerPolicy = "no-referrer";
+      frame.srcdoc =
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'\">" +
+        result.html
+          .replace(/<a\b[^>]*>/gi, "<span>")
+          .replaceAll("</a>", "</span>");
+      preview.append(
+        box(
+          "card",
+          el("h2", result.subject),
+          el(
+            "p",
+            t(
+              "Sentetik veriler · Bağlantılar kapalı",
+              "Synthetic data · Links disabled",
+            ),
+          ),
+          box(
+            "tools",
+            button(
+              t("Dar · 320", "Narrow · 320"),
+              () => (frame.style.width = "320px"),
+            ),
+            button(t("Geniş", "Wide"), () => (frame.style.width = "100%")),
+          ),
+          frame,
+          el("h3", t("Düz metin", "Plain text")),
+          el("pre", result.text),
+        ),
+      );
+      preview.scrollIntoView({ block: "nearest" });
+    });
+    show.disabled = !head.locales.length;
+    const actions = box(
+      "tools",
+      locale,
+      show,
+      save,
+      button(t("Değişiklikleri geri al", "Discard changes"), () => open(id)),
+    );
+    if (!creating) {
+      const v = el("input");
+      v.type = "number";
+      v.min = "1";
+      v.max = head.latest;
+      v.value = head.latest;
+      const compareTo = button(
+        t("Sürümü karşılaştır", "Compare version"),
+        async () => {
+          const n = Number(v.value);
+          compare((await version(id, n)).definition.copy, n);
+        },
+      );
+      const publish = button(
+        t("Yayınla / geri dön", "Publish / restore"),
+        async () => {
+          const n = Number(v.value);
+          if (n === head.active || !v.checkValidity() || !n) {
+            notice(
+              t(
+                "Yayından farklı geçerli bir sürüm seçin.",
+                "Select another valid version.",
+              ),
+              true,
+            );
+            return;
+          }
+          const selected = await version(id, n);
+          compare(selected.definition.copy, n);
+          await mutate(
+            "publish",
+            n < head.latest
+              ? t("Önceki sürümü yayınla", "Restore earlier version")
+              : t("Yayınla", "Publish"),
+            t(
+              "Yeni işler bu sürümü kullanacak. Eski işler korunur.",
+              "New jobs use this version. Queued jobs retain their version.",
+            ),
+            n,
+          );
+        },
+      );
+      publish.disabled = !head.locales.length;
+      const tools = box(
+        "tools",
+        label(t("Sürüm", "Version"), v),
+        compareTo,
+        publish,
+      );
+      if (head.active)
+        tools.append(
+          button(
+            t("Kapat", "Disable"),
+            () =>
+              mutate(
+                "disable",
+                t("Şablonu kapat", "Disable template"),
+                t(
+                  "Yeni işler kapanır. Bekleyen işlerin izni kalıcı olarak geri çekilir. Aktarılanlar geri çağrılamaz.",
+                  "Stops new jobs and permanently withdraws queued jobs. In-flight mail cannot be recalled.",
+                ),
+              ),
+            "danger",
+          ),
+        );
+      else
+        tools.append(
+          button(
+            t("Sil", "Delete"),
+            () =>
+              mutate(
+                "delete",
+                t("Şablonu sil", "Delete template"),
+                t(
+                  "Kimlik kalıcı olarak ayrılır. Geçmiş korunur.",
+                  "This ID is permanently reserved. History is retained.",
+                ),
+              ),
+            "danger",
+          ),
+        );
+      const log = box("stack");
+      async function logs(before) {
+        const page = await command("history", { id, before });
+        for (const v of page.items)
+          log.append(
+            box(
+              "row",
+              el("b", "r" + v.revision + " · " + v.action),
+              el(
+                "small",
+                v.changedAt +
+                  " · " +
+                  states[v.state] +
+                  " · v" +
+                  v.latest +
+                  " / " +
+                  (v.active ?? "—"),
+              ),
+            ),
+          );
+        if (page.nextBefore) {
+          const more = button(t("Daha eski", "Earlier"), async () => {
+            await logs(page.nextBefore);
+            more.remove();
+          });
+          log.append(more);
+        }
+      }
+      if (head.active)
+        actions.append(
+          button(
+            t("Yayındaki sürümle karşılaştır", "Compare with live"),
+            async () =>
+              compare(
+                (await version(id, head.active)).definition.copy,
+                head.active,
+              ),
+          ),
+        );
+      await logs();
+      history.append(
+        box(
+          "card",
+          el("h2", t("Sürümler ve işlem geçmişi", "Versions and history")),
+          tools,
+          log,
+        ),
+      );
+    }
+    panel.replaceChildren(
+      info,
+      fields,
+      box("card", actions),
+      conflict,
+      preview,
+      comparison,
+      history,
+    );
+    title.tabIndex = -1;
+    title.focus();
+  }
+  await refresh();
+  return root;
+}

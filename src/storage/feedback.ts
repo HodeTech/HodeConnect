@@ -51,8 +51,8 @@ export async function persistFeedback(
   }
   if (previous.rowCount) return "duplicate" as const;
   await db.query(
-    "insert into hm_evidence(scope,route,event_key,message_id,kind,attempt) values ($1,$2,$3,$4,$5,$6)",
-    [s, route, e.eventKey, r.id, e.kind, e.attemptId],
+    "insert into hm_evidence(scope,route,event_key,message_id,kind,attempt,occurred_at) values ($1,$2,$3,$4,$5,$6,$7)",
+    [s, route, e.eventKey, r.id, e.kind, e.attemptId, e.occurredAt],
   );
   if (["complaint", "hard_bounce", "suppressed"].includes(e.kind)) {
     await safety(

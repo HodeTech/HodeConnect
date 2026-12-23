@@ -1,6 +1,6 @@
 # Şablon kütüphanesi API’si
 
-**0.7.0 · Yerel geliştirme.** [Yönetim OpenAPI](../../contracts/templates.openapi.yaml) taslakları, sürümleri ve önizlemeyi tanımlar. [Uygulama OpenAPI](../../contracts/openapi.yaml) yalnız gönderime açık seçenekleri sunar. Ekran çalışması [M4b-04](../roadmap/phases/04b-console/README.md) kapsamındadır.
+**0.7.0 · Yerel geliştirme.** [Yönetim OpenAPI](../../contracts/templates.openapi.yaml) taslakları, sürümleri ve önizlemeyi tanımlar. [Uygulama OpenAPI](../../contracts/openapi.yaml) yalnız gönderime açık seçenekleri sunar. [Personel panelinde](../runbooks/staff.md) `editor` hesabıyla gönderici, durum ve dile göre süzün. Bir kaynak seçip **Bu kaynaktan yeni şablon** ile başlayın. İki dilde konuyu ve gövdeyi düzenleyin. **Önizle** kaydetmeden sentetik değerlerle yalıtılmış HTML ve düz metin üretir. Kaydedilen taslağı yayınla karşılaştırın. Başka bir sürümü yayınlayarak geri dönebilirsiniz. `412` durumunda yerel metni koruyup tekrar karşılaştırın. Kapatma bekleyen gönderimleri geri çeker. Silme kimliği yeniden kullanıma açmaz.
 
 ## Başlangıç
 

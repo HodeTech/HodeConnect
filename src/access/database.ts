@@ -161,6 +161,11 @@ export async function verifyRuntime(
   pool: Pool | PoolClient,
   role: Runtime = "combined",
 ) {
+  const evidence = await pool.query(
+    "select 1 from pg_attribute where attrelid='public.hm_evidence'::regclass and attname in ('occurred_at','received_at') and atttypid='timestamptz'::regtype and not attisdropped",
+  );
+  if (evidence.rowCount !== 2)
+    throw Error("Apply migration 010 before startup");
   if (!(await verifyPrivileges(pool, role)))
     throw new Error("Unexpected runtime grants");
 }

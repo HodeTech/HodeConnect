@@ -197,3 +197,7 @@ M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#son
 ## Offline rollout · 23 December 2026
 
 [M4-01…05 local record](phases/04-rollout/implementation.md) maps the synthetic PostgreSQL, product, SES capture, identity and encrypted recovery exercises to T01, T02, T05–T09, T11, T12, T14–T17, T19 and T31. External acceptance, real canary and identity rollout remain closed.
+
+## Staff rehearsal · 23 December 2026
+
+[M4b-01…04](phases/04b-console/implementation.md) cover T03, T09, T13 and T37 locally with the PostgreSQL ledger, loopback library and disposable browser accounts. Human usability, independent MFA custody, real provider invoices and production operation remain unapproved.

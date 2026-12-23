@@ -6,10 +6,10 @@
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
-| M4b-01 | planned | Design redacted project, sender, application, provider and message views with scoped staff login, MFA, least privilege and reasoned actions. Verify role denials and rotation. | T09 | [Access matrix](../../../operations.md) |
-| M4b-02 | planned | Analytics derives idempotent cohorts from the ledger. Distinguish UTC event time, receipt time, missing data, zero denominators and corrections. Reconcile costs by currency to provider invoices. | T13 | [Metric rules](../../../operations.md) |
-| M4b-03 | planned | UX and operations test keyboard flow, localizations, mobile layout, empty, stale and denied states, explicit app confirmation and independent console failure. | T09, T13 | [Usability tests](../../../engineering/experience.md) |
-| M4b-04 | planned | Şablon kütüphanesi, iki dilde ekleme, düzenleme, taslak kaydetme, karşılaştırma, HTML ve metin önizlemeleri, yayınlama, geri alma, kapatma ve silme | T03, T09, T37 | [M2c-09](../02c-catalog/library.md) |
+| M4b-01 | blocked | Design redacted project, sender, application, provider and message views with scoped staff login, MFA, least privilege and reasoned actions. Verify role denials and rotation. | T09 | [Local evidence](implementation.md) |
+| M4b-02 | blocked | Analytics derives idempotent cohorts from the ledger. Distinguish UTC event time, receipt time, missing data, zero denominators and corrections. Reconcile costs by currency to provider invoices. | T13 | [Local evidence](implementation.md) |
+| M4b-03 | blocked | UX and operations test keyboard flow, localizations, mobile layout, empty, stale and denied states, explicit app confirmation and independent console failure. | T09, T13 | [Local evidence](implementation.md) |
+| M4b-04 | blocked | Şablon kütüphanesi, iki dilde ekleme, düzenleme, taslak kaydetme, karşılaştırma, HTML ve metin önizlemeleri, yayınlama, geri alma, kapatma ve silme | T03, T09, T37 | [Local evidence](implementation.md) |
 
 **Exit.** A scoped operator explains delayed delivery and cost without revealing content. Totals match ledger fixtures including later complaints. Audit records identify each change.
 

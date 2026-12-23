@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { readFileSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { createInterface } from "node:readline";
+import { chromium } from "playwright-core";
+import { TOTP, Secret } from "otpauth";
+import { randomUUID } from "node:crypto";
+const origin = "http://127.0.0.1:3102";
+const executablePath = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+].find(existsSync);
+assert(executablePath);
+const demo = spawn(process.execPath, ["scripts/local.mjs", "staff"], {
+  stdio: ["ignore", "pipe", "inherit"],
+});
+const exited = once(demo, "exit");
+const stop = setTimeout(() => demo.kill("SIGTERM"), 120000);
+let browser;
+try {
+  let file,
+    ready = false;
+  for await (const line of createInterface({ input: demo.stdout })) {
+    if (line.startsWith("Demo login")) file = line.split("'")[1];
+    if (line === "HodeConnect staff · " + origin) {
+      ready = true;
+      break;
+    }
+  }
+  assert(ready && file, "Panel startup failed");
+  const users = JSON.parse(readFileSync(file, "utf8"));
+  const dir = dirname(file);
+  browser = await chromium.launch({ executablePath, headless: true });
+  const errors = [];
+  async function login(actor, width) {
+    const page = await browser.newPage({ viewport: { width, height: 940 } });
+    page.setDefaultTimeout(6000);
+    page.on("pageerror", (e) => errors.push(e.name));
+    page.on("response", (r) => {
+      if (r.status() >= 400)
+        console.log(actor, r.status(), new URL(r.url()).pathname);
+    });
+    await page.route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin
+        ? route.continue()
+        : route.abort(),
+    );
+    await page.goto(origin);
+    const user = users.find((x) => x.actor === actor);
+    const otp = new TOTP({ secret: Secret.fromBase32(user.secret) });
+    await page.fill("[name=actor]", actor);
+    await page.fill("[name=password]", user.password);
+    if (otp.remaining() < 1500) await new Promise((r) => setTimeout(r, 1600));
+    await page.fill("[name=code]", otp.generate());
+    await page.press("[name=code]", "Enter");
+    await page.waitForSelector("#view h1");
+    return page;
+  }
+  const scope = "hodetech/sample/backend/development";
+  async function layout(page) {
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+      "Horizontal overflow",
+    );
+  }
+  const ops = await login("operations", 1440);
+  await layout(ops);
+  assert.match(await ops.innerText("#view"), /Bu dönemde mesaj yok/);
+  const b = JSON.parse(
+    readFileSync("contracts/examples/incident.json", "utf8"),
+  );
+  b.expiresAt = new Date(Date.now() + 300000).toISOString().split(".")[0] + "Z";
+  const submit = await fetch("http://127.0.0.1:3100/v1/messages", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + readFileSync(join(dir, "token"), "utf8"),
+      "content-type": "application/json",
+      "idempotency-key": randomUUID(),
+    },
+    body: JSON.stringify(b),
+  });
+  assert.equal(submit.status, 202);
+  const { id } = await submit.json();
+  const support = await login("support", 320);
+  await support.fill("#view input", id);
+  await support.press("#view input", "Enter");
+  await support.waitForSelector("#view h2");
+  assert(!(await support.innerText("#view")).includes(b.to.address));
+  await layout(support);
+  await support.click("#language");
+  await support.getByText("Trace a message").waitFor();
+  const finance = await login("finance", 390);
+  await layout(finance);
+  assert.equal(await finance.locator("nav button").count(), 1);
+  const page = await login("editor", 1440);
+  const click = async (label) =>
+    page.getByRole("button", { name: label, exact: true }).click();
+  const confirm = async (p = page) => {
+    await p.fill("dialog input[name=scope]", scope);
+    await p.fill("dialog input[name=reason]", "LAB-123");
+    await p.click("dialog .primary");
+  };
+  const readyForNext = () => page.waitForSelector("body:not([aria-busy=true])");
+  await page
+    .locator("#list button")
+    .filter({ hasText: "sample-alerts-1" })
+    .click();
+  await page.waitForSelector("[data-field='copy.tr-TR.body']");
+  await readyForNext();
+  await click("Bu kaynaktan yeni şablon");
+  await page.fill("[data-field=id]", "custom.downtime");
+  const tr = "[data-field='copy.tr-TR.subject']";
+  await page.fill(tr, "http://example.org");
+  await click("Önizle");
+  await readyForNext();
+  assert.equal(await page.getAttribute(tr, "aria-invalid"), "true");
+  await page.fill(tr, "Yeni durum");
+  await click("Önizle");
+  await page.waitForSelector("iframe");
+  assert.equal(await page.getAttribute("iframe", "sandbox"), "");
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 940 });
+    await layout(page);
+    await page.screenshot({
+      path: ".local/staff-" + width + ".png",
+      fullPage: true,
+    });
+  }
+  await click("Taslak oluştur");
+  await confirm();
+  await readyForNext();
+  await page
+    .getByRole("heading", { name: "custom.downtime", exact: true })
+    .waitFor();
+  await click("Yayınla / geri dön");
+  await confirm();
+  await readyForNext();
+  const remote =
+    "http://127.0.0.1:3100/v1/template-library/custom.downtime/versions";
+  const auth = {
+    authorization:
+      "Bearer " + readFileSync(join(dir, "template-token"), "utf8"),
+    "x-hodeconnect-expected-scope": scope,
+  };
+  const original = await (await fetch(remote + "/1", { headers: auth })).json();
+  original.definition.copy["tr-TR"].subject = "Başka bir kayıt";
+  const update = await fetch(remote, {
+    headers: { ...auth, "if-match": '"2"', "content-type": "application/json" },
+    method: "POST",
+    body: JSON.stringify({ copy: original.definition.copy }),
+  });
+  assert.equal(update.status, 200);
+  await page.fill(tr, "Taslak v2");
+  await click("Yeni sürüm kaydet");
+  await confirm();
+  await readyForNext();
+  assert.equal(await page.inputValue(tr), "Taslak v2");
+  await click("Yeniden karşılaştır");
+  await readyForNext();
+  await page.getByText("Başka bir kayıt", { exact: true }).waitFor();
+  await click("Yeni kayıt üzerine taslağımı kaydetmeye izin ver");
+  await click("Yeni sürüm kaydet");
+  await confirm();
+  await readyForNext();
+  await click("Yayındaki sürümle karşılaştır");
+  await page.getByText("Yeni durum", { exact: true }).first().waitFor();
+  await click("Yayınla / geri dön");
+  await confirm();
+  await readyForNext();
+  await page.fill("input[type=number]", "1");
+  await click("Yayınla / geri dön");
+  await confirm();
+  await readyForNext();
+  await click("Kapat");
+  await confirm();
+  await readyForNext();
+  await click("Sil");
+  await confirm();
+  await readyForNext();
+  assert.equal(
+    await page
+      .locator("#list button")
+      .filter({ hasText: "custom.downtime" })
+      .count(),
+    0,
+  );
+  await ops.click("[data-name=controls]");
+  await ops.getByRole("button", { name: "Gönderimi durdur" }).click();
+  await confirm(ops);
+  await ops.getByText("Duraklatıldı").waitFor();
+  const log = readFileSync(join(dir, "staff-audit"), "utf8");
+  assert(!log.includes("Taslak v2") && !log.includes(b.to.address));
+  assert.equal(log.split('"applied"').length - 1, 8);
+  await page.click("#logout");
+  await page.waitForSelector("#login");
+  assert.equal(await page.innerText("#view"), "");
+  assert.deepEqual(errors, []);
+  console.log(
+    "Staff roles, keyboard, 320/390/1440, lifecycle, redaction and pause passed",
+  );
+} finally {
+  clearTimeout(stop);
+  await browser?.close();
+  demo.kill("SIGTERM");
+  await exited;
+}

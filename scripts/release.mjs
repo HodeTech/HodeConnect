@@ -99,7 +99,10 @@ function examples(files) {
   });
 }
 
-const migrations = Array.from({ length: 9 }, (_, i) => `db/00${i + 1}.sql`);
+const migrations = Array.from(
+  { length: 10 },
+  (_, i) => `db/${String(i + 1).padStart(3, "0")}.sql`,
+);
 const metadata = [
   "package.json",
   "pnpm-lock.yaml",
@@ -149,6 +152,7 @@ function build(source) {
           "test",
           "scripts/ses",
           "scripts/rollout",
+          "scripts/staff",
           "scripts/explorer",
           "contracts",
           "db",
