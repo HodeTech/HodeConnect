@@ -113,6 +113,7 @@ const metadata = [
   "contracts/openapi.console.overlay.yaml",
   "contracts/catalog/console.json",
   "contracts/examples/ses-test-route.json",
+  "contracts/examples/ses-sandbox-route.json",
   "contracts/examples/ses-observation.json",
   "contracts/catalog/examples.json",
   "contracts/catalog/uptimefinch.lock.json",
@@ -347,6 +348,7 @@ function rehearse(allowDirty) {
     "contracts/openapi.console.overlay.yaml",
     "contracts/catalog/console.json",
     "contracts/examples/ses-test-route.json",
+    "contracts/examples/ses-sandbox-route.json",
     "contracts/examples/ses-observation.json",
   ]) {
     const changed = JSON.parse(stored);

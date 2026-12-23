@@ -169,12 +169,16 @@ export class SesTransport implements ProviderPort {
       if (receiptId) return { outcome: "accepted", receiptId };
     } catch (error) {
       const rejected = refusal(error);
-      if (this.route.type === "ses-test" && rejected?.reason === "permission")
+      if (
+        (this.route.type === "ses-test" || this.route.type === "ses-sandbox") &&
+        rejected?.reason === "permission"
+      )
         console.error("SES mailbox handoff denied", diagnostic(error));
       if (rejected) return rejected;
-      if (this.route.type === "ses-test") detail = diagnostic(error);
+      if (this.route.type === "ses-test" || this.route.type === "ses-sandbox")
+        detail = diagnostic(error);
     }
-    if (this.route.type === "ses-test")
+    if (this.route.type === "ses-test" || this.route.type === "ses-sandbox")
       console.error(
         "SES mailbox handoff unknown",
         signal.aborted ? "aborted" : detail,

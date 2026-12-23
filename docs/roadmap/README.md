@@ -1,6 +1,6 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
-**23 Aralık 2026 · M3-02, M3-03.** [Yerel Amazon konsolu](../runbooks/amazon.md) tek onaylı posta kutusuna gerçek test gönderimi için hazırlandı. [Çevrimdışı kanıt](phases/03-ses/qualification.md#local-amazon-console) sağlayıcı kabulü veya yeni gönderim izni vermez.
+**23 Aralık 2026 · M3-02, M3-03.** [Yerel Amazon konsolu](../runbooks/amazon.md) Stockholm SES sandbox’a bağlandı. Doğrulanmış adresler ve alan adları kullanılabilir. [Bağlantı kontrolü](phases/03-ses/qualification.md#sandbox-console) sırasında e-posta gönderilmedi. Üretim onayı açık.
 
 **23 Aralık 2026 · M4 ve M4b yerel çalışması tamamlandı.** [Karar 0013](../decisions/0013-controlled-release.md) iki aşamanın sınırlarını tanımlar. Dokuz görevin saha kabulü `blocked` durumunda. Gerçek ürün bağlantısı, sağlayıcı gönderimi ve üretim personel erişimi açılmadı.
 

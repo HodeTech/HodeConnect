@@ -19,7 +19,7 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
     !profile.capacity ||
     !catalog ||
     !Object.keys(from).length ||
-    (route.type === "ses-test" &&
+    ((route.type === "ses-test" || route.type === "ses-sandbox") &&
       (catalog.products.some((p) => p.allowCopies) ||
         from.accounts !== undefined ||
         Object.keys(from).length !== 1 ||
@@ -58,6 +58,27 @@ export function verifySesStartup(
   mode: string,
   env: NodeJS.ProcessEnv,
 ) {
+  const sandbox = apps.some((a) => a.route.type === "ses-sandbox");
+  if (sandbox || env.HC_ALLOW_SES_SANDBOX !== undefined) {
+    if (
+      !sandbox ||
+      apps.length !== 1 ||
+      env.HC_ALLOW_SES_SANDBOX !== "yes" ||
+      env.HC_PRIVATE !== "yes" ||
+      env.HC_ALLOW_SES_TEST ||
+      env.HC_ALLOW_SIMULATOR ||
+      env.HC_CANARY_SESSION ||
+      env.HC_CANARY_REVIEW ||
+      !["api", "intake", "worker"].includes(mode) ||
+      (mode === "worker" && env.HC_CONSOLE_DISPATCH !== "on-demand") ||
+      !apps[0]?.from.alerts ||
+      apps[0].route.type !== "ses-sandbox" ||
+      apps[0].route.region !== "eu-north-1"
+    )
+      throw Error("Local sandbox console required");
+    verifySesProfiles(apps, env.HC_SES_PROFILES);
+    return;
+  }
   const prod = apps.find((a) => a.route.type === "ses-canary");
   if (prod) {
     if (

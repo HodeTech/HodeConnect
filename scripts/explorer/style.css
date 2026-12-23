@@ -968,6 +968,11 @@ select {
   padding: 10px 4%;
   overflow-wrap: anywhere;
 }
+#amazon a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 body.amazon-mode #run {
   background: #973c11;
   color: #fff;

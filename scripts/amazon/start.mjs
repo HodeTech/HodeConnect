@@ -111,11 +111,14 @@ async function start() {
     if (message.event === "settled") pending = false;
   });
   const session = randomToken();
+  let currentlyVerified = roles.verified;
   stage = "Konsol açılamadı. 3201 portunu kontrol edin.";
   explorer = createExplorer(app, token, 3200, {
     tls,
     session,
     profile,
+    verified: (address) =>
+      roles.verified(address) && currentlyVerified(address),
     ready: async () => !closing && !pending && (await gate.ready()),
     dispatch(id) {
       if (closing || pending || !worker.connected) throw Error();
@@ -150,7 +153,7 @@ async function start() {
       " deneme / 24 saat",
   );
   console.log(
-    "Geçici kişisel bağlantıyı paylaşmayın. İzinli adresi to.address alanına girin.",
+    "Geçici kişisel bağlantıyı paylaşmayın. SES’te doğrulanmış adresi to.address alanına girin.",
   );
   console.log("http://127.0.0.1:3201/#" + session);
   console.log(
@@ -161,7 +164,7 @@ async function start() {
   expiry = setTimeout(() => stop(), Math.max(0, until - Date.now()));
   async function renew() {
     try {
-      await checkAWS(app, bindings);
+      currentlyVerified = (await checkAWS(app, bindings)).verified;
       if (closing) return;
       await gate.renew();
       if (!closing) watch = setTimeout(renew, 75000);

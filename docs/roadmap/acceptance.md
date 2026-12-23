@@ -222,3 +222,7 @@ Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream fiel
 ## Local Amazon console
 
 23 December 2026 · M3-02, M3-03, M4b-01, M4b-02 · T08, T09, T10, T13, T14, T15 · Platform, backend and operations. [Synthetic browser and PostgreSQL evidence](phases/03-ses/qualification.md#local-amazon-console) covers explicit approval, exact recipient, target-only dispatch, replay, delivery and stop checks. [Staff evidence](phases/04b-console/implementation.md#amazon-test-reporting) covers scoped reports and denied editing. The [AWS setup](../runbooks/amazon.md) requires a new account decision and live validation. No real email was sent in these checks.
+
+## SES sandbox startup
+
+23 December 2026 · M3-02, M3-03 · T08, T10, T14, T15 · Platform and backend. [Sandbox evidence](phases/03-ses/qualification.md#sandbox-console) records live AWS session checks, intake startup and local HTTP reads. Multi-recipient selection across separate submissions and denial paths were exercised with synthetic data. Sending and production approval remain separate.

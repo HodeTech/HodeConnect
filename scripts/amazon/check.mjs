@@ -31,6 +31,7 @@ import { server } from "../../dist/src/api/http.js";
 import { submission } from "../../dist/src/api/openapi.js";
 import { Store } from "../../dist/src/storage/store.js";
 import { intakeHeartbeat } from "../../dist/src/storage/gate.js";
+import { verifySesStartup } from "../../dist/src/delivery/ses/profile.js";
 import { SesTransport } from "../../dist/src/delivery/ses/send.js";
 import { dispatch } from "../../dist/src/delivery/worker.js";
 import { controller, database, storeFile } from "./database.mjs";
@@ -41,9 +42,8 @@ function fixture(root) {
   const { workload, ...application } = example().target.application;
   const { catalog, capacity } = application;
   application.route = JSON.parse(
-    readFileSync("contracts/examples/ses-test-route.json", "utf8"),
+    readFileSync("contracts/examples/ses-sandbox-route.json", "utf8"),
   );
-  application.route.region = "eu-north-1";
   catalog.grants = catalog.grants.filter((x) => x.state === "active");
   catalog.products = catalog.products.filter(
     (x) => x.revision === catalog.grants[0].template,
@@ -59,7 +59,7 @@ function fixture(root) {
     "sender",
   ])
     Object.assign(capacity[name], {
-      day: 10,
+      day: 200,
       second: 1,
       concurrent: 1,
       authSlots: 0,
@@ -95,7 +95,7 @@ function pool(connectionString) {
 }
 try {
   const { app: application, bindings, pin } = fixture(root);
-  await verifyPreflight(application, bindings);
+  const verified = await verifyPreflight(application, bindings);
   const db = await database(root, pin, name);
   const until = Date.now() + 3600000;
   const { app, token, profile, tls, env } = runtime(
@@ -107,7 +107,20 @@ try {
   gate = await controller(db, app, until);
   await assert.rejects(controller(db, app, until), /already running/);
   const { epoch } = gate;
+  const workerEnv = env("worker", epoch);
+  for (const changes of [
+    { HC_PRIVATE: "no" },
+    { HC_ALLOW_SES_SANDBOX: undefined },
+    { HC_ALLOW_SES_TEST: "yes" },
+    { HC_SES_PROFILES: "" },
+    { HC_CONSOLE_DISPATCH: undefined },
+  ]) {
+    assert.throws(() =>
+      verifySesStartup([app], "worker", { ...workerEnv, ...changes }),
+    );
+  }
   async function service(role) {
+    verifySesStartup([app], role, env(role, epoch));
     const dir = env(role, epoch).HC_SECRETS_DIR;
     const p = pool(privateDatabase(dir));
     await verifyRuntime(p, role);
@@ -138,6 +151,7 @@ try {
     profile,
     tls,
     session,
+    verified,
     ready: gate.ready,
     dispatch: (id) => ids.push(id),
   });
@@ -160,8 +174,8 @@ try {
   assert.equal(await post({}), 401);
   headers["x-hodeconnect-session"] = session;
   assert.equal(await post({}), 403);
-  headers["x-hodeconnect-confirm"] = "ses-test";
-  const address = app.route.allowlist[0];
+  headers["x-hodeconnect-confirm"] = "ses-sandbox";
+  const address = "tester@example.org";
   assert.equal(await post({ to: { address: "elsewhere@example.net" } }), 403);
   assert.equal(await post({ to: { address, bcc: [address] } }), 403);
   const executablePath = [
@@ -194,6 +208,12 @@ try {
   }
   assert.equal(await page.locator("#example option").count(), 1);
   assert(await page.isVisible("#amazon"));
+  assert.equal(
+    await page
+      .getByRole("link", { name: "SES’te adres doğrula ↗" })
+      .getAttribute("rel"),
+    "noopener noreferrer",
+  );
   const body = JSON.parse(await page.inputValue("#json"));
   assert.equal(body.to.address, "");
   body.to.address = address;
@@ -268,6 +288,13 @@ try {
       assert.equal(status.paused, false);
     }
   }
+  assert.equal(
+    await post({ ...body, to: { address: "another@verified.example.org" } }),
+    202,
+  );
+  assert.equal(ids.length, 2);
+  assert.notEqual(ids[1], id);
+  assert.equal(sent.length, 1);
   assert.deepEqual(errors, []);
   assert(!(await intakeHeartbeat(p, app, epoch, false)));
   assert(!(await gate.ready()));
@@ -359,7 +386,8 @@ async function verifyPreflight(app, bindings) {
     "get-caller-identity": { Account: r.account },
     "get-account": {
       SendingEnabled: true,
-      SendQuota: { Max24HourSend: 100, SentLast24Hours: 4, MaxSendRate: 1 },
+      ProductionAccessEnabled: false,
+      SendQuota: { Max24HourSend: 200, SentLast24Hours: 4, MaxSendRate: 1 },
     },
     "get-email-identity": {
       VerifiedForSendingStatus: true,
@@ -369,9 +397,19 @@ async function verifyPreflight(app, bindings) {
     "list-email-identities": {
       EmailIdentities: [
         {
-          IdentityName: r.allowlist[0],
+          IdentityName: "tester@example.org",
           IdentityType: "EMAIL_ADDRESS",
           VerificationStatus: "SUCCESS",
+        },
+        {
+          IdentityName: "verified.example.org",
+          IdentityType: "DOMAIN",
+          VerificationStatus: "SUCCESS",
+        },
+        {
+          IdentityName: "waiting@example.net",
+          IdentityType: "EMAIL_ADDRESS",
+          VerificationStatus: "PENDING",
         },
       ],
     },
@@ -408,6 +446,7 @@ async function verifyPreflight(app, bindings) {
           StackStatus: "UPDATE_COMPLETE",
           Parameters: [
             { ParameterKey: "DispatchEnabled", ParameterValue: "true" },
+            { ParameterKey: "SandboxRecipients", ParameterValue: "true" },
           ],
         },
       ],
@@ -435,15 +474,13 @@ async function verifyPreflight(app, bindings) {
             Effect: "Allow",
             Action: "ses:SendEmail",
             Resource: [
-              ses + "identity/" + from.alerts.split("@")[1],
-              ses + "identity/" + r.allowlist[0],
+              ses + "identity/*",
               ses + "configuration-set/" + r.configurationSet,
             ],
             Condition: {
               Bool: { "aws:SecureTransport": "true" },
               Null: { "ses:Recipients": "false" },
               StringEquals: { "ses:FromAddress": from.alerts },
-              "ForAllValues:StringEquals": { "ses:Recipients": r.allowlist },
             },
           },
         ],
@@ -470,14 +507,26 @@ async function verifyPreflight(app, bindings) {
     (x) =>
       (x["get-subscription-attributes"].Attributes.RawMessageDelivery = "true"),
     (x) => (x.dlq.Attributes.ApproximateNumberOfMessages = "1"),
+    (x) => (x["get-account"].ProductionAccessEnabled = true),
+    (x) => x["describe-stacks"].Stacks[0].Parameters.pop(),
     (x) =>
-      x["get-role-policy"].PolicyDocument.Statement[0].Condition[
-        "ForAllValues:StringEquals"
-      ]["ses:Recipients"].push("other@example.net"),
+      (x["get-role-policy"].PolicyDocument.Statement[0].Condition.StringEquals[
+        "ses:FromAddress"
+      ] = "other@example.net"),
     (x) => x["get-role-policy"].PolicyDocument.Statement[0].Resource.push("*"),
   ]) {
     const changed = structuredClone(observation);
     change(changed);
     await assert.rejects(verify(changed), /AWS kontrolü/);
   }
+  assert(grants.verified("tester@example.org"));
+  assert(grants.verified("another@verified.example.org"));
+  assert(!grants.verified("waiting@example.net"));
+  assert(!grants.verified("another@unverified.example.org"));
+  assert(!grants.verified("other@example.org"));
+  assert.deepEqual(
+    grants.worker.Condition["ForAllValues:StringLike"]["ses:Recipients"],
+    ["tester@example.org", "*@verified.example.org"],
+  );
+  return grants.verified;
 }

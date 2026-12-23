@@ -25,7 +25,7 @@ actions:
           post:
             summary: Mesaj gönder
             description: Asıl alıcıyı ve izinli kopyaları aynı işlemde kuyruğa kaydeder. 202 alırsan aynı mesajı Durumu sorgula
-              ile izle. Yanıttaki Location durum adresidir. Yerel demoda teslimat simüle edilir. Amazon SES testinde yalnız izinli adrese gerçek e-posta gider.
+              ile izle. Yanıttaki Location durum adresidir. Yerel demoda teslimat simüle edilir. SES sandbox testinde doğrulanmış adrese veya doğrulanmış alan adındaki alıcıya gerçek e-posta gider.
             responses:
               "202":
                 description: id sabit mesaj kimliğidir. state son bilinen durumu gösterir. revision her değişiklikte artar.
@@ -61,7 +61,7 @@ actions:
                 channel · isteğe bağlı: Yalnız email desteklenir. Alanı atlamak aynı e-posta isteğini ifade eder. Diğer kanallar reddedilir.
                 sender · zorunlu: Şablonlar yanıtındaki sender nesnesini kullan. organization, project, application ve environment anahtarla eşleşmeli. profile onaylı göndericiyi seçer. Eski profil metni de geçerlidir.
                 to.address · zorunlu: Tek e-posta adresi, en çok 254 karakter. to.name isteğe bağlıdır, en çok 80 karakter.
-                  Demoda örnek veri kullan. SES testinde yalnız izinli alıcıyı gir ve içeriği sentetik tut.
+                  Demoda örnek veri kullan. SES sandbox için doğrulanmış alıcı kullan. Yeni adresi Stockholm’de Identities → Create identity → Email address ile doğrula ve pnpm dev komutunu yeniden çalıştır. İçeriği sentetik tut.
                 to.cc ve to.bcc · isteğe bağlı: İzinli olay bildirimlerinde her listeye en çok dört ayrı address ve isteğe bağlı name içeren nesne ekle. Asıl adres ve CC tüm alıcılara görünür. BCC gizlidir. Giriş ve yenileme tek alıcı alır.
                 template · zorunlu: key ve version birlikte şablonu seçer. locale değeri tr-TR veya en-US olmalı. variables
                   alanlarının tamamı seçtiğin şablona uymalı.

@@ -83,7 +83,7 @@ async function main() {
       HC_MODE !== "worker" ||
       !process.send ||
       apps.length !== 1 ||
-      apps[0]?.route.type !== "ses-test")
+      apps[0]?.route.type !== "ses-sandbox")
   )
     throw Error("Console dispatch requires a private mailbox worker");
   const deployment =
@@ -109,7 +109,7 @@ async function main() {
   const shutdown = () => stop.abort();
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
-  if (process.send && isolated && apps[0]?.route.type === "ses-test")
+  if (process.send && isolated && apps[0]?.route.type === "ses-sandbox")
     process.once("disconnect", shutdown);
   const tasks: Promise<void>[] = [];
   let api: ReturnType<typeof server> | undefined;

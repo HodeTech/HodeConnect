@@ -8,7 +8,7 @@ Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md)
 
 ## API konsolu
 
-**Amazon SES testi.** [Özel kurulum](runbooks/amazon.md) tamamlandığında `pnpm dev` ile açın. Terminalin verdiği 3201 bağlantısında yalnız izinli tek alıcıya `monitor-change` gönderebilirsiniz. Betiklerden sonraki son adresi kontrol edin. `202` sonrasında **Durumu sorgula** ile gerçek sağlayıcı olaylarını izleyin. Bekleyen gönderim ve kesintilerde otomatik yeniden deneme yoktur. Uygulama API sözleşmesi değişmedi.
+**Amazon SES testi.** [Özel kurulum](runbooks/amazon.md) tamamlandığında `pnpm dev` ile açın. Terminalin verdiği 3201 bağlantısında her istekte [SES sandbox’ta doğrulanmış bir alıcıya](runbooks/amazon.md#yeni-alıcı) `monitor-change` gönderebilirsiniz. Betiklerden sonraki son adresi kontrol edin. `202` sonrasında **Durumu sorgula** ile gerçek sağlayıcı olaylarını izleyin. Bekleyen gönderim ve kesintilerde otomatik yeniden deneme yoktur. Uygulama API sözleşmesi değişmedi.
 
 ### Çevrimdışı örnek
 

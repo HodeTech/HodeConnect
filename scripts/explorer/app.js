@@ -33,7 +33,7 @@ const history = [];
 let consoleSession;
 const requestHint = () =>
   model?.amazon
-    ? "JSON · to.address alanına izinli adresi gir"
+    ? "JSON · to.address alanına SES’te doğrulanmış bir alıcı gir"
     : "JSON · Yalnızca örnek veri kullan";
 const submission = () => active.id === "submitMessage";
 const events = () => active.id === "listEvents";
@@ -407,7 +407,7 @@ function showError(status, data, headers) {
   let help = active.responses[status]?.description;
   if (data.code === "recipient_not_allowed")
     help =
-      "Bu oturumda yalnız izinli tek test adresi kullanılabilir. CC ve BCC alanlarını kaldır.";
+      "SES sandbox için Stockholm’de doğrulanmış bir adres veya alan adı kullan. Yeni adresleri SES → Identities → Create identity ile doğruladıktan sonra pnpm dev komutunu yeniden çalıştır.";
   if (data.code === "ses_busy")
     help = "Bir gönderim zaten işleniyor. Önce o işlemin sonucunu kontrol et.";
   if (data.code === "ses_not_ready")
@@ -583,7 +583,7 @@ function requestOptions() {
       ) {
         tab("inputTabs", "params");
         return warn(
-          "to.address alanına izinli test adresini gir. CC ve BCC kullanılamaz.",
+          "to.address alanına test adresini gir. CC ve BCC kullanılamaz.",
         );
       }
       if (
@@ -596,7 +596,7 @@ function requestOptions() {
         )
       )
         return;
-      options.headers["X-HodeConnect-Confirm"] = "ses-test";
+      options.headers["X-HodeConnect-Confirm"] = "ses-sandbox";
     }
     sent = true;
     el("requestNote").textContent = "Aynı istek aynı mesajı döndürür";
@@ -814,18 +814,24 @@ async function start() {
     document.body.classList.add("amazon-mode");
     el("amazon").hidden = false;
     el("amazon").textContent =
-      "Amazon SES · Gerçek test gönderimi · " +
+      "Amazon SES · Gerçek test gönderimi · Sandbox · " +
       sender +
       " · " +
       region +
       " · " +
       daily +
       " deneme / 24 saat";
+    const identities = node("a", "SES’te adres doğrula ↗");
+    identities.href =
+      "https://eu-north-1.console.aws.amazon.com/ses/home?region=eu-north-1#/identities";
+    identities.target = "_blank";
+    identities.rel = "noopener noreferrer";
+    el("amazon").append(" · ", identities);
     el("boundScope").textContent = scope;
     document.querySelector(".session strong").textContent =
       "Amazon SES · Staging";
     document.querySelector(".session p").textContent =
-      "Yalnız izinli adres. 202 kabulden sonra Durumu sorgula ile teslimatı kontrol et.";
+      "SES sandbox · Doğrulanmış adresler ve alan adları. 202 sonrası Durumu sorgula ile teslimatı izle.";
     const access = location.hash.slice(1);
     window.history.replaceState(null, "", "/");
     consoleSession = access || prompt("Terminaldeki geçici konsol kodunu gir.");

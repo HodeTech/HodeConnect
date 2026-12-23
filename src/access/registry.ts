@@ -28,6 +28,7 @@ const channel = z.discriminatedUnion("type", [
   z.strictObject({ ...canary, ...ses }),
   z.strictObject({ type: z.literal("sink") }),
   z.strictObject({ type: z.literal("ses-simulator"), ...ses }),
+  z.strictObject({ type: z.literal("ses-sandbox"), ...ses }),
   z.strictObject({
     type: z.literal("ses-test"),
     ...ses,
@@ -90,7 +91,10 @@ function validateDelivery(a: App, unique: (value: string) => void) {
   if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
   const r = a.route;
   if (a.environment === "production" || r.type === "ses-canary") checkCanary(a);
-  if (r.type === "ses-test" && a.catalog?.products.some((p) => p.allowCopies))
+  if (
+    (r.type === "ses-test" || r.type === "ses-sandbox") &&
+    a.catalog?.products.some((p) => p.allowCopies)
+  )
     throw new Error("Named mailbox tests must be single recipient");
   if (r.type !== "sink") {
     if (a.enabled && (!a.capacity || !a.sharedSafety))

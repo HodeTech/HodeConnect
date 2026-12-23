@@ -82,6 +82,7 @@ type Amazon = {
   tls: { ca: Buffer; cert: Buffer; key: Buffer };
   session: string;
   profile: string;
+  verified: (address: string) => boolean;
   ready: () => Promise<boolean>;
   dispatch: (id: string) => void;
 };
@@ -154,8 +155,7 @@ export function createExplorer(
   const route = app.route;
   if (amazon) {
     if (
-      route.type !== "ses-test" ||
-      route.allowlist.length !== 1 ||
+      route.type !== "ses-sandbox" ||
       !app.from.alerts ||
       app.environment !== "staging" ||
       app.credentials.length !== 1 ||
@@ -187,7 +187,7 @@ export function createExplorer(
 
   const contract = consoleFiles(
     api,
-    amazon && route.type === "ses-test"
+    amazon && route.type === "ses-sandbox"
       ? {
           scope: scope(app),
           region: route.region,
@@ -314,9 +314,9 @@ export function createExplorer(
     const submission = path === "/v1/messages";
     if (amazon && submission) {
       if (
-        req.headers["x-hodeconnect-confirm"] !== "ses-test" ||
+        req.headers["x-hodeconnect-confirm"] !== "ses-sandbox" ||
         !body ||
-        route.type !== "ses-test"
+        route.type !== "ses-sandbox"
       )
         return stop(403, "forbidden");
       let parsed;
@@ -332,6 +332,7 @@ export function createExplorer(
         !to ||
         typeof to.address !== "string" ||
         !allowedRecipient(route, to.address) ||
+        !amazon.verified(to.address) ||
         to.cc !== undefined ||
         to.bcc !== undefined
       )

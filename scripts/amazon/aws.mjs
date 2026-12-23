@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { testMailbox } from "../../dist/src/delivery/routing.js";
 import { queueUrl } from "../../dist/src/delivery/ses/events.js";
 const run = promisify(execFile);
 export const state = join(process.cwd(), ".local", "amazon");
@@ -49,6 +50,10 @@ export async function checkAWS(app, bindings, call = aws) {
   const r = app.route,
     sender = app.from.alerts,
     domain = sender.split("@")[1];
+  requireCheck(
+    r.type === "ses-sandbox" && r.region === "eu-north-1",
+    "sandbox profili",
+  );
   const account = await call("sts", "get-caller-identity");
   requireCheck(account.Account === r.account, "hesap");
   const ses = "arn:aws:ses:" + r.region + ":" + r.account + ":";
@@ -102,29 +107,54 @@ export async function checkAWS(app, bindings, call = aws) {
   const current = stack.Stacks?.[0];
   requireCheck(
     ["CREATE_COMPLETE", "UPDATE_COMPLETE"].includes(current?.StackStatus) &&
-      current.Parameters.some(
-        (p) =>
-          p.ParameterKey === "DispatchEnabled" && p.ParameterValue === "true",
+      ["DispatchEnabled", "SandboxRecipients"].every((key) =>
+        current.Parameters.some(
+          (p) => p.ParameterKey === key && p.ParameterValue === "true",
+        ),
       ),
     "test gönderici rolü kapalı veya yığın hazır değil",
   );
   requireCheck(
-    status.SendingEnabled &&
+    status.ProductionAccessEnabled === false &&
+      status.SendingEnabled &&
       status.SendQuota?.Max24HourSend - status.SendQuota?.SentLast24Hours >=
         1 &&
       status.SendQuota.MaxSendRate >= 1 &&
       !status.EnforcementStatus?.includes("SHUTDOWN"),
-    "bölgesel gönderim ve kota",
+    "Stockholm sandbox durumu, gönderim veya kota",
   );
+  // Keep the verified inventory private and session-bound. Never interpolate
+  // an untrusted IAM pattern or policy variable from an email local part.
+  const addresses = new Set(),
+    domains = new Set();
+  for (const item of identities.EmailIdentities ?? []) {
+    const name = item.IdentityName;
+    if (
+      item.VerificationStatus !== "SUCCESS" ||
+      typeof name !== "string" ||
+      /[`$*?{}]/.test(name)
+    )
+      continue;
+    if (item.IdentityType === "EMAIL_ADDRESS" && testMailbox(name))
+      addresses.add(name);
+    if (
+      item.IdentityType === "DOMAIN" &&
+      /^[a-zA-Z0-9.-]+$/.test(name) &&
+      testMailbox("test@" + name)
+    )
+      domains.add(name.toLowerCase());
+  }
+  const recipients = [
+    ...addresses,
+    ...Array.from(domains, (name) => "*@" + name),
+  ];
   requireCheck(
-    identities.EmailIdentities?.some(
-      (x) =>
-        x.IdentityName === r.allowlist[0] &&
-        x.IdentityType === "EMAIL_ADDRESS" &&
-        x.VerificationStatus === "SUCCESS",
-    ),
-    "doğrulanmış test alıcısı",
+    recipients.length > 0,
+    "SES doğrulaması tamamlanmış alıcı veya alan adı",
   );
+  const verified = (address) =>
+    testMailbox(address) &&
+    (addresses.has(address) || domains.has(address.split("@")[1]));
   requireCheck(
     topicStatus.Attributes?.TopicArn === topic &&
       topicStatus.Attributes.KmsMasterKeyId,
@@ -214,14 +244,10 @@ export async function checkAWS(app, bindings, call = aws) {
   );
   const rules = policy.PolicyDocument?.Statement;
   const resources = [
-    "identity/" + domain,
-    "identity/" + r.allowlist[0],
-    "configuration-set/" + r.configurationSet,
-  ].map((v) => ses + v);
+    ses + "identity/*",
+    ses + "configuration-set/" + r.configurationSet,
+  ];
   const grant = rules?.[0];
-  const recipients = [
-    grant?.Condition?.["ForAllValues:StringEquals"]?.["ses:Recipients"],
-  ].flat();
   requireCheck(
     rules?.length === 1 &&
       grant.Effect === "Allow" &&
@@ -229,21 +255,21 @@ export async function checkAWS(app, bindings, call = aws) {
       grant.Condition?.StringEquals?.["ses:FromAddress"] === sender &&
       grant.Condition?.Null?.["ses:Recipients"] === "false" &&
       grant.Condition?.Bool?.["aws:SecureTransport"] === "true" &&
-      recipients.length === 1 &&
-      recipients[0] === r.allowlist[0] &&
+      Object.keys(grant.Condition).length === 3 &&
       Array.isArray(grant.Resource) &&
       grant.Resource.length === resources.length &&
       resources.every((v) => grant.Resource.includes(v)),
     "gönderici yetkisi veya izinli alıcı",
   );
   return {
+    verified,
     worker: {
       Effect: "Allow",
       Action: "ses:SendEmail",
       Resource: resources,
       Condition: {
         StringEquals: { "ses:FromAddress": sender },
-        "ForAllValues:StringEquals": { "ses:Recipients": r.allowlist },
+        "ForAllValues:StringLike": { "ses:Recipients": recipients },
         Null: { "ses:Recipients": "false" },
         Bool: { "aws:SecureTransport": "true" },
       },
@@ -283,6 +309,7 @@ export async function sessions(app, bindings) {
     role(bindings.intakeRole, grants.intake),
   ]);
   return {
+    verified: grants.verified,
     worker: worker.env,
     intake: intake.env,
     until: Math.min(worker.expires, intake.expires) - 60000,
@@ -292,6 +319,11 @@ async function assume(arn, statement) {
   const dir = mkdtempSync(join(tmpdir(), "hc-policy-"));
   try {
     const file = join(dir, "policy.json");
+    requireCheck(
+      JSON.stringify({ Version: "2012-10-17", Statement: [statement] })
+        .length <= 2048,
+      "geçici AWS oturum politikası boyutu",
+    );
     writeFileSync(
       file,
       JSON.stringify({ Version: "2012-10-17", Statement: [statement] }),

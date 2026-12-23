@@ -89,7 +89,7 @@ export class Backend {
     if (profile !== undefined) {
       if (
         token !== "" ||
-        app.route.type !== "ses-test" ||
+        app.route.type !== "ses-sandbox" ||
         app.environment !== "staging" ||
         sesProfile(app) !== profile
       )

@@ -36,15 +36,14 @@ export function settings(root) {
     app.environment !== "staging" ||
     !app.enabled ||
     !app.sharedSafety ||
-    app.route.type !== "ses-test" ||
+    app.route.type !== "ses-sandbox" ||
     app.route.region !== "eu-north-1" ||
     !app.from.alerts ||
     Object.keys(app.from).length !== 1 ||
     !/(^|-)test(-|$)/.test(app.route.queue) ||
-    app.route.allowlist.length !== 1 ||
     !app.capacity ||
     app.capacity.application.second !== 1 ||
-    app.capacity.application.day > 10 ||
+    app.capacity.application.day > 200 ||
     app.capacity.application.concurrent !== 1 ||
     app.catalog?.products.length !== 1 ||
     app.catalog.products[0].key !== "monitor-change" ||
@@ -103,7 +102,7 @@ export function runtime(dir, application, db, until) {
     },
   ]);
   const profile = sesProfile(app);
-  if (app.route.type !== "ses-test") throw Error("Expected a test route");
+  if (app.route.type !== "ses-sandbox") throw Error("Expected a test route");
   const file = join(dir, "registry.json");
   storeFile(file, [app]);
   const dirs = {};
@@ -132,7 +131,7 @@ export function runtime(dir, application, db, until) {
       PATH: process.env.PATH,
       HC_MODE: mode,
       HC_PRIVATE: "yes",
-      HC_ALLOW_SES_TEST: "yes",
+      HC_ALLOW_SES_SANDBOX: "yes",
       HC_REGISTRY: file,
       HC_EPOCH: String(epoch),
       HC_SECRETS_DIR: dirs[mode],
