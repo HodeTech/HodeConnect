@@ -74,8 +74,17 @@ function candidate() {
     from: app.from.alerts,
     allowlist: [to, "b@" + zone],
     version: app.catalog!.generation,
-    opens: iso(now - 1000),
-    closes: iso(now + 600000),
+    opens: iso(now),
+    closes: new Date(
+      Math.min(
+        now + 600000,
+        Date.UTC(
+          new Date(now).getUTCFullYear(),
+          new Date(now).getUTCMonth() + 1,
+          1,
+        ) - 1,
+      ),
+    ).toISOString(),
     observeMinutes: 30,
     maxAttempts: 2,
     budgetMicros: 1000,
@@ -90,10 +99,19 @@ test("M4-01 | private release pins, independent profiles and reserved destinatio
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const file = join(tmp, "review");
   const env = { HC_PRIVATE: "yes", HC_EPOCH: "1", HC_CANARY_REVIEW: file };
+  const source = (environment: "staging" | "development", app = a.app) => {
+    const x = structuredClone(a);
+    x.environment = environment;
+    x.app = app;
+    x.catalog!.scope = scope(x);
+    for (const p of x.catalog!.products) p.owner = scope(x);
+    return releaseArtifacts(x);
+  };
+  assert.notEqual(source("staging", "foreign"), releaseArtifacts(a));
   const proof = {
     registry: registryPin(a),
-    m2c: releaseArtifacts(a),
-    m3: releaseArtifacts(a),
+    m2c: source("development"),
+    m3: source("staging"),
     epoch: 1,
     nonProduction: {
       credentials: [digest("token")],
@@ -152,11 +170,18 @@ test("M4-01 | private release pins, independent profiles and reserved destinatio
   assert.throws(() => registry([{ ...a, route: { type: "sink" } }]));
 });
 test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile one service", async () => {
+  const now = Date.now(),
+    boundary = new Date(now);
+  boundary.setUTCMonth(boundary.getUTCMonth() + 1, 1);
+  boundary.setUTCHours(0, 0, 0, 0);
+  if (+boundary - now < 12000)
+    await new Promise((resolve) => setTimeout(resolve, +boundary - now + 50));
   const { a, r, to } = candidate();
   const s = services(a);
   for (const store of [s.write, s.send, s.inbox]) await store.ready(a);
   await gate(a);
   await intakeHeartbeat(intake, a, 1, true);
+  s.body.expiresAt = iso(Math.min(Date.parse(r.closes), Date.now() + 300000));
   s.body.to.address = to;
   await assert.rejects(s.post(), { status: 403 });
   s.body.expectedScope = scope(a);
@@ -170,7 +195,7 @@ test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile o
     return { MessageId: "receipt" + sent.length };
   });
   assert(await dispatch(s.send, a, capture));
-  await assert.rejects(dispatch(s.send, a, capture), { status: 503 });
+  assert.equal(await dispatch(s.send, a, capture), false);
   assert.equal(sent.length, 1);
   const deliver = async (index: number, kind: "delivered" | "complaint") => {
     const [row] = await scoped(
@@ -200,6 +225,11 @@ test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile o
     "select m.id,m.state,l.attempt,l.micros from hm_ledger l join hm_message m on m.id=l.message_id",
   );
   const observed = {
+    registry: registryPin(a),
+    from: Date.parse(r.opens),
+    through: Date.now(),
+    gaps: 0,
+    disputes: 0,
     product: [first.id, second.id],
     ledger: entries.map((v) => ({
       ...v,
@@ -211,14 +241,36 @@ test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile o
     verified: true,
     pager: true,
   };
-  assert.equal(assess(r, observed, Date.now()), "observe");
+  assert.equal(assess(a, observed, Date.now()), "observe");
   const end = Date.parse(r.closes) + 1800000;
-  assert.equal(assess(r, observed, end), "review-one-service");
+  assert.equal(assess(a, observed, end), "freeze");
+  const fresh = { ...observed, through: end };
+  assert.equal(assess(a, fresh, end), "review-one-service");
+  assert.equal(assess(a, { ...fresh, gaps: 1 }, end), "freeze");
   assert.equal(
-    assess(r, { ...observed, provider: ["receipt1", "receipt1"] }, end),
+    assess(a, { ...fresh, provider: ["receipt1", "receipt1"] }, end),
     "freeze",
   );
   await deliver(0, "complaint");
+  const [complaint] = await scoped(
+    worker,
+    a,
+    "select id,state from hm_message where attempt=$1",
+    [sent[0]],
+  );
+  assert.equal(
+    assess(
+      a,
+      {
+        ...fresh,
+        ledger: fresh.ledger.map((m) =>
+          m.id === complaint.id ? { ...m, state: complaint.state } : m,
+        ),
+      },
+      end,
+    ),
+    "freeze",
+  );
   await assert.rejects(s.send.claim(a), { status: 503 });
 });
 
@@ -365,7 +417,8 @@ test("M4-05 | both locales, peak and retry, expiry from issuance, independent es
         issued,
         deadline,
         dispatch: null as number | null,
-        retry: false,
+        retryId: retry.id,
+        ready: issued,
       };
     }),
   );
@@ -380,26 +433,73 @@ test("M4-05 | both locales, peak and retry, expiry from issuance, independent es
     [scope(app)],
   );
   assert.equal(samples.length, 19);
-  for (const x of trials)
-    x.dispatch = Number(samples.find((row) => row.id === x.id)!.created);
-  const waits = samples
-    .map((row) => Number(row.created) - Number(row.due))
-    .sort((a, b) => a - b);
-  console.log("M4-05 queue p95 ms", waits[Math.ceil(0.95 * waits.length) - 1]);
+  for (const x of trials) {
+    const row = samples.find((row) => row.id === x.id)!;
+    x.dispatch = Number(row.created);
+    x.ready = Number(row.due);
+  }
   assert(!(await dispatch(store, app, new Sink())));
-  const duplicate = { ...trials[0]!, retry: true };
-  const negative = qualifyIdentity([...trials, duplicate], 19, true, false);
-  assert(!negative.pass);
-  assert(
-    !qualifyIdentity([...trials, duplicate, invalidated], 19, true, true).pass,
-  );
-  console.log("M4-05 synthetic upper bound ms", negative.p95);
+  const measurement = qualifyIdentity(trials, 19, true, false);
+  assert(!measurement.pass);
+  console.log("M4-05 queue p95 ms", measurement.p95);
+  const fixed = trials.map((t) => ({
+    ...t,
+    ready: issued + 300,
+    dispatch: issued + 400,
+  }));
+  assert(qualifyIdentity(fixed, 19, true, true).pass);
+  assert(!qualifyIdentity(fixed, 19, false, true).pass);
+  assert(!qualifyIdentity(fixed, 19, true, false).pass);
+  assert(!qualifyIdentity([...fixed, invalidated], 19, true, true).pass);
   assert(
     !qualifyIdentity(
-      [{ ...duplicate, dispatch: deadline }, ...trials],
+      fixed.map((t) => ({ ...t, dispatch: t.ready + 2000 })),
       19,
       true,
       true,
     ).pass,
   );
+  assert(
+    !qualifyIdentity(
+      fixed.map((t) => ({ ...t, dispatch: deadline })),
+      19,
+      true,
+      true,
+    ).pass,
+  );
+});
+test("M4-02 | lost response and opt-out freeze until a known receipt can be cancelled", async () => {
+  const body = sample("incident");
+  body.expiresAt = iso(Date.now() + 90000);
+  const accepted: Message = {
+    id: "fixture",
+    state: "queued",
+    revision: 1,
+    expiresAt: body.expiresAt,
+    acceptedAt: iso(Date.now()),
+    updatedAt: iso(Date.now()),
+  };
+  let attempts = 0;
+  const p = new Pilot(":memory:", "test/project/service/staging", {
+    submit: async () => {
+      attempts++;
+      throw Error("lost");
+    },
+    cancel: async () => ({ ...accepted, revision: 2, state: "cancelled" }),
+    status: async () => accepted,
+    events: async () => ({ items: [], nextCursor: "empty" }),
+  });
+  try {
+    p.stage("one", body, true, true);
+    await assert.rejects(p.send("one"), /lost/);
+    await assert.rejects(p.page(), /Pending/);
+    await assert.rejects(p.withdraw("one"), /Unknown admission/);
+    assert.equal(p.snapshot().feed.frozen, 1);
+    await assert.rejects(p.send("one"), /Stopped/);
+    await p.bind("one", accepted);
+    assert.equal(p.snapshot().messages[0]!.state, "cancelled");
+    assert.equal(attempts, 1);
+  } finally {
+    p.close();
+  }
 });

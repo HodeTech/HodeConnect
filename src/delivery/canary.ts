@@ -49,7 +49,18 @@ export function checkCanary(a: App) {
     !cap ||
     cap.authSlots !== 0 ||
     cap.concurrent !== 1 ||
-    cap.day > r.maxAttempts ||
+    cap.day !== r.maxAttempts ||
+    (
+      ["provider", "application", "organization", "project", "sender"] as const
+    ).some((k) => {
+      const limit = a.capacity![k],
+        price = a.capacity!.tariff;
+      return (
+        limit.day - limit.authSlots < r.maxAttempts ||
+        limit.monthlyMicros <
+          r.maxAttempts * (price.recipientMicros + 8 * price.kibMicros)
+      );
+    }) ||
     cap.monthlyMicros > r.budgetMicros ||
     !c ||
     c.generation !== r.version ||
@@ -73,6 +84,9 @@ const hash = (x: unknown) =>
 export function releaseArtifacts(app: App) {
   const c = app.catalog!;
   return hash({
+    organization: app.organization,
+    project: app.project,
+    app: app.app,
     artifacts: artifacts(c),
     grants: c.grants,
     engineRevision,

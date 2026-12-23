@@ -460,6 +460,11 @@ export async function restoreDrill({ container, admin, env, signal }) {
     );
     phase = "dump";
     const snapshotAt = Date.now();
+    const consentAtDump = { revision: 1, allowed: true };
+    await admin.query(
+      "insert into hm_intake(scope,route,epoch,healthy) values ($1,$2,1,true)",
+      [s, digest("lab")],
+    );
     await admin.query(
       "insert into hm_gate values ($1,1,$2,clock_timestamp()+interval '2 minutes',true)",
       [s, digest("lab")],
@@ -624,6 +629,8 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.throws(() => checkSafety({ ...after, receipts: 0 }));
     const audit = retainAudit({
       snapshotAt,
+      consentAtDump,
+      consentAtReview: { revision: 2, allowed: false },
       backupDigest: digest(backup),
       observedAt: Date.now(),
       before,
@@ -665,7 +672,14 @@ export async function restoreDrill({ container, admin, env, signal }) {
       ).rowCount,
       1,
     );
-    await restoredAdmin.query("delete from hm_intake");
+    assert.equal(
+      (await restoredAdmin.query("delete from hm_intake")).rowCount,
+      1,
+    );
+    assert.equal(
+      (await restoredAdmin.query("select 1 from hm_intake")).rowCount,
+      0,
+    );
     await assert.rejects(
       restoredAdmin.query("update hm_gate set enabled=true"),
       /Advance the dispatch epoch/,
@@ -848,12 +862,14 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.equal(guarded.sharedHolds, fresh.sharedHolds);
     assert.notEqual(guarded.ledgerDigest, fresh.ledgerDigest);
     // Later attempts and the independent product opt-out prevent reopening.
-    const consent = { atSnapshot: true, latest: false };
-    const reopen =
-      consent.latest &&
-      guarded.ledgerDigest === fresh.ledgerDigest &&
-      !guarded.controls.paused;
-    assert.equal(reopen, false);
+    const holds = [];
+    assert(
+      reference.consentAtReview.revision > reference.consentAtDump.revision,
+    );
+    if (!reference.consentAtReview.allowed) holds.push("opt-out");
+    if (guarded.ledgerDigest !== fresh.ledgerDigest) holds.push("attempts");
+    if (guarded.controls.paused) holds.push("paused");
+    assert.deepEqual(holds, ["opt-out", "attempts", "paused"]);
     const readMs = Math.ceil(performance.now() - start);
     assert(readMs <= 900000);
     console.log(

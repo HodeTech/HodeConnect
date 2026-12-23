@@ -2,7 +2,7 @@
 
 **23 December 2026 · [Decision 0013](../../../decisions/0013-controlled-release.md).** Offline engineering and negative cases can proceed. The task states track external qualification. Synthetic evidence cannot satisfy entry or authorize rollout.
 
-**Entry.** [M2c](../02c-catalog/README.md) and M3 accepted. Verify the selected scope, production candidate brand, product copy, approved locales and rollback evidence before any product integration. Named release owner, criticality and opt-in list approved. The isolated implementation remains unapproved.
+**Entry.** [M2c](../02c-catalog/README.md) and M3 accepted. Verify the selected scope, production candidate brand, product copy, approved locales and rollback evidence before any product integration. Named release owner, criticality and opt-in list approved. The [reviewed local implementation](implementation.md) remains unapproved for live use.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |

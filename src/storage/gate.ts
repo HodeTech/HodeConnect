@@ -13,18 +13,20 @@ export async function verifyGate(
   epoch: number,
   current?: string,
 ) {
+  let ready = true;
   const route = app.route;
   if (route.type === "ses-canary") {
     // Require a clean delivery before another handoff, including across workers.
     const result = await t.db.query(
       `select clock_timestamp()>=$2 and clock_timestamp()<$3 and
       not exists(select 1 from hm_message where scope=$1 and
-       (state in ('unknown','submitted','delayed','complained','bounced','failed','suppressed','retry_wait','expired')
-        or (state='dispatching' and attempt is distinct from $4))) and
-      not exists(select 1 from hm_review where scope=$1) as ok`,
+       (state in ('unknown','delayed','complained','bounced','failed','suppressed','retry_wait','expired'))) and
+      not exists(select 1 from hm_review where scope=$1) as ok,not exists(select 1 from hm_message where scope=$1 and (state='submitted' or (state='dispatching' and attempt is distinct from $4))) as ready`,
       [t.s, route.opens, route.closes, current ?? null],
     );
-    if (!result.rows[0]?.ok) throw new Problem(503, "unavailable");
+    ready = result.rows[0]?.ready;
+    if (!result.rows[0]?.ok || (!ready && current))
+      throw new Problem(503, "unavailable");
   }
   const { rows } = await t.db.query<{ ok: boolean }>(
     `select enabled and epoch=$2 and route=$3 and valid_until>clock_timestamp()
@@ -34,6 +36,7 @@ export async function verifyGate(
     [t.s, epoch, leaseRoute(app), app.route.type === "sink"],
   );
   if (!rows[0]?.ok) throw new Problem(503, "unavailable");
+  return ready;
 }
 export async function intakeHeartbeat(
   pool: Pool,

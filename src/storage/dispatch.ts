@@ -50,7 +50,7 @@ export async function claim(
     throw Error("Stale worker key");
   if (!app.enabled || (await policy(t.db, t.s)).paused) return;
   // A stale process must not even reject or erase a newer job.
-  if (t.epoch !== undefined) await verifyGate(t, app, t.epoch);
+  if (t.epoch !== undefined) if (!(await verifyGate(t, app, t.epoch))) return;
   if (t.epoch === undefined) t.now = new Date(clock());
   const { db, s, now } = t;
   const r = (
@@ -86,7 +86,7 @@ export async function claim(
   // submission is a per-record policy rejection and may let the next job proceed.
   if (t.epoch !== undefined) {
     t.now = await primaryTime(t.db, clock);
-    await verifyGate(t, app, t.epoch);
+    if (!(await verifyGate(t, app, t.epoch))) return;
     if (t.now >= r.deadline) {
       await move(t, r, "expired", "expiry");
       return;
@@ -157,7 +157,7 @@ export async function claim(
       : new Date(clock());
   if (t.epoch !== undefined) {
     if (Math.abs(+t.now - clock()) > 2000) throw Error("Clock drift");
-    await verifyGate(t, app, t.epoch);
+    if (!(await verifyGate(t, app, t.epoch))) return;
   }
   if (t.now >= r.deadline) {
     await move(t, r, "expired", "expiry");

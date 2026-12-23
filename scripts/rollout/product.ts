@@ -23,7 +23,7 @@ export class Pilot {
     this.db = new DatabaseSync(file);
     this.db.exec(`
  create table if not exists feed(scope text primary key, generation integer, cursor text, lock integer, frozen integer);
- create table if not exists work(business text primary key, intent text unique, body text, message text unique, rev integer, state text, opted integer);
+ create table if not exists work(business text primary key, intent text unique, body text, message text unique, rev integer, state text, opted integer,attempted integer default 0);
  create table if not exists seen(event text primary key);
  create table if not exists effects(business text primary key, done integer);
  `);
@@ -72,7 +72,7 @@ export class Pilot {
     const json = canonicalize(body);
     this.atomic(() => {
       this.db
-        .prepare("insert or ignore into work values(?,?,?,null,0,null,1)")
+        .prepare("insert or ignore into work values(?,?,?,null,0,null,1,0)")
         .run(business, randomToken(), json);
       if (
         !this.db
@@ -104,12 +104,27 @@ export class Pilot {
     if (row.message) return String(row.message);
     const body = JSON.parse(String(row.body));
     if (Date.parse(body.expiresAt) <= Date.now()) throw Error("Expired");
+    if (
+      !this.db
+        .prepare(
+          "update work set attempted=1 where business=? and opted=1 and not exists(select 1 from feed where frozen=1)",
+        )
+        .run(business).changes
+    )
+      throw Error("Stopped");
+    const generation = this.feed().generation;
     const m = await this.client.submit(body, String(row.intent));
+    if (this.feed().generation !== generation) throw Error("Stale response");
+    await this.bind(business, m);
+    return m.id;
+  }
+  // Supply only independently reconciled evidence for a lost admission.
+  async bind(business: string, m: Message) {
     this.atomic(() => {
       if (
         !this.db
           .prepare(
-            "update work set message=? where business=? and (message is null or message=?)",
+            "update work set message=? where business=? and attempted=1 and (message is null or message=?)",
           )
           .run(m.id, business, m.id).changes
       )
@@ -122,44 +137,67 @@ export class Pilot {
         .get(business)
     )
       await this.withdraw(business);
-    return m.id;
   }
   async withdraw(business: string) {
     const row = this.db
-      .prepare("update work set opted=0 where business=? returning message")
+      .prepare(
+        "update work set opted=0 where business=? returning message,attempted",
+      )
       .get(business);
     if (!row) throw Error("Unknown transition");
+    if (row.attempted && !row.message) {
+      this.db.exec("update feed set frozen=1,lock=lock+1");
+      throw Error("Unknown admission, reconcile before cancellation");
+    }
     if (row.message) {
+      const generation = this.feed().generation;
       const m = await this.client.cancel(String(row.message));
+      if (this.feed().generation !== generation) throw Error("Stale response");
       if (m.id !== row.message) throw Error("Unexpected cancellation");
       this.atomic(() => this.apply(m));
     }
   }
+  private requireBound() {
+    if (
+      this.db
+        .prepare("select 1 from work where attempted=1 and message is null")
+        .get()
+    )
+      throw Error("Pending admission");
+  }
   async page() {
+    this.requireBound();
     const current = this.feed();
     const p = await this.client.events(
       current.cursor ? String(current.cursor) : undefined,
     );
     this.atomic(() => {
+      this.requireBound();
       if (
         !this.db
           .prepare("update feed set cursor=?,lock=lock+1 where lock=?")
           .run(p.nextCursor, current.lock!).changes
       )
         throw Error("Stale subscriber");
-      for (const e of p.items)
+      for (const e of p.items) {
         if (
           this.db.prepare("insert or ignore into seen values(?)").run(e.eventId)
-            .changes
+            .changes ||
+          current.frozen
         )
           this.apply(e.message);
+      }
+      if (p.items.length && p.nextCursor === current.cursor)
+        throw Error("Non-advancing feed");
     });
+    return p.items.length;
   }
   // On 410 retain the revision fence. On restore start an explicit new generation.
   async reconcile(restored: boolean) {
     const start = this.db
       .prepare("update feed set frozen=1,lock=lock+1 returning lock")
       .get()!;
+    this.requireBound();
     const states: Message[] = [];
     for (const { message } of this.db
       .prepare("select message from work where message is not null")
@@ -181,7 +219,8 @@ export class Pilot {
         this.db.exec("delete from seen;update work set rev=0,state=null");
       for (const m of states) this.apply(m);
     });
-    await this.page();
+    for (let page = 0; page < 100; page++) if (!(await this.page())) return;
+    throw Error("Incomplete overlap, remain frozen");
   }
   snapshot() {
     return {

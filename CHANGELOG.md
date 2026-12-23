@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **M4-01…05** · [Isolated alert candidate and offline rollout](docs/roadmap/phases/04-rollout/implementation.md), encrypted restore, synthetic outbox and separate identity qualification. New production scope requires explicit review and an independent deployment. No live approval.
+- **M4-01…05** · [Isolated alert candidate and offline rollout](docs/roadmap/phases/04-rollout/implementation.md), encrypted restore, synthetic outbox and separate identity qualification. Admission uncertainty freezes cancellation recovery. The new production scope requires explicit review and an independent deployment. No live approval.
 
 **23 December 2026 · M2-09, M2-10.** [PR #2](https://github.com/HodeTech/HodeConnect/pull/2) merged the 0.7.0 implementation into `main` at [b84e67c](https://github.com/HodeTech/HodeConnect/commit/b84e67c6027e957ea5db4ab29a04a7a78d056301). [Merge evidence](docs/roadmap/acceptance.md#pr-2-merge) covers the API, catalog, console, hardening and offline SES work. Hosted SonarCloud analysis remains open. No deployment, production authorization or renewed mailbox permission.
 
