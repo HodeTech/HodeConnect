@@ -53,28 +53,28 @@ function definition(
   c: Catalog,
   { owner, ...record }: Catalog["products"][number],
 ) {
-  if (owner !== c.scope) throw Error("Foreign template owner");
+  if (owner !== c.scope) throw new Error("Foreign template owner");
   return record;
 }
 function resolve(c: Catalog, permission: Grant) {
   const brand = c.brands.find((b) => b.revision === permission.brand);
   const product = c.products.find((t) => t.revision === permission.template);
-  if (!brand || !product) throw Error("Missing catalog revision");
+  if (!brand || !product) throw new Error("Missing catalog revision");
   return { brand, product: definition(c, product) };
 }
 export function checkCatalog(c: Catalog, scope: string, from: Profiles) {
-  if (c.scope !== scope) throw Error("Foreign catalog scope");
+  if (c.scope !== scope) throw new Error("Foreign catalog scope");
   for (const records of [c.brands, c.products]) {
     if (new Set(records.map((r) => r.revision)).size !== records.length)
-      throw Error("Duplicate revision");
+      throw new Error("Duplicate revision");
   }
   for (const t of c.products) {
     definition(c, t);
     if (t.allowCopies && t.sender !== "alerts")
-      throw Error("Unsupported copy permission");
+      throw new Error("Unsupported copy permission");
     const allowed = templates[t.sender];
     if (t.version !== allowed.version || t.key !== allowed.key)
-      throw Error("Unsupported product contract");
+      throw new Error("Unsupported product contract");
     for (const copy of Object.values(t.copy)) validateCopy(t.key, copy.body);
   }
   const active = new Set<string>();
@@ -83,7 +83,7 @@ export function checkCatalog(c: Catalog, scope: string, from: Profiles) {
     const { brand, product } = resolve(c, g);
     const sender = from[product.sender];
     if (!sender || sender.split("@").at(-1)?.toLowerCase() !== brand.domain)
-      throw Error("Unapproved catalog sender");
+      throw new Error("Unapproved catalog sender");
     for (const language of g.locales) {
       const tuple = product.sender + "/" + language;
       const identity = tuple + "/" + brand.revision + "/" + product.revision;
@@ -91,7 +91,7 @@ export function checkCatalog(c: Catalog, scope: string, from: Profiles) {
         permissions.has(identity) ||
         (g.state === "active" && active.has(tuple))
       )
-        throw Error("Ambiguous grant");
+        throw new Error("Ambiguous grant");
       permissions.add(identity);
       if (g.state === "active") active.add(tuple);
     }

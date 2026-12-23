@@ -175,3 +175,7 @@ Platform, backend and operations · [Changes, methods and decisions](phases/02-h
 | T09, T12, T15, T17, T37 | [M2-05, M2-09](phases/02-hardening/operations.md#pr-2-review), [M2c-09](phases/02c-catalog/library.md) · Migration owner, grant checks, isolated restore, concurrent editing, pinned job failure and withdrawal passed. | Independent restore inventory, operational freeze and retention approval. |
 | T11, T16, T27 | [M2-07](../engineering/performance.md), [M2b-05](phases/02b-observability/implementation.md) · Short load, quota, rule and outage checks passed. | Sustained target load, ingress metrics and independent paging. |
 | T08, T10, T11, T14, T15 | [M3-01 through M3-05](phases/03-ses/qualification.md) · 15 offline tests passed. | Account, IAM, DNS, mailbox and budget review. Resolve prior unknown delivery independently. |
+
+## SonarCloud follow-up · 23 December 2026 · 439d995
+
+M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#sonarcloud-review-of-439d995). T12, T15 and T17 cover migration equivalence and restore. M1-01 and M2c-09 cover T36–38 with browser retries, keyboard navigation, scope and version checks. M2b-05 covers T27 in the local outage drill. M3-02 and M3-03 cover T10 and T14 using offline profile approval and refusal tests. The six reported functions meet the local complexity threshold. Independent cloud analysis and provider approval remain separate.

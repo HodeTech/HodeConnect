@@ -17,6 +17,8 @@ Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md)
 5. **Şablonlar → Gönder** ile etkin dilleri ve değişkenleri gör. **monitor-change · v1 · tr-TR → CC/BCC ile hazırla** seçeneği yeni bir örnek doldurur. **Gönder** sonrasında sağ alttaki listeden **Asıl**, **CC 1** veya **BCC 1** seçip **Durumu sorgula** ile yalnız seçtiğin alıcıyı izle.
 6. Oturum bitince `pnpm demo:ui` ile yeniden başlat ve sayfayı yenile. Önceki mesajlar yeni demoya taşınmaz.
 
+Yanıtı klavyeyle incelemek için **Yanıtı kopyala** düğmesinden sonra **Tab** tuşuna bas. Odak yanıt alanına geçer. Gövde ve başlıklar arasında geçiş yapmak isteği yeniden göndermez.
+
 Güvendiğin, paylaşılmayan bir geliştirme bilgisayarında yalnızca sentetik verilerle çalış. Konsol, altı işlemi yerel sunucu üzerinden çağırır. Makinedeki diğer süreçler de bu demoya erişebilir. Portları paylaşma veya dışarı yönlendirme. Ürün uygulamalarında erişim anahtarını kendi sunucunda tut.
 
 ### İstekleri düzenle ve kontrol et

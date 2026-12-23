@@ -133,6 +133,7 @@ export async function admit(
   const route = binding(app, b),
     evidence = evidenceRoute(app);
   const messages: Message[] = [];
+  const initialState = due > +now ? "scheduled" : "queued";
   for (const [
     index,
     { destination, recipient, tags, suppressed },
@@ -141,11 +142,7 @@ export async function admit(
     const payload = suppressed
       ? null
       : vault.seal(s, id, deliveryBody(b, destination));
-    const state = suppressed
-      ? "suppressed"
-      : due > +now
-        ? "scheduled"
-        : "queued";
+    const state = suppressed ? "suppressed" : initialState;
     const result = await db.query<Row>(
       `insert into hm_message
    (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version,template_id,template_version,base_pin)

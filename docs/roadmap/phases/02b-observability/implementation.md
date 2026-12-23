@@ -77,3 +77,7 @@ A pinned application policy mismatch now invalidates estimates and closes the co
 ## PR 2 · M2b-05 · 23 Aralık 2026
 
 [Kurallar](../../../../observability/prometheus/rules.yml) ve [örnekler](../../../../observability/prometheus/rules.test.yml) kayıp API hedefi ile sürekli 429 yanıtlarını ayrıca izler. 20 alarm, 22 kayıt kuralı ve 29 panel doğrulandı. [Önek ve alıcı denetimi](../../../../checks/observability.py), [yönetim süreleri](../../../../src/observability/metrics.ts), [ayrı güven kökleri](../../../../test/observability.test.ts) ve kesinti provası geçti. [Yerel uygulama kaydı](../02-hardening/operations.md#pr-2-review). Üretimde giriş katmanı ölçümleri ve çağrı zinciri için ayrıca kanıt gerekir. Geri dönüşte aynı sürümün sayaç, kural ve alıcı paketini birlikte geri yükleyin.
+
+## M2b-05 · 23 Aralık 2026 · T27
+
+[Prova istemcisi](../../../../scripts/observe-proof.mjs) yalnız belirlenmiş yerel hedeflere gider, yönlendirmeleri reddeder ve her isteğe zaman sınırı koyar. `pnpm observe:check` ile kesinti, [depolama sınırı](../../../../scripts/observe-storage.mjs), ikinci işçi ve toparlanma doğrulandı. [HTTP kullanım gerekçesi ve geri dönüş](../02-hardening/operations.md#sonarcloud-review-of-439d995).

@@ -21,3 +21,7 @@ Darwin arm64, Node 22.23.1, pnpm 12.18, geçici PostgreSQL 16, yerel HTTP ve sen
 ## PR 2 · M2c-09 · 23 Aralık 2026
 
 [Şablon tanımı](../../../../src/messages/library.ts) açıklama ile doğrulama kurallarını ayırır. [İşçi](../../../../src/storage/library.ts) uyumsuz kaydı göndermez ve sıradaki işi alabilir. [Editör](../../../../src/storage/editor.ts) geri çekmeyi tek işlemde en fazla 500 satırlık sorgularla uygular. [Testler](../../../../test/library.test.ts) 501 eski iş, aynı revizyona eşzamanlı yazma, kapasite, geçmiş, hatalı kaynak ve bağımsız özel yayınları kapsar. [Kurtarma provası](../../../../scripts/restore.mjs) eski yedeğe sonradan eklenen kapatma ve silme kararlarını yeniden uygular. [Geçiş](../../../runbooks/catalog.md) ve [kalan kanıtlar](../02-hardening/operations.md#pr-2-review). T37 yerel sonuçtur.
+
+## M2c-09 · 23 Aralık 2026 · T37
+
+[Editör](../../../../src/storage/editor.ts) geçmişi okuma, sürüm doğrulama, önizleme ve durum değişimlerini ayrı işlevlerde yürütüyor. Yetki, kapsam kilidi ve revizyon kontrolü aynı işlemde kaldı. [Yaşam döngüsü testleri](../../../../test/library.test.ts) geçti. [Doğrulama ve geri dönüş](../02-hardening/operations.md#sonarcloud-review-of-439d995).

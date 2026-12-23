@@ -1,11 +1,30 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const get = async (path, headers) => {
-  const r = await fetch("http://" + path, {
-    headers,
-    redirect: "error",
+// Restricted to the disposable Compose network. All addresses are fixed by
+// the lab and no redirects are followed, including on authenticated checks.
+const labHosts = new Set([
+  "api:9464",
+  "worker:9465",
+  "prometheus:9090",
+  "tempo:3200",
+  "loki:3100",
+  "receiver:8099",
+  "127.0.0.1:3100",
+]);
+function request(path, options = {}) {
+  const url = new URL("http://" + path);
+  assert(
+    labHosts.has(url.host) && !url.username && !url.password,
+    "Expected a local lab target",
+  );
+  return fetch(url, {
     signal: AbortSignal.timeout(3000),
+    ...options,
+    redirect: "error",
   });
+}
+const get = async (path, headers) => {
+  const r = await request(path, { headers });
   assert.ok(r.ok);
   return r.json();
 };
@@ -16,13 +35,11 @@ const mode = process.argv[2];
 if (mode === "db-down") {
   for (const target of ["api:9464", "worker:9465"]) {
     assert((await get(target + "/livez")).ok);
-    const response = await fetch("http://" + target + "/readyz", {
-      signal: AbortSignal.timeout(3000),
-    });
+    const response = await request(target + "/readyz");
     assert.equal(response.status, 503);
   }
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
-  const status = await fetch("http://127.0.0.1:3100/v1/capabilities", {
+  const status = await request("127.0.0.1:3100/v1/capabilities", {
     headers: { authorization: "Bearer " + token },
     signal: AbortSignal.timeout(6000),
   });
@@ -61,7 +78,7 @@ if (mode === "db-down") {
 } else if (mode === "enqueue") {
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
   const caps = await (
-    await fetch("http://127.0.0.1:3100/v1/capabilities", {
+    await request("127.0.0.1:3100/v1/capabilities", {
       headers: { authorization: "Bearer " + token },
     })
   ).json();
@@ -75,7 +92,7 @@ if (mode === "db-down") {
   );
   message.expiresAt =
     new Date(Date.now() + 240000).toISOString().slice(0, 19) + "Z";
-  const response = await fetch("http://127.0.0.1:3100/v1/messages", {
+  const response = await request("127.0.0.1:3100/v1/messages", {
     method: "POST",
     headers: {
       authorization: "Bearer " + token,
@@ -86,13 +103,13 @@ if (mode === "db-down") {
   });
   assert.equal(response.status, 202);
   assert.equal((await response.json()).state, "queued");
-  const request = response.headers.get("x-request-id");
-  assert(request);
-  console.log(request);
+  const requestId = response.headers.get("x-request-id");
+  assert(requestId);
+  console.log(requestId);
 } else if (mode === "ready") {
   for (const target of ["api:9464", "worker:9465"]) {
     assert((await get(target + "/readyz")).ok);
-    assert.equal((await fetch("http://" + target + "/metrics")).status, 401);
+    assert.equal((await request(target + "/metrics")).status, 401);
   }
   const result = await prom("up");
   // The lab has one API and one worker at each steady-state checkpoint.

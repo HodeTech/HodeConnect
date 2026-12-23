@@ -88,7 +88,7 @@ export function consoleContract(source: string) {
   const variables = new Map<string, string>();
   for (const item of Object.values(update.paths))
     for (const op of Object.values(item)) {
-      if (!op) throw Error("Missing operation");
+      if (!op) throw new Error("Missing operation");
       for (const name of Object.keys(
         op["x-hodeconnect-console"].after.save ?? {},
       ))
@@ -101,7 +101,7 @@ export function consoleContract(source: string) {
       Object.keys(base).filter((key) => key !== "parameters"),
     );
     for (const [method, patch] of Object.entries(methods)) {
-      if (!patch) throw Error("Missing operation");
+      if (!patch) throw new Error("Missing operation");
       const op = base[method];
       const meta = patch["x-hodeconnect-console"];
       op.summary = patch.summary;
@@ -115,13 +115,13 @@ export function consoleContract(source: string) {
         op.responses[code].description = text.description;
         if (text.content) {
           if (op.operationId !== "getCapabilities" || code !== "200")
-            throw Error("Expected capabilities example");
+            throw new Error("Expected capabilities example");
           const example = Object.assign(
             op.responses[code].content["application/json"].example,
             text.content["application/json"].example,
           );
           if (!validCapabilities(example))
-            throw Error("Invalid capabilities example");
+            throw new Error("Invalid capabilities example");
         }
       }
       const fields: Record<string, string> = {
@@ -138,13 +138,13 @@ export function consoleContract(source: string) {
         for (const [name, summary] of Object.entries(meta.examples!)) {
           const { externalValue } = examples[name];
           if (!/^\.\/examples\/[a-z0-9-]+\.json$/.test(externalValue))
-            throw Error("Expected a local fixture");
+            throw new Error("Expected a local fixture");
           const body = readFileSync(new URL(externalValue, contracts), "utf8");
           examples[name] = { summary, value: JSON.parse(body) };
           samples.push(body);
         }
       } else {
-        if (meta.examples) throw Error("Unexpected request examples");
+        if (meta.examples) throw new Error("Unexpected request examples");
         samples.push(undefined);
       }
       const program = plan(editorJSON(meta.after), variables);

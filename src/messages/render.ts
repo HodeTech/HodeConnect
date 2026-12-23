@@ -65,15 +65,16 @@ export function render(
     (b.expectedScope && b.expectedScope !== scope(app)) ||
     (app.catalog && app.catalog.scope !== scope(app))
   )
-    throw Error("Foreign application");
+    throw new Error("Foreign application");
   const t = b.template;
   const from = app.from[b.sender];
-  if (!from || (b.replyTo && !app.support)) throw Error("Sender unavailable");
+  if (!from || (b.replyTo && !app.support))
+    throw new Error("Sender unavailable");
   const selected = app.catalog
     ? edition(app.catalog, b, pin, content)
     : undefined;
   if ((app.catalog || pin !== undefined || content || t.content) && !selected)
-    throw Error("Missing content edition");
+    throw new Error("Missing content edition");
   const { subject, text, html, purpose } = compose(
     t,
     app.accountOrigin,

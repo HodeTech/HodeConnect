@@ -26,7 +26,7 @@ Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/re
 
 ## Sıradaki işler
 
-1. **M2-09 · CI ve kalite kontrolleri.** [PR 2](https://github.com/HodeTech/HodeConnect/pull/2) için güncel commit’in kontrollerini izle. Mühendislik ekibi [SonarCloud kayıtlarını](phases/02-hardening/operations.md#pr-1-merge) güncel kodla karşılaştırsın ve sonucu kaydetsin.
+1. **M2-09 · CI ve kalite kontrolleri.** [PR 2](https://github.com/HodeTech/HodeConnect/pull/2) için güncel commit’in kontrollerini izle. [PR 2’deki 50 SonarCloud notunun incelemesi](phases/02-hardening/operations.md#sonarcloud-review-of-439d995) tamamlandı. Barındırılan analiz sonucunu ve [PR 1 kaydını](phases/02-hardening/operations.md#pr-1-merge) ayrı doğrula.
 2. **M0-01 · İlk ürün ve bildirim.** Ürün sahibiyle isteğe bağlı, kritik olmayan bir iç bildirim seç. Yetkili göndericiyi, önceki gönderimin nasıl duracağını ve geri dönüş yolunu [karar formuna](phases/00-scope/README.md#decision-form) kaydet. [UptimeFinch geçişi](phases/00-scope/review.md) beklemede. [Relavium yenileme](phases/00-scope/relavium.md) M6-06’ya bağlı.
 3. **M0-02…04 · İşletim kararları.** Platform ve finans gerçek trafik profilini, bütçeyi ve eşikleri belirlesin. Veri ve güvenlik sorumluları saklama, silme ve anahtar yönetimini onaylasın. Operasyon ekibi nöbetçileri, bağımsız çağrı yolunu, kesinti ve veri kaybı sınırlarını belirlesin.
 4. **M2-07, M2b ve M2c · Paralel doğrulama.** Onaylı yük profiliyle [24 saatlik karşılaştırmayı](../engineering/performance.md) yap. İzleme açık ve kapalı sonuçları, bağımsız uyarıyı ve [yalıtılmış kurtarmayı](../runbooks/recovery.md) kaydet. Seçilen ürün için marka, iki dilde metin, gerçek posta istemcileri, korumalı arşiv ve bağımsız teslim kanıtlarını tamamla.

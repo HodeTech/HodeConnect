@@ -64,7 +64,8 @@ export function diagnostics(
   token: string,
   tlsDir?: string,
 ) {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw Error("Invalid scrape token");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token))
+    throw new Error("Invalid scrape token");
   const secret = Buffer.from("Bearer " + token);
   const options = {
     requestTimeout: 5000,
@@ -133,16 +134,18 @@ export async function startDiagnostics(
 ) {
   const mode = process.env.HC_OBSERVABILITY;
   if (!mode || mode === "off") {
-    if (process.env.HC_OTLP === "on") throw Error("OTLP requires monitoring");
+    if (process.env.HC_OTLP === "on")
+      throw new Error("OTLP requires monitoring");
     return;
   }
   const container = mode === "demo-network";
-  if (mode !== "local" && !container) throw Error("Invalid monitoring mode");
+  if (mode !== "local" && !container)
+    throw new Error("Invalid monitoring mode");
   if (
     container &&
     apps.some((a) => a.environment !== "development" || a.route.type !== "sink")
   )
-    throw Error("Demo network is synthetic only");
+    throw new Error("Demo network is synthetic only");
   const tlsDir = process.env.HC_METRICS_TLS_DIR;
   const isolated = process.env.HC_PRIVATE === "yes";
   if (
@@ -150,7 +153,7 @@ export async function startDiagnostics(
     (container && (tlsDir || role === "intake")) ||
     ((isolated || tlsDir) && process.env.HC_OTLP === "on")
   )
-    throw Error("Invalid private telemetry settings");
+    throw new Error("Invalid private telemetry settings");
   const apiDir = process.env.HC_API_TLS_DIR;
   if (tlsDir && apiDir) {
     if (tlsDir === apiDir) throw new Error("Separate TLS trust roots required");
@@ -170,18 +173,18 @@ export async function startDiagnostics(
       throw new Error("Separate TLS trust roots required");
   }
   if (apps.length > 16 || new Set(apps.map((a) => a.environment)).size !== 1)
-    throw Error("Separate telemetry environments or split registry");
+    throw new Error("Separate telemetry environments or split registry");
   const tokenFile = process.env.HC_METRICS_TOKEN_FILE;
-  if (!tokenFile) throw Error("Missing metrics token file");
+  if (!tokenFile) throw new Error("Missing metrics token file");
   const token = protectedFile(tokenFile).toString("utf8").trim();
   if (apps.some((a) => a.credentials.some((c) => c.sha256 === digest(token))))
-    throw Error("Separate product and scrape credentials");
+    throw new Error("Separate product and scrape credentials");
   const port = Number(
     process.env.HC_METRICS_PORT ??
       (role === "worker" ? 9465 : role === "intake" ? 9466 : 9464),
   );
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
-    throw Error("Invalid metrics port");
+    throw new Error("Invalid metrics port");
   const signals =
     process.env.HC_OTLP === "on"
       ? Signals.local(

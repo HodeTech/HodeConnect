@@ -127,7 +127,7 @@ async function exercise() {
       );
       series[count].push({
         reads: Math.round(200000 / (performance.now() - start)),
-        p95: +samples.sort((a, b) => a - b)[189].toFixed(2),
+        p95: +samples.toSorted((a, b) => a - b)[189].toFixed(2),
       });
     }
     for (const count of [1, 4]) {
@@ -176,7 +176,7 @@ async function exercise() {
         }
         assert.equal(worker.exitCode, null);
       }
-      throw Error("Local drain timed out");
+      throw new Error("Local drain timed out");
     } finally {
       db.release(true);
       worker.kill("SIGTERM");
@@ -191,6 +191,7 @@ if (process.argv[1]?.endsWith("/scripts/review.mjs")) {
     console.log("Usage: node scripts/review.mjs");
     process.exit(0);
   }
-  if (process.argv.length !== 2) throw Error("Usage: node scripts/review.mjs");
+  if (process.argv.length !== 2)
+    throw new Error("Usage: node scripts/review.mjs");
   await exercise();
 }

@@ -98,12 +98,10 @@ export function invalid(field?: string): never {
 export function timing(body: Submission, now: number) {
   const due = body.sendAt ? Date.parse(body.sendAt) : now;
   const end = Date.parse(body.expiresAt);
-  const maxMinutes =
-    body.template.key === "sign-in-code"
-      ? body.template.variables.validMinutes
-      : body.template.key === "monitor-change"
-        ? 15
-        : 1440;
+  let maxMinutes = 1440;
+  if (body.template.key === "sign-in-code")
+    maxMinutes = body.template.variables.validMinutes;
+  else if (body.template.key === "monitor-change") maxMinutes = 15;
   if (!Number.isFinite(due) || due < now || due > now + 7 * 86400000)
     invalid("sendAt");
   if (!Number.isFinite(end) || end <= due || end > due + maxMinutes * 60000)

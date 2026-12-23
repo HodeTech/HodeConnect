@@ -50,7 +50,7 @@ async function main() {
       HC_MODE !== "intake" &&
       HC_MODE !== "all")
   )
-    throw Error();
+    throw new Error("Invalid service configuration");
   const apps = registry(
     decode(
       isolated
@@ -71,8 +71,9 @@ async function main() {
       epoch > 2147483647 ||
       (HC_MODE === "api" && (!tlsDir || apps.some((a) => !a.workload)))
     )
-      throw Error();
-  } else if (tlsDir || HC_MODE === "intake" || secrets) throw Error();
+      throw new Error("Invalid isolated service configuration");
+  } else if (tlsDir || HC_MODE === "intake" || secrets)
+    throw new Error("Private settings require isolated mode");
   const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
   verifySesStartup(apps, HC_MODE, process.env);
   const deployment =
@@ -211,7 +212,9 @@ async function main() {
     await pool.end();
   }
 }
-main().catch((error: unknown) => {
+try {
+  await main();
+} catch (error: unknown) {
   const code =
     error instanceof Error &&
     "code" in error &&
@@ -226,4 +229,4 @@ main().catch((error: unknown) => {
     code,
   );
   process.exitCode = 1;
-});
+}

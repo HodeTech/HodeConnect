@@ -102,6 +102,96 @@ async function withdraw(t: Tx, c: Catalog, row: Head) {
   }
 }
 
+async function history(t: Tx, cmd: Extract<Command, { action: "history" }>) {
+  const { id } = cmd;
+  const { rows } = await t.db.query(
+    `select revision,action,latest,active,state,actor,changed_at as "changedAt" from hm_template_change
+        where scope=$1 and id=$2 and ($3::integer is null or revision<$3) order by revision desc limit 51`,
+    [t.s, id, cmd.before ?? null],
+  );
+  return {
+    items: rows.slice(0, 50),
+    nextBefore: rows.length > 50 ? rows[49].revision : null,
+  };
+}
+
+async function versionFor(t: Tx, current: Head, version: number) {
+  const row = await readVersion(t, current.id, version);
+  if (!row) throw missing();
+  if (row.base !== current.base) throw new Problem(503, "unavailable");
+  return row;
+}
+
+async function preview(
+  t: Tx,
+  app: Caller["app"],
+  c: Catalog,
+  current: Head,
+  cmd: Extract<Command, { action: "preview" }>,
+) {
+  const row = await versionFor(t, current, cmd.version);
+  const product = approved(c, current.base);
+  const content = checkedContent(app, row);
+  const grant = grants(c, current.base).find((g) =>
+    g.locales.includes(cmd.locale),
+  );
+  const brand = c.brands.find((b) => b.revision === grant?.brand);
+  if (!brand) throw new Problem(403, "forbidden");
+  const input = previewInput({
+    key: product.key,
+    version: product.version,
+    locale: cmd.locale,
+    variables: cmd.variables,
+  });
+  const source =
+    cmd.copy === undefined ? content.copy : validCopy(product, cmd.copy);
+  return compose(input, app.accountOrigin, {
+    brand,
+    copy: source[cmd.locale],
+  });
+}
+
+type Publication = Pick<Head, "latest" | "active" | "state">;
+
+async function revise(
+  t: Tx,
+  app: Caller["app"],
+  c: Catalog,
+  current: Head,
+  cmd: Extract<Command, Change>,
+  actor: string,
+): Promise<Publication> {
+  if (cmd.expected !== current.revision)
+    throw new Problem(412, "stale_revision");
+  const { latest, active, state } = current;
+  switch (cmd.action) {
+    case "save":
+      await save(
+        t,
+        current.id,
+        latest + 1,
+        approved(c, current.base),
+        cmd.copy,
+        actor,
+      );
+      return { latest: latest + 1, active, state };
+    case "publish": {
+      const row = await versionFor(t, current, cmd.version);
+      approved(c, current.base);
+      checkedContent(app, row);
+      if (active === cmd.version) throw conflict();
+      return { latest, active: cmd.version, state: "published" };
+    }
+    case "disable":
+      if (state !== "published") throw conflict();
+      await withdraw(t, c, current);
+      return { latest, active: null, state: "disabled" };
+    case "delete":
+      if (active !== null) throw conflict();
+      return { latest, active: null, state: "deleted" };
+  }
+}
+
 // Every command runs under the scoped stream lock, including the comparison
 // with the editor's revision. A failed write rolls back both rows together.
 export async function editTemplates(t: Tx, caller: Caller, cmd: Command) {
@@ -113,76 +203,31 @@ export async function editTemplates(t: Tx, caller: Caller, cmd: Command) {
     return { items: (await list(t, c)).map((row) => describe(c, row)) };
   const { id, action } = cmd;
   const current = await head(t, id);
-  let latest = 1,
-    active: number | null = null,
-    state: Head["state"] = "draft";
+  let next: Publication;
   if (cmd.action === "create") {
     if (
       current ||
       (await list(t, c)).filter((row) => row.id !== row.base).length >= 64
     )
       throw conflict();
-    await save(t, id, latest, approved(c, cmd.base), cmd.copy, actor);
+    await save(t, id, 1, approved(c, cmd.base), cmd.copy, actor);
+    next = { latest: 1, active: null, state: "draft" };
   } else {
     if (!current || current.state === "deleted") throw missing();
-    if (cmd.action === "get") return describe(c, current);
-    if (cmd.action === "history") {
-      const { rows } = await t.db.query(
-        `select revision,action,latest,active,state,actor,changed_at as "changedAt" from hm_template_change
-        where scope=$1 and id=$2 and ($3::integer is null or revision<$3) order by revision desc limit 51`,
-        [t.s, id, cmd.before ?? null],
-      );
-      return {
-        items: rows.slice(0, 50),
-        nextBefore: rows.length > 50 ? rows[49].revision : null,
-      };
-    }
-    if ("expected" in cmd && cmd.expected !== current.revision)
-      throw new Problem(412, "stale_revision");
-    latest = current.latest;
-    active = current.active;
-    state = current.state;
-    if (cmd.action === "save") {
-      await save(t, id, ++latest, approved(c, current.base), cmd.copy, actor);
-    } else if (cmd.action === "disable") {
-      if (state !== "published") throw conflict();
-      await withdraw(t, c, current);
-      state = "disabled";
-      active = null;
-    } else if (cmd.action === "delete") {
-      if (active !== null) throw conflict();
-      state = "deleted";
-    } else {
-      const v = await readVersion(t, id, cmd.version);
-      if (!v) throw missing();
-      if (v.base !== current.base) throw new Problem(503, "unavailable");
-      if (cmd.action === "version") return { owner: t.s, ...v };
-      const product = approved(c, current.base);
-      const content = checkedContent(app, v);
-      if (cmd.action === "preview") {
-        const grant = grants(c, current.base).find((g) =>
-          g.locales.includes(cmd.locale),
-        );
-        const brand = c.brands.find((b) => b.revision === grant?.brand);
-        if (!brand) throw new Problem(403, "forbidden");
-        const input = previewInput({
-          key: product.key,
-          version: product.version,
-          locale: cmd.locale,
-          variables: cmd.variables,
-        });
-        const source =
-          cmd.copy === undefined ? content.copy : validCopy(product, cmd.copy);
-        return compose(input, app.accountOrigin, {
-          brand,
-          copy: source[cmd.locale],
-        });
-      }
-      if (active === cmd.version) throw conflict();
-      active = cmd.version;
-      state = "published";
+    switch (cmd.action) {
+      case "get":
+        return describe(c, current);
+      case "history":
+        return history(t, cmd);
+      case "version":
+        return { owner: t.s, ...(await versionFor(t, current, cmd.version)) };
+      case "preview":
+        return preview(t, app, c, current, cmd);
+      default:
+        next = await revise(t, app, c, current, cmd, actor);
     }
   }
+  const { latest, active, state } = next;
   await t.db.query(
     `insert into hm_template_change(scope,id,revision,latest,active,state,action,actor)
     values($1,$2,$3,$4,$5,$6,$7,$8)`,

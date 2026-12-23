@@ -291,7 +291,7 @@
           <section class="panel" aria-label="Yanıt">
             <div class="panel-head">
               <h2>Yanıt</h2>
-              <div id="metrics" role="status"></div>
+              <output id="metrics"></output>
             </div>
             <div class="tabs" id="outputTabs">
               <button data-view="body" aria-pressed="true">Gövde</button>
@@ -357,14 +357,13 @@
             </div>
             <pre
               id="result"
+              role="region"
               tabindex="0"
               aria-label="Sunucu yanıtı"
               hidden
             ></pre>
             <footer>
-              <span id="status" role="status" aria-live="polite"
-                >İstek bekleniyor</span
-              >
+              <output id="status">İstek bekleniyor</output>
               <div id="actions"></div>
             </footer>
           </section>

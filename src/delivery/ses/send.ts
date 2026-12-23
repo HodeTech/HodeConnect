@@ -59,6 +59,79 @@ function transport(r: SesRoute): Send {
   });
   return (cmd, signal) => client.send(cmd, { abortSignal: signal });
 }
+// A later rejection cannot disprove an earlier handoff. Only a recognized
+// client response with one attempt and a request id settles a refusal.
+function refusal(
+  error: unknown,
+): Extract<DispatchResult, { outcome: "not_accepted" }> | undefined {
+  if (
+    !(error instanceof SESv2ServiceException) ||
+    error.$fault !== "client" ||
+    error.$metadata.attempts !== 1 ||
+    !error.$metadata.requestId
+  )
+    return;
+  const {
+    name,
+    $metadata: { httpStatusCode: status },
+  } = error;
+  if (status === 429 && name === "TooManyRequestsException")
+    return { outcome: "not_accepted", reason: "throttled" };
+  if (
+    (status === 400 &&
+      [
+        "MessageRejected",
+        "BadRequestException",
+        "MailFromDomainNotVerifiedException",
+        "AccountSuspendedException",
+        "SendingPausedException",
+        "LimitExceededException",
+      ].includes(name)) ||
+    (status === 404 && name === "NotFoundException")
+  )
+    return { outcome: "not_accepted", reason: "policy" };
+  if (status === 403 && name === "AccessDeniedException")
+    return { outcome: "not_accepted", reason: "permission" };
+}
+function permitted(route: SesRoute, mail: RenderedMail) {
+  if (!allowedRecipient(route, mail.to.address)) return false;
+  if (!mail.visible) return true;
+  return (
+    route.type === "ses-simulator" &&
+    mail.purpose === "alert" &&
+    !mail.replyTo &&
+    /^[!-~]+@[a-z0-9.-]+$/i.test(mail.from.address) &&
+    [mail.visible.to, ...mail.visible.cc].every((box) =>
+      allowedRecipient(route, box.address),
+    )
+  );
+}
+
+function emailCommand(mail: RenderedMail, route: SesRoute) {
+  const content = (Data: string) => ({ Data, Charset: "UTF-8" });
+  return new SendEmailCommand({
+    FromEmailAddress: mail.from.address,
+    Destination: { ToAddresses: [mail.to.address] },
+    ConfigurationOverrides: {
+      Tracking: {
+        OpenTrackingEnabled: "DISABLED",
+        ClickTrackingEnabled: "DISABLED",
+      },
+    },
+    ...(mail.replyTo ? { ReplyToAddresses: [mail.replyTo.address] } : {}),
+    Content: mail.visible
+      ? { Raw: { Data: rawAlert(mail, mail.visible) } }
+      : {
+          Simple: {
+            Subject: content(mail.subject),
+            Body: { Html: content(mail.html), Text: content(mail.text) },
+          },
+        },
+    ConfigurationSetName: route.configurationSet,
+    EmailTags: [{ Name: "hm_attempt", Value: mail.attemptId }],
+  });
+}
+
 export class SesTransport implements ProviderPort {
   readonly features = features;
   constructor(
@@ -72,79 +145,18 @@ export class SesTransport implements ProviderPort {
     mail: RenderedMail,
     signal: AbortSignal,
   ): Promise<DispatchResult> {
-    if (!allowedRecipient(this.route, mail.to.address))
+    if (!permitted(this.route, mail))
       return { outcome: "not_accepted", reason: "policy" };
-    if (
-      mail.visible &&
-      (this.route.type !== "ses-simulator" ||
-        mail.purpose !== "alert" ||
-        mail.replyTo ||
-        !/^[!-~]+@[a-z0-9.-]+$/i.test(mail.from.address) ||
-        [mail.visible.to, ...mail.visible.cc].some(
-          (box) => !allowedRecipient(this.route, box.address),
-        ))
-    )
-      return { outcome: "not_accepted", reason: "policy" };
-    const content = (Data: string) => ({ Data, Charset: "UTF-8" });
-    const cmd = new SendEmailCommand({
-      FromEmailAddress: mail.from.address,
-      Destination: { ToAddresses: [mail.to.address] },
-      ConfigurationOverrides: {
-        Tracking: {
-          OpenTrackingEnabled: "DISABLED",
-          ClickTrackingEnabled: "DISABLED",
-        },
-      },
-      ...(mail.replyTo ? { ReplyToAddresses: [mail.replyTo.address] } : {}),
-      Content: mail.visible
-        ? { Raw: { Data: rawAlert(mail, mail.visible) } }
-        : {
-            Simple: {
-              Subject: content(mail.subject),
-              Body: { Html: content(mail.html), Text: content(mail.text) },
-            },
-          },
-      ConfigurationSetName: this.route.configurationSet,
-      EmailTags: [{ Name: "hm_attempt", Value: mail.attemptId }],
-    });
+    const cmd = emailCommand(mail, this.route);
     let detail = "missing_receipt";
     try {
       const receiptId = (await this.send(cmd, signal)).MessageId;
       if (receiptId) return { outcome: "accepted", receiptId };
     } catch (error) {
-      // Only settle an authenticated, single-attempt service response.
-      // A later rejection cannot disprove an earlier handoff.
-      if (
-        error instanceof SESv2ServiceException &&
-        error.$fault === "client" &&
-        error.$metadata.attempts === 1 &&
-        error.$metadata.requestId
-      ) {
-        const {
-          name,
-          $metadata: { httpStatusCode: status },
-        } = error;
-        if (status === 429 && name === "TooManyRequestsException")
-          return { outcome: "not_accepted", reason: "throttled" };
-        if (
-          (status === 400 &&
-            [
-              "MessageRejected",
-              "BadRequestException",
-              "MailFromDomainNotVerifiedException",
-              "AccountSuspendedException",
-              "SendingPausedException",
-              "LimitExceededException",
-            ].includes(name)) ||
-          (status === 404 && name === "NotFoundException")
-        )
-          return { outcome: "not_accepted", reason: "policy" };
-        if (status === 403 && name === "AccessDeniedException") {
-          if (this.route.type === "ses-test")
-            console.error("SES mailbox handoff denied", diagnostic(error));
-          return { outcome: "not_accepted", reason: "permission" };
-        }
-      }
+      const rejected = refusal(error);
+      if (this.route.type === "ses-test" && rejected?.reason === "permission")
+        console.error("SES mailbox handoff denied", diagnostic(error));
+      if (rejected) return rejected;
       if (this.route.type === "ses-test") detail = diagnostic(error);
     }
     if (this.route.type === "ses-test")

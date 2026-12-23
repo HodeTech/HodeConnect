@@ -46,11 +46,7 @@ try {
     assert.match(
       body,
       new RegExp(
-        'hodeconnect_export_failures_total\\{[^\\n]*signal="' +
-          name +
-          '"[^\\n]* ' +
-          count +
-          "\\n",
+        String.raw`hodeconnect_export_failures_total\{[^\n]*signal="${name}"[^\n]* ${count}\n`,
       ),
     );
   }

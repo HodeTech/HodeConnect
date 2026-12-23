@@ -399,6 +399,7 @@ select {
   flex: none;
 }
 .tabs button[data-view] {
+  flex-shrink: 0;
   height: 100%;
   position: relative;
   color: var(--muted);
@@ -458,6 +459,7 @@ textarea {
   white-space: pre;
   outline: none;
 }
+#result:focus-visible,
 textarea:focus-visible {
   outline: 2px solid #3157ba;
   outline-offset: -2px;
@@ -839,9 +841,6 @@ kbd {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
-}
-.tabs button[data-view] {
-  flex-shrink: 0;
 }
 .tabs button[aria-pressed="true"]::after {
   bottom: 0;

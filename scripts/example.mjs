@@ -15,7 +15,7 @@ function demoToken() {
   } catch {
     // Keep paths and credentials out of diagnostic output.
   }
-  throw Error(
+  throw new Error(
     "Run the current demo export for HC_TOKEN_FILE and HC_EXPECTED_SCOPE",
   );
 }
@@ -42,11 +42,11 @@ async function call(path, options = {}, attempt = 0) {
     response.headers.get("x-request-id"),
   );
   if (!data || typeof data !== "object")
-    throw Error(
+    throw new Error(
       "Missing JSON response. Reconcile the operation before retrying",
     );
   if (response.status === 409)
-    throw Error(
+    throw new Error(
       data.code === "too_late"
         ? "Cancellation lost the race. Read status"
         : "Check the original intent and payload",
@@ -62,7 +62,7 @@ async function call(path, options = {}, attempt = 0) {
       await pause((Number(hint) || 1) * 1000 + Math.floor(Math.random() * 250));
       return call(path, options, attempt + 1);
     }
-    throw Error("Check Retry-After before resuming the operation");
+    throw new Error("Check Retry-After before resuming the operation");
   }
   assert.ok(
     response.ok,

@@ -75,7 +75,7 @@ export class Signals {
     ratio = 1,
   ) {
     if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1)
-      throw Error("Invalid sampling rate");
+      throw new Error("Invalid sampling rate");
     for (const signal of ["traces", "logs"])
       this.exportFailures.inc({ signal }, 0);
     const resource = resourceFromAttributes({

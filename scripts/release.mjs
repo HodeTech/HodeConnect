@@ -180,7 +180,7 @@ function build(source) {
         add("dist/src/" + name.split(sep).join("/"), join(output, "src", name));
     }
     for (const name of readdirSync(join(root, "db"))) {
-      if (/^[0-9]+\.sql$/.test(name)) add("db/" + name);
+      if (/^\d+\.sql$/.test(name)) add("db/" + name);
     }
     for (const name of metadata) add(name);
     for (const file of examples(files)) add(file);

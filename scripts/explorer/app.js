@@ -54,6 +54,42 @@ function lines() {
   ).join("\n");
   el("numbers").scrollTop = el("json").scrollTop;
 }
+function tokenClass(value, next) {
+  if (next === ":") return "key";
+  return value.startsWith('"') ? "val" : "num";
+}
+function showJSON(result, str) {
+  // Only JSON punctuation goes through the tokenizer. Never render HTML.
+  const pattern =
+    /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi;
+  let start = 0;
+  for (const match of str.matchAll(pattern)) {
+    result.append(str.slice(start, match.index));
+    const next = match.index + match[0].length;
+    result.append(node("span", match[0], tokenClass(match[0], str[next])));
+    start = next;
+  }
+  result.append(str.slice(start));
+}
+
+function showResponse(id) {
+  const result = el("result");
+  result.replaceChildren();
+  if (id === "checks") {
+    for (const { description, pass } of last.checks) {
+      result.append(
+        node(
+          "span",
+          (pass ? "✓ " : "✕ ") + description + "\n",
+          pass ? "val" : "failed-check",
+        ),
+      );
+    }
+  } else {
+    showJSON(result, json(id === "meta" ? last.headers : last.data));
+  }
+  result.scrollTop = 0;
+}
 function tab(group, id) {
   for (const btn of el(group).querySelectorAll("[data-view]")) {
     const selected = btn.dataset.view === id;
@@ -63,42 +99,7 @@ function tab(group, id) {
   if (group === "inputTabs") {
     el("format").hidden = id !== "params" || !submission();
     lines();
-  } else if (last) {
-    const str = json(id === "meta" ? last.headers : last.data);
-    const result = el("result");
-    result.replaceChildren();
-    if (id === "checks") {
-      for (const { description, pass } of last.checks) {
-        result.append(
-          node(
-            "span",
-            (pass ? "✓ " : "✕ ") + description + "\n",
-            pass ? "val" : "failed-check",
-          ),
-        );
-      }
-      result.scrollTop = 0;
-      return;
-    }
-    // Only JSON punctuation goes through the tokenizer. Never render HTML.
-    const pattern =
-      /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/gi;
-    let start = 0;
-    for (const match of str.matchAll(pattern)) {
-      result.append(str.slice(start, match.index));
-      const next = match.index + match[0].length;
-      result.append(
-        node(
-          "span",
-          match[0],
-          str[next] === ":" ? "key" : match[0].startsWith('"') ? "val" : "num",
-        ),
-      );
-      start = next;
-    }
-    result.append(str.slice(start));
-    result.scrollTop = 0;
-  }
+  } else if (last) showResponse(id);
 }
 function route() {
   let path = active.path;
@@ -262,10 +263,11 @@ function select(id) {
   el("forCaps").hidden = id !== "getCapabilities";
   el("forTemplates").hidden = id !== "listTemplates";
   el("forEvents").hidden = !events();
+  const submissionHint = sent
+    ? "Aynı istek aynı mesajı döndürür"
+    : "JSON · Yalnızca örnek veri kullan";
   el("requestNote").textContent = submission()
-    ? sent
-      ? "Aynı istek aynı mesajı döndürür"
-      : "JSON · Yalnızca örnek veri kullan"
+    ? submissionHint
     : "Gövdesiz istek";
   route();
   tab("inputTabs", "params");
@@ -278,6 +280,60 @@ function action(label, work) {
   button.onclick = work;
   el("actions").append(button);
   return button;
+}
+function variableLimit(rule) {
+  if (rule.minimum !== undefined) return rule.minimum + "–" + rule.maximum;
+  return rule.maxLength ? "en çok " + rule.maxLength + " karakter" : null;
+}
+function addVariables(card, item) {
+  for (const [name, rule] of Object.entries(item.variables.properties)) {
+    const line = node("div", "");
+    const constraints =
+      rule.enum?.join(" / ") ??
+      rule.const ??
+      rule.format ??
+      variableLimit(rule);
+    line.append(
+      node("code", name),
+      node(
+        "span",
+        [
+          active["x-hodeconnect-console"].variables?.[item.key + "." + name],
+          { string: "metin", integer: "tam sayı" }[rule.type] ?? rule.type,
+          constraints,
+          item.variables.required.includes(name) ? "zorunlu" : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+    );
+    card.append(line);
+  }
+}
+function addExamples(card, item, examples) {
+  for (const [name, { value }] of Object.entries(examples)) {
+    const copies = value.to.cc || value.to.bcc;
+    if (
+      value.template.key !== item.key ||
+      value.template.version !== item.version ||
+      (copies && !item.maxCopiesPerList)
+    )
+      continue;
+    const prepare = node(
+      "button",
+      copies ? "CC/BCC ile hazırla" : "İstek hazırla",
+      "text",
+    );
+    prepare.onclick = () => {
+      if (busy || !connected) return;
+      if (!mayReplace()) return;
+      el("example").value = name;
+      select("submitMessage");
+      newRequest(item);
+      el("json").focus();
+    };
+    card.append(prepare);
+  }
 }
 function showTemplates(templates) {
   const target = el("forTemplates");
@@ -306,58 +362,55 @@ function showTemplates(templates) {
             : " · Tek alıcı"),
       ),
     );
-    for (const [name, rule] of Object.entries(item.variables.properties)) {
-      const line = node("div", "");
-      const constraints =
-        rule.enum?.join(" / ") ??
-        rule.const ??
-        rule.format ??
-        (rule.minimum !== undefined
-          ? rule.minimum + "–" + rule.maximum
-          : rule.maxLength
-            ? "en çok " + rule.maxLength + " karakter"
-            : null);
-      line.append(
-        node("code", name),
-        node(
-          "span",
-          [
-            active["x-hodeconnect-console"].variables?.[item.key + "." + name],
-            { string: "metin", integer: "tam sayı" }[rule.type] ?? rule.type,
-            constraints,
-            item.variables.required.includes(name) ? "zorunlu" : null,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ),
-      );
-      card.append(line);
-    }
-    for (const [name, { value }] of Object.entries(examples)) {
-      const copies = value.to.cc || value.to.bcc;
-      if (
-        value.template.key !== item.key ||
-        value.template.version !== item.version ||
-        (copies && !item.maxCopiesPerList)
-      )
-        continue;
-      const prepare = node(
-        "button",
-        copies ? "CC/BCC ile hazırla" : "İstek hazırla",
-        "text",
-      );
-      prepare.onclick = () => {
-        if (busy || !connected) return;
-        if (!mayReplace()) return;
-        el("example").value = name;
-        select("submitMessage");
-        newRequest(item);
-        el("json").focus();
-      };
-      card.append(prepare);
-    }
+    addVariables(card, item);
+    addExamples(card, item, examples);
     target.append(card);
   }
+}
+function messageActions(data) {
+  let selected = data;
+  if (data.copies) {
+    const choices = [["Asıl", data]];
+    for (const role of ["cc", "bcc"])
+      data.copies[role].forEach((item, i) =>
+        choices.push([role.toUpperCase() + " " + (i + 1), item]),
+      );
+    const picker = node("select", "");
+    picker.setAttribute("aria-label", "İzlenecek alıcı");
+    for (const [name, item] of choices) picker.add(new Option(name, item.id));
+    picker.onchange = () => {
+      selected = choices[picker.selectedIndex][1];
+      el("messageId").value = selected.id;
+      el("status").textContent = selected.state;
+      cancel.hidden = !canCancel();
+    };
+    el("actions").append(picker);
+  }
+  const next = (id, send) => {
+    el("messageId").value = selected.id;
+    select(id);
+    if (send) execute(true);
+    else el("run").focus();
+  };
+  const canCancel = () =>
+    ["scheduled", "queued", "retry_wait"].includes(selected.state);
+  const cancel = action("İptale geç", () => next("cancelMessage", false));
+  cancel.hidden = !canCancel();
+  action("Durumu sorgula", () => next("getMessage", true));
+}
+function showError(status, data, headers) {
+  let help = active.responses[status]?.description;
+  if (status === 502) {
+    help = submission()
+      ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
+      : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene.";
+  }
+  if (status < 400) return warn();
+  let message = help ?? "İstek tamamlanamadı.";
+  if (data.field) message += " Alan · " + data.field;
+  if (headers["retry-after"])
+    message += " " + headers["retry-after"] + " saniye bekle.";
+  warn(message);
 }
 function show(entry) {
   last = entry;
@@ -392,35 +445,7 @@ function show(entry) {
     tab("inputTabs", "params");
   }
   if (status === 202 || (status === 200 && hasId())) {
-    let selected = data;
-    if (data.copies) {
-      const choices = [["Asıl", data]];
-      for (const role of ["cc", "bcc"])
-        data.copies[role].forEach((item, i) =>
-          choices.push([role.toUpperCase() + " " + (i + 1), item]),
-        );
-      const picker = node("select", "");
-      picker.setAttribute("aria-label", "İzlenecek alıcı");
-      for (const [name, item] of choices) picker.add(new Option(name, item.id));
-      picker.onchange = () => {
-        selected = choices[picker.selectedIndex][1];
-        el("messageId").value = selected.id;
-        el("status").textContent = selected.state;
-        cancel.hidden = !canCancel();
-      };
-      el("actions").append(picker);
-    }
-    const next = (id, send) => {
-      el("messageId").value = selected.id;
-      select(id);
-      if (send) execute(true);
-      else el("run").focus();
-    };
-    const canCancel = () =>
-      ["scheduled", "queued", "retry_wait"].includes(selected.state);
-    const cancel = action("İptale geç", () => next("cancelMessage", false));
-    cancel.hidden = !canCancel();
-    action("Durumu sorgula", () => next("getMessage", true));
+    messageActions(data);
   }
   if (events() && data.items?.length && data.nextCursor) {
     action("Sonraki sayfa →", () => {
@@ -428,21 +453,7 @@ function show(entry) {
       execute(true);
     });
   }
-  const help =
-    status === 502
-      ? submission()
-        ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
-        : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene."
-      : active.responses[status]?.description;
-  warn(
-    status >= 400
-      ? (help ?? "İstek tamamlanamadı.") +
-          (data.field ? " Alan · " + data.field : "") +
-          (headers["retry-after"]
-            ? " " + headers["retry-after"] + " saniye bekle."
-            : "")
-      : "",
-  );
+  showError(status, data, headers);
 }
 function displayHistory() {
   const list = el("history");
@@ -472,9 +483,7 @@ async function request(path, options = {}) {
     signal: AbortSignal.timeout(10000),
   });
 }
-async function execute(followup = false) {
-  if (!connected || busy || !active) return;
-  warn();
+function applyRules(followup) {
   if (submission()) {
     if (!/^[a-zA-Z0-9_-]{16,96}$/.test(el("intent").value)) {
       tab("inputTabs", "headers");
@@ -492,11 +501,8 @@ async function execute(followup = false) {
   }
   let applied;
   try {
-    const pin = followup
-      ? events()
-        ? "params.after"
-        : "params.messageId"
-      : undefined;
+    let pin;
+    if (followup) pin = events() ? "params.after" : "params.messageId";
     applied = forms.apply(submission(), pin);
     route();
     lines();
@@ -511,6 +517,9 @@ async function execute(followup = false) {
     tab("inputTabs", "scripts");
     return warn(error.message);
   }
+  return applied;
+}
+function requestOptions() {
   const options = {
     method: active.method,
     headers: { Accept: el("accept").value },
@@ -553,6 +562,15 @@ async function execute(followup = false) {
     sent = true;
     el("requestNote").textContent = "Aynı istek aynı mesajı döndürür";
   }
+  return options;
+}
+async function execute(followup = false) {
+  if (!connected || busy || !active) return;
+  warn();
+  const applied = applyRules(followup);
+  if (!applied) return;
+  const options = requestOptions();
+  if (!options) return;
   applied.commit();
   busy = true;
   resetResponse();
@@ -704,22 +722,7 @@ function connect() {
     }
   });
 }
-async function start() {
-  const configuration = await fetch("/model.json", {
-    credentials: "omit",
-    redirect: "error",
-  });
-  model = await configuration.json();
-  if (model.code === "demo_contract_invalid")
-    return disconnect(
-      "OpenAPI konsol dosyası geçersiz. contracts/openapi.console.overlay.yaml dosyasını kontrol edip sayfayı yenile.",
-    );
-  const common = model.spec["x-hodeconnect-console"];
-  el("scriptHelp").replaceChildren(
-    ...common.help.map((line) => node("p", line)),
-  );
-  el("base").textContent = model.api;
-  el("version").textContent = "v" + model.spec.info.version;
+function buildOperations() {
   for (const [path, methods] of Object.entries(model.spec.paths)) {
     for (const [verb, entry] of Object.entries(methods)) {
       if (entry.operationId && entry["x-hodeconnect-console"])
@@ -751,18 +754,36 @@ async function start() {
     };
     el("operations").append(button);
   }
+}
+async function start() {
+  const configuration = await fetch("/model.json", {
+    credentials: "omit",
+    redirect: "error",
+  });
+  model = await configuration.json();
+  if (model.code === "demo_contract_invalid")
+    return disconnect(
+      "OpenAPI konsol dosyası geçersiz. contracts/openapi.console.overlay.yaml dosyasını kontrol edip sayfayı yenile.",
+    );
+  const common = model.spec["x-hodeconnect-console"];
+  el("scriptHelp").replaceChildren(
+    ...common.help.map((line) => node("p", line)),
+  );
+  el("base").textContent = model.api;
+  el("version").textContent = "v" + model.spec.info.version;
+  buildOperations();
   const response = await request(ops.get("getCapabilities").path);
+  if (response.status === 401)
+    return disconnect(
+      "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat.",
+    );
   if (!response.ok) {
     const retry = response.headers.get("retry-after");
+    const hint = retry
+      ? retry + " saniye bekle ve sayfayı yenile."
+      : "Demo bağlantısını kontrol edip sayfayı yenile.";
     return disconnect(
-      response.status === 401
-        ? "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat."
-        : "Yetkiler okunamadı (HTTP " +
-            response.status +
-            "). " +
-            (retry
-              ? retry + " saniye bekle ve sayfayı yenile."
-              : "Demo bağlantısını kontrol edip sayfayı yenile."),
+      "Yetkiler okunamadı (HTTP " + response.status + "). " + hint,
     );
   }
   const data = await response.json();
@@ -772,7 +793,7 @@ async function start() {
     data.environment !== "development" ||
     data.project !== "sample"
   )
-    throw Error();
+    throw new Error("Beklenmeyen demo kapsamı.");
   applicationContext = {
     organization: data.organization,
     project: data.project,

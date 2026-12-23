@@ -228,7 +228,53 @@ async function verifyOpening(db) {
   await db.query("rollback");
 }
 
-export async function verifyScopeUpgrade(admin) {
+// 009 must preserve the accounting, access and settlement definitions
+// installed by 006/007, changing only the transaction scope setting.
+async function definitions(db) {
+  const { rows } = await db.query(`select pg_get_functiondef(oid) as source
+    from pg_proc where pronamespace in ('public'::regnamespace,'hm_private'::regnamespace)
+    union all select pg_get_viewdef('public.hm_ledger'::regclass)
+    order by source`);
+  return rows.map(({ source }) => source);
+}
+
+async function verifyMigrationOwner(admin, upgrade) {
+  const owner = await admin.connect();
+  try {
+    await owner.query("set role hm_migrator");
+    const original = await definitions(owner);
+    const expected = original.map((sql) =>
+      sql.replaceAll(previousScope, "hodeconnect.scope"),
+    );
+    assert.notDeepEqual(original, expected);
+    assert(upgrade.includes("commit;"));
+    await assert.rejects(
+      owner.query(upgrade.replace("commit;", "select 1/0; commit;")),
+      { code: "22012" },
+    );
+    await owner.query("rollback");
+    assert.deepEqual(await definitions(owner), original);
+    await owner.query("select set_config($1,'legacy',false)", [previousScope]);
+    assert.equal((await owner.query("select 1 from hm_message")).rowCount, 1);
+    await owner.query(upgrade);
+    assert.deepEqual(await definitions(owner), expected);
+    await owner.query(upgrade);
+    assert.deepEqual(await definitions(owner), expected);
+    assert.equal(
+      (
+        await owner.query(`select relname from pg_class where relnamespace in ('public'::regnamespace,'hm_private'::regnamespace)
+          and relkind in ('r','v') and relowner<>current_user::regrole
+          union all select proname from pg_proc where pronamespace in ('public'::regnamespace,'hm_private'::regnamespace)
+          and proowner<>current_user::regrole`)
+      ).rowCount,
+      0,
+    );
+  } finally {
+    owner.release(true);
+  }
+}
+export async function verifyScopeUpgrade(admin, upgrade) {
+  await verifyMigrationOwner(admin, upgrade);
   const db = await admin.connect();
   try {
     await db.query("begin; set local role hm_migrator");

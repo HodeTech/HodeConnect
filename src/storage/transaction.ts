@@ -98,20 +98,19 @@ export async function move(
   const disputed =
     kind === "reconciliation" && state === "unknown" && !!options.attempt;
   if (kind === "cancellation" || kind === "feedback" || disputed) {
+    const values: unknown[] = [t.s, r.id, t.now, state];
+    let assignment = "";
+    if (kind === "feedback") {
+      assignment = ",receipt=coalesce($5,receipt)";
+      values.push(options.receipt);
+    } else if (disputed) {
+      assignment = ",attempt=$5";
+      values.push(options.attempt);
+    }
     const result = await t.db.query<Row>(
-      `update hm_message set changed=$3,revision=revision+1,state=$4,payload=null
-       ${kind === "feedback" ? ",receipt=coalesce($5,receipt)" : disputed ? ",attempt=$5" : ""} where scope=$1 and id=$2 returning ${columns}`,
-      [
-        t.s,
-        r.id,
-        t.now,
-        state,
-        ...(kind === "feedback"
-          ? [options.receipt]
-          : disputed
-            ? [options.attempt]
-            : []),
-      ],
+      `update hm_message set changed=$3,revision=revision+1,state=$4,payload=null${assignment}
+        where scope=$1 and id=$2 returning ${columns}`,
+      values,
     );
     return emit(t, result.rows[0]!, kind);
   }

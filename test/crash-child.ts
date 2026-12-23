@@ -33,11 +33,11 @@ const transport = {
       receiptId: "sink-" + mail.attemptId,
     });
   },
-  async verifyAndNormalize() {
-    return { outcome: "invalid" } as const;
+  verifyAndNormalize() {
+    return Promise.resolve({ outcome: "invalid" } as const);
   },
-  async reconcile() {
-    return { outcome: "unsupported" } as const;
+  reconcile() {
+    return Promise.resolve({ outcome: "unsupported" } as const);
   },
 };
 

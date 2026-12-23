@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **0.7.0 · M2-09** · [SonarCloud review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-439d995) simplifies template changes, authentication, SES profile checks and console behavior. Added keyboard and migration equivalence checks and constrained local probe destinations. No schema or wire format change.
+
 - **0.7.0 · PR 2 review** · [Upgrade and recovery checks](docs/roadmap/phases/02-hardening/operations.md#pr-2-review), narrower runtime grants, scoped version history and bounded withdrawal batches, independent SES review fixtures, API availability and throttling alerts, console retry protection and browser checks. Reapply grants and update all environment variables before startup. Renew any named test approval separately. No live traffic approved.
 
 - **0.7.0 · M1-05** · HodeConnect is now the application, repository and package identity. [Email submissions](docs/integration.md) accept an optional `channel` equal to `email`. Existing intents retain their identities. Unsupported channels return 422. The [coordinated upgrade](docs/engineering/delivery.md#hodeconnect-07) requires schema 009, `HC_*` configuration, updated observability rules and the new scope header. Existing database keys and queue history stay valid. [M6-08](docs/roadmap/phases/06-service-mail/README.md) records the conditional SMS assessment.

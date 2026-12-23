@@ -58,16 +58,16 @@ const scalar = (v: unknown): v is Scalar =>
 const variable = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 function entries(value: unknown) {
   if (!record(value) || Object.keys(value).length > 16)
-    throw Error("En çok 16 alanlı bir JSON nesnesi kullan.");
+    throw new Error("En çok 16 alanlı bir JSON nesnesi kullan.");
   return Object.entries(value);
 }
 function read(text: string, label: string) {
   if (text.length > 4096)
-    throw Error(label + " en çok 4096 karakter olabilir.");
+    throw new Error(label + " en çok 4096 karakter olabilir.");
   try {
     return entries(JSON.parse(text.trim() || "{}"));
   } catch {
-    throw Error(
+    throw new Error(
       label + " için geçerli bir JSON nesnesi gir (en fazla 16 alan).",
     );
   }
@@ -82,7 +82,7 @@ function parts(path: string) {
         !["__proto__", "prototype", "constructor"].includes(k),
     )
   )
-    throw Error("Geçersiz alan yolu. Örnek biçim body.template.locale");
+    throw new Error("Geçersiz alan yolu. Örnek biçim body.template.locale");
   return keys;
 }
 function resolve(
@@ -91,10 +91,11 @@ function resolve(
   dynamic?: { now: number; uuid: string },
 ): Scalar {
   if (!scalar(value))
-    throw Error("Alan değeri metin, sayı, boolean veya null olmalı.");
+    throw new Error("Alan değeri metin, sayı, boolean veya null olmalı.");
   if (typeof value !== "string" || !value.includes("{{")) return value;
   const name = /^\{\{([^{}]+)\}\}$/.exec(value)?.[1];
-  if (!name) throw Error("Değişkeni tek başına kullan. Örneğin {{messageId}}");
+  if (!name)
+    throw new Error("Değişkeni tek başına kullan. Örneğin {{messageId}}");
   if (dynamic && name === "uuid") return dynamic.uuid;
   if (dynamic && /^now\+[0-9]{1,6}$/.test(name))
     return (
@@ -103,7 +104,7 @@ function resolve(
         .slice(0, 19) + "Z"
     );
   if (!vars.has(name))
-    throw Error(
+    throw new Error(
       "Değişken bulunamadı. Önce ilgili isteği çalıştır veya değişken adını kontrol et.",
     );
   return vars.get(name)!;
@@ -129,7 +130,7 @@ export function prepare(
         try {
           body = JSON.parse(source);
         } catch {
-          throw Error("Gövde geçerli bir JSON olmalı.");
+          throw new Error("Gövde geçerli bir JSON olmalı.");
         }
       }
       let target = body;
@@ -144,7 +145,7 @@ export function prepare(
           continue;
         }
         if (!record(target) || !Object.hasOwn(target, key))
-          throw Error("Gövde yolu bulunamadı · " + path);
+          throw new Error("Gövde yolu bulunamadı · " + path);
         target = target[key];
       }
       if (
@@ -152,7 +153,7 @@ export function prepare(
         (!Object.hasOwn(target, leaf) &&
           !(keys.length === 0 && leaf === "reference"))
       )
-        throw Error("Gövde alanı bulunamadı · " + path);
+        throw new Error("Gövde alanı bulunamadı · " + path);
       target[leaf] = value;
     } else if (
       Object.hasOwn(fields, path) &&
@@ -163,9 +164,9 @@ export function prepare(
         (path === "headers.Accept" && !accepts.includes(val)) ||
         (path === "headers.Content-Type" && !formats.includes(val))
       )
-        throw Error("Başlıklar sekmesindeki değerlerden birini seç.");
+        throw new Error("Başlıklar sekmesindeki değerlerden birini seç.");
       result[path] = val;
-    } else throw Error("Bu işlemde düzenlenemeyen alan · " + path);
+    } else throw new Error("Bu işlemde düzenlenemeyen alan · " + path);
   }
   return {
     fields: result,
@@ -180,7 +181,7 @@ function responsePath(path: string) {
     !(root === "body" && keys.length) &&
     !(root === "headers" && keys.length === 1)
   )
-    throw Error("Yanıt için status, body.alan veya headers.başlık kullan.");
+    throw new Error("Yanıt için status, body.alan veya headers.başlık kullan.");
   return path;
 }
 
@@ -204,11 +205,13 @@ export function plan(text: string, vars: Variables) {
     } else if (action === "save") {
       for (const [name, path] of entries(params)) {
         if (!variable.test(name) || name === "uuid" || typeof path !== "string")
-          throw Error("save içinde değişken adı ve yanıt yolu kullan.");
+          throw new Error("save içinde değişken adı ve yanıt yolu kullan.");
         saves.set(name, responsePath(path));
       }
     } else
-      throw Error("Yanıt sonrasında yalnızca expect ve save kullanılabilir.");
+      throw new Error(
+        "Yanıt sonrasında yalnızca expect ve save kullanılabilir.",
+      );
   }
   return { checks, saves };
 }

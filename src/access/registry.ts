@@ -82,12 +82,29 @@ export const scope = (a: App) =>
 export const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 export const randomToken = () => randomBytes(32).toString("base64url");
+function validateDelivery(a: App, unique: (value: string) => void) {
+  if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
+    throw new Error("Incomplete sender profiles");
+  if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
+  const r = a.route;
+  if (r.type === "ses-test" && a.catalog?.products.some((p) => p.allowCopies))
+    throw new Error("Named mailbox tests must be single recipient");
+  if (r.type !== "sink") {
+    if (a.enabled && (!a.capacity || !a.sharedSafety))
+      throw new Error("SES requires approved capacity and shared restrictions");
+    if (a.environment !== "staging")
+      throw new Error("Only staging may use SES");
+    for (const k of ["queue", "topic", "configurationSet"] as const)
+      unique([k, r.account, r.region, r[k]].join("/"));
+  }
+}
+
 export function registry(input: unknown): App[] {
   const apps = z.array(application).min(1).parse(input);
   const seen = new Set<string>();
   const unique = (value: string) => {
     if (seen.has(value))
-      throw Error("Duplicate application, credential or provider binding");
+      throw new Error("Duplicate application, credential or provider binding");
     seen.add(value);
   };
   for (const a of apps) {
@@ -102,23 +119,11 @@ export function registry(input: unknown): App[] {
           a.route.type !== "sink" ||
           a.environment !== "development")
       )
-        throw Error(
+        throw new Error(
           "Template editor requires a separate development catalog credential",
         );
     }
-    if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
-      throw Error("Incomplete sender profiles");
-    if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
-    const r = a.route;
-    if (r.type === "ses-test" && a.catalog?.products.some((p) => p.allowCopies))
-      throw Error("Named mailbox tests must be single recipient");
-    if (r.type !== "sink") {
-      if (a.enabled && (!a.capacity || !a.sharedSafety))
-        throw Error("SES requires approved capacity and shared restrictions");
-      if (a.environment !== "staging") throw Error("Only staging may use SES");
-      for (const k of ["queue", "topic", "configurationSet"] as const)
-        unique([k, r.account, r.region, r[k]].join("/"));
-    }
+    validateDelivery(a, unique);
   }
   return apps;
 }
@@ -128,18 +133,17 @@ export function authenticate(
   now: number,
 ) {
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization ?? "")?.[1];
-  if (token) {
-    const hash = Buffer.from(digest(token), "hex");
-    for (const app of apps)
-      for (const key of app.credentials) {
-        if (
-          timingSafeEqual(hash, Buffer.from(key.sha256, "hex")) &&
-          Date.parse(key.expiresAt) > now
-        ) {
-          if (!app.enabled) throw new Problem(403, "forbidden");
-          return { app, key };
-        }
-      }
+  if (!token) throw new Problem(401, "unauthenticated");
+  const hash = Buffer.from(digest(token), "hex");
+  for (const app of apps) {
+    const key = app.credentials.find(
+      (candidate) =>
+        timingSafeEqual(hash, Buffer.from(candidate.sha256, "hex")) &&
+        Date.parse(candidate.expiresAt) > now,
+    );
+    if (!key) continue;
+    if (!app.enabled) throw new Problem(403, "forbidden");
+    return { app, key };
   }
   throw new Problem(401, "unauthenticated");
 }

@@ -117,3 +117,43 @@ Keep deployment and dispatch closed pending the [release checks](../../../engine
 Darwin arm64, Node 22.23.1, pnpm 12.18, Python 3.12 and Docker PostgreSQL 16.15. [Local checks](../../../engineering/delivery.md) included `pnpm verify`, `pnpm test:console`, `pnpm drill:restore`, `pnpm catalog:archive`, `pnpm catalog:preview`, `pnpm ses:drill`, `pnpm bench:load`, `pnpm bench:quota`, `pnpm observe:rules` and `pnpm observe:check`. Only synthetic data and provider doubles. See [remaining acceptance](../../acceptance.md).
 
 Freeze dispatch, editor access and producers on failure. Retain 009, settlements, holds, revocations and template history. Reconcile every scope and deploy a corrected compatible build with matching roles, profiles, contract, telemetry and console files. Repeat the drills before reopening. Never reuse old provider approval.
+
+## SonarCloud review of 439d995
+
+23 December 2026 · M2-09 · Backend and platform · T12, T15, T17, T27, T36–38. The [GitHub check](https://github.com/HodeTech/HodeConnect/runs/158163506428) on [439d995](https://github.com/HodeTech/HodeConnect/commit/439d9958d1b49e172da98c8de0cd23904432696a) ended `cancelled`. It supplied 14 failure annotations and 36 warnings. These are static analysis findings. The check did not report a cause for the cancellation. This record covers all 50 locations in that snapshot. It does not assert complete cloud coverage or a passing quality gate.
+
+### Failure annotations
+
+The local `eslint-plugin-sonarjs` 3.0.7 cognitive complexity rule reproduced the six reported values. The second column measures the same entry points after the change, with a limit of 15. The helper functions in these files also meet that limit.
+
+| Entry point | Before → after | Verification |
+| --- | --- | --- |
+| [Template commands](../../../../src/storage/editor.ts) | 52 → 10 | [Lifecycle tests](../../../../test/library.test.ts) cover preview, version ownership, stale edits and withdrawal. The scope lock still covers the entire change. |
+| [Console request handler](../../../../scripts/explorer/server.ts) | 37 → 10 | [Proxy tests](../../../../test/explorer.test.ts) exercise loopback checks, payload limits, allowed headers and abort propagation. |
+| [SES sendOnce](../../../../src/delivery/ses/send.ts) | 33 → 14 | [Mailbox tests](../../../../test/ses-mailbox.test.ts) exercise recipient policy, typed refusal and unknown outcomes. The adapter makes a single handoff. |
+| [Console tabs](../../../../scripts/explorer/app.js) | 29 → 5 | [Browser checks](../../../../scripts/console-check.mjs) exercise header and body views and preserved retry state. |
+| [Disposable database preparation](../../../../scripts/local.mjs) | 20 → 13 | [Migration rehearsal](../../../../scripts/upgrade-check.mjs) checks owner, rollback, repeated 009 and unchanged definitions. |
+| [Authentication](../../../../src/access/registry.ts) | 16 → 6 | [API tests](../../../../test/api.test.ts) keep expired or unknown credentials separate from disabled applications. |
+
+**Two sorting findings.** [SES profiles](../../../../src/delivery/ses/profile.ts) match opaque digests once per enabled provider profile. Order and locale have no effect. [Tests](../../../../test/ses-drill.test.ts) cover reversal, missing, trailing empty, duplicate and extra entries, sink and disabled profiles.
+
+**Six SQL findings retained.** [006](../../../../db/006.sql) lines 66 and 122, [007](../../../../db/007.sql) line 67 and [009](../../../../db/009.sql) lines 47 and 205 use transaction setting names and JSON keys in independent functions, views and projections. A shared runtime lookup would couple independent migration steps and change their recorded digests. Keep their source intact. At 009 line 16 the line feed is whitespace in a [PostgreSQL string literal](https://www.postgresql.org/docs/16/sql-syntax-lexical.html#SQL-SYNTAX-STRINGS) used by `format`. PostgreSQL 16 executes it successfully. The rehearsal now compares actual routine and ledger view definitions across a failed migration, successful migration and second application. Only the reviewed scope setting may change. Runtime checks verify the resulting policies.
+
+### Warnings
+
+| Count | Action |
+| ---: | --- |
+| 16 | Use explicit `new Error` construction in the example client, overlay and script validation, lab and benchmark harnesses, registry, SES, catalog, render and telemetry paths. Preserve public error envelopes. |
+| 2 | Give [startup](../../../../src/main.ts) configuration errors meaningful internal messages and await startup at module scope. The external diagnostic still exposes only the bounded code. |
+| 5 | Split nested conditionals in the console, [OpenAPI validation](../../../../src/api/openapi.ts), [timing](../../../../src/messages/model.ts), [admission](../../../../src/storage/admission.ts) and [event updates](../../../../src/storage/transaction.ts). Pair the optional SQL assignment and its bound value. |
+| 1 | Consolidate the model import in OpenAPI validation. |
+| 2 | Use optional chaining for the demo profile and child shutdown checks. |
+| 2 | Use one raw pattern for both escapes in the [storage outage check](../../../../scripts/observe-storage.mjs). |
+| 3 | Simplify the [release filename pattern](../../../../scripts/release.mjs), sort a copy of [latency samples](../../../../scripts/review.mjs) and return an explicit promise from the [crash fixture](../../../../test/crash-child.ts). |
+| 2 | Merge the duplicate [tab selector](../../../../scripts/explorer/style.css) and use native [output elements](../../../../scripts/explorer/index.html) for response metrics and status. |
+| 1 | Keep `tabindex="0"` on the named, scrollable response region. Added visible keyboard focus and verified Tab reaches the pane after the copy button. Removing focus would prevent some keyboard users from scrolling long responses. |
+| 2 | Keep HTTP for the isolated [Compose lab](../../../../observability/compose.yaml). Its service probes have no TLS listeners. [Probe requests](../../../../scripts/observe-proof.mjs) now constrain destinations, reject redirects and bound waits. No change to private mTLS. |
+
+### Evidence and rollback
+
+Darwin arm64, Node 22.23.1, pnpm 12.18, Python 3.12 and disposable Docker PostgreSQL 16.15. Ran `pnpm verify`, `pnpm test:console`, `pnpm ses:drill`, `pnpm drill:restore`, `pnpm bench:review` and `pnpm observe:check`. The local SonarJS check ran separately from the release with no new service dependency. No rule exclusions or changes to hosted project settings. No live sends. [Acceptance](../../acceptance.md) still requires hosted analysis and independent review. Roll back with a compatible 009 build and matching console assets, preserving all grants, history, holds and existing delivery decisions. Keep dispatch frozen if the profile inventory cannot be reconciled.

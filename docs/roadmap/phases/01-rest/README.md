@@ -8,7 +8,7 @@
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
-| M1-01 | local | [Local API console](implementation.md#local-api-console) with scoped sender assertions, template discovery, per-recipient alert copies, operation guides, editable requests and checks, scoped contract, recipient boundaries, credential and quota retry hints across persistent connections, validation, discovery and replay after losing the HTTP response | T01, T02, T03, T36 | [Pilot record](implementation.md) |
+| M1-01 | local | [Local API console](implementation.md#local-api-console) with scoped sender assertions, template discovery, per-recipient alert copies, operation guides, keyboard-accessible results, editable requests and checks, scoped contract, recipient boundaries, credential and quota retry hints across persistent connections, validation, discovery and replay after losing the HTTP response | T01, T02, T03, T36 | [Pilot record](implementation.md) |
 | M1-02 | local | Transactional admission, rollback, expiry, cancellation, rendering and recovery after worker loss | T04, T05, T06, T07 | [Pilot record](implementation.md) |
 | M1-03 | local | Feedback, suppressions, ordered events, HTTP cursor recovery, pending effect reconciliation independent of message revisions and deduplication across feed generations, key rotation, scoped reads and duplicate evidence after restart | T08, T09, T10 | [Pilot record](implementation.md) |
 | M1-04 | local | Offline SES fixtures, malformed envelope redrive, simulator-only send guard and sink delivery | T10, T14 | [Pilot record](implementation.md) |

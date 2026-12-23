@@ -22,8 +22,18 @@ test("M3-03 | simulator requires the independently reviewed profile, allows bear
   const other = lab("billing");
   verifySesProfiles(
     [app, other.app],
-    [approved.profile, other.approved.profile].sort().reverse().join(","),
+    [other.approved.profile, approved.profile].join(","),
   );
+  for (const invalid of [
+    approved.profile,
+    approved.profile + "," + approved.profile,
+    [approved.profile, other.approved.profile, ""].join(","),
+    [approved.profile, other.approved.profile, approved.profile].join(","),
+  ])
+    assert.throws(
+      () => verifySesProfiles([app, other.app], invalid),
+      /SES profile review required/,
+    );
   assert.throws(() =>
     verifySesProfiles([{ ...app, workload: "2".repeat(64) }], approved.profile),
   );

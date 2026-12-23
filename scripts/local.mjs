@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
@@ -42,7 +41,7 @@ if (
       )
     : args.length > Number(demo && !consoleDemo))
 )
-  throw Error(usage);
+  throw new Error(usage);
 const project = demo ? process.argv[3] : undefined;
 const preview = project
   ? JSON.parse(readFileSync("contracts/catalog/examples.json", "utf8")).find(
@@ -51,12 +50,11 @@ const preview = project
   : undefined;
 if (
   project &&
-  (!preview ||
-    preview.route.type !== "sink" ||
+  (preview?.route.type !== "sink" ||
     preview.environment !== "development" ||
     !preview.catalog)
 )
-  throw Error("Expected a synthetic catalog product");
+  throw new Error("Expected a synthetic catalog product");
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8" }).trim();
 const dir = mkdtempSync(join(tmpdir(), "hodeconnect-pilot-"));
@@ -84,12 +82,7 @@ function stop(signal) {
   stopping = true;
   abort.abort();
   closeExplorer();
-  if (
-    child &&
-    child.exitCode === null &&
-    child.signalCode === null &&
-    !child.killed
-  ) {
+  if (child?.exitCode === null && child.signalCode === null && !child.killed) {
     child.kill("SIGTERM");
     if (consoleDemo)
       forceExit = setTimeout(() => child.kill("SIGKILL"), 5000).unref();
@@ -110,6 +103,33 @@ function bootstrap(n) {
   if (test && (n === 6 || n === 7)) return migration;
   return "set role hm_migrator;\n" + migration + "\nreset role;";
 }
+async function migrate(admin) {
+  await admin.query(`create role hm_migrator nosuperuser nobypassrls noinherit;
+      grant create on database postgres to hm_migrator;
+      grant create on schema public to hm_migrator;`);
+  await admin.query(bootstrap(1));
+  await admin.query(bootstrap(2));
+  await admin.query(bootstrap(3));
+  if (review) {
+    const { measureCascade } = await import("./review.mjs");
+    await measureCascade(admin, bootstrap(4));
+  } else await admin.query(bootstrap(4));
+  await admin.query(bootstrap(5));
+  const migration = bootstrap(6);
+  if (test) {
+    const { verifyUpgrade } = await import("./upgrade-check.mjs");
+    await verifyUpgrade(admin, migration, bootstrap(7), nonce);
+  } else {
+    await admin.query(migration);
+    await admin.query(bootstrap(7));
+  }
+  await admin.query(bootstrap(8));
+  const upgrade = bootstrap(9);
+  if (test) {
+    const { verifyScopeUpgrade } = await import("./upgrade-check.mjs");
+    await verifyScopeUpgrade(admin, upgrade);
+  } else await admin.query(upgrade);
+}
 async function prepare(port) {
   const admin = new Pool({
     connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,
@@ -122,68 +142,12 @@ async function prepare(port) {
         await admin.query("select 1");
         break;
       } catch {
-        if (i === 59) throw Error("PostgreSQL failed to start");
+        if (i === 59) throw new Error("PostgreSQL failed to start");
         await pause(250);
       }
     }
     await verifyLab(admin, nonce, "postgres");
-    await admin.query(`create role hm_migrator nosuperuser nobypassrls noinherit;
-      grant create on database postgres to hm_migrator;
-      grant create on schema public to hm_migrator;`);
-    await admin.query(bootstrap(1));
-    await admin.query(bootstrap(2));
-    await admin.query(bootstrap(3));
-    if (review) {
-      const { measureCascade } = await import("./review.mjs");
-      await measureCascade(admin, bootstrap(4));
-    } else await admin.query(bootstrap(4));
-    await admin.query(bootstrap(5));
-    const migration = bootstrap(6);
-    if (test) {
-      const { verifyUpgrade } = await import("./upgrade-check.mjs");
-      await verifyUpgrade(admin, migration, bootstrap(7), nonce);
-    } else {
-      await admin.query(migration);
-      await admin.query(bootstrap(7));
-    }
-    await admin.query(bootstrap(8));
-    const upgrade = bootstrap(9);
-    if (test) {
-      const owner = await admin.connect();
-      try {
-        await owner.query("set role hm_migrator");
-        assert(upgrade.includes("commit;"));
-        await assert.rejects(
-          owner.query(upgrade.replace("commit;", "select 1/0; commit;")),
-          { code: "22012" },
-        );
-        await owner.query("rollback");
-        await owner.query("select set_config($1,'legacy',false)", [
-          v1Namespace + ".scope",
-        ]);
-        assert.equal(
-          (await owner.query("select 1 from hm_message")).rowCount,
-          1,
-        );
-        await owner.query(upgrade);
-        await owner.query(upgrade);
-        assert.equal(
-          (
-            await owner.query(`select relname from pg_class where relnamespace in ('public'::regnamespace,'hm_private'::regnamespace)
-          and relkind in ('r','v') and relowner<>current_user::regrole
-          union all select proname from pg_proc where pronamespace in ('public'::regnamespace,'hm_private'::regnamespace)
-          and proowner<>current_user::regrole`)
-          ).rowCount,
-          0,
-        );
-      } finally {
-        owner.release(true);
-      }
-    } else await admin.query(upgrade);
-    if (test) {
-      const { verifyScopeUpgrade } = await import("./upgrade-check.mjs");
-      await verifyScopeUpgrade(admin);
-    }
+    await migrate(admin);
     await admin.query(`create role hodeconnect login password '${rolePassword}' nosuperuser nobypassrls noinherit;
   grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
   grant select,insert,update,delete on hm_message to hodeconnect;
@@ -278,7 +242,7 @@ try {
           sample.route.type !== "sink" ||
           sample.environment !== "development"
         )
-          throw Error("Expected local sample");
+          throw new Error("Expected local sample");
         if (!consoleDemo) delete sample.catalog;
         const entry = {
           ...sample,
@@ -330,7 +294,7 @@ try {
           `export HC_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HC_TOKEN_FILE='${join(dir, "token")}'`,
         );
       }
-      if (stopping) throw Error("Startup cancelled");
+      if (stopping) throw new Error("Startup cancelled");
       child = spawn(
         process.execPath,
         load
@@ -369,7 +333,8 @@ try {
             explorer.listen(3101, "127.0.0.1");
             await once(explorer, "listening");
             console.log("HodeConnect API console · http://127.0.0.1:3101");
-          } else if (!stopping) throw Error("Local demo API failed to start");
+          } else if (!stopping)
+            throw new Error("Local demo API failed to start");
         } catch (error) {
           stop("SIGTERM");
           await exited;

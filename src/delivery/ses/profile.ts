@@ -26,7 +26,7 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
       (sender) => !published(catalog, sender as keyof typeof from).length,
     )
   )
-    throw Error("Incomplete SES profile");
+    throw new Error("Incomplete SES profile");
   return digest(
     canonicalize({
       profile,
@@ -36,12 +36,17 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
 }
 
 export function verifySesProfiles(apps: App[], approved: string | undefined) {
-  const expected = apps
-    .filter((a) => a.enabled && a.route.type !== "sink")
-    .map(sesProfile)
-    .sort();
-  if ((approved ?? "").split(",").sort().join(",") !== expected.join(","))
-    throw Error("SES profile review required");
+  // Profile digests are opaque. Consume each approval exactly once.
+  const approvals = approved ? approved.split(",") : [];
+  const remaining = new Set(approvals);
+  const required = apps.filter(
+    (app) => app.enabled && app.route.type !== "sink",
+  );
+  if (
+    required.length !== approvals.length ||
+    !required.every((app) => remaining.delete(sesProfile(app)))
+  )
+    throw new Error("SES profile review required");
 }
 
 export function verifySesStartup(
@@ -61,6 +66,6 @@ export function verifySesStartup(
       apps.filter((a) => a.route.type !== "sink").length !== 1) ||
     (mode === "intake" && !simulator && !test)
   )
-    throw Error("SES route not authorized");
+    throw new Error("SES route not authorized");
   if (mode !== "intake") verifySesProfiles(apps, env.HC_SES_PROFILES);
 }

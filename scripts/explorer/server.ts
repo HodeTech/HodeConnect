@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
-import { createServer, type IncomingMessage } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
 import { consoleFiles, OverlayMismatch } from "./contract.js";
 import { accepts, formats } from "./steps.js";
 import { digest, registry, scope } from "../../src/access/registry.js";
@@ -34,9 +38,42 @@ async function payload(req: IncomingMessage) {
   return Buffer.concat(parts);
 }
 
+type Stop = (status: number, code: string) => void;
+
+function sameOrigin(req: IncomingMessage, host: string) {
+  return (
+    req.socket.localAddress === "127.0.0.1" &&
+    req.socket.remoteAddress === "127.0.0.1" &&
+    req.headers.host === host &&
+    req.headersDistinct.host?.length === 1 &&
+    (req.headers.origin === undefined ||
+      req.headers.origin === "http://" + host)
+  );
+}
+
+async function relay(result: Response, res: ServerResponse, stop: Stop) {
+  const data = await result.text();
+  if (
+    !/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i.test(
+      result.headers.get("content-type") ?? "",
+    )
+  )
+    return stop(502, "demo_unavailable");
+  for (const key of [
+    "x-request-id",
+    "retry-after",
+    "location",
+    "www-authenticate",
+  ]) {
+    const value = result.headers.get(key);
+    if (value) res.setHeader(key, value);
+  }
+  res.writeHead(result.status).end(data);
+}
+
 export function createExplorer(input: unknown, token: string, port = 3100) {
   if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw Error("Expected a local API port");
+    throw new Error("Expected a local API port");
   const api = "http://127.0.0.1:" + port;
   const app = registry([input])[0]!;
   if (
@@ -52,7 +89,7 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
     app.credentials[0]?.scopes.includes("templates.manage") ||
     app.credentials[0]?.sha256 !== digest(token)
   )
-    throw Error("Expected the local sample sink");
+    throw new Error("Expected the local sample sink");
 
   const contract = consoleFiles(api);
   const files = new Map<string, [string, string]>([
@@ -115,6 +152,70 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
     ],
   ]);
 
+  function serveFile(path: string, res: ServerResponse, stop: Stop) {
+    let file = files.get(path);
+    if (!file) {
+      try {
+        file = contract(path);
+      } catch (error) {
+        if (error instanceof OverlayMismatch) console.error(error.message);
+        stop(503, "demo_contract_invalid");
+        return true;
+      }
+    }
+    if (!file) return false;
+    if (path === "/openapi.yaml")
+      res.setHeader(
+        "Content-Disposition",
+        'attachment; filename="hodeconnect-openapi.yaml"',
+      );
+    res.setHeader("Content-Type", file[0] + "; charset=utf-8");
+    res.end(file[1]);
+    return true;
+  }
+  async function forward(
+    req: IncomingMessage,
+    res: ServerResponse,
+    stop: Stop,
+    path: string,
+    method: string,
+  ) {
+    const headers: Record<string, string> = {
+      authorization: "Bearer " + token,
+      "X-HodeConnect-Expected-Scope": scope(app),
+    };
+    const accept = req.headers.accept ?? "application/json";
+    if (!accepts.includes(accept)) return stop(400, "bad_request");
+    headers.accept = accept;
+    let body: Buffer<ArrayBuffer> | undefined;
+    if (path === "/v1/messages") {
+      const format = req.headers["content-type"];
+      if (!format || !formats.includes(format))
+        return stop(415, "unsupported_media");
+      if (Number(req.headers["content-length"]) > max)
+        return stop(413, "oversized");
+      body = await payload(req);
+      if (!body) return stop(413, "oversized");
+      headers["content-type"] = format;
+      const intent = req.headers["idempotency-key"];
+      if (typeof intent === "string") headers["idempotency-key"] = intent;
+    } else if (
+      req.headers["transfer-encoding"] ||
+      Number(req.headers["content-length"] ?? 0) > 0
+    )
+      return stop(400, "bad_request");
+    if (res.destroyed) return;
+    const pending = new AbortController();
+    res.once("close", () => pending.abort());
+    const result = await fetch(api + path, {
+      method,
+      headers,
+      ...(body ? { body } : {}),
+      redirect: "error",
+      signal: AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]),
+    });
+    await relay(result, res, stop);
+  }
   const server = createServer(
     {
       requestTimeout: 15000,
@@ -143,34 +244,8 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
         res.writeHead(status).end(JSON.stringify({ code }));
       }
       try {
-        if (
-          req.socket.localAddress !== "127.0.0.1" ||
-          req.socket.remoteAddress !== "127.0.0.1" ||
-          req.headers.host !== host ||
-          req.headersDistinct.host?.length !== 1 ||
-          (req.headers.origin !== undefined &&
-            req.headers.origin !== "http://" + host)
-        )
-          return stop(403, "forbidden");
-        let file = files.get(path);
-        if (method === "GET" && !file) {
-          try {
-            file = contract(path);
-          } catch (error) {
-            if (error instanceof OverlayMismatch) console.error(error.message);
-            return stop(503, "demo_contract_invalid");
-          }
-        }
-        if (method === "GET" && file) {
-          if (path === "/openapi.yaml")
-            res.setHeader(
-              "Content-Disposition",
-              'attachment; filename="hodeconnect-openapi.yaml"',
-            );
-          res.setHeader("Content-Type", file[0] + "; charset=utf-8");
-          res.end(file[1]);
-          return;
-        }
+        if (!sameOrigin(req, host)) return stop(403, "forbidden");
+        if (method === "GET" && serveFile(path, res, stop)) return;
         if (!allowed(method, path)) return stop(404, "missing");
         if (
           req.headers["x-hodeconnect-demo"] !== "1" ||
@@ -179,57 +254,7 @@ export function createExplorer(input: unknown, token: string, port = 3100) {
             req.headers["sec-fetch-site"] !== "same-origin")
         )
           return stop(403, "forbidden");
-        const headers: Record<string, string> = {
-          authorization: "Bearer " + token,
-          "X-HodeConnect-Expected-Scope": scope(app),
-        };
-        const accept = req.headers.accept ?? "application/json";
-        if (!accepts.includes(accept)) return stop(400, "bad_request");
-        headers.accept = accept;
-        let body: Buffer<ArrayBuffer> | undefined;
-        if (path === "/v1/messages") {
-          const format = req.headers["content-type"];
-          if (!format || !formats.includes(format))
-            return stop(415, "unsupported_media");
-          if (Number(req.headers["content-length"]) > max)
-            return stop(413, "oversized");
-          body = await payload(req);
-          if (!body) return stop(413, "oversized");
-          headers["content-type"] = format;
-          const intent = req.headers["idempotency-key"];
-          if (typeof intent === "string") headers["idempotency-key"] = intent;
-        } else if (
-          req.headers["transfer-encoding"] ||
-          Number(req.headers["content-length"] ?? 0) > 0
-        )
-          return stop(400, "bad_request");
-        if (res.destroyed) return;
-        const pending = new AbortController();
-        res.once("close", () => pending.abort());
-        const result = await fetch(api + path, {
-          method,
-          headers,
-          ...(body ? { body } : {}),
-          redirect: "error",
-          signal: AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]),
-        });
-        const data = await result.text();
-        if (
-          !/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i.test(
-            result.headers.get("content-type") ?? "",
-          )
-        )
-          return stop(502, "demo_unavailable");
-        for (const key of [
-          "x-request-id",
-          "retry-after",
-          "location",
-          "www-authenticate",
-        ]) {
-          const value = result.headers.get(key);
-          if (value) res.setHeader(key, value);
-        }
-        res.writeHead(result.status).end(data);
+        await forward(req, res, stop, path, method);
       } catch {
         if (!res.destroyed) stop(502, "demo_unavailable");
       }

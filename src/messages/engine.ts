@@ -58,7 +58,7 @@ export function validateCopy(key: Key, body: string) {
     used.length !== fields[key].length ||
     !fields[key].every((name) => used.includes(name))
   )
-    throw Error("Invalid product template variables");
+    throw new Error("Invalid product template variables");
 }
 
 const standard: Record<Key, Record<Locale, Copy>> = {
@@ -117,7 +117,7 @@ function values(
       };
     }
     case "renewal-reminder": {
-      if (!origin) throw Error("Missing billing origin");
+      if (!origin) throw new Error("Missing billing origin");
       const { plan, renewalDate } = t.variables;
       return {
         purpose: "transactional",
@@ -154,7 +154,7 @@ export function compose(
   const { purpose, data } = values(t, origin);
   const { subject, body } = edition?.copy ?? standard[t.key][t.locale];
   const content = body.replace(placeholder, (_, name: string) => {
-    if (!Object.hasOwn(data, name)) throw Error("Missing template value");
+    if (!Object.hasOwn(data, name)) throw new Error("Missing template value");
     return data[name]!;
   });
   const paragraph = "<p>" + escape(content) + "</p>";

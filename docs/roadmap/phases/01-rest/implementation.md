@@ -93,3 +93,7 @@ The [Turkish UI](../../../../scripts/explorer/index.html) and [client](../../../
 ## PR 2 · M1-01 · 23 December 2026
 
 [Console model](../../../../scripts/explorer/contract.ts) checks presets against example responses, complete path coverage and fresh fixtures. [Proxy](../../../../scripts/explorer/server.ts) restricts the origin and listener to loopback and checks the allowed operations against OpenAPI. [Browser test](../../../../scripts/console-check.mjs) covers example changes after 502, replay, CC/BCC, rules and message status at 320, 390 and 1440 pixels in Chromium. The CLI owns a disposable sink. It does not connect to an existing developer session. See [verification and rollback](../02-hardening/operations.md#pr-2-review).
+
+## M1-01 · 23 December 2026 · T01–03, T36
+
+The [console](../../../../scripts/explorer/app.js) now separates request validation, rule application, response display and navigation. [Browser tests](../../../../scripts/console-check.mjs) confirm invalid keys stop before sending, a 502 preserves the draft, response tabs retain the selected delivery and Tab reaches the scrollable response. [Authentication](../../../../src/access/registry.ts) and [API tests](../../../../test/api.test.ts) preserve existing denial and validation results. See the [SonarCloud review](../02-hardening/operations.md#sonarcloud-review-of-439d995) for evidence and rollback.

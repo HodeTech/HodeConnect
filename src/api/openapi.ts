@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import formatPlugin from "ajv-formats";
 import { validateRecipients } from "../messages/recipients.js";
-import type { Sender } from "../messages/model.js";
 import {
+  type Sender,
   type Admission,
   type Message,
   type Event,
@@ -124,11 +124,9 @@ export function submission(body: unknown): Submission {
         error.schemaPath,
       );
       if (branch && Number(branch[1]) !== selected) continue;
-      const field = error.instancePath
-        ? error.instancePath.split("/")[1]
-        : error.keyword === "required"
-          ? error.params.missingProperty
-          : undefined;
+      let field = error.instancePath.split("/")[1];
+      if (!error.instancePath && error.keyword === "required")
+        field = error.params.missingProperty;
       if (field === "sender" && input?.sender !== undefined) continue;
       if (
         field &&

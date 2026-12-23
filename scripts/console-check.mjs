@@ -58,6 +58,19 @@ try {
     assert.equal(payload.template.content.id, "sample-alerts-1");
     assert.equal(payload.channel, "email");
     assert(payload.to.cc && payload.to.bcc);
+    // A validation failure must stop before transport and leave the draft editable.
+    const intent = await page.inputValue("#intent");
+    let sent = 0;
+    page.on("request", (req) => {
+      if (req.url() === origin + "/v1/messages") sent++;
+    });
+    await page.click('[data-view="headers"]');
+    await page.fill("#intent", "short");
+    await page.click("#run");
+    assert.match(await page.textContent("#alert"), /Anahtar 16/);
+    assert.equal(sent, 0);
+    assert.deepEqual(JSON.parse(await page.inputValue("#json")), payload);
+    await page.fill("#intent", intent);
     await page.click("#scriptsTab");
     await page.click("#afterExample");
     await page.click("#beforeExample");
@@ -88,6 +101,7 @@ try {
     assert.deepEqual(await fields(), original);
     const result = JSON.parse(await page.textContent("#result"));
     assert.equal(result.copies.bcc.length, 1);
+    assert.equal(sent, 2, "One simulated 502 followed by one sink submission");
     assert(!JSON.stringify(result).includes("@"));
     assert.match(await page.textContent("#variables"), new RegExp(result.id));
     assert(
@@ -102,6 +116,20 @@ try {
     assert.equal(
       JSON.parse(await page.textContent("#result")).id,
       result.copies.bcc[0].id,
+    );
+    assert.equal(await page.locator("output#metrics").count(), 1);
+    await page.click('[data-view="meta"]');
+    assert(JSON.parse(await page.textContent("#result"))["x-request-id"]);
+    await page.click('[data-view="body"]');
+    assert.equal(
+      JSON.parse(await page.textContent("#result")).id,
+      result.copies.bcc[0].id,
+    );
+    await page.focus("#copyResult");
+    await page.keyboard.press("Tab");
+    assert(
+      await page.locator("#result:focus").count(),
+      "Response pane must be keyboard reachable",
     );
     assert.deepEqual(errors, []);
     await page.close();
