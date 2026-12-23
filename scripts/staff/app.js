@@ -62,6 +62,9 @@ function clear() {
   dirty = false;
   current = null;
   if (dialog.open) dialog.close();
+  $("#confirm").reset();
+  for (const node of dialog.querySelectorAll("strong,p,h2"))
+    node.textContent = "";
   $("#login").hidden = false;
   $("#logout").hidden = true;
   $("#workspace").hidden = true;
@@ -211,7 +214,17 @@ async function report(days = 7) {
   const choose = select(
     [1, 7, 30].map((n) => [n, n + t(" gün", " days")]),
     t("Dönem", "Period"),
-    (n) => report(Number(n)),
+    async (n) => {
+      choose.value = String(days);
+      choose.disabled = true;
+      try {
+        const next = await report(Number(n));
+        view.replaceChildren(next);
+        next.querySelector("select").focus();
+      } finally {
+        choose.disabled = false;
+      }
+    },
   );
   choose.value = String(days);
   const root = box(
@@ -241,6 +254,13 @@ async function report(days = 7) {
         "tag",
       ),
     );
+    const percentage = (value) =>
+      value == null
+        ? "—"
+        : new Intl.NumberFormat(english ? "en" : "tr", {
+            style: "percent",
+            maximumFractionDigits: 2,
+          }).format(value);
     if (!s.admitted)
       root.append(
         el(
@@ -278,12 +298,39 @@ async function report(days = 7) {
         ],
         [t("Şikâyet", "Complaints"), s.complaints],
         [t("Kalıcı ret", "Hard bounce"), s.bounces],
+        [t("Şikâyet oranı", "Complaint rate"), percentage(d.complaintRate)],
+        [t("Kalıcı ret oranı", "Hard bounce rate"), percentage(d.bounceRate)],
         [t("Bekleyen", "Pending"), s.pending],
         [t("Belirsiz", "Unknown"), s.unknown],
         [t("Geciken", "Delayed"), s.delayed],
         [t("Süresi dolan", "Expired"), s.expired],
       ]),
     );
+    if (s.missing_ready)
+      root.append(
+        el(
+          "p",
+          t(
+            "İlk hazır olma zamanı eksik olan örnek sayısı · ",
+            "Missing initial ready samples · ",
+          ) + s.missing_ready,
+          "stale",
+        ),
+      );
+    for (const a of d.ages)
+      root.append(
+        el(
+          "p",
+          a.profile +
+            " · " +
+            a.state +
+            " × " +
+            a.count +
+            t(" · En eski ", " · Oldest ") +
+            a.seconds +
+            " s",
+        ),
+      );
     const ms = (a) => a?.map(Math.round).join(" / ") ?? "—";
     const events = box(
       "card",
@@ -353,7 +400,8 @@ async function report(days = 7) {
     costs.append(
       el("h3", v.currency),
       metrics([
-        [t("Deneme", "Attempts"), v.attempts],
+        [t("Ücretli deneme", "Billable attempts"), v.attempts],
+        [t("Fatura sürümü", "Invoice revision"), v.revision],
         [t("Tahmin", "Estimate"), v.debit],
         [t("Rezerve", "Held"), v.held],
         [t("Fatura", "Invoice"), v.invoiced],
@@ -456,11 +504,16 @@ async function controls() {
       async () => {
         const confirm = await confirmChange(label, info);
         if (!confirm) return;
-        await command(name, {
-          ...confirm,
-          revision: c.revision,
-          ...(key ? { key } : {}),
-        });
+        try {
+          await command(name, {
+            ...confirm,
+            revision: c.revision,
+            ...(key ? { key } : {}),
+          });
+        } catch (e) {
+          if (e.status === 409) await navigate("controls");
+          throw e;
+        }
         await navigate("controls");
       },
       "danger",
@@ -506,12 +559,24 @@ async function navigate(name) {
   dirty = false;
   current = name;
   view.replaceChildren(el("p", t("Yükleniyor…", "Loading…")));
-  const next = await { report, controls, find, library: () => library(ui) }[
-    name
-  ]();
-  view.replaceChildren(next);
   for (const b of $("nav").children)
     b.setAttribute("aria-current", String(b.dataset.name === name));
+  try {
+    const next = await { report, controls, find, library: () => library(ui) }[
+      name
+    ]();
+    view.replaceChildren(next);
+  } catch (e) {
+    if (user)
+      view.replaceChildren(
+        box(
+          "card",
+          el("h1", t("Ekran yüklenemedi", "Unable to load view")),
+          button(t("Yeniden yükle", "Reload"), () => navigate(name)),
+        ),
+      );
+    throw e;
+  }
   const h = view.querySelector("h1");
   if (h) {
     h.tabIndex = -1;

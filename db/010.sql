@@ -1,6 +1,8 @@
 -- M4b-02. Apply as migration owner with writers paused after 009.
 -- Leave missing historical timestamps unknown. Never invent the receipt time.
 begin;
+-- Retain first eligibility while due advances during retry.
+alter table public.hm_message add column initial_due timestamptz;
 alter table public.hm_evidence add column occurred_at timestamptz,
  add column received_at timestamptz;
 alter table public.hm_evidence alter column received_at set default clock_timestamp();

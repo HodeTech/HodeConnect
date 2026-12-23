@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **M4b-01…04** · [Disposable staff panel](docs/runbooks/staff.md) with role checks, cost and event reports and bilingual editor. [Migration 010](db/010.sql) adds receipt and occurrence times. Apply before startup.
+- **M4b-01…04** · [Disposable staff panel](docs/runbooks/staff.md) with role checks, cost and event reports and bilingual editor. [Migration 010](db/010.sql) adds receipt, occurrence and first dispatch eligibility times. Reports exclude retry waits from handoff and reject conflicting invoice revisions. Recheck stale editor and control decisions. Apply before startup.
 
 - **M4-01…05** · [Isolated alert candidate and offline rollout](docs/roadmap/phases/04-rollout/implementation.md), encrypted restore, synthetic outbox and separate identity qualification. Admission uncertainty freezes cancellation recovery. Dedicated temporary sessions replace ambient provider lookup for this candidate. The new production scope requires explicit review and an independent deployment. No live approval.
 

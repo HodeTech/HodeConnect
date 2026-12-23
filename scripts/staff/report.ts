@@ -21,16 +21,19 @@ export function reconcile(
   end: string,
 ) {
   const invoices = new Map<string, z.infer<typeof invoice>>();
+  const revisions = new Map<string, z.infer<typeof invoice>>();
   for (const row of z.array(invoice).max(128).parse(raw)) {
     if (row.scope !== s || row.start !== start || row.end !== end) continue;
-    const prior = invoices.get(row.currency);
+    const key = row.currency + row.revision;
+    const prior = revisions.get(key);
     if (
       prior &&
       prior.revision === row.revision &&
       (prior.total !== row.total || prior.adjustment !== row.adjustment)
     )
       throw new Denied(409);
-    if (!prior || row.revision > prior.revision)
+    revisions.set(key, row);
+    if (row.revision > (invoices.get(row.currency)?.revision ?? 0))
       invoices.set(row.currency, row);
   }
   const currencies = new Set([
@@ -60,11 +63,11 @@ export function reconcile(
 }
 
 const cohort = `with facts as (
- select m.id,m.state,m.admitted,m.due,m.changed,m.profile,
-   l.accepted,l.first_at,l.ack,e.delivered,e.complaint,e.bounce,e.missing
+ select m.id,m.state,m.admitted,m.initial_due as due,m.changed,m.profile,
+   l.accepted,l.first_at,l.transport,(e.delivered or m.state='delivered') delivered,e.complaint,e.bounce,e.missing
  from hm_message m left join lateral (
  select bool_or(outcome='debit') accepted,min(created) first_at,
- min(recorded) filter(where outcome='debit') ack
+ min(recorded-created) filter(where outcome='debit' and recorded>=created) transport
  from hm_ledger where scope=m.scope and message_id=m.id
  ) l on true left join lateral (
  select bool_or(kind='delivered') delivered,bool_or(kind='complaint') complaint,
@@ -79,12 +82,13 @@ select count(*)::int admitted,
  count(*) filter(where bounce)::int bounces,
  count(*) filter(where missing or (delivered or complaint or bounce) and accepted is not true)::int incomplete,
  count(*) filter(where state='unknown')::int unknown,
+ count(*) filter(where first_at is not null and due is null)::int missing_ready,
  count(*) filter(where state='delayed')::int delayed,
  count(*) filter(where state='expired')::int expired,
  count(*) filter(where state in ('queued','scheduled','retry_wait','dispatching'))::int pending,
  max(extract(epoch from (transaction_timestamp()-changed))) filter(where state in ('unknown','delayed'))::float8 oldest,
  percentile_disc(array[0.5,0.95,0.99]) within group(order by extract(epoch from (first_at-due))::float8*1000) filter(where first_at>=due) queue,
- percentile_disc(array[0.5,0.95,0.99]) within group(order by extract(epoch from (ack-first_at))::float8*1000) filter(where ack>=first_at) handoff
+ percentile_disc(array[0.5,0.95,0.99]) within group(order by extract(epoch from transport)::float8*1000) handoff
 from facts`;
 const billing = `select tariff->>'currency' currency,
  coalesce(sum(micros) filter(where outcome='debit'),0)::text debit,
@@ -139,6 +143,11 @@ export async function read(
   from hm_evidence where scope=$1 and received_at>=$2 and received_at<$3 group by 1,2 order by 1 desc,2`,
       args,
     );
+    const ages = await db.query(
+      `select profile,state,count(*)::int count,floor(max(extract(epoch from (transaction_timestamp()-changed))))::int seconds
+      from hm_message where scope=$1 and admitted>=$2 and admitted<$3 and state in ('unknown','expired','delayed') group by profile,state order by profile,state`,
+      args,
+    );
     const feed =
       app.route.type === "sink"
         ? "synthetic"
@@ -153,7 +162,17 @@ export async function read(
       !["missing", "stale"].includes(feed)
         ? summary.delivered / summary.accepted
         : null;
-    return { ...range, summary, rate, feed, arrivals: arrivals.rows };
+    return {
+      ...range,
+      summary,
+      rate,
+      feed,
+      arrivals: arrivals.rows,
+      ages: ages.rows,
+      complaintRate:
+        rate === null ? null : summary.complaints / summary.accepted,
+      bounceRate: rate === null ? null : summary.bounces / summary.accepted,
+    };
   } finally {
     try {
       await db.query("rollback");

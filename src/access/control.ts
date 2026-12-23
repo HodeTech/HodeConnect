@@ -36,6 +36,7 @@ const command = z.union([
   ]),
 ]);
 
+export class ControlConflict extends Error {}
 export async function control(pool: Pool, apps: App[], args: string[]) {
   const [action, s, expected, issue, id] = command.parse(args);
   const app = apps.find((a) => scope(a) === s);
@@ -46,7 +47,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     scopes: c.scopes,
   }));
   if (id && !keys.some((key) => key.id === id))
-    throw Error("Unknown credential");
+    throw new ControlConflict("Unknown credential");
   const db = await pool.connect();
   let discard = false;
   try {
@@ -70,7 +71,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         (action === "resume" && !before.paused) ||
         (action === "pause" && before.paused)
       )
-        throw Error("Refresh status before acting");
+        throw new ControlConflict("Refresh status before acting");
       await db.query(
         `insert into public.hm_control(scope,revision,action,ticket,credential_id)
      values ($1,$2::bigint+1,$3,$4,$5)`,

@@ -167,8 +167,8 @@ export async function admit(
     const state = suppressed ? "suppressed" : initialState;
     const result = await db.query<Row>(
       `insert into hm_message
-   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version,template_id,template_version,base_pin)
-   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning ${columns}`,
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version,template_id,template_version,base_pin,initial_due)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$13) returning ${columns}`,
       [
         s,
         id,

@@ -71,6 +71,15 @@ try {
   }
   const ops = await login("operations", 1440);
   await layout(ops);
+  for (const days of [1, 30]) {
+    const prior = await ops.locator("#view p").first().innerText();
+    await ops.selectOption("#view select", String(days));
+    await ops.waitForFunction(
+      (old) => document.querySelector("#view p")?.textContent !== old,
+      prior,
+    );
+    assert.equal(await ops.inputValue("#view select"), String(days));
+  }
   assert.match(await ops.innerText("#view"), /Bu dönemde mesaj yok/);
   const b = JSON.parse(
     readFileSync("contracts/examples/incident.json", "utf8"),
@@ -190,7 +199,28 @@ try {
       .count(),
     0,
   );
+  await ops.route(
+    origin + "/command",
+    (route) => route.fulfill({ status: 503, json: {} }),
+    { times: 1 },
+  );
   await ops.click("[data-name=controls]");
+  await ops.getByText("Yeniden yükle").click();
+  await ops.waitForSelector("body:not([aria-busy=true])");
+  await ops.route(
+    origin + "/command",
+    async (route) => {
+      const payload = route.request().postDataJSON();
+      await route.continue({
+        postData: JSON.stringify({ ...payload, revision: "1" }),
+      });
+    },
+    { times: 1 },
+  );
+  await ops.getByRole("button", { name: "Gönderimi durdur" }).click();
+  await confirm(ops);
+  await ops.waitForSelector("body:not([aria-busy=true])");
+  await ops.getByText("Etkin", { exact: true }).waitFor();
   await ops.getByRole("button", { name: "Gönderimi durdur" }).click();
   await confirm(ops);
   await ops.getByText("Duraklatıldı").waitFor();

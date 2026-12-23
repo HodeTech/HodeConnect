@@ -201,3 +201,5 @@ M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#son
 ## Staff rehearsal · 23 December 2026
 
 [M4b-01…04](phases/04b-console/implementation.md) cover T03, T09, T13 and T37 locally with the PostgreSQL ledger, loopback library and disposable browser accounts. Human usability, independent MFA custody, real provider invoices and production operation remain unapproved.
+
+First review · 23 December 2026 · M4b-01…04 · [T03, T09, T13, T37](phases/04b-console/implementation.md#first-review--23-december-2026). Confirmed retry isolation, invoice conflicts, period changes and stale-write recovery with synthetic data.

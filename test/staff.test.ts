@@ -145,6 +145,25 @@ test("M4b-02 | one cohort, duplicate evidence, distinct clocks and later complai
   assert.equal(data.summary.complaints, 1);
   assert.equal(data.summary.delivered, 1);
   assert.equal(data.rate, 1);
+  assert.equal(data.complaintRate, 1);
+  assert.equal(data.bounceRate, 0);
+  for (const at of [undefined, Date.now() - 60000]) {
+    const provider = {
+      ...app,
+      route: {
+        type: "ses-simulator" as const,
+        region: "eu-central-1",
+        account: "111111111111",
+        configurationSet: "sample",
+        queue: "test",
+        topic: "test",
+      },
+    };
+    const report = await read(legacy, provider, { days: 7 }, [], at);
+    assert("rate" in report);
+    assert.equal(report.rate, null);
+    assert.equal(report.feed, at ? "stale" : "missing");
+  }
   assert.equal(data.costs[0]!.attempts, 1);
   const timeline = await read(legacy, app, { days: 1, id: m.id });
   assert("timeline" in timeline);
@@ -172,6 +191,13 @@ test("M4b-02 | exact micro units, late invoice corrections, missing and zero", (
     adjustment: 2,
     revision: 2,
   };
+  const inconsistent = [
+    bill,
+    { ...bill, revision: 1 },
+    { ...bill, revision: 1, total: 90 },
+  ];
+  for (const list of [inconsistent, inconsistent.slice().reverse()])
+    assert.throws(() => reconcile([], list, "lab", "a", "b"));
   const rows = [
     bill,
     { ...bill, revision: 1, total: 200 },
@@ -220,4 +246,36 @@ test("M4b-03 | origin, session and process isolation", async (t) => {
     home.headers.get("content-security-policy")!,
     /frame-ancestors 'none'/,
   );
+});
+
+test("M4b-02 | retry backoff does not contaminate the accepted handoff", async () => {
+  const app = setup();
+  app.organization = "staff-retry";
+  app.catalog!.scope = scope(app);
+  for (const product of app.catalog!.products) product.owner = scope(app);
+  let now = Date.now() - 30000;
+  const store = new Store(legacy, vault, () => now);
+  await store.ready(app);
+  const b = submission(
+    JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
+  );
+  b.expiresAt = iso(now + 300000);
+  await store.submit({ app, key: app.credentials[0]! }, b, randomToken());
+  now += 200;
+  const first = await store.claim(app);
+  assert(first);
+  await store.settle(app, first, {
+    outcome: "not_accepted",
+    reason: "throttled",
+  });
+  now += 10000;
+  const second = await store.claim(app);
+  assert(second);
+  now += 125;
+  await store.settleSink(app, second, "retry");
+  const data = await read(legacy, app, { days: 7 });
+  assert("summary" in data);
+  assert.equal(data.summary.queue[0], 200);
+  assert.equal(data.summary.handoff[0], 125);
+  assert.equal(data.costs[0]?.attempts, 1);
 });

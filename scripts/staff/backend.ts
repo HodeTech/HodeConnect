@@ -1,7 +1,9 @@
-import { appendFileSync, readFileSync, existsSync } from "node:fs";
+import { protectedFile } from "../../src/access/tls.js";
+import { decode } from "../../src/shared/json.js";
+import { appendFileSync, existsSync } from "node:fs";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { control } from "../../src/access/control.js";
+import { control, ControlConflict } from "../../src/access/control.js";
 import { scope, randomToken, type App } from "../../src/access/registry.js";
 import { Directory, Denied } from "./access.js";
 import { read } from "./report.js";
@@ -25,7 +27,7 @@ const command = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.enum(["pause", "revoke"]),
     ...change,
-    revision: z.string().regex(/^\d{1,18}$/),
+    revision: z.string().regex(/^(0|[1-9]\d{0,17})$/),
     key: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
@@ -116,7 +118,7 @@ export class Backend {
       const result = await response.json();
       if (!response.ok)
         throw new Denied(
-          response.status,
+          response.status === 401 ? 403 : response.status,
           typeof result.field === "string" ? result.field : undefined,
         );
       return result;
@@ -187,7 +189,7 @@ export class Backend {
     if (c.action === "report") {
       const path = this.journal + ".invoices";
       const invoices = existsSync(path)
-        ? JSON.parse(readFileSync(path, "utf8"))
+        ? decode(protectedFile(path, 65536))
         : [];
       return read(
         this.data,
@@ -209,7 +211,12 @@ export class Backend {
         c.action === "controls"
           ? ["status", s]
           : [c.action, s, c.revision, c.reason, ...(c.key ? [c.key] : [])];
-      const result = await control(this.operator, [this.app], args);
+      const result = await control(this.operator, [this.app], args).catch(
+        (e) => {
+          if (e instanceof ControlConflict) throw new Denied(409);
+          throw e;
+        },
+      );
       return {
         revision: result.revision,
         paused: result.paused,
@@ -291,11 +298,11 @@ export class Backend {
         }) + "\n",
         { flush: true, mode: 0o600 },
       );
+    let output;
     try {
       append("pending");
-      const output = await this.run(c, user.role);
+      output = await this.run(c, user.role);
       append("applied", output.revision);
-      return output;
     } catch (e) {
       if (
         e instanceof Denied &&
@@ -314,5 +321,7 @@ export class Backend {
     } finally {
       this.busy = false;
     }
+    authorize();
+    return output;
   }
 }

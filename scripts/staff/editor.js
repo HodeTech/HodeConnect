@@ -88,14 +88,21 @@ export async function library(ui) {
   }
   async function open(id, creating = false) {
     if (!leave()) return;
+    panel.inert = true;
+    try {
+      await loadTemplate(id, creating);
+    } finally {
+      panel.inert = false;
+    }
+    panel.querySelector("h2")?.focus();
+  }
+  async function loadTemplate(id, creating) {
     const head = await command("head", { id });
     const saved = await version(id, head.latest);
     const schema = saved.definition;
     let expected = head.revision,
       changed = creating;
-    selected = id;
-    choices();
-    setDirty(changed);
+
     const title = el("h2", creating ? t("Yeni şablon", "New template") : id);
     const name = el("input");
     name.placeholder = "custom.outage";
@@ -309,7 +316,9 @@ export async function library(ui) {
       const data = {
         id: target,
         ...confirm,
-        ...(creating ? { base: head.base } : { revision: expected }),
+        ...(creating
+          ? { base: head.base }
+          : { revision: action === "save" ? expected : head.revision }),
         ...(v ? { version: v } : {}),
         ...(["create", "save"].includes(action) ? { copy } : {}),
       };
@@ -323,6 +332,18 @@ export async function library(ui) {
       } catch (e) {
         if (e.status === 412) {
           save.disabled = true;
+          history.inert = true;
+          if (action !== "save") {
+            await open(id);
+            notice(
+              t(
+                "Güncel durum yüklendi. İşlem uygulanmadı.",
+                "Current status loaded. Nothing changed.",
+              ),
+              true,
+            );
+            return;
+          }
           conflict.replaceChildren(
             box(
               "card",
@@ -373,14 +394,16 @@ export async function library(ui) {
     );
     const show = button(t("Önizle", "Preview"), async () => {
       preview.replaceChildren();
-      const snapshot = JSON.stringify(copy);
+      const snapshot = JSON.stringify(copy),
+        language = locale.value;
       const result = await command("preview", {
         id,
         locale: locale.value,
         version: head.latest,
         copy,
       });
-      if (snapshot !== JSON.stringify(copy)) return;
+      if (snapshot !== JSON.stringify(copy) || language !== locale.value)
+        return;
       const frame = el("iframe");
       frame.title = t("Yalıtılmış e-posta", "Isolated email");
       frame.setAttribute("sandbox", "");
@@ -554,6 +577,9 @@ export async function library(ui) {
         ),
       );
     }
+    selected = id;
+    choices();
+    setDirty(changed);
     panel.replaceChildren(
       info,
       fields,
@@ -564,7 +590,6 @@ export async function library(ui) {
       history,
     );
     title.tabIndex = -1;
-    title.focus();
   }
   await refresh();
   return root;

@@ -1,3 +1,4 @@
+import { observeConnectionLoss } from "../../src/access/database.js";
 import { Pool } from "pg";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -34,13 +35,18 @@ process.once(
         flag: "wx",
         mode: 0o600,
       });
-      const pool = (connectionString: string) =>
-        new Pool({
+      const pool = (connectionString: string) => {
+        const db = new Pool({
           connectionString,
           max: 2,
           statement_timeout: 3000,
           connectionTimeoutMillis: 3000,
         });
+        observeConnectionLoss(db, () =>
+          console.error("Staff database interrupted"),
+        );
+        return db;
+      };
       const backend = new Backend(
         app,
         readFileSync(join(dir, "template-token"), "utf8"),
