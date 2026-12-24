@@ -1,0 +1,7 @@
+[Unit]
+Description=Observe atomic installation requests
+[Path]
+PathChanged=/run/hodeconnect/ready
+Unit=hc-pull.service
+[Install]
+WantedBy=default.target

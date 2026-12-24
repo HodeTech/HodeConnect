@@ -25,7 +25,7 @@
 
 ## Bugün nerede duruyoruz?
 
-**14 fazdaki 85 görevin** 36’sı yerelde doğrulandı (`local`), sekizi sürüyor (`active`), 14’ü dış kanıt bekliyor (`blocked`) ve 27’si planlandı (`planned`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı.
+**14 fazdaki 85 görevin** 36’sı yerelde doğrulandı (`local`), 16’sı sürüyor (`active`), 14’ü dış kanıt bekliyor (`blocked`) ve 19’u planlandı (`planned`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı.
 
 | Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |

@@ -418,13 +418,55 @@ try {
         const admin = new Pool({
           connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,
         });
-        const sync = new Pool({ connectionString: env.HC_SYNC_DB });
+        const { deployCheck } = await import("./deploy-check.mjs");
+        const restored = new Pool({
+          connectionString: admin.options.connectionString.replace(
+            /\/postgres$/,
+            "/recovered",
+          ),
+        });
+        const sync = new Pool({
+          connectionString: env.HC_SYNC_DB.replace(/\/postgres$/, "/recovered"),
+        });
         try {
           const { synchronize } = await import("../dist/src/staff/sync.js");
           const issuer = "https://login.test.example.org/realms/test";
           const scope = "hodetech/sample/backend/development";
           const boundary = { issuer, generation, scopes: [scope] };
-          await admin.query(
+          await deployCheck(admin);
+          const backup = execFileSync(
+            "docker",
+            [
+              "exec",
+              container,
+              "pg_dump",
+              "-U",
+              "postgres",
+              "-Fc",
+              "-n",
+              "staff",
+              "postgres",
+            ],
+            { maxBuffer: 16777216 },
+          );
+          const start = performance.now();
+          await admin.query("create database recovered");
+          execFileSync(
+            "docker",
+            [
+              "exec",
+              "-i",
+              container,
+              "pg_restore",
+              "-U",
+              "postgres",
+              "--exit-on-error",
+              "-d",
+              "recovered",
+            ],
+            { input: backup },
+          );
+          await restored.query(
             readFileSync("db/staff/recover.sql", "utf8")
               .replace(":'new_generation'", "'" + generation + "'")
               .replace(":'ticket'", "'LAB-102'"),
@@ -439,13 +481,17 @@ try {
               { sub: "admin", label: "Test", factor: 1, scopes: [scope] },
             ],
           });
-          const result = await admin.query(
+          const result = await restored.query(
             `select locked and readonly and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') and not exists(select from staff.invitation where status in ('requested','approved')) as safe from staff.install`,
           );
           assert.equal(result.rows[0].safe, true);
-          console.log("Staff recovery remains locked after directory refresh");
+          console.log(
+            "Staff restore to isolated database remains locked after directory refresh",
+            Math.ceil(performance.now() - start),
+            "ms",
+          );
         } finally {
-          await Promise.all([sync.end(), admin.end()]);
+          await Promise.all([sync.end(), admin.end(), restored.end()]);
         }
       }
       if (!stopping) process.exitCode = code ?? 1;

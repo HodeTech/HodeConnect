@@ -21,9 +21,9 @@
 | M4c-05 | active | Backend ve güvenlik. Kapsam bazlı yetkilendirme, ikinci kişi onayı, kalıcı denetim, iptal ve belirsiz işlem uzlaştırması | T05, T09, T43 | [Yetki ve denetim](access.md) |
 | M4c-06 | active | UX ve frontend. Giriş, hesabım, üyeler, rol farkları, onaylar, erişim geçmişi ve ortam değiştirme | T41, T42, T43, T44 | [Personel deneyimi](experience.md) |
 | M4c-07 | active | UX, operasyon ve finans. Mesaj takibi, rapor, uygulama ve şablon ekranları, erişilebilirlik ve performans | T03, T13, T37, T44, T45 | [Görev deneyimi](experience.md) |
-| M4c-08 | planned | Yayın ekibi. Zorunlu CI, personel dahil sürüm paketi, bağımlılık dökümü, imzalı kaynak bilgisi ve korumalı kayıt | T12, T46 | [Derleme](delivery.md) |
-| M4c-09 | planned | Platform ve veritabanı ekibi. Teste otomatik kurulum, aynı paketin onaylı terfisi, geçiş kilidi ve geri dönüş | T05, T17, T46, T47 | [Dağıtım](delivery.md) |
-| M4c-10 | planned | Operasyon, UX ve bağımsız inceleyen. Veri kurtarma, oturum iptali, kullanıcı kabulü, olay müdahalesi ve yayın kararı | T09, T13, T16, T17, T44, T45, T47, T48 | [Saha kabulü](delivery.md) |
+| M4c-08 | active | Yayın ekibi. Zorunlu CI, personel dahil sürüm paketi, bağımlılık dökümü, imzalı kaynak bilgisi ve korumalı kayıt | T12, T46 | [Derleme](delivery.md) |
+| M4c-09 | active | Platform ve veritabanı ekibi. Teste otomatik kurulum, aynı paketin onaylı terfisi, geçiş kilidi ve geri dönüş | T05, T17, T46, T47 | [Dağıtım](delivery.md) |
+| M4c-10 | active | Operasyon, UX ve bağımsız inceleyen. Veri kurtarma, oturum iptali, kullanıcı kabulü, olay müdahalesi ve yayın kararı | T09, T13, T16, T17, T44, T45, T47, T48 | [Saha kabulü](delivery.md) |
 
 ## Dört teslim adımı
 
@@ -61,3 +61,5 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 **M4c-06** · [First review of 58d5080 preserved pending outcomes, time limits and filter state and improved focus, read-only mode and access history](experience.md).
 
 **M4c-06** · [Second review of 142397f kept locale through sign-in, preserved recovery references, rejected unchanged grants and added an offline retry path](experience.md).
+
+**M4c-08…10** · [Package the private panel, require protected provenance and exercise serialized migrations, rollback and isolated staff recovery](delivery.md).

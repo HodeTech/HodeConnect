@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4c-08…10** · [Package the private panel, require protected provenance and exercise serialized migrations, rollback and isolated staff recovery](docs/roadmap/phases/04c-platform/delivery.md).
+
 - **M4c-06** · [Second review of 142397f kept locale through sign-in, preserved recovery references, rejected unchanged grants and added an offline retry path](docs/roadmap/phases/04c-platform/experience.md).
 
 - **M4c-06** · [First review of 58d5080 preserved pending outcomes, time limits and filter state and improved focus, read-only mode and access history](docs/roadmap/phases/04c-platform/experience.md).

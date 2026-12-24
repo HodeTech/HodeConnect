@@ -1,0 +1,13 @@
+[Unit]
+Description=HodeConnect private promotion controller
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/hodeconnect/controller
+ExecStart=/usr/bin/node scripts/pull.mjs
+TimeoutStartSec=65min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

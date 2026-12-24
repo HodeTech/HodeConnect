@@ -1,0 +1,228 @@
+// Preinstalled on the private controller independently of candidate images.
+import { createPublicKey, verify } from "node:crypto";
+import { canonicalize } from "json-canonicalize";
+import { z } from "zod";
+import { readFileSync } from "node:fs";
+import { fingerprint, validatePlan } from "../dist/src/platform/plan.js";
+import { files, migrationCount, migrations } from "./migrations.mjs";
+const { sql, checksum, bundle } = migrations((name) =>
+  readFileSync(name, "utf8"),
+);
+export { bundle };
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const decision = z.strictObject({
+  policy: z.literal("hc-install-v1"),
+  operation: z.uuid(),
+  sequence: z.int().positive(),
+  kind: z.enum(["forward", "rollback"]),
+  previous: hash.nullable(),
+  revision: z.string().regex(/^[a-f0-9]{40}$/),
+  image: hash,
+  plan: hash,
+  sql: hash,
+  run: z.int().positive(),
+  attempt: z.int().positive(),
+  backup: hash,
+  preflight: hash,
+  stage: hash.nullable(),
+  issued: z.iso.datetime(),
+  expires: z.iso.datetime(),
+});
+function requireState(valid) {
+  if (!valid) throw Error("Installation held");
+}
+function authorize(plan, input, trust) {
+  const d = decision.parse(input);
+  const production = plan.environment === "production";
+  requireState(
+    plan.environment !== "development" &&
+      production === !!d.stage &&
+      d.image === plan.image &&
+      d.plan === fingerprint(plan) &&
+      d.sql === bundle,
+  );
+  const payload = Buffer.from(canonicalize(d));
+  const identities = new Set();
+  for (const role of ["operator", "reviewer"]) {
+    const key = createPublicKey(trust(role, "key"));
+    requireState(
+      key.asymmetricKeyType === "ed25519" &&
+        verify(
+          null,
+          payload,
+          key,
+          Buffer.from(trust(role, "signature").toString().trim(), "base64url"),
+        ),
+    );
+    identities.add(
+      key.export({ type: "spki", format: "der" }).toString("base64"),
+    );
+  }
+  const now = Date.now();
+  requireState(
+    identities.size === 2 &&
+      Date.parse(d.issued) <= now &&
+      now < Date.parse(d.expires) &&
+      Date.parse(d.expires) - Date.parse(d.issued) <= 3600000,
+  );
+  return d;
+}
+async function transaction(db, body) {
+  await db.query("begin");
+  try {
+    await db.query(
+      "set local lock_timeout='5s'; set local search_path=public,pg_catalog",
+    );
+    await body();
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
+}
+const init = `create schema if not exists hc_release;
+ revoke all on schema hc_release from public;
+ create table if not exists hc_release.migration(position integer primary key, name text unique not null, digest text not null);
+ create table if not exists hc_release.log(
+ sequence bigint primary key, operation uuid unique not null, decision jsonb not null,
+ status text not null check(status in ('pending','observed','held','reconciled')),
+ started timestamptz not null default clock_timestamp(), completed timestamptz, ticket text)`;
+async function install(db, check) {
+  const { rows } = await db.query(
+    "select * from hc_release.migration order by position",
+  );
+  requireState(
+    rows.length <= migrationCount &&
+      rows.every(
+        (r, i) =>
+          r.position === i + 1 &&
+          r.name === files[i] &&
+          r.digest === checksum[i],
+      ),
+  );
+  for (let i = rows.length; i < sql.length; i++) {
+    check();
+    await transaction(db, async () => {
+      // Keep each migration's SET LOCAL settings inside its own transaction.
+      const text = sql[i];
+      const wrapped = /^begin;$/m.test(text);
+      requireState(
+        wrapped === /commit;\s*$/.test(text) &&
+          (wrapped || i >= migrationCount),
+      );
+      await db.query(
+        wrapped
+          ? text.replace(/^begin;$/m, "").replace(/commit;\s*$/, "")
+          : text,
+      );
+      if (i < migrationCount)
+        await db.query("insert into hc_release.migration values($1,$2,$3)", [
+          i + 1,
+          files[i],
+          checksum[i],
+        ]);
+    });
+  }
+}
+export async function deploy(db, value, input, trust, supervise) {
+  const plan = validatePlan(value);
+  const d = authorize(plan, input, trust);
+  const check = () =>
+    requireState(fingerprint(authorize(plan, input, trust)) === fingerprint(d));
+  const {
+    rows: [identity],
+  } = await db.query(`select current_database() as name,current_user as login,
+ not(rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolinherit)
+ and not exists(select from pg_auth_members where member=current_user::regrole) as isolated
+ from pg_roles where rolname=current_user`);
+  requireState(
+    identity.login === "hm_migrator" &&
+      identity.name === plan.database &&
+      identity.isolated,
+  );
+  requireState(
+    (await db.query("select pg_try_advisory_lock(78001,2) as ok")).rows[0].ok,
+  );
+  let pending = false;
+  try {
+    await transaction(db, () => db.query(init));
+    const {
+      rows: [latest],
+    } = await db.query(
+      "select * from hc_release.log order by sequence desc limit 1",
+    );
+    const { rows: active } = await db.query(
+      "select decision from hc_release.log where status='observed' order by sequence desc limit 2",
+    );
+    requireState(
+      !latest ||
+        (["observed", "reconciled"].includes(latest.status) &&
+          d.sequence > Number(latest.sequence)),
+    );
+    requireState(d.previous === (active[0]?.decision.image ?? null));
+    if (d.kind === "rollback")
+      requireState(
+        active[1]?.decision.image === d.image &&
+          active[1].decision.revision === d.revision,
+      );
+    else requireState(!active.some((r) => r.decision.image === d.image));
+    const run = async (phase) => {
+      check();
+      await supervise(phase, d, plan);
+      check();
+    };
+    await run("preflight");
+    await db.query(
+      "insert into hc_release.log(sequence,operation,decision,status) values($1,$2,$3,'pending')",
+      [d.sequence, d.operation, d],
+    );
+    pending = true;
+    await run("freeze");
+    if (
+      (await db.query("select to_regclass('staff.install') as id")).rows[0].id
+    )
+      requireState(
+        (
+          await db.query(
+            `select not exists(select from staff.install where not readonly or locked or generation<>$1 or issuer<>$2) and not exists(select from staff.operation where state='pending') as safe`,
+            [plan.generation, plan.issuer],
+          )
+        ).rows[0].safe,
+      );
+    await install(db, check);
+    for (const phase of [
+      "verify",
+      "api",
+      "feedback",
+      "paused",
+      "panel",
+      plan.environment === "staging" ? "synthetic" : "readonly",
+      "observe",
+    ])
+      await run(phase);
+    requireState(
+      (
+        await db.query(
+          "update hc_release.log set status='observed',completed=clock_timestamp() where operation=$1 and status='pending'",
+          [d.operation],
+        )
+      ).rowCount === 1,
+    );
+    pending = false;
+    return d.operation;
+  } catch (error) {
+    if (pending) {
+      try {
+        await supervise("freeze", d, plan);
+      } finally {
+        await db.query(
+          "update hc_release.log set status='held' where operation=$1 and status='pending'",
+          [d.operation],
+        );
+      }
+    }
+    throw error;
+  } finally {
+    await db.query("select pg_advisory_unlock(78001,2)");
+  }
+}

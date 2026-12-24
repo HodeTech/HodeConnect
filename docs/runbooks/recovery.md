@@ -36,3 +36,7 @@ The lab encrypts the in-memory dump with an independent disposable key and signs
 6. After second review, reopen reads, feedback, then one non-critical canary and finally eligible new admissions. Watch independent alarms. Pause again on mismatch. Record actual timings, lost records, unknowns and corrective work.
 
 **Closeout.** Preserve a redacted timeline and impact per app, confirm subscriber catch-up and rollback ownership, document any permitted risk explicitly and add regression tests to the responsible [phase](../roadmap/README.md).
+
+## M4c installation hold
+
+Stop admissions, delivery and panel writes outside the panel. Preserve the latest independent high-water marks for both `hc_release` tables, the staff generation, directory changes and invalidations. Never accept a lower installation sequence after recovery. [Apply the staff recovery procedure](staff.md) on the isolated target before permitting any session or reconnecting the directory. Resolve pending operations against independently retained outcomes. Verify the database, archived events, environment identity, installation log, current revocations and application controls together. Use the [controller procedure](../roadmap/phases/04c-platform/delivery.md) only after reconciling the actual image on every node. A binary rollback never restores data or authorizes sends.

@@ -36,6 +36,8 @@
     "bench:portal": "pnpm build && node scripts/local.mjs portal-bench",
     "test:staff": "pnpm build && node scripts/staff-check.mjs",
     "demo:ui": "pnpm build && node scripts/local.mjs demo-ui",
+    "deploy:pull": "node scripts/pull.mjs",
+    "release:image": "node scripts/image.mjs",
     "release:check": "node scripts/release.mjs rehearse",
     "drill:restore": "pnpm build && node scripts/local.mjs restore",
     "bench:load": "pnpm build && node scripts/local.mjs load",

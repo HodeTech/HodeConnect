@@ -106,13 +106,26 @@ const migrations = Array.from(
   { length: 10 },
   (_, i) => `db/${String(i + 1).padStart(3, "0")}.sql`,
 );
+const panelAssets = [
+  "staff/index.html",
+  "staff/portal.css",
+  "staff/portal.js",
+  "staff/tasks.js",
+  "staff/editor.js",
+  "staff/style.css",
+];
 const metadata = [
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "db/roles.sql",
   "db/reports.sql",
+  "db/operator.sql",
   "contracts/openapi.yaml",
+  "contracts/staff.openapi.json",
+  "db/staff/001.sql",
+  "db/staff/roles.sql",
+  "db/staff/recover.sql",
   "contracts/templates.openapi.yaml",
   "contracts/openapi.console.overlay.yaml",
   "contracts/catalog/console.json",
@@ -125,6 +138,9 @@ const metadata = [
 function manifest(files) {
   for (const key of [
     "dist/src/main.js",
+    "dist/src/staff/main.js",
+    "dist/src/platform/plan.js",
+    ...panelAssets,
     ...metadata,
     ...migrations,
     ...examples(files),
@@ -158,6 +174,7 @@ function build(source) {
           "scripts/ses",
           "scripts/rollout",
           "scripts/staff",
+          "staff",
           "scripts/explorer",
           "contracts",
           "db",
@@ -198,6 +215,17 @@ function build(source) {
     for (const name of readdirSync(join(root, "db"))) {
       if (/^\d+\.sql$/.test(name)) add("db/" + name);
     }
+    for (const key of panelAssets)
+      add(
+        key,
+        join(
+          root,
+          ["staff/editor.js", "staff/tasks.js", "staff/style.css"].includes(key)
+            ? "scripts"
+            : "",
+          key,
+        ),
+      );
     for (const name of metadata) add(name);
     for (const file of examples(files)) add(file);
     manifest(files);
@@ -348,6 +376,11 @@ function rehearse(allowDirty) {
   );
   for (const key of [
     "db/004.sql",
+    "db/staff/001.sql",
+    "staff/portal.js",
+    "staff/tasks.js",
+    "dist/src/staff/main.js",
+    "contracts/staff.openapi.json",
     "db/010.sql",
     "db/reports.sql",
     "dist/src/main.js",
