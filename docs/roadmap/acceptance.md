@@ -248,3 +248,5 @@ Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream fiel
 - No cloud commands, recipient tests, real account changes or production decisions. Final lease closure and cloud permission removal after the earlier tracking exercise still require independent evidence.
 
 **24 December 2026 · M2-09, M3-02, M4-01, M4b-01…04.** The [second annotation review](phases/02-hardening/operations.md#sonarcloud-review-of-55478e9) covers `55478e9`. The clean local package contained 89 dependencies and passed independent readback plus 18 rejection cases. This is a local packaging exercise. The hosted SonarCloud check was cancelled.
+
+**24 December 2026 · M1-05, M2-09, M3-02, M4-01, M4b-01.** The [14 annotations on `f0f15a3`](phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3) include four retained behaviors with rationale. Keep operator startup, browser and recovery tests separate from hosted analysis. External eligibility is unchanged.

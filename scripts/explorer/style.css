@@ -829,6 +829,7 @@ kbd {
   margin: 0;
 }
 #scripts details {
+  white-space: normal;
   margin: 0 0 20px;
 }
 #scriptsTab.enabled::before {
@@ -891,9 +892,6 @@ kbd {
   border-radius: 8px;
   color: #254587;
   white-space: pre-wrap;
-}
-#scripts details {
-  white-space: normal;
 }
 #guide h3 {
   margin: 24px 0 12px;

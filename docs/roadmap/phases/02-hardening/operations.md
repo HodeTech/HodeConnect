@@ -218,3 +218,16 @@ The first report numbers H and M findings separately. Numbers in parentheses ref
 - Share the fixed Docker executable in the rehearsal. Use native status outputs, explicit exception construction, narrowed expressions, immutable references and consistent path quoting. The local [release rehearsal](../../../../scripts/release.mjs) now also rejects missing 010 and report grants. Keep dirty checkout and invalid command checks separate from the clean package build.
 - On the same local environment, 175 tests plus the receiver, console, staff, 16 SES cases and restore passed. The sandbox browser test initially navigated away before its injected contract error was consumed. Wait for and assert the actual error before testing the normal session. The repeated [sandbox check](../../../../scripts/amazon/check.mjs) passed.
 - [Test and rollback boundaries](#pr-3-review) still apply. Hosted completion and a quality gate require a successful project analysis.
+
+## SonarCloud review of f0f15a3
+
+24 December 2026 · M1-05, M2-05, M2-07, M2-09, M3-02, M4-01, M4b-01 · [Hosted annotations](https://github.com/HodeTech/HodeConnect/runs/159055831282) contained five failures and nine warnings. Ten led to changes. Local SonarJS checks at threshold 15 cover the four extracted workflows in [console contract validation](../../../../scripts/explorer/contract.ts), [proxy forwarding](../../../../scripts/explorer/server.ts), [SES profile startup](../../../../src/delivery/ses/profile.ts) and [restore](../../../../scripts/restore.mjs). Simplify the expected database login, use explicit error and numeric constructors, combine duplicate script styles, supply a guide heading and simplify the limit pattern.
+
+Four annotations retain existing behavior.
+
+- The [SES sender list](../../../../scripts/ses/plan.ts) is canonical input to a reviewed plan digest. Locale-sensitive ordering could change the digest between hosts.
+- The [staff origin comparison](../../../../scripts/staff/server.ts) matches only the loopback listener after both socket addresses and Host have been checked. Substituting HTTPS here would deny valid local commands. [Origin tests](../../../../test/staff.test.ts) reject foreign origins.
+- The API response is a separately scrolling keyboard destination. Removing it from the tab sequence prevents keyboard inspection after copying.
+- The guide is also independently scrollable. Keep it focusable and name it with the active operation title. The [browser suite](../../../../scripts/console-check.mjs) checks both keyboard destinations.
+
+The [local suites](#pr-3-review) passed, including Tab access at 320, 390 and 1440 pixels. The first restore after extraction failed because its scoped consent reader was unavailable in the new helper. Pass the independently read value instead. Two reruns reached comparison in 363 and 411 ms and both kept dispatch frozen. The same rollback applies. No changes to cloud configuration, grants or public API.

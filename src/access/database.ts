@@ -143,6 +143,7 @@ const routines: Record<string, Role[]> = {
 
 export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
   const grants = permissions(role);
+  const login = role === "intake" ? "hm_inbox" : "hm_" + role;
   const functions = Object.entries(routines).map(([name, roles]) => ({
     name: "public." + name,
     allowed: role === "combined" ? roles.length > 0 : roles.includes(role),
@@ -173,11 +174,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
     [
       JSON.stringify(functions),
       grants,
-      role === "operator" || role === "combined"
-        ? null
-        : role === "intake"
-          ? "hm_inbox"
-          : "hm_" + role,
+      role === "operator" || role === "combined" ? null : login,
     ],
   );
   return result.rows[0]?.safe === true;

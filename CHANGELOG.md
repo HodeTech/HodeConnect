@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M1-05, M2-09, M3-02, M4-01, M4b-01** · [Console and startup review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3) covers keyboard access, OpenAPI example verification, proxy forwarding and recovery checks. Existing plan digests remain stable.
+
 - **M2-09, M3-02, M4-01, M4b-01…04** · [Second SonarCloud review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-55478e9) separates delivery and operator checks, preserves shutdown ordering and improves console status announcements. No further API or migration changes.
 
 - **M1-05, M2-09, M2-10, M3-02…03, M4-01…05, M4b-01…04** · [PR #3 corrections](docs/roadmap/phases/02-hardening/operations.md#pr-3-review). The isolated `production` profile requires the current `X-HodeConnect-Expected-Scope` header. Retryable throttles preserve the bounded retry. Product recovery preserves review holds. Reports withhold incomplete delivery rates. Apply [010 once and refresh grants](docs/engineering/delivery.md#schema-010--m4b-02). The [sandbox](docs/runbooks/amazon.md) now requires explicit domain and companion queue approval. Recheck AWS configuration and pending staff operations before restart.

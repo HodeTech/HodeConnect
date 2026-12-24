@@ -573,7 +573,7 @@ function requestOptions() {
   }
   if (
     events() &&
-    (!/^([1-9][0-9]?|100)$/.test(el("limit").value) ||
+    (!/^([1-9]\d?|100)$/.test(el("limit").value) ||
       (el("after").value.trim() &&
         !/^[A-Za-z0-9_-]{16,512}$/.test(el("after").value.trim())))
   ) {

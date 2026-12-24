@@ -98,7 +98,7 @@ function classify(
       const kind = bounceKinds.get(
         bounce.bounceType + "/" + bounce.bounceSubType,
       );
-      if (!kind) throw Error("Inconsistent bounce");
+      if (!kind) throw new Error("Inconsistent bounce");
       return kind;
     }
     case "Reject":

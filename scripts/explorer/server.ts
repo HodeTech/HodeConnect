@@ -328,13 +328,7 @@ export function createExplorer(
     if (message.state === "queued" || message.state === "retry_wait")
       amazon.dispatch(message.id);
   }
-  async function forward(
-    req: IncomingMessage,
-    res: ServerResponse,
-    stop: Stop,
-    path: string,
-    method: string,
-  ) {
+  async function requestData(req: IncomingMessage, stop: Stop, path: string) {
     const headers: Record<string, string> = {
       authorization: "Bearer " + token,
       "X-HodeConnect-Expected-Scope": scope(app),
@@ -359,21 +353,42 @@ export function createExplorer(
       Number(req.headers["content-length"] ?? 0) > 0
     )
       return stop(400, "bad_request");
+    return { headers, body };
+  }
+  async function confirmedBody(
+    amazon: Amazon,
+    req: IncomingMessage,
+    stop: Stop,
+    body: Buffer<ArrayBuffer> | undefined,
+  ) {
+    if (req.headers["x-hodeconnect-confirm"] !== "ses-sandbox" || !body)
+      return stop(403, "forbidden");
+    const reviewed = sandboxSubmission(amazon, body);
+    if ("error" in reviewed)
+      return stop(reviewed.error === "bad_request" ? 400 : 403, reviewed.error);
+    body = reviewed.body;
+    if (!(await amazon.ready())) return stop(503, "ses_not_ready");
+    return body;
+  }
+  async function forward(
+    req: IncomingMessage,
+    res: ServerResponse,
+    stop: Stop,
+    path: string,
+    method: string,
+  ) {
+    const data = await requestData(req, stop, path);
+    if (!data) return;
+    const { headers } = data;
+    let { body } = data;
     if (res.destroyed) return;
     const pending = new AbortController();
     res.once("close", () => pending.abort());
     const submission = path === "/v1/messages";
     if (amazon && submission) {
-      if (req.headers["x-hodeconnect-confirm"] !== "ses-sandbox" || !body)
-        return stop(403, "forbidden");
-      const reviewed = sandboxSubmission(amazon, body);
-      if ("error" in reviewed)
-        return stop(
-          reviewed.error === "bad_request" ? 400 : 403,
-          reviewed.error,
-        );
-      body = reviewed.body;
-      if (!(await amazon.ready())) return stop(503, "ses_not_ready");
+      const approved = await confirmedBody(amazon, req, stop, body);
+      if (!approved) return;
+      body = approved;
     }
     const signal = AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]);
     const result = amazon

@@ -80,33 +80,42 @@ export function verifySesStartup(
     return;
   }
   const prod = apps.find((a) => a.route.type === "ses-canary");
-  if (prod) {
-    if (
-      apps.length !== 1 ||
-      env.HC_PRIVATE !== "yes" ||
-      !["api", "worker", "intake"].includes(mode) ||
-      env.HC_ALLOW_SES_TEST ||
-      env.HC_ALLOW_SIMULATOR ||
-      env.HC_SES_PROFILES ||
-      !env.HC_CANARY_REVIEW
-    )
-      throw new Error("Production route not authorized");
-    const pins = verifyCanary(
-      prod,
-      decode(protectedFile(env.HC_CANARY_REVIEW)),
-      Number(env.HC_EPOCH),
-    );
-    if (mode === "api") {
-      if (env.HC_CANARY_SESSION)
-        throw new Error("API must not receive provider credentials");
-      return;
-    }
-    if (!env.HC_CANARY_SESSION) throw new Error("Missing production session");
-    return approvedSession(
-      decode(protectedFile(env.HC_CANARY_SESSION)),
-      mode === "worker" ? pins.worker : pins.intake,
-    );
+  if (prod) return verifyProduction(prod, apps.length, mode, env);
+  verifyStaging(apps, mode, env);
+}
+function verifyProduction(
+  prod: App,
+  count: number,
+  mode: string,
+  env: NodeJS.ProcessEnv,
+) {
+  if (
+    count !== 1 ||
+    env.HC_PRIVATE !== "yes" ||
+    !["api", "worker", "intake"].includes(mode) ||
+    env.HC_ALLOW_SES_TEST ||
+    env.HC_ALLOW_SIMULATOR ||
+    env.HC_SES_PROFILES ||
+    !env.HC_CANARY_REVIEW
+  )
+    throw new Error("Production route not authorized");
+  const pins = verifyCanary(
+    prod,
+    decode(protectedFile(env.HC_CANARY_REVIEW)),
+    Number(env.HC_EPOCH),
+  );
+  if (mode === "api") {
+    if (env.HC_CANARY_SESSION)
+      throw new Error("API must not receive provider credentials");
+    return;
   }
+  if (!env.HC_CANARY_SESSION) throw new Error("Missing production session");
+  return approvedSession(
+    decode(protectedFile(env.HC_CANARY_SESSION)),
+    mode === "worker" ? pins.worker : pins.intake,
+  );
+}
+function verifyStaging(apps: App[], mode: string, env: NodeJS.ProcessEnv) {
   if (env.HC_CANARY_REVIEW || env.HC_CANARY_SESSION)
     throw new Error("Canary settings require dedicated production");
   const simulator = apps.some((a) => a.route.type === "ses-simulator");

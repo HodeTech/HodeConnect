@@ -289,7 +289,7 @@ function failure(phase, error) {
   );
 }
 
-export async function restoreDrill({ container, admin, env, signal }) {
+function checkDiagnostics() {
   for (const code of [
     "ERR_ASSERTION",
     "42501",
@@ -302,6 +302,37 @@ export async function restoreDrill({ container, admin, env, signal }) {
       error.message.includes(code === "private-data" ? "unclassified" : code),
     );
   }
+}
+async function checkRestoredRoles(restoredAdmin) {
+  // Exercise the restored ACLs without enabling service connections.
+  const acl = await restoredAdmin.connect();
+  try {
+    for (const [login, role] of [
+      ["hm_api", "api"],
+      ["hm_worker", "worker"],
+      ["hm_inbox", "intake"],
+      ["hodeconnect", "combined"],
+    ]) {
+      await acl.query(`begin read only; set local role ${login}`);
+      await verifyRuntime(acl, role);
+      await acl.query("rollback");
+    }
+  } finally {
+    acl.release(true);
+  }
+}
+function checkReopeningHolds(reference, reconciledConsent, guarded, fresh) {
+  // Later attempts and the independent product opt-out prevent reopening.
+  const holds = [];
+  assert(reference.consentAtReview.revision > reference.consentAtDump.revision);
+  assert.deepEqual(reconciledConsent, reference.consentAtReview);
+  if (!reconciledConsent.allowed) holds.push("opt-out");
+  if (guarded.ledgerDigest !== fresh.ledgerDigest) holds.push("attempts");
+  if (guarded.controls.paused) holds.push("paused");
+  assert.deepEqual(holds, ["opt-out", "attempts", "paused"]);
+}
+export async function restoreDrill({ container, admin, env, signal }) {
+  checkDiagnostics();
   const readerURL = labURL(env.HC_DB, "hodeconnect");
   labURL(env.HC_CONTROL_DB, "hm_operator", readerURL.port);
   const targetURL = labURL(
@@ -756,22 +787,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       (select bool_and(not has_database_privilege(login,current_database(),'CONNECT'))
         from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
     assert(Object.values(target).every((value) => value === true));
-    // Exercise the restored ACLs without enabling service connections.
-    const acl = await restoredAdmin.connect();
-    try {
-      for (const [login, role] of [
-        ["hm_api", "api"],
-        ["hm_worker", "worker"],
-        ["hm_inbox", "intake"],
-        ["hodeconnect", "combined"],
-      ]) {
-        await acl.query(`begin read only; set local role ${login}`);
-        await verifyRuntime(acl, role);
-        await acl.query("rollback");
-      }
-    } finally {
-      acl.release(true);
-    }
+    await checkRestoredRoles(restoredAdmin);
     await assert.rejects(
       reader.query("update hm_message set state='queued' where false"),
       { code: "25006" },
@@ -918,17 +934,12 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.equal(guarded.holds, fresh.holds);
     assert.equal(guarded.sharedHolds, fresh.sharedHolds);
     assert.notEqual(guarded.ledgerDigest, fresh.ledgerDigest);
-    // Later attempts and the independent product opt-out prevent reopening.
-    const holds = [];
-    assert(
-      reference.consentAtReview.revision > reference.consentAtDump.revision,
+    checkReopeningHolds(
+      reference,
+      await consent(restoredAdmin),
+      guarded,
+      fresh,
     );
-    const reconciledConsent = await consent(restoredAdmin);
-    assert.deepEqual(reconciledConsent, reference.consentAtReview);
-    if (!reconciledConsent.allowed) holds.push("opt-out");
-    if (guarded.ledgerDigest !== fresh.ledgerDigest) holds.push("attempts");
-    if (guarded.controls.paused) holds.push("paused");
-    assert.deepEqual(holds, ["opt-out", "attempts", "paused"]);
     const readMs = Math.ceil(performance.now() - start);
     assert(readMs <= 900000);
     console.log(
@@ -948,6 +959,11 @@ export async function restoreDrill({ container, admin, env, signal }) {
   } catch (error) {
     failed = failure(phase, error);
   } finally {
+    await cleanupLab();
+  }
+  if (failed) throw failed;
+
+  async function cleanupLab() {
     const cleanup = async (action) => {
       try {
         await action();
@@ -961,7 +977,6 @@ export async function restoreDrill({ container, admin, env, signal }) {
     if (createdRole)
       await cleanup(() => admin.query("drop role hm_restore_reader"));
   }
-  if (failed) throw failed;
 }
 
 if (import.meta.main) {

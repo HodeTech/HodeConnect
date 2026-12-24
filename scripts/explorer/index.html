@@ -376,11 +376,15 @@
       <header>
         <div>
           <div class="caption">API DOKÜMANTASYONU</div>
-          <h2 id="guideTitle"></h2>
+          <h2 id="guideTitle">İşlem kılavuzu</h2>
         </div>
         <button class="outline" id="closeGuide" autofocus>Kapat</button>
       </header>
-      <article id="guideBody" tabindex="0"></article>
+      <article
+        id="guideBody"
+        aria-labelledby="guideTitle"
+        tabindex="0"
+      ></article>
     </dialog>
     <output id="toast" hidden></output>
   </body>

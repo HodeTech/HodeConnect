@@ -201,7 +201,7 @@ export class Store extends Transactions {
         app,
         e.kind,
         e.occurredAt === null
-          ? NaN
+          ? Number.NaN
           : (this.clock() - Date.parse(e.occurredAt)) / 1000,
       );
     else this.obs?.feedback(app, result);
