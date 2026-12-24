@@ -58,7 +58,12 @@ function client(url) {
   return c;
 }
 // A missing or changed installation is never silently replaced on restart.
-export async function database(root, profilePin, name = "hc-amazon-staging") {
+export async function database(
+  root,
+  profilePin,
+  name = "hc-amazon-staging",
+  manage = docker,
+) {
   const path = join(root, "database.json");
   const endpoint = docker([
     "context",
@@ -67,11 +72,11 @@ export async function database(root, profilePin, name = "hc-amazon-staging") {
     "{{.Endpoints.docker.Host}}",
   ]);
   if (!endpoint.startsWith("unix://")) throw new Error("Local Docker required");
-  if (!existsSync(path)) await install(root, path, profilePin, name);
+  if (!existsSync(path)) await install(root, path, profilePin, name, manage);
   return reopen(path, profilePin, name);
 }
 const setupLabel = "com.hodeconnect.install";
-function abandoned(marker, name, path) {
+function abandoned(marker, name, path, manage) {
   if (!existsSync(marker)) return;
   const { pid, token } = JSON.parse(protectedFile(marker));
   if (!Number.isSafeInteger(pid) || pid < 1 || !/^[a-f0-9]{32}$/.test(token))
@@ -82,30 +87,43 @@ function abandoned(marker, name, path) {
   } catch (error) {
     if (error.code !== "ESRCH") throw error;
   }
-  const id = docker([
-    "ps",
-    "-aq",
-    "--no-trunc",
-    "--filter",
-    "name=^/" + name + "$",
-    "--filter",
-    "label=" + setupLabel + "=" + token,
-  ]);
-  if (existsSync(path)) throw new Error("Existing installation");
-  if (/^[a-f0-9]{64}$/.test(id)) docker(["rm", "-fv", id]);
-  rmSync(marker);
-  rmSync(marker + ".ready", { force: true });
+  discardInstall({ marker, name, path, token }, manage);
 }
-async function install(root, path, profilePin, name) {
+function clearMarker(marker) {
+  rmSync(marker + ".ready", { force: true });
+  rmSync(marker);
+}
+function discardInstall({ marker, name, path, token }, manage, container) {
+  // Docker can create a container and then fail before returning its ID.
+  const id =
+    container ||
+    manage([
+      "ps",
+      "-aq",
+      "--no-trunc",
+      "--filter",
+      "name=^/" + name + "$",
+      "--filter",
+      "label=" + setupLabel + "=" + token,
+    ]);
+  if (existsSync(path)) throw new Error("Existing installation");
+  if (id) {
+    if (!/^[a-f0-9]{64}$/.test(id))
+      throw new Error("Unexpected installation container");
+    manage(["rm", "-fv", id]);
+  }
+  clearMarker(marker);
+}
+async function install(root, path, profilePin, name, manage) {
   const marker = join(root, "database.pending");
-  abandoned(marker, name, path);
+  abandoned(marker, name, path, manage);
   const token = randomBytes(16).toString("hex");
   storeFile(marker, { token, pid: process.pid });
   let container;
   try {
     if (existsSync(path)) throw new Error("Existing installation");
     const password = randomToken();
-    container = docker(
+    container = manage(
       [
         "run",
         "-d",
@@ -175,13 +193,10 @@ async function install(root, path, profilePin, name) {
     storeFile(marker + ".ready", data);
     linkSync(marker + ".ready", path);
   } catch (error) {
-    if (container && /^[a-f0-9]{64}$/.test(container) && !existsSync(path))
-      docker(["rm", "-fv", container]);
+    discardInstall({ marker, name, path, token }, manage, container);
     throw error;
-  } finally {
-    rmSync(marker + ".ready", { force: true });
-    rmSync(marker, { force: true });
   }
+  clearMarker(marker);
 }
 async function reopen(path, profilePin, name) {
   const saved = JSON.parse(protectedFile(path));

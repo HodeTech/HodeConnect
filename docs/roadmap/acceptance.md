@@ -250,3 +250,9 @@ Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream fiel
 **24 December 2026 · M2-09, M3-02, M4-01, M4b-01…04.** The [second annotation review](phases/02-hardening/operations.md#sonarcloud-review-of-55478e9) covers `55478e9`. The clean local package contained 89 dependencies and passed independent readback plus 18 rejection cases. This is a local packaging exercise. The hosted SonarCloud check was cancelled.
 
 **24 December 2026 · M1-05, M2-09, M3-02, M4-01, M4b-01.** The [14 annotations on `f0f15a3`](phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3) include four retained behaviors with rationale. Keep operator startup, browser and recovery tests separate from hosted analysis. External eligibility is unchanged.
+
+## PR 3 follow-up on 38453d9
+
+24 December 2026 · M3-02, M4-02, M4b-01, M4b-02 · Platform, product and staff · [Sandbox](phases/03-ses/qualification.md#sandbox-follow-up), [outbox](phases/04-rollout/implementation.md#pending-admissions) and [reports](phases/04b-console/implementation.md#credential-scope-and-reporting).
+
+Local verification on macOS arm64, Node 22.23.1, pnpm 12.18 and disposable Docker PostgreSQL 16. The 176 application tests, receiver test, three browser suites and 16 offline SES cases passed. Checked SES and SNS options against AWS CLI 2.44.1 help. The [previous SonarCloud annotations](https://github.com/HodeTech/HodeConnect/runs/159058341580) match the [four retained behaviors](phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3). No live delivery or change in production approval.

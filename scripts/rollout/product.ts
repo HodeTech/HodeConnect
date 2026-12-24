@@ -138,9 +138,9 @@ export class Pilot {
     if (
       !this.db
         .prepare(
-          "update work set attempted=attempted+1 where business=? and opted=1 and not exists(select 1 from work where cancelling=1) and not exists(select 1 from feed where frozen=1)",
+          "update work set attempted=attempted+1 where business=? and opted=1 and not exists(select 1 from work where cancelling=1 or (business<>? and attempted>0 and message is null)) and not exists(select 1 from feed where frozen=1)",
         )
-        .run(business).changes
+        .run(business, business).changes
     )
       throw new Error("Stopped");
     const generation = this.feed().generation;
@@ -306,7 +306,7 @@ export class Pilot {
   async drain(acknowledge: (business: string) => Promise<void>) {
     const pending = this.db
       .prepare(
-        "select business from effects join work using(business) where done=0 and opted=1 and not exists(select 1 from feed where frozen=1) order by business limit 1",
+        "select business from effects join work using(business) where done=0 and opted=1 and not exists(select 1 from feed where frozen=1) and not exists(select 1 from work where cancelling=1 or (attempted>0 and message is null)) order by business limit 1",
       )
       .get();
     if (!pending) return false;

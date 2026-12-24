@@ -41,7 +41,7 @@ import {
   docker as runDocker,
   storeFile,
 } from "./database.mjs";
-import { checkAWS } from "./aws.mjs";
+import { checkAWS, reviewWindow } from "./aws.mjs";
 import { runtime, settings, recoverLocalState } from "./setup.mjs";
 
 function fixture(root) {
@@ -81,6 +81,18 @@ function fixture(root) {
   storeFile(file, config);
   storeFile(join(root, "review.sha256"), digest(config));
   const verified = settings(root);
+  const selected = settings(root, {
+    HC_SANDBOX_ADDRESSES: "tester@example.org, Other@example.net",
+  });
+  assert.equal(selected.pin, verified.pin);
+  assert.deepEqual(selected.bindings.addresses, [
+    "tester@example.org",
+    "Other@example.net",
+  ]);
+  assert.throws(
+    () => settings(root, { HC_SANDBOX_ADDRESSES: "" }),
+    /address selection/,
+  );
   appendFileSync(file, " ");
   assert.throws(() => settings(root), /Review required/);
   return verified;
@@ -113,6 +125,11 @@ try {
   );
   recoverLocalState(root);
   const verified = await verifyPreflight(application, bindings);
+  // Startup and subsequent AWS calls consume the same interval.
+  assert.deepEqual(reviewWindow(1000, 26000), { delay: 35000, fresh: true });
+  assert.deepEqual(reviewWindow(61000, 121000), { delay: 0, fresh: true });
+  assert.deepEqual(reviewWindow(1000, 91000), { delay: 0, fresh: false });
+  await verifyFailedRun(root, pin, name);
   // Prove a killed setup can be retried and a name collision cannot replace an unrelated container.
   const tokenLabel = randomBytes(16).toString("hex");
   const docker = (...args) => runDocker(args);
@@ -442,6 +459,37 @@ try {
   rmSync(root, { recursive: true, force: true });
 }
 
+async function verifyFailedRun(root, pin, name) {
+  const marker = join(root, "database.pending");
+  const orphan = "a".repeat(64);
+  let removed = false,
+    failCleanup = false;
+  const manage = (args) => {
+    const { token } = JSON.parse(readFileSync(marker, "utf8"));
+    const label = "com.hodeconnect.install=" + token;
+    if (args[0] === "run") {
+      assert(args.includes(label));
+      throw new Error("run interrupted");
+    }
+    if (args[0] === "ps") {
+      assert(args.includes("name=^/" + name + "$"));
+      assert(args.includes("label=" + label));
+      return orphan;
+    }
+    assert.deepEqual(args, ["rm", "-fv", orphan]);
+    if (failCleanup) throw new Error("cleanup failed");
+    removed = true;
+  };
+  await assert.rejects(database(root, pin, name, manage), /run interrupted/);
+  assert(removed && !existsSync(marker));
+  failCleanup = true;
+  await assert.rejects(database(root, pin, name, manage), /cleanup failed/);
+  assert(existsSync(marker));
+  assert(!existsSync(join(root, "database.json")));
+  // Only the mock used this marker. The real interrupted-install drill follows.
+  rmSync(marker);
+}
+
 async function verifyPreflight(app, bindings) {
   const { route: r, from } = app;
   const regional = ":" + r.region + ":" + r.account + ":";
@@ -615,27 +663,70 @@ async function verifyPreflight(app, bindings) {
       },
     },
   };
-  const verify = (source) =>
+  const verify = (source, selection = bindings) =>
     checkAWS(
       app,
-      bindings,
+      selection,
       async (_, cmd, flag, value) =>
         source[flag === "--queue-url" && value.endsWith("-dlq") ? "dlq" : cmd],
     );
   assert(!(await verify(observation)).verified("another@verified.example.org"));
+  const multiple = structuredClone(observation);
+  multiple["list-email-identities"].EmailIdentities.push({
+    IdentityName: "other@example.org",
+    IdentityType: "EMAIL_ADDRESS",
+    VerificationStatus: "SUCCESS",
+  });
+  assert((await verify(multiple)).verified("other@example.org"));
+  const selected = await verify(multiple, {
+    ...bindings,
+    addresses: ["tester@example.org", "waiting@example.net"],
+  });
+  assert(selected.verified("tester@example.org"));
+  assert(!selected.verified("other@example.org"));
+  assert(!selected.verified("waiting@example.net"));
+  assert.deepEqual(
+    selected.worker[0].Condition["ForAllValues:StringLike"]["ses:Recipients"],
+    ["tester@example.org"],
+  );
+  assert.deepEqual(selected.worker[0].Resource, [
+    ses + "configuration-set/" + r.configurationSet,
+    ses + "identity/" + domain,
+    ses + "identity/tester@example.org",
+  ]);
+  await assert.rejects(
+    verify(multiple, { ...bindings, addresses: ["waiting@example.net"] }),
+    /AWS kontrolü/,
+  );
   bindings.domains = ["verified.example.org"];
   const grants = await verify(observation);
   const paged = structuredClone(observation);
   const inventory = paged["list-email-identities"];
   const last = inventory.EmailIdentities.splice(1);
   inventory.NextToken = "second";
-  const extra = await checkAWS(app, bindings, async (_, cmd, flag, value) => {
-    if (cmd === "list-email-identities" && value === "second")
-      return { EmailIdentities: last };
-    return paged[
-      flag === "--queue-url" && value.endsWith("-dlq") ? "dlq" : cmd
-    ];
-  });
+  const subscriptions = paged["list-subscriptions-by-topic"];
+  const lastSubscriptions = subscriptions.Subscriptions.splice(0);
+  subscriptions.NextToken = "more";
+  const extra = await checkAWS(
+    app,
+    bindings,
+    async (_, cmd, flag, value, option, token) => {
+      if (cmd === "list-email-identities" && flag !== undefined) {
+        assert.deepEqual([flag, value], ["--next-token", "second"]);
+        return { EmailIdentities: last };
+      }
+      if (cmd === "list-subscriptions-by-topic" && option !== undefined) {
+        assert.deepEqual(
+          [flag, value, option, token],
+          ["--topic-arn", topic, "--starting-token", "more"],
+        );
+        return { Subscriptions: lastSubscriptions };
+      }
+      return paged[
+        flag === "--queue-url" && value.endsWith("-dlq") ? "dlq" : cmd
+      ];
+    },
+  );
   assert(extra.verified("another@VERIFIED.EXAMPLE.ORG"));
   assert.equal(
     extra.canonical("Named@VERIFIED.EXAMPLE.ORG"),
@@ -657,6 +748,17 @@ async function verifyPreflight(app, bindings) {
     ses + "identity/tester@example.org",
   ]);
   assert.deepEqual(grants.worker[1], tracking);
+  const shared = structuredClone(observation);
+  const companion = { ...bindings, companions: ["companion"] };
+  const subscription = {
+    Protocol: "sqs",
+    Endpoint: "arn:aws:sqs" + regional + "companion",
+    SubscriptionArn: topic + ":companion",
+  };
+  shared["list-subscriptions-by-topic"].Subscriptions.push(subscription);
+  assert.deepEqual((await verify(shared, companion)).worker, grants.worker);
+  subscription.Endpoint = "arn:aws:sqs" + regional + "unlisted";
+  await assert.rejects(verify(shared, companion), /SNS abonelikleri/);
   const reordered = structuredClone(observation);
   reordered["get-role-policy"].PolicyDocument.Statement.reverse();
   assert.deepEqual((await verify(reordered)).worker, grants.worker);

@@ -6,7 +6,7 @@ import { rmSync, existsSync, renameSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { createExplorer } from "../../dist/scripts/explorer/server.js";
 import { randomToken } from "../../dist/src/access/registry.js";
-import { state, checkAWS, sessions } from "./aws.mjs";
+import { state, checkAWS, sessions, reviewWindow } from "./aws.mjs";
 import { controller, database } from "./database.mjs";
 import {
   runtime,
@@ -75,32 +75,25 @@ async function startup(child, expected) {
   if (message.event !== expected || closing)
     throw new Error("Startup interrupted");
 }
-function applySessionScope(bindings) {
-  bindings.domains =
-    process.env.HC_SANDBOX_DOMAINS?.toLowerCase().split(",").filter(Boolean) ??
-    [];
-  bindings.companions = process.env.HC_SANDBOX_COMPANION_QUEUE
-    ? [process.env.HC_SANDBOX_COMPANION_QUEUE]
-    : [];
+async function openSessions(application, bindings) {
+  try {
+    return await sessions(application, bindings);
+  } catch (error) {
+    if (error.message?.startsWith("AWS ")) stage = error.message;
+    throw error;
+  }
 }
 async function start() {
   const check = process.argv[2] === "--check";
   if (process.argv.length !== (check ? 3 : 2))
     throw new Error("Startup interrupted");
-  const { app: application, pin, bindings } = settings(state);
+  const { app: application, pin, bindings } = settings(state, process.env);
   stage = "Önceki oturumu ve bekleyen personel denetim kayıtlarını inceleyin.";
   if (!check) recoverLocalState(state);
   stage =
     "AWS oturumunu pnpm dev:login ile yenileyin ve test izinlerini kontrol edin.";
-  applySessionScope(bindings);
   const checkedAt = performance.now();
-  let roles;
-  try {
-    roles = await sessions(application, bindings);
-  } catch (error) {
-    if (error.message?.startsWith("AWS ")) stage = error.message;
-    throw error;
-  }
+  const roles = await openSessions(application, bindings);
   if (check) {
     console.log(
       "AWS · Profil, SES ve kuyruk kontrolleri geçti. İki geçici oturum alındı. Etkin IAM izinlerini ve KMS politikasını ayrıca doğrulayın. İleti gönderilmedi.",
@@ -161,7 +154,7 @@ async function start() {
       !pending &&
       (await gate.ready()) &&
       !closing &&
-      performance.now() - lastCheck < 90000,
+      reviewWindow(lastCheck).fresh,
     dispatch(id) {
       if (closing || pending || !worker.connected)
         throw new Error("Startup interrupted");
@@ -173,6 +166,11 @@ async function start() {
   });
   explorer.listen(3201, "127.0.0.1");
   await once(explorer, "listening");
+  if (closing) return;
+  expiry = setTimeout(() => stop(), Math.max(0, until - Date.now()));
+  // A slow launch must not expose a console backed by stale approval.
+  if (reviewWindow(lastCheck).delay === 0) await renew();
+  else schedule();
   if (closing) return;
   const staff = launch(
     "dist/scripts/staff/main.js",
@@ -204,26 +202,26 @@ async function start() {
       new Date(until).toISOString() +
       " · Durdurmak için Ctrl+C",
   );
-  expiry = setTimeout(() => stop(), Math.max(0, until - Date.now()));
+  function schedule() {
+    watch = setTimeout(() => {
+      renewal = renew();
+    }, reviewWindow(lastCheck).delay);
+  }
   async function renew() {
     try {
       const started = performance.now();
       currentlyVerified = (await checkAWS(app, bindings)).verified;
       lastCheck = started;
       if (closing) return;
+      if (!reviewWindow(lastCheck).fresh) throw new Error("Stale AWS approval");
       await gate.renew();
-      if (!closing)
-        watch = setTimeout(() => {
-          renewal = renew();
-        }, 60000);
+      if (!reviewWindow(lastCheck).fresh) throw new Error("Stale AWS approval");
+      if (!closing) schedule();
     } catch {
       console.error("AWS veya kuyruk kontrolü geçemedi. Gönderim durduruldu.");
       stop(1);
     }
   }
-  watch = setTimeout(() => {
-    renewal = renew();
-  }, 60000);
   await done.promise;
 }
 try {

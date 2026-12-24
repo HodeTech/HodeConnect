@@ -21,6 +21,7 @@ import {
   randomToken,
   scope,
 } from "../../dist/src/access/registry.js";
+import { testMailbox } from "../../dist/src/delivery/routing.js";
 import { sesProfile } from "../../dist/src/delivery/ses/profile.js";
 import { storeFile } from "./database.mjs";
 import { decode } from "../../dist/src/shared/json.js";
@@ -91,7 +92,7 @@ function verifyAudit(file) {
   }
   if (pending.size) throw new Error("Pending staff change");
 }
-export function settings(root) {
+export function settings(root, env = {}) {
   const file = protectedFile(join(root, "staging.json"), 1048576);
   const pin = digest(file.toString());
   if (protectedFile(join(root, "review.sha256")).toString().trim() !== pin)
@@ -124,6 +125,19 @@ export function settings(root) {
     digest("validation"),
     Date.now() + 3600000,
   );
+  // Session choices must not change the persistent installation's profile pin.
+  if (env.HC_SANDBOX_ADDRESSES !== undefined) {
+    bindings.addresses = env.HC_SANDBOX_ADDRESSES.split(",").map((x) =>
+      x.trim(),
+    );
+    if (!bindings.addresses.every(testMailbox))
+      throw new Error("Invalid sandbox address selection");
+  }
+  bindings.domains =
+    env.HC_SANDBOX_DOMAINS?.toLowerCase().split(",").filter(Boolean) ?? [];
+  bindings.companions = env.HC_SANDBOX_COMPANION_QUEUE
+    ? [env.HC_SANDBOX_COMPANION_QUEUE]
+    : [];
   return { app, bindings, pin };
 }
 function checkedProfile(application, token, workload, until) {

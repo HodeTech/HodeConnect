@@ -366,13 +366,15 @@ test("M4b-02 | late evidence settles cost without inventing direct acknowledgeme
   assert("summary" in data);
   assert.equal(data.summary.handoff, null);
   assert.equal(data.summary.missing_ack, 1);
+  assert.equal(data.costs[0]?.attempts, 1);
+  assert.equal(data.rate, 1);
   await store.settle(app, job, { outcome: "accepted", receiptId: "late" });
   const afterAck = await read(reader, app, { days: 7 });
   assert("summary" in afterAck);
   assert.equal(afterAck.summary.missing_ack, 0);
   assert.equal(afterAck.summary.delivered, 1);
-  assert.equal(data.costs[0]?.attempts, 1);
-  assert.equal(data.rate, 1);
+  assert.equal(afterAck.costs[0]?.attempts, 1);
+  assert.equal(afterAck.rate, 1);
 });
 
 test("M4b-02 | bucket soft bounces and provider suppressions separately, withhold delayed rates", async () => {

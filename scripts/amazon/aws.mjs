@@ -54,8 +54,15 @@ async function aws(...args) {
 function requireCheck(ok, name) {
   if (!ok) throw new Error("AWS kontrolü başarısız · " + name);
 }
-// AWS CLI ordinarily auto-paginates. Refuse truncated or cyclic inventories.
-async function inventory(call, service, command, field, ...params) {
+// SES returns a service token. SNS uses the CLI paginator. Refuse cyclic inventories.
+async function inventory(
+  call,
+  service,
+  command,
+  field,
+  tokenOption,
+  ...params
+) {
   const rows = [],
     seen = new Set();
   let token;
@@ -64,7 +71,7 @@ async function inventory(call, service, command, field, ...params) {
       service,
       command,
       ...params,
-      ...(token ? ["--starting-token", token] : []),
+      ...(token ? [tokenOption, token] : []),
     );
     requireCheck(Array.isArray(page?.[field]), "liste biçimi");
     rows.push(...page[field]);
@@ -143,7 +150,11 @@ function recipientInventory(identities, bindings) {
       /[`$*?{}]/.test(name)
     )
       continue;
-    if (item.IdentityType === "EMAIL_ADDRESS" && testMailbox(name))
+    if (
+      item.IdentityType === "EMAIL_ADDRESS" &&
+      testMailbox(name) &&
+      (bindings.addresses === undefined || bindings.addresses.includes(name))
+    )
       addresses.add(name);
     if (
       item.IdentityType === "DOMAIN" &&
@@ -170,6 +181,11 @@ function recipientInventory(identities, bindings) {
     (addresses.has(address) ||
       domains.has(address.split("@")[1]?.toLowerCase() ?? ""));
   return { addresses, domains, recipients, verified, canonical };
+}
+// Measure from the start of each inventory, including startup and request latency.
+export function reviewWindow(lastCheck, now = performance.now()) {
+  const age = now - lastCheck;
+  return { delay: Math.max(0, 60000 - age), fresh: age < 90000 };
 }
 export async function checkAWS(app, bindings, call = aws) {
   const r = app.route,
@@ -226,7 +242,13 @@ export async function checkAWS(app, bindings, call = aws) {
       "All",
     ),
     call("cloudformation", "describe-stacks", "--stack-name", bindings.stack),
-    inventory(call, "sesv2", "list-email-identities", "EmailIdentities"),
+    inventory(
+      call,
+      "sesv2",
+      "list-email-identities",
+      "EmailIdentities",
+      "--next-token",
+    ),
     call("sns", "get-topic-attributes", "--topic-arn", topic),
   ]);
   const current = stack.Stacks?.[0];
@@ -317,6 +339,7 @@ export async function checkAWS(app, bindings, call = aws) {
     "sns",
     "list-subscriptions-by-topic",
     "Subscriptions",
+    "--starting-token",
     "--topic-arn",
     topic,
   );
@@ -466,7 +489,10 @@ async function assume(arn, statements) {
       Version: "2012-10-17",
       Statement: statements,
     });
-    requireCheck(policy.length <= 2048, "geçici AWS oturum politikası boyutu");
+    requireCheck(
+      policy.length <= 2048,
+      "Geçici AWS oturum politikası çok büyük. HC_SANDBOX_ADDRESSES ile daha az adres seçerek boyutu azaltabilirsiniz.",
+    );
     writeFileSync(file, policy, { mode: 0o600, flag: "wx" });
     return await aws(
       "sts",

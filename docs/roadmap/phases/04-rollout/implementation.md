@@ -25,3 +25,7 @@ M4-01…05. Two fresh reviewers checked provider isolation and recovery. The pro
 ## PR 3 recovery review
 
 24 December 2026 · M4-01…05. [Gate](../../../../src/storage/gate.ts), [producer](../../../../scripts/rollout/product.ts), [decision](../../../../scripts/rollout/decision.ts) and [tests](../../../../test/rollout.test.ts) cover bounded retry, direct acknowledgement, unknown and rejected admissions, cancellation after delivery, durable holds and evidence types. The reference effect handler may repeat after a crash. Deduplicate by business identity across generations. [Restore](../../../../scripts/restore.mjs) reads synthetic consent independently. See [local evidence](../../acceptance.md#pr-3-local-review). Independent recipient, billing, identity and pager evidence remains open. Freeze and reconcile before rollback under the [isolated procedure](../../../runbooks/rollout.md).
+
+## Pending admissions
+
+24 December 2026 · [PR #3 checks](../../acceptance.md#pr-3-follow-up-on-38453d9) · M4-02 · T01, T05, T08. The [synthetic outbox](../../../../scripts/rollout/product.ts) keeps exact replay available without freezing the feed. Other jobs stop before submission. An unresolved admission or cancellation prevents effect acknowledgement. [Regression tests](../../../../test/rollout.test.ts) cover lost responses, cancellation timeout and resumption. On rollback stop both consumers and reconcile the original intent before reopening. Product staging evidence is still required.

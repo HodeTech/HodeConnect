@@ -1,5 +1,7 @@
 # M3 · Amazon SES qualification
 
+**24 December 2026.** M3-02 · [Sandbox follow-up](qualification.md#sandbox-follow-up) covers recipient selection, AWS refresh timing and interrupted Docker setup.
+
 **24 December 2026.** M3-02, M3-03 · [Offline sandbox review](qualification.md#pr-3-sandbox-review) covers explicit domain scope and interrupted local installation. Live requalification remains open.
 
 **23 December 2026 · M3-02, M3-03, M3-05.** [Stockholm access review](qualification.md#stockholm-access-review) records the console refusal, redacted diagnostics, shutdown and subsequent regional access review. The owner-approved response to AWS Support is on file. The separately approved [timed sandbox test](qualification.md#timed-sandbox-test) also returned a permission denial. After correcting the [tracking override permission](qualification.md#tracking-override), a fresh test reached delivery. Keep dispatch off outside the approved window. Regional production access remains open for review.

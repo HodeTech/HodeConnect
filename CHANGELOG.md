@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M3-02, M4-02, M4b-01…02** · [PR #3 follow-up](docs/roadmap/acceptance.md#pr-3-follow-up-on-38453d9). Select individual sandbox addresses per launch, paginate SES and SNS correctly and renew from the previous check’s start. Preserve interrupted database setup markers on cleanup failure. Block unrelated submissions and downstream effects during unresolved admissions. [Rollback to 009](docs/engineering/delivery.md#schema-010--m4b-02) requires compatible intake grants.
+
 - **M1-05, M2-09, M3-02, M4-01, M4b-01** · [Console and startup review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3) covers keyboard access, OpenAPI example verification, proxy forwarding and recovery checks. Existing plan digests remain stable.
 
 - **M2-09, M3-02, M4-01, M4b-01…04** · [Second SonarCloud review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-55478e9) separates delivery and operator checks, preserves shutdown ordering and improves console status announcements. No further API or migration changes.

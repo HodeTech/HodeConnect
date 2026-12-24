@@ -599,6 +599,9 @@ test("M4-02 | lost response and opt-out freeze until a known receipt can be canc
   try {
     p.stage("one", body, true, true);
     await assert.rejects(p.send("one"), /lost/);
+    p.stage("two", body, true, true);
+    await assert.rejects(p.send("two"), /Stopped/);
+    assert.equal(p.snapshot().feed.frozen, 0);
     await assert.rejects(p.page(), /Pending/);
     await assert.rejects(p.withdraw("one"), /Unknown admission/);
     assert.equal(p.snapshot().feed.frozen, 1);
@@ -654,6 +657,55 @@ test("M4-02 | first refusal permits progress, pending cancellation blocks new wo
   } finally {
     p.close();
   }
+});
+test("M4-02 | effects wait for unresolved submissions and cancellations without freezing replay", async (t) => {
+  const body = sample("incident");
+  body.expiresAt = iso(Date.now() + 90000);
+  const delivered: Message = {
+    id: "first",
+    state: "delivered",
+    revision: 2,
+    expiresAt: body.expiresAt,
+    acceptedAt: iso(Date.now()),
+    updatedAt: iso(Date.now()),
+  };
+  let calls = 0,
+    cancelPending = true;
+  const pilot = new Pilot(":memory:", "lab/p/service/staging", {
+    submit: async () => {
+      calls++;
+      if (calls === 1) return delivered;
+      if (calls === 2) throw new Error("lost");
+      return { ...delivered, id: "second", state: "queued", revision: 1 };
+    },
+    cancel: async () => {
+      if (cancelPending) throw new Error("timeout");
+      return { ...delivered, id: "second", state: "cancelled" };
+    },
+    status: async () => delivered,
+    events: async () => ({ items: [], nextCursor: "idle" }),
+  });
+  t.after(() => pilot.close());
+  pilot.stage("first", body, true, true);
+  pilot.stage("second", body, true, true);
+  await pilot.send("first");
+  await assert.rejects(pilot.send("second"), /lost/);
+  const effects: string[] = [];
+  const drain = () =>
+    pilot.drain(async (key) => {
+      effects.push(key);
+    });
+  assert.equal(await drain(), false);
+  assert.equal(await pilot.send("second"), "second");
+  await assert.rejects(pilot.withdraw("second"), /timeout/);
+  assert.equal(pilot.snapshot().feed.frozen, 0);
+  assert.equal(await drain(), false);
+  assert.deepEqual(effects, []);
+  cancelPending = false;
+  await pilot.withdraw("second");
+  assert.equal(await drain(), true);
+  assert.equal(await drain(), false);
+  assert.deepEqual(effects, ["first"]);
 });
 test("M4-05 | ambiguous outage pages once independently and never resends after expiry", async () => {
   let now = Date.now();

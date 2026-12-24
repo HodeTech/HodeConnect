@@ -1,5 +1,7 @@
 # M4 · Controlled product rollout
 
+**24 December 2026.** M4-02 · [Pending admissions](implementation.md#pending-admissions) now block other jobs and downstream effects.
+
 **24 December 2026.** M4-01…05 · [Retry and recovery review](implementation.md#pr-3-recovery-review) covers a throttled canary, uncertain admissions and evidence validation. The live gate stays closed.
 
 **23 December 2026 · [Decision 0013](../../../decisions/0013-controlled-release.md).** Local development and both review rounds are complete. The task states track external qualification. Synthetic evidence cannot satisfy entry or authorize rollout.

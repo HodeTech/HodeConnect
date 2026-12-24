@@ -34,3 +34,7 @@ Local verification on Node 22.23.1, pnpm 12.18, PostgreSQL 16.15 and Chromium. `
 ## PR 3 staff review
 
 24 December 2026 · M4b-01…04. [Backend](../../../../scripts/staff/backend.ts), [reports](../../../../scripts/staff/report.ts), [session handling](../../../../scripts/staff/app.js) and [editor](../../../../scripts/staff/editor.js) separate incomplete outcomes and preserve uncertain writes across staging startup. [Report tests](../../../../test/staff.test.ts) use restricted grants. [Browser tests](../../../../scripts/staff-check.mjs) verify late requests, errors, keyboard focus and small screens. [Local evidence](../../acceptance.md#pr-3-local-review) excludes live operator custody, invoices and assistive technology acceptance. On rollback stop the panel, reconcile pending changes and retain its journal. Follow the [staff runbook](../../../runbooks/staff.md).
+
+## Credential scope and reporting
+
+24 December 2026 · [PR #3 checks](../../acceptance.md#pr-3-follow-up-on-38453d9) · M4b-01, M4b-02 · T09, T13. The [launcher](../../../../scripts/amazon/setup.mjs) replaces its application token at each start. Use a [scope pause](../../../runbooks/staff.md) to stop across restarts. The [report test](../../../../test/staff.test.ts) checks one billable attempt and an unchanged delivery rate before and after a late acknowledgement. Retain column-level intake grants during [rollback](../../../engineering/delivery.md#schema-010--m4b-02). External invoice reconciliation remains open.
