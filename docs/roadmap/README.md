@@ -1,5 +1,7 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
+**25 Aralık 2026 · [Uygulama entegrasyonu](../integrations/email.md).** Üç ürün akışı için mTLS ve yerel teslimat denendi. Yeni portal ve konsol aynı demo verisini kullanıyor. [Stockholm hesap kontrolünde](phases/03-ses/qualification.md#regional-status) iki alan adı doğrulandı. SES üretim erişimi `DENIED`. M3 ve M4c saha kabulü açık.
+
 **25 Aralık 2026 · [M4c yerel uygulama kaydı](phases/04c-platform/README.md).** Dört adım ve sekiz inceleme turu `development` dalında tamamlandı. [Yeni personel panelini](../runbooks/staff.md#yalıtılmış-panel-denemesi) `pnpm demo:portal` ile yerelde açabilirsiniz. On görev gerçek ortam kanıtı bekliyor. [Saha kabulü](acceptance.md#m4c-plan) ve canlı kurulum açık.
 
 **24 Aralık 2026 · [PR #3](https://github.com/HodeTech/HodeConnect/pull/3) tamamlandı.** 18 commit ve 122 dosyalık çalışma [e57bcfc](https://github.com/HodeTech/HodeConnect/commit/e57bcfcb58f3a2381491bda36e72eb41d601a3fc) ile `main` dalına alındı. [PR, development ve main için sentetik doğrulama geçti](acceptance.md#pr-3-merge). SonarCloud analizi iptal edildi.
@@ -39,7 +41,7 @@ Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/re
 
 **24 görev dış kanıt bekliyor.** [M3](phases/03-ses/README.md) için beş sağlayıcı doğrulaması, [M4](phases/04-rollout/README.md) için beş ürün ve operasyon kabulü, [M4b](phases/04b-console/README.md) için dört personel ve raporlama kabulü, [M4c](phases/04c-platform/README.md) için on kimlik, kullanıcı deneyimi, ortam ve yayın görevi `blocked` olarak izleniyor. Her biri için yerel geliştirme ve kalan kanıt ilgili fazda ayrıldı.
 
-**Stockholm SES · son kayıt 23 Aralık.** [İki alan adı ve DKIM](phases/03-ses/qualification.md#stockholm-staging) doğrulandı. [İzinli posta kutusu denemelerinden birinde](phases/03-ses/qualification.md#named-mailbox-exercise) alıcı teslimatı doğruladı. [İzleme izni düzeltildikten sonraki ayrı denemede](phases/03-ses/qualification.md#tracking-override) SES kabulü ile teslimat olayı eşleşti. [Son kayıtlı bölge sorgusunda](phases/03-ses/qualification.md#stockholm-access-review) üretim erişimi kapalıydı (`DENIED`). AWS ek yanıtı aldı. Yeni karar ve güncel bölge izni ayrıca doğrulanmalı.
+**Stockholm SES · son kayıt 25 Aralık.** [İki alan adı ve DKIM](phases/03-ses/qualification.md#stockholm-staging) doğrulandı. [İzinli posta kutusu denemelerinden birinde](phases/03-ses/qualification.md#named-mailbox-exercise) alıcı teslimatı doğruladı. [İzleme izni düzeltildikten sonraki ayrı denemede](phases/03-ses/qualification.md#tracking-override) SES kabulü ile teslimat olayı eşleşti. [Ek yanıttan](phases/03-ses/qualification.md#stockholm-access-review) sonra [hesap ve iki alan adı yeniden sorgulandı](phases/03-ses/qualification.md#regional-status). Bölgesel üretim erişimi kapalı (`DENIED`).
 
 **Kanal kapsamı.** HodeConnect şu anda yalnız e-postayı destekler. [M6-08](phases/06-service-mail/README.md) SMS için olası ürün ihtiyacı ve teknik koşulların değerlendirilmesidir. Sağlayıcı seçimi ve SMS gönderimi açık değildir.
 

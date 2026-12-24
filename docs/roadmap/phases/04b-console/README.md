@@ -1,5 +1,7 @@
 # M4b · Operator experience and reporting
 
+**25 December 2026 · M4b-03, M4b-04.** [Shared task screens](../04c-platform/experience.md) now run in both launchers and the private portal. [Implementation links](implementation.md) reflect the move. Local authentication stays out of the private package.
+
 **Handoff to [M4c](../04c-platform/README.md).** The next phase owns persistent staff identities, hosted sessions, usability studies and deployment. M4b retains the original product, report and operator acceptance criteria.
 
 **24 December 2026 · [PR #3 merged](../../acceptance.md#pr-3-merge).** M4b-01…04 · All four local implementations and their regression tests are complete on `main`. The table tracks field acceptance under [decision 0013](../../../decisions/0013-controlled-release.md).

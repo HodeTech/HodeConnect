@@ -29,12 +29,8 @@ export const awsEnv = {
   AWS_PAGER: "",
   AWS_CLI_AUTO_PROMPT: "off",
 };
-export const awsOptions = [
-  "--profile",
-  "hodeconnect",
-  "--region",
-  "eu-north-1",
-];
+const region = "eu-north-1";
+export const awsOptions = ["--profile", "hodeconnect", "--region", region];
 async function aws(...args) {
   try {
     const { stdout } = await run(
@@ -50,6 +46,53 @@ async function aws(...args) {
         " başarısız. Oturum için pnpm dev:login çalıştırın.",
     );
   }
+}
+// Read-only account/identity snapshot. No role assumption or delivery permission.
+export async function mailStatus(domains, call = aws) {
+  if (
+    !domains.length ||
+    domains.length > 10 ||
+    !domains.every(
+      (domain) =>
+        domain.length <= 253 &&
+        /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain),
+    )
+  )
+    throw new Error(
+      "Bir ila on gönderici alan adı girin. Örnek · pnpm mail:status example.org",
+    );
+  const account = await call("sesv2", "get-account");
+  const identities = [];
+  for (const domain of new Set(domains)) {
+    const identity = await call(
+      "sesv2",
+      "get-email-identity",
+      "--email-identity",
+      domain,
+    );
+    identities.push({
+      domain,
+      verified: identity.VerifiedForSendingStatus === true,
+      dkim:
+        identity.DkimAttributes?.SigningEnabled === true &&
+        identity.DkimAttributes.Status === "SUCCESS",
+      mailFrom:
+        identity.MailFromAttributes?.MailFromDomain === "bounce." + domain &&
+        identity.MailFromAttributes.MailFromDomainStatus === "SUCCESS" &&
+        identity.MailFromAttributes.BehaviorOnMxFailure === "REJECT_MESSAGE",
+    });
+  }
+  const review = account.Details?.ReviewDetails?.Status;
+  return {
+    region,
+    sending: account.SendingEnabled === true,
+    healthy: account.EnforcementStatus === "HEALTHY",
+    productionAccess: account.ProductionAccessEnabled === true,
+    review: ["PENDING", "GRANTED", "DENIED", "FAILED"].includes(review)
+      ? review
+      : "UNKNOWN",
+    identities,
+  };
 }
 function requireCheck(ok, name) {
   if (!ok) throw new Error("AWS kontrolü başarısız · " + name);

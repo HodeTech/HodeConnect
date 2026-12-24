@@ -1,9 +1,10 @@
+import { shell } from "./shell.js";
 import { tasks } from "./tasks.js";
 import { library } from "./editor.js";
 const $ = (s) => document.querySelector(s),
   view = $("#view"),
   note = $("#notice"),
-  dialog = $("dialog");
+  dialog = $("#confirm").parentElement;
 let english = false,
   session = "",
   user,
@@ -80,10 +81,12 @@ function clear() {
     node.textContent = "";
   $("#login").hidden = false;
   $("#logout").hidden = true;
-  $("#workspace").hidden = true;
+  $("aside").hidden = true;
+  $("#foot").replaceChildren();
   for (const id of ["#view", "nav", "#scope", "#identity"])
     $(id).replaceChildren();
   $("#login form").reset();
+  $("#scope").className = "";
   $("#login input").focus();
 }
 function message(status) {
@@ -272,7 +275,7 @@ function confirmChange(title, info) {
       dialog.close();
     };
     dialog.showModal();
-    scope.focus();
+    cancel.focus();
   });
 }
 const ui = {
@@ -289,6 +292,7 @@ const ui = {
   leave,
   setDirty: (value) => (dirty = value),
 };
+const { render } = shell(ui);
 let flows;
 async function navigate(name) {
   if (!leave()) return;
@@ -319,39 +323,23 @@ async function navigate(name) {
 }
 async function start() {
   flows = tasks(ui, view, user, navigate);
-  const labels = {
-    report: t("Genel bakış", "Overview"),
-    controls: t("Uygulama", "Application"),
-    find: t("Mesaj ara", "Find message"),
-    library: t("Şablonlar", "Templates"),
-  };
   const screens = {
     operations: ["report", "find", "controls"],
     support: ["find"],
     finance: ["report"],
     editor: ["library"],
   }[user.role];
-  const scope = $("#scope");
-  scope.replaceChildren();
-  for (const part of user.scope.split("/")) {
-    if (scope.childNodes.length) scope.append("/", el("wbr"));
-    scope.append(part);
-  }
-  $("#identity").textContent =
-    user.actor +
-    " · " +
-    new Date(user.until).toISOString().slice(11, 19) +
-    " UTC";
-  $("nav").replaceChildren(
-    ...screens.map((name) => {
-      const b = button(labels[name], () => navigate(name));
-      b.dataset.name = name;
-      return b;
-    }),
+  const mode =
+    user.environment === "staging"
+      ? t("Amazon SES · Gerçek test", "Amazon SES · Live test")
+      : t("Yerel deneme", "Local demo");
+  render(
+    { ...user, label: user.actor },
+    screens,
+    navigate,
+    mode + " · " + new Date(user.until).toISOString().slice(11, 19) + " UTC",
   );
-  $("#workspace").hidden = false;
   $("#login").hidden = true;
-  $("#logout").hidden = false;
   await navigate(current ?? screens[0]);
 }
 function labels() {
@@ -363,6 +351,10 @@ function labels() {
   );
   $("#language").textContent = t("English", "Türkçe");
   $("#logout").textContent = t("Oturumu kapat", "Sign out");
+  $("#login .eyebrow").textContent =
+    location.port === "3202"
+      ? "Amazon SES · Staging"
+      : t("Yerel deneme", "Local demo");
   $("#login h1").textContent = t("Personel girişi", "Staff sign-in");
   $("#login p").textContent = t(
     location.port === "3202"
@@ -420,7 +412,12 @@ $("#login form").onsubmit = (e) => {
     form.elements.password.value = "";
     form.elements.code.value = "";
     session = (await post("login", data)).session;
-    user = await command("profile");
+    try {
+      user = await command("profile");
+    } catch (error) {
+      clear();
+      throw error;
+    }
     warning = setTimeout(
       () => ($("#expiry").hidden = false),
       Math.max(0, user.until - Date.now() - 120000),

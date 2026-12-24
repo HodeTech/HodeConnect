@@ -5,6 +5,7 @@ export function assets() {
   for (const name of [
     "index.html",
     "portal.js",
+    "shell.js",
     "tasks.js",
     "editor.js",
     "style.css",

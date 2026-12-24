@@ -85,6 +85,13 @@ try {
   }
   const ops = await login("operations", 1440);
   await layout(ops);
+  assert.ok((await ops.locator("aside nav svg").count()) === 3);
+  assert.equal(await ops.locator("aside #foot").isVisible(), true);
+  await ops.locator("details.breakdown summary").click();
+  await ops.getByText("Başarısız", { exact: true }).waitFor();
+  await ops.locator("details.breakdown summary").click();
+  if (process.env.HC_SHOTS)
+    await ops.screenshot({ path: ".local/mail-report.png" });
   await ops.setViewportSize({ width: 320, height: 900 });
   await layout(ops);
   await ops.setViewportSize({ width: 1440, height: 940 });
@@ -115,12 +122,21 @@ try {
   assert.equal(submit.status, 202);
   const { id } = await submit.json();
   const support = await login("support", 320);
+  await support.fill("#view input", "invalid");
+  await support.press("#view input", "Enter");
+  await support.locator('#view input[aria-invalid="true"]').waitFor();
   await support.fill("#view input", id);
   await support.press("#view input", "Enter");
   await support.waitForSelector("#view h2");
   assert(!(await support.innerText("#view")).includes(b.to.address));
   assert.equal(await support.innerText("#view code"), id);
   await layout(support);
+  await support.getByText("Teslimat geçmişi").waitFor();
+  if (process.env.HC_SHOTS)
+    await support.screenshot({
+      path: ".local/mail-detail.png",
+      fullPage: true,
+    });
   const anotherId = "msg_" + "A".repeat(24);
   await support.fill("#view input", anotherId);
   assert.equal(await support.locator("#view h2").count(), 0);
@@ -173,10 +189,39 @@ try {
   writeFileSync(invoices, "[{}]", { mode: 0o600 });
   const finance = await login("finance", 390);
   await finance.getByText(/Fatura dosyası okunamadı/).waitFor();
+  // Include both possible days when the browser test spans UTC midnight.
+  const today = new Date().setUTCHours(0, 0, 0, 0);
+  writeFileSync(
+    invoices,
+    JSON.stringify(
+      [0, 1].map((offset) => ({
+        scope,
+        start: new Date(today + offset * 86400000).toISOString(),
+        end: new Date(today + (offset + 1) * 86400000).toISOString(),
+        currency: "EUR",
+        revision: 1,
+        total: 1234567,
+        adjustment: -1,
+      })),
+    ),
+  );
+  await finance.selectOption("#view select", "1");
+  await finance.getByText("1,234567", { exact: true }).waitFor();
+  await finance.getByText("−0,000001", { exact: true }).waitFor();
+  await finance.getByText("1,234568", { exact: true }).waitFor();
+  await finance.getByText("Farkı inceleyin", { exact: true }).waitFor();
   unlinkSync(invoices);
   await layout(finance);
   assert.equal(await finance.locator("nav button").count(), 1);
   const page = await login("editor", 1440);
+  const search = page.getByRole("searchbox", { name: "Şablon ara" });
+  await search.fill("nonexistent");
+  await page.getByText("Eşleşme yok.").waitFor();
+  await search.fill("ALERTS");
+  assert.equal(await page.locator("#list button").count(), 1);
+  await search.fill("");
+  if (process.env.HC_SHOTS)
+    await page.screenshot({ path: ".local/mail-templates.png" });
   const click = async (label) =>
     page.getByRole("button", { name: label, exact: true }).click();
   const confirm = async (p = page) => {
@@ -367,6 +412,12 @@ try {
   await confirm(ops);
   await ops.waitForSelector("body:not([aria-busy=true])");
   await ops.getByText("Etkin", { exact: true }).waitFor();
+  await ops.getByText("Uygulama anahtarları", { exact: true }).waitFor();
+  if (process.env.HC_SHOTS)
+    await ops.screenshot({ path: ".local/mail-controls.png" });
+  await ops.setViewportSize({ width: 320, height: 820 });
+  await layout(ops);
+  await ops.setViewportSize({ width: 1440, height: 940 });
   await ops.getByRole("button", { name: "Gönderimi durdur" }).click();
   await confirm(ops);
   await ops.getByText("Duraklatıldı").waitFor();

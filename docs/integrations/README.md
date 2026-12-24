@@ -1,5 +1,7 @@
 # Ürün entegrasyonları
 
+**[Ürün ekibi için uçtan uca e-posta rehberi](email.md)** · [Sunucu istemcisi](../../scripts/integration/email.ts), üç uygulamalı deneme ve [entegrasyon testi](../../test/integration.test.ts).
+
 [Şablon yönetimi ve önizleme](template-library.md) için ayrı editör yetkisi ve [OpenAPI](../../contracts/templates.openapi.yaml) kullanılır.
 
 [Marka ve şablon denemesi](catalog.md) için üç uygulama profili, altı önizleme ve çalışan istemci örneğini kullanın. [M2c](../roadmap/phases/02c-catalog/README.md) ilk canlı entegrasyondan önce tamamlanır.

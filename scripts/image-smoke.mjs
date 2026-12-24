@@ -25,7 +25,11 @@ const server = panel({ cert, key }, "https://localhost", null, null, pages);
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 try {
-  assert.equal(pages.size, 6);
+  assert.equal(pages.size, 7);
+  assert.ok(
+    !pages.has("/app.js") &&
+      !pages.get("/").bytes.toString().includes('type="password"'),
+  );
   for (const [path, { bytes, type }] of pages) {
     const req = get({
       host: "127.0.0.1",

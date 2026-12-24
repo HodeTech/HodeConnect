@@ -311,3 +311,13 @@ Synthetic verification passed on Ubuntu 24.04 for the [PR](https://github.com/Ho
 24 December 2026 · M4c-03…05 · [T41…43 synthetic directory tests](phases/04c-platform/access.md). Real identity custody, independently protected audit and offboarding reconciliation remain open.
 
 24 December 2026 · M4c-06, M4c-07 · [T44…45 browser and directory exercise](phases/04c-platform/experience.md). Synthetic accounts only. Human usability and field performance pending.
+
+## Shared portal and email integration
+
+25 December 2026 · development after `0e2536f` · local macOS arm64, Node 22.23.1, PostgreSQL 16, Brave. This adds local evidence to the existing cases. Field approvals remain open.
+
+| Tasks and cases | Observed result | Remaining evidence |
+| --- | --- | --- |
+| M4b-03, M4b-04, M4c-06, M4c-07 · T03, T09, T13, T37, T44, T45 | [Portal and shared email views](phases/04c-platform/experience.md) passed synthetic role, message, finance, template and narrow-screen checks. | Managed sign-in, real user tasks, invoice reconciliation and field measurements. |
+| M4c-02, M4c-08 · T03, T05, T12, T39, T40, T46 | [Three private plan checks and OCI rehearsal](phases/04c-platform/delivery.md). [Three product scopes](../../test/integration.test.ts) passed mTLS discovery, replay, delivery or cancellation, event and isolation checks. | Real private network, deployment, application owners and independent approval. |
+| M3-01, M3-05 · T11, T14 | [Regional account read](phases/03-ses/qualification.md#regional-status) confirmed both domains and denied production access. | Sender alignment, reply routing, approved production access and quota, feedback and provider qualification. |

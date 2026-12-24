@@ -1,0 +1,273 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { createServer } from "node:http";
+import { randomUUID, X509Certificate } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Pool } from "pg";
+import { createMailClient, MailError } from "../scripts/integration/email.js";
+import { certificates } from "../scripts/explorer/certificates.js";
+import {
+  digest,
+  randomToken,
+  registry,
+  scope,
+  type App,
+} from "../src/access/registry.js";
+import { Vault } from "../src/access/vault.js";
+import { Store } from "../src/storage/store.js";
+import { server } from "../src/api/http.js";
+import { submission, validAdmission, validKey } from "../src/api/openapi.js";
+import { dispatch } from "../src/delivery/worker.js";
+import { Sink } from "../src/delivery/sink.js";
+
+const fixture = (file: string) =>
+  JSON.parse(readFileSync("contracts/" + file + ".json", "utf8"));
+const utc = (seconds: number) =>
+  new Date(Date.now() + seconds * 1000).toISOString().slice(0, 19) + "Z";
+
+test("M4c-08 | product backends discover, submit, replay and consume scoped email over mTLS", async (t) => {
+  const pool = new Pool({ connectionString: process.env.HC_DB! });
+  t.after(() => pool.end());
+  const store = new Store(
+    pool,
+    new Vault(Buffer.from(process.env.HC_MASTER!, "base64url")),
+  );
+  let previous: string | undefined;
+  for (const sample of fixture("catalog/examples") as App[]) {
+    assert.equal(sample.route.type, "sink");
+    const dir = mkdtempSync(join(tmpdir(), "hc-app-"));
+    t.after(() => rmSync(dir, { force: true, recursive: true }));
+    certificates(dir);
+    const file = (name: string) => readFileSync(join(dir, name));
+    const tls = {
+      ca: file("ca.pem"),
+      cert: file("client.pem"),
+      key: file("client-key.pem"),
+    };
+    // Use an independent namespace in the parallel test database.
+    sample.organization = "integration";
+    sample.catalog!.scope = scope(sample);
+    for (const p of sample.catalog!.products) p.owner = scope(sample);
+    const token = randomToken(),
+      reader = randomToken(),
+      expiresAt = utc(1800);
+    const [app] = registry([
+      {
+        ...sample,
+        workload: new X509Certificate(tls.cert).fingerprint256
+          .replaceAll(":", "")
+          .toLowerCase(),
+        credentials: [
+          {
+            sha256: digest(token),
+            scopes: ["messages.write", "messages.read", "messages.cancel"],
+            expiresAt,
+          },
+          { sha256: digest(reader), scopes: ["events.read"], expiresAt },
+        ],
+      },
+    ]);
+    assert(app);
+    await store.ready(app);
+    const api = server([app], store, undefined, dir);
+    api.listen(0, "127.0.0.1");
+    await once(api, "listening");
+    t.after(() => {
+      api.close();
+      api.closeAllConnections();
+    });
+    const addr = api.address();
+    assert(addr && typeof addr !== "string");
+    const config = {
+      origin: "https://127.0.0.1:" + addr.port,
+      scope: scope(app),
+      token,
+      tls,
+    };
+    const mail = createMailClient(config),
+      feed = createMailClient({ ...config, token: reader });
+    assert((await mail.capabilities()).scopes.includes("messages.write"));
+    await assert.rejects(
+      createMailClient({
+        ...config,
+        scope: config.scope.replace("/development", "/staging"),
+      }).capabilities(),
+      { status: 403 },
+    );
+    await assert.rejects(mail.events(), { status: 403 });
+    if (previous) await assert.rejects(mail.status(previous), { status: 404 });
+    const scenario =
+      app.project === "relavium"
+        ? "sign-in"
+        : app.project === "uptimefinch"
+          ? "incident"
+          : "renewal";
+    const body = fixture("examples/" + scenario);
+    const { key, version, locale } = body.template;
+    const entry = await mail.template(body.sender, key, version, locale);
+    assert(entry.content);
+    if (scenario === "incident") {
+      const guide = readFileSync("docs/integrations/email.md", "utf8");
+      const examples = Array.from(
+        guide.matchAll(/~~~http\n([\s\S]*?)\n~~~/g),
+        (m) => m[1]!,
+      );
+      assert.equal(examples.length, 2);
+      const [request, response] = examples as [string, string];
+      const body = JSON.parse(request.split("\n\n")[1]!);
+      submission(body);
+      assert.deepEqual(body.template.content, entry.content);
+      assert.deepEqual(body.sender, {
+        ...entry.sender,
+        organization: "hodetech",
+      });
+      assert(validKey(/^Idempotency-Key: (.+)$/m.exec(request)?.[1]));
+      assert(validAdmission(JSON.parse(response.split("\n\n")[1]!)));
+    }
+    const tokenPath = join(dir, "writer");
+    writeFileSync(tokenPath, token, { mode: 0o600 });
+    const probe = (id: string) =>
+      promisify(execFile)(
+        process.execPath,
+        [
+          "dist/scripts/integration/check.js",
+          body.sender,
+          key,
+          String(version),
+          locale,
+          id,
+        ],
+        {
+          env: {
+            HC_MAIL_ORIGIN: config.origin,
+            HC_EXPECTED_SCOPE: config.scope,
+            HC_TOKEN_FILE: tokenPath,
+            HC_MAIL_TLS_DIR: dir,
+          },
+        },
+      );
+    const { stdout } = await probe(entry.content.id);
+    assert(!stdout.includes(token));
+    assert.equal(JSON.parse(stdout).content.version, entry.content.version);
+    await assert.rejects(probe("custom.absent"), { code: 1 });
+    assert.equal((await feed.events()).items.length, 0);
+    await assert.rejects(
+      mail.template(body.sender, key, version, locale, "custom.missing"),
+      /one active/,
+    );
+    body.channel = "email";
+    body.sender = entry.sender;
+    body.template.content = entry.content;
+    body.expiresAt = utc(240);
+    if (body.sendAt) {
+      assert(entry.schedule);
+      body.sendAt = utc(60);
+      body.template.variables.renewalDate = utc(86400).slice(0, 10);
+    }
+    const cursor = (await feed.events()).nextCursor;
+    const intent = randomUUID(),
+      bytes = JSON.stringify(body);
+    const first = await mail.submit(intent, bytes);
+    assert.equal((await mail.submit(intent, bytes)).id, first.id);
+    await assert.rejects(
+      mail.submit(intent, JSON.stringify({ ...body, reference: "changed" })),
+      { status: 409, code: "conflict" },
+    );
+    await assert.rejects(
+      mail.submit(randomUUID(), JSON.stringify({ ...body, channel: "sms" })),
+      { status: 422, code: "invalid_message" },
+    );
+    await assert.rejects(feed.status(first.id), { status: 403 });
+    const target = body.sendAt ? "cancelled" : "delivered";
+    if (body.sendAt) {
+      assert.equal(first.state, "scheduled");
+      assert.equal((await mail.cancel(first.id)).state, target);
+      assert.equal((await mail.cancel(first.id)).state, target);
+    } else {
+      assert.equal(await dispatch(store, app, new Sink()), true);
+      await assert.rejects(mail.cancel(first.id), {
+        status: 409,
+        code: "too_late",
+      });
+    }
+    assert.equal((await mail.status(first.id)).state, target);
+    const page = await feed.events(cursor);
+    assert(
+      page.items.some(
+        (e) => e.message.id === first.id && e.message.state === target,
+      ),
+    );
+    assert.equal((await feed.events(page.nextCursor, 1)).items.length, 0);
+    previous = first.id;
+  }
+});
+
+test("M4c-08 | local client rejects unsafe configurations, never follows redirects or retries automatically", async (t) => {
+  const config = {
+    origin: "http://127.0.0.1:3100",
+    token: randomToken(),
+    scope: "demo/mail/backend/development",
+  };
+  for (const origin of [
+    "http://example.org",
+    "https://example.org",
+    "http://user@127.0.0.1",
+    "http://127.0.0.1/path",
+    "http://127.0.0.1?next",
+  ])
+    assert.throws(() => createMailClient({ ...config, origin }));
+  assert.throws(() =>
+    createMailClient({ ...config, scope: "demo/mail/backend/staging" }),
+  );
+  let count = 0;
+  const fake = createServer((req, res) => {
+    count++;
+    assert.equal(req.headers["x-hodeconnect-expected-scope"], config.scope);
+    res.writeHead([302, 503, 202][count - 1] ?? 404, {
+      Location: "/other",
+      "Retry-After": "30",
+    });
+    res.end(
+      JSON.stringify({
+        code: "unavailable",
+        requestId: "req_example",
+        field: "private@example.org",
+        detail: config.token,
+      }),
+    );
+  });
+  fake.listen(0, "127.0.0.1");
+  await once(fake, "listening");
+  t.after(() => {
+    fake.close();
+    fake.closeAllConnections();
+  });
+  const addr = fake.address();
+  assert(addr && typeof addr !== "string");
+  const mail = createMailClient({
+    ...config,
+    origin: "http://127.0.0.1:" + addr.port,
+  });
+  assert.throws(() => mail.status("../other"));
+  assert.throws(() => mail.events("bad&limit=1"));
+  assert.throws(() => mail.submit(randomUUID(), "ü".repeat(16385)));
+  await assert.rejects(mail.capabilities(), { status: 302 });
+  await assert.rejects(mail.submit(randomUUID(), "{}"), (err) => {
+    assert(err instanceof MailError);
+    assert.equal(err.status, 503);
+    assert.equal(err.retryAfter, 30);
+    assert.equal(err.requestId, "req_example");
+    assert.equal(err.field, undefined);
+    assert(!JSON.stringify(err).includes(config.token));
+    return true;
+  });
+  await assert.rejects(mail.submit(randomUUID(), "{}"), {
+    code: "unconfirmed",
+  });
+  assert.equal(count, 3);
+});

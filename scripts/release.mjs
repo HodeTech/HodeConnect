@@ -110,6 +110,7 @@ const panelAssets = [
   "staff/index.html",
   "staff/portal.css",
   "staff/portal.js",
+  "staff/shell.js",
   "staff/tasks.js",
   "staff/editor.js",
   "staff/style.css",
@@ -173,6 +174,7 @@ function build(source) {
           "test",
           "scripts/ses",
           "scripts/rollout",
+          "scripts/integration",
           "scripts/staff",
           "staff",
           "scripts/explorer",
@@ -215,17 +217,7 @@ function build(source) {
     for (const name of readdirSync(join(root, "db"))) {
       if (/^\d+\.sql$/.test(name)) add("db/" + name);
     }
-    for (const key of panelAssets)
-      add(
-        key,
-        join(
-          root,
-          ["staff/editor.js", "staff/tasks.js", "staff/style.css"].includes(key)
-            ? "scripts"
-            : "",
-          key,
-        ),
-      );
+    for (const key of panelAssets) add(key);
     for (const name of metadata) add(name);
     for (const file of examples(files)) add(file);
     manifest(files);
@@ -378,6 +370,7 @@ function rehearse(allowDirty) {
     "db/004.sql",
     "db/staff/001.sql",
     "staff/portal.js",
+    "staff/shell.js",
     "staff/tasks.js",
     "dist/src/staff/main.js",
     "contracts/staff.openapi.json",

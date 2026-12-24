@@ -1,5 +1,7 @@
 # HodeConnect dokümantasyonu
 
+**[E-posta entegrasyonu](integrations/email.md)** · Kapsam, mTLS, çalışan istemci, örnek istekler, izinler, iptal, tekrar, olay tüketimi ve canlı geçiş.
+
 [**Güncel fazlar ve işler**](roadmap/README.md) · [**API’ye bağlan**](integration.md) · [**Operasyon müdahalesi**](runbooks/access.md)
 
 [PR #3 birleşme kaydı](roadmap/acceptance.md#pr-3-merge) M4 ve M4b için tamamlanan geliştirmeleri, saha kabulünü ve [Stockholm SES denemelerini](roadmap/phases/03-ses/qualification.md#pr-3-merge) ayrı gösterir. [M4c](roadmap/phases/04c-platform/README.md) yerelde doğrulandı. Gerçek ortam ve kullanıcı kabulü bekleniyor. [M0-01 kapsamında ilk ürün ve bildirim seçimi](roadmap/phases/00-scope/README.md#decision-form) canlı geçiş için açık.

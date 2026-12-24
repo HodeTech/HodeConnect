@@ -39,6 +39,12 @@ export async function library(ui) {
     ],
     t("Gönderici", "Sender"),
   );
+  const search = el("input");
+  search.type = "search";
+  search.placeholder = t("Şablon ara", "Search templates");
+  search.setAttribute("aria-label", search.placeholder);
+  const count = el("small");
+  count.setAttribute("role", "status");
   const list = box("stack"),
     panel = box("stack");
   list.id = "list";
@@ -47,9 +53,11 @@ export async function library(ui) {
     box(
       "card",
       el("h1", t("Şablonlar", "Templates")),
+      search,
       status,
       language,
       sender,
+      count,
       list,
     ),
     panel,
@@ -59,6 +67,7 @@ export async function library(ui) {
     list.replaceChildren();
     for (const item of items) {
       if (
+        !item.id.toLowerCase().includes(search.value.trim().toLowerCase()) ||
         (status.value && status.value !== item.state) ||
         (language.value && !item.locales.includes(language.value)) ||
         (sender.value && item.sender !== sender.value)
@@ -74,6 +83,11 @@ export async function library(ui) {
       b.setAttribute("aria-current", String(item.id === selected));
       list.append(b);
     }
+    count.textContent =
+      list.childElementCount +
+      " / " +
+      items.length +
+      t(" şablon", " templates");
     if (!list.childElementCount)
       list.append(
         el(
@@ -98,6 +112,7 @@ export async function library(ui) {
         ),
       );
   }
+  search.oninput = choices;
   for (const s of [sender, status, language]) s.onchange = choices;
   const version = (id, v) => command("version", { id, version: v });
   async function refresh(id) {
@@ -131,6 +146,7 @@ export async function library(ui) {
       changed = creating;
 
     const title = el("h2", creating ? t("Yeni şablon", "New template") : id);
+    title.tabIndex = -1;
     const name = el("input");
     name.placeholder = "custom.outage";
     name.maxLength = 55;

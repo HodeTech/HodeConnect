@@ -19,6 +19,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install --require-hashes -r checks/requirements.txt
 pnpm verify
+pnpm test:integration
 pnpm test:console
 pnpm test:staff
 pnpm test:amazon

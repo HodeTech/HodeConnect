@@ -1,5 +1,7 @@
 # HodeConnect
 
+**[Uygulamanızdan e-posta gönderin](docs/integrations/email.md)** · `pnpm test:integration` üç ürün akışını çevrimdışı doğrular. `pnpm demo:portal` ile [API konsolunda](http://127.0.0.1:3141/) örnek oluşturup [personel panelinde](https://127.0.0.1:3143/) takip edebilirsiniz. [İstemci](scripts/integration/email.ts) ve `pnpm mail:check` uygulama entegrasyonu içindir.
+
 HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-postadır. [SMS için kapsam değerlendirmesi](docs/roadmap/phases/06-service-mail/README.md) daha sonraki bir aşamadadır. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeConnect’te kalır.
 
 **0.7.0 · 25 Aralık 2026 · Yerel doğrulama.** Altı uygulama işlemi, PostgreSQL kuyruğu, iki dilde üç şablon sözleşmesi ve olay akışı çalışıyor. [Şablon yönetimi](docs/integrations/template-library.md) için ayrı yetkiyle on REST işlemi kullanılabilir. [Yönetim OpenAPI](contracts/templates.openapi.yaml) taslak, önizleme, yayın, kapatma ve silme işlemlerini tanımlar. Yerel sağlayıcı teslimatı taklit eder. Yerel demo AWS’ye ileti göndermez. SES simülatörü ve [izinli posta kutusu testi](docs/runbooks/ses.md#named-mailbox-tests) ayrı, varsayılan olarak kapalı deneme ortamlarıdır. [Bir HodeConnect test iletisinin ulaştığı doğrulandı](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise). Genel gönderim ve dış müşteri erişimi kapalı.

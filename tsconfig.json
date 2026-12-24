@@ -18,7 +18,9 @@
     "src",
     "test",
     "scripts/ses",
-    "scripts/rollout","scripts/staff",
+    "scripts/rollout",
+    "scripts/staff",
+    "scripts/integration",
     "scripts/explorer",
     "contracts/provider.ts"
   ]

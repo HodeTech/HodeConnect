@@ -1,0 +1,310 @@
+// Server-side v1 example. The product owns durable intent storage and retry decisions.
+import { request as http } from "node:http";
+import { request as https } from "node:https";
+
+type Identity = {
+  organization: string;
+  project: string;
+  application: string;
+  environment: string;
+};
+type Template = {
+  owner: string;
+  sender: Identity & { profile: string };
+  key: string;
+  version: number;
+  locale: string;
+  revision: string;
+  content?: { id: string; version: number };
+  schedule: boolean;
+  replyProfiles: string[];
+  maxCopiesPerList: number;
+  variables: Record<string, unknown>;
+};
+type Message = {
+  id: string;
+  state: string;
+  revision: number;
+  acceptedAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  reference?: string;
+};
+type Admission = Message & { copies?: { cc: Message[]; bcc: Message[] } };
+type Page = {
+  items: {
+    eventId: string;
+    kind: string;
+    recordedAt: string;
+    message: Message;
+  }[];
+  nextCursor: string;
+};
+type Config = {
+  origin: string;
+  scope: string;
+  token: string;
+  tls?: { ca: Buffer; cert: Buffer; key: Buffer };
+};
+const identity = (x: Identity) =>
+  [x.organization, x.project, x.application, x.environment].join("/");
+const messageId = /^msg_[\w-]{16,64}$/;
+const cursor = /^[\w-]{16,512}$/;
+const isMessage = (m: Message) =>
+  !!m &&
+  typeof m.id === "string" &&
+  messageId.test(m.id) &&
+  Number.isSafeInteger(m.revision) &&
+  m.revision > 0 &&
+  typeof m.state === "string" &&
+  /^(scheduled|queued|dispatching|retry_wait|unknown|submitted|delayed|delivered|bounced|complained|suppressed|failed|expired|cancelled)$/.test(
+    m.state,
+  ) &&
+  [m.acceptedAt, m.updatedAt, m.expiresAt].every(
+    (v) => typeof v === "string" && Number.isFinite(Date.parse(v)),
+  );
+
+export class MailError extends Error {
+  status: number;
+  code: string;
+  requestId?: string;
+  field?: string;
+  retryAfter?: number;
+  constructor(status = 0, problem?: Record<string, unknown>, wait?: string) {
+    const code =
+      typeof problem?.code === "string" &&
+      /^(bad_request|unauthenticated|forbidden|missing|cursor_expired|conflict|too_late|oversized|unsupported_media|invalid_message|throttled|unavailable)$/.test(
+        problem.code,
+      )
+        ? problem.code
+        : "unconfirmed";
+    super("HodeConnect " + status + " " + code);
+    this.status = status;
+    this.code = code;
+    if (
+      typeof problem?.requestId === "string" &&
+      /^req_[\w-]{1,92}$/.test(problem.requestId)
+    )
+      this.requestId = problem.requestId;
+    if (
+      typeof problem?.field === "string" &&
+      /^(channel|sender|replyTo|to|template|sendAt|expiresAt|reference|labels|after)$/.test(
+        problem.field,
+      )
+    )
+      this.field = problem.field;
+    if (wait && /^[1-9]\d{0,9}$/.test(wait)) this.retryAfter = Number(wait);
+  }
+}
+
+export function createMailClient({ origin, scope, token, tls }: Config) {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    throw new Error("Invalid HodeConnect configuration");
+  }
+  const secure = url.protocol === "https:";
+  if (
+    !/^(?:[a-z][a-z0-9-]{0,47}\/){3}(development|staging|production)$/.test(
+      scope,
+    ) ||
+    !/^[\w-]{43}$/.test(token) ||
+    ![url.origin, url.origin + "/"].includes(origin) ||
+    (secure
+      ? !tls?.ca.length || !tls.cert.length || !tls.key.length
+      : tls ||
+        url.protocol !== "http:" ||
+        url.hostname !== "127.0.0.1" ||
+        !scope.endsWith("/development"))
+  )
+    throw new Error("Invalid HodeConnect configuration");
+
+  // Fixed paths, no redirects or hidden retries. Restrict response size and total duration.
+  async function call<T>(
+    path: string,
+    valid: (value: T) => boolean,
+    method = "GET",
+    body?: string,
+    key?: string,
+  ): Promise<T> {
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        const fail = () => reject(new MailError());
+        const request = (secure ? https : http)(
+          new URL("/v1/" + path, url),
+          {
+            method,
+            signal: AbortSignal.timeout(5000),
+            ...(tls && {
+              ca: tls.ca,
+              cert: tls.cert,
+              key: tls.key,
+              minVersion: "TLSv1.3" as const,
+              rejectUnauthorized: true,
+            }),
+            headers: {
+              Authorization: "Bearer " + token,
+              "X-HodeConnect-Expected-Scope": scope,
+              ...(key && {
+                "Idempotency-Key": key,
+                "Content-Type": "application/json",
+                "Content-Length": Buffer.byteLength(body!),
+              }),
+            },
+          },
+          (response) => {
+            const chunks: Buffer[] = [];
+            let bytes = 0;
+            response.on("error", fail);
+            response.on("data", (chunk: Buffer) => {
+              bytes += chunk.length;
+              if (bytes > 1024 * 1024) {
+                response.destroy();
+                fail();
+                return;
+              }
+              chunks.push(chunk);
+            });
+            response.on("end", () => {
+              const status = response.statusCode ?? 0;
+              const wait = response.headers["retry-after"];
+              try {
+                const value = JSON.parse(
+                  Buffer.concat(chunks).toString("utf8"),
+                );
+                if (status !== (body === undefined ? 200 : 202))
+                  reject(
+                    new MailError(
+                      status,
+                      status >= 400 ? value : undefined,
+                      wait,
+                    ),
+                  );
+                else if (!response.complete || !valid(value)) fail();
+                else resolve(value);
+              } catch {
+                reject(new MailError(status, undefined, wait));
+              }
+            });
+          },
+        );
+        request.on("error", fail);
+        request.end(body);
+      });
+    } catch (error) {
+      throw error instanceof MailError ? error : new MailError();
+    }
+  }
+  function path(id: string) {
+    if (!messageId.test(id)) throw new Error("Invalid message ID");
+    return "messages/" + id;
+  }
+  return {
+    capabilities: () =>
+      call<
+        Identity & {
+          scopes: string[];
+          credentialExpiresAt: string;
+          limitPerMinute: number;
+          recipientLimitPerHour: number;
+        }
+      >(
+        "capabilities",
+        (x) =>
+          identity(x) === scope &&
+          Array.isArray(x.scopes) &&
+          typeof x.credentialExpiresAt === "string" &&
+          Number.isFinite(Date.parse(x.credentialExpiresAt)) &&
+          Number.isSafeInteger(x.limitPerMinute) &&
+          Number.isSafeInteger(x.recipientLimitPerHour),
+      ),
+    async template(
+      profile: string,
+      key: string,
+      version: number,
+      locale: string,
+      contentId?: string,
+    ) {
+      const { templates } = await call<{ templates: Template[] }>(
+        "templates",
+        (x) =>
+          Array.isArray(x.templates) &&
+          x.templates.every(
+            (t) =>
+              t.owner === scope &&
+              identity(t.sender) === scope &&
+              (t.content === undefined ||
+                (typeof t.content.id === "string" &&
+                  Number.isSafeInteger(t.content.version) &&
+                  t.content.version > 0)),
+          ),
+      );
+      const matches = templates.filter(
+        (t) =>
+          t.sender.profile === profile &&
+          t.key === key &&
+          t.version === version &&
+          t.locale === locale &&
+          (contentId !== undefined
+            ? t.content?.id === contentId
+            : !t.content || t.content.id === t.revision),
+      );
+      if (matches.length !== 1)
+        throw new Error("Expected one active HodeConnect template");
+      return matches[0]!;
+    },
+    submit(key: string, serialized: string) {
+      if (
+        !/^[\w-]{16,96}$/.test(key) ||
+        typeof serialized !== "string" ||
+        !serialized ||
+        Buffer.byteLength(serialized) > 32768
+      )
+        throw new Error("Invalid submission key or size");
+      return call<Admission>(
+        "messages",
+        (x) =>
+          isMessage(x) &&
+          (x.copies === undefined ||
+            [x.copies.cc, x.copies.bcc].every(
+              (list) => Array.isArray(list) && list.every(isMessage),
+            )),
+        "POST",
+        serialized,
+        key,
+      );
+    },
+    status: (id: string) =>
+      call<Message>(path(id), (x) => isMessage(x) && x.id === id),
+    cancel: (id: string) =>
+      call<Message>(
+        path(id) + "/cancel",
+        (x) => isMessage(x) && x.id === id && x.state === "cancelled",
+        "POST",
+      ),
+    events(after?: string, limit = 50) {
+      if (
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > 100 ||
+        (after !== undefined && !cursor.test(after))
+      )
+        throw new Error("Invalid event page");
+      return call<Page>(
+        "events?limit=" + limit + (after ? "&after=" + after : ""),
+        (x) =>
+          typeof x.nextCursor === "string" &&
+          cursor.test(x.nextCursor) &&
+          Array.isArray(x.items) &&
+          x.items.length <= limit &&
+          x.items.every(
+            (item) =>
+              typeof item.eventId === "string" &&
+              /^evt_[\w-]{16,64}$/.test(item.eventId) &&
+              isMessage(item.message),
+          ),
+      );
+    },
+  };
+}

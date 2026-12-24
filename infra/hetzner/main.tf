@@ -40,6 +40,7 @@ variable "installation" {
 }
 locals {
   cfg    = var.installation
+  hosts  = { gateway = 2, panel = 3, application = 4, database = 5 }
   labels = { environment = local.cfg.environment, project = local.cfg.project, service = "hodeconnect" }
 }
 resource "hcloud_network" "private" {
@@ -64,7 +65,7 @@ resource "hcloud_network_subnet" "nodes" {
 # The prebuilt host snapshot starts with a default-deny host firewall.
 # Private access and egress come from the independently managed edge.
 resource "hcloud_server" "node" {
-  for_each           = { gateway = 2, panel = 3, application = 4, database = 5 }
+  for_each           = local.hosts
   name               = "hc-${local.cfg.environment}-${each.key}"
   image              = local.cfg.snapshot
   server_type        = local.cfg.sizes[each.key]
@@ -82,5 +83,21 @@ resource "hcloud_server" "node" {
   }
   lifecycle {
     prevent_destroy = true
+  }
+}
+
+# Private DNS and ingress handoff only. No secrets or public addresses.
+output "private_inventory" {
+  sensitive = true
+  value = {
+    project     = local.cfg.project
+    environment = local.cfg.environment
+    location    = local.cfg.location
+    nodes = {
+      for role, node in hcloud_server.node : role => {
+        name = node.name
+        ip   = one(node.network).ip
+      }
+    }
   }
 }

@@ -8,8 +8,10 @@ import { Pool } from "pg";
 import { customFetch, calculatePKCECodeChallenge } from "openid-client";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { chromium } from "playwright-core";
+import { createExplorer } from "../dist/scripts/explorer/server.js";
 import { Identity, provider } from "../dist/src/staff/oidc.js";
 import { Service } from "../dist/src/staff/service.js";
+import { assets } from "../dist/src/staff/assets.js";
 import { panel } from "../dist/src/staff/http.js";
 import { synchronize } from "../dist/src/staff/sync.js";
 import { login } from "../dist/src/staff/session.js";
@@ -25,9 +27,20 @@ const fixture = JSON.parse(
 );
 const scope = full(fixture),
   token = randomToken(),
+  writer = randomToken(),
   app = {
     ...fixture,
     credentials: [
+      {
+        sha256: digest(writer),
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        scopes: [
+          "messages.write",
+          "messages.read",
+          "messages.cancel",
+          "events.read",
+        ],
+      },
       {
         sha256: digest(token),
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
@@ -95,36 +108,13 @@ async function update() {
       [scope, ["operations", "editor", "finance", "support"]],
     );
 }
-let browser, portal, idp, api, interval;
+let browser, portal, idp, api, interval, explorer;
 async function listen(server, port = 0) {
   server.listen(port, "127.0.0.1");
   await once(server, "listening");
   return "https://127.0.0.1:" + server.address().port;
 }
-const appUI = new Map(
-  [
-    "index.html",
-    "portal.js",
-    "portal.css",
-    "style.css",
-    "editor.js",
-    "tasks.js",
-  ].map((name) => [
-    name === "index.html" ? "/" : "/" + name,
-    {
-      type: name.endsWith(".css")
-        ? "text/css"
-        : name.endsWith(".js")
-          ? "text/javascript"
-          : "text/html",
-      bytes: readFileSync(
-        (["editor.js", "tasks.js", "style.css"].includes(name)
-          ? "scripts/staff/"
-          : "staff/") + name,
-      ),
-    },
-  ]),
-);
+const appUI = assets();
 async function run() {
   await update();
   if (bench) {
@@ -176,11 +166,15 @@ async function run() {
       HC_DB: process.env.HC_DB,
       HC_MASTER: process.env.HC_MASTER,
       HC_PORT: "0",
-      HC_MODE: "api",
+      HC_MODE: "all",
     },
   });
   const ready = await Promise.race([once(api, "message"), once(api, "exit")]);
   assert.ok(ready[0]?.port);
+  explorer = createExplorer(app, writer, ready[0].port);
+  explorer.listen(demo ? 3141 : 0, "127.0.0.1");
+  await once(explorer, "listening");
+  const consoleOrigin = "http://127.0.0.1:" + explorer.address().port;
   const work = new Work(
     app,
     token,
@@ -320,6 +314,7 @@ async function run() {
   let count = 0;
   portal.on("request", (req, res) => handlers[count++ % 2](req, res));
   if (demo) {
+    console.log("HodeConnect API console · synthetic sink · " + consoleOrigin);
     console.log(
       "HodeConnect · Synthetic portal · " +
         origin +
@@ -461,6 +456,16 @@ async function run() {
   assert.match(await admin.locator("#notice").textContent(), /Uygulandı/);
   await phone.reload();
   await phone.locator(".signin").waitFor();
+  const consolePage = await browser.newPage();
+  consolePage.setDefaultTimeout(6000);
+  await consolePage.goto(consoleOrigin);
+  await consolePage.click('[data-op="submitMessage"]');
+  const accepted = consolePage.waitForResponse(consoleOrigin + "/v1/messages");
+  await consolePage.click("#run");
+  const response = await accepted;
+  assert.equal(response.status(), 202);
+  const { id } = await response.json();
+  await consolePage.close();
   for (const name of ["operations", "finance", "editor", "support"]) {
     const page = await visit(name, 390);
     assert.equal(
@@ -468,6 +473,41 @@ async function run() {
       0,
     );
     await click(page, "English");
+    if (name === "operations" || name === "finance") {
+      await page.getByText("Period costs", { exact: true }).waitFor();
+      assert.equal(
+        (await page.locator("details.breakdown").count()) > 0,
+        name === "operations",
+      );
+      assert.equal(
+        await page.locator('nav [data-name="controls"]').count(),
+        Number(name === "operations"),
+      );
+      if (name === "operations") {
+        await click(page, "Application");
+        await page.getByText("Sender profiles", { exact: true }).waitFor();
+        await click(page, "Message tracking");
+      }
+    }
+    if (name === "support" || name === "operations")
+      await page.getByLabel("Message ID", { exact: true }).waitFor();
+    if (name === "support") {
+      await page.fill("#view input", id);
+      await page.press("#view input", "Enter");
+      await page.getByText("Delivery timeline", { exact: true }).waitFor();
+      assert.equal(await page.innerText("#view code"), id);
+      assert.equal(await page.innerText("#view h2"), "Delivered");
+    }
+    if (name === "editor") {
+      await page.getByRole("searchbox").fill("absent-template-id");
+      assert.equal(await page.locator("#list button").count(), 0);
+    }
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
     await click(page, "My account");
   }
   assert.deepEqual(errors, []);
@@ -480,7 +520,7 @@ try {
 } finally {
   clearInterval(interval);
   await browser?.close();
-  for (const s of [portal, idp]) {
+  for (const s of [portal, idp, explorer]) {
     s?.close();
     s?.closeAllConnections();
   }

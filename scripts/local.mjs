@@ -16,7 +16,8 @@ const web = ["portal", "portal-check", "portal-bench", "portal-perf"].includes(
   process.argv[2],
 );
 const platform = web || process.argv[2] === "platform";
-const test = process.argv[2] === "test" || ses || platform;
+const integration = process.argv[2] === "integration";
+const test = process.argv[2] === "test" || ses || platform || integration;
 const load = process.argv[2] === "load";
 const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
@@ -26,6 +27,7 @@ const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
 function childArguments() {
   if (web) return ["scripts/portal-check.mjs", process.argv[2]];
+  if (integration) return ["--test", "dist/test/integration.test.js"];
   if (platform) return ["--test", "dist/test/identity.test.js"];
   if (load) return ["scripts/load.mjs", ...process.argv.slice(3)];
   if (demo) return ["dist/src/main.js"];
@@ -34,7 +36,7 @@ function childArguments() {
   return ["--test", ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js"];
 }
 const usage =
-  "Usage: node scripts/local.mjs test|ses|restore|quota|review|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
 if (
   (process.argv[2] === "--help" && !args.length) ||

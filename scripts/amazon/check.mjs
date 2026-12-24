@@ -41,7 +41,7 @@ import {
   docker as runDocker,
   storeFile,
 } from "./database.mjs";
-import { checkAWS, reviewWindow } from "./aws.mjs";
+import { checkAWS, mailStatus, reviewWindow } from "./aws.mjs";
 import { runtime, settings, recoverLocalState } from "./setup.mjs";
 
 function fixture(root) {
@@ -376,6 +376,7 @@ try {
     assert(!JSON.stringify(report).includes(address));
     if (role === "operations") {
       const status = await backend.execute(ticket, { action: "controls" });
+      assert.equal(status.enabled, true);
       assert.equal(status.paused, false);
     }
   }
@@ -663,6 +664,29 @@ async function verifyPreflight(app, bindings) {
       },
     },
   };
+  const calls = [];
+  const inspect = async (service, cmd, ...args) => {
+    assert.equal(service, "sesv2");
+    calls.push(cmd);
+    if (cmd === "get-account")
+      return {
+        ...observation[cmd],
+        Details: { ReviewDetails: { Status: "DENIED", CaseId: "private" } },
+      };
+    assert.deepEqual(args, ["--email-identity", domain]);
+    return observation[cmd];
+  };
+  const snapshot = await mailStatus([domain, domain], inspect);
+  assert.deepEqual(snapshot, {
+    region: "eu-north-1",
+    sending: true,
+    healthy: true,
+    productionAccess: false,
+    review: "DENIED",
+    identities: [{ domain, verified: true, dkim: true, mailFrom: true }],
+  });
+  await assert.rejects(mailStatus(["other@" + domain], inspect));
+  assert.deepEqual(calls, ["get-account", "get-email-identity"]);
   const verify = (source, selection = bindings) =>
     checkAWS(
       app,

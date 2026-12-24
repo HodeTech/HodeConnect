@@ -79,3 +79,9 @@ M4c-01…10, `51499c5`. [Modül sınırı](0004-module-boundaries.md), [mevcut p
 | Yanlış sürüm veya eksik yayın yetkisi | Katkı iş akışının yetkileri artmaz. Paket, ortam teyidi, bağımsız üretim onayı, personel yazma ve gönderim beş ayrı karardır. Denetim, sürüm veya veri belirsizse ilgili yol kapalı kalır. |
 
 **İkinci okuma.** E-posta ile otomatik bağlama, operatörün kendine hak vermesi, toplu yedekten güven geri gelmesi ve demo kodunun barındırılan pakete girmesi kabul edilemez. Test ve üretim alan adları ayrı tutulur. Kurumsal kimlik ve bağımsız kullanıcı testleri doğrulanana dek menüler değiştirilebilir. Gerçek deneme, canlı kurulum ve insan onayı yerine yerel laboratuvar sonucu yazılmaz.
+
+## 25 Aralık 2026 · Ortak personel arayüzü
+
+M4c-06, M4c-07 ve M4c-08. [Ortak sayfa](../../staff/index.html) ve [menüler](../../staff/shell.js) bütün profillerde görev ekranlarını aynı konumda sunar. [Yerel bağdaştırıcı](../../scripts/staff/server.ts) geçici giriş formunu yalnız kendi sunucusunda ekler. [Özel paket](../../src/staff/assets.ts) yalnız kurumsal oturum kullanır. Kullanıcı yönetimi ve ikinci kişi onayı özel akışta kalır. Ekranların ortak olması kimliklerin veya verinin ortamlar arasında taşınmasına izin vermez. Yetkiyi her işlemde sunucu doğrular.
+
+[Portal demosu](../../scripts/portal-check.mjs) API konsolu ile aynı sentetik kapsamı paylaşır. Konsol ayrı bir gönderim anahtarı, editör ayrı bir yönetim anahtarı kullanır. Dağıtım imajı konsol ve yerel kimlik doğrulamayı içermez. Geri dönüşte önceki uyumlu portal ve sunucu varlıklarını birlikte yükleyin. Yerel girişi özel ortamda yedek kimlik yöntemi olarak açmayın.

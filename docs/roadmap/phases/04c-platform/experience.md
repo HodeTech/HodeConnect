@@ -6,7 +6,7 @@
 
 ## M4c-01 · Önce kullanıcı görevleri
 
-[Bugünkü yerel panel](../../../../scripts/staff/index.html) ve [tarayıcı testi](../../../../scripts/staff-check.mjs) başlangıç noktasıdır. İlk turda bir destek çalışanı, operasyon sorumlusu, editör, finans kullanıcısı ve erişim sorumlusunun işi nasıl tamamladığını gözle. Yardım istenen adımı, hata nedenini ve süreyi kaydet. Bağımsız onaylayanın hangi bilgiyle karar verdiğini ayrıca gözle. Rol ve veri sahipleriyle aşağıdaki ekran düzenini sınamadan menüleri sabitleme.
+[Bugünkü yerel panel](../../../../staff/index.html) ve [tarayıcı testi](../../../../scripts/staff-check.mjs) başlangıç noktasıdır. İlk turda bir destek çalışanı, operasyon sorumlusu, editör, finans kullanıcısı ve erişim sorumlusunun işi nasıl tamamladığını gözle. Yardım istenen adımı, hata nedenini ve süreyi kaydet. Bağımsız onaylayanın hangi bilgiyle karar verdiğini ayrıca gözle. Rol ve veri sahipleriyle aşağıdaki ekran düzenini sınamadan menüleri sabitleme.
 
 | Başlangıç | İlk görülen bilgi ve birincil iş | Sonuç |
 | --- | --- | --- |
@@ -22,7 +22,7 @@
 
 - Her rol doğrudan en sık yaptığı işe girer. Yetki olmayan menüleri gösterme. Üst alanda kurum, proje, uygulama ve ortam, içerikte bir başlık ve birincil eylem bulunur. Üretim etiketini metin ve simgeyle ayır. Kapsam başlığını uzun adlarda erişilebilir tut.
 - Masaüstünde dar yan menü ve çalışma alanı. Ayrıntılar sağda açılır. Küçük ekranda liste satırı başlıklı karta, ayrıntı tam ekran akışına dönüşür. Önce kimlik ve durum, sonra rol ve süre. Yatay kaydırma gerektiren kritik düğme bırakma. Tarayıcı geri davranışını test et.
-- [Mevcut renk ve marka](../../../../scripts/staff/style.css) üzerinden ortak renk, boşluk, tipografi, durum ve odak bileşenleri üret. Görev başına tek belirgin eylem, düşük öncelikli işlemler için ikincil eylem, yıkıcı işlemler için etki özeti. İkonun yanında okunur ad bulunur. Hareketi azaltma tercihini koru.
+- [Mevcut renk ve marka](../../../../staff/style.css) üzerinden ortak renk, boşluk, tipografi, durum ve odak bileşenleri üret. Görev başına tek belirgin eylem, düşük öncelikli işlemler için ikincil eylem, yıkıcı işlemler için etki özeti. İkonun yanında okunur ad bulunur. Hareketi azaltma tercihini koru.
 
 ## M4c-06 · Tamamlanacak akışlar
 
@@ -65,7 +65,7 @@ Aşağıdakiler **önerilen hedeflerdir**. Yerel ölçümler aşağıdadır. Sah
 
 ## Yerel panel · M4c-06 ve M4c-07
 
-24 Aralık 2026 · UX, platform · T39, T41–45. [Barındırılan panel](../../../../staff/portal.js) [özel personel komutlarını](../../../../contracts/staff.openapi.json) kullanır. Oturum ve bekleyen işler aynı kökende tutulur. [Ortak görevler](../../../../scripts/staff/tasks.js) ve [editör](../../../../scripts/staff/editor.js) önceki yerel sunucuda da çalışır. [Dar ekran ve odak stilleri](../../../../staff/portal.css) tabloları kartlara dönüştürür. Gerçek ürünlerin API’si değişmedi.
+24 Aralık 2026 · UX, platform · T39, T41–45. [Barındırılan panel](../../../../staff/portal.js) [özel personel komutlarını](../../../../contracts/staff.openapi.json) kullanır. Oturum ve bekleyen işler aynı kökende tutulur. [Ortak görevler](../../../../staff/tasks.js) ve [editör](../../../../staff/editor.js) önceki yerel sunucuda da çalışır. [Dar ekran ve odak stilleri](../../../../staff/portal.css) tabloları kartlara dönüştürür. Gerçek ürünlerin API’si değişmedi.
 
 [Tarayıcı provası](../../../../scripts/portal-check.mjs) için `pnpm test:portal` ve mevcut demo için `pnpm test:staff` kullan. macOS arm64, Brave, Playwright, PostgreSQL 16, Node 22. İlk görsel kontrolde arama eylemlerinin daraldığı görüldü. Sabit eylem genişliği ve otomatik kontrol eklendi. İki sunucu işleyicisi aynı PostgreSQL oturumlarını okur. Giriş ekranı ve imzalı yanıt sentetiktir. Çevrimdışı deneyde hiçbir gerçek sağlayıcıya bağlanılmaz.
 
@@ -89,3 +89,11 @@ Aşağıdakiler **önerilen hedeflerdir**. Yerel ölçümler aşağıdadır. Sah
 | EN 1440 | 668 / 664 | 0,1034 → 0,0004 | 16 / 16 |
 
 İlk açılışta başlık ve menü gelince boş ana alan kayıyordu. [Stil değişikliği](../../../../staff/portal.css) alanı ilk içerik belli olunca gösterir. [Sayfa](../../../../staff/index.html) ortak iki modülü daha erken ister. Girdiyle ilişkili olmayan kaymaların toplamı ve tek dil değişikliğinin en uzun olay süresi laboratuvar göstergesidir. Saha CLS ve INP sonucu olarak kullanma. Aynı makinede başka yerel testler de çalıştı. Son listeleme tekrarı 13,40 ms p95, tam eşitlemede toplu çıkarma 74,48 ms. Ölçümleri hedef altyapıda farklı kullanıcılar ve erişilebilirlik araçlarıyla yenile.
+
+## Ortak e-posta ekranları
+
+25 Aralık 2026 · M4c-06, M4c-07 · T03, T09, T13, T37, T44, T45. [Karar 0015](../../../decisions/0015-staff-platform.md) uyarınca [yerel giriş](../../../../scripts/staff/app.js) ve [kurumsal giriş](../../../../staff/portal.js) aynı [menüyü](../../../../staff/shell.js), [görevleri](../../../../staff/tasks.js) ve [editörü](../../../../staff/editor.js) kullanır. [Rapor](../../../../src/staff/report.ts) başarısız ve iptal edilen işleri aynı sorguda sayar. [Uygulama durumu](../../../../src/staff/work.ts) yapılandırmadaki etkinliği, duraklatmayı ve anahtarları ayırır. Tam kimlikle arama, geçmiş, sonraki işlem, mikro birimden kayıpsız para gösterimi, filtre ve boş sonuçlar TR/EN olarak sunulur. Adres arama veya yeniden gönderim eklenmedi.
+
+macOS arm64, Node 22.23.1, PostgreSQL 16, Brave ve Playwright ile [yerel görevler](../../../../scripts/staff-check.mjs), [konsol ve OIDC](../../../../scripts/portal-check.mjs), [rapor](../../../../test/staff.test.ts) ve [Amazon denemesi](../../../../scripts/amazon/check.mjs) sentetik olarak sınandı. 320, 390 ve 1440 pikselde menü, klavye, yanlış kimlik, gecikmiş yanıt, iptal, duraklatma ve şablon işlemlerinin ilgili akışlarını kontrol et. `pnpm test:portal` konsolda gönderilen mesajı aynı kapsamdaki destek oturumunda bulur. Yeni ekranların gerçek kullanıcı ve saha performansı ölçümleri açık. Geri dönüşte uyumlu uygulama ve tüm arayüz dosyalarını birlikte geri al. Veritabanı geçişi yok.
+
+25 Aralık · Ortak arayüz sonrası `pnpm bench:portal` sentetik 10.000 kişilik dizinde 1.000 liste isteği için 15,41 ms p95, eşitlemede toplu çıkarma için 84,17 ms ölçtü. Tarayıcı ve ağ süreleri hariçtir.

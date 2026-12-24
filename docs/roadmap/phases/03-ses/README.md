@@ -1,5 +1,7 @@
 # M3 · Amazon SES qualification
 
+**25 December 2026 · M3-01, M3-05.** [Read-only regional check](qualification.md#regional-status) confirms both sending identities. Production access remains denied.
+
 **24 December 2026 · [PR #3 merged](qualification.md#pr-3-merge).** M3-02, M3-03 and M3-05 · The sandbox console, delivery diagnostics and regional request record are complete on `main`. The five tasks below track provider qualification.
 
 **24 December 2026.** M3-02 · [Sandbox follow-up](qualification.md#sandbox-follow-up) covers recipient selection, AWS refresh timing and interrupted Docker setup.

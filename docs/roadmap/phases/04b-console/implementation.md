@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | M4b-01 · T09 | [Login and session grants](../../../../scripts/staff/access.ts), [HTTP boundary](../../../../scripts/staff/server.ts) and [role actions and journal](../../../../scripts/staff/backend.ts). One disposable scope, four roles, one-use TOTP, password, scoped confirmation, issue and operation ID. | Independent identity and factor custody, role owner, audit retention and rotation on target infrastructure. |
 | M4b-02 · T13 | [Occurrence and receipt migration](../../../../db/010.sql), [feedback writer](../../../../src/storage/feedback.ts) and [cohort and currency reports](../../../../scripts/staff/report.ts). Recompute on read under repeatable read. Historical missing timestamps remain unknown. | Complete provider receipts, invoices, correction policy, real retention and query cost at approved volume. |
-| M4b-03 · T09, T13 | [Turkish and English views](../../../../scripts/staff/app.js), [responsive layout](../../../../scripts/staff/style.css), empty results, error handling and [browser rehearsal](../../../../scripts/staff-check.mjs). | Human keyboard, assistive technology and independent on-call exercise. |
-| M4b-04 · T03, T09, T37 | [Template editor](../../../../scripts/staff/editor.js) uses the [existing management API](../../../integrations/template-library.md), current revision preconditions, two locales, synthetic preview and explicit destructive actions. | Product copy, real brand approvals and independent publication review. Development sink only. |
+| M4b-03 · T09, T13 | [Turkish and English views](../../../../scripts/staff/app.js), [responsive layout](../../../../staff/style.css), empty results, error handling and [browser rehearsal](../../../../scripts/staff-check.mjs). | Human keyboard, assistive technology and independent on-call exercise. |
+| M4b-04 · T03, T09, T37 | [Template editor](../../../../staff/editor.js) uses the [existing management API](../../../integrations/template-library.md), current revision preconditions, two locales, synthetic preview and explicit destructive actions. | Product copy, real brand approvals and independent publication review. Development sink only. |
 
 ## Verification and recovery
 
@@ -35,7 +35,7 @@ Local verification on Node 22.23.1, pnpm 12.18, PostgreSQL 16.15 and Chromium. `
 
 ## PR 3 staff review
 
-24 December 2026 · M4b-01…04. [Backend](../../../../scripts/staff/backend.ts), [reports](../../../../scripts/staff/report.ts), [session handling](../../../../scripts/staff/app.js) and [editor](../../../../scripts/staff/editor.js) separate incomplete outcomes and preserve uncertain writes across staging startup. [Report tests](../../../../test/staff.test.ts) use restricted grants. [Browser tests](../../../../scripts/staff-check.mjs) verify late requests, errors, keyboard focus and small screens. [Local evidence](../../acceptance.md#pr-3-local-review) excludes live operator custody, invoices and assistive technology acceptance. On rollback stop the panel, reconcile pending changes and retain its journal. Follow the [staff runbook](../../../runbooks/staff.md).
+24 December 2026 · M4b-01…04. [Backend](../../../../scripts/staff/backend.ts), [reports](../../../../scripts/staff/report.ts), [session handling](../../../../scripts/staff/app.js) and [editor](../../../../staff/editor.js) separate incomplete outcomes and preserve uncertain writes across staging startup. [Report tests](../../../../test/staff.test.ts) use restricted grants. [Browser tests](../../../../scripts/staff-check.mjs) verify late requests, errors, keyboard focus and small screens. [Local evidence](../../acceptance.md#pr-3-local-review) excludes live operator custody, invoices and assistive technology acceptance. On rollback stop the panel, reconcile pending changes and retain its journal. Follow the [staff runbook](../../../runbooks/staff.md).
 
 ## Credential scope and reporting
 

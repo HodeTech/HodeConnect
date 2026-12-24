@@ -24,6 +24,21 @@ run "private_only" {
     error_message = "Expected four protected private nodes."
   }
 }
+run "handoff" {
+  command = plan
+  assert {
+    condition = (
+      output.private_inventory.environment == "staging" &&
+      output.private_inventory.project == "12345" &&
+      output.private_inventory.location == "hel1" &&
+      alltrue([for role, host in { gateway = 2, panel = 3, application = 4, database = 5 } :
+        output.private_inventory.nodes[role].name == "hc-staging-${role}" &&
+        output.private_inventory.nodes[role].ip == "10.27.1.${host}"
+      ])
+    )
+    error_message = "Private DNS inventory must use the allocated addresses in the selected environment."
+  }
+}
 run "expired" {
   command = plan
   variables {

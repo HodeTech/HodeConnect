@@ -1,5 +1,18 @@
 # HodeConnect · Yerel personel paneli
 
+**Tek personel arayüzü · 25 Aralık 2026.** Günlük işler için özel portalı, yerel inceleme için `pnpm demo:portal` komutunu kullanın. Menü, rapor, mesaj takibi, uygulama ve şablonlar ortak modüllerdir. Giriş yöntemi ve görünen işlevler ortama ve role bağlıdır.
+
+| Başlatma | Personel | API konsolu | Kimlik ve veri |
+| --- | --- | --- | --- |
+| `pnpm demo:portal` | [3143](https://127.0.0.1:3143/) | [3141](http://127.0.0.1:3141/) | Sentetik kurumsal giriş, altı rol, geçici PostgreSQL, yalnız `sink` |
+| `pnpm demo:staff` | [3102](http://127.0.0.1:3102/) | [3101](http://127.0.0.1:3101/) | Geçici parola ve tek kullanımlık kod, dört rol, yalnız `sink` |
+| `pnpm dev` | [3202](http://127.0.0.1:3202/) | Terminalde verilen tek kullanımlık 3201 bağlantısı | Amazon deneme rolleri, kalıcı staging verisi ve onaylı gerçek gönderim riski |
+| Özel kurulum | Yönetilen HTTPS adresi | Paket dışında | Gerçek kurumsal OIDC, kalıcı üyelik, kapsam yetkileri ve ikinci kişi onayı |
+
+**Mesajı kontrol etme.** Konsoldan gönderim yanıtındaki `msg_…` kimliğini alın. Aynı ortamda `support` veya `operations` ile **Mesaj takibi** ekranına yapıştırın. Tam kimlik gerekir. Alıcı, gövde ve giriş kodu gösterilmez. Geçmişte olay zamanı ile kanıtın alınma zamanını ayırın. Sonuç belirsiz veya gecikmişse yeni gönderim oluşturmayın. Kopyaları kendi kimlikleriyle sorgulayın.
+
+**Rapor ve kontrol.** `operations` dönem özetini ve ayrıntıları inceler. `finance` maliyet ve fatura farkını ayrı para birimlerinde görür. Eksik fatura sıfır tutar anlamına gelmez. **Uygulama** ekranında kapsam, rota, limit, devre dışı bırakma ve duraklatma durumlarını kontrol edin. Etkin bir uygulamada bile sağlayıcı veya kota gönderime izin vermeyebilir. `editor` yalnız geliştirmede şablon arar, iki dilde önizler ve sürüm yönetir. [Kılavuz](../integrations/email.md) aynı mesajın ürün tarafından takibini gösterir.
+
 **M4c personel paneli.** `pnpm demo:portal` [yalıtılmış denemeyi](#yalıtılmış-panel-denemesi) açar. [Özel kurulum](#m4c-özel-kurulum) kurumsal giriş ve kalıcı üyelik kullanır. Aşağıdaki eski demo hesaplarını ve Amazon deneme kodlarını bu ortama taşımayın.
 
 **Amazon SES denemesi.** [`pnpm dev` ile başlatılan ortamda](amazon.md) panel 3202 portunu kullanır. Terminaldeki `operations` giriş komutuyla aynı kalıcı test defterini görüntüleyin. `support` ve `finance` da kullanılabilir. Düzenleme ve yayınlama bu profilde kapalıdır. Gönderim API konsolunda ayrıca onaylanır. Aşağıdaki 3102 kurulumu çevrimdışı demo içindir.
@@ -12,7 +25,7 @@ Terminaldeki `node scripts/staff-code.mjs … editor` komutunu ikinci terminalde
 
 | Kullanıcı | Deneme |
 | --- | --- |
-| `operations` | Genel bakışta UTC dönemini seçin. API konsolundan örnek gönderin, mesaj kimliğiyle arayın. Uygulama sekmesinde kapsamı, göndericileri, rota türünü ve sınırları doğrulayın. Duraklatma veya anahtar iptalini en son deneyin. |
+| `operations` | **Teslimat ve maliyet** ekranında UTC dönemini seçin. API konsolundan örnek gönderin, mesaj kimliğiyle arayın. Uygulama sekmesinde kapsamı, göndericileri, rota türünü ve sınırları doğrulayın. Duraklatma veya anahtar iptalini en son deneyin. |
 | `support` | Yalnız `msg_…` kimliğiyle durum ve olay zamanlarını okuyun. Adres ve içerik aranamaz. Son 50 olay alınma zamanına göre listelenir. Eksik zamanlar en sondadır. Daha eski kayıtlar varsa uyarı çıkar. |
 | `finance` | Yalnız deneme ve maliyet toplamlarını inceleyin. Fatura yoksa fark boş kalır. |
 | `editor` | İki dilde [şablon geliştirin](../integrations/template-library.md). Yönetim anahtarı sunucuda kalır. |
@@ -23,7 +36,7 @@ Değişikliklerde üstte gösterilen kapsamı tam olarak girin. Gerekçeyi temsi
 
 Kabul dönemi UTC takvim günlerine göre bugünü içeren 1, 7 veya 30 gündür. İlk ve son zaman ile veri okuma anını ayırın. Gönderim bütçesinde 24 saatlik hareketli pencere geçerlidir. Her mesajı bir kez sayın. Sonradan gelen şikâyet aynı mesajın teslim kanıtını silemez. Geri bildirim tablosu alınma gününe göre olayları sayar. Eksik olay zamanını tahmin etmeyin. Kuyruk süresi ilk uygun zamandan ilk denemeye, aktarım süresi kabul gören denemenin başlangıcından o denemenin kaydına kadar milisaniye cinsindendir. Yeniden deneme bekleyişi ve sonradan gelen kanıtla kesinleşen ücret aktarım süresine girmez. Doğrudan onay zamanı eksikse örnek sayısı görünür. Teslim kanıtı bekleyen, geciken ve belirsiz mesajları ayrı izleyin. Çelişkili kanıtta oranlar gizlenir. Aynı fatura revizyonundaki çelişkili tutarları dosyada düzeltmeden raporu kullanmayın. Eksik veri, geçersiz payda ve gerçek sıfır farklıdır.
 
-Fatura deneyi için yalnız sentetik kayıtları giriş dosyasının yanındaki `staff-audit.invoices` dosyasına JSON dizisi olarak koyun. Dosya aynı kullanıcıya ait, `0600` izinli, en fazla 64 KiB ve 128 kayıt olmalı. Hatalı dosyada yalnız defter verileri gösterilir. Aşağıdaki örneğin tarihlerini seçilen UTC dönemine uyarlayın. `end` hariçtir. Uygulama, dönem ve para birimi aynıysa en yüksek revizyon kullanılır. Fark, fatura eksi düzeltme eksi kesinleşen tahmindir. Rezervasyon ayrı kalır. Tutarlar tamsayı mikro birimdir.
+Fatura deneyi için yalnız sentetik kayıtları giriş dosyasının yanındaki `staff-audit.invoices` dosyasına JSON dizisi olarak koyun. Dosya aynı kullanıcıya ait, `0600` izinli, en fazla 64 KiB ve 128 kayıt olmalı. Hatalı dosyada yalnız defter verileri gösterilir. Aşağıdaki örneğin tarihlerini seçilen UTC dönemine uyarlayın. `end` hariçtir. Uygulama, dönem ve para birimi aynıysa en yüksek revizyon kullanılır. Fark, fatura eksi düzeltme eksi kesinleşen tahmindir. Rezervasyon ayrı kalır. Dosyadaki tutarlar tamsayı mikro birimdir. Panelde para birimiyle gösterilir. Örneğin `1234567` mikro birim Türkçe arayüzde `1,234567` olur.
 
 ```json
 [{"scope":"hodetech/sample/backend/development","start":"2026-12-23T00:00:00.000Z","end":"2026-12-24T00:00:00.000Z","currency":"USD","revision":1,"total":112,"adjustment":2}]
@@ -33,7 +46,7 @@ Fatura deneyi için yalnız sentetik kayıtları giriş dosyasının yanındaki 
 
 Rapor dönemi UTC takvim günlerini kapsar. Bitiş sınırı hariçtir. `asOf` raporun okuma zamanıdır. Zamanı eksik kayıtlar ve henüz kesinleşmeyen teslimatlar sıfır gecikme veya başarı sayılmaz. Geçici retler ile bastırılan iletileri kalıcı retlerden ayrı inceleyin.
 
-[SES staging panelinde](amazon.md) yalnız seçilen anahtar iptal edilir. Yeniden başlatmada oluşturulan yeni anahtar bu iptalden etkilenmez. Kalıcı durdurma için kapsamı duraklatın. Yalnız `pnpm demo:staff` için `Ctrl+C` veya bir saat sonunda geçici veritabanı ve hesap dosyaları silinir. Panel hatasında servis bağımsız çalışabilir. Komut satırı ve API kontrolünü ayrıca doğrulayın. Prova tek makinede parola ve TOTP üretir. İki faktörün bağımsız teslimi, gerçek personel kimliği ve ayrıcalık artışı onayı, korumalı denetim arşivi, kişisel veriler, gerçek faturalar ve erişilebilirlik kullanıcı çalışması [M4b](../roadmap/phases/04b-console/README.md) kabulünde ayrıca doğrulanır. Bu sunucuyu yayınlamayın.
+[SES staging panelinde](amazon.md) yalnız seçilen anahtar iptal edilir. Yeniden başlatmada oluşturulan yeni anahtar bu iptalden etkilenmez. Kalıcı durdurma için kapsamı duraklatın. `pnpm demo:staff` ve `pnpm demo:portal` için `Ctrl+C` veya bir saat sonunda geçici veritabanı silinir. `pnpm demo:staff` geçici hesap dosyalarını da kaldırır. Panel hatasında servis bağımsız çalışabilir. Komut satırı ve API kontrolünü ayrıca doğrulayın. `pnpm demo:staff` tek makinede parola ve TOTP üretir. İki faktörün bağımsız teslimi, gerçek personel kimliği ve ayrıcalık artışı onayı, korumalı denetim arşivi, kişisel veriler, gerçek faturalar ve erişilebilirlik kullanıcı çalışması [M4b](../roadmap/phases/04b-console/README.md) kabulünde ayrıca doğrulanır. Bu sunucuyu yayınlamayın.
 
 ## M4c özel kurulum
 
@@ -50,6 +63,6 @@ M4c-05 · Kilit ve yazma izni yalnız sahip tarafından değiştirilebilir. Eşi
 
 ## Yalıtılmış panel denemesi
 
-`pnpm demo:portal` geçici PostgreSQL, sentetik kimlik sağlayıcısı ve yalnız loopback HTTPS paneli açar. Yalnız kendi makinenizdeki `https://127.0.0.1:3143/` denemesi geçici, kendinden imzalı sertifika kullanır. Kalıcı güven ayarlarınızı değiştirmeyin. Otomatik deneme için `pnpm test:portal` kullanın. Sentetik giriş ekranında `admin` ile Can Derin için destek talebi oluşturun. Ayrı tarayıcı profilinde `approver` ile inceleyin, sonra `guest` ile kabul edin. Kapanışta geçici kurulum silinir. Barındırılan panelin verisi kendi PostgreSQL’inde saklanır.
+`pnpm demo:portal` geçici PostgreSQL, sentetik kimlik sağlayıcısı, yerel API konsolu ve yalnız loopback HTTPS paneli açar. Yalnız kendi makinenizdeki `https://127.0.0.1:3143/` denemesi geçici, kendinden imzalı sertifika kullanır. Kalıcı güven ayarlarınızı değiştirmeyin. Otomatik deneme için `pnpm test:portal` kullanın. Sentetik giriş ekranında `admin` ile Can Derin için destek talebi oluşturun. Ayrı tarayıcı profilinde `approver` ile inceleyin, sonra `guest` ile kabul edin. Kapanışta geçici kurulum silinir. Barındırılan panelin verisi kendi PostgreSQL’inde saklanır.
 
 Ortam geçişleri yalnız bağımsız onaylı `destinations` listesinde aynı kurum, proje ve uygulamanın farklı ortamına yapılır. Her hedef için `scope` ve `domain` eşlenir. Kaynak oturum kapanır. Hedefin kimlik ve üyelik denetimi yeniden çalışır. Giriş sayfasını kişisel bilgi veya dönüş parametresiyle paylaşmayın.

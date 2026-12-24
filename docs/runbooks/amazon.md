@@ -1,5 +1,9 @@
 # Amazon SES ile yerel gönderim
 
+**25 Aralık 2026 · [Hesap ve alan adı kontrolü](../roadmap/phases/03-ses/qualification.md#regional-status).** Üretim erişimi `DENIED`. Mevcut CLI oturumunda `pnpm mail:status relavium.ai uptimefinch.com` yalnız Stockholm hesabını ve verilen gönderici alan adlarını okur. Anahtar üretmez, rol üstlenmez, kuyruk okumaz, ileti göndermez. `sending` sandbox içindeki hesap durumudur. `mailFrom` hem `bounce.<alan>` doğrulamasını hem MX hatasında reddetme ayarını arar. Başarılı çıkış sorgunun tamamlandığını gösterir. `productionAccess`, `review` ve her alanın sonuçlarını ayrıca okuyun. `pnpm dev:check` ve üretim kabulünün yerine geçmez. Hesap üretime geçince sandbox başlatıcısı kontrol gereği durur.
+
+Amazon ve özel portal [aynı iş ekranlarını](staff.md) sunar. Amazon denemesinin girişi yereldir. Deneme sırasında duraklatma ve anahtar iptali kalıcı test defterine yazılır. Yeni oturum yeni anahtar kullandığı için yeniden başlatmada da durması gereken bir kapsamı duraklatın.
+
 23 Aralık 2026 · M3-02, M3-03, M4b-01, M4b-02 · [Karar 0014](../decisions/0014-amazon-console.md) · [Sağlayıcı koşulları](ses.md#named-mailbox-tests)
 
 **23 Aralık 2026 · [Stockholm durumu](../roadmap/phases/03-ses/qualification.md#stockholm-access-review).** Üretim erişimi kapalı. AWS’nin istediği ek bilgiler iletildi. Destek kaydındaki ilerleme tek başına gönderim izni sağlamaz. [Süreli denemede](../roadmap/phases/03-ses/qualification.md#timed-sandbox-test) AWS tarafında da zaman sınırı uygulandı. Onaylı test süresi dışında gönderimi kapalı tutun. `pnpm demo:staff` yalnızca sentetik deneme içindir.

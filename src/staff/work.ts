@@ -205,6 +205,7 @@ export class Work {
       );
       return {
         revision: result.revision,
+        enabled: result.enabledInRegistry,
         paused: result.paused,
         keys: result.keys,
       };

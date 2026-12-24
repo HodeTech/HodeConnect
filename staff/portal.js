@@ -1,3 +1,4 @@
+import { shell } from "./shell.js";
 import { library } from "./editor.js";
 import { tasks } from "./tasks.js";
 const $ = (s) => document.querySelector(s),
@@ -136,29 +137,7 @@ const ui = {
   },
   setDirty: (value) => (dirty = value),
 };
-const title = (name) =>
-  ({
-    members: t("Üyeler", "Members"),
-    approvals: t("Onaylar", "Approvals"),
-    audit: t("Erişim geçmişi", "Access history"),
-    account: t("Hesabım", "My account"),
-    controls: t("Uygulama", "Application"),
-    report: t("Teslimat ve maliyet", "Delivery and costs"),
-    library: t("Şablonlar", "Templates"),
-    find: t("Mesaj takibi", "Message tracking"),
-  })[name];
-function role(key) {
-  return (
-    {
-      admin: t("Dizin yöneticisi", "Directory admin"),
-      approver: t("Onaylayan", "Reviewer"),
-      support: t("Destek", "Support"),
-      operations: t("Operasyon", "Operations"),
-      finance: t("Finans", "Finance"),
-      editor: t("Editör", "Editor"),
-    }[key] ?? t("Rol yok", "No role")
-  );
-}
+const { title, role, person, render } = shell(ui);
 const powers = (key) =>
   ({
     admin: t(
@@ -208,27 +187,6 @@ const date = (value) =>
         timeZone: "UTC",
       }) + " UTC"
     : t("Süresiz", "No end date");
-const icon = (key) => {
-  const paths = {
-    members:
-      "M16 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M16 4q6 3 0 6 M18 13q4 1 4 7",
-    audit: "M3 12a9 9 0 1 0 2-6L3 9 M3 4v5h5 M12 7v5l4 2",
-    account:
-      "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M12 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M5 19q7-11 14 0",
-    approvals: "M20 11v9H4V4h11 M9 10l4 4L22 4",
-    find: "M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6",
-    report: "M4 20V9 M12 20V4 M20 20v-7",
-    library: "M4 3h16v18H4z M4 9h16 M10 9v12",
-    controls: "M4 4v16 M12 4v16 M20 4v16 M1 9h6 M9 16h6 M17 7h6",
-  };
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  const path = document.createElementNS(svg.namespaceURI, "path");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", paths[key]);
-  svg.append(path);
-  return svg;
-};
 const loginLink = () => {
   const a = el(
     "a",
@@ -557,17 +515,6 @@ function ticket() {
   return reason;
 }
 let filter = { text: "", status: "all" };
-function person(item) {
-  return box(
-    "who",
-    el("span", item.label.slice(0, 1).toLocaleUpperCase(), "avatar"),
-    box(
-      "name",
-      el("strong", item.label),
-      el("small", item.id.slice(0, 8), "mono"),
-    ),
-  );
-}
 function detail(item) {
   const reason = ticket();
   const key = field(t("İş kaydı", "Ticket"), reason);
@@ -1260,31 +1207,7 @@ function screens() {
 }
 async function start() {
   flows = tasks(ui, view, user, navigate);
-  $("#scope").textContent =
-    (user.scope?.endsWith("/production") ? "⚠ " : "") +
-    (user.scope ?? t("Kapsam seçimi", "Select application"));
-  if (user.readonly) $("#scope").append(t(" · Salt okunur", " · Read only"));
-  $("#scope").classList.toggle(
-    "production",
-    user.scope?.endsWith("/production"),
-  );
-  $("#identity").replaceChildren(
-    person({ label: user.label, id: role(user.role).slice(0, 8) }),
-    el("small", role(user.role)),
-  );
-  $("#identity .mono").remove();
-  $("#logout").hidden = $("aside").hidden = false;
-  $("#foot").textContent = user.readonly
-    ? t("Salt okunur", "Read only")
-    : t("Özel erişim", "Private access");
-  $("nav").replaceChildren(
-    ...screens().map((name) => {
-      const b = button(title(name), () => navigate(name, true));
-      b.dataset.name = name;
-      b.prepend(icon(name));
-      return b;
-    }),
-  );
+  render(user, screens(), navigate);
   const first = current ?? (user.offers.length ? "account" : screens()[0]);
   history.replaceState({ name: first }, "", "/");
   await navigate(first, false, true);

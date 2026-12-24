@@ -6,7 +6,7 @@
 
 ## Başlangıç ve kapsam
 
-- **Mevcut durum** [M4b](../04b-console/implementation.md) ve Amazon deneme hesapları kendi başlatıcılarında kalır. Yeni [özel panel](../../../../staff/index.html), [sunucu](../../../../src/staff/main.ts), [erişim sözleşmesi](../../../../contracts/staff.openapi.json) ve [özel dağıtım denetleyicisi](../../../../scripts/pull.mjs) ayrı kurulur. [Doğrulama](../../../../.github/workflows/verify.yml) internete panel açmaz. [Korumalı yayın](../../../../.github/workflows/release.yml) dış önkoşulları bekler.
+- **Mevcut durum** [M4b](../04b-console/implementation.md) ve Amazon deneme hesapları kendi başlatıcılarında kalır. [Ortak personel ekranları](../../../../staff/index.html) her üç profilde kullanılır. Özel kurulumdaki [sunucu](../../../../src/staff/main.ts), [erişim sözleşmesi](../../../../contracts/staff.openapi.json) ve [özel dağıtım denetleyicisi](../../../../scripts/pull.mjs) ayrı kurulur. [Doğrulama](../../../../.github/workflows/verify.yml) internete panel açmaz. [Korumalı yayın](../../../../.github/workflows/release.yml) dış önkoşulları bekler.
 - **İlk hedef** İki tarayıcı oturumu ve iki personel sunucusuyla bir üyeye erişim ver, yetkiyi doğrula ve geri al. Yedekten dönüşte erişimin kapalı kaldığını göster. Aynı akışı TR/EN ve dar ekranda tamamla. Aday paketi temiz bir test ortamına kur, önceki uyumlu sürüme dön ve kanıtı kaydet.
 - **Sınır** HodeTech personeli. Müşteri üyeliği, son kullanıcı giriş kodları, yeni e-posta sağlayıcısı ve gerçek şablon yayın yetkisi kapsam dışı. Ürünlerin `/v1` anahtarları, şablon kimlikleri, ileti durumları ve tekrar anahtarları değişmez.
 
@@ -24,6 +24,10 @@
 | M4c-08 | blocked | Yayın ekibi. Zorunlu CI, personel dahil sürüm paketi, bağımlılık dökümü, imzalı kaynak bilgisi ve korumalı kayıt | T12, T46 | [Derleme](delivery.md) |
 | M4c-09 | blocked | Platform ve veritabanı ekibi. Teste otomatik kurulum, aynı paketin onaylı terfisi, geçiş kilidi ve geri dönüş | T05, T17, T46, T47 | [Dağıtım](delivery.md) |
 | M4c-10 | blocked | Operasyon, UX ve bağımsız inceleyen. Veri kurtarma, oturum iptali, kullanıcı kabulü, olay müdahalesi ve yayın kararı | T09, T13, T16, T17, T44, T45, T47, T48 | [Saha kabulü](delivery.md) |
+
+## Panel ve e-posta entegrasyonu · 25 Aralık 2026
+
+**M4c-06, M4c-07** · [Ortak personel ekranları](experience.md). Amazon testinin geçici kimliği ve özel kurulumun OIDC oturumu ayrı tutularak e-posta işlevleri tek arayüzde birleştirildi. **M4c-02, M4c-08** · [Paket ve bağlantı altyapısı](delivery.md). [Ürün kılavuzu](../../../integrations/email.md), özel sunucu envanteri, mTLS istemcisi ve çevrimdışı doğrulama eklendi. T03, T05, T09, T12, T13, T37, T39, T40, T44–46.
 
 ## Yerel sonuç ve inceleme kaydı
 

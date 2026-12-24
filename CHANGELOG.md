@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4c-06…08, M4b-03…04** · [Shared task screens](docs/roadmap/phases/04c-platform/experience.md), one-command synthetic portal and API console, message timeline, delivery and cost drilldown, application status and template search. Private authentication remains separate.
+- **M4c-02, M4c-08, M3-01, M3-05** · [Private inventory handoff](docs/roadmap/phases/04c-platform/delivery.md), [backend integration guide and working client](docs/integrations/email.md), `pnpm mail:check`, `pnpm test:integration` and [read-only account check](docs/runbooks/amazon.md). Public API and schema unchanged. No production activation.
+
 - **25 December 2026 · M4c-01…10** · [Four implementation steps and eight review rounds](docs/roadmap/phases/04c-platform/README.md) on `development`. [Local results and outstanding approvals](docs/roadmap/acceptance.md#m4c-local-results). The product API and existing local launchers retain their contracts.
 - **M4c-01…05** · [Scoped personnel and OIDC](docs/roadmap/phases/04c-platform/access.md), persistent sessions, timed invitations, separate approvals, audit export and locked recovery. [Apply the staff schema](docs/runbooks/staff.md#m4c-özel-kurulum) after 010 with separate roles. Keep the original history and revocations on rollback.
 - **M4c-06, M4c-07** · [Bilingual role-based panel](docs/roadmap/phases/04c-platform/experience.md), keyboard flows, protected outcomes after a connection loss and smaller layout shifts. Use `pnpm demo:portal` with temporary synthetic accounts.
