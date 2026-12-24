@@ -57,6 +57,13 @@ export class Service {
     ).rows;
     return {
       ...a,
+      destinations: a.scope
+        ? this.b.destinations?.filter(
+            (d) =>
+              d.scope.slice(0, d.scope.lastIndexOf("/")) ===
+              a.scope!.slice(0, a.scope!.lastIndexOf("/")),
+          )
+        : [],
       editing: !!a.scope && !!this.work.get(a.scope)?.editing,
       csrf: csrf(token),
       offers,

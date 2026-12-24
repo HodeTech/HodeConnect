@@ -12,7 +12,10 @@ import { v1Namespace } from "../dist/src/shared/protocol.js";
 import { verifyLab } from "./upgrade-check.mjs";
 
 const ses = process.argv[2] === "ses";
-const platform = process.argv[2] === "platform";
+const web = ["portal", "portal-check", "portal-bench"].includes(
+  process.argv[2],
+);
+const platform = web || process.argv[2] === "platform";
 const test = process.argv[2] === "test" || ses || platform;
 const load = process.argv[2] === "load";
 const restore = process.argv[2] === "restore";
@@ -22,6 +25,7 @@ const staff = process.argv[2] === "staff";
 const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
 function childArguments() {
+  if (web) return ["scripts/portal-check.mjs", process.argv[2]];
   if (platform) return ["--test", "dist/test/identity.test.js"];
   if (load) return ["scripts/load.mjs", ...process.argv.slice(3)];
   if (demo) return ["dist/src/main.js"];
@@ -405,7 +409,11 @@ try {
         }
       }
       const [code] = await exited;
-      if (!stopping && !code && (platform || process.argv[2] === "test")) {
+      if (
+        !stopping &&
+        !code &&
+        ((platform && !web) || process.argv[2] === "test")
+      ) {
         const generation = crypto.randomUUID();
         const admin = new Pool({
           connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,

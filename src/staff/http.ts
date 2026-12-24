@@ -55,7 +55,7 @@ export function panel(
       res.setHeader("x-content-type-options", "nosniff");
       res.setHeader(
         "content-security-policy",
-        "default-src 'none'; script-src 'self'; style-src 'self'; frame-src 'self'; frame-ancestors 'none'; connect-src 'self'; form-action 'none'; base-uri 'none'",
+        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; connect-src 'self'; form-action 'none'; base-uri 'none'",
       );
       res.setHeader("content-type", "application/json");
       try {

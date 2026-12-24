@@ -47,3 +47,9 @@ Yalnız izole kurulumda, teslimat şeması 010 sonrası, yazıcılar kapalı ve 
 - Yedekten dönünce bağlantıları kapalı tut. Sahip [kurtarma betiğini](../../db/staff/recover.sql) `psql -v ON_ERROR_STOP=1` ile, dışarıdan yeni `new_generation` ve `ticket` vererek çalıştırır. Üyelikler askıya alınır. Yetki, işlem ve arşiv farklarını bağımsız karşılaştır. Onaylı güncel yöneticileri yeni revizyon ve denetimle eşleştirmeden kilidi açma. Eski panelle devam etme.
 
 M4c-05 · Kilit ve yazma izni yalnız sahip tarafından değiştirilebilir. Eşitleme hesabı bunları değiştiremez. Arşiv süreci doğru güven neslini doğrular ve dosya ile klasörün kalıcı yazımı bitince teslim alındısını kaydeder.
+
+## Yalıtılmış panel denemesi
+
+`pnpm demo:portal` geçici PostgreSQL, sentetik kimlik sağlayıcısı ve yalnız loopback HTTPS paneli açar. Yalnız kendi makinenizdeki `https://127.0.0.1:3143/` denemesi geçici, kendinden imzalı sertifika kullanır. Kalıcı güven ayarlarınızı değiştirmeyin. Otomatik deneme için `pnpm test:portal` kullanın. Sentetik giriş ekranında `admin` ile Can Derin için destek talebi oluşturun. Ayrı tarayıcı profilinde `approver` ile inceleyin, sonra `guest` ile kabul edin. Kapanışta geçici kurulum silinir. Barındırılan panelin verisi kendi PostgreSQL’inde saklanır.
+
+Ortam geçişleri yalnız bağımsız onaylı `destinations` listesinde aynı kurum, proje ve uygulamanın farklı ortamına yapılır. Her hedef için `scope` ve `domain` eşlenir. Kaynak oturum kapanır. Hedefin kimlik ve üyelik denetimi yeniden çalışır. Giriş sayfasını kişisel bilgi veya dönüş parametresiyle paylaşmayın.

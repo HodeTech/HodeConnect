@@ -1,0 +1,445 @@
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { execFileSync, fork } from "node:child_process";
+import { dirname, join } from "node:path";
+import { once } from "node:events";
+import { createServer } from "node:https";
+import { Pool } from "pg";
+import { customFetch, calculatePKCECodeChallenge } from "openid-client";
+import { generateKeyPair, exportJWK, SignJWT } from "jose";
+import { chromium } from "playwright-core";
+import { Identity, provider } from "../dist/src/staff/oidc.js";
+import { Service } from "../dist/src/staff/service.js";
+import { panel } from "../dist/src/staff/http.js";
+import { synchronize } from "../dist/src/staff/sync.js";
+import { login } from "../dist/src/staff/session.js";
+import { Work } from "../dist/src/staff/work.js";
+import {
+  randomToken,
+  scope as full,
+  digest,
+} from "../dist/src/access/registry.js";
+const dir = dirname(process.env.HC_REGISTRY);
+const fixture = JSON.parse(
+  readFileSync("contracts/catalog/console.json", "utf8"),
+);
+const scope = full(fixture),
+  token = randomToken(),
+  app = {
+    ...fixture,
+    credentials: [
+      {
+        sha256: digest(token),
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        scopes: ["templates.manage"],
+      },
+    ],
+  };
+assert.equal(app.route.type, "sink");
+const demo = process.argv[2] === "portal",
+  bench = process.argv[2] === "portal-bench";
+const pools = [
+  "HC_PANEL_DB",
+  "HC_SYNC_DB",
+  "HC_REPORTS_DB",
+  "HC_CONTROL_DB",
+].map((key) => new Pool({ connectionString: process.env[key], max: 20 }));
+const [db, sync, reports, operator] = pools;
+const names = {
+  admin: "Ece Deniz",
+  backup: "Ali Işık",
+  approver: "Selin Kaya",
+  guest: "Can Derin",
+  operations: "Zeynep Ekin",
+  editor: "Aslı Pınar",
+  finance: "Ada Mutlu",
+  support: "Eren Uzun",
+};
+const subjects = Object.keys(names);
+const people = subjects.map((sub) => ({
+  sub,
+  label: names[sub],
+  factor: 1,
+  scopes: [scope],
+}));
+if (bench)
+  while (people.length < 10000)
+    people.push({
+      sub: "sample" + people.length,
+      label: "Test " + people.length,
+      factor: 1,
+      scopes: [scope],
+    });
+const issuer = "https://login.test.example.org/realms/test",
+  generation = crypto.randomUUID(),
+  boundary = { issuer, generation, scopes: [scope] };
+let sequence = 0;
+async function update() {
+  const first = !sequence;
+  await synchronize(sync, boundary, {
+    issuer,
+    generation,
+    people,
+    sequence: ++sequence,
+    at: new Date(Date.now() - 1000).toISOString(),
+    reason: "LAB-1",
+    ...(first
+      ? {
+          setup: [{ scope, admins: ["admin", "backup"], approver: "approver" }],
+        }
+      : {}),
+  });
+  if (first)
+    await sync.query(
+      `insert into staff.member(scope,person,role,status) select $1,id,subject::staff.staff_role,'active' from staff.person where subject=any($2)`,
+      [scope, ["operations", "editor", "finance", "support"]],
+    );
+}
+let browser, portal, idp, api, interval;
+async function listen(server, port = 0) {
+  server.listen(port, "127.0.0.1");
+  await once(server, "listening");
+  return "https://127.0.0.1:" + server.address().port;
+}
+const appUI = new Map(
+  [
+    "index.html",
+    "portal.js",
+    "portal.css",
+    "style.css",
+    "editor.js",
+    "tasks.js",
+  ].map((name) => [
+    name === "index.html" ? "/" : "/" + name,
+    {
+      type: name.endsWith(".css")
+        ? "text/css"
+        : name.endsWith(".js")
+          ? "text/javascript"
+          : "text/html",
+      bytes: readFileSync(
+        (["editor.js", "tasks.js", "style.css"].includes(name)
+          ? "scripts/staff/"
+          : "staff/") + name,
+      ),
+    },
+  ]),
+);
+async function run() {
+  await update();
+  if (bench) {
+    const service = new Service(db, boundary, new Map());
+    const tokens = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        login(db, boundary, "admin", Math.floor(Date.now() / 1000), ""),
+      ),
+    );
+    const results = [];
+    await Promise.all(
+      tokens.map(async (session) => {
+        for (let i = 0; i < 50; i++) {
+          const started = performance.now();
+          const page = await service.execute(session, {
+            scope,
+            command: {
+              action: "members",
+              search: i % 2 ? "Test" : "",
+              status: "all",
+            },
+          });
+          assert.equal(page.body.items.length, 50);
+          results.push(performance.now() - started);
+        }
+      }),
+    );
+    results.sort((a, b) => a - b);
+    const before = performance.now();
+    people.splice(subjects.length);
+    await update();
+    console.log({
+      reads: results.length,
+      p95ms: results[949],
+      offboardingMs: performance.now() - before,
+    });
+    return;
+  }
+  interval = setInterval(
+    () => update().catch(() => console.error("Synthetic sync unavailable")),
+    20000,
+  );
+  writeFileSync(process.env.HC_REGISTRY, JSON.stringify([app]), {
+    mode: 0o600,
+  });
+  api = fork("dist/src/main.js", [], {
+    env: {
+      HC_REGISTRY: process.env.HC_REGISTRY,
+      HC_DB: process.env.HC_DB,
+      HC_MASTER: process.env.HC_MASTER,
+      HC_PORT: "0",
+      HC_MODE: "api",
+    },
+  });
+  const ready = await Promise.race([once(api, "message"), once(api, "exit")]);
+  assert.ok(ready[0]?.port);
+  const work = new Work(
+    app,
+    token,
+    reports,
+    operator,
+    () => [],
+    (path, options) =>
+      fetch("http://127.0.0.1:" + ready[0].port + path, options),
+  );
+  const services = new Map([[scope, work]]);
+  const { privateKey, publicKey } = await generateKeyPair("RS256");
+  const key = { ...(await exportJWK(publicKey)), alg: "RS256", kid: "demo" };
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+      "-keyout",
+      join(dir, "tls.key"),
+      "-out",
+      join(dir, "tls.crt"),
+    ],
+    { stdio: "ignore" },
+  );
+  const tls = {
+    key: readFileSync(join(dir, "tls.key")),
+    cert: readFileSync(join(dir, "tls.crt")),
+  };
+  const codes = new Map();
+  const config = provider(issuer, "portal", "synthetic");
+  config[customFetch] = async (url, options) => {
+    if (url.endsWith("/certs")) return Response.json({ keys: [key] });
+    const form = new URLSearchParams(String(options.body)),
+      code = form.get("code"),
+      entry = codes.get(code);
+    codes.delete(code);
+    assert.ok(entry);
+    assert.equal(
+      await calculatePKCECodeChallenge(form.get("code_verifier")),
+      entry.challenge,
+    );
+    const jwt = await new SignJWT({
+      nonce: entry.nonce,
+      acr: "hc-webauthn",
+      auth_time: Math.floor(Date.now() / 1000),
+    })
+      .setProtectedHeader({ alg: "RS256", kid: "demo" })
+      .setIssuer(issuer)
+      .setAudience("portal")
+      .setSubject(entry.sub)
+      .setIssuedAt()
+      .setExpirationTime("2m")
+      .sign(privateKey);
+    return Response.json({
+      id_token: jwt,
+      access_token: "synthetic",
+      token_type: "Bearer",
+    });
+  };
+  const flows = new Map();
+  idp = createServer(tls, (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+    if (req.headers.host !== new URL(providerOrigin).host)
+      return res.writeHead(403).end();
+    const url = new URL(req.url, providerOrigin);
+    const flow = flows.get(url.pathname);
+    if (!flow || flow.until < Date.now()) return res.writeHead(404).end();
+    const sub = url.searchParams.get("sub");
+    if (!subjects.includes(sub)) {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.end(
+        "<h1>HodeConnect · Yalnızca sentetik hesaplar</h1>" +
+          subjects
+            .map(
+              (s) =>
+                '<p><a href="?sub=' +
+                s +
+                '">' +
+                names[s] +
+                " · " +
+                s +
+                "</a></p>",
+            )
+            .join(""),
+      );
+    }
+    flows.delete(url.pathname);
+    const code = randomToken();
+    codes.set(code, { ...flow, sub });
+    const dest = new URL(redirect);
+    dest.searchParams.set("code", code);
+    dest.searchParams.set("state", flow.state);
+    res.writeHead(303, { location: dest.href }).end();
+  });
+  const providerOrigin = await listen(idp);
+  let redirect;
+  const handler = {
+    start: async () => {
+      const { handle, url } = await identity.start();
+      const path = "/" + randomToken();
+      const params = url.searchParams;
+      flows.set(path, {
+        state: params.get("state"),
+        nonce: params.get("nonce"),
+        challenge: params.get("code_challenge"),
+        until: Date.now() + 180000,
+      });
+      return { handle, url: new URL(path, providerOrigin) };
+    },
+    finish: (...args) => identity.finish(...args),
+  };
+  // Allocate an ephemeral TLS listener before constructing its fixed callback.
+  portal = createServer(tls);
+  const origin = await listen(portal, demo ? 3143 : 0);
+  redirect = origin + "/staff/v1/callback";
+  const identity = new Identity(db, boundary, config, redirect);
+  const replica = () =>
+    panel(
+      tls,
+      origin,
+      handler,
+      new Service(db, boundary, services),
+      appUI,
+    ).listeners("request")[0];
+  const handlers = [replica(), replica()];
+  let count = 0;
+  portal.on("request", (req, res) => handlers[count++ % 2](req, res));
+  if (demo) {
+    console.log(
+      "HodeConnect · Synthetic portal · " +
+        origin +
+        " · temporary self-signed TLS",
+    );
+    await Promise.race([
+      once(process, "SIGTERM"),
+      once(process, "SIGINT"),
+      new Promise((resolve) => setTimeout(resolve, 3600000).unref()),
+    ]);
+    return;
+  }
+  const executablePath = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+  ].find(existsSync);
+  browser = await chromium.launch({ executablePath, headless: true });
+  const errors = [];
+  async function visit(role, width) {
+    const page = await browser.newPage({
+      ignoreHTTPSErrors: true,
+      viewport: { width, height: 920 },
+    });
+    page.setDefaultTimeout(5000);
+    page.on("pageerror", (e) => {
+      errors.push(e.message);
+      console.error(e.message);
+    });
+    await page.goto(origin);
+    await page.locator(".signin").click();
+    await page.getByText("· " + role, { exact: false }).click();
+    await page.locator("nav button").first().waitFor();
+    await page.waitForSelector("body:not([aria-busy])");
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    const cookie = (await page.context().cookies()).find(
+      (c) => c.name === "__Host-hc",
+    );
+    assert.ok(cookie?.secure && cookie.httpOnly && cookie.sameSite === "Lax");
+    return page;
+  }
+  const click = async (page, name) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    await page.waitForSelector("body:not([aria-busy])");
+  };
+  const admin = await visit("admin", 1440);
+  if (process.platform === "darwin")
+    await admin.screenshot({ path: ".local/portal-members.png" });
+  assert.equal(
+    await admin
+      .locator(".filters button")
+      .first()
+      .evaluate((e) => e.offsetHeight <= 48),
+    true,
+  );
+  await click(admin, "+ Davet et");
+  const details = admin.getByRole("button", { name: "İncele · Can Derin" });
+  await details.press("Enter");
+  await admin.keyboard.press("Escape");
+  assert.ok(await details.evaluate((e) => document.activeElement === e));
+  await details.click();
+  await admin.getByLabel("İş kaydı").fill("OPS-333");
+  await click(admin, "Talebi incele");
+  await click(admin, "Geri");
+  await click(admin, "Talebi incele");
+  await click(admin, "Onaya gönder");
+  await admin.getByText("Onay bekliyor.", { exact: false }).first().waitFor();
+  const reviewer = await visit("approver", 390);
+  await click(reviewer, "English");
+  await click(reviewer, "Review · Can Derin");
+  await reviewer.getByLabel("Decision ticket").fill("OPS-334");
+  if (process.platform === "darwin")
+    await reviewer.screenshot({ path: ".local/portal-decision.png" });
+  await click(reviewer, "Approve");
+  const guest = await visit("guest", 320);
+  await click(guest, "Daveti kabul et");
+  await click(guest, "Kabul et");
+  await guest.getByRole("heading", { name: "Mesajı izle" }).waitFor();
+  const phone = await visit("guest", 768);
+  await click(phone, "Hesabım");
+  await click(phone, "Oturumu kapat");
+  await click(phone, "Oturumu sonlandır");
+  await guest.reload();
+  await guest.locator(".signin").waitFor();
+  await click(admin, "Temizle");
+  await details.click();
+  await admin.getByLabel("İş kaydı").fill("OPS-335");
+  await click(admin, "Askıya al");
+  await click(admin, "Askıya al");
+  await phone.reload();
+  await phone.locator(".signin").waitFor();
+  for (const name of ["operations", "finance", "editor", "support"]) {
+    const page = await visit(name, 390);
+    assert.equal(
+      await page.locator("#notice[data-error=true]:visible").count(),
+      0,
+    );
+    await click(page, "English");
+    await click(page, "My account");
+  }
+  assert.deepEqual(errors, []);
+  console.log(
+    "Two handlers, HTTPS OIDC, invitation, approval, session revocation, six roles and TR/EN passed",
+  );
+}
+try {
+  await run();
+} finally {
+  clearInterval(interval);
+  await browser?.close();
+  for (const s of [portal, idp]) {
+    s?.close();
+    s?.closeAllConnections();
+  }
+  if (api && api.exitCode === null) api.kill();
+  await Promise.all(pools.map((p) => p.end()));
+}

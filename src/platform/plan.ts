@@ -59,6 +59,10 @@ const schema = z.strictObject({
   project: z.string().regex(/^[1-9]\d{0,17}$/),
   region: z.enum(["hel1", "fsn1", "nbg1"]),
   domain: host,
+  destinations: z
+    .array(z.strictObject({ scope: fullScope, domain: host }))
+    .max(32)
+    .optional(),
   scopes: z.array(fullScope).min(1).max(32),
   database: slug,
   issuer: z
@@ -83,6 +87,16 @@ export function validatePlan(value: unknown) {
   const p = schema.parse(value);
   const production = p.environment === "production";
   if (
+    p.destinations?.some(
+      (d) =>
+        d.domain === p.domain ||
+        d.scope.endsWith("/" + p.environment) ||
+        !p.scopes.some(
+          (s) =>
+            s.slice(0, s.lastIndexOf("/")) ===
+            d.scope.slice(0, d.scope.lastIndexOf("/")),
+        ),
+    ) ||
     production !== (p.route === "ses-canary") ||
     (production && p.scopes.length !== 1) ||
     new Set(p.scopes).size !== p.scopes.length ||
@@ -148,6 +162,15 @@ export function isolate(values: unknown[]) {
     new URL(p.issuer).hostname,
   ]);
   if (new Set(hosts).size !== hosts.length) throw Error("Shared hostname");
+  for (const p of plans)
+    for (const d of p.destinations ?? [])
+      if (
+        !plans.some(
+          (target) =>
+            target.domain === d.domain && target.scopes.includes(d.scope),
+        )
+      )
+        throw Error("Unknown destination");
   return plans;
 }
 

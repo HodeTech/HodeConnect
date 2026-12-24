@@ -19,8 +19,8 @@
 | M4c-03 | active | Backend ve erişim sorumlusu. Personel dizini, ilk yöneticiler, davet, süreli üyelik, askıya alma, ayrılma ve yeniden davet | T09, T12, T41 | [Yaşam döngüsü](access.md) |
 | M4c-04 | active | Kimlik ekibi. Kurumsal oturum açma, güçlü ikinci faktör, yeniden doğrulama, cihaz oturumları, çıkış ve kurtarma | T09, T42 | [Oturumlar](access.md) |
 | M4c-05 | active | Backend ve güvenlik. Kapsam bazlı yetkilendirme, ikinci kişi onayı, kalıcı denetim, iptal ve belirsiz işlem uzlaştırması | T05, T09, T43 | [Yetki ve denetim](access.md) |
-| M4c-06 | planned | UX ve frontend. Giriş, hesabım, üyeler, rol farkları, onaylar, erişim geçmişi ve ortam değiştirme | T41, T42, T43, T44 | [Personel deneyimi](experience.md) |
-| M4c-07 | planned | UX, operasyon ve finans. Mesaj takibi, rapor, uygulama ve şablon ekranları, erişilebilirlik ve performans | T03, T13, T37, T44, T45 | [Görev deneyimi](experience.md) |
+| M4c-06 | active | UX ve frontend. Giriş, hesabım, üyeler, rol farkları, onaylar, erişim geçmişi ve ortam değiştirme | T41, T42, T43, T44 | [Personel deneyimi](experience.md) |
+| M4c-07 | active | UX, operasyon ve finans. Mesaj takibi, rapor, uygulama ve şablon ekranları, erişilebilirlik ve performans | T03, T13, T37, T44, T45 | [Görev deneyimi](experience.md) |
 | M4c-08 | planned | Yayın ekibi. Zorunlu CI, personel dahil sürüm paketi, bağımlılık dökümü, imzalı kaynak bilgisi ve korumalı kayıt | T12, T46 | [Derleme](delivery.md) |
 | M4c-09 | planned | Platform ve veritabanı ekibi. Teste otomatik kurulum, aynı paketin onaylı terfisi, geçiş kilidi ve geri dönüş | T05, T17, T46, T47 | [Dağıtım](delivery.md) |
 | M4c-10 | planned | Operasyon, UX ve bağımsız inceleyen. Veri kurtarma, oturum iptali, kullanıcı kabulü, olay müdahalesi ve yayın kararı | T09, T13, T16, T17, T44, T45, T47, T48 | [Saha kabulü](delivery.md) |
@@ -55,3 +55,5 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 **M4c-05** · [First review of 1828464 covered recovery sync, bulk revocation, canonical operation details, pre-dispatch denial, editor readiness, invoice fallback and canary feedback](access.md).
 
 **M4c-05** · [Second review of 3c81f22 bound archival to the installation, restricted sync grants, invalidated obsolete selection sessions and aligned private OpenAPI examples](access.md).
+
+**M4c-06, M4c-07** · [Bilingual staff workspace, review and session flows with a disposable HTTPS browser rehearsal](experience.md).

@@ -60,3 +60,13 @@ Aşağıdakiler **önerilen hedeflerdir**. Mevcut ürün ölçümü veya erişil
 ## Uygulama kaydı · M4c-01
 
 24 Aralık 2026 · UX ve platform · T09, T39, T44. [Karar ve kimlik profili](../../../decisions/0015-staff-platform.md) ile [altı rolün izinleri](../../../../src/platform/plan.ts) ilk adımın temelidir. [Rol testi](../../../../test/platform.test.ts) görev haritasını ve yasak işlemleri karşılaştırır. Taslakta rol değişimi ve oturum kapatma tek sayfadaydı. Gerçek dizinde isteyen, bağımsız onaylayan ve kabul eden için ayrı ekranlar ve yeni doğrulama gerekir. İlk otomasyon gözlemleri yukarıdadır. Bağımsız çalışan gözlemleri ve erişilebilirlik kabulü açıktır. Gerekirse barındırılan girişi kapat, özel komutları koru.
+
+**24 December 2026 · M4c-06, M4c-07** · Bilingual staff workspace, review and session flows with a disposable HTTPS browser rehearsal.
+
+## Yerel panel · M4c-06 ve M4c-07
+
+24 Aralık 2026 · UX, platform · T39, T41–45. [Barındırılan panel](../../../../staff/portal.js) [özel personel komutlarını](../../../../contracts/staff.openapi.json) kullanır. Oturum ve bekleyen işler aynı kökende tutulur. [Ortak görevler](../../../../scripts/staff/tasks.js) ve [editör](../../../../scripts/staff/editor.js) önceki yerel sunucuda da çalışır. [Dar ekran ve odak stilleri](../../../../staff/portal.css) tabloları kartlara dönüştürür. Gerçek ürünlerin API’si değişmedi.
+
+[Tarayıcı provası](../../../../scripts/portal-check.mjs) için `pnpm test:portal` ve mevcut demo için `pnpm test:staff` kullan. macOS arm64, Brave, Playwright, PostgreSQL 16, Node 22. İlk görsel kontrolde arama eylemlerinin daraldığı görüldü. Sabit eylem genişliği ve otomatik kontrol eklendi. İki sunucu işleyicisi aynı PostgreSQL oturumlarını okur. Giriş ekranı ve imzalı yanıt sentetiktir. Çevrimdışı deneyde hiçbir gerçek sağlayıcıya bağlanılmaz.
+
+`pnpm bench:portal` ilk ölçümünde 10.000 sentetik kişi, 20 eşzamanlı yönetici oturumu, 1.000 adet 50 satırlık ilk sayfa okuması, p95 14,27 ms. Sonraki tam envanterden 9.992 kişiyi çıkarmak 88,06 ms sürdü. Tek örneklem ve yerel veritabanı. TLS, tarayıcı, ağ ve M2-07 eşzamanlı yükü hariç. İki gerçek kullanıcı turu, ekran okuyucular, yönetilen ortam ve p75 saha ölçümleri açık. Hatalı kapsam veya yetki durumunda ilgili yazmaları kapat ve operatör yolunu koru.

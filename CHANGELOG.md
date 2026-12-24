@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4c-06, M4c-07** · [Bilingual staff workspace, review and session flows with a disposable HTTPS browser rehearsal](docs/roadmap/phases/04c-platform/experience.md).
+
 - **M4c-05** · [Second review of 3c81f22 bound archival to the installation, restricted sync grants, invalidated obsolete selection sessions and aligned private OpenAPI examples](docs/roadmap/phases/04c-platform/access.md).
 
 - **M4c-05** · [First review of 1828464 covered recovery sync, bulk revocation, canonical operation details, pre-dispatch denial, editor readiness, invoice fallback and canary feedback](docs/roadmap/phases/04c-platform/access.md).

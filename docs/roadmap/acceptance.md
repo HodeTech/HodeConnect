@@ -294,3 +294,5 @@ Synthetic verification passed on Ubuntu 24.04 for the [PR](https://github.com/Ho
 24 December 2026 · M4c-01, M4c-02 · T09, T39, T40, T44 · macOS arm64. [Role and isolation tests](../../test/platform.test.ts) and [mock network plans](phases/04c-platform/delivery.md) cover local checks. Field evidence remains open.
 
 24 December 2026 · M4c-03…05 · [T41…43 synthetic directory tests](phases/04c-platform/access.md). Real identity custody, independently protected audit and offboarding reconciliation remain open.
+
+24 December 2026 · M4c-06, M4c-07 · [T44…45 browser and directory exercise](phases/04c-platform/experience.md). Synthetic accounts only. Human usability and field performance pending.

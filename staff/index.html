@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HodeConnect · Operasyon</title>
+    <link href="/style.css" rel="stylesheet" />
+    <link href="/portal.css" rel="stylesheet" />
+    <script type="module" src="/portal.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36">
+          <rect width="36" height="36" rx="10" fill="#087669" />
+          <path
+            fill="none"
+            stroke="white"
+            stroke-width="3"
+            stroke-linecap="round"
+            d="M10 10v16m16-16v16M10 21l16-6"
+          />
+          <circle cx="18" cy="18" r="3" stroke="#087669" fill="white" />
+        </svg>
+        HodeConnect
+      </div>
+      <div id="scope"></div>
+      <div class="tools">
+        <button id="language"></button><button id="logout" hidden></button>
+      </div>
+    </header>
+    <div id="layout">
+      <aside hidden>
+        <div id="identity"></div>
+        <nav></nav>
+        <small id="foot"></small>
+      </aside>
+      <main>
+        <output id="expiry" hidden></output>
+        <div
+          id="notice"
+          role="status"
+          aria-live="polite"
+          tabindex="-1"
+          hidden
+        ></div>
+        <div id="view"></div>
+      </main>
+    </div>
+    <dialog id="drawer" aria-labelledby="detail"></dialog>
+    <dialog aria-labelledby="action-title" aria-describedby="warning">
+      <form id="confirm">
+        <h2 id="action-title">İşlemi onayla</h2>
+        <p id="warning"></p>
+        <strong class="mono"></strong>
+        <label for="field-scope"
+          ><span>Kapsam</span
+          ><input name="scope" id="field-scope" autocomplete="off" required
+        /></label>
+        <label for="field-reason"
+          ><span>İşlem nedeni</span
+          ><input
+            name="reason"
+            id="field-reason"
+            placeholder="OPS-123"
+            pattern="[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}"
+            required
+        /></label>
+        <div class="tools">
+          <button type="button"></button><button class="primary"></button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

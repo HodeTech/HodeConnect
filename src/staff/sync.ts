@@ -36,7 +36,12 @@ const snapshot = z.strictObject({
     .optional(),
   reason,
 });
-export type Boundary = { issuer: string; generation: string; scopes: string[] };
+export type Boundary = {
+  destinations?: { scope: string; domain: string }[] | undefined;
+  issuer: string;
+  generation: string;
+  scopes: string[];
+};
 const system = { person: null, role: "sync", scope: null };
 export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
   const data = snapshot.parse(input);

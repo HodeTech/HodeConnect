@@ -41,7 +41,7 @@ def changed(base):
 
 def check_impact(base, records):
     paths = changed(base)
-    shipping = ("infra/", ".github/workflows/", "src/", "db/", "scripts/", "contracts/", "test/", "checks/", "prototype/", "observability/")
+    shipping = ("infra/", "staff/", ".github/workflows/", "src/", "db/", "scripts/", "contracts/", "test/", "checks/", "prototype/", "observability/")
     if not any(p.startswith(shipping) or p in {"package.json", "pnpm-lock.yaml", "tsconfig.json", "pnpm-workspace.yaml"} for p in paths):
         return
     evidence = [p for p in records if p.relative_to(root).as_posix() in paths]

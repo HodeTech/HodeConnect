@@ -28,13 +28,15 @@ export function staffServer(
     return "text/html";
   };
   const pages = new Map(
-    ["index.html", "app.js", "editor.js", "style.css"].map((name) => [
-      name === "index.html" ? "/" : "/" + name,
-      {
-        type: contentType(name),
-        bytes: readFileSync("scripts/staff/" + name),
-      },
-    ]),
+    ["index.html", "app.js", "editor.js", "tasks.js", "style.css"].map(
+      (name) => [
+        name === "index.html" ? "/" : "/" + name,
+        {
+          type: contentType(name),
+          bytes: readFileSync("scripts/staff/" + name),
+        },
+      ],
+    ),
   );
   const server = createServer(
     { requestTimeout: 10000, headersTimeout: 5000, maxHeaderSize: 8192 },
