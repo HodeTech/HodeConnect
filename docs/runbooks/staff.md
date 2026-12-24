@@ -1,5 +1,7 @@
 # HodeConnect · Yerel personel paneli
 
+**M4c planı.** [Kalıcı personel erişimi](../roadmap/phases/04c-platform/access.md) ve [yeni panel akışları](../roadmap/phases/04c-platform/experience.md) henüz plan aşamasında. Aşağıdaki komutlar yerel oturum açar. Bu hesapları Hetzner’e taşımayın.
+
 **Amazon SES denemesi.** [`pnpm dev` ile başlatılan ortamda](amazon.md) panel 3202 portunu kullanır. Terminaldeki `operations` giriş komutuyla aynı kalıcı test defterini görüntüleyin. `support` ve `finance` da kullanılabilir. Düzenleme ve yayınlama bu profilde kapalıdır. Gönderim API konsolunda ayrıca onaylanır. Aşağıdaki 3102 kurulumu çevrimdışı demo içindir.
 
 ## Başlatma

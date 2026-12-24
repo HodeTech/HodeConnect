@@ -1,5 +1,7 @@
 # Delivery, release and rollback
 
+**Planned M4c delivery.** [Hetzner environments, protected build and promotion](../roadmap/phases/04c-platform/delivery.md) extend the local rehearsal below. The current workflow has no deployment permission or production approval.
+
 ## Change lifecycle
 
 1. Open the task in [the phase tracker](../roadmap/README.md). Identify affected contracts, users, data, ownership, acceptance scenarios, failure path and rollback before coding. Record major design choices under `docs/decisions/`. Link superseding decisions instead of silently editing the original reasoning.

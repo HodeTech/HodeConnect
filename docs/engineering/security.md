@@ -1,5 +1,7 @@
 # Security architecture and review
 
+**Planned staff access.** [M4c-03…05](../roadmap/phases/04c-platform/access.md) defines the proposed identity, session, revocation, second-person approval and audit boundary. [Decision 0015](../decisions/0015-staff-platform.md) awaits independent review.
+
 **Staff rehearsal.** [Separate loopback server](../runbooks/staff.md) with ephemeral sessions, independent operator and column-limited reporting connections and a server-side editor credential. The demo and [Amazon launcher](../runbooks/amazon.md) generate local staff logins. Anyone controlling the OS account can read all generated passwords and TOTP seeds and may also control Docker, the database and local AWS sessions. A staging pause survives restart. A revocation remains recorded against the named credential only. The launcher issues a different credential each time. This does not establish independent MFA or privileged audit custody. Do not forward the port or share the machine.
 
 **Private mailbox tests.** [Decision 0009](../decisions/0009-test-recipients.md) requires a dedicated staging route, explicit startup flag, independently pinned profile and matching recipient restrictions in IAM. Treat the entire profile and AWS policies as private. The [revocation procedure](../runbooks/ses.md#named-mailbox-tests) invalidates worker authority while keeping historical delivery evidence usable.

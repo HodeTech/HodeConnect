@@ -1,5 +1,7 @@
 # M4b · Operator experience and reporting
 
+**Handoff to [M4c](../04c-platform/README.md).** The next phase owns persistent staff identities, hosted sessions, usability studies and deployment. M4b retains the original product, report and operator acceptance criteria.
+
 **24 December 2026 · [PR #3 merged](../../acceptance.md#pr-3-merge).** M4b-01…04 · All four local implementations and their regression tests are complete on `main`. The table tracks field acceptance under [decision 0013](../../../decisions/0013-controlled-release.md).
 
 **24 December 2026.** M4b-01, M4b-02 · [Credential scope and reporting](implementation.md#credential-scope-and-reporting) clarify restart and late acknowledgement behavior.

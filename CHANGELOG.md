@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **24 December 2026 · M4c-01…10** · [Planned staff access, console and Hetzner delivery](docs/roadmap/phases/04c-platform/README.md). Added the [design proposal](docs/decisions/0015-staff-platform.md), offline interaction study and [T39–T48](docs/roadmap/acceptance.md#m4c-plan). No change to APIs, credentials, infrastructure or live delivery.
+
 - **24 December 2026 · M2-10, M3-02…03, M3-05, M4-01…05, M4b-01…04** · [PR #3 merged](docs/roadmap/acceptance.md#pr-3-merge). All nine rollout and staff tasks have completed local implementations. The [tracker](docs/roadmap/README.md) keeps provider qualification, product rollout and staff acceptance open. No deployment or production access change.
 
 - **M3-02, M4-02, M4b-01…02** · [PR #3 follow-up](docs/roadmap/acceptance.md#pr-3-follow-up-on-38453d9). Select individual sandbox addresses per launch, paginate SES and SNS correctly and renew from the previous check’s start. Preserve interrupted database setup markers on cleanup failure. Block unrelated submissions and downstream effects during unresolved admissions. [Rollback to 009](docs/engineering/delivery.md#schema-010--m4b-02) requires compatible intake grants.

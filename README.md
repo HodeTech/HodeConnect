@@ -12,7 +12,9 @@ HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-p
 
 [PR #3](https://github.com/HodeTech/HodeConnect/pull/3) ile [kontrollü gönderim ve kurtarma provaları](docs/runbooks/rollout.md), [personel paneli ve şablon editörü](docs/runbooks/staff.md) ve [Amazon SES test konsolu](docs/runbooks/amazon.md) `main` dalına alındı. [Dokuz M4 ve M4b görevinin yerel geliştirmesi tamamlandı](docs/roadmap/acceptance.md#pr-3-merge). Gerçek ürün geçişi ve üretim personel erişimi saha kabulünü bekliyor.
 
-**[Sıradaki iş](docs/roadmap/README.md#sıradaki-işler) M0-01.** İlk ürün için kritik olmayan, isteğe bağlı bir iç bildirim seçilecek. Önceki göndericiyi durdurma ve geri dönüş adımları ürün sahibiyle doğrulanacak. SES sağlayıcı kabulü ve kontrollü canlıya geçiş bekliyor.
+**[Sıradaki geliştirme M4c](docs/roadmap/phases/04c-platform/README.md).** Kalıcı personel hesabı, kurumsal giriş, [panel taslağı](docs/roadmap/phases/04c-platform/preview.html), Hetzner ortamları ve CI/CD planlandı. Mevcut yerel komutlar değişmedi.
+
+**[İlk ürün kararı M0-01](docs/roadmap/README.md#sıradaki-işler).** İlk ürün için kritik olmayan, isteğe bağlı bir iç bildirim seçilecek. Önceki göndericiyi durdurma ve geri dönüş adımları ürün sahibiyle doğrulanacak. SES sağlayıcı kabulü ve kontrollü canlıya geçiş bekliyor.
 
 M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [010’a kadar sıralı geçişler ve güncel rol izinleri](docs/engineering/delivery.md#schema-010--m4b-02) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
 

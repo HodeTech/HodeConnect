@@ -45,6 +45,23 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T37 | Save concurrently, preview without admission, publish and roll back, then disable and delete across a restart and a stale restore | One editor wins. Scope and variable rules hold. Jobs retain the admitted source. No retired work revives. A stale restore stays frozen. |
 | T38 | Replay an implicit email as explicit email, try a different channel and migrate an existing scope | The same IDs return. Unsupported channels return a schema-valid 422 and never queue. Scope assertions, stored payloads, denials and ledger access remain consistent. |
 
+## M4c plan
+
+24 December 2026 · [M4c-01…10](phases/04c-platform/README.md) · Product, platform, identity, UX, security and operations. Planned checks for synthetic local and isolated test environments, followed by independent field review. No acceptance results yet. [Decision proposal](../decisions/0015-staff-platform.md).
+
+| Case | Exercise | Required observation |
+| --- | --- | --- |
+| T39 | Switch between environments with a dirty form, a pending read and mismatched configuration | The target requires its own identity and scope. No old data, draft or command crosses the boundary. Invalid bindings stop startup. |
+| T40 | Provision twice, rotate a secret and simulate missing private connectivity or configuration drift | The second plan is empty. Old grants expire. Drift is visible and isolated. No public management or database fallback. |
+| T41 | Bootstrap twice, accept a single invitation concurrently, change email, suspend and rejoin | No duplicate administrator or membership. Wrong subject, expired or withdrawn invitation grants nothing. Old rights stay revoked. |
+| T42 | Use two browser sessions and two replicas, expire MFA, revoke access and interrupt identity sync | Fresh proof is required for sensitive actions. Revocation stops the next protected request. Stale identity or factor recovery cannot restore previous sessions. |
+| T43 | Request a role change, test a second approver, race a removal and interrupt the audit outcome | No self-approval or stale decision. A pending operation is visible and reconciled once. Access loss blocks further protected actions. Independent pause still works. |
+| T44 | Complete invitation, lookup, approval, session revocation and conflict recovery in both languages | Role-based tasks meet the [usability and accessibility targets](phases/04c-platform/experience.md). No wrong target or lost saved draft. |
+| T45 | Exercise a large directory, late feedback and a slow report under load | Bounded pages and request cancellation. No stale overwrite or misleading totals. Record p75 and p95 against the agreed [budgets](phases/04c-platform/experience.md). |
+| T46 | Compare an untrusted PR build with a protected release and reject changed bytes or wrong provenance | PR has no deploy capability. Signed inventory includes panel assets and migrations. Test and production use the same approved digest. |
+| T47 | Queue two deployments, stop a migration halfway and attempt a stale promotion | One migration owner. No duplicate step, bypassed approval or automatic send. Reconcile the ledger before a compatible rollback or forward repair. |
+| T48 | Restore into isolation after a role revocation and later provider evidence, with the panel unavailable | No restored sessions, permission expansion or dispatch. Reconcile newer controls and evidence, measure recovery and record the [independent decision](phases/04c-platform/delivery.md). |
+
 ## Relavium inventory · 22 December 2026
 
 [M0-01](phases/00-scope/relavium.md) compares T03 and the field-level subset of T29–T31 offline. The product and platform owners still need to exercise old readers, actual template grants, visual rendering, case-sensitive delivery addresses, customer eligibility, timing, cancellation and restore on approved revisions. No new route or release case is approved.

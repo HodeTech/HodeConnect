@@ -1,0 +1,58 @@
+# M4c-01, M4c-06, M4c-07 · Personel deneyimi
+
+24 Aralık 2026 · Ürün, UX, frontend ve operasyon · T03, T09, T13, T37, T39, T41–T45. [Görevler](README.md) · [Yetki matrisi](access.md) · [Çevrimdışı panel taslağı](preview.html)
+
+**Tasarım incelemesi.** `preview.html` dosyasını yerelde tarayıcıda aç. Üye ara, bir erişimi incele, davet talebinin özetini kontrol et, bir oturumu kapat ve geçmişe bak. Dar ekranda aynı işlemleri dene. Kurgu veriler sekme belleğinde kalır. Yenileme örnekleri sıfırlar. Taslak yalnız bu akışları tartışmak içindir. Gerçek kurumsal giriş, servis bağlantısı, tasarım sistemi ve saha kabulü uygulama adımlarındadır.
+
+## M4c-01 · Önce kullanıcı görevleri
+
+[Bugünkü yerel panel](../../../../scripts/staff/index.html) ve [tarayıcı testi](../../../../scripts/staff-check.mjs) başlangıç noktasıdır. İlk turda bir destek çalışanı, operasyon sorumlusu, editör, finans kullanıcısı ve erişim sorumlusunun işi nasıl tamamladığını gözle. Yardım istenen adımı, hata nedenini ve süreyi kaydet. Bağımsız onaylayanın hangi bilgiyle karar verdiğini ayrıca gözle. Rol ve veri sahipleriyle aşağıdaki ekran düzenini sınamadan menüleri sabitleme.
+
+| Başlangıç | İlk görülen bilgi ve birincil iş | Sonuç |
+| --- | --- | --- |
+| Üyeler | Kişi, etkin rol, kapsam, süre, durum. Yalnız izinli kapsamda arama ve durum filtresi. | Erişim detayına dönünce liste konumu, filtre ve odak korunur. |
+| Onaylar | Önce ve sonra, eklenen/kaldırılan izinler, gerekçe, son tarih ve isteyen. | İnceleyen kabul veya gerekçeli ret verir. Kendi talebinde karar düğmesi yoktur. |
+| Hesabım | Mevcut oturum, son etkinlik, diğer oturumlar ve güvenlik ayarlarına kurumsal bağlantı. | Tek oturumu veya tümünü kapat. Profil talebi ve oturum kapatma ayrı işlemlerdir. |
+| Mesaj takibi | Yalnız tam mesaj kimliği. Son durum, olay zamanı ve alınma zamanı, anlaşılır sonraki adım. | Sonuç belirsizse yeniden gönderme önerilmez. Kopyalama yalnız güvenli kayıt kimliği içindir. |
+| Operasyon | Önce müdahale gereken olaylar, sonra kuyruk ve geri bildirim sağlığı, veri zamanı ve son sürüm. | Yetkili kişi tek kapsamı duraklatır. Yeniden açma bağımsız operatör adımıdır. |
+| Maliyet | Dönem, para birimi, kesinleşen, ayrılan ve fatura farkı. | Fatura yok, sonuç gecikmiş ve gerçek sıfır ayırt edilir. Para birimleri ayrı kalır. |
+| Şablonlar | Geliştirmede durum/dil filtresi, sürümler ve kaydedilmemiş değişiklik göstergesi. | TR/EN farkı, metin ve yalıtılmış HTML önizleme. Çakışmada sunucuyla karşılaştır, yerel değişikliği koru. |
+
+### Düzen ve görsel dil
+
+- Her rol doğrudan en sık yaptığı işe girer. Yetki olmayan menüleri gösterme. Üst alanda kurum, proje, uygulama ve ortam, içerikte bir başlık ve birincil eylem bulunur. Üretim etiketini metin ve simgeyle ayır. Kapsam başlığını uzun adlarda erişilebilir tut.
+- Masaüstünde dar yan menü ve çalışma alanı. Ayrıntılar sağda açılır. Küçük ekranda liste satırı başlıklı karta, ayrıntı tam ekran akışına dönüşür. Önce kimlik ve durum, sonra rol ve süre. Yatay kaydırma gerektiren kritik düğme bırakma. Tarayıcı geri davranışını test et.
+- [Mevcut renk ve marka](../../../../scripts/staff/style.css) üzerinden ortak renk, boşluk, tipografi, durum ve odak bileşenleri üret. Görev başına tek belirgin eylem, düşük öncelikli işlemler için ikincil eylem, yıkıcı işlemler için etki özeti. İkonun yanında okunur ad bulunur. Hareketi azaltma tercihini koru.
+
+## M4c-06 · Tamamlanacak akışlar
+
+1. **Davet ve ilk giriş.** Yönetici dizinden kişiyi seçer → kapsam, rol ve süreyi belirler → eklenen hakları ve yasakları görür → onaya yollar. “Onay bekliyor” erişimin henüz açılmadığını belirtir. Aday kurumsal girişten sonra daveti kabul eder. Başarılı girişte tek yetkili kapsam otomatik seçilir. Birden çok kapsamda açık seçim gerekir. Üyeliği olmayan kişi başka kurumların adını görmez.
+2. **Rol değişimi ve ayrılma.** Kişi detayında “Neye erişebilir?” ve “Hangi oturumlar kapanacak?” yanıtlarını birlikte göster. Yalnız bu uygulamadan çıkarma ile hesabın tümünü askıya alma ayrı ekranlardır. Son yönetici durumunda çözüm yolunu işlemden önce belirt. Onay sırasında revizyon değişirse güncel farkla yeniden karar iste.
+3. **Ortam geçişi.** Hedef kapsamı ve açık işleri göster. Kaydedilmemiş değişiklik varsa vazgeç, kaydet veya değişikliği bırak seçeneklerini ver. Hedef ortama kendi doğrulanmış adresiyle geç, yeniden yetkilendir, eski istek ve önbelleği temizle. Kaynak oturumu veya taslağı diğer ortama aktarma. Geç gelen yanıt etkin görünümü değiştiremez.
+4. **Oturum ve kurtarma.** İki dakika kala tek erişilebilir uyarı göster. Kullanıcı süreyi uzatır veya çıkar. Mutlak sınırda yeni giriş gerekir. Riskli işlemde yeniden doğrulama sonrası eski formun onayı otomatik gerçekleşmez. İptal veya süre sonunda korumalı veriyi temizle. Kaydedilmiş taslağa yalnız aynı kişi ve kapsam yeniden yetkilendirildikten sonra dön.
+
+## M4c-07 · Her ekranda ortak davranış
+
+| Durum | Uygulama davranışı |
+| --- | --- |
+| Yükleniyor, hiç kayıt yok, filtre sonucu yok | Yerleşimi sabit tut. İlk kullanımda izinli başlangıç adımını göster. Boş aramada filtreleri temizle. |
+| Eski veri veya ağ kesintisi | Son başarılı okuma zamanını ve eksik bölümü göster. Yetki doğrulanamıyorsa içeriği kapat. Yalnız güvenli okumayı tekrar dene. |
+| `401` / `403` | Süre bittiğinde girişe dön. Yetki yoksa başka kaydın varlığını açıklamadan yardım yolunu göster. |
+| `409` / `412` | “Bu kayıt siz incelerken değişti.” Eski ve güncel değerleri yan yana göster. Yeni karar olmadan yazma. |
+| `429` / `503` | Bekleme süresini belirt. Yanıtı belirsiz yazmada “Sonuç doğrulanıyor” ve işlem numarası göster. Sonuç kaydı gelene dek tekrar düğmesi sunma. |
+| Kritik işlem | Risk ve hedefi fiille adlandır. Güvenli seçenek ilk odakta. Duraklatma ve anahtar iptalinde mevcut tam kapsam teyidi ve iş kaydı korunur. Sonuç kalıcı geçmişte görünür. |
+
+### Taslak kontrolü
+
+24 Aralık 2026 · macOS arm64, Playwright ve Brave · M4c-01, M4c-06. Taslak çevrimdışı olarak 320, 390, 768, 1024 ve 1440 pikselde açıldı. Arama, boş filtreyi temizleme, Enter ile ayrıntıya girip Escape ile aynı satıra dönme, rol seçimini geri adımda koruma, talebi beklemeye alma, ikinci oturumu kapatma, geçmiş ve yenilemede sıfırlama denendi. Yatay taşma, dış ağ isteği ve betik hatası gözlenmedi. Gerçek erişim iptali, TR/EN ürün arayüzü ve kullanıcı kabulü henüz sınanmadı.
+
+### Ölçüm ve kabul
+
+Aşağıdakiler **önerilen hedeflerdir**. Mevcut ürün ölçümü veya erişilebilirlik sertifikası yoktur.
+
+- **Görev testi.** İki tur, her turda altı rolü kapsayan en az altı katılımcı. Her kritik akış için en az beş bağımsız deneme. Örneklem, yardım, hata ve medyan süreyi görev bazında raporla. İkinci turda her görevde en az %90 yardımsız tamamlama, sıfır yanlış kişi/ortam işlemi ve sıfır açıklanamayan erişim. Başarısız görevi düzeltip yeni katılımcıyla tekrarla.
+- **Süre.** Doğru rolün giriş sayfasından başlayıp doğrulanmış sonuç ekranında bitir. Destek durumunu bulma ≤30 sn, davet talebini hazırlama ≤90 sn, tek oturumu kapatma ≤45 sn. İnsan onayı bekleme süresini ayrıca raporla. Duraklatma hızını artırmak için teyidi kaldırma.
+- **Erişilebilirlik.** [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) hedefi. TR/EN, uzun adlar, 320/390/768/1440 piksel, %200 yakınlaştırma ve 320 CSS pikselde yeniden akış. Görünür ve örtülmeyen odak, mantıklı Tab sırası, diyalogdan odağın geri dönmesi, ekran okuyucu anonsları, metin kontrastı en az 4,5:1, ana dokunma hedefleri en az 44×44. Yapıştırma ve parola yöneticilerine izin ver. Chromium, Firefox ve WebKit otomasyonu yanında VoiceOver/Safari ve NVDA/Firefox ile elle dene.
+- **Performans.** Soğuk ve sıcak başlangıcı ayır. 4× CPU yavaşlatma, 10 Mbit/s, 100 ms gecikme, her dil ve cihaz sınıfında en az 30 tekrar. [Web Vitals](https://web.dev/articles/vitals) için p75 hedefleri LCP ≤2,5 sn, INP ≤200 ms ve CLS ≤0,1. Gerçek kullanım ile laboratuvar sonuçlarını ayrı tut. 10.000 sentetik üyede 20 eşzamanlı kullanıcı ve en az 1.000 okuma ile listeleme p95 ≤400 ms. Sorgu planını ve M2-07 yükü altındaki gönderim etkisini karşılaştır. İmleçli sayfalama, istek iptali ve ölçülü yenileme kullan. Telemetriye kişi, içerik, arama veya oturum kimliği ekleme.
+
+[Tarayıcı testleri](../../../../scripts/staff-check.mjs) ve [sunucu testleri](../../../../test/staff.test.ts) gerileme tabanıdır. Kritik akış çalışmıyorsa ilgili yazmayı kapat, özel operatör yolunu koru ve [M4c-10](delivery.md) kararını beklet.
