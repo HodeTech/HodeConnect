@@ -25,7 +25,7 @@
 
 ## Bugün nerede duruyoruz?
 
-**14 fazdaki 85 görevin** 36’sı yerelde doğrulandı (`local`), altısı sürüyor (`active`), 14’ü dış kanıt bekliyor (`blocked`) ve 29’u planlandı (`planned`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı.
+**14 fazdaki 85 görevin** 36’sı yerelde doğrulandı (`local`), sekizi sürüyor (`active`), 14’ü dış kanıt bekliyor (`blocked`) ve 27’si planlandı (`planned`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı.
 
 | Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
@@ -35,7 +35,7 @@
 | [M2b](phases/02b-observability/README.md) | 10 / 10 | [29 panel, 20 alarm](phases/02b-observability/implementation.md), iki işçi, kesinti ve toparlanma deneyleri | M2-07 dayanım kabulü, bağımsız çağrı zinciri, erişim ve maliyet doğrulaması |
 | [M2c](phases/02c-catalog/README.md) | 7 / 9 | İki dilde üç sözleşme, [veritabanında şablon yönetimi](phases/02c-catalog/library.md), ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | M2c-05 marka, M2c-07 gerçek ürün içeriği ve M2c-08 bağımsız teslim onayı |
 
-Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
+M4c dışındaki altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
 **Dış kanıt bekleyen 14 görevin yerel çalışması tamamlandı.** [M3](phases/03-ses/README.md) için beş sağlayıcı doğrulaması, [M4](phases/04-rollout/README.md) için beş ürün ve operasyon kabulü, [M4b](phases/04b-console/README.md) için dört personel ve raporlama kabulü açık. Bu görevler tabloda `blocked` olarak izleniyor.
 

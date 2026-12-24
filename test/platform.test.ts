@@ -13,7 +13,16 @@ import {
 import { scope, type App } from "../src/access/registry.js";
 const apps: App[] = JSON.parse(
   readFileSync("contracts/catalog/examples.json", "utf8"),
-);
+).map((app: App, i: number) => ({
+  ...app,
+  credentials: [
+    {
+      sha256: fingerprint(i),
+      scopes: ["messages.write"],
+      expiresAt: "2099-01-01T00:00:00Z",
+    },
+  ],
+}));
 const p = validatePlan({
   environment: "development",
   version: 1,
@@ -44,6 +53,18 @@ test("M4c-02 binds installation, secret rotation, registry and artifact independ
     secretsVersion: 1,
     trustRoot: p.trustRoot,
   };
+  assert.throws(() =>
+    bind(
+      p,
+      node,
+      apps.map((a) => ({ ...a, credentials: [] })),
+    ),
+  );
+  assert.throws(() =>
+    isolate([p, { ...p, generation: p.generation.toUpperCase() }]),
+  );
+  assert.equal(permitted("admin", "members", ""), false);
+  assert.equal(permitted("editor", "save", "/development"), false);
   assert.deepEqual(bind(p, node, apps), p);
   for (const patch of [
     { extra: 1 },
@@ -79,6 +100,9 @@ test("M4c-02 binds installation, secret rotation, registry and artifact independ
     monitor: "observe.stage.example.org",
   };
   assert.equal(isolate([p, other]).length, 2);
+  assert.throws(() =>
+    isolate([p, { ...other, generation: p.generation.toUpperCase() }]),
+  );
   for (const key of [
     "client",
     "issuer",
@@ -110,4 +134,49 @@ test("M4c-01 separates six task surfaces and keeps publishing in development", (
     assert.equal(permitted(role, "publish", s), role === "editor");
     assert.equal(permitted(role, "publish", "a/b/c/staging"), false);
   }
+});
+import { inventory, stateBinding } from "../src/platform/plan.js";
+test("M4c-02 daily drift requires a complete budget and full locked refresh", () => {
+  const installation = {
+    environment: "staging",
+    project: "123",
+    location: "hel1",
+    snapshot: "123",
+    network: "10.2.0.0/16",
+    owner: "ops",
+    monthly_cents: 100,
+    ceiling_cents: 110,
+    approval_until: "2099-01-01T00:00:00Z",
+    sizes: {
+      panel: "cx23",
+      gateway: "cx23",
+      application: "cx23",
+      database: "cx33",
+    },
+  };
+  assert.ok(inventory.parse({ installation }));
+  for (const patch of [
+    { monthly_cents: 111 },
+    { secret: "x" },
+    { monthly_cents: "100" },
+    { approval_until: "2020-01-01T00:00:00Z" },
+  ])
+    assert.throws(() =>
+      inventory.parse({ installation: { ...installation, ...patch } }),
+    );
+  const env = {
+    TF_ENCRYPTION: "fixture",
+    HCLOUD_TOKEN: "fixture",
+    TF_HTTP_ADDRESS: "https://state.example.org/a",
+    TF_HTTP_LOCK_ADDRESS: "https://state.example.org/b",
+    TF_HTTP_UNLOCK_ADDRESS: "https://state.example.org/b",
+  };
+  assert.ok(stateBinding(env));
+  for (const patch of [
+    { TF_CLI_ARGS_plan: "-refresh=false" },
+    { TOFU_CLI_ARGS: "-target=x" },
+    { TF_HTTP_ADDRESS: "http://example.org" },
+    { TF_HTTP_UNLOCK_ADDRESS: "" },
+  ])
+    assert.throws(() => stateBinding({ ...env, ...patch }));
 });

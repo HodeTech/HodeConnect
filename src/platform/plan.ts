@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
-import { scope, type App } from "../access/registry.js";
+import { scope, registry } from "../access/registry.js";
 
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
 export const environment = z.enum(["development", "staging", "production"]);
@@ -43,6 +43,7 @@ export const capabilities = {
 } as const satisfies Record<StaffRole, readonly string[]>;
 export function permitted(role: StaffRole, action: string, target: string) {
   return (
+    fullScope.safeParse(target).success &&
     (role !== "editor" || target.endsWith("/development")) &&
     (capabilities[role] as readonly string[]).includes(action)
   );
@@ -67,7 +68,7 @@ const schema = z.strictObject({
   acr: z.literal("hc-webauthn"),
   trustRoot: hash,
   secretsVersion: z.int().positive(),
-  generation: z.uuid(),
+  generation: z.uuid().toLowerCase(),
   monitor: host,
   schema: z.strictObject({ service: z.literal(10), staff: z.literal(1) }),
   image: hash,
@@ -103,7 +104,8 @@ const identity = z.strictObject({
   secretsVersion: z.int().positive(),
   trustRoot: hash,
 });
-export function bind(value: unknown, observed: unknown, apps: App[]) {
+export function bind(value: unknown, observed: unknown, input: unknown) {
+  const apps = registry(input);
   const p = validatePlan(value),
     i = identity.parse(observed);
   if (
@@ -144,4 +146,54 @@ export function isolate(values: unknown[]) {
   ]);
   if (new Set(hosts).size !== hosts.length) throw Error("Shared hostname");
   return plans;
+}
+
+const size = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
+export const inventory = z.strictObject({
+  installation: z
+    .strictObject({
+      environment,
+      project: schema.shape.project,
+      location: schema.shape.region,
+      snapshot: schema.shape.project,
+      network: z
+        .string()
+        .regex(/^10\.(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])\.0\.0\/16$/),
+      monthly_cents: z.int().positive(),
+      ceiling_cents: z.int().positive(),
+      owner: slug,
+      approval_until: z.iso.datetime(),
+      sizes: z.strictObject({
+        gateway: size,
+        panel: size,
+        application: size,
+        database: size,
+      }),
+    })
+    .refine(
+      (v) =>
+        v.monthly_cents <= v.ceiling_cents &&
+        Date.parse(v.approval_until) > Date.now(),
+    ),
+});
+export function stateBinding(env: NodeJS.ProcessEnv) {
+  if (
+    Object.keys(env).some((k) => /^(?:TF|TOFU)_CLI_ARGS/.test(k)) ||
+    !env.TF_ENCRYPTION?.trim() ||
+    !env.HCLOUD_TOKEN?.trim()
+  )
+    throw Error("Unbound runner");
+  const endpoints = ["ADDRESS", "LOCK_ADDRESS", "UNLOCK_ADDRESS"].map((key) => {
+    const url = new URL(env["TF_HTTP_" + key] ?? "");
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.hash ||
+      url.search
+    )
+      throw Error("Invalid backend");
+    return url.href;
+  });
+  return fingerprint(endpoints);
 }

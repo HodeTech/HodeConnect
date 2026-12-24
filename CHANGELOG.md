@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4c-02** · [First review of 6aa7c32 tightened registry, scope, generation, inventory and state binding checks and included infrastructure in documentation checks](docs/roadmap/phases/04c-platform/delivery.md).
+
 - **M4c-01, M4c-02** · [Staff permissions and private environment plans](docs/roadmap/phases/04c-platform/delivery.md). No provisioning or delivery changes.
 
 - **24 December 2026 · M4c-01…10** · [Planned staff access, console and Hetzner delivery](docs/roadmap/phases/04c-platform/README.md). Added the [design proposal](docs/decisions/0015-staff-platform.md), offline interaction study and [T39–T48](docs/roadmap/acceptance.md#m4c-plan). No change to APIs, credentials, infrastructure or live delivery.
