@@ -30,11 +30,21 @@ const command = async (name, args, timeout = 90000, signal) =>
       maxBuffer: 1048576,
     })
   ).stdout;
-export async function provenance(d, production, run = command) {
+export async function provenance(
+  d,
+  production,
+  run = command,
+  starting = true,
+) {
   const digest = "sha256:" + d.image;
   const image = "ghcr.io/hodetech/hodeconnect@" + digest;
   const api = async (path) =>
     decode(await run("/usr/bin/gh", ["api", "repos/" + repo + "/" + path]));
+  const branch = await api("branches/main");
+  expect(
+    branch.protected === true &&
+      (!starting || d.kind === "rollback" || branch.commit.sha === d.revision),
+  );
   const id = "actions/runs/" + d.run;
   const build = await api(id);
   const tests = await api("actions/runs/" + d.verification);
@@ -118,7 +128,15 @@ export function receipt(phase, d, proof) {
         proof.windowComplete === true,
     );
 }
-export async function invoke(phase, d, signal, run = command, read = json) {
+export async function invoke(
+  phase,
+  d,
+  signal,
+  run = command,
+  read = json,
+  now = () => performance.now(),
+) {
+  const started = now();
   const invocation = randomUUID();
   const unit = "hc-" + phase + "@" + d.operation + "-" + invocation;
   const args = ["--user", "start", unit + ".service"];
@@ -132,6 +150,7 @@ export async function invoke(phase, d, signal, run = command, read = json) {
     const proof = read("/run/hodeconnect/receipts", unit + ".json");
     expect(proof.invocation === invocation);
     receipt(phase, d, proof);
+    if (phase === "observe") expect(now() - started >= 900000);
   } catch (error) {
     if (phase !== "freeze")
       await run(
@@ -183,7 +202,7 @@ async function main() {
     const production = plan.environment === "production";
     if (phase === "preflight") await provenance(d, production);
     await invoke(phase, d, disconnect.signal);
-    if (phase === "observe") await provenance(d, production);
+    if (phase === "observe") await provenance(d, production, command, false);
   };
   await db.connect();
   try {

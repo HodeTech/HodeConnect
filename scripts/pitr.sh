@@ -37,12 +37,18 @@ millis() { awk '{printf "%.0f", $1*1000}' /proc/uptime; }
 start=$(millis)
 cat >> copy/postgresql.conf <<CONFIG
 archive_mode=off
+hot_standby=off
 restore_command='cp $PWD/archive/%f %p'
 recovery_target_name='hc_known'
 recovery_target_action='promote'
 CONFIG
 touch copy/recovery.signal
 pg_ctl -D copy -l recovery-log -w start >/dev/null
+for _ in $(seq 1 150); do
+  if test "$(sql -c 'select not pg_is_in_recovery()' 2>/dev/null)" = t; then break; fi
+  sleep 0.1
+done
+test "$(sql -c 'select not pg_is_in_recovery()')" = t
 # No service is running. Show exactly which restored authorization is stale.
 test "$(sql -c "select sequence from staff.install")" = 2
 test "$(sql -c "select status from staff.member")" = active

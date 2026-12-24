@@ -7,6 +7,7 @@ import {
   rmSync,
 } from "node:fs";
 import { migrations } from "./migrations.mjs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
@@ -69,27 +70,54 @@ try {
     dir,
   ]);
   const image = run("docker", ["image", "inspect", tag, "--format", "{{.Id}}"]);
-  run("docker", [
-    "run",
-    "--rm",
-    "--network",
-    "none",
-    "--read-only",
-    "--cap-drop=ALL",
-    image,
-    "--input-type=module",
-    "-e",
-    `
- import assert from "node:assert/strict"
- import {readFileSync,existsSync} from "node:fs"
- import "./dist/src/staff/service.js"
- import "./dist/src/staff/oidc.js"
- import "./dist/src/api/openapi.js"
- assert.ok(process.getuid()>0&&!existsSync("scripts")&&!existsSync("test"))
- for(const file of ["staff/index.html","staff/portal.js","staff/portal.css","staff/style.css","staff/editor.js","staff/tasks.js","db/staff/001.sql","contracts/staff.openapi.json","dist/src/staff/main.js"])assert.ok(readFileSync(file).length)
- assert.equal(JSON.parse(readFileSync("build.json")).artifact,"${record.artifact}")
- `,
-  ]);
+  // The disposable certificate travels over stdin after the build. No secret
+  // is present in a build context, command argument or container layer.
+  const ephemeral = mkdtempSync(join(tmpdir(), "hc-loopback-"));
+  let tls;
+  try {
+    const key = join(ephemeral, "key.pem");
+    const cert = execFileSync(
+      "openssl",
+      [
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-x509",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=localhost",
+        "-keyout",
+        key,
+      ],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    tls = JSON.stringify({
+      cert: cert.toString(),
+      key: readFileSync(key, "utf8"),
+    });
+  } finally {
+    rmSync(ephemeral, { recursive: true, force: true });
+  }
+  execFileSync(
+    "docker",
+    [
+      "run",
+      "-i",
+      "--rm",
+      "--network",
+      "none",
+      "--read-only",
+      "--cap-drop=ALL",
+      image,
+      "--input-type=module",
+      "-e",
+      readFileSync("scripts/image-smoke.mjs", "utf8"),
+      record.artifact,
+    ],
+    { input: tls, timeout: 60000, stdio: ["pipe", "inherit", "inherit"] },
+  );
   console.log(
     JSON.stringify({
       image,

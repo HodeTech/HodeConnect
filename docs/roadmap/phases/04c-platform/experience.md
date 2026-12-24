@@ -74,3 +74,18 @@ Aşağıdakiler **önerilen hedeflerdir**. Mevcut ürün ölçümü veya erişil
 **24 December 2026 · M4c-06** · First review of 58d5080 preserved pending outcomes, time limits and filter state and improved focus, read-only mode and access history.
 
 **24 December 2026 · M4c-06** · Second review of 142397f kept locale through sign-in, preserved recovery references, rejected unchanged grants and added an offline retry path.
+
+**25 December 2026 · M4c-07** · Measure both languages under throttling and prevent the initial workspace shift while loading the signed-in profile.
+
+25 Aralık 2026 · M4c-06, M4c-07, M4c-10 · T44, T45. [Tarayıcı ölçümü](../../../../scripts/portal-perf.mjs) için `pnpm bench:browser` kullan. Yerel Brave, Playwright, macOS arm64. Sentetik yönetici oturumu hazırken her dilde üç genişlik paralel çalışır. İşlemci 4× yavaş, ağ 10 Mbit/sn ve 100 ms gecikmeli. Her dil ve genişlik için önbellek kapalı 30 açılış ve 30 tekrar, değişiklik öncesi ve sonrasında ayrı ayrı 360 gezinme. Sunucu yanıtları `no-store` kullanır. Çalışan tarayıcıda yeni belge açılışı ölçülür. Giriş süresi dahil değildir.
+
+| Dil ve genişlik | LCP p75 ms, ilk / tekrar | Girdi dışı kayma p75, önce → sonra | Dil düğmesi olay süresi p75 ms, ilk / tekrar |
+| --- | --- | --- | --- |
+| TR 390 | 680 / 676 | 0,1071 → 0,0018 | 24 / 16 |
+| TR 768 | 684 / 672 | 0,1189 → 0,0009 | 24 / 16 |
+| TR 1440 | 676 / 676 | 0,1033 → 0,0003 | 16 / 16 |
+| EN 390 | 668 / 676 | 0,1631 → 0,0028 | 24 / 16 |
+| EN 768 | 668 / 676 | 0,1190 → 0,0013 | 24 / 16 |
+| EN 1440 | 668 / 664 | 0,1034 → 0,0004 | 16 / 16 |
+
+İlk açılışta başlık ve menü gelince boş ana alan kayıyordu. [Stil değişikliği](../../../../staff/portal.css) alanı ilk içerik belli olunca gösterir. [Sayfa](../../../../staff/index.html) ortak iki modülü daha erken ister. Girdiyle ilişkili olmayan kaymaların toplamı ve tek dil değişikliğinin en uzun olay süresi laboratuvar göstergesidir. Saha CLS ve INP sonucu olarak kullanma. Aynı makinede başka yerel testler de çalıştı. Son listeleme tekrarı 13,40 ms p95, tam eşitlemede toplu çıkarma 74,48 ms. Ölçümleri hedef altyapıda farklı kullanıcılar ve erişilebilirlik araçlarıyla yenile.

@@ -29,13 +29,18 @@ pnpm bench:load
 pnpm catalog:preview
 pnpm catalog:archive
 pnpm drill:restore
+pnpm drill:pitr
+pnpm test:portal
+pnpm bench:portal
+pnpm bench:browser
+pnpm release:image
 pnpm ses:drill
 pnpm release:check
 pnpm observe:rules
 pnpm observe:check
 ```
 
-CI evidence requires `jq`. Run `pnpm test:console`, `pnpm test:staff` and `pnpm test:amazon` in sequence with Docker and Chrome or Brave. They use disposable local data and synthetic transport.
+CI evidence requires `jq`. Use a clean checkout for `pnpm release:image`. Run `pnpm test:portal`, `pnpm bench:browser`, `pnpm test:console`, `pnpm test:staff` and `pnpm test:amazon` in sequence with Docker and Chrome or Brave. They use disposable local data and synthetic transport.
 
 `pnpm verify` checks formatting, TypeScript, the structured phase tracker, OpenAPI examples, local observability isolation and signal references, relative links and the PostgreSQL integration suite. `pnpm docs:change --base HEAD` compares uncommitted work, including tracked, staged and new files, with HEAD. On a reviewed branch use the actual comparison commit. A change in implementation needs a corresponding record. Contract or client changes also need integration documentation. The checker tests presence and linkage. A reviewer evaluates factual accuracy. See [contribution rules](../../CONTRIBUTING.md). Benchmark results are advisory and should include hardware and database context.
 

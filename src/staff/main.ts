@@ -3,13 +3,7 @@ import { X509Certificate } from "node:crypto";
 import { Pool } from "pg";
 import { join } from "node:path";
 import { request } from "node:https";
-import {
-  readFileSync,
-  openSync,
-  closeSync,
-  fsyncSync,
-  writeFileSync,
-} from "node:fs";
+import { openSync, closeSync, fsyncSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { decode } from "../shared/json.js";
 import { privateDatabase } from "../access/keys.js";
@@ -21,30 +15,11 @@ import { archive } from "./archive.js";
 import { synchronize, reconcile } from "./sync.js";
 import { Service } from "./service.js";
 import { Identity, provider } from "./oidc.js";
+import { assets } from "./assets.js";
 import { panel } from "./http.js";
 import { Work } from "./work.js";
 import { ready } from "./session.js";
 
-function assets() {
-  const pages = new Map();
-  for (const name of [
-    "index.html",
-    "portal.js",
-    "tasks.js",
-    "editor.js",
-    "style.css",
-    "portal.css",
-  ]) {
-    const bytes = readFileSync(join("staff", name));
-    const type = name.endsWith(".css")
-      ? "text/css"
-      : name.endsWith(".js")
-        ? "text/javascript"
-        : "text/html";
-    pages.set(name === "index.html" ? "/" : "/" + name, { bytes, type });
-  }
-  return pages;
-}
 function library(dir: string, app: string) {
   const tls = tlsConfig(dir);
   const token = protectedFile(join(dir, "token")).toString().trim();

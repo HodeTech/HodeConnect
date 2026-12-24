@@ -33,6 +33,7 @@
     "test:amazon": "pnpm build && node scripts/amazon/check.mjs",
     "test:portal": "pnpm build && node scripts/local.mjs portal-check",
     "demo:portal": "pnpm build && node scripts/local.mjs portal",
+    "bench:browser": "pnpm build && node scripts/local.mjs portal-perf",
     "bench:portal": "pnpm build && node scripts/local.mjs portal-bench",
     "test:staff": "pnpm build && node scripts/staff-check.mjs",
     "demo:ui": "pnpm build && node scripts/local.mjs demo-ui",

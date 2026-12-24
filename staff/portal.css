@@ -38,6 +38,12 @@ header button {
   color: #8f3616;
   background: #fff3e6;
 }
+/* The header and sidebar depend on the signed-in profile. Mount the
+   workspace at its final position when the first view is known. */
+#layout:has(aside[hidden]):has(#view:empty):has(#notice[hidden]),
+#language:empty {
+  display: none;
+}
 #layout {
   display: flex;
   max-width: 1560px;

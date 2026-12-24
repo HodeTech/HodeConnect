@@ -1,4 +1,5 @@
 // Invoked exclusively against the throwaway cluster in local.mjs.
+import { archive } from "../dist/src/staff/archive.js";
 import { synchronize } from "../dist/src/staff/sync.js";
 import { Client, Pool } from "pg";
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import { canonicalize } from "json-canonicalize";
 import { invoke, provenance, receipt } from "./pull.mjs";
 import { deploy, bundle } from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
-export async function deployCheck(admin, syncURL) {
+export async function deployCheck(admin, syncURL, archiveURL) {
   await admin.query("create database stage");
   await admin.query("grant create on database stage to hm_migrator");
   const db = async () => {
@@ -25,6 +26,9 @@ export async function deployCheck(admin, syncURL) {
     );
     return c;
   };
+  const writer = new Pool({
+    connectionString: archiveURL.replace(/\/postgres$/, "/stage"),
+  });
   const directory = new Pool({
     connectionString: syncURL.replace(/\/postgres$/, "/stage"),
   });
@@ -105,7 +109,10 @@ export async function deployCheck(admin, syncURL) {
       app: { slug: "sonarqubecloud" },
       conclusion: "success",
     };
+    const branch = { protected: true, commit: { sha: first.revision } };
     const gh = (file, args) => {
+      if (args[1].endsWith("/branches/main"))
+        return Buffer.from(JSON.stringify(branch));
       assert.equal(file, "/usr/bin/gh");
       if (args[0] === "api")
         return Buffer.from(
@@ -132,6 +139,14 @@ export async function deployCheck(admin, syncURL) {
       );
     };
     await provenance(first, false, gh);
+    branch.protected = false;
+    await assert.rejects(provenance(first, false, gh));
+    branch.protected = true;
+    branch.commit.sha = two.slice(0, 40);
+    await assert.rejects(provenance(first, false, gh));
+    await provenance({ ...first, kind: "rollback" }, false, gh);
+    await provenance(first, false, gh, false);
+    branch.commit.sha = first.revision;
     await assert.rejects(() => provenance(first, true, gh));
     await assert.rejects(provenance({ ...first, image: two }, false, gh));
     jobs.total_count++;
@@ -168,6 +183,22 @@ export async function deployCheck(admin, syncURL) {
     await invoke("freeze", first, undefined, fake, recorded);
     await assert.rejects(invoke("freeze", first, undefined, fake, recorded));
     assert.notEqual(units[2][1], units[3][1]);
+    const observe = (_base, name) => ({
+      ...proof,
+      invocation: name.slice(-41, -5),
+    });
+    await assert.rejects(
+      invoke("observe", first, undefined, fake, observe, () => 1),
+    );
+    let elapsed = 0;
+    await invoke(
+      "observe",
+      first,
+      undefined,
+      fake,
+      observe,
+      () => (elapsed += 900000),
+    );
     for (const change of [
       { seconds: 899 },
       { image: two },
@@ -201,6 +232,10 @@ export async function deployCheck(admin, syncURL) {
             : {}),
         });
       }
+      if (phase === "directory")
+        await archive(writer, plan.generation, async (seq, bytes) =>
+          assert.equal(JSON.parse(bytes).seq, seq),
+        );
       if (phase === "observe")
         assert.equal(
           (await b.query("select pg_try_advisory_xact_lock(78001,2) as ok"))
@@ -234,6 +269,10 @@ export async function deployCheck(admin, syncURL) {
       /held/,
     );
     assert.equal(phases.length, 0);
+    await a.query("create table public.hm_stream(scope text)");
+    await assert.rejects(run(first), /held/);
+    assert.equal(phases.length, 0);
+    await a.query("drop table public.hm_stream");
     // Fail in the middle of 004 after executing SQL but before the ledger insert.
     const query = a.query.bind(a);
     a.query = (text, values) =>
@@ -266,6 +305,14 @@ export async function deployCheck(admin, syncURL) {
     await assert.rejects(run(retry), /held/);
     await a.query(
       "update hc_release.log set status='reconciled',ticket='LAB-1' where sequence=1 and status='held'",
+    );
+    await a.query(
+      `set hodeconnect.scope='retained';insert into public.hm_stream(scope,key_check) values ('retained','fixture'); reset hodeconnect.scope`,
+    );
+    await assert.rejects(run(retry), /held/);
+    assert.equal(phases.length, 0);
+    await a.query(
+      `set hodeconnect.scope='retained';delete from public.hm_stream where scope='retained';reset hodeconnect.scope`,
     );
     await assert.rejects(
       run(retry, async (phase) => {
@@ -320,16 +367,28 @@ export async function deployCheck(admin, syncURL) {
     await run(ticket(8, three, one));
     await run(ticket(9, four, three));
     await assert.rejects(run(ticket(10, one, four)), /held/);
+    await assert.rejects(
+      run(ticket(10, fingerprint("five"), four), async (phase) => {
+        await supervise(phase);
+        if (phase === "observe")
+          await a.query(
+            `insert into staff.event(at,role,action,target,reason,operation,outcome) values(now()-interval '65 seconds','sync','lag','lab','LAB-13',gen_random_uuid(),'applied')`,
+          );
+      }),
+      /held/,
+    );
+    await repair();
     await a.query(
       "update hc_release.migration set digest='mismatch' where position=7",
     );
     phases.length = 0;
-    await assert.rejects(run(ticket(10, fingerprint("five"), four)), /held/);
-    assert.deepEqual(phases, ["preflight", "freeze", "freeze"]);
+    await assert.rejects(run(ticket(11, fingerprint("six"), four)), /held/);
+    assert.deepEqual(phases, []);
     console.log(
       "Verified owner lock, interrupted migration, stale promotion, incompatible ledger and compatible rollback",
     );
   } finally {
+    await writer.end();
     await directory.end();
     await a.end();
     await b.end();

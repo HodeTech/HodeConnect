@@ -12,7 +12,7 @@ import { v1Namespace } from "../dist/src/shared/protocol.js";
 import { verifyLab } from "./upgrade-check.mjs";
 
 const ses = process.argv[2] === "ses";
-const web = ["portal", "portal-check", "portal-bench"].includes(
+const web = ["portal", "portal-check", "portal-bench", "portal-perf"].includes(
   process.argv[2],
 );
 const platform = web || process.argv[2] === "platform";
@@ -433,7 +433,7 @@ try {
           const issuer = "https://login.test.example.org/realms/test";
           const scope = "hodetech/sample/backend/development";
           const boundary = { issuer, generation, scopes: [scope] };
-          await deployCheck(admin, env.HC_SYNC_DB);
+          await deployCheck(admin, env.HC_SYNC_DB, env.HC_ARCHIVE_DB);
           // Include a live session and a pending decision regardless of test order.
           await admin.query(`insert into staff.person(issuer,subject,label,factor) values ('lab','recover1','Lab',1),('lab','recover2','Lab',1);
           insert into staff.member(scope,person,role,status) select 'lab/test/api/staging',id,'admin','active' from staff.person where issuer='lab';

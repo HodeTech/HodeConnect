@@ -88,7 +88,7 @@ const init = `create schema if not exists hc_release;
  sequence bigint primary key, operation uuid unique not null, decision jsonb not null,
  status text not null check(status in ('pending','observed','held','reconciled')),
  started timestamptz not null default clock_timestamp(), completed timestamptz, ticket text)`;
-async function install(db, check) {
+async function verifyLedger(db) {
   const { rows } = await db.query(
     "select * from hc_release.migration order by position",
   );
@@ -101,7 +101,30 @@ async function install(db, check) {
           r.digest === checksum[i],
       ),
   );
-  for (let i = rows.length; i < sql.length; i++) {
+  if (!rows.length) {
+    requireState(
+      !(
+        await db.query(
+          `select from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('hm_private','staff') or (n.nspname='public' and left(c.relname,3)='hm_') limit 1`,
+        )
+      ).rowCount,
+    );
+  } else if (rows.length < 10) {
+    // Only a fresh, interrupted installation may resume the bootstrap scripts.
+    await transaction(db, async () => {
+      await db.query(
+        "lock table public.hm_stream in access exclusive mode; alter table public.hm_stream no force row level security; set local row_security=off",
+      );
+      requireState(
+        !(await db.query("select from public.hm_stream limit 1")).rowCount,
+      );
+      await db.query("alter table public.hm_stream force row level security");
+    });
+  }
+  return rows.length;
+}
+async function install(db, check) {
+  for (let i = await verifyLedger(db); i < sql.length; i++) {
     check();
     await transaction(db, async () => {
       // Keep each migration's SET LOCAL settings inside its own transaction.
@@ -190,7 +213,8 @@ export async function deploy(db, value, input, trust, supervise) {
       const { rowCount } = await db.query(
         `select from staff.install where readonly and not locked and generation=$1 and issuer=$2
         and synced between clock_timestamp()-interval '60 seconds' and clock_timestamp()
-        and not exists(select from staff.operation where state='pending')`,
+        and not exists(select from staff.operation where state='pending')
+        and not exists(select from staff.event e where e.at < statement_timestamp()-interval '60 seconds' and not exists(select from staff.archived a where a.seq=e.seq))`,
         [plan.generation, plan.issuer],
       );
       requireState(rowCount === 1);
@@ -204,6 +228,7 @@ export async function deploy(db, value, input, trust, supervise) {
       if (pending) await pendingLock();
       check();
     };
+    await verifyLedger(db);
     await run("preflight");
     await db.query(
       "insert into hc_release.log(sequence,operation,decision,status) values($1,$2,$3,'pending')",

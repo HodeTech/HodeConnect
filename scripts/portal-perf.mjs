@@ -1,0 +1,81 @@
+// Synthetic navigation and a single interaction, not field Web Vitals.
+import assert from "node:assert/strict";
+export async function measure(browser, origin, storageState) {
+  const repetitions = 30;
+  async function sample(width, lang) {
+    const page = await browser.newPage({
+      ignoreHTTPSErrors: true,
+      storageState,
+      viewport: { width, height: 900 },
+    });
+    try {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await cdp.send("Network.enable");
+      await cdp.send("Network.emulateNetworkConditions", {
+        offline: false,
+        latency: 100,
+        downloadThroughput: 1250000,
+        uploadThroughput: 1250000,
+      });
+      await page.addInitScript((language) => {
+        sessionStorage.setItem("hc-language", language);
+        const sample = (window.sample = { lcp: 0, shift: 0, interaction: 0 });
+        for (const type of [
+          "largest-contentful-paint",
+          "layout-shift",
+          "event",
+        ]) {
+          new PerformanceObserver((list) => {
+            for (const e of list.getEntries()) {
+              if (type === "largest-contentful-paint") sample.lcp = e.startTime;
+              if (type === "layout-shift" && !e.hadRecentInput)
+                sample.shift += e.value;
+              if (type === "event" && e.interactionId)
+                sample.interaction = Math.max(sample.interaction, e.duration);
+            }
+          }).observe({ type, buffered: true, durationThreshold: 16 });
+        }
+      }, lang);
+      const groups = { cold: [], repeat: [] };
+      for (let i = 0; i < repetitions; i++) {
+        for (const group of Object.keys(groups)) {
+          await cdp.send("Network.setCacheDisabled", {
+            cacheDisabled: group === "cold",
+          });
+          await page.goto(origin);
+          await page.locator("nav button").first().waitFor({ timeout: 8000 });
+          await page.waitForSelector("body:not([aria-busy])");
+          assert.equal(await page.locator("html").getAttribute("lang"), lang);
+          await page.locator("#language").click();
+          await page.waitForSelector("body:not([aria-busy])");
+          await page.waitForFunction(() => window.sample.lcp > 0);
+          await page.waitForTimeout(120);
+          const data = await page.evaluate(() => window.sample);
+          groups[group].push(data);
+        }
+      }
+      for (const [group, rows] of Object.entries(groups)) {
+        const p75 = (key) =>
+          rows.map((r) => r[key]).sort((a, b) => a - b)[
+            Math.ceil(repetitions * 0.75) - 1
+          ];
+        console.log(
+          JSON.stringify({
+            width,
+            lang,
+            group,
+            repetitions,
+            lcp: p75("lcp"),
+            shift: p75("shift"),
+            interaction: p75("interaction"),
+          }),
+        );
+      }
+    } finally {
+      await page.close();
+    }
+  }
+  for (const lang of ["tr", "en"])
+    await Promise.all([390, 768, 1440].map((width) => sample(width, lang)));
+}

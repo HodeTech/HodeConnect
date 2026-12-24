@@ -381,6 +381,12 @@ async function run() {
     await page.waitForSelector("body:not([aria-busy])");
   };
   const admin = await visit("admin", 1440);
+  if (process.argv[2] === "portal-perf") {
+    const { measure } = await import("./portal-perf.mjs");
+    await measure(browser, origin, await admin.context().storageState());
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.platform === "darwin")
     await admin.screenshot({ path: ".local/portal-members.png" });
   assert.equal(

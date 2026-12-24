@@ -65,3 +65,7 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 **M4c-08…10** · [Package the private panel, require protected provenance and exercise serialized migrations, rollback and isolated staff recovery](delivery.md).
 
 **M4c-09** · [First review of 01906cb separated archive and installation locks, verified live directory readiness, bound receipts to invocations and rehearsed point-in-time recovery](delivery.md).
+
+**M4c-10** · [Second review of 7b9ed52 checked the current protected revision, retained data, archive lag, elapsed observation, packaged HTTPS and recovery readiness](delivery.md).
+
+**M4c-07** · [Measure both languages under throttling and prevent the initial workspace shift while loading the signed-in profile](experience.md).
