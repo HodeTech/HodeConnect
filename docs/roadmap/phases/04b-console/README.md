@@ -1,13 +1,23 @@
 # M4b · Operator experience and reporting
 
+**24 December 2026.** M4b-01, M4b-02 · [Credential scope and reporting](implementation.md#credential-scope-and-reporting) clarify restart and late acknowledgement behavior.
+
+**24 December 2026.** M4b-01…04 · [Staff review](implementation.md#pr-3-staff-review) covers incomplete rates, pending writes, session expiry and editor navigation. External evidence remains open.
+
+**23 December 2026 · M4b-01, M4b-02.** [Amazon test reporting](implementation.md#amazon-test-reporting) adds scoped access to the local mailbox ledger. Production access remains blocked.
+
+**23 December 2026 · [Decision 0013](../../../decisions/0013-controlled-release.md).** Local development and both review rounds are complete. The task states track external qualification. Synthetic evidence cannot satisfy entry or authorize rollout.
+
 **Entry.** M4 provides a real ledger, authorization boundaries and reporting requirements. Retain headless operating controls.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
-| M4b-01 | planned | Design redacted project, sender, application, provider and message views with scoped staff login, MFA, least privilege and reasoned actions. Verify role denials and rotation. | T09 | [Access matrix](../../../operations.md) |
-| M4b-02 | planned | Analytics derives idempotent cohorts from the ledger. Distinguish UTC event time, receipt time, missing data, zero denominators and corrections. Reconcile costs by currency to provider invoices. | T13 | [Metric rules](../../../operations.md) |
-| M4b-03 | planned | UX and operations test keyboard flow, localizations, mobile layout, empty, stale and denied states, explicit app confirmation and independent console failure. | T09, T13 | [Usability tests](../../../engineering/experience.md) |
-| M4b-04 | planned | Şablon kütüphanesi, iki dilde ekleme, düzenleme, taslak kaydetme, karşılaştırma, HTML ve metin önizlemeleri, yayınlama, geri alma, kapatma ve silme | T03, T09, T37 | [M2c-09](../02c-catalog/library.md) |
+| M4b-01 | blocked | Design redacted project, sender, application, provider and message views with scoped staff login, MFA, least privilege and reasoned actions. Verify role denials and rotation. | T09 | [Local evidence](implementation.md) |
+| M4b-02 | blocked | Analytics derives idempotent cohorts from the ledger. Distinguish UTC event time, receipt time, missing data, zero denominators and corrections. Reconcile costs by currency to provider invoices. | T13 | [Local evidence](implementation.md) |
+| M4b-03 | blocked | UX and operations test keyboard flow, localizations, mobile layout, empty, stale and denied states, explicit app confirmation and independent console failure. | T09, T13 | [Local evidence](implementation.md) |
+| M4b-04 | blocked | Şablon kütüphanesi, iki dilde ekleme, düzenleme, taslak kaydetme, karşılaştırma, HTML ve metin önizlemeleri, yayınlama, geri alma, kapatma ve silme | T03, T09, T37 | [Local evidence](implementation.md) |
+
+**Local reviews.** [First review](implementation.md#first-review--23-december-2026) covers control conflicts, invoice corrections, retry timing and draft protection. [Second review](implementation.md#second-review--23-december-2026) covers contradictory events, provider acknowledgement, independent API operation and error recovery.
 
 **Exit.** A scoped operator explains delayed delivery and cost without revealing content. Totals match ledger fixtures including later complaints. Audit records identify each change.
 

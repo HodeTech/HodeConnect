@@ -20,7 +20,7 @@ Start with GET /v1/capabilities to check the calling organization, project, appl
 
 ## Confirm the application and template
 
-Set `X-HodeConnect-Expected-Scope` to the independently configured `organization/project/application/environment` on any operation. It is optional and cannot select a tenant. A mismatch returns 403. New clients should send the full `sender` object as shown in the [scoped example](../contracts/examples/alert-copies.json). Its four identity fields must match the authenticated caller, including on replay. `profile` selects a registered sender. Legacy strings such as `"alerts"` use the credential's scope.
+Set `X-HodeConnect-Expected-Scope` to the independently configured `organization/project/application/environment` on any operation. It is required on production requests, optional elsewhere and cannot select a tenant. The [isolated alert candidate](runbooks/rollout.md) also requires a structured sender. A mismatch returns 403. New clients should send the full `sender` object as shown in the [scoped example](../contracts/examples/alert-copies.json). Its four identity fields must match the authenticated caller, including on replay. `profile` selects a registered sender. Legacy strings such as `"alerts"` use the credential's scope.
 
 `GET /v1/templates` requires `messages.write` and no body, idempotency key or query. Match `owner`, `sender`, `key`, `version` and `locale` before preparing a request. Each active language has a separate entry. Validate `template.variables` against its standalone JSON Schema. `placeholders` describes the text renderer, which can derive fields such as `billingUrl`. Never send the grant `revision`, placeholders or owner as template inputs. Catalog entries include `content: {id, version}`. Match its id too when multiple entries share a contract. Pass it unchanged as `template.content` with a full scoped sender to require that publication. Missing, disabled, foreign or replaced selections fail with 403 on new intents. Omitting the selector chooses only the active default, as listed in capabilities. Strict discovery readers must accept the additional property and multiple entries per language. [Template administration](integrations/template-library.md) requires a separate credential and a mandatory scope header. An empty list means no active choices. Old `GET /v1/capabilities` readers retain their original shape. Neither response guarantees delivery.
 
@@ -115,7 +115,7 @@ Every successful application request now requires the control store. A valid reg
 | HTTP | Code | Client handling |
 | --- | --- | --- |
 | 400 / 413 / 415 | bad_request / oversized / unsupported_media | Repair encoding, syntax, size or content type. |
-| 401 / 403 | unauthenticated / forbidden | Fix credentials or grants. Do not try another project. |
+| 401 / 403 | unauthenticated / forbidden | Check credentials and grants. Production requires `X-HodeConnect-Expected-Scope`. Missing, wrong or legacy-only scope returns 403. Both spellings together return 400. Do not try another project. |
 | 404 / 410 | missing / cursor_expired | Hide foreign records. Reconcile an expired feed. |
 | 409 | conflict / too_late | Investigate a changed intent or a lost cancellation race. |
 | 422 | invalid_message | Fix the input. A safe top-level field hint is optional and can be absent for ambiguous schema failures. |

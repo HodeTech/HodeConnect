@@ -114,12 +114,15 @@ export async function move(
     );
     return emit(t, result.rows[0]!, kind);
   }
+  // Late feedback and reconciliation may settle a debit without a direct acknowledgement.
+  const ack =
+    kind === "dispatch" && state === "submitted" ? ",acknowledged_at=$3" : "";
   const result = await t.db.query<Row>(
     `update hm_message set changed=$3,revision=revision+1,state=$4,
  payload=case when $4 in ('dispatching','retry_wait') then payload else null end,
  tries=tries+case when $4='dispatching' then 1 else 0 end,
  attempt=case when $4='retry_wait' then null else coalesce($5,attempt) end,
- receipt=coalesce($6,receipt),due=coalesce($7,due)
+ receipt=coalesce($6,receipt),due=coalesce($7,due)${ack}
  where scope=$1 and id=$2 returning ${columns}`,
     [t.s, r.id, t.now, state, options.attempt, options.receipt, options.due],
   );
@@ -221,18 +224,7 @@ export class Transactions {
       };
       const result = await action(tx);
       await db.query("commit");
-      // The business outcome is final. A failed observer must never trigger a rollback path.
-      try {
-        const committedAt = this.clock();
-        this.obs?.transaction(start, "commit");
-        if (this.obs) {
-          if (tx.replay) this.obs.replay(app);
-          for (const event of tx.committed)
-            this.obs.transition(app, event, committedAt);
-        }
-      } catch {
-        console.error("Post-commit observation failed");
-      }
+      this.observeCommit(start, app, tx);
       return result;
     } catch (error) {
       try {
@@ -247,6 +239,20 @@ export class Transactions {
       throw error;
     } finally {
       db.release(discard);
+    }
+  }
+  private observeCommit(start: number, app: App, tx: Tx) {
+    // The business outcome is final. A failed observer must never trigger a rollback path.
+    try {
+      const committedAt = this.clock();
+      this.obs?.transaction(start, "commit");
+      if (this.obs) {
+        if (tx.replay) this.obs.replay(app);
+        for (const event of tx.committed)
+          this.obs.transition(app, event, committedAt);
+      }
+    } catch {
+      console.error("Post-commit observation failed");
     }
   }
   async ready(app: App) {

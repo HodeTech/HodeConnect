@@ -8,8 +8,9 @@ export async function dispatch(
   app: App,
   port: ProviderPort,
   obs?: Pick<Observability, "provider">,
+  target?: string,
 ) {
-  const job = await store.claim(app, port.features.maxEncodedBytes);
+  const job = await store.claim(app, port.features.maxEncodedBytes, target);
   if (!job) return false;
   const { traceParent, ...mail } = job;
   let fence;
@@ -37,6 +38,7 @@ export async function dispatch(
       result = await port.sendOnce(
         mail,
         AbortSignal.timeout(Math.min(10000, remaining)),
+        fence ? Date.parse(mail.expiresAt) - remaining : undefined,
       );
     } catch {
       result = { outcome: "unknown", reason: "interrupted" };

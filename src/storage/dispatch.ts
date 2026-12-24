@@ -15,7 +15,7 @@ import { verifyGate } from "./gate.js";
 import { features } from "../delivery/features.js";
 import { allowedDelivery } from "../delivery/routing.js";
 import { ensureCurrent } from "./catalog.js";
-import { pinned, type Binding } from "./library.js";
+import { canaryContent, pinned, type Binding } from "./library.js";
 import { randomInt } from "node:crypto";
 import { type App } from "../access/registry.js";
 import { policy } from "../access/control.js";
@@ -35,6 +35,16 @@ import {
   primaryTime,
 } from "./transaction.js";
 import type { DispatchResult } from "../../contracts/provider.js";
+type Job = Row &
+  Binding & {
+    safety_tags: string[];
+    content_revoked: boolean;
+    payload_version: number;
+    payload: Buffer | null;
+    route: string;
+    evidence_route: string | null;
+    recipient: string;
+  };
 export async function claim(
   t: Tx,
   app: App,
@@ -42,33 +52,9 @@ export async function claim(
   clock: () => number,
   skipped: string[],
   maxBytes = features.maxEncodedBytes,
+  target?: string,
 ) {
-  ensureCurrent(t, app);
-  if (t.catalog.payload_version !== vault.version)
-    throw Error("Stale worker key");
-  if (!app.enabled || (await policy(t.db, t.s)).paused) return;
-  // A stale process must not even reject or erase a newer job.
-  if (t.epoch !== undefined) await verifyGate(t, app, t.epoch);
-  if (t.epoch === undefined) t.now = new Date(clock());
-  const { db, s, now } = t;
-  const r = (
-    await db.query<
-      Row &
-        Binding & {
-          safety_tags: string[];
-          content_revoked: boolean;
-          payload_version: number;
-          payload: Buffer | null;
-          route: string;
-          evidence_route: string | null;
-          recipient: string;
-        }
-    >(
-      `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
-   and due<=$3 and deadline>$3 and profile<>all($4::text[]) order by priority,due,id limit 1 for update`,
-      [s, waiting, now, skipped],
-    )
-  ).rows[0];
+  const r = await nextJob(t, app, vault, clock, skipped, target);
   if (!r) return;
   if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))) {
     await move(t, r, "suppressed", "policy");
@@ -84,13 +70,59 @@ export async function claim(
   // submission is a per-record policy rejection and may let the next job proceed.
   if (t.epoch !== undefined) {
     t.now = await primaryTime(t.db, clock);
-    await verifyGate(t, app, t.epoch);
+    if (!(await verifyGate(t, app, t.epoch))) return;
     if (t.now >= r.deadline) {
       await move(t, r, "expired", "expiry");
       return;
     }
   }
-  const input = vault.open(s, r.id, r.payload, r.payload_version);
+  const mail = await prepareMail(t, app, vault, r, r.payload, attempt);
+  if (!mail) return;
+  return reserveMail(t, app, r, mail, maxBytes, clock, attempt);
+}
+async function nextJob(
+  t: Tx,
+  app: App,
+  vault: Vault,
+  clock: () => number,
+  skipped: string[],
+  target?: string,
+) {
+  if (app.route.type === "ses-canary" && t.epoch === undefined)
+    throw new Problem(503, "unavailable");
+  ensureCurrent(t, app);
+  if (t.catalog.payload_version !== vault.version)
+    throw new Error("Stale worker key");
+  if (!app.enabled || (await policy(t.db, t.s)).paused) return;
+  // A stale process must not even reject or erase a newer job.
+  if (t.epoch !== undefined) if (!(await verifyGate(t, app, t.epoch))) return;
+  if (t.epoch === undefined) t.now = new Date(clock());
+  const { db, s, now } = t;
+  // Until the throttled message settles, no other canary may pass it.
+  const retryOnly =
+    app.route.type === "ses-canary"
+      ? "and (state='retry_wait' or not exists(select 1 from hm_message where scope=$1 and state='retry_wait'))"
+      : "";
+  return (
+    await db.query<Job>(
+      `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
+   ${retryOnly} and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${target === undefined ? "" : "and id=$5"} order by priority,due,id limit 1 for update`,
+      target === undefined
+        ? [s, waiting, now, skipped]
+        : [s, waiting, now, skipped, target],
+    )
+  ).rows[0];
+}
+async function prepareMail(
+  t: Tx,
+  app: App,
+  vault: Vault,
+  r: Job,
+  payload: Buffer,
+  attempt: string,
+) {
+  const { s } = t;
+  const input = vault.open(s, r.id, payload, r.payload_version);
   let body;
   try {
     body = submission(input);
@@ -108,6 +140,9 @@ export async function claim(
   const content = await pinned(t, app, body, r);
   if (
     !content ||
+    (app.route.type === "ses-canary" &&
+      (!canaryContent(content.source) ||
+        +r.deadline > Date.parse(app.route.closes))) ||
     expected !== r.route ||
     !destination ||
     (body.expectedScope !== undefined && body.expectedScope !== s) ||
@@ -118,7 +153,7 @@ export async function claim(
     await move(t, r, "failed", "policy");
     return;
   }
-  const mail = render(
+  return render(
     app,
     body,
     attempt,
@@ -126,6 +161,17 @@ export async function claim(
     destination,
     content.source,
   );
+}
+async function reserveMail(
+  t: Tx,
+  app: App,
+  r: Job,
+  mail: ReturnType<typeof render>,
+  maxBytes: number,
+  clock: () => number,
+  attempt: string,
+) {
+  const { db } = t;
   const bytes = encodedBytes(mail);
   if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
     await move(t, r, "failed", "policy");
@@ -150,8 +196,8 @@ export async function claim(
           .rows[0]!.instant
       : new Date(clock());
   if (t.epoch !== undefined) {
-    if (Math.abs(+t.now - clock()) > 2000) throw Error("Clock drift");
-    await verifyGate(t, app, t.epoch);
+    if (Math.abs(+t.now - clock()) > 2000) throw new Error("Clock drift");
+    if (!(await verifyGate(t, app, t.epoch))) return;
   }
   if (t.now >= r.deadline) {
     await move(t, r, "expired", "expiry");
@@ -193,8 +239,7 @@ export async function releaseUnsent(t: Tx, attempt: string) {
   return retry(t, r, t.now);
 }
 
-export async function settle(t: Tx, attempt: string, result: DispatchResult) {
-  const { now } = t;
+async function settledAttempt(t: Tx, attempt: string, result: DispatchResult) {
   const r = await findAttempt(t, attempt);
   if (!r) return;
   if (
@@ -214,18 +259,30 @@ export async function settle(t: Tx, attempt: string, result: DispatchResult) {
     return;
   }
   if (r.attempt !== attempt) return;
-  if (result.outcome !== "unknown") {
-    const decision = result.outcome === "accepted" ? "debit" : "release";
-    const prior = await resolve(t, attempt, decision);
-    if (prior !== decision) return;
-    if (
-      result.outcome === "accepted" &&
-      r.receipt &&
-      result.receiptId !== r.receipt
-    ) {
-      await review(t, attempt, "receipt");
-      return;
-    }
+  if (result.outcome === "unknown") return r;
+  const decision = result.outcome === "accepted" ? "debit" : "release";
+  const prior = await resolve(t, attempt, decision);
+  if (prior !== decision) return;
+  if (
+    result.outcome === "accepted" &&
+    r.receipt &&
+    result.receiptId !== r.receipt
+  ) {
+    await review(t, attempt, "receipt");
+    return;
+  }
+  return r;
+}
+export async function settle(t: Tx, attempt: string, result: DispatchResult) {
+  const { now } = t;
+  const r = await settledAttempt(t, attempt, result);
+  if (!r) return;
+  // A correlated direct response may arrive after feedback or the unknown sweep.
+  if (result.outcome === "accepted" && r.state !== "dispatching") {
+    await t.db.query(
+      "update hm_message set acknowledged_at=$3 where scope=$1 and attempt=$2 and acknowledged_at is null",
+      [t.s, attempt, now],
+    );
   }
   const decision = settlement(
     r.state,

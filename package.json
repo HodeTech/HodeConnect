@@ -25,6 +25,13 @@
     "catalog:preview": "pnpm build && node scripts/catalog-preview.mjs",
     "demo:catalog": "pnpm build && node scripts/local.mjs demo",
     "demo": "pnpm build && node scripts/local.mjs demo",
+    "dev": "pnpm build && node scripts/amazon/start.mjs",
+    "dev:login": "pnpm build && node scripts/amazon/login.mjs",
+    "dev:logout": "pnpm build && node scripts/amazon/login.mjs logout",
+    "dev:check": "pnpm build && node scripts/amazon/start.mjs --check",
+    "demo:staff": "pnpm build && node scripts/local.mjs staff",
+    "test:amazon": "pnpm build && node scripts/amazon/check.mjs",
+    "test:staff": "pnpm build && node scripts/staff-check.mjs",
     "demo:ui": "pnpm build && node scripts/local.mjs demo-ui",
     "release:check": "node scripts/release.mjs rehearse",
     "drill:restore": "pnpm build && node scripts/local.mjs restore",
@@ -59,6 +66,7 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/pg": "8.20.0",
+    "otpauth": "9.6.0",
     "playwright-core": "1.66.1",
     "prettier": "3.10.3",
     "typescript": "5.9.3"

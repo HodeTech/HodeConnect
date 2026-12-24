@@ -1,3 +1,4 @@
+import { sessionOptions, type Session } from "../canary.js";
 import {
   SESv2Client,
   SendEmailCommand,
@@ -12,6 +13,7 @@ import type {
 } from "../../../contracts/provider.js";
 import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
+import { inWindow } from "../canary.js";
 import { allowedRecipient } from "../routing.js";
 import { rawAlert } from "./copies.js";
 import { normalize } from "./events.js";
@@ -47,13 +49,52 @@ function diagnostic(error: unknown) {
     knownErrors.has(name) ? name : "other_service_error",
   ].join(" ");
 }
+
+// Provider text is untrusted and may contain addresses, ARNs and message content.
+// A hint can help inspect a test grant. It never determines settlement.
+function denialHint(error: unknown, route: SesRoute, mail: RenderedMail) {
+  const base = diagnostic(error);
+  if (
+    !(error instanceof SESv2ServiceException) ||
+    typeof error.message !== "string"
+  )
+    return base;
+  const message = error.message;
+  // SES may open a quoted ARN with a backtick and close it with an apostrophe.
+  const resource = /on resource:?\s+(\S+)/
+    .exec(message)?.[1]
+    ?.replace(/^[`'"]|[`'"]$/g, "");
+  const prefix = "arn:aws:ses:" + route.region + ":" + route.account + ":";
+  const identity = prefix + "identity/";
+  const matches = (address: string) =>
+    resource === identity + address ||
+    resource === identity + address.split("@")[1];
+  const sender = matches(mail.from.address);
+  const recipient = matches(mail.to.address);
+  const hints = [base];
+  if (message.includes("ses:ApplyTrackingConfigurationOverrides"))
+    hints.push("tracking-override");
+  if (resource === prefix + "configuration-set/" + route.configurationSet)
+    hints.push("configuration-set");
+  else if (sender && recipient) hints.push("shared-identity");
+  else if (sender) hints.push("sender-identity");
+  else if (recipient) hints.push("recipient-identity");
+  if (message.includes("because no session policy allows"))
+    hints.push("session-policy");
+  else if (message.includes("because no identity-based policy allows"))
+    hints.push("identity-policy");
+  else if (message.includes("with an explicit deny in"))
+    hints.push("explicit-deny");
+  return hints.join(" ");
+}
 type Send = (
   cmd: SendEmailCommand,
   signal: AbortSignal,
 ) => Promise<{ MessageId?: string | undefined }>;
-function transport(r: SesRoute): Send {
+function transport(r: SesRoute, session?: Session): Send {
   const client = new SESv2Client({
     region: r.region,
+    ...sessionOptions(r, session),
     maxAttempts: 1,
     ignoreConfiguredEndpointUrls: true,
   });
@@ -93,8 +134,18 @@ function refusal(
   if (status === 403 && name === "AccessDeniedException")
     return { outcome: "not_accepted", reason: "permission" };
 }
-function permitted(route: SesRoute, mail: RenderedMail) {
+function permitted(route: SesRoute, mail: RenderedMail, now: number) {
   if (!allowedRecipient(route, mail.to.address)) return false;
+  if (route.type === "ses-canary")
+    return (
+      !mail.visible &&
+      !mail.replyTo &&
+      mail.purpose === "alert" &&
+      mail.from.address === route.from &&
+      inWindow(route, now) &&
+      Date.parse(mail.expiresAt) > now &&
+      Date.parse(mail.expiresAt) <= Date.parse(route.closes)
+    );
   if (!mail.visible) return true;
   return (
     route.type === "ses-simulator" &&
@@ -134,6 +185,9 @@ function emailCommand(mail: RenderedMail, route: SesRoute) {
 
 export class SesTransport implements ProviderPort {
   readonly features = features;
+  static deployed(r: SesRoute, session?: Session) {
+    return new SesTransport(r, transport(r, session));
+  }
   constructor(
     private readonly route: SesRoute,
     private readonly send: Send = transport(route),
@@ -144,8 +198,9 @@ export class SesTransport implements ProviderPort {
   async sendOnce(
     mail: RenderedMail,
     signal: AbortSignal,
+    now = Date.now(),
   ): Promise<DispatchResult> {
-    if (!permitted(this.route, mail))
+    if (!permitted(this.route, mail, now))
       return { outcome: "not_accepted", reason: "policy" };
     const cmd = emailCommand(mail, this.route);
     let detail = "missing_receipt";
@@ -154,12 +209,19 @@ export class SesTransport implements ProviderPort {
       if (receiptId) return { outcome: "accepted", receiptId };
     } catch (error) {
       const rejected = refusal(error);
-      if (this.route.type === "ses-test" && rejected?.reason === "permission")
-        console.error("SES mailbox handoff denied", diagnostic(error));
+      if (
+        (this.route.type === "ses-test" || this.route.type === "ses-sandbox") &&
+        rejected?.reason === "permission"
+      )
+        console.error(
+          "SES mailbox handoff denied",
+          denialHint(error, this.route, mail),
+        );
       if (rejected) return rejected;
-      if (this.route.type === "ses-test") detail = diagnostic(error);
+      if (this.route.type === "ses-test" || this.route.type === "ses-sandbox")
+        detail = diagnostic(error);
     }
-    if (this.route.type === "ses-test")
+    if (this.route.type === "ses-test" || this.route.type === "ses-sandbox")
       console.error(
         "SES mailbox handoff unknown",
         signal.aborted ? "aborted" : detail,

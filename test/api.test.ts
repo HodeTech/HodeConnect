@@ -398,6 +398,10 @@ test("scoped discovery, revoked app, expired credential and rights", async (t) =
   );
   assert.throws(
     () => registry([{ ...base, environment: "production" }]),
+    /Invalid production isolation/,
+  );
+  assert.throws(
+    () => registry([{ ...base, environment: "unknown" }]),
     (e: unknown) =>
       e instanceof z.ZodError &&
       e.issues.some((i) => i.path[1] === "environment"),

@@ -18,6 +18,7 @@
     "src",
     "test",
     "scripts/ses",
+    "scripts/rollout","scripts/staff",
     "scripts/explorer",
     "contracts/provider.ts"
   ]

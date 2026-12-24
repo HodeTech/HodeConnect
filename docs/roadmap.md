@@ -6,6 +6,8 @@ The phase tracker owns live execution status. This page preserves the original d
 
 [Message channels](decisions/0012-message-channels.md) defines the current email contract and the conditions for assessing another channel.
 
+[Decision 0014](decisions/0014-amazon-console.md) covers the local Amazon console. [Decision 0013](decisions/0013-controlled-release.md) records the local rollout and staff boundary after D01. [M4](roadmap/phases/04-rollout/implementation.md) and [M4b](roadmap/phases/04b-console/implementation.md) contain current evidence.
+
 ## Decisions and assumptions
 
 | ID | Status | Direction and reason | Revisit when |

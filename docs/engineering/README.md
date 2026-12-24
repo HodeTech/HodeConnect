@@ -8,6 +8,8 @@
 | Marka ve ürün şablonları | [Karar](../decisions/0005-catalog.md) → [Katalog](catalog.md) → [Değişiklik ve geri dönüş](../runbooks/catalog.md) |
 | Mesaj nasıl işleniyor? | [Kuyruk ve işçi](queue-worker.md) → [İş akışları](workflows.md) → [Kurtarma](../runbooks/recovery.md) |
 | Gözlem ve müdahale | [Sinyaller](observability.md) → [Yerel panel ve alarm](../runbooks/observability.md) → [M2b](../roadmap/phases/02b-observability/README.md) |
+| İlk geçişi inceleyeceğim | [Karar 0013](../decisions/0013-controlled-release.md) → [Kapalı gönderim adayı](../runbooks/rollout.md) → [M4](../roadmap/phases/04-rollout/implementation.md) |
+| Personel panelini deneyeceğim | [Yerel giriş ve roller](../runbooks/staff.md) → [Şablonlar](../integrations/template-library.md) → [M4b](../roadmap/phases/04b-console/implementation.md) |
 | Bir ürünü bağlayacağım | [Entegrasyon sözleşmesi](../integration.md) → [Ürün rehberleri](../integrations/README.md) → [İstemci deneyimi](experience.md) |
 | Bir API değişikliği yapacağım | [Fazlar](../roadmap/README.md) → [OpenAPI](../../contracts/openapi.yaml) → [İş akışları](workflows.md) → [Değişiklik kaydı](change-template.md) |
 | Üretim tasarımını inceleyeceğim | [Hedef mimari](../architecture.md) → [Güvenlik](security.md) → [Veri](data.md) → [Performans](performance.md) |
@@ -19,7 +21,7 @@
 
 ## Hangi belge hangi konuda geçerli?
 
-- Alan adları ve yanıt şemaları için OpenAPI, uygulanan veri yapısı için [001](../../db/001.sql), [002](../../db/002.sql), [003](../../db/003.sql), [004](../../db/004.sql), [005](../../db/005.sql), [006](../../db/006.sql), [007](../../db/007.sql), [008](../../db/008.sql) ve [009](../../db/009.sql) sıralı geçişleri esas alınır.
+- Alan adları ve yanıt şemaları için OpenAPI, uygulanan veri yapısı için [001](../../db/001.sql), [002](../../db/002.sql), [003](../../db/003.sql), [004](../../db/004.sql), [005](../../db/005.sql), [006](../../db/006.sql), [007](../../db/007.sql), [008](../../db/008.sql), [009](../../db/009.sql) ve [010](../../db/010.sql) sıralı geçişleri esas alınır.
 - [Pilot kurulumu](../pilot.md) ve [iş akışları](workflows.md) bugün çalışan davranışı açıklar. Hedef mimari, panel ve işletim önerileri gelecekteki işleri de içerir.
 - İş durumu ilgili fazdaki tek satırda tutulur. Kararlar gerekçeyi, uygulama kaydı değişikliği, kabul tablosu doğrulama sınırını gösterir. Yeni bir karar öncekinin yerini alırsa eski kayıt korunur.
 - Sürüm kaydı, kanıt ve kullanıcı rehberi aynı değişiklikle güncellenir. [Katkı kuralları](../../CONTRIBUTING.md) gelecekteki geliştirmeleri de kapsar.

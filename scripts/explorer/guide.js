@@ -36,7 +36,7 @@ export function openGuide({ op, common, example, node }) {
     node("h3", "Yanıt · HTTP " + success),
     node("p", op.responses[success].description),
   );
-  sample("OpenAPI yanıt örneği", response);
+  if (response !== undefined) sample("OpenAPI yanıt örneği", response);
   section(
     "Hatalar ve çözüm",
     Object.keys(op.responses)

@@ -158,7 +158,9 @@ test("M1-01 | the browser console is limited to a local sample and public contra
   );
   const error = await fetch(caps, { headers: demo });
   assert.equal(error.status, 502);
-  assert.deepEqual(await error.json(), { code: "demo_unavailable" });
+  const problem = (await error.json()) as { code: string; requestId: string };
+  assert.equal(problem.code, "demo_unavailable");
+  assert.match(problem.requestId, /^[a-f0-9-]{36}$/);
 });
 
 test("M1-01/02/03 | exercise all six demo calls through a real API and PostgreSQL", async (t) => {

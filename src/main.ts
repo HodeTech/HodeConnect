@@ -19,9 +19,19 @@ import { SesTransport } from "./delivery/ses/send.js";
 import { Sink } from "./delivery/sink.js";
 import { dispatch } from "./delivery/worker.js";
 import { verifySesStartup } from "./delivery/ses/profile.js";
-import { guardedPoll, poller } from "./delivery/ses/poller.js";
+import { guardedPoll, poller, queue } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
 
+function operationError(task: Loop, error: unknown) {
+  const safeFeedbackError =
+    task === "feedback" &&
+    error instanceof Error &&
+    (error.message === "Intake needs review" ||
+      /^Incomplete feedback batch during (normalize|acknowledge|persist)(, (normalize|acknowledge|persist))*$/.test(
+        error.message,
+      ));
+  return safeFeedbackError ? error.message : "Worker operation failed";
+}
 async function main() {
   if (Object.keys(process.env).some((key) => key.startsWith("HM_"))) {
     console.error(
@@ -42,7 +52,7 @@ async function main() {
   if (
     (!isolated && !process.env.HC_DB) ||
     !HC_REGISTRY ||
-    !/^(0|[1-9][0-9]{0,4})$/.test(HC_PORT) ||
+    !/^(0|[1-9]\d{0,4})$/.test(HC_PORT) ||
     Number(HC_PORT) > 65535 ||
     (process.env.HC_PRIVATE !== undefined && !isolated) ||
     (HC_MODE !== "api" &&
@@ -75,7 +85,17 @@ async function main() {
   } else if (tlsDir || HC_MODE === "intake" || secrets)
     throw new Error("Private settings require isolated mode");
   const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
-  verifySesStartup(apps, HC_MODE, process.env);
+  const session = verifySesStartup(apps, HC_MODE, process.env);
+  const consoleDispatch = process.env.HC_CONSOLE_DISPATCH;
+  if (
+    consoleDispatch !== undefined &&
+    (consoleDispatch !== "on-demand" ||
+      HC_MODE !== "worker" ||
+      !process.send ||
+      apps.length !== 1 ||
+      apps[0]?.route.type !== "ses-sandbox")
+  )
+    throw new Error("Console dispatch requires a private mailbox worker");
   const deployment =
     isolated && HC_MODE !== "all"
       ? ({ role: HC_MODE, epoch } as const)
@@ -99,6 +119,22 @@ async function main() {
   const shutdown = () => stop.abort();
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
+  const expiry =
+    session &&
+    setTimeout(
+      shutdown,
+      Math.max(
+        0,
+        Math.min(2147483647, +session.expiration - Date.now() - 15000),
+      ),
+    );
+  if (
+    process.send &&
+    isolated &&
+    (apps[0]?.route.type === "ses-sandbox" ||
+      apps[0]?.route.type === "ses-canary")
+  )
+    process.once("disconnect", shutdown);
   const tasks: Promise<void>[] = [];
   let api: ReturnType<typeof server> | undefined;
   function run(app: App, task: Loop, work: () => Promise<unknown>, ms: number) {
@@ -117,17 +153,7 @@ async function main() {
             delay = ms;
             if (!signal.aborted) {
               monitoring?.obs.cycle(app, task, false);
-              const safeFeedbackError =
-                task === "feedback" &&
-                error instanceof Error &&
-                (error.message === "Intake needs review" ||
-                  /^Incomplete feedback batch during (normalize|acknowledge|persist)(, (normalize|acknowledge|persist))*$/.test(
-                    error.message,
-                  ));
-              console.error(
-                safeFeedbackError ? error.message : "Worker operation failed",
-                task,
-              );
+              console.error(operationError(task, error), task);
             }
           }
           if (!signal.aborted)
@@ -170,6 +196,7 @@ async function main() {
               },
             },
             monitoring?.obs,
+            queue(r, session),
           );
           run(
             app,
@@ -191,8 +218,37 @@ async function main() {
           },
           5000,
         );
-        const adapter = r.type === "sink" ? new Sink() : new SesTransport(r);
-        if (app.enabled)
+        const adapter =
+          r.type === "sink" ? new Sink() : SesTransport.deployed(r, session);
+        if (consoleDispatch) {
+          // Nothing is eligible on process start. Each human confirmation names
+          // exactly one admitted record. A failed or lost command is never replayed.
+          let next: string | undefined;
+          process.on("message", (id: unknown) => {
+            if (
+              typeof id === "string" &&
+              /^msg_[a-zA-Z0-9_-]{24}$/.test(id) &&
+              !next
+            )
+              next = id;
+          });
+          run(
+            app,
+            "dispatch",
+            async () => {
+              if (!next) return false;
+              const id = next;
+              next = undefined;
+              try {
+                return await dispatch(store, app, adapter, monitoring?.obs, id);
+              } finally {
+                if (process.connected) process.send?.({ event: "settled" });
+              }
+            },
+            250,
+          );
+          process.send?.({ event: "ready" });
+        } else if (app.enabled)
           run(
             app,
             "dispatch",
@@ -203,6 +259,7 @@ async function main() {
     monitoring?.obs.startedServing();
     if (!signal.aborted) await once(signal, "abort");
   } finally {
+    clearTimeout(expiry);
     shutdown();
     monitoring?.obs.drain();
     if (api?.listening)

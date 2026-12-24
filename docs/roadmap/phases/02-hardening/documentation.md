@@ -22,4 +22,8 @@ The [workflow](../../../../.github/workflows/verify.yml) compares a fresh histor
 
 **PR #1 closeout.** M2-10 reconciled the [phase tracker](../../README.md) with all 71 task rows on 22 December 2026. M1, M2 and M2b each have only locally verified tasks. M0 and M2c still have active work. [Merge evidence](../../acceptance.md#pr-1-merge) records the verification scope. Recheck counts and dependencies with [the tracker](../../../../checks/roadmap.py) if any status changes. Revert the status edits if the evidence is withdrawn. No service or contract change.
 
+**PR #2 closeout · 23 December 2026 · M2-10 · T03, T09.** Reconciled all 75 task rows across 13 phases against [merge evidence](../../acceptance.md#pr-2-merge). The two additional local tasks since PR #1 are M1-05 and M2c-09. At that merge M4b-04 and M6-08 were planned. The [tracker](../../README.md) then recorded 36 local, six active, five blocked and 28 planned tasks. Its next product decision is M0-01. [Offline SES completion](../03-ses/qualification.md#pr-2-merge) leaves the five provider gates blocked. No task gained production approval. If evidence changes, correct the linked record and rerun [the documentation checks](../../../engineering/delivery.md). No contract, service or deployment change.
+
 [Phase](README.md)
+
+**24 December 2026 · M2-10 · PR #3.** After local M4 and M4b implementation the tracker shows 36 local, six active, 14 blocked and 19 planned tasks. The [review record](operations.md#pr-3-review) separates local fixes from provider and product evidence. No task gained external approval.

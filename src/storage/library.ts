@@ -97,6 +97,13 @@ export async function readVersion(t: Tx, id: string, version: number) {
   ).rows[0];
 }
 
+export function canaryContent(source?: {
+  id: string;
+  base: string;
+  version: number;
+}) {
+  return source?.version === 1 && source.id === source.base;
+}
 export async function selectContent(t: Tx, app: App, b: Submission) {
   const { content, locale } = b.template;
   if (!app.catalog) {
@@ -121,6 +128,7 @@ export async function selectContent(t: Tx, app: App, b: Submission) {
   if (!selected) throw new Problem(403, "forbidden");
   return {
     id: source.id,
+    base: source.base,
     version: source.version,
     pin: selected.pin,
     basePin: selected.basePin,
@@ -155,5 +163,5 @@ export async function pinned(t: Tx, app: App, body: Submission, row: Binding) {
     throw error;
   }
   const selected = edition(app.catalog, body, row.content_pin, source);
-  if (selected && selected.basePin === row.base_pin) return { source };
+  if (selected?.basePin === row.base_pin) return { source };
 }

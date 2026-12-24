@@ -11,6 +11,7 @@ import { checkCatalog } from "../../src/messages/catalog.js";
 import { sesProfile } from "../../src/delivery/ses/profile.js";
 import { leaseRoute } from "../../src/messages/render.js";
 import { simulatorRecipients } from "../../src/delivery/routing.js";
+import { disableTrackingGrant } from "./permissions.js";
 
 const label = z.string().regex(/^[a-z][a-z0-9-]{0,46}[a-z0-9]$/);
 export const host = z
@@ -32,7 +33,7 @@ export type Target = z.infer<typeof targetSchema>;
 // Deliberately separate from the simulator dossier. No addresses in CLI output.
 export function testProfile(input: unknown) {
   const app = { ...reviewProfile.parse(input), credentials: [] };
-  if (app.route.type !== "ses-test" || !app.catalog) throw Error("profile");
+  if (app.route.type !== "ses-test" || !app.catalog) throw new Error("profile");
   checkCatalog(app.catalog, scope(app), app.from);
   return {
     profile: sesProfile(app),
@@ -42,9 +43,9 @@ export function testProfile(input: unknown) {
   };
 }
 
-function resources(
+export function resources(
   r: SesRoute,
-  target: Target,
+  target: Pick<Target, "intakeRole" | "senderRole" | "topicKeyId">,
   domain: string,
   from: string[],
 ) {
@@ -101,18 +102,21 @@ function resources(
   return {
     sender: {
       role: role(target.senderRole),
-      policy: policy({
-        Effect: "Allow",
-        Action: "ses:SendEmail",
-        Resource: [prefix("ses") + "identity/" + domain, config],
-        Condition: {
-          StringEquals: { "ses:FromAddress": from },
-          "ForAllValues:StringEquals": {
-            "ses:Recipients": simulatorRecipients,
+      policy: policy(
+        {
+          Effect: "Allow",
+          Action: "ses:SendEmail",
+          Resource: [prefix("ses") + "identity/" + domain, config],
+          Condition: {
+            StringEquals: { "ses:FromAddress": from },
+            "ForAllValues:StringEquals": {
+              "ses:Recipients": simulatorRecipients,
+            },
+            Null: { "ses:Recipients": "false" },
           },
-          Null: { "ses:Recipients": "false" },
         },
-      }),
+        disableTrackingGrant(r.region),
+      ),
     },
     intake: {
       role: role(target.intakeRole),
@@ -225,6 +229,7 @@ export function plan(input: unknown) {
     throw new Error("profile");
   checkCatalog(catalog, scope(app), app.from);
   const profile = sesProfile(app);
+  // Order is part of the reviewed plan digest and must be independent of locale.
   const senders = Object.values(app.from)
     .filter((s): s is string => !!s)
     .sort();

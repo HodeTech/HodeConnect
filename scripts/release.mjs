@@ -23,7 +23,10 @@ import { parseAllDocuments } from "yaml";
 
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 const git = (...args) =>
-  execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
+  execFileSync("/usr/bin/git", args, {
+    encoding: "utf8",
+    stdio: "pipe",
+  }).trim();
 const current = () => ({
   revision: git("rev-parse", "HEAD"),
   clean: git("status", "--porcelain", "--untracked-files=all") === "",
@@ -99,17 +102,22 @@ function examples(files) {
   });
 }
 
-const migrations = Array.from({ length: 9 }, (_, i) => `db/00${i + 1}.sql`);
+const migrations = Array.from(
+  { length: 10 },
+  (_, i) => `db/${String(i + 1).padStart(3, "0")}.sql`,
+);
 const metadata = [
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "db/roles.sql",
+  "db/reports.sql",
   "contracts/openapi.yaml",
   "contracts/templates.openapi.yaml",
   "contracts/openapi.console.overlay.yaml",
   "contracts/catalog/console.json",
   "contracts/examples/ses-test-route.json",
+  "contracts/examples/ses-sandbox-route.json",
   "contracts/examples/ses-observation.json",
   "contracts/catalog/examples.json",
   "contracts/catalog/uptimefinch.lock.json",
@@ -140,7 +148,7 @@ function build(source) {
     if (source.clean) {
       mkdirSync(root);
       const archive = execFileSync(
-        "git",
+        "/usr/bin/git",
         [
           "archive",
           "--format=tar",
@@ -148,6 +156,8 @@ function build(source) {
           "src",
           "test",
           "scripts/ses",
+          "scripts/rollout",
+          "scripts/staff",
           "scripts/explorer",
           "contracts",
           "db",
@@ -156,7 +166,7 @@ function build(source) {
         ],
         { stdio: "pipe", maxBuffer: 32 * 1024 * 1024 },
       );
-      execFileSync("tar", ["-xf", "-", "-C", root], {
+      execFileSync("/usr/bin/tar", ["-xf", "-", "-C", root], {
         stdio: "pipe",
         input: archive,
       });
@@ -338,10 +348,13 @@ function rehearse(allowDirty) {
   );
   for (const key of [
     "db/004.sql",
+    "db/010.sql",
+    "db/reports.sql",
     "dist/src/main.js",
     "contracts/openapi.console.overlay.yaml",
     "contracts/catalog/console.json",
     "contracts/examples/ses-test-route.json",
+    "contracts/examples/ses-sandbox-route.json",
     "contracts/examples/ses-observation.json",
   ]) {
     const changed = JSON.parse(stored);

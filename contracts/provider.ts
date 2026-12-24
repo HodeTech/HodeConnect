@@ -91,7 +91,11 @@ export type Lookup =
 // A queue envelope alone cannot attest the identity of the queue consumer.
 export interface ProviderPort {
   readonly features: ProviderFeatures;
-  sendOnce(mail: RenderedMail, signal: AbortSignal): Promise<DispatchResult>;
+  sendOnce(
+    mail: RenderedMail,
+    signal: AbortSignal,
+    primaryNow?: number,
+  ): Promise<DispatchResult>;
   verifyAndNormalize(input: Incoming): Promise<EvidenceResult>;
   reconcile(attemptId: string, receiptId?: string): Promise<Lookup>;
 }

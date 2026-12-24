@@ -181,3 +181,78 @@ Platform, backend and operations · [Changes, methods and decisions](phases/02-h
 M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#sonarcloud-review-of-439d995). T12, T15 and T17 cover migration equivalence and restore. M1-01 and M2c-09 cover T36–38 with browser retries, keyboard navigation, scope and version checks. M2b-05 covers T27 in the local outage drill. M3-02 and M3-03 cover T10 and T14 using offline profile approval and refusal tests. The six reported functions meet the local complexity threshold. Independent cloud analysis and provider approval remain separate.
 
 23 December 2026 · [Follow-up on 8dff892](phases/02-hardening/operations.md#follow-up-on-8dff892) · M1-01, M2-09, M2b-05 and M2c-09. Checked local origin enforcement, response navigation, catalog selection, deterministic release ordering and lab sequence handling. The hosted check remains inconclusive.
+
+## PR 2 merge
+
+23 December 2026 · M2-09 and M2-10 · [PR #2](https://github.com/HodeTech/HodeConnect/pull/2) merged 35 commits across 183 files into `main` as [b84e67c](https://github.com/HodeTech/HodeConnect/commit/b84e67c6027e957ea5db4ab29a04a7a78d056301). The reviewed head `085e974` and the merge have identical file trees. [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51213166503), [development](https://github.com/HodeTech/HodeConnect/actions/runs/51213159082) and [main](https://github.com/HodeTech/HodeConnect/actions/runs/51264571981) passed synthetic verification on Ubuntu 24.04. [Local replication and analysis gaps](phases/02-hardening/operations.md#pr-2-merge) include the cancelled SonarCloud checks. No deployment or provider authorization followed.
+
+| Cases | Completed in the merged revision | Evidence still required |
+| --- | --- | --- |
+| T01–T05, T08, T36–38 | [M1-01…03, M1-05](phases/01-rest/connect.md), [M2c-03, M2c-08, M2c-09](phases/02c-catalog/README.md) · Scope, copies, per-recipient results, console, versioned template API and local archive. | [M0-01](phases/00-scope/README.md#decision-form) product selection, real copy, client and independent archive review. |
+| T09, T11, T12, T15–17, T27 | [M2-05, M2-07, M2-09, M2-10](phases/02-hardening/operations.md#pr-2-merge), [M2b-05, M2b-09](phases/02b-observability/implementation.md) · Role, restore, short load, alert and release checks. | Sustained capacity, independent recovery, paging and release controls. |
+| T08, T10, T11, T14–16, T36 | [M3-01…05](phases/03-ses/qualification.md#pr-2-merge) · Offline implementation and focused tests. | Full regional and simulator qualification. Preserve the unresolved hold from the earlier [mailbox exercise](phases/03-ses/qualification.md#named-mailbox-exercise). |
+
+[M2-10](phases/02-hardening/documentation.md) keeps the [seven pending decisions](phases/00-scope/review.md) open. M4-01 follows M2c and M3 acceptance. M4b-04 covers the locally implemented template editor. External acceptance remains open. M6-08 covers a possible SMS assessment.
+
+## Offline rollout · 23 December 2026
+
+[M4-01…05 local record](phases/04-rollout/implementation.md) maps the synthetic PostgreSQL, product, SES capture, identity and encrypted recovery exercises to T01, T02, T05–T09, T11, T12, T14–T17, T19 and T31. External acceptance, real canary and identity rollout remain closed.
+
+## Staff rehearsal · 23 December 2026
+
+[M4b-01…04](phases/04b-console/implementation.md) cover T03, T09, T13 and T37 locally with the PostgreSQL ledger, loopback library and disposable browser accounts. Human usability, independent MFA custody, real provider invoices and production operation remain unapproved.
+
+First review · 23 December 2026 · M4b-01…04 · [T03, T09, T13, T37](phases/04b-console/implementation.md#first-review--23-december-2026). Confirmed retry isolation, invoice conflicts, period changes and stale-write recovery with synthetic data.
+
+Second review · 23 December 2026 · M4b-01…04 · [T03, T09, T13, T37](phases/04b-console/implementation.md#second-review--23-december-2026). Verified stale result removal, field errors, read-only retry, journal failure isolation, late settlement and contradictory evidence in the disposable lab. No real operator, invoice, identity or release approval.
+
+## M4 and M4b local verification · 23 December 2026
+
+HodeConnect `development`, Node 22.23.1, pnpm 12.18.0, Docker PostgreSQL 16.15, Chromium and synthetic data on an Apple M5 Max with 36 GiB RAM. [Decision and pre-implementation review](../decisions/0013-controlled-release.md). The code under review ends at `ab1fa7a`.
+
+| Tasks | Implementation → first review fixes → independent second review fixes | Result and boundary |
+| --- | --- | --- |
+| [M4-01…05](phases/04-rollout/implementation.md) | `9e5812a` → `f0c7180` → `b68a54d` | On the integrated build, 19 dispatched login jobs had a queue p95 of 693 ms. One further challenge was cancelled. Synthetic restore reached comparison in 992 ms over a 620 ms observed window and correctly kept dispatch frozen. These are individual runs. No real challenge, release or recovery objective was qualified. |
+| [M4b-01…04](phases/04b-console/implementation.md) | `13f6f93` → `73397f5` → `ab1fa7a` | Four staff roles, two locales and 320, 390 and 1440 pixel viewports. The failure drill locked console writes and independently confirmed the original message via REST. Real operator identity, protected audit retention, invoice data, publication approval and human accessibility checks remain open. |
+
+[Local checks](../engineering/delivery.md) passed with the frozen lockfile. `pnpm verify` counted 170 tests plus the receiver. The console and staff browser suites, 15 offline SES cases, catalog preview and archive, restore, alert rules and the observability lab passed. Short quota, review and load exercises passed. The six three-second load samples admitted 12, 24 and 48 intents with metrics off and on. At 16 intents/s the admission p95 was 115.711 and 26.927 ms respectively. Alert queue p95 reached 2.902 s in the overload sample with metrics on. The overload sample exceeded the 2 s target. These are local summaries from the integrated M4 and M4b run, separate from earlier [benchmark runs](../engineering/performance.md). The raw integrated samples were not archived with the release. These samples overlap other local work and cannot establish a metrics cost or replace [sustained capacity evidence](../engineering/performance.md).
+
+Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream field acceptance gates open. No new AWS traffic, production credentials, subscriber rollout or customer data were used.
+
+## Local Amazon console
+
+23 December 2026 · M3-02, M3-03, M4b-01, M4b-02 · T08, T09, T10, T13, T14, T15 · Platform, backend and operations. [Synthetic browser and PostgreSQL evidence](phases/03-ses/qualification.md#local-amazon-console) covers explicit approval, exact recipient, target-only dispatch, replay, delivery and stop checks. [Staff evidence](phases/04b-console/implementation.md#amazon-test-reporting) covers scoped reports and denied editing. The [AWS setup](../runbooks/amazon.md) requires a new account decision and live validation. No real email was sent in these checks.
+
+## SES sandbox startup
+
+23 December 2026 · M3-02, M3-03 · T08, T10, T14, T15 · Platform and backend. [Sandbox evidence](phases/03-ses/qualification.md#sandbox-console) records live AWS session checks, intake startup and local HTTP reads. Multi-recipient selection across separate submissions and denial paths were exercised with synthetic data. Sending and production approval remain separate.
+
+## Stockholm access review
+
+23 December 2026 · M3-02, M3-03, M3-05 · T08, T10, T11, T14, T15 · Platform and backend. [Stockholm SES and local PostgreSQL evidence](phases/03-ses/qualification.md#stockholm-access-review) records a single permission refusal with reservation release, stopped dispatch and a later regional access review. The requested details were supplied once. Production remains disabled. Diagnostic labels were tested offline. The [tracking override exercise](#tracking-override) follows up on the sandbox failure. Further AWS review and independent acceptance remain open.
+
+## Timed sandbox test
+
+23 December 2026 · M3-02, M3-03 · T08, T10, T14, T15 · Platform and backend. [Stockholm test evidence](phases/03-ses/qualification.md#timed-sandbox-test) records a second operator-initiated refusal and the IAM simulation context. The extra resource formats were verified offline. The simulation cannot establish the cause of a live refusal.
+
+## Tracking override
+
+23 December 2026 · M3-02, M3-03 · T08, T10, T14, T15 · Platform and backend. [Stockholm SES and local PostgreSQL](phases/03-ses/qualification.md#tracking-override) recorded a confirmed tracking permission refusal, a restricted role and session update, then a new intent with one debit and correlated acceptance and delivery. The account is still in the sandbox. Inbox placement and independent provider qualification remain unverified.
+
+## PR 3 local review
+
+24 December 2026 · `96eef4c` follow-up · M1-05, M2-05, M2-07, M2-09, M2-10, M3-02, M3-03, M4-01…05, M4b-01…04 · Backend, platform and staff · [Findings and rollback](phases/02-hardening/operations.md#pr-3-review).
+
+- T01, T05, T06, T08, T09, T10, T11, T12, T14, T15, T16, T17, T19, T31, T37 · [Local checks](../engineering/delivery.md) on macOS arm64, Node 22.23.1, pnpm 12.18 and disposable PostgreSQL 16.15. 175 tests plus the receiver, three Chromium browser suites and 16 synthetic SES cases passed. The [upgrade rehearsal](../../scripts/upgrade-check.mjs) checks retained 009 data and restricted grants.
+- [Recovery rehearsal](../../scripts/restore.mjs) reached comparison in 367 ms over a 164 ms window on this run. Two post-backup attempts, one debit, one reservation and two missing controls were detected. Dispatch stayed frozen. Measurements do not qualify a recovery objective.
+- No cloud commands, recipient tests, real account changes or production decisions. Final lease closure and cloud permission removal after the earlier tracking exercise still require independent evidence.
+
+**24 December 2026 · M2-09, M3-02, M4-01, M4b-01…04.** The [second annotation review](phases/02-hardening/operations.md#sonarcloud-review-of-55478e9) covers `55478e9`. The clean local package contained 89 dependencies and passed independent readback plus 18 rejection cases. This is a local packaging exercise. The hosted SonarCloud check was cancelled.
+
+**24 December 2026 · M1-05, M2-09, M3-02, M4-01, M4b-01.** The [14 annotations on `f0f15a3`](phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3) include four retained behaviors with rationale. Keep operator startup, browser and recovery tests separate from hosted analysis. External eligibility is unchanged.
+
+## PR 3 follow-up on 38453d9
+
+24 December 2026 · M3-02, M4-02, M4b-01, M4b-02 · Platform, product and staff · [Sandbox](phases/03-ses/qualification.md#sandbox-follow-up), [outbox](phases/04-rollout/implementation.md#pending-admissions) and [reports](phases/04b-console/implementation.md#credential-scope-and-reporting).
+
+Local verification on macOS arm64, Node 22.23.1, pnpm 12.18 and disposable Docker PostgreSQL 16. The 176 application tests, receiver test, three browser suites and 16 offline SES cases passed. Checked SES and SNS options against AWS CLI 2.44.1 help. The [previous SonarCloud annotations](https://github.com/HodeTech/HodeConnect/runs/159058341580) match the [four retained behaviors](phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3). No live delivery or change in production approval.

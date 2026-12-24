@@ -8,12 +8,19 @@ import { canonicalize } from "json-canonicalize";
 export const leaseRoute = (app: App) =>
   digest(
     canonicalize(
-      app.route.type === "ses-test"
+      app.route.type === "ses-test" || app.route.type === "ses-sandbox"
         ? { route: app.route, generation: app.catalog?.generation }
         : app.route,
     ),
   );
 export function evidenceRoute(app: App) {
+  if (app.route.type === "ses-canary") {
+    const { type, region, account, configurationSet, topic, queue } = app.route;
+    return digest(
+      canonicalize({ type, region, account, configurationSet, topic, queue }),
+    );
+  }
+  if (app.route.type === "ses-sandbox") return digest(canonicalize(app.route));
   if (app.route.type !== "ses-test") return leaseRoute(app);
   // Bind grants and queued work to the list, but keep the inbound path stable.
   const { allowlist: _allowlist, ...path } = app.route;
@@ -24,7 +31,8 @@ export const binding = (app: App, b: Submission) =>
     canonicalize({
       route: app.route,
       // Reinstating the same list must never revive an older approval.
-      ...(app.route.type === "ses-test" && {
+      ...((app.route.type === "ses-test" ||
+        app.route.type === "ses-sandbox") && {
         generation: app.catalog?.generation,
       }),
       sender: b.sender,

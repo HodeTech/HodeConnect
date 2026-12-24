@@ -8,9 +8,13 @@ HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-p
 
 [Dokümantasyon dizini](docs/README.md) · **[Fazlar ve güncel işler](docs/roadmap/README.md)** · [Mühendislik el kitabı](docs/engineering/README.md) · [Ürün entegrasyonları](docs/integrations/README.md) · [Sürüm kayıtları](CHANGELOG.md)
 
-[PR #1](https://github.com/HodeTech/HodeConnect/pull/1) ile M1, M2 ve M2b’nin yerel geliştirmeleri tamamlandı. [Sıradaki işler](docs/roadmap/README.md) birleşme sonrası CI kontrolü, ilk ürün kararı ve ortam doğrulamasıdır. M3 ve M4 için onay bekleniyor.
+[PR #2](https://github.com/HodeTech/HodeConnect/pull/2) ile uygulamaya özel gönderim, izinli CC/BCC, sürümlü şablon kütüphanesi, OpenAPI tabanlı konsol ve SES’in çevrimdışı hazırlığı `main` dalına alındı. [Birleşme ve test kaydı](docs/roadmap/acceptance.md#pr-2-merge) yerel doğrulamanın kapsamını gösterir.
 
-M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [009’a kadar sıralı geçişler](docs/engineering/delivery.md) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
+**M4 ve M4b · Yerel geliştirme.** [Kontrollü gönderim](docs/runbooks/rollout.md) için yalıtılmış rota, ürün ve kurtarma provaları ile [personel paneli](docs/runbooks/staff.md) eklendi. Varsayılan denemelerde yalnız sentetik veri kullanılır. Üretim ve gerçek gönderim onayları bekleniyor.
+
+**[Sıradaki iş](docs/roadmap/README.md#sıradaki-işler) M0-01.** İlk ürün için kritik olmayan, isteğe bağlı bir iç bildirim seçilecek. Önceki göndericiyi durdurma ve geri dönüş adımları ürün sahibiyle doğrulanacak. SES sağlayıcı kabulü ve kontrollü canlıya geçiş bekliyor.
+
+M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [010’a kadar sıralı geçişler ve güncel rol izinleri](docs/engineering/delivery.md#schema-010--m4b-02) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
 
 [Ürün mimarisi](docs/engineering/product-architecture.md) · [Yeni servis ekleme](docs/integrations/onboarding.md) · [Teknik inceleme sonuçları](docs/roadmap/phases/02-hardening/review.md)
 
@@ -19,6 +23,10 @@ M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/pr
 [M2c](docs/roadmap/phases/02c-catalog/README.md) ile marka ve ürün metni sürümleri, şablon motoru ve uygulama izinleri ilk canlı entegrasyonun ön koşulu oldu. `pnpm catalog:preview` ile üç ürünün iki dildeki örneklerini oluşturabilirsiniz. [HTTP denemesi](docs/integrations/catalog.md) · [Kuyruk ve işçinin çalışma biçimi](docs/engineering/queue-worker.md) · [Katalog dağıtımı](docs/runbooks/catalog.md)
 
 [0.7 geçişi](docs/engineering/delivery.md#hodeconnect-07) yapılandırma, kapsam başlığı, metrik adları ve mevcut veritabanları için uygulanacak adımları içerir.
+
+## Gerçek Amazon SES testi
+
+[Kurulum ve kullanım](docs/runbooks/amazon.md) için özel test profili, hesap sahibinin gönderim izni, AWS CLI ve yerel Docker gerekir. İlk oturumda `pnpm dev:login` ve `pnpm dev:check` çalıştırın. Sonraki açılışlarda `pnpm dev` ile API, gönderim işçisi, SQS okuyucusu, API konsolu ve personel panelini birlikte başlatın. Terminaldeki 3201 bağlantısını açın, `to.address` alanına SES’te doğrulanmış bir adres veya doğrulanmış alan adındaki bir alıcıyı yazın ve gönderimi onaylayın. Gerçek e-posta gidebilir. Oturum veya yetki eksikse açılış durur.
 
 ## İlk gönderim
 
@@ -32,6 +40,8 @@ pnpm test
 ### Tarayıcıdan dene
 
 `pnpm demo:ui` komutunu çalıştır ve [HodeConnect API Konsolu’nu](http://127.0.0.1:3101/) aç. **Mesaj gönder → Gönder → Durumu sorgula** ile ilk denemeni yapabilirsin. Her işlemin **Dokümantasyon** düğmesi alanları ve yanıtları açıklar. Rehberler ve hazır betikler [OpenAPI katmanından](contracts/openapi.console.overlay.yaml) düzenlenir. [Konsol rehberinde](docs/integration.md#api-konsolu) istekleri düzenlemeyi ve **Betikler** ile bir gönderimi doğrulayıp kimliğini sonraki isteğe aktarmayı deneyebilirsin.
+
+Şablon düzenlemek, maliyetleri incelemek veya bir mesajı izlemek için `pnpm demo:staff` ile [personel panelini](http://127.0.0.1:3102/) aç. Bu komut API konsolunu da başlatır. [Giriş rehberinde](docs/runbooks/staff.md) gösterilen komutla ikinci terminalde geçici parola ve doğrulama kodunu al. Örneğin `editor` ile iki dilde taslak kaydetmeyi ve önizlemeyi deneyebilirsin.
 
 Konsol örnek uygulamanın API’sini de `127.0.0.1:3100` üzerinde başlatır. Aynı anda yalnızca bir demo çalıştır. Anahtar yerel sunucuda kalır. Teslimat simüle edilir. Yalnızca örnek veri kullan. Bir saat sonra veya Ctrl+C ile kapattığında geçici veritabanı ve anahtar dosyası silinir.
 
@@ -77,4 +87,4 @@ node scripts/example.mjs incident
 | Veri modeli, kuyruk ve hata durumları | [Hedef mimari](docs/architecture.md) |
 | Canlıya geçiş koşulları ve dış müşteri planı | [Yol haritası](docs/roadmap/README.md) |
 
-İlk öncelik HodeTech servislerinin güvenli gönderim yapabilmesi. Panel ve raporlama sonraki fazlarda. [Örnek panel](prototype/index.html) yalnızca yerel örnek veri gösterir. [İşletim planı](docs/operations.md) tasarlanan ölçümleri ve olay müdahalesini açıklar.
+İlk öncelik HodeTech servislerinin güvenli gönderim yapabilmesi. [Personel paneli](docs/runbooks/staff.md) `pnpm demo:staff` ile geçici PostgreSQL veritabanında çalışır. [SES staging paneli](docs/runbooks/amazon.md) kalıcı test verisini ve gerçek gönderim kontrollerini kullanır. [Örnek panel](prototype/index.html) yalnızca yerel örnek veri gösterir. [İşletim planı](docs/operations.md) tasarlanan ölçümleri ve olay müdahalesini açıklar.

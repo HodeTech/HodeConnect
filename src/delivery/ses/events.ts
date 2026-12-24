@@ -98,7 +98,7 @@ function classify(
       const kind = bounceKinds.get(
         bounce.bounceType + "/" + bounce.bounceSubType,
       );
-      if (!kind) throw Error("Inconsistent bounce");
+      if (!kind) throw new Error("Inconsistent bounce");
       return kind;
     }
     case "Reject":
@@ -137,7 +137,7 @@ export function normalize(r: SesRoute, input: Incoming): EvidenceResult {
     if (
       // A removed test recipient can still report a late complaint. Storage
       // matches the original recipient tag, route, attempt and receipt.
-      !(r.type === "ses-test"
+      !(r.type !== "ses-simulator"
         ? testMailbox(destination)
         : simulatorAddress(destination)) ||
       mail.sendingAccountId !== r.account ||

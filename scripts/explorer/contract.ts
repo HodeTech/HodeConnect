@@ -36,6 +36,16 @@ const operation = z.strictObject({
     before: z.record(z.string(), z.unknown()),
     after: z.record(z.string(), z.unknown()),
     beforeHint: prose.optional(),
+    sandbox: z
+      .strictObject({
+        description: prose,
+        success: prose,
+        hint: prose,
+        fields: dictionary,
+        usage: dictionary,
+        errors: dictionary,
+      })
+      .optional(),
     examples: dictionary.optional(),
   }),
 });
@@ -86,14 +96,7 @@ export function consoleContract(source: string) {
   sameKeys(update.paths, Object.keys(spec.paths));
   spec["x-hodeconnect-console"] = update["x-hodeconnect-console"];
   const variables = new Map<string, string>();
-  for (const item of Object.values(update.paths))
-    for (const op of Object.values(item)) {
-      if (!op) throw new Error("Missing operation");
-      for (const name of Object.keys(
-        op["x-hodeconnect-console"].after.save ?? {},
-      ))
-        variables.set(name, "sample");
-    }
+  collectVariables();
   for (const [path, methods] of Object.entries(update.paths)) {
     const base = spec.paths[path];
     sameKeys(
@@ -102,11 +105,44 @@ export function consoleContract(source: string) {
     );
     for (const [method, patch] of Object.entries(methods)) {
       if (!patch) throw new Error("Missing operation");
-      const op = base[method];
-      const meta = patch["x-hodeconnect-console"];
-      op.summary = patch.summary;
-      op.description = patch.description;
-      op["x-hodeconnect-console"] = meta;
+      applyOperation(path, method, patch);
+    }
+  }
+  spec.paths = Object.fromEntries(
+    Object.keys(update.paths).map((path) => [path, spec.paths[path]]),
+  );
+  return spec;
+
+  function collectVariables() {
+    for (const item of Object.values(update.paths))
+      for (const op of Object.values(item)) {
+        if (!op) throw new Error("Missing operation");
+        for (const name of Object.keys(
+          op["x-hodeconnect-console"].after.save ?? {},
+        ))
+          variables.set(name, "sample");
+      }
+  }
+  function applyOperation(
+    path: string,
+    method: string,
+    patch: z.infer<typeof operation>,
+  ) {
+    const op = spec.paths[path][method];
+    const meta = patch["x-hodeconnect-console"];
+    op.summary = patch.summary;
+    op.description = patch.description;
+    op["x-hodeconnect-console"] = meta;
+    patchResponses();
+    const { fields, samples } = requestExamples();
+    checkResponses();
+    for (const sample of samples)
+      prepare(editorJSON(meta.before), fields, sample, variables, {
+        now: 0,
+        uuid: "sample",
+      });
+
+    function patchResponses() {
       sameKeys(
         patch.responses,
         Object.keys(op.responses).filter((key) => key !== "default"),
@@ -124,6 +160,8 @@ export function consoleContract(source: string) {
             throw new Error("Invalid capabilities example");
         }
       }
+    }
+    function requestExamples() {
       const fields: Record<string, string> = {
         "headers.Accept": "application/json",
       };
@@ -147,6 +185,9 @@ export function consoleContract(source: string) {
         if (meta.examples) throw new Error("Unexpected request examples");
         samples.push(undefined);
       }
+      return { fields, samples };
+    }
+    function checkResponses() {
       const program = plan(editorJSON(meta.after), variables);
       for (const code of Object.keys(op.responses).filter((k) =>
         /^2\d\d$/.test(k),
@@ -170,20 +211,17 @@ export function consoleContract(source: string) {
             "Console example checks failed for " + op.operationId + " " + code,
           );
       }
-      for (const sample of samples)
-        prepare(editorJSON(meta.before), fields, sample, variables, {
-          now: 0,
-          uuid: "sample",
-        });
     }
   }
-  spec.paths = Object.fromEntries(
-    Object.keys(update.paths).map((path) => [path, spec.paths[path]]),
-  );
-  return spec;
 }
 
-export function consoleFiles(api: string) {
+export type AmazonContext = {
+  scope: string;
+  region: string;
+  sender: string;
+  daily: number;
+};
+export function consoleFiles(api: string, amazon?: AmazonContext) {
   // Only explicit model/download requests read files. Rebuild all inputs
   // together so editing a linked example never leaves stale cached bytes.
   return (path: string): [string, string] | undefined => {
@@ -193,8 +231,60 @@ export function consoleFiles(api: string) {
       "utf8",
     );
     const spec = consoleContract(source);
+    if (amazon) {
+      const [, project, application, environment] = amazon.scope.split("/");
+      const submit = spec.paths["/v1/messages"].post;
+      const content = submit.requestBody.content["application/json"];
+      const { incident } = content.examples;
+      content.examples = { incident };
+      incident.value.to = { address: "" };
+      incident.value.template.locale = "tr-TR";
+      const controls = submit["x-hodeconnect-console"];
+      controls.examples = { incident: controls.examples.incident };
+      const sandbox = controls.sandbox;
+      if (!sandbox) throw new OverlayMismatch("Missing sandbox guide");
+      submit.description = sandbox.description;
+      submit.responses["202"].description = sandbox.success;
+      controls.beforeHint = sandbox.hint;
+      controls.fields = { ...sandbox.fields, ...sandbox.errors };
+      controls.usage = sandbox.usage;
+      spec.components.schemas.ConsoleProblem = {
+        type: "object",
+        required: ["code", "requestId"],
+        properties: {
+          code: {
+            type: "string",
+            enum: [
+              "console_session_required",
+              "recipient_not_allowed",
+              "ses_busy",
+              "ses_not_ready",
+              "demo_contract_invalid",
+              "demo_unavailable",
+              "bad_request",
+              "missing",
+              "forbidden",
+              "unsupported_media",
+              "oversized",
+            ],
+          },
+          requestId: { type: "string", format: "uuid" },
+        },
+      };
+      spec["x-hodeconnect-console"].proxyProblem = {
+        $ref: "#/components/schemas/ConsoleProblem",
+      };
+      const capabilities = spec.paths["/v1/capabilities"].get;
+      Object.assign(capabilities["x-hodeconnect-console"].after.expect, {
+        "body.project": project,
+        "body.environment": environment,
+        "body.application": application,
+      });
+      delete capabilities.responses["200"].content["application/json"].example;
+      spec.servers = [{ url: api }];
+    }
     return path === "/model.json"
-      ? ["application/json", JSON.stringify({ api, spec })]
+      ? ["application/json", JSON.stringify({ api, spec, amazon })]
       : ["application/yaml", stringify(spec, { lineWidth: 0 })];
   };
 }

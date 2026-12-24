@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from "pg";
 export const isolatedRole = `
   not(rolsuper or rolbypassrls or rolinherit or rolcreaterole or rolcreatedb or rolreplication)
   and not exists(select 1 from pg_auth_members where member=current_user::regrole)
+  and not has_database_privilege(current_database(),'CREATE,CONNECT WITH GRANT OPTION,TEMP WITH GRANT OPTION')
   and not has_schema_privilege('hm_private','USAGE,CREATE')
   and not has_schema_privilege('public','CREATE')
   and not exists(select 1 from pg_class where relnamespace='hm_private'::regnamespace
@@ -23,7 +24,7 @@ export const isolatedRole = `
     'hm_review','hm_attempt_receipt','hm_key','hm_gate','hm_intake','hm_template_version','hm_template_change'))`;
 
 export type Runtime = "api" | "worker" | "intake" | "combined";
-type Role = Runtime | "operator";
+type Role = Runtime | "operator" | "reports";
 type Permissions = [
   select?: string,
   insert?: string,
@@ -34,6 +35,16 @@ type Permissions = [
 // Each position is a privilege. A star denotes every column, empty denies it.
 // Compare effective grants (including PUBLIC), not the text of GRANT statements.
 function permissions(role: Role): Record<string, Permissions> {
+  if (role === "reports")
+    return {
+      message: [
+        "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline",
+      ],
+      evidence: ["scope message_id kind occurred_at received_at"],
+      review: ["scope attempt"],
+      ledger: ["scope attempt message_id created tariff micros outcome"],
+      intake: ["scope route epoch checked healthy"],
+    };
   if (role === "operator")
     return {
       stream: ["scope"],
@@ -43,9 +54,6 @@ function permissions(role: Role): Record<string, Permissions> {
     api = all || role === "api",
     worker = all || role === "worker",
     inbox = all || role === "intake";
-  const read =
-    "scope id state profile revision admitted changed due deadline reference trace_parent recipient payload_version";
-  const change = "state changed revision payload";
   return {
     stream: [
       "*",
@@ -56,49 +64,67 @@ function permissions(role: Role): Record<string, Permissions> {
         worker ? "floor" : "",
       ].join(" "),
     ],
-    control: [all ? "*" : inbox ? "" : "scope action revision credential_id"],
-    template_version: api
-      ? ["*", "*"]
-      : worker
-        ? ["scope id version base definition created_at"]
-        : [],
+    ...auxiliary(role, api, worker),
     template_change: api ? ["*", "*"] : [],
     catalog_revision: api ? ["*", "*"] : [],
-    key: api ? ["*", "*"] : worker ? ["*"] : [],
     gate: worker ? ["*"] : [],
-    intake:
-      role === "intake"
-        ? ["*", "scope route epoch healthy", "epoch healthy"]
-        : worker
-          ? ["*"]
-          : [],
     event: [api || worker ? "*" : "", "*", "", worker],
-    message: [
-      worker
-        ? "*"
-        : read +
-          (api
-            ? " template_id template_version base_pin intent fingerprint content_pin content_revoked"
-            : " attempt receipt route evidence_route tries safety_tags"),
-      api ? "*" : "",
-      all
-        ? "*"
-        : change +
-          (api
-            ? " content_revoked"
-            : worker
-              ? " payload_version tries attempt receipt due"
-              : " receipt attempt"),
-      worker,
-    ],
+    message: messagePermissions(api, worker, all),
     suppression: [api || worker ? "*" : "", inbox ? "*" : ""],
     ledger: worker || inbox ? ["*"] : [],
     attempt_receipt: worker || inbox ? ["*", "*"] : [],
     review: worker || inbox ? ["*", "*"] : [],
-    evidence: inbox ? ["*", "*"] : [],
   };
 }
 
+function messagePermissions(
+  api: boolean,
+  worker: boolean,
+  all: boolean,
+): Permissions {
+  const read =
+    "scope id state profile revision admitted changed due deadline reference trace_parent recipient payload_version";
+  const change = "state changed revision payload";
+  let update = change + " receipt attempt";
+  if (api) update = change + " content_revoked";
+  if (worker)
+    update =
+      change + " payload_version tries attempt receipt due acknowledged_at";
+  if (all) update = "*";
+  const extra = api
+    ? " template_id template_version base_pin intent fingerprint content_pin content_revoked"
+    : " attempt receipt route evidence_route tries safety_tags";
+  return [worker ? "*" : read + extra, api ? "*" : "", update, worker];
+}
+function auxiliary(
+  role: Role,
+  api: boolean,
+  worker: boolean,
+): Record<string, Permissions> {
+  const tables: Record<string, Permissions> = {};
+  if (role !== "intake")
+    tables.control = [
+      role === "combined" ? "*" : "scope action revision credential_id",
+    ];
+  if (worker) {
+    tables.template_version = ["scope id version base definition created_at"];
+    tables.key = ["*"];
+    tables.intake = ["*"];
+  }
+  if (api) {
+    tables.template_version = ["*", "*"];
+    tables.key = ["*", "*"];
+  }
+  if (role === "intake") {
+    tables.intake = ["*", "scope route epoch healthy", "epoch healthy"];
+    tables.evidence = [
+      "*",
+      "scope route event_key message_id kind attempt occurred_at",
+    ];
+  }
+  if (role === "combined") tables.evidence = ["*", "*"];
+  return tables;
+}
 const routines: Record<string, Role[]> = {
   "hm_check(text[])": ["api", "worker"],
   "hm_trust(text[],text)": ["api"],
@@ -117,6 +143,7 @@ const routines: Record<string, Role[]> = {
 
 export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
   const grants = permissions(role);
+  const login = role === "intake" ? "hm_inbox" : "hm_" + role;
   const functions = Object.entries(routines).map(([name, roles]) => ({
     name: "public." + name,
     allowed: role === "combined" ? roles.length > 0 : roles.includes(role),
@@ -131,15 +158,15 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
       ` and ($3::text is null or current_user=$3)
  and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
  and (select count(*)=15 and bool_and(
-   not has_table_privilege(oid,'TRUNCATE,TRIGGER') and not has_any_column_privilege(oid,'REFERENCES')
+   not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')
    and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)
  and not exists(select 1 from relation r join pg_attribute a on a.attrelid=r.oid and a.attnum>0 and not a.attisdropped
   cross join (values ('SELECT',0),('INSERT',1),('UPDATE',2)) as p(priv,idx)
-  where has_column_privilege(r.oid,a.attnum,p.priv) is distinct from
+  where has_column_privilege(r.oid,a.attnum,p.priv || ' WITH GRANT OPTION') or has_column_privilege(r.oid,a.attnum,p.priv) is distinct from
     coalesce((r.perms->>p.idx)='*' or a.attname=any(string_to_array(r.perms->>p.idx,' ')),false))
  and not exists(select 1 from expected e left join pg_proc p on p.oid=e.oid
    where p.oid is null or not p.prosecdef or p.proowner<>(select nspowner from pg_namespace where nspname='hm_private')
-    or p.proconfig is distinct from array['search_path=pg_catalog'] or has_function_privilege(p.oid,'EXECUTE')<>e.allowed)
+    or p.proconfig is distinct from array['search_path=pg_catalog'] or has_function_privilege(p.oid,'EXECUTE WITH GRANT OPTION') or has_function_privilege(p.oid,'EXECUTE')<>e.allowed)
  and not exists(select 1 from pg_proc p where pronamespace='public'::regnamespace
     and (prosecdef or left(proname,3)='hm_') and has_function_privilege(p.oid,'EXECUTE')
     and not exists(select 1 from expected e where e.oid=p.oid and e.allowed))
@@ -147,11 +174,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
     [
       JSON.stringify(functions),
       grants,
-      role === "operator" || role === "combined"
-        ? null
-        : role === "intake"
-          ? "hm_inbox"
-          : "hm_" + role,
+      role === "operator" || role === "combined" ? null : login,
     ],
   );
   return result.rows[0]?.safe === true;
@@ -159,8 +182,18 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
 
 export async function verifyRuntime(
   pool: Pool | PoolClient,
-  role: Runtime = "combined",
+  role: Runtime | "reports" = "combined",
 ) {
+  const evidence = await pool.query(
+    `select 1 from pg_attribute where ((attrelid='public.hm_evidence'::regclass and attname in ('occurred_at','received_at')) or (attrelid='public.hm_message'::regclass and attname in ('initial_due','acknowledged_at'))) and atttypid='timestamptz'::regtype and not attisdropped
+    and exists(select 1 from pg_attrdef d join pg_attribute a on a.attrelid=d.adrelid and a.attnum=d.adnum
+      where d.adrelid='public.hm_evidence'::regclass and a.attname='received_at' and pg_get_expr(d.adbin,d.adrelid)='clock_timestamp()')
+    and exists(select 1 from pg_index i where indexrelid=to_regclass('public.hm_evidence_received')
+      and indrelid='public.hm_evidence'::regclass and indisvalid and indisready and indpred is null and indnkeyatts=2
+      and pg_get_indexdef(indexrelid,1,true)='scope' and pg_get_indexdef(indexrelid,2,true)='received_at')`,
+  );
+  if (evidence.rowCount !== 4)
+    throw new Error("Apply migration 010 before startup");
   if (!(await verifyPrivileges(pool, role)))
     throw new Error("Unexpected runtime grants");
 }

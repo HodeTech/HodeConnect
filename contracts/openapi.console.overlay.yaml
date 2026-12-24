@@ -1,4 +1,4 @@
-# Local demo only. The client loads examples into editors on request.
+# Local console. The client loads examples into editors on request.
 overlay: 1.0.0
 info:
   title: HodeConnect · Türkçe API konsolu
@@ -8,7 +8,7 @@ actions:
   - target: $
     update:
       x-hodeconnect-console:
-        authorization: Authorization başlığını yerel demo sunucusu ekler. Uygulama anahtarını tarayıcıya girme. Tüm işlemlerde X-HodeConnect-Expected-Scope başlığıyla beklenen kurum/proje/uygulama/ortam kontrol edilir.
+        authorization: Authorization başlığını yerel konsol sunucusu ekler. Uygulama anahtarını tarayıcıya girme. Tüm işlemlerde X-HodeConnect-Expected-Scope başlığıyla beklenen kurum/proje/uygulama/ortam kontrol edilir.
         trace: Yanıttaki X-Request-Id ile isteği izleyebilirsin. Konsolun 502 yanıtı gönderimin sonucunu doğrulamaz.
           Aynı anahtar ve gövdeyi koru.
         help:
@@ -25,7 +25,7 @@ actions:
           post:
             summary: Mesaj gönder
             description: Asıl alıcıyı ve izinli kopyaları aynı işlemde kuyruğa kaydeder. 202 alırsan aynı mesajı Durumu sorgula
-              ile izle. Yanıttaki Location durum adresidir. Tarayıcı demosunda tüm teslimatlar simüle edilir.
+              ile izle. Yanıttaki Location durum adresidir. Yerel demoda teslimat simüle edilir. SES sandbox testinde doğrulanmış adrese veya doğrulanmış alan adındaki alıcıya gerçek e-posta gider.
             responses:
               "202":
                 description: id sabit mesaj kimliğidir. state son bilinen durumu gösterir. revision her değişiklikte artar.
@@ -33,7 +33,7 @@ actions:
               "400":
                 description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
               "401":
-                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+                description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
               "409":
@@ -49,7 +49,24 @@ actions:
               "503":
                 description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
             x-hodeconnect-console:
-              hint: Şablonu seç ve JSON gövdesini düzenle. Gerçek e-posta gönderilmez.
+              hint: Şablonu seç ve JSON gövdesini düzenle. Göndermeden önce etkin ortamı kontrol et.
+              sandbox:
+                description: Operatör onayıyla tek alıcıya gerçek bir SES deneme iletisi gönderir. Planlama, yanıt profili ve kopyalar kapalıdır.
+                success: İstek kuyruğa alındı. Teslimatı id ile Durumu sorgula üzerinden izle.
+                hint: Göndermeden önce son alıcı adresini ve değişkenleri kontrol et.
+                fields:
+                  X-HodeConnect-Session: Konsolun geçici oturum başlığıdır. Konsol otomatik ekler. Paylaşma.
+                  X-HodeConnect-Confirm: Yalnız gönderim onayından sonra konsol ses-sandbox değerini ekler.
+                  Idempotency-Key: Her yeni işlem için ayrı anahtar kullan. Sonucu belirsiz istekte anahtar ve içeriği koru.
+                  to.address: SES tarafından doğrulanan tek adres veya oturum için açıkça onaylı doğrulanmış alan adındaki alıcı.
+                  expiresAt: En fazla 15 dakika ileriye UTC son tarih gir.
+                usage:
+                  alerts: monitor-change v1 için monitor, state ve incidentId değerlerini gir.
+                errors:
+                  console_session_required: Terminaldeki geçerli bağlantıyı aç.
+                  recipient_not_allowed: Alıcı doğrulamasını ve tek alıcı koşulunu kontrol et.
+                  ses_busy: Önce geçerli işlemin sonucunu bekle.
+                  ses_not_ready: İşçi, teslimat kanıtı ve kota durumunu kontrol et.
               beforeHint: Kopyalı örnekte body.to.cc.0.address ile ilk CC adresini düzenle.
               permission: messages.write
               fields:
@@ -61,7 +78,7 @@ actions:
                 channel · isteğe bağlı: Yalnız email desteklenir. Alanı atlamak aynı e-posta isteğini ifade eder. Diğer kanallar reddedilir.
                 sender · zorunlu: Şablonlar yanıtındaki sender nesnesini kullan. organization, project, application ve environment anahtarla eşleşmeli. profile onaylı göndericiyi seçer. Eski profil metni de geçerlidir.
                 to.address · zorunlu: Tek e-posta adresi, en çok 254 karakter. to.name isteğe bağlıdır, en çok 80 karakter.
-                  Demoda yalnızca örnek veri kullan.
+                  Demoda örnek veri kullan. SES sandbox için doğrulanmış alıcı kullan. Yeni adresi Stockholm’de Identities → Create identity → Email address ile doğrula ve pnpm dev komutunu yeniden çalıştır. İçeriği sentetik tut.
                 to.cc ve to.bcc · isteğe bağlı: İzinli olay bildirimlerinde her listeye en çok dört ayrı address ve isteğe bağlı name içeren nesne ekle. Asıl adres ve CC tüm alıcılara görünür. BCC gizlidir. Giriş ve yenileme tek alıcı alır.
                 template · zorunlu: key ve version birlikte şablonu seçer. locale değeri tr-TR veya en-US olmalı. variables
                   alanlarının tamamı seçtiğin şablona uymalı.
@@ -107,7 +124,7 @@ actions:
               "400":
                 description: Sorgu veya gövde ekleme.
               "401":
-                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+                description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: Beklenen kapsamı ve messages.write iznini kontrol et.
               "429":
@@ -153,7 +170,7 @@ actions:
               "400":
                 description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
               "401":
-                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+                description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
               "404":
@@ -198,7 +215,7 @@ actions:
               "400":
                 description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
               "401":
-                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+                description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
               "404":
@@ -235,7 +252,7 @@ actions:
               "400":
                 description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
               "401":
-                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+                description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
               "410":
@@ -287,7 +304,7 @@ actions:
               "400":
                 description: Başlık ve parametreleri kontrol et. Olaylarda imlecin aynı kapsama ait olduğundan emin ol.
               "401":
-                description: Anahtar geçersiz veya süresi dolmuş. Demo oturumunu kontrol et.
+                description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
               "429":
@@ -295,12 +312,12 @@ actions:
               "503":
                 description: Geçici kesinti veya duraklatma. Retry-After varsa bekle. Gönderim anahtarı ve içeriği değişmemeli.
             x-hodeconnect-console:
-              hint: Etkin şablonları, izinleri ve demo oturumunun sınırlarını incele.
+              hint: Etkin şablonları, izinleri ve oturumun sınırlarını incele.
               permission: Geçerli uygulama anahtarı
               fields:
                 Parametre yok: Gövde, sorgu parametresi ve Idempotency-Key kullanılmaz.
               usage:
-                organization · project · application · environment: Demo kapsamı hodetech / sample / backend / development. Ürün
+                organization · project · application · environment: Etkin kapsam konsolun Başlıklar sekmesinde görünür. Ürün
                   sunucusu bu dört alanı beklediği kapsamla karşılaştırmalı.
                 scopes · credentialExpiresAt: İzin listesi ve UTC cinsinden anahtarın son geçerlilik zamanı.
                 templates: Gönderici profili, şablon adı, sürüm, diller, planlama desteği ve yanıt profilleri. Gönderim için

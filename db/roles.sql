@@ -1,4 +1,4 @@
--- Apply after 009 to separately provisioned non-owner logins of these names.
+-- Apply after 010 to separately provisioned non-owner logins of these names.
 begin;
 grant select on hm_stream to hm_api,hm_worker,hm_inbox;
 grant select(scope,action,revision,credential_id) on hm_control to hm_api,hm_worker;
@@ -22,7 +22,7 @@ grant select(intent,fingerprint,content_pin,content_revoked),insert,update(conte
 grant select on hm_event,hm_suppression to hm_api;
 grant insert on hm_catalog_revision,hm_key to hm_api;
 
-grant select,update(changed,revision,state,payload,payload_version,tries,attempt,receipt,due),delete on hm_message to hm_worker;
+grant select,update(changed,revision,state,payload,payload_version,tries,attempt,receipt,due,acknowledged_at),delete on hm_message to hm_worker;
 grant update(floor) on hm_stream to hm_worker;
 grant select,delete on hm_event to hm_worker;
 grant select on hm_suppression to hm_worker;
@@ -36,7 +36,8 @@ grant select(attempt,receipt,route,evidence_route,tries,safety_tags),update(rece
 revoke update(route) on hm_intake from hm_inbox;
 grant insert(scope,route,epoch,healthy),update(epoch,healthy) on hm_intake to hm_inbox;
 grant insert on hm_suppression to hm_inbox;
-grant select,insert on hm_evidence to hm_inbox;
+revoke insert on hm_evidence from hm_inbox;
+grant select,insert(scope,route,event_key,message_id,kind,attempt,occurred_at) on hm_evidence to hm_inbox;
 grant execute on function hm_safety to hm_inbox;
 grant select on hm_gate to hm_platform;
 grant execute on function hm_lease to hm_platform;

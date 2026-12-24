@@ -8,6 +8,10 @@ Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md)
 
 ## API konsolu
 
+**Amazon SES testi.** [Özel kurulum](runbooks/amazon.md) tamamlandığında `pnpm dev` ile açın. Terminalin verdiği 3201 bağlantısında her istekte [SES sandbox’ta doğrulanmış bir alıcıya](runbooks/amazon.md#yeni-alıcı) `monitor-change` gönderebilirsiniz. Betiklerden sonraki son adresi kontrol edin. `202` sonrasında **Durumu sorgula** ile gerçek sağlayıcı olaylarını izleyin. Bekleyen gönderim ve kesintilerde otomatik yeniden deneme yoktur. Uygulama API sözleşmesi değişmedi.
+
+### Çevrimdışı örnek
+
 [Kurulumu](../README.md#ilk-gönderim) tamamladıktan sonra proje dizininde `pnpm demo:ui` çalıştır. [Yerel konsol](http://127.0.0.1:3101/) yalnızca `hodetech/sample/backend/development` için çalışır. Açılışta yetkileri sorgular. Tarayıcıya anahtar girmen gerekmez. Bu demoda gerçek e-posta gönderilmez. İzin listesindeki adresler de buna dahildir.
 
 1. **Yetkiler → Gönder** ile kullanılabilir şablonları ve sınırları gör. **Şema** sekmesi seçili işlemin [OpenAPI](../contracts/openapi.yaml) tanımını özetler.
@@ -132,7 +136,9 @@ Bir asıl alıcı ve izinli bildirimlerde isteğe bağlı kopyalar, en çok 32 K
 
 ## Uygulama ve kopyalar
 
-Anahtarı kendi yapılandırmandaki kurum, proje, uygulama ve ortamla karşılaştır. Altı işlemde de isteğe bağlı `X-HodeConnect-Expected-Scope: hodetech/sample/backend/development` başlığı yanlış anahtarla işlem yapılmasını önler. Kapsamı sunucu belirler. Farklı bir değer gönderirsen `403` alırsın. Beklediğin kapsamı aynı çağrının cevabından üretme.
+Anahtarı kendi yapılandırmandaki kurum, proje, uygulama ve ortamla karşılaştır. Geliştirme ve deneme ortamlarında altı işlemde de isteğe bağlı `X-HodeConnect-Expected-Scope: hodetech/sample/backend/development` başlığı yanlış anahtarla işlem yapılmasını önler. Kapsamı sunucu belirler. Farklı bir değer gönderirsen `403` alırsın. Beklediğin kapsamı aynı çağrının cevabından üretme.
+
+[İlk kontrollü geçişte](runbooks/rollout.md) `production` kapsam başlığı her işlemde zorunludur. Gönderimde `sender` için keşifteki tam nesneyi kullan. Yalnız incelemesi tamamlanmış `alerts` kaynağı, tek izinli alıcı ve tanımlı süre kabul edilir. Bu rota şu an gerçek gönderime kapalıdır. [Yerel personel panelinde](runbooks/staff.md) `pnpm demo:staff` yalnız geçici geliştirme örnekleriyle çalışır. [`pnpm dev` ile açılan SES staging paneli](runbooks/amazon.md) kalıcı test veritabanını kullanır. İptal yalnız seçilen kimlik bilgisini engeller. Başlatıcı her açılışta yeni bir kimlik bilgisi üretir ve önceki iptal bu yeni anahtarı kapsamaz. Yeniden başlatmada da gönderimi durdurmak için ilgili kapsamı duraklatın. Duraklatma açıkça kaldırılana kadar geçerlidir.
 
 `messages.write` ile `GET /v1/templates` çağır. `owner`, `key`, `version` ve `locale` yanında beklenen `content.id` değerini de karşılaştır. Aynı dilde birden çok şablon bulunabilir. Belirli yayını seçmek için kaydın tam `sender` nesnesini ve `template.content` içinde `content` değerini gönder. Seçim yoksa yalnız etkin varsayılan kullanılır. Katalog kullanmayan pilotta `content` bulunmaz. `variables` bir JSON Schema nesnesidir. `required` alanlarını ve `properties` içindeki tipleri, seçenekleri ve sınırları doğrula. [Katalog yazımı](integrations/catalog.md) metnin nasıl değiştirildiğini açıklar. Eski `"sender": "alerts"` biçimi anahtarın kapsamını kullanır. Hatalı bir anahtarı ayrıca tespit etmek için yeni nesneyi veya kapsam başlığını kullan.
 

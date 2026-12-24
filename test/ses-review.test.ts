@@ -152,6 +152,12 @@ test("M3-02 | independent roles, fixed mailbox set, exact event path and fresh e
       },
     ],
     [
+      "sender",
+      (b: typeof r) => {
+        b.sender.policy.Statement.shift();
+      },
+    ],
+    [
       "intake",
       (b: typeof r) => {
         b.intake.role = b.sender.role;

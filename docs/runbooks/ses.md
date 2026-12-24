@@ -1,5 +1,7 @@
 # SES qualification · operator guide
 
+For the separately authorized [local Amazon console](amazon.md), follow its account, session and stop procedure. The console uses real AWS services. The qualification tools below remain synthetic.
+
 [M3](../roadmap/phases/03-ses/README.md) is blocked. All commands below run locally without AWS clients or DNS access. Every successful check still reports `authorized: false`. Never pass a production registry, AWS keys, raw mail, access tokens or SQS bodies. Run from the repository root with [pinned dependencies](../engineering/delivery.md). Use a private directory outside source control for observations.
 
 ## Try the workflow
@@ -18,13 +20,35 @@ pnpm --silent ses:check "$(jq -er .digest "$work/plan.json")" < "$work/demo.json
 
 The example fabricates a two-language profile, identity and observations. It has no customer connection. It should return `consistent-offline`. Change a staff MX priority in the copy and rerun with the original digest. Expect exit 1, `blocked` and `domain-or-staff-mx`. Invalid input is also blocked. Only the failed section is reported. Inputs are strict UTF-8 JSON up to 512 KiB with unique keys. Keep the plan private because it contains resource identifiers. Remove the temporary files after the exercise.
 
+## Tracking permission
+
+All SES routes explicitly disable open and click tracking on each message. [AWS authorizes this override separately](https://docs.aws.amazon.com/ses/latest/dg/configuration-overrides.html). In the worker role and any restrictive session policy, keep `ses:SendEmail` scoped to its identities and configuration set. Add the [separate statement](../../scripts/ses/permissions.ts) below for Stockholm, substituting the approved region on other routes. Only this action requires `Resource: "*"` because it has no resource ARN.
+
+```json
+{
+  "Effect": "Allow",
+  "Action": "ses:ApplyTrackingConfigurationOverrides",
+  "Resource": "*",
+  "Condition": {
+    "StringEquals": {
+      "aws:RequestedRegion": "eu-north-1",
+      "ses:OpenTrackingEnabled": "DISABLED",
+      "ses:ClickTrackingEnabled": "DISABLED"
+    },
+    "Bool": { "aws:SecureTransport": "true" }
+  }
+}
+```
+
+Apply test expiry to both actions. For the [sandbox console](amazon.md) enforce expiry separately, for example with an independently verified permissions boundary. The two checked statements must match the approved policy exactly. Confirm the override is denied with either setting enabled, either setting missing, a different region, insecure transport or an expired grant. Reissue the temporary session after the role update. Review the new simulator plan digest and obtain independent observations. Preserve the original queue, ledger and holds. To roll back, close dispatch, remove both grants and retire the session. Never remove the privacy override to make a send succeed.
+
 ## Named mailbox tests
 
 The [test route](../../contracts/examples/ses-test-route.json) is a private registry fragment. Use a separate staging scope with one approved non-critical active template grant and one non-login sender in the standard AWS partition. Keep the credential-free profile outside Git. Require explicit approval for the exact mailbox, content, maximum attempts, spend and time window. Confirm the account, region, [sandbox recipient verification](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html), default configuration set, TLS, DKIM and MAIL FROM. Record any test-only reply limitation. No product or login traffic.
 
 1. On the protected host, run `pnpm build` then `pnpm --silent ses:test-profile < profile.json`. Supply a complete enabled staging entry without `credentials`, including the approved workload, active catalog, shared safety and capacity. Independently compare the entire entry and the returned profile and lease route digests. The command cannot authorize sending. The simulator dossier remains simulator-only.
-2. Grant the worker only `ses:SendEmail` for the approved sender identity and configuration set. In the Stockholm sandbox, include the exact ARN of each separately verified and approved recipient identity in this same restricted statement. Keep mailbox parameters private. Do not use wildcard resources. Require exact `ses:FromAddress`, `ForAllValues:StringEquals` on `ses:Recipients` matching the list and `Null` set to false for that key. Use a separate encrypted queue, matching source policy and restricted intake role with receive and delete only. Verify the subscription, effective permissions, queue and DLQ counts. Simulate all required resources together with the actual region. Check that the recipient cannot act as From and that unauthorized senders, additional recipients and other destinations are denied. Simulation alone cannot prove the service has all required resources. Never purge unrelated evidence. Run only one SES binding per test worker or intake process. Independently check the account and role of each temporary session and keep AWS credentials out of API, repository, logs and requests.
-3. In [private mode](private.md) set `HC_ALLOW_SES_TEST=yes` explicitly on API, worker and intake. Include the reviewed profile in `HC_SES_PROFILES` on API and worker. The simulator flag is independent. Check a denied destination first. With a healthy intake and an independently enforced one-attempt limit, grant a short [lease](private.md#authorize-a-route) for the reviewed route. Send one explicitly approved non-critical test through the API. Revoke the lease after handoff. Retain intake until correlated feedback is persisted. Do not repeat on uncertainty. Record redacted receipt, event and queue outcomes. Inbox placement needs recipient confirmation.
+2. Grant the worker `ses:SendEmail` for the approved sender identity and configuration set, plus the separate [tracking permission](#tracking-permission). In the Stockholm sandbox, include the exact ARN of each separately verified and approved recipient identity in this same restricted statement. Keep mailbox parameters private. Do not use wildcard resources for this named send permission. Require exact `ses:FromAddress`, `ForAllValues:StringEquals` on `ses:Recipients` matching the list and `Null` set to false for that key. Use a separate encrypted queue, matching source policy and restricted intake role with receive and delete only. Verify the subscription, effective permissions, queue and DLQ counts. Simulate all required resources together with the actual region. Check that the recipient cannot act as From and that unauthorized senders, additional recipients and other destinations are denied. Simulation alone cannot prove the service has all required resources. Never purge unrelated evidence. Run only one SES binding per test worker or intake process. Independently check the account and role of each temporary session and keep AWS credentials out of API, repository, logs and requests.
+3. In [private mode](private.md) set `HC_ALLOW_SES_TEST=yes` explicitly on API, worker and intake. Include the reviewed profile in `HC_SES_PROFILES` on API and worker. The simulator flag is independent. Check a denied destination first. With a healthy intake and an independently enforced one-attempt limit, grant a short [lease](private.md#authorize-a-route) for the reviewed route. Send one explicitly approved non-critical test through the API. A 202 is only admission. Observe provider handoff (submitted or subsequent evidence), failure or an unknown outcome, then revoke the lease immediately. At timeout or any stop signal revoke even if still queued and reconcile before proceeding. Retain intake until correlated feedback is persisted. Do not repeat on uncertainty. Record redacted receipt, event and queue outcomes. Inbox placement needs recipient confirmation.
 4. To change or revoke recipients, pause dispatch, revoke the lease, stop old workers and narrow IAM first. Advance the catalog generation, regenerate the profile and route and issue a higher epoch after review. Each new test catalog generation invalidates older queued jobs even if a previous list returns. Preserve the queue and lookup material for late evidence. Before starting replacement intake on that queue, drain and stop the old consumer. Reconcile any failed polls and require a fresh healthy heartbeat on the new route before granting its lease. To stop all sends disable the application and remove worker permissions. Never replace the list with a wildcard or enable the sink for existing jobs.
 
 On `SES mailbox handoff denied`, close the grant and check the worker role, region, From, recipient and configuration set. Verify the released reservation and terminal state, `failed` before expiry or `expired` at or after the deadline. A denial applies only to its own attempt. Never release an earlier hold on that basis.
@@ -41,7 +65,7 @@ For a separately authorized rehearsal retain a private record per scenario with 
 
 Require an empty identity `Policies` map, required TLS, engagement metrics disabled, an enabled topic key bound to the source account and topic, a confirmed subscription and the reviewed DLQ policy including insecure transport denial. The key entry represents publication permissions only. Audit administrators and other grants separately. Compare normalized observations to the reviewed plan exactly. An additional policy, even a restrictive one, requires a fresh review. The comparison cannot establish effective permissions.
 
-On the API and worker supply each enabled SES profile digest exactly once in `HC_SES_PROFILES`, comma-separated with no spaces. Order is immaterial. An extra entry, duplicate or missing digest stops startup. Omit the setting for a sink-only registry.
+On the API and worker supply each enabled SES profile digest exactly once in `HC_SES_PROFILES`, comma-separated with no spaces. Order is immaterial. An extra entry, duplicate or missing digest stops startup. Omit the setting for a sink-only registry. The separate local sandbox also pins intake and requires its own supervisor.
 
 Give each worker and intake process a registry with exactly one SES route, including disabled profiles in the count. API processes may serve multiple reviewed profiles. For named tests, revoke the old lease before changing the allowlist or catalog. Increase the catalog generation and deployment epoch, review a new profile digest and obtain a new lease. Restoring a former list never reinstates approval. Keep the intake path stable for late events.
 

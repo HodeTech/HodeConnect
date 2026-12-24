@@ -1,6 +1,6 @@
 # M2c · Şablon motoru, marka profilleri ve ürün şablonları
 
-**23 Aralık 2026.** [Kütüphane incelemesi](library.md) uyumsuz sürüm, toplu geri çekme, eski yedek ve eşzamanlı düzenleme sınamalarını kapsar.
+**23 Aralık 2026 · [PR #2 birleşti](../../acceptance.md#pr-2-merge).** M2c-03, M2c-08 ve M2c-09’un yerel geliştirmeleri tamamlandı. [Kütüphane testleri](library.md) uyumsuz sürüm, toplu geri çekme, eski yedek ve eşzamanlı düzenlemeyi kapsar. [M4b-04 editör arayüzü](../04b-console/README.md) yerelde çalışıyor. Saha kabulü bekliyor.
 
 **Öncelik.** M1 üzerinde M2 ve M2b ile paralel başlar. Çıkış M0 kararlarına bağlıdır. Eski M6-05 kapsamı M2c-01…05, M6-07 kapsamı M2c-06 ve M2c-08 ile takip edilir. İlk canlı ürünün metinleri bu faza dahildir. Sonraki ürün senaryoları M6’da genişler.
 

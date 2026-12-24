@@ -30,6 +30,11 @@ let disconnectedReason = "",
   sent,
   timer;
 const history = [];
+let consoleSession;
+const requestHint = () =>
+  model?.amazon
+    ? "JSON · to.address alanına SES’te doğrulanmış bir alıcı gir"
+    : "JSON · Yalnızca örnek veri kullan";
 const submission = () => active.id === "submitMessage";
 const events = () => active.id === "listEvents";
 const hasId = () => active.path.includes("{messageId}");
@@ -163,7 +168,7 @@ function newRequest(template) {
   el("json").value = initial;
   el("json").scrollTop = el("json").scrollLeft = 0;
   originalKey = el("intent").value = crypto.randomUUID();
-  el("requestNote").textContent = "JSON · Yalnızca örnek veri kullan";
+  el("requestNote").textContent = requestHint();
   tab("inputTabs", "params");
   resetResponse();
   warn();
@@ -265,7 +270,7 @@ function select(id) {
   el("forEvents").hidden = !events();
   const submissionHint = sent
     ? "Aynı istek aynı mesajı döndürür"
-    : "JSON · Yalnızca örnek veri kullan";
+    : requestHint();
   el("requestNote").textContent = submission()
     ? submissionHint
     : "Gövdesiz istek";
@@ -400,6 +405,14 @@ function messageActions(data) {
 }
 function showError(status, data, headers) {
   let help = active.responses[status]?.description;
+  if (data.code === "recipient_not_allowed")
+    help =
+      "SES sandbox için Stockholm’de doğrulanmış bir adres veya alan adı kullan. Yeni adresleri SES → Identities → Create identity ile doğruladıktan sonra pnpm dev komutunu yeniden çalıştır.";
+  if (data.code === "ses_busy")
+    help = "Bir gönderim zaten işleniyor. Önce o işlemin sonucunu kontrol et.";
+  if (data.code === "ses_not_ready")
+    help =
+      "Gönderim kapalı. Terminaldeki AWS oturumunu, bekleyen işlemi ve kuyruk bağlantısını kontrol et.";
   if (status === 502) {
     help = submission()
       ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
@@ -475,6 +488,7 @@ function displayHistory() {
 }
 async function request(path, options = {}) {
   const headers = { "X-HodeConnect-Demo": "1", ...options.headers };
+  if (consoleSession) headers["X-HodeConnect-Session"] = consoleSession;
   return fetch(path, {
     ...options,
     headers,
@@ -519,6 +533,31 @@ function applyRules(followup) {
   }
   return applied;
 }
+function confirmSandbox(body) {
+  const target = JSON.parse(body)?.to;
+  if (
+    typeof target?.address !== "string" ||
+    !target.address.trim() ||
+    target.cc !== undefined ||
+    target.bcc !== undefined
+  ) {
+    tab("inputTabs", "params");
+    return warn(
+      "to.address alanına test adresini gir. CC ve BCC kullanılamaz.",
+    );
+  }
+  if (
+    !confirm(
+      "Amazon SES gerçek bir test e-postası gönderebilir.\n\n" +
+        model.amazon.sender +
+        " → " +
+        target.address +
+        "\n\nGönderimi onaylıyor musun?",
+    )
+  )
+    return;
+  return true;
+}
 function requestOptions() {
   const options = {
     method: active.method,
@@ -534,7 +573,7 @@ function requestOptions() {
   }
   if (
     events() &&
-    (!/^([1-9][0-9]?|100)$/.test(el("limit").value) ||
+    (!/^([1-9]\d?|100)$/.test(el("limit").value) ||
       (el("after").value.trim() &&
         !/^[A-Za-z0-9_-]{16,512}$/.test(el("after").value.trim())))
   ) {
@@ -559,6 +598,10 @@ function requestOptions() {
       "Content-Type": el("media").value,
       "Idempotency-Key": el("intent").value,
     };
+    if (model.amazon) {
+      if (!confirmSandbox(options.body)) return;
+      options.headers["X-HodeConnect-Confirm"] = "ses-sandbox";
+    }
     sent = true;
     el("requestNote").textContent = "Aynı istek aynı mesajı döndürür";
   }
@@ -621,12 +664,12 @@ async function sendRequest(followup) {
   } catch {
     signalConnection(false);
     el("emptyTitle").textContent = "Yanıt alınamadı";
-    el("emptyHint").textContent = "Yerel demo bağlantısını kontrol et.";
+    el("emptyHint").textContent = "Yerel konsol bağlantısını kontrol et.";
     el("status").textContent = "Bağlantı hatası";
     warn(
       submission()
-        ? "İstek sonucu bilinmiyor. Aynı anahtar ve gövdeyle yeniden denemek için demo bağlantısını kontrol et."
-        : "İstek sonucu bilinmiyor. Demo bağlantısını kontrol edip sayfayı yenile.",
+        ? "İstek sonucu bilinmiyor. Aynı anahtar ve gövdeyle yeniden denemek için konsol bağlantısını kontrol et."
+        : "İstek sonucu bilinmiyor. Konsol bağlantısını kontrol edip sayfayı yenile.",
     );
   } finally {
     busy = false;
@@ -761,6 +804,8 @@ function buildOperations() {
   }
 }
 async function start() {
+  const access = location.hash.slice(1);
+  if (location.hash) window.history.replaceState(null, "", "/");
   const configuration = await fetch("/model.json", {
     credentials: "omit",
     redirect: "error",
@@ -770,6 +815,34 @@ async function start() {
     return disconnect(
       "OpenAPI konsol dosyası geçersiz. contracts/openapi.console.overlay.yaml dosyasını kontrol edip sayfayı yenile.",
     );
+  if (model.amazon) {
+    const { sender, region, daily, scope } = model.amazon;
+    document.body.classList.add("amazon-mode");
+    el("amazon").hidden = false;
+    el("amazon").textContent =
+      "Amazon SES · Gerçek test gönderimi · Sandbox · " +
+      sender +
+      " · " +
+      region +
+      " · " +
+      daily +
+      " deneme / 24 saat";
+    const identities = node("a", "SES’te adres doğrula ↗");
+    identities.href =
+      "https://eu-north-1.console.aws.amazon.com/ses/home?region=eu-north-1#/identities";
+    identities.target = "_blank";
+    identities.rel = "noopener noreferrer";
+    el("amazon").append(" · ", identities);
+    el("boundScope").textContent = scope;
+    document.querySelector(".session strong").textContent =
+      "Amazon SES · Staging";
+    document.querySelector(".session p").textContent =
+      "SES sandbox · Doğrulanmış adresler ve alan adları. 202 sonrası Durumu sorgula ile teslimatı izle.";
+
+    consoleSession = access || prompt("Terminaldeki geçici konsol kodunu gir.");
+    if (!/^[a-zA-Z0-9_-]{43}$/.test(consoleSession ?? ""))
+      return disconnect("Terminaldeki güncel SES konsolu bağlantısını aç.");
+  }
   const common = model.spec["x-hodeconnect-console"];
   el("scriptHelp").replaceChildren(
     ...common.help.map((line) => node("p", line)),
@@ -778,6 +851,8 @@ async function start() {
   el("version").textContent = "v" + model.spec.info.version;
   buildOperations();
   const response = await request(ops.get("getCapabilities").path);
+  if (response.status === 401 && model.amazon)
+    return disconnect("Terminaldeki güncel SES konsolu bağlantısını aç.");
   if (response.status === 401)
     return disconnect(
       "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat.",
@@ -786,19 +861,19 @@ async function start() {
     const retry = response.headers.get("retry-after");
     const hint = retry
       ? retry + " saniye bekle ve sayfayı yenile."
-      : "Demo bağlantısını kontrol edip sayfayı yenile.";
+      : "Konsol bağlantısını kontrol edip sayfayı yenile.";
     return disconnect(
       "Yetkiler okunamadı (HTTP " + response.status + "). " + hint,
     );
   }
   const data = await response.json();
   if (
-    data.organization !== "hodetech" ||
-    data.application !== "backend" ||
-    data.environment !== "development" ||
-    data.project !== "sample"
+    [data.organization, data.project, data.application, data.environment].join(
+      "/",
+    ) !== (model.amazon?.scope ?? "hodetech/sample/backend/development") ||
+    data.environment !== (model.amazon ? "staging" : "development")
   )
-    throw new Error("Beklenmeyen demo kapsamı.");
+    throw new Error("Beklenmeyen uygulama kapsamı.");
   applicationContext = {
     organization: data.organization,
     project: data.project,
@@ -824,6 +899,9 @@ function signalConnection(ok) {
 function disconnect(
   message = "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.",
 ) {
+  if (model?.amazon && message.includes("pnpm demo"))
+    message =
+      "Oturum sona erdi. pnpm dev ile yeniden başlatıp yeni konsol bağlantısını aç.";
   disconnectedReason = message;
   connected = false;
   el("run").disabled = true;
@@ -833,5 +911,5 @@ function disconnect(
 try {
   await start();
 } catch {
-  disconnect("Demo bağlantısı yok. Terminali kontrol edip sayfayı yenile.");
+  disconnect("Konsol bağlantısı yok. Terminali kontrol edip sayfayı yenile.");
 }

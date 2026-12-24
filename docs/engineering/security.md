@@ -1,5 +1,7 @@
 # Security architecture and review
 
+**Staff rehearsal.** [Separate loopback server](../runbooks/staff.md) with ephemeral sessions, independent operator and column-limited reporting connections and a server-side editor credential. The demo and [Amazon launcher](../runbooks/amazon.md) generate local staff logins. Anyone controlling the OS account can read all generated passwords and TOTP seeds and may also control Docker, the database and local AWS sessions. A staging pause survives restart. A revocation remains recorded against the named credential only. The launcher issues a different credential each time. This does not establish independent MFA or privileged audit custody. Do not forward the port or share the machine.
+
 **Private mailbox tests.** [Decision 0009](../decisions/0009-test-recipients.md) requires a dedicated staging route, explicit startup flag, independently pinned profile and matching recipient restrictions in IAM. Treat the entire profile and AWS policies as private. The [revocation procedure](../runbooks/ses.md#named-mailbox-tests) invalidates worker authority while keeping historical delivery evidence usable.
 
 **Application and copies.** [Decision 0010](../decisions/0010-scoped-submission.md) adds optional caller assertions. Compare the expected scope against independently provisioned configuration. `messages.write` can inspect active variable contracts through discovery. A copy-enabled edition needs independent owner review of To and CC visibility, the purpose of every blind recipient and the expansion in costs. Never copy challenges or billing data. Every recipient gets independent checks, accounting and evidence. The service cannot recall headers already delivered or prevent recipients from disclosing their copy in a reply. No live copy approval exists.
@@ -72,3 +74,5 @@ The [listener](../../src/api/http.ts) allows 256 connections, 8 KiB headers and 
 4. Require a second reviewer for sensitive role expansion, release of a safety hold, post-incident resume, new provider and production activation. Record actor, scope, reason, decision and effective revision in an independently protected audit stream. This workflow is a release criterion. The local CLI records a ticket without verifying approval.
 
 Use the [OWASP REST guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) and [logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) when reviewing ingress and telemetry. No compliance or independent security assessment is claimed.
+
+[Offline checks](delivery.md) use the same local Docker command as the sandbox for the Amazon exercise. A successful test does not verify cloud identity or effective IAM permissions.

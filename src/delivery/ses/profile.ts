@@ -1,3 +1,6 @@
+import { approvedSession, verifyCanary } from "../canary.js";
+import { protectedFile } from "../../access/tls.js";
+import { decode } from "../../shared/json.js";
 import { canonicalize } from "json-canonicalize";
 import { digest, type App } from "../../access/registry.js";
 import { catalogDigest, published } from "../../messages/catalog.js";
@@ -8,14 +11,15 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
   const { route, catalog, from, support, accountOrigin } = profile;
   if (
     route.type === "sink" ||
-    profile.environment !== "staging" ||
+    profile.environment !==
+      (route.type === "ses-canary" ? "production" : "staging") ||
     !profile.enabled ||
     !profile.workload ||
     !profile.sharedSafety ||
     !profile.capacity ||
     !catalog ||
     !Object.keys(from).length ||
-    (route.type === "ses-test" &&
+    ((route.type === "ses-test" || route.type === "ses-sandbox") &&
       (catalog.products.some((p) => p.allowCopies) ||
         from.accounts !== undefined ||
         Object.keys(from).length !== 1 ||
@@ -54,6 +58,66 @@ export function verifySesStartup(
   mode: string,
   env: NodeJS.ProcessEnv,
 ) {
+  const sandbox = apps.some((a) => a.route.type === "ses-sandbox");
+  if (sandbox || env.HC_ALLOW_SES_SANDBOX !== undefined) {
+    if (
+      !sandbox ||
+      apps.length !== 1 ||
+      env.HC_ALLOW_SES_SANDBOX !== "yes" ||
+      env.HC_PRIVATE !== "yes" ||
+      env.HC_ALLOW_SES_TEST ||
+      env.HC_ALLOW_SIMULATOR ||
+      env.HC_CANARY_SESSION ||
+      env.HC_CANARY_REVIEW ||
+      !["api", "intake", "worker"].includes(mode) ||
+      (mode === "worker" && env.HC_CONSOLE_DISPATCH !== "on-demand") ||
+      !apps[0]?.from.alerts ||
+      apps[0].route.type !== "ses-sandbox" ||
+      apps[0].route.region !== "eu-north-1"
+    )
+      throw new Error("Local sandbox console required");
+    verifySesProfiles(apps, env.HC_SES_PROFILES);
+    return;
+  }
+  const prod = apps.find((a) => a.route.type === "ses-canary");
+  if (prod) return verifyProduction(prod, apps.length, mode, env);
+  verifyStaging(apps, mode, env);
+}
+function verifyProduction(
+  prod: App,
+  count: number,
+  mode: string,
+  env: NodeJS.ProcessEnv,
+) {
+  if (
+    count !== 1 ||
+    env.HC_PRIVATE !== "yes" ||
+    !["api", "worker", "intake"].includes(mode) ||
+    env.HC_ALLOW_SES_TEST ||
+    env.HC_ALLOW_SIMULATOR ||
+    env.HC_SES_PROFILES ||
+    !env.HC_CANARY_REVIEW
+  )
+    throw new Error("Production route not authorized");
+  const pins = verifyCanary(
+    prod,
+    decode(protectedFile(env.HC_CANARY_REVIEW)),
+    Number(env.HC_EPOCH),
+  );
+  if (mode === "api") {
+    if (env.HC_CANARY_SESSION)
+      throw new Error("API must not receive provider credentials");
+    return;
+  }
+  if (!env.HC_CANARY_SESSION) throw new Error("Missing production session");
+  return approvedSession(
+    decode(protectedFile(env.HC_CANARY_SESSION)),
+    mode === "worker" ? pins.worker : pins.intake,
+  );
+}
+function verifyStaging(apps: App[], mode: string, env: NodeJS.ProcessEnv) {
+  if (env.HC_CANARY_REVIEW || env.HC_CANARY_SESSION)
+    throw new Error("Canary settings require dedicated production");
   const simulator = apps.some((a) => a.route.type === "ses-simulator");
   const test = apps.some((a) => a.route.type === "ses-test");
   if (

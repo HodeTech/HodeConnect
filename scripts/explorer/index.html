@@ -67,6 +67,7 @@
         >
       </div>
     </header>
+    <output id="amazon" hidden></output>
     <div class="workspace">
       <aside>
         <div class="caption">İşlemler</div>
@@ -209,9 +210,11 @@
             </div>
             <div id="headers" class="pane fields" hidden>
               <strong>Authorization</strong>
-              <p>Geçici demo anahtarı yerel sunucuda eklenir.</p>
+              <p>Geçici anahtarı yerel sunucu ekler.</p>
               <strong>X-HodeConnect-Expected-Scope</strong>
-              <p>hodetech/sample/backend/development · sabit demo kapsamı</p>
+              <p id="boundScope">
+                hodetech/sample/backend/development · sabit demo kapsamı
+              </p>
               <label for="accept">Accept</label>
               <select id="accept"></select>
               <p>API, yanıtları JSON olarak döndürür.</p>
@@ -373,11 +376,15 @@
       <header>
         <div>
           <div class="caption">API DOKÜMANTASYONU</div>
-          <h2 id="guideTitle"></h2>
+          <h2 id="guideTitle">İşlem kılavuzu</h2>
         </div>
         <button class="outline" id="closeGuide" autofocus>Kapat</button>
       </header>
-      <article id="guideBody" tabindex="0"></article>
+      <article
+        id="guideBody"
+        aria-labelledby="guideTitle"
+        tabindex="0"
+      ></article>
     </dialog>
     <output id="toast" hidden></output>
   </body>

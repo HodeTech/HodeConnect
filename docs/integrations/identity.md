@@ -17,4 +17,6 @@
 
 [Relavium gereksinimleri](relavium.md) beş dakikalık süreyi ve CLI uyarısını içeren yeni bir giriş metni, ayrı kurtarma kodu ve iki farklı cihaz bildirimi gerektirir. Mevcut v1 yalnızca giriş alanlarını karşılar.
 
+[M4-05 provası](../../test/rollout.test.ts) iki dilde sentetik yük ve aynı niyetle tekrarı ölçer. Önceki kodun ürün tarafında gerçekten geçersiz kılındığı, bağımsız alarm ve hedef yük ayrıca kanıtlanmalı. Pilot üretim rotası giriş kodu kabul etmez.
+
 [Bağlantı adımları](README.md) · [Olaylar](events.md)

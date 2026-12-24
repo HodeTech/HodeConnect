@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **M3-02, M4-02, M4b-01…02** · [PR #3 follow-up](docs/roadmap/acceptance.md#pr-3-follow-up-on-38453d9). Select individual sandbox addresses per launch, paginate SES and SNS correctly and renew from the previous check’s start. Preserve interrupted database setup markers on cleanup failure. Block unrelated submissions and downstream effects during unresolved admissions. [Rollback to 009](docs/engineering/delivery.md#schema-010--m4b-02) requires compatible intake grants.
+
+- **M1-05, M2-09, M3-02, M4-01, M4b-01** · [Console and startup review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3) covers keyboard access, OpenAPI example verification, proxy forwarding and recovery checks. Existing plan digests remain stable.
+
+- **M2-09, M3-02, M4-01, M4b-01…04** · [Second SonarCloud review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-55478e9) separates delivery and operator checks, preserves shutdown ordering and improves console status announcements. No further API or migration changes.
+
+- **M1-05, M2-09, M2-10, M3-02…03, M4-01…05, M4b-01…04** · [PR #3 corrections](docs/roadmap/phases/02-hardening/operations.md#pr-3-review). The isolated `production` profile requires the current `X-HodeConnect-Expected-Scope` header. Retryable throttles preserve the bounded retry. Product recovery preserves review holds. Reports withhold incomplete delivery rates. Apply [010 once and refresh grants](docs/engineering/delivery.md#schema-010--m4b-02). The [sandbox](docs/runbooks/amazon.md) now requires explicit domain and companion queue approval. Recheck AWS configuration and pending staff operations before restart.
+
+- **M3-02, M3-03** · [SES worker permission fix](docs/roadmap/phases/03-ses/qualification.md#tracking-override). Apply the [disable-only tracking grant](docs/runbooks/ses.md#tracking-permission) to both the worker role and session before startup. Renew the simulator plan digest. One correlated Stockholm sandbox delivery event was observed. Inbox placement and qualification remain unverified. No API, schema, recipient or retry changes.
+
+- **M3-02, M3-03** · [Timed sandbox investigation](docs/roadmap/phases/03-ses/qualification.md#timed-sandbox-test) covers region-aware IAM simulation and additional SES quoting formats for redacted test diagnostics. Delivery and retry rules are unchanged.
+
+- **M3-02, M3-03, M3-05** · [Stockholm access review](docs/roadmap/phases/03-ses/qualification.md#stockholm-access-review) records a refused test, dispatch shutdown and subsequent response to the AWS Support request for details. Production access remains disabled. Future confirmed test refusals can include redacted resource and policy hints. No API or retry changes.
+
+- **M3-02, M3-03** · [Stockholm sandbox](docs/runbooks/amazon.md#yeni-alıcı) now uses verified SES identities with a temporary recipient policy and the regional sandbox quota. Live startup verified. The standalone named mailbox profile keeps its fixed list. The startup checks did not send a message or file a production request.
+
+- **M3-02, M3-03, M4b-01, M4b-02** · [Local Amazon console](docs/runbooks/amazon.md) with a private staging profile, temporary AWS sessions, mTLS, one confirmed recipient and targeted dispatch. Persistent local PostgreSQL and restricted staff reports require schema 010 and refreshed role grants. No new public fields, AWS provisioning, automatic sending or production authorization. Offline demos and CI stay synthetic.
+
+- **M4b-01…04** · [Disposable staff panel](docs/runbooks/staff.md) with role checks, cost and event reports and bilingual editor. [Migration 010](db/010.sql) adds receipt, occurrence, first eligibility and direct acceptance times. Reapply [worker grants](db/roles.sql). Disputed evidence suppresses rates. Missing invoice data leaves the ledger available. Reports exclude retry waits from handoff and reject conflicting invoice revisions. Recheck stale editor and control decisions. Apply before startup.
+
+- **M4-01…05** · [Isolated alert candidate and offline rollout](docs/roadmap/phases/04-rollout/implementation.md), encrypted restore, synthetic outbox and separate identity qualification. Admission uncertainty freezes cancellation recovery. Dedicated temporary sessions replace ambient provider lookup for this candidate. The new production scope requires explicit review and an independent deployment. No live approval.
+
+**23 December 2026 · M2-09, M2-10.** [PR #2](https://github.com/HodeTech/HodeConnect/pull/2) merged the 0.7.0 implementation into `main` at [b84e67c](https://github.com/HodeTech/HodeConnect/commit/b84e67c6027e957ea5db4ab29a04a7a78d056301). [Merge evidence](docs/roadmap/acceptance.md#pr-2-merge) covers the API, catalog, console, hardening and offline SES work. Hosted SonarCloud analysis remains open. No deployment, production authorization or renewed mailbox permission.
+
 - **0.7.0 · M2-09** · [SonarCloud review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-439d995) simplifies template changes, authentication, SES profile checks and console behavior. Improved line number contrast, added keyboard, origin and migration equivalence checks and constrained local probe destinations. No schema or wire format change.
 
 - **0.7.0 · PR 2 review** · [Upgrade and recovery checks](docs/roadmap/phases/02-hardening/operations.md#pr-2-review), narrower runtime grants, scoped version history and bounded withdrawal batches, independent SES review fixtures, API availability and throttling alerts, console retry protection and browser checks. Reapply grants and update all environment variables before startup. Renew any named test approval separately. No live traffic approved.

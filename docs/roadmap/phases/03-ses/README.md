@@ -1,6 +1,14 @@
 # M3 · Amazon SES qualification
 
-**23 December 2026.** [PR 2 review](qualification.md) updates the offline observation, policy and transport checks. The previous sandbox exercise did not clear the entry gates or authorize another send.
+**24 December 2026.** M3-02 · [Sandbox follow-up](qualification.md#sandbox-follow-up) covers recipient selection, AWS refresh timing and interrupted Docker setup.
+
+**24 December 2026.** M3-02, M3-03 · [Offline sandbox review](qualification.md#pr-3-sandbox-review) covers explicit domain scope and interrupted local installation. Live requalification remains open.
+
+**23 December 2026 · M3-02, M3-03, M3-05.** [Stockholm access review](qualification.md#stockholm-access-review) records the console refusal, redacted diagnostics, shutdown and subsequent regional access review. The owner-approved response to AWS Support is on file. The separately approved [timed sandbox test](qualification.md#timed-sandbox-test) also returned a permission denial. After correcting the [tracking override permission](qualification.md#tracking-override), a fresh test reached delivery. Keep dispatch off outside the approved window. Regional production access remains open for review.
+
+**23 December 2026 · M3-02, M3-03.** [Operator-confirmed local console](qualification.md#local-amazon-console) connects the API, worker, intake and staff reporting under a single staging setup. Local verification uses synthetic AWS responses. [Sandbox console](qualification.md#sandbox-console) records the separate live startup. Qualification remains open.
+
+**23 December 2026 · [PR #2 merged](../../acceptance.md#pr-2-merge).** [Offline implementation and local tests](qualification.md#pr-2-merge) are complete for M3-01 through M3-05. The table tracks provider acceptance. All five tasks remain `blocked`. The previous sandbox exercise did not clear the entry gates or authorize another send.
 
 **22 December 2026 · M3-01, M3-02, M3-03, M3-05.** [Stockholm staging](qualification.md#stockholm-staging) has two verified domain identities and separate encrypted feedback paths. The selected root domains fall outside the approved subdomain profile. The [initial mailbox attempt](qualification.md#named-mailbox-exercise) remains unknown. After two confirmed permission denials, a separately approved mailbox test reached delivered with matched Send and Delivery events and recipient confirmation. Both refusals released their reservations. The lease and worker permission are revoked. Preserve the first hold for reconciliation. All five qualification tasks still need independent evidence.
 

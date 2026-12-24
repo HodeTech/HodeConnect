@@ -47,6 +47,12 @@ try {
     await page.goto(origin);
     await page.waitForSelector("#run:enabled");
     assert.equal(await page.locator("nav button").count(), 6);
+    await page.click("#openGuide");
+    await page.waitForSelector("#closeGuide:focus");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator("#guideBody:focus").count(), 1);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#guide", { state: "hidden" });
     await page.click('[data-op="listTemplates"]');
     await page.click("#run");
     const card = page

@@ -34,12 +34,12 @@ const candidate = "hodetech/uptimefinch/notifier/development";
 // Reviewed with the tool, independently of the input directory. The trusted
 // tool itself still needs separate custody for a real recovery.
 const referenceDigest =
-  "30746780d797cea1cfccd6aa500a23888d5fd58b1815455176a6cc69ca005b96";
+  "3681bd88633f172a9e08221737fa2e42cfe79b7734cb9dcc1ff331f19c3370bd";
 const archiveLimit = 512 * 1024;
 let stage = "arguments";
 const hash = (value) => digest(canonicalize(value));
 function requireCondition(condition) {
-  if (!condition) throw Error("Catalog evidence mismatch");
+  if (!condition) throw new Error("Catalog evidence mismatch");
 }
 
 function validate(profile) {
@@ -162,7 +162,7 @@ function main([mode, path, generation, ...extra]) {
     stage = "generation";
     const current = Number(generation);
     requireCondition(
-      /^[1-9][0-9]{0,9}$/.test(generation) &&
+      /^[1-9]\d{0,9}$/.test(generation) &&
         current >= lock.generation &&
         // Leave room for both the disabled generation and a separate approval.
         current + 2 <= 2147483647,

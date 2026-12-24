@@ -1,0 +1,6 @@
+-- Apply after 010 to the separate staff reporting login.
+grant select(scope,id,state,profile,revision,admitted,changed,due,attempt,initial_due,acknowledged_at,deadline) on hm_message to hm_reports;
+grant select(scope,message_id,kind,occurred_at,received_at) on hm_evidence to hm_reports;
+grant select(scope,attempt) on hm_review to hm_reports;
+grant select(scope,attempt,message_id,created,tariff,micros,outcome) on hm_ledger to hm_reports;
+grant select(scope,route,epoch,checked,healthy) on hm_intake to hm_reports;

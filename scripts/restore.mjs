@@ -275,21 +275,21 @@ const monthBoundary = new Error(
 function failure(phase, error) {
   // Assertion diffs and subprocess output may contain snapshot data.
   const code = error?.code;
-  const detail =
-    error === monthBoundary
-      ? monthBoundary.message
-      : typeof code === "string" &&
-          /^(?:ERR_ASSERTION|ERR_CHILD_PROCESS_STDIO_MAXBUFFER|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|[0-9]{2}[0-9A-Z]{3})$/.test(
-            code,
-          )
-        ? code
-        : "unclassified";
-  return Error(
+  let detail = "unclassified";
+  if (error === monthBoundary) detail = monthBoundary.message;
+  else if (
+    typeof code === "string" &&
+    /^(?:ERR_ASSERTION|ERR_CHILD_PROCESS_STDIO_MAXBUFFER|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|\d{2}[0-9A-Z]{3})$/.test(
+      code,
+    )
+  )
+    detail = code;
+  return new Error(
     `Isolated restore rehearsal failed at ${phase} (${detail}). Keep dispatch frozen.`,
   );
 }
 
-export async function restoreDrill({ container, admin, env, signal }) {
+function checkDiagnostics() {
   for (const code of [
     "ERR_ASSERTION",
     "42501",
@@ -302,6 +302,37 @@ export async function restoreDrill({ container, admin, env, signal }) {
       error.message.includes(code === "private-data" ? "unclassified" : code),
     );
   }
+}
+async function checkRestoredRoles(restoredAdmin) {
+  // Exercise the restored ACLs without enabling service connections.
+  const acl = await restoredAdmin.connect();
+  try {
+    for (const [login, role] of [
+      ["hm_api", "api"],
+      ["hm_worker", "worker"],
+      ["hm_inbox", "intake"],
+      ["hodeconnect", "combined"],
+    ]) {
+      await acl.query(`begin read only; set local role ${login}`);
+      await verifyRuntime(acl, role);
+      await acl.query("rollback");
+    }
+  } finally {
+    acl.release(true);
+  }
+}
+function checkReopeningHolds(reference, reconciledConsent, guarded, fresh) {
+  // Later attempts and the independent product opt-out prevent reopening.
+  const holds = [];
+  assert(reference.consentAtReview.revision > reference.consentAtDump.revision);
+  assert.deepEqual(reconciledConsent, reference.consentAtReview);
+  if (!reconciledConsent.allowed) holds.push("opt-out");
+  if (guarded.ledgerDigest !== fresh.ledgerDigest) holds.push("attempts");
+  if (guarded.controls.paused) holds.push("paused");
+  assert.deepEqual(holds, ["opt-out", "attempts", "paused"]);
+}
+export async function restoreDrill({ container, admin, env, signal }) {
+  checkDiagnostics();
   const readerURL = labURL(env.HC_DB, "hodeconnect");
   labURL(env.HC_CONTROL_DB, "hm_operator", readerURL.port);
   const targetURL = labURL(
@@ -460,8 +491,55 @@ export async function restoreDrill({ container, admin, env, signal }) {
     );
     phase = "dump";
     const snapshotAt = Date.now();
-    const backup = await pg("pg_dump", ["-Fc", "-d", "postgres"]);
+    // Product consent belongs to an independent producer. Use a disposable
+    // table outside the service schema to model its earlier snapshot.
+    await admin.query(
+      "create table rehearsal_consent(scope text primary key,revision integer not null,allowed boolean not null)",
+    );
+    await admin.query("insert into rehearsal_consent values($1,1,true)", [s]);
+    const consent = async (db) =>
+      (
+        await db.query(
+          "select revision,allowed from rehearsal_consent where scope=$1",
+          [s],
+        )
+      ).rows[0];
+    const consentAtDump = await consent(admin);
+    await admin.query(
+      "insert into hm_intake(scope,route,epoch,healthy) values ($1,$2,1,true)",
+      [s, digest("lab")],
+    );
+    await admin.query(
+      "insert into hm_gate values ($1,1,$2,clock_timestamp()+interval '2 minutes',true)",
+      [s, digest("lab")],
+    );
+    const rawDump = await pg("pg_dump", ["-Fc", "-d", "postgres"]);
+    const backupVault = new Vault(randomBytes(32));
+    let backup;
+    try {
+      backup = backupVault.seal(
+        s,
+        "offline-backup",
+        rawDump.toString("base64"),
+      );
+    } finally {
+      rawDump.fill(0);
+    }
+    const unseal = (key, data) =>
+      Buffer.from(key.open(s, "offline-backup", data), "base64");
+    assert.throws(() => unseal(new Vault(randomBytes(32)), backup));
+    assert.throws(() => unseal(backupVault, backup.subarray(0, -1)));
+    assert.throws(() =>
+      backupVault.open(s + "-other", "offline-backup", backup),
+    );
+    const altered = Buffer.from(backup);
+    altered[altered.length - 1] ^= 1;
+    assert.throws(() => unseal(backupVault, altered));
     phase = "later evidence";
+    await admin.query(
+      "update rehearsal_consent set allowed=false,revision=revision+1 where scope=$1",
+      [s],
+    );
     const mail = await store.claim(app);
     assert(mail);
     await store.settle(app, mail, { outcome: "unknown", reason: "timeout" });
@@ -607,12 +685,17 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.throws(() => checkSafety({ ...after, receipts: 0 }));
     const audit = retainAudit({
       snapshotAt,
+      consentAtDump,
+      consentAtReview: await consent(admin),
       backupDigest: digest(backup),
       observedAt: Date.now(),
       before,
       after,
     });
 
+    assert.throws(() =>
+      checkAudit(audit.dir, generateKeyPairSync("ed25519").publicKey),
+    );
     phase = "restore";
     const start = performance.now();
     assert.equal(digest(backup), audit.load().backupDigest);
@@ -633,7 +716,33 @@ export async function restoreDrill({ container, admin, env, signal }) {
         bytes,
       );
     await assert.rejects(load(Buffer.from("invalid dump")), { code: 1 });
-    await load(backup);
+    const plain = unseal(backupVault, backup);
+    try {
+      await load(plain);
+    } finally {
+      plain.fill(0);
+    }
+    // Restored grants must never become current while reconciling.
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "update hm_gate set enabled=false,valid_until=clock_timestamp() where enabled",
+        )
+      ).rowCount,
+      1,
+    );
+    assert.equal(
+      (await restoredAdmin.query("delete from hm_intake")).rowCount,
+      1,
+    );
+    assert.equal(
+      (await restoredAdmin.query("select 1 from hm_intake")).rowCount,
+      0,
+    );
+    await assert.rejects(
+      restoredAdmin.query("update hm_gate set enabled=true"),
+      /Advance the dispatch epoch/,
+    );
     await pg(
       "psql",
       ["-X", "-v", "ON_ERROR_STOP=1", "-d", "hm_restore"],
@@ -643,6 +752,25 @@ export async function restoreDrill({ container, admin, env, signal }) {
       alter database hm_restore set default_transaction_read_only=on;`),
     );
     phase = "target isolation";
+    assert.deepEqual(await consent(restoredAdmin), consentAtDump);
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "select count(*)::int n from hm_message where scope=$1 and initial_due is not null",
+          [s],
+        )
+      ).rows[0].n > 0,
+      true,
+    );
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "select count(*)::int n from hm_message where scope=$1 and acknowledged_at is not null",
+          [s],
+        )
+      ).rows[0].n,
+      1,
+    );
     const {
       rows: [target],
     } = await reader.query(`select
@@ -659,22 +787,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       (select bool_and(not has_database_privilege(login,current_database(),'CONNECT'))
         from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
     assert(Object.values(target).every((value) => value === true));
-    // Exercise the restored ACLs without enabling service connections.
-    const acl = await restoredAdmin.connect();
-    try {
-      for (const [login, role] of [
-        ["hm_api", "api"],
-        ["hm_worker", "worker"],
-        ["hm_inbox", "intake"],
-        ["hodeconnect", "combined"],
-      ]) {
-        await acl.query(`begin read only; set local role ${login}`);
-        await verifyRuntime(acl, role);
-        await acl.query("rollback");
-      }
-    } finally {
-      acl.release(true);
-    }
+    await checkRestoredRoles(restoredAdmin);
     await assert.rejects(
       reader.query("update hm_message set state='queued' where false"),
       { code: "25006" },
@@ -783,6 +896,50 @@ export async function restoreDrill({ container, admin, env, signal }) {
     } finally {
       await recoveryPool.end();
     }
+    phase = "reapply later restrictions";
+    const fix = await restoredAdmin.connect();
+    try {
+      await fix.query("begin read write");
+      const latest = reference.consentAtReview;
+      assert.equal(
+        (
+          await fix.query(
+            "update rehearsal_consent set allowed=$2,revision=$3 where scope=$1 and revision<$3",
+            [s, latest.allowed, latest.revision],
+          )
+        ).rowCount,
+        1,
+      );
+      await fix.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+      await fix.query(
+        "insert into hm_control(scope,revision,action,ticket,credential_id) values ($1,3,'pause','DRILL-3',null),($1,4,'revoke','DRILL-4',$2)",
+        [s, id],
+      );
+      await fix.query(
+        "insert into hm_suppression(scope,recipient,reason) values($1,$2,'complaint')",
+        [s, vault.recipient(s, body.to.address)],
+      );
+      await fix.query("select public.hm_safety($1,true)", [tags]);
+      assert((await policy(fix, s, id)).revoked);
+      assert((await policy(fix, s, id)).paused);
+      assert.equal(
+        (await fix.query("select 1 from hm_gate where enabled")).rowCount,
+        0,
+      );
+      await fix.query("commit");
+    } finally {
+      fix.release(true);
+    }
+    const guarded = await observe(reader, s, vault, id, tags);
+    assert.equal(guarded.holds, fresh.holds);
+    assert.equal(guarded.sharedHolds, fresh.sharedHolds);
+    assert.notEqual(guarded.ledgerDigest, fresh.ledgerDigest);
+    checkReopeningHolds(
+      reference,
+      await consent(restoredAdmin),
+      guarded,
+      fresh,
+    );
     const readMs = Math.ceil(performance.now() - start);
     assert(readMs <= 900000);
     console.log(
@@ -802,6 +959,11 @@ export async function restoreDrill({ container, admin, env, signal }) {
   } catch (error) {
     failed = failure(phase, error);
   } finally {
+    await cleanupLab();
+  }
+  if (failed) throw failed;
+
+  async function cleanupLab() {
     const cleanup = async (action) => {
       try {
         await action();
@@ -815,7 +977,6 @@ export async function restoreDrill({ container, admin, env, signal }) {
     if (createdRole)
       await cleanup(() => admin.query("drop role hm_restore_reader"));
   }
-  if (failed) throw failed;
 }
 
 if (import.meta.main) {

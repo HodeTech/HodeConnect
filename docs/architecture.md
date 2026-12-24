@@ -4,7 +4,7 @@ For the current PostgreSQL job, pull feed, worker loops and handoff guarantees s
 
 **Product boundaries.** The [six responsibilities](engineering/product-architecture.md) govern code ownership, authority and versioning. See [runtime modules](decisions/0004-module-boundaries.md) and [telemetry](engineering/observability.md).
 
-**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The [private rehearsal](runbooks/private.md) separates API, dispatch and intake. It exercises route leases, shared cost reservations and evidence settlement against a local database. The [development template API](integrations/template-library.md) already supports versioned editing and preview. A hosted controller, broader policy management API, staff console, provider-side deduplication and invoice reconciliation remain open. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeConnect. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
+**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The [private rehearsal](runbooks/private.md) separates API, dispatch and intake. It exercises route leases, shared cost reservations and evidence settlement against a local database. The [development template API](integrations/template-library.md) already supports versioned editing and preview. The [isolated alert route](runbooks/rollout.md) has only synthetic evidence. [Local staff sessions](runbooks/staff.md) exercise redacted lookup, template changes and fixture invoice reconciliation. A hosted controller, broader policy management API, independent staff identity, provider-side deduplication and real invoices remain open. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeConnect. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
 
 ```mermaid
 flowchart LR
@@ -13,7 +13,11 @@ flowchart LR
   Admin[Future private console] -.-> Control[Future policy and audit API]
   Control -.-> DB
   Admin -.-> Library[Template library API]
-  Editor[Development editor] --> Library
+  Staff[Local staff server] --> Library
+  Staff --> Operator[Private pause and revoke]
+  Operator --> DB
+  Staff --> Reports[Scoped read-only reporting]
+  Reports --> DB
   Library --> DB
   DB --> W[Dispatch workers]
   W --> R[Template renderer and policy]

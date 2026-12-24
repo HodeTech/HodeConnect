@@ -1,0 +1,8 @@
+{
+  "type": "ses-sandbox",
+  "account": "990000003006",
+  "region": "eu-north-1",
+  "configurationSet": "hc-example",
+  "topic": "hc-example",
+  "queue": "hc-test-feedback"
+}
