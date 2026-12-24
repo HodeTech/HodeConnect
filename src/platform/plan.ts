@@ -119,7 +119,10 @@ export function bind(value: unknown, observed: unknown, input: unknown) {
     fingerprint(apps) !== p.registry ||
     new Set(apps.map(scope)).size !== p.scopes.length ||
     apps.length !== p.scopes.length ||
-    apps.some((a) => a.route.type !== p.route || !p.scopes.includes(scope(a)))
+    apps.some(
+      (a) =>
+        !a.workload || a.route.type !== p.route || !p.scopes.includes(scope(a)),
+    )
   )
     throw Error("Unapproved deployment");
   return p;

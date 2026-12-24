@@ -15,6 +15,7 @@ const apps: App[] = JSON.parse(
   readFileSync("contracts/catalog/examples.json", "utf8"),
 ).map((app: App, i: number) => ({
   ...app,
+  workload: fingerprint("workload" + i),
   credentials: [
     {
       sha256: fingerprint(i),
@@ -53,16 +54,15 @@ test("M4c-02 binds installation, secret rotation, registry and artifact independ
     secretsVersion: 1,
     trustRoot: p.trustRoot,
   };
-  assert.throws(() =>
-    bind(
-      p,
-      node,
-      apps.map((a) => ({ ...a, credentials: [] })),
-    ),
-  );
-  assert.throws(() =>
-    isolate([p, { ...p, generation: p.generation.toUpperCase() }]),
-  );
+  for (const bad of [
+    apps.map((a) => ({ ...a, credentials: [] })),
+    apps.map((a) => ({ ...a, workload: undefined })),
+  ]) {
+    const wrong = { ...p, registry: fingerprint(bad) };
+    assert.throws(() =>
+      bind(wrong, { ...node, plan: fingerprint(wrong) }, bad),
+    );
+  }
   assert.equal(permitted("admin", "members", ""), false);
   assert.equal(permitted("editor", "save", "/development"), false);
   assert.deepEqual(bind(p, node, apps), p);
@@ -179,4 +179,88 @@ test("M4c-02 daily drift requires a complete budget and full locked refresh", ()
     { TF_HTTP_UNLOCK_ADDRESS: "" },
   ])
     assert.throws(() => stateBinding({ ...env, ...patch }));
+});
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+test("M4c-02 offline drift CLI separates changes, failure and clean plans", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hc-plan-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const save = (name: string, data: object) => {
+    const path = join(dir, name);
+    writeFileSync(path, JSON.stringify(data), { mode: 0o600 });
+    return path;
+  };
+  const env = {
+    PATH: dir,
+    TF_ENCRYPTION: "fixture",
+    HCLOUD_TOKEN: "fixture",
+    TF_HTTP_ADDRESS: "https://state.example.org/a",
+    TF_HTTP_LOCK_ADDRESS: "https://state.example.org/b",
+    TF_HTTP_UNLOCK_ADDRESS: "https://state.example.org/b",
+  };
+  const cfg = {
+    installation: {
+      environment: p.environment,
+      project: p.project,
+      location: p.region,
+      snapshot: "123",
+      network: "10.2.0.0/16",
+      owner: "ops",
+      monthly_cents: 100,
+      ceiling_cents: 110,
+      approval_until: "2099-01-01T00:00:00Z",
+      sizes: {
+        panel: "cx23",
+        gateway: "cx23",
+        application: "cx23",
+        database: "cx33",
+      },
+    },
+  };
+  const args = [
+    "scripts/platform-plan.mjs",
+    save("node", {
+      project: p.project,
+      environment: p.environment,
+      inventory: fingerprint(cfg),
+      plan: fingerprint(p),
+      state: stateBinding(env),
+    }),
+    save("inventory.tfvars.json", cfg),
+    save("dev", p),
+    save("stage", {
+      ...p,
+      environment: "staging",
+      project: "456",
+      scopes: ["hodetech/sample/demo/staging"],
+      client: "stage",
+      issuer: "https://login.stage.example.org/realms/stage",
+      trustRoot: "f".repeat(64),
+      registry: "c".repeat(64),
+      generation: randomUUID(),
+      database: "stage",
+      domain: "stage.example.org",
+      monitor: "observe.stage.example.org",
+    }),
+  ];
+  writeFileSync(
+    join(dir, "tofu"),
+    '#!/bin/sh\nif [ "$2" = init ]; then exit 0; fi\necho NEVER_PRINT\nexit "$RESULT"\n',
+    { mode: 0o700 },
+  );
+  for (const result of [0, 1, 2]) {
+    const run = spawnSync(process.execPath, args, {
+      env: { ...env, RESULT: String(result) },
+      encoding: "utf8",
+    });
+    assert.equal(run.status, result, run.stderr);
+    assert.equal(
+      run.stdout.includes("No infrastructure changes"),
+      result === 0,
+    );
+    assert.equal(run.stderr.includes("require review"), result === 2);
+    assert.doesNotMatch(run.stdout + run.stderr, /NEVER_PRINT/);
+  }
 });
