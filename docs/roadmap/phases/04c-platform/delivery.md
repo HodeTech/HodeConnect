@@ -1,6 +1,6 @@
-# M4c-02, M4c-08…10 · Hetzner, ortamlar ve yayın planı
+# M4c-02, M4c-08…10 · Hetzner, ortamlar ve yayın
 
-24 Aralık 2026 · Platform, operasyon ve yayın sorumluları · T12, T16, T17, T39, T40, T46–T48. [0015 önerisi](../../../decisions/0015-staff-platform.md). Bu belge hedef akışı tarif eder. Bugün [CI](../../../../.github/workflows/verify.yml) dağıtım yapmıyor.
+24 Aralık 2026 · Platform, operasyon ve yayın sorumluları · T12, T16, T17, T39, T40, T46–T48. [Yerel karar 0015](../../../decisions/0015-staff-platform.md). İlk bölümler saha gereksinimleridir. Yerel kayıt ve özel kurulum prosedürü aşağıdadır. [CI](../../../../.github/workflows/verify.yml) dağıtım yapmaz.
 
 ## M4c-02 · Ortam sözleşmesi
 

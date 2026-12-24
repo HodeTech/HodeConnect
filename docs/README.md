@@ -2,11 +2,11 @@
 
 [**Güncel fazlar ve işler**](roadmap/README.md) · [**API’ye bağlan**](integration.md) · [**Operasyon müdahalesi**](runbooks/access.md)
 
-[PR #3 birleşme kaydı](roadmap/acceptance.md#pr-3-merge) M4 ve M4b için tamamlanan geliştirmeleri, saha kabulünü ve [Stockholm SES denemelerini](roadmap/phases/03-ses/qualification.md#pr-3-merge) ayrı gösterir. Sıradaki geliştirme [M4c](roadmap/phases/04c-platform/README.md). [M0-01 kapsamında ilk ürün ve bildirim seçimi](roadmap/phases/00-scope/README.md#decision-form) canlı geçiş için açık.
+[PR #3 birleşme kaydı](roadmap/acceptance.md#pr-3-merge) M4 ve M4b için tamamlanan geliştirmeleri, saha kabulünü ve [Stockholm SES denemelerini](roadmap/phases/03-ses/qualification.md#pr-3-merge) ayrı gösterir. [M4c](roadmap/phases/04c-platform/README.md) yerelde doğrulandı. Gerçek ortam ve kullanıcı kabulü bekleniyor. [M0-01 kapsamında ilk ürün ve bildirim seçimi](roadmap/phases/00-scope/README.md#decision-form) canlı geçiş için açık.
 
-## M4c planı
+## M4c personel paneli ve kurulum
 
-[Panel taslağı](roadmap/phases/04c-platform/preview.html) · [Kalıcı hesap ve kimlik](roadmap/phases/04c-platform/access.md) · [Kullanıcı deneyimi](roadmap/phases/04c-platform/experience.md) · [Hetzner ve yayın](roadmap/phases/04c-platform/delivery.md) · [Kabul ölçütleri](roadmap/acceptance.md#m4c-plan)
+[Paneli dene](runbooks/staff.md#yalıtılmış-panel-denemesi) · [Kalıcı hesap ve kimlik](roadmap/phases/04c-platform/access.md) · [Kullanıcı deneyimi](roadmap/phases/04c-platform/experience.md) · [Hetzner ve yayın](roadmap/phases/04c-platform/delivery.md) · [Kabul ölçütleri](roadmap/acceptance.md#m4c-plan)
 
 ## Üretim hazırlığı
 

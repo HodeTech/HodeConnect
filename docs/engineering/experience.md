@@ -1,6 +1,6 @@
 # Integration and operator experience
 
-**Planned console.** [M4c user journeys](../roadmap/phases/04c-platform/experience.md) cover staff access, environment changes, error recovery, accessibility testing and measurable task outcomes.
+**Staff portal.** [M4c user journeys](../roadmap/phases/04c-platform/experience.md) cover staff access, environment changes, error recovery, accessibility testing and measurable task outcomes.
 
 ## Design rules
 

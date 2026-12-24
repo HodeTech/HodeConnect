@@ -2,7 +2,7 @@
 
 HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-postadır. [SMS için kapsam değerlendirmesi](docs/roadmap/phases/06-service-mail/README.md) daha sonraki bir aşamadadır. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeConnect’te kalır.
 
-**0.7.0 · 24 Aralık 2026 · Yerel doğrulama.** Altı uygulama işlemi, PostgreSQL kuyruğu, iki dilde üç şablon sözleşmesi ve olay akışı çalışıyor. [Şablon yönetimi](docs/integrations/template-library.md) için ayrı yetkiyle on REST işlemi kullanılabilir. [Yönetim OpenAPI](contracts/templates.openapi.yaml) taslak, önizleme, yayın, kapatma ve silme işlemlerini tanımlar. Yerel sağlayıcı teslimatı taklit eder. Yerel demo AWS’ye ileti göndermez. SES simülatörü ve [izinli posta kutusu testi](docs/runbooks/ses.md#named-mailbox-tests) ayrı, varsayılan olarak kapalı deneme ortamlarıdır. [Bir HodeConnect test iletisinin ulaştığı doğrulandı](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise). Genel gönderim ve dış müşteri erişimi kapalı.
+**0.7.0 · 25 Aralık 2026 · Yerel doğrulama.** Altı uygulama işlemi, PostgreSQL kuyruğu, iki dilde üç şablon sözleşmesi ve olay akışı çalışıyor. [Şablon yönetimi](docs/integrations/template-library.md) için ayrı yetkiyle on REST işlemi kullanılabilir. [Yönetim OpenAPI](contracts/templates.openapi.yaml) taslak, önizleme, yayın, kapatma ve silme işlemlerini tanımlar. Yerel sağlayıcı teslimatı taklit eder. Yerel demo AWS’ye ileti göndermez. SES simülatörü ve [izinli posta kutusu testi](docs/runbooks/ses.md#named-mailbox-tests) ayrı, varsayılan olarak kapalı deneme ortamlarıdır. [Bir HodeConnect test iletisinin ulaştığı doğrulandı](docs/roadmap/phases/03-ses/qualification.md#named-mailbox-exercise). Genel gönderim ve dış müşteri erişimi kapalı.
 
 ## Proje takibi
 
@@ -12,7 +12,7 @@ HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-p
 
 [PR #3](https://github.com/HodeTech/HodeConnect/pull/3) ile [kontrollü gönderim ve kurtarma provaları](docs/runbooks/rollout.md), [personel paneli ve şablon editörü](docs/runbooks/staff.md) ve [Amazon SES test konsolu](docs/runbooks/amazon.md) `main` dalına alındı. [Dokuz M4 ve M4b görevinin yerel geliştirmesi tamamlandı](docs/roadmap/acceptance.md#pr-3-merge). Gerçek ürün geçişi ve üretim personel erişimi saha kabulünü bekliyor.
 
-**[Sıradaki geliştirme M4c](docs/roadmap/phases/04c-platform/README.md).** Kalıcı personel hesabı, kurumsal giriş, [panel taslağı](docs/roadmap/phases/04c-platform/preview.html), Hetzner ortamları ve CI/CD planlandı. Mevcut yerel komutlar değişmedi.
+**[M4c personel paneli](docs/roadmap/phases/04c-platform/README.md).** `pnpm demo:portal` ile [Türkçe ve İngilizce paneli](docs/runbooks/staff.md#yalıtılmış-panel-denemesi) sentetik hesaplarla deneyin. Özel kurulumda kurumsal giriş, PostgreSQL üyeliği ve ikinci kişi onayı kullanılır. [Hetzner planı ve yayın akışı](docs/roadmap/phases/04c-platform/delivery.md) yerelde sentetik verilerle sınandı. Gerçek ortam ve bağımsız kullanıcı kabulü bekleniyor.
 
 **[İlk ürün kararı M0-01](docs/roadmap/README.md#sıradaki-işler).** İlk ürün için kritik olmayan, isteğe bağlı bir iç bildirim seçilecek. Önceki göndericiyi durdurma ve geri dönüş adımları ürün sahibiyle doğrulanacak. SES sağlayıcı kabulü ve kontrollü canlıya geçiş bekliyor.
 

@@ -2,33 +2,10 @@
 
 ## Unreleased
 
-- **M4c-07** · [Measure both languages under throttling and prevent the initial workspace shift while loading the signed-in profile](docs/roadmap/phases/04c-platform/experience.md).
-
-- **M4c-10** · [Second review of 7b9ed52 checked the current protected revision, retained data, archive lag, elapsed observation, packaged HTTPS and recovery readiness](docs/roadmap/phases/04c-platform/delivery.md).
-
-- **M4c-09** · [First review of 01906cb separated archive and installation locks, verified live directory readiness, bound receipts to invocations and rehearsed point-in-time recovery](docs/roadmap/phases/04c-platform/delivery.md).
-
-- **M4c-08…10** · [Package the private panel, require protected provenance and exercise serialized migrations, rollback and isolated staff recovery](docs/roadmap/phases/04c-platform/delivery.md).
-
-- **M4c-06** · [Second review of 142397f kept locale through sign-in, preserved recovery references, rejected unchanged grants and added an offline retry path](docs/roadmap/phases/04c-platform/experience.md).
-
-- **M4c-06** · [First review of 58d5080 preserved pending outcomes, time limits and filter state and improved focus, read-only mode and access history](docs/roadmap/phases/04c-platform/experience.md).
-
-- **M4c-06, M4c-07** · [Bilingual staff workspace, review and session flows with a disposable HTTPS browser rehearsal](docs/roadmap/phases/04c-platform/experience.md).
-
-- **M4c-05** · [Second review of 3c81f22 bound archival to the installation, restricted sync grants, invalidated obsolete selection sessions and aligned private OpenAPI examples](docs/roadmap/phases/04c-platform/access.md).
-
-- **M4c-05** · [First review of 1828464 covered recovery sync, bulk revocation, canonical operation details, pre-dispatch denial, editor readiness, invoice fallback and canary feedback](docs/roadmap/phases/04c-platform/access.md).
-
-- **M4c-03…05** · [Persistent directory, OIDC and auditable staff operations](docs/roadmap/phases/04c-platform/access.md). Apply the separate staff schema and grants. No product API changes.
-
-- **M4c-02** · [Second review of 0a4112f isolated each drift run and verified workload fingerprints with independently pinned fixtures](docs/roadmap/phases/04c-platform/delivery.md).
-
-- **M4c-02** · [First review of 6aa7c32 tightened registry, scope, generation, inventory and state binding checks and included infrastructure in documentation checks](docs/roadmap/phases/04c-platform/delivery.md).
-
-- **M4c-01, M4c-02** · [Staff permissions and private environment plans](docs/roadmap/phases/04c-platform/delivery.md). No provisioning or delivery changes.
-
-- **24 December 2026 · M4c-01…10** · [Planned staff access, console and Hetzner delivery](docs/roadmap/phases/04c-platform/README.md). Added the [design proposal](docs/decisions/0015-staff-platform.md), offline interaction study and [T39–T48](docs/roadmap/acceptance.md#m4c-plan). No change to APIs, credentials, infrastructure or live delivery.
+- **25 December 2026 · M4c-01…10** · [Four implementation steps and eight review rounds](docs/roadmap/phases/04c-platform/README.md) on `development`. [Local results and outstanding approvals](docs/roadmap/acceptance.md#m4c-local-results). The product API and existing local launchers retain their contracts.
+- **M4c-01…05** · [Scoped personnel and OIDC](docs/roadmap/phases/04c-platform/access.md), persistent sessions, timed invitations, separate approvals, audit export and locked recovery. [Apply the staff schema](docs/runbooks/staff.md#m4c-özel-kurulum) after 010 with separate roles. Keep the original history and revocations on rollback.
+- **M4c-06, M4c-07** · [Bilingual role-based panel](docs/roadmap/phases/04c-platform/experience.md), keyboard flows, protected outcomes after a connection loss and smaller layout shifts. Use `pnpm demo:portal` with temporary synthetic accounts.
+- **M4c-02, M4c-08…10** · [Private infrastructure plan, guarded OCI publication, serialized migration and recovery rehearsals](docs/roadmap/phases/04c-platform/delivery.md). Independent provider, identity, usability and environment approvals remain open. Publication, production writes and outbound delivery stay separate.
 
 - **24 December 2026 · M2-10, M3-02…03, M3-05, M4-01…05, M4b-01…04** · [PR #3 merged](docs/roadmap/acceptance.md#pr-3-merge). All nine rollout and staff tasks have completed local implementations. The [tracker](docs/roadmap/README.md) keeps provider qualification, product rollout and staff acceptance open. No deployment or production access change.
 

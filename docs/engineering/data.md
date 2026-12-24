@@ -1,6 +1,6 @@
 # Data ownership and retention
 
-**Planned staff data.** [M4c-03…05](../roadmap/phases/04c-platform/access.md) separates future personnel records, scoped memberships, sessions and approval history from delivery data. M0-03 must settle retention, deletion, backup and data residency before real enrollment.
+**Staff data.** [M4c-03…05](../roadmap/phases/04c-platform/access.md) separates personnel records, scoped memberships, sessions and approval history from delivery data. M0-03 must settle retention, deletion, backup and data residency before real enrollment.
 
 The [current schema](../../db/001.sql), [control migration](../../db/002.sql), [job context](../../db/003.sql), [cascade index](../../db/004.sql), [catalog](../../db/005.sql), [accounting](../../db/006.sql), [private mode](../../db/007.sql), [template library](../../db/008.sql) [scope transition](../../db/009.sql) and [reporting timestamps](../../db/010.sql) belong to one primary. Every operational lookup includes the complete scope. Product databases and provider systems have their own owners. The following is a technical lifecycle, pending data-owner review in M0.
 

@@ -2,7 +2,7 @@
 
 24 Aralık 2026 · **Yerel uygulama kararı · saha onayı açık** · [M4c-01…10](../roadmap/phases/04c-platform/README.md) · Ürün, platform, güvenlik, veri sorumlusu ve operasyon. [0013](0013-controlled-release.md) kapsamındaki barındırılan kimlik ve çoklu oturum kararı burada yeniden ele alınıyor. [0014](0014-amazon-console.md) tek kullanıcılı yerel Amazon denemesi için geçerliliğini korur.
 
-## Mevcut akış
+## M4c öncesi akış
 
 ~~~mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
   PR[PR veya push] --> CI[Sentetik testler] --> Rehearsal[Yerel paket provası]
 ~~~
 
-[Mevcut dizin](../../scripts/staff/access.ts) ile [başlatıcı](../../scripts/staff/main.ts) deneme için yeterli. Yeniden başlatma, personel değişikliği ve birden fazla panel süreci için kalıcı bir güven kaynağı yok. [Paket provası](../../scripts/release.mjs) derleme girdilerinde personel kodunu okuyor, dağıtılabilir paneli ve statik dosyalarını üretmiyor.
+[Yerel dizin](../../scripts/staff/access.ts) ve [başlatıcı](../../scripts/staff/main.ts) geçici deneme için korunur. Bu oturumlar yeni panele taşınmaz. M4c öncesinde personel dosyaları dağıtım paketinde yoktu. [Yeni paket](../../scripts/release.mjs) kalıcı paneli, özel sözleşmeyi ve geçişleri içerir.
 
 ## Hedef akış
 

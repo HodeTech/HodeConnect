@@ -47,7 +47,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 
 ## M4c plan
 
-24 December 2026 · [M4c-01…10](phases/04c-platform/README.md) · Product, platform, identity, UX, security and operations. Planned checks for synthetic local and isolated test environments, followed by independent field review. No acceptance results yet. [Decision proposal](../decisions/0015-staff-platform.md).
+25 December 2026 · [M4c-01…10](phases/04c-platform/README.md) · Product, platform, identity, UX, security and operations. [Local decision](../decisions/0015-staff-platform.md) and tests on `development`. The independent field decision is open. The required observations below include hosted checks.
 
 | Case | Exercise | Required observation |
 | --- | --- | --- |
@@ -61,6 +61,21 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T46 | Compare an untrusted PR build with a protected release and reject changed bytes or wrong provenance | PR has no deploy capability. Signed inventory includes panel assets and migrations. Test and production use the same approved digest. |
 | T47 | Queue two deployments, stop a migration halfway and attempt a stale promotion | One migration owner. No duplicate step, bypassed approval or automatic send. Reconcile the ledger before a compatible rollback or forward repair. |
 | T48 | Restore into isolation after a role revocation and later provider evidence, with the panel unavailable | No restored sessions, permission expansion or dispatch. Reconcile newer controls and evidence, measure recovery and record the [independent decision](phases/04c-platform/delivery.md). |
+
+## M4c local results
+
+25 December 2026 · `51499c5..ec32ff2` · macOS arm64, Node 22.23.1, pnpm 12.18.0, disposable PostgreSQL 16, Brave and Docker. [Four steps and two reviews per step](phases/04c-platform/README.md). Local checks used synthetic data. No new live delivery, corporate login, infrastructure apply, protected publish, production deployment or field sign-off.
+
+| Cases and tasks | Verified here | Evidence still required |
+| --- | --- | --- |
+| T09, T12, T39–40 · M4c-01, 02 | [Permission and plan tests](../../test/platform.test.ts) and two [OpenTofu mock runs](../../infra/hetzner/network.tftest.hcl) with 1.13.13. Invalid registry and environment bindings stop startup. | Real realm and project isolation, second plan, access removal, network, capacity, secret rotation and billing. |
+| T05, T09, T12, T41–43 · M4c-03…05 | [Identity and PostgreSQL tests](../../test/identity.test.ts) exercise signed local claims, two handlers, competing grants, revocation, loss of directory freshness, operation reconciliation and archive failure. | Institutional directory, genuine WebAuthn and recovery, independent administrators and monitored archive. |
+| T03, T13, T37, T44–45 · M4c-06, 07 | [Browser and performance record](phases/04c-platform/experience.md) includes six roles, two locales, keyboard, interruption, small screens, two sets of 360 lab navigations and 1,000 list queries on 10,000 identities. | Independent staff studies, assistive devices, live workload interference, real billing and field performance. |
+| T12, T46 · M4c-08 | [OCI build](../../scripts/image.mjs) on clean `ec32ff2` with local package `19d3a58cd374d43a4477af8355ee78aa4444b8d4e5d3462b46e8b2904b0e829e`. Read-only HTTPS verified all six assets. Actionlint and local evidence checks passed. | GitHub enforcement and an actual registry digest and attestation. Repository inspection found unprotected main and no deployment environments. [SonarCloud check](https://github.com/HodeTech/HodeConnect/runs/159097760159) reported cancellation. Its link referenced an earlier project key. The root cause has not been confirmed. Keep publication off. |
+| T05, T17, T46–47 · M4c-09 | [Controller exercise](../../scripts/deploy-check.mjs) used real PostgreSQL transactions, owner locks, directory and archive roles, interrupted 004, stale requests and a compatible rollback. GitHub, systemd actions, image IDs, observation clock and external storage were simulated. | Install the restricted request broker and environment-specific systemd units against the approved network and secret store. Observe the same registry digest in both environments with separate sign-off and a full fallback exercise. |
+| T09, T13, T16–17, T44–45, T47–48 · M4c-10 | [Staff logical restore](../../scripts/local.mjs), [physical restore](../../scripts/pitr.sh) and [application recovery](../../scripts/restore.mjs) verified separately. Newer evidence and controls were reconciled in the synthetic application drill. Delivery remained frozen. | Combined independent recovery in a separate failure domain with revocation records, post-backup evidence, measured data loss, safe reopening and named incident owners. |
+
+`pnpm verify` passed 181 Node tests and the separate receiver test. The suite also checks migration ownership and staff recovery. `pnpm ses:drill` passed 16 synthetic cases. Existing staff, console and Amazon browser checks, catalog preview and archive, short load test, Prometheus rule checks and the observability lab passed. The lab verified correlated telemetry, worker inventory and recovery after collector, database, Prometheus and Alertmanager interruptions. No production authority follows from these results. On an ambiguous outcome follow [recovery](../runbooks/recovery.md) and keep the previous signed release and the full database history.
 
 ## Relavium inventory · 22 December 2026
 

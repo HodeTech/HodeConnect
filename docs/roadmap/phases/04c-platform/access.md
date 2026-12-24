@@ -1,6 +1,6 @@
-# M4c-03…05 · Kimlik, erişim ve denetim planı
+# M4c-03…05 · Kimlik, erişim ve denetim
 
-24 Aralık 2026 · Backend, kimlik ve güvenlik · [0015 önerisi](../../../decisions/0015-staff-platform.md) · T05, T09, T12, T41–T43. Aşağıdaki süreler başlangıç hedefidir. [Yerel panel](../../../runbooks/staff.md) davranışı değişmez.
+24 Aralık 2026 · Backend, kimlik ve güvenlik · [Yerel karar 0015](../../../decisions/0015-staff-platform.md) · T05, T09, T12, T41–T43. Aşağıdaki süreler başlangıç hedefidir. [Yerel panel](../../../runbooks/staff.md) davranışı değişmez.
 
 ## M4c-03 · Çalışanın yaşam döngüsü
 

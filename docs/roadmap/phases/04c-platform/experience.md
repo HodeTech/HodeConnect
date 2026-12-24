@@ -48,7 +48,7 @@
 
 ### Ölçüm ve kabul
 
-Aşağıdakiler **önerilen hedeflerdir**. Mevcut ürün ölçümü veya erişilebilirlik sertifikası yoktur.
+Aşağıdakiler **önerilen hedeflerdir**. Yerel ölçümler aşağıdadır. Saha ölçümü ve erişilebilirlik kabulü açıktır.
 
 - **Görev testi.** İki tur, her turda altı rolü kapsayan en az altı katılımcı. Her kritik akış için en az beş bağımsız deneme. Örneklem, yardım, hata ve medyan süreyi görev bazında raporla. İkinci turda her görevde en az %90 yardımsız tamamlama, sıfır yanlış kişi/ortam işlemi ve sıfır açıklanamayan erişim. Başarısız görevi düzeltip yeni katılımcıyla tekrarla.
 - **Süre.** Doğru rolün giriş sayfasından başlayıp doğrulanmış sonuç ekranında bitir. Destek durumunu bulma ≤30 sn, davet talebini hazırlama ≤90 sn, tek oturumu kapatma ≤45 sn. İnsan onayı bekleme süresini ayrıca raporla. Duraklatma hızını artırmak için teyidi kaldırma.

@@ -1,6 +1,6 @@
 # Delivery architecture
 
-**Planned staff platform.** [Decision proposal 0015](decisions/0015-staff-platform.md) compares the current loopback process and the [M4c](roadmap/phases/04c-platform/README.md) target with separate staff identity, environment boundaries and an independently promoted release.
+**Private staff platform.** [Decision 0015](decisions/0015-staff-platform.md) compares the current loopback process and the [M4c](roadmap/phases/04c-platform/README.md) implementation with separate staff identity, environment boundaries and an independently promoted release.
 
 For the current PostgreSQL job, pull feed, worker loops and handoff guarantees see [queue and worker](engineering/queue-worker.md). [M2c](roadmap/phases/02c-catalog/README.md) binds the accepted message to a scoped [catalog](engineering/catalog.md) before SES qualification and rollout.
 
