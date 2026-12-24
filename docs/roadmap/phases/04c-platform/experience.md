@@ -72,3 +72,5 @@ Aşağıdakiler **önerilen hedeflerdir**. Mevcut ürün ölçümü veya erişil
 `pnpm bench:portal` ilk ölçümünde 10.000 sentetik kişi, 20 eşzamanlı yönetici oturumu, 1.000 adet 50 satırlık ilk sayfa okuması, p95 14,27 ms. Sonraki tam envanterden 9.992 kişiyi çıkarmak 88,06 ms sürdü. Tek örneklem ve yerel veritabanı. TLS, tarayıcı, ağ ve M2-07 eşzamanlı yükü hariç. İki gerçek kullanıcı turu, ekran okuyucular, yönetilen ortam ve p75 saha ölçümleri açık. Hatalı kapsam veya yetki durumunda ilgili yazmaları kapat ve operatör yolunu koru.
 
 **24 December 2026 · M4c-06** · First review of 58d5080 preserved pending outcomes, time limits and filter state and improved focus, read-only mode and access history.
+
+**24 December 2026 · M4c-06** · Second review of 142397f kept locale through sign-in, preserved recovery references, rejected unchanged grants and added an offline retry path.

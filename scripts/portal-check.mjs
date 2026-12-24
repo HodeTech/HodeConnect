@@ -350,7 +350,16 @@ async function run() {
       errors.push(e.message);
       console.error(e.message);
     });
+    if (role === "guest" && width === 320)
+      await page.route("**/staff/v1/command", (route) => route.abort(), {
+        times: 1,
+      });
     await page.goto(origin);
+    if (role === "guest" && width === 320) {
+      await page.getByText("Tekrar dene").click();
+      await page.locator(".signin").waitFor();
+      await page.locator("#language").click();
+    }
     await page.locator(".signin").click();
     await page.getByText("· " + role, { exact: false }).click();
     await page.locator("nav button").first().waitFor();
@@ -403,9 +412,9 @@ async function run() {
     await reviewer.screenshot({ path: ".local/portal-decision.png" });
   await click(reviewer, "Approve");
   const guest = await visit("guest", 320);
-  await click(guest, "Daveti kabul et");
-  await click(guest, "Kabul et");
-  await guest.getByRole("heading", { name: "Mesajı izle" }).waitFor();
+  await click(guest, "Accept invitation");
+  await click(guest, "Accept");
+  await guest.getByRole("heading", { name: "Trace a message" }).waitFor();
   const phone = await visit("guest", 768);
   await click(phone, "Hesabım");
   await click(phone, "Oturumu kapat");

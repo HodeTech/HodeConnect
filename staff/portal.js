@@ -5,7 +5,14 @@ const $ = (s) => document.querySelector(s),
   dialog = $("#confirm").parentElement,
   drawer = $("#drawer"),
   note = $("#notice");
-let english = false,
+function locale() {
+  try {
+    return sessionStorage.getItem("hc-language") === "en";
+  } catch {
+    return false;
+  }
+}
+let english = locale(),
   user,
   dirty = false,
   epoch = 0,
@@ -247,7 +254,11 @@ function pendingNotice(id) {
     ),
     button(t("Sonucu kontrol et", "Check outcome"), async () => {
       const res = await command("result", { id });
-      if (res.state !== "pending") pendingNotice();
+      if (res.state !== "pending") {
+        pendingNotice();
+        if (res.state === "applied" && !dirty && current)
+          await navigate(current);
+      }
       notice(status(res.state) + " · " + id);
     }),
   );
@@ -417,7 +428,14 @@ async function command(action, fields = {}) {
     "delete",
     "disable",
   ].includes(action);
-  if (write && pending && action !== "close")
+  if (
+    write &&
+    pending &&
+    !(
+      action === "close" &&
+      (fields.target === user.id || fields.target === "all")
+    )
+  )
     throw Object.assign(Error(), { operation: pending });
   const operation = write ? crypto.randomUUID() : undefined,
     old = epoch;
@@ -604,6 +622,21 @@ function detail(item) {
       data.until = until.value
         ? new Date(until.value + "Z").toISOString()
         : null;
+      if (
+        item.status === "active" &&
+        item.role === data.role &&
+        (item.until_at ?? null) === data.until
+      ) {
+        selectRole.setCustomValidity(
+          t(
+            "Rol ve süre aynı. Değişiklik gerekmiyor.",
+            "Role and end date are unchanged.",
+          ),
+        );
+        selectRole.reportValidity();
+        selectRole.setCustomValidity("");
+        return;
+      }
       if (data.until && Date.parse(data.until) <= Date.now()) {
         until.focus();
         until.setCustomValidity(
@@ -628,15 +661,25 @@ function detail(item) {
       "stack",
       person(item),
       el("strong", user.scope),
-      el("p", role(item.role) + " → " + role(data.role)),
       el(
         "p",
-        data.role
-          ? powers(data.role)
-          : t(
-              "Bu kapsamdaki erişim kaldırılır.",
-              "Access to this scope will end.",
-            ),
+        action === "cancel"
+          ? role(item.proposed)
+          : role(item.role) + " → " + role(data.role),
+      ),
+      el(
+        "p",
+        action === "cancel"
+          ? t(
+              "Yalnızca bekleyen davet iptal edilir.",
+              "Only the pending invitation will be cancelled.",
+            )
+          : data.role
+            ? powers(data.role)
+            : t(
+                "Bu kapsamdaki erişim kaldırılır.",
+                "Access to this scope will end.",
+              ),
       ),
       el("small", data.reason + (data.role ? " · " + date(data.until) : "")),
     );
@@ -1059,6 +1102,7 @@ function account() {
             t("Yeniden giriş yap", "Sign in again"),
             destination.scope + " · " + destination.domain,
             async () => {
+              if (pending) throw Object.assign(Error(), { operation: pending });
               await command("close", { target: user.id });
               reset();
               location.replace(
@@ -1123,6 +1167,12 @@ function account() {
         ),
       ),
     );
+    const row = sessions.lastElementChild;
+    const description = row.querySelector("small");
+    description.id = "session-" + s.id;
+    row
+      .querySelector("button")
+      .setAttribute("aria-describedby", description.id);
   }
   sessions.append(
     button(
@@ -1159,15 +1209,14 @@ async function logout(target) {
   }
   if (target === user.id || target === "all") signIn();
   else {
-    await refresh();
     await navigate("account");
   }
 }
-async function navigate(name, push = false) {
+async function navigate(name, push = false, known = false) {
   if (!leave()) return;
   dirty = false;
   const old = epoch;
-  if (name === "account") await refresh();
+  if (name === "account" && !known) await refresh();
   current = name;
   if (push) history.pushState({ name }, "", "/");
   for (const b of $("nav").children)
@@ -1238,7 +1287,7 @@ async function start() {
   );
   const first = current ?? (user.offers.length ? "account" : screens()[0]);
   history.replaceState({ name: first }, "", "/");
-  await navigate(first);
+  await navigate(first, false, true);
 }
 function labels() {
   document.documentElement.lang = t("tr", "en");
@@ -1252,6 +1301,11 @@ $("#language").onclick = () =>
     if (!leave()) return;
     dirty = false;
     english = !english;
+    try {
+      sessionStorage.setItem("hc-language", t("tr", "en"));
+    } catch {
+      /* preference is optional */
+    }
     labels();
     if (user) {
       schedule();
@@ -1294,7 +1348,11 @@ run(async () => {
     await refresh();
   } catch (e) {
     if (e.status === 401) return signIn();
-    throw e;
+    signIn(t("Oturum bilgisi alınamadı.", "Session unavailable."));
+    view.firstChild.append(
+      button(t("Tekrar dene", "Retry"), () => location.reload()),
+    );
+    return;
   }
   await start();
 });

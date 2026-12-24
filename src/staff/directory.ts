@@ -88,7 +88,7 @@ const zero = "00000000-0000-0000-0000-000000000000";
 async function member(db: DB, s: string, id: string) {
   return (
     await db.query(
-      `select status,role,revision,(${live}) as active from member where scope=$1 and person=$2`,
+      `select status,role,until_at,revision,(${live}) as active from member where scope=$1 and person=$2`,
       [s, id],
     )
   ).rows[0];
@@ -190,6 +190,12 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
     await revoke(db, c.target, s, state);
     return { state, revision: m.revision + 1 };
   }
+  if (
+    m?.active &&
+    m.role === c.role &&
+    (m.until_at?.getTime() ?? null) === (c.until ? Date.parse(c.until) : null)
+  )
+    throw new Denied(409, "unchanged");
   if (c.role === "editor" && !s.endsWith("/development")) throw new Denied();
   if (c.until && Date.parse(c.until) <= Date.now()) throw new Denied(422);
   await db.query(

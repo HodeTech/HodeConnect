@@ -184,6 +184,20 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     await assert.rejects(read(old, profile), fails(401));
   const session = wins[0]!.value.token!;
   assert.equal((await read(session, profile, two)).role, "support");
+  await assert.rejects(
+    one.execute(
+      admin,
+      req({
+        action: "request",
+        target: guest,
+        revision: 1,
+        reason,
+        role: "support",
+        until: null,
+      }),
+    ),
+    fails(409),
+  );
   const phone = await open("guest");
   await two.execute(
     session,
