@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4c-07** · [Keep an existing demo running when a local port is occupied and use the actual loopback callback](docs/roadmap/phases/04c-platform/experience.md).
+
 - **25 December 2026 · M4c-06…08, M4b-03…04** · [Shared task screens](docs/roadmap/phases/04c-platform/experience.md), one-command synthetic portal and API console, message timeline, delivery and cost drilldown, application status and template search. Private authentication remains separate.
 - **M4c-02, M4c-08, M3-01, M3-05** · [Private inventory handoff](docs/roadmap/phases/04c-platform/delivery.md), [backend integration guide and working client](docs/integrations/email.md), `pnpm mail:check`, `pnpm test:integration` and [read-only account check](docs/runbooks/amazon.md). Public API and schema unchanged. No production activation.
 

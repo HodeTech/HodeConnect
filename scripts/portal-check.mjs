@@ -109,10 +109,21 @@ async function update() {
     );
 }
 let browser, portal, idp, api, interval, explorer;
-async function listen(server, port = 0) {
-  server.listen(port, "127.0.0.1");
-  await once(server, "listening");
-  return "https://127.0.0.1:" + server.address().port;
+async function listen(server, port = 0, protocol = "https") {
+  try {
+    server.listen(port, "127.0.0.1");
+    await once(server, "listening");
+  } catch (error) {
+    if (!port || error.code !== "EADDRINUSE") throw error;
+    if (demo)
+      console.warn(
+        "Port " +
+          port +
+          " kullanımda. Bu oturum için terminaldeki adresleri ayrı bir tarayıcı profilinde açın.",
+      );
+    return listen(server, 0, protocol);
+  }
+  return protocol + "://127.0.0.1:" + server.address().port;
 }
 const appUI = assets();
 async function run() {
@@ -172,9 +183,7 @@ async function run() {
   const ready = await Promise.race([once(api, "message"), once(api, "exit")]);
   assert.ok(ready[0]?.port);
   explorer = createExplorer(app, writer, ready[0].port);
-  explorer.listen(demo ? 3141 : 0, "127.0.0.1");
-  await once(explorer, "listening");
-  const consoleOrigin = "http://127.0.0.1:" + explorer.address().port;
+  const consoleOrigin = await listen(explorer, demo ? 3141 : 0, "http");
   const work = new Work(
     app,
     token,
@@ -299,7 +308,11 @@ async function run() {
   };
   // Allocate an ephemeral TLS listener before constructing its fixed callback.
   portal = createServer(tls);
-  const origin = await listen(portal, demo ? 3143 : 0);
+  // In browser tests occupy the preferred port with our own IdP. Its
+  // listener must survive and the callback must use the actual portal port.
+  const preferred = process.argv[2] === "portal-check" ? idp.address().port : 0;
+  const origin = await listen(portal, demo ? 3143 : preferred);
+  assert.notEqual(origin, providerOrigin);
   redirect = origin + "/staff/v1/callback";
   const identity = new Identity(db, boundary, config, redirect);
   const replica = () =>

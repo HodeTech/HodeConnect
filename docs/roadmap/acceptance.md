@@ -321,3 +321,5 @@ Synthetic verification passed on Ubuntu 24.04 for the [PR](https://github.com/Ho
 | M4b-03, M4b-04, M4c-06, M4c-07 · T03, T09, T13, T37, T44, T45 | [Portal and shared email views](phases/04c-platform/experience.md) passed synthetic role, message, finance, template and narrow-screen checks. | Managed sign-in, real user tasks, invoice reconciliation and field measurements. |
 | M4c-02, M4c-08 · T03, T05, T12, T39, T40, T46 | [Three private plan checks and OCI rehearsal](phases/04c-platform/delivery.md). [Three product scopes](../../test/integration.test.ts) passed mTLS discovery, replay, delivery or cancellation, event and isolation checks. | Real private network, deployment, application owners and independent approval. |
 | M3-01, M3-05 · T11, T14 | [Regional account read](phases/03-ses/qualification.md#regional-status) confirmed both domains and denied production access. | Sender alignment, reply routing, approved production access and quota, feedback and provider qualification. |
+
+25 December 2026 · M4c-07, T44 · [Concurrent local demos](phases/04c-platform/experience.md) use the assigned loopback URL for login and callback. Hosted origin controls unchanged.

@@ -64,3 +64,5 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 **Durdurma.** Panel yazmalarını kilitle, oturumları geçersiz kıl ve [özel operatör yolunu](../../../runbooks/access.md) koru. Kurulum uyuşmazlığında gönderimi dondur. [Geri dönüş planı](delivery.md) üyelik iptallerini, kuyruk ve maliyet kayıtlarını korur. Sonuçları [kabul kaydına](../../acceptance.md) ekle.
 
 [Yerel test sonuçları](../../acceptance.md#m4c-local-results) · [Genel sıra](../../README.md) · [Sürüm notları](../../../../CHANGELOG.md)
+
+**M4c-07** · [Keep an existing demo running when a local port is occupied and use the actual loopback callback](experience.md).
