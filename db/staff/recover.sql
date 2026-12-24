@@ -13,6 +13,6 @@ delete from staff.challenge;
 delete from staff.sessions;
 update staff.invitation set status='cancelled',revision=revision+1 where status in ('requested','approved');
 update staff.member set status='suspended',revision=revision+1 where status='active';
-insert into staff.event(role,action,target,reason,operation,outcome)
-select 'owner','recovery',generation::text,ticket,gen_random_uuid(),'locked' from new_epoch;
+insert into staff.event(role,action,target,reason,operation,outcome,details)
+select 'owner','recovery',generation::text,ticket,gen_random_uuid(),'locked',jsonb_build_object('generation',generation) from new_epoch;
 commit;

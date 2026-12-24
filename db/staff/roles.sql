@@ -6,8 +6,10 @@ grant select,insert,update,delete on staff.sessions,staff.challenge,staff.thrott
 grant select,insert on staff.event to hc_panel;
 grant select,insert,update,delete on staff.eligible,staff.person,staff.member,
  staff.sessions,staff.invitation,staff.challenge to hc_sync;
-grant select,insert,update on staff.install to hc_sync;
+grant select,insert(issuer,generation,synced,sequence),update(synced,sequence) on staff.install to hc_sync;
 grant select,update on staff.operation to hc_sync;
 grant insert on staff.event to hc_sync;
 grant select on staff.event,staff.archived to hc_archive;
 grant insert(seq) on staff.archived to hc_archive;
+
+grant select(generation) on staff.install to hc_archive;

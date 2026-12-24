@@ -19,6 +19,26 @@
         "responses": {
           "303": {
             "description": "Continue in the browser at the fixed destination"
+          },
+          "429": {
+            "description": "Retry later",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 429
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Unavailable, reconcile any write",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 503
+                }
+              }
+            }
           }
         }
       }
@@ -892,7 +912,47 @@
                   "scope",
                   "command"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "if": {
+                  "properties": {
+                    "command": {
+                      "properties": {
+                        "action": {
+                          "enum": [
+                            "close",
+                            "extend",
+                            "switch",
+                            "request",
+                            "decide",
+                            "accept",
+                            "cancel",
+                            "suspend",
+                            "remove",
+                            "pause",
+                            "revoke",
+                            "create",
+                            "save",
+                            "publish",
+                            "disable",
+                            "delete"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "operation"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "operation"
+                    ]
+                  }
+                }
               }
             }
           }

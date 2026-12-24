@@ -149,10 +149,18 @@ export class Service {
       }
       const work = this.work.get(a.scope);
       if (!work) throw new Denied();
-      const body = await work.run(command.parse(c), a.role);
-      await authorize(db, this.b, token);
-      return { body };
+      return { work, read: command.parse(c), role: a.role };
     });
+    if (response && "work" in response && response.work) {
+      const body = await response.work.run(response.read, response.role);
+      await tx(this.pool, async (db) => {
+        await lock(db);
+        const current = await authorize(db, this.b, token);
+        if (current.scope !== r.scope || current.role !== response.role)
+          throw new Denied();
+      });
+      return { body };
+    }
     if (!response && write)
       return this.dispatch(token, r.operation!, c, r.scope!);
     if (!response) throw new Denied(503);

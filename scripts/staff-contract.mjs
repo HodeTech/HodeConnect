@@ -70,6 +70,39 @@ const redirect = {
     303: { description: "Continue in the browser at the fixed destination" },
   },
 };
+const schema = {
+  ...z.toJSONSchema(envelope, { io: "input" }),
+  if: {
+    properties: {
+      command: {
+        properties: {
+          action: {
+            enum: [
+              "close",
+              "extend",
+              "switch",
+              "request",
+              "decide",
+              "accept",
+              "cancel",
+              "suspend",
+              "remove",
+              "pause",
+              "revoke",
+              "create",
+              "save",
+              "publish",
+              "disable",
+              "delete",
+            ],
+          },
+        },
+      },
+    },
+  },
+  then: { required: ["operation"] },
+  else: { not: { required: ["operation"] } },
+};
 const doc = {
   openapi: "3.1.0",
   info: { title: "HodeConnect private staff", version: "1.0.0" },
@@ -79,7 +112,15 @@ const doc = {
     },
   },
   paths: {
-    "/staff/v1/login": { get: redirect },
+    "/staff/v1/login": {
+      get: {
+        responses: {
+          ...redirect.responses,
+          429: responses[429],
+          503: responses[503],
+        },
+      },
+    },
     "/staff/v1/callback": { get: redirect },
     "/staff/v1/command": {
       post: {
@@ -103,7 +144,7 @@ const doc = {
           content: {
             "application/json": {
               examples,
-              schema: z.toJSONSchema(envelope, { io: "input" }),
+              schema,
             },
           },
         },

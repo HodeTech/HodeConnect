@@ -86,7 +86,7 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
       union all select p.id,e.scope from eligible e join person p on p.id=e.person
         join incoming i on i.sub=p.subject where not e.scope=any(i.scopes) and p.factor=i.factor;
       analyze lost;
-      delete from sessions s using lost l where s.person=l.id and (l.scope is null or s.scope=l.scope);
+      delete from sessions s using lost l where s.person=l.id and (l.scope is null or s.scope=l.scope or s.scope is null);
       update member m set status='removed',revision=revision+1 from lost l where m.person=l.id and (l.scope is null or m.scope=l.scope) and m.status='active';
       update invitation i set status='cancelled',revision=revision+1 from lost l where l.id in(i.target,i.requester,i.approver) and (l.scope is null or i.scope=l.scope) and i.status in('requested','approved')`);
     await db.query(
@@ -107,6 +107,10 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
     );
     await db.query(`delete from eligible e using person p where p.id=e.person and not exists(select from incoming i where i.sub=p.subject and e.scope=any(i.scopes));
  insert into eligible select unnest(scopes),p.id from incoming i join person p on p.subject=i.sub on conflict do nothing`);
+    await db.query(
+      "insert into install(issuer,generation,synced,sequence) values($1,$2,$3,$4) on conflict(singleton) do update set synced=excluded.synced,sequence=excluded.sequence",
+      [b.issuer, b.generation, data.at, data.sequence],
+    );
     if (!prior) {
       if (
         !data.setup ||
@@ -137,10 +141,6 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
         }
       }
     }
-    await db.query(
-      "insert into install(issuer,generation,synced,sequence) values($1,$2,$3,$4) on conflict(singleton) do update set synced=excluded.synced,sequence=excluded.sequence",
-      [b.issuer, b.generation, data.at, data.sequence],
-    );
   });
 }
 export async function reconcile(

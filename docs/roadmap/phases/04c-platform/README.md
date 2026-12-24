@@ -53,3 +53,5 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 **M4c-02** · [Second review of 0a4112f isolated each drift run and verified workload fingerprints with independently pinned fixtures](delivery.md).
 
 **M4c-05** · [First review of 1828464 covered recovery sync, bulk revocation, canonical operation details, pre-dispatch denial, editor readiness, invoice fallback and canary feedback](access.md).
+
+**M4c-05** · [Second review of 3c81f22 bound archival to the installation, restricted sync grants, invalidated obsolete selection sessions and aligned private OpenAPI examples](access.md).

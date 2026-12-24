@@ -225,6 +225,7 @@ async function prepare(port) {
         "set role hm_migrator;" +
           readFileSync("db/staff/001.sql", "utf8") +
           readFileSync("db/staff/roles.sql", "utf8") +
+          "alter table staff.install alter column readonly set default false;" +
           "reset role;",
       );
       const { verifyGrants } = await import("./upgrade-check.mjs");

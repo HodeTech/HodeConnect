@@ -102,16 +102,23 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   await assert.rejects(archive.query("select * from staff.person"));
   await synchronize(sync, b, { ...input(1), setup });
   await assert.rejects(synchronize(sync, b, { ...input(2), setup }));
-  await sync.query("update staff.install set readonly=false");
+  await assert.rejects(sync.query("update staff.install set readonly=false"));
   const admin = await authenticate(p);
   const open = (name: string) => login(p, b, name, now(), "");
   const approver = await open("approver");
+  const reading = Promise.withResolvers<void>(),
+    resume = Promise.withResolvers<void>();
   const attempts: string[] = [];
   const work = new Map([
     [
       scope,
       {
-        run: async () => {
+        run: async (command: { action: string }) => {
+          if (command.action === "find") {
+            reading.resolve();
+            await resume.promise;
+            return {};
+          }
           attempts.push("attempt");
           throw Error("uncertain");
         },
@@ -173,6 +180,8 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   ]);
   const wins = outcomes.filter((x) => x.status === "fulfilled");
   assert.equal(wins.length, 1);
+  for (const old of [candidate, other])
+    await assert.rejects(read(old, profile), fails(401));
   const session = wins[0]!.value.token!;
   assert.equal((await read(session, profile, two)).role, "support");
   const phone = await open("guest");
@@ -182,10 +191,18 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   );
   await assert.rejects(read(phone, profile), fails(401));
   const fresh = await open("guest");
+  const delayed = read(
+    fresh,
+    { action: "find", id: "msg_0123456789abcdef" },
+    two,
+  );
+  await reading.promise;
   await one.execute(
     admin,
     req({ action: "suspend", target: guest, revision: 1, reason }),
   );
+  resume.resolve();
+  await assert.rejects(delayed, fails(401));
   await assert.rejects(read(session, profile, two), fails(401));
   await assert.rejects(read(fresh, profile), fails(401));
   await assert.rejects(open("guest"), fails(401));
@@ -292,13 +309,17 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     "update staff.install set synced=now()-interval '61 seconds'",
   );
   await assert.rejects(read(approver, profile), fails(503));
+  await assert.rejects(
+    exportArchive(archive, randomUUID(), async () => {}),
+    /Stale archive/,
+  );
   const records = new Map<string, Buffer>();
   await assert.rejects(
-    exportArchive(archive, async () => {
+    exportArchive(archive, generation, async () => {
       throw Error("offline");
     }),
   );
-  await exportArchive(archive, async (seq, data) => {
+  await exportArchive(archive, generation, async (seq, data) => {
     records.set(seq, data);
   });
   const history = Array.from(records.values(), (r) => JSON.parse(r.toString()));
@@ -310,10 +331,11 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
         row.details.id === (accept.command as any).target,
     ),
   );
+  assert.ok(history.every((row) => row.details.generation === generation));
   assert.ok(records.size > 10);
   assert.equal(
     (
-      await exportArchive(archive, async () => {
+      await exportArchive(archive, generation, async () => {
         throw Error();
       })
     ).records,

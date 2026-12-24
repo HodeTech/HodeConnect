@@ -44,7 +44,7 @@ export async function authorize(
  from sessions s join person p on s.person=p.id and p.enabled
  left join (select * from member where ${live}) m on m.scope=s.scope and m.person=s.person and m.revision=s.revision
  where s.token=$1 and s.generation=$2 and s.ends>clock_timestamp() and s.touched>clock_timestamp()-interval '15 minutes'
- and (s.scope is null or (s.scope=any($3) and m.person is not null)) for update of s`,
+ and ((s.scope is null and (exists(select from member where person=s.person and scope=any($3) and ${live}) or exists(select from invitation where target=s.person and status='approved' and scope=any($3) and expires>clock_timestamp() and (until_at is null or until_at>clock_timestamp())))) or (s.scope=any($3) and m.person is not null)) for update of s`,
       [digest(token), b.generation, b.scopes],
     )
   ).rows[0];

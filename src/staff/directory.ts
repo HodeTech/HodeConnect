@@ -107,6 +107,9 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
     ).rows[0];
     if (!i || i.revision !== c.revision) throw new Denied(412);
     if (c.action === "cancel") {
+      await db.query("delete from sessions where person=$1 and scope is null", [
+        i.target,
+      ]);
       await db.query(
         "update invitation set status='cancelled',revision=revision+1 where id=$1",
         [i.id],
@@ -152,6 +155,9 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
       "update invitation set status='accepted',revision=revision+1 where id=$1",
       [i.id],
     );
+    await db.query("delete from sessions where person=$1 and scope is null", [
+      a.person,
+    ]);
     return {
       revision: result.rows[0].revision,
       state: "active",

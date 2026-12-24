@@ -74,7 +74,7 @@ export async function revoke(
   status: string,
 ) {
   await db.query(
-    "delete from sessions where person=$1 and (scope=$2 or $2 is null)",
+    "delete from sessions where person=$1 and (scope=$2 or $2 is null or scope is null)",
     [id, scope],
   );
   await db.query(

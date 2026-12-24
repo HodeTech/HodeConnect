@@ -49,9 +49,7 @@ function library(dir: string, app: string) {
   const tls = tlsConfig(dir);
   const token = protectedFile(join(dir, "token")).toString().trim();
   return {
-    workload: new X509Certificate(
-      protectedFile(join(dir, "cert.pem"), 65536, true),
-    ).fingerprint256
+    workload: new X509Certificate(tls.cert as Buffer).fingerprint256
       .replaceAll(":", "")
       .toLowerCase(),
     token,
@@ -160,28 +158,37 @@ async function main() {
       if (mode === "archive") {
         const result = await archive(
           await pool("hc_archive"),
+          plan.generation,
           async (seq, bytes) => {
             const path = join(
               dir,
               "archive",
               plan.generation + "-" + seq + ".json",
             );
-            let fd;
+            let fd,
+              created = false;
             try {
               fd = openSync(path, "wx", 0o400);
+              created = true;
             } catch (e) {
               if (
                 (e as NodeJS.ErrnoException).code !== "EEXIST" ||
                 !protectedFile(path).equals(bytes)
               )
                 throw e;
-              return;
+              fd = openSync(path, "r");
             }
             try {
-              writeFileSync(fd, bytes);
+              if (created) writeFileSync(fd, bytes);
               fsyncSync(fd);
             } finally {
               closeSync(fd);
+            }
+            const folder = openSync(join(dir, "archive"), "r");
+            try {
+              fsyncSync(folder);
+            } finally {
+              closeSync(folder);
             }
           },
         );

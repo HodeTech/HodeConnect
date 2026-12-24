@@ -52,3 +52,7 @@
 [İşletim rehberi](../../../runbooks/staff.md) ve [özel sözleşme](../../../../contracts/staff.openapi.json) geçerlidir. [PostgreSQL deneyi](../../../../test/identity.test.ts) iki ayrı havuz ve sunucu nesnesiyle ilk kurulum, imzalı yanıt, PKCE, düşük doğrulama düzeyi, yinelenen dönüş, rol ve davet yarışı, kapatma ve yeniden katılma, gecikmiş eşitleme, kesilen işlem, uzlaştırma ve arşiv kesintisini sınar. macOS arm64, Node 22, PostgreSQL 16, `pnpm build && node scripts/local.mjs platform`. OIDC taşıması testte sentetiktir. Gerçek WebAuthn, kurumsal tam yansıtma, korunan arşiv, ağ ve veri sahibi onayı açık. Geri dönüşte paneli kapat, [kurtarma kilidini](../../../../db/staff/recover.sql) koru, kuyruk ve denetim geçmişini silme.
 
 **24 December 2026 · M4c-05** · First review of 1828464 covered recovery sync, bulk revocation, canonical operation details, pre-dispatch denial, editor readiness, invoice fallback and canary feedback.
+
+**24 December 2026 · M4c-05** · Second review of 3c81f22 bound archival to the installation, restricted sync grants, invalidated obsolete selection sessions and aligned private OpenAPI examples.
+
+M4c-05 · An interrupted read releases database locks before the remote call. A second authorization on completion rejects its stale result. Tested concurrent suspension with a deferred lookup. The editor checks the exact certificate used by its transport.
