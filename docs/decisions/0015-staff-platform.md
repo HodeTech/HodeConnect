@@ -1,6 +1,6 @@
 # 0015 · Personel kimliği ve ortamların ayrılması
 
-24 Aralık 2026 · **Öneri** · [M4c-01…10](../roadmap/phases/04c-platform/README.md) · Ürün, platform, güvenlik, veri sorumlusu ve operasyon. [0013](0013-controlled-release.md) kapsamındaki barındırılan kimlik ve çoklu oturum kararı burada yeniden ele alınıyor. [0014](0014-amazon-console.md) tek kullanıcılı yerel Amazon denemesi için geçerliliğini korur.
+24 Aralık 2026 · **Yerel uygulama kararı · saha onayı açık** · [M4c-01…10](../roadmap/phases/04c-platform/README.md) · Ürün, platform, güvenlik, veri sorumlusu ve operasyon. [0013](0013-controlled-release.md) kapsamındaki barındırılan kimlik ve çoklu oturum kararı burada yeniden ele alınıyor. [0014](0014-amazon-console.md) tek kullanıcılı yerel Amazon denemesi için geçerliliğini korur.
 
 ## Mevcut akış
 
@@ -64,3 +64,18 @@ Her ortamın personel sunucusu, verisi, erişim sınırı ve anahtarları ayrıd
 24 Aralık 2026 · M4c-01, M4c-03, M4c-05, M4c-08, M4c-10. İlk yönetici tek başına ikinci kişiyi oluşturmak zorunda kalmasın diye bağımsız onaylayan da tek kullanımlık kurulum kapsamına alındı. [Kayıt kuralları](../../src/access/registry.ts) nedeniyle düzenlemeyi ayrı bir geliştirme kapsamına, test kurulumunu `staging` kapsamına ayırdık. M4c test kurulumu M4b saha incelemesine girdi sağlayabilir. M4c’deki personel onayı, bağımsız üretim dağıtım izni yerine kullanılamaz. Teknik tasarım, bağımsız güvenlik ve veri sorumlusu onayını bekliyor.
 
 Dış müşteriler, ortak kimlik sağlayıcı değişimi, üretimden şablon yazımı, birden çok üretim kapsamının tek süreçte birleştirilmesi, bölge değişikliği veya yeni sürekli bulut yetkisi bu kararı yeniden açar. [Erişim](../roadmap/phases/04c-platform/access.md) ve [dağıtım](../roadmap/phases/04c-platform/delivery.md) planları test ve durdurma koşullarını içerir.
+
+## Uygulama öncesi inceleme · 24 Aralık 2026
+
+M4c-01…10, `51499c5`. [Modül sınırı](0004-module-boundaries.md), [mevcut personel rolleri](0013-controlled-release.md), [yerel SES denemesi](0014-amazon-console.md), [erişim](../runbooks/access.md), [özel süreçler](../runbooks/private.md), [veri](../engineering/data.md), [kurtarma](../runbooks/recovery.md) ve [paketleme](../engineering/delivery.md) ile karşılaştırdık. Yeni bir paralel karar yerine bu kaydı uygulama için kesinleştirdik.
+
+| İnceleme | Uygulama kararı ve sınama |
+| --- | --- |
+| Kurum sağlayıcısı belirlenmemiş | Referans profil [Keycloak](https://www.keycloak.org/docs/latest/server_admin/) OIDC. Kurumsal alternatif aynı sözleşmeyi sağlamalı. Ayrı realm/istemci, sabit `iss`, kalıcı `sub`, kayıtlı HTTPS dönüşü, zorunlu kullanıcı doğrulamalı WebAuthn akışına özel `acr` ve güncel `auth_time` gerekiyor. Sadece bir MFA etiketi bağımsız kanıt sayılmaz. Ayrı kimlik sorumlusu kayıp faktörü kurtarır. M0-03 için konum, erişilebilirlik, kişi başına maliyet, işletim ve yedek yönetici onayı beklenir. |
+| Giriş ve ayrılma farklı kanıtlar gerektiriyor | [OIDC](https://openid.net/specs/openid-connect-core-1_0.html) ve [PKCE](https://www.rfc-editor.org/rfc/rfc9700.html) giriş içindir. Korumalı eşitleyici tam kurum envanterini zaman ve sıra bilgisiyle taşır. Kayıp kişi veya faktör değişimi eski erişimi düşürür. Tarayıcı bu akışı yönetemez. Deney kimliklerini yalnız yalıtılmış testte kullan. |
+| Rol değişiminde eski ve yeni iznin birleşmesi | Her atama tek kapsam ve tek rol. Değişiklikte eski yetki ve oturum derhal kapanır, yeni rol onay ve kabul bekler. Bir kişi birden çok kapsama üye olabilir. Her seçimin yetkisi bağımsızdır. Üretimde süreç başına tek kapsam korunur. |
+| Oturumun yedekten dönmesi | Kimlik deposu kendi geçiş dizisini, kilidini ve rollerini kullanır. Yedekten dönüşte dışarıdan verilen güven neslini değiştir. Üyelik, davet ve eski işlemleri bağımsız kayıttan karşılaştır. Kimlik eşitleme tek başına rol veremez. |
+| Altyapı ve bütçe | Özel Avrupa ağı ve hazır yönetilen erişim sınırı önkoşuldur. [OpenTofu durum şifreleme](https://opentofu.org/docs/language/state/encryption/), kilitli uzak arka uç ve ayrı proje kimliği için ortam başına ayrı işlem gerekir. Plan, sahadaki ağ ve maliyet kanıtından bağımsız denenecek. |
+| Yanlış sürüm veya eksik yayın yetkisi | Katkı iş akışının yetkileri artmaz. Paket, ortam teyidi, bağımsız üretim onayı, personel yazma ve gönderim beş ayrı karardır. Denetim, sürüm veya veri belirsizse ilgili yol kapalı kalır. |
+
+**İkinci okuma.** E-posta ile otomatik bağlama, operatörün kendine hak vermesi, toplu yedekten güven geri gelmesi ve demo kodunun barındırılan pakete girmesi kabul edilemez. Test ve üretim alan adları ayrı tutulur. Kurumsal kimlik ve bağımsız kullanıcı testleri doğrulanana dek menüler değiştirilebilir. Gerçek deneme, canlı kurulum ve insan onayı yerine yerel laboratuvar sonucu yazılmaz.

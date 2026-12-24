@@ -1,8 +1,8 @@
 # M4c · Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı
 
-**24 Aralık 2026 · Planlandı.** Hedef, her çalışanın kendi kurumsal kimliğiyle yetkili olduğu uygulamaya ulaşması ve ekibin aynı sürümü testten üretime güvenle taşıması. Bu plan hesap açmaz, kaynak kurmaz, gönderim veya yayın izni vermez.
+**24 Aralık 2026 · Yerel geliştirme.** Hedef, her çalışanın kendi kurumsal kimliğiyle yetkili olduğu uygulamaya ulaşması ve ekibin aynı sürümü testten üretime güvenle taşıması. Bu plan hesap açmaz, kaynak kurmaz, gönderim veya yayın izni vermez.
 
-[Panel taslağını aç](preview.html) · [Kullanıcı akışları ve ölçüm](experience.md) · [Mimari karar önerisi 0015](../../../decisions/0015-staff-platform.md) · [Dağıtım ve kurtarma](delivery.md) · [Kabul senaryoları](../../acceptance.md#m4c-plan)
+[Panel taslağını aç](preview.html) · [Kullanıcı akışları ve ölçüm](experience.md) · [Mimari karar 0015](../../../decisions/0015-staff-platform.md) · [Dağıtım ve kurtarma](delivery.md) · [Kabul senaryoları](../../acceptance.md#m4c-plan)
 
 ## Başlangıç ve kapsam
 
@@ -14,8 +14,8 @@
 
 | ID | State | Teslimat ve sorumlu | Cases | Plan |
 | --- | --- | --- | --- | --- |
-| M4c-01 | planned | Ürün, UX ve platform. Kapsam/ortam sözleşmesi, rol matrisi, görev akışları, taslak değerlendirmesi ve kimlik sağlayıcı seçimi | T09, T39, T44 | [Tasarım ve kararlar](experience.md) |
-| M4c-02 | planned | Platform. Hetzner projeleri, tekrarlanabilir kurulum, özel ağ, TLS, gizli bilgiler, bütçe ve ortam sapması kontrolü | T12, T39, T40 | [Altyapı](delivery.md) |
+| M4c-01 | active | Ürün, UX ve platform. Kapsam/ortam sözleşmesi, rol matrisi, görev akışları, taslak değerlendirmesi ve kimlik sağlayıcı seçimi | T09, T39, T44 | [Tasarım ve kararlar](experience.md) |
+| M4c-02 | active | Platform. Hetzner projeleri, tekrarlanabilir kurulum, özel ağ, TLS, gizli bilgiler, bütçe ve ortam sapması kontrolü | T12, T39, T40 | [Altyapı](delivery.md) |
 | M4c-03 | planned | Backend ve erişim sorumlusu. Personel dizini, ilk yöneticiler, davet, süreli üyelik, askıya alma, ayrılma ve yeniden davet | T09, T12, T41 | [Yaşam döngüsü](access.md) |
 | M4c-04 | planned | Kimlik ekibi. Kurumsal oturum açma, güçlü ikinci faktör, yeniden doğrulama, cihaz oturumları, çıkış ve kurtarma | T09, T42 | [Oturumlar](access.md) |
 | M4c-05 | planned | Backend ve güvenlik. Kapsam bazlı yetkilendirme, ikinci kişi onayı, kalıcı denetim, iptal ve belirsiz işlem uzlaştırması | T05, T09, T43 | [Yetki ve denetim](access.md) |

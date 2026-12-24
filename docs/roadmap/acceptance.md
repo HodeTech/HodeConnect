@@ -288,3 +288,7 @@ Synthetic verification passed on Ubuntu 24.04 for the [PR](https://github.com/Ho
 | T03, T09, T13, T37 | [M4b-01…04](phases/04b-console/implementation.md) · Scoped roles, reports, bilingual staff views and template versioning | M4 acceptance, independent identity and audit, invoice reconciliation, accessibility and publication review. |
 
 [Product selection](phases/00-scope/README.md#decision-form) is still open. The merge authorizes no production route, customer data access or new sandbox send.
+
+### M4c local verification
+
+24 December 2026 · M4c-01, M4c-02 · T09, T39, T40, T44 · macOS arm64. [Role and isolation tests](../../test/platform.test.ts) and [mock network plans](phases/04c-platform/delivery.md) cover local checks. Field evidence remains open.

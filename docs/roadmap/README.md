@@ -45,7 +45,7 @@ Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/re
 
 ## Sıradaki işler
 
-**Geliştirme sırası.** [M4c-01…02](phases/04c-platform/README.md) ile panel tasarımı ve ortam sözleşmesini doğrula. Ardından M4c-03…05 ile kalıcı üyelik ve oturumları, M4c-06…07 ile rol bazlı deneyimi, M4c-08…10 ile paketleme, dağıtım ve kurtarma provalarını tamamla. [Karar önerisi 0015](../decisions/0015-staff-platform.md) mevcut yerel denemelerin sınırlarını korur.
+**Geliştirme sırası.** [M4c-01…02](phases/04c-platform/README.md) ile panel tasarımı ve ortam sözleşmesini doğrula. Ardından M4c-03…05 ile kalıcı üyelik ve oturumları, M4c-06…07 ile rol bazlı deneyimi, M4c-08…10 ile paketleme, dağıtım ve kurtarma provalarını tamamla. [Yerel karar 0015](../decisions/0015-staff-platform.md) mevcut yerel denemelerin sınırlarını korur.
 
 **Canlıya geçiş için paralel işler**
 
@@ -73,7 +73,7 @@ Her faz kendi görevlerini, giriş ve çıkış ölçütlerini, uygulama kayıtl
 | M3 | [Amazon SES doğrulaması](phases/03-ses/README.md) | blocked | M2, M2b, M2c | Altyapı, gönderici sahibi |
 | M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M2c, M3 | Ürün ekibi, operasyon |
 | M4b | [Yönetim deneyimi ve raporlama](phases/04b-console/README.md) | blocked | M4 | Ürün, arayüz, finans |
-| M4c | [Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı](phases/04c-platform/README.md) | planned | M2, M2b, M4b | Platform, güvenlik, UX, operasyon |
+| M4c | [Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı](phases/04c-platform/README.md) | active | M2, M2b, M4b | Platform, güvenlik, UX, operasyon |
 | M5 | [İkinci sağlayıcı ve geçiş](phases/05-portability/README.md) | planned | M4 | Backend, operasyon |
 | M6 | [İşlemsel e-posta, entegrasyonlar ve olası SMS kanalı](phases/06-service-mail/README.md) | planned | M4 | Ürün ekipleri, backend |
 | M7 | [İzinli ticari iletiler](phases/07-campaigns/README.md) | planned | M4, M6 | Veri sorumlusu, pazarlama |

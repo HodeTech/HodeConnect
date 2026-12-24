@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4c-01, M4c-02** · [Staff permissions and private environment plans](docs/roadmap/phases/04c-platform/delivery.md). No provisioning or delivery changes.
+
 - **24 December 2026 · M4c-01…10** · [Planned staff access, console and Hetzner delivery](docs/roadmap/phases/04c-platform/README.md). Added the [design proposal](docs/decisions/0015-staff-platform.md), offline interaction study and [T39–T48](docs/roadmap/acceptance.md#m4c-plan). No change to APIs, credentials, infrastructure or live delivery.
 
 - **24 December 2026 · M2-10, M3-02…03, M3-05, M4-01…05, M4b-01…04** · [PR #3 merged](docs/roadmap/acceptance.md#pr-3-merge). All nine rollout and staff tasks have completed local implementations. The [tracker](docs/roadmap/README.md) keeps provider qualification, product rollout and staff acceptance open. No deployment or production access change.

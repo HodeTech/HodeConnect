@@ -1,0 +1,147 @@
+import { z } from "zod";
+import { createHash } from "node:crypto";
+import { canonicalize } from "json-canonicalize";
+import { scope, type App } from "../access/registry.js";
+
+const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
+export const environment = z.enum(["development", "staging", "production"]);
+export const fullScope = z.string().refine((value) => {
+  const parts = value.split("/");
+  return (
+    parts.length === 4 &&
+    parts.slice(0, 3).every((p) => slug.safeParse(p).success) &&
+    environment.safeParse(parts[3]).success
+  );
+});
+export const staffRole = z.enum([
+  "admin",
+  "approver",
+  "operations",
+  "finance",
+  "support",
+  "editor",
+]);
+export type StaffRole = z.infer<typeof staffRole>;
+export const capabilities = {
+  admin: ["members", "request", "cancel", "remove", "suspend", "audit"],
+  approver: ["decide", "approvals", "audit"],
+  operations: ["report", "find", "controls", "pause", "revoke"],
+  finance: ["report"],
+  support: ["find"],
+  editor: [
+    "list",
+    "head",
+    "version",
+    "history",
+    "preview",
+    "create",
+    "save",
+    "publish",
+    "disable",
+    "delete",
+  ],
+} as const satisfies Record<StaffRole, readonly string[]>;
+export function permitted(role: StaffRole, action: string, target: string) {
+  return (
+    (role !== "editor" || target.endsWith("/development")) &&
+    (capabilities[role] as readonly string[]).includes(action)
+  );
+}
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const host = z
+  .string()
+  .max(253)
+  .regex(/^(?:[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/);
+const schema = z.strictObject({
+  version: z.literal(1),
+  environment,
+  project: z.string().regex(/^[1-9]\d{0,17}$/),
+  region: z.enum(["hel1", "fsn1", "nbg1"]),
+  domain: host,
+  scopes: z.array(fullScope).min(1).max(32),
+  database: slug,
+  issuer: z
+    .string()
+    .regex(/^https:\/\/[a-z0-9.-]+\/realms\/[a-z][a-z0-9-]{0,47}$/),
+  client: slug,
+  acr: z.literal("hc-webauthn"),
+  trustRoot: hash,
+  secretsVersion: z.int().positive(),
+  generation: z.uuid(),
+  monitor: host,
+  schema: z.strictObject({ service: z.literal(10), staff: z.literal(1) }),
+  image: hash,
+  registry: hash,
+  route: z.enum(["sink", "ses-canary"]),
+});
+export type Plan = z.infer<typeof schema>;
+export function fingerprint(value: unknown) {
+  return createHash("sha256").update(canonicalize(value)).digest("hex");
+}
+export function validatePlan(value: unknown) {
+  const p = schema.parse(value);
+  const production = p.environment === "production";
+  if (
+    production !== (p.route === "ses-canary") ||
+    (production && p.scopes.length !== 1) ||
+    new Set(p.scopes).size !== p.scopes.length ||
+    p.scopes.some((s) => !s.endsWith("/" + p.environment)) ||
+    !host.safeParse(new URL(p.issuer).hostname).success ||
+    new URL(p.issuer).href !== p.issuer ||
+    new Set([p.domain, p.monitor, new URL(p.issuer).hostname]).size !== 3
+  )
+    throw Error("Environment mismatch");
+  return p;
+}
+// Independent, read-only machine identity supplied outside the candidate bundle.
+const identity = z.strictObject({
+  environment,
+  project: schema.shape.project,
+  database: slug,
+  plan: hash,
+  image: hash,
+  secretsVersion: z.int().positive(),
+  trustRoot: hash,
+});
+export function bind(value: unknown, observed: unknown, apps: App[]) {
+  const p = validatePlan(value),
+    i = identity.parse(observed);
+  if (
+    i.plan !== fingerprint(p) ||
+    i.image !== p.image ||
+    i.project !== p.project ||
+    i.environment !== p.environment ||
+    i.database !== p.database ||
+    i.secretsVersion !== p.secretsVersion ||
+    i.trustRoot !== p.trustRoot ||
+    fingerprint(apps) !== p.registry ||
+    new Set(apps.map(scope)).size !== p.scopes.length ||
+    apps.length !== p.scopes.length ||
+    apps.some((a) => a.route.type !== p.route || !p.scopes.includes(scope(a)))
+  )
+    throw Error("Unapproved deployment");
+  return p;
+}
+export function isolate(values: unknown[]) {
+  const plans = values.map(validatePlan);
+  if (plans.length < 2) throw Error("Expected independent environments");
+  for (const key of [
+    "environment",
+    "project",
+    "database",
+    "client",
+    "issuer",
+    "trustRoot",
+    "generation",
+    "registry",
+  ] as const)
+    if (new Set(plans.map((p) => p[key])).size !== plans.length)
+      throw Error("Shared " + key);
+  const hosts = plans.flatMap((p) => [
+    p.domain,
+    p.monitor,
+    new URL(p.issuer).hostname,
+  ]);
+  if (new Set(hosts).size !== hosts.length) throw Error("Shared hostname");
+  return plans;
+}

@@ -56,3 +56,7 @@ Aşağıdakiler **önerilen hedeflerdir**. Mevcut ürün ölçümü veya erişil
 - **Performans.** Soğuk ve sıcak başlangıcı ayır. 4× CPU yavaşlatma, 10 Mbit/s, 100 ms gecikme, her dil ve cihaz sınıfında en az 30 tekrar. [Web Vitals](https://web.dev/articles/vitals) için p75 hedefleri LCP ≤2,5 sn, INP ≤200 ms ve CLS ≤0,1. Gerçek kullanım ile laboratuvar sonuçlarını ayrı tut. 10.000 sentetik üyede 20 eşzamanlı kullanıcı ve en az 1.000 okuma ile listeleme p95 ≤400 ms. Sorgu planını ve M2-07 yükü altındaki gönderim etkisini karşılaştır. İmleçli sayfalama, istek iptali ve ölçülü yenileme kullan. Telemetriye kişi, içerik, arama veya oturum kimliği ekleme.
 
 [Tarayıcı testleri](../../../../scripts/staff-check.mjs) ve [sunucu testleri](../../../../test/staff.test.ts) gerileme tabanıdır. Kritik akış çalışmıyorsa ilgili yazmayı kapat, özel operatör yolunu koru ve [M4c-10](delivery.md) kararını beklet.
+
+## Uygulama kaydı · M4c-01
+
+24 Aralık 2026 · UX ve platform · T09, T39, T44. [Karar ve kimlik profili](../../../decisions/0015-staff-platform.md) ile [altı rolün izinleri](../../../../src/platform/plan.ts) ilk adımın temelidir. [Rol testi](../../../../test/platform.test.ts) görev haritasını ve yasak işlemleri karşılaştırır. Taslakta rol değişimi ve oturum kapatma tek sayfadaydı. Gerçek dizinde isteyen, bağımsız onaylayan ve kabul eden için ayrı ekranlar ve yeni doğrulama gerekir. İlk otomasyon gözlemleri yukarıdadır. Bağımsız çalışan gözlemleri ve erişilebilirlik kabulü açıktır. Gerekirse barındırılan girişi kapat, özel komutları koru.
