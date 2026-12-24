@@ -1,5 +1,7 @@
 # M3 · Amazon SES qualification
 
+**24 December 2026 · [PR #3 merged](qualification.md#pr-3-merge).** M3-02, M3-03 and M3-05 · The sandbox console, delivery diagnostics and regional request record are complete on `main`. The five tasks below track provider qualification.
+
 **24 December 2026.** M3-02 · [Sandbox follow-up](qualification.md#sandbox-follow-up) covers recipient selection, AWS refresh timing and interrupted Docker setup.
 
 **24 December 2026.** M3-02, M3-03 · [Offline sandbox review](qualification.md#pr-3-sandbox-review) covers explicit domain scope and interrupted local installation. Live requalification remains open.
@@ -16,7 +18,7 @@
 
 [Decision 0008](../../../decisions/0008-ses-qualification.md) permits offline preparation. [Offline checks](qualification.md) cover the reviewed plan, DMARC, identity defaults, delivery permissions and shared budgets. The [local rehearsal](qualification.md) runs the API, delivery, first-error stop and recovery with fresh correlated evidence with synthetic transport. The status below tracks the actual provider exercises. [Infrastructure checklist](../../../providers.md) · [Runbook](../../../runbooks/ses.md) · [Simulator cases](../../../integrations/ses.md) · [Recovery](../../../runbooks/recovery.md)
 
-| ID | State | Deliverable and proof | Cases | Record or dependency |
+| ID | Provider qualification | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
 | M3-01 | blocked | Infrastructure verifies one sending subdomain, DKIM, MAIL FROM, DMARC alignment, existing MX and reply routing without disturbing staff mail. Capture per-region DNS evidence. | T14 | [Qualification record](qualification.md) |
 | M3-02 | blocked | Platform binds separate restricted sender and intake roles, configuration set, SNS topic, SQS queue and DLQ. Verify exact profile approvals, allowed publisher, queue consumer, redrive limits, encryption, event freshness and tracking disabled. | T10, T15 | [Qualification record](qualification.md) |

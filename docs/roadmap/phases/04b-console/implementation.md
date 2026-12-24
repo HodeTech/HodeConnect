@@ -2,6 +2,8 @@
 
 23 December 2026 · Development change `feat(M4b-01)`. Product, platform, finance, UX and security. [Decision 0013](../../../decisions/0013-controlled-release.md) and [operator guide](../../../runbooks/staff.md). The [phase](README.md) tracks field evidence. The application API and private controls remain independently usable.
 
+**24 December 2026 · M4b-01…04.** [PR #3 merge evidence](../../acceptance.md#pr-3-merge) covers the implementation and both review rounds. The final column lists the evidence still required for each task.
+
 | Task | Local scope | Evidence still required |
 | --- | --- | --- |
 | M4b-01 · T09 | [Login and session grants](../../../../scripts/staff/access.ts), [HTTP boundary](../../../../scripts/staff/server.ts) and [role actions and journal](../../../../scripts/staff/backend.ts). One disposable scope, four roles, one-use TOTP, password, scoped confirmation, issue and operation ID. | Independent identity and factor custody, role owner, audit retention and rotation on target infrastructure. |

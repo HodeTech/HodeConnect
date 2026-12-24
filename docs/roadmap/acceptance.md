@@ -256,3 +256,18 @@ Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream fiel
 24 December 2026 · M3-02, M4-02, M4b-01, M4b-02 · Platform, product and staff · [Sandbox](phases/03-ses/qualification.md#sandbox-follow-up), [outbox](phases/04-rollout/implementation.md#pending-admissions) and [reports](phases/04b-console/implementation.md#credential-scope-and-reporting).
 
 Local verification on macOS arm64, Node 22.23.1, pnpm 12.18 and disposable Docker PostgreSQL 16. The 176 application tests, receiver test, three browser suites and 16 offline SES cases passed. Checked SES and SNS options against AWS CLI 2.44.1 help. The [previous SonarCloud annotations](https://github.com/HodeTech/HodeConnect/runs/159058341580) match the [four retained behaviors](phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3). No live delivery or change in production approval.
+
+## PR 3 merge
+
+24 December 2026 · M2-09, M2-10 · Engineering and platform · [PR #3](https://github.com/HodeTech/HodeConnect/pull/3) merged 18 commits across 122 files into `main` as [e57bcfc](https://github.com/HodeTech/HodeConnect/commit/e57bcfcb58f3a2381491bda36e72eb41d601a3fc). All 20 review threads were resolved. The reviewed head `ef38391` and merge have identical file trees.
+
+Synthetic verification passed on Ubuntu 24.04 for the [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51478092848), [development](https://github.com/HodeTech/HodeConnect/actions/runs/51478085070) and [main](https://github.com/HodeTech/HodeConnect/actions/runs/51482175062), including browser checks, recovery, load, observability and clean packaging. [Local verification, package comparison and open SonarCloud checks](phases/02-hardening/operations.md#pr-3-merge) are tracked separately.
+
+| Cases | Completed in the merged revision | Remaining evidence |
+| --- | --- | --- |
+| T03–T06, T09, T11, T12, T15–T17, T38 | M1-05, M2-05, M2-07, M2-09, M2-10 · [Console and scope checks](phases/01-rest/connect.md), [short load tests](phases/02-hardening/README.md), [010 grants, recovery and review](phases/02-hardening/operations.md#pr-3-review) | Independent recovery, sustained load and release controls. |
+| T08, T10, T11, T14, T15 | [M3-02, M3-03, M3-05](phases/03-ses/qualification.md#pr-3-merge) · Console, recipient selection, tracking controls, diagnostics and support follow-up | Confirm test shutdown, resolve the earlier unknown attempt, qualify the provider and confirm regional access. |
+| T01, T02, T05–T09, T11, T12, T14–T17, T19, T31 | [M4-01…05](phases/04-rollout/implementation.md) · Isolated delivery, product outbox, cancellation, restore, rollout limits and login drills | M2c and M3 acceptance, real producer and sender cutoff, independent recovery, bounded rollout and separate login approval. |
+| T03, T09, T13, T37 | [M4b-01…04](phases/04b-console/implementation.md) · Scoped roles, reports, bilingual staff views and template versioning | M4 acceptance, independent identity and audit, invoice reconciliation, accessibility and publication review. |
+
+[Product selection](phases/00-scope/README.md#decision-form) is still open. The merge authorizes no production route, customer data access or new sandbox send.

@@ -2,6 +2,8 @@
 
 23 December 2026 · Platform, operations, product and identity owners. Development change `feat(M4-01)` and follow-up review fixes. [Decision 0013](../../../decisions/0013-controlled-release.md) and [procedure](../../../runbooks/rollout.md). The [phase](README.md) remains blocked. No product, AWS, real user or release authorization was used.
 
+**24 December 2026 · M4-01…05.** [PR #3 merge evidence](../../acceptance.md#pr-3-merge) covers the implementation and both review rounds. The final column lists the evidence still required for each task.
+
 | Task | Local change and scenarios | Remaining evidence |
 | --- | --- | --- |
 | M4-01 | T09, T15, T19. [Dedicated profile](../../../../src/delivery/canary.ts), [startup](../../../../src/delivery/ses/profile.ts), [recipient checks](../../../../src/delivery/routing.ts), [admission](../../../../src/storage/admission.ts) and [dispatch](../../../../src/storage/gate.ts). New optional deployment type. The [application contract](../../../../contracts/openapi.yaml) adds production scope. [Updated archive reference](../../../../contracts/catalog/uptimefinch.lock.json) changes only API and schema digests. | Matching reviewed artifacts, production identity and inventory, isolated account, workload denials, release and operational approvals. |

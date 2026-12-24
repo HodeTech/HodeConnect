@@ -176,3 +176,12 @@ The owner authorized a new hour of console testing. The stack change affected on
 ## Sandbox follow-up
 
 24 December 2026 · [PR #3 checks](../../acceptance.md#pr-3-follow-up-on-38453d9) · M3-02 · T08, T14, T15. [Session settings](../../../../scripts/amazon/setup.mjs) narrow individual identities without rebinding the database. [SES and SNS](../../../../scripts/amazon/aws.mjs) use separate token options. The [launcher](../../../../scripts/amazon/start.mjs) rechecks overdue inventory before printing the URL. [Installation cleanup](../../../../scripts/amazon/database.mjs) keeps its marker on failure. The [offline drill](../../../../scripts/amazon/check.mjs) exercises selection, companion queues, pagination, timing and interrupted setup. Preserve state and stop dispatch on mismatch. Follow the [Amazon runbook](../../../runbooks/amazon.md) before reuse. Live qualification remains open.
+
+## PR 3 merge
+
+24 December 2026 · M3-02, M3-03, M3-05 · T08, T10, T11, T14, T15 · Platform and backend · [Merged revision and offline tests](../../acceptance.md#pr-3-merge).
+
+- [x] M3-02, M3-03 · [Local console](#local-amazon-console), [session selection](#sandbox-follow-up), [diagnostics and tracking permissions](#tracking-override) integrated. The earlier [recipient confirmation](#named-mailbox-exercise) and the later correlated sandbox delivery are separate observations.
+- [x] M3-05 · [Regional request and support response](#stockholm-access-review) recorded. The last recorded query on 23 December showed production access disabled. Confirm the current regional decision and quota before rollout.
+- [ ] M3-02, M3-03 · Before another test, verify closure of the last lease and removal of the worker grants. Preserve the first unknown attempt and its reservation until [independent reconciliation](../../../runbooks/recovery.md). Keep intake available for late evidence.
+- [ ] M3-01…05 · Complete the [provider checks](README.md) including the approved subdomain, DMARC and reply handling, independent role checks, simulator cases, outage drill and production decision. This merge used no AWS credentials or new sends.

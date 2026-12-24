@@ -26,4 +26,4 @@ The [workflow](../../../../.github/workflows/verify.yml) compares a fresh histor
 
 [Phase](README.md)
 
-**24 December 2026 · M2-10 · PR #3.** After local M4 and M4b implementation the tracker shows 36 local, six active, 14 blocked and 19 planned tasks. The [review record](operations.md#pr-3-review) separates local fixes from provider and product evidence. No task gained external approval.
+**24 December 2026 · M2-10 · T03, T09 · [PR #3 merged](../../acceptance.md#pr-3-merge).** Checked the 75 tasks in 13 phases against the [tracker](../../README.md). Nine planned tasks now have completed local implementations and await field acceptance. The five provider tasks still await qualification. Totals are 36 local, six active, 14 blocked and 19 planned. [M0-01](../00-scope/README.md#decision-form) remains the first product decision. This closeout changes no runtime, schema or API. Correct the linked evidence and rerun [documentation checks](../../../engineering/delivery.md) if a status changes.

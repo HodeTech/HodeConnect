@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **24 December 2026 · M2-10, M3-02…03, M3-05, M4-01…05, M4b-01…04** · [PR #3 merged](docs/roadmap/acceptance.md#pr-3-merge). All nine rollout and staff tasks have completed local implementations. The [tracker](docs/roadmap/README.md) keeps provider qualification, product rollout and staff acceptance open. No deployment or production access change.
+
 - **M3-02, M4-02, M4b-01…02** · [PR #3 follow-up](docs/roadmap/acceptance.md#pr-3-follow-up-on-38453d9). Select individual sandbox addresses per launch, paginate SES and SNS correctly and renew from the previous check’s start. Preserve interrupted database setup markers on cleanup failure. Block unrelated submissions and downstream effects during unresolved admissions. [Rollback to 009](docs/engineering/delivery.md#schema-010--m4b-02) requires compatible intake grants.
 
 - **M1-05, M2-09, M3-02, M4-01, M4b-01** · [Console and startup review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3) covers keyboard access, OpenAPI example verification, proxy forwarding and recovery checks. Existing plan digests remain stable.

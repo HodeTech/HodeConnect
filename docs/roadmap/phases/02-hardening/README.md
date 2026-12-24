@@ -1,5 +1,7 @@
 # M2 · Service hardening
 
+**24 December 2026 · [PR #3 merged](operations.md#pr-3-merge).** M2-09 and M2-10 verified the merged tree, package and [task records](documentation.md). Hosted analysis and independent release approval remain open.
+
 **24 December 2026.** M2-05, M2-07, M2-09, M2-10 · [PR #3 review](operations.md#pr-3-review) covers 010, retained grants, synthetic restore and [follow-up SonarCloud findings](operations.md#sonarcloud-review-of-f0f15a3).
 
 **23 December 2026 · [PR #2 merged](operations.md#pr-2-merge).** M2-09 and M2-10 completed merge verification and [roadmap reconciliation](documentation.md). The [review record](operations.md#pr-2-review) covers owner-only migration, privilege drift, restore reconciliation and release checks.
@@ -19,7 +21,7 @@
 | M2-07 | local | Reconcile two projects and four scopes under baseline, peak, overload and drain with telemetry off and on. Soak and owner sizing remain open. | T04, T11, T16 | [Operational proof](operations.md) |
 | M2-08 | local | Backend and QA kill actual processes at handoff and after admission, isolate suite clocks and exercise transaction abort, malformed evidence, DLQ replay and conflicting terminal events. | T01, T04, T06, T08, T10 | [Dispatch evidence](handoff.md) |
 | M2-09 | local | Check release revision and migration inventory, rehearse read-only restore, restore nonzero usage and holds within one UTC month, compare local and shared restrictions, receipt bindings and independent evidence and verify a signed synthetic package. Review [50 SonarCloud annotations](operations.md#sonarcloud-review-of-439d995) and the [follow-up](operations.md#follow-up-on-8dff892) against current code. Hosted analysis, enforcement and second-person approval remain open. | T12, T15, T17 | [Operational proof](operations.md) |
-| M2-10 | local | Track each change with case IDs, operating evidence, recursive document checks, initial push and branch comparisons, task dependencies, merge evidence and onboarding paths | T03, T09 | [Documentation workflow](documentation.md) |
+| M2-10 | local | Track each change with case IDs, operating evidence, recursive document checks, initial push and branch comparisons, task dependencies, [PR #3 merge evidence](../../acceptance.md#pr-3-merge) and onboarding paths | T03, T09 | [Documentation workflow](documentation.md) |
 | M2-11 | local | Bound retention, preserve expiry and feed prefix across repeated cleanup | T04, T08, T12 | [Technical review](review.md) |
 | M2-12 | local | Measure evidence cascade, independent status reads and synthetic worker drain | T04, T11, T16 | [Technical review](review.md) |
 | M2-13 | local | Separate storage, delivery, template and evidence boundaries, test late refusal and profile drift | T03, T06, T07, T08, T10 | [Technical review](review.md) |
