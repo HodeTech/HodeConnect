@@ -57,3 +57,5 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 **M4c-05** · [Second review of 3c81f22 bound archival to the installation, restricted sync grants, invalidated obsolete selection sessions and aligned private OpenAPI examples](access.md).
 
 **M4c-06, M4c-07** · [Bilingual staff workspace, review and session flows with a disposable HTTPS browser rehearsal](experience.md).
+
+**M4c-06** · [First review of 58d5080 preserved pending outcomes, time limits and filter state and improved focus, read-only mode and access history](experience.md).

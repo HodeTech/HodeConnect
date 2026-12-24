@@ -406,6 +406,7 @@ export function tasks(ui, view, user, navigate) {
       );
       if (key)
         control.setAttribute("aria-label", label + " · " + key.slice(0, 12));
+      if (user.readonly) control.disabled = true;
       return control;
     }
     if (!c.paused)

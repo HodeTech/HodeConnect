@@ -75,7 +75,7 @@ export async function list(db: DB, a: Actor, c: z.infer<typeof browse>) {
       `select * from (
  select e.person as id,p.label, m.role,m.until_at,coalesce(m.revision,0) revision,
  case when m.status='active' and m.until_at<=now() then 'expired' else coalesce(m.status,'available') end status,
- i.id as invitation,i.role as proposed,i.status as pending,i.revision as version
+ i.id as invitation,i.role as proposed,i.until_at as proposed_until,i.status as pending,i.revision as version
  from eligible e join person p on e.person=p.id and p.enabled left join member m on m.scope=e.scope and m.person=e.person
  left join invitation i on i.target=e.person and i.scope=e.scope and i.status in ('requested','approved') and i.expires>now() and (i.until_at is null or i.until_at>now())
  where e.scope=$1 and e.person>$2 and position(lower($3) in lower(p.label))>0

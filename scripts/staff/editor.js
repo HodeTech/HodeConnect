@@ -189,7 +189,7 @@ export async function library(ui) {
           name,
         ),
       );
-    else if (head.locales.length)
+    else if (head.locales.length && !ui.readonly)
       info.append(
         button(t("Bu kaynaktan yeni şablon", "Create from source"), () =>
           open(id, true),
@@ -268,6 +268,7 @@ export async function library(ui) {
         const card = box("card", el("h3", locale));
         for (const key of ["subject", "body"]) {
           const input = el(key === "body" ? "textarea" : "input");
+          input.readOnly = !!ui.readonly;
           inputs.push(input);
           input.dataset.field = "copy." + locale + "." + key;
           input.value = copy[locale][key];
@@ -359,7 +360,7 @@ export async function library(ui) {
         ),
       "primary",
     );
-    save.disabled = !head.locales.length;
+    save.disabled = ui.readonly || !head.locales.length;
     function mustSave(action) {
       if (changed && !["create", "save"].includes(action)) {
         notice(
@@ -626,14 +627,14 @@ export async function library(ui) {
           );
         },
       );
-      publish.disabled = !head.locales.length;
+      publish.disabled = ui.readonly || !head.locales.length;
       const tools = box(
         "tools",
         label(t("Sürüm", "Version"), v),
         compareTo,
         publish,
       );
-      if (head.active)
+      if (!ui.readonly && head.active)
         tools.append(
           button(
             t("Kapat", "Disable"),
@@ -649,7 +650,7 @@ export async function library(ui) {
             "danger",
           ),
         );
-      else
+      else if (!ui.readonly)
         tools.append(
           button(
             t("Sil", "Delete"),

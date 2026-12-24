@@ -70,3 +70,5 @@ Aşağıdakiler **önerilen hedeflerdir**. Mevcut ürün ölçümü veya erişil
 [Tarayıcı provası](../../../../scripts/portal-check.mjs) için `pnpm test:portal` ve mevcut demo için `pnpm test:staff` kullan. macOS arm64, Brave, Playwright, PostgreSQL 16, Node 22. İlk görsel kontrolde arama eylemlerinin daraldığı görüldü. Sabit eylem genişliği ve otomatik kontrol eklendi. İki sunucu işleyicisi aynı PostgreSQL oturumlarını okur. Giriş ekranı ve imzalı yanıt sentetiktir. Çevrimdışı deneyde hiçbir gerçek sağlayıcıya bağlanılmaz.
 
 `pnpm bench:portal` ilk ölçümünde 10.000 sentetik kişi, 20 eşzamanlı yönetici oturumu, 1.000 adet 50 satırlık ilk sayfa okuması, p95 14,27 ms. Sonraki tam envanterden 9.992 kişiyi çıkarmak 88,06 ms sürdü. Tek örneklem ve yerel veritabanı. TLS, tarayıcı, ağ ve M2-07 eşzamanlı yükü hariç. İki gerçek kullanıcı turu, ekran okuyucular, yönetilen ortam ve p75 saha ölçümleri açık. Hatalı kapsam veya yetki durumunda ilgili yazmaları kapat ve operatör yolunu koru.
+
+**24 December 2026 · M4c-06** · First review of 58d5080 preserved pending outcomes, time limits and filter state and improved focus, read-only mode and access history.

@@ -387,6 +387,8 @@ async function run() {
   await admin.keyboard.press("Escape");
   assert.ok(await details.evaluate((e) => document.activeElement === e));
   await details.click();
+  const until = new Date(Date.now() + 86400000).toISOString().slice(0, 16);
+  await admin.locator("#drawer input[type=datetime-local]").fill(until);
   await admin.getByLabel("İş kaydı").fill("OPS-333");
   await click(admin, "Talebi incele");
   await click(admin, "Geri");
@@ -412,9 +414,36 @@ async function run() {
   await guest.locator(".signin").waitFor();
   await click(admin, "Temizle");
   await details.click();
+  assert.equal(
+    (
+      await admin.locator("#drawer input[type=datetime-local]").inputValue()
+    ).slice(0, 16),
+    until,
+  );
   await admin.getByLabel("İş kaydı").fill("OPS-335");
   await click(admin, "Askıya al");
+  let dropped = false,
+    checked = false;
+  await admin.route("**/staff/v1/command", async (route) => {
+    const action = route.request().postDataJSON().command.action;
+    if (action === "suspend" && !dropped) {
+      const answer = await route.fetch();
+      assert.equal(answer.status(), 200);
+      dropped = true;
+      await route.abort();
+    } else if (action === "result" && !checked) {
+      checked = true;
+      await route.abort();
+    } else await route.continue();
+  });
   await click(admin, "Askıya al");
+  await admin.locator("#pending").waitFor();
+  await click(admin, "Erişim geçmişi");
+  await click(admin, "Sonucu kontrol et");
+  await click(admin, "Sonucu kontrol et");
+  assert.ok(dropped && checked);
+  assert.equal(await admin.locator("#pending").isVisible(), false);
+  assert.match(await admin.locator("#notice").textContent(), /Uygulandı/);
   await phone.reload();
   await phone.locator(".signin").waitFor();
   for (const name of ["operations", "finance", "editor", "support"]) {

@@ -124,6 +124,9 @@ const ui = {
   invalidField,
   confirmChange,
   leave,
+  get readonly() {
+    return user?.readonly;
+  },
   setDirty: (value) => (dirty = value),
 };
 const title = (name) =>
@@ -228,7 +231,31 @@ const loginLink = () => {
   a.href = "/staff/v1/login";
   return a;
 };
+let pending,
+  inFlight,
+  refreshSeq = 0;
+function pendingNotice(id) {
+  pending = id;
+  const out = $("#pending");
+  out.hidden = !id;
+  out.replaceChildren();
+  if (!id) return;
+  out.append(
+    el(
+      "strong",
+      t("Tekrar göndermeyin. İşlem ", "Do not resubmit. Operation ") + id,
+    ),
+    button(t("Sonucu kontrol et", "Check outcome"), async () => {
+      const res = await command("result", { id });
+      if (res.state !== "pending") pendingNotice();
+      notice(status(res.state) + " · " + id);
+    }),
+  );
+}
 function reset() {
+  pendingNotice();
+  inFlight = undefined;
+  refreshSeq++;
   epoch++;
   controller.abort();
   controller = new AbortController();
@@ -239,6 +266,7 @@ function reset() {
   document.body.removeAttribute("aria-busy");
   $("#expiry").hidden = true;
   $("#expiry").replaceChildren();
+  delete $("#expiry").dataset.key;
   $("#logout").hidden = $("aside").hidden = true;
   if (drawer.open) drawer.close();
   if (dialog.open) dialog.close();
@@ -252,6 +280,13 @@ function reset() {
   filter = { text: "", status: "all" };
 }
 function signIn(problem) {
+  const id = pending ?? inFlight;
+  if (id)
+    problem =
+      (problem ?? "") +
+      " " +
+      t("Sonucu kontrol edin. İşlem ", "Check outcome. Operation ") +
+      id;
   reset();
   view.replaceChildren(
     box(
@@ -278,6 +313,9 @@ function signIn(problem) {
   if (problem) notice(problem, true);
 }
 function schedule() {
+  const key = user.expires + english;
+  if ($("#expiry").dataset.key === key) return;
+  $("#expiry").dataset.key = key;
   clearTimeout(warning);
   clearTimeout(timer);
   const left = Date.parse(user.expires) - Date.now();
@@ -329,7 +367,24 @@ async function post(command, operation) {
 }
 async function refresh() {
   const old = epoch;
-  const next = await post({ action: "profile" });
+  const seq = ++refreshSeq;
+  let next;
+  try {
+    next = await post({ action: "profile" });
+  } catch (e) {
+    if (seq !== refreshSeq) return;
+    throw e;
+  }
+  if (seq !== refreshSeq) return;
+  if (user && user.readonly !== next.readonly) {
+    signIn(
+      t(
+        "Yazma izni değişti. Yeniden giriş yapın.",
+        "Write policy changed. Sign in again.",
+      ),
+    );
+    throw Error();
+  }
   if (old !== epoch) throw Error();
   if (user && user.id !== next.id) {
     signIn(
@@ -362,19 +417,35 @@ async function command(action, fields = {}) {
     "delete",
     "disable",
   ].includes(action);
+  if (write && pending && action !== "close")
+    throw Object.assign(Error(), { operation: pending });
   const operation = write ? crypto.randomUUID() : undefined,
     old = epoch;
+  let data;
+  if (write) inFlight = operation;
   try {
-    const data = await post({ action, ...fields }, operation);
-    if (old !== epoch) throw Error();
-    if (!["close", "switch", "accept", "extend", "result"].includes(action))
-      await refresh();
-    return data;
+    data = await post({ action, ...fields }, operation);
   } catch (error) {
     if (write && (!error.status || error.status >= 500))
       error.operation = operation;
     throw error;
+  } finally {
+    if (write && old === epoch) inFlight = undefined;
   }
+  if (old !== epoch) throw Error();
+  if (!["close", "switch", "accept", "extend", "result"].includes(action)) {
+    try {
+      await refresh();
+    } catch (e) {
+      if (old === epoch)
+        signIn(
+          t("Oturum doğrulanamadı.", "Session unavailable.") +
+            (operation ? " · " + operation : ""),
+        );
+      throw e;
+    }
+  }
+  return data;
 }
 function issue(e) {
   if (drawer.open) drawer.close();
@@ -422,19 +493,17 @@ function issue(e) {
       ));
   notice(text, true);
   if (e.field === "reauth") note.append(" ", loginLink());
-  if (e.operation) {
-    const id = e.operation;
-    const check = button(t("Sonucu kontrol et", "Check outcome"), async () => {
-      const response = await command("result", { id });
-      notice(status(response.state) + " · " + id);
-      if (response.state === "pending") note.append(check);
-    });
-    note.append(check);
-  }
+  if (e.operation) pendingNotice(e.operation);
+  const field = [...view.querySelectorAll("[data-field]")].find(
+    (x) => x.dataset.field === e.field,
+  );
+  if (field) invalidField(field, field.dataset.hint ?? text);
+  if (e.status === 412) $("#view [data-conflict] button")?.focus();
 }
 async function run(fn) {
   if (busy) return;
   busy = true;
+  refreshSeq++;
   const old = epoch;
   document.body.setAttribute("aria-busy", "true");
   notice("");
@@ -499,6 +568,9 @@ function detail(item) {
   selectRole.value = item.role ?? "support";
   const until = el("input");
   until.type = "datetime-local";
+  until.step = "0.001";
+  if (item.status === "active" && item.until_at)
+    until.value = item.until_at.slice(0, -1);
   const expiry = field(
     t("Bitiş · UTC (isteğe bağlı)", "End · UTC (optional)"),
     until,
@@ -527,6 +599,7 @@ function detail(item) {
       revision: item.revision,
     };
     if (action === "request") {
+      if (!until.reportValidity()) return;
       data.role = selectRole.value;
       data.until = until.value
         ? new Date(until.value + "Z").toISOString()
@@ -567,6 +640,14 @@ function detail(item) {
       ),
       el("small", data.reason + (data.role ? " · " + date(data.until) : "")),
     );
+    if (data.role && item.status === "active" && item.until_at && !data.until)
+      summary.append(
+        el(
+          "strong",
+          t("Süre sınırı kalkacak.", "The time limit will be removed."),
+          "stale",
+        ),
+      );
     if (item.status === "active")
       summary.append(
         el(
@@ -641,7 +722,16 @@ function detail(item) {
     t("Erişim ayrıntıları", "Access details"),
     before,
     ...(item.pending
-      ? [el("p", role(item.proposed) + " · " + status(item.pending))]
+      ? [
+          el(
+            "p",
+            role(item.proposed) +
+              " · " +
+              status(item.pending) +
+              " · " +
+              date(item.proposed_until),
+          ),
+        ]
       : [field(t("Yeni rol", "New role"), selectRole), after, expiry]),
     key,
     actions,
@@ -688,6 +778,32 @@ function decide(item) {
     ),
   );
 }
+function eventName(key) {
+  return (
+    {
+      request: t("Davet talebi", "Request"),
+      decide: t("Karar", "Decision"),
+      accept: t("Kabul", "Acceptance"),
+      close: t("Çıkış", "Sign out"),
+      switch: t("Geçiş", "Switch"),
+      login: t("Giriş", "Sign in"),
+      remove: t("Çıkarma", "Removal"),
+      suspend: t("Askıya alma", "Suspension"),
+      cancel: t("İptal", "Cancellation"),
+      extend: t("Uzatma", "Extension"),
+      bootstrap_admin: t("İlk yönetici", "Initial admin"),
+      bootstrap_approver: t("İlk onaylayan", "Initial reviewer"),
+      reconcile: t("Uzlaştırma", "Reconciliation"),
+      pause: t("Duraklatma", "Pause"),
+      revoke: t("Yetki iptali", "Revocation"),
+      publish: t("Yayınlama", "Publication"),
+      save: t("Kayıt", "Save"),
+      create: t("Oluşturma", "Creation"),
+      disable: t("Kapatma", "Deactivation"),
+      delete: t("Silme", "Deletion"),
+    }[key] ?? key
+  );
+}
 async function directory(name) {
   const root = box(
     "stack",
@@ -715,9 +831,7 @@ async function directory(name) {
   state.value = filter.status;
   let stack = [];
   const apply = async () => {
-    filter = { text: search.value, status: state.value };
-    stack = [];
-    await load();
+    await load([], { text: search.value, status: state.value });
   };
   const clear = button(t("Temizle", "Reset"), async () => {
     state.value = "all";
@@ -740,7 +854,7 @@ async function directory(name) {
       },
       "primary",
     );
-    root.firstChild.append(invite);
+    if (!user.readonly) root.firstChild.append(invite);
     root.append(
       el(
         "p",
@@ -753,24 +867,49 @@ async function directory(name) {
     );
   }
   const pages = box("tools");
-  async function load() {
-    const cursor = stack.at(-1);
-    const { items, more } = await command(name, {
-      ...(name === "members"
-        ? { search: filter.text, status: filter.status }
-        : {}),
-      ...(cursor ? { [name === "audit" ? "before" : "after"]: cursor } : {}),
-    });
+  async function load(proposed = stack, next = filter) {
+    const cursor = proposed.at(-1);
+    const active = document.activeElement;
+    search.disabled = state.disabled = true;
+    let result;
+    try {
+      result = await command(name, {
+        ...(name === "members"
+          ? { search: next.text, status: next.status }
+          : {}),
+        ...(cursor ? { [name === "audit" ? "before" : "after"]: cursor } : {}),
+      });
+      stack = proposed;
+      filter = next;
+    } finally {
+      state.value = filter.status;
+      search.value = filter.text;
+      search.disabled = state.disabled = false;
+      if (active === search || active === state) active.focus();
+    }
+    const { items, more } = result;
     listing.replaceChildren();
     for (const x of items) {
       if (name === "audit") {
         listing.append(
           box(
             "entry",
-            box("name", el("strong", x.action), el("small", date(x.at))),
+            box(
+              "name",
+              el("strong", eventName(x.action)),
+              el("small", date(x.at)),
+            ),
             box("name", el("b", status(x.outcome)), el("small", x.reason)),
             box(
               "name",
+              el(
+                "small",
+                x.target +
+                  " · r" +
+                  (x.prior ?? "—") +
+                  " → r" +
+                  (x.revision ?? "—"),
+              ),
               el("small", x.operation, "mono"),
               el("small", role(x.role) + " · " + (x.actor ?? "—").slice(0, 8)),
             ),
@@ -786,7 +925,14 @@ async function directory(name) {
         box(
           "name",
           el("b", role(x.proposed ?? x.role)),
-          el("small", !x.role ? "—" : date(x.until_at)),
+          el(
+            "small",
+            x.pending
+              ? date(x.proposed_until)
+              : !x.role
+                ? "—"
+                : date(x.until_at),
+          ),
         ),
         el(
           "span",
@@ -837,16 +983,14 @@ async function directory(name) {
     if (stack.length)
       pages.append(
         button(t("Önceki", "Previous"), async () => {
-          stack.pop();
-          await load();
+          await load(stack.slice(0, -1));
           feedback.focus();
         }),
       );
     if (more)
       pages.append(
         button(t("Sonraki", "Next"), async () => {
-          stack.push(items.at(-1).id ?? items.at(-1).seq);
-          await load();
+          await load([...stack, items.at(-1).id ?? items.at(-1).seq]);
           feedback.focus();
         }),
       );
@@ -885,19 +1029,21 @@ function account() {
         el("h2", t("Erişim daveti", "Invitation")),
         el("p", info),
         el("p", powers(offer.role)),
-        button(
-          t("Daveti kabul et", "Accept invitation"),
-          () =>
-            ask(t("Kabul et", "Accept"), info, async () => {
-              await command("accept", {
-                target: offer.id,
-                revision: offer.revision,
-                scope: offer.scope,
-              });
-              location.replace("/");
-            }),
-          "primary",
-        ),
+        user.readonly
+          ? el("p", t("Salt okunur", "Read only"))
+          : button(
+              t("Daveti kabul et", "Accept invitation"),
+              () =>
+                ask(t("Kabul et", "Accept"), info, async () => {
+                  await command("accept", {
+                    target: offer.id,
+                    revision: offer.revision,
+                    scope: offer.scope,
+                  });
+                  location.replace("/");
+                }),
+              "primary",
+            ),
       ),
     );
   }
@@ -999,7 +1145,18 @@ function account() {
 }
 async function logout(target) {
   if (!leave()) return;
-  await command("close", { target });
+  const self = target === user.id || target === "all";
+  try {
+    await command("close", { target });
+  } catch (e) {
+    if (!self) throw e;
+    return signIn(
+      t(
+        "Yerel görünüm kapatıldı. Sunucuda çıkış doğrulanamadı.",
+        "Local view closed. Server logout is unconfirmed.",
+      ),
+    );
+  }
   if (target === user.id || target === "all") signIn();
   else {
     await refresh();
@@ -1057,6 +1214,7 @@ async function start() {
   $("#scope").textContent =
     (user.scope?.endsWith("/production") ? "⚠ " : "") +
     (user.scope ?? t("Kapsam seçimi", "Select application"));
+  if (user.readonly) $("#scope").append(t(" · Salt okunur", " · Read only"));
   $("#scope").classList.toggle(
     "production",
     user.scope?.endsWith("/production"),

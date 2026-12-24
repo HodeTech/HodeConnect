@@ -353,3 +353,16 @@ body[aria-busy] .entry {
     white-space: nowrap;
   }
 }
+
+#pending {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: #783612;
+  background: #fff1d9;
+  padding: 15px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+}
