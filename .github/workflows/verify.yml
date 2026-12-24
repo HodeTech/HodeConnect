@@ -81,6 +81,7 @@ jobs:
           pnpm catalog:preview
           pnpm catalog:archive
           pnpm drill:restore
+          pnpm drill:pitr
       - name: Exercise the synthetic workload and observability lab
         run: |
           pnpm bench:load

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4c-09** · [First review of 01906cb separated archive and installation locks, verified live directory readiness, bound receipts to invocations and rehearsed point-in-time recovery](docs/roadmap/phases/04c-platform/delivery.md).
+
 - **M4c-08…10** · [Package the private panel, require protected provenance and exercise serialized migrations, rollback and isolated staff recovery](docs/roadmap/phases/04c-platform/delivery.md).
 
 - **M4c-06** · [Second review of 142397f kept locale through sign-in, preserved recovery references, rejected unchanged grants and added an offline retry path](docs/roadmap/phases/04c-platform/experience.md).

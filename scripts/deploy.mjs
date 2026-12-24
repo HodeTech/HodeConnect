@@ -21,6 +21,7 @@ const decision = z.strictObject({
   plan: hash,
   sql: hash,
   run: z.int().positive(),
+  verification: z.int().positive(),
   attempt: z.int().positive(),
   backup: hash,
   preflight: hash,
@@ -127,6 +128,9 @@ async function install(db, check) {
 export async function deploy(db, value, input, trust, supervise) {
   const plan = validatePlan(value);
   const d = authorize(plan, input, trust);
+  const windowAvailable = () =>
+    requireState(Date.parse(d.expires) - Date.now() > 900000);
+  windowAvailable();
   const check = () =>
     requireState(fingerprint(authorize(plan, input, trust)) === fingerprint(d));
   const {
@@ -141,7 +145,7 @@ export async function deploy(db, value, input, trust, supervise) {
       identity.isolated,
   );
   requireState(
-    (await db.query("select pg_try_advisory_lock(78001,2) as ok")).rows[0].ok,
+    (await db.query("select pg_try_advisory_lock(78001,3) as ok")).rows[0].ok,
   );
   let pending = false;
   try {
@@ -165,10 +169,39 @@ export async function deploy(db, value, input, trust, supervise) {
         active[1]?.decision.image === d.image &&
           active[1].decision.revision === d.revision,
       );
-    else requireState(!active.some((r) => r.decision.image === d.image));
+    else
+      requireState(
+        (
+          await db.query(
+            "select 1 from hc_release.log where status='observed' and decision->>'image'=$1 limit 1",
+            [d.image],
+          )
+        ).rowCount === 0,
+      );
+    const pendingLock = async () => {
+      const { rowCount } = await db.query(
+        `select from hc_release.log where operation=$1 and status='pending'
+        and exists(select from pg_locks where pid=pg_backend_pid() and locktype='advisory' and classid=78001 and objid=3 and objsubid=2 and granted)`,
+        [d.operation],
+      );
+      requireState(rowCount === 1);
+    };
+    const directory = async () => {
+      const { rowCount } = await db.query(
+        `select from staff.install where readonly and not locked and generation=$1 and issuer=$2
+        and synced between clock_timestamp()-interval '60 seconds' and clock_timestamp()
+        and not exists(select from staff.operation where state='pending')`,
+        [plan.generation, plan.issuer],
+      );
+      requireState(rowCount === 1);
+    };
     const run = async (phase) => {
       check();
+      if (pending) await pendingLock();
+      if (phase === "observe") windowAvailable();
+      if (phase === "panel") await directory();
       await supervise(phase, d, plan);
+      if (pending) await pendingLock();
       check();
     };
     await run("preflight");
@@ -193,13 +226,16 @@ export async function deploy(db, value, input, trust, supervise) {
     for (const phase of [
       "verify",
       "api",
-      "feedback",
+      ...(plan.route === "sink" ? [] : ["feedback"]),
       "paused",
+      "directory",
       "panel",
       plan.environment === "staging" ? "synthetic" : "readonly",
       "observe",
     ])
       await run(phase);
+    await directory();
+    check();
     requireState(
       (
         await db.query(
@@ -223,6 +259,6 @@ export async function deploy(db, value, input, trust, supervise) {
     }
     throw error;
   } finally {
-    await db.query("select pg_advisory_unlock(78001,2)");
+    await db.query("select pg_advisory_unlock(78001,3)");
   }
 }

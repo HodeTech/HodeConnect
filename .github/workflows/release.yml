@@ -83,9 +83,19 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
+  candidate:
+    name: Verified ${{ github.event.workflow_run.id }} ${{ needs.publish.outputs.digest }}
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Bind the tested image to this verification and release attempt
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]'
   production:
     name: Approve ${{ needs.publish.outputs.digest }}
-    needs: publish
+    needs: [publish, candidate]
     if: vars.HC_PRODUCTION_REVIEW == 'true'
     runs-on: ubuntu-24.04
     environment: production

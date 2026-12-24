@@ -63,3 +63,5 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 **M4c-06** · [Second review of 142397f kept locale through sign-in, preserved recovery references, rejected unchanged grants and added an offline retry path](experience.md).
 
 **M4c-08…10** · [Package the private panel, require protected provenance and exercise serialized migrations, rollback and isolated staff recovery](delivery.md).
+
+**M4c-09** · [First review of 01906cb separated archive and installation locks, verified live directory readiness, bound receipts to invocations and rehearsed point-in-time recovery](delivery.md).

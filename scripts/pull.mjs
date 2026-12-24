@@ -1,5 +1,7 @@
 // Installed separately from the application, with only read access to GHCR/GitHub.
-import { execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Client } from "pg";
@@ -17,20 +19,32 @@ const json = (base, name) => decode(protectedFile(join(base, name), 1048576));
 function expect(ok) {
   if (!ok) throw Error("Release evidence unavailable");
 }
-const command = (name, args, timeout = 90000) =>
-  execFileSync(name, args, {
-    timeout,
-    killSignal: "SIGKILL",
-    stdio: ["ignore", "pipe", "pipe"],
-    maxBuffer: 1048576,
-  });
-export function provenance(d, production, run = command) {
+const execute = promisify(execFile);
+const command = async (name, args, timeout = 90000, signal) =>
+  (
+    await execute(name, args, {
+      timeout,
+      signal,
+      killSignal: "SIGKILL",
+      encoding: "buffer",
+      maxBuffer: 1048576,
+    })
+  ).stdout;
+export async function provenance(d, production, run = command) {
   const digest = "sha256:" + d.image;
   const image = "ghcr.io/hodetech/hodeconnect@" + digest;
-  const api = (path) =>
-    decode(run("/usr/bin/gh", ["api", "repos/" + repo + "/" + path]));
+  const api = async (path) =>
+    decode(await run("/usr/bin/gh", ["api", "repos/" + repo + "/" + path]));
   const id = "actions/runs/" + d.run;
-  const build = api(id);
+  const build = await api(id);
+  const tests = await api("actions/runs/" + d.verification);
+  expect(
+    tests.path === ".github/workflows/verify.yml" &&
+      tests.head_branch === "main" &&
+      tests.event === "push" &&
+      tests.head_sha === d.revision &&
+      tests.conclusion === "success",
+  );
   expect(
     build.event === "workflow_run" &&
       build.head_sha === d.revision &&
@@ -41,15 +55,17 @@ export function provenance(d, production, run = command) {
       ["in_progress", "waiting", "completed"].includes(build.status) &&
       (!build.conclusion || build.conclusion === "success"),
   );
-  const jobs = api(id + "/attempts/" + d.attempt + "/jobs?per_page=100");
+  const jobs = await api(id + "/attempts/" + d.attempt + "/jobs?per_page=100");
   expect(jobs.total_count === jobs.jobs.length);
-  for (const name of production
-    ? ["publish", "Approve " + digest]
-    : ["publish"]) {
+  for (const name of [
+    "publish",
+    "Verified " + d.verification + " " + digest,
+    ...(production ? ["Approve " + digest] : []),
+  ]) {
     const matches = jobs.jobs.filter((j) => j.name === name);
     expect(matches.length === 1 && matches[0].conclusion === "success");
   }
-  const checks = api(
+  const checks = await api(
     "commits/" + d.revision + "/check-runs?filter=latest&per_page=100",
   );
   const sonar = checks.check_runs.filter(
@@ -61,7 +77,7 @@ export function provenance(d, production, run = command) {
       sonar.length === 1 &&
       sonar[0].conclusion === "success",
   );
-  run("/usr/bin/gh", [
+  await run("/usr/bin/gh", [
     "attestation",
     "verify",
     "oci://" + image,
@@ -102,6 +118,30 @@ export function receipt(phase, d, proof) {
         proof.windowComplete === true,
     );
 }
+export async function invoke(phase, d, signal, run = command, read = json) {
+  const invocation = randomUUID();
+  const unit = "hc-" + phase + "@" + d.operation + "-" + invocation;
+  const args = ["--user", "start", unit + ".service"];
+  try {
+    await run(
+      "/usr/bin/systemctl",
+      args,
+      phase === "observe" ? 1800000 : 180000,
+      phase === "freeze" ? undefined : signal,
+    );
+    const proof = read("/run/hodeconnect/receipts", unit + ".json");
+    expect(proof.invocation === invocation);
+    receipt(phase, d, proof);
+  } catch (error) {
+    if (phase !== "freeze")
+      await run(
+        "/usr/bin/systemctl",
+        ["--user", "stop", unit + ".service"],
+        30000,
+      );
+    throw error;
+  }
+}
 async function main() {
   const pin = json(root, "machine");
   const machine = fingerprint(pin);
@@ -120,9 +160,11 @@ async function main() {
     connectionTimeoutMillis: 5000,
     statement_timeout: 120000,
   });
+  const disconnect = new AbortController();
   let disconnected = false;
   db.on("error", () => {
     disconnected = true;
+    disconnect.abort();
   });
   const trust = (role, type) => {
     expect(
@@ -139,14 +181,9 @@ async function main() {
 
   const supervise = async (phase, d) => {
     const production = plan.environment === "production";
-    if (phase === "preflight" || phase === "observe") provenance(d, production);
-    const unit = "hc-" + phase + "@" + d.operation;
-    command(
-      "/usr/bin/systemctl",
-      ["--user", "start", unit + ".service"],
-      phase === "observe" ? 1800000 : 180000,
-    );
-    receipt(phase, d, json("/run/hodeconnect/receipts", unit + ".json"));
+    if (phase === "preflight") await provenance(d, production);
+    await invoke(phase, d, disconnect.signal);
+    if (phase === "observe") await provenance(d, production);
   };
   await db.connect();
   try {

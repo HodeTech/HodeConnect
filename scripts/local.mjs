@@ -433,7 +433,12 @@ try {
           const issuer = "https://login.test.example.org/realms/test";
           const scope = "hodetech/sample/backend/development";
           const boundary = { issuer, generation, scopes: [scope] };
-          await deployCheck(admin);
+          await deployCheck(admin, env.HC_SYNC_DB);
+          // Include a live session and a pending decision regardless of test order.
+          await admin.query(`insert into staff.person(issuer,subject,label,factor) values ('lab','recover1','Lab',1),('lab','recover2','Lab',1);
+          insert into staff.member(scope,person,role,status) select 'lab/test/api/staging',id,'admin','active' from staff.person where issuer='lab';
+          insert into staff.sessions(token,person,generation,authenticated,ends) select 'lab',id,generation,now(),now()+interval '1 min' from staff.person,staff.install where subject='recover1' and person.issuer='lab';
+          insert into staff.invitation(id,scope,target,requester,role,reason,expected,status) select gen_random_uuid(),'lab/test/api/staging',p.id,q.id,'support','LAB-105',1,'requested' from staff.person p,staff.person q where p.subject='recover1' and q.subject='recover2'`);
           const backup = execFileSync(
             "docker",
             [
@@ -451,6 +456,7 @@ try {
           );
           const start = performance.now();
           await admin.query("create database recovered");
+          await admin.query("revoke connect on database recovered from public");
           execFileSync(
             "docker",
             [
@@ -466,11 +472,27 @@ try {
             ],
             { input: backup },
           );
+          assert.equal(
+            (
+              await restored.query(
+                `select not has_database_privilege('hc_panel','recovered','CONNECT') and exists(select from staff.sessions) and exists(select from staff.member where status='active') and exists(select from staff.invitation where status='requested') as isolated`,
+              )
+            ).rows[0].isolated,
+            true,
+          );
           await restored.query(
             readFileSync("db/staff/recover.sql", "utf8")
               .replace(":'new_generation'", "'" + generation + "'")
               .replace(":'ticket'", "'LAB-102'"),
           );
+          const assertLocked = async () => {
+            const result = await restored.query(
+              `select locked and readonly and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') and not exists(select from staff.invitation where status in ('requested','approved')) as safe from staff.install`,
+            );
+            assert.equal(result.rows[0].safe, true);
+          };
+          await assertLocked();
+          await admin.query("grant connect on database recovered to hc_sync");
           await synchronize(sync, boundary, {
             generation,
             issuer,
@@ -481,10 +503,7 @@ try {
               { sub: "admin", label: "Test", factor: 1, scopes: [scope] },
             ],
           });
-          const result = await restored.query(
-            `select locked and readonly and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') and not exists(select from staff.invitation where status in ('requested','approved')) as safe from staff.install`,
-          );
-          assert.equal(result.rows[0].safe, true);
+          await assertLocked();
           console.log(
             "Staff restore to isolated database remains locked after directory refresh",
             Math.ceil(performance.now() - start),

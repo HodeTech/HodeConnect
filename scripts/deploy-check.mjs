@@ -1,12 +1,13 @@
 // Invoked exclusively against the throwaway cluster in local.mjs.
-import { Client } from "pg";
+import { synchronize } from "../dist/src/staff/sync.js";
+import { Client, Pool } from "pg";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
-import { provenance, receipt } from "./pull.mjs";
+import { invoke, provenance, receipt } from "./pull.mjs";
 import { deploy, bundle } from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
-export async function deployCheck(admin) {
+export async function deployCheck(admin, syncURL) {
   await admin.query("create database stage");
   await admin.query("grant create on database stage to hm_migrator");
   const db = async () => {
@@ -24,6 +25,9 @@ export async function deployCheck(admin) {
     );
     return c;
   };
+  const directory = new Pool({
+    connectionString: syncURL.replace(/\/postgres$/, "/stage"),
+  });
   const a = await db(),
     b = await db();
   try {
@@ -62,12 +66,13 @@ export async function deployCheck(admin) {
       plan: fingerprint({ ...plan, image }),
       sql: bundle,
       run: 100,
+      verification: 99,
       attempt: 1,
       backup: fingerprint("backup"),
       preflight: fingerprint("check"),
       stage: null,
       issued: new Date().toISOString(),
-      expires: new Date(Date.now() + 900000).toISOString(),
+      expires: new Date(Date.now() + 2700000).toISOString(),
     });
     const trust = (d) => (role, file) =>
       file === "key"
@@ -91,7 +96,10 @@ export async function deployCheck(admin) {
       status: "waiting",
     };
     const job = { name: "publish", conclusion: "success" };
-    const jobs = { total_count: 1, jobs: [job] };
+    const jobs = {
+      total_count: 2,
+      jobs: [job, { ...job, name: "Verified 99 sha256:" + one }],
+    };
     const sonar = {
       name: "SonarCloud Code Analysis",
       app: { slug: "sonarqubecloud" },
@@ -102,11 +110,18 @@ export async function deployCheck(admin) {
       if (args[0] === "api")
         return Buffer.from(
           JSON.stringify(
-            args[1].includes("/jobs?")
-              ? jobs
-              : args[1].includes("/check-runs?")
-                ? { total_count: 1, check_runs: [sonar] }
-                : evidence,
+            args[1].endsWith("/99")
+              ? {
+                  ...evidence,
+                  event: "push",
+                  path: ".github/workflows/verify.yml",
+                  conclusion: "success",
+                }
+              : args[1].includes("/jobs?")
+                ? jobs
+                : args[1].includes("/check-runs?")
+                  ? { total_count: 1, check_runs: [sonar] }
+                  : evidence,
           ),
         );
       assert.equal(args[2], "oci://ghcr.io/hodetech/hodeconnect@sha256:" + one);
@@ -116,14 +131,15 @@ export async function deployCheck(admin) {
           args.includes("--deny-self-hosted-runners"),
       );
     };
-    provenance(first, false, gh);
-    assert.throws(() => provenance(first, true, gh));
+    await provenance(first, false, gh);
+    await assert.rejects(() => provenance(first, true, gh));
+    await assert.rejects(provenance({ ...first, image: two }, false, gh));
     jobs.total_count++;
     jobs.jobs.push({ ...job, name: "Approve sha256:" + one });
-    provenance(first, true, gh);
-    assert.throws(() => provenance({ ...first, image: two }, true, gh));
+    await provenance(first, true, gh);
+    await assert.rejects(() => provenance({ ...first, image: two }, true, gh));
     sonar.conclusion = "cancelled";
-    assert.throws(() => provenance(first, false, gh));
+    await assert.rejects(() => provenance(first, false, gh));
     const proof = {
       ...first,
       phase: "observe",
@@ -134,6 +150,24 @@ export async function deployCheck(admin) {
       windowComplete: true,
     };
     receipt("observe", first, proof);
+    const units = [];
+    const fake = async (_file, [, action, unit]) => {
+      units.push([action, unit]);
+      if (action === "start" && unit.includes("hc-api"))
+        throw Error("Fixture timeout");
+    };
+    await assert.rejects(invoke("api", first, undefined, fake), /timeout/);
+    assert.deepEqual(units[1], ["stop", units[0][1]]);
+    let stale;
+    const recorded = (_base, name) =>
+      (stale ??= {
+        ...proof,
+        phase: "freeze",
+        invocation: name.slice(-41, -5),
+      });
+    await invoke("freeze", first, undefined, fake, recorded);
+    await assert.rejects(invoke("freeze", first, undefined, fake, recorded));
+    assert.notEqual(units[2][1], units[3][1]);
     for (const change of [
       { seconds: 899 },
       { image: two },
@@ -142,10 +176,43 @@ export async function deployCheck(admin) {
       { windowComplete: false },
     ])
       assert.throws(() => receipt("observe", first, { ...proof, ...change }));
-    const run = (d, on = async (phase) => phases.push(phase), c = a) =>
+    let sequence = 0;
+    const supervise = async (phase) => {
+      phases.push(phase);
+      if (phase === "directory") {
+        await synchronize(directory, plan, {
+          issuer: plan.issuer,
+          generation: plan.generation,
+          sequence: ++sequence,
+          at: new Date(Date.now() - 500).toISOString(),
+          reason: "LAB-111",
+          people: ["a", "b", "c"].map((sub) => ({
+            sub,
+            label: sub,
+            factor: 1,
+            scopes: plan.scopes,
+          })),
+          ...(sequence === 1
+            ? {
+                setup: [
+                  { scope: plan.scopes[0], admins: ["a", "b"], approver: "c" },
+                ],
+              }
+            : {}),
+        });
+      }
+      if (phase === "observe")
+        assert.equal(
+          (await b.query("select pg_try_advisory_xact_lock(78001,2) as ok"))
+            .rows[0].ok,
+          true,
+        );
+    };
+    const run = (d, on = supervise, c = a) =>
       deploy(c, { ...plan, image: d.image }, d, trust(d), on);
     for (const d of [
       { ...first, expires: first.issued },
+      { ...first, expires: new Date(Date.now() + 900000).toISOString() },
       { ...first, sql: fingerprint("changed") },
       { ...first, stage: one },
       { ...first, plan: two },
@@ -175,7 +242,7 @@ export async function deployCheck(admin) {
         : query(text, values);
     await assert.rejects(
       run(first, async (phase) => {
-        if (phase === "freeze")
+        if (phase === "preflight")
           await assert.rejects(
             run(first, () => assert.fail(), b),
             /held/,
@@ -200,35 +267,70 @@ export async function deployCheck(admin) {
     await a.query(
       "update hc_release.log set status='reconciled',ticket='LAB-1' where sequence=1 and status='held'",
     );
-    await run(retry);
+    await assert.rejects(
+      run(retry, async (phase) => {
+        assert.notEqual(phase, "panel");
+      }),
+      /held/,
+    );
+    const repair = () =>
+      a.query(
+        "update hc_release.log set status='reconciled',ticket='LAB-112' where status='held'",
+      );
+    await repair();
+    await run(ticket(3, one, null));
     assert.deepEqual(phases, [
       "preflight",
       "freeze",
       "verify",
       "api",
-      "feedback",
       "paused",
+      "directory",
       "panel",
       "synthetic",
       "observe",
     ]);
     assert.equal(await ledger(), 11);
     await assert.rejects(run(retry), /held/);
-    await assert.rejects(run(ticket(3, two, null)), /held/);
-    await run(ticket(3, two, one));
-    await assert.rejects(run(ticket(4, one, two)), /held/);
-    await run(ticket(4, one, two, "rollback"));
+    await assert.rejects(run(ticket(4, two, null)), /held/);
+    await assert.rejects(
+      run(ticket(4, two, one), async (phase) => {
+        await supervise(phase);
+        if (phase === "observe")
+          await a.query("update staff.install set synced='epoch'");
+      }),
+      /held/,
+    );
+    await repair();
+    await assert.rejects(
+      run(ticket(5, two, one), async (phase) => {
+        if (phase === "verify")
+          await a.query("select pg_advisory_unlock(78001,3)");
+        assert.notEqual(phase, "api");
+      }),
+      /held/,
+    );
+    await repair();
+    await run(ticket(6, two, one));
+    await assert.rejects(run(ticket(7, one, two)), /held/);
+    await run(ticket(7, one, two, "rollback"));
     assert.equal(await ledger(), 11);
+    const three = fingerprint("three"),
+      four = fingerprint("four");
+    await run(ticket(8, three, one));
+    await run(ticket(9, four, three));
+    await assert.rejects(run(ticket(10, one, four)), /held/);
     await a.query(
       "update hc_release.migration set digest='mismatch' where position=7",
     );
     phases.length = 0;
-    await assert.rejects(run(ticket(5, fingerprint("three"), one)), /held/);
+    await assert.rejects(run(ticket(10, fingerprint("five"), four)), /held/);
     assert.deepEqual(phases, ["preflight", "freeze", "freeze"]);
     console.log(
       "Verified owner lock, interrupted migration, stale promotion, incompatible ledger and compatible rollback",
     );
   } finally {
+    await directory.end();
     await a.end();
     await b.end();
   }
