@@ -392,6 +392,9 @@ select {
   font-weight: 510;
 }
 .tabs {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
   gap: 21px;
   border-bottom: 1px solid var(--line);
   height: 42px;
@@ -839,11 +842,6 @@ kbd {
 .failed-check {
   color: #b1372a;
 }
-.tabs {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-}
 #guide {
   width: min(760px, 95vw);
   padding: 0;
@@ -960,6 +958,7 @@ select {
   min-width: 24px;
 }
 #amazon {
+  display: block;
   background: #fff0cf;
   color: #603400;
   border-bottom: 1px solid #ddb775;

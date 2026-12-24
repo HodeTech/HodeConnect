@@ -18,7 +18,7 @@ import {
 process.umask(0o077);
 const done = Promise.withResolvers();
 const children = [];
-let renewal,
+let renewal = Promise.resolve(),
   dir,
   gate,
   explorer,

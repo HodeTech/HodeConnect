@@ -163,5 +163,5 @@ export async function pinned(t: Tx, app: App, body: Submission, row: Binding) {
     throw error;
   }
   const selected = edition(app.catalog, body, row.content_pin, source);
-  if (selected && selected.basePin === row.base_pin) return { source };
+  if (selected?.basePin === row.base_pin) return { source };
 }

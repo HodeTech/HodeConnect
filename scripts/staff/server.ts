@@ -22,15 +22,16 @@ export function staffServer(
   directory: Directory,
   backend: Pick<Backend, "execute">,
 ) {
+  const contentType = (name: string) => {
+    if (name.endsWith(".js")) return "text/javascript";
+    if (name.endsWith(".css")) return "text/css";
+    return "text/html";
+  };
   const pages = new Map(
     ["index.html", "app.js", "editor.js", "style.css"].map((name) => [
       name === "index.html" ? "/" : "/" + name,
       {
-        type: name.endsWith(".js")
-          ? "text/javascript"
-          : name.endsWith(".css")
-            ? "text/css"
-            : "text/html",
+        type: contentType(name),
         bytes: readFileSync("scripts/staff/" + name),
       },
     ]),

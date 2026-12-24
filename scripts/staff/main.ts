@@ -12,7 +12,7 @@ import { registry, scope } from "../../src/access/registry.js";
 import { Directory, roles } from "./access.js";
 import { Backend } from "./backend.js";
 import { staffServer } from "./server.js";
-if (!process.send) throw Error("Start the disposable staff demo");
+if (!process.send) throw new Error("Start the disposable staff demo");
 process.once("disconnect", () => process.exit(0));
 process.once(
   "message",
@@ -78,7 +78,7 @@ process.once(
       console.log(
         (amazon ? "SES login" : "Demo login") +
           " · node scripts/staff-code.mjs '" +
-          login.replaceAll("'", "'\\''") +
+          login.replaceAll("'", String.raw`'\''`) +
           "' " +
           (amazon ? "operations" : "editor"),
       );

@@ -347,6 +347,7 @@ nav button {
   color: #9e2c20;
 }
 #expiry {
+  display: block;
   position: sticky;
   top: 0;
   padding: 10px;

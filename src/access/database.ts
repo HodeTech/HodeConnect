@@ -91,17 +91,10 @@ function messagePermissions(
     update =
       change + " payload_version tries attempt receipt due acknowledged_at";
   if (all) update = "*";
-  return [
-    worker
-      ? "*"
-      : read +
-        (api
-          ? " template_id template_version base_pin intent fingerprint content_pin content_revoked"
-          : " attempt receipt route evidence_route tries safety_tags"),
-    api ? "*" : "",
-    update,
-    worker,
-  ];
+  const extra = api
+    ? " template_id template_version base_pin intent fingerprint content_pin content_revoked"
+    : " attempt receipt route evidence_route tries safety_tags";
+  return [worker ? "*" : read + extra, api ? "*" : "", update, worker];
 }
 function auxiliary(
   role: Role,

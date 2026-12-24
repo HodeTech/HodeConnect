@@ -17,7 +17,7 @@ import { Directory, Denied } from "./access.js";
 import { read } from "./report.js";
 import { sesProfile } from "../../src/delivery/ses/profile.js";
 
-const reason = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}$/);
+const reason = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9]\d{0,11}$/);
 const name = z.string().regex(/^(?:custom\.)?[a-z][a-z0-9-]{0,47}$/);
 const version = z.int().positive().max(2147483647);
 const change = { reason, confirm: z.string() };
@@ -119,12 +119,12 @@ export class Backend {
   private frozen = false;
   private busy = false;
   constructor(
-    private app: App,
-    private token: string,
-    private data: Pool,
-    private operator: Pool,
-    private directory: Directory,
-    private journal: string,
+    private readonly app: App,
+    private readonly token: string,
+    private readonly data: Pool,
+    private readonly operator: Pool,
+    private readonly directory: Directory,
+    private readonly journal: string,
     profile?: string,
   ) {
     if (profile !== undefined) {
@@ -134,15 +134,16 @@ export class Backend {
         app.environment !== "staging" ||
         sesProfile(app) !== profile
       )
-        throw Error("Expected a reviewed test profile");
+        throw new Error("Expected a reviewed test profile");
     } else if (
       app.environment !== "development" ||
       app.route.type !== "sink" ||
       !app.catalog
     )
-      throw Error("Development sink required");
+      throw new Error("Development sink required");
     // Each disposable instance has its own new journal. Never reuse a pending one.
-    if (existsSync(journal)) throw Error("Check prior audit before restarting");
+    if (existsSync(journal))
+      throw new Error("Check prior audit before restarting");
   }
   private async library(cmd: Command) {
     const get = async (
@@ -235,23 +236,26 @@ export class Backend {
         throw new Denied();
     }
   }
+  private loadInvoices() {
+    const path = this.journal + ".invoices";
+    let invoices: unknown = [];
+    if (existsSync(path)) {
+      try {
+        invoices = decode(protectedFile(path, 65536));
+      } catch {
+        invoices = null;
+      }
+    }
+    return invoices;
+  }
   private async run(c: Command, role: string) {
     const s = scope(this.app);
     if (c.action === "report") {
-      const path = this.journal + ".invoices";
-      let invoices: unknown = [];
-      if (existsSync(path)) {
-        try {
-          invoices = decode(protectedFile(path, 65536));
-        } catch {
-          invoices = null;
-        }
-      }
       return read(
         this.data,
         this.app,
         { days: c.days, finance: role === "finance" },
-        invoices,
+        this.loadInvoices(),
       );
     }
     if (c.action === "find")
@@ -326,6 +330,18 @@ export class Backend {
     if (c.confirm !== user.scope) throw new Denied();
     if (this.frozen) throw new Denied(423);
     if (this.busy) throw new Denied(429);
+    const output = await this.write(c, user);
+    try {
+      authorize();
+    } catch {
+      throw new Denied(503);
+    }
+    return output;
+  }
+  private async write(
+    c: Extract<Command, { confirm: string }>,
+    user: ReturnType<Directory["current"]>,
+  ) {
     this.busy = true;
     const id = randomToken();
     const record = {
@@ -372,11 +388,6 @@ export class Backend {
       throw new Denied(503);
     } finally {
       this.busy = false;
-    }
-    try {
-      authorize();
-    } catch {
-      throw new Denied(503);
     }
     return output;
   }

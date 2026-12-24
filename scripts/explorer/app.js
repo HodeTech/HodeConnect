@@ -533,6 +533,31 @@ function applyRules(followup) {
   }
   return applied;
 }
+function confirmSandbox(body) {
+  const target = JSON.parse(body)?.to;
+  if (
+    typeof target?.address !== "string" ||
+    !target.address.trim() ||
+    target.cc !== undefined ||
+    target.bcc !== undefined
+  ) {
+    tab("inputTabs", "params");
+    return warn(
+      "to.address alanına test adresini gir. CC ve BCC kullanılamaz.",
+    );
+  }
+  if (
+    !confirm(
+      "Amazon SES gerçek bir test e-postası gönderebilir.\n\n" +
+        model.amazon.sender +
+        " → " +
+        target.address +
+        "\n\nGönderimi onaylıyor musun?",
+    )
+  )
+    return;
+  return true;
+}
 function requestOptions() {
   const options = {
     method: active.method,
@@ -574,28 +599,7 @@ function requestOptions() {
       "Idempotency-Key": el("intent").value,
     };
     if (model.amazon) {
-      const target = JSON.parse(options.body)?.to;
-      if (
-        typeof target?.address !== "string" ||
-        !target.address.trim() ||
-        target.cc !== undefined ||
-        target.bcc !== undefined
-      ) {
-        tab("inputTabs", "params");
-        return warn(
-          "to.address alanına test adresini gir. CC ve BCC kullanılamaz.",
-        );
-      }
-      if (
-        !confirm(
-          "Amazon SES gerçek bir test e-postası gönderebilir.\n\n" +
-            model.amazon.sender +
-            " → " +
-            target.address +
-            "\n\nGönderimi onaylıyor musun?",
-        )
-      )
-        return;
+      if (!confirmSandbox(options.body)) return;
       options.headers["X-HodeConnect-Confirm"] = "ses-sandbox";
     }
     sent = true;

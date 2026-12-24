@@ -1,3 +1,9 @@
+function focusResult(element) {
+  element.tabIndex = -1;
+  element.focus();
+  element.scrollIntoView({ block: "nearest" });
+}
+
 export async function library(ui) {
   const {
     t,
@@ -116,11 +122,6 @@ export async function library(ui) {
       panel.inert = false;
     }
     panel.querySelector("h2")?.focus();
-  }
-  function focusResult(element) {
-    element.tabIndex = -1;
-    element.focus();
-    element.scrollIntoView({ block: "nearest" });
   }
   async function loadTemplate(id, creating) {
     const head = await command("head", { id });

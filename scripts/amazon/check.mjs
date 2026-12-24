@@ -4,7 +4,7 @@ import { resources } from "../../dist/scripts/ses/plan.js";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
@@ -35,7 +35,12 @@ import { intakeHeartbeat } from "../../dist/src/storage/gate.js";
 import { verifySesStartup } from "../../dist/src/delivery/ses/profile.js";
 import { SesTransport } from "../../dist/src/delivery/ses/send.js";
 import { dispatch } from "../../dist/src/delivery/worker.js";
-import { controller, database, storeFile } from "./database.mjs";
+import {
+  controller,
+  database,
+  docker as runDocker,
+  storeFile,
+} from "./database.mjs";
 import { checkAWS } from "./aws.mjs";
 import { runtime, settings, recoverLocalState } from "./setup.mjs";
 
@@ -110,11 +115,7 @@ try {
   const verified = await verifyPreflight(application, bindings);
   // Prove a killed setup can be retried and a name collision cannot replace an unrelated container.
   const tokenLabel = randomBytes(16).toString("hex");
-  const docker = (...args) =>
-    execFileSync("docker", args, {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
+  const docker = (...args) => runDocker(args);
   // Fault after Docker startup. No migrations exist in this temporary directory.
   const project = process.cwd();
   try {
@@ -259,6 +260,9 @@ try {
   );
   await page.goto(origin + "/#" + session);
   await page.waitForURL(origin + "/");
+  // Scrubbing the URL happens before fetch. Wait for the failed model to be consumed.
+  await page.waitForSelector("#connection.bad");
+  assert.match(await page.locator("#alert").innerText(), /OpenAPI/);
   await page.goto("about:blank");
   await page.goto(origin + "/#" + session);
   await page.waitForSelector("#run:enabled");
@@ -403,7 +407,7 @@ try {
     await exited;
   }
   await Promise.all(pools.splice(0).map((p) => p.end()));
-  execFileSync("docker", ["stop", name], { stdio: "ignore" });
+  runDocker(["stop", name]);
   const saved = await database(root, pin, name);
   assert.equal(saved.id, db.id);
   await assert.rejects(
@@ -434,8 +438,7 @@ try {
   }
   await gate?.close();
   await Promise.all(pools.map((p) => p.end()));
-  if (existsSync(join(root, "database.json")))
-    execFileSync("docker", ["rm", "-fv", name], { stdio: "ignore" });
+  if (existsSync(join(root, "database.json"))) runDocker(["rm", "-fv", name]);
   rmSync(root, { recursive: true, force: true });
 }
 

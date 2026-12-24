@@ -20,7 +20,7 @@ const dockerBinary = [
   "/usr/local/bin/docker",
   "/opt/homebrew/bin/docker",
 ].find(existsSync);
-const docker = (args, env = {}) => {
+export const docker = (args, env = {}) => {
   if (!dockerBinary) throw new Error("Docker required");
   return execFileSync(dockerBinary, args, {
     env: {

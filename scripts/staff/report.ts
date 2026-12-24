@@ -41,26 +41,28 @@ export function reconcile(
     ...costs.map((c) => c.currency),
     ...invoices.keys(),
   ]);
-  return [...currencies].sort().map((currency) => {
-    const cost = costs.find((c) => c.currency === currency) ?? {
-      currency,
-      debit: "0",
-      held: "0",
-      attempts: 0,
-    };
-    const bill = invoices.get(currency);
-    return {
-      ...cost,
-      invoiced: bill?.total ?? null,
-      adjustment: bill?.adjustment ?? null,
-      revision: bill?.revision ?? null,
-      difference: bill
-        ? String(
-            BigInt(bill.total) - BigInt(bill.adjustment) - BigInt(cost.debit),
-          )
-        : null,
-    };
-  });
+  return [...currencies]
+    .sort((a, b) => a.localeCompare(b, "en"))
+    .map((currency) => {
+      const cost = costs.find((c) => c.currency === currency) ?? {
+        currency,
+        debit: "0",
+        held: "0",
+        attempts: 0,
+      };
+      const bill = invoices.get(currency);
+      return {
+        ...cost,
+        invoiced: bill?.total ?? null,
+        adjustment: bill?.adjustment ?? null,
+        revision: bill?.revision ?? null,
+        difference: bill
+          ? String(
+              BigInt(bill.total) - BigInt(bill.adjustment) - BigInt(cost.debit),
+            )
+          : null,
+      };
+    });
 }
 
 const cohort = `with facts as (

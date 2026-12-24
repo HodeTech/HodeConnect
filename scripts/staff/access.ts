@@ -31,12 +31,15 @@ const input = z.strictObject({
   code: z.string().regex(/^\d{6}$/),
 });
 export class Directory {
-  private users = new Map<string, Grant>();
-  private sessions = new Map<string, { grant: Grant; until: number }>();
+  private readonly users = new Map<string, Grant>();
+  private readonly sessions = new Map<
+    string,
+    { grant: Grant; until: number }
+  >();
   private bucket = -1;
   private attempts = 0;
   private inFlight = 0;
-  constructor(private now = Date.now) {}
+  constructor(private readonly now = Date.now) {}
   async rotate(actor: string, scope: string, role: Role, until: number) {
     const salt = randomBytes(16),
       password = randomToken(),

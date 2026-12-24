@@ -74,3 +74,5 @@ The [listener](../../src/api/http.ts) allows 256 connections, 8 KiB headers and 
 4. Require a second reviewer for sensitive role expansion, release of a safety hold, post-incident resume, new provider and production activation. Record actor, scope, reason, decision and effective revision in an independently protected audit stream. This workflow is a release criterion. The local CLI records a ticket without verifying approval.
 
 Use the [OWASP REST guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) and [logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) when reviewing ingress and telemetry. No compliance or independent security assessment is claimed.
+
+[Offline checks](delivery.md) use the same local Docker command as the sandbox for the Amazon exercise. A successful test does not verify cloud identity or effective IAM permissions.

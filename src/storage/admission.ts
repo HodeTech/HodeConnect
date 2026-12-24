@@ -36,60 +36,14 @@ function receipt(messages: Message[], cc: number): Admission {
       };
 }
 
-export async function admit(
+async function prepareJobs(
   t: Tx,
-  paused: boolean,
-  caller: Caller,
-  clock: () => number,
-  vault: Vault,
+  app: Caller["app"],
   b: Submission,
-  key: string,
-  parent?: string,
+  list: ReturnType<typeof recipients>,
+  vault: Vault,
 ) {
-  const { app } = caller;
   const { db, s } = t;
-  if (b.expectedScope !== undefined && b.expectedScope !== s)
-    throw new Problem(403, "forbidden");
-  const list = recipients(b);
-  const cc = b.to.cc?.length ?? 0;
-  const intents = list.map((_, index) =>
-    index === 0
-      ? vault.tag(s, "intent", key)
-      : vault.tag(s, "copy-intent", [key, index]),
-  );
-  const fingerprint = vault.tag(s, "request", b);
-  const { rows: originals } = await db.query<
-    Row & { intent: string; fingerprint: string }
-  >(
-    `select ${columns},intent,fingerprint from hm_message where scope=$1 and intent=any($2::text[])`,
-    [s, intents],
-  );
-  if (originals.length) {
-    if (
-      originals.length !== intents.length ||
-      originals.some((row) => row.fingerprint !== fingerprint)
-    )
-      throw new Problem(409, "conflict");
-    t.replay = true;
-    return receipt(
-      intents.map((intent) =>
-        view(originals.find((row) => row.intent === intent)!),
-      ),
-      cc,
-    );
-  }
-  ensureCurrent(t, app);
-  if (t.catalog.payload_version !== vault.version)
-    throw new Problem(503, "unavailable");
-  if (paused) throw new Problem(503, "unavailable", undefined, 30);
-  if (
-    !matchesTemplate(b) ||
-    !app.from[b.sender] ||
-    (b.replyTo && !app.support) ||
-    !allowedDelivery(app, b.sender, list)
-  )
-    throw new Problem(403, "forbidden");
-  const content = await selectContent(t, app, b);
   if (list.length > app.limitPerMinute) invalid("to");
   const jobs = list.map((destination) => ({
     destination,
@@ -118,11 +72,17 @@ export async function admit(
       job.suppressed =
         denied.has(job.recipient) || job.tags.some((tag) => denied.has(tag));
   }
-  const now = (t.now =
-    t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));
-  if (Date.parse(caller.key.expiresAt) <= +now)
-    throw new Problem(401, "unauthenticated");
-  const { due, end } = timing(b, +now);
+  return jobs;
+}
+async function checkCanary(
+  t: Tx,
+  app: Caller["app"],
+  b: Submission,
+  content: Awaited<ReturnType<typeof selectContent>>,
+  end: number,
+  recipient: string,
+) {
+  const { db, s, now } = t;
   const r = app.route;
   if (r.type === "ses-canary") {
     if (
@@ -140,10 +100,82 @@ export async function admit(
     );
     if (
       seen.rows.length >= r.maxAttempts ||
-      seen.rows.some((x) => x.recipient === jobs[0]!.recipient)
+      seen.rows.some((x) => x.recipient === recipient)
     )
       throw new Problem(403, "forbidden");
   }
+}
+
+async function originalReceipt(
+  t: Tx,
+  intents: string[],
+  fingerprint: string,
+  cc: number,
+) {
+  const { db, s } = t;
+  const { rows: originals } = await db.query<
+    Row & { intent: string; fingerprint: string }
+  >(
+    `select ${columns},intent,fingerprint from hm_message where scope=$1 and intent=any($2::text[])`,
+    [s, intents],
+  );
+  if (originals.length) {
+    if (
+      originals.length !== intents.length ||
+      originals.some((row) => row.fingerprint !== fingerprint)
+    )
+      throw new Problem(409, "conflict");
+    t.replay = true;
+    return receipt(
+      intents.map((intent) =>
+        view(originals.find((row) => row.intent === intent)!),
+      ),
+      cc,
+    );
+  }
+}
+export async function admit(
+  t: Tx,
+  paused: boolean,
+  caller: Caller,
+  clock: () => number,
+  vault: Vault,
+  b: Submission,
+  { key, parent }: { key: string; parent: string | undefined },
+) {
+  const { app } = caller;
+  const { db, s } = t;
+  if (b.expectedScope !== undefined && b.expectedScope !== s)
+    throw new Problem(403, "forbidden");
+  const list = recipients(b);
+  const cc = b.to.cc?.length ?? 0;
+  const intents = list.map((_, index) =>
+    index === 0
+      ? vault.tag(s, "intent", key)
+      : vault.tag(s, "copy-intent", [key, index]),
+  );
+  const fingerprint = vault.tag(s, "request", b);
+  const replay = await originalReceipt(t, intents, fingerprint, cc);
+  if (replay) return replay;
+  ensureCurrent(t, app);
+  if (t.catalog.payload_version !== vault.version)
+    throw new Problem(503, "unavailable");
+  if (paused) throw new Problem(503, "unavailable", undefined, 30);
+  if (
+    !matchesTemplate(b) ||
+    !app.from[b.sender] ||
+    (b.replyTo && !app.support) ||
+    !allowedDelivery(app, b.sender, list)
+  )
+    throw new Problem(403, "forbidden");
+  const content = await selectContent(t, app, b);
+  const jobs = await prepareJobs(t, app, b, list, vault);
+  const now = (t.now =
+    t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));
+  if (Date.parse(caller.key.expiresAt) <= +now)
+    throw new Problem(401, "unauthenticated");
+  const { due, end } = timing(b, +now);
+  await checkCanary(t, app, b, content, end, jobs[0]!.recipient);
   await checkLimits(
     db,
     s,

@@ -36,7 +36,7 @@ try {
     if (line.startsWith("Demo login"))
       file = line
         .slice(line.indexOf("'") + 1, line.lastIndexOf("'"))
-        .replaceAll("'\\''", "'");
+        .replaceAll(String.raw`'\''`, "'");
     if (line === "HodeConnect staff · " + origin) {
       ready = true;
       break;

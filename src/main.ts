@@ -22,6 +22,16 @@ import { verifySesStartup } from "./delivery/ses/profile.js";
 import { guardedPoll, poller, queue } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
 
+function operationError(task: Loop, error: unknown) {
+  const safeFeedbackError =
+    task === "feedback" &&
+    error instanceof Error &&
+    (error.message === "Intake needs review" ||
+      /^Incomplete feedback batch during (normalize|acknowledge|persist)(, (normalize|acknowledge|persist))*$/.test(
+        error.message,
+      ));
+  return safeFeedbackError ? error.message : "Worker operation failed";
+}
 async function main() {
   if (Object.keys(process.env).some((key) => key.startsWith("HM_"))) {
     console.error(
@@ -143,17 +153,7 @@ async function main() {
             delay = ms;
             if (!signal.aborted) {
               monitoring?.obs.cycle(app, task, false);
-              const safeFeedbackError =
-                task === "feedback" &&
-                error instanceof Error &&
-                (error.message === "Intake needs review" ||
-                  /^Incomplete feedback batch during (normalize|acknowledge|persist)(, (normalize|acknowledge|persist))*$/.test(
-                    error.message,
-                  ));
-              console.error(
-                safeFeedbackError ? error.message : "Worker operation failed",
-                task,
-              );
+              console.error(operationError(task, error), task);
             }
           }
           if (!signal.aborted)

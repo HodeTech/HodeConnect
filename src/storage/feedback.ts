@@ -83,7 +83,13 @@ async function recordSuppression(
     );
   }
 }
-const terminal = ["delivered", "bounced", "failed", "suppressed", "complained"];
+const terminal = new Set([
+  "delivered",
+  "bounced",
+  "failed",
+  "suppressed",
+  "complained",
+]);
 async function settleEvidence(
   t: Tx,
   r: NonNullable<Awaited<ReturnType<typeof findAttempt>>>,
@@ -92,13 +98,13 @@ async function settleEvidence(
   const final = evidenceTransition("dispatching", e.kind);
   // Completed pre-006 messages can have a receipt without a ledger.
   // Preserve late complaints and flag the missing financial history.
-  if (!r.recorded && r.receipt && terminal.includes(r.state))
+  if (!r.recorded && r.receipt && terminal.has(r.state))
     await review(t, e.attemptId, "settlement");
   else await resolve(t, e.attemptId, "debit");
   if (
     final &&
-    terminal.includes(final) &&
-    terminal.includes(r.state) &&
+    terminal.has(final) &&
+    terminal.has(r.state) &&
     r.state !== final &&
     !(r.state === "delivered" && final === "complained") &&
     !(r.state === "complained" && final === "delivered")

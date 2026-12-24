@@ -358,13 +358,11 @@ function appendSummary(root, d) {
   root.append(
     el("p", tag + t("Olay akışı · ", "Feed · ") + feeds[d.feed], "tag"),
   );
-  const percentage = (value) =>
-    value == null
-      ? "—"
-      : new Intl.NumberFormat(english ? "en" : "tr", {
-          style: "percent",
-          maximumFractionDigits: 2,
-        }).format(value);
+  const percent = new Intl.NumberFormat(english ? "en" : "tr", {
+    style: "percent",
+    maximumFractionDigits: 2,
+  });
+  const percentage = (value) => (value == null ? "—" : percent.format(value));
   if (!s.admitted)
     root.append(
       el(
@@ -839,7 +837,7 @@ $("#logout").onclick = () =>
   });
 $("#login form").onsubmit = (e) => {
   e.preventDefault();
-  run(async () => {
+  void run(async () => {
     const form = e.target;
     const data = Object.fromEntries(new FormData(form));
     form.elements.password.value = "";

@@ -275,16 +275,16 @@ const monthBoundary = new Error(
 function failure(phase, error) {
   // Assertion diffs and subprocess output may contain snapshot data.
   const code = error?.code;
-  const detail =
-    error === monthBoundary
-      ? monthBoundary.message
-      : typeof code === "string" &&
-          /^(?:ERR_ASSERTION|ERR_CHILD_PROCESS_STDIO_MAXBUFFER|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|[0-9]{2}[0-9A-Z]{3})$/.test(
-            code,
-          )
-        ? code
-        : "unclassified";
-  return Error(
+  let detail = "unclassified";
+  if (error === monthBoundary) detail = monthBoundary.message;
+  else if (
+    typeof code === "string" &&
+    /^(?:ERR_ASSERTION|ERR_CHILD_PROCESS_STDIO_MAXBUFFER|EACCES|ENOENT|ETIMEDOUT|ECONNREFUSED|\d{2}[0-9A-Z]{3})$/.test(
+      code,
+    )
+  )
+    detail = code;
+  return new Error(
     `Isolated restore rehearsal failed at ${phase} (${detail}). Keep dispatch frozen.`,
   );
 }

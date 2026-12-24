@@ -100,9 +100,7 @@ async function verifyResources(
   bindings,
   domain,
   sender,
-  topic,
-  source,
-  dead,
+  { topic, source, dead },
 ) {
   const key = topic.KmsMasterKeyId;
   const metadata = await call("kms", "describe-key", "--key-id", key);
@@ -309,16 +307,11 @@ export async function checkAWS(app, bindings, call = aws) {
       ].every((k) => dead[k] === "0"),
     "test kuyruğu veya DLQ",
   );
-  await verifyResources(
-    call,
-    r,
-    bindings,
-    domain,
-    sender,
-    topicStatus.Attributes,
+  await verifyResources(call, r, bindings, domain, sender, {
+    topic: topicStatus.Attributes,
     source,
     dead,
-  );
+  });
   const subscriptions = await inventory(
     call,
     "sns",

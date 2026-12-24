@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   createServer,
@@ -8,7 +8,6 @@ import {
 import { consoleFiles, OverlayMismatch } from "./contract.js";
 import { accepts, formats } from "./steps.js";
 import { request as secureRequest } from "node:https";
-import { X509Certificate } from "node:crypto";
 import { sesProfile } from "../../src/delivery/ses/profile.js";
 import { allowedRecipient } from "../../src/delivery/routing.js";
 import { decode } from "../../src/shared/json.js";
@@ -47,6 +46,14 @@ async function payload(req: IncomingMessage) {
 
 type Stop = (status: number, code: string) => void;
 
+function invalidDemoHeaders(req: IncomingMessage) {
+  return (
+    req.headers["x-hodeconnect-demo"] !== "1" ||
+    (req.method === "POST" && req.headers.origin === undefined) ||
+    (req.headers["sec-fetch-site"] &&
+      req.headers["sec-fetch-site"] !== "same-origin")
+  );
+}
 function sameOrigin(req: IncomingMessage) {
   const host = "127.0.0.1:" + req.socket.localPort;
   const origin = "http://127.0.0.1:" + req.socket.localPort;
@@ -383,6 +390,24 @@ export function createExplorer(
     await relay(result, res, stop);
   }
   let posting = false;
+  async function proxy(
+    req: IncomingMessage,
+    res: ServerResponse,
+    stop: Stop,
+    path: string,
+    method: string,
+  ) {
+    if (amazon && path === "/v1/messages") {
+      if (posting) return stop(429, "ses_busy");
+      posting = true;
+      try {
+        await forward(req, res, stop, path, method);
+      } finally {
+        posting = false;
+      }
+    } else await forward(req, res, stop, path, method);
+  }
+
   const server = createServer(
     {
       requestTimeout: 15000,
@@ -420,22 +445,8 @@ export function createExplorer(
           return stop(401, "console_session_required");
         if (!amazon && req.headers["x-hodeconnect-session"])
           return stop(403, "forbidden");
-        if (
-          req.headers["x-hodeconnect-demo"] !== "1" ||
-          (method === "POST" && req.headers.origin === undefined) ||
-          (req.headers["sec-fetch-site"] &&
-            req.headers["sec-fetch-site"] !== "same-origin")
-        )
-          return stop(403, "forbidden");
-        if (amazon && path === "/v1/messages") {
-          if (posting) return stop(429, "ses_busy");
-          posting = true;
-          try {
-            await forward(req, res, stop, path, method);
-          } finally {
-            posting = false;
-          }
-        } else await forward(req, res, stop, path, method);
+        if (invalidDemoHeaders(req)) return stop(403, "forbidden");
+        await proxy(req, res, stop, path, method);
       } catch {
         if (!res.destroyed) stop(502, "demo_unavailable");
       }

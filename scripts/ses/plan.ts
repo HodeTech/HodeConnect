@@ -33,7 +33,7 @@ export type Target = z.infer<typeof targetSchema>;
 // Deliberately separate from the simulator dossier. No addresses in CLI output.
 export function testProfile(input: unknown) {
   const app = { ...reviewProfile.parse(input), credentials: [] };
-  if (app.route.type !== "ses-test" || !app.catalog) throw Error("profile");
+  if (app.route.type !== "ses-test" || !app.catalog) throw new Error("profile");
   checkCatalog(app.catalog, scope(app), app.from);
   return {
     profile: sesProfile(app),
@@ -229,6 +229,7 @@ export function plan(input: unknown) {
     throw new Error("profile");
   checkCatalog(catalog, scope(app), app.from);
   const profile = sesProfile(app);
+  // Order is part of the reviewed plan digest and must be independent of locale.
   const senders = Object.values(app.from)
     .filter((s): s is string => !!s)
     .sort();

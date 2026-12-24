@@ -39,7 +39,7 @@ const archiveLimit = 512 * 1024;
 let stage = "arguments";
 const hash = (value) => digest(canonicalize(value));
 function requireCondition(condition) {
-  if (!condition) throw Error("Catalog evidence mismatch");
+  if (!condition) throw new Error("Catalog evidence mismatch");
 }
 
 function validate(profile) {
@@ -162,7 +162,7 @@ function main([mode, path, generation, ...extra]) {
     stage = "generation";
     const current = Number(generation);
     requireCondition(
-      /^[1-9][0-9]{0,9}$/.test(generation) &&
+      /^[1-9]\d{0,9}$/.test(generation) &&
         current >= lock.generation &&
         // Leave room for both the disabled generation and a separate approval.
         current + 2 <= 2147483647,

@@ -29,7 +29,7 @@ export class Pilot {
   constructor(
     file: string,
     scope: string,
-    private client: Client,
+    private readonly client: Client,
   ) {
     if (!scope.endsWith("/development") && !scope.endsWith("/staging"))
       throw new Error("Rehearsal only");

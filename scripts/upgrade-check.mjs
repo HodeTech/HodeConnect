@@ -19,7 +19,7 @@ export async function verifyLab(db, nonce, login) {
 export function labURL(value, login, port) {
   assert(
     typeof value === "string" &&
-      /^postgres:\/\/[a-z_]+:[0-9a-f]{64}@127\.0\.0\.1:[0-9]+\/postgres$/.test(
+      /^postgres:\/\/[a-z_]+:[0-9a-f]{64}@127\.0\.0\.1:\d+\/postgres$/.test(
         value,
       ),
     "Expected a disposable lab connection",

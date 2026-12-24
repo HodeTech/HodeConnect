@@ -76,7 +76,7 @@ export function guardedPoll(
       await stop();
       throw error;
     }
-    if (stopped) throw Error("Intake needs review");
+    if (stopped) throw new Error("Intake needs review");
   };
 }
 
@@ -88,6 +88,30 @@ export function poller(
   obs?: Pick<Observability, "feedback">,
   inbox: Inbox = queue(r),
 ) {
+  async function normalize({
+    Body: body,
+    ReceiptHandle: handle,
+  }: Awaited<ReturnType<Inbox["receive"]>>[number]) {
+    if (!body || !handle) {
+      obs?.feedback(app, "invalid");
+      return;
+    }
+    const evidence = await port.verifyAndNormalize({
+      transport: "queue",
+      queueRef: queueUrl(r),
+      raw: Buffer.from(body),
+    });
+    if (evidence.outcome !== "verified") {
+      obs?.feedback(app, evidence.outcome);
+      return;
+    }
+    const item = evidence.events[0];
+    if (!item || evidence.events.length !== 1) {
+      obs?.feedback(app, "quarantine");
+      return;
+    }
+    return { item, handle };
+  }
   return async (signal: AbortSignal, stop?: () => Promise<void>) => {
     const messages = await inbox.receive(signal);
     const failures = new Set<string>();
@@ -97,31 +121,15 @@ export function poller(
       let phase = "normalize";
       const wasHealthy = healthy;
       try {
-        if (!m.Body || !m.ReceiptHandle) {
+        const entry = await normalize(m);
+        if (!entry) {
           healthy = false;
-          obs?.feedback(app, "invalid");
-          continue;
-        }
-        const evidence = await port.verifyAndNormalize({
-          transport: "queue",
-          queueRef: queueUrl(r),
-          raw: Buffer.from(m.Body),
-        });
-        if (evidence.outcome !== "verified") {
-          healthy = false;
-          obs?.feedback(app, evidence.outcome);
-          continue;
-        }
-        const item = evidence.events[0];
-        if (!item || evidence.events.length !== 1) {
-          healthy = false;
-          obs?.feedback(app, "quarantine");
           continue;
         }
         phase = "persist";
-        if (await store.feedback(app, item)) {
+        if (await store.feedback(app, entry.item)) {
           phase = "acknowledge";
-          await inbox.remove(m.ReceiptHandle, signal);
+          await inbox.remove(entry.handle, signal);
         } else healthy = false;
       } catch {
         healthy = false;
@@ -132,7 +140,7 @@ export function poller(
       }
     }
     if (failures.size)
-      throw Error(
+      throw new Error(
         "Incomplete feedback batch during " + [...failures].join(", "),
       );
     return healthy && !signal.aborted;

@@ -1,6 +1,6 @@
 # M2 · Service hardening
 
-**24 December 2026.** M2-05, M2-07, M2-09, M2-10 · [PR #3 review](operations.md#pr-3-review) covers 010, retained grants, synthetic restore and SonarCloud annotations.
+**24 December 2026.** M2-05, M2-07, M2-09, M2-10 · [PR #3 review](operations.md#pr-3-review) covers 010, retained grants, synthetic restore and [both SonarCloud annotation sets](operations.md#sonarcloud-review-of-55478e9).
 
 **23 December 2026 · [PR #2 merged](operations.md#pr-2-merge).** M2-09 and M2-10 completed merge verification and [roadmap reconciliation](documentation.md). The [review record](operations.md#pr-2-review) covers owner-only migration, privilege drift, restore reconciliation and release checks.
 

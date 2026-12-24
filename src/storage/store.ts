@@ -47,7 +47,7 @@ export class Store extends Transactions {
   }
   submit(caller: Caller, b: Submission, key: string, parent?: string) {
     return this.authorized(caller, "messages.write", (t, paused) =>
-      admit(t, paused, caller, this.clock, this.vault, b, key, parent),
+      admit(t, paused, caller, this.clock, this.vault, b, { key, parent }),
     );
   }
   get(caller: Caller, id: string) {
@@ -112,12 +112,7 @@ export class Store extends Transactions {
       if (!app.enabled || (await policy(t.db, t.s)).paused)
         throw new Problem(503, "unavailable");
       const r = await findAttempt(t, attempt);
-      if (
-        !r ||
-        r.attempt !== attempt ||
-        r.state !== "dispatching" ||
-        r.released
-      )
+      if (r?.attempt !== attempt || r.state !== "dispatching" || r.released)
         throw new Error("Stale dispatch");
       if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
         throw new Problem(503, "unavailable");

@@ -54,4 +54,6 @@ The [AWS simulator scenarios](https://docs.aws.amazon.com/ses/latest/dg/send-an-
 
 Retain only a sanitized evidence sheet per case with route revision, test time, opaque message and attempt, expected and actual state, latency, reviewer and unresolved discrepancy. Confirm account, sender, tracking, queue and role configuration independently. Never commit queue payloads or raw email. Use the [incident procedure](../runbooks/recovery.md) to stop dispatch without losing late evidence.
 
+[Simulator plan](../../scripts/ses/plan.ts) sender order is locale-independent because it contributes to the reviewed digest. Compare the same approved input and build before using a plan.
+
 [Integration index](README.md)

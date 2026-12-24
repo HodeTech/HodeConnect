@@ -150,6 +150,29 @@ async function route(
   }
   throw new Problem(404, "missing");
 }
+function respondError(
+  req: IncomingMessage,
+  res: ServerResponse,
+  requestId: string,
+  error: unknown,
+  keyAcquired: boolean,
+) {
+  let reason: "paused" | "quota" | "throttled" | undefined;
+  const p = error instanceof Problem ? error : new Problem(503, "unavailable");
+  if (!req.complete) {
+    res.setHeader("Connection", "close");
+    req.resume();
+  }
+  if (p.status === 503 && !(error instanceof Problem))
+    console.error("HodeConnect request failed", requestId);
+  if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
+  if (p.status === 429) reason = keyAcquired ? "quota" : "throttled";
+  if (p.status === 503 && p.retryAfter === 30) reason = "paused";
+  if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
+  res.statusCode = p.status;
+  res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
+  return reason;
+}
 export function server(
   apps: App[],
   store: Store,
@@ -186,20 +209,7 @@ export function server(
         ),
       );
     } catch (error) {
-      const p =
-        error instanceof Problem ? error : new Problem(503, "unavailable");
-      if (!req.complete) {
-        res.setHeader("Connection", "close");
-        req.resume();
-      }
-      if (p.status === 503 && !(error instanceof Problem))
-        console.error("HodeConnect request failed", requestId);
-      if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
-      if (p.status === 429) reason = releaseKey ? "quota" : "throttled";
-      if (p.status === 503 && p.retryAfter === 30) reason = "paused";
-      if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
-      res.statusCode = p.status;
-      res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
+      reason = respondError(req, res, requestId, error, !!releaseKey);
     } finally {
       releaseKey?.();
       releaseSource?.();
