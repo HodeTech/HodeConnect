@@ -31,3 +31,7 @@ Altı REST işlemini tarayıcıdan denemek için [API konsolunu](../integration.
 Her bağlantıya ilgili fazda bir iş aç. [Şablondan](template.md) yeni bir rehber oluştur ve bu tabloya bağla. Taslak, yerel, sağlayıcı testi ve canlı durumlarını ayrı tut. Ürün sahibini, sürüm uyumluluğunu, veri sınıfını, alan eşlemesini, anahtar kapsamını, başarısızlık davranışını, geri dönüşü ve kanıtı belirt. Uygulamanın anahtarını, gerçek adresleri ve olay gövdelerini depoya ekleme.
 
 [API rehberi](../integration.md) · [Sözleşme](../../contracts/openapi.yaml) · [Ürün kabulü](../roadmap/phases/04-rollout/README.md)
+
+### Staff integration · M4c-04
+
+[Private OpenAPI](../../contracts/staff.openapi.json) is reserved to the [staff BFF](../runbooks/staff.md). No change to product credentials or `/v1`. Use HTTPS same-origin JSON, the session cookie, `X-Staff: 1` and the profile CSRF proof. Read the current scope before each command. Supply a fresh UUID for mutations and the target revision. Read `result` after an interrupted write. Never retry an unknown external effect automatically. Regenerate with `pnpm build && node scripts/staff-contract.mjs write`.

@@ -1,0 +1,208 @@
+import { z } from "zod";
+import type { Pool } from "pg";
+import { control, ControlConflict } from "../access/control.js";
+import { scope, type App } from "../access/registry.js";
+import { Denied } from "./common.js";
+import { read } from "./report.js";
+const reason = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9]\d{0,11}$/);
+const name = z.string().regex(/^(?:custom\.)?[a-z][a-z0-9-]{0,47}$/);
+const version = z.int().positive().max(2147483647);
+const change = { reason, confirm: z.string() };
+const revision = { ...change, id: name, revision: version };
+export const command = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("profile") }),
+  z.strictObject({
+    action: z.literal("report"),
+    days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
+  }),
+  z.strictObject({
+    action: z.literal("find"),
+    id: z.string().regex(/^msg_[a-zA-Z0-9_-]{16,64}$/),
+  }),
+  z.strictObject({ action: z.literal("controls") }),
+  z.strictObject({
+    action: z.enum(["pause", "revoke"]),
+    ...change,
+    revision: z.string().regex(/^(0|[1-9]\d{0,17})$/),
+    key: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+  }),
+  z.strictObject({ action: z.literal("list") }),
+  z.strictObject({ action: z.literal("head"), id: name }),
+  z.strictObject({
+    action: z.literal("history"),
+    id: name,
+    before: version.optional(),
+  }),
+  z.strictObject({ action: z.literal("version"), id: name, version }),
+  z.strictObject({
+    action: z.literal("preview"),
+    id: name,
+    version,
+    locale: z.enum(["tr-TR", "en-US"]),
+    copy: z.object({}).passthrough(),
+  }),
+  z.strictObject({
+    action: z.literal("create"),
+    id: name.refine((value) => value.startsWith("custom.")),
+    base: name,
+    copy: z.object({}).passthrough(),
+    ...change,
+  }),
+  z.strictObject({
+    action: z.literal("save"),
+    ...revision,
+    copy: z.object({}).passthrough(),
+  }),
+  z.strictObject({ action: z.literal("publish"), ...revision, version }),
+  z.strictObject({ action: z.enum(["disable", "delete"]), ...revision }),
+]);
+export type Command = z.infer<typeof command>;
+const trials: Record<string, unknown> = {
+  alerts: { monitor: "Sample API", state: "degraded", incidentId: "inc_01ABC" },
+  accounts: { code: "000000", validMinutes: 5 },
+  billing: {
+    plan: "Standard",
+    renewalDate: "2027-02-05",
+    accountPage: "billing",
+  },
+};
+
+export class Work {
+  constructor(
+    readonly app: App,
+    private token: string,
+    private data: Pool,
+    private operator: Pool,
+    private invoices: () => unknown,
+    private call: (path: string, options: RequestInit) => Promise<Response>,
+  ) {}
+  private async library(cmd: Command) {
+    const get = async (
+      path: string,
+      body?: object,
+      method = "GET",
+      expected?: number,
+    ) => {
+      const response = await this.call("/v1/template-library" + path, {
+        method,
+        redirect: "error",
+        signal: AbortSignal.timeout(5000),
+        headers: {
+          authorization: "Bearer " + this.token,
+          "x-hodeconnect-expected-scope": scope(this.app),
+          ...(expected ? { "if-match": '"' + expected + '"' } : {}),
+          ...(body ? { "content-type": "application/json" } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Denied(
+          response.status === 401 ? 403 : response.status,
+          typeof result.field === "string" ? result.field : undefined,
+        );
+      return result;
+    };
+    const path = "id" in cmd ? "/" + cmd.id : "";
+    switch (cmd.action) {
+      case "list": {
+        const { items } = await get("");
+        return {
+          items: items.map((item: { base: string }) => ({
+            ...item,
+            sender: this.app.catalog!.products.find(
+              (p) => p.revision === item.base,
+            )?.sender,
+          })),
+        };
+      }
+      case "head":
+        return get(path);
+      case "version":
+        return get(path + "/versions/" + cmd.version);
+      case "history": {
+        const result = await get(
+          path + "/history" + (cmd.before ? "?before=" + cmd.before : ""),
+        );
+        for (const item of result.items) delete item.actor;
+        return result;
+      }
+      case "preview": {
+        const saved = await get(path + "/versions/" + cmd.version);
+        return get(
+          path + "/preview",
+          {
+            version: cmd.version,
+            locale: cmd.locale,
+            variables: trials[saved.definition.sender],
+            copy: cmd.copy,
+          },
+          "POST",
+        );
+      }
+      case "create":
+        return get("", { id: cmd.id, base: cmd.base, copy: cmd.copy }, "POST");
+      case "save":
+        return get(
+          path + "/versions",
+          { copy: cmd.copy },
+          "POST",
+          cmd.revision,
+        );
+      case "publish":
+        return get(
+          path + "/publish",
+          { version: cmd.version },
+          "POST",
+          cmd.revision,
+        );
+      case "disable":
+        return get(path + "/disable", undefined, "POST", cmd.revision);
+      case "delete":
+        return get(path, undefined, "DELETE", cmd.revision);
+      default:
+        throw new Denied();
+    }
+  }
+  async run(c: Command, role: string) {
+    const s = scope(this.app);
+    if (c.action === "report") {
+      return read(
+        this.data,
+        this.app,
+        { days: c.days, finance: role === "finance" },
+        this.invoices(),
+      );
+    }
+    if (c.action === "find")
+      return read(this.data, this.app, { days: 1, id: c.id });
+    if (
+      c.action === "controls" ||
+      c.action === "pause" ||
+      c.action === "revoke"
+    ) {
+      if ((c.action === "revoke" && !c.key) || (c.action === "pause" && c.key))
+        throw new Denied(422);
+      const args =
+        c.action === "controls"
+          ? ["status", s]
+          : [c.action, s, c.revision, c.reason, ...(c.key ? [c.key] : [])];
+      const result = await control(this.operator, [this.app], args).catch(
+        (e) => {
+          if (e instanceof ControlConflict) throw new Denied(409);
+          throw e;
+        },
+      );
+      return {
+        revision: result.revision,
+        paused: result.paused,
+        keys: result.keys,
+      };
+    }
+    if (this.app.route.type !== "sink") throw new Denied();
+    return this.library(c);
+  }
+}

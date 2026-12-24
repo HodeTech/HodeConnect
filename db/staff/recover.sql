@@ -1,0 +1,18 @@
+-- Owner only. Freeze the old primary, stop panel and sync, isolate restored DB.
+-- Supply new_generation from an independent authority and the approved business ticket.
+begin;
+select pg_advisory_xact_lock(78001,1);
+create temporary table new_epoch(generation uuid not null, ticket text not null check(ticket ~ '^[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}$')) on commit drop;
+insert into new_epoch values(:'new_generation',:'ticket');
+do $$ begin
+ if not exists(select from staff.install i,new_epoch n where i.generation<>n.generation)
+ then raise exception 'Independent generation required'; end if;
+end $$;
+update staff.install set locked=true,readonly=true,generation=(select generation from new_epoch),synced='-infinity';
+delete from staff.challenge;
+delete from staff.sessions;
+update staff.invitation set status='cancelled',revision=revision+1 where status in ('requested','approved');
+update staff.member set status='suspended',revision=revision+1 where status='active';
+insert into staff.event(role,action,target,reason,operation,outcome)
+select 'owner','recovery',generation::text,ticket,gen_random_uuid(),'locked' from new_epoch;
+commit;

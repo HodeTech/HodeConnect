@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4c-03…05** · [Persistent directory, OIDC and auditable staff operations](docs/roadmap/phases/04c-platform/access.md). Apply the separate staff schema and grants. No product API changes.
+
 - **M4c-02** · [Second review of 0a4112f isolated each drift run and verified workload fingerprints with independently pinned fixtures](docs/roadmap/phases/04c-platform/delivery.md).
 
 - **M4c-02** · [First review of 6aa7c32 tightened registry, scope, generation, inventory and state binding checks and included infrastructure in documentation checks](docs/roadmap/phases/04c-platform/delivery.md).

@@ -1,0 +1,1030 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HodeConnect private staff",
+    "version": "1.0.0"
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-hc"
+      }
+    }
+  },
+  "paths": {
+    "/staff/v1/login": {
+      "get": {
+        "responses": {
+          "303": {
+            "description": "Continue in the browser at the fixed destination"
+          }
+        }
+      }
+    },
+    "/staff/v1/callback": {
+      "get": {
+        "responses": {
+          "303": {
+            "description": "Continue in the browser at the fixed destination"
+          }
+        }
+      }
+    },
+    "/staff/v1/command": {
+      "post": {
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Staff",
+            "required": true,
+            "schema": {
+              "const": "1"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF",
+            "description": "Use the profile value on every subsequent request",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "profile": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "profile"
+                    }
+                  }
+                },
+                "members": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "members",
+                      "search": "",
+                      "status": "all"
+                    }
+                  }
+                },
+                "approvals": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "approvals"
+                    }
+                  }
+                },
+                "audit": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "audit"
+                    }
+                  }
+                },
+                "request": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "command": {
+                      "action": "request",
+                      "reason": "OPS-12",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 0,
+                      "role": "support",
+                      "until": null
+                    }
+                  }
+                },
+                "decide": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "command": {
+                      "action": "decide",
+                      "reason": "OPS-12",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 1,
+                      "approve": true
+                    }
+                  }
+                },
+                "accept": {
+                  "value": {
+                    "scope": null,
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "command": {
+                      "action": "accept",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 2,
+                      "scope": "hodetech/sample/backend/development"
+                    }
+                  }
+                },
+                "switch": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "command": {
+                      "action": "switch",
+                      "scope": "hodetech/sample/backend/development"
+                    }
+                  }
+                },
+                "close": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "command": {
+                      "action": "close",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088"
+                    }
+                  }
+                },
+                "result": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "result",
+                      "id": "664700d4-ef1a-411e-9883-dd98fbd01088"
+                    }
+                  }
+                }
+              },
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "operation": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "command": {
+                    "anyOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "profile"
+                              }
+                            },
+                            "required": [
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "result"
+                              },
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "switch"
+                              },
+                              "scope": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "scope"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "close"
+                              },
+                              "target": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "all"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "target"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "extend"
+                              }
+                            },
+                            "required": [
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "members"
+                              },
+                              "after": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "search": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "all",
+                                  "active",
+                                  "available",
+                                  "suspended",
+                                  "removed",
+                                  "expired"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "search",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "approvals"
+                              },
+                              "after": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            },
+                            "required": [
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "audit"
+                              },
+                              "before": {
+                                "type": "string",
+                                "pattern": "^[1-9]\\d{0,17}$"
+                              }
+                            },
+                            "required": [
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "request"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "target": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "role": {
+                                "type": "string",
+                                "enum": [
+                                  "admin",
+                                  "approver",
+                                  "operations",
+                                  "finance",
+                                  "support",
+                                  "editor"
+                                ]
+                              },
+                              "until": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "target",
+                              "revision",
+                              "role",
+                              "until"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "enum": [
+                                  "remove",
+                                  "suspend",
+                                  "cancel"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "target": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "target",
+                              "revision"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "decide"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "target": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "approve": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "target",
+                              "revision",
+                              "approve"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "accept"
+                              },
+                              "target": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "scope": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "target",
+                              "revision",
+                              "scope"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "profile"
+                              }
+                            },
+                            "required": [
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "report"
+                              },
+                              "days": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "const": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 7
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 30
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "days"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "find"
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^msg_[a-zA-Z0-9_-]{16,64}$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "controls"
+                              }
+                            },
+                            "required": [
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "enum": [
+                                  "pause",
+                                  "revoke"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "confirm": {
+                                "type": "string"
+                              },
+                              "revision": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,17})$"
+                              },
+                              "key": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "confirm",
+                              "revision"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "list"
+                              }
+                            },
+                            "required": [
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "head"
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "history"
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
+                              },
+                              "before": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 2147483647
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "version"
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
+                              },
+                              "version": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 2147483647
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "id",
+                              "version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "preview"
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
+                              },
+                              "version": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 2147483647
+                              },
+                              "locale": {
+                                "type": "string",
+                                "enum": [
+                                  "tr-TR",
+                                  "en-US"
+                                ]
+                              },
+                              "copy": {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "id",
+                              "version",
+                              "locale",
+                              "copy"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "create"
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
+                              },
+                              "base": {
+                                "type": "string",
+                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
+                              },
+                              "copy": {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": {}
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "confirm": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "id",
+                              "base",
+                              "copy",
+                              "reason",
+                              "confirm"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "save"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "confirm": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 2147483647
+                              },
+                              "copy": {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "confirm",
+                              "id",
+                              "revision",
+                              "copy"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "publish"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "confirm": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 2147483647
+                              },
+                              "version": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 2147483647
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "confirm",
+                              "id",
+                              "revision",
+                              "version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "enum": [
+                                  "disable",
+                                  "delete"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "confirm": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string",
+                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 2147483647
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "confirm",
+                              "id",
+                              "revision"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "scope",
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profile, page, session, action or operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "state": "requested",
+                  "revision": 1,
+                  "id": "664700d4-ef1a-411e-9883-dd98fbd01088"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 400
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 401
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied or fresh sign-in required",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 403
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No visible record",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 404
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Operation or membership conflict",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 409
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Refresh revision",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 412
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body too large",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 413
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid command",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 422
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Writes held",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 423
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Retry later",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 429
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Unavailable, reconcile any write",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": 503
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,287 @@
+import type { Pool } from "pg";
+import { z } from "zod";
+import { fingerprint, fullScope, permitted } from "../platform/plan.js";
+import { audit, Denied, lock, scopeLock, tx, uuid, type DB } from "./common.js";
+import { apply, browse, edit, list } from "./directory.js";
+import { authorize, choices, issue, type Actor } from "./session.js";
+import type { Boundary } from "./sync.js";
+import { command, type Work, type Command } from "./work.js";
+import { digest } from "../access/registry.js";
+
+const self = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("profile") }),
+  z.strictObject({ action: z.literal("result"), id: uuid }),
+  z.strictObject({ action: z.literal("switch"), scope: fullScope }),
+  z.strictObject({
+    action: z.literal("close"),
+    target: z.union([uuid, z.literal("all")]),
+  }),
+  z.strictObject({ action: z.literal("extend") }),
+]);
+export const envelope = z.strictObject({
+  scope: fullScope.nullable(),
+  operation: uuid.optional(),
+  command: z.union([self, browse, edit, command]),
+});
+type Request = z.infer<typeof envelope>;
+type Write = Extract<Command, { confirm: string }>;
+type Response = { body: unknown; token?: string };
+const logActor = (a: Actor) => ({ ...a, role: a.role ?? "self" });
+export const csrf = (token: string) => digest("staff-csrf:" + token);
+export class Service {
+  constructor(
+    private pool: Pool,
+    readonly b: Boundary,
+    private work: Map<string, Work>,
+  ) {}
+  async profile(db: DB, a: Actor, token: string) {
+    const app = a.scope ? this.work.get(a.scope)?.app : null;
+    const offers = (
+      await db.query(
+        `select id,scope,role,revision,expires,until_at from invitation where target=$1 and status='approved' and expires>now() and (until_at is null or until_at>now()) and scope=any($2)`,
+        [a.person, this.b.scopes],
+      )
+    ).rows;
+    const sessions = (
+      await db.query(
+        "select id,scope,touched,ends from sessions where person=$1 and touched>now()-interval '15 minutes' and ends>now() order by touched desc",
+        [a.person],
+      )
+    ).rows;
+    return {
+      ...a,
+      csrf: csrf(token),
+      offers,
+      sessions,
+      grants: await choices(db, this.b, a.person),
+      ...(app
+        ? {
+            organization: app.organization,
+            project: app.project,
+            app: app.app,
+            environment: app.environment,
+            ...(a.role === "operations"
+              ? {
+                  provider: app.route.type,
+                  limitPerMinute: app.limitPerMinute,
+                  recipientLimitPerHour: app.recipientLimitPerHour,
+                  senders: Object.keys(app.from),
+                }
+              : {}),
+          }
+        : {}),
+    };
+  }
+  async execute(token: string, raw: unknown): Promise<Response> {
+    const result = envelope.safeParse(raw);
+    if (!result.success) throw new Denied(422);
+    const r = result.data,
+      c = r.command;
+    const write = "confirm" in c;
+    const mutating =
+      write || "target" in c || c.action === "switch" || c.action === "extend";
+    if (mutating !== !!r.operation) throw new Denied(422);
+    const response = await tx(this.pool, async (db) => {
+      await lock(db);
+      const scope =
+        c.action === "accept" || c.action === "switch" ? c.scope : r.scope;
+      if (scope && mutating) await scopeLock(db, scope);
+      const a = await authorize(
+        db,
+        this.b,
+        token,
+        c.action !== "profile" && c.action !== "result",
+      );
+      if (c.action === "profile")
+        return { body: await this.profile(db, a, token) };
+      if (a.scope !== r.scope) throw new Denied(409);
+      if (c.action === "result") {
+        const row = (
+          await db.query(
+            "select state,result from operation where id=$1 and actor=$2 and scope is not distinct from $3",
+            [c.id, a.person, a.scope],
+          )
+        ).rows[0];
+        if (!row) throw new Denied(404);
+        return { body: row };
+      }
+      if (
+        c.action === "close" ||
+        c.action === "switch" ||
+        c.action === "extend" ||
+        c.action === "accept"
+      ) {
+        if (
+          c.action === "accept" &&
+          (!this.b.scopes.includes(c.scope) || !a.fresh || a.readonly)
+        )
+          throw new Denied();
+        return this.mutate(db, a, r, scope);
+      }
+      if (!a.scope || !a.role || !permitted(a.role, c.action, a.scope))
+        throw new Denied();
+      if (
+        c.action === "members" ||
+        c.action === "approvals" ||
+        c.action === "audit"
+      ) {
+        const rows = await list(db, a, c);
+        return { body: { items: rows.slice(0, 50), more: rows.length > 50 } };
+      }
+      if (mutating) {
+        if (!a.fresh) throw new Denied(403, "reauth");
+        if (a.readonly) throw new Denied(423);
+        return this.mutate(db, a, r, a.scope);
+      }
+      const work = this.work.get(a.scope);
+      if (!work) throw new Denied();
+      const body = await work.run(command.parse(c), a.role);
+      await authorize(db, this.b, token);
+      return { body };
+    });
+    if (!response && write)
+      return this.dispatch(token, r.operation!, c, r.scope!);
+    if (!response) throw new Denied(503);
+    return response;
+  }
+  private async mutate(
+    db: DB,
+    a: Actor,
+    r: Request,
+    scope: string | null,
+  ): Promise<Response | undefined> {
+    const c = r.command,
+      id = r.operation!,
+      hash = fingerprint(r);
+    const prev = (await db.query("select * from operation where id=$1", [id]))
+      .rows[0];
+    if (prev) {
+      if (prev.actor !== a.person || prev.fingerprint !== hash)
+        throw new Denied(409);
+      return { body: prev.result ?? { state: prev.state } };
+    }
+    const actor = { ...logActor(a), scope };
+    let body: Record<string, unknown> = { state: "applied" };
+    let token: string | undefined;
+    const target =
+      "target" in c
+        ? c.target
+        : "id" in c
+          ? c.id
+          : "key" in c && c.key
+            ? c.key
+            : (scope ?? a.person);
+    const ticket = "reason" in c ? c.reason : "self";
+    const prior = "revision" in c ? c.revision : undefined;
+    if ("confirm" in c) {
+      if (c.confirm !== scope) throw new Denied();
+      if (
+        (
+          await db.query(
+            "select 1 from operation where scope=$1 and state='pending'",
+            [scope],
+          )
+        ).rowCount
+      )
+        throw new Denied(423);
+      await db.query(
+        "insert into operation(id,actor,scope,fingerprint,state) values($1,$2,$3,$4,'pending')",
+        [id, a.person, scope, hash],
+      );
+      await audit(db, actor, c.action, target, ticket, id, "pending", prior);
+      return;
+    }
+    if (c.action === "close") {
+      const res = await db.query(
+        "delete from sessions where person=$1 and ($2='all' or id::text=$2)",
+        [a.person, c.target],
+      );
+      if (!res.rowCount) throw new Denied(404);
+      if (c.target === "all" || c.target === a.id) token = "";
+    } else if (c.action === "switch" || c.action === "accept") {
+      if (c.action === "accept") body = await apply(db, a, c.scope, c);
+      await db.query("delete from sessions where id=$1", [a.id]);
+      token = await issue(
+        db,
+        this.b,
+        a.person,
+        a.authenticated,
+        c.scope,
+        a.ends,
+      );
+    } else if (c.action !== "extend")
+      body = await apply(db, a, scope!, edit.parse(c));
+    await db.query("insert into operation values($1,$2,$3,$4,'applied',$5)", [
+      id,
+      a.person,
+      scope,
+      hash,
+      body,
+    ]);
+    await audit(
+      db,
+      actor,
+      c.action,
+      target,
+      ticket,
+      id,
+      "applied",
+      prior,
+      Number(body.revision) || undefined,
+    );
+    return { body, ...(token === undefined ? {} : { token }) };
+  }
+  private async dispatch(
+    token: string,
+    id: string,
+    c: Write,
+    scope: string,
+  ): Promise<Response> {
+    const out = await tx(this.pool, async (db) => {
+      await lock(db);
+      await scopeLock(db, scope);
+      const pending = (
+        await db.query(
+          "select actor from operation where scope=$1 and id=$2 and state='pending' for update",
+          [scope, id],
+        )
+      ).rows[0];
+      if (!pending) throw new Denied(409);
+      const a = await authorize(db, this.b, token);
+      const work = this.work.get(scope);
+      if (
+        !work ||
+        a.readonly ||
+        !a.fresh ||
+        a.person !== pending.actor ||
+        a.scope !== scope ||
+        !a.role ||
+        !permitted(a.role, c.action, scope)
+      )
+        throw new Denied();
+      let body, denial;
+      try {
+        body = await work.run(c, a.role);
+      } catch (e) {
+        if (!(e instanceof Denied) || e.status >= 500) throw e;
+        denial = e;
+      }
+      const state = denial ? "denied" : "applied";
+      await db.query("update operation set state=$1 where id=$2", [state, id]);
+      await audit(
+        db,
+        logActor(a),
+        c.action,
+        "id" in c ? c.id : (c.key ?? scope),
+        c.reason,
+        id,
+        state,
+        undefined,
+        body?.revision ?? undefined,
+      );
+      return { body, denial };
+    });
+    if (out.denial) throw out.denial;
+    return { body: out.body };
+  }
+}

@@ -1,0 +1,181 @@
+import type { Pool } from "pg";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { fullScope } from "../platform/plan.js";
+import { audit, lock, reason, revoke, scopeLock, tx, uuid } from "./common.js";
+
+const subject = z.string().regex(/^[\x21-\x7e]{1,255}$/);
+const snapshot = z.strictObject({
+  issuer: z.string(),
+  generation: uuid,
+  sequence: z.int().positive(),
+  at: z.iso.datetime(),
+  people: z
+    .array(
+      z.strictObject({
+        sub: subject,
+        label: z
+          .string()
+          .trim()
+          .min(1)
+          .max(100)
+          .regex(/^[^\p{C}]+$/u),
+        factor: z.int().positive(),
+        scopes: z.array(fullScope).max(32),
+      }),
+    )
+    .max(50000),
+  setup: z
+    .array(
+      z.strictObject({
+        scope: fullScope,
+        admins: z.tuple([subject, subject]),
+        approver: subject,
+      }),
+    )
+    .optional(),
+  reason,
+});
+export type Boundary = { issuer: string; generation: string; scopes: string[] };
+const system = { person: null, role: "sync", scope: null };
+export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
+  const data = snapshot.parse(input);
+  if (
+    data.issuer !== b.issuer ||
+    data.generation !== b.generation ||
+    data.people.some((p) => p.scopes.some((s) => !b.scopes.includes(s)))
+  )
+    throw Error("Unexpected directory");
+  await tx(pool, async (db) => {
+    await lock(db, true);
+    const prior = (await db.query("select * from install")).rows[0];
+    const at = Date.parse(data.at);
+    const now = Number(
+      (await db.query("select extract(epoch from clock_timestamp())*1000 as n"))
+        .rows[0].n,
+    );
+    if (
+      at > now ||
+      at < now - 60000 ||
+      (prior &&
+        (prior.issuer !== b.issuer ||
+          prior.generation !== b.generation ||
+          Number(prior.sequence) >= data.sequence ||
+          prior.synced.getTime() > at ||
+          data.setup))
+    )
+      throw Error("Stale directory");
+    await db.query(
+      "create temporary table incoming(sub text primary key,label text,factor bigint,scopes text[]) on commit drop",
+    );
+    await db.query(
+      "insert into incoming select * from jsonb_to_recordset($1::jsonb) x(sub text,label text,factor bigint,scopes text[])",
+      [JSON.stringify(data.people)],
+    );
+    const changes =
+      await db.query(`select p.id, p.factor>i.factor as stale from person p left join incoming i on i.sub=p.subject
+ where p.factor>i.factor or (p.enabled and (i.sub is null or p.factor<>i.factor))`);
+    for (const { id, stale } of changes.rows) {
+      if (stale) throw Error("Stale factor");
+      await revoke(db, id, null, "removed");
+      await audit(
+        db,
+        system,
+        "identity_revoked",
+        id,
+        data.reason,
+        randomUUID(),
+        "applied",
+      );
+    }
+    const lost = await db.query(
+      `select e.scope,e.person from eligible e join person p on p.id=e.person join incoming i on p.subject=i.sub where not e.scope=any(i.scopes)`,
+    );
+    for (const row of lost.rows) {
+      await revoke(db, row.person, row.scope, "removed");
+      await audit(
+        db,
+        { ...system, scope: row.scope },
+        "eligibility_revoked",
+        row.person,
+        data.reason,
+        randomUUID(),
+        "applied",
+      );
+    }
+    await db.query(
+      "update person set enabled=false,label='—' where enabled and not exists (select from incoming where sub=subject)",
+    );
+    await db.query(
+      `insert into person(issuer,subject,label,factor) select $1,sub,label,factor from incoming
+ on conflict(issuer,subject) do update set label=excluded.label,enabled=true,factor=excluded.factor,
+ since=case when not person.enabled or person.factor<>excluded.factor then date_trunc('second',clock_timestamp()) else person.since end
+ where not person.enabled or person.label<>excluded.label or person.factor<>excluded.factor`,
+      [b.issuer],
+    );
+    await db.query(`delete from eligible e using person p where p.id=e.person and not exists(select from incoming i where i.sub=p.subject and e.scope=any(i.scopes));
+ insert into eligible select unnest(scopes),p.id from incoming i join person p on p.subject=i.sub on conflict do nothing`);
+    if (!prior) {
+      if (
+        !data.setup ||
+        data.setup.length !== b.scopes.length ||
+        new Set(data.setup.map((x) => x.scope)).size !== b.scopes.length
+      )
+        throw Error("Bootstrap required");
+      for (const item of data.setup) {
+        if (!b.scopes.includes(item.scope)) throw Error("Unknown scope");
+        for (const sub of [...item.admins, item.approver]) {
+          const role = sub === item.approver ? "approver" : "admin";
+          const r = await db.query(
+            `insert into member(scope,person,role,status) select e.scope,p.id,$3,'active' from eligible e join person p on p.id=e.person where e.scope=$1 and p.subject=$2 returning person`,
+            [item.scope, sub, role],
+          );
+          if (r.rowCount !== 1) throw Error("Ineligible bootstrap");
+          await audit(
+            db,
+            { ...system, scope: item.scope },
+            "bootstrap_" + role,
+            r.rows[0].person,
+            data.reason,
+            randomUUID(),
+            "applied",
+            0,
+            1,
+          );
+        }
+      }
+    }
+    await db.query(
+      "insert into install(issuer,generation,synced,sequence) values($1,$2,$3,$4) on conflict(singleton) do update set synced=excluded.synced,sequence=excluded.sequence",
+      [b.issuer, b.generation, data.at, data.sequence],
+    );
+  });
+}
+export async function reconcile(
+  pool: Pool,
+  id: string,
+  ticket: string,
+  outcome: "applied" | "denied",
+) {
+  await tx(pool, async (db) => {
+    await lock(db, true);
+    const row = (
+      await db.query(
+        "select scope from operation where id=$1 and state='pending'",
+        [uuid.parse(id)],
+      )
+    ).rows[0];
+    if (!row) throw Error("No pending operation");
+    await scopeLock(db, row.scope);
+    await db.query("update operation set state=$2 where id=$1", [id, outcome]);
+    await audit(
+      db,
+      { ...system, scope: row.scope },
+      "reconcile",
+      id,
+      reason.parse(ticket),
+      id,
+      outcome,
+    );
+  });
+}

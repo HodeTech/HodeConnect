@@ -36,3 +36,5 @@ The [current schema](../../db/001.sql), [control migration](../../db/002.sql), [
 ## Template source retention
 
 Schema 008 stores complete, **plaintext** template definitions and actor identifiers in PostgreSQL. Database copies and backups retain superseded versions and tombstones. Payload key rotation does not erase them. Use synthetic copy only. Limit reads and backup access, monitor storage and approve disposal before durable use. See [recovery](../runbooks/recovery.md).
+
+**M4c-03** · [Staff records](../../db/staff/001.sql) live in a separate schema. Mutable labels are removed on departure. Identity keys, scoped decisions, revisions and pseudonymous audit history remain for reconciliation pending M0-03. Expired challenges and sessions are rejected on use and pruned on new logins. No provider tokens are retained. [Recovery lock](../../db/staff/recover.sql).

@@ -1,0 +1,112 @@
+import * as oidc from "openid-client";
+import type { Pool } from "pg";
+import { digest, randomToken } from "../access/registry.js";
+import { Denied, lock, tx } from "./common.js";
+import { login, ready } from "./session.js";
+import type { Boundary } from "./sync.js";
+export function provider(issuer: string, client: string, secret: string) {
+  const base = issuer + "/protocol/openid-connect/";
+  if (!issuer.startsWith("https://") || !secret)
+    throw Error("Invalid provider");
+  const config = new oidc.Configuration(
+    {
+      issuer,
+      authorization_endpoint: base + "auth",
+      token_endpoint: base + "token",
+      jwks_uri: base + "certs",
+      id_token_signing_alg_values_supported: ["RS256"],
+    },
+    client,
+    { client_secret: secret, id_token_signed_response_alg: "RS256" },
+    oidc.ClientSecretPost(secret),
+  );
+  config.timeout = 5;
+  oidc.enableNonRepudiationChecks(config);
+  return config;
+}
+export class Identity {
+  constructor(
+    private pool: Pool,
+    private boundary: Boundary,
+    private config: oidc.Configuration,
+    private redirect: string,
+  ) {
+    if (config.serverMetadata().issuer !== boundary.issuer)
+      throw Error("Provider mismatch");
+  }
+  async start() {
+    const handle = randomToken(),
+      nonce = oidc.randomNonce(),
+      state = oidc.randomState(),
+      verifier = oidc.randomPKCECodeVerifier();
+    const limit = await tx(this.pool, async (db) => {
+      await lock(db);
+      await ready(db, this.boundary);
+      const hits = await db.query(
+        `insert into throttle values(floor(extract(epoch from now())/60),1) on conflict(bucket) do update set hits=throttle.hits+1 returning hits`,
+      );
+      if (hits.rows[0].hits > 120) return true;
+      await db.query(
+        "delete from challenge where expires<=now();delete from throttle where bucket<floor(extract(epoch from now())/60)",
+      );
+      await db.query(
+        "insert into challenge(handle,nonce,state,verifier,generation) values($1,$2,$3,$4,$5)",
+        [digest(handle), nonce, state, verifier, this.boundary.generation],
+      );
+      return false;
+    });
+    if (limit) throw new Denied(429);
+    return {
+      handle,
+      url: oidc.buildAuthorizationUrl(this.config, {
+        redirect_uri: this.redirect,
+        response_type: "code",
+        scope: "openid",
+        code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+        code_challenge_method: "S256",
+        prompt: "login",
+        acr_values: "hc-webauthn",
+        max_age: "300",
+        state,
+        nonce,
+      }),
+    };
+  }
+  async finish(url: URL, handle: string, previous: string) {
+    if (url.origin + url.pathname !== this.redirect) throw new Denied(401);
+    const challenge = (
+      await this.pool.query(
+        "delete from staff.challenge where handle=$1 and generation=$2 and expires>clock_timestamp() returning *",
+        [digest(handle), this.boundary.generation],
+      )
+    ).rows[0];
+    if (!challenge) throw new Denied(401);
+    const tokens = await oidc
+      .authorizationCodeGrant(this.config, url, {
+        expectedState: challenge.state,
+        expectedNonce: challenge.nonce,
+        pkceCodeVerifier: challenge.verifier,
+        maxAge: 300,
+      })
+      .catch(() => {
+        throw new Denied(401);
+      });
+    const claims = tokens.claims();
+    if (
+      !claims ||
+      claims.acr !== "hc-webauthn" ||
+      !Number.isSafeInteger(claims.auth_time) ||
+      claims.aud !== this.config.clientMetadata().client_id ||
+      claims.exp <= Date.now() / 1000 ||
+      claims.iat > Date.now() / 1000 + 5
+    )
+      throw new Denied(401);
+    return login(
+      this.pool,
+      this.boundary,
+      claims.sub,
+      Number(claims.auth_time),
+      previous,
+    );
+  }
+}

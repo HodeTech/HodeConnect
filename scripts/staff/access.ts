@@ -4,14 +4,8 @@ import { TOTP } from "otpauth";
 import { z } from "zod";
 import { digest, randomToken } from "../../src/access/registry.js";
 
-export class Denied extends Error {
-  constructor(
-    readonly status = 403,
-    readonly field?: string,
-  ) {
-    super("Request refused");
-  }
-}
+import { Denied } from "../../src/staff/common.js";
+export { Denied };
 export const roles = ["operations", "support", "finance", "editor"] as const;
 type Role = (typeof roles)[number];
 type Grant = {

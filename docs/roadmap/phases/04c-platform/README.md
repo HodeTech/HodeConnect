@@ -16,9 +16,9 @@
 | --- | --- | --- | --- | --- |
 | M4c-01 | active | Ürün, UX ve platform. Kapsam/ortam sözleşmesi, rol matrisi, görev akışları, taslak değerlendirmesi ve kimlik sağlayıcı seçimi | T09, T39, T44 | [Tasarım ve kararlar](experience.md) |
 | M4c-02 | active | Platform. Hetzner projeleri, tekrarlanabilir kurulum, özel ağ, TLS, gizli bilgiler, bütçe ve ortam sapması kontrolü | T12, T39, T40 | [Altyapı](delivery.md) |
-| M4c-03 | planned | Backend ve erişim sorumlusu. Personel dizini, ilk yöneticiler, davet, süreli üyelik, askıya alma, ayrılma ve yeniden davet | T09, T12, T41 | [Yaşam döngüsü](access.md) |
-| M4c-04 | planned | Kimlik ekibi. Kurumsal oturum açma, güçlü ikinci faktör, yeniden doğrulama, cihaz oturumları, çıkış ve kurtarma | T09, T42 | [Oturumlar](access.md) |
-| M4c-05 | planned | Backend ve güvenlik. Kapsam bazlı yetkilendirme, ikinci kişi onayı, kalıcı denetim, iptal ve belirsiz işlem uzlaştırması | T05, T09, T43 | [Yetki ve denetim](access.md) |
+| M4c-03 | active | Backend ve erişim sorumlusu. Personel dizini, ilk yöneticiler, davet, süreli üyelik, askıya alma, ayrılma ve yeniden davet | T09, T12, T41 | [Yaşam döngüsü](access.md) |
+| M4c-04 | active | Kimlik ekibi. Kurumsal oturum açma, güçlü ikinci faktör, yeniden doğrulama, cihaz oturumları, çıkış ve kurtarma | T09, T42 | [Oturumlar](access.md) |
+| M4c-05 | active | Backend ve güvenlik. Kapsam bazlı yetkilendirme, ikinci kişi onayı, kalıcı denetim, iptal ve belirsiz işlem uzlaştırması | T05, T09, T43 | [Yetki ve denetim](access.md) |
 | M4c-06 | planned | UX ve frontend. Giriş, hesabım, üyeler, rol farkları, onaylar, erişim geçmişi ve ortam değiştirme | T41, T42, T43, T44 | [Personel deneyimi](experience.md) |
 | M4c-07 | planned | UX, operasyon ve finans. Mesaj takibi, rapor, uygulama ve şablon ekranları, erişilebilirlik ve performans | T03, T13, T37, T44, T45 | [Görev deneyimi](experience.md) |
 | M4c-08 | planned | Yayın ekibi. Zorunlu CI, personel dahil sürüm paketi, bağımlılık dökümü, imzalı kaynak bilgisi ve korumalı kayıt | T12, T46 | [Derleme](delivery.md) |

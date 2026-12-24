@@ -12,7 +12,8 @@ import { v1Namespace } from "../dist/src/shared/protocol.js";
 import { verifyLab } from "./upgrade-check.mjs";
 
 const ses = process.argv[2] === "ses";
-const test = process.argv[2] === "test" || ses;
+const platform = process.argv[2] === "platform";
+const test = process.argv[2] === "test" || ses || platform;
 const load = process.argv[2] === "load";
 const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
@@ -21,6 +22,7 @@ const staff = process.argv[2] === "staff";
 const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
 function childArguments() {
+  if (platform) return ["--test", "dist/test/identity.test.js"];
   if (load) return ["scripts/load.mjs", ...process.argv.slice(3)];
   if (demo) return ["dist/src/main.js"];
   if (review) return ["scripts/review.mjs"];
@@ -73,6 +75,10 @@ const rolePassword = randomBytes(32).toString("hex");
 const serviceRoles = ["hm_api", "hm_worker", "hm_inbox", "hm_platform"].map(
   (name) => ({ name, password: randomBytes(32).toString("hex") }),
 );
+const staffRoles = ["hc_panel", "hc_sync", "hc_archive"].map((name) => ({
+  name,
+  password: randomToken(),
+}));
 const operatorPassword = randomBytes(32).toString("hex");
 const adminPassword = randomBytes(32).toString("hex");
 let container;
@@ -211,6 +217,16 @@ async function prepare(port) {
       await admin.query(readFileSync("db/roles.sql", "utf8"));
     }
     if (test) {
+      for (const { name, password } of staffRoles)
+        await admin.query(
+          `create role ${name} login password '${password}' nosuperuser nobypassrls noinherit`,
+        );
+      await admin.query(
+        "set role hm_migrator;" +
+          readFileSync("db/staff/001.sql", "utf8") +
+          readFileSync("db/staff/roles.sql", "utf8") +
+          "reset role;",
+      );
       const { verifyGrants } = await import("./upgrade-check.mjs");
       await verifyGrants(admin);
     }
@@ -265,6 +281,10 @@ try {
     if (test)
       for (const { name, password } of serviceRoles)
         env["HC_" + name.slice(3).toUpperCase() + "_DB"] =
+          `postgres://${name}:${password}@127.0.0.1:${port}/postgres`;
+    if (test)
+      for (const { name, password } of staffRoles)
+        env[name.toUpperCase() + "_DB"] =
           `postgres://${name}:${password}@127.0.0.1:${port}/postgres`;
     if (restore) {
       const { restoreDrill } = await import("./restore.mjs");
