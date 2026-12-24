@@ -45,7 +45,8 @@ create table throttle(bucket bigint primary key, hits int not null);
 create table event(
  seq bigint generated always as identity primary key, at timestamptz not null default clock_timestamp(),
  actor uuid, role text not null, scope text, action text not null, target text not null,
- prior bigint, revision bigint, reason text not null, operation uuid not null, outcome text not null);
+ prior bigint, revision bigint, reason text not null, operation uuid not null, outcome text not null, details jsonb);
+create index event_operation on event(operation);
 create index history on event(scope,seq desc);
 create table operation(
  id uuid primary key, actor uuid not null, scope text, fingerprint text not null,

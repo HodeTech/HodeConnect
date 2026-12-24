@@ -404,6 +404,41 @@ try {
         }
       }
       const [code] = await exited;
+      if (!stopping && !code && (platform || process.argv[2] === "test")) {
+        const generation = crypto.randomUUID();
+        const admin = new Pool({
+          connectionString: `postgres://postgres:${adminPassword}@127.0.0.1:${port}/postgres`,
+        });
+        const sync = new Pool({ connectionString: env.HC_SYNC_DB });
+        try {
+          const { synchronize } = await import("../dist/src/staff/sync.js");
+          const issuer = "https://login.test.example.org/realms/test";
+          const scope = "hodetech/sample/backend/development";
+          const boundary = { issuer, generation, scopes: [scope] };
+          await admin.query(
+            readFileSync("db/staff/recover.sql", "utf8")
+              .replace(":'new_generation'", "'" + generation + "'")
+              .replace(":'ticket'", "'LAB-102'"),
+          );
+          await synchronize(sync, boundary, {
+            generation,
+            issuer,
+            sequence: 10000,
+            at: new Date(Date.now() - 1000).toISOString(),
+            reason: "LAB-103",
+            people: [
+              { sub: "admin", label: "Test", factor: 1, scopes: [scope] },
+            ],
+          });
+          const result = await admin.query(
+            `select locked and readonly and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') and not exists(select from staff.invitation where status in ('requested','approved')) as safe from staff.install`,
+          );
+          assert.equal(result.rows[0].safe, true);
+          console.log("Staff recovery remains locked after directory refresh");
+        } finally {
+          await Promise.all([sync.end(), admin.end()]);
+        }
+      }
       if (!stopping) process.exitCode = code ?? 1;
     }
   }

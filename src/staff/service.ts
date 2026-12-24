@@ -28,6 +28,13 @@ type Write = Extract<Command, { confirm: string }>;
 type Response = { body: unknown; token?: string };
 const logActor = (a: Actor) => ({ ...a, role: a.role ?? "self" });
 export const csrf = (token: string) => digest("staff-csrf:" + token);
+function metadata(c: Write, a: Actor) {
+  return {
+    membership: a.revision,
+    base: "base" in c ? c.base : null,
+    version: "version" in c ? c.version : null,
+  };
+}
 export class Service {
   constructor(
     private pool: Pool,
@@ -50,6 +57,7 @@ export class Service {
     ).rows;
     return {
       ...a,
+      editing: !!a.scope && !!this.work.get(a.scope)?.editing,
       csrf: csrf(token),
       offers,
       sessions,
@@ -111,11 +119,11 @@ export class Service {
         c.action === "extend" ||
         c.action === "accept"
       ) {
-        if (
-          c.action === "accept" &&
-          (!this.b.scopes.includes(c.scope) || !a.fresh || a.readonly)
-        )
-          throw new Denied();
+        if (c.action === "accept") {
+          if (!this.b.scopes.includes(c.scope)) throw new Denied();
+          if (!a.fresh) throw new Denied(403, "reauth");
+          if (a.readonly) throw new Denied(423);
+        }
         return this.mutate(db, a, r, scope);
       }
       if (!a.scope || !a.role || !permitted(a.role, c.action, a.scope))
@@ -128,6 +136,12 @@ export class Service {
         const rows = await list(db, a, c);
         return { body: { items: rows.slice(0, 50), more: rows.length > 50 } };
       }
+      if (
+        (a.role === "editor" ||
+          (c.action === "request" && c.role === "editor")) &&
+        !this.work.get(a.scope)?.editing
+      )
+        throw new Denied();
       if (mutating) {
         if (!a.fresh) throw new Denied(403, "reauth");
         if (a.readonly) throw new Denied(423);
@@ -188,7 +202,18 @@ export class Service {
         "insert into operation(id,actor,scope,fingerprint,state) values($1,$2,$3,$4,'pending')",
         [id, a.person, scope, hash],
       );
-      await audit(db, actor, c.action, target, ticket, id, "pending", prior);
+      await audit(
+        db,
+        actor,
+        c.action,
+        target,
+        ticket,
+        id,
+        "pending",
+        prior,
+        undefined,
+        metadata(c, a),
+      );
       return;
     }
     if (c.action === "close") {
@@ -228,6 +253,7 @@ export class Service {
       "applied",
       prior,
       Number(body.revision) || undefined,
+      body,
     );
     return { body, ...(token === undefined ? {} : { token }) };
   }
@@ -242,35 +268,37 @@ export class Service {
       await scopeLock(db, scope);
       const pending = (
         await db.query(
-          "select actor from operation where scope=$1 and id=$2 and state='pending' for update",
+          "select o.actor,e.role,e.details from operation o join event e on e.operation=o.id where o.scope=$1 and o.id=$2 and o.state='pending' and e.outcome='pending' for update of o",
           [scope, id],
         )
       ).rows[0];
       if (!pending) throw new Denied(409);
-      const a = await authorize(db, this.b, token);
-      const work = this.work.get(scope);
-      if (
-        !work ||
-        a.readonly ||
-        !a.fresh ||
-        a.person !== pending.actor ||
-        a.scope !== scope ||
-        !a.role ||
-        !permitted(a.role, c.action, scope)
-      )
-        throw new Denied();
       let body, denial;
+      let sent = false;
       try {
+        const a = await authorize(db, this.b, token);
+        const work = this.work.get(scope);
+        if (
+          !work ||
+          a.readonly ||
+          !a.fresh ||
+          a.person !== pending.actor ||
+          a.scope !== scope ||
+          !a.role ||
+          !permitted(a.role, c.action, scope)
+        )
+          throw new Denied();
+        sent = true;
         body = await work.run(c, a.role);
       } catch (e) {
-        if (!(e instanceof Denied) || e.status >= 500) throw e;
+        if (!(e instanceof Denied) || (sent && e.status >= 500)) throw e;
         denial = e;
       }
       const state = denial ? "denied" : "applied";
       await db.query("update operation set state=$1 where id=$2", [state, id]);
       await audit(
         db,
-        logActor(a),
+        { person: pending.actor, scope, role: pending.role },
         c.action,
         "id" in c ? c.id : (c.key ?? scope),
         c.reason,
@@ -278,6 +306,7 @@ export class Service {
         state,
         undefined,
         body?.revision ?? undefined,
+        pending.details,
       );
       return { body, denial };
     });

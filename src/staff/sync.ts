@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { fullScope } from "../platform/plan.js";
-import { audit, lock, reason, revoke, scopeLock, tx, uuid } from "./common.js";
+import { audit, lock, reason, scopeLock, tx, uuid } from "./common.js";
 
 const subject = z.string().regex(/^[\x21-\x7e]{1,255}$/);
 const snapshot = z.strictObject({
@@ -72,37 +72,29 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
       "insert into incoming select * from jsonb_to_recordset($1::jsonb) x(sub text,label text,factor bigint,scopes text[])",
       [JSON.stringify(data.people)],
     );
-    const changes =
-      await db.query(`select p.id, p.factor>i.factor as stale from person p left join incoming i on i.sub=p.subject
- where p.factor>i.factor or (p.enabled and (i.sub is null or p.factor<>i.factor))`);
-    for (const { id, stale } of changes.rows) {
-      if (stale) throw Error("Stale factor");
-      await revoke(db, id, null, "removed");
-      await audit(
-        db,
-        system,
-        "identity_revoked",
-        id,
-        data.reason,
-        randomUUID(),
-        "applied",
-      );
-    }
-    const lost = await db.query(
-      `select e.scope,e.person from eligible e join person p on p.id=e.person join incoming i on p.subject=i.sub where not e.scope=any(i.scopes)`,
+    if (
+      (
+        await db.query(
+          "select 1 from person p join incoming i on p.subject=i.sub where p.factor>i.factor limit 1",
+        )
+      ).rowCount
+    )
+      throw Error("Stale factor");
+    await db.query(`create temporary table lost on commit drop as
+      select p.id, null::text as scope from person p left join incoming i on i.sub=p.subject
+        where p.enabled and (i.sub is null or p.factor<>i.factor)
+      union all select p.id,e.scope from eligible e join person p on p.id=e.person
+        join incoming i on i.sub=p.subject where not e.scope=any(i.scopes) and p.factor=i.factor;
+      analyze lost;
+      delete from sessions s using lost l where s.person=l.id and (l.scope is null or s.scope=l.scope);
+      update member m set status='removed',revision=revision+1 from lost l where m.person=l.id and (l.scope is null or m.scope=l.scope) and m.status='active';
+      update invitation i set status='cancelled',revision=revision+1 from lost l where l.id in(i.target,i.requester,i.approver) and (l.scope is null or i.scope=l.scope) and i.status in('requested','approved')`);
+    await db.query(
+      `insert into event(role,scope,action,target,reason,operation,outcome,details)
+      select 'sync',scope,case when scope is null then 'identity_revoked' else 'eligibility_revoked' end,
+      id::text,$1,gen_random_uuid(),'applied',jsonb_build_object('generation',$2::uuid) from lost`,
+      [data.reason, b.generation],
     );
-    for (const row of lost.rows) {
-      await revoke(db, row.person, row.scope, "removed");
-      await audit(
-        db,
-        { ...system, scope: row.scope },
-        "eligibility_revoked",
-        row.person,
-        data.reason,
-        randomUUID(),
-        "applied",
-      );
-    }
     await db.query(
       "update person set enabled=false,label='—' where enabled and not exists (select from incoming where sub=subject)",
     );
@@ -153,6 +145,7 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
 }
 export async function reconcile(
   pool: Pool,
+  expected: { scope: string; generation: string },
   id: string,
   ticket: string,
   outcome: "applied" | "denied",
@@ -161,8 +154,12 @@ export async function reconcile(
     await lock(db, true);
     const row = (
       await db.query(
-        "select scope from operation where id=$1 and state='pending'",
-        [uuid.parse(id)],
+        "select scope from operation where id=$1 and state='pending' and scope=$2 and (select generation from install)=$3",
+        [
+          uuid.parse(id),
+          fullScope.parse(expected.scope),
+          uuid.parse(expected.generation),
+        ],
       )
     ).rows[0];
     if (!row) throw Error("No pending operation");

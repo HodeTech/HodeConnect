@@ -71,6 +71,13 @@ const trials: Record<string, unknown> = {
 };
 
 export class Work {
+  get editing() {
+    return (
+      !!this.token &&
+      this.app.environment === "development" &&
+      this.app.route.type === "sink"
+    );
+  }
   constructor(
     readonly app: App,
     private token: string,

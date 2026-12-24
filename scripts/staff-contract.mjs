@@ -24,14 +24,14 @@ const examples = Object.fromEntries(
     { action: "switch", scope },
     { action: "close", target },
     { action: "result", id: target },
-  ].map((command) => [
+  ].map((command, i) => [
     command.action,
     {
       value: envelope.parse({
         scope: command.action === "accept" ? null : scope,
         command,
         ...("target" in command || command.action === "switch"
-          ? { operation }
+          ? { operation: operation.slice(0, -1) + i }
           : {}),
       }),
     },

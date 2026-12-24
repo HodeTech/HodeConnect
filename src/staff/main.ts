@@ -1,3 +1,5 @@
+import { observeConnectionLoss } from "../access/database.js";
+import { X509Certificate } from "node:crypto";
 import { Pool } from "pg";
 import { join } from "node:path";
 import { request } from "node:https";
@@ -47,6 +49,11 @@ function library(dir: string, app: string) {
   const tls = tlsConfig(dir);
   const token = protectedFile(join(dir, "token")).toString().trim();
   return {
+    workload: new X509Certificate(
+      protectedFile(join(dir, "cert.pem"), 65536, true),
+    ).fingerprint256
+      .replaceAll(":", "")
+      .toLowerCase(),
     token,
     call: (path: string, options: RequestInit) =>
       new Promise<Response>((resolve, reject) => {
@@ -106,7 +113,9 @@ async function main() {
       connectionTimeoutMillis: 3000,
     });
     pools.push(pool);
-    pool.on("error", () => console.error("Staff connection interrupted"));
+    observeConnectionLoss(pool, () =>
+      console.error("Staff connection interrupted"),
+    );
     const row = (
       await pool.query(
         "select current_database() as db,current_user as login,not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolinherit) and not exists(select 1 from pg_auth_members where member=current_user::regrole) as isolated from pg_roles where rolname=current_user",
@@ -129,12 +138,20 @@ async function main() {
         const item = z
           .strictObject({
             id: z.uuid(),
+            scope: z.string(),
+            generation: z.uuid(),
             reason: z.string(),
             outcome: z.enum(["applied", "denied"]),
           })
           .parse(json("decision"));
+        if (
+          item.generation !== plan.generation ||
+          !plan.scopes.includes(item.scope)
+        )
+          throw Error();
         await reconcile(
           await pool("hc_sync"),
+          item,
           item.id,
           item.reason,
           item.outcome,
@@ -196,7 +213,13 @@ async function main() {
       c.scopes.includes("templates.manage"),
     );
     const lib = editor ? library(join(dir, "editor", s), plan.domain) : null;
-    if (editor && (!lib || digest(lib.token) !== editor.sha256)) throw Error();
+    if (
+      editor &&
+      (!lib ||
+        lib.workload !== app.workload ||
+        digest(lib.token) !== editor.sha256)
+    )
+      throw Error();
     work.set(
       s,
       new Work(
@@ -204,7 +227,13 @@ async function main() {
         lib?.token ?? "",
         reports,
         operator,
-        () => json("invoices"),
+        () => {
+          try {
+            return json("invoices");
+          } catch {
+            return null;
+          }
+        },
         lib?.call ??
           (async () => {
             throw Error();

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4c-05** · [First review of 1828464 covered recovery sync, bulk revocation, canonical operation details, pre-dispatch denial, editor readiness, invoice fallback and canary feedback](docs/roadmap/phases/04c-platform/access.md).
+
 - **M4c-03…05** · [Persistent directory, OIDC and auditable staff operations](docs/roadmap/phases/04c-platform/access.md). Apply the separate staff schema and grants. No product API changes.
 
 - **M4c-02** · [Second review of 0a4112f isolated each drift run and verified workload fingerprints with independently pinned fixtures](docs/roadmap/phases/04c-platform/delivery.md).

@@ -193,7 +193,7 @@ export async function read(
       from hm_message where scope=$1 and admitted>=$2 and admitted<$3 and state in ('unknown','expired','delayed','submitted') group by profile,state order by profile,state`,
       args,
     );
-    if (app.route.type === "ses-sandbox" && heartbeat === undefined) {
+    if (app.route.type !== "sink" && heartbeat === undefined) {
       const status = await db.query(
         "select checked from hm_intake where scope=$1 and route=$2 and healthy",
         [s, leaseRoute(app)],

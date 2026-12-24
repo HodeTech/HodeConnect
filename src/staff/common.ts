@@ -48,9 +48,10 @@ export async function audit(
   outcome: string,
   prior?: number | string,
   revision?: number | string,
+  details?: Record<string, unknown>,
 ) {
   await db.query(
-    "insert into event(actor,role,scope,action,target,reason,operation,outcome,prior,revision) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+    "insert into event(actor,role,scope,action,target,reason,operation,outcome,prior,revision,details) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,jsonb_build_object('generation',(select generation from install)) || coalesce($11::jsonb,'{}'))",
     [
       actor.person,
       actor.role,
@@ -62,6 +63,7 @@ export async function audit(
       outcome,
       prior,
       revision,
+      details,
     ],
   );
 }

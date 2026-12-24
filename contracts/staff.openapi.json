@@ -99,7 +99,7 @@
                 "request": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01084",
                     "command": {
                       "action": "request",
                       "reason": "OPS-12",
@@ -113,7 +113,7 @@
                 "decide": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01085",
                     "command": {
                       "action": "decide",
                       "reason": "OPS-12",
@@ -126,7 +126,7 @@
                 "accept": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01086",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -138,7 +138,7 @@
                 "switch": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01087",
                     "command": {
                       "action": "switch",
                       "scope": "hodetech/sample/backend/development"
@@ -148,7 +148,7 @@
                 "close": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01083",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01088",
                     "command": {
                       "action": "close",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088"

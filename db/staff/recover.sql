@@ -8,7 +8,7 @@ do $$ begin
  if not exists(select from staff.install i,new_epoch n where i.generation<>n.generation)
  then raise exception 'Independent generation required'; end if;
 end $$;
-update staff.install set locked=true,readonly=true,generation=(select generation from new_epoch),synced='-infinity';
+update staff.install set locked=true,readonly=true,generation=(select generation from new_epoch),synced='epoch';
 delete from staff.challenge;
 delete from staff.sessions;
 update staff.invitation set status='cancelled',revision=revision+1 where status in ('requested','approved');

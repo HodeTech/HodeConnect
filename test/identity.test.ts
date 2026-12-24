@@ -27,7 +27,7 @@ const input = (sequence: number) => ({
   people,
   sequence,
   reason: "SET-1",
-  at: new Date().toISOString(),
+  at: new Date(Date.now() - 1000).toISOString(),
 });
 const setup = [{ scope, admins: ["admin", "backup"], approver: "approver" }];
 const now = () => Math.floor(Date.now() / 1000);
@@ -204,8 +204,26 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     (await read(ops, { action: "result", id: pause.operation })).state,
     "pending",
   );
-  await reconcile(sync, pause.operation, reason, "applied");
-  await assert.rejects(reconcile(sync, pause.operation, reason, "applied"));
+  await assert.rejects(
+    reconcile(
+      sync,
+      { scope, generation: randomUUID() },
+      pause.operation,
+      reason,
+      "applied",
+    ),
+  );
+  await reconcile(
+    sync,
+    { scope, generation },
+    pause.operation,
+    reason,
+    "applied",
+  );
+  await assert.rejects(
+    reconcile(sync, { scope, generation }, pause.operation, reason, "applied"),
+  );
+  assert.deepEqual((await two.execute(ops, pause)).body, { state: "applied" });
   assert.equal(attempts.length, 1);
   const newPeople = people.map((x) =>
     x.sub === "guest" ? { ...x, label: "New name" } : x,
@@ -218,13 +236,54 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   });
   await assert.rejects(read(member, profile, two), fails(401));
   await synchronize(sync, b, input(4));
+  await assert.rejects(
+    one.execute(
+      admin,
+      req({
+        action: "request",
+        target: guest,
+        revision: 4,
+        role: "editor",
+        reason,
+        until: null,
+      }),
+    ),
+    fails(403),
+  );
+  const backup = await open("backup");
+  const pending = await invite(guest, "support", 4);
+  await sync.query(
+    "update staff.member set until_at=now()-interval '1 second' where person=$1",
+    [(await read(admin, profile)).person],
+  );
+  await one.execute(
+    backup,
+    req({
+      action: "request",
+      target: (
+        await sync.query("select id from staff.person where subject='admin'")
+      ).rows[0].id,
+      role: "admin",
+      until: null,
+      revision: 1,
+      reason,
+    }),
+  );
+  assert.equal(
+    (
+      await sync.query("select status from staff.invitation where id=$1", [
+        (pending.command as any).target,
+      ])
+    ).rows[0].status,
+    "cancelled",
+  );
   await assert.rejects(open("guest"), fails(401));
   await sync.query(
     "update staff.sessions set authenticated=now()-interval '6 minutes'",
   );
   await assert.rejects(
     one.execute(
-      admin,
+      backup,
       req({ action: "remove", target: op, revision: 1, reason }),
     ),
     fails(403),
@@ -242,6 +301,15 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   await exportArchive(archive, async (seq, data) => {
     records.set(seq, data);
   });
+  const history = Array.from(records.values(), (r) => JSON.parse(r.toString()));
+  assert.ok(
+    history.some(
+      (row) =>
+        row.action === "request" &&
+        row.details.role === "support" &&
+        row.details.id === (accept.command as any).target,
+    ),
+  );
   assert.ok(records.size > 10);
   assert.equal(
     (

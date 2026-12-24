@@ -59,7 +59,7 @@ export async function list(db: DB, a: Actor, c: z.infer<typeof browse>) {
   if (c.action === "audit")
     return (
       await db.query(
-        "select seq,at,actor,role,action,target,reason,operation,outcome,prior,revision from event where scope=$1 and ($2::bigint is null or seq<$2) order by seq desc limit 51",
+        "select seq,at,actor,role,action,target,reason,operation,outcome,prior,revision,details from event where scope=$1 and ($2::bigint is null or seq<$2) order by seq desc limit 51",
         [a.scope, c.before],
       )
     ).rows;
@@ -88,7 +88,7 @@ const zero = "00000000-0000-0000-0000-000000000000";
 async function member(db: DB, s: string, id: string) {
   return (
     await db.query(
-      `select role,revision,(${live}) as active from member where scope=$1 and person=$2`,
+      `select status,role,revision,(${live}) as active from member where scope=$1 and person=$2`,
       [s, id],
     )
   ).rows[0];
@@ -127,7 +127,12 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
         "update invitation set approver=$1,status=$2,revision=revision+1 where id=$3",
         [a.person, state, i.id],
       );
-      return { revision: i.revision + 1, state };
+      return {
+        revision: i.revision + 1,
+        state,
+        member: i.target,
+        role: i.role,
+      };
     }
     if (
       i.status !== "approved" ||
@@ -147,7 +152,12 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
       "update invitation set status='accepted',revision=revision+1 where id=$1",
       [i.id],
     );
-    return { revision: result.rows[0].revision, state: "active" };
+    return {
+      revision: result.rows[0].revision,
+      state: "active",
+      role: i.role,
+      member: i.target,
+    };
   }
   if (
     c.target === a.person ||
@@ -189,7 +199,7 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
     ).rowCount
   )
     throw new Denied(409);
-  if (m?.active) await revoke(db, c.target, s, "removed");
+  if (m?.status === "active") await revoke(db, c.target, s, "removed");
   const id = randomUUID();
   await db.query(
     `insert into invitation(id,scope,target,requester,role,prior,expected,until_at,reason,status) values($1,$2,$3,$4,$5,$6,$7,$8,$9,'requested')`,
@@ -200,10 +210,17 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
       a.person,
       c.role,
       m?.role,
-      c.revision + Number(!!m?.active),
+      c.revision + Number(m?.status === "active"),
       c.until,
       c.reason,
     ],
   );
-  return { id, state: "requested", revision: 1 };
+  return {
+    id,
+    state: "requested",
+    revision: 1,
+    previous: m?.role ?? null,
+    role: c.role,
+    membership: c.revision + Number(m?.status === "active"),
+  };
 }
