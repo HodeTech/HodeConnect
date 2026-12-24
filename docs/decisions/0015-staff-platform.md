@@ -73,7 +73,7 @@ M4c-01…10, `51499c5`. [Modül sınırı](0004-module-boundaries.md), [mevcut p
 | --- | --- |
 | Kurum sağlayıcısı belirlenmemiş | Referans profil [Keycloak](https://www.keycloak.org/docs/latest/server_admin/) OIDC. Kurumsal alternatif aynı sözleşmeyi sağlamalı. Ayrı realm/istemci, sabit `iss`, kalıcı `sub`, kayıtlı HTTPS dönüşü, zorunlu kullanıcı doğrulamalı WebAuthn akışına özel `acr` ve güncel `auth_time` gerekiyor. Sadece bir MFA etiketi bağımsız kanıt sayılmaz. Ayrı kimlik sorumlusu kayıp faktörü kurtarır. M0-03 için konum, erişilebilirlik, kişi başına maliyet, işletim ve yedek yönetici onayı beklenir. |
 | Giriş ve ayrılma farklı kanıtlar gerektiriyor | [OIDC](https://openid.net/specs/openid-connect-core-1_0.html) ve [PKCE](https://www.rfc-editor.org/rfc/rfc9700.html) giriş içindir. Korumalı eşitleyici tam kurum envanterini zaman ve sıra bilgisiyle taşır. Kayıp kişi veya faktör değişimi eski erişimi düşürür. Tarayıcı bu akışı yönetemez. Deney kimliklerini yalnız yalıtılmış testte kullan. |
-| Rol değişiminde eski ve yeni iznin birleşmesi | Her atama tek kapsam ve tek rol. Değişiklikte eski yetki ve oturum derhal kapanır, yeni rol onay ve kabul bekler. Bir kişi birden çok kapsama üye olabilir. Her seçimin yetkisi bağımsızdır. Üretimde süreç başına tek kapsam korunur. |
+| Rol değişiminde eski ve yeni iznin birleşmesi | Her atama tek kapsam ve tek rol. Atama veya çalışan talebi onaylandığında eski rol ve oturum kapanır. Yönetici davetinde yalnız çalışanın kabulü beklenir. Bir kişi birden çok kapsama üye olabilir. Her seçimin yetkisi bağımsızdır. Üretimde süreç başına tek kapsam korunur. |
 | Oturumun yedekten dönmesi | Kimlik deposu kendi geçiş dizisini, kilidini ve rollerini kullanır. Yedekten dönüşte dışarıdan verilen güven neslini değiştir. Üyelik, davet ve eski işlemleri bağımsız kayıttan karşılaştır. Kimlik eşitleme tek başına rol veremez. |
 | Altyapı ve bütçe | Özel Avrupa ağı ve hazır yönetilen erişim sınırı önkoşuldur. [OpenTofu durum şifreleme](https://opentofu.org/docs/language/state/encryption/), kilitli uzak arka uç ve ayrı proje kimliği için ortam başına ayrı işlem gerekir. Plan, sahadaki ağ ve maliyet kanıtından bağımsız denenecek. |
 | Yanlış sürüm veya eksik yayın yetkisi | Katkı iş akışının yetkileri artmaz. Paket, ortam teyidi, bağımsız üretim onayı, personel yazma ve gönderim beş ayrı karardır. Denetim, sürüm veya veri belirsizse ilgili yol kapalı kalır. |
@@ -84,4 +84,20 @@ M4c-01…10, `51499c5`. [Modül sınırı](0004-module-boundaries.md), [mevcut p
 
 M4c-06, M4c-07 ve M4c-08. [Ortak sayfa](../../staff/index.html) ve [menüler](../../staff/shell.js) bütün profillerde görev ekranlarını aynı konumda sunar. [Yerel bağdaştırıcı](../../scripts/staff/server.ts) geçici giriş formunu yalnız kendi sunucusunda ekler. [Özel paket](../../src/staff/assets.ts) yalnız kurumsal oturum kullanır. Kullanıcı yönetimi ve ikinci kişi onayı özel akışta kalır. Ekranların ortak olması kimliklerin veya verinin ortamlar arasında taşınmasına izin vermez. Yetkiyi her işlemde sunucu doğrular.
 
-[Portal demosu](../../scripts/portal-check.mjs) API konsolu ile aynı sentetik kapsamı paylaşır. Konsol ayrı bir gönderim anahtarı, editör ayrı bir yönetim anahtarı kullanır. Dağıtım imajı konsol ve yerel kimlik doğrulamayı içermez. Geri dönüşte önceki uyumlu portal ve sunucu varlıklarını birlikte yükleyin. Yerel girişi özel ortamda yedek kimlik yöntemi olarak açmayın.
+[Portal demosu](../../scripts/portal-check.mjs) `sample / backend` için API konsoluyla aynı sentetik kapsamı paylaşır. İki ek ürünün kütüphanesi ve yetki anahtarları ayrıdır. Konsol ayrı bir gönderim anahtarı, editör ayrı bir yönetim anahtarı kullanır. Dağıtım imajı konsol ve yerel kimlik doğrulamayı içermez. Geri dönüşte önceki uyumlu portal ve sunucu varlıklarını birlikte yükleyin. Yerel girişi özel ortamda yedek kimlik yöntemi olarak açmayın.
+
+## 25 Aralık 2026 · Kapsam yöneticisi ve çalışan talebi
+
+M4c-03, M4c-05, M4c-06, M4c-07 · Ürün ve kimlik ekipleri. Bu karar önceki iki aşamalı yönetici ataması kuralını günceller. Önceden her atama yönetici → onaylayan → çalışan yolunu izliyordu. Kullanıcı yönetimi için ayrıcalıklı tek bir kapsam yöneticisi, operasyon, finans, destek ve izinli şablon işlerini de yürütür. Yönetici kararı tek veritabanı işlemi içinde uygulanır. İkinci bir personelin onayı gerekmez. Davet seçeneği, çalışan kendi hesabıyla kabul edinceye kadar erişim vermez.
+
+~~~mermaid
+flowchart LR
+  A[Yönetici] -->|Doğrudan atama| M[Etkin üyelik]
+  A -->|Davet| I[Çalışanın hesabı]
+  I -->|Kabul| M
+  R[Etkin görev sahibi] -->|Kendi rolünü değiştirme talebi| D[Onaylayan veya yönetici]
+  D -->|Onay| M
+  D -->|Ret| K[Mevcut rol korunur]
+~~~
+
+Her kişiye çoklu roller tanımlama seçeneği oturum ve süre yönetimini karmaşıklaştırır. Tek etkin rol ve sunucuda tanımlı yetki birleşimi korunur. Yönetici yalnız üyesi olduğu kapsamlara geçebilir ve kendi üyeliğini değiştiremez. Çalışan talepleri yönetici veya onaylayan rolü veremez ve erişim süresini uzatamaz. Yönetici yetkisi artacağı için geçiş öncesi atamalar ve bekleyen ayrıcalıklı davetler tekrar incelenir, eski oturumlar kapatılır. Yetki ayrımı, oturumlar, sorumlular veya düzenlemeler değişirse kararı yeniden değerlendir. Kurumsal giriş, altyapı, canlı ortam ve dağıtım onayları bağımsız kalır.

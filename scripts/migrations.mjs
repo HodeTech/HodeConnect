@@ -6,12 +6,13 @@ export const files = [
     (_, i) => "db/" + String(i + 1).padStart(3, "0") + ".sql",
   ),
   "db/staff/001.sql",
+  "db/staff/002.sql",
   "db/roles.sql",
   "db/staff/roles.sql",
   "db/reports.sql",
   "db/operator.sql",
 ];
-export const migrationCount = 11;
+export const migrationCount = 12;
 export function migrations(read) {
   const sql = files.map(read);
   const digest = (value) => createHash("sha256").update(value).digest("hex");

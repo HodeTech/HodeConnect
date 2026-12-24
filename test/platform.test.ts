@@ -41,7 +41,7 @@ const p = validatePlan({
   database: "dev",
   secretsVersion: 1,
   generation: randomUUID(),
-  schema: { service: 10, staff: 1 },
+  schema: { service: 10, staff: 2 },
   image: "b".repeat(64),
 });
 test("M4c-02 binds installation, secret rotation, registry and artifact independently", () => {
@@ -82,7 +82,8 @@ test("M4c-02 binds installation, secret rotation, registry and artifact independ
     { scopes: [] },
     { origin: "local" },
     { issuer: "http://example.org" },
-    { schema: { service: 9, staff: 1 } },
+    { schema: { service: 9, staff: 2 } },
+    { schema: { service: 10, staff: 1 } },
   ])
     assert.throws(() => validatePlan({ ...p, ...patch }));
   const other = {
@@ -120,18 +121,32 @@ test("M4c-01 separates six task surfaces and keeps publishing in development", (
     const s = p.scopes[0]!;
     for (const action of ["send", "resume", "grant"])
       assert.equal(permitted(role, action, s), false);
-    assert.equal(permitted(role, "decide", s), role === "approver");
+    assert.equal(
+      permitted(role, "decide", s),
+      ["approver", "admin"].includes(role),
+    );
     assert.equal(permitted(role, "members", s), role === "admin");
+    assert.equal(permitted(role, "assign", s), role === "admin");
+    assert.equal(
+      permitted(role, "requestRole", s),
+      !["admin", "approver"].includes(role),
+    );
     assert.equal(
       permitted(role, "find", s),
-      ["operations", "support"].includes(role),
+      ["admin", "operations", "support"].includes(role),
     );
     assert.equal(
       permitted(role, "report", s),
-      ["operations", "finance"].includes(role),
+      ["admin", "operations", "finance"].includes(role),
     );
-    assert.equal(permitted(role, "pause", s), role === "operations");
-    assert.equal(permitted(role, "publish", s), role === "editor");
+    assert.equal(
+      permitted(role, "pause", s),
+      ["admin", "operations"].includes(role),
+    );
+    assert.equal(
+      permitted(role, "publish", s),
+      ["admin", "editor"].includes(role),
+    );
     assert.equal(permitted(role, "publish", "a/b/c/staging"), false);
   }
 });

@@ -22,32 +22,50 @@ export const staffRole = z.enum([
   "editor",
 ]);
 export type StaffRole = z.infer<typeof staffRole>;
+const editing = [
+  "list",
+  "head",
+  "version",
+  "history",
+  "preview",
+  "create",
+  "save",
+  "publish",
+  "disable",
+  "delete",
+] as const;
+export const templateAction = (action: string) =>
+  (editing as readonly string[]).includes(action);
+const operations = ["report", "find", "controls", "pause", "revoke"] as const;
+const requests = ["requestRole", "withdraw"] as const;
+const review = ["decide", "approvals", "audit"] as const;
 export const capabilities = {
-  admin: ["members", "request", "cancel", "remove", "suspend", "audit"],
-  approver: ["decide", "approvals", "audit"],
-  operations: ["report", "find", "controls", "pause", "revoke"],
-  finance: ["report"],
-  support: ["find"],
-  editor: [
-    "list",
-    "head",
-    "version",
-    "history",
-    "preview",
-    "create",
-    "save",
-    "publish",
-    "disable",
-    "delete",
+  admin: [
+    "members",
+    "request",
+    "assign",
+    "cancel",
+    "remove",
+    "suspend",
+    ...review,
+    ...operations,
+    ...editing,
   ],
+  approver: review,
+  operations: [...operations, ...requests],
+  support: ["find", ...requests],
+  finance: ["report", ...requests],
+  editor: [...editing, ...requests],
 } as const satisfies Record<StaffRole, readonly string[]>;
 export function permitted(role: StaffRole, action: string, target: string) {
   return (
     fullScope.safeParse(target).success &&
-    (role !== "editor" || target.endsWith("/development")) &&
+    (!(role === "editor" || templateAction(action)) ||
+      target.endsWith("/development")) &&
     (capabilities[role] as readonly string[]).includes(action)
   );
 }
+
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const host = z
   .string()
@@ -74,7 +92,7 @@ const schema = z.strictObject({
   secretsVersion: z.int().positive(),
   generation: z.uuid().toLowerCase(),
   monitor: host,
-  schema: z.strictObject({ service: z.literal(10), staff: z.literal(1) }),
+  schema: z.strictObject({ service: z.literal(10), staff: z.literal(2) }),
   image: hash,
   registry: hash,
   route: z.enum(["sink", "ses-canary"]),

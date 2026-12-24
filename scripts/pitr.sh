@@ -20,7 +20,20 @@ insert into staff.install(issuer,generation,synced,sequence) values('lab',gen_ra
 insert into staff.person(issuer,subject,label,factor) values ('lab','operator','Lab',1);
 insert into staff.member(scope,person,role,status) select 'lab/test/api/staging',id,'admin','active' from staff.person;
 insert into staff.sessions(token,person,generation,authenticated,ends) select 'lab',id,generation,now(),now()+interval '5 min' from staff.person,staff.install;
+insert into staff.challenge(handle,nonce,verifier,state,generation) select 'test','test','test','test',generation from staff.install;
+insert into staff.person(issuer,subject,label,factor) values ('lab','candidate','Test',1);
+insert into staff.invitation(id,scope,target,requester,role,reason,expected,status)
+ select gen_random_uuid(),'lab/test/api/staging',p.id,m.person,'admin','LAB-2',0,'approved'
+ from staff.person p cross join staff.member m where p.subject='candidate';
+insert into staff.invitation(id,scope,target,requester,role,reason,expected,status)
+ select gen_random_uuid(),'lab/other/api/staging',p.id,m.person,'finance','LAB-3',0,'requested'
+ from staff.person p cross join staff.member m where p.subject='candidate';
 SQL
+sql -f /fixture/002.sql
+test "$(sql -c "select not exists(select from staff.sessions) and not exists(select from staff.challenge)")" = t
+test "$(sql -c "select status from staff.invitation where role='admin'")" = cancelled
+test "$(sql -c "select status from staff.invitation where role='finance'")" = requested
+sql -c "insert into staff.sessions(token,person,generation,authenticated,ends) select 'new',person,generation,now(),now()+interval '5 min' from staff.member,staff.install"
 pg_basebackup -D copy --checkpoint=fast -X stream
 pg_verifybackup copy
 sql -c "update staff.install set sequence=2"

@@ -13,7 +13,7 @@
 | Amaç | Komut | Başarı ölçütü |
 | --- | --- | --- |
 | Protokolü otomatik sınama | `pnpm test:integration` | Üç uygulama, ayrı TLS sertifikaları, gönderim, tekrar, durum, iptal ve olay testleri geçer. İşlem bitince test verisi kaldırılır. |
-| Konsol ve personel deneyimi | `pnpm demo:portal` | [Konsol](http://127.0.0.1:3141/) ve [portal](https://127.0.0.1:3143/) aynı geçici veritabanını kullanır. |
+| Konsol ve personel deneyimi | `pnpm demo:portal` | [Konsol](http://127.0.0.1:3141/) ve [portal](https://127.0.0.1:3143/) aynı geçici veritabanını kullanır. `admin` ile konsol mesajları için `sample / backend` seçin. |
 | Ürünün kendi sunucusunu bağlama | `pnpm demo:catalog uptimefinch` | `http://127.0.0.1:3100` altında yalnız seçilen örnek uygulama çalışır. |
 
 **Tarayıcı denemesi.** Tablodaki portlar varsayılandır. Port doluysa aynı terminalde yazan iki adresi kullanın. İkinci demoyu ayrı tarayıcı profilinde açın. Konsolda **Mesaj gönder** bölümünde örneği gönderin. `202` yanıtındaki `msg_…` değerini alın. Portalda [sentetik giriş](../runbooks/staff.md#yalıtılmış-panel-denemesi) ile `support` rolünü seçin. **Mesaj takibi** alanına tam kimliği yapıştırın. **Durumu getir** ile durumu ve geçmişi kontrol edin. `operations` ile **Teslimat ve maliyet** ve **Uygulama**, `editor` ile **Şablonlar** açılır. Rol değiştirmek için çıkış yapın veya başka tarayıcı profili kullanın. Geçici sertifika yalnız bu demo içindir.

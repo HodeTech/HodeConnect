@@ -210,6 +210,22 @@ try {
   await finance.getByText("−0,000001", { exact: true }).waitFor();
   await finance.getByText("1,234568", { exact: true }).waitFor();
   await finance.getByText("Farkı inceleyin", { exact: true }).waitFor();
+  await finance.getByRole("button", { name: "Eşleşti", exact: true }).click();
+  assert.equal(await finance.locator(".invoice:visible").count(), 0);
+  await finance.getByRole("button", { name: "Tümü", exact: true }).click();
+  const csv = finance.waitForEvent("download");
+  await finance.getByText("CSV indir").click();
+  const output = readFileSync(await (await csv).path(), "utf8");
+  assert(
+    output.includes(scope + ",") &&
+      output.includes("1234567,-1,1234568") &&
+      !output.includes("msg_"),
+  );
+  if (process.env.HC_SHOTS)
+    await finance.screenshot({
+      path: ".local/mail-finance.png",
+      fullPage: true,
+    });
   unlinkSync(invoices);
   await layout(finance);
   assert.equal(await finance.locator("nav button").count(), 1);
@@ -239,6 +255,7 @@ try {
       .filter({ hasText: "sample-" + source + "-1" })
       .click();
     await readyForNext();
+    await page.locator(".docs-panel > summary").click();
     const previewFields = await page.locator("#view code").allTextContents();
     assert(previewFields.includes(parameter));
     assert(!previewFields.join("").includes("{{" + parameter + "}}"));
@@ -262,6 +279,7 @@ try {
   await page.fill("[data-field=id]", "custom.downtime");
   const tr = "[data-field='copy.tr-TR.subject']";
   const body = page.getByRole("textbox", { name: "Gövde · en-US" });
+  await click("English · US");
   const oldBody = await body.inputValue();
   await body.fill("");
   await click("Taslak oluştur");
@@ -274,6 +292,7 @@ try {
   );
   await body.fill(oldBody);
   assert.equal(await body.getAttribute("aria-invalid"), null);
+  await page.locator(".locale-tabs").getByText("Türkçe").click();
   await page.fill(tr, "http://example.org");
   await click("Önizle");
   await readyForNext();

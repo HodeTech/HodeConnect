@@ -192,7 +192,7 @@ export async function read(
     );
     const ages = await db.query(
       `select profile,state,count(*)::int count,floor(max(extract(epoch from (transaction_timestamp()-changed))))::int seconds
-      from hm_message where scope=$1 and admitted>=$2 and admitted<$3 and state in ('unknown','expired','delayed','submitted') group by profile,state order by profile,state`,
+      from hm_message where scope=$1 and admitted>=$2 and admitted<$3 and state in ('unknown','expired','delayed','submitted','failed','queued','dispatching','retry_wait','scheduled') group by profile,state order by seconds desc,profile,state`,
       args,
     );
     if (app.route.type !== "sink" && heartbeat === undefined) {

@@ -644,7 +644,7 @@
               <select id="filter" aria-label="Duruma göre filtrele">
                 <option value="">Tüm durumlar</option>
                 <option>Etkin</option>
-                <option>Onay bekliyor</option>
+                <option>Kabul bekliyor</option>
                 <option>Askıda</option>
               </select>
             </div>
@@ -673,7 +673,7 @@
       const people = [
         ["Ece Y.", "Destek", "Etkin"],
         ["Kerem T.", "Operasyon", "Etkin"],
-        ["Duru E.", "Finans", "Onay bekliyor"],
+        ["Duru E.", "Finans", "Kabul bekliyor"],
         ["Can U.", "Destek", "Askıda"],
         ["Selin K.", "Onaylayan", "Etkin"],
         ["Deniz A.", "Dizin yöneticisi", "Etkin"],
@@ -687,24 +687,24 @@
         Operasyon:
           "Durumu inceleyebilir, gönderimi duraklatabilir ve bir uygulama anahtarını iptal edebilir. Gönderimi açamaz.",
         Onaylayan:
-          "Başka bir kişinin erişim talebini değerlendirebilir. Kendi erişimine karar veremez.",
+          "Çalışanın kendi görev rolü değişikliği talebini değerlendirebilir. Kendi erişimine karar veremez.",
         "Dizin yöneticisi":
-          "Üyelikleri yönetebilir. Kendi yetkisini genişletemez veya teslimat içeriğine erişemez.",
+          "Üyelik, onay, operasyon, finans, destek ve izinli editör görevlerini yönetir. Kendi rolünü değiştiremez.",
       };
       const candidates = ["Ada B.", "Barış E.", "Güneş A."];
       const events = [
-        "Duru E. için finans rolü onaya sunuldu.",
+        "Duru E. için finans daveti oluşturuldu.",
         "Can U. için erişim askıya alındı.",
       ];
       const devices = ["Bu oturum · macOS", "İkinci oturum · Tablet"];
       const dialog = $("dialog"),
-        states = ["Etkin", "Onay bekliyor", "Askıda"];
+        states = ["Etkin", "Kabul bekliyor", "Askıda"];
       function stats() {
         $("#stats").innerHTML = states
           .map(
             (state, i) =>
               "<div><small>" +
-              ["Etkin üye", "Onayda", "Askıda"][i] +
+              ["Etkin üye", "Davette", "Askıda"][i] +
               "</small><strong>" +
               people.filter((p) => p[2] === state).length +
               "</strong></div>",
@@ -784,7 +784,7 @@
             : "Etkin erişim yok. " +
               (state === "Askıda"
                 ? "Önceki oturumlar kapatıldı."
-                : "Bağımsız onay ve üyenin kabulü gerekiyor.");
+                : "Üyenin kabulü gerekiyor.");
         openBox(
           name,
           "<dl><dt>Rol</dt><dd>" +
@@ -844,15 +844,15 @@
             role +
             '</dd></dl><div class="callout">' +
             grants[role] +
-            "</div><p>İkinci bir kişi onaylayana ve çalışan daveti kabul edene kadar erişim açılmaz.</p>",
+            "</div><p>Çalışan daveti kurumsal hesabıyla kabul ettiğinde erişim açılır.</p>",
           button("Geri", () => invite(person, role)),
           button(
-            "Onaya gönder",
+            "Davet oluştur",
             () => {
-              people.unshift([person, role, "Onay bekliyor"]);
+              people.unshift([person, role, "Kabul bekliyor"]);
               reset();
               finish(
-                person + " için talep kaydedildi. Bağımsız onay bekleniyor.",
+                person + " için davet oluşturuldu. Kabul bekleniyor.",
               );
             },
             "primary",

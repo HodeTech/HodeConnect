@@ -15,12 +15,14 @@ const scope = "hodetech/sample/backend/development";
 const issuer = "https://login.test.example.org/realms/test",
   generation = randomUUID(),
   b = { issuer, generation, scopes: [scope] };
-const people = ["admin", "backup", "approver", "guest", "ops"].map((sub) => ({
-  sub,
-  label: sub,
-  factor: 1,
-  scopes: [scope],
-}));
+const people = ["admin", "backup", "approver", "guest", "ops", "direct"].map(
+  (sub) => ({
+    sub,
+    label: sub,
+    factor: 1,
+    scopes: [scope],
+  }),
+);
 const input = (sequence: number) => ({
   issuer,
   generation,
@@ -164,13 +166,127 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
       approve: true,
     });
     await assert.rejects(one.execute(admin, decision), fails(403));
-    await two.execute(approver, decision);
-    await assert.rejects(
-      one.execute(approver, { ...decision, operation: randomUUID() }),
-      fails(412),
+    assert.equal((res.body as any).state, "approved");
+    await assert.rejects(two.execute(approver, decision), fails(403));
+    assert.equal(
+      (await read(approver, { action: "approvals" })).items.length,
+      0,
     );
-    return req({ action: "accept", scope, target: id, revision: 2 }, null);
+    return req({ action: "accept", scope, target: id, revision: 1 }, null);
   };
+  const direct = list.items.find((x: any) => x.label === "direct").id;
+  const lapsed = await invite(direct, "finance");
+  const oldSession = await open("direct");
+  await sync.query(
+    "update staff.invitation set expires=now()-interval '1 second' where id=$1",
+    [(lapsed.command as any).target],
+  );
+  await assert.rejects(one.execute(oldSession, lapsed), fails(401));
+  await assert.rejects(open("direct"), fails(401));
+  const firstOffer = await invite(direct, "finance");
+  const decline = await one.execute(
+    await open("direct"),
+    req({ ...firstOffer.command, action: "decline" }, null),
+  );
+  assert.equal(decline.token, "");
+  await assert.rejects(open("direct"), fails(401));
+  const secondOffer = await invite(direct, "support");
+  const invited = await open("direct");
+  await two.execute(
+    admin,
+    req({
+      action: "cancel",
+      target: (secondOffer.command as any).target,
+      revision: 1,
+      reason,
+    }),
+  );
+  await assert.rejects(one.execute(invited, secondOffer), fails(401));
+  const until = new Date(Date.now() + 3600000).toISOString();
+  const assign = {
+    action: "assign",
+    role: "support",
+    target: direct,
+    reason,
+    until,
+    revision: 0,
+  };
+  await assert.rejects(one.execute(approver, req(assign)), fails(403));
+  await assert.rejects(
+    one.execute(
+      admin,
+      req({
+        ...assign,
+        target: (await read(admin, profile)).person,
+        revision: 1,
+      }),
+    ),
+    fails(403),
+  );
+  await assert.rejects(
+    one.execute(admin, req({ ...assign, until: new Date(0).toISOString() })),
+    fails(422),
+  );
+  await one.execute(admin, req(assign));
+  await assert.rejects(two.execute(admin, req(assign)), fails(412));
+  const active = await open("direct");
+  const changeRole = {
+    action: "requestRole",
+    target: direct,
+    revision: 1,
+    role: "finance",
+    reason,
+  };
+  const initial = (await one.execute(active, req(changeRole))).body as any;
+  assert.equal((await read(active, profile)).role, "support");
+  await one.execute(
+    active,
+    req({ action: "withdraw", target: initial.id, revision: 1, reason }),
+  );
+  await assert.rejects(
+    two.execute(
+      admin,
+      req({
+        action: "decide",
+        target: initial.id,
+        revision: 1,
+        reason,
+        approve: true,
+      }),
+    ),
+    fails(412),
+  );
+  const proposal = (await one.execute(active, req(changeRole))).body as any;
+  await two.execute(
+    admin,
+    req({
+      action: "decide",
+      target: proposal.id,
+      revision: 1,
+      reason,
+      approve: true,
+    }),
+  );
+  await assert.rejects(read(active, profile), fails(401));
+  const changed = await open("direct");
+  const matches = await read(admin, {
+    ...members,
+    role: "finance",
+    search: "direct",
+  });
+  assert.equal(matches.items.length, 1);
+  assert.equal(matches.items[0].until_at.toISOString(), until);
+  assert.equal((await read(changed, profile)).role, "finance");
+  await one.execute(admin, req({ ...assign, revision: 2, role: "operations" }));
+  await assert.rejects(read(changed, profile), fails(401));
+  const rotated = await open("direct");
+  await two.execute(rotated, req({ ...changeRole, revision: 3 }));
+  await one.execute(
+    admin,
+    req({ action: "suspend", target: direct, revision: 3, reason }),
+  );
+  await assert.rejects(read(rotated, profile), fails(401));
+  assert.equal((await read(approver, { action: "approvals" })).items.length, 0);
   const accept = await invite(guest, "support");
   const candidate = await open("guest"),
     other = await open("guest");
@@ -225,6 +341,33 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   assert.equal((await read(member, profile)).role, "finance");
   const elevated = await invite(op, "operations");
   const ops = (await one.execute(await open("ops"), elevated)).token!;
+  const change = {
+    action: "requestRole",
+    target: op,
+    revision: 1,
+    role: "finance",
+    reason,
+  };
+  await assert.rejects(
+    one.execute(ops, req({ ...change, role: "admin" })),
+    fails(422),
+  );
+  await assert.rejects(
+    one.execute(ops, req({ ...change, target: guest })),
+    fails(403),
+  );
+  const ask = (await one.execute(ops, req(change))).body as any;
+  assert.equal((await read(ops, profile)).roleRequest.id, ask.id);
+  const decide = {
+    action: "decide",
+    target: ask.id,
+    revision: 1,
+    approve: false,
+    reason,
+  };
+  await assert.rejects(one.execute(ops, req(decide)), fails(403));
+  await two.execute(approver, req(decide));
+  assert.equal((await read(ops, profile)).roleRequest, null);
   const pause = req({ action: "pause", revision: "0", confirm: scope, reason });
   await assert.rejects(one.execute(ops, pause), /uncertain/);
   await assert.rejects(
@@ -282,11 +425,33 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     fails(403),
   );
   const backup = await open("backup");
+  await one.execute(backup, req({ ...assign, revision: 4, role: "admin" }));
+  const temporaryAdmin = await open("direct");
   const pending = await invite(guest, "support", 4);
   await sync.query(
     "update staff.member set until_at=now()-interval '1 second' where person=$1",
     [(await read(admin, profile)).person],
   );
+  const protectedAdmin = (await read(backup, profile)).person;
+  for (const action of ["remove", "suspend", "assign"]) {
+    const change = { action, target: protectedAdmin, revision: 1, reason };
+    await assert.rejects(
+      one.execute(
+        temporaryAdmin,
+        req(
+          action === "assign"
+            ? { ...change, role: "finance", until: null }
+            : change,
+        ),
+      ),
+      (e: unknown) => e instanceof Denied && e.field === "last",
+    );
+  }
+  await one.execute(
+    backup,
+    req({ action: "remove", target: direct, revision: 5, reason }),
+  );
+  await assert.rejects(read(temporaryAdmin, profile), fails(401));
   await one.execute(
     backup,
     req({

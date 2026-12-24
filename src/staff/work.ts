@@ -13,6 +13,7 @@ export const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("profile") }),
   z.strictObject({
     action: z.literal("report"),
+    finance: z.literal(true).optional(),
     days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
   }),
   z.strictObject({
@@ -117,19 +118,40 @@ export class Work {
     switch (cmd.action) {
       case "list": {
         const { items } = await get("");
+        const catalog = this.app.catalog!;
+        const products = new Map(catalog.products.map((p) => [p.revision, p]));
         return {
-          items: items.map((item: { base: string }) => ({
-            ...item,
-            sender: this.app.catalog!.products.find(
-              (p) => p.revision === item.base,
-            )?.sender,
-          })),
+          items: items.map((item: { base: string }) => {
+            const product = products.get(item.base);
+            const brands = catalog.grants
+              .filter((g) => g.state === "active" && g.template === item.base)
+              .map((g) => {
+                const brand = catalog.brands.find(
+                  (b) => b.revision === g.brand,
+                )!;
+                return {
+                  name: brand.name,
+                  mark: brand.mark,
+                  logo: brand.logo,
+                  locales: g.locales,
+                };
+              });
+            return {
+              ...item,
+              owner: scope(this.app),
+              key: product?.key,
+              sender: product?.sender,
+              brands,
+            };
+          }),
         };
       }
       case "head":
         return get(path);
-      case "version":
-        return get(path + "/versions/" + cmd.version);
+      case "version": {
+        const version = await get(path + "/versions/" + cmd.version);
+        return { ...version, sample: trials[version.definition.sender] };
+      }
       case "history": {
         const result = await get(
           path + "/history" + (cmd.before ? "?before=" + cmd.before : ""),
@@ -180,7 +202,7 @@ export class Work {
       return read(
         this.data,
         this.app,
-        { days: c.days, finance: role === "finance" },
+        { days: c.days, finance: role === "finance" || !!c.finance },
         this.invoices(),
       );
     }

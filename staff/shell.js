@@ -8,6 +8,7 @@ const icon = (key) => {
       "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M12 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M5 19q7-11 14 0",
     approvals: "M20 11v9H4V4h11 M9 10l4 4L22 4",
     find: "M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6",
+    finance: "M3 6h17v14H3z M3 6l14-3v3 M20 11h-6v5h6 M16 13.5h1",
     report: "M4 20V9 M12 20V4 M20 20v-7",
     library: "M4 3h16v18H4z M4 9h16 M10 9v12",
     controls: "M4 4v16 M12 4v16 M20 4v16 M1 9h6 M9 16h6 M17 7h6",
@@ -24,20 +25,21 @@ const icon = (key) => {
 export function shell({ t, el, box, button }) {
   const title = (name) =>
     ({
-      members: t("Üyeler", "Members"),
-      approvals: t("Onaylar", "Approvals"),
+      members: t("Kullanıcılar", "People"),
+      finance: t("Finans", "Finance"),
+      approvals: t("Rol talepleri", "Role requests"),
       audit: t("Erişim geçmişi", "Access history"),
       account: t("Hesabım", "My account"),
       controls: t("Uygulama", "Application"),
-      report: t("Teslimat ve maliyet", "Delivery and costs"),
+      report: t("Teslimat", "Delivery"),
       library: t("Şablonlar", "Templates"),
       find: t("Mesaj takibi", "Message tracking"),
     })[name];
   function role(key) {
     return (
       {
-        admin: t("Dizin yöneticisi", "Directory admin"),
-        approver: t("Onaylayan", "Reviewer"),
+        admin: t("Yönetici", "Administrator"),
+        approver: t("Onaycı", "Approver"),
         support: t("Destek", "Support"),
         operations: t("Operasyon", "Operations"),
         finance: t("Finans", "Finance"),
@@ -63,10 +65,12 @@ export function shell({ t, el, box, button }) {
     if (!user.scope) scope.append(t("Kapsam seçimi", "Select application"));
     else {
       if (user.scope.endsWith("/production")) scope.append("⚠ ");
+      const path = el("span");
       for (const [i, segment] of user.scope.split("/").entries()) {
-        if (i) scope.append("/", el("wbr"));
-        scope.append(segment);
+        if (i) path.append("/", el("wbr"));
+        path.append(segment);
       }
+      scope.append(path);
     }
     if (user.readonly) $("#scope").append(t(" · Salt okunur", " · Read only"));
     $("#scope").classList.toggle(
@@ -87,6 +91,11 @@ export function shell({ t, el, box, button }) {
       ...screens.map((name) => {
         const b = button(title(name), () => navigate(name, true));
         b.dataset.name = name;
+        if (
+          screens.length > 4 &&
+          ["members", "report", "account"].includes(name)
+        )
+          b.dataset.section = name;
         b.prepend(icon(name));
         return b;
       }),

@@ -30,7 +30,7 @@ const snapshot = z.strictObject({
       z.strictObject({
         scope: fullScope,
         admins: z.tuple([subject, subject]),
-        approver: subject,
+        approver: subject.optional(),
       }),
     )
     .optional(),
@@ -125,7 +125,10 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
         throw Error("Bootstrap required");
       for (const item of data.setup) {
         if (!b.scopes.includes(item.scope)) throw Error("Unknown scope");
-        for (const sub of [...item.admins, item.approver]) {
+        for (const sub of [
+          ...item.admins,
+          ...(item.approver ? [item.approver] : []),
+        ]) {
           const role = sub === item.approver ? "approver" : "admin";
           const r = await db.query(
             `insert into member(scope,person,role,status) select e.scope,p.id,$3,'active' from eligible e join person p on p.id=e.person where e.scope=$1 and p.subject=$2 returning person`,

@@ -1,5 +1,7 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
+**25 Aralık 2026 · [Personel deneyimi](phases/04c-platform/README.md).** Yönetici görev ekranlarına doğrudan erişir. Çalışan rol talepleri ayrı incelenir. [Personel şeması 002](../engineering/delivery.md#staff-schema-002) ve [ürün bazlı şablonlar](../integrations/template-library.md) yerel doğrulama kapsamındadır.
+
 **25 Aralık 2026 · [Uygulama entegrasyonu](../integrations/email.md).** Üç ürün akışı için mTLS ve yerel teslimat denendi. Yeni portal ve konsol aynı demo verisini kullanıyor. [Stockholm hesap kontrolünde](phases/03-ses/qualification.md#regional-status) iki alan adı doğrulandı. SES üretim erişimi `DENIED`. M3 ve M4c saha kabulü açık.
 
 **25 Aralık 2026 · [M4c yerel uygulama kaydı](phases/04c-platform/README.md).** Dört adım ve sekiz inceleme turu `development` dalında tamamlandı. [Yeni personel panelini](../runbooks/staff.md#yalıtılmış-panel-denemesi) `pnpm demo:portal` ile yerelde açabilirsiniz. On görev gerçek ortam kanıtı bekliyor. [Saha kabulü](acceptance.md#m4c-plan) ve canlı kurulum açık.

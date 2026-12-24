@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { fullScope, staffRole } from "../platform/plan.js";
-import { Denied, reason, revoke, uuid, type DB } from "./common.js";
+import {
+  clearAccess,
+  Denied,
+  reason,
+  revoke,
+  uuid,
+  type DB,
+} from "./common.js";
 import { live, type Actor } from "./session.js";
 
 const revision = z.int().positive();
@@ -10,9 +17,13 @@ export const browse = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("members"),
     ...page,
+    role: staffRole.optional(),
     search: z.string().trim().max(100),
     status: z.enum([
       "all",
+      "pending",
+      "invited",
+      "candidates",
       "active",
       "available",
       "suspended",
@@ -32,7 +43,7 @@ export const browse = z.discriminatedUnion("action", [
 const change = { reason, target: uuid, revision };
 export const edit = z.discriminatedUnion("action", [
   z.strictObject({
-    action: z.literal("request"),
+    action: z.enum(["request", "assign"]),
     ...change,
     revision: z.int().nonnegative(),
     role: staffRole,
@@ -43,12 +54,18 @@ export const edit = z.discriminatedUnion("action", [
     ...change,
   }),
   z.strictObject({
+    action: z.literal("requestRole"),
+    ...change,
+    role: z.enum(["operations", "support", "finance", "editor"]),
+  }),
+  z.strictObject({ action: z.literal("withdraw"), ...change }),
+  z.strictObject({
     action: z.literal("decide"),
     ...change,
     approve: z.boolean(),
   }),
   z.strictObject({
-    action: z.literal("accept"),
+    action: z.enum(["accept", "decline"]),
     target: uuid,
     revision,
     scope: fullScope,
@@ -66,7 +83,7 @@ export async function list(db: DB, a: Actor, c: z.infer<typeof browse>) {
   if (c.action === "approvals")
     return (
       await db.query(
-        `select i.id,p.label,i.target,i.requester,q.label as author,i.role,i.prior,i.revision,i.reason,i.until_at,i.expires from invitation i join person p on p.id=i.target join person q on q.id=i.requester where i.scope=$1 and i.status='requested' and i.expires>clock_timestamp() and (i.until_at is null or i.until_at>clock_timestamp()) and i.id>$2 order by i.id limit 51`,
+        `select i.id,p.label,i.target,i.requester,q.label as author,i.role,i.prior,i.revision,i.reason,i.until_at,least(i.until_at,i.expires) expires from invitation i join person p on p.id=i.target join person q on q.id=i.requester where i.scope=$1 and i.status='requested' and i.expires>clock_timestamp() and (i.until_at is null or i.until_at>clock_timestamp()) and i.id>$2 order by i.id limit 51`,
         [a.scope, c.after ?? zero],
       )
     ).rows;
@@ -75,12 +92,14 @@ export async function list(db: DB, a: Actor, c: z.infer<typeof browse>) {
       `select * from (
  select e.person as id,p.label, m.role,m.until_at,coalesce(m.revision,0) revision,
  case when m.status='active' and m.until_at<=now() then 'expired' else coalesce(m.status,'available') end status,
- i.id as invitation,i.role as proposed,i.until_at as proposed_until,i.status as pending,i.revision as version
+ i.id as invitation,least(i.until_at,i.expires) expires,i.reason as ticket,i.requester=i.target as personal,i.role as proposed,i.until_at as proposed_until,i.status as pending,i.revision as version
  from eligible e join person p on e.person=p.id and p.enabled left join member m on m.scope=e.scope and m.person=e.person
  left join invitation i on i.target=e.person and i.scope=e.scope and i.status in ('requested','approved') and i.expires>now() and (i.until_at is null or i.until_at>now())
- where e.scope=$1 and e.person>$2 and position(lower($3) in lower(p.label))>0
- ) roster where $4='all' or status=$4 order by id limit 51`,
-      [a.scope, c.after ?? zero, c.search, c.status],
+ where e.scope=$1 and e.person>$2 and (position(lower($3) in lower(p.label))>0 or left(e.person::text,length($3))=lower($3))
+ ) roster where ($5::text is null or role::text=$5 or proposed::text=$5) and ($4='all' or ($4='pending' and pending='requested') or ($4='invited' and pending='approved')
+ or ($4='candidates' and pending is null and status<>'active')
+ or (status=$4 and ($4<>'available' or pending is null))) order by id limit 51`,
+      [a.scope, c.after ?? zero, c.search, c.status, c.role ?? null],
     )
   ).rows;
 }
@@ -93,43 +112,108 @@ async function member(db: DB, s: string, id: string) {
     )
   ).rows[0];
 }
-async function authorized(db: DB, s: string, id: string, role: string) {
-  const m = await member(db, s, id);
-  if (!m?.active || m.role !== role) throw new Denied(409);
+async function grant(
+  db: DB,
+  s: string,
+  id: string,
+  role: string,
+  until: string | Date | null,
+) {
+  await clearAccess(db, id, s);
+  const result = await db.query(
+    `insert into member(scope,person,role,until_at,status)
+     select scope,person,$3,$4,'active' from eligible e join person p on p.id=e.person
+     where scope=$1 and person=$2 and p.enabled and ($4::timestamptz is null or $4>clock_timestamp())
+     on conflict(scope,person) do update set status='active',started=now(),role=excluded.role,until_at=excluded.until_at,revision=member.revision+1 returning revision`,
+    [s, id, role, until],
+  );
+  if (!result.rowCount) throw new Denied(409);
+  return {
+    revision: result.rows[0].revision,
+    state: "active",
+    role,
+    member: id,
+  };
 }
-export async function apply(db: DB, a: Actor, s: string, c: Edit) {
-  if (c.action === "accept" || c.action === "decide" || c.action === "cancel") {
-    const i = (
-      await db.query(
-        `select * from invitation where scope=$1 and id=$2 and expires>clock_timestamp() and (until_at is null or until_at>clock_timestamp()) and status in('requested','approved') for update`,
-        [s, c.target],
-      )
-    ).rows[0];
-    if (!i || i.revision !== c.revision) throw new Denied(412);
-    if (c.action === "cancel") {
-      await db.query("delete from sessions where person=$1 and scope is null", [
-        i.target,
-      ]);
+
+async function invitation(db: DB, s: string, id: string, version: number) {
+  const row = (
+    await db.query(
+      `select * from invitation where scope=$1 and id=$2 and expires>clock_timestamp() and (until_at is null or until_at>clock_timestamp()) and status in('requested','approved') for update`,
+      [s, id],
+    )
+  ).rows[0];
+  if (!row || row.revision !== version) throw new Denied(412);
+  return row;
+}
+
+async function requireRole(db: DB, s: string, id: string, ...roles: string[]) {
+  const m = await member(db, s, id);
+  if (!m?.active || !roles.includes(m.role)) throw new Denied(409);
+}
+
+export async function apply(
+  db: DB,
+  a: Actor,
+  s: string,
+  c: Edit,
+  editing: boolean,
+) {
+  // Callers hold the per-scope lock. Decisions use the current membership, never a client role.
+  if (
+    c.action === "cancel" ||
+    c.action === "withdraw" ||
+    c.action === "accept" ||
+    c.action === "decline" ||
+    c.action === "decide"
+  ) {
+    const i = await invitation(db, s, c.target, c.revision);
+    const personal = i.requester === i.target;
+    if (
+      c.action === "withdraw" &&
+      (!personal || i.target !== a.person || i.status !== "requested")
+    )
+      throw new Denied();
+    if (c.action === "cancel" || c.action === "withdraw") {
+      if (!personal)
+        await db.query(
+          "delete from sessions where person=$1 and scope is null",
+          [i.target],
+        );
       await db.query(
         "update invitation set status='cancelled',revision=revision+1 where id=$1",
         [i.id],
       );
-      return { revision: i.revision + 1, state: "cancelled" };
+      return { revision: i.revision + 1, state: "cancelled", member: i.target };
     }
-    await authorized(db, s, i.requester, "admin");
     const m = await member(db, s, i.target);
-    if ((m?.revision ?? 0) !== i.expected || m?.active) throw new Denied(409);
+    if ((m?.revision ?? 0) !== i.expected) throw new Denied(412);
     if (c.action === "decide") {
       if (
         i.status !== "requested" ||
         [i.target, i.requester].includes(a.person)
       )
         throw new Denied();
-      const state = c.approve ? "approved" : "denied";
+      if (personal) {
+        if (
+          !m?.active ||
+          m.role !== i.prior ||
+          (m.until_at?.getTime() ?? null) !== (i.until_at?.getTime() ?? null)
+        )
+          throw new Denied(409);
+      } else {
+        // Existing pre-002 invitations still require their original independent decision.
+        await requireRole(db, s, i.requester, "admin");
+        if (m?.active) throw new Denied(409);
+      }
+      if (c.approve && i.role === "editor" && !editing) throw new Denied();
+      const state = c.approve ? (personal ? "accepted" : "approved") : "denied";
       await db.query(
         "update invitation set approver=$1,status=$2,revision=revision+1 where id=$3",
         [a.person, state, i.id],
       );
+      if (c.approve && personal)
+        return grant(db, s, i.target, i.role, i.until_at);
       return {
         revision: i.revision + 1,
         state,
@@ -138,35 +222,36 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
       };
     }
     if (
+      (c.action !== "accept" && c.action !== "decline") ||
       i.status !== "approved" ||
       i.target !== a.person ||
-      c.action !== "accept" ||
-      c.scope !== s
+      c.scope !== s ||
+      personal ||
+      m?.active
     )
       throw new Denied();
-    await authorized(db, s, i.approver, "approver");
-    const result = await db.query(
-      `insert into member(scope,person,role,until_at,status) select scope,person,$3,$4,'active' from eligible where scope=$1 and person=$2
- on conflict(scope,person) do update set status='active',started=now(),role=excluded.role,until_at=excluded.until_at,revision=member.revision+1 returning revision`,
-      [s, a.person, i.role, i.until_at],
-    );
-    if (!result.rowCount) throw new Denied();
+    if (c.action === "decline") {
+      await db.query(
+        "update invitation set status='denied',revision=revision+1 where id=$1",
+        [i.id],
+      );
+      await db.query("delete from sessions where person=$1 and scope is null", [
+        a.person,
+      ]);
+      return { state: "denied", revision: i.revision + 1, member: a.person };
+    }
+    await requireRole(db, s, i.requester, "admin");
+    if (i.approver) await requireRole(db, s, i.approver, "approver", "admin");
+    if (i.role === "editor" && !editing) throw new Denied();
     await db.query(
       "update invitation set status='accepted',revision=revision+1 where id=$1",
       [i.id],
     );
-    await db.query("delete from sessions where person=$1 and scope is null", [
-      a.person,
-    ]);
-    return {
-      revision: result.rows[0].revision,
-      state: "active",
-      role: i.role,
-      member: i.target,
-    };
+    return grant(db, s, a.person, i.role, i.until_at);
   }
+  const self = c.action === "requestRole";
   if (
-    c.target === a.person ||
+    self !== (c.target === a.person) ||
     !(
       await db.query("select 1 from eligible where scope=$1 and person=$2", [
         s,
@@ -177,44 +262,57 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
     throw new Denied();
   const m = await member(db, s, c.target);
   if ((m?.revision ?? 0) !== c.revision) throw new Denied(412);
-  if (m?.active && ["admin", "approver"].includes(m.role)) {
+  if (m?.active && m.role === "admin") {
     const other = await db.query(
-      `select 1 from member where scope=$1 and role=$2 and person<>$3 and status='active' and until_at is null`,
-      [s, m.role, c.target],
+      "select 1 from member where scope=$1 and role='admin' and person<>$2 and status='active' and until_at is null",
+      [s, c.target],
     );
     if (!other.rowCount) throw new Denied(409, "last");
   }
-  if (c.action !== "request") {
+  if (c.action === "remove" || c.action === "suspend") {
     if (!m?.active) throw new Denied(409);
     const state = c.action === "suspend" ? "suspended" : "removed";
     await revoke(db, c.target, s, state);
     return { state, revision: m.revision + 1 };
   }
+  if (!("role" in c)) throw new Denied();
+  if (c.role === "editor" && (!editing || !s.endsWith("/development")))
+    throw new Denied();
+  if (self && (!m?.active || m.role !== a.role)) throw new Denied();
+  if (c.action === "request" && m?.active) throw new Denied(409);
+  const until = self ? (m.until_at?.toISOString() ?? null) : c.until;
   if (
     m?.active &&
     m.role === c.role &&
-    (m.until_at?.getTime() ?? null) === (c.until ? Date.parse(c.until) : null)
+    (m.until_at?.getTime() ?? null) === (until ? Date.parse(until) : null)
   )
     throw new Denied(409, "unchanged");
-  if (c.role === "editor" && !s.endsWith("/development")) throw new Denied();
-  if (c.until && Date.parse(c.until) <= Date.now()) throw new Denied(422);
+  if (until && Date.parse(until) <= Date.now()) throw new Denied(422);
   await db.query(
-    `update invitation set status='cancelled',revision=revision+1 where scope=$1 and target=$2 and status in('requested','approved') and (expires<=now() or until_at<=now())`,
+    "update invitation set status='cancelled',revision=revision+1 where scope=$1 and target=$2 and status in('requested','approved') and (expires<=now() or until_at<=now())",
     [s, c.target],
   );
   if (
     (
       await db.query(
-        "select 1 from invitation where scope=$1 and target=$2 and status in ('requested','approved')",
+        "select 1 from invitation where scope=$1 and target=$2 and status in('requested','approved')",
         [s, c.target],
       )
     ).rowCount
   )
     throw new Denied(409);
-  if (m?.status === "active") await revoke(db, c.target, s, "removed");
-  const id = randomUUID();
+  if (c.action === "assign")
+    return {
+      ...(await grant(db, s, c.target, c.role, until)),
+      previous: m?.role ?? null,
+    };
+  if (!self && m?.status === "active") await revoke(db, c.target, s, "removed");
+  const id = randomUUID(),
+    state = self ? "requested" : "approved";
+  const expected = c.revision + Number(!self && m?.status === "active");
   await db.query(
-    `insert into invitation(id,scope,target,requester,role,prior,expected,until_at,reason,status) values($1,$2,$3,$4,$5,$6,$7,$8,$9,'requested')`,
+    `insert into invitation(id,scope,target,requester,role,prior,expected,until_at,reason,status)
+  values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [
       id,
       s,
@@ -222,17 +320,18 @@ export async function apply(db: DB, a: Actor, s: string, c: Edit) {
       a.person,
       c.role,
       m?.role,
-      c.revision + Number(m?.status === "active"),
-      c.until,
+      expected,
+      until,
       c.reason,
+      state,
     ],
   );
   return {
     id,
-    state: "requested",
+    state,
     revision: 1,
     previous: m?.role ?? null,
     role: c.role,
-    membership: c.revision + Number(m?.status === "active"),
+    membership: expected,
   };
 }

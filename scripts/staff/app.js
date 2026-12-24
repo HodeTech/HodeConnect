@@ -174,6 +174,7 @@ async function command(action, fields = {}) {
   }
 }
 function invalidField(field, text) {
+  field.dispatchEvent(new Event("reveal"));
   let hint = document.getElementById("error-" + field.dataset.field);
   if (!hint) {
     hint = el("small", "", "field-error");
@@ -302,7 +303,7 @@ async function navigate(name) {
   for (const b of $("nav").children)
     b.setAttribute("aria-current", String(b.dataset.name === name));
   try {
-    const next = await { ...flows, library: () => library(ui) }[name]();
+    const next = await { ...flows, library: () => library(ui, user) }[name]();
     view.replaceChildren(next);
   } catch (e) {
     if (user)
@@ -326,7 +327,7 @@ async function start() {
   const screens = {
     operations: ["report", "find", "controls"],
     support: ["find"],
-    finance: ["report"],
+    finance: ["finance"],
     editor: ["library"],
   }[user.role];
   const mode =

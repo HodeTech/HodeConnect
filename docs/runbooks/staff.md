@@ -7,15 +7,37 @@
 | `pnpm demo:portal` | [3143](https://127.0.0.1:3143/) | [3141](http://127.0.0.1:3141/) | Sentetik kurumsal giriş, altı rol, geçici PostgreSQL, yalnız `sink` |
 | `pnpm demo:staff` | [3102](http://127.0.0.1:3102/) | [3101](http://127.0.0.1:3101/) | Geçici parola ve tek kullanımlık kod, dört rol, yalnız `sink` |
 | `pnpm dev` | [3202](http://127.0.0.1:3202/) | Terminalde verilen tek kullanımlık 3201 bağlantısı | Amazon deneme rolleri, kalıcı staging verisi ve onaylı gerçek gönderim riski |
-| Özel kurulum | Yönetilen HTTPS adresi | Paket dışında | Gerçek kurumsal OIDC, kalıcı üyelik, kapsam yetkileri ve ikinci kişi onayı |
+| Özel kurulum | Yönetilen HTTPS adresi | Paket dışında | Gerçek kurumsal OIDC, kalıcı üyelik, kapsam yetkileri ve çalışan taleplerinin incelenmesi |
 
-**Mesajı kontrol etme.** Konsoldan gönderim yanıtındaki `msg_…` kimliğini alın. Aynı ortamda `support` veya `operations` ile **Mesaj takibi** ekranına yapıştırın. Tam kimlik gerekir. Alıcı, gövde ve giriş kodu gösterilmez. Geçmişte olay zamanı ile kanıtın alınma zamanını ayırın. Sonuç belirsiz veya gecikmişse yeni gönderim oluşturmayın. Kopyaları kendi kimlikleriyle sorgulayın.
+**Mesajı kontrol etme.** Konsoldan gönderim yanıtındaki `msg_…` kimliğini alın. Aynı ortamda `support`, `operations` veya `admin` ile **Mesaj takibi** ekranına yapıştırın. Tam kimlik gerekir. Alıcı, gövde ve giriş kodu gösterilmez. Geçmişte olay zamanı ile kanıtın alınma zamanını ayırın. Sonuç belirsiz veya gecikmişse yeni gönderim oluşturmayın. Kopyaları kendi kimlikleriyle sorgulayın.
 
 **Rapor ve kontrol.** `operations` dönem özetini ve ayrıntıları inceler. `finance` maliyet ve fatura farkını ayrı para birimlerinde görür. Eksik fatura sıfır tutar anlamına gelmez. **Uygulama** ekranında kapsam, rota, limit, devre dışı bırakma ve duraklatma durumlarını kontrol edin. Etkin bir uygulamada bile sağlayıcı veya kota gönderime izin vermeyebilir. `editor` yalnız geliştirmede şablon arar, iki dilde önizler ve sürüm yönetir. [Kılavuz](../integrations/email.md) aynı mesajın ürün tarafından takibini gösterir.
 
 **M4c personel paneli.** `pnpm demo:portal` [yalıtılmış denemeyi](#yalıtılmış-panel-denemesi) açar. [Özel kurulum](#m4c-özel-kurulum) kurumsal giriş ve kalıcı üyelik kullanır. Aşağıdaki eski demo hesaplarını ve Amazon deneme kodlarını bu ortama taşımayın.
 
 **Amazon SES denemesi.** [`pnpm dev` ile başlatılan ortamda](amazon.md) panel 3202 portunu kullanır. Terminaldeki `operations` giriş komutuyla aynı kalıcı test defterini görüntüleyin. `support` ve `finance` da kullanılabilir. Düzenleme ve yayınlama bu profilde kapalıdır. Gönderim API konsolunda ayrıca onaylanır. Aşağıdaki 3102 kurulumu çevrimdışı demo içindir.
+
+## Kullanıcı ve davet yönetimi
+
+`admin` seçili uygulama ve ortamda kullanıcıları yönetir, rol taleplerini değerlendirir ve geçmişi okur. Operasyon, destek, finans ve izinli editör işlemlerini kendi hesabıyla yapar. Rol değiştirmeniz gerekmez. Birden çok üyelik varsa önce ürün ve uygulamayı seçin. **Ürün değiştir** ile diğer üyeliklere geçin. Üstteki tam kapsamı her işlemden önce kontrol edin.
+
+1. **Kullanıcılar → Kullanıcı ekle** ile kurumsal dizinde bu uygulama için tanımlı bir kişiyi seçin. Ad veya kimlik ile arayın. Aynı adlı kişileri kimliklerinden ayırın. Kişi yoksa kimlik yöneticisi onu tam dizin eşitlemesine eklemeli. E-posta yazarak hesap veya parola oluşturulmaz.
+2. Rolün sağladığı izinleri okuyun. Süreliyse UTC bitişini girin. Boş bırakırsanız erişim süresiz olur. Örnek iş kaydı `OPS-123`. Son ekranda kişi, rol, yetki, süre ve kapsamı doğrulayın. Bu adımda ikinci bir çalışan gerekmez.
+3. **Doğrudan ekle → Erişim ver** ile üyeliği hemen etkinleştirin. **Davet et → Davet oluştur** ile kabulü çalışana bırakın. İkinci yolda yalnız portalın giriş adresini kopyalayıp kurum kanalından paylaşın. Otomatik e-posta çıkmaz. Bağlantı tek başına erişim sağlamaz. Çalışan kendi kurumsal hesabıyla **Hesabım** ekranından kabul veya ret verir. Davet en geç 24 saatte veya daha yakın olan erişim bitişinde sona erer.
+4. **Davet edildi** filtresinden daveti iptal edin. Yeniden davette rolü ve süreyi tekrar belirleyin. Etkin üyede **Düzenle** ile doğrudan rolü veya süreyi değiştirin, askıya alın ya da uygulamadan çıkarın. Bekleyen talep varsa önce sonuçlandırın veya iptal edin. Acil askıya alma ve çıkarma talebi de kapatır. Mevcut kapsam oturumları kapanır. Kendinizi değiştiremezsiniz. Başka süresiz yönetici yoksa son yöneticinin erişimi kaldırılamaz.
+
+### Onaycı ne yapar?
+
+`approver` yalnız kendi kapsamındaki **Rol talepleri** ve **Erişim geçmişi** ekranlarına, ayrıca kendi hesabına erişir. Kullanıcı ekleyemez. Çalışan **Hesabım → Rol değişikliği iste** ile destek, operasyon, finans ve uygun geliştirme ortamında editör arasında değişiklik isteyebilir. Yönetici ve onaycı rolleri bu yoldan istenemez. Çalışan karar verilmeden önce talebi geri çekebilir.
+
+`admin` veya `approver` önceki ve istenen rolü, iş kaydını ve bitişi inceler. Karar kaydıyla onaylar veya reddeder. İsteyen kendi talebini onaylayamaz. Onay rolü tek işlemde değiştirir, eski oturumları kapatır ve süreyi uzatmaz. Ret, geri çekme ve talep zaman aşımı mevcut üyeliği değiştirmez. Yönetici atamaları bu kuyruğa düşmez. Eski 001 kurulumundan devreden onaysız davetler ilk kurallarıyla sonuçlandırılır.
+
+### Görev ekranları
+
+- **Teslimat** ekranında dönem ve veri zamanını kontrol edin. **İnceleme**, **Sırada** ve **Sağlayıcıda** gruplarında gönderici profili, durum, adet ve son değişiklikten beri en uzun süreyi karşılaştırın. Uygulama duraklatma ve anahtar iptalinde tam kapsamı ve iş kaydını doğrulayın. Tekrar açma bağımsız operatör işlemidir.
+- **Mesaj takibi** tam kimlikle çalışır. Geçmişi yenileyebilir, mesaj kimliğini kopyalayabilirsiniz. Olay zamanı ile geri bildirimin varışını karıştırmayın.
+- **Finans** ekranında gün aralığını ve para birimini seçilen satırdan doğrulayın. Farklı, eşleşmiş ve faturasız kalemleri filtreleyin. CSV tüm para birimlerini, tam kapsamı, UTC aralığını, sürümü ve mikro birim tutarlarını içerir. Bitiş hariçtir. Mesaj ayrıntısı dışarı aktarılmaz.
+- **Şablonlar** ekranında [ürün, marka ve sürüm yönetimini](../integrations/template-library.md) izleyin. Panelden serbest HTML veya görsel yüklenmez.
 
 ## Başlatma
 
@@ -25,7 +47,7 @@ Terminaldeki `node scripts/staff-code.mjs … editor` komutunu ikinci terminalde
 
 | Kullanıcı | Deneme |
 | --- | --- |
-| `operations` | **Teslimat ve maliyet** ekranında UTC dönemini seçin. API konsolundan örnek gönderin, mesaj kimliğiyle arayın. Uygulama sekmesinde kapsamı, göndericileri, rota türünü ve sınırları doğrulayın. Duraklatma veya anahtar iptalini en son deneyin. |
+| `operations` | **Teslimat** ekranında UTC dönemini seçin. API konsolundan örnek gönderin, mesaj kimliğiyle arayın. Uygulama sekmesinde kapsamı, göndericileri, rota türünü ve sınırları doğrulayın. Duraklatma veya anahtar iptalini en son deneyin. |
 | `support` | Yalnız `msg_…` kimliğiyle durum ve olay zamanlarını okuyun. Adres ve içerik aranamaz. Son 50 olay alınma zamanına göre listelenir. Eksik zamanlar en sondadır. Daha eski kayıtlar varsa uyarı çıkar. |
 | `finance` | Yalnız deneme ve maliyet toplamlarını inceleyin. Fatura yoksa fark boş kalır. |
 | `editor` | İki dilde [şablon geliştirin](../integrations/template-library.md). Yönetim anahtarı sunucuda kalır. |
@@ -50,10 +72,10 @@ Rapor dönemi UTC takvim günlerini kapsar. Bitiş sınırı hariçtir. `asOf` r
 
 ## M4c özel kurulum
 
-Yalnız izole kurulumda, teslimat şeması 010 sonrası, yazıcılar kapalı ve geri okunmuş bağımsız yedekle ilerle. Ayrı NOINHERIT, yetkisiz ve grup üyeliği olmayan `hc_panel`, `hc_sync`, `hc_archive` hesapları aç. Sahip [personel 001](../../db/staff/001.sql) geçişini bir kez, ardından [yetkileri](../../db/staff/roles.sql) uygular. `hm_reports` ve `hm_operator` için mevcut dar izinler korunur. Her süreç yalnız kendi korumalı `HC_STAFF_DIR` dizinini görür. `node dist/src/staff/main.js` sonuna aşağıdaki modu ekle. Testte sentetik kimlik kullan. Başlangıçta yazma kapalıdır.
+Yalnız izole kurulumda, teslimat şeması 010 sonrası, yazıcılar kapalı ve geri okunmuş bağımsız yedekle ilerle. Ayrı NOINHERIT, yetkisiz ve grup üyeliği olmayan `hc_panel`, `hc_sync`, `hc_archive` hesapları aç. Sahip [personel 001](../../db/staff/001.sql) ve [002](../../db/staff/002.sql) geçişlerinden yalnız eksik olanları sırasıyla birer kez, ardından [yetkileri](../../db/staff/roles.sql) uygular. Önce [002 geçiş denetimini](../engineering/delivery.md#staff-schema-002) tamamla. `hm_reports` ve `hm_operator` için mevcut dar izinler korunur. Her süreç yalnız kendi korumalı `HC_STAFF_DIR` dizinini görür. `node dist/src/staff/main.js` sonuna aşağıdaki modu ekle. Testte sentetik kimlik kullan. Başlangıçta yazma kapalıdır.
 
 - Tümü için [onaylı plan ve bağımsız makine bağını](../../src/platform/plan.ts) `plan` ve `machine` dosyalarına, aynı uygulama kayıtlarını `registry` dosyasına bağla. Her gerekli bağlantıyı `<rol>/database` üzerinden sağla. `db.<panel alanı>`, ayrı oturum açma rolü, doğrulanmış TLS ve planın veritabanı adı zorunlu. İzin ve sahiplik için [özel kuralları](private.md) kullan.
-- `sync` için `hc_sync` ve korunan `snapshot` gerekir. Kimlik sorumlusu bir tam kaydı atomik olarak en geç 30 saniyede bir yeniler. [Girdi şemasında](../../src/staff/sync.ts) `issuer, generation, sequence, at, reason, people` zorunlu. Kişi için `sub, label, factor, scopes` sağla. Faktör kurtarmada sayacı artır. Eksik kişi ayrılmış sayılır. Yalnız ilk çağrıda her kapsama `setup` dizisi içinde `scope, admins, approver` sağla. İki yöneticinin ve bağımsız onaylayanın kimliğini MFA ile ayrı doğrula. İlk kayıt yinelenemez. Kaynağın tamlığı veya imzası doğrulanmadığında eşitleme yapma. 60 saniye sonunda korumalı erişim kapanır.
+- `sync` için `hc_sync` ve korunan `snapshot` gerekir. Kimlik sorumlusu bir tam kaydı atomik olarak en geç 30 saniyede bir yeniler. [Girdi şemasında](../../src/staff/sync.ts) `issuer, generation, sequence, at, reason, people` zorunlu. Kişi için `sub, label, factor, scopes` sağla. Faktör kurtarmada sayacı artır. Eksik kişi ayrılmış sayılır. Yalnız ilk çağrıda her kapsama `setup` dizisi içinde `scope, admins` sağla. İstersen bağımsız `approver` eşle. İki ayrı yöneticinin ve varsa bağımsız onaycının kimliğini MFA ile doğrula. İlk kayıt yinelenemez. Kaynağın tamlığı veya imzası doğrulanmadığında eşitleme yapma. 60 saniye sonunda korumalı erişim kapanır.
 - `panel` için `hc_panel, hm_operator, hm_reports`, kurumsal istemci `secret`, `cert.pem`, `key.pem` ve `invoices` (yoksa `[]`) sağla. Özel HTTPS 8443’e yalnız yönetilen giriş yönlendirilir. OIDC dönüşü `https://<panel alanı>/staff/v1/callback`. Geliştirmede varsa `editor/<tam kapsam>` dizininde `token, ca.pem, cert.pem, key.pem` ile `https://api.<panel alanı>` bağlantısı yapılır. Bu malzemeyi diğer ortamlara taşıma.
 - `archive` için `hc_archive` ve bağımsız, silme ve değiştirmeye kapalı `archive` dizini gerekir. Sık çalıştır. Çağrı başına en fazla 100 olay aktarılır. 60 saniyeyi aşan gecikmede çıkış 2, hatada 1. İkisini de bağımsız alarm kanalına bağla. Arşiv ve MFA kabulü olmadan yazma açma. Yetkili operatör yazma iznini `staff.install.readonly` ile, tam kilidi `locked` ile yönetir. Panelin bu izinleri yoktur.
 - Belirsiz işlemde önce bağımsız [durumu incele](access.md). `reconcile` için `hc_sync` ve iki kişi tarafından doğrulanmış `decision` içinde `id, scope, generation, reason, outcome` (applied veya denied) sağla. Kesin kanıt olmadan yeniden deneme veya sonuç yazma.
@@ -63,6 +85,6 @@ M4c-05 · Kilit ve yazma izni yalnız sahip tarafından değiştirilebilir. Eşi
 
 ## Yalıtılmış panel denemesi
 
-`pnpm demo:portal` geçici PostgreSQL, sentetik kimlik sağlayıcısı, yerel API konsolu ve yalnız loopback HTTPS paneli açar. Varsayılan portlardan biri doluysa başlatıcı yalnız o port için boş bir yerel port seçer. Her iki bağlantıyı aynı terminalden alın. Eşzamanlı demolar aynı sunucu adında oturum çerezi paylaşabileceği için ayrı tarayıcı profilleri kullanın. Yalnız yerel portal denemesi geçici, kendinden imzalı sertifika kullanır. Kalıcı güven ayarlarınızı değiştirmeyin. Otomatik deneme için `pnpm test:portal` kullanın. Sentetik giriş ekranında `admin` ile Can Derin için destek talebi oluşturun. Ayrı tarayıcı profilinde `approver` ile inceleyin, sonra `guest` ile kabul edin. Kapanışta geçici kurulum silinir. Barındırılan panelin verisi kendi PostgreSQL’inde saklanır.
+`pnpm demo:portal` geçici PostgreSQL, sentetik kimlik sağlayıcısı, yerel API konsolu ve yalnız loopback HTTPS paneli açar. Varsayılan portlardan biri doluysa başlatıcı yalnız o port için boş bir yerel port seçer. Her iki bağlantıyı aynı terminalden alın. Eşzamanlı demolar aynı sunucu adında oturum çerezi paylaşabileceği için ayrı tarayıcı profilleri kullanın. Yalnız yerel portal denemesi geçici, kendinden imzalı sertifika kullanır. Kalıcı güven ayarlarınızı değiştirmeyin. Otomatik deneme için `pnpm test:portal` kullanın. Sentetik giriş ekranında **Ece Deniz · admin** ile `sample / backend` seçin. Can Derin’i desteğe davet edin. Ayrı profilde `guest` ile kabul edin. Onayı denemek için `guest` ile finans rolü isteyin ve `approver` ile inceleyin. Konsol yalnız `sample / backend` için mesaj üretir. `admin` ile `relavium / identity` veya `uptimefinch / notifier` seçerek bu ürünlerin örnek şablonlarını inceleyin. Kapanışta geçici kurulum silinir. Barındırılan panelin verisi kendi PostgreSQL’inde saklanır.
 
 Ortam geçişleri yalnız bağımsız onaylı `destinations` listesinde aynı kurum, proje ve uygulamanın farklı ortamına yapılır. Her hedef için `scope` ve `domain` eşlenir. Kaynak oturum kapanır. Hedefin kimlik ve üyelik denetimi yeniden çalışır. Giriş sayfasını kişisel bilgi veya dönüş parametresiyle paylaşmayın.

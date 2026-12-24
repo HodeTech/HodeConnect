@@ -36,7 +36,7 @@ Her bağlantıya ilgili fazda bir iş aç. [Şablondan](template.md) yeni bir re
 
 ### Staff integration · M4c-04
 
-[Private OpenAPI](../../contracts/staff.openapi.json) is reserved to the [staff BFF](../runbooks/staff.md). No change to product credentials or `/v1`. Use HTTPS same-origin JSON, the session cookie, `X-Staff: 1` and the profile CSRF proof. Read the current scope before each command. Supply a fresh UUID for mutations and the target revision. Read `result` after an interrupted write. Never retry an unknown external effect automatically. Regenerate with `pnpm build && node scripts/staff-contract.mjs write`.
+[Private OpenAPI](../../contracts/staff.openapi.json) is reserved to the [staff BFF](../runbooks/staff.md). No change to product credentials or `/v1`. Use HTTPS same-origin JSON, the session cookie, `X-Staff: 1` and the profile CSRF proof. Read the current scope before each command. Supply a fresh UUID for mutations and the target revision. Read `result` after an interrupted write. Never retry an unknown external effect automatically. Regenerate with `pnpm build && node scripts/staff-contract.mjs write`. In staff 1.1, `assign` grants access immediately. `request` creates an invitation for `accept` or `decline` by its subject. Only `requestRole` starts a new independent review. A reviewer uses `decide`, the applicant can `withdraw`. Use the membership revision to start an action, then the invitation ID and its own revision for a decision. See [staff procedures](../runbooks/staff.md).
 
 Each example has a distinct synthetic operation ID. A second decision requires a fresh ID. A read-only panel returns 423 for invitation acceptance. For 403 with the reauth hint, sign in again and review before confirming.
 

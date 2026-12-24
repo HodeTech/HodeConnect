@@ -14,6 +14,7 @@ assert.ok(
 );
 for (const file of [
   "db/staff/001.sql",
+  "db/staff/002.sql",
   "contracts/staff.openapi.json",
   "dist/src/staff/main.js",
 ])

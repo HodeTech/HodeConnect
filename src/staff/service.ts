@@ -1,6 +1,11 @@
 import type { Pool } from "pg";
 import { z } from "zod";
-import { fingerprint, fullScope, permitted } from "../platform/plan.js";
+import {
+  fingerprint,
+  fullScope,
+  permitted,
+  templateAction,
+} from "../platform/plan.js";
 import { audit, Denied, lock, scopeLock, tx, uuid, type DB } from "./common.js";
 import { apply, browse, edit, list } from "./directory.js";
 import { authorize, choices, issue, type Actor } from "./session.js";
@@ -45,7 +50,7 @@ export class Service {
     const app = a.scope ? this.work.get(a.scope)?.app : null;
     const offers = (
       await db.query(
-        `select id,scope,role,revision,expires,until_at from invitation where target=$1 and status='approved' and expires>now() and (until_at is null or until_at>now()) and scope=any($2)`,
+        `select id,scope,role,revision,least(until_at,expires) expires,until_at from invitation where target=$1 and status='approved' and expires>now() and (until_at is null or until_at>now()) and scope=any($2)`,
         [a.person, this.b.scopes],
       )
     ).rows;
@@ -67,6 +72,14 @@ export class Service {
       editing: !!a.scope && !!this.work.get(a.scope)?.editing,
       csrf: csrf(token),
       offers,
+      roleRequest: a.scope
+        ? ((
+            await db.query(
+              "select id,role,least(until_at,expires) expires,revision,reason from invitation where scope=$1 and target=$2 and requester=target and status='requested' and expires>now() and (until_at is null or until_at>now())",
+              [a.scope, a.person],
+            )
+          ).rows[0] ?? null)
+        : null,
       sessions,
       grants: await choices(db, this.b, a.person),
       ...(app
@@ -75,7 +88,7 @@ export class Service {
             project: app.project,
             app: app.app,
             environment: app.environment,
-            ...(a.role === "operations"
+            ...(a.role === "operations" || a.role === "admin"
               ? {
                   provider: app.route.type,
                   limitPerMinute: app.limitPerMinute,
@@ -99,7 +112,9 @@ export class Service {
     const response = await tx(this.pool, async (db) => {
       await lock(db);
       const scope =
-        c.action === "accept" || c.action === "switch" ? c.scope : r.scope;
+        c.action === "accept" || c.action === "decline" || c.action === "switch"
+          ? c.scope
+          : r.scope;
       if (scope && mutating) await scopeLock(db, scope);
       const a = await authorize(
         db,
@@ -124,9 +139,10 @@ export class Service {
         c.action === "close" ||
         c.action === "switch" ||
         c.action === "extend" ||
-        c.action === "accept"
+        c.action === "accept" ||
+        c.action === "decline"
       ) {
-        if (c.action === "accept") {
+        if (c.action === "accept" || c.action === "decline") {
           if (!this.b.scopes.includes(c.scope)) throw new Denied();
           if (!a.fresh) throw new Denied(403, "reauth");
           if (a.readonly) throw new Denied(423);
@@ -143,11 +159,7 @@ export class Service {
         const rows = await list(db, a, c);
         return { body: { items: rows.slice(0, 50), more: rows.length > 50 } };
       }
-      if (
-        (a.role === "editor" ||
-          (c.action === "request" && c.role === "editor")) &&
-        !this.work.get(a.scope)?.editing
-      )
+      if (templateAction(c.action) && !this.work.get(a.scope)?.editing)
         throw new Denied();
       if (mutating) {
         if (!a.fresh) throw new Denied(403, "reauth");
@@ -238,8 +250,18 @@ export class Service {
       );
       if (!res.rowCount) throw new Denied(404);
       if (c.target === "all" || c.target === a.id) token = "";
+    } else if (c.action === "decline") {
+      body = await apply(db, a, c.scope, c, false);
+      if (!a.scope) token = "";
     } else if (c.action === "switch" || c.action === "accept") {
-      if (c.action === "accept") body = await apply(db, a, c.scope, c);
+      if (c.action === "accept")
+        body = await apply(
+          db,
+          a,
+          c.scope,
+          c,
+          !!this.work.get(c.scope)?.editing,
+        );
       await db.query("delete from sessions where id=$1", [a.id]);
       token = await issue(
         db,
@@ -250,7 +272,13 @@ export class Service {
         a.ends,
       );
     } else if (c.action !== "extend")
-      body = await apply(db, a, scope!, edit.parse(c));
+      body = await apply(
+        db,
+        a,
+        scope!,
+        edit.parse(c),
+        !!this.work.get(scope!)?.editing,
+      );
     await db.query("insert into operation values($1,$2,$3,$4,'applied',$5)", [
       id,
       a.person,
@@ -295,6 +323,7 @@ export class Service {
         const work = this.work.get(scope);
         if (
           !work ||
+          (templateAction(c.action) && !work.editing) ||
           a.readonly ||
           !a.fresh ||
           a.person !== pending.actor ||

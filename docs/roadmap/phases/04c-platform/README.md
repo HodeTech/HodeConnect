@@ -18,7 +18,7 @@
 | M4c-02 | blocked | Platform. Hetzner projeleri, tekrarlanabilir kurulum, özel ağ, TLS, gizli bilgiler, bütçe ve ortam sapması kontrolü | T12, T39, T40 | [Altyapı](delivery.md) |
 | M4c-03 | blocked | Backend ve erişim sorumlusu. Personel dizini, ilk yöneticiler, davet, süreli üyelik, askıya alma, ayrılma ve yeniden davet | T09, T12, T41 | [Yaşam döngüsü](access.md) |
 | M4c-04 | blocked | Kimlik ekibi. Kurumsal oturum açma, güçlü ikinci faktör, yeniden doğrulama, cihaz oturumları, çıkış ve kurtarma | T09, T42 | [Oturumlar](access.md) |
-| M4c-05 | blocked | Backend ve güvenlik. Kapsam bazlı yetkilendirme, ikinci kişi onayı, kalıcı denetim, iptal ve belirsiz işlem uzlaştırması | T05, T09, T43 | [Yetki ve denetim](access.md) |
+| M4c-05 | blocked | Backend ve güvenlik. Kapsam bazlı yetkilendirme, çalışan talebinde bağımsız karar, kalıcı denetim, iptal ve belirsiz işlem uzlaştırması | T05, T09, T43 | [Yetki ve denetim](access.md) |
 | M4c-06 | blocked | UX ve frontend. Giriş, hesabım, üyeler, rol farkları, onaylar, erişim geçmişi ve ortam değiştirme | T41, T42, T43, T44 | [Personel deneyimi](experience.md) |
 | M4c-07 | blocked | UX, operasyon ve finans. Mesaj takibi, rapor, uygulama ve şablon ekranları, erişilebilirlik ve performans | T03, T13, T37, T44, T45 | [Görev deneyimi](experience.md) |
 | M4c-08 | blocked | Yayın ekibi. Zorunlu CI, personel dahil sürüm paketi, bağımlılık dökümü, imzalı kaynak bilgisi ve korumalı kayıt | T12, T46 | [Derleme](delivery.md) |
@@ -66,3 +66,7 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 [Yerel test sonuçları](../../acceptance.md#m4c-local-results) · [Genel sıra](../../README.md) · [Sürüm notları](../../../../CHANGELOG.md)
 
 **M4c-07** · [Keep an existing demo running when a local port is occupied and use the actual loopback callback](experience.md).
+
+## Yönetici ve görev deneyimi · 25 Aralık 2026
+
+**M4c-03, M4c-05** · [Üyelik ve yetki](access.md). Yönetici aynı uygulamada doğrudan rol verir veya kabul bekleyen davet oluşturur. Diğer çalışanların görev değişikliği talebi bağımsız incelenir. **M4c-06, M4c-07** · [Görev ekranları](experience.md). Kullanıcı, şablon, operasyon, destek ve finans deneyimini ortak kapsam ve rol sözleşmesiyle güncelle. T03, T09, T13, T37, T41–45. **M4c-08, M4c-09** · [002 geçişi ve paket uyumu](delivery.md). T46–48.

@@ -20,7 +20,28 @@ const examples = Object.fromEntries(
       until: null,
     },
     { action: "decide", target, revision: 1, approve: true, reason: "OPS-12" },
-    { action: "accept", target, scope, revision: 2 },
+    { action: "accept", target, scope, revision: 1 },
+    {
+      action: "assign",
+      target,
+      role: "support",
+      until: null,
+      revision: 0,
+      reason: "OPS-18",
+    },
+    {
+      action: "requestRole",
+      target,
+      role: "operations",
+      revision: 1,
+      reason: "OPS-19",
+    },
+    { action: "withdraw", target, revision: 1, reason: "OPS-20" },
+    { action: "decline", target, scope, revision: 1 },
+    { action: "cancel", target, revision: 1, reason: "OPS-21" },
+    { action: "suspend", target, revision: 1, reason: "OPS-22" },
+    { action: "remove", target, revision: 1, reason: "OPS-23" },
+    { action: "report", finance: true, days: 7 },
     { action: "switch", scope },
     { action: "close", target },
     { action: "result", id: target },
@@ -28,10 +49,13 @@ const examples = Object.fromEntries(
     command.action,
     {
       value: envelope.parse({
-        scope: command.action === "accept" ? null : scope,
+        scope: ["accept", "decline"].includes(command.action) ? null : scope,
         command,
         ...("target" in command || command.action === "switch"
-          ? { operation: operation.slice(0, -1) + i }
+          ? {
+              operation:
+                operation.slice(0, -2) + i.toString(16).padStart(2, "0"),
+            }
           : {}),
       }),
     },
@@ -43,7 +67,7 @@ const responses = {
     content: {
       "application/json": {
         schema: { type: "object" },
-        example: { state: "requested", revision: 1, id: target },
+        example: { state: "approved", revision: 1, id: target },
       },
     },
   },
@@ -82,6 +106,10 @@ const schema = {
               "extend",
               "switch",
               "request",
+              "assign",
+              "requestRole",
+              "withdraw",
+              "decline",
               "decide",
               "accept",
               "cancel",
@@ -105,7 +133,7 @@ const schema = {
 };
 const doc = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect private staff", version: "1.0.0" },
+  info: { title: "HodeConnect private staff", version: "1.1.0" },
   components: {
     securitySchemes: {
       session: { type: "apiKey", in: "cookie", name: "__Host-hc" },

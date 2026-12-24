@@ -230,6 +230,7 @@ async function prepare(port) {
       await admin.query(
         "set role hm_migrator;" +
           readFileSync("db/staff/001.sql", "utf8") +
+          readFileSync("db/staff/002.sql", "utf8") +
           readFileSync("db/staff/roles.sql", "utf8") +
           "alter table staff.install alter column readonly set default false;" +
           "reset role;",

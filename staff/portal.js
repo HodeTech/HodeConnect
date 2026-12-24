@@ -69,6 +69,7 @@ window.onbeforeunload = (e) => {
   if (dirty) e.preventDefault();
 };
 function invalidField(field, text) {
+  field.dispatchEvent(new Event("reveal"));
   let hint = document.getElementById("error-" + field.dataset.field);
   if (!hint) {
     hint = el("small", "", "field-error");
@@ -141,12 +142,12 @@ const { title, role, person, render } = shell(ui);
 const powers = (key) =>
   ({
     admin: t(
-      "Üyeleri yönetebilir. Kendi yetkisini değiştiremez.",
-      "Manages members. Cannot change own role.",
+      "Kullanıcıları, rol taleplerini, teslimatı, uygulama erişimini, finansı ve izinli şablonları yönetir. Kendi yetkisini değiştiremez.",
+      "Manages people, role requests, delivery, application access, finance and eligible templates. Cannot change own role.",
     ),
     approver: t(
-      "Başkasının talebini onaylar veya reddeder. Rol veremez.",
-      "Reviews requests from others. Cannot assign roles.",
+      "Çalışanların kendi görev rollerini değiştirme taleplerini inceler. Yönetici işlemleri onaya gelmez.",
+      "Reviews employee requests to change their own working role. Admin actions do not require approval.",
     ),
     support: t(
       "Tam kimlikle maskeli mesaj arar. İçeriği göremez.",
@@ -169,15 +170,19 @@ const status = (key) =>
   ({
     all: t("Tüm durumlar", "All statuses"),
     available: t("Erişim yok", "No access"),
+    candidates: t("Eklenebilir", "Eligible to add"),
+    invited: t("Davet edildi", "Invited"),
     active: t("Etkin", "Active"),
     suspended: t("Askıda", "Suspended"),
     expired: t("Süresi doldu", "Expired"),
     removed: t("Kaldırıldı", "Removed"),
     requested: t("Onay bekliyor", "Awaiting review"),
     approved: t("Kabul bekliyor", "Awaiting acceptance"),
-    pending: t("Sonuç bekliyor", "Pending"),
+    pending: t("Rol talebi", "Role requested"),
     denied: t("Reddedildi", "Denied"),
     applied: t("Uygulandı", "Applied"),
+    accepted: t("Kabul edildi", "Accepted"),
+    cancelled: t("İptal edildi", "Cancelled"),
   })[key] ?? key;
 const date = (value) =>
   value
@@ -237,6 +242,7 @@ function reset() {
   $("#expiry").replaceChildren();
   delete $("#expiry").dataset.key;
   $("#logout").hidden = $("aside").hidden = true;
+  $("#menu")?.remove();
   if (drawer.open) drawer.close();
   if (dialog.open) dialog.close();
   drawer.replaceChildren();
@@ -373,6 +379,10 @@ async function command(action, fields = {}) {
     "switch",
     "extend",
     "request",
+    "assign",
+    "decline",
+    "requestRole",
+    "withdraw",
     "accept",
     "decide",
     "cancel",
@@ -409,7 +419,11 @@ async function command(action, fields = {}) {
     if (write && old === epoch) inFlight = undefined;
   }
   if (old !== epoch) throw Error();
-  if (!["close", "switch", "accept", "extend", "result"].includes(action)) {
+  if (
+    !["close", "switch", "accept", "decline", "extend", "result"].includes(
+      action,
+    )
+  ) {
     try {
       await refresh();
     } catch (e) {
@@ -514,7 +528,7 @@ function ticket() {
   reason.pattern = "[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}";
   return reason;
 }
-let filter = { text: "", status: "all" };
+let filter = { text: "", status: "all", role: "" };
 function detail(item) {
   const reason = ticket();
   const key = field(t("İş kaydı", "Ticket"), reason);
@@ -563,7 +577,7 @@ function detail(item) {
       target: item.id,
       revision: item.revision,
     };
-    if (action === "request") {
+    if (action === "request" || action === "assign") {
       if (!until.reportValidity()) return;
       data.role = selectRole.value;
       data.until = until.value
@@ -599,10 +613,16 @@ function detail(item) {
       data.revision = item.version;
     }
     const label = {
-      request: t("Onaya gönder", "Request review"),
+      request: t("Davet oluştur", "Create invitation"),
+      assign:
+        item.status === "active"
+          ? t("Değişikliği uygula", "Apply change")
+          : t("Erişim ver", "Grant access"),
       suspend: t("Askıya al", "Suspend"),
       remove: t("Uygulamadan çıkar", "Remove from app"),
-      cancel: t("Daveti iptal et", "Cancel invitation"),
+      cancel: item.personal
+        ? t("Talebi iptal et", "Cancel request")
+        : t("Daveti iptal et", "Cancel invitation"),
     }[action];
     const summary = box(
       "stack",
@@ -617,10 +637,15 @@ function detail(item) {
       el(
         "p",
         action === "cancel"
-          ? t(
-              "Yalnızca bekleyen davet iptal edilir.",
-              "Only the pending invitation will be cancelled.",
-            )
+          ? item.personal
+            ? t(
+                "Talep kapanır. Mevcut rol ve süre korunur.",
+                "Closes this request without changing access or duration.",
+              )
+            : t(
+                "Yalnızca bekleyen davet iptal edilir.",
+                "Only the pending invitation will be cancelled.",
+              )
           : data.role
             ? powers(data.role)
             : t(
@@ -638,13 +663,46 @@ function detail(item) {
           "stale",
         ),
       );
-    if (item.status === "active")
+    if (data.role === "admin")
+      summary.append(
+        el(
+          "strong",
+          t(
+            "Yönetici, bu üründe başka yöneticiler atayabilir ve operasyonel değişiklikler yapabilir.",
+            "An administrator can appoint other administrators and change operational settings in this product.",
+          ),
+          "stale",
+        ),
+      );
+    if (action === "request")
       summary.append(
         el(
           "p",
           t(
-            "Bu kapsamdaki oturumları hemen kapanır. Yeni erişim için ayrı onay ve kabul gerekir.",
-            "Sessions here end immediately. New access requires approval and acceptance.",
+            "Davet bir sonraki kurumsal girişte görünür. E-posta gönderilmez. En geç 24 saat içinde kabul edilmelidir.",
+            "The invitation appears at the next work sign-in. No email is sent. Accept within 24 hours.",
+          ),
+          "hint",
+        ),
+      );
+    if (action === "assign")
+      summary.append(
+        el(
+          "p",
+          t(
+            "Erişim hemen etkinleşir. İkinci kişi onayı veya davet kabulü gerekmez.",
+            "Access takes effect immediately without a second reviewer or invitation.",
+          ),
+          "hint",
+        ),
+      );
+    if (item.status === "active" && action !== "cancel")
+      summary.append(
+        el(
+          "p",
+          t(
+            "Bu kapsamdaki mevcut oturumları kapanır. Yeniden giriş gerekir.",
+            "Current sessions here will end. Sign in again to continue.",
           ),
           "stale",
         ),
@@ -667,12 +725,17 @@ function detail(item) {
             async () => {
               await command(action, data);
               drawer.close();
+              filter = {
+                text: item.label,
+                status: action === "request" ? "invited" : "all",
+                role: "",
+              };
               await navigate("members");
               notice(
                 action === "request"
                   ? t(
-                      "Onay bekliyor. Yeni erişim henüz açılmadı.",
-                      "Awaiting review. New access has not started.",
+                      "Davet hazır. Giriş bağlantısını çalışanla paylaşın.",
+                      "Invitation ready. Share the portal link with the employee.",
                     )
                   : t("Değişiklik kaydedildi.", "Change recorded."),
               );
@@ -688,7 +751,9 @@ function detail(item) {
   if (item.pending)
     actions.append(
       button(
-        t("Daveti iptal et", "Cancel invitation"),
+        item.personal
+          ? t("Talebi iptal et", "Cancel request")
+          : t("Daveti iptal et", "Cancel invitation"),
         () => update("cancel"),
         "danger",
       ),
@@ -696,20 +761,28 @@ function detail(item) {
   else {
     actions.append(
       button(
-        t("Talebi incele", "Review request"),
-        () => update("request"),
+        item.status === "active"
+          ? t("Değişikliği incele", "Review change")
+          : t("Doğrudan ekle", "Add directly"),
+        () => update("assign"),
         "primary",
       ),
     );
-    if (item.status === "active")
-      for (const [type, label] of [
-        ["suspend", t("Askıya al", "Suspend")],
-        ["remove", t("Uygulamadan çıkar", "Remove from app")],
-      ])
-        actions.append(button(label, () => update(type), "danger"));
+    if (item.status !== "active")
+      actions.append(button(t("Davet et", "Invite"), () => update("request")));
   }
+  if (item.status === "active")
+    for (const [type, label] of [
+      ["suspend", t("Askıya al", "Suspend")],
+      ["remove", t("Uygulamadan çıkar", "Remove from app")],
+    ])
+      actions.append(button(label, () => update(type), "danger"));
   show(
-    t("Erişim ayrıntıları", "Access details"),
+    item.pending
+      ? t("Bekleyen işlem", "Pending change")
+      : item.status === "active"
+        ? t("Erişimi düzenle", "Edit access")
+        : t("Kullanıcı ekle", "Add user"),
     before,
     ...(item.pending
       ? [
@@ -723,6 +796,29 @@ function detail(item) {
           ),
         ]
       : [field(t("Yeni rol", "New role"), selectRole), after, expiry]),
+    ...(item.pending
+      ? [
+          el(
+            "small",
+            item.ticket +
+              " · " +
+              t("Son işlem zamanı ", "Act before ") +
+              date(item.expires),
+          ),
+        ]
+      : []),
+    ...(item.status !== "active" && !item.pending
+      ? [
+          el(
+            "p",
+            t(
+              "Doğrudan ekleyerek anında erişim verin veya kişinin kurumsal girişte kabul edeceği bir davet oluşturun.",
+              "Add directly for immediate access, or invite the person to accept at their next work sign-in.",
+            ),
+            "hint",
+          ),
+        ]
+      : []),
     key,
     actions,
   );
@@ -731,7 +827,7 @@ function decide(item) {
   const reason = ticket();
   const act = (approve) => async () => {
     if (!reason.reportValidity()) return;
-    await command("decide", {
+    const result = await command("decide", {
       target: item.id,
       revision: item.revision,
       approve,
@@ -741,10 +837,15 @@ function decide(item) {
     await navigate("approvals");
     notice(
       approve
-        ? t(
-            "Onaylandı. Çalışanın kabulü bekleniyor.",
-            "Approved. Waiting for acceptance.",
-          )
+        ? result.state === "active"
+          ? t(
+              "Yeni rol etkin. Çalışan tekrar giriş yapabilir.",
+              "Role active. The employee can sign in again.",
+            )
+          : t(
+              "Onaylandı. Çalışanın kabulü bekleniyor.",
+              "Approved. Waiting for acceptance.",
+            )
         : t("Talep reddedildi.", "Request declined."),
     );
   };
@@ -753,6 +854,25 @@ function decide(item) {
     el("strong", user.scope),
     person({ ...item, id: item.target }),
     el("p", role(item.prior) + " → " + role(item.role)),
+    ...(item.requester === item.target
+      ? [
+          el(
+            "small",
+            t(
+              "Onay, mevcut rolü değiştirir ve oturumları kapatır. Süre uzamaz.",
+              "Approval replaces the current role and ends sessions without extending access.",
+            ),
+          ),
+        ]
+      : [
+          el(
+            "small",
+            t(
+              "Önceki sürümden devreden davet. Onaydan sonra çalışan kabul eder.",
+              "Legacy invitation. The recipient must accept after approval.",
+            ),
+          ),
+        ]),
     el("p", powers(item.role), "summary"),
     el(
       "p",
@@ -771,7 +891,11 @@ function decide(item) {
 function eventName(key) {
   return (
     {
-      request: t("Davet talebi", "Request"),
+      request: t("Davet", "Invitation"),
+      requestRole: t("Rol talebi", "Role request"),
+      withdraw: t("Talep geri çekildi", "Request withdrawn"),
+      assign: t("Rol atandı", "Role assigned"),
+      decline: t("Davet reddedildi", "Invitation declined"),
       decide: t("Karar", "Decision"),
       accept: t("Kabul", "Acceptance"),
       close: t("Çıkış", "Sign out"),
@@ -810,35 +934,64 @@ async function directory(name) {
   search.type = "search";
   search.maxLength = 100;
   search.value = filter.text;
-  search.placeholder = t("Üye adı ara", "Search by name");
+  search.placeholder = t("Ad veya kullanıcı kimliği", "Name or user ID");
   search.setAttribute("aria-label", search.placeholder);
   const state = select(
-    ["all", "available", "active", "suspended", "removed", "expired"].map(
-      (x) => [x, status(x)],
-    ),
+    [
+      "all",
+      "candidates",
+      "active",
+      "invited",
+      "pending",
+      "suspended",
+      "removed",
+      "expired",
+    ].map((x) => [x, status(x)]),
     t("Durum", "Status"),
   );
+  const roles = select(
+    [
+      ["", t("Tüm roller", "All roles")],
+      ...[
+        "admin",
+        "approver",
+        "operations",
+        "support",
+        "editor",
+        "finance",
+      ].map((k) => [k, role(k)]),
+    ],
+    t("Rol filtresi", "Filter by role"),
+  );
+  roles.value = filter.role ?? "";
+  const guidance = box("guide");
   state.value = filter.status;
   let stack = [];
   const apply = async () => {
-    await load([], { text: search.value, status: state.value });
+    await load([], {
+      text: search.value,
+      status: state.value,
+      role: roles.value,
+    });
   };
   const clear = button(t("Temizle", "Reset"), async () => {
+    roles.value = "";
     state.value = "all";
     search.value = "";
     await apply();
     search.focus();
   });
-  state.onchange = () => run(apply);
+  roles.onchange = state.onchange = () => run(apply);
   search.onkeydown = (e) => {
     if (e.key === "Enter") run(apply);
   };
   if (name === "members") {
     const invite = button(
-      t("+ Davet et", "+ Invite"),
+      t("+ Kullanıcı ekle", "+ Add user"),
       async () => {
         search.value = "";
-        state.value = "available";
+        roles.value = "";
+        state.value = "candidates";
         await apply();
         search.focus();
       },
@@ -849,23 +1002,36 @@ async function directory(name) {
       el(
         "p",
         t(
-          "Kurum dizininden bir kişi seçin. Yeni roller bağımsız incelemeden sonra etkinleşir.",
-          "Choose a directory member. New roles need independent review.",
+          "Bu uygulamadaki erişimi yönetin. Kullanıcıları kurum dizininden seçin.",
+          "Manage access to this application. Select people from your work directory.",
         ),
       ),
-      box("filters", search, state, button(t("Ara", "Search"), apply), clear),
+      box(
+        "filters",
+        search,
+        roles,
+        state,
+        button(t("Ara", "Search"), apply),
+        clear,
+      ),
+      guidance,
     );
   }
+  if (name === "approvals") root.append(el("p", powers("approver"), "hint"));
   const pages = box("tools");
   async function load(proposed = stack, next = filter) {
     const cursor = proposed.at(-1);
     const active = document.activeElement;
-    search.disabled = state.disabled = true;
+    roles.disabled = search.disabled = state.disabled = true;
     let result;
     try {
       result = await command(name, {
         ...(name === "members"
-          ? { search: next.text, status: next.status }
+          ? {
+              search: next.text,
+              status: next.status,
+              ...(next.role ? { role: next.role } : {}),
+            }
           : {}),
         ...(cursor ? { [name === "audit" ? "before" : "after"]: cursor } : {}),
       });
@@ -874,11 +1040,65 @@ async function directory(name) {
     } finally {
       state.value = filter.status;
       search.value = filter.text;
-      search.disabled = state.disabled = false;
-      if (active === search || active === state) active.focus();
+      roles.value = filter.role ?? "";
+      roles.disabled = search.disabled = state.disabled = false;
+      if (active === search || active === state || active === roles)
+        active.focus();
     }
     const { items, more } = result;
     listing.replaceChildren();
+    guidance.replaceChildren();
+    if (name === "members") {
+      if (next.status === "candidates")
+        guidance.append(
+          el(
+            "p",
+            t(
+              "Kişiyi seçin, rol ve süre belirleyin. Listede yoksa önce kurumsal dizinde bu uygulamaya eklenmesi gerekir.",
+              "Select a person, role and duration. Missing people need to be added to this application in the work directory first.",
+            ),
+            "hint",
+          ),
+        );
+      if (next.status === "invited") {
+        const url = location.origin + "/";
+        const link = el("input");
+        link.readOnly = true;
+        link.value = url;
+        link.setAttribute("aria-label", t("Giriş bağlantısı", "Sign-in link"));
+        guidance.append(
+          box(
+            "card",
+            el("b", t("Giriş bağlantısını paylaşın", "Share the sign-in link")),
+            el(
+              "p",
+              t(
+                "Davet yalnız seçilen kurum hesabında görünür. Otomatik e-posta gönderilmez.",
+                "Only the invited work account can accept. No email is sent automatically.",
+              ),
+            ),
+            box(
+              "tools",
+              link,
+              button(t("Bağlantıyı kopyala", "Copy link"), async () => {
+                try {
+                  await navigator.clipboard.writeText(url);
+                  notice(t("Bağlantı kopyalandı.", "Link copied."));
+                } catch {
+                  link.select();
+                  notice(
+                    t(
+                      "Seçili adresi kopyalayın.",
+                      "Copy the selected address.",
+                    ),
+                  );
+                }
+              }),
+            ),
+          ),
+        );
+      }
+    }
     for (const x of items) {
       if (name === "audit") {
         listing.append(
@@ -889,7 +1109,12 @@ async function directory(name) {
               el("strong", eventName(x.action)),
               el("small", date(x.at)),
             ),
-            box("name", el("b", status(x.outcome)), el("small", x.reason)),
+            box(
+              "name",
+              el("b", status(x.details?.state ?? x.outcome)),
+              ...(x.details?.role ? [el("small", role(x.details.role))] : []),
+              el("small", x.reason),
+            ),
             box(
               "name",
               el(
@@ -914,11 +1139,16 @@ async function directory(name) {
         who,
         box(
           "name",
-          el("b", role(x.proposed ?? x.role)),
+          el(
+            "b",
+            x.personal
+              ? role(x.role) + " → " + role(x.proposed)
+              : role(x.proposed ?? x.role),
+          ),
           el(
             "small",
             x.pending
-              ? date(x.proposed_until)
+              ? t("Son gün ", "Expires ") + date(x.expires)
               : !x.role
                 ? "—"
                 : date(x.until_at),
@@ -936,7 +1166,13 @@ async function directory(name) {
         !user.readonly
       ) {
         const btn = button(
-          member ? t("İncele", "Details") : t("Karar ver", "Review"),
+          member
+            ? x.pending
+              ? t("İncele", "Details")
+              : x.status === "active"
+                ? t("Düzenle", "Edit")
+                : t("Ekle", "Add")
+            : t("Karar ver", "Review"),
           () => (member ? detail(x) : decide(x)),
         );
         btn.setAttribute("aria-label", btn.textContent + " · " + x.label);
@@ -1007,8 +1243,13 @@ function ask(label, info, fn) {
 function account() {
   const root = box(
     "stack",
-    el("h1", title("account")),
-    el("p", user.label + " · " + role(user.role)),
+    el(
+      "h1",
+      !user.scope && user.grants.length
+        ? t("Ürün seçin", "Choose a product")
+        : title("account"),
+    ),
+    el("p", user.label + (user.role ? " · " + role(user.role) : "")),
   );
   for (const offer of user.offers) {
     const info =
@@ -1018,7 +1259,29 @@ function account() {
         "card",
         el("h2", t("Erişim daveti", "Invitation")),
         el("p", info),
+        el("small", t("Davet sonu · ", "Accept by · ") + date(offer.expires)),
         el("p", powers(offer.role)),
+        ...(user.readonly
+          ? []
+          : [
+              button(
+                t("Daveti reddet", "Decline invitation"),
+                () =>
+                  ask(
+                    t("Daveti reddet", "Decline invitation"),
+                    info,
+                    async () => {
+                      await command("decline", {
+                        target: offer.id,
+                        revision: offer.revision,
+                        scope: offer.scope,
+                      });
+                      location.replace("/");
+                    },
+                  ),
+                "danger",
+              ),
+            ]),
         user.readonly
           ? el("p", t("Salt okunur", "Read only"))
           : button(
@@ -1036,6 +1299,105 @@ function account() {
             ),
       ),
     );
+  }
+  if (["editor", "operations", "finance", "support"].includes(user.role)) {
+    const req = user.roleRequest;
+    const card = box(
+      "card",
+      el("h2", t("Görev rolüm", "My working role")),
+      el("b", role(user.role)),
+      el("p", powers(user.role)),
+    );
+    if (req)
+      card.append(
+        el(
+          "p",
+          role(req.role) +
+            " · " +
+            status("requested") +
+            " · " +
+            req.reason +
+            " · " +
+            date(req.expires),
+          "hint",
+        ),
+      );
+    if (!user.readonly)
+      card.append(
+        button(
+          req
+            ? t("Talebi geri çek", "Withdraw request")
+            : t("Rol değişikliği iste", "Request role change"),
+          () => {
+            const reason = ticket();
+            const options = [
+              "support",
+              "finance",
+              "operations",
+              ...(user.editing ? ["editor"] : []),
+            ].filter((k) => k !== user.role);
+            const choice = select(
+              options.map((k) => [k, role(k)]),
+              t("İstenen rol", "Requested role"),
+            );
+            const desc = el("p", powers(choice.value), "summary");
+            choice.onchange = () => (desc.textContent = powers(choice.value));
+            show(
+              req
+                ? t("Talebi geri çek", "Withdraw request")
+                : t("Rol değişikliği", "Change working role"),
+              el("strong", user.scope),
+              ...(req
+                ? [el("p", role(req.role))]
+                : [
+                    choice,
+                    desc,
+                    el(
+                      "p",
+                      t(
+                        "Mevcut rolünüz karar verilene kadar korunur. Onaylanırsa rol değişir, süre uzamaz ve yeniden giriş gerekir.",
+                        "Your current role remains until approval. Approval replaces your role without extending access. Sign in again afterwards.",
+                      ),
+                    ),
+                  ]),
+              field(t("İş kaydı", "Ticket"), reason),
+              button(
+                req
+                  ? t("Geri çek", "Withdraw")
+                  : t("İncelemeye gönder", "Submit for review"),
+                async () => {
+                  if (!reason.reportValidity()) return;
+                  if (req)
+                    await command("withdraw", {
+                      target: req.id,
+                      revision: req.revision,
+                      reason: reason.value,
+                    });
+                  else
+                    await command("requestRole", {
+                      target: user.person,
+                      revision: user.revision,
+                      reason: reason.value,
+                      role: choice.value,
+                    });
+                  drawer.close();
+                  await navigate("account", false, true);
+                  notice(
+                    req
+                      ? t("Talep geri çekildi.", "Request withdrawn.")
+                      : t(
+                          "Talep incelemeye gönderildi.",
+                          "Request submitted for review.",
+                        ),
+                  );
+                },
+                "primary",
+              ),
+            );
+          },
+        ),
+      );
+    root.append(card);
   }
   if (user.destinations?.length) {
     const other = box(
@@ -1063,12 +1425,21 @@ function account() {
   }
   if (user.grants.length > 1 || !user.scope) {
     const grants = box("card", el("h2", t("Uygulamalarım", "My applications")));
+    grants.id = "applications";
+    grants.tabIndex = -1;
     for (const grant of user.grants)
       grants.append(
         box(
-          "row",
-          el("strong", grant.scope),
-          el("small", role(grant.role)),
+          "row application-choice",
+          box(
+            "name",
+            el(
+              "strong",
+              grant.scope.split("/")[1] + " · " + grant.scope.split("/")[2],
+            ),
+            el("small", grant.scope, "mono"),
+          ),
+          el("span", role(grant.role), "pill"),
           grant.scope === user.scope
             ? el("b", t("Geçerli", "Current"))
             : button(t("Geçiş yap", "Switch"), () =>
@@ -1168,12 +1539,17 @@ async function navigate(name, push = false, known = false) {
   if (push) history.pushState({ name }, "", "/");
   for (const b of $("nav").children)
     b.setAttribute("aria-current", String(b.dataset.name === name));
+  const menu = $("#menu");
+  if (menu) {
+    menu.setAttribute("aria-expanded", "false");
+    menu.textContent = t("Menü", "Menu") + "   ▾";
+  }
   view.replaceChildren(el("p", t("Yükleniyor…", "Loading…")));
   try {
     const content = await (name === "account"
       ? account()
       : name === "library"
-        ? library(ui)
+        ? library(ui, user)
         : flows[name]
           ? flows[name]()
           : directory(name));
@@ -1195,12 +1571,21 @@ async function navigate(name, push = false, known = false) {
 function screens() {
   return [
     ...({
-      admin: ["members", "audit"],
+      admin: [
+        "members",
+        "approvals",
+        "audit",
+        "report",
+        "find",
+        "controls",
+        ...(user.editing ? ["library"] : []),
+        "finance",
+      ],
       approver: ["approvals", "audit"],
       operations: ["report", "find", "controls"],
       support: ["find"],
       editor: user.editing ? ["library"] : [],
-      finance: ["report"],
+      finance: ["finance"],
     }[user.role] ?? []),
     "account",
   ];
@@ -1208,6 +1593,34 @@ function screens() {
 async function start() {
   flows = tasks(ui, view, user, navigate);
   render(user, screens(), navigate);
+  $("#menu")?.remove();
+  if (screens().length > 4) {
+    const menu = button("", () => {
+      const open = menu.getAttribute("aria-expanded") !== "true";
+      menu.setAttribute("aria-expanded", String(open));
+      menu.textContent = open
+        ? t("Menüyü kapat", "Close menu")
+        : t("Menü", "Menu") + "   ▾";
+    });
+    menu.id = "menu";
+    menu.setAttribute("aria-controls", "main-nav");
+    const nav = $("nav");
+    nav.id = "main-nav";
+    nav.before(menu);
+    nav.onkeydown = (e) => {
+      if (e.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+        menu.click();
+        menu.focus();
+      }
+    };
+  }
+  if (user.scope && user.grants.length > 1)
+    $("#scope").append(
+      button(t("Ürün değiştir", "Switch product"), async () => {
+        await navigate("account", true);
+        $("#applications")?.focus();
+      }),
+    );
   const first = current ?? (user.offers.length ? "account" : screens()[0]);
   history.replaceState({ name: first }, "", "/");
   await navigate(first, false, true);

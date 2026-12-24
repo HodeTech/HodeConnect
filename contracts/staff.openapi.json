@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect private staff",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "components": {
     "securitySchemes": {
@@ -119,7 +119,7 @@
                 "request": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01084",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01004",
                     "command": {
                       "action": "request",
                       "reason": "OPS-12",
@@ -133,7 +133,7 @@
                 "decide": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01085",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01005",
                     "command": {
                       "action": "decide",
                       "reason": "OPS-12",
@@ -146,19 +146,116 @@
                 "accept": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01086",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01006",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
-                      "revision": 2,
+                      "revision": 1,
                       "scope": "hodetech/sample/backend/development"
+                    }
+                  }
+                },
+                "assign": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01007",
+                    "command": {
+                      "action": "assign",
+                      "reason": "OPS-18",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 0,
+                      "role": "support",
+                      "until": null
+                    }
+                  }
+                },
+                "requestRole": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01008",
+                    "command": {
+                      "action": "requestRole",
+                      "reason": "OPS-19",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 1,
+                      "role": "operations"
+                    }
+                  }
+                },
+                "withdraw": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01009",
+                    "command": {
+                      "action": "withdraw",
+                      "reason": "OPS-20",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 1
+                    }
+                  }
+                },
+                "decline": {
+                  "value": {
+                    "scope": null,
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100a",
+                    "command": {
+                      "action": "decline",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 1,
+                      "scope": "hodetech/sample/backend/development"
+                    }
+                  }
+                },
+                "cancel": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100b",
+                    "command": {
+                      "action": "cancel",
+                      "reason": "OPS-21",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 1
+                    }
+                  }
+                },
+                "suspend": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100c",
+                    "command": {
+                      "action": "suspend",
+                      "reason": "OPS-22",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 1
+                    }
+                  }
+                },
+                "remove": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100d",
+                    "command": {
+                      "action": "remove",
+                      "reason": "OPS-23",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 1
+                    }
+                  }
+                },
+                "report": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "report",
+                      "finance": true,
+                      "days": 7
                     }
                   }
                 },
                 "switch": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01087",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100f",
                     "command": {
                       "action": "switch",
                       "scope": "hodetech/sample/backend/development"
@@ -168,7 +265,7 @@
                 "close": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01010",
                     "command": {
                       "action": "close",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088"
@@ -309,6 +406,17 @@
                                 "format": "uuid",
                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               },
+                              "role": {
+                                "type": "string",
+                                "enum": [
+                                  "admin",
+                                  "approver",
+                                  "operations",
+                                  "finance",
+                                  "support",
+                                  "editor"
+                                ]
+                              },
                               "search": {
                                 "type": "string",
                                 "maxLength": 100
@@ -317,6 +425,9 @@
                                 "type": "string",
                                 "enum": [
                                   "all",
+                                  "pending",
+                                  "invited",
+                                  "candidates",
                                   "active",
                                   "available",
                                   "suspended",
@@ -376,7 +487,10 @@
                             "properties": {
                               "action": {
                                 "type": "string",
-                                "const": "request"
+                                "enum": [
+                                  "request",
+                                  "assign"
+                                ]
                               },
                               "reason": {
                                 "type": "string",
@@ -465,6 +579,76 @@
                             "properties": {
                               "action": {
                                 "type": "string",
+                                "const": "requestRole"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "target": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "role": {
+                                "type": "string",
+                                "enum": [
+                                  "operations",
+                                  "support",
+                                  "finance",
+                                  "editor"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "target",
+                              "revision",
+                              "role"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "withdraw"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "target": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "target",
+                              "revision"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
                                 "const": "decide"
                               },
                               "reason": {
@@ -499,7 +683,10 @@
                             "properties": {
                               "action": {
                                 "type": "string",
-                                "const": "accept"
+                                "enum": [
+                                  "accept",
+                                  "decline"
+                                ]
                               },
                               "target": {
                                 "type": "string",
@@ -546,6 +733,10 @@
                               "action": {
                                 "type": "string",
                                 "const": "report"
+                              },
+                              "finance": {
+                                "type": "boolean",
+                                "const": true
                               },
                               "days": {
                                 "anyOf": [
@@ -923,6 +1114,10 @@
                             "extend",
                             "switch",
                             "request",
+                            "assign",
+                            "requestRole",
+                            "withdraw",
+                            "decline",
                             "decide",
                             "accept",
                             "cancel",
@@ -966,7 +1161,7 @@
                   "type": "object"
                 },
                 "example": {
-                  "state": "requested",
+                  "state": "approved",
                   "revision": 1,
                   "id": "664700d4-ef1a-411e-9883-dd98fbd01088"
                 }

@@ -73,6 +73,13 @@ export async function revoke(
   scope: string | null,
   status: string,
 ) {
+  await clearAccess(db, id, scope);
+  await db.query(
+    "update member set status=$3,revision=revision+1 where person=$1 and (scope=$2 or $2 is null) and status='active'",
+    [id, scope, status],
+  );
+}
+export async function clearAccess(db: DB, id: string, scope: string | null) {
   await db.query(
     "delete from sessions where person=$1 and (scope=$2 or $2 is null or scope is null)",
     [id, scope],
@@ -80,9 +87,5 @@ export async function revoke(
   await db.query(
     "update invitation set status='cancelled',revision=revision+1 where $1 in(target,requester,approver) and (scope=$2 or $2 is null) and status in('requested','approved')",
     [id, scope],
-  );
-  await db.query(
-    "update member set status=$3,revision=revision+1 where person=$1 and (scope=$2 or $2 is null) and status='active'",
-    [id, scope, status],
   );
 }

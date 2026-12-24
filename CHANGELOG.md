@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **M4c-03, M4c-05, M4c-08, M4c-09** · [Staff 002 upgrade required](docs/engineering/delivery.md#staff-schema-002). Administrators inherit all permitted application tasks. Direct grants, invitations with recipient acceptance and independent employee role reviews use separate flows.
+- **M4c-06, M4c-07** · [Product switcher, user directory, branded template library, delivery queues, message history and finance reconciliation with scoped CSV](docs/roadmap/phases/04c-platform/experience.md).
+
 - **M4c-07** · [Keep an existing demo running when a local port is occupied and use the actual loopback callback](docs/roadmap/phases/04c-platform/experience.md).
 
 - **25 December 2026 · M4c-06…08, M4b-03…04** · [Shared task screens](docs/roadmap/phases/04c-platform/experience.md), one-command synthetic portal and API console, message timeline, delivery and cost drilldown, application status and template search. Private authentication remains separate.

@@ -2,6 +2,17 @@ export function tasks(ui, view, user, navigate) {
   const { t, box, button, el, select, command, notice, confirmChange } = ui;
   const english = t(false, true);
   let reportDays = 7;
+  function duration(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    return s < 60
+      ? s + t(" sn", " s")
+      : s < 3600
+        ? Math.floor(s / 60) + t(" dk", " min")
+        : Math.floor(s / 3600) +
+          t(" sa ", " h ") +
+          Math.floor((s % 3600) / 60) +
+          t(" dk", " min");
+  }
   const stateText = (key) =>
     ({
       scheduled: t("Planlandı", "Scheduled"),
@@ -44,8 +55,11 @@ export function tasks(ui, view, user, navigate) {
       ),
     );
   }
-  async function report(days = reportDays) {
-    const d = await command("report", { days });
+  async function report(days = reportDays, finance = false) {
+    const d = await command("report", {
+      days,
+      ...(finance ? { finance: true } : {}),
+    });
     reportDays = days;
     const choose = select(
       [1, 7, 30].map((n) => [n, n + t(" gün", n === 1 ? " day" : " days")]),
@@ -54,7 +68,7 @@ export function tasks(ui, view, user, navigate) {
         choose.value = String(days);
         choose.disabled = true;
         try {
-          const next = await report(Number(n));
+          const next = await report(Number(n), finance);
           view.replaceChildren(next);
           next.querySelector("select").focus();
         } finally {
@@ -69,16 +83,20 @@ export function tasks(ui, view, user, navigate) {
         "row",
         el(
           "h1",
-          user.role === "finance"
+          finance
             ? t("Maliyet ve mutabakat", "Costs and reconciliation")
-            : t("Teslimat ve maliyet", "Delivery and costs"),
+            : t("Teslimat özeti", "Delivery overview"),
         ),
         choose,
-        button(t("Yenile", "Refresh"), () => navigate("report")),
+        button(t("Yenile", "Refresh"), () =>
+          navigate(finance ? "finance" : "report"),
+        ),
       ),
       el(
         "p",
-        t("Kabul dönemi · UTC ", "Admission period · UTC ") +
+        (finance
+          ? t("Deneme dönemi · UTC ", "Attempt period · UTC ")
+          : t("Kabul dönemi · UTC ", "Admission period · UTC ")) +
           d.start.slice(0, 10) +
           " → " +
           d.end.slice(0, 10) +
@@ -92,8 +110,15 @@ export function tasks(ui, view, user, navigate) {
       ),
     );
     root.classList.add("mail-report");
-    if (d.summary) appendSummary(root, d);
-    appendCosts(root, d);
+    root.children[2].className = "caption";
+    if (!finance && d.summary) appendSummary(root, d);
+    if (finance || user.role === "operations") appendCosts(root, d, finance);
+    else
+      root.append(
+        button(t("Finans ayrıntılarını aç", "Open finance"), () =>
+          navigate("finance", true),
+        ),
+      );
     return root;
   }
   function appendSummary(root, d) {
@@ -214,6 +239,110 @@ export function tasks(ui, view, user, navigate) {
         ]),
       ),
     );
+    const queue = box(
+      "card queue",
+      box(
+        "row",
+        el("h2", t("İşlem bekleyenler", "Work queue")),
+        button(t("Kimlikle ara", "Look up by ID"), () =>
+          navigate("find", true),
+        ),
+      ),
+    );
+    const groups = [
+      [
+        "review",
+        t("İnceleme", "Review"),
+        ["failed", "unknown", "expired", "delayed"],
+      ],
+      [
+        "waiting",
+        t("Sırada", "In queue"),
+        ["scheduled", "queued", "retry_wait", "dispatching"],
+      ],
+      ["submitted", t("Sağlayıcıda", "At provider"), ["submitted"]],
+    ];
+    const lanes = box("lanes");
+    const tickets = box("stack queue-items");
+    tickets.setAttribute("aria-live", "polite");
+    const inspect = (key) => {
+      const group = groups.find(([id]) => id === key);
+      for (const tab of lanes.children)
+        tab.setAttribute("aria-pressed", String(tab.dataset.key === key));
+      const rows = d.ages.filter((r) => group[2].includes(r.state));
+      tickets.replaceChildren();
+      if (!rows.length)
+        tickets.append(
+          el(
+            "p",
+            t("Bu grupta kayıt yok.", "No messages in this group."),
+            "caption",
+          ),
+        );
+      if (rows.length)
+        tickets.append(
+          el(
+            "p",
+            {
+              review: t(
+                "Başarısız ve süresi dolan iletileri ayırın. Gecikme veya belirsizlik varsa sağlayıcı kanıtını kontrol edin, yeniden göndermeyin.",
+                "Separate failures from expired messages. For delays or unknown outcomes, check provider evidence without resending.",
+              ),
+              waiting: t(
+                "Planlı iletilerin zamanı henüz gelmemiş olabilir. Kuyruk büyüyorsa uygulama duraklatmasını, limitleri ve işçi sağlığını kontrol edin.",
+                "Scheduled messages may not yet be due. If this queue grows, check the application pause, limits and worker health.",
+              ),
+              submitted: t(
+                "Sağlayıcı iletiyi kabul etti. Teslim için geri bildirim akışını ve ilgili mesajın zaman çizelgesini kontrol edin.",
+                "The provider accepted the message. Check the feedback feed and message timeline for delivery.",
+              ),
+            }[key],
+            "caption",
+          ),
+        );
+      for (const r of rows)
+        tickets.append(
+          box(
+            "row queue-line",
+            el("strong", r.profile),
+            el("span", stateText(r.state), "pill"),
+            el("b", String(r.count)),
+            el(
+              "small",
+              t(
+                "Son değişiklikten beri en uzun süre · ",
+                "Longest since last change · ",
+              ) + duration(r.seconds),
+            ),
+          ),
+        );
+    };
+    for (const [key, name, states] of groups) {
+      const count = d.ages.reduce(
+        (sum, r) => sum + (states.includes(r.state) ? r.count : 0),
+        0,
+      );
+      const tab = button(name, () => inspect(key));
+      tab.dataset.key = key;
+      tab.append(el("b", String(count)));
+      lanes.append(tab);
+    }
+    inspect(
+      groups.find((g) => d.ages.some((r) => g[2].includes(r.state)))?.[0] ??
+        "review",
+    );
+    queue.append(
+      lanes,
+      tickets,
+      el(
+        "small",
+        t(
+          "Seçili dönemde kabul edilen iletiler, gönderici profiline göre gruplanır.",
+          "Grouped by sender profile for admissions in this period.",
+        ),
+      ),
+    );
+    root.append(queue);
     if (s.missing_ack)
       root.append(
         el(
@@ -234,20 +363,6 @@ export function tasks(ui, view, user, navigate) {
             "Missing initial ready samples · ",
           ) + s.missing_ready,
           "stale",
-        ),
-      );
-    for (const a of d.ages)
-      root.append(
-        el(
-          "p",
-          a.profile +
-            " · " +
-            stateText(a.state) +
-            " × " +
-            a.count +
-            t(" · En eski ", " · Oldest ") +
-            a.seconds +
-            " s",
         ),
       );
     const ms = (a) =>
@@ -308,7 +423,7 @@ export function tasks(ui, view, user, navigate) {
       (decimal ? (english ? "." : ",") + decimal : "")
     );
   }
-  function appendCosts(root, d) {
+  function appendCosts(root, d, finance) {
     const costs = box(
       "card",
       el("h2", t("Dönem maliyetleri", "Period costs")),
@@ -338,11 +453,123 @@ export function tasks(ui, view, user, navigate) {
           t("Maliyet veya fatura kaydı yok.", "No cost or invoice recorded."),
         ),
       );
-    for (const v of d.costs)
-      costs.append(
+    const entries = box("stack currency-list");
+    const bills = d.costs.filter((v) => v.invoiced != null);
+    if (finance) {
+      const missing = d.costs.length - bills.length;
+      const issues = bills.filter((v) => v.difference !== "0").length;
+      root.append(
+        metrics([
+          [
+            t("Ücretli deneme", "Billable attempts"),
+            d.costs.reduce((n, v) => n + v.attempts, 0),
+          ],
+          [t("Eşleşen", "Matched"), bills.length - issues],
+          [t("Farklı", "Discrepancies"), issues],
+          [t("Fatura eksik", "Missing invoices"), missing],
+        ]),
+      );
+      if (d.costs.length) {
+        const filters = box("tools finance-filter");
+        const empty = el(
+          "p",
+          t(
+            "Bu filtreye uyan para birimi yok.",
+            "No currency matches this filter.",
+          ),
+          "empty",
+        );
+        empty.hidden = true;
+        const states = [
+          [t("Tümü", "All"), () => true],
+          [
+            t("Fark var", "Discrepancy"),
+            (v) => v.invoiced != null && v.difference !== "0",
+          ],
+          [t("Fatura yok", "No invoice"), (v) => v.invoiced == null],
+          [t("Eşleşti", "Matched"), (v) => v.difference === "0"],
+        ];
+        for (const [name, match] of states) {
+          const choice = button(name, () => {
+            for (const b of filters.children)
+              b.setAttribute("aria-pressed", String(b === choice));
+            d.costs.forEach((v, i) => (entries.children[i].hidden = !match(v)));
+            empty.hidden = d.costs.some(match);
+          });
+          choice.setAttribute(
+            "aria-pressed",
+            String(filters.childElementCount === 0),
+          );
+          filters.append(choice);
+        }
+        costs.append(filters, empty);
+        const exportRows = button(t("CSV indir", "Download CSV"), () => {
+          const lines = [
+            "scope,from_utc,until_exclusive_utc,currency,attempts,estimated_micros,held_micros,invoiced_micros,adjustment_micros,difference_micros,invoice_revision",
+          ];
+          for (const v of d.costs)
+            lines.push(
+              [
+                user.scope,
+                d.start,
+                d.end,
+                v.currency,
+                v.attempts,
+                v.debit,
+                v.held,
+                v.invoiced,
+                v.adjustment,
+                v.difference,
+                v.revision,
+              ].join(","),
+            );
+          const url = URL.createObjectURL(
+            new Blob([lines.join("\r\n") + "\r\n"], {
+              type: "text/csv;charset=utf-8",
+            }),
+          );
+          const a = el("a");
+          a.href = url;
+          a.download =
+            "hodeconnect-" +
+            user.project +
+            "-" +
+            user.app +
+            "-" +
+            user.environment +
+            "-" +
+            d.start.slice(0, 10) +
+            "-" +
+            d.end.slice(0, 10) +
+            ".csv";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        costs.append(
+          box(
+            "row",
+            el(
+              "small",
+              t(
+                "CSV tüm para birimlerini mikro birimlerle içerir.",
+                "CSV includes all currencies in micro-units.",
+              ),
+            ),
+            exportRows,
+          ),
+        );
+      }
+    }
+    for (const v of d.costs) {
+      const bill = box(
+        "stack invoice",
         box(
           "row",
           el("h3", v.currency),
+          el(
+            "small",
+            t("Fatura sürümü · ", "Invoice revision · ") + (v.revision ?? "—"),
+          ),
           el(
             "span",
             v.invoiced == null
@@ -357,7 +584,6 @@ export function tasks(ui, view, user, navigate) {
         ),
         metrics([
           [t("Ücretli deneme", "Billable attempts"), v.attempts],
-          [t("Fatura sürümü", "Invoice revision"), v.revision],
           [t("Tahmin", "Estimate"), amount(v.debit)],
           [t("Rezerve", "Held"), amount(v.held)],
           [t("Fatura", "Invoice"), amount(v.invoiced)],
@@ -365,6 +591,20 @@ export function tasks(ui, view, user, navigate) {
           [t("Fark", "Difference"), amount(v.difference)],
         ]),
       );
+      if (v.invoiced != null && v.difference !== "0")
+        bill.append(
+          el(
+            "p",
+            t(
+              "Dönem, fatura sürümü ve düzeltmeyi kontrol edin. Rezerve tutar kesinleşen maliyete dahil değildir.",
+              "Check dates, invoice revision and adjustment. Held funds are excluded from settled costs.",
+            ),
+            "attention",
+          ),
+        );
+      entries.append(bill);
+    }
+    costs.append(entries);
     root.append(costs);
   }
   function find() {
@@ -381,7 +621,25 @@ export function tasks(ui, view, user, navigate) {
       id.removeAttribute("aria-invalid");
       result.replaceChildren();
     };
-    const submit = button(t("Durumu getir", "Find status"), async () => {
+    const guide = box(
+      "guide lookup-help",
+      el(
+        "strong",
+        t("Kimliği nerede bulabilirim?", "Where can I find the ID?"),
+      ),
+      el(
+        "p",
+        t(
+          "Gönderim yanıtındaki id alanını kullanın. CC ve BCC kopyalarını kendi kimlikleriyle takip edin. Alıcı veya içerikle arama yapılmaz.",
+          "Use the id from the submission response. Use each copy’s own ID for CC and BCC. Recipient and content search are unavailable.",
+        ),
+      ),
+    );
+    id.addEventListener("input", () => {
+      guide.hidden = false;
+      notice("");
+    });
+    const lookup = async () => {
       result.replaceChildren();
       const requested = id.value.trim();
       if (!/^msg_[a-zA-Z0-9_-]{16,64}$/.test(requested)) {
@@ -402,6 +660,7 @@ export function tasks(ui, view, user, navigate) {
         truncated,
       } = await command("find", { id: requested });
       if (id.value.trim() !== requested || m.id !== requested) return;
+      guide.hidden = true;
       const heading = el("h2", stateText(m.state));
       heading.tabIndex = -1;
       const tools = box("row", el("code", m.id));
@@ -422,6 +681,7 @@ export function tasks(ui, view, user, navigate) {
             }
           }),
         );
+      tools.append(button(t("Durumu yenile", "Refresh status"), lookup));
       result.append(
         tools,
         box(
@@ -510,22 +770,37 @@ export function tasks(ui, view, user, navigate) {
         result.append(
           el("p", t("Sağlayıcı kanıtı yok.", "No provider evidence.")),
         );
+      const events = box("timeline");
       for (const e of timeline)
-        result.append(
+        events.append(
           box(
-            "row",
-            el("b", stateText(e.kind)),
-            el(
-              "p",
-              t("Olay / alım ", "Event / received ") +
-                utc(e.occurred_at) +
-                " / " +
-                utc(e.received_at),
+            "evidence",
+            el("strong", stateText(e.kind)),
+            box(
+              "facts",
+              fact(t("Olay", "Event"), utc(e.occurred_at)),
+              fact(t("Alınma", "Received"), utc(e.received_at)),
             ),
+            ...(e.occurred_at &&
+            e.received_at &&
+            Date.parse(e.received_at) >= Date.parse(e.occurred_at)
+              ? [
+                  el(
+                    "small",
+                    t("Gecikme · ", "Lag · ") +
+                      duration(
+                        (Date.parse(e.received_at) -
+                          Date.parse(e.occurred_at)) /
+                          1000,
+                      ),
+                  ),
+                ]
+              : []),
           ),
         );
-    });
-    submit.classList.add("primary");
+      result.append(events);
+    };
+    const submit = button(t("Durumu getir", "Find status"), lookup, "primary");
     id.onkeydown = (e) => {
       if (e.key === "Enter") submit.click();
     };
@@ -540,6 +815,7 @@ export function tasks(ui, view, user, navigate) {
         ),
       ),
       box("search-message", id, submit),
+      guide,
       result,
     );
   }
@@ -591,6 +867,41 @@ export function tasks(ui, view, user, navigate) {
             t("Alıcı başına / saat", "Per recipient / hour"),
             user.recipientLimitPerHour,
           ),
+        ),
+      ),
+    );
+    const now = Date.now(),
+      valid = c.keys.filter((k) => !k.revoked && Date.parse(k.expiresAt) > now);
+    const soon = valid.filter((k) => Date.parse(k.expiresAt) <= now + 86400000);
+    panel.append(
+      box(
+        "card",
+        el("h2", t("Erişim özeti", "Access summary")),
+        metrics([
+          [t("Geçerli anahtar", "Valid credentials"), valid.length],
+          [t("24 saat içinde dolacak", "Expire within 24h"), soon.length],
+          [
+            t("İptal edilmiş", "Revoked"),
+            c.keys.filter((k) => k.revoked).length,
+          ],
+        ]),
+        el(
+          "p",
+          !valid.length
+            ? t(
+                "Geçerli anahtar bulunmuyor. Erişim sorumlusuyla görüşün.",
+                "No valid credentials. Contact the access owner.",
+              )
+            : soon.length
+              ? t(
+                  "Süre dolmadan yeni anahtarı doğrulayın ve eski erişimi kaldırın.",
+                  "Verify replacement credentials before expiry, then revoke the old ones.",
+                )
+              : t(
+                  "Yaklaşan anahtar bitişi yok.",
+                  "No imminent credential expiry.",
+                ),
+          !valid.length || soon.length ? "attention" : "hint",
         ),
       ),
     );
@@ -694,5 +1005,5 @@ export function tasks(ui, view, user, navigate) {
       );
     return panel;
   }
-  return { report, controls, find };
+  return { report, finance: () => report(reportDays, true), controls, find };
 }

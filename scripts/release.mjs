@@ -125,6 +125,7 @@ const metadata = [
   "contracts/openapi.yaml",
   "contracts/staff.openapi.json",
   "db/staff/001.sql",
+  "db/staff/002.sql",
   "db/staff/roles.sql",
   "db/staff/recover.sql",
   "contracts/templates.openapi.yaml",
@@ -369,6 +370,7 @@ function rehearse(allowDirty) {
   for (const key of [
     "db/004.sql",
     "db/staff/001.sql",
+    "db/staff/002.sql",
     "staff/portal.js",
     "staff/shell.js",
     "staff/tasks.js",
