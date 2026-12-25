@@ -1,6 +1,6 @@
 import { profileLimits } from "../access/domains.js";
 import { bound, specFor, binding } from "../access/binding.js";
-import { policy } from "../access/control.js";
+import { credentialId, certificateId, policy } from "../access/control.js";
 import type {
   Feedback,
   DispatchResult,
@@ -22,6 +22,50 @@ import { expire, prune } from "./retention.js";
 import { claim, releaseUnsent, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 export class Store extends Transactions {
+  async probe(caller: Caller, ticket: string, templates: boolean) {
+    return this.authorized(
+      caller,
+      null,
+      async (t) => {
+        const head = binding(caller.app);
+        if (
+          !head ||
+          !caller.peer ||
+          (!templates &&
+            ticket !== "pending" &&
+            caller.key.scopes.includes("messages.write")) ||
+          (templates && !caller.key.scopes.includes("messages.write"))
+        )
+          throw new Problem(403, "forbidden");
+        ensureCurrent(t, caller.app);
+        if (
+          templates &&
+          (!head.policy.request ||
+            !describeTemplates(caller, await publishedContent(t, caller.app))
+              .templates.length)
+        )
+          throw new Problem(403, "forbidden");
+        const opening = ticket === "pending";
+        const result = await t.db.query<{ id: string }>(
+          `update hm_probe set ${opening ? "opened" : "completed"}=clock_timestamp()
+       where scope=$1 and generation=$2 and credential=$3 and certificate=$4
+       and issued>clock_timestamp()-interval '2 minutes' and completed is null and clock_timestamp()<$5::timestamptz
+       and ${opening ? "opened is null" : "opened is not null and id=$6"} returning id`,
+          [
+            t.s,
+            head.leaf.generation,
+            credentialId(caller.key.sha256),
+            certificateId(caller.peer),
+            head.leaf.expires,
+            ...(opening ? [] : [ticket]),
+          ],
+        );
+        if (result.rowCount !== 1) throw new Problem(409, "conflict");
+        return result.rows[0]!.id;
+      },
+      true,
+    );
+  }
   describe(caller: Caller) {
     return this.authorized(caller, null, async (t) => {
       ensureCurrent(t, caller.app);

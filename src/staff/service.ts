@@ -183,7 +183,7 @@ export class Service {
         throw new Denied();
       if (mutating) {
         if (!a.fresh) throw new Denied(403, "reauth");
-        if (a.readonly) throw new Denied(423);
+        if (a.readonly && c.action !== "stop") throw new Denied(423);
         return this.mutate(db, a, r, a.scope);
       }
       const work = this.work.get(a.scope);
@@ -244,15 +244,15 @@ export class Service {
       if (
         (
           await db.query(
-            "select 1 from operation where scope=$1 and state='pending'",
-            [scope],
+            "select 1 from operation where scope=$1 and state='pending' and (not $2 or emergency)",
+            [scope, c.action === "stop"],
           )
         ).rowCount
       )
         throw new Denied(423);
       await db.query(
-        "insert into operation(id,actor,scope,fingerprint,state) values($1,$2,$3,$4,'pending')",
-        [id, a.person, scope, hash],
+        "insert into operation(id,actor,scope,fingerprint,state,emergency) values($1,$2,$3,$4,'pending',$5)",
+        [id, a.person, scope, hash, c.action === "stop"],
       );
       await audit(
         db,
@@ -349,7 +349,7 @@ export class Service {
         if (
           !work ||
           (templateAction(c.action) && !work.editing) ||
-          a.readonly ||
+          (a.readonly && c.action !== "stop") ||
           !a.fresh ||
           a.person !== pending.actor ||
           a.scope !== scope ||

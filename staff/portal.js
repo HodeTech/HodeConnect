@@ -392,6 +392,9 @@ async function command(action, fields = {}) {
     "suspend",
     "pause",
     "revoke",
+    "stop",
+    "certificate",
+    "probe",
     "save",
     "publish",
     "create",
@@ -401,6 +404,7 @@ async function command(action, fields = {}) {
   if (
     write &&
     pending &&
+    action !== "stop" &&
     !(
       action === "close" &&
       (fields.target === user.id || fields.target === "all")
@@ -911,6 +915,9 @@ function eventName(key) {
       bootstrap_approver: t("İlk onaylayan", "Initial reviewer"),
       reconcile: t("Uzlaştırma", "Reconciliation"),
       pause: t("Duraklatma", "Pause"),
+      stop: t("Tam durdurma", "Stop access"),
+      probe: t("Bağlantı denetimi", "Connection check"),
+      certificate: t("Sertifika iptali", "Certificate revocation"),
       revoke: t("Yetki iptali", "Revocation"),
       publish: t("Yayınlama", "Publication"),
       save: t("Kayıt", "Save"),

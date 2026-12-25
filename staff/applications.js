@@ -59,7 +59,191 @@ export async function applications(ui, user, controls, navigate) {
     list,
     detail,
   );
-  const panel = await controls();
+  let status, act;
+  const panel = await controls((info, action) => {
+    status = info;
+    act = action;
+  });
+  const head = status.head;
+  const now = Date.now();
+  const current = head && Date.parse(head.expires) > now && !status.stopped;
+  const publication = status.stopped
+    ? t("Erişim kapalı", "Access stopped")
+    : !head
+      ? t("İmzalı bağ yok", "No signed binding")
+      : !current
+        ? t("Süre doldu", "Expired")
+        : head.mode === "check"
+          ? t("Yalnız kontrol", "Check only")
+          : status.paused
+            ? t("Duraklatıldı", "Paused")
+            : t("Etkin politika", "Active policy");
+  const summary = box("card", h(publication));
+  if (head)
+    summary.append(
+      el(
+        "strong",
+        head.route +
+          " · r" +
+          head.revision +
+          " · " +
+          t("Nesil ", "Generation ") +
+          head.generation,
+      ),
+      hint(t("Geçerlilik sonu ", "Valid until ") + head.expires),
+    );
+  else
+    summary.append(
+      hint(
+        t(
+          "Kayıt ayarları tek başına bağlantı kanıtı sağlamaz.",
+          "Registry settings alone cannot confirm connectivity.",
+        ),
+      ),
+    );
+  panel.prepend(summary);
+  const checks = box(
+    "card",
+    h(t("Ürün bağlantısı", "Product connection")),
+    hint(
+      t(
+        "Ürün sunucusunda yetkili kimlikle çalıştırın. Denetim iki dakika geçerlidir. E-posta gönderilmez.",
+        "Run on the product server with the selected identity. The check lasts two minutes. No mail is sent.",
+      ),
+    ),
+    el("code", "pnpm mail:check --probe"),
+    button(t("Durumu yenile", "Refresh status"), () => navigate("controls")),
+  );
+  const certificates = box(
+    "card",
+    h(t("Sertifikalar", "Certificates")),
+    hint(
+      t(
+        "Görünen süre imzalı kimlik bağının en geç sona ereceği zamandır. Gerçek sertifika önce sona erebilir.",
+        "Expiry is the latest end of the signed identity binding. The certificate itself may expire earlier.",
+      ),
+    ),
+  );
+  const history = box(
+    "card",
+    h(t("Son erişim işlemleri", "Recent access changes")),
+  );
+  if (!head)
+    checks.append(
+      hint(
+        t(
+          "Bilinmiyor. Önce imzalı bir kontrol bağı yayımlayın.",
+          "Unknown. Publish a signed check binding first.",
+        ),
+      ),
+    );
+  const seen = new Set();
+  for (const peer of status.peers) {
+    const key = status.keys.find((k) => k.id === peer.key);
+    if (!seen.has(peer.certificate)) {
+      seen.add(peer.certificate);
+      const card = box(
+        "stack",
+        el("code", peer.certificate.slice(0, 16)),
+        hint(
+          peer.until ?? head?.expires ?? t("Süre bilinmiyor", "Expiry unknown"),
+        ),
+      );
+      if (peer.revoked) card.append(el("strong", t("İptal edildi", "Revoked")));
+      else if (!status.stopped)
+        card.append(
+          act(
+            "certificate",
+            t("Sertifikayı iptal et", "Revoke certificate"),
+            t(
+              "Bu sertifikayı kullanan tüm anahtarların erişimi kesilir.",
+              "All keys using this certificate lose access.",
+            ) +
+              " · " +
+              peer.certificate.slice(0, 16),
+            peer.certificate,
+          ),
+        );
+      certificates.append(card);
+    }
+    if (
+      current &&
+      !peer.until &&
+      !peer.revoked &&
+      key &&
+      !key.revoked &&
+      Date.parse(key.expiresAt) > now
+    )
+      checks.append(
+        act(
+          "probe",
+          t("Bağlantıyı denetle", "Check connection") +
+            " · " +
+            key.scopes.join(", ") +
+            " · " +
+            key.id.slice(0, 12),
+          t(
+            "Seçili kimlik için tek kullanımlık denetim açılır. Sonucu görmek için durumu yenileyin.",
+            "Opens a single-use check for this identity. Refresh status to see the result.",
+          ),
+          key.id,
+        ),
+      );
+  }
+  if (!seen.size)
+    certificates.append(
+      hint(t("Kayıtlı sertifika yok.", "No registered certificate.")),
+    );
+  for (const item of status.checks) {
+    const live =
+      current &&
+      head.generation === item.generation &&
+      status.peers.some(
+        (p) => p.certificate === item.certificate && !p.revoked,
+      ) &&
+      status.keys.some((k) => k.id === item.credential && !k.revoked);
+    const result = !live
+      ? t("Tekrar doğrulayın", "Verify again")
+      : item.completed
+        ? t("Bağlantı doğrulandı", "Connection verified")
+        : Date.parse(item.deadline) <= now
+          ? t("Yanıt alınamadı", "No response")
+          : t("Yanıt bekleniyor", "Awaiting response");
+    checks.append(
+      box(
+        "stack",
+        el("strong", result + " · " + item.credential.slice(0, 12)),
+        hint(item.id + " · " + (item.completed ?? item.deadline)),
+      ),
+    );
+  }
+  checks.append(
+    hint(
+      t(
+        "Bağlantı sonucu gönderim izni vermez. Teslimat ve hesap sağlığını ayrıca kontrol edin.",
+        "A verified connection grants no sending permission. Check delivery and account health separately.",
+      ),
+    ),
+  );
+  for (const item of status.recent)
+    history.append(
+      el(
+        "p",
+        item.recorded +
+          " · r" +
+          item.revision +
+          " · " +
+          item.action +
+          " · " +
+          (item.credential_id?.slice(0, 12) ?? user.app),
+      ),
+    );
+  if (!status.recent.length)
+    history.append(hint(t("Henüz bir işlem yok.", "No changes yet.")));
+  if (head)
+    history.append(
+      el("p", head.recorded + " · " + head.route + " · r" + head.revision),
+    );
   const existing = panel.querySelector("h1");
   if (existing) existing.replaceWith(h(existing.textContent));
 
@@ -203,6 +387,9 @@ export async function applications(ui, user, controls, navigate) {
       ? [[t("Şablon izinleri", "Template grants"), about]]
       : []),
     [t("Göndericiler", "Senders"), senders],
+    [t("Sertifikalar", "Certificates"), certificates],
+    [t("Bağlantı", "Connection"), checks],
+    [t("Erişim geçmişi", "Access history"), history],
     [t("Kota ve bütçe", "Quota and budget"), cap],
   ];
   function tab(i) {
@@ -285,7 +472,13 @@ export async function applications(ui, user, controls, navigate) {
               " UTC",
           ),
         ),
-        el("span", phases[item.phase], "tag"),
+        el(
+          "span",
+          head?.proposal === item.digest && item.scope === user.scope
+            ? publication
+            : phases[item.phase],
+          "tag",
+        ),
       );
       if (admin && (item.scope === user.scope || item.phase === "draft")) {
         const review = button(t("İncele", "Review"), () =>

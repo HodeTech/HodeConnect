@@ -28,6 +28,7 @@ grant select(scope,sequence,floor,key_check,catalog_generation,catalog_digest,pa
 grant select(version,verifier) on hm_key to hm_restore_reader;
 grant select(id,state,revision,payload_version,due,deadline) on hm_message to hm_restore_reader;
 grant select(sequence) on hm_event to hm_restore_reader;
+grant select(scope,generation,after_stop) on hm_binding to hm_restore_reader;
 grant select(scope,revision,action,actor,recorded,ticket,credential_id) on hm_control to hm_restore_reader;
 grant select(reason) on hm_suppression to hm_restore_reader;
 grant execute on function hm_check to hm_restore_reader;
@@ -775,7 +776,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       rows: [target],
     } = await reader.query(`select
       current_setting('transaction_read_only')='on' as frozen,
-      (select count(*)=15 and bool_and(row_security_active(oid) and relforcerowsecurity)
+      (select count(*)=16 and bool_and(row_security_active(oid) and relforcerowsecurity)
           from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'hm_%') as scoped,
       not has_column_privilege('hm_message','payload','SELECT')
       and not has_column_privilege('hm_template_version','definition','SELECT')

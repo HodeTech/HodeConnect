@@ -12,16 +12,18 @@ async function check() {
   } = process.env;
   const [profile, key, version, locale, contentId, ...extra] =
     process.argv.slice(2);
+  const probe = profile === "--probe" && process.argv.length === 3;
   if (
     !origin ||
     !scope ||
     !file ||
-    !profile ||
-    !key ||
-    !version ||
-    !/^[1-9]\d*$/.test(version) ||
-    !locale ||
-    extra.length
+    (!probe &&
+      (!profile ||
+        !key ||
+        !version ||
+        !/^[1-9]\d*$/.test(version) ||
+        !locale ||
+        extra.length))
   )
     throw Error();
   const mail = createMailClient({
@@ -36,6 +38,10 @@ async function check() {
       },
     }),
   });
+  if (probe) {
+    console.log(JSON.stringify(await mail.probe()));
+    return;
+  }
   const { scopes, credentialExpiresAt, limitPerMinute, recipientLimitPerHour } =
     await mail.capabilities();
   if (
@@ -44,10 +50,10 @@ async function check() {
   )
     throw Error();
   const entry = await mail.template(
-    profile,
-    key,
+    profile!,
+    key!,
     Number(version),
-    locale,
+    locale!,
     contentId,
   );
   console.log(

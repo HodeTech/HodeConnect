@@ -15,6 +15,18 @@ import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";
 import { platform, scoped, worker, services, gate } from "./private-fixture.js";
 import type { Work } from "../src/staff/work.js";
+import { type TestContext } from "node:test";
+import { once } from "node:events";
+import { Pool } from "pg";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { X509Certificate } from "node:crypto";
+import { server } from "../src/api/http.js";
+import { certificates } from "./tls-fixture.js";
+import { createMailClient } from "../scripts/integration/email.js";
+import { control, credentialId, certificateId } from "../src/access/control.js";
+const token = randomToken();
 export function installedWork(subject: string) {
   const data = JSON.parse(
     readFileSync("contracts/catalog/console.json", "utf8"),
@@ -28,7 +40,7 @@ export function installedWork(subject: string) {
       workload: digest(randomToken()),
       credentials: [
         {
-          sha256: digest(randomToken()),
+          sha256: digest(token),
           scopes: ["messages.write"],
           expiresAt: iso(Date.now() + 3600000),
         },
@@ -44,6 +56,7 @@ export function installedWork(subject: string) {
   } as unknown as Work;
 }
 export async function switchRoute(
+  t: TestContext,
   work: Work,
   generation: string,
   request: (
@@ -54,6 +67,17 @@ export async function switchRoute(
   archive: () => Promise<unknown>,
 ) {
   const { app } = work;
+  const dir = mkdtempSync(join(tmpdir(), "hc-probe-"));
+  const db = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(async () => {
+    rmSync(dir, { recursive: true, force: true });
+    await db.end();
+  });
+  certificates(dir);
+  const file = (name: string) => readFileSync(join(dir, name));
+  app.workload = new X509Certificate(file("client.pem")).fingerprint256
+    .replaceAll(":", "")
+    .toLowerCase();
   const { write, send, caller, body } = services(app);
   const client = { ...caller, peer: app.workload! };
   await write.ready(app);
@@ -144,6 +168,52 @@ export async function switchRoute(
   }
   await publish(4, "sink");
   await send.ready(app);
+  const s = scope(app),
+    key = credentialId(caller.key.sha256),
+    cert = certificateId(client.peer);
+  const op = (action: string, ...args: string[]) =>
+    control(db, [app], [action, s, ...args]);
+  const https = server([app], write, undefined, dir);
+  t.after(() => {
+    https.close();
+    https.closeAllConnections();
+  });
+  https.listen(0, "127.0.0.1");
+  await once(https, "listening");
+  const address = https.address();
+  assert(address && typeof address !== "string");
+  const mail = createMailClient({
+    origin: "https://127.0.0.1:" + address.port,
+    scope: s,
+    token,
+    tls: {
+      ca: file("ca.pem"),
+      cert: file("client.pem"),
+      key: file("client-key.pem"),
+    },
+  });
+  await assert.rejects(mail.probe());
+  const requestCheck = () => op("probe", "0", "LAB-1", key);
+  const race = await Promise.allSettled([requestCheck(), requestCheck()]);
+  assert.equal(race.filter((x) => x.status === "fulfilled").length, 1);
+  const receipt = await mail.probe();
+  const check = (await op("status")).checks[0]!;
+  assert.equal(check.id, receipt.receipt);
+  assert(check.completed);
+  await assert.rejects(write.probe(client, check.id, true));
+  await assert.rejects(mail.probe());
+  assert.equal(
+    (
+      await scoped(
+        worker,
+        app,
+        "select from hm_ledger where scope=$1 union all select from hm_message where scope=$1 union all select from hm_event where scope=$1",
+        [s],
+      )
+    ).length,
+    0,
+  );
+  await mail.capabilities();
   assert.equal((await write.templates(client)).templates.length, 1);
   const foreign = structuredClone(body);
   foreign.template.locale = "tr-TR";
@@ -179,4 +249,14 @@ export async function switchRoute(
   await assert.rejects(write.submit(client, body, randomToken()), {
     status: 503,
   });
+  const revoked = await op("certificate", "0", "LAB-2", cert);
+  assert(revoked.peers[0]?.revoked);
+  await assert.rejects(mail.capabilities());
+  const stopped = await op("stop", revoked.revision, "LAB-3");
+  assert(
+    stopped.stopped && stopped.paused && stopped.keys.every((k) => k.revoked),
+  );
+  await assert.rejects(op("resume", stopped.revision, "LAB-4"));
+  await assert.rejects(services(app).write.describe(client));
+  assert.equal(await dispatch(send, app, new Sink()), false);
 }

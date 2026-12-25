@@ -1,3 +1,4 @@
+import { credentialId, certificateId } from "./control.js";
 import { createPublicKey, verify } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import type { Pool, PoolClient } from "pg";
@@ -307,7 +308,7 @@ export async function publishBinding(pool: Pool, app: App) {
       )
         throw Error("Unapproved overlap");
       await db.query(
-        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
         [
           s,
           b.leaf.generation,
@@ -320,6 +321,17 @@ export async function publishBinding(pool: Pool, app: App) {
           b.policy.mode,
           b.leaf.policy,
           request?.spec.monthlyMicros,
+          request?.spec.route ?? app.route.type,
+          JSON.stringify(
+            [b.leaf, ...(b.leaf.previous ? [b.leaf.previous] : [])].flatMap(
+              (group) =>
+                [group, ...(group.extra ?? [])].map((pair) => ({
+                  key: credentialId(pair.credential),
+                  certificate: certificateId(pair.certificate),
+                  ...("until" in group ? { until: group.until } : {}),
+                })),
+            ),
+          ),
         ],
       );
     } else if (+old.observed >= +old.expires) throw Error("Expired binding");

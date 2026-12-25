@@ -56,6 +56,7 @@ async function route(
 ) {
   for (const header of [
     "authorization",
+    "x-hodeconnect-probe",
     "content-type",
     "idempotency-key",
     "content-encoding",
@@ -94,6 +95,19 @@ async function route(
   if (!raw.startsWith("/") || raw.includes("#")) bad();
   const [path, query] = raw.split("?", 2);
   if (raw.indexOf("?") !== raw.lastIndexOf("?")) bad();
+  const ticket = req.headers["x-hodeconnect-probe"];
+  if (
+    ticket !== undefined &&
+    (typeof ticket !== "string" ||
+      req.method !== "GET" ||
+      !["/v1/capabilities", "/v1/templates"].includes(path ?? "") ||
+      (ticket === "pending"
+        ? path !== "/v1/capabilities"
+        : !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+            ticket,
+          )))
+  )
+    bad();
   if (
     path === "/v1/template-library" ||
     path?.startsWith("/v1/template-library/")
@@ -120,6 +134,17 @@ async function route(
     Number(req.headers["content-length"] ?? 0) > 0
   )
     bad();
+  if (get && typeof ticket === "string") {
+    const templates = path === "/v1/templates";
+    const result = templates
+      ? await store.templates(caller)
+      : await store.describe(caller);
+    res.setHeader(
+      "X-HodeConnect-Probe",
+      await store.probe(caller, ticket, templates),
+    );
+    return result;
+  }
   if (get && path === "/v1/capabilities") return store.describe(caller);
   if (get && path === "/v1/templates") {
     need("messages.write");

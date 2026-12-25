@@ -7,28 +7,39 @@ import { digest, scope, type App } from "./registry.js";
 // A public identifier derived from the verifier. Never emit either token or verifier.
 export const credentialId = (verifier: string) =>
   digest(v1Namespace + ":credential:v1:" + verifier);
-export async function policy(db: PoolClient, s: string, id?: string) {
+export const certificateId = (peer: string) =>
+  digest(v1Namespace + ":certificate:v1:" + peer);
+export const stoppedSql = `exists(select from public.hm_control c where c.scope=$1 and c.action='stop'
+ and c.revision>coalesce((select after_stop from public.hm_binding where scope=$1 order by generation desc limit 1),0))`;
+export async function policy(
+  db: PoolClient,
+  s: string,
+  id?: string,
+  certificate?: string,
+) {
   const result = await db.query<{
+    stopped: boolean;
     paused: boolean;
     revoked: boolean;
     revision: string;
   }>(
-    `select coalesce((select action='pause' from public.hm_control
+    `select ${stoppedSql} stopped, coalesce((select action='pause' from public.hm_control
     where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused,
-    exists(select 1 from public.hm_control where scope=$1 and credential_id=$2) as revoked,
+    exists(select 1 from public.hm_control where scope=$1 and credential_id in ($2,$3)) as revoked,
     coalesce((select max(revision) from public.hm_control where scope=$1),0)::text as revision`,
-    [s, id],
+    [s, id, certificate],
   );
-  return result.rows[0]!;
+  const p = result.rows[0]!;
+  return { ...p, paused: p.stopped || p.paused };
 }
 
 const revision = z.string().regex(/^(0|[1-9]\d{0,17})$/);
 const ticket = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}$/);
 const command = z.union([
   z.tuple([z.literal("status"), z.string()]),
-  z.tuple([z.enum(["pause", "resume"]), z.string(), revision, ticket]),
+  z.tuple([z.enum(["pause", "resume", "stop"]), z.string(), revision, ticket]),
   z.tuple([
-    z.literal("revoke"),
+    z.enum(["revoke", "certificate", "probe"]),
     z.string(),
     revision,
     ticket,
@@ -46,8 +57,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     expiresAt: c.expiresAt,
     scopes: c.scopes,
   }));
-  if (id && !keys.some((key) => key.id === id))
-    throw new ControlConflict("Unknown credential");
+
   const db = await pool.connect();
   let discard = false;
   try {
@@ -63,22 +73,85 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         .rowCount
     )
       throw new Error("Scope or role unavailable");
+    type Identity = { key: string; certificate: string; until?: string };
+    const head = (
+      await db.query<{
+        generation: number;
+        revision: number;
+        route: string;
+        mode: string;
+        expires: Date;
+        recorded: Date;
+        proposal: string;
+        identities: Identity[];
+      }>(
+        "select generation,revision,route,mode,expires,recorded,proposal,identities from hm_binding where scope=$1 order by generation desc limit 1",
+        [s],
+      )
+    ).rows[0];
+    const peers =
+      head?.identities ??
+      (app.workload
+        ? [{ key: "", certificate: certificateId(app.workload) }]
+        : []);
+    if (
+      id &&
+      !(action === "certificate"
+        ? peers.some((x) => x.certificate === id)
+        : keys.some((x) => x.id === id))
+    )
+      throw new ControlConflict("Unknown identity");
     const before = await policy(db, s, id);
     if (action !== "status") {
       if (
         expected !== before.revision ||
         before.revoked ||
+        (before.stopped && ["resume", "stop", "probe"].includes(action)) ||
         (action === "resume" && !before.paused) ||
         (action === "pause" && before.paused)
       )
         throw new ControlConflict("Refresh status before acting");
-      await db.query(
-        `insert into public.hm_control(scope,revision,action,ticket,credential_id)
+      if (action === "probe") {
+        const pair = peers.find((x) => !x.until && x.key === id);
+        if (
+          !head ||
+          !pair ||
+          (await policy(db, s, id, pair.certificate)).revoked ||
+          !(
+            await db.query(
+              `insert into hm_probe(scope,generation,credential,certificate)
+            select $1,$2,$3,$4 where clock_timestamp()<$5::timestamptz and not exists(
+              select from hm_probe where scope=$1 and issued>clock_timestamp()-interval '2 minutes')`,
+              [s, head.generation, id, pair.certificate, head.expires],
+            )
+          ).rowCount
+        )
+          throw new ControlConflict("Check unavailable");
+      } else {
+        if (action === "stop") {
+          for (const key of keys) {
+            await db.query(
+              `insert into public.hm_control(scope,revision,action,ticket,credential_id)
+          select $1,coalesce(max(revision),0)+1,'revoke',$2,$3 from public.hm_control where scope=$1
+          having not coalesce(bool_or(credential_id=$3),false)`,
+              [s, issue, key.id],
+            );
+          }
+        }
+        await db.query(
+          `insert into public.hm_control(scope,revision,action,ticket,credential_id)
      values ($1,$2::bigint+1,$3,$4,$5)`,
-        [s, expected, action, issue, id],
-      );
+          [
+            s,
+            action === "stop" ? (await policy(db, s)).revision : expected,
+            action === "certificate" ? "revoke" : action,
+            issue,
+            id,
+          ],
+        );
+      }
     }
-    const { paused, revision } = await policy(db, s);
+    const { paused, revision, stopped } = await policy(db, s);
     const records = await db.query<{ credential_id: string }>(
       "select credential_id from public.hm_control where scope=$1 and action='revoke'",
       [s],
@@ -88,12 +161,20 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       "select revision,action,ticket,actor,recorded,credential_id from public.hm_control where scope=$1 order by revision desc limit 10",
       [s],
     );
+    const checks = await db.query(
+      "select id,issued,completed,generation,credential,certificate,issued+interval '2 minutes' deadline from hm_probe where scope=$1 order by issued desc limit 10",
+      [s],
+    );
     await db.query("commit");
     return {
       scope: s,
       enabledInRegistry: app.enabled,
       revision,
       paused,
+      stopped,
+      checks: checks.rows,
+      head,
+      peers: peers.map((x) => ({ ...x, revoked: revoked.has(x.certificate) })),
       keys: keys.map((k) => ({ ...k, revoked: revoked.has(k.id) })),
       recent: recent.rows,
     };

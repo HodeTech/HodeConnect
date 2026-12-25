@@ -23,7 +23,7 @@ export const command = z.discriminatedUnion("action", [
   }),
   z.strictObject({ action: z.literal("controls") }),
   z.strictObject({
-    action: z.enum(["pause", "revoke"]),
+    action: z.enum(["pause", "revoke", "stop", "probe", "certificate"]),
     ...change,
     revision: z.string().regex(/^(0|[1-9]\d{0,17})$/),
     key: z
@@ -248,9 +248,15 @@ export class Work {
     if (
       c.action === "controls" ||
       c.action === "pause" ||
-      c.action === "revoke"
+      c.action === "revoke" ||
+      c.action === "certificate" ||
+      c.action === "stop" ||
+      c.action === "probe"
     ) {
-      if ((c.action === "revoke" && !c.key) || (c.action === "pause" && c.key))
+      if (
+        c.action !== "controls" &&
+        ["revoke", "certificate", "probe"].includes(c.action) !== !!c.key
+      )
         throw new Denied(422);
       const args =
         c.action === "controls"
@@ -266,6 +272,18 @@ export class Work {
         revision: result.revision,
         enabled: result.enabledInRegistry,
         paused: result.paused,
+        stopped: result.stopped,
+        head: result.head,
+        peers: result.peers,
+        checks: result.checks,
+        recent: result.recent.map(
+          ({ action, revision, recorded, credential_id }) => ({
+            action,
+            revision,
+            recorded,
+            credential_id,
+          }),
+        ),
         keys: result.keys,
       };
     }

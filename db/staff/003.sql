@@ -1,5 +1,9 @@
 -- M4d-01. Preserve staff membership and the existing ordered migration ledger.
 begin;
+-- Reserve a separate operation slot for emergency containment.
+alter table staff.operation add column emergency boolean not null default false;
+drop index staff.uncertain;
+create unique index uncertain on staff.operation(scope,emergency) where state='pending';
 create table staff.creation(
  anchor text not null, person uuid references staff.person, generation uuid not null,
  membership int not null, expires timestamptz not null, primary key(anchor,person)

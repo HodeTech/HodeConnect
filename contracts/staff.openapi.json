@@ -91,10 +91,48 @@
                     }
                   }
                 },
-                "applicationSave": {
+                "stop": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
                     "operation": "664700d4-ef1a-411e-9883-dd98fbd01001",
+                    "command": {
+                      "action": "stop",
+                      "reason": "OPS-101",
+                      "confirm": "hodetech/sample/backend/development",
+                      "revision": "2"
+                    }
+                  }
+                },
+                "probe": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01002",
+                    "command": {
+                      "action": "probe",
+                      "reason": "OPS-102",
+                      "confirm": "hodetech/sample/backend/development",
+                      "revision": "2",
+                      "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    }
+                  }
+                },
+                "certificate": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01003",
+                    "command": {
+                      "action": "certificate",
+                      "reason": "OPS-103",
+                      "confirm": "hodetech/sample/backend/development",
+                      "revision": "2",
+                      "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    }
+                  }
+                },
+                "applicationSave": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01004",
                     "command": {
                       "action": "applicationSave",
                       "confirm": "hodetech/sample/backend/development",
@@ -155,7 +193,7 @@
                 "request": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01006",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01009",
                     "command": {
                       "action": "request",
                       "reason": "OPS-12",
@@ -169,7 +207,7 @@
                 "decide": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01007",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100a",
                     "command": {
                       "action": "decide",
                       "reason": "OPS-12",
@@ -182,7 +220,7 @@
                 "accept": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01008",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100b",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -194,7 +232,7 @@
                 "assign": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01009",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100c",
                     "command": {
                       "action": "assign",
                       "reason": "OPS-18",
@@ -208,7 +246,7 @@
                 "requestRole": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100a",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100d",
                     "command": {
                       "action": "requestRole",
                       "reason": "OPS-19",
@@ -221,7 +259,7 @@
                 "withdraw": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100b",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100e",
                     "command": {
                       "action": "withdraw",
                       "reason": "OPS-20",
@@ -233,7 +271,7 @@
                 "decline": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100c",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100f",
                     "command": {
                       "action": "decline",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -245,7 +283,7 @@
                 "cancel": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100d",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01010",
                     "command": {
                       "action": "cancel",
                       "reason": "OPS-21",
@@ -257,7 +295,7 @@
                 "suspend": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100e",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01011",
                     "command": {
                       "action": "suspend",
                       "reason": "OPS-22",
@@ -269,7 +307,7 @@
                 "remove": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100f",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01012",
                     "command": {
                       "action": "remove",
                       "reason": "OPS-23",
@@ -291,7 +329,7 @@
                 "switch": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01011",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01014",
                     "command": {
                       "action": "switch",
                       "scope": "hodetech/sample/backend/development"
@@ -301,7 +339,7 @@
                 "close": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01012",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01015",
                     "command": {
                       "action": "close",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088"
@@ -835,7 +873,10 @@
                                 "type": "string",
                                 "enum": [
                                   "pause",
-                                  "revoke"
+                                  "revoke",
+                                  "stop",
+                                  "probe",
+                                  "certificate"
                                 ]
                               },
                               "reason": {
@@ -1340,6 +1381,9 @@
                             "remove",
                             "pause",
                             "revoke",
+                            "stop",
+                            "certificate",
+                            "probe",
                             "create",
                             "save",
                             "publish",

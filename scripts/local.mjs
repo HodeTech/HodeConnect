@@ -202,13 +202,16 @@ async function prepare(port) {
   grant select,insert,update,delete on hm_message to hodeconnect;
   grant select,insert,delete on hm_event to hodeconnect;
   grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;
-  grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
+   grant select,update(opened,completed) on hm_probe to hodeconnect;
+grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
  grant select,insert on hm_key to hodeconnect;
  grant execute on function hm_check,hm_trust,hm_budget,hm_publish,hm_policies,hm_window,hm_prune_usage to hodeconnect;
  grant select,insert on hm_review,hm_attempt_receipt to hodeconnect;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
-  grant select(scope) on hm_stream to hm_operator;
+  grant select(scope,generation,revision,proposal,identities,mode,route,after_stop,expires,recorded) on hm_binding to hm_operator;
+grant select,insert(scope,generation,credential,certificate) on hm_probe to hm_operator;
+grant select(scope) on hm_stream to hm_operator;
   grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
     if (staff || test) {
       await admin.query(

@@ -147,7 +147,8 @@ try {
  grant select,insert,update,delete on hm_message to hodeconnect;
  grant select,insert,delete on hm_event to hodeconnect;
  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;
- grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
+  grant select,update(opened,completed) on hm_probe to hodeconnect;
+grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
  grant select,insert on hm_key to hodeconnect;
  grant execute on function hm_check,hm_trust,hm_budget,hm_publish,hm_policies,hm_window,hm_prune_usage to hodeconnect;
  grant select,insert on hm_review,hm_attempt_receipt to hodeconnect;

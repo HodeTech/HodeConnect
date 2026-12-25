@@ -14,7 +14,7 @@ import {
   Problem,
   iso,
 } from "../messages/model.js";
-import { credentialId, policy } from "../access/control.js";
+import { certificateId, credentialId, policy } from "../access/control.js";
 import {
   type App,
   scope,
@@ -277,18 +277,25 @@ export class Transactions {
     caller: Caller,
     right: Right | null,
     action: (t: Tx, paused: boolean) => Promise<T>,
+    receipt = false,
   ) {
     const { app, key } = caller;
     return this.run(
       app,
       async (t) => {
         await bound(t.db, app, caller, right === null);
-        const state = await policy(t.db, t.s, credentialId(key.sha256));
+        const state = await policy(
+          t.db,
+          t.s,
+          credentialId(key.sha256),
+          caller.peer ? certificateId(caller.peer) : undefined,
+        );
         t.now = this.deployment
           ? await primaryTime(t.db, this.clock)
           : new Date(this.clock());
         if (
           !app.credentials.includes(key) ||
+          state.stopped ||
           state.revoked ||
           Date.parse(key.expiresAt) <= +t.now
         )
@@ -297,7 +304,10 @@ export class Transactions {
           throw new Problem(403, "forbidden");
         return action(t, state.paused);
       },
-      right === null || right === "messages.read" || right === "events.read",
+      !receipt &&
+        (right === null ||
+          right === "messages.read" ||
+          right === "events.read"),
     );
   }
 }

@@ -127,6 +127,7 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
     method = "GET",
     body?: string,
     key?: string,
+    receipt?: { ticket: string },
   ): Promise<T> {
     try {
       return await new Promise<T>((resolve, reject) => {
@@ -144,6 +145,7 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
               rejectUnauthorized: true,
             }),
             headers: {
+              ...(receipt && { "X-HodeConnect-Probe": receipt.ticket }),
               Authorization: "Bearer " + token,
               "X-HodeConnect-Expected-Scope": scope,
               ...(key && {
@@ -182,7 +184,21 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
                     ),
                   );
                 else if (!response.complete || !valid(value)) fail();
-                else resolve(value);
+                else {
+                  if (receipt) {
+                    const id = response.headers["x-hodeconnect-probe"];
+                    if (
+                      typeof id !== "string" ||
+                      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+                        id,
+                      ) ||
+                      (receipt.ticket !== "pending" && id !== receipt.ticket)
+                    )
+                      return fail();
+                    receipt.ticket = id;
+                  }
+                  resolve(value);
+                }
               } catch {
                 reject(new MailError(status, undefined, wait));
               }
@@ -201,6 +217,40 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
     return "messages/" + id;
   }
   return {
+    async probe() {
+      if (!secure) throw new Error("Private mTLS required");
+      const ticket = { ticket: "pending" };
+      const verify = (x: Identity & { scopes: string[] }) =>
+        identity(x) === scope &&
+        Array.isArray(x.scopes) &&
+        x.scopes.length === 1 &&
+        typeof x.scopes[0] === "string";
+      const c = await call(
+        "capabilities",
+        verify,
+        "GET",
+        undefined,
+        undefined,
+        ticket,
+      );
+      if (c.scopes[0] === "messages.write") {
+        await call<{ templates: Template[] }>(
+          "templates",
+          (x) =>
+            Array.isArray(x.templates) &&
+            x.templates.length > 0 &&
+            x.templates.every(
+              (t) => t.owner === scope && identity(t.sender) === scope,
+            ),
+          "GET",
+          undefined,
+          undefined,
+          ticket,
+        );
+      } else
+        await call("capabilities", verify, "GET", undefined, undefined, ticket);
+      return { scope, right: c.scopes[0], receipt: ticket.ticket };
+    },
     capabilities: () =>
       call<
         Identity & {

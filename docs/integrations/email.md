@@ -254,3 +254,7 @@ Yeni özel profilde her isteğe X-HodeConnect-Expected-Scope ekleyin. Denetim mo
 ## M4d-07…09
 
 Seçili uygulamanın şablon listesi onaylı içerik sürümlerine ve dile daralır. Sağlayıcı ve maliyet sınırını istemci belirlemez. Rota değişiminde aynı iş anahtarı ve aynı gövdeyle sorgula. Yeni sağlayıcıya ikinci bir niyet açma. Gönderici alanı ve yanıt adresinin kabulü için [işletim adımlarını](../runbooks/private.md) izle.
+
+## M4d-10…12
+
+Özel ağdaki ürün sunucusunda yukarıdaki kapsam ve TLS dosyaları ile `pnpm mail:check --probe` çalıştır. Personelin açtığı denetimi bekleyen istemci ilk capabilities çağrısında `X-HodeConnect-Probe: pending` gönderir. Yanıttaki tek kullanımlık UUID aynı başlıkta, yazıcı için templates, diğer haklar için capabilities çağrısında geri verilir. Aynı sertifika, tek yetkili anahtar, kapsam ve nesil gerekir. Süre iki dakika. Yeni denetim olmadan tekrar 409 döner. Normal keşifte bu başlığı kullanma. Bir şablonun belirli sürümü ve alanları için ayrıca standart `mail:check` çağrısını çalıştır. İki denetim de gönderimsizdir. İletim kesilirse işlem numarasını operatörle karşılaştır. Kapalı erişimde gönderim kuyruğunu açma.

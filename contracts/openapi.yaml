@@ -17,12 +17,17 @@ paths:
   /v1/capabilities:
     parameters:
       - $ref: '#/components/parameters/ExpectedScope'
+      - $ref: '#/components/parameters/Probe'
     get:
       operationId: getCapabilities
       summary: Inspect the current credential and its application policies
       description: Requires an active unrevoked application token and the policy database. Lists configured grants even during a pause. Only messages.write can submit the listed templates.
       responses:
         '200':
+          headers:
+            X-HodeConnect-Probe:
+              description: Returned only for an authenticated connection check.
+              schema: { type: string, format: uuid }
           description: Caller context without secret values
           content:
             application/json:
@@ -37,12 +42,17 @@ paths:
   /v1/templates:
     parameters:
       - $ref: '#/components/parameters/ExpectedScope'
+      - $ref: '#/components/parameters/Probe'
     get:
       operationId: listTemplates
       summary: Inspect active template contracts for this application
       description: Requires messages.write. Lists one entry per active template and locale. revision identifies the grant source. Pass content unchanged with the scoped sender for this exact publication. No copy, credentials, destinations or revoked revisions.
       responses:
         '200':
+          headers:
+            X-HodeConnect-Probe:
+              description: Returned only for an authenticated connection check.
+              schema: { type: string, format: uuid }
           description: Authorized template contracts with standalone JSON Schema for client variables
           content:
             application/json:
@@ -201,6 +211,15 @@ components:
     WorkloadCertificate: {type: mutualTLS, description: "Required in addition to the bearer token on the private TLS 1.3 server only"}
     ApplicationToken: {type: http, scheme: bearer, description: "Opaque server credential scoped to organization, project, application and environment"}
   parameters:
+    Probe:
+      name: X-HodeConnect-Probe
+      in: header
+      required: false
+      description: Optional private mTLS connection check. Start with pending on capabilities, then echo the returned UUID on templates for a writer or capabilities for a reader. Requires the current signed application binding and an operator request. Never send this on ordinary discovery.
+      schema:
+        oneOf:
+          - { type: string, enum: [pending] }
+          - { type: string, format: uuid, pattern: '^[0-9a-f-]{36}$' }
     ExpectedScope:
       name: X-HodeConnect-Expected-Scope
       in: header

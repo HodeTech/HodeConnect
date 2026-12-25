@@ -819,7 +819,7 @@ export function tasks(ui, view, user, navigate) {
       result,
     );
   }
-  async function controls() {
+  async function controls(onStatus) {
     const c = await command("controls");
     const panel = box(
       "stack",
@@ -834,11 +834,17 @@ export function tasks(ui, view, user, navigate) {
           "row",
           el(
             "h2",
-            c.paused
-              ? t("Duraklatıldı", "Paused")
-              : c.enabled
-                ? t("Etkin", "Active")
-                : t("Yapılandırmada kapalı", "Disabled in configuration"),
+            c.stopped
+              ? t("Erişim durduruldu", "Access stopped")
+              : c.head && Date.parse(c.head.expires) <= Date.now()
+                ? t("Bağ süresi doldu", "Binding expired")
+                : c.head?.mode === "check"
+                  ? t("Kontrol kipi", "Check only")
+                  : c.paused
+                    ? t("Duraklatıldı", "Paused")
+                    : c.enabled
+                      ? t("Kayıtta etkin", "Registry enabled")
+                      : t("Yapılandırmada kapalı", "Disabled in configuration"),
           ),
           el("span", user.environment + " · r" + c.revision, "tag"),
         ),
@@ -938,8 +944,22 @@ export function tasks(ui, view, user, navigate) {
       );
       if (key)
         control.setAttribute("aria-label", label + " · " + key.slice(0, 12));
-      if (user.readonly) control.disabled = true;
+      if (user.readonly && name !== "stop") control.disabled = true;
       return control;
+    }
+    if (typeof onStatus === "function") {
+      onStatus(c, action);
+      if (!c.stopped)
+        panel.append(
+          action(
+            "stop",
+            t("Tüm erişimi durdur", "Stop all access"),
+            t(
+              "Bu ortamdaki tüm anahtarlar iptal edilir. Durum okumaları ve gönderim kapanır. İleti geri çağrılamaz. Yeniden açma yeni kimlik ve bağımsız inceleme gerektirir.",
+              "Revokes all keys for this environment and stops status reads and sending. Sent messages cannot be recalled. Reopening requires a new identity and independent review.",
+            ),
+          ),
+        );
     }
     if (!c.paused && c.enabled)
       panel.append(
@@ -968,8 +988,8 @@ export function tasks(ui, view, user, navigate) {
       el(
         "p",
         t(
-          "Yalnız seçilen anahtar iptal edilir. Yeni anahtarları da durdurmak için kapsamı duraklatın.",
-          "Revocation only affects the selected credential. Pause the scope to stop new credentials too.",
+          "Anahtar iptali yalnız seçilen kimliği etkiler. Duraklatma gönderimi, tam durdurma tüm ürün erişimini kapatır.",
+          "Revocation affects one credential. Pause blocks sending. Stop all access blocks every product operation.",
         ),
         "caption",
       ),

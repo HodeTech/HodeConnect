@@ -51,6 +51,8 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 
 ## M4d plan
 
+25 December 2026 · [M4d-10…12 · T58–60](phases/04d-application-access/qualification.md) · Kapsama bağlı bağlantı denetimi, sertifika iptali ve kalıcı durdurma. Field decision pending.
+
 25 December 2026 · [M4d-07…09 · T55–57](phases/04d-application-access/providers.md) · İmzalı uygulama talebi, iki sentetik rota, DNS ve tahsis denetimi. Field decision pending.
 
 25 December 2026 · [M4d-04…06 · T52–54](phases/04d-application-access/infrastructure.md) · Protected single-node profile, gated access generations and staged workload certificates. Field decision pending.

@@ -8,6 +8,21 @@ const operation = "664700d4-ef1a-411e-9883-dd98fbd01083",
 const examples = Object.fromEntries(
   [
     { action: "applicationStatus" },
+    { action: "stop", confirm: scope, reason: "OPS-101", revision: "2" },
+    {
+      action: "probe",
+      confirm: scope,
+      reason: "OPS-102",
+      revision: "2",
+      key: "a".repeat(64),
+    },
+    {
+      action: "certificate",
+      confirm: scope,
+      reason: "OPS-103",
+      revision: "2",
+      key: "b".repeat(64),
+    },
     {
       action: "applicationSave",
       subject: scope,
@@ -142,6 +157,9 @@ const schema = {
               "remove",
               "pause",
               "revoke",
+              "stop",
+              "certificate",
+              "probe",
               "create",
               "save",
               "publish",

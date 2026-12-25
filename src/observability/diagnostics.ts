@@ -1,3 +1,4 @@
+import { stoppedSql } from "../access/control.js";
 import { observeConnectionLoss } from "../access/database.js";
 import { profileLimits } from "../access/domains.js";
 import { join } from "node:path";
@@ -42,7 +43,7 @@ export async function snapshot(pool: Pool, app: App) {
     coalesce((select max(age) from outstanding where state='unknown'),0) as unknown,
     (select count(*)::int from outstanding where state='unknown') as held,
     coalesce((select max(age) from outstanding where state in ('submitted','delayed')),0) as awaiting,
-    coalesce((select action='pause' from public.hm_control where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused from public.hm_window() w`,
+    ${stoppedSql} or coalesce((select action='pause' from public.hm_control where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused from public.hm_window() w`,
       [scope(app), profileLimits(app)],
     );
     await db.query("commit");

@@ -252,6 +252,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   await assert.rejects(p.query("update staff.proposal set spec='{}'"));
   assert.equal((await p.query("select * from staff.application")).rowCount, 0);
   await switchRoute(
+    t,
     targetWork,
     generation,
     async (revision, spec, submit = true) => {

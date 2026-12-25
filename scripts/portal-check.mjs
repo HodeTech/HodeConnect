@@ -186,6 +186,79 @@ async function run() {
       }),
     );
     results.sort((a, b) => a - b);
+    const seed = new Pool({ connectionString: process.env.HC_DB });
+    const stream = await seed.connect();
+    try {
+      await stream.query("begin");
+      await stream.query("select set_config('hodeconnect.scope',$1,true)", [
+        scope,
+      ]);
+      await stream.query(
+        "insert into hm_stream(scope,key_check,safety) values($1,'bench',false)",
+        [scope],
+      );
+      await stream.query("commit");
+    } finally {
+      stream.release();
+      await seed.end();
+    }
+    const panelDb = await db.connect();
+    try {
+      await panelDb.query("begin");
+      const admin = (
+        await panelDb.query("select id from staff.person where subject='admin'")
+      ).rows[0].id;
+      await panelDb.query(
+        "select set_config('hc.anchor',$1,true),set_config('hc.creator',$2,true)",
+        [scope, admin],
+      );
+      await panelDb.query(
+        `insert into staff.application(scope,anchor,creator,revision,phase)
+       select 'hodetech/sample/app-'||lpad(i::text,5,'0')||'/development',$1,$2,1,'draft' from generate_series(1,10000) i`,
+        [scope, admin],
+      );
+      await panelDb.query(
+        `with ops as (insert into staff.operation(id,actor,scope,fingerprint,state,result)
+       select gen_random_uuid(),creator,anchor,scope,'applied','{}'::jsonb from staff.application returning *)
+       insert into staff.proposal select fingerprint,1,$1,id,'{"name":"Benchmark","route":"sink"}','draft','fixture' from ops`,
+        [generation],
+      );
+      await panelDb.query("commit");
+    } finally {
+      panelDb.release();
+    }
+    const work = new Work(
+      app,
+      "",
+      reports,
+      operator,
+      () => [],
+      async () => {
+        throw Error();
+      },
+    );
+    const listing = new Service(db, boundary, new Map([[scope, work]]));
+    const times = [];
+    await Promise.all(
+      tokens.map(async (session) => {
+        let after;
+        for (let i = 0; i < 50; i++) {
+          const start = performance.now();
+          const page = await listing.execute(session, {
+            scope,
+            command: { action: "applicationStatus", after },
+          });
+          times.push(performance.now() - start);
+          assert.equal(page.body.items.length, 20);
+          after = page.body.items.at(-1).scope;
+        }
+      }),
+    );
+    times.sort((a, b) => a - b);
+    console.log({
+      applicationReads: times.length,
+      applicationP95ms: times[949],
+    });
     const before = performance.now();
     people.splice(subjects.length);
     await update();
@@ -218,7 +291,11 @@ async function run() {
   });
   const ready = await Promise.race([once(api, "message"), once(api, "exit")]);
   assert.ok(ready[0]?.port);
-  explorer = createExplorer(app, writer, ready[0].port);
+  explorer = createExplorer(
+    { ...app, credentials: app.credentials.slice(0, 1) },
+    writer,
+    ready[0].port,
+  );
   const consoleOrigin = await listen(explorer, demo ? 3141 : 0, "http");
   const services = new Map(
     applications.map(({ app, token }) => [
@@ -654,6 +731,11 @@ async function run() {
     .locator(".application-choice")
     .getByText("Kapalı · kurulum bekliyor", { exact: true })
     .waitFor();
+  await click(admin, "Bağlantı");
+  await admin.getByText("pnpm mail:check --probe").waitFor();
+  await click(admin, "Sertifikalar");
+  await admin.getByText("Kayıtlı sertifika yok.").waitFor();
+  await click(admin, "Genel bakış ve API anahtarları");
   await admin.getByRole("button", { name: "Gönderimi durdur" }).click();
   await confirmAdmin();
   await admin.getByText("Duraklatıldı", { exact: true }).waitFor();
@@ -740,6 +822,12 @@ async function run() {
     );
     await click(page, "My account");
   }
+  await admin.locator('nav [data-name="controls"]').click();
+  await admin
+    .getByRole("button", { name: "Tüm erişimi durdur", exact: true })
+    .click();
+  await confirmAdmin();
+  await admin.getByText("Erişim durduruldu", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Two handlers, HTTPS OIDC, invitation, approval, session revocation, six roles and TR/EN passed",

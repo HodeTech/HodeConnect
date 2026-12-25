@@ -36,7 +36,16 @@ const editing = [
 ] as const;
 export const templateAction = (action: string) =>
   (editing as readonly string[]).includes(action);
-const operations = ["report", "find", "controls", "pause", "revoke"] as const;
+const operations = [
+  "report",
+  "find",
+  "controls",
+  "pause",
+  "revoke",
+  "stop",
+  "probe",
+  "certificate",
+] as const;
 const requests = ["requestRole", "withdraw"] as const;
 const review = ["decide", "approvals", "audit"] as const;
 export const capabilities = {
