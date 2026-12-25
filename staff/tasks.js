@@ -851,7 +851,12 @@ export function tasks(ui, view, user, navigate) {
                             "Disabled in configuration",
                           ),
           ),
-          el("span", user.environment + " · r" + c.revision, "tag"),
+          el(
+            "span",
+            (onStatus ? t("Sürüm ", "Revision ") : user.environment + " · r") +
+              c.revision,
+            "tag",
+          ),
         ),
         el(
           "p",
@@ -881,6 +886,8 @@ export function tasks(ui, view, user, navigate) {
         ),
       ),
     );
+    const overview = panel.lastElementChild;
+    const credentials = box("stack");
     const now = Date.now(),
       valid = c.keys.filter(
         (k) =>
@@ -899,7 +906,7 @@ export function tasks(ui, view, user, navigate) {
               ))),
       );
     const soon = valid.filter((k) => Date.parse(k.expiresAt) <= now + 86400000);
-    panel.append(
+    credentials.append(
       box(
         "card",
         el("h2", t("Erişim özeti", "Access summary")),
@@ -932,6 +939,11 @@ export function tasks(ui, view, user, navigate) {
       ),
     );
     function action(name, label, info, key) {
+      const section = {
+        probe: "connection",
+        revoke: "keys",
+        certificate: "certificates",
+      }[name];
       const control = button(
         label,
         async () => {
@@ -949,7 +961,7 @@ export function tasks(ui, view, user, navigate) {
               throw e;
             }
             if (e.status === 409) {
-              await navigate("controls", false, false, name === "probe");
+              await navigate("controls", false, false, section);
               notice(
                 t(
                   "Uygulama durumu değişti. Güncel durumu kontrol edin.",
@@ -961,19 +973,20 @@ export function tasks(ui, view, user, navigate) {
             }
             throw e;
           }
-          await navigate("controls", false, false, name === "probe");
+          await navigate("controls", false, false, section);
           notice(t("İşlem kaydedildi.", "Change recorded."));
         },
-        "danger",
+        name === "probe" ? "primary" : "danger",
       );
       if (key)
         control.setAttribute("aria-label", label + " · " + key.slice(0, 12));
       if (name === "stop") control.dataset.stop = "true";
+      if (name === "pause") control.dataset.pause = "true";
       if (user.readonly && name !== "stop") control.disabled = true;
       return control;
     }
     if (typeof onStatus === "function") {
-      onStatus(c, action);
+      onStatus(c, action, overview, credentials);
       if (!c.stopped)
         panel.append(
           action(
@@ -986,18 +999,20 @@ export function tasks(ui, view, user, navigate) {
           ),
         );
     }
-    if (!c.paused && c.enabled)
+    if (!c.stopped && !c.paused && c.enabled)
       panel.append(
         action(
           "pause",
-          t("Gönderimi durdur", "Pause sending"),
+          onStatus
+            ? t("Gönderimi duraklat", "Pause sending")
+            : t("Gönderimi durdur", "Pause sending"),
           t(
             "Yeni kabul ve gönderim durur. Devam için bağımsız kontrol gerekir.",
             "Stops admissions and dispatch. Independent review is required for resume.",
           ),
         ),
       );
-    if (c.paused)
+    if (c.paused && !c.stopped)
       panel.append(
         el(
           "p",
@@ -1008,7 +1023,10 @@ export function tasks(ui, view, user, navigate) {
           "attention",
         ),
       );
-    panel.append(
+    const keyList = box("card");
+    credentials.append(keyList);
+    panel.append(credentials);
+    keyList.append(
       el("h2", t("Uygulama anahtarları", "Application credentials")),
       el(
         "p",
@@ -1020,7 +1038,7 @@ export function tasks(ui, view, user, navigate) {
       ),
     );
     for (const key of c.keys)
-      panel.append(
+      keyList.append(
         box(
           "row credential",
           box(

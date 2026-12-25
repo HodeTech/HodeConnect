@@ -25,7 +25,7 @@ Aynı portal, aynı kurumsal oturum. Sol menüde **Kullanıcılar**, **Rol talep
 
 ## Yeni uygulama
 
-Tek uzun form yerine dört ekran. Her ekranda geri dönüş, ilerleme, doğrulama özeti ve açık **Taslak kaydet** işlemi bulunur. Başlık çalışma kapsamını sabit tutar. Uygulama adı değişebilir, kapsam kimliği tekrar kullanılamaz.
+Yeni kapalı kayıt için üç, kurulu uygulamanın ayarları için dört ekran. Yeni kayıtta içerik ve gönderici adımı kurulum sonrasına aittir. Her ekranda geri dönüş, ilerleme, doğrulama özeti ve açık **Taslak kaydet** işlemi bulunur. Başlık çalışma kapsamını sabit tutar. Uygulama adı değişebilir, kapsam kimliği tekrar kullanılamaz.
 
 1. **Uygulama ve ortam.** Yetkili proje, anlaşılır ad, teknik ad, ortam, iş amacı, sorumlu ekip, yedek kişi ve iki başlangıç yöneticisi. Yeni ortam için ayrı onaylı kurulum seç. Otomatik üretim seçme. Test kurulumunda veri sadece sentetiktir. Yetkili dağıtım yoksa taslağı sakla, kurulum talebi aç.
 2. **İçerik ve gönderici.** Yalnız seçilen projenin doğrulanmış envanterinden alan, gönderici, yanıt profili ve şablon seç. Yeni gönderici önerisini ayrı doğrula. Şablon satırında marka, dil, sürüm, zorunlu parametreler, örnek çıktı ve izin vermenin sonucunu göster. Henüz doğrulanmamış içeriğe yayın izni verme.
@@ -100,3 +100,15 @@ macOS arm64, Node 22, geçici PostgreSQL 16 ve Brave. [İki oturum](../../../../
 **M4d-01…03 · İlk tur** · `f63a9e3`. Hedef kurulumdan sonra ilk oluşturucuya görünürlük, eski yetkiyle dizin eşitleme, yanlış teknik ad, mobil seçim ve işlem sırasında düzenleme düzeltildi. 184 test geçti. [Dağıtım testi](../../../../scripts/deploy-check.mjs) 12. satırda kesinti ve korunmuş çalışan verisiyle devamı sınar. [Tarayıcı testi](../../../../scripts/portal-check.mjs) onay penceresi ve durum etiketini doğru hedefledikten sonra geçti.
 
 **M4d-02, M4d-03 · İkinci tur** · `b550c30`. Sözleşme ve [yayındaki içerik sürümü](../../../../src/staff/work.ts) ayrı bağlandı. İptal edilmiş anahtarlar, eski nesil, eksik SES kapasitesi, ilk düzenlemede sayfalama ve ekran okuyucuda ayırt edilemeyen satırlar düzeltildi. [İzin testi](../../../../test/platform.test.ts) sürüm değişimi ve eksik kapasiteyi sınar. [Rapor yetkileri](../../../../db/reports.sql) yalnız içerik dizini ve etkin sürüm üst verisi için genişler.
+
+## M4d-02 · Uygulama yönetimi deneyimi
+
+25 Aralık 2026 · `development` · `7f3c0dd` sonrası · T49–51, T58–59. [Personel kılavuzu](../../../runbooks/staff.md#uygulamalar) yönetici yolunu anlatır.
+
+- [Menü ve uygulama seçimi](../../../../staff/portal.js) mevcut oturumun yetkili kurulumlarını yeniden kullanır. [Genel bakış](../../../../staff/applications.js) seçili kaydı `currentOnly` ile ister. Diğer kurulumların durumu sorgulanmaz. Kurulu uygulama, henüz uygulanmamış talep ve kapalı kayıt ayrıdır. Her işlem kendi hedefi ve yetkisiyle doğrulanır.
+- [Bölüm seçimi](../../../../staff/portal.css) kullanılabilir genişliğe uyar. [İşlem kontrolleri](../../../../staff/tasks.js) anahtar, sertifika ve bağlantı işlemlerinden sonra ilgili bölüme döner. Envanter yüklenemezse mevcut bağımsız durdurma yolu korunur. Süresi geçen denetim yeniden doğrulama ister.
+- Yeni kurulumda boş izin adımı atlanır. Kurulu uygulamada şablon filtresi seçimi korur. Yetki, kopya, rota, kota ve bütçe değişiklikleri kayıt öncesinde gösterilir. USD girişinde en çok altı basamak kullanılır. API tam sayı `monthlyMicros` almaya devam eder. Özel API, yetki modeli, şema ve ürün sözleşmesi değişmedi.
+
+**Yerel doğrulama.** macOS arm64, Node 22, Brave ve yalıtılmış PostgreSQL 16. [Tarayıcı provası](../../../../scripts/portal-check.mjs) üç sentetik uygulamada arama, kapsam değiştirme, taslak, kapalı oluşturma, yetki farkları, tutar doğruluğu, iptal, geçmiş, envanter hatası ve dar ekranları kapsar. İlk geçişte filtre seçeneği ve satır aynı metni taşıyordu. Seçiciler ayrıldı. Yalnız şablon yetkili örnekle gönderim yetkili örnek ayrı kontrol edildi. Ana menü ve uygulama geçmişinin aynı isimle görünmesi giderildi. `pnpm test:portal` ve `pnpm test:staff` geçti. `pnpm verify` ile 189 hizmet ve 3 yardımcı test geçti. `pnpm docs:change --base 7f3c0dd` değişiklik kaydını doğruladı.
+
+**Kalan kanıt ve geri dönüş.** T50 için iki bağımsız kullanıcı turu ve gerçek ortam kabulü açık. Sorunda personel paneli varlıklarını birlikte önceki uyumlu sürüme döndürün. Kayıtları, durdurma durumunu ve erişim nesillerini koruyun.

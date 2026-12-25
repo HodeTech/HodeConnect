@@ -693,9 +693,17 @@ async function run() {
   await confirmAdmin();
   await admin.getByRole("heading", { name: "custom.admin-preview" }).waitFor();
   await admin.locator('nav [data-name="controls"]').click();
+  await click(admin, "Uygulama listesi");
+  assert.equal(
+    await admin.locator("#applications .application-choice").count(),
+    3,
+  );
+  assert.equal(await admin.locator("[data-stop]").count(), 0);
   await click(admin, "+ Yeni uygulama");
   for (const name of ["name", "slug", "purpose", "team", "backup"])
     await admin.fill("#view [name=" + name + "]", "demo");
+  if (process.platform === "darwin")
+    await admin.screenshot({ path: ".local/apps-setup.png", fullPage: true });
   const slug = admin.locator("#view [name=slug]");
   await slug.fill(products.at(-1).app.app);
   await click(admin, "İleri");
@@ -722,7 +730,20 @@ async function run() {
     admin,
     "İncele · " + full({ ...products.at(-1).app, app: "demo" }),
   );
-  for (let i = 0; i < 3; i++) await click(admin, "İleri");
+  await click(admin, "İleri");
+  const amount = admin.locator("#view [name=monthlyMicros]");
+  await amount.fill("0,1234567");
+  await click(admin, "İleri");
+  assert.equal(
+    await amount.evaluate((input) => input.validity.customError),
+    true,
+  );
+  await amount.fill("0,123456");
+  await click(admin, "İleri");
+  await admin.getByText("0,123456 USD", { exact: true }).waitFor();
+  await click(admin, "Geri");
+  assert.equal(await amount.inputValue(), "0,123456");
+  await click(admin, "İleri");
   await admin
     .getByRole("button", { name: "Kapalı oluştur", exact: true })
     .click();
@@ -731,12 +752,82 @@ async function run() {
     .locator(".application-choice")
     .getByText("Kapalı · kurulum bekliyor", { exact: true })
     .waitFor();
+  const lookup = admin.getByRole("searchbox", {
+    name: "Ürün, uygulama veya ortam ara",
+  });
+  await lookup.fill("RELAVIUM");
+  assert.equal(
+    await admin.locator("#applications .application-choice:visible").count(),
+    1,
+  );
+  await lookup.fill("");
+  await admin
+    .getByRole("searchbox", { name: "Ad veya teknik kapsam" })
+    .fill("unknown-demo");
+  await click(admin, "Filtrele");
+  await admin.getByText("Eşleşme yok", { exact: true }).waitFor();
+  await click(admin, "Temizle");
+  await admin
+    .locator(".application-choice")
+    .getByText("Kapalı · kurulum bekliyor", { exact: true })
+    .waitFor();
+  if (process.platform === "darwin")
+    await admin.screenshot({ path: ".local/apps-list.png", fullPage: true });
+  await admin.getByText("Kurulum ayrıntıları", { exact: true }).press("Enter");
+  await admin.getByText("0,123456 USD", { exact: true }).waitFor();
+  await click(admin, "Seçili uygulamaya dön");
+  await click(admin, "Ayarları düzenle");
+  for (const name of ["purpose", "team", "backup"])
+    await admin.fill("#view [name=" + name + "]", "Operations");
+  await click(admin, "İleri");
+  if (process.platform === "darwin")
+    await admin.screenshot({ path: ".local/apps-content.png", fullPage: true });
+  const templateFilter = admin.getByRole("searchbox", {
+    name: "Şablon, marka, dil veya gönderici ara",
+  });
+  await templateFilter.fill("nonexistent");
+  await admin.getByText("Eşleşen şablon yok.").waitFor();
+  await templateFilter.fill("tr-TR");
+  await admin.locator("#view .permission:visible input").first().check();
+  assert.equal(await templateFilter.inputValue(), "tr-TR");
+  await templateFilter.clear();
+  assert.equal(
+    await admin.locator("#view .permission input:checked").count(),
+    1,
+  );
+  await click(admin, "İleri");
+  if (process.platform === "darwin")
+    await admin.screenshot({ path: ".local/apps-cost.png", fullPage: true });
+  assert.equal(
+    await admin
+      .locator("label.permission")
+      .filter({ hasText: "messages.write" })
+      .count(),
+    0,
+  );
+  await admin
+    .locator("label.permission")
+    .filter({ hasText: "templates.manage" })
+    .click();
+  await click(admin, "İleri");
+  await admin.getByRole("button", { name: "Yayın talebi kaydet" }).waitFor();
+  if (process.platform === "darwin")
+    await admin.screenshot({ path: ".local/apps-review.png", fullPage: true });
+  admin.once("dialog", (d) => d.accept());
+  await click(admin, "Vazgeç");
   await click(admin, "Bağlantı");
+  await click(admin, "Durumu yenile");
+  await admin.getByText("Kurulumdan sonra nasıl denetlenir?").click();
   await admin.getByText("pnpm mail:check --probe").waitFor();
   await click(admin, "Sertifikalar");
   await admin.getByText("Kayıtlı sertifika yok.").waitFor();
-  await click(admin, "Genel bakış ve API anahtarları");
-  await admin.getByRole("button", { name: "Gönderimi durdur" }).click();
+  await click(admin, "Şablon izinleri");
+  await admin.getByRole("searchbox").fill("tr-TR");
+  assert.ok((await admin.locator(".app-record:visible").count()) > 0);
+  await click(admin, "API anahtarları");
+  await admin.getByText("Uygulama anahtarları", { exact: true }).waitFor();
+  await click(admin, "Genel bakış");
+  await admin.getByRole("button", { name: "Gönderimi duraklat" }).click();
   await confirmAdmin();
   await admin.getByText("Duraklatıldı", { exact: true }).waitFor();
   for (const width of [320, 390, 768, 1024, 1440]) {
@@ -795,7 +886,7 @@ async function run() {
           0,
         );
         await page
-          .getByLabel("Application section")
+          .getByLabel("Application section", { exact: true })
           .selectOption({ label: "Quota and budget" });
         await page.getByRole("heading", { name: "Quota and budget" }).waitFor();
         await click(page, "Message tracking");
@@ -828,6 +919,93 @@ async function run() {
     .click();
   await confirmAdmin();
   await admin.getByText("Erişim durduruldu", { exact: true }).waitFor();
+  await click(admin, "İşlem geçmişi");
+  const logSearch = admin.getByRole("searchbox");
+  await logSearch.fill("duraklat");
+  assert.equal(await admin.locator(".app-record:visible").count(), 1);
+  await logSearch.clear();
+  await admin.getByText("Gönderim duraklatıldı").waitFor();
+  await click(admin, "Uygulama listesi");
+  await admin
+    .locator("#applications .application-choice")
+    .filter({ hasText: "/sample/" })
+    .getByRole("button")
+    .click();
+  await Promise.all([
+    admin.waitForEvent("domcontentloaded"),
+    click(admin, "Uygulamayı aç"),
+  ]);
+  await admin.getByRole("heading", { name: "sample / backend" }).waitFor();
+  await admin.setViewportSize({ width: 320, height: 780 });
+  await click(admin, "English");
+  const mobileSection = admin.getByLabel("Application section", {
+    exact: true,
+  });
+  for (const value of [
+    "keys",
+    "grants",
+    "certificates",
+    "senders",
+    "history",
+    "limits",
+    "connection",
+    "overview",
+  ]) {
+    await mobileSection.selectOption(value);
+    await admin.waitForSelector("body:not([aria-busy])");
+    assert.equal(await mobileSection.inputValue(), value);
+    assert.equal(
+      await admin.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+      value,
+    );
+  }
+  await click(admin, "Edit settings");
+  for (const name of ["purpose", "team", "backup"])
+    await admin.fill("#view [name=" + name + "]", "Team");
+  await click(admin, "Next");
+  await admin.locator("#view .permission input").first().check();
+  await click(admin, "Next");
+  await admin
+    .locator("label.permission")
+    .filter({ hasText: "messages.write" })
+    .click();
+  await admin.locator("[name=monthlyMicros]").fill("0.000001");
+  await click(admin, "Next");
+  await admin.getByText("0.000001 USD", { exact: true }).waitFor();
+  assert.equal(
+    await admin
+      .getByRole("button", { name: "Request publication" })
+      .isEnabled(),
+    true,
+  );
+  assert.equal(
+    await admin.evaluate(
+      () => document.documentElement.scrollWidth > innerWidth,
+    ),
+    false,
+  );
+  if (process.platform === "darwin")
+    await admin.screenshot({ path: ".local/apps-phone.png", fullPage: true });
+  admin.once("dialog", (d) => d.accept());
+  await click(admin, "Cancel");
+  let unavailable = true;
+  await admin.route("**/staff/v1/command", async (route) => {
+    if (
+      unavailable &&
+      route.request().postDataJSON().command.action === "applicationStatus"
+    ) {
+      unavailable = false;
+      await route.fulfill({ status: 503, json: {} });
+    } else await route.fallback();
+  });
+  await click(admin, "Refresh");
+  await admin.getByText(/Inventory unavailable/).waitFor();
+  assert.equal(await admin.locator("[data-stop]").isEnabled(), true);
+  await click(admin, "Refresh");
+  await admin.getByRole("button", { name: "Edit settings" }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Two handlers, HTTPS OIDC, invitation, approval, session revocation, six roles and TR/EN passed",

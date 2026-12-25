@@ -105,6 +105,7 @@ function confirmChange(title, info, targetScope = user.scope) {
   apply.textContent = t("Onayla", "Confirm");
   cancel.onclick = () => dialog.close();
   const scope = form.elements.scope;
+  scope.setCustomValidity("");
   scope.oninput = () => scope.setCustomValidity("");
   return new Promise((resolve) => {
     dialog.onclose = () => resolve(null);
@@ -133,6 +134,7 @@ const ui = {
   notice,
   invalidField,
   confirmChange,
+  applicationList,
   leave,
   get readonly() {
     return user?.readonly;
@@ -1266,6 +1268,59 @@ function ask(label, info, fn) {
     ),
   );
 }
+function applicationList(fromControls = false) {
+  const grants = box("card", el("h2", t("Uygulamalarım", "My applications")));
+  grants.id = "applications";
+  grants.tabIndex = -1;
+  for (const grant of user.grants) {
+    const [, project, application, environment] = grant.scope.split("/");
+    const current = grant.scope === user.scope;
+    grants.append(
+      box(
+        "row application-choice",
+        box(
+          "name",
+          el("strong", project + " · " + application),
+          el("small", grant.scope, "mono"),
+        ),
+        ...(fromControls
+          ? [
+              el(
+                "span",
+                environment === "production" ? "⚠ " + environment : environment,
+                environment === "production" ? "tag stale" : "tag",
+              ),
+            ]
+          : []),
+        el("span", role(grant.role), "pill"),
+        current
+          ? el("b", t("Geçerli", "Current"))
+          : button(t("Geçiş yap", "Switch"), () =>
+              ask(
+                t("Uygulamayı aç", "Open application"),
+                grant.scope,
+                async () => {
+                  await command("switch", { scope: grant.scope });
+                  location.replace(fromControls ? "/?view=applications" : "/");
+                },
+              ),
+            ),
+      ),
+    );
+    if (fromControls) {
+      const row = grants.lastElementChild;
+      if (current) row.classList.add("selected-app");
+      else
+        row
+          .querySelector("button")
+          .setAttribute(
+            "aria-label",
+            t("Geçiş yap · ", "Switch · ") + grant.scope,
+          );
+    }
+  }
+  return grants;
+}
 function account() {
   const root = box(
     "stack",
@@ -1449,39 +1504,8 @@ function account() {
       );
     root.append(other);
   }
-  if (user.grants.length > 1 || !user.scope) {
-    const grants = box("card", el("h2", t("Uygulamalarım", "My applications")));
-    grants.id = "applications";
-    grants.tabIndex = -1;
-    for (const grant of user.grants)
-      grants.append(
-        box(
-          "row application-choice",
-          box(
-            "name",
-            el(
-              "strong",
-              grant.scope.split("/")[1] + " · " + grant.scope.split("/")[2],
-            ),
-            el("small", grant.scope, "mono"),
-          ),
-          el("span", role(grant.role), "pill"),
-          grant.scope === user.scope
-            ? el("b", t("Geçerli", "Current"))
-            : button(t("Geçiş yap", "Switch"), () =>
-                ask(
-                  t("Uygulamayı aç", "Open application"),
-                  grant.scope,
-                  async () => {
-                    await command("switch", { scope: grant.scope });
-                    location.replace("/");
-                  },
-                ),
-              ),
-        ),
-      );
-    if (user.grants.length) root.append(grants);
-  }
+  if (user.grants.length > 1 || (!user.scope && user.grants.length))
+    root.append(applicationList());
   const sessions = box("card", el("h2", t("Açık oturumlar", "Sessions")));
   for (const s of user.sessions) {
     const own = s.id === user.id;
@@ -1556,13 +1580,13 @@ async function logout(target) {
     await navigate("account");
   }
 }
-async function navigate(name, push = false, known = false, connection = false) {
+async function navigate(name, push = false, known = false, appView) {
   if (!leave()) return;
   dirty = false;
   const old = epoch;
   if (name === "account" && !known) await refresh();
   current = name;
-  if (push) history.pushState({ name }, "", "/");
+  if (push) history.pushState({ name, appView }, "", "/");
   for (const b of $("nav").children)
     b.setAttribute("aria-current", String(b.dataset.name === name));
   const menu = $("#menu");
@@ -1573,7 +1597,7 @@ async function navigate(name, push = false, known = false, connection = false) {
   view.replaceChildren(el("p", t("Yükleniyor…", "Loading…")));
   try {
     const content = await (name === "controls"
-      ? applications(ui, user, flows.controls, navigate, connection)
+      ? applications(ui, user, flows.controls, navigate, appView)
       : name === "account"
         ? account()
         : name === "library"
@@ -1649,7 +1673,11 @@ async function start() {
         $("#applications")?.focus();
       }),
     );
-  const first = current ?? (user.offers.length ? "account" : screens()[0]);
+  const fromList =
+    location.search === "?view=applications" && screens().includes("controls");
+  const first =
+    current ??
+    (fromList ? "controls" : user.offers.length ? "account" : screens()[0]);
   history.replaceState({ name: first }, "", "/");
   await navigate(first, false, true);
 }
@@ -1684,7 +1712,7 @@ window.onpopstate = (e) => {
     return;
   }
   if (user && !busy && screens().includes(e.state?.name))
-    run(() => navigate(e.state.name));
+    run(() => navigate(e.state.name, false, false, e.state.appView));
 };
 async function observe() {
   if (user && !busy && !document.hidden) {

@@ -30,7 +30,7 @@
 | ID | State | Teslimat ve sorumlu | Cases | Plan |
 | --- | --- | --- | --- | --- |
 | M4d-01 | blocked | Platform ve erişim. Proje içinde oluşturma yetkisi, uygulama ve ortam kaydı, taslak, değişmez sürüm, geçiş ve geri dönüş | T09, T39, T49 | [Kayıt ve yetki](portal.md) |
-| M4d-02 | blocked | Ürün ve UX. Mevcut panelde liste, kurulum, ayrıntılar, izinli rol görünümleri, iki dil ve erişilebilirlik | T44, T45, T50 | [Panel akışları](portal.md) |
+| M4d-02 | blocked | Ürün ve UX. Mevcut panelde liste, kurulum, ayrıntılar, izinli rol görünümleri, iki dil, erişilebilirlik ve kurulum ile etkin erişimin ayrıldığı yönetici deneyimi | T44, T45, T50 | [Panel akışları](portal.md) |
 | M4d-03 | blocked | Backend ve katalog. Gönderici, yanıt profili, izinli şablon ve sürüm, anahtar başına en dar API yetkisi, yayın farkı | T03, T32, T34, T51 | [Sözleşme](portal.md) |
 | M4d-04 | blocked | Altyapı. Tek CX23 üretim profili, mevcut makinenin devri, özel ağ, VPN, trafik kuralları, maliyet ve CX33 geçişi | T16, T40, T52, T60 | [Ağ ve kurulum](infrastructure.md) |
 | M4d-05 | blocked | Platform ve güvenlik. Merkezi sır yönetimi, ilk kimlik teslimi, süreli API anahtarları ve Hetzner iş yüklerine geçici AWS rolleri | T12, T19, T53 | [Sır yaşam döngüsü](infrastructure.md) |

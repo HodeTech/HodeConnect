@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-02** · The [Applications workspace](docs/roadmap/phases/04d-application-access/portal.md) separates installed applications from drafts, shows the selected environment and access state, and supports three-step registration, four-step settings and exact USD input. [Staff guide](docs/runbooks/staff.md). No API or migration change.
+
 - **25 December 2026 · M4d-01…12** · [Four implementation steps and eight local review rounds](docs/roadmap/phases/04d-application-access/README.md). Apply the [staff 003 and service 011 upgrade](docs/engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade) before starting the new binaries. Production requires [signed access bindings](docs/runbooks/private.md). [Field acceptance](docs/roadmap/phases/04d-application-access/qualification.md) and product rollout remain open.
 
 - **M4d-10…12** · [Kapsama bağlı bağlantı denetimi, sertifika iptali ve kalıcı durdurma](docs/roadmap/phases/04d-application-access/qualification.md)

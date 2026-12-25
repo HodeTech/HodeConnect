@@ -51,6 +51,8 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 
 ## M4d plan
 
+25 December 2026 · M4d-02 · T49–51, T58–59 · [Applications browser rehearsal](phases/04d-application-access/portal.md) against the local portal after `7f3c0dd`. The synthetic directory, drafts, key rights, USD amounts, mobile sections and inventory outage are covered. Independent usability and field acceptance remain open.
+
 25 December 2026 · [M4d-10…12 · T58–60](phases/04d-application-access/qualification.md) · Kapsama bağlı bağlantı denetimi, sertifika iptali ve kalıcı durdurma. Field decision pending.
 
 25 December 2026 · [M4d-07…09 · T55–57](phases/04d-application-access/providers.md) · İmzalı uygulama talebi, iki sentetik rota, DNS ve tahsis denetimi. Field decision pending.

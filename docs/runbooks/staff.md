@@ -32,6 +32,16 @@
 
 `admin` veya `approver` önceki ve istenen rolü, iş kaydını ve bitişi inceler. Karar kaydıyla onaylar veya reddeder. İsteyen kendi talebini onaylayamaz. Onay rolü tek işlemde değiştirir, eski oturumları kapatır ve süreyi uzatmaz. Ret, geri çekme ve talep zaman aşımı mevcut üyeliği değiştirmez. Yönetici atamaları bu kuyruğa düşmez. Eski 001 kurulumundan devreden onaysız davetler ilk kurallarıyla sonuçlandırılır.
 
+### Uygulamalar
+
+**Uygulamalar** menüsü seçili ürün ve ortamı açar. İşlem öncesi üstteki dört parçalı kimliği kontrol edin. Dar ekranda özetin hemen altındaki bölüm listesini kullanın.
+
+1. **Uygulama listesi** ile yetkiniz olan kurulumları ürün, uygulama veya ortama göre arayın. **Geçiş yap** ile hedefi kontrol edip onaylayın. Hedefteki rolünüz menüye erişebiliyorsa Uygulamalar açılır. Alttaki **Taslaklar ve kurulum talepleri** yalnız seçili kapsamdaki kayıtları gösterir. Burada filtreleme veya inceleme oturumunuzu başka uygulamaya taşımaz.
+2. **Yeni uygulama** için oluşturma izni gerekir. Teknik adı, amacı, ekibi ve yedek sorumluyu girin. Rota ve bütçeyi seçin. **Taslak kaydet** ile daha sonra devam edebilir veya son adımda **Kapalı oluştur** seçebilirsiniz. Dizin ve altyapı kurulumu ayrı yürütülür.
+3. **Ayarları düzenle** kurulu uygulamanın ayar teklifini açar. Şablonları marka, dil ve göndericiye göre süzün. Her seçili içerik kopyaları desteklemiyorsa CC/BCC kapanır. Yalnız bu uygulamanın seçilebilir API yetkileri görünür. Aylık bütçeyi USD cinsinden, binlik ayırıcı olmadan yazın. `0,125` ile `0.125` aynı tutardır. Değişiklikleri inceleyip tam kapsamı ve iş kaydını girin. **Yayın talebi kaydet** doğrudan erişim sağlamaz.
+4. **Bağlantı** bölümünde uygun kimlikle denetimi açın ve [ürün sunucusu adımlarını](../integrations/email.md) izleyin. **İşlem geçmişi** uygulama olaylarını, ana menüdeki **Erişim geçmişi** personel işlemlerini gösterir.
+5. **Gönderimi duraklat** yeni kabul ve gönderimi durdurur. **API anahtarları** bölümündeki iptal tek anahtarı etkiler. **Tüm erişimi durdur** tüm ürün erişimini sonlandırır. [Yeniden açma](private.md) için yeni kimlikler ve bağımsız inceleme gerekir.
+
 ### Görev ekranları
 
 - **Teslimat** ekranında dönem ve veri zamanını kontrol edin. **İnceleme**, **Sırada** ve **Sağlayıcıda** gruplarında gönderici profili, durum, adet ve son değişiklikten beri en uzun süreyi karşılaştırın. Uygulama duraklatma ve anahtar iptalinde tam kapsamı ve iş kaydını doğrulayın. Tekrar açma bağımsız operatör işlemidir.
