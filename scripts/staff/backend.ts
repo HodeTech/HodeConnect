@@ -16,6 +16,7 @@ import { sesProfile } from "../../src/delivery/ses/profile.js";
 
 import { command, type Command, Work } from "../../src/staff/work.js";
 function requiredRoles(action: Command["action"]) {
+  if (["stop", "probe", "certificate"].includes(action)) throw new Denied();
   if (action === "profile") return;
   if (action === "report") return ["operations", "finance"] as const;
   if (action === "find") return ["operations", "support"] as const;

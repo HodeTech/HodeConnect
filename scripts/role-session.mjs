@@ -30,7 +30,7 @@ export function session(raw) {
   };
   const pin = sessionPin(data);
   const left = +approvedSession(data, pin).expiration - Date.now();
-  if (!(left >= 60000 && left <= 3600000)) throw Error();
+  if (!(left >= 60000 && left <= 3605000)) throw Error();
   return { pin, data };
 }
 function prepare() {

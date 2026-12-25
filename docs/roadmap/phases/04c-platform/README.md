@@ -1,6 +1,6 @@
 # M4c · Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı
 
-**25 Aralık 2026 · Yerel uygulama ve iki turlu incelemeler tamamlandı. Saha kabulü bekleniyor.** [`pnpm demo:portal` ile yalıtılmış giriş](../../../runbooks/staff.md#yalıtılmış-panel-denemesi) geçici veri ve sentetik kimlik kullanır. Özel kurulum personel verisini PostgreSQL’de saklar. Mevcut dört sunuculu modüle ek olarak [M4d’de tek CX23 ile üretim](../04d-application-access/infrastructure.md) planlandı. Önceden bildirilen CX22’nin envanteri ayrıca doğrulanacak. Yönetilen kurulum, kurumsal hesap, üretim yazma ve gönderim açık değil.
+**25 Aralık 2026 · Yerel uygulama ve iki turlu incelemeler tamamlandı. Saha kabulü bekleniyor.** [`pnpm demo:portal` ile yalıtılmış giriş](../../../runbooks/staff.md#yalıtılmış-panel-denemesi) geçici veri ve sentetik kimlik kullanır. Özel kurulum personel verisini PostgreSQL’de saklar. Mevcut dört sunuculu modüle ek olarak [M4d’de tek CX23 ile üretim](../04d-application-access/infrastructure.md) planlandı. Helsinki’deki CX23 için devralma öncesi koruma, disk ve ağ kontrolleri gerekir. Yönetilen kurulum, kurumsal hesap, üretim yazma ve gönderim açık değil.
 
 [Panel taslağını aç](preview.html) · [Kullanıcı akışları ve ölçüm](experience.md) · [Mimari karar 0015](../../../decisions/0015-staff-platform.md) · [Dağıtım ve kurtarma](delivery.md) · [Kabul senaryoları](../../acceptance.md#m4c-plan)
 
@@ -39,6 +39,8 @@
 | 2 · M4c-03…05 | `1828464` | `3c81f22` | `27376b6` | [Erişim yaşam döngüsü](access.md). Gerçek WebAuthn, kurum dizini, iptal süresi ve bağımsız arşiv açık. |
 | 3 · M4c-06, 07 | `58d5080` | `142397f` | `5a22f08` | [Tarayıcı, tasarım ve süreler](experience.md). Son adımda ölçülen açılış kayması da giderildi. Çalışanlar, yardımcı teknolojiler ve hedef yükle kabul açık. |
 | 4 · M4c-08…10 | `01906cb` | `7b9ed52` | `ec32ff2` | [Paket, kurulum ve kurtarma](delivery.md). Korumalı yayın, saha birimleri ve yetkileri, iki ortam, hedef süreler ve bağımsız karar açık. |
+
+**M4c-02…10 · 25 Aralık 2026.** İlk inceleme tablosundan sonraki `0e2536f`, `e64d66f`, `80a10a4` ve `359d440` değişiklikleri ile `2d9c567` üzerindeki portal [PR 4 doğrulamasına](../04d-application-access/pr4-review.md) dahildir.
 
 **Sıradaki saha işi.** Platform ve ürün sorumluları M0 bütçe, veri ve operasyon sınırlarını, gerçek kimlik sağlayıcısını ve bağımsız inceleyicileri belirler. GitHub korumaları ve Sonar sonucu doğrulanır. Ancak bundan sonra özel hedefte kurulum, iptal, geri dönüş ve kullanıcı denemeleri yapılır. Hata durumunda dışarıdan dondur, [kurtarma prosedürünü](../../../runbooks/recovery.md) kullan. M2, M2b ve M4b kabulü olmadan faz kapanmaz.
 

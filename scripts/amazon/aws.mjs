@@ -2,6 +2,7 @@
 // nor the panel receives the CLI environment or any AWS credentials.
 import { execFile } from "node:child_process";
 import { isDeepStrictEqual, promisify } from "node:util";
+import { fingerprint } from "../../dist/src/platform/plan.js";
 import { resources } from "../../dist/scripts/ses/plan.js";
 import { sessionFolder } from "./setup.mjs";
 import { existsSync, writeFileSync, rmSync } from "node:fs";
@@ -26,6 +27,8 @@ export const awsEnv = {
   AWS_LOGIN_CACHE_DIRECTORY: join(config, "login"),
   AWS_EC2_METADATA_DISABLED: "true",
   AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: "true",
+  AWS_RETRY_MODE: "standard",
+  AWS_MAX_ATTEMPTS: "3",
   AWS_PAGER: "",
   AWS_CLI_AUTO_PROMPT: "off",
 };
@@ -39,13 +42,27 @@ async function aws(...args) {
       { env: awsEnv, timeout: 20000 },
     );
     return JSON.parse(stdout);
-  } catch {
-    throw new Error(
-      "AWS " +
-        args.slice(0, 2).join(" ") +
-        " başarısız. Oturum için pnpm dev:login çalıştırın.",
-    );
+  } catch (error) {
+    let hint = "Bağlantı veya yanıt denetlenemedi.";
+    if (!awsBinary || error.code === "ENOENT") hint = "AWS CLI bulunamadı.";
+    else if (/Throttl|TooManyRequests/.test(error.stderr))
+      hint = "İstek sıklığı sınırı aşıldı.";
+    else if (/AccessDenied|Unauthorized/.test(error.stderr))
+      hint = "İşlem yetkisini kontrol edin.";
+    else if (/Expired|login|credentials/i.test(error.stderr))
+      hint = "Oturum için pnpm dev:login çalıştırın.";
+    throw new Error("AWS " + args.slice(0, 2).join(" ") + " · " + hint);
   }
+}
+export async function sandboxReady(call = aws) {
+  const status = await call("sesv2", "get-account");
+  return (
+    status.ProductionAccessEnabled === false &&
+    status.SendingEnabled === true &&
+    status.EnforcementStatus === "HEALTHY" &&
+    status.SendQuota?.Max24HourSend - status.SendQuota?.SentLast24Hours >= 1 &&
+    status.SendQuota?.MaxSendRate >= 1
+  );
 }
 // Read-only account/identity snapshot. No role assumption or delivery permission.
 export async function mailStatus(domains, call = aws) {
@@ -424,6 +441,26 @@ export async function checkAWS(app, bindings, call = aws) {
     "SNS olay biçimi",
   );
   // Recheck the deployed role and restrict both temporary sessions again.
+  const inspect = (cmd) => call("iam", cmd, "--role-name", bindings.senderRole);
+  const [{ Role }, inline, attached] = await Promise.all([
+    inspect("get-role"),
+    inspect("list-role-policies"),
+    inspect("list-attached-role-policies"),
+  ]);
+  requireCheck(
+    Role?.Arn ===
+      "arn:aws:iam::" + r.account + ":role/" + bindings.senderRole &&
+      Role.AssumeRolePolicyDocument &&
+      fingerprint({
+        trust: Role.AssumeRolePolicyDocument,
+        boundary: Role.PermissionsBoundary ?? null,
+      }) === bindings.senderTrust &&
+      !inline.IsTruncated &&
+      !attached.IsTruncated &&
+      isDeepStrictEqual(inline.PolicyNames, [bindings.policy]) &&
+      isDeepStrictEqual(attached.AttachedPolicies, []),
+    "gönderici rolü ve güven kararı",
+  );
   const policy = await call(
     "iam",
     "get-role-policy",
@@ -434,8 +471,12 @@ export async function checkAWS(app, bindings, call = aws) {
   );
   const rules = policy.PolicyDocument?.Statement;
   const resources = [
-    ses + "identity/*",
-    ses + "configuration-set/" + r.configurationSet,
+    ...new Set([
+      ses + "configuration-set/" + r.configurationSet,
+      ...[domain, ...domains, ...addresses].map(
+        (name) => ses + "identity/" + name,
+      ),
+    ]),
   ];
   const tracking = disableTrackingGrant(r.region);
   requireCheck(
@@ -445,15 +486,24 @@ export async function checkAWS(app, bindings, call = aws) {
     "açılma ve tıklama takibini kapatma yetkisi",
   );
   const grant = rules.find((rule) => rule?.Action === "ses:SendEmail");
+  const condition = {
+    StringEquals: { "ses:FromAddress": sender },
+    "ForAllValues:StringLike": { "ses:Recipients": recipients },
+    Null: { "ses:Recipients": "false" },
+    Bool: { "aws:SecureTransport": "true" },
+  };
+  const allowed =
+    grant?.Condition?.["ForAllValues:StringLike"]?.["ses:Recipients"];
   requireCheck(
     grant?.Effect === "Allow" &&
-      grant.Condition?.StringEquals?.["ses:FromAddress"] === sender &&
-      grant.Condition?.Null?.["ses:Recipients"] === "false" &&
-      grant.Condition?.Bool?.["aws:SecureTransport"] === "true" &&
-      Object.keys(grant.Condition).length === 3 &&
+      Array.isArray(allowed) &&
+      isDeepStrictEqual([...allowed].sort(), [...recipients].sort()) &&
+      isDeepStrictEqual(grant.Condition, {
+        ...condition,
+        "ForAllValues:StringLike": { "ses:Recipients": allowed },
+      }) &&
       Array.isArray(grant.Resource) &&
-      grant.Resource.length === resources.length &&
-      resources.every((v) => grant.Resource.includes(v)),
+      isDeepStrictEqual([...grant.Resource].sort(), [...resources].sort()),
     "gönderici yetkisi veya izinli alıcı",
   );
   return {
@@ -463,20 +513,8 @@ export async function checkAWS(app, bindings, call = aws) {
       {
         Effect: "Allow",
         Action: "ses:SendEmail",
-        Resource: [
-          ...new Set([
-            ses + "configuration-set/" + r.configurationSet,
-            ...[domain, ...domains, ...addresses].map(
-              (name) => ses + "identity/" + name,
-            ),
-          ]),
-        ],
-        Condition: {
-          StringEquals: { "ses:FromAddress": sender },
-          "ForAllValues:StringLike": { "ses:Recipients": recipients },
-          Null: { "ses:Recipients": "false" },
-          Bool: { "aws:SecureTransport": "true" },
-        },
+        Resource: resources,
+        Condition: condition,
       },
       tracking,
     ],

@@ -38,7 +38,15 @@ export async function applications(ui, user, controls, navigate, appView) {
     );
     return panel;
   }
-  const inv = data.inventory;
+  let inv = data.inventory;
+  const normalize = (value) =>
+    value.trim().toLowerCase().replaceAll("ı", "i").replaceAll("\u0307", "");
+  const remember = (section) =>
+    globalThis.history.replaceState(
+      { name: "controls", appView: section },
+      "",
+      "/?view=applications&section=" + encodeURIComponent(section),
+    );
   const root = box("stack applications");
   const phases = {
     stale: t("Kurulum değişti · inceleyin", "Setup changed · review"),
@@ -154,8 +162,10 @@ export async function applications(ui, user, controls, navigate, appView) {
     return text;
   };
 
-  if (showList) renderList();
-  else renderDetails();
+  if (showList) {
+    remember("list");
+    renderList();
+  } else renderDetails();
   return root;
 
   function filterTemplates(target, rows) {
@@ -170,9 +180,9 @@ export async function applications(ui, user, controls, navigate, appView) {
     const empty = hint(t("Eşleşen şablon yok.", "No matching templates."));
     empty.setAttribute("role", "status");
     empty.hidden = true;
-    const texts = rows.map((row) => row.textContent.toLowerCase());
+    const texts = rows.map((row) => normalize(row.textContent));
     search.oninput = () => {
-      const value = search.value.trim().toLowerCase();
+      const value = normalize(search.value);
       rows.forEach((row, i) => (row.hidden = !texts[i].includes(value)));
       empty.hidden = rows.some((row) => !row.hidden);
     };
@@ -192,23 +202,24 @@ export async function applications(ui, user, controls, navigate, appView) {
       head.matches &&
       Date.parse(head.expires) > now &&
       !status.stopped;
-    const publication = status.stopped
-      ? t("Erişim durduruldu", "Access stopped")
-      : status.paused
-        ? t("Duraklatıldı", "Paused")
-        : !status.enabled
-          ? t("Yapılandırmada kapalı", "Disabled in configuration")
-          : !head
-            ? user.provider === "sink"
-              ? t("Yerel test etkin", "Local test enabled")
-              : t("İmzalı yapılandırma yok", "No signed configuration")
-            : !head.matches
-              ? t("Yapılandırma eşleşmiyor", "Configuration mismatch")
-              : !current
-                ? t("Yapılandırmanın süresi doldu", "Configuration expired")
-                : head.mode === "check"
-                  ? t("Yalnız bağlantı denetimi", "Connection checks only")
-                  : t("Etkin politika", "Active policy");
+    function publicationLabel() {
+      if (status.stopped) return t("Erişim durduruldu", "Access stopped");
+      if (status.paused) return t("Duraklatıldı", "Paused");
+      if (!status.enabled)
+        return t("Yapılandırmada kapalı", "Disabled in configuration");
+      if (!head)
+        return user.provider === "sink"
+          ? t("Yerel test etkin", "Local test enabled")
+          : t("İmzalı yapılandırma yok", "No signed configuration");
+      if (!head.matches)
+        return t("Yapılandırma eşleşmiyor", "Configuration mismatch");
+      if (!current)
+        return t("Yapılandırmanın süresi doldu", "Configuration expired");
+      return head.mode === "check"
+        ? t("Yalnız bağlantı denetimi", "Connection checks only")
+        : t("Etkin politika", "Active policy");
+    }
+    const publication = publicationLabel();
     const selected = data.items.find((x) => x.scope === user.scope);
     const summary = box("card app-summary");
     const scopeText = el("small", undefined, "mono");
@@ -233,6 +244,32 @@ export async function applications(ui, user, controls, navigate, appView) {
           const page = await command("applicationStatus", {
             currentOnly: true,
           });
+          if (
+            page.controlRevision !== status.revision ||
+            page.generation !== head?.generation
+          ) {
+            await refresh();
+            notice(
+              t(
+                "Durum değişti. Yeniden inceleyin.",
+                "Status changed. Review again.",
+              ),
+              true,
+            );
+            return;
+          }
+          if (head?.requested && !page.effective) {
+            notice(
+              t(
+                "İmzalı ayarlar arşivde doğrulanamadı. Yayın kaydını inceleyin.",
+                "Signed settings could not be verified in the archive. Review the publication.",
+              ),
+              true,
+            );
+            return;
+          }
+          data = page;
+          inv = page.inventory;
           wizard(page.items[0], true);
         }),
       );
@@ -272,7 +309,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         summaryStatus,
         box(
           "app-actions",
-          el("small", time(now)),
+          el("small", t("Veri anı · ", "As of · ") + time(now)),
           button(t("Yenile", "Refresh"), refresh),
         ),
       ),
@@ -478,15 +515,13 @@ export async function applications(ui, user, controls, navigate, appView) {
         seenChecks.has(item.credential) ||
         (item.completed && Date.parse(item.deadline) <= now);
       seenChecks.add(item.credential);
-      const result = old
-        ? t("Geçmiş denetim", "Historical check")
-        : !live
-          ? t("Tekrar doğrulayın", "Verify again")
-          : item.completed
-            ? t("Bağlantı doğrulandı", "Connection verified")
-            : Date.parse(item.deadline) <= now
-              ? t("Yanıt alınamadı", "No response")
-              : t("Yanıt bekleniyor", "Awaiting response");
+      let result = t("Yanıt bekleniyor", "Awaiting response");
+      if (old) result = t("Geçmiş denetim", "Historical check");
+      else if (!live) result = t("Tekrar doğrulayın", "Verify again");
+      else if (item.completed)
+        result = t("Bağlantı doğrulandı", "Connection verified");
+      else if (Date.parse(item.deadline) <= now)
+        result = t("Yanıt alınamadı", "No response");
       latestCheck ??= result;
       checks.append(
         box(
@@ -521,7 +556,9 @@ export async function applications(ui, user, controls, navigate, appView) {
         {
           pause: t("Gönderim duraklatıldı", "Sending paused"),
           resume: t("Gönderim sürdürüldü", "Sending resumed"),
-          revoke: t("Anahtar iptal edildi", "Key revoked"),
+          revoke: status.peers.some((p) => p.certificate === item.credential_id)
+            ? t("Sertifika iptal edildi", "Certificate revoked")
+            : t("Kimlik iptal edildi", "Identity revoked"),
           stop: t("Tüm erişim durduruldu", "All access stopped"),
           certificate: t("Sertifika iptal edildi", "Certificate revoked"),
         }[item.action] ?? item.action,
@@ -553,8 +590,7 @@ export async function applications(ui, user, controls, navigate, appView) {
             ? time(check.completed)
             : t("Tamamlanmadı", "Incomplete")),
       );
-    const normalize = (value) =>
-      value.trim().toLocaleLowerCase(tr ? "tr-TR" : "en-US");
+
     if (!events.length)
       history.append(hint(t("Henüz bir işlem yok.", "No changes yet.")));
     else {
@@ -850,7 +886,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     ]
       .map((x) => (typeof x === "number" ? x : Date.parse(x)))
       .filter((x) => x > now);
-    const staleAt = Math.min(now + 120000, ...timestamps);
+    const staleAt = Math.min(now + 30000, ...timestamps);
     function expireSnapshot() {
       if (Date.now() < staleAt || summary.dataset.stale) return;
       summary.dataset.stale = "1";
@@ -874,6 +910,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       const [name, label, body] =
         pages.find(([name]) => name === id) ?? pages[0];
       activeSection = name;
+      remember(name);
       section.value = name;
       content.replaceChildren(body);
       content.setAttribute("aria-label", label);
@@ -922,10 +959,9 @@ export async function applications(ui, user, controls, navigate, appView) {
       grants.firstChild.after(find, none);
       find.oninput = () => {
         for (const row of choices)
-          row.hidden = !row
-            .querySelector(".mono")
-            .textContent.toLowerCase()
-            .includes(find.value.trim().toLowerCase());
+          row.hidden = !normalize(row.textContent).includes(
+            normalize(find.value),
+          );
         none.hidden = choices.some((row) => !row.hidden);
       };
     }
@@ -974,7 +1010,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       t("Sağlayıcı", "Provider"),
     );
     const results = box("stack");
-    results.setAttribute("aria-live", "polite");
+    const count = el("output");
     const filterButton = button(t("Filtrele", "Filter"), async () =>
       load(filters()),
     );
@@ -995,6 +1031,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         filterButton,
         reset,
       ),
+      count,
       results,
     );
     const filters = () => ({
@@ -1015,6 +1052,9 @@ export async function applications(ui, user, controls, navigate, appView) {
       }
     }
     function rows(page, previous = filters(), cursors = []) {
+      count.textContent =
+        t("Bu sayfadaki kayıt sayısı · ", "Records on this page · ") +
+        page.items.length;
       results.replaceChildren();
       reset.hidden = !(
         previous.phase ||
@@ -1125,20 +1165,22 @@ export async function applications(ui, user, controls, navigate, appView) {
     ];
     const order = installed ? [0, 1, 2, 3] : [0, 2, 3];
     const opener = document.activeElement;
+    const baseline = installed ? data.effective?.spec : undefined;
     const s = structuredClone(
-      item?.spec ?? {
-        name: installed ? user.app : "",
-        team: "",
-        backup: "",
-        purpose: "",
-        grants: [],
-        keys: [],
-        copies: false,
-        route: user.provider,
-        second: 1,
-        day: Math.min(100, inv.limits.day),
-        monthlyMicros: Math.min(1000000, inv.limits.monthlyMicros),
-      },
+      item?.spec ??
+        baseline ?? {
+          name: installed ? user.app : "",
+          team: "",
+          backup: "",
+          purpose: "",
+          grants: [],
+          keys: [],
+          copies: false,
+          route: installed ? (head?.route ?? user.provider) : user.provider,
+          second: 1,
+          day: Math.min(100, inv.limits.day),
+          monthlyMicros: Math.min(1000000, inv.limits.monthlyMicros),
+        },
     );
     const labels = {
       name: t("Görünen ad", "Display name"),
@@ -1220,15 +1262,14 @@ export async function applications(ui, user, controls, navigate, appView) {
     const title = h("");
     const current = el("strong", "", "mono");
     const progress = el("ol", undefined, "app-steps");
+    const draftTitle = item
+      ? t("Taslağı düzenle", "Edit draft")
+      : t("Yeni uygulama", "New application");
     const formHead = box(
       "row",
       el(
         "h1",
-        installed
-          ? t("Uygulama ayarları", "Application settings")
-          : item
-            ? t("Taslağı düzenle", "Edit draft")
-            : t("Yeni uygulama", "New application"),
+        installed ? t("Uygulama ayarları", "Application settings") : draftTitle,
       ),
       button(
         showList ? t("Listeye dön", "Back to list") : t("Vazgeç", "Cancel"),
@@ -1380,6 +1421,41 @@ export async function applications(ui, user, controls, navigate, appView) {
           spec: s,
           submit,
         });
+      } catch (error) {
+        if (![409, 412].includes(error.status)) throw error;
+        const page = await command("applicationStatus", {
+          search: subject().split("/")[2],
+        });
+        const remote = page.items.find((row) => row.scope === subject());
+        const conflict = box(
+          "card attention",
+          h(t("Kayıt değişti", "Record changed")),
+          hint(
+            t(
+              "Sizin girişiniz → sunucudaki değer. Kaydetmek için güncel kaydı açın.",
+              "Your entry → server value. Reopen the latest record before saving.",
+            ),
+          ),
+        );
+        if (remote)
+          for (const k of Object.keys(s)) {
+            if (JSON.stringify(remote.spec[k]) !== JSON.stringify(s[k]))
+              conflict.append(
+                fact(
+                  labels[k],
+                  describe(k, s[k]) + " → " + describe(k, remote.spec[k]),
+                ),
+              );
+          }
+        conflict.append(
+          button(t("Güncel kaydı aç", "Open latest"), () =>
+            navigate("controls", false, false, installed ? "overview" : "list"),
+          ),
+        );
+        conflict.tabIndex = -1;
+        form.prepend(conflict);
+        conflict.focus();
+        return;
       } finally {
         form.inert = false;
       }
@@ -1594,9 +1670,45 @@ export async function applications(ui, user, controls, navigate, appView) {
           for (const key of ["keys", "grants", "copies"])
             form.append(fact(labels[key], describe(key, s[key])));
         }
-        if (item) {
+        form.append(fact(t("Hedef ortam", "Target environment"), subject()));
+        if (installed) {
+          const additions = ["keys", "grants"].flatMap((k) =>
+            s[k]
+              .filter((v) => !baseline?.[k].includes(v))
+              .map((v) => describe(k, [v])),
+          );
+          if (s.copies && !baseline?.copies) additions.push("CC / BCC");
+          form.append(
+            fact(
+              t("Eklenen haklar", "Additional rights"),
+              additions.join(" · ") || "—",
+            ),
+          );
+          if (!baseline)
+            form.append(
+              hint(
+                t(
+                  "İmzalı talep yok. Tüm seçimler yeni hak sayılır.",
+                  "No signed request. All selections count as new rights.",
+                ),
+              ),
+            );
+          if (status.stopped || status.paused)
+            form.append(
+              el(
+                "strong",
+                t(
+                  "Erişim veya gönderim durdurulmuş. Bu kayıt durdurmayı kaldırmaz.",
+                  "Access or sending is on hold. Saving will not lift it.",
+                ),
+                "attention",
+              ),
+            );
+        }
+        const compare = baseline ?? item?.spec;
+        if (compare) {
           const changes = Object.keys(s).filter(
-            (k) => JSON.stringify(s[k]) !== JSON.stringify(item.spec[k]),
+            (k) => JSON.stringify(s[k]) !== JSON.stringify(compare[k]),
           );
           form.append(
             el(
@@ -1608,7 +1720,7 @@ export async function applications(ui, user, controls, navigate, appView) {
             form.append(
               fact(
                 labels[k],
-                describe(k, item.spec[k]) + " → " + describe(k, s[k]),
+                describe(k, compare[k]) + " → " + describe(k, s[k]),
               ),
             );
         }
@@ -1682,6 +1794,13 @@ export async function applications(ui, user, controls, navigate, appView) {
             ),
           );
         }
+      }
+      if (next.disabled) {
+        const blockers = Array.from(
+          form.querySelectorAll(".attention"),
+          (node, index) => (node.id = "app-blocker-" + index),
+        );
+        next.setAttribute("aria-describedby", blockers.join(" "));
       }
       next.type = "submit";
       foot.append(next);

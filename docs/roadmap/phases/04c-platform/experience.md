@@ -88,7 +88,7 @@ Aşağıdakiler **önerilen hedeflerdir**. Yerel ölçümler aşağıdadır. Sah
 | EN 768 | 668 / 676 | 0,1190 → 0,0013 | 24 / 16 |
 | EN 1440 | 668 / 664 | 0,1034 → 0,0004 | 16 / 16 |
 
-İlk açılışta başlık ve menü gelince boş ana alan kayıyordu. [Stil değişikliği](../../../../staff/portal.css) alanı ilk içerik belli olunca gösterir. [Sayfa](../../../../staff/index.html) ortak iki modülü daha erken ister. Girdiyle ilişkili olmayan kaymaların toplamı ve tek dil değişikliğinin en uzun olay süresi laboratuvar göstergesidir. Saha CLS ve INP sonucu olarak kullanma. Aynı makinede başka yerel testler de çalıştı. Son listeleme tekrarı 13,40 ms p95, tam eşitlemede toplu çıkarma 74,48 ms. Ölçümleri hedef altyapıda farklı kullanıcılar ve erişilebilirlik araçlarıyla yenile.
+İlk açılışta başlık ve menü gelince boş ana alan kayıyordu. [Stil değişikliği](../../../../staff/portal.css) alanı ilk içerik belli olunca gösterir. [Sayfa](../../../../staff/index.html) güncel sürümde menü, editör, görevler ve uygulamalar için dört modülü önceden yükler. Girdiyle ilişkili olmayan kaymaların toplamı ve tek dil değişikliğinin en uzun olay süresi laboratuvar göstergesidir. Saha CLS ve INP sonucu olarak kullanma. Aynı makinede başka yerel testler de çalıştı. Son listeleme tekrarı 13,40 ms p95, tam eşitlemede toplu çıkarma 74,48 ms. Ölçümleri hedef altyapıda farklı kullanıcılar ve erişilebilirlik araçlarıyla yenile.
 
 ## Ortak e-posta ekranları
 
@@ -109,3 +109,5 @@ M4c-06, M4c-07 · T03, T09, T13, T37, T41–45. [Portal](../../../../staff/porta
 [Tarayıcı provası](../../../../scripts/portal-check.mjs) yönetici daveti ve ataması, rol talebi, kesilen işlem, uygulama geçişi ve farklı ürünlerin önizlemelerini sınar. [Ortak ekran provası](../../../../scripts/staff-check.mjs) yerel profil, klavye, şablon sürümleri ve CSV tutarlarını doğrular. `pnpm test:portal` ve `pnpm test:staff` için macOS arm64, Brave, Playwright ve geçici PostgreSQL 16 kullanıldı. Sentetik hesaplar ve çevrimdışı teslimat. Bağımsız kullanılabilirlik, yardımcı cihaz ve saha ölçümü açık. Geri dönüşte yazmayı durdur, [002 uyumluluğunu](../../../engineering/delivery.md#staff-schema-002) koruyan sunucu ve arayüz paketini birlikte kullan.
 
 **25 Aralık 2026 · M4c-06, M4c-07 · T44–45.** Yeni yönetici görünümünde `pnpm bench:portal` ile 10.000 kişi ve 20 eşzamanlı oturumda 1.000 okumanın p95 süresi 14,45 ms, toplu ayrılma 78,63 ms. `pnpm bench:browser` ile tek kapsamlı yönetici başlangıcı ve dil değiştirme, Türkçe ve İngilizce, soğuk ve tekrar yükleme, 390/768/1440 piksel, her grupta 30 örnek. 360 yüklemede grup p75 LCP aralığı 684–696 ms, en yüksek p75 düzen kayması 0,00284 altında ve etkileşim süresi 16 ms. Bu yalnız tarayıcı laboratuvarı ölçümüdür. Ürün seçimi, gerçek kimlik sağlayıcısı ve gerçek kullanıcı etkileşimleri bu sürelerin dışındadır.
+
+**M4c-06, M4c-07 · PR 4.** [Güncel tarayıcı ölçümü](../04d-application-access/pr4-review.md) mobil bölüm değiştirmeyi ve ayar sihirbazını da içerir.

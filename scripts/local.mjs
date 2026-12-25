@@ -26,14 +26,25 @@ const staff = process.argv[2] === "staff";
 const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
 function childArguments() {
-  if (web) return ["scripts/portal-check.mjs", process.argv[2]];
-  if (integration) return ["--test", "dist/test/integration.test.js"];
-  if (platform) return ["--test", "dist/test/identity.test.js"];
+  if (web)
+    return [
+      "scripts/portal-check.mjs",
+      process.argv[2],
+      ...(process.argv[3] === "--smoke" ? ["--smoke"] : []),
+    ];
+  if (integration)
+    return ["--test", "--test-timeout=90000", "dist/test/integration.test.js"];
+  if (platform)
+    return ["--test", "--test-timeout=90000", "dist/test/identity.test.js"];
   if (load) return ["scripts/load.mjs", ...process.argv.slice(3)];
   if (demo) return ["dist/src/main.js"];
   if (review) return ["scripts/review.mjs"];
   if (bench) return ["scripts/quota.mjs"];
-  return ["--test", ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js"];
+  return [
+    "--test",
+    "--test-timeout=90000",
+    ses ? "dist/test/ses-*.test.js" : "dist/test/*.test.js",
+  ];
 }
 const usage =
   "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
@@ -209,10 +220,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
  grant select,insert on hm_review,hm_attempt_receipt to hodeconnect;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
-  grant select(scope,generation,revision,proposal,identities,mode,route,after_stop,expires,recorded,monthly,registry) on hm_binding to hm_operator;
-grant select,insert(scope,generation,credential,certificate) on hm_probe to hm_operator;
-grant select(scope) on hm_stream to hm_operator;
-  grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);
+  ${readFileSync("db/operator.sql", "utf8")}`);
     if (staff || test) {
       await admin.query(
         `create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;

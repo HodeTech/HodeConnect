@@ -37,7 +37,7 @@ variable "installation" {
       can(regex("^[1-9][0-9]*$", var.installation.project)) &&
       var.installation.monthly_cents > 0 && var.installation.monthly_cents <= var.installation.ceiling_cents &&
       can(regex("^10\\.[0-9]{1,3}\\.0\\.0/16$", var.installation.network)) && can(cidrhost(var.installation.network, 2)) &&
-      var.installation.network != "10.238.0.0/16" &&
+      try(cidrhost(var.installation.network, 0) != "10.238.0.0" && format("%s/16", cidrhost(var.installation.network, 0)) == var.installation.network, false) &&
       alltrue([for v in [var.installation.staff, var.installation.product, var.installation.egress] :
         try("${cidrhost(v, 0)}/32" == v && can(cidrnetmask(v)) &&
       !can(regex("^(0|10|127|169[.]254|172[.](1[6-9]|2[0-9]|3[01])|192[.]168|100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|22[4-9]|2[3-5][0-9])[.]", v)), false)]) &&
@@ -59,7 +59,7 @@ data "hcloud_server" "existing" {
   id    = local.cfg.server_id
   lifecycle {
     postcondition {
-      condition     = self.id == local.cfg.server_id && can(cidrnetmask("${self.ipv4_address}/32")) && self.server_type == local.cfg.size && self.name == local.cfg.name && self.location == local.cfg.location && self.delete_protection && self.rebuild_protection
+      condition     = self.id == local.cfg.server_id && can(cidrnetmask("${self.ipv4_address}/32")) && self.server_type == local.cfg.size && self.name == local.cfg.name && self.location == local.cfg.location && self.delete_protection && self.rebuild_protection && coalesce(self.ipv6_address, "none") == "none" && self.primary_disk_size >= 40 && alltrue([for k, v in local.labels : try(self.labels[k] == v, false)])
       error_message = "Unexpected or unprotected server. Stop and reconcile the inventory."
     }
   }
@@ -78,6 +78,7 @@ resource "hcloud_network" "private" {
   }
 }
 resource "hcloud_network_subnet" "host" {
+  lifecycle { prevent_destroy = true }
   network_id   = hcloud_network.private.id
   network_zone = "eu-central"
   type         = "cloud"
@@ -93,6 +94,15 @@ resource "hcloud_firewall" "vpn" {
       protocol   = "udp"
       port       = rule.key
       source_ips = [rule.value]
+    }
+  }
+  dynamic "rule" {
+    for_each = { 51820 = local.cfg.staff, 51821 = local.cfg.product }
+    content {
+      direction       = "out"
+      protocol        = "udp"
+      port            = rule.key
+      destination_ips = [rule.value]
     }
   }
   rule {

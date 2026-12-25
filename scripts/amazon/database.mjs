@@ -122,23 +122,31 @@ async function install(root, path, profilePin, name, manage) {
   let container;
   try {
     if (existsSync(path)) throw new Error("Existing installation");
-    const password = randomToken();
-    container = manage(
-      [
-        "run",
-        "-d",
-        "--label",
-        setupLabel + "=" + token,
-        "--name",
-        name,
-        "-p",
-        "127.0.0.1::5432",
-        "-e",
-        "POSTGRES_PASSWORD",
-        image,
-      ],
-      { POSTGRES_PASSWORD: password },
-    );
+    // Only the first start needs a bootstrap secret. Keep it inside the
+    // container's tmpfs until the new database accepts connections.
+
+    container = manage([
+      "run",
+      "-d",
+      "--label",
+      setupLabel + "=" + token,
+      "--name",
+      name,
+      "-p",
+      "127.0.0.1::5432",
+      "--entrypoint",
+      "/bin/sh",
+      image,
+      "-ec",
+      'if [ ! -s "$PGDATA/PG_VERSION" ]; then umask 077; head -c 36 /dev/urandom | base64 > /dev/shm/bootstrap; export POSTGRES_PASSWORD_FILE=/dev/shm/bootstrap; fi; exec docker-entrypoint.sh postgres',
+    ]);
+    const password = manage([
+      "exec",
+      container,
+      "sh",
+      "-ec",
+      "until test -s /dev/shm/bootstrap; do sleep 0.1; done; cat /dev/shm/bootstrap",
+    ]);
     const passwords = Object.fromEntries(
       roles.map((role) => [role, randomBytes(32).toString("hex")]),
     );
@@ -164,6 +172,8 @@ async function install(root, path, profilePin, name, manage) {
           await pause(250);
         }
       }
+      manage(["exec", container, "rm", "/dev/shm/bootstrap"]);
+      await admin.query("alter role postgres password null");
       await admin.query(
         "create role hm_migrator nosuperuser nobypassrls noinherit;grant create on database postgres to hm_migrator;grant create on schema public to hm_migrator;set role hm_migrator",
       );
@@ -182,11 +192,8 @@ async function install(root, path, profilePin, name, manage) {
         );
       await admin.query(readFileSync("db/roles.sql", "utf8"));
       await admin.query(
-        `grant select(scope,generation,revision,proposal,identities,mode,route,after_stop,expires,recorded,monthly,registry) on hm_binding to hm_operator;
-grant select,insert(scope,generation,credential,certificate) on hm_probe to hm_operator;
-grant select(scope) on hm_stream to hm_operator;
-        grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;
-        ` + readFileSync("db/reports.sql", "utf8"),
+        readFileSync("db/operator.sql", "utf8") +
+          readFileSync("db/reports.sql", "utf8"),
       );
     } finally {
       await admin?.end();
@@ -256,7 +263,13 @@ function localPort(id) {
 }
 function url(role, password, port) {
   return (
-    "postgres://" + role + ":" + password + "@127.0.0.1:" + port + "/postgres"
+    "postgres://" +
+    role +
+    ":" +
+    encodeURIComponent(password) +
+    "@127.0.0.1:" +
+    port +
+    "/postgres"
   );
 }
 export async function controller(db, app, until) {

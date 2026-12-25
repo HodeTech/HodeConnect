@@ -10,7 +10,7 @@ const { sql, checksum, bundle } = migrations((name) =>
 );
 export { bundle };
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
-const decision = z.strictObject({
+export const decision = z.strictObject({
   policy: z.literal("hc-install-v1"),
   operation: z.uuid(),
   sequence: z.int().positive(),
@@ -77,7 +77,9 @@ async function transaction(db, body) {
     await body();
     await db.query("commit");
   } catch (error) {
-    await db.query("rollback");
+    await db
+      .query("rollback")
+      .catch(() => console.error("Rollback unconfirmed"));
     throw error;
   }
 }
@@ -170,7 +172,8 @@ export async function deploy(db, value, input, trust, supervise) {
   requireState(
     (await db.query("select pg_try_advisory_lock(78001,3) as ok")).rows[0].ok,
   );
-  let pending = false;
+  let pending = false,
+    failed = false;
   try {
     await transaction(db, () => db.query(init));
     const {
@@ -272,18 +275,27 @@ export async function deploy(db, value, input, trust, supervise) {
     pending = false;
     return d.operation;
   } catch (error) {
+    failed = true;
     if (pending) {
       try {
         await supervise("freeze", d, plan);
-      } finally {
+      } catch {
+        console.error("Freeze unconfirmed. Isolate the host.");
+      }
+      try {
         await db.query(
           "update hc_release.log set status='held' where operation=$1 and status='pending'",
           [d.operation],
         );
+      } catch {
+        console.error("Release ledger unconfirmed. Reconcile before restart.");
       }
     }
     throw error;
   } finally {
-    await db.query("select pg_advisory_unlock(78001,3)");
+    await db.query("select pg_advisory_unlock(78001,3)").catch((error) => {
+      if (!failed) throw error;
+      console.error("Controller lock release unconfirmed");
+    });
   }
 }

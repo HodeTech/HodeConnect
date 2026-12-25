@@ -6,7 +6,13 @@ import { rmSync, existsSync, renameSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { createExplorer } from "../../dist/scripts/explorer/server.js";
 import { randomToken } from "../../dist/src/access/registry.js";
-import { state, checkAWS, sessions, reviewWindow } from "./aws.mjs";
+import {
+  state,
+  checkAWS,
+  sandboxReady,
+  sessions,
+  reviewWindow,
+} from "./aws.mjs";
 import { controller, database } from "./database.mjs";
 import {
   runtime,
@@ -151,6 +157,8 @@ async function start() {
       roles.verified(address) && currentlyVerified(address),
     ready: async () =>
       !closing &&
+      !pending &&
+      (await sandboxReady().catch(() => false)) &&
       !pending &&
       (await gate.ready()) &&
       !closing &&

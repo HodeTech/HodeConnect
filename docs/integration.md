@@ -138,7 +138,7 @@ Bir asıl alıcı ve izinli bildirimlerde isteğe bağlı kopyalar, en çok 32 K
 
 ## Uygulama ve kopyalar
 
-Anahtarı kendi yapılandırmandaki kurum, proje, uygulama ve ortamla karşılaştır. Geliştirme ve deneme ortamlarında altı işlemde de isteğe bağlı `X-HodeConnect-Expected-Scope: hodetech/sample/backend/development` başlığı yanlış anahtarla işlem yapılmasını önler. Kapsamı sunucu belirler. Farklı bir değer gönderirsen `403` alırsın. Beklediğin kapsamı aynı çağrının cevabından üretme.
+Anahtarı kendi yapılandırmandaki kurum, proje, uygulama ve ortamla karşılaştır. Üretimde ve imzalı bağlantı bulunan her ortamda zorunlu olan `X-HodeConnect-Expected-Scope: hodetech/sample/backend/development` başlığı yanlış anahtarla işlem yapılmasını önler. Kapsamı sunucu belirler. Farklı bir değer gönderirsen `403` alırsın. Beklediğin kapsamı aynı çağrının cevabından üretme.
 
 [İlk kontrollü geçişte](runbooks/rollout.md) `production` kapsam başlığı her işlemde zorunludur. Gönderimde `sender` için keşifteki tam nesneyi kullan. Yalnız incelemesi tamamlanmış `alerts` kaynağı, tek izinli alıcı ve tanımlı süre kabul edilir. Bu rota şu an gerçek gönderime kapalıdır. [Yerel personel panelinde](runbooks/staff.md) `pnpm demo:staff` yalnız geçici geliştirme örnekleriyle çalışır. [Uygun sandbox hesabında `pnpm dev` ile açılan SES staging paneli](runbooks/amazon.md) kalıcı test veritabanını kullanır. İptal yalnız seçilen kimlik bilgisini engeller. Başlatıcı her açılışta yeni bir kimlik bilgisi üretir ve önceki iptal bu yeni anahtarı kapsamaz. Yeniden başlatmada da gönderimi durdurmak için ilgili kapsamı duraklatın. Duraklatma açıkça kaldırılana kadar geçerlidir.
 

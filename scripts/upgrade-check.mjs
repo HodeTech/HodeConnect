@@ -356,6 +356,24 @@ export async function verifyGrants(admin) {
         /migration 010|runtime grants/,
       );
     }
+    for (const grant of [
+      "insert on hm_control",
+      "update(completed) on hm_probe",
+      "update(mode) on hm_binding",
+    ]) {
+      await db.query("rollback;begin;set local role hm_platform");
+      assert(await verifyPrivileges(db, "platform"));
+      await db.query(
+        "reset role;grant " +
+          grant +
+          " to hm_platform;set local role hm_platform",
+      );
+      assert.equal(await verifyPrivileges(db, "platform"), false);
+    }
+    await db.query(
+      "rollback;begin;alter table hm_probe disable trigger order_probe;set local role hm_api",
+    );
+    assert.equal(await verifyPrivileges(db, "api"), false);
     const platform = async () => {
       const { rows } =
         await db.query(`select has_function_privilege('public.hm_lease(integer,text,timestamptz,boolean)','EXECUTE')

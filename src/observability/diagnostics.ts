@@ -182,7 +182,8 @@ export async function startDiagnostics(
     throw new Error("Separate product and scrape credentials");
   const port = Number(
     process.env.HC_METRICS_PORT ??
-      (role === "worker" ? 9465 : role === "intake" ? 9466 : 9464),
+      { worker: 9465, intake: 9466, api: 9464, all: 9464 }[role] ??
+      9464,
   );
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
     throw new Error("Invalid metrics port");

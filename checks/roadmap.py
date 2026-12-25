@@ -68,7 +68,7 @@ def main():
     cases = set(re.findall(r"^\| (T\d{2}) \|", tests, re.M))
     require({f"T{n:02}" for n in range(1, 22)} <= cases, "Missing baseline acceptance scenario")
     tasks, linked, phases, indexes, records = set(), set(), {}, set(), set()
-    gates = {"M2b": {"M1", "M2-07"}, "M2c": {"M0", "M1"}, "M3": {"M2", "M2b", "M2c"}, "M4": {"M2c", "M3"}}
+    gates = {"M2b": {"M1", "M2-07"}, "M2c": {"M0", "M1"}, "M3": {"M2", "M2b", "M2c"}, "M4d": {"M0","M2","M2b","M2c","M3"}, "M4": {"M2c", "M3","M4d"}}
     task_states = {}
     for phase, name, state, parents, owner in rows(catalog):
         require(re.fullmatch(r"M\d+[a-z]?", phase) and phase not in phases, f"Invalid phase {phase}")
@@ -77,7 +77,7 @@ def main():
         predecessors = phases | task_states
         require(all(dep in predecessors for dep in dependencies), f"Undefined or out-of-order dependency for {phase}")
         require(gates.get(phase, set()) <= set(dependencies), f"Release gate missing for {phase}")
-        if phase in {"M3", "M4"} and state in {"active", "local"}:
+        if phase in {"M3", "M4", "M4d"} and state in {"active", "local"}:
             require(all(predecessors[d] == "accepted" for d in dependencies), f"Premature start {phase}")
         if state == "accepted":
             require(all(predecessors[d] == "accepted" for d in dependencies), f"Open predecessor of {phase}")
@@ -92,7 +92,7 @@ def main():
             tasks.add(task)
             require(status in states and summary, f"Invalid task {task}")
             task_states[task] = status
-            if phase in {"M3", "M4"} and status in {"active", "local", "accepted"}:
+            if phase in {"M3", "M4", "M4d"} and status in {"active", "local", "accepted"}:
                 require(all(predecessors[d] == "accepted" for d in dependencies), f"Premature start {task}")
             if state == "accepted":
                 require(status == "accepted", f"Open task {task} in accepted phase")

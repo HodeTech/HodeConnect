@@ -47,7 +47,8 @@ function post(origin, ca, path, body, token) {
         });
         res.on("end", () => {
           try {
-            if (res.statusCode !== 200) throw Error();
+            if (res.statusCode !== 200)
+              throw new Error("Invalid machine state");
             resolve(decode(Buffer.concat(bytes)));
           } catch {
             reject(Error("Agent unavailable"));
@@ -63,7 +64,7 @@ function versions(dir) {
   const target = join(dir, "versions");
   const info = lstatSync(target);
   if (!info.isDirectory() || info.uid !== process.getuid() || info.mode & 0o077)
-    throw Error("Expected a private versions directory");
+    throw new Error("Expected a private versions directory");
   return target;
 }
 export async function certificate(dir, mode, send = post) {
@@ -79,7 +80,7 @@ export async function certificate(dir, mode, send = post) {
     Date.parse(cert.validFrom) <= Date.now() &&
     Date.parse(cert.validTo) > Date.now();
   if (!currentAuthority(issuer) || !currentAuthority(new X509Certificate(pem)))
-    throw Error("Expected current issuing and peer authorities");
+    throw new Error("Expected current issuing and peer authorities");
   const call = (path, body, token) =>
     send(conf.origin, ca, "/v1/" + path, body, token);
   // Wrapping tokens are consumed by the independent secret service exactly once.
@@ -96,7 +97,7 @@ export async function certificate(dir, mode, send = post) {
         })
       ).auth.client_token
     : read("agent-token").toString().trim();
-  if (!session) throw Error();
+  if (!session) throw new Error("Invalid machine state");
   const draft = mkdtempSync(join(target, ".pending-"));
   try {
     const client = conf.kind === "client";
@@ -147,7 +148,7 @@ export async function certificate(dir, mode, send = post) {
         end - start <= (client ? 86400000 : 8 * 86400000)
       )
     )
-      throw Error();
+      throw new Error("Invalid machine state");
     const save = (name, bytes) =>
       writeFileSync(join(draft, name), bytes, { flag: "wx", mode: 0o400 });
     save("ca.pem", pem);
@@ -188,16 +189,21 @@ export async function renewIfDue(dir, send = post, now = Date.now()) {
   const expiry = Date.parse(active.expires),
     due = Date.parse(active.renewAt);
   if (!(due < expiry && now < expiry))
-    throw Error("Identity must be re-enrolled");
+    throw new Error("Identity must be re-enrolled");
   if (now < due) return;
   const hold = join(versions(dir), ".renew-" + active.certificate);
   try {
     mkdirSync(hold, { mode: 0o700 });
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
-    const candidate = decode(protectedFile(join(hold, "candidate.json")));
+    let candidate;
+    try {
+      candidate = decode(protectedFile(join(hold, "candidate.json")));
+    } catch {
+      throw new Error("Renewal uncertain. Reconcile issuance before retry");
+    }
     if (Date.parse(candidate.expires) > now && expiry > now + 7200000) return;
-    throw Error("Publication overdue");
+    throw new Error("Publication overdue");
   }
   let candidate;
   let submitted = false;
@@ -223,7 +229,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const dir = process.env.HC_AGENT_DIR;
     const mode = z.enum(["enroll", "renew"]).parse(process.argv[2]);
-    if (!dir?.startsWith("/")) throw Error();
+    if (!dir?.startsWith("/")) throw new Error("Invalid machine state");
     const staged =
       mode === "renew" ? await renewIfDue(dir) : await certificate(dir, mode);
     if (staged) console.log("Staged identity requires verified publication");

@@ -29,7 +29,10 @@ export const applications = z.discriminatedUnion("action", [
     submit: z.boolean(),
   }),
 ]);
-type Access = Awaited<ReturnType<Work["entitlements"]>>;
+type Access = Pick<
+  Awaited<ReturnType<Work["entitlements"]>>,
+  "rights" | "live"
+>;
 export function inventory(app: App, access: Access) {
   const configured = !!app.capacity || app.route.type === "sink";
   const capacity = app.capacity ?? syntheticCapacity;
@@ -165,7 +168,7 @@ export async function manage(
             `select a.scope,case when p.generation=$9 then a.phase else 'stale' end phase,a.revision,a.updated,p.spec,p.digest from application a join proposal p using(scope,revision)
  where (a.scope=$1 or (a.creator=$2 and a.anchor=$1 and $3 and not a.scope=any($8::text[]))) and ($4::text is null or a.scope>$4)
  and ($5::text is null or a.phase=$5) and ($6::text is null or p.spec->>'route'=$6)
- and (strpos(lower(a.scope),lower($7))>0 or strpos(lower(p.spec->>'name'),lower($7))>0)
+ and (strpos(lower(a.scope),lower($7))>0 or strpos(lower(translate(p.spec->>'name','İı','ii')),lower(translate($7,'İı','ii')))>0)
  order by a.scope limit 21`,
             [
               a.scope,
@@ -181,14 +184,24 @@ export async function manage(
           )
         ).rows
       : [];
+    const access = admin ? await work.entitlements() : undefined;
+    const head = access?.head;
+    const effective = head?.requested
+      ? (
+          await db.query(
+            "select spec,digest from proposal where scope=$1 and revision=$2 and digest=$3 and phase='requested' and generation=$4",
+            [a.scope, head.revision, head.proposal, b.generation],
+          )
+        ).rows[0]
+      : undefined;
     return {
       scope: a.scope,
+      effective,
+      generation: head?.generation,
+      controlRevision: access?.revision,
       create,
       preview: admin ? (work.preview?.() ?? null) : null,
-      inventory: inventory(
-        app,
-        admin ? await work.entitlements() : { live: [], rights: [] },
-      ),
+      inventory: inventory(app, access ?? { live: [], rights: [] }),
       items: rows.slice(0, 20),
       more: rows.length > 20,
     };
@@ -285,9 +298,7 @@ export async function manage(
     c.reason,
     operation,
     "applied",
-    c.revision,
-    revision,
-    result,
+    { prior: c.revision, revision, details: result },
   );
   return result;
 }

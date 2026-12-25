@@ -38,6 +38,7 @@ export function shell({ t, el, box, button }) {
   function role(key) {
     return (
       {
+        self: t("Kendi hesabı", "Own account"),
         admin: t("Yönetici", "Administrator"),
         approver: t("Onaycı", "Approver"),
         support: t("Destek", "Support"),

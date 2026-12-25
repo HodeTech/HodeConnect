@@ -36,7 +36,12 @@ jobs:
       - name: Require the protected revision and completed analysis
         env:
           GH_TOKEN: ${{ github.token }}
+          PROTECTION_READ: ${{ secrets.HC_PROTECTION_READ }}
         run: |
+          set -eo pipefail
+          test -n "$PROTECTION_READ"
+          GH_TOKEN="$PROTECTION_READ" gh api "repos/$GITHUB_REPOSITORY/branches/main/protection" |
+            jq -e '.enforce_admins.enabled and .required_pull_request_reviews.required_approving_review_count >= 1 and (.required_status_checks.contexts | index("synthetic") != null)'
           gh api "repos/$GITHUB_REPOSITORY/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.protected and .commit.sha == $sha'
           gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?filter=latest&per_page=100" |
             jq -e '.total_count <= 100 and ([.check_runs[] | select(.app.slug=="sonarqubecloud" and .name=="SonarCloud Code Analysis") | .conclusion] == ["success"])'

@@ -173,6 +173,23 @@ async function prepareMail(
     content.source,
   );
 }
+async function withinSignedLimits(t: Tx, app: App, cost: number) {
+  const { db } = t;
+  // The shared application pool is locked above. Reuse its historical usage,
+  // including opening balances and unsettled attempts from older policies.
+  const spec = specFor(app);
+  if (spec) {
+    const ok = await db.query(
+      `select statement_timestamp() instant from hm_window() where daily<$1
+       and opening+(ledger#>>'{held,micros}')::bigint+(ledger#>>'{debit,micros}')::bigint+$2::bigint<=$3
+       and not exists(select from hm_ledger where scope=$4 and created>date_trunc('milliseconds',statement_timestamp())-interval '1 second' offset $5 limit 1)`,
+      [spec.day, cost, spec.monthlyMicros, t.s, spec.second - 1],
+    );
+    if (!ok.rowCount) return false;
+    t.now = ok.rows[0].instant;
+  }
+  return true;
+}
 async function reserveMail(
   t: Tx,
   app: App,
@@ -213,26 +230,11 @@ async function reserveMail(
     if (Math.abs(+t.now - clock()) > 2000) throw new Error("Clock drift");
     if (!(await verifyGate(t, app, t.epoch))) return;
   }
+  if (t.now < r.deadline && !(await withinSignedLimits(t, app, cost)))
+    return { deferred: r.profile };
   if (t.now >= r.deadline) {
     await move(t, r, "expired", "expiry");
     return;
-  }
-  // The shared application pool is locked above. Reuse its historical usage,
-  // including opening balances and unsettled attempts from older policies.
-  const spec = specFor(app);
-  if (spec) {
-    const ok = await db.query(
-      `select statement_timestamp() instant from hm_window() where daily<$1
-       and opening+(ledger#>>'{held,micros}')::bigint+(ledger#>>'{debit,micros}')::bigint+$2::bigint<=$3
-       and not exists(select from hm_ledger where scope=$4 and created>date_trunc('milliseconds',statement_timestamp())-interval '1 second' offset $5 limit 1)`,
-      [spec.day, cost, spec.monthlyMicros, t.s, spec.second - 1],
-    );
-    if (!ok.rowCount) return { deferred: r.profile };
-    t.now = ok.rows[0].instant;
-    if (t.now >= r.deadline) {
-      await move(t, r, "expired", "expiry");
-      return;
-    }
   }
   if (
     t.now < r.due ||

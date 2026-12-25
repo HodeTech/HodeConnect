@@ -9,7 +9,7 @@ import { protectedFile } from "../dist/src/access/tls.js";
 import { privateDatabase } from "../dist/src/access/keys.js";
 import { decode } from "../dist/src/shared/json.js";
 import { bind, fingerprint } from "../dist/src/platform/plan.js";
-import { deploy } from "./deploy.mjs";
+import { deploy, decision } from "./deploy.mjs";
 
 const repo = "HodeTech/HodeConnect";
 const workflow = ".github/workflows/release.yml";
@@ -44,6 +44,13 @@ export async function provenance(
   expect(
     branch.protected === true &&
       (!starting || d.kind === "rollback" || branch.commit.sha === d.revision),
+  );
+  const protection = await api("branches/main/protection");
+  expect(
+    protection.enforce_admins?.enabled === true &&
+      protection.required_pull_request_reviews
+        ?.required_approving_review_count >= 1 &&
+      protection.required_status_checks?.contexts?.includes("synthetic"),
   );
   const id = "actions/runs/" + d.run;
   const build = await api(id);
@@ -161,7 +168,44 @@ export async function invoke(
     throw error;
   }
 }
+// Called by the user manager independently of the controller process.
+export async function contain(d, run = command, freeze = invoke) {
+  const phases = [
+    "preflight",
+    "verify",
+    "api",
+    "feedback",
+    "paused",
+    "directory",
+    "panel",
+    "synthetic",
+    "readonly",
+    "observe",
+  ];
+  try {
+    await run(
+      "/usr/bin/systemctl",
+      [
+        "--user",
+        "stop",
+        ...phases.map((p) => "hc-" + p + "@" + d.operation + "-*.service"),
+      ],
+      30000,
+    );
+  } finally {
+    await freeze("freeze", d, undefined);
+  }
+}
 async function main() {
+  if (process.argv[2] === "contain") {
+    if (
+      ["signal", "core-dump", "timeout", "watchdog", "oom-kill"].includes(
+        process.env.SERVICE_RESULT,
+      )
+    )
+      await contain(decision.parse(json(inbox, "decision")));
+    return;
+  }
   const pin = json(root, "machine");
   const machine = fingerprint(pin);
   const plan = bind(json(inbox, "plan"), pin, json(inbox, "registry"));
@@ -213,7 +257,7 @@ async function main() {
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  main().catch(() => {
+  await main().catch(() => {
     console.error(
       "Deployment held. Freeze the fleet and reconcile the owner ledger before retry.",
     );

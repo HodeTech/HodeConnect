@@ -49,7 +49,7 @@ Her ortamın personel sunucusu, verisi, erişim sınırı ve anahtarları ayrıd
 | --- | --- |
 | Hesap | Kurumsal OpenID Connect ve çok faktörlü giriş. HodeConnect üyelik ve izinlerin sahibi olur. Yerel parola deposu ve parola sıfırlama hizmeti eklemek bakım ve kurtarma yükü getirir. Kimlik sağlayıcı kesintisi için bağımsız acil müdahale gerekir. |
 | Oturum | Tarayıcıyla aynı kökende çalışan sunucu, sunucu tarafında iptal edilebilir oturum ve işlem anında güncel yetki kontrolü. Bağımsız uzun ömürlü tarayıcı belirteçlerine göre her korumalı istekte erişim deposuna ihtiyaç doğar. |
-| Yetki | Kurum/proje/uygulama/ortam düzeyinde açık üyelik. Personel API’si ayrı kimlik, sözleşme ve dağıtım paketi alır. Ürün anahtarı çalışana hak vermez. Mevcut dört rolün sınırı korunur. |
+| Yetki | Kurum/proje/uygulama/ortam düzeyinde açık üyelik. Personel API’si ayrı kimlik, sözleşme ve dağıtım paketi alır. Ürün anahtarı çalışana hak vermez. Destek, operasyon, finans ve editörün yanında yönetici ile onaycı bulunur. Altı rolün güncel yetkileri aşağıda açıklanır. |
 | Platform | İlk hedef Hetzner Cloud, sürümlü altyapı tanımı, Linux hizmetleri ve değişmez OCI imajları. Ayrı ortamlar ve özel erişim için ek işletim maliyeti kabul edilir. İlk sürümde Kubernetes kurma maliyetini gerektiren kapasite kanıtı yok. |
 | Yayın | Mevcut salt okunur CI korunur. Korumalı ana daldan bir kez üretilen imajlar ve geçişler tek imzalı sürüm kaydına bağlanır. Ortama göre yeniden derleme izlenebilirliği bozar. Otomatik test dağıtımı ve onaylı üretim terfisi ayrı yetki ister. |
 

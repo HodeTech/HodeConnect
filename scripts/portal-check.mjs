@@ -234,7 +234,7 @@ async function run() {
       operator,
       () => [],
       async () => {
-        throw Error();
+        throw new Error("Invalid portal-check state");
       },
     );
     const listing = new Service(db, boundary, new Map([[scope, work]]));
@@ -314,7 +314,7 @@ async function run() {
   const { privateKey, publicKey } = await generateKeyPair("RS256");
   const key = { ...(await exportJWK(publicKey)), alg: "RS256", kid: "demo" };
   execFileSync(
-    "openssl",
+    "/usr/bin/openssl",
     [
       "req",
       "-x509",
@@ -330,7 +330,7 @@ async function run() {
       "-out",
       join(dir, "tls.crt"),
     ],
-    { stdio: "ignore" },
+    { stdio: "ignore", env: { PATH: "/usr/bin:/bin" } },
   );
   const tls = {
     key: readFileSync(join(dir, "tls.key")),
@@ -585,11 +585,17 @@ async function run() {
   );
   await admin.getByLabel("İş kaydı").fill("OPS-335");
   await click(admin, "Askıya al");
-  let dropped = false,
+  let dropSave = true,
+    dropped = false,
     checked = false;
   await admin.route("**/staff/v1/command", async (route) => {
     const action = route.request().postDataJSON().command.action;
-    if (action === "suspend" && !dropped) {
+    if (action === "applicationSave" && dropSave) {
+      dropSave = false;
+      const answer = await route.fetch();
+      assert.equal(answer.status(), 200);
+      await route.fulfill({ status: 503, json: {} });
+    } else if (action === "suspend" && !dropped) {
       const answer = await route.fetch();
       assert.equal(answer.status(), 200);
       dropped = true;
@@ -712,8 +718,15 @@ async function run() {
     true,
   );
   await slug.fill("demo");
+  admin.once("dialog", (d) => d.dismiss());
   await admin.getByRole("button", { name: "Listeye dön" }).click();
   assert.equal(await slug.inputValue(), "demo");
+  admin.once("dialog", (d) => d.accept());
+  await click(admin, "Listeye dön");
+  assert.equal(await slug.count(), 0);
+  await click(admin, "+ Yeni uygulama");
+  for (const name of ["name", "slug", "purpose", "team", "backup"])
+    await admin.fill("#view [name=" + name + "]", "demo");
   const confirmApp = async () => {
     await admin.fill(
       "#confirm [name=scope]",
@@ -726,12 +739,21 @@ async function run() {
     .getByRole("button", { name: "Taslak kaydet", exact: true })
     .click();
   await confirmApp();
+  await click(admin, "Sonucu kontrol et");
+  assert.equal(await admin.locator(".app-form").count(), 0);
   await click(
     admin,
     "İncele · " + full({ ...products.at(-1).app, app: "demo" }),
   );
   await click(admin, "İleri");
   const amount = admin.locator("#view [name=monthlyMicros]");
+  await amount.fill("0.123");
+  assert(await amount.evaluate((x) => x.validity.valid));
+  for (const invalid of ["-1", "99999999999", "0,1234567"]) {
+    await amount.fill(invalid);
+    await click(admin, "İleri");
+    assert.equal(await amount.evaluate((x) => x.validity.valid), false);
+  }
   await amount.fill("0,1234567");
   await click(admin, "İleri");
   assert.equal(
@@ -972,6 +994,12 @@ async function run() {
     .locator("label.permission")
     .filter({ hasText: "messages.write" })
     .click();
+  await admin.locator("[name=monthlyMicros]").fill("0,01");
+  assert(
+    await admin
+      .locator("[name=monthlyMicros]")
+      .evaluate((x) => x.validity.valid),
+  );
   await admin.locator("[name=monthlyMicros]").fill("0.000001");
   await click(admin, "Next");
   await admin.getByText("0.000001 USD", { exact: true }).waitFor();
@@ -1003,9 +1031,24 @@ async function run() {
   });
   await click(admin, "Refresh");
   await admin.getByText(/Inventory unavailable/).waitFor();
-  assert.equal(await admin.locator("[data-stop]").isEnabled(), true);
+  await admin.locator("[data-stop]").click();
+  await admin.fill("#confirm [name=scope]", full(app));
+  await admin.fill("#confirm [name=reason]", "LAB-413");
+  await click(admin, "Confirm");
+  const blocked = await fetch(
+    "http://127.0.0.1:" + ready[0].port + "/v1/capabilities",
+    {
+      headers: {
+        authorization: "Bearer " + writer,
+        "X-HodeConnect-Expected-Scope": full(app),
+      },
+    },
+  );
+  assert.equal(blocked.status, 401);
+  await admin.getByText("Access stopped", { exact: true }).first().waitFor();
   await click(admin, "Refresh");
-  await admin.getByRole("button", { name: "Edit settings" }).waitFor();
+  await admin.getByText("Access stopped", { exact: true }).first().waitFor();
+  assert.equal(await admin.locator("[data-stop]").count(), 0);
   assert.deepEqual(errors, []);
   console.log(
     "Two handlers, HTTPS OIDC, invitation, approval, session revocation, six roles and TR/EN passed",
@@ -1020,6 +1063,6 @@ try {
     s?.close();
     s?.closeAllConnections();
   }
-  if (api && api.exitCode === null) api.kill();
+  if (api?.exitCode === null) api.kill();
   await Promise.all(pools.map((p) => p.end()));
 }

@@ -229,7 +229,7 @@ components:
     ExpectedScope:
       name: X-HodeConnect-Expected-Scope
       in: header
-      description: Organization/project/application/environment assertion. Required in production, optional elsewhere. A mismatch returns 403. Never selects an application.
+      description: Organization/project/application/environment assertion. Required in production and for signed bindings in every environment. Optional for other unbound non-production operations in this contract. A mismatch returns 403. Never selects an application.
       schema: { $ref: '#/components/schemas/Scope' }
     IdempotencyKey:
       name: Idempotency-Key

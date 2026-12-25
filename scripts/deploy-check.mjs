@@ -5,7 +5,7 @@ import { Client, Pool } from "pg";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
-import { invoke, provenance, receipt } from "./pull.mjs";
+import { contain, invoke, provenance, receipt } from "./pull.mjs";
 import { deploy, bundle } from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
 export async function deployCheck(admin, syncURL, archiveURL) {
@@ -89,6 +89,24 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     const one = plan.image,
       two = fingerprint("two");
     const first = ticket(1, one, null);
+    let frozen = false;
+    await assert.rejects(
+      contain(
+        first,
+        async (_, args) => {
+          assert(args.includes("hc-observe@" + first.operation + "-*.service"));
+          throw new Error("stop unavailable");
+        },
+        async (phase, d, signal) => {
+          assert.equal(phase, "freeze");
+          assert.equal(d, first);
+          assert.equal(signal, undefined);
+          frozen = true;
+        },
+      ),
+      /stop unavailable/,
+    );
+    assert.equal(frozen, true);
     const phases = [];
     const evidence = {
       event: "workflow_run",
@@ -109,28 +127,32 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       app: { slug: "sonarqubecloud" },
       conclusion: "success",
     };
+    const protection = {
+      enforce_admins: { enabled: true },
+      required_pull_request_reviews: { required_approving_review_count: 1 },
+      required_status_checks: { contexts: ["synthetic"] },
+    };
     const branch = { protected: true, commit: { sha: first.revision } };
     const gh = (file, args) => {
+      if (args[1].endsWith("/branches/main/protection"))
+        return Buffer.from(JSON.stringify(protection));
       if (args[1].endsWith("/branches/main"))
         return Buffer.from(JSON.stringify(branch));
       assert.equal(file, "/usr/bin/gh");
-      if (args[0] === "api")
-        return Buffer.from(
-          JSON.stringify(
-            args[1].endsWith("/99")
-              ? {
-                  ...evidence,
-                  event: "push",
-                  path: ".github/workflows/verify.yml",
-                  conclusion: "success",
-                }
-              : args[1].includes("/jobs?")
-                ? jobs
-                : args[1].includes("/check-runs?")
-                  ? { total_count: 1, check_runs: [sonar] }
-                  : evidence,
-          ),
-        );
+      if (args[0] === "api") {
+        let result = evidence;
+        if (args[1].endsWith("/99"))
+          result = {
+            ...evidence,
+            event: "push",
+            path: ".github/workflows/verify.yml",
+            conclusion: "success",
+          };
+        if (args[1].includes("/jobs?")) result = jobs;
+        if (args[1].includes("/check-runs?"))
+          result = { total_count: 1, check_runs: [sonar] };
+        return Buffer.from(JSON.stringify(result));
+      }
       assert.equal(args[2], "oci://ghcr.io/hodetech/hodeconnect@sha256:" + one);
       assert.ok(
         args.includes(first.revision) &&
@@ -139,6 +161,12 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       );
     };
     await provenance(first, false, gh);
+    for (const key of Object.keys(protection)) {
+      const required = protection[key];
+      delete protection[key];
+      await assert.rejects(provenance(first, false, gh), /Release evidence/);
+      protection[key] = required;
+    }
     branch.protected = false;
     await assert.rejects(provenance(first, false, gh));
     branch.protected = true;

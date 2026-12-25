@@ -82,6 +82,8 @@ Review round 2 · Require documented bounce pairs, retry an outstanding database
 
 ## Final local result
 
+Historical M3 implementation snapshot. Test counts in each later entry refer to that entry’s code and environment.
+
 | Work | Implementation | Review 1 fixes | Review 2 fixes |
 | --- | --- | --- | --- |
 | M3-01, M3-02, M3-05 | `186bdab` | `18a1f96` | `532810c` |
@@ -196,7 +198,7 @@ The owner authorized a new hour of console testing. The stack change affected on
 
 | Observation | Result and limits |
 | --- | --- |
-| SES account | `ProductionAccessEnabled=true`, review `GRANTED`, sending enabled, enforcement `HEALTHY`. [Rolling 24-hour quota](https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas.html) 50,000 recipients and maximum rate 14 recipients/s in this account and region. Remaining balance and future throughput are separate. |
+| SES account | `ProductionAccessEnabled=true`, review `GRANTED`, sending enabled, enforcement `HEALTHY`. [Rolling 24-hour quota](https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas.html) 50,000 recipients and maximum rate 14 recipients/s in this account and region per the owner-supplied AWS decision. The read-only status command omits quota values. Remaining balance and future throughput are separate. |
 | Domain identity | Both product domains verified, DKIM signing enabled and successful, custom `bounce` MAIL FROM successful with rejection on MX failure. |
 | Public DNS read | Local resolver returned root MX `0 .`, DMARC `p=reject`, one `bounce` MX pointing to Stockholm SES feedback and a `bounce` SPF TXT authorizing SES on both domains. No mailbox, end-recipient header, authoritative propagation or independent reviewer test in this check. |
 

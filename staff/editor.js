@@ -215,17 +215,7 @@ export async function library(ui, user) {
     }
     panel.querySelector("h2")?.focus();
   }
-  async function loadTemplate(id, creating) {
-    const head = await command("head", { id });
-    const saved = await version(id, head.latest);
-    const schema = saved.definition;
-    const record = items.find((x) => x.id === id);
-    if (!record || record.owner !== owner || record.base !== head.base)
-      throw Object.assign(Error(), { status: 409 });
-    const brands = record.brands;
-    let expected = head.revision,
-      changed = creating;
-
+  function templateHeader({ creating, id, head, schema, brands }) {
     const title = el("h2", creating ? t("Yeni şablon", "New template") : id);
     title.tabIndex = -1;
     const name = el("input");
@@ -312,6 +302,26 @@ export async function library(ui, user) {
         ),
       );
     info.append(brandDetails);
+    return { info, name, title, versionBadge };
+  }
+  async function loadTemplate(id, creating) {
+    const head = await command("head", { id });
+    const saved = await version(id, head.latest);
+    const schema = saved.definition;
+    const record = items.find((x) => x.id === id);
+    if (!record || record.owner !== owner || record.base !== head.base)
+      throw Object.assign(Error(), { status: 409 });
+    const brands = record.brands;
+    let expected = head.revision,
+      changed = creating;
+
+    const { info, name, title, versionBadge } = templateHeader({
+      creating,
+      id,
+      head,
+      schema,
+      brands,
+    });
     const label = (text, input) => {
       const l = el("label", text);
       l.append(input);

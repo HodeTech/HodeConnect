@@ -129,6 +129,7 @@ async function main() {
       read("issuer.pem").toString(),
       epoch,
       trust,
+      process.env.HC_BINDING_ROOT,
     );
   }
   const session = verifySesStartup(apps, HC_MODE, process.env);

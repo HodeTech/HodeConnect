@@ -10,7 +10,7 @@
   "scripts": {
     "docs:check": "python3 checks/roadmap.py && python3 checks/contract.py && python3 checks/observability.py",
     "docs:change": "python3 checks/roadmap.py",
-    "verify": "prettier --check src test staff scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test && node --test scripts/observe-receiver.test.mjs scripts/machine.test.mjs",
+    "verify": "prettier --check src test staff scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test && node scripts/staff-contract.mjs && node --test scripts/observe-receiver.test.mjs scripts/machine.test.mjs",
     "build": "tsc",
     "ses:drill": "pnpm build && node scripts/local.mjs ses",
     "ses:example": "node dist/scripts/ses/cli.js example",

@@ -1,3 +1,14 @@
+import { fingerprint } from "../../dist/src/platform/plan.js";
+import { sandboxReady } from "./aws.mjs";
+const trust = {
+  Statement: [
+    {
+      Effect: "Allow",
+      Action: "sts:AssumeRole",
+      Principal: { AWS: "arn:aws:iam::123456789012:role/test" },
+    },
+  ],
+};
 import { resources } from "../../dist/scripts/ses/plan.js";
 // No cloud commands, personal configuration or network provider. Exercise the actual
 // browser, mTLS, application stores, runtime grants and dedicated message selection.
@@ -72,6 +83,7 @@ function fixture(root) {
     });
   const bindings = {
     senderRole: "hc-send",
+    senderTrust: fingerprint({ trust, boundary: null }),
     intakeRole: "hc-intake",
     stack: "hc-test",
     policy: "hc-mail",
@@ -643,6 +655,14 @@ async function verifyPreflight(app, bindings) {
         RawMessageDelivery: "false",
       },
     },
+    "get-role": {
+      Role: {
+        Arn: "arn:aws:iam::" + r.account + ":role/" + bindings.senderRole,
+        AssumeRolePolicyDocument: trust,
+      },
+    },
+    "list-role-policies": { PolicyNames: [bindings.policy] },
+    "list-attached-role-policies": { AttachedPolicies: [] },
     "get-role-policy": {
       PolicyDocument: {
         Statement: [
@@ -650,11 +670,15 @@ async function verifyPreflight(app, bindings) {
             Effect: "Allow",
             Action: "ses:SendEmail",
             Resource: [
-              ses + "identity/*",
+              ses + "identity/" + domain,
+              ses + "identity/tester@example.org",
               ses + "configuration-set/" + r.configurationSet,
             ],
             Condition: {
               Bool: { "aws:SecureTransport": "true" },
+              "ForAllValues:StringLike": {
+                "ses:Recipients": ["tester@example.org"],
+              },
               Null: { "ses:Recipients": "false" },
               StringEquals: { "ses:FromAddress": from.alerts },
             },
@@ -701,7 +725,17 @@ async function verifyPreflight(app, bindings) {
     IdentityType: "EMAIL_ADDRESS",
     VerificationStatus: "SUCCESS",
   });
-  assert((await verify(multiple)).verified("other@example.org"));
+  await assert.rejects(verify(multiple), /izinli alıcı/);
+  const grantOf = (x) => x["get-role-policy"].PolicyDocument.Statement[0];
+  const extend = (x, identity, recipient) => {
+    grantOf(x).Resource.push(ses + "identity/" + identity);
+    grantOf(x).Condition["ForAllValues:StringLike"]["ses:Recipients"].push(
+      recipient,
+    );
+  };
+  const expanded = structuredClone(multiple);
+  extend(expanded, "other@example.org", "other@example.org");
+  assert((await verify(expanded)).verified("other@example.org"));
   const selected = await verify(multiple, {
     ...bindings,
     addresses: ["tester@example.org", "waiting@example.net"],
@@ -723,6 +757,14 @@ async function verifyPreflight(app, bindings) {
     /AWS kontrolü/,
   );
   bindings.domains = ["verified.example.org"];
+  extend(observation, "verified.example.org", "*@verified.example.org");
+  assert(await sandboxReady(async () => observation["get-account"]));
+  assert(
+    !(await sandboxReady(async () => ({
+      ...observation["get-account"],
+      ProductionAccessEnabled: true,
+    }))),
+  );
   const grants = await verify(observation);
   const paged = structuredClone(observation);
   const inventory = paged["list-email-identities"];
@@ -816,6 +858,11 @@ async function verifyPreflight(app, bindings) {
     (x) =>
       (x["get-subscription-attributes"].Attributes.RawMessageDelivery = "true"),
     (x) => (x.dlq.Attributes.ApproximateNumberOfMessages = "1"),
+    (x) => delete grantOf(x).Condition["ForAllValues:StringLike"],
+    (x) => x["list-role-policies"].PolicyNames.push("other"),
+    (x) => x["list-attached-role-policies"].AttachedPolicies.push({}),
+    (x) => (x["get-role"].Role.AssumeRolePolicyDocument = {}),
+    (x) => (x["get-role"].Role.PermissionsBoundary = {}),
     (x) => (x["get-account"].ProductionAccessEnabled = true),
     (x) => x["describe-stacks"].Stacks[0].Parameters.pop(),
     (x) =>

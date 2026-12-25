@@ -61,6 +61,12 @@ jobs:
           node scripts/staff-contract.mjs
           pnpm test:portal
           pnpm bench:portal
+          node scripts/local.mjs portal-perf --smoke
+      - name: Validate host templates without applying them
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends haproxy nftables
+          bash checks/host.sh
       - name: Exercise the local API console with Chrome
         run: pnpm test:console
       - name: Exercise scoped staff views and template editing with Chrome

@@ -1,6 +1,6 @@
 # 0016 · Ürün sunucusunun kimliği ve teslimat yetkisi
 
-25 Aralık 2026 · **Yerel uygulama kararı, saha kararı açık** · [M4d-01…12](../roadmap/phases/04d-application-access/README.md) · Ürün, platform, güvenlik, veri, finans ve operasyon. [0013](0013-controlled-release.md), [0014](0014-amazon-console.md) ve [0015](0015-staff-platform.md) bugün yürürlüktedir. Bu kayıt özel dağıtım için önerilen değişiklikleri tanımlar.
+25 Aralık 2026 · **Yerel uygulama kararı, saha kararı açık** · [M4d-01…12](../roadmap/phases/04d-application-access/README.md) · Ürün, platform, güvenlik, veri, finans ve operasyon. [0013](0013-controlled-release.md), [0014](0014-amazon-console.md) ve [0015](0015-staff-platform.md) önceki kararları kaydeder. 0014’ün sandbox koşulu korunur. Üretim hesabında kullanım kararı yeniden değerlendirmeye açıktır. Bu kayıt özel dağıtım için önerilen değişiklikleri tanımlar.
 
 ## Bugün
 

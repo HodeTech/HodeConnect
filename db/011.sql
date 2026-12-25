@@ -1,6 +1,7 @@
 -- Append after staff 003 in the private deployment ledger. API and worker
 -- can compare pins, never mint, renew or erase one. Keep all generations.
 begin;
+set local lock_timeout='5s';
 alter table public.hm_message
  add column secondary boolean not null default false,
  add column policy_revision integer,
@@ -35,13 +36,14 @@ alter table public.hm_binding force row level security;
 create policy isolate on public.hm_binding using (scope=current_setting('hodeconnect.scope',true))
  with check (scope=current_setting('hodeconnect.scope',true));
 create function public.hm_order_binding() returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
-declare prior public.hm_binding%rowtype; stopped bigint;
+declare checking constant text:='check'; active_mode constant text:='active';
+ prior public.hm_binding%rowtype; stopped bigint;
 begin
  perform pg_advisory_xact_lock(hashtextextended(new.scope,0));
  select * into prior from public.hm_binding where scope=new.scope order by generation desc limit 1;
  select coalesce(max(revision),0) into stopped from public.hm_control where scope=new.scope and action='stop';
  if new.after_stop<>stopped then raise exception 'Stale stop decision';end if;
- if new.after_stop>0 and new.mode='active' and prior.mode='check' and (
+ if new.after_stop>0 and new.mode=active_mode and prior.mode=checking and (
     prior.expires<=clock_timestamp() or prior.proposal<>new.proposal or prior.epoch<>new.epoch or prior.identity_context<>new.identity_context
     or prior.pair<>new.pair or exists(select from jsonb_array_elements(new.identities) i
        where not exists(select from public.hm_probe p where p.scope=new.scope and p.generation=prior.generation
@@ -49,7 +51,7 @@ begin
    raise exception 'Unverified recovery';
  end if;
  if (new.after_stop>coalesce(prior.after_stop,0) and
-       (new.epoch<=coalesce(prior.epoch,0) or new.mode<>'check' or new.monthly is null))
+       (new.epoch<=coalesce(prior.epoch,0) or new.mode<>checking or new.monthly is null))
     or exists(select from jsonb_array_elements(new.identities) i
        join public.hm_control c on c.scope=new.scope and c.credential_id in (i->>'key',i->>'certificate'))
     or (new.after_stop>0 and exists(

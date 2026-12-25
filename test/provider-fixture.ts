@@ -4,12 +4,12 @@ import {
   registry,
   scope,
 } from "../src/access/registry.js";
-import { sign, generateKeyPairSync } from "node:crypto";
+import { X509Certificate, sign, generateKeyPairSync } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import { fingerprint } from "../src/platform/plan.js";
 import { installBinding, publishBinding } from "../src/access/binding.js";
 import { iso } from "../src/messages/model.js";
-import { readFileSync } from "node:fs";
+
 import assert from "node:assert/strict";
 import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";
@@ -18,10 +18,10 @@ import { certificateStatus, type Work } from "../src/staff/work.js";
 import { type TestContext } from "node:test";
 import { once } from "node:events";
 import { Pool } from "pg";
-import { mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { X509Certificate } from "node:crypto";
+
 import { server } from "../src/api/http.js";
 import { certificates } from "./tls-fixture.js";
 import { createMailClient } from "../scripts/integration/email.js";
@@ -253,6 +253,8 @@ export async function switchRoute(
   assert.equal((await write.submit(client, body, id)).id, first.id);
   await assert.rejects(write.submit(client, body, randomToken()), {
     status: 503,
+    reason: "budget",
+    retryAfter: 30,
   });
   const revoked = await op("certificate", "0", "LAB-2", cert);
   assert(revoked.peers[0]?.revoked);
@@ -261,6 +263,9 @@ export async function switchRoute(
   assert(
     stopped.stopped && stopped.paused && stopped.keys.every((k) => k.revoked),
   );
+  assert.equal(stopped.latestStop, stopped.revision);
+  assert(stopped.peers.every((p) => p.revoked));
+  await assert.rejects(write.ready(app), /forbidden/);
   await assert.rejects(op("resume", stopped.revision, "LAB-4"));
   await assert.rejects(services(app).write.describe(client));
   assert.equal(await dispatch(send, app, new Sink()), false);

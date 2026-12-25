@@ -383,6 +383,7 @@ test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted v
     },
   ]) {
     writeFileSync(path, JSON.stringify({ current: 1, keys }));
+
     assert.throws(() => mountedVault(dir));
   }
   writeFileSync(path, saved);
@@ -1041,6 +1042,7 @@ test("M2-06 | restricted mounts, per-scope intake material and database bindings
   assert.throws(() => keys.verifier(s, 0));
   assert.throws(() => keys.recipient("other", "a@example.org"));
   symlinkSync(path, join(dir, "lookup"));
+  assert.throws(() => protectedFile(join(dir, "lookup")), { code: "ELOOP" });
   assert.throws(() => mountedVault(dir));
   assert.throws(() => protectedFile(path, 10));
   chmodSync(dir, 0o777);
@@ -1270,6 +1272,28 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   const load = (record: ReturnType<typeof proof>) =>
     installBinding(app, record, publicKey(root), publicKey(issuer), 1, trust);
   const first = proof(1, earlier);
+  const pinned = fingerprint(
+    root.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
+  );
+  const check = (pin: string, at: number) =>
+    installBinding(
+      app,
+      first,
+      publicKey(root),
+      publicKey(issuer),
+      1,
+      trust,
+      pin,
+      at,
+    );
+  assert.throws(() => check(digest("wrong"), now), /Binding mismatch/);
+  assert.throws(
+    () => check(pinned, Date.parse(first.leaf.expires)),
+    /Binding mismatch/,
+  );
+  assert.throws(() => check(pinned, now - 2000), /Binding mismatch/);
+  assert.equal(check(pinned, now).root, pinned);
+
   assert.throws(() => load(proof(1, latest, overlap)), /Invalid overlap/);
   assert.throws(
     () => load({ ...first, approval: "invalid" }),

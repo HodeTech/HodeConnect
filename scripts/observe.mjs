@@ -19,7 +19,7 @@ if (
   process.argv.length !== 2 &&
   !(process.argv.length === 3 && process.argv[2] === "check")
 )
-  throw Error("Usage: node scripts/observe.mjs [check]");
+  throw new Error("Usage: node scripts/observe.mjs [check]");
 const check = process.argv[2] === "check";
 if (check)
   execFileSync(
@@ -72,7 +72,7 @@ async function until(fn, reason, seconds = 60) {
     } catch {}
     await pause(1000);
   }
-  throw Error(reason);
+  throw new Error(reason);
 }
 const probe = (...args) =>
   inside("scripts/observe-proof.mjs", ...args) === "ok";

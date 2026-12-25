@@ -2,7 +2,7 @@
 
 **25 Aralık 2026 · [M4d · Uygulama Kimliği, Güvenli Bağlantı ve Entegrasyon Yönetimi](phases/04d-application-access/README.md).** Dört adım ve sekiz inceleme turu `development` dalında tamamlandı. [Uygulamalar](phases/04d-application-access/portal.md), [tek CX23 profili](phases/04d-application-access/infrastructure.md), [DNS ve sağlayıcı seçimi](phases/04d-application-access/providers.md) ile [gönderimsiz denetim ve kalıcı durdurma](phases/04d-application-access/qualification.md) yerelde sınandı. 12 görev [T49–60 saha kabulünü](acceptance.md#m4d-plan) bekliyor. Ürün bağlantısı ve üretim gönderimi kapalı.
 
-**25 Aralık 2026 · [Personel deneyimi](phases/04c-platform/README.md).** Yönetici görev ekranlarına doğrudan erişir. Çalışan rol talepleri ayrı incelenir. [Personel şeması 002](../engineering/delivery.md#staff-schema-002) ve [ürün bazlı şablonlar](../integrations/template-library.md) yerel doğrulama kapsamındadır.
+**25 Aralık 2026 · [Personel deneyimi](phases/04c-platform/README.md).** Yönetici görev ekranlarına doğrudan erişir. Çalışan rol talepleri ayrı incelenir. [Personel şeması 003 ve hizmet 011](../engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade) ve [ürün bazlı şablonlar](../integrations/template-library.md) yerel doğrulama kapsamındadır.
 
 **25 Aralık 2026 · [Uygulama entegrasyonu](../integrations/email.md).** Üç ürün akışı için mTLS ve yerel teslimat denendi. Yeni portal ve konsol aynı demo verisini kullanıyor. [Stockholm SES üretim erişimi onaylandı](phases/03-ses/qualification.md#production-access-granted). M3 sağlayıcı kabulü, M4c saha doğrulaması ve HodeConnect gönderim kararı açık.
 

@@ -1,4 +1,4 @@
-rule_files: [rules.yml]
+rule_files: [rules.yml, host.rules.yml]
 evaluation_interval: 5s
 group_eval_order: [hodeconnect.aggregate, hodeconnect.alerts]
 tests:
@@ -441,3 +441,123 @@ tests:
         exp_alerts:
           - exp_labels: {reason: quota, severity: warning, owner: backend}
             exp_annotations: {summary: "Check admission limits and caller retry behavior."}
+
+  - name: external host evidence absent
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HodeConnectHostEvidenceMissing
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Host evidence missing or stale. Hold promotion."}
+  - name: host renewal_hold_seconds
+    interval: 5s
+    input_series:
+      - series: hc_host_renewal_hold_seconds
+        values: '601 601 600'
+    alert_rule_test:
+      - eval_time: 5s
+        alertname: HodeConnectHostHold
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}
+      - eval_time: 10s
+        alertname: HodeConnectHostHold
+        exp_alerts: []
+  - name: host release_held
+    interval: 5s
+    input_series:
+      - series: hc_host_release_held
+        values: '1 1 0'
+    alert_rule_test:
+      - eval_time: 5s
+        alertname: HodeConnectHostHold
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}
+      - eval_time: 10s
+        alertname: HodeConnectHostHold
+        exp_alerts: []
+  - name: host release_pending_seconds
+    interval: 5s
+    input_series:
+      - series: hc_host_release_pending_seconds
+        values: '3901 3901 3900'
+    alert_rule_test:
+      - eval_time: 5s
+        alertname: HodeConnectHostHold
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}
+      - eval_time: 10s
+        alertname: HodeConnectHostHold
+        exp_alerts: []
+  - name: host unarchived_wal_seconds
+    interval: 5s
+    input_series:
+      - series: hc_host_unarchived_wal_seconds
+        values: '301 301 300'
+    alert_rule_test:
+      - eval_time: 5s
+        alertname: HodeConnectHostHold
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}
+      - eval_time: 10s
+        alertname: HodeConnectHostHold
+        exp_alerts: []
+  - name: host disk_free_ratio
+    interval: 5s
+    input_series:
+      - series: hc_host_disk_free_ratio
+        values: '0.1 0.1 0.15'
+    alert_rule_test:
+      - eval_time: 5s
+        alertname: HodeConnectHostHold
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}
+      - eval_time: 10s
+        alertname: HodeConnectHostHold
+        exp_alerts: []
+  - name: host expected_handshake_age_seconds
+    interval: 5s
+    input_series:
+      - series: hc_host_expected_handshake_age_seconds
+        values: '181 181 180'
+    alert_rule_test:
+      - eval_time: 5s
+        alertname: HodeConnectHostHold
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}
+      - eval_time: 10s
+        alertname: HodeConnectHostHold
+        exp_alerts: []
+  - name: host certificate_remaining_seconds
+    interval: 5s
+    input_series:
+      - series: hc_host_certificate_remaining_seconds
+        values: '7199 7199 7200'
+    alert_rule_test:
+      - eval_time: 5s
+        alertname: HodeConnectHostHold
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}
+      - eval_time: 10s
+        alertname: HodeConnectHostHold
+        exp_alerts: []
+  - name: host login_throttled
+    interval: 5s
+    input_series:
+      - series: hc_host_login_throttled
+        values: '1 1 0'
+    alert_rule_test:
+      - eval_time: 5s
+        alertname: HodeConnectHostHold
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}
+      - eval_time: 10s
+        alertname: HodeConnectHostHold
+        exp_alerts: []

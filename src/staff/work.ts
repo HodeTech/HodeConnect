@@ -131,6 +131,8 @@ export class Work {
       await db.query("commit");
       const status = await control(this.operator, [this.app], ["status", s]);
       return {
+        head: status.head,
+        revision: status.revision,
         live: live.rows,
         rights: status.keys
           .filter(

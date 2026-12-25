@@ -40,7 +40,7 @@
 | M4d-09 | blocked | Finans, platform ve operasyon. Eşzamanlı kota, bütçe, SES hesap sınırları, geri bildirim ve sandbox sonrası test ayrımı | T11, T13, T15, T57 | [SES ve maliyet](providers.md) |
 | M4d-10 | blocked | Ürün entegrasyonu. Gerçek istemci yolunu gönderimsiz doğrulama, kurulum çıktısı, bağlantı durumu ve tanı | T09, T23, T58 | [Ürün bağlantısı](qualification.md) |
 | M4d-11 | blocked | Operasyon ve güvenlik. Kalıcı durdurma, anahtar ve sertifika iptali, erişim geçmişi, bağımsız alarm ve yeniden açma | T05, T12, T16, T59 | [Olay yönetimi](qualification.md) |
-| M4d-12 | blocked | Yayın, veri, UX ve bağımsız inceleyen. Kapalı kurulum, kesinti, yedekten dönüş, iki ürün provası ve entegrasyon kararı | T17, T46, T47, T48, T60 | [Saha kabulü](qualification.md) |
+| M4d-12 | blocked | Yayın, veri, UX ve bağımsız inceleyen. Kapalı kurulum, kesinti, yedekten dönüş, iki ürün provası ve entegrasyon kararı | T17, T46, T47, T48, T60 | [PR 4 incelemesi ve saha kararı](pr4-review.md) |
 
 ## Dört teslim adımı
 
@@ -71,6 +71,8 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 | `M4d-04…06` | `b3d55fa` | `8a43f5c` | `f8ee394`, `e8b1768`, `df16352` | [Sunucu envanteri, ağ bağları, kimlik yenileme ve eski süreçleri durdurma](infrastructure.md) |
 | `M4d-07…09` | `ad19840` | `4b25b62` | `9761d05` | [Gönderici kanıtı, DNS farkı, bütçe ve devir süresi](providers.md) |
 | `M4d-10…12` | `6df3031` | `82a300c` | `39c208a` | [Denetim, iptal, durdurma, yedekten dönüş ve başlangıç](qualification.md) |
+
+**M4d-02 ve M4d-12 · 25 Aralık 2026.** `2d9c567` ile gelen sihirbaz ve `7f3c0dd` sonrasındaki değişiklikler [PR 4 incelemesinde](pr4-review.md) ayrıca ele alındı. [Saha kabulü](qualification.md) bekliyor.
 
 [Yerel ölçümler ve eksik saha kanıtları](qualification.md) birlikte değerlendirilir. Sekiz kod incelemesi bağımsız üretim kararı vermez.
 

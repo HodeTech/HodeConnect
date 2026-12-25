@@ -70,6 +70,7 @@ export function dnsReview(d: Proof["identities"][number]) {
     d.mx.some(
       (v) =>
         !/^\d{1,5} /.test(v) ||
+        Number(v.split(" ")[0]) > 65535 ||
         !dnsName.safeParse(v.split(" ").slice(1).join(" ")).success,
     )
   )

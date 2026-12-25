@@ -185,7 +185,7 @@ function respondError(
   error: unknown,
   keyAcquired: boolean,
 ) {
-  let reason: "paused" | "quota" | "throttled" | undefined;
+  let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
   const p = error instanceof Problem ? error : new Problem(503, "unavailable");
   if (!req.complete) {
     res.setHeader("Connection", "close");
@@ -195,7 +195,7 @@ function respondError(
     console.error("HodeConnect request failed", requestId);
   if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
   if (p.status === 429) reason = keyAcquired ? "quota" : "throttled";
-  if (p.status === 503 && p.retryAfter === 30) reason = "paused";
+  if (p.status === 503) reason = p.reason;
   if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
   res.statusCode = p.status;
   res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
@@ -213,7 +213,7 @@ export function server(
     let releaseSource: (() => void) | undefined,
       releaseKey: (() => void) | undefined;
     let authenticatedApp: App | undefined;
-    let reason: "paused" | "quota" | "throttled" | undefined;
+    let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
     const requestId = opaque("req");
     const observed = obs?.request(req.method, req.url, requestId);
     res.setHeader("X-Request-Id", requestId);
@@ -227,11 +227,11 @@ export function server(
         req.headers.authorization,
         store.clock(),
       );
-      if (
-        tlsDir &&
-        !matchPeer(caller, (caller.peer = workload(req)), store.clock())
-      )
-        throw new Problem(403, "forbidden");
+      if (tlsDir) {
+        caller.peer = workload(req);
+        if (!matchPeer(caller, caller.peer, store.clock()))
+          throw new Problem(403, "forbidden");
+      }
       authenticatedApp = caller.app;
       releaseKey = keys.acquire(caller.key.sha256);
       res.end(

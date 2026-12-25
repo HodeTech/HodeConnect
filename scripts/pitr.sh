@@ -10,7 +10,7 @@ cat >> db/postgresql.conf <<CONFIG
 listen_addresses=''
 unix_socket_directories='$PWD'
 archive_mode=on
-archive_command='test -f $PWD/archive/%f || cp %p $PWD/archive/%f'
+archive_command='if test -f $PWD/archive/%f; then cmp %p $PWD/archive/%f; else cp %p $PWD/archive/.%f.tmp && mv $PWD/archive/.%f.tmp $PWD/archive/%f; fi'
 CONFIG
 pg_ctl -D db -l log -w start >/dev/null
 sql() { psql -XqAt -v ON_ERROR_STOP=1 "$@"; }

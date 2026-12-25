@@ -206,7 +206,9 @@ const doc = {
           {
             in: "header",
             name: "X-CSRF",
-            description: "Use the profile value on every subsequent request",
+            description:
+              "Omit only for profile bootstrap. Use the profile value on every subsequent request.",
+            "x-required-except-actions": ["profile"],
             schema: { type: "string" },
           },
         ],

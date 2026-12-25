@@ -405,7 +405,8 @@ export class Observability {
       finish: (
         status: number,
         app?: App,
-        reason: "paused" | "quota" | "throttled" | "normal" = "normal",
+        reason:
+          "budget" | "paused" | "quota" | "throttled" | "normal" = "normal",
       ) =>
         this.record(() => {
           const tags = {

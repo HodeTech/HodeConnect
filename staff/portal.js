@@ -17,6 +17,7 @@ function locale() {
 let english = locale(),
   user,
   dirty = false,
+  editVersion = 0,
   epoch = 0,
   busy = false,
   flows,
@@ -50,6 +51,8 @@ function select(options, label, change) {
   return s;
 }
 function notice(text, error = false) {
+  if (error) note.setAttribute("role", "alert");
+  else note.removeAttribute("role");
   note.hidden = !text;
   note.textContent = text;
   note.dataset.error = String(error);
@@ -139,7 +142,10 @@ const ui = {
   get readonly() {
     return user?.readonly;
   },
-  setDirty: (value) => (dirty = value),
+  setDirty: (value) => {
+    editVersion++;
+    dirty = value;
+  },
 };
 const { title, role, person, render } = shell(ui);
 const powers = (key) =>
@@ -213,13 +219,13 @@ const stopWarning = () =>
     "Durdurma doğrulanamadı. Bağımsız operatörle kontrol edin ve gerekirse VPN ile sağlayıcı erişimini kesin.",
     "Stop unconfirmed. Use the independent operator and isolate VPN and provider access if needed.",
   );
-function pendingNotice(item, stop = false) {
-  if (item) uncertain.set(item, stop || uncertain.get(item));
+function pendingNotice(item, stop = false, draft) {
+  if (item && !uncertain.has(item)) uncertain.set(item, { stop, draft });
   pending = uncertain.keys().next().value;
   const out = $("#pending");
   out.hidden = !pending;
   out.replaceChildren();
-  for (const [id, emergency] of uncertain)
+  for (const [id, { stop: emergency, draft }] of uncertain)
     out.append(
       el(
         "strong",
@@ -232,10 +238,29 @@ function pendingNotice(item, stop = false) {
         if (res.state !== "pending") {
           uncertain.delete(id);
           pendingNotice();
-          if (res.state === "applied" && !dirty && current)
+          if (
+            res.state === "applied" &&
+            draft &&
+            editVersion === draft.version &&
+            current === "controls"
+          ) {
+            dirty = false;
+            await navigate(
+              "controls",
+              false,
+              false,
+              draft.subject === user.scope ? "overview" : "list",
+            );
+          } else if (res.state === "applied" && !dirty && current)
             await navigate(current);
         }
-        notice(status(res.state) + " · " + id);
+        notice(
+          (res.state === "pending"
+            ? t("İşlem bekliyor", "Operation pending")
+            : status(res.state)) +
+            " · " +
+            id,
+        );
       }),
     );
 }
@@ -276,7 +301,7 @@ function signIn(problem) {
       " " +
       t("Sonucu kontrol edin. İşlem ", "Check outcome. Operation ") +
       [...ids].join(" · ") +
-      ([...uncertain.values()].includes(true) ? " " + stopWarning() : "");
+      ([...uncertain.values()].some((x) => x.stop) ? " " + stopWarning() : "");
   reset();
   view.replaceChildren(
     box(
@@ -348,7 +373,7 @@ async function post(command, operation) {
   });
   const body = await res.json();
   if (!res.ok)
-    throw Object.assign(new Error(), {
+    throw Object.assign(new Error("Invalid portal state"), {
       status: res.status,
       field: body.field,
       retry: res.headers.get("retry-after"),
@@ -373,9 +398,9 @@ async function refresh() {
         "Write policy changed. Sign in again.",
       ),
     );
-    throw Error();
+    throw new Error("Invalid portal state");
   }
-  if (old !== epoch) throw Error();
+  if (old !== epoch) throw new Error("Invalid portal state");
   if (user && user.id !== next.id) {
     signIn(
       t(
@@ -383,7 +408,7 @@ async function refresh() {
         "Session changed. Reload this page.",
       ),
     );
-    throw Error();
+    throw new Error("Invalid portal state");
   }
   user = next;
   schedule();
@@ -424,7 +449,9 @@ async function command(action, fields = {}) {
       (fields.target === user.id || fields.target === "all")
     )
   )
-    throw Object.assign(Error(), { operation: pending });
+    throw Object.assign(new Error("Operation unavailable"), {
+      operation: pending,
+    });
   const operation = write ? crypto.randomUUID() : undefined,
     old = epoch;
   let data;
@@ -432,13 +459,16 @@ async function command(action, fields = {}) {
   try {
     data = await post({ action, ...fields }, operation);
   } catch (error) {
-    if (write && (!error.status || error.status >= 500))
+    if (write && (!error.status || error.status >= 500)) {
       error.operation = operation;
+      if (action === "applicationSave")
+        error.draft = { version: editVersion, subject: fields.subject };
+    }
     throw error;
   } finally {
     if (write && old === epoch) inFlight = undefined;
   }
-  if (old !== epoch) throw Error();
+  if (old !== epoch) throw new Error("Invalid portal state");
   if (
     !["close", "switch", "accept", "decline", "extend", "result"].includes(
       action,
@@ -508,7 +538,7 @@ function issue(e) {
         ));
   notice(text, true);
   if (e.field === "reauth") note.append(" ", loginLink());
-  if (e.operation) pendingNotice(e.operation, e.stop);
+  if (e.operation) pendingNotice(e.operation, e.stop, e.draft);
   const field = [...view.querySelectorAll("[data-field]")].find(
     (x) => x.dataset.field === e.field,
   );
@@ -649,6 +679,24 @@ function detail(item) {
         ? t("Talebi iptal et", "Cancel request")
         : t("Daveti iptal et", "Cancel invitation"),
     }[action];
+    function explanation() {
+      if (action === "cancel")
+        return item.personal
+          ? t(
+              "Talep kapanır. Mevcut rol ve süre korunur.",
+              "Closes the request without changing access or duration.",
+            )
+          : t(
+              "Yalnızca bekleyen davet iptal edilir.",
+              "Only the pending invitation will be cancelled.",
+            );
+      return data.role
+        ? powers(data.role)
+        : t(
+            "Bu kapsamdaki erişim kaldırılır.",
+            "Access to this scope will end.",
+          );
+    }
     const summary = box(
       "stack",
       person(item),
@@ -657,27 +705,9 @@ function detail(item) {
         "p",
         action === "cancel"
           ? role(item.proposed)
-          : role(item.role) + " → " + role(data.role),
+          : role(item.role) + " → " + (data.role ? role(data.role) : label),
       ),
-      el(
-        "p",
-        action === "cancel"
-          ? item.personal
-            ? t(
-                "Talep kapanır. Mevcut rol ve süre korunur.",
-                "Closes this request without changing access or duration.",
-              )
-            : t(
-                "Yalnızca bekleyen davet iptal edilir.",
-                "Only the pending invitation will be cancelled.",
-              )
-          : data.role
-            ? powers(data.role)
-            : t(
-                "Bu kapsamdaki erişim kaldırılır.",
-                "Access to this scope will end.",
-              ),
-      ),
+      el("p", explanation()),
       el("small", data.reason + (data.role ? " · " + date(data.until) : "")),
     );
     if (data.role && item.status === "active" && item.until_at && !data.until)
@@ -916,6 +946,8 @@ function decide(item) {
 function eventName(key) {
   return (
     {
+      applicationSave: t("Uygulama kaydı", "Application saved"),
+      find: t("Mesaj sorgusu", "Message lookup"),
       request: t("Davet", "Invitation"),
       requestRole: t("Rol talebi", "Role request"),
       withdraw: t("Talep geri çekildi", "Request withdrawn"),
@@ -1139,7 +1171,12 @@ async function directory(name) {
             ),
             box(
               "name",
-              el("b", status(x.details?.state ?? x.outcome)),
+              el(
+                "b",
+                x.outcome === "pending"
+                  ? t("İşlem bekliyor", "Operation pending")
+                  : status(x.details?.state ?? x.outcome),
+              ),
               ...(x.details?.role ? [el("small", role(x.details.role))] : []),
               el("small", x.reason),
             ),
@@ -1193,15 +1230,8 @@ async function directory(name) {
         x.requester !== user.person &&
         !user.readonly
       ) {
-        const btn = button(
-          member
-            ? x.pending
-              ? t("İncele", "Details")
-              : x.status === "active"
-                ? t("Düzenle", "Edit")
-                : t("Ekle", "Add")
-            : t("Karar ver", "Review"),
-          () => (member ? detail(x) : decide(x)),
+        const btn = button(rowAction(member, x), () =>
+          member ? detail(x) : decide(x),
         );
         btn.setAttribute("aria-label", btn.textContent + " · " + x.label);
         row.append(btn);
@@ -1254,6 +1284,11 @@ async function directory(name) {
   root.append(listing, box("row", feedback, pages));
   return root;
 }
+function rowAction(member, x) {
+  if (!member) return t("Karar ver", "Review");
+  if (x.pending) return t("İncele", "Details");
+  return x.status === "active" ? t("Düzenle", "Edit") : t("Ekle", "Add");
+}
 function ask(label, info, fn) {
   show(
     label,
@@ -1298,7 +1333,17 @@ function applicationList(fromControls = false) {
           : button(t("Geçiş yap", "Switch"), () =>
               ask(
                 t("Uygulamayı aç", "Open application"),
-                grant.scope,
+                [
+                  grant.scope,
+                  role(grant.role),
+                  fromControls
+                    ? t("Uygulamalar", "Applications")
+                    : t("Ana menü", "Main navigation"),
+                  t(
+                    "Kaydedilmemiş değişiklikler silinir.",
+                    "Unsaved changes will be lost.",
+                  ),
+                ].join(" · "),
                 async () => {
                   await command("switch", { scope: grant.scope });
                   location.replace(fromControls ? "/?view=applications" : "/");
@@ -1492,7 +1537,10 @@ function account() {
             t("Yeniden giriş yap", "Sign in again"),
             destination.scope + " · " + destination.domain,
             async () => {
-              if (pending) throw Object.assign(Error(), { operation: pending });
+              if (pending)
+                throw Object.assign(new Error("Operation unavailable"), {
+                  operation: pending,
+                });
               await command("close", { target: user.id });
               reset();
               location.replace(
@@ -1586,7 +1634,9 @@ async function navigate(name, push = false, known = false, appView) {
   const old = epoch;
   if (name === "account" && !known) await refresh();
   current = name;
-  if (push) history.pushState({ name, appView }, "", "/");
+  const url = name === "controls" ? "/?view=applications" : "/";
+  if (push) history.pushState({ name, appView }, "", url);
+  else history.replaceState({ name, appView }, "", url);
   for (const b of $("nav").children)
     b.setAttribute("aria-current", String(b.dataset.name === name));
   const menu = $("#menu");
@@ -1674,12 +1724,15 @@ async function start() {
       }),
     );
   const fromList =
-    location.search === "?view=applications" && screens().includes("controls");
+    new URLSearchParams(location.search).get("view") === "applications" &&
+    screens().includes("controls");
   const first =
     current ??
     (fromList ? "controls" : user.offers.length ? "account" : screens()[0]);
-  history.replaceState({ name: first }, "", "/");
-  await navigate(first, false, true);
+  const section = fromList
+    ? new URLSearchParams(location.search).get("section")
+    : undefined;
+  await navigate(first, false, true, section);
 }
 function labels() {
   document.documentElement.lang = t("tr", "en");
@@ -1708,11 +1761,15 @@ $("#logout").onclick = () => run(() => logout(user.id));
 window.onpopstate = (e) => {
   if (drawer.open) {
     drawer.close();
-    history.pushState({ name: current }, "", "/");
+    history.pushState(
+      { name: current },
+      "",
+      current === "controls" ? "/?view=applications" : "/",
+    );
     return;
   }
   if (user && !busy && screens().includes(e.state?.name))
-    run(() => navigate(e.state.name, false, false, e.state.appView));
+    void run(() => navigate(e.state.name, false, false, e.state.appView));
 };
 async function observe() {
   if (user && !busy && !document.hidden) {
@@ -1731,7 +1788,7 @@ window.onpageshow = (e) => {
   if (e.persisted) location.reload();
 };
 labels();
-run(async () => {
+await run(async () => {
   if (location.hash === "#login-failed")
     return signIn(
       t("Giriş tamamlanamadı. Yeniden deneyin.", "Sign-in failed. Try again."),

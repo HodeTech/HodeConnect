@@ -103,7 +103,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 
 | Cases and tasks | Verified here | Evidence still required |
 | --- | --- | --- |
-| T09, T12, T39–40 · M4c-01, 02 | [Permission and plan tests](../../test/platform.test.ts) and two [OpenTofu mock runs](../../infra/hetzner/network.tftest.hcl) with 1.13.13. Invalid registry and environment bindings stop startup. | Real realm and project isolation, second plan, access removal, network, capacity, secret rotation and billing. |
+| T09, T12, T39–40 · M4c-01, 02 | [Permission and plan tests](../../test/platform.test.ts) and three [OpenTofu mock runs](../../infra/hetzner/network.tftest.hcl) with 1.13.13. Invalid registry and environment bindings stop startup. | Real realm and project isolation, second plan, access removal, network, capacity, secret rotation and billing. |
 | T05, T09, T12, T41–43 · M4c-03…05 | [Identity and PostgreSQL tests](../../test/identity.test.ts) exercise signed local claims, two handlers, competing grants, revocation, loss of directory freshness, operation reconciliation and archive failure. | Institutional directory, genuine WebAuthn and recovery, independent administrators and monitored archive. |
 | T03, T13, T37, T44–45 · M4c-06, 07 | [Browser and performance record](phases/04c-platform/experience.md) includes six roles, two locales, keyboard, interruption, small screens, two sets of 360 lab navigations and 1,000 list queries on 10,000 identities. | Independent staff studies, assistive devices, live workload interference, real billing and field performance. |
 | T12, T46 · M4c-08 | [OCI build](../../scripts/image.mjs) on clean `ec32ff2` with local package `19d3a58cd374d43a4477af8355ee78aa4444b8d4e5d3462b46e8b2904b0e829e`. Read-only HTTPS verified all six assets. Actionlint and local evidence checks passed. | GitHub enforcement and an actual registry digest and attestation. Repository inspection found unprotected main and no deployment environments. [SonarCloud check](https://github.com/HodeTech/HodeConnect/runs/159097760159) reported cancellation. Its link referenced an earlier project key. The root cause has not been confirmed. Keep publication off. |
@@ -358,3 +358,7 @@ Synthetic verification passed on Ubuntu 24.04 for the [PR](https://github.com/Ho
 | M3-01, M3-05 · T11, T14 | [Regional account read](phases/03-ses/qualification.md#regional-status) confirmed both domains and denied access at that time. [Later account result](phases/03-ses/qualification.md#production-access-granted). | Sender alignment, reply routing, production account isolation, feedback and provider qualification. |
 
 25 December 2026 · M4c-07, T44 · [Concurrent local demos](phases/04c-platform/experience.md) use the assigned loopback URL for login and callback. Hosted origin controls unchanged.
+
+## PR 4 review
+
+25 December 2026 · M3-02, M3-05, M4c-02…10 and M4d-01…12 · T09, T12, T39–60 · The initial review tables above cover the implementation rounds. [Follow-up evidence](phases/04d-application-access/pr4-review.md) covers the later portal changes through `2d9c567` and the local corrections on `development`. The field gates remain open.

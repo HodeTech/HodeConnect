@@ -1,4 +1,4 @@
-import { credentialId, certificateId } from "./control.js";
+import { accessWitness, credentialId, certificateId } from "./control.js";
 import { createPublicKey, verify } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import type { Pool, PoolClient } from "pg";
@@ -29,7 +29,7 @@ const policy = z.strictObject({
   provider: evidence.optional(),
   trust: hash,
 });
-import { bindingGuard, isolatedRole } from "./database.js";
+import { verifyPrivileges } from "./database.js";
 const extra = z
   .array(z.strictObject({ credential: hash, certificate: hash }))
   .max(4)
@@ -57,7 +57,7 @@ const record = z.strictObject({
   leaf,
   signature: z.string(),
 });
-type Binding = z.infer<typeof record> & { digest: string };
+type Binding = z.infer<typeof record> & { digest: string; root: string };
 const current = new WeakMap<App, Binding>();
 export const specFor = (app: App) => binding(app)?.policy.request?.spec;
 export const binding = (app: App) => current.get(app);
@@ -82,7 +82,7 @@ function signed(pem: string, data: unknown, signature: string) {
       Buffer.from(signature, "base64url"),
     )
   )
-    throw Error("Invalid authority");
+    throw new Error("Invalid authority");
   return fingerprint(
     key.export({ type: "spki", format: "der" }).toString("base64"),
   );
@@ -94,6 +94,7 @@ export function verifyBinding(
   issuer: string,
   epoch: number,
   trust: string,
+  expectedRoot?: string,
   now = Date.now(),
 ): Binding {
   const r = record.parse(input);
@@ -107,6 +108,8 @@ export function verifyBinding(
     !app.workload ||
     !app.enabled ||
     owner === agent ||
+    ((app.environment === "production" || expectedRoot !== undefined) &&
+      owner !== expectedRoot) ||
     p.issuer !== agent ||
     p.scope !== scope(app) ||
     p.registry !== fingerprint(app) ||
@@ -118,10 +121,13 @@ export function verifyBinding(
     end > Date.parse(p.validUntil) ||
     end - start > 86400000
   )
-    throw Error("Binding mismatch");
+    throw new Error("Binding mismatch");
   const request = p.request;
-  if ((p.mode === "active" && !request) || (p.provider && !request))
-    throw Error("Missing application policy");
+  if (
+    !request &&
+    (app.environment === "production" || p.mode === "active" || p.provider)
+  )
+    throw new Error("Missing application policy");
   if (request) {
     if (
       fingerprint({
@@ -133,12 +139,12 @@ export function verifyBinding(
       (p.mode === "active" &&
         !eligible(app, request.spec, p.provider, now, end))
     )
-      throw Error("Unapproved application policy");
+      throw new Error("Unapproved application policy");
   }
   for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
     const seen = new Set<string>();
     for (const pair of [group, ...(group.extra ?? [])]) {
-      if (seen.has(pair.credential)) throw Error("Duplicate slot");
+      if (seen.has(pair.credential)) throw new Error("Duplicate slot");
       seen.add(pair.credential);
       const key = app.credentials.find((k) => k.sha256 === pair.credential);
       if (
@@ -148,10 +154,10 @@ export function verifyBinding(
         Date.parse(key.expiresAt) <
           ("until" in group ? Date.parse(group.until) : end)
       )
-        throw Error("Invalid workload credential");
+        throw new Error("Invalid workload credential");
       // Keep the explicit production review as a ceiling until the next independent release.
       if (app.route.type !== "sink" && pair.certificate !== app.workload)
-        throw Error("Review the provider workload");
+        throw new Error("Review the provider workload");
     }
   }
   if (
@@ -162,8 +168,8 @@ export function verifyBinding(
       l.previous.certificate === l.certificate ||
       l.previous.credential === l.credential)
   )
-    throw Error("Invalid overlap");
-  return { ...r, digest: fingerprint({ policy: p, leaf: l }) };
+    throw new Error("Invalid overlap");
+  return { ...r, root: owner, digest: fingerprint({ policy: p, leaf: l }) };
 }
 export function installBinding(
   app: App,
@@ -240,7 +246,7 @@ export async function bound(
 }
 export async function publishBinding(pool: Pool, app: App) {
   const b = binding(app);
-  if (!b) throw Error("Missing binding");
+  if (!b) throw new Error("Missing binding");
   const db = await pool.connect();
   try {
     await db.query("begin;set local lock_timeout='3s'");
@@ -266,20 +272,16 @@ export async function publishBinding(pool: Pool, app: App) {
           )
         ).rowCount
       )
-        throw Error("Missing current archived request");
+        throw new Error("Missing current archived request");
     }
     await db.query(
       "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
       [s],
     );
-    if (
-      !(
-        await db.query(`select 1 from pg_roles where rolname=current_user and current_user='hm_platform' and ${isolatedRole} and ${bindingGuard}
-     and not has_any_column_privilege('hm_binding','UPDATE,REFERENCES') and not has_table_privilege('hm_binding','DELETE,TRUNCATE,TRIGGER')
-     and not has_column_privilege('hm_binding','recorded','INSERT')`)
-      ).rowCount
-    )
-      throw Error("Unverified publisher");
+    if (!(await verifyPrivileges(db, "platform")))
+      throw new Error("Unverified publisher");
+    if (app.environment === "production")
+      await accessWitness(db, s, process.env.HC_ACCESS_WITNESS ?? "");
     const old = (
       await db.query(
         "select digest,generation,pair,authority,epoch,mode,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
@@ -295,7 +297,7 @@ export async function publishBinding(pool: Pool, app: App) {
         )
       ).rowCount
     )
-      throw Error("Future observation");
+      throw new Error("Future observation");
     if (
       old?.digest === b.digest &&
       (
@@ -307,7 +309,7 @@ export async function publishBinding(pool: Pool, app: App) {
         )
       ).rowCount
     )
-      throw Error("Stopped identity");
+      throw new Error("Stopped identity");
     if (old?.digest !== b.digest) {
       // An overlap can carry only the last live identity forward, and never
       // extend its approved lifetime or promote a check-only identity.
@@ -322,7 +324,7 @@ export async function publishBinding(pool: Pool, app: App) {
           Date.parse(previous.until) > +old.expires ||
           +old.observed >= Date.parse(previous.until))
       )
-        throw Error("Unapproved overlap");
+        throw new Error("Unapproved overlap");
       await db.query(
         "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
         [
@@ -352,12 +354,14 @@ export async function publishBinding(pool: Pool, app: App) {
             registry: b.policy.registry,
             trust: b.policy.trust,
             issuer: b.policy.issuer,
+            root: b.root,
           }),
           b.policy.afterStop ?? "0",
           b.policy.registry,
         ],
       );
-    } else if (+old.observed >= +old.expires) throw Error("Expired binding");
+    } else if (+old.observed >= +old.expires)
+      throw new Error("Expired binding");
     await db.query("commit");
   } catch (e) {
     await db.query("rollback").catch(() => {});

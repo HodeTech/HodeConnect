@@ -140,6 +140,12 @@ test("M2-03 | two apps race for the last USD reservation, ambiguity crosses UTC 
     ["debit"],
   );
   assert(await create().claim(other));
+  await send(winner, false, "next@example.org");
+  assert.equal(
+    await create().claim(winner),
+    undefined,
+    "the new month still has only one reservation",
+  );
 });
 test("M2-03 M2-08 | committed proof beats late refusal and terminal conflicts remain reviewable", async () => {
   const { app, store, send, caller } = setup("first-proof");

@@ -50,7 +50,9 @@ require(all(c["expr"] == readiness for c in tested_ready["promql_expr_test"]),
         "Exercise the deployed readiness query for missing and combined roles")
 tested = {example["alertname"] for case in fixtures
           for example in case.get("alert_rule_test", []) if example["exp_alerts"]}
-require(tested == alerts, "Every alert needs a positive fixture")
+host_alerts = {r["alert"] for group in load("prometheus/host.rules.yml")["groups"] for r in group["rules"]}
+require(host_alerts == {"HodeConnectHostHold", "HodeConnectHostEvidenceMissing"}, "Unexpected host signals")
+require(tested == alerts | host_alerts, "Every alert needs a positive fixture")
 doc = (root / "docs/runbooks/observability.md").read_text()
 metrics = (root / "src/observability/metrics.ts").read_text()
 names = {"hodeconnect_" + name for name in re.findall(r'this\.(?:gauge|counter|histogram)\(\s*"(\w+)"', metrics)}

@@ -1,5 +1,9 @@
 -- M4d-01. Preserve staff membership and the existing ordered migration ledger.
 begin;
+set local lock_timeout='5s';
+alter table staff.throttle drop constraint throttle_pkey,
+ add column source text not null default '',
+ add primary key(bucket,source);
 -- Reserve a separate operation slot for emergency containment.
 alter table staff.operation add column emergency boolean not null default false;
 drop index staff.uncertain;

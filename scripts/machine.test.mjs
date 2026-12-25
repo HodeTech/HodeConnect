@@ -134,7 +134,19 @@ test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) =
     ),
     /lost response/,
   );
-  await assert.rejects(renewIfDue(dir, noCall, Date.parse(b.renewAt)));
+  let retries = 0;
+  await assert.rejects(
+    renewIfDue(
+      dir,
+      async () => {
+        retries++;
+        return noCall();
+      },
+      Date.parse(b.renewAt),
+    ),
+    /Renewal uncertain/,
+  );
+  assert.equal(retries, 0);
   // Simulate the authority reconciling and retiring that serial.
   rmSync(join(dir, "versions", ".renew-" + b.certificate), { recursive: true });
   const c = await renewIfDue(dir, send, Date.parse(b.renewAt));

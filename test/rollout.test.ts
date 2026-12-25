@@ -46,6 +46,25 @@ import {
 } from "../scripts/rollout/product.js";
 import { assess, qualifyIdentity } from "../scripts/rollout/decision.js";
 
+import { fingerprint } from "../src/platform/plan.js";
+async function readyCandidate(
+  a: ReturnType<typeof candidate>["a"],
+  s: ReturnType<typeof services>,
+) {
+  const priorWitness = process.env.HC_ACCESS_WITNESS;
+  try {
+    process.env.HC_ACCESS_WITNESS = fingerprint({
+      scope: scope(a),
+      head: null,
+      revision: null,
+      stopped: null,
+    });
+    for (const store of [s.write, s.send, s.inbox]) await store.ready(a);
+  } finally {
+    if (priorWitness === undefined) delete process.env.HC_ACCESS_WITNESS;
+    else process.env.HC_ACCESS_WITNESS = priorWitness;
+  }
+}
 function candidate(organization = "rollout") {
   const { app, r } = lab("matrix");
   const zone = "notify." + digest(randomToken()).slice(0, 24) + ".com";
@@ -224,7 +243,7 @@ test("M4-01, M4-04 | serialize handoff, hold on missing evidence and reconcile o
     await new Promise((resolve) => setTimeout(resolve, +boundary - now + 50));
   const { a, r, to } = candidate();
   const s = services(a);
-  for (const store of [s.write, s.send, s.inbox]) await store.ready(a);
+  await readyCandidate(a, s);
   await gate(a);
   await intakeHeartbeat(intake, a, 1, true);
   s.body.expiresAt = iso(Math.min(Date.parse(r.closes), Date.now() + 300000));
@@ -540,6 +559,16 @@ test("M4-05 | both locales, peak and retry, expiry from issuance, independent es
     dispatch: issued + 400,
   }));
   assert(qualifyIdentity(fixed, 19, true, true).pass);
+  const slow = qualifyIdentity(
+    fixed.map((row) => ({ ...row, dispatch: row.ready + 2000 })),
+    19,
+    true,
+    true,
+  );
+  assert.deepEqual(
+    { pass: slow.pass, p95: slow.p95 },
+    { pass: false, p95: 2000 },
+  );
   for (const change of [
     { locale: "fr-FR" },
     { dispatch: NaN },
@@ -718,7 +747,6 @@ test("M4-05 | ambiguous outage pages once independently and never resends after 
   const key = randomToken(),
     m = await store.submit(caller, b, key);
   let calls = 0;
-  const alerts: string[] = [];
   const port = new Sink();
   port.sendOnce = async () => {
     calls++;
@@ -727,8 +755,7 @@ test("M4-05 | ambiguous outage pages once independently and never resends after 
   await dispatch(store, app, port);
   const status = await store.get(caller, m.id);
   assert.equal(status.state, "unknown");
-  alerts.push(status.id);
-  assert.deepEqual(alerts, [m.id]);
+  assert.equal(status.id, m.id);
   assert.equal((await store.submit(caller, b, key)).id, m.id);
   assert(!(await dispatch(store, app, port)));
   now += 70000;
@@ -849,7 +876,7 @@ test("M4-01 | production requires the single current scope header", async (t) =>
 test("M4-04 | throttle permits only the due retry, preserving attempt limits", async () => {
   const { a, r, to } = candidate("retry");
   const s = services(a);
-  for (const store of [s.write, s.send, s.inbox]) await store.ready(a);
+  await readyCandidate(a, s);
   await gate(a);
   await intakeHeartbeat(intake, a, 1, true);
   s.body.expectedScope = scope(a);

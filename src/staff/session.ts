@@ -38,7 +38,7 @@ export async function authorize(
   const setting = await ready(db, b);
   const row = (
     await db.query(
-      `select s.id,s.person,p.label,s.scope,s.revision,m.role, s.authenticated,s.ends,
+      `select s.id,s.person,p.label,s.scope,s.revision,m.role, m.until_at,s.authenticated,s.ends,
  s.authenticated>clock_timestamp()-interval '5 minutes' as fresh,
  least(s.ends,s.touched+interval '15 minutes',m.until_at) as expires
  from sessions s join person p on s.person=p.id and p.enabled
@@ -51,8 +51,8 @@ export async function authorize(
   if (!row) throw new Denied(401);
   if (touch) {
     const result = await db.query(
-      "update sessions set touched=clock_timestamp() where id=$1 and $2::timestamptz>clock_timestamp() returning least(ends,touched+interval '15 minutes') as expires",
-      [row.id, row.expires],
+      "update sessions set touched=clock_timestamp() where id=$1 and $2::timestamptz>clock_timestamp() returning least(ends,touched+interval '15 minutes',$3::timestamptz) as expires",
+      [row.id, row.expires, row.until_at],
     );
     if (!result.rowCount) throw new Denied(401);
     row.expires = result.rows[0].expires;
@@ -107,7 +107,7 @@ export async function login(
     await ready(db, b);
     const row = (
       await db.query(
-        "select id from person where issuer=$1 and subject=$2 and enabled and since<=to_timestamp($3) and to_timestamp($3) between clock_timestamp()-interval '5 minutes' and clock_timestamp()",
+        "select id from person where issuer=$1 and subject=$2 and enabled and since<=to_timestamp($3) and to_timestamp($3) between clock_timestamp()-interval '5 minutes' and clock_timestamp()+interval '5 seconds'",
         [b.issuer, subject, authTime],
       )
     ).rows[0];

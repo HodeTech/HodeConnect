@@ -420,7 +420,115 @@ export function tasks(ui, view, user, navigate) {
     return (
       (n < 0n ? "−" : "") +
       (abs / 1000000n).toLocaleString(english ? "en" : "tr") +
-      (decimal ? (english ? "." : ",") + decimal : "")
+      (decimal ? t(",", ".") + decimal : "")
+    );
+  }
+  function financeSummary(root, d, bills, costs, entries) {
+    const missing = d.costs.length - bills.length;
+    const issues = bills.filter((v) => v.difference !== "0").length;
+    root.append(
+      metrics([
+        [
+          t("Ücretli deneme", "Billable attempts"),
+          d.costs.reduce((n, v) => n + v.attempts, 0),
+        ],
+        [t("Eşleşen", "Matched"), bills.length - issues],
+        [t("Farklı", "Discrepancies"), issues],
+        [t("Fatura eksik", "Missing invoices"), missing],
+      ]),
+    );
+    if (d.costs.length) {
+      const filters = box("tools finance-filter");
+      const empty = el(
+        "p",
+        t(
+          "Bu filtreye uyan para birimi yok.",
+          "No currency matches this filter.",
+        ),
+        "empty",
+      );
+      empty.hidden = true;
+      const states = [
+        [t("Tümü", "All"), () => true],
+        [
+          t("Fark var", "Discrepancy"),
+          (v) => v.invoiced != null && v.difference !== "0",
+        ],
+        [t("Fatura yok", "No invoice"), (v) => v.invoiced == null],
+        [t("Eşleşti", "Matched"), (v) => v.difference === "0"],
+      ];
+      for (const [name, match] of states) {
+        const choice = button(name, () => {
+          for (const b of filters.children)
+            b.setAttribute("aria-pressed", String(b === choice));
+          d.costs.forEach((v, i) => (entries.children[i].hidden = !match(v)));
+          empty.hidden = d.costs.some(match);
+        });
+        choice.setAttribute(
+          "aria-pressed",
+          String(filters.childElementCount === 0),
+        );
+        filters.append(choice);
+      }
+      costs.append(filters, empty);
+      appendExport(d, costs);
+    }
+  }
+  function appendExport(d, costs) {
+    const exportRows = button(t("CSV indir", "Download CSV"), () => {
+      const lines = [
+        "scope,from_utc,until_exclusive_utc,currency,attempts,estimated_micros,held_micros,invoiced_micros,adjustment_micros,difference_micros,invoice_revision",
+      ];
+      for (const v of d.costs)
+        lines.push(
+          [
+            user.scope,
+            d.start,
+            d.end,
+            v.currency,
+            v.attempts,
+            v.debit,
+            v.held,
+            v.invoiced,
+            v.adjustment,
+            v.difference,
+            v.revision,
+          ].join(","),
+        );
+      const url = URL.createObjectURL(
+        new Blob([lines.join("\r\n") + "\r\n"], {
+          type: "text/csv;charset=utf-8",
+        }),
+      );
+      const a = el("a");
+      a.href = url;
+      a.download =
+        "hodeconnect-" +
+        user.project +
+        "-" +
+        user.app +
+        "-" +
+        user.environment +
+        "-" +
+        d.start.slice(0, 10) +
+        "-" +
+        d.end.slice(0, 10) +
+        ".csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    costs.append(
+      box(
+        "row",
+        el(
+          "small",
+          t(
+            "CSV tüm para birimlerini mikro birimlerle içerir.",
+            "CSV includes all currencies in micro-units.",
+          ),
+        ),
+        exportRows,
+      ),
     );
   }
   function appendCosts(root, d, finance) {
@@ -455,111 +563,7 @@ export function tasks(ui, view, user, navigate) {
       );
     const entries = box("stack currency-list");
     const bills = d.costs.filter((v) => v.invoiced != null);
-    if (finance) {
-      const missing = d.costs.length - bills.length;
-      const issues = bills.filter((v) => v.difference !== "0").length;
-      root.append(
-        metrics([
-          [
-            t("Ücretli deneme", "Billable attempts"),
-            d.costs.reduce((n, v) => n + v.attempts, 0),
-          ],
-          [t("Eşleşen", "Matched"), bills.length - issues],
-          [t("Farklı", "Discrepancies"), issues],
-          [t("Fatura eksik", "Missing invoices"), missing],
-        ]),
-      );
-      if (d.costs.length) {
-        const filters = box("tools finance-filter");
-        const empty = el(
-          "p",
-          t(
-            "Bu filtreye uyan para birimi yok.",
-            "No currency matches this filter.",
-          ),
-          "empty",
-        );
-        empty.hidden = true;
-        const states = [
-          [t("Tümü", "All"), () => true],
-          [
-            t("Fark var", "Discrepancy"),
-            (v) => v.invoiced != null && v.difference !== "0",
-          ],
-          [t("Fatura yok", "No invoice"), (v) => v.invoiced == null],
-          [t("Eşleşti", "Matched"), (v) => v.difference === "0"],
-        ];
-        for (const [name, match] of states) {
-          const choice = button(name, () => {
-            for (const b of filters.children)
-              b.setAttribute("aria-pressed", String(b === choice));
-            d.costs.forEach((v, i) => (entries.children[i].hidden = !match(v)));
-            empty.hidden = d.costs.some(match);
-          });
-          choice.setAttribute(
-            "aria-pressed",
-            String(filters.childElementCount === 0),
-          );
-          filters.append(choice);
-        }
-        costs.append(filters, empty);
-        const exportRows = button(t("CSV indir", "Download CSV"), () => {
-          const lines = [
-            "scope,from_utc,until_exclusive_utc,currency,attempts,estimated_micros,held_micros,invoiced_micros,adjustment_micros,difference_micros,invoice_revision",
-          ];
-          for (const v of d.costs)
-            lines.push(
-              [
-                user.scope,
-                d.start,
-                d.end,
-                v.currency,
-                v.attempts,
-                v.debit,
-                v.held,
-                v.invoiced,
-                v.adjustment,
-                v.difference,
-                v.revision,
-              ].join(","),
-            );
-          const url = URL.createObjectURL(
-            new Blob([lines.join("\r\n") + "\r\n"], {
-              type: "text/csv;charset=utf-8",
-            }),
-          );
-          const a = el("a");
-          a.href = url;
-          a.download =
-            "hodeconnect-" +
-            user.project +
-            "-" +
-            user.app +
-            "-" +
-            user.environment +
-            "-" +
-            d.start.slice(0, 10) +
-            "-" +
-            d.end.slice(0, 10) +
-            ".csv";
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        });
-        costs.append(
-          box(
-            "row",
-            el(
-              "small",
-              t(
-                "CSV tüm para birimlerini mikro birimlerle içerir.",
-                "CSV includes all currencies in micro-units.",
-              ),
-            ),
-            exportRows,
-          ),
-        );
-      }
-    }
+    if (finance) financeSummary(root, d, bills, costs, entries);
     for (const v of d.costs) {
       const bill = box(
         "stack invoice",
@@ -819,6 +823,18 @@ export function tasks(ui, view, user, navigate) {
       result,
     );
   }
+  function controlTitle(c) {
+    if (c.stopped) return t("Erişim durduruldu", "Access stopped");
+    if (c.head && !c.head.matches)
+      return t("Kayıt farklı", "Registry mismatch");
+    if (c.head && Date.parse(c.head.expires) <= Date.now())
+      return t("Bağ süresi doldu", "Binding expired");
+    if (c.head?.mode === "check") return t("Kontrol kipi", "Check only");
+    if (c.paused) return t("Duraklatıldı", "Paused");
+    return c.enabled
+      ? t("Kayıtta etkin", "Registry enabled")
+      : t("Yapılandırmada kapalı", "Disabled in configuration");
+  }
   async function controls(onStatus) {
     const c = await command("controls");
     const panel = box(
@@ -832,25 +848,7 @@ export function tasks(ui, view, user, navigate) {
         "card",
         box(
           "row",
-          el(
-            "h2",
-            c.stopped
-              ? t("Erişim durduruldu", "Access stopped")
-              : c.head && !c.head.matches
-                ? t("Kayıt farklı", "Registry mismatch")
-                : c.head && Date.parse(c.head.expires) <= Date.now()
-                  ? t("Bağ süresi doldu", "Binding expired")
-                  : c.head?.mode === "check"
-                    ? t("Kontrol kipi", "Check only")
-                    : c.paused
-                      ? t("Duraklatıldı", "Paused")
-                      : c.enabled
-                        ? t("Kayıtta etkin", "Registry enabled")
-                        : t(
-                            "Yapılandırmada kapalı",
-                            "Disabled in configuration",
-                          ),
-          ),
+          el("h2", controlTitle(c)),
           el(
             "span",
             (onStatus ? t("Sürüm ", "Revision ") : user.environment + " · r") +
@@ -956,7 +954,7 @@ export function tasks(ui, view, user, navigate) {
               ...(key ? { key } : {}),
             });
           } catch (e) {
-            if (name === "stop") {
+            if (name === "stop" && (!e.status || e.status >= 500)) {
               e.stop = true;
               throw e;
             }

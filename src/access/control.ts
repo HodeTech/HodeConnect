@@ -34,6 +34,26 @@ export async function policy(
   return { ...p, paused: p.stopped || p.paused };
 }
 
+// Compare with the independently retained decision under the same scope lock.
+export async function accessWitness(
+  db: PoolClient,
+  s: string,
+  expected?: string,
+) {
+  const {
+    rows: [state],
+  } = await db.query(
+    `select
+    (select jsonb_build_array(generation,digest,after_stop::text) from hm_binding where scope=$1 order by generation desc limit 1) as head,
+    max(revision)::text as revision, max(revision) filter(where action='stop')::text as stopped
+    from hm_control where scope=$1`,
+    [s],
+  );
+  const witness = fingerprint({ scope: s, ...state });
+  if (expected !== undefined && witness !== expected)
+    throw new Error("Access witness mismatch");
+  return witness;
+}
 const revision = z.string().regex(/^(0|[1-9]\d{0,17})$/);
 const ticket = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}$/);
 const command = z.union([
@@ -77,6 +97,11 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     type Identity = { key: string; certificate: string; until?: string };
     const head = (
       await db.query<{
+        epoch: number;
+        identity_context: string;
+        pair: string;
+        after_stop: string;
+        digest: string;
         generation: number;
         revision: number;
         route: string;
@@ -88,7 +113,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         proposal: string;
         identities: Identity[];
       }>(
-        "select generation,revision,route,mode,expires,recorded,proposal,identities,monthly is not null as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
+        "select epoch,identity_context,pair,after_stop,digest,generation,revision,route,mode,expires,recorded,proposal,identities,monthly is not null as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
         [s, fingerprint(app)],
       )
     ).rows[0];
@@ -139,6 +164,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         if (action === "stop") {
           const blocked = new Set([
             ...keys.map((k) => k.id),
+            ...peers.flatMap((p) => [p.key, p.certificate]).filter(Boolean),
             ...(app.workload ? [certificateId(app.workload)] : []),
           ]);
           for (const identifier of blocked) {
@@ -169,6 +195,13 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       [s, [...keys.map((k) => k.id), ...peers.map((p) => p.certificate)]],
     );
     const revoked = new Set(records.rows.map((r) => r.credential_id));
+    const witness = await accessWitness(db, s);
+    const latestStop = (
+      await db.query(
+        "select max(revision) as revision from hm_control where scope=$1 and action='stop'",
+        [s],
+      )
+    ).rows[0].revision;
     const recent = await db.query(
       "select revision,action,ticket,actor,recorded,credential_id from public.hm_control where scope=$1 order by revision desc limit 10",
       [s],
@@ -193,6 +226,8 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       head,
       peers: peers.map((x) => ({ ...x, revoked: revoked.has(x.certificate) })),
       keys: keys.map((k) => ({ ...k, revoked: revoked.has(k.id) })),
+      witness,
+      latestStop,
       recent: recent.rows,
     };
   } catch (error) {

@@ -69,14 +69,15 @@ export class Store extends Transactions {
     const live = await publishedContent(t, caller.app);
     const result = capabilities(
       caller,
-      new Set(live.filter((row) => row.id === row.base).map((row) => row.id)),
+      new Set(
+        live
+          .filter((row) => specFor(caller.app) || row.id === row.base)
+          .map((row) => row.base),
+      ),
     );
     if (binding(caller.app) && !specFor(caller.app)) result.templates = [];
     if (specFor(caller.app)) {
-      const visible = describeTemplates(
-        caller,
-        live.filter((r) => r.id === r.base),
-      ).templates;
+      const visible = describeTemplates(caller, live).templates;
       result.templates = result.templates
         .map((t) => ({
           ...t,

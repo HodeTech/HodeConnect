@@ -33,3 +33,5 @@
 **Stop and recovery.** Stop dispatch and remove worker send privileges. Keep the original event path alive for in-flight attempts. Roll back only owned DNS changes after verifying dependencies.
 
 [Local test results and review commits](qualification.md#final-local-result) · [Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)
+
+**25 December 2026 · M3-02, M3-05.** [PR 4 sandbox checks](../04d-application-access/pr4-review.md) require a pinned sender role trust decision and recipient conditions. The regional production decision came from AWS. No role change or new delivery was made.

@@ -1,0 +1,21 @@
+# Load only in the external, per-installation production observer.
+groups:
+  - name: hodeconnect.host
+    rules:
+      - alert: HodeConnectHostEvidenceMissing
+        expr: absent(hc_host_sample_timestamp_seconds) or time() - hc_host_sample_timestamp_seconds > 90
+        for: 1m
+        labels: {owner: platform, severity: critical}
+        annotations: {summary: "Host evidence missing or stale. Hold promotion."}
+      - alert: HodeConnectHostHold
+        expr: |
+          hc_host_renewal_hold_seconds > 600
+          or hc_host_release_held > 0
+          or hc_host_release_pending_seconds > 3900
+          or hc_host_unarchived_wal_seconds > 300
+          or hc_host_disk_free_ratio < 0.15
+          or hc_host_expected_handshake_age_seconds > 180
+          or hc_host_certificate_remaining_seconds < 7200
+          or hc_host_login_throttled > 0
+        labels: {owner: platform, severity: critical}
+        annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}

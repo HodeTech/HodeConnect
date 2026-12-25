@@ -5,7 +5,13 @@ const $ = (s) => document.querySelector(s),
   view = $("#view"),
   note = $("#notice"),
   dialog = $("#confirm").parentElement;
-let english = false,
+let english = (() => {
+    try {
+      return localStorage.getItem("hc-demo-language") === "en";
+    } catch {
+      return false;
+    }
+  })(),
   session = "",
   user,
   timer,
@@ -154,6 +160,9 @@ async function post(path, data) {
 }
 async function command(action, fields = {}) {
   const mutation = [
+    "stop",
+    "probe",
+    "certificate",
     "pause",
     "revoke",
     "create",
@@ -381,6 +390,11 @@ $("#language").onclick = () =>
     if (!leave()) return;
     dirty = false;
     english = !english;
+    try {
+      localStorage.setItem("hc-demo-language", english ? "en" : "tr");
+    } catch {
+      /* Storage may be disabled. */
+    }
     labels();
     if (user) await start();
   });

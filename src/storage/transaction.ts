@@ -14,7 +14,12 @@ import {
   Problem,
   iso,
 } from "../messages/model.js";
-import { certificateId, credentialId, policy } from "../access/control.js";
+import {
+  accessWitness,
+  certificateId,
+  credentialId,
+  policy,
+} from "../access/control.js";
 import {
   type App,
   scope,
@@ -259,8 +264,13 @@ export class Transactions {
   async ready(app: App) {
     await this.run(app, async (t) => {
       const publish = !this.deployment || this.deployment.role === "api";
-      if (this.deployment?.role !== "intake")
+      if (this.deployment?.role !== "intake") {
+        if (this.deployment && app.environment === "production")
+          await accessWitness(t.db, t.s, process.env.HC_ACCESS_WITNESS ?? "");
         await bound(t.db, app, undefined, true);
+        if ((await policy(t.db, t.s)).stopped)
+          throw new Problem(403, "forbidden");
+      }
       if (this.deployment?.role !== "intake")
         await authorizeKeys(t, this.vault, publish);
       if (publish) {

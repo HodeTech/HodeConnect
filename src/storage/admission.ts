@@ -166,7 +166,7 @@ export async function admit(
   ensureCurrent(t, app);
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
-  if (paused) throw new Problem(503, "unavailable", undefined, 30);
+  if (paused) throw new Problem(503, "unavailable", undefined, 30, "paused");
   if (
     !matchesTemplate(b) ||
     !app.from[b.sender] ||
@@ -191,7 +191,7 @@ export async function admit(
     !(await db.query("select from public.hm_budget() allowed where allowed"))
       .rowCount
   )
-    throw new Problem(503, "unavailable", undefined, 30);
+    throw new Problem(503, "unavailable", undefined, 30, "budget");
   const jobs = await prepareJobs(t, app, b, list, vault);
   const now = (t.now =
     t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));

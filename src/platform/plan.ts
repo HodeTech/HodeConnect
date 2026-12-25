@@ -240,8 +240,13 @@ export const inventory = z.strictObject({
       single.extend({
         mode: z.literal("adopt"),
         server_id: z.int().positive(),
+        snapshot: z.null().optional(),
       }),
-      single.extend({ mode: z.literal("new"), snapshot: base.shape.snapshot }),
+      single.extend({
+        mode: z.literal("new"),
+        server_id: z.null().optional(),
+        snapshot: base.shape.snapshot,
+      }),
       base.extend({
         sizes: z.strictObject({
           gateway: size,

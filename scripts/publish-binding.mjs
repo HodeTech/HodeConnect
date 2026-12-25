@@ -11,7 +11,7 @@ import { decode } from "../dist/src/shared/json.js";
 import { z } from "zod";
 async function publish() {
   const dir = process.env.HC_PUBLISH_DIR;
-  if (!dir?.startsWith("/")) throw Error();
+  if (!dir?.startsWith("/")) throw new Error("Invalid publish-binding state");
   const read = (name) =>
     protectedFile(join(dir, name), name === "registry" ? 1048576 : 65536);
   const pin = z
@@ -23,7 +23,7 @@ async function publish() {
     })
     .parse(decode(read("decision")));
   const apps = registry(decode(read("registry")));
-  if (apps.length !== 1) throw Error();
+  if (apps.length !== 1) throw new Error("Invalid publish-binding state");
   const app = apps[0];
   const signed = installBinding(
     app,
@@ -32,6 +32,7 @@ async function publish() {
     read("issuer.pem").toString(),
     pin.epoch,
     createHash("sha256").update(read("ca.pem")).digest("hex"),
+    process.env.HC_BINDING_ROOT,
   );
   const connectionString = privateDatabase(dir);
   const uri = new URL(connectionString);
@@ -42,7 +43,7 @@ async function publish() {
     uri.hostname !== pin.host ||
     uri.searchParams.get("sslmode") !== "verify-full"
   )
-    throw Error();
+    throw new Error("Invalid publish-binding state");
   const db = new Pool({
     connectionString,
     max: 1,

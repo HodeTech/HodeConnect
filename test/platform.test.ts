@@ -125,6 +125,11 @@ test("M4c-01 separates six task surfaces and keeps publishing in development", (
       permitted(role, "decide", s),
       ["approver", "admin"].includes(role),
     );
+    for (const action of ["stop", "probe", "certificate"])
+      assert.equal(
+        permitted(role, action, s),
+        role === "operations" || role === "admin",
+      );
     assert.equal(permitted(role, "members", s), role === "admin");
     assert.equal(permitted(role, "assign", s), role === "admin");
     assert.equal(
@@ -260,14 +265,38 @@ test("M4c-02 offline drift CLI separates changes, failure and clean plans", (t) 
       monitor: "observe.stage.example.org",
     }),
   ];
+  // Intercept at the OS boundary so the real runner can pin PATH.
+  const stub = join(dir, "tofu.mjs");
   writeFileSync(
-    join(dir, "tofu"),
-    '#!/bin/sh\nif [ "$2" = init ]; then exit 0; fi\necho NEVER_PRINT\nexit "$RESULT"\n',
-    { mode: 0o700 },
+    stub,
+    `
+    import cp from "node:child_process";
+    import {syncBuiltinESMExports} from "node:module";
+    import assert from "node:assert/strict";
+    cp.execFileSync=(command,args,{env})=>{
+      assert.equal(command,"tofu");
+      assert.equal(env.TF_WORKSPACE,"default");
+      assert.equal(env.TF_CLI_CONFIG_FILE,undefined);
+      assert.equal(env.TF_PLUGIN_CACHE_DIR,undefined);
+      assert.equal(env.RESULT,undefined);
+      assert.equal(env.HCLOUD_TOKEN,"fixture");
+      if(args[1]==="init")return;
+      assert.equal(args[1],"plan");
+      const status=Number(process.env.RESULT);
+      if(status) throw Object.assign(new Error("NEVER_PRINT"),{status});
+    };
+    syncBuiltinESMExports();
+  `,
   );
   for (const result of [0, 1, 2]) {
-    const run = spawnSync(process.execPath, args, {
-      env: { ...env, RESULT: String(result) },
+    const run = spawnSync(process.execPath, ["--import", stub, ...args], {
+      env: {
+        ...env,
+        TF_WORKSPACE: "other",
+        TF_CLI_CONFIG_FILE: "other",
+        TF_PLUGIN_CACHE_DIR: "other",
+        RESULT: String(result),
+      },
       encoding: "utf8",
     });
     assert.equal(run.status, result, run.stderr);

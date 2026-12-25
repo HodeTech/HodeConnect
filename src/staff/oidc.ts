@@ -17,7 +17,11 @@ export function provider(issuer: string, client: string, secret: string) {
       id_token_signing_alg_values_supported: ["RS256"],
     },
     client,
-    { client_secret: secret, id_token_signed_response_alg: "RS256" },
+    {
+      [oidc.clockTolerance]: 5,
+      client_secret: secret,
+      id_token_signed_response_alg: "RS256",
+    },
     oidc.ClientSecretPost(secret),
   );
   config.timeout = 5;
@@ -34,7 +38,7 @@ export class Identity {
     if (config.serverMetadata().issuer !== boundary.issuer)
       throw Error("Provider mismatch");
   }
-  async start() {
+  async start(peer = "unknown") {
     const handle = randomToken(),
       nonce = oidc.randomNonce(),
       state = oidc.randomState(),
@@ -42,20 +46,30 @@ export class Identity {
     const limit = await tx(this.pool, async (db) => {
       await lock(db);
       await ready(db, this.boundary);
-      const hits = await db.query(
-        `insert into throttle values(floor(extract(epoch from now())/60),1) on conflict(bucket) do update set hits=throttle.hits+1 returning hits`,
-      );
-      if (hits.rows[0].hits > 120) return true;
       await db.query(
         "delete from challenge where expires<=now();delete from throttle where bucket<floor(extract(epoch from now())/60)",
       );
+      const exceeds = async (source: string, max: number) => {
+        const hits = await db.query(
+          `insert into throttle(bucket,source,hits) values(floor(extract(epoch from now())/60),$1,1)
+          on conflict(bucket,source) do update set hits=least(throttle.hits+1,121) returning hits`,
+          [source],
+        );
+        return hits.rows[0].hits > max;
+      };
+      // Rejected peers cannot consume the cross-replica global allowance.
+      if ((await exceeds(digest(peer), 20)) || (await exceeds("", 120)))
+        return true;
       await db.query(
         "insert into challenge(handle,nonce,state,verifier,generation) values($1,$2,$3,$4,$5)",
         [digest(handle), nonce, state, verifier, this.boundary.generation],
       );
       return false;
     });
-    if (limit) throw new Denied(429);
+    if (limit) {
+      console.warn("Staff login throttled");
+      throw new Denied(429);
+    }
     return {
       handle,
       url: oidc.buildAuthorizationUrl(this.config, {
@@ -71,6 +85,13 @@ export class Identity {
         nonce,
       }),
     };
+  }
+  async recordFailure() {
+    await tx(this.pool, async (db) => {
+      await db.query(
+        "insert into event(role,action,target,reason,operation,outcome,details) select 'anonymous','login','callback','authentication',gen_random_uuid(),'denied',jsonb_build_object('generation',generation) from install",
+      );
+    });
   }
   async finish(url: URL, handle: string, previous: string) {
     if (url.origin + url.pathname !== this.redirect) throw new Denied(401);

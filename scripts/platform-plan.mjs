@@ -28,7 +28,8 @@ try {
   const plans = isolate(paths.map(read));
   const plan = plans.find((p) => p.environment === authority.environment);
   const raw = schema.parse(read(inventory));
-  if (stateBinding(process.env) !== authority.state) throw Error();
+  if (stateBinding(process.env) !== authority.state)
+    throw new Error("Invalid platform-plan state");
   const cfg = raw.installation;
   if (
     !plan ||
@@ -40,7 +41,7 @@ try {
     authority.plan !== fingerprint(plan) ||
     authority.inventory !== fingerprint(raw)
   )
-    throw Error();
+    throw new Error("Invalid platform-plan state");
   console.log(
     JSON.stringify({
       environment: plan.environment,
@@ -50,12 +51,32 @@ try {
     }),
   );
   if (!inventory.startsWith("/") || !inventory.endsWith(".tfvars.json"))
-    throw Error();
+    throw new Error("Invalid platform-plan state");
   temp = mkdtempSync(join(tmpdir(), "hc-drift-"));
   const checked = join(temp, "approved.tfvars.json");
   writeFileSync(checked, JSON.stringify(raw), { mode: 0o600, flag: "wx" });
   const options = {
-    env: { ...process.env, TF_DATA_DIR: join(temp, "data") },
+    env: {
+      PATH: "/usr/local/bin:/usr/bin:/bin",
+      HOME: temp,
+      TF_WORKSPACE: "default",
+      TF_DATA_DIR: join(temp, "data"),
+      ...Object.fromEntries(
+        [
+          "HCLOUD_TOKEN",
+          "TF_ENCRYPTION",
+          ...[
+            "ADDRESS",
+            "LOCK_ADDRESS",
+            "UNLOCK_ADDRESS",
+            "USERNAME",
+            "PASSWORD",
+            "LOCK_METHOD",
+            "UNLOCK_METHOD",
+          ].map((k) => "TF_HTTP_" + k),
+        ].map((k) => [k, process.env[k]]),
+      ),
+    },
     stdio: "ignore",
     timeout: 180000,
   };

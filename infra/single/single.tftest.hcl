@@ -9,7 +9,7 @@ mock_provider "hcloud" {
     defaults = { id = "321" }
   }
   mock_data "hcloud_server" {
-    defaults = { name = "fixture", ipv4_address = "192.0.2.99", firewall_ids = [], location = "hel1", delete_protection = true, rebuild_protection = true, server_type = "cx23" }
+    defaults = { name = "fixture", primary_disk_size = 40, ipv6_address = "", labels = { environment = "staging", project = "123", service = "hodeconnect" }, ipv4_address = "192.0.2.99", firewall_ids = [], location = "hel1", delete_protection = true, rebuild_protection = true, server_type = "cx23" }
   }
 }
 variables {
@@ -18,8 +18,8 @@ variables {
 run "retain" {
   command = plan
   assert {
-    condition = (length(hcloud_server.fresh) == 0 && length(hcloud_firewall_attachment.existing) == 1 && length(output.private_inventory.nodes) == 4 && length(hcloud_firewall.vpn.rule) == 3 &&
-    alltrue([for r in hcloud_firewall.vpn.rule : r.direction == "in" ? r.protocol == "udp" && (r.port == "51820" ? one(r.source_ips) == "192.0.2.1/32" : r.port == "51821" && one(r.source_ips) == "192.0.2.2/32") : r.direction == "out" && r.protocol == "tcp" && r.port == "443" && one(r.destination_ips) == "192.0.2.3/32"]))
+    condition = (length(hcloud_server.fresh) == 0 && length(hcloud_firewall_attachment.existing) == 1 && length(output.private_inventory.nodes) == 4 && length(hcloud_firewall.vpn.rule) == 5 &&
+    alltrue([for r in hcloud_firewall.vpn.rule : r.direction == "in" ? r.protocol == "udp" && (r.port == "51820" ? one(r.source_ips) == "192.0.2.1/32" : r.port == "51821" && one(r.source_ips) == "192.0.2.2/32") : r.direction == "out" && (r.protocol == "tcp" ? r.port == "443" && one(r.destination_ips) == "192.0.2.3/32" : r.protocol == "udp" && (r.port == "51820" ? one(r.destination_ips) == "192.0.2.1/32" : r.port == "51821" && one(r.destination_ips) == "192.0.2.2/32"))]))
     error_message = "Must keep the retained host."
   }
 }
@@ -78,7 +78,7 @@ run "unrelated_firewall" {
   command = plan
   override_data {
     target = data.hcloud_server.existing
-    values = { name = "fixture", ipv4_address = "192.0.2.99", firewall_ids = [121, 122], location = "hel1", delete_protection = true, rebuild_protection = true, server_type = "cx23" }
+    values = { name = "fixture", primary_disk_size = 40, ipv6_address = "", labels = { environment = "staging", project = "123", service = "hodeconnect" }, ipv4_address = "192.0.2.99", firewall_ids = [121, 122], location = "hel1", delete_protection = true, rebuild_protection = true, server_type = "cx23" }
   }
   expect_failures = [hcloud_firewall_attachment.existing, hcloud_server_network.node]
 }

@@ -134,7 +134,8 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
 test("M4d-03 | long custom grant fits the catalog limits", async () => {
   const { proposal } = await import("../src/access/proposal.js");
   const name = "a".repeat(48);
-  proposal.shape.grants.parse([
+  const grants = proposal.shape.grants.parse([
     [name, name, 1, "tr-TR", "custom." + name, 2147483647].join("/"),
   ]);
+  assert.equal(grants.length, 1);
 });

@@ -94,6 +94,7 @@ nav button {
 nav button[aria-current="true"] {
   color: #00594c;
   background: #def3ee;
+  box-shadow: inset 3px 0 var(--accent);
 }
 nav svg {
   width: 20px;
@@ -129,7 +130,8 @@ h1 {
   letter-spacing: -0.04em;
 }
 h1:focus {
-  outline: none;
+  outline: 3px solid #097363;
+  outline-offset: 3px;
 }
 .card,
 dialog,
@@ -235,6 +237,7 @@ a.signin {
   display: flex;
   gap: 10px;
   margin: 14px 0 4px;
+  flex-wrap: wrap;
 }
 .filters select {
   width: auto;
@@ -294,6 +297,8 @@ body[aria-busy] .entry {
   }
   .entry {
     padding: 16px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
   }
 }
 @media (max-width: 730px) {
@@ -323,10 +328,7 @@ body[aria-busy] .entry {
     grid-column: span 2;
     width: 100%;
   }
-  .entry {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
-  }
+
   .entry .who,
   .entry > .name:first-child,
   .entry > .name:nth-child(3) {
@@ -463,6 +465,8 @@ body[aria-busy] .entry {
 }
 .credential .stack {
   gap: 4px;
+  min-width: 0;
+  flex: 1 1 260px;
 }
 .mail-report > .metrics {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -521,9 +525,7 @@ nav button[data-section="members"] {
 nav button {
   font-weight: 600;
 }
-nav button[aria-current="true"] {
-  box-shadow: inset 3px 0 var(--accent);
-}
+
 .kicker {
   font-weight: 700;
   letter-spacing: 0.035em;
@@ -554,9 +556,7 @@ nav button[aria-current="true"] {
 .filters input {
   min-width: 115px;
 }
-.filters {
-  flex-wrap: wrap;
-}
+
 .entry button {
   font-size: 14px;
 }
@@ -685,10 +685,7 @@ textarea {
 .evidence .facts b {
   font-size: 14px;
 }
-.credential .stack {
-  min-width: 0;
-  flex: 1 1 260px;
-}
+
 .studio-layout {
   grid-template-columns: minmax(240px, 27%) minmax(0, 1fr);
   gap: 22px;
@@ -809,7 +806,7 @@ textarea {
 .locale-tabs button {
   font-size: 14px;
   border-color: transparent;
-  min-height: 38px;
+  min-height: 44px;
   padding: 7px 11px;
   background: transparent;
 }
@@ -837,7 +834,7 @@ textarea {
   background: #edf9f6;
   color: #065e4c;
   padding: 8px 12px;
-  min-height: 38px;
+  min-height: 44px;
 }
 .token-tools button:not([data-count="1"]) {
   color: #924016;
@@ -1240,7 +1237,8 @@ textarea {
   min-width: 128px;
 }
 .app-form h2:focus {
-  outline: none;
+  outline: 3px solid #097363;
+  outline-offset: 3px;
 }
 .applications .permission:has(:disabled) {
   opacity: 0.65;

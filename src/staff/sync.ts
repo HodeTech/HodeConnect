@@ -61,7 +61,7 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
     data.generation !== b.generation ||
     data.people.some((p) => p.scopes.some((s) => !b.scopes.includes(s)))
   )
-    throw Error("Unexpected directory");
+    throw new Error("Unexpected directory");
   await tx(pool, async (db) => {
     await lock(db, true);
     const prior = (await db.query("select * from install")).rows[0];
@@ -80,7 +80,7 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
           prior.synced.getTime() > at ||
           data.setup))
     )
-      throw Error("Stale directory");
+      throw new Error("Stale directory");
     await db.query(
       "create temporary table incoming(sub text primary key,label text,factor bigint,scopes text[]) on commit drop",
     );
@@ -91,16 +91,18 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
     if (
       (
         await db.query(
-          "select 1 from person p join incoming i on p.subject=i.sub where p.factor>i.factor limit 1",
+          "select 1 from person p join incoming i on p.subject=i.sub where p.issuer=$1 and p.factor>i.factor limit 1",
+          [b.issuer],
         )
       ).rowCount
     )
-      throw Error("Stale factor");
+      throw new Error("Stale factor");
+    await db.query("select set_config('hc.issuer',$1,true)", [b.issuer]);
     await db.query(`create temporary table lost on commit drop as
       select p.id, null::text as scope from person p left join incoming i on i.sub=p.subject
-        where p.enabled and (i.sub is null or p.factor<>i.factor)
+        where p.issuer=current_setting('hc.issuer') and p.enabled and (i.sub is null or p.factor<>i.factor)
       union all select p.id,e.scope from eligible e join person p on p.id=e.person
-        join incoming i on i.sub=p.subject where not e.scope=any(i.scopes) and p.factor=i.factor;
+        join incoming i on i.sub=p.subject where p.issuer=current_setting('hc.issuer') and not e.scope=any(i.scopes) and p.factor=i.factor;
       analyze lost;
       delete from sessions s using lost l where s.person=l.id and (l.scope is null or s.scope=l.scope or s.scope is null);
       update member m set status='removed',revision=revision+1 from lost l where m.person=l.id and (l.scope is null or m.scope=l.scope) and m.status='active';
@@ -112,7 +114,8 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
       [data.reason, b.generation],
     );
     await db.query(
-      "update person set enabled=false,label='—' where enabled and not exists (select from incoming where sub=subject)",
+      "update person set enabled=false,label='—' where issuer=$1 and enabled and not exists (select from incoming where sub=subject)",
+      [b.issuer],
     );
     await db.query(
       `insert into person(issuer,subject,label,factor) select $1,sub,label,factor from incoming
@@ -121,31 +124,30 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
  where not person.enabled or person.label<>excluded.label or person.factor<>excluded.factor`,
       [b.issuer],
     );
-    await db.query(`delete from eligible e using person p where p.id=e.person and not exists(select from incoming i where i.sub=p.subject and e.scope=any(i.scopes));
- insert into eligible select unnest(scopes),p.id from incoming i join person p on p.subject=i.sub on conflict do nothing`);
+    await db.query(`delete from eligible e using person p where p.id=e.person and p.issuer=current_setting('hc.issuer') and not exists(select from incoming i where i.sub=p.subject and e.scope=any(i.scopes));
+ insert into eligible select unnest(scopes),p.id from incoming i join person p on p.subject=i.sub and p.issuer=current_setting('hc.issuer') on conflict do nothing`);
     await db.query(
       "insert into install(issuer,generation,synced,sequence) values($1,$2,$3,$4) on conflict(singleton) do update set synced=excluded.synced,sequence=excluded.sequence",
       [b.issuer, b.generation, data.at, data.sequence],
     );
     if (!prior) {
       if (
-        !data.setup ||
-        data.setup.length !== b.scopes.length ||
+        data.setup?.length !== b.scopes.length ||
         new Set(data.setup.map((x) => x.scope)).size !== b.scopes.length
       )
-        throw Error("Bootstrap required");
+        throw new Error("Bootstrap required");
       for (const item of data.setup) {
-        if (!b.scopes.includes(item.scope)) throw Error("Unknown scope");
+        if (!b.scopes.includes(item.scope)) throw new Error("Unknown scope");
         for (const sub of [
           ...item.admins,
           ...(item.approver ? [item.approver] : []),
         ]) {
           const role = sub === item.approver ? "approver" : "admin";
           const r = await db.query(
-            `insert into member(scope,person,role,status) select e.scope,p.id,$3,'active' from eligible e join person p on p.id=e.person where e.scope=$1 and p.subject=$2 returning person`,
-            [item.scope, sub, role],
+            `insert into member(scope,person,role,status) select e.scope,p.id,$3,'active' from eligible e join person p on p.id=e.person where e.scope=$1 and p.subject=$2 and p.issuer=$4 returning person`,
+            [item.scope, sub, role, b.issuer],
           );
-          if (r.rowCount !== 1) throw Error("Ineligible bootstrap");
+          if (r.rowCount !== 1) throw new Error("Ineligible bootstrap");
           await audit(
             db,
             { ...system, scope: item.scope },
@@ -154,8 +156,7 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
             data.reason,
             randomUUID(),
             "applied",
-            0,
-            1,
+            { prior: 0, revision: 1 },
           );
         }
       }
@@ -170,7 +171,7 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
       `insert into new_creation
        select m.scope,m.person,$2,m.revision,g.expires
        from jsonb_to_recordset($1::jsonb) g(scope text,sub text,membership bigint,expires timestamptz)
-       join person p on p.subject=g.sub and p.enabled
+       join person p on p.subject=g.sub and p.issuer=current_setting('hc.issuer') and p.enabled
        join member m on m.person=p.id and m.scope=g.scope and m.revision=g.membership
        where m.scope=any($3) and m.role='admin' and m.status='active'
        and g.expires>clock_timestamp() and g.expires<=clock_timestamp()+interval '24 hours'
@@ -214,7 +215,7 @@ export async function reconcile(
         ],
       )
     ).rows[0];
-    if (!row) throw Error("No pending operation");
+    if (!row) throw new Error("No pending operation");
     await scopeLock(db, row.scope);
     await db.query("update operation set state=$2 where id=$1", [id, outcome]);
     await audit(

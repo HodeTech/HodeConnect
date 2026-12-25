@@ -43,9 +43,9 @@ function metadata(c: Write, a: Actor) {
 }
 export class Service {
   constructor(
-    private pool: Pool,
+    private readonly pool: Pool,
     readonly b: Boundary,
-    private work: Map<string, Work>,
+    private readonly work: Map<string, Work>,
   ) {}
   async profile(db: DB, a: Actor, token: string) {
     const app = a.scope ? this.work.get(a.scope)?.app : null;
@@ -197,6 +197,16 @@ export class Service {
         const current = await authorize(db, this.b, token);
         if (current.scope !== r.scope || current.role !== response.role)
           throw new Denied();
+        if (response.read.action === "find")
+          await audit(
+            db,
+            logActor(current),
+            "find",
+            response.read.id,
+            "lookup",
+            crypto.randomUUID(),
+            "read",
+          );
       });
       return { body };
     }
@@ -254,18 +264,10 @@ export class Service {
         "insert into operation(id,actor,scope,fingerprint,state,emergency) values($1,$2,$3,$4,'pending',$5)",
         [id, a.person, scope, hash, c.action === "stop"],
       );
-      await audit(
-        db,
-        actor,
-        c.action,
-        target,
-        ticket,
-        id,
-        "pending",
+      await audit(db, actor, c.action, target, ticket, id, "pending", {
         prior,
-        undefined,
-        metadata(c, a),
-      );
+        details: metadata(c, a),
+      });
       return;
     }
     if (c.action === "close") {
@@ -315,13 +317,16 @@ export class Service {
       db,
       actor,
       c.action,
-      target,
+      typeof body.id === "string" ? body.id : target,
       ticket,
       id,
       "applied",
-      prior,
-      Number(body.revision) || undefined,
-      body,
+      {
+        prior: typeof body.id === "string" ? 0 : prior,
+        revision: Number(body.revision) || undefined,
+        details:
+          typeof body.id === "string" ? { ...body, member: target } : body,
+      },
     );
     return { body, ...(token === undefined ? {} : { token }) };
   }
@@ -373,9 +378,7 @@ export class Service {
         c.reason,
         id,
         state,
-        undefined,
-        body?.revision ?? undefined,
-        pending.details,
+        { revision: body?.revision ?? undefined, details: pending.details },
       );
       return { body, denial };
     });

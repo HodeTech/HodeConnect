@@ -65,6 +65,7 @@ const isMessage = (m: Message) =>
   );
 
 export class MailError extends Error {
+  receipt?: string;
   status: number;
   code: string;
   requestId?: string;
@@ -209,7 +210,10 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
         request.end(body);
       });
     } catch (error) {
-      throw error instanceof MailError ? error : new MailError();
+      const safe = error instanceof MailError ? error : new MailError();
+      if (receipt && receipt.ticket !== "pending")
+        safe.receipt = receipt.ticket;
+      throw safe;
     }
   }
   function path(id: string) {

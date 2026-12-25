@@ -80,7 +80,14 @@ async function check() {
 check().catch((error) => {
   console.error(
     error instanceof MailError
-      ? error.message
+      ? JSON.stringify({
+          status: error.status,
+          code: error.code,
+          requestId: error.requestId,
+          field: error.field,
+          retryAfter: error.retryAfter,
+          receipt: error.receipt,
+        })
       : "Erişim veya şablon doğrulanamadı. Bağlantı ayarlarını ve etkin yayını denetleyin. Kullanım · pnpm mail:check profil anahtar sürüm dil [içerik-kimliği]",
   );
   process.exitCode = 1;

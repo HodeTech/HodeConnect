@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { digest } from "../src/access/registry.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -50,6 +51,7 @@ async function authenticate(pool: Pool) {
   const id = new Identity(pool, b, config, target);
   let nonce = "",
     challenge = "",
+    audience = "panel",
     acr = "hc-webauthn";
   config[customFetch] = async (url, options) => {
     if (url.endsWith("/certs")) return Response.json({ keys: [key] });
@@ -63,7 +65,7 @@ async function authenticate(pool: Pool) {
     const jwt = await new SignJWT({ nonce, acr, auth_time: now() })
       .setProtectedHeader({ alg: "RS256", kid: "test" })
       .setIssuer(issuer)
-      .setAudience("panel")
+      .setAudience(audience)
       .setSubject("admin")
       .setIssuedAt()
       .setExpirationTime("2m")
@@ -74,18 +76,31 @@ async function authenticate(pool: Pool) {
       token_type: "Bearer",
     });
   };
-  async function flow() {
+  async function flow(wrongState = false) {
     const { handle, url } = await id.start();
     nonce = url.searchParams.get("nonce")!;
     challenge = url.searchParams.get("code_challenge")!;
     const callback = new URL(target);
-    callback.searchParams.set("state", url.searchParams.get("state")!);
+    callback.searchParams.set(
+      "state",
+      wrongState ? randomUUID() : url.searchParams.get("state")!,
+    );
     callback.searchParams.set("code", randomUUID());
     return () => id.finish(callback, handle, "");
   }
   const first = await flow();
   const session = await first();
   await assert.rejects(first, fails(401));
+  await assert.rejects(await flow(true), fails(401));
+  const wrongNonce = await flow();
+  nonce = randomUUID();
+  await assert.rejects(wrongNonce, fails(401));
+  audience = "another";
+  await assert.rejects(await flow(), fails(401));
+  audience = "panel";
+  for (let i = 0; i < 20; i++) await id.start("single-peer");
+  await assert.rejects(id.start("single-peer"), fails(429));
+  assert.ok((await id.start("another-peer")).handle);
   acr = "low";
   await assert.rejects(await flow(), fails(401));
   return session;
@@ -424,6 +439,10 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   const accept = await invite(guest, "support");
   const candidate = await open("guest"),
     other = await open("guest");
+  await assert.rejects(
+    one.execute(admin, { ...accept, operation: randomUUID(), scope }),
+    fails(403),
+  );
   const outcomes = await Promise.allSettled([
     one.execute(candidate, accept),
     two.execute(other, { ...accept, operation: randomUUID() }),
@@ -615,6 +634,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     "update staff.member set until_at=now()-interval '1 second' where person=$1",
     [(await read(admin, profile)).person],
   );
+  await assert.rejects(read(admin, profile), fails(401));
   const protectedAdmin = (await read(backup, profile)).person;
   for (const action of ["remove", "suspend", "assign"]) {
     const change = { action, target: protectedAdmin, revision: 1, reason };
@@ -657,6 +677,16 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     "cancelled",
   );
   await assert.rejects(open("guest"), fails(401));
+  for (const column of ["touched", "ends"]) {
+    const expiring = await open("backup");
+    await sync.query(
+      "update staff.sessions set " +
+        column +
+        "=now()-interval '20 minutes' where token=$1",
+      [digest(expiring)],
+    );
+    await assert.rejects(read(expiring, profile), fails(401));
+  }
   await sync.query(
     "update staff.sessions set authenticated=now()-interval '6 minutes'",
   );

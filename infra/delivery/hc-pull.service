@@ -5,9 +5,14 @@ Description=HodeConnect private promotion controller
 Type=oneshot
 WorkingDirectory=/opt/hodeconnect/controller
 ExecStart=/usr/bin/node scripts/pull.mjs
+ExecStopPost=/usr/bin/node scripts/pull.mjs contain
+TimeoutStopSec=4min
 TimeoutStartSec=65min
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes
+CacheDirectory=hc-pull
+CacheDirectoryMode=0700
+Environment=XDG_CACHE_HOME=%C/hc-pull
 ProtectSystem=strict
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

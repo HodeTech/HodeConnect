@@ -24,7 +24,7 @@ export const isolatedRole = `
     'hm_review','hm_attempt_receipt','hm_key','hm_gate','hm_intake','hm_template_version','hm_template_change'))`;
 
 export type Runtime = "api" | "worker" | "intake" | "combined";
-type Role = Runtime | "operator" | "reports";
+type Role = Runtime | "platform" | "operator" | "reports";
 type Permissions = [
   select?: string,
   insert?: string,
@@ -35,6 +35,16 @@ type Permissions = [
 // Each position is a privilege. A star denotes every column, empty denies it.
 // Compare effective grants (including PUBLIC), not the text of GRANT statements.
 function permissions(role: Role): Record<string, Permissions> {
+  if (role === "platform")
+    return {
+      binding: [
+        "*",
+        "scope generation digest authority pair epoch revision proposal expires mode monthly identities route identity_context after_stop registry",
+      ],
+      gate: ["*"],
+      control: ["scope action revision credential_id"],
+      probe: ["scope generation credential certificate completed"],
+    };
   if (role === "reports")
     return {
       message: [
@@ -52,7 +62,7 @@ function permissions(role: Role): Record<string, Permissions> {
       stream: ["scope"],
       probe: ["*", "scope generation credential certificate"],
       binding: [
-        "scope generation revision proposal identities mode route after_stop expires recorded monthly registry",
+        "scope generation revision proposal identities mode route after_stop expires recorded monthly registry epoch identity_context pair digest",
       ],
       control: ["*", "scope revision action ticket credential_id"],
     };
@@ -138,7 +148,7 @@ const routines: Record<string, Role[]> = {
   "hm_trust(text[],text)": ["api"],
   "hm_publish(jsonb,boolean)": ["api"],
   "hm_policies(jsonb)": ["worker"],
-  "hm_lease(integer,text,timestamptz,boolean)": [],
+  "hm_lease(integer,text,timestamptz,boolean)": ["platform"],
   "hm_budget()": ["api"],
   "hm_window()": ["worker"],
   "hm_prune_usage()": ["worker"],
@@ -156,7 +166,10 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
   const login = role === "intake" ? "hm_inbox" : "hm_" + role;
   const functions = Object.entries(routines).map(([name, roles]) => ({
     name: "public." + name,
-    allowed: role === "combined" ? roles.length > 0 : roles.includes(role),
+    allowed:
+      role === "combined"
+        ? roles.some((r) => r !== "platform")
+        : roles.includes(role),
   }));
   const result = await pool.query<{ safe: boolean }>(
     `
@@ -166,7 +179,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
  select ` +
       isolatedRole +
       ` and ($3::text is null or current_user=$3)
- and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
+ and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
  and (select count(*)=17 and bool_and(
    not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')
    and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)

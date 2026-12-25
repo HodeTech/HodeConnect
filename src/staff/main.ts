@@ -63,7 +63,7 @@ function library(dir: string, app: string) {
 }
 async function main() {
   const dir = process.env.HC_STAFF_DIR ?? "";
-  if (!dir || !dir.startsWith("/")) throw Error();
+  if (!dir || !dir.startsWith("/")) throw new Error("Invalid main state");
   const json = (name: string, max = 65536) =>
     decode(protectedFile(join(dir, name), max));
   const apps = registry(json("registry", 1048576));
@@ -78,7 +78,7 @@ async function main() {
       uri.hostname !== "db." + plan.domain ||
       uri.searchParams.get("sslmode") !== "verify-full"
     )
-      throw Error();
+      throw new Error("Invalid main state");
     const pool = new Pool({
       connectionString,
       max: 10,
@@ -91,11 +91,11 @@ async function main() {
     );
     const row = (
       await pool.query(
-        "select current_database() as db,current_user as login,not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolinherit) and not exists(select 1 from pg_auth_members where member=current_user::regrole) as isolated from pg_roles where rolname=current_user",
+        "select current_database() as db,current_user as login,not (rolsuper or rolreplication or rolbypassrls or rolcreaterole or rolcreatedb or rolinherit) and not exists(select 1 from pg_auth_members where member=current_user::regrole) as isolated from pg_roles where rolname=current_user",
       )
     ).rows[0];
     if (row.login !== name || row.db !== plan.database || !row.isolated)
-      throw Error();
+      throw new Error("Invalid main state");
     return pool;
   }
   const mode = process.argv[2];
@@ -121,7 +121,7 @@ async function main() {
           item.generation !== plan.generation ||
           !plan.scopes.includes(item.scope)
         )
-          throw Error();
+          throw new Error("Invalid main state");
         await reconcile(
           await pool("hc_sync"),
           item,
@@ -175,12 +175,13 @@ async function main() {
     }
     return;
   }
-  if (mode !== "panel") throw Error();
+  if (mode !== "panel") throw new Error("Invalid main state");
   const db = await pool("hc_panel"),
     reports = await pool("hm_reports"),
     operator = await pool("hm_operator");
   await verifyRuntime(reports, "reports");
-  if (!(await verifyPrivileges(operator, "operator"))) throw Error();
+  if (!(await verifyPrivileges(operator, "operator")))
+    throw new Error("Invalid main state");
   const client = await db.connect();
   try {
     await client.query("set search_path=pg_catalog,staff");
@@ -201,7 +202,7 @@ async function main() {
         lib.workload !== app.workload ||
         digest(lib.token) !== editor.sha256)
     )
-      throw Error();
+      throw new Error("Invalid main state");
     work.set(
       s,
       new Work(
@@ -218,7 +219,7 @@ async function main() {
         },
         lib?.call ??
           (async () => {
-            throw Error();
+            throw new Error("Invalid main state");
           }),
         () => {
           try {
@@ -264,7 +265,7 @@ async function main() {
     server.close(() => void Promise.all(pools.map((p) => p.end()))),
   );
 }
-main().catch(() => {
+await main().catch(() => {
   console.error("Staff action unavailable");
   process.exit(1);
 });

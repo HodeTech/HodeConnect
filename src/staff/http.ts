@@ -41,6 +41,51 @@ export function panel(
   service: Service,
   pages: Map<string, { type: string; bytes: Buffer }>,
 ) {
+  async function servePage(
+    req: IncomingMessage,
+    res: import("node:http").ServerResponse,
+    url: URL,
+    token: string,
+  ) {
+    if (url.pathname === "/staff/v1/login" && !url.search) {
+      const flow = await id.start(req.socket.remoteAddress);
+      res
+        .writeHead(303, {
+          "set-cookie": set(challenge, flow.handle, 180),
+          location: flow.url.href,
+        })
+        .end();
+      return;
+    }
+    if (url.pathname === "/staff/v1/callback") {
+      const clear = set(challenge, "", 0);
+      try {
+        const next = await id.finish(url, cookie(req, challenge), token);
+        res
+          .writeHead(303, {
+            "set-cookie": [clear, set(session, next, 28800)],
+            location: "/",
+          })
+          .end();
+      } catch {
+        await id
+          .recordFailure()
+          .catch(() => console.error("Staff login audit unavailable"));
+        res
+          .writeHead(303, {
+            "set-cookie": clear,
+            location: "/#login-failed",
+          })
+          .end();
+      }
+      return;
+    }
+    const asset = pages.get(url.pathname);
+    if (!asset) throw new Denied(404);
+    res.setHeader("content-type", asset.type + "; charset=utf-8");
+    res.end(asset.bytes);
+    return;
+  }
   const server = createServer(
     {
       ...tls,
@@ -50,6 +95,7 @@ export function panel(
       maxHeaderSize: 8192,
     },
     async (req, res) => {
+      res.setHeader("strict-transport-security", "max-age=31536000");
       res.setHeader("cache-control", "no-store");
       res.setHeader("referrer-policy", "no-referrer");
       res.setHeader("x-content-type-options", "nosniff");
@@ -67,43 +113,7 @@ export function panel(
         const url = new URL(req.url ?? "/", origin),
           token = cookie(req, session);
         if (url.origin !== origin) throw new Denied();
-        if (req.method === "GET") {
-          if (url.pathname === "/staff/v1/login" && !url.search) {
-            const flow = await id.start();
-            res
-              .writeHead(303, {
-                "set-cookie": set(challenge, flow.handle, 180),
-                location: flow.url.href,
-              })
-              .end();
-            return;
-          }
-          if (url.pathname === "/staff/v1/callback") {
-            const clear = set(challenge, "", 0);
-            try {
-              const next = await id.finish(url, cookie(req, challenge), token);
-              res
-                .writeHead(303, {
-                  "set-cookie": [clear, set(session, next, 28800)],
-                  location: "/",
-                })
-                .end();
-            } catch {
-              res
-                .writeHead(303, {
-                  "set-cookie": clear,
-                  location: "/#login-failed",
-                })
-                .end();
-            }
-            return;
-          }
-          const asset = pages.get(url.pathname);
-          if (!asset) throw new Denied(404);
-          res.setHeader("content-type", asset.type + "; charset=utf-8");
-          res.end(asset.bytes);
-          return;
-        }
+        if (req.method === "GET") return await servePage(req, res, url, token);
         if (
           req.method !== "POST" ||
           req.url !== "/staff/v1/command" ||

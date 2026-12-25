@@ -1,7 +1,7 @@
-// Synthetic navigation and a single interaction, not field Web Vitals.
+// Synthetic application settings, section selection and language change, not field Web Vitals.
 import assert from "node:assert/strict";
 export async function measure(browser, origin, storageState) {
-  const repetitions = 30;
+  const repetitions = process.argv.includes("--smoke") ? 3 : 30;
   async function sample(width, lang) {
     const page = await browser.newPage({
       ignoreHTTPSErrors: true,
@@ -43,16 +43,36 @@ export async function measure(browser, origin, storageState) {
           await cdp.send("Network.setCacheDisabled", {
             cacheDisabled: group === "cold",
           });
-          await page.goto(origin);
-          await page.locator("nav button").first().waitFor({ timeout: 8000 });
+          await page.goto(origin + "/?view=applications");
+          await page.locator(".app-summary").waitFor({ timeout: 8000 });
           await page.waitForSelector("body:not([aria-busy])");
           assert.equal(await page.locator("html").getAttribute("lang"), lang);
+          const menu = page.locator("select.application-section");
+          if (await menu.isVisible()) await menu.selectOption("keys");
+          else
+            await page
+              .getByRole("button", {
+                name: lang === "tr" ? "API anahtarları" : "API keys",
+                exact: true,
+              })
+              .click();
+          await page.waitForSelector("body:not([aria-busy])");
+          const started = performance.now();
+          await page
+            .getByRole("button", {
+              name: lang === "tr" ? "Ayarları düzenle" : "Edit settings",
+              exact: true,
+            })
+            .click();
+          await page.locator(".app-form").waitFor({ timeout: 8000 });
+          const wizard = performance.now() - started;
+          await page.waitForSelector("body:not([aria-busy])");
           await page.locator("#language").click();
           await page.waitForSelector("body:not([aria-busy])");
           await page.waitForFunction(() => window.sample.lcp > 0);
           await page.waitForTimeout(120);
           const data = await page.evaluate(() => window.sample);
-          groups[group].push(data);
+          groups[group].push({ ...data, wizard });
         }
       }
       for (const [group, rows] of Object.entries(groups)) {
@@ -69,7 +89,16 @@ export async function measure(browser, origin, storageState) {
             lcp: p75("lcp"),
             shift: p75("shift"),
             interaction: p75("interaction"),
+            wizard: p75("wizard"),
           }),
+        );
+        assert(
+          p75("lcp") > 0 &&
+            p75("lcp") <= 2500 &&
+            p75("shift") <= 0.1 &&
+            p75("interaction") <= 200 &&
+            p75("wizard") <= 2500,
+          "Browser budget exceeded",
         );
       }
     } finally {
