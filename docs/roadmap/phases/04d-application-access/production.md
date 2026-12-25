@@ -82,3 +82,7 @@ macOS arm64, Node 22 ve geçici PostgreSQL üzerinde [dosya geçişi, rezervasyo
 ## Kısıtlı dosya izinleriyle imaj
 
 25 Aralık 2026 · M4d-13, M4c-08 · T46, T60. macOS ve Linux arm64 konteynerinde `2122a48` imajı varsayılan izinlerle çalıştı. `umask 077` altında derlenen pakette panel kodunu uygulama kullanıcısı okuyamadı. [İmaj](../../../../infra/delivery/Containerfile) artık paket içindeki dizinleri 0550, dosyaları 0440 olarak hazırlar. Sahip root, grup node. [Ağsız imaj denetimi](../../../../scripts/image-smoke.mjs) Keycloak modülünü yükler ve izinleri örnekler. [CI](../../../../.github/workflows/verify.yml) kısıtlı izinlerle başlar. Canlı sır bağları ve ürün sözleşmesi değişmedi. Geri dönüşte önceki doğrulanmış imajı kullan. Çalışan makinedeki izinleri genişletme.
+
+### Başlatma ve yenileme takibi
+
+25 Aralık 2026 · M4d-13 · T42, T60. [Yerel başlatıcı](../../../../scripts/local.mjs) Keycloak deneyi için gereken modülü iptal denetiminden önce yükler. İptal denetimiyle konteyneri başlatma arasında asenkron bekleme yoktur. [Yenileme adımları](../../../runbooks/rollout.md#continuous-production) değiştirilen dosyaların görünmesi için her role ayrı salt okunur dizin bağlar. Yanlış bağda gönderimi durdur, süreçten yeni çifti doğrula ve gerekiyorsa doğru dizinle yeniden başlat. Gerçek iş yükü yenileme provası açık.

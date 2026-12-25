@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { digest, randomToken } from "../dist/src/access/registry.js";
 import { v1Namespace } from "../dist/src/shared/protocol.js";
+import { startKeycloak } from "./keycloak/fixture.mjs";
 import { verifyLab } from "./upgrade-check.mjs";
 
 const dockerEnv = {
@@ -421,7 +422,6 @@ try {
       }
       if (stopping) throw new Error("Startup cancelled");
       if (keycloak) {
-        const { startKeycloak } = await import("./keycloak/fixture.mjs");
         identity = startKeycloak(docker, dir);
         const endpoint = docker("port", identity, "8443/tcp");
         assert.match(endpoint, /^127\.0\.0\.1:\d+$/);

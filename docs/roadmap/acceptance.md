@@ -407,3 +407,5 @@ The 22 completed implementations remain `blocked` for field acceptance. [Product
 25 December 2026 · M4d-13, M2-09 · T15, T42, T46. [PR 5 quality review](phases/04d-application-access/production.md#pr-5-kalite-incelemesi) records the six findings against `48c4804`. The local suite passed on macOS with Node 22 and disposable PostgreSQL, including malformed SES expiry. Main branch acceptance requires another analysis after merge.
 
 25 December 2026 · M4d-13, M4c-08 · T46, T60. [Private build](phases/04d-application-access/production.md#kısıtlı-dosya-izinleriyle-imaj) reproduced and corrected the non-root panel import failure under a restrictive build umask. Local container checks do not authorize publication.
+
+25 December 2026 · M4d-13 · T42, T60. [Launcher and renewal follow-up](phases/04d-application-access/production.md#başlatma-ve-yenileme-takibi) separates local test startup from the production requirement to verify credential rotation inside each workload.
