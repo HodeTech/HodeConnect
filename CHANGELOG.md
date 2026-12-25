@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **26 December 2026 · M2-09** · [Restore rehearsal](docs/roadmap/phases/02-hardening/operations.md#scoped-restore-fixture) checks the original sender scope in the decrypted queue before backup and after restore.
+
 - **26 December 2026 · M2-09, M2-11** · [Main comparison](docs/roadmap/phases/02-hardening/operations.md#main-comparison-for-pr-5) preserves the event cleanup guard and adds signed recovery timing cases.
 
 - **26 December 2026 · M4d-13, M2-09** · [SonarCloud follow-up](docs/roadmap/phases/04d-application-access/production.md#sonarcloud--130524b) simplifies worker and demo diagnostics, uses native section semantics and clarifies read-only setup records.

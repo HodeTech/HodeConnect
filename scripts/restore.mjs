@@ -467,13 +467,10 @@ export async function restoreDrill({ container, admin, env, signal }) {
     await store.settle(app, pending, { outcome: "unknown", reason: "timeout" });
     const pinned = {
       ...body,
+      expectedScope: s,
       template: { ...body.template, content: { id: template, version: 1 } },
     };
-    const first = await store.submit(
-      caller,
-      { ...pinned, expectedScope: s },
-      randomToken(),
-    );
+    const first = await store.submit(caller, pinned, randomToken());
     assert.equal(first.state, "queued");
     const tags = safetyTags(app, app.from.alerts, body.to.address, vault).slice(
       0,
