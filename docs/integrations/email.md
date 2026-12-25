@@ -242,3 +242,7 @@ Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id
 - [ ] [Kontrollü açılış](../runbooks/rollout.md) için kayıt, onay, izleme süresi ve durdurma ölçütleri hazır. Operasyon mesaj kimliğiyle durumu, finans para birimi ve dönemle maliyeti uzlaştırdı.
 
 **Geri dönüş.** Ürün çıkış kuyruğunda yeni işleri durdurun. Gerekirse personel panelinde ilgili kapsamı duraklatın. Tek bir anahtarı iptal etmek diğer anahtarların gönderimini engellemez. Kabul edilen, bekleyen, iptal edilmiş ve belirsiz işleri alıcı bazında uzlaştırın. Geri bildirimleri izlemeyi sürdürün. Eski sağlayıcıya yalnız açıkça gönderilmemiş ve hâlâ geçerli işleri onaylı geçiş noktasından devredin.
+
+## M4d-01…03
+
+Yönetici Uygulamalar ekranında kendi ortamı için taslak kaydedebilir. Yeni kapsam kapalı kalır. Katalog ve anahtar izinlerini yalnız hedefin ayrı kurulumu ardından seçin. [Personel sözleşmesindeki](../../contracts/staff.openapi.json) applicationSave sonucu bir kayıt makbuzudur. Ürün anahtarı veya teslimat yetkisi vermez.

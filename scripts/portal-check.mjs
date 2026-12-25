@@ -102,6 +102,7 @@ if (bench)
 const issuer = "https://login.test.example.org/realms/test",
   generation = crypto.randomUUID(),
   boundary = { issuer, generation, scopes };
+const until = new Date(Date.now() + 3600000).toISOString();
 let sequence = 0;
 async function update() {
   const first = !sequence;
@@ -110,6 +111,7 @@ async function update() {
     generation,
     people,
     sequence: ++sequence,
+    creators: scopes.map((scope) => ({ scope, sub: "admin", until })),
     at: new Date(Date.now() - 1000).toISOString(),
     reason: "LAB-1",
     ...(first
@@ -604,6 +606,31 @@ async function run() {
   await confirmAdmin();
   await admin.getByRole("heading", { name: "custom.admin-preview" }).waitFor();
   await admin.locator('nav [data-name="controls"]').click();
+  await click(admin, "+ Yeni uygulama");
+  for (const name of ["name", "slug", "purpose", "team", "backup"])
+    await admin.fill("#view [name=" + name + "]", "demo");
+  const confirmApp = async () => {
+    await admin.fill(
+      "#confirm [name=scope]",
+      full({ ...products.at(-1).app, app: "demo" }),
+    );
+    await admin.fill("#confirm [name=reason]", "LAB-392");
+    await click(admin, "Onayla");
+  };
+  await admin
+    .getByRole("button", { name: "Taslak kaydet", exact: true })
+    .click();
+  await confirmApp();
+  await click(admin, "İncele");
+  for (let i = 0; i < 3; i++) await click(admin, "İleri");
+  await admin
+    .getByRole("button", { name: "Kapalı oluştur", exact: true })
+    .click();
+  await confirmApp();
+  await admin
+    .locator(".application-choice")
+    .getByText("Kapalı · kurulum bekliyor", { exact: true })
+    .waitFor();
   await admin.getByRole("button", { name: "Gönderimi durdur" }).click();
   await confirmAdmin();
   await admin.getByText("Duraklatıldı", { exact: true }).waitFor();
@@ -652,7 +679,7 @@ async function run() {
         Number(name === "operations"),
       );
       if (name === "operations") {
-        await click(page, "Application");
+        await click(page, "Applications");
         await page.getByText("Sender profiles", { exact: true }).waitFor();
         await click(page, "Message tracking");
       }

@@ -13,6 +13,7 @@ import type { Boundary } from "./sync.js";
 import { command, type Work, type Command } from "./work.js";
 import { digest } from "../access/registry.js";
 
+import { applications, manage } from "./applications.js";
 const self = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("profile") }),
   z.strictObject({ action: z.literal("result"), id: uuid }),
@@ -26,7 +27,7 @@ const self = z.discriminatedUnion("action", [
 export const envelope = z.strictObject({
   scope: fullScope.nullable(),
   operation: uuid.optional(),
-  command: z.union([self, browse, edit, command]),
+  command: z.union([self, browse, edit, command, applications]),
 });
 type Request = z.infer<typeof envelope>;
 type Write = Extract<Command, { confirm: string }>;
@@ -105,9 +106,13 @@ export class Service {
     if (!result.success) throw new Denied(422);
     const r = result.data,
       c = r.command;
-    const write = "confirm" in c;
+    const write = "confirm" in c && c.action !== "applicationSave";
     const mutating =
-      write || "target" in c || c.action === "switch" || c.action === "extend";
+      write ||
+      c.action === "applicationSave" ||
+      "target" in c ||
+      c.action === "switch" ||
+      c.action === "extend";
     if (mutating !== !!r.operation) throw new Denied(422);
     const response = await tx(this.pool, async (db) => {
       await lock(db);
@@ -134,6 +139,21 @@ export class Service {
         ).rows[0];
         if (!row) throw new Denied(404);
         return { body: row };
+      }
+      if (c.action === "applicationSave" || c.action === "applicationStatus") {
+        const app = a.scope && this.work.get(a.scope)?.app;
+        if (!app) throw new Denied();
+        return {
+          body: await manage(
+            db,
+            this.b,
+            a,
+            app,
+            c,
+            r.operation,
+            fingerprint(r),
+          ),
+        };
       }
       if (
         c.action === "close" ||
@@ -191,6 +211,11 @@ export class Service {
     r: Request,
     scope: string | null,
   ): Promise<Response | undefined> {
+    if (
+      r.command.action === "applicationSave" ||
+      r.command.action === "applicationStatus"
+    )
+      throw new Denied();
     const c = r.command,
       id = r.operation!,
       hash = fingerprint(r);

@@ -13,3 +13,7 @@ grant select on staff.event,staff.archived to hc_archive;
 grant insert(seq) on staff.archived to hc_archive;
 
 grant select(generation) on staff.install to hc_archive;
+grant select on staff.creation to hc_panel;
+grant select,insert,update(revision,phase,updated) on staff.application to hc_panel;
+grant select,insert on staff.proposal to hc_panel;
+grant select,insert,delete on staff.creation to hc_sync;

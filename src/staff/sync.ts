@@ -25,6 +25,16 @@ const snapshot = z.strictObject({
       }),
     )
     .max(50000),
+  creators: z
+    .array(
+      z.strictObject({
+        scope: fullScope,
+        sub: subject,
+        until: z.iso.datetime(),
+      }),
+    )
+    .max(512)
+    .default([]),
   setup: z
     .array(
       z.strictObject({
@@ -149,6 +159,32 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
         }
       }
     }
+    // Grants are an explicit, expiring part of each directory snapshot.
+    await db.query(
+      "create temporary table new_creation (like staff.creation including indexes) on commit drop",
+    );
+    for (const item of data.creators) {
+      if (!b.scopes.includes(item.scope)) throw Error("Unknown project");
+      const added = await db.query(
+        `insert into new_creation
+        select scope,person,$3,revision,$4 from member join person p on p.id=person
+        where p.subject=$1 and p.enabled and scope=$2 and role='admin' and status='active'
+        and $4::timestamptz between clock_timestamp() and clock_timestamp()+interval '24 hours'
+        and (until_at is null or until_at >= $4)`,
+        [item.sub, item.scope, b.generation, item.until],
+      );
+      if (!added.rowCount) throw Error("Ineligible creator");
+    }
+    await db.query(
+      `insert into event(role,scope,action,target,reason,operation,outcome,details)
+    select 'sync',coalesce(n.anchor,o.anchor),case when n.person is null then 'creation_removed' else 'creation_granted' end,
+      coalesce(n.person,o.person)::text,$1,gen_random_uuid(),'applied',jsonb_build_object('generation',$2::uuid,'until',n.expires)
+      from creation o full join new_creation n using(anchor,person) where row(o.*) is distinct from row(n.*)`,
+      [data.reason, b.generation],
+    );
+    await db.query(
+      "delete from creation;insert into creation select * from new_creation",
+    );
   });
 }
 export async function reconcile(

@@ -7,6 +7,28 @@ const operation = "664700d4-ef1a-411e-9883-dd98fbd01083",
   target = "664700d4-ef1a-411e-9883-dd98fbd01088";
 const examples = Object.fromEntries(
   [
+    { action: "applicationStatus" },
+    {
+      action: "applicationSave",
+      subject: scope,
+      confirm: scope,
+      revision: 0,
+      reason: "OPS-3",
+      submit: false,
+      spec: {
+        name: "Sample",
+        team: "Platform",
+        backup: "Operations",
+        purpose: "Alerts",
+        route: "sink",
+        grants: [],
+        keys: [],
+        copies: false,
+        day: 100,
+        second: 1,
+        monthlyMicros: 1000000,
+      },
+    },
     { action: "profile" },
     { action: "members", status: "all", search: "" },
     { action: "approvals" },
@@ -51,7 +73,9 @@ const examples = Object.fromEntries(
       value: envelope.parse({
         scope: ["accept", "decline"].includes(command.action) ? null : scope,
         command,
-        ...("target" in command || command.action === "switch"
+        ...("confirm" in command ||
+        "target" in command ||
+        command.action === "switch"
           ? {
               operation:
                 operation.slice(0, -2) + i.toString(16).padStart(2, "0"),
@@ -103,6 +127,7 @@ const schema = {
           action: {
             enum: [
               "close",
+              "applicationSave",
               "extend",
               "switch",
               "request",
@@ -133,7 +158,7 @@ const schema = {
 };
 const doc = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect private staff", version: "1.1.0" },
+  info: { title: "HodeConnect private staff", version: "1.2.0" },
   components: {
     securitySchemes: {
       session: { type: "apiKey", in: "cookie", name: "__Host-hc" },

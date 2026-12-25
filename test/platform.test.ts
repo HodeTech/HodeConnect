@@ -41,7 +41,7 @@ const p = validatePlan({
   database: "dev",
   secretsVersion: 1,
   generation: randomUUID(),
-  schema: { service: 10, staff: 2 },
+  schema: { service: 10, staff: 3 },
   image: "b".repeat(64),
 });
 test("M4c-02 binds installation, secret rotation, registry and artifact independently", () => {
@@ -82,7 +82,7 @@ test("M4c-02 binds installation, secret rotation, registry and artifact independ
     { scopes: [] },
     { origin: "local" },
     { issuer: "http://example.org" },
-    { schema: { service: 9, staff: 2 } },
+    { schema: { service: 9, staff: 3 } },
     { schema: { service: 10, staff: 1 } },
   ])
     assert.throws(() => validatePlan({ ...p, ...patch }));

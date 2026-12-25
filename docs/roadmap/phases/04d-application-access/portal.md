@@ -1,6 +1,6 @@
 # Uygulama ve Erişim Yönetimi
 
-M4d-01, M4d-02, M4d-03 · T03, T09, T32, T34, T39, T44, T45, T49–51 · Ürün, UX, erişim, katalog ve platform. Öneri. [Mevcut portal](../../../../staff/portal.js), [menü](../../../../staff/shell.js), [görev ekranı](../../../../staff/tasks.js), [özel API](../../../../contracts/staff.openapi.json) ve [yetki denetimi](../../../../src/platform/plan.ts) birlikte genişletilecek.
+M4d-01, M4d-02, M4d-03 · T03, T09, T32, T34, T39, T44, T45, T49–51 · Ürün, UX, erişim, katalog ve platform. Uygulama kapsamı. [Mevcut portal](../../../../staff/portal.js), [menü](../../../../staff/shell.js), [görev ekranı](../../../../staff/tasks.js), [özel API](../../../../contracts/staff.openapi.json) ve [yetki denetimi](../../../../src/platform/plan.ts) birlikte genişletilecek.
 
 ## M4d-02 · Sayfa haritası
 
@@ -56,7 +56,7 @@ Sonraki adım   Yeni dilin içerik onayını incele
 | `support` | Seçili kapsamın güvenli durum özeti ve yetkili mesaj takibi. Teknik kimlik ve anahtar envanteri yoktur. |
 | `approver` | Mevcut çalışan rol talepleri ile izinli denetim kaydı. Sağlayıcı, uygulama kimliği veya canlı yayın onayı veremez. |
 
-- Proje yetkisini ilk aşamada kuruluşun korumalı işletim süreci süreli ve denetlenebilir biçimde atar. Sıradan kapsam üyeliğinden türetme. Yeni proje açma ve kuruluşlar arası erişim yok. Sadece proje yetkisi olan oturumun hedefi sunucuda doğrulanır. Oluşturucu kendini veya başka birini bu yolla otomatik yönetici yapamaz. [Mevcut başlangıç ve atama kuralları](../04c-platform/access.md) ile dizindeki sorumlu önceden belirlenir.
+- Proje yetkisini ilk aşamada kuruluşun korumalı işletim süreci süreli ve denetlenebilir biçimde atar. Sıradan kapsam üyeliğinden türetme. Yeni proje açma ve kuruluşlar arası erişim yok. Oluşturma, aktif yönetici oturumunda ayrıca yetkilendirilir. Pasif veya projesiz oturum oluşturamaz. Oluşturucu kendini veya başka birini bu yolla otomatik yönetici yapamaz. [Mevcut başlangıç ve atama kuralları](../04c-platform/access.md) ile dizindeki sorumlu önceden belirlenir.
 - Üretim envanterinde her kayıt ayrı dağıtımı gösterir. Proje listesi yalnız yetkili, imzalı asgari üst veriyi içerir. Sağlık ve değişiklik için hedefin kendi kökeninde yeniden yetkilendir. Yeni kapsam için ayrı kurulum ve imzalı hedef planı yayımlanmadan o kapsama çalışma izni verme. Oturum, çerez, anahtar, taslak veya veritabanı hesabı aktarılmaz. Geri gelen eski yanıt seçili kapsamı değiştiremez.
 - **Yönetim deposu** uygulama, ortam, sahiplik, proje izni, iş yükü, taslak, politika sürümü, sağlayıcı uygunluk kaydı, işlem makbuzu ve denetim olayını tutar. Kapsam `organization/project/application/environment` tekildir. Durum geçişleri sürüm karşılaştırmalı ve kayda alınmış olmalı. **Hizmet deposu** uygulanmış sürümü, doğrulayıcıları, iptal ve durdurma kayıtlarını, gönderim bağlarını ve defterleri korur. Veritabanı sahipleri ve çalışma yetkileri ayrıdır.
 - İstenen politika `taslak → doğrulandı → kuruluyor → uygulandı` yolunu izler. Başarısız veya eski sürüm “uygulanmadı” kalır. Erişim `kapalı → yalnız kontrol → etkin → durduruldu → arşivlendi` olarak ayrıca izlenir. Durdurma her aşamada önceliklidir. Arşivleme için canlı yetki, bekleyen teslim, açık rezervasyon ve geç olay penceresi kalmamalı. Kimliği tekrar kullanma.
@@ -101,3 +101,9 @@ Sonraki adım   Yeni dilin içerik onayını incele
 Eski ekranı geri getirirken yeni yazmaları kilitle, bekleyen işlemleri karşılaştır, yalnız uyumlu sürümü kur. Hak, durdurma, geçmiş veya taslak kaybı varsa salt okunur kal. Yeni sözleşme ve geçiş dosyaları uygulama adımında birlikte üretilecek.
 
 **Veritabanı geçişi.** Hizmet 010 ve personel 002 üzerinden ileri yönlü değişiklikleri [geçiş defterine](../../../../scripts/migrations.mjs) ekle. Önce tablolar ve ayrı roller, sonra kapalı içe aktarım, işlem kayıtları ve kapsam sayımı, en son yazıcı geçişi. Eski şema ve yetki dosyalarını yerinde değiştirme. Her kapsamlı tabloda erişim politikalarını ve [başlangıç ayrıcalık kontrolünü](../../../../src/access/database.ts) birlikte sına. Listeyi kapsam, durum ve sabit imleçle, olay geçmişini kapsam, zaman ve tekil sıra ile indeksle. Denetim saklama ve silme süresini M0-03 belirler.
+
+## Yerel uygulama · 25 Aralık 2026 · M4d-01…03
+
+[003](../../../../db/staff/003.sql) ve [dizin](../../../../src/staff/sync.ts) ile aktif yöneticinin aynı proje ve ortamda süreli oluşturma izni var. [Personel API](../../../../src/staff/applications.ts) işlem sonucunu, değişmez öneriyi ve denetimi birlikte kaydeder. [Sihirbaz](../../../../staff/applications.js) kurulu ürünün katalog seçeneklerini ve izin farkını gösterir. Yeni bir kapsam için yalnız kimlik ve kapasite önerisi kaydedilebilir. İki ilk yönetici ayrı kurulumda atanır. Taslak veya talep hizmete hak vermez.
+
+macOS arm64, Node 22, geçici PostgreSQL 16 ve Brave. [İki oturum](../../../../test/identity.test.ts), [panel provası](../../../../scripts/portal-check.mjs), [defter](../../../../scripts/migrations.mjs). Kabul için gerçek dizin, ikinci kullanıcı turu, arşiv ve imzalı yayın doğrulaması gerekiyor. Sorunda yazmayı kapat, önceki üyelik ve satırları koru, uyumlu sürüme dön.

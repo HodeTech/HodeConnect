@@ -992,3 +992,36 @@ textarea {
     font-size: 16px;
   }
 }
+
+.applications {
+  overflow-wrap: anywhere;
+}
+.applications .row {
+  flex-wrap: wrap;
+}
+.applications :is(input, select, button) {
+  min-width: 0;
+  max-width: 100%;
+}
+.applications .permission {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.applications .permission:has(:checked) {
+  border-color: var(--accent);
+  background: #eff9f5;
+}
+.applications .permission input {
+  height: 22px;
+  width: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  accent-color: var(--accent);
+}
+.applications form {
+  max-width: 780px;
+}

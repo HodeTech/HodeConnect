@@ -1,6 +1,6 @@
 # 0016 · Ürün sunucusunun kimliği ve teslimat yetkisi
 
-25 Aralık 2026 · **Öneri, inceleme bekliyor** · [M4d-01…12](../roadmap/phases/04d-application-access/README.md) · Ürün, platform, güvenlik, veri, finans ve operasyon. [0013](0013-controlled-release.md), [0014](0014-amazon-console.md) ve [0015](0015-staff-platform.md) bugün yürürlüktedir. Bu kayıt özel dağıtım için önerilen değişiklikleri tanımlar.
+25 Aralık 2026 · **Yerel uygulama kararı, saha kararı açık** · [M4d-01…12](../roadmap/phases/04d-application-access/README.md) · Ürün, platform, güvenlik, veri, finans ve operasyon. [0013](0013-controlled-release.md), [0014](0014-amazon-console.md) ve [0015](0015-staff-platform.md) bugün yürürlüktedir. Bu kayıt özel dağıtım için önerilen değişiklikleri tanımlar.
 
 ## Bugün
 
@@ -78,3 +78,14 @@ flowchart TB
 **Plan tercihi.** Hesap sahibi düşük hacim ve maliyet nedeniyle tek CX23 ile başlamayı, ihtiyaçta CX33’e geçmeyi seçti. [Fiziksel yerleşim ve geçiş](../roadmap/phases/04d-application-access/infrastructure.md) dört mantıksal görevi bir sunucuda toplar. [0015](0015-staff-platform.md) kapsamındaki ortam, oturum ve yayın ayrımları korunur. Mevcut dört özel sunucu profili alternatif olarak kalır.
 
 **Bedel.** Aynı arıza alanı ve makine yöneticisine bağımlılık kabul öncesi raporlanır. Tek VM’in genel adresi yalnız VPN’e hizmet eder. Özel sunucular arasına konan fiziksel ağ sınırları yerelde ayrı süreç, rol, dinleme adresi ve güvenlik duvarı kurallarıyla uygulanır. Yedekleme, yetki iptali ve alarmın sunucu dışında çalışması gerekir. Kurtarma hedefleri veya hizmet ayrımı sağlanmazsa ek kaynak maliyetini tekrar değerlendir. Bu tercih üretimi açmaz.
+
+## Uygulama incelemesi · 25 Aralık 2026 · M4d-01…12
+
+[Mevcut oturum](../../src/staff/session.ts), [ilk atama](../../src/staff/sync.ts), [yazma sırası](../../src/staff/service.ts) ve [kapsam kilidi](../../src/storage/transaction.ts) incelendi. Kararlar şu sırayla uygulanır.
+
+1. Oluşturma yetkisi yalnız seçili yönetici üyeliği, dizin faktörü, kurulum nesli, proje ve ortamla geçerlidir. Hedefte iki başlangıç yöneticisinin tanımlanması ayrı dizin işlemidir. Yeni hedefin kataloğu yoksa izinler boş kalır. Komşu uygulamanın içeriğini kopyalama.
+2. Tek VM için ayrı durum, salt okunur devralma ve sürümlü kimlik gerekir. Kısa ömürlü kimlik mevcut canary sabitlemelerini genişletemez. Kapalı hazırlık ve üretim gönderimi ayrı değerlendirilir.
+3. Politika önerisi bir dağıtım talebidir. Hizmette ölçülen sürüm, denetlenmiş imza ve geçerli kanıt olmadan uygulanmış sayılmaz. Yönlendirme ve limitler yalnız yetkili üst sınır içinde değişebilir.
+4. Acil durdurma normal yayın ve bekleyen işlem kuyruğundan bağımsız çalışır. Birincil hizmet kilidi kalıcı kararın sırasını belirler. Bağımsız müdahale yolu, geri bildirim ve arşiv korunur.
+
+Saha kararı için [T49–60](../roadmap/acceptance.md#m4d-plan) açık. Doğrulanmış fiziksel erişim ve geri dönüş yolu olmadan mevcut sunucu veya DNS değiştirilmez.

@@ -30,7 +30,7 @@ export function shell({ t, el, box, button }) {
       approvals: t("Rol talepleri", "Role requests"),
       audit: t("Erişim geçmişi", "Access history"),
       account: t("Hesabım", "My account"),
-      controls: t("Uygulama", "Application"),
+      controls: t("Uygulamalar", "Applications"),
       report: t("Teslimat", "Delivery"),
       library: t("Şablonlar", "Templates"),
       find: t("Mesaj takibi", "Message tracking"),

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -102,7 +103,17 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   await assert.rejects(p.query("update staff.install set locked=false"));
   await assert.rejects(p.query("delete from staff.event"));
   await assert.rejects(archive.query("select * from staff.person"));
-  await synchronize(sync, b, { ...input(1), setup });
+  await synchronize(sync, b, {
+    ...input(1),
+    setup,
+    creators: [
+      {
+        scope,
+        sub: "admin",
+        until: new Date(Date.now() + 3600000).toISOString(),
+      },
+    ],
+  });
   await assert.rejects(synchronize(sync, b, { ...input(2), setup }));
   await assert.rejects(sync.query("update staff.install set readonly=false"));
   const admin = await authenticate(p);
@@ -115,6 +126,10 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     [
       scope,
       {
+        app: {
+          ...JSON.parse(readFileSync("contracts/catalog/console.json", "utf8")),
+          credentials: [{ scopes: ["messages.write"] }],
+        },
         run: async (command: { action: string }) => {
           if (command.action === "find") {
             reading.resolve();
@@ -131,6 +146,77 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     two = new Service(second, b, work);
   const read = async (token: string, command: object, service = one) =>
     (await service.execute(token, { scope, command })).body as any;
+  const subject = "hodetech/sample/worker/development";
+  const save = {
+    action: "applicationSave",
+    subject,
+    confirm: subject,
+    revision: 0,
+    reason,
+    submit: false,
+    spec: {
+      name: "Worker",
+      purpose: "Alerts",
+      backup: "Backup",
+      team: "Team",
+      keys: [],
+      copies: false,
+      grants: [],
+      route: "sink",
+      second: 1,
+      day: 100,
+      monthlyMicros: 1000000,
+    },
+  };
+  const packet = req(save);
+  const backupToken = await open("backup");
+  await assert.rejects(one.execute(backupToken, req(save)), fails(403));
+  await assert.rejects(one.execute(approver, req(save)), fails(403));
+  for (const other of [
+    subject.replace("sample", "other"),
+    subject.replace("development", "production"),
+  ])
+    await assert.rejects(
+      one.execute(admin, req({ ...save, subject: other, confirm: other })),
+      fails(403),
+    );
+  await assert.rejects(
+    one.execute(
+      admin,
+      req({ ...save, spec: { ...save.spec, keys: ["messages.write"] } }),
+    ),
+    fails(422),
+  );
+  const firstDraft = await one.execute(admin, packet);
+  assert.deepEqual(await two.execute(admin, packet), firstDraft);
+  await assert.rejects(two.execute(admin, req(save)), fails(409));
+  assert.equal(
+    (await read(backupToken, { action: "applicationStatus" })).items.length,
+    0,
+  );
+  const finish = req({ ...save, revision: 1, submit: true });
+  const results = await Promise.allSettled([
+    one.execute(admin, finish),
+    two.execute(admin, req(finish.command)),
+  ]);
+  assert.equal(results.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal(
+    (await read(admin, { action: "applicationStatus" })).items[0].phase,
+    "closed",
+  );
+  await assert.rejects(
+    one.execute(
+      admin,
+      req({
+        ...save,
+        subject: scope,
+        confirm: scope,
+        spec: { ...save.spec, grants: ["foreign"] },
+      }),
+    ),
+    fails(422),
+  );
+  await assert.rejects(p.query("delete from staff.proposal"));
   const profile = { action: "profile" };
   const members = { action: "members", status: "all", search: "" };
   const list = await read(admin, members);

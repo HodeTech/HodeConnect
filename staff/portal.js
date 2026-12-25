@@ -1,3 +1,4 @@
+import { applications } from "./applications.js";
 import { shell } from "./shell.js";
 import { library } from "./editor.js";
 import { tasks } from "./tasks.js";
@@ -87,12 +88,12 @@ function invalidField(field, text) {
   field.setAttribute("aria-describedby", hint.id);
   field.focus();
 }
-function confirmChange(title, info) {
+function confirmChange(title, info, targetScope = user.scope) {
   const form = $("#confirm");
   form.reset();
   $("#confirm h2").textContent = title;
   $("#confirm p").textContent = info;
-  $("#confirm strong").textContent = user.scope;
+  $("#confirm strong").textContent = targetScope;
   const [a, b] = form.querySelectorAll("label span");
   a.textContent = t(
     "Yukarıdaki kapsamı aynen yazın",
@@ -109,7 +110,7 @@ function confirmChange(title, info) {
     dialog.onclose = () => resolve(null);
     form.onsubmit = (e) => {
       e.preventDefault();
-      if (scope.value !== user.scope) {
+      if (scope.value !== targetScope) {
         scope.setCustomValidity(t("Kapsam eşleşmedi", "Scope mismatch"));
         scope.reportValidity();
         return;
@@ -375,6 +376,7 @@ async function refresh() {
 }
 async function command(action, fields = {}) {
   const write = [
+    "applicationSave",
     "close",
     "switch",
     "extend",
@@ -1546,13 +1548,15 @@ async function navigate(name, push = false, known = false) {
   }
   view.replaceChildren(el("p", t("Yükleniyor…", "Loading…")));
   try {
-    const content = await (name === "account"
-      ? account()
-      : name === "library"
-        ? library(ui, user)
-        : flows[name]
-          ? flows[name]()
-          : directory(name));
+    const content = await (name === "controls"
+      ? applications(ui, user, flows.controls, navigate)
+      : name === "account"
+        ? account()
+        : name === "library"
+          ? library(ui, user)
+          : flows[name]
+            ? flows[name]()
+            : directory(name));
     if (old !== epoch) return;
     view.replaceChildren(content);
     const h = view.querySelector("h1");

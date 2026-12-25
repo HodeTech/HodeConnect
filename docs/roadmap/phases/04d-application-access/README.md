@@ -1,6 +1,6 @@
 # M4d · Uygulama Kimliği, Güvenli Bağlantı ve Entegrasyon Yönetimi
 
-**25 Aralık 2026 · İnceleme taslağı · 12 görev planlandı.** Başlangıç revizyonu `359d440`. Bu faz, bir ürün ekibinin sağlayıcı hesabına erişmeden kendi sunucusunu HodeConnect’e bağlaması için gerekenleri tanımlar. Kod, şema, dağıtım, DNS ve erişim yetkileri değişmedi. İlk gerçek ürün bağlantısı bu fazın çıkışını bekler.
+**25 Aralık 2026 · Uygulama kaydı · 12 görev.** Başlangıç revizyonu `359d440`. Bu faz, bir ürün ekibinin sağlayıcı hesabına erişmeden kendi sunucusunu HodeConnect’e bağlaması için gerekenleri tanımlar. [Karar 0016](../../../decisions/0016-application-access.md) yerel geliştirme için incelendi. Saha kabulü açık. İlk gerçek ürün bağlantısı bu fazın çıkışını bekler.
 
 **Üretim tercihi · M4d-04.** [Tek CX23, maliyet ve CX33’e geçiş](infrastructure.md) düşük hacimli ilk ürünün hedefidir. Önceki dört VM yerleşimi alternatif olarak kalır. Tek sunucu arızasının etkisi, saha ölçümleri ve geri yükleme süresi M4d-12’de değerlendirilir. Mevcut OpenTofu kodu henüz dört sunucu bekler.
 
@@ -29,9 +29,9 @@ Bugün [özel API](../../../runbooks/private.md) açılışta dosyadan yüklenen
 
 | ID | State | Teslimat ve sorumlu | Cases | Plan |
 | --- | --- | --- | --- | --- |
-| M4d-01 | planned | Platform ve erişim. Proje içinde oluşturma yetkisi, uygulama ve ortam kaydı, taslak, değişmez sürüm, geçiş ve geri dönüş | T09, T39, T49 | [Kayıt ve yetki](portal.md) |
-| M4d-02 | planned | Ürün ve UX. Mevcut panelde liste, kurulum, ayrıntılar, izinli rol görünümleri, iki dil ve erişilebilirlik | T44, T45, T50 | [Panel akışları](portal.md) |
-| M4d-03 | planned | Backend ve katalog. Gönderici, yanıt profili, izinli şablon ve sürüm, anahtar başına en dar API yetkisi, yayın farkı | T03, T32, T34, T51 | [Sözleşme](portal.md) |
+| M4d-01 | blocked | Platform ve erişim. Proje içinde oluşturma yetkisi, uygulama ve ortam kaydı, taslak, değişmez sürüm, geçiş ve geri dönüş | T09, T39, T49 | [Kayıt ve yetki](portal.md) |
+| M4d-02 | blocked | Ürün ve UX. Mevcut panelde liste, kurulum, ayrıntılar, izinli rol görünümleri, iki dil ve erişilebilirlik | T44, T45, T50 | [Panel akışları](portal.md) |
+| M4d-03 | blocked | Backend ve katalog. Gönderici, yanıt profili, izinli şablon ve sürüm, anahtar başına en dar API yetkisi, yayın farkı | T03, T32, T34, T51 | [Sözleşme](portal.md) |
 | M4d-04 | planned | Altyapı. Tek CX23 üretim profili, mevcut makinenin devri, özel ağ, VPN, trafik kuralları, maliyet ve CX33 geçişi | T16, T40, T52, T60 | [Ağ ve kurulum](infrastructure.md) |
 | M4d-05 | planned | Platform ve güvenlik. Merkezi sır yönetimi, ilk kimlik teslimi, süreli API anahtarları ve Hetzner iş yüklerine geçici AWS rolleri | T12, T19, T53 | [Sır yaşam döngüsü](infrastructure.md) |
 | M4d-06 | planned | Kimlik ve backend. İstemci ve sunucu sertifikası, otomatik yenileme, sürümlü kimlik doğrulaması ve süre sonu | T01, T09, T54 | [Sertifika yenileme](infrastructure.md) |
