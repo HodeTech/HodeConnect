@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { sessionOptions, type Session } from "../canary.js";
 import {
   SESv2Client,
@@ -202,7 +203,28 @@ function emailCommand(mail: RenderedMail, route: SesRoute) {
 export class SesTransport implements ProviderPort {
   readonly features = features;
   static deployed(r: SesRoute, session?: Session) {
-    return new SesTransport(r, transport(r, session));
+    if (r.type !== "ses-production" || typeof session !== "function")
+      return new SesTransport(r, transport(r, session));
+    // Keep SDK connection pooling, but bind each send to one verified session.
+    // The signing provider never reopens rotating files after the final fence.
+    let active:
+      | { credentials: Awaited<ReturnType<typeof session>>; port: SesTransport }
+      | undefined;
+    return {
+      features,
+      async prepare() {
+        const credentials = await session();
+        if (!active || !isDeepStrictEqual(active.credentials, credentials))
+          active = {
+            credentials,
+            port: new SesTransport(
+              r,
+              transport(r, async () => credentials),
+            ),
+          };
+        return active.port;
+      },
+    };
   }
   constructor(
     private readonly route: SesRoute,

@@ -1,3 +1,4 @@
+import { setTimeout as pause } from "node:timers/promises";
 import { z } from "zod";
 import type { App } from "../../access/registry.js";
 import { decode } from "../../shared/json.js";
@@ -83,5 +84,13 @@ export function continuousStartup(
     return session;
   };
   load();
-  return async () => load();
+  return async () => {
+    try {
+      return load();
+    } catch {
+      // A rotation can straddle two atomic renames. Reread both files once.
+      await pause(100);
+      return load();
+    }
+  };
 }

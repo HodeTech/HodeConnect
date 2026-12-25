@@ -24,19 +24,28 @@ async function releaseUnsent(store: Store, app: App, attemptId: string) {
     console.error("Unable to release unsent attempt");
   }
 }
+export type DispatchPort =
+  | ProviderPort
+  | {
+      features: ProviderPort["features"];
+      prepare(): Promise<ProviderPort>;
+    };
 export async function dispatch(
   store: Store,
   app: App,
-  port: ProviderPort,
+  source: DispatchPort,
   obs?: Pick<Observability, "provider">,
   target?: string,
 ) {
-  const job = await store.claim(app, port.features.maxEncodedBytes, target);
+  const job = await store.claim(app, source.features.maxEncodedBytes, target);
   if (!job) return false;
   const { traceParent, secondary, ...mail } = job;
+  let port: ProviderPort;
   let fence;
   let access = Infinity;
   try {
+    // Preparation cannot hand off a message. A failed refresh releases the claim.
+    port = "prepare" in source ? await source.prepare() : source;
     if (secondary) port = secondaryPort(app, port);
     fence = await store.fence(app, mail.attemptId);
     if (fence) access = availableAccess(fence);

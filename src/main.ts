@@ -20,7 +20,7 @@ import { Vault } from "./access/vault.js";
 import { server } from "./api/http.js";
 import { SesTransport } from "./delivery/ses/send.js";
 import { Sink } from "./delivery/sink.js";
-import { dispatch } from "./delivery/worker.js";
+import { dispatch, type DispatchPort } from "./delivery/worker.js";
 import { verifySesStartup } from "./delivery/ses/profile.js";
 import { guardedPoll, poller, queue } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
@@ -241,7 +241,7 @@ function background(
 function onDemand(
   app: App,
   store: Store,
-  adapter: Sink | SesTransport,
+  adapter: DispatchPort,
   monitoring: Monitoring,
   run: ReturnType<typeof background>,
 ) {

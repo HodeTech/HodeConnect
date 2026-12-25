@@ -3,10 +3,10 @@
 25 Aralık 2026 · [Karar ve geri alma](../../../decisions/0017-production-onboarding.md) · M0-02…04, M4-01, M4d-01, M4d-09, M4d-12.
 
 - İşletme kararı mevcut kaynakları kullanmak, yeni ücretli hizmet açmamak, ilk ürünü sonradan bağlamak ve yerel testleri sentetik yürütmektir. Önceki 50–100 ileti/gün tahmini bütçe onayı değildir.
-- CX23 ayrı projede. İki sunucunun ilk girişi ve [tünel deneyi](#ilk-bağlantı-deneyi) tamamlandı. Özel ağın nihai denetimi, ikinci kurtarma yolu, dış şifreli yedek ve izleme kanıtları açık. Ortak CX33 için yalıtılmış kurulum izni verildi.
+- CX23 ayrı projede. İki sunucunun ilk girişi ve [tünel deneyi](#özel-ağ-deneyi) tamamlandı. Özel ağın nihai denetimi, ikinci kurtarma yolu, dış şifreli yedek ve izleme kanıtları açık. Ortak CX33 için yalıtılmış kurulum izni verildi.
 - Mevcut SES hesabı yalnız üretime ayrılacak. Sağlayıcı erişimi tek başına canlı bağlantı kanıtı sayılmaz. Alıcı, gerçek kullanıcı veya özel altyapı bilgilerini bu kayda ekleme.
 
-## İlk bağlantı deneyi
+## Özel ağ deneyi
 
 25 Aralık 2026 · M4d-04, M4d-13 · T52, T60 · Platform ve operasyon. Gerçek CX23 ve ortak yardımcı sunucuda ED25519 makine kimlikleri, saat eşitlemesi ve kullanılabilir kaynaklar kontrol edildi. Yardımcı sunucuya ürün verisi yüklenmedi. Bu ölçüm üretim yükü veya felaket kurtarma deneyi sayılmaz.
 
@@ -68,3 +68,9 @@ M4d-03, M4d-07, M4d-13. [Adres seçimi](../../../../src/messages/senders.ts), [O
 25 Aralık 2026 · M4d-13, M4c-10 · [Kurtarma işlemi](../../../../db/staff/recover.sql) o anda etkin olan süresiz yöneticiler için askıya alma olayı üretir. [Kurtarma aracı](../../../../scripts/reinstate.mjs) yalnız bağımsız sabitlenmiş kurtarma anahtarının imzasıyla, güncel ve uygun dizin üyesini aynı nesil ve yetki sürümünde salt okunur açar. [Uygulama ve geri alma](../../../runbooks/recovery.md#single-owner-recovery) ayrı yürütülür. Yetki veya şema geçişi yoktur. Eski kurtarma betiğiyle üretilen kayıtta kanıt eksikse kilidi koru.
 
 [PostgreSQL provasında](../../../../scripts/deploy-check.mjs) farklı anahtar, yanlış yönetici, eski nesil, uyuşmayan faktör, süresi geçmiş işlem ve tekrar reddedildi. Gerçek çevrimdışı anahtar gözetimi, geçiş anahtarı kaybı ve CX33 arşivinden dönüş açık.
+
+## PR 5 oturum yenileme incelemesi
+
+25 Aralık 2026 · M4d-13, M4-01 · T09, T15, T19, T60. [Yenileme](../../../../src/delivery/ses/production.ts) iki ayrı dosya değişimi arasına rastlayan okumada çifti bir kez yeniden denetler. [İşçi](../../../../src/delivery/worker.ts) son izin kontrolünden önce onaylı oturumu alır. [SES istemcisi](../../../../src/delivery/ses/send.ts) imzalama sırasında aynı oturumu kullanır. Yenileme başarısızsa gönderilmemiş işin rezervasyonu bırakılır. Gerçek aktarım belirsizse otomatik tekrar yapılmaz. [Kayıt doğrulaması](../../../../src/access/registry.ts) birincil ve ek gönderenleri kontrol eder. [Konsol](../../../../contracts/openapi.console.overlay.yaml) Stockholm üretim hesabını yerel denemeden ayırır.
+
+macOS arm64, Node 22 ve geçici PostgreSQL üzerinde [dosya geçişi, rezervasyon ve tek sentetik gönderim](../../../../test/rollout.test.ts) ile [64 ve 65 karakter sınırı](../../../../test/catalog.test.ts) doğrulandı. [İşletim adımları](../../../runbooks/rollout.md#continuous-production) gerçek oturum değişimi ve kesintide ayrıca sınanacak. Şema değişmedi. Geri dönüşte aktarımları durdur, sonucu bilinmeyenleri uzlaştır, önceki imaj ile onaylı kayıtları birlikte yükle ve oturum çiftini açılıştan önce doğrula.

@@ -3,12 +3,16 @@ import { catalogSchema, checkCatalog, published } from "../messages/catalog.js";
 import { templates } from "../messages/templates.js";
 import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { isEmailValid } from "@hapi/address";
 import { Problem, iso } from "../messages/model.js";
 import { canary, checkCanary, mailbox } from "../delivery/canary.js";
 import { testMailbox } from "../delivery/routing.js";
 
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
-const address = z.email().max(254);
+const address = z
+  .email()
+  .max(254)
+  .refine((v) => isEmailValid(v, { allowUnicode: false }));
 const rights = [
   "messages.write",
   "messages.read",

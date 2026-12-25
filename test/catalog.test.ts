@@ -66,6 +66,23 @@ function fixture(name: string, index = 0) {
   for (const product of catalog.products) product.owner = catalog.scope;
   return { token, app, catalog };
 }
+test("M4d-13 | catalog sender addresses meet the public mailbox constraints", () => {
+  const { app } = fixture("address-limit");
+  const suffix = "@relavium.example.org";
+  const sink = (primary: string, alias: string) =>
+    registry([
+      {
+        ...app,
+        from: { accounts: primary },
+        route: { type: "sink", aliases: { accounts: [alias] } },
+      },
+    ]);
+  const valid = "a".repeat(64) + suffix;
+  const invalid = "a" + valid;
+  assert.doesNotThrow(() => sink(app.from.accounts!, valid));
+  assert.throws(() => sink(app.from.accounts!, invalid));
+  assert.throws(() => sink(invalid, valid));
+});
 const principal = (app: App) => ({ app, key: app.credentials[0]! });
 const message = (example = "sign-in") =>
   submission(decode(readFileSync("contracts/examples/" + example + ".json")));

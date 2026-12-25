@@ -2,7 +2,7 @@
 
 **25 Aralık 2026 · [PR #4](https://github.com/HodeTech/HodeConnect/pull/4) birleşti.** 44 commit ve 191 dosyalık çalışma [094b3a2](https://github.com/HodeTech/HodeConnect/commit/094b3a2cd4569c64f7c72c7d8594d40497aaa1c9) ile `main` dalına alındı. M4c ve M4d’nin 22 görevi için geliştirme ve yerel testler tamamlandı. [PR, development ve main için sentetik doğrulama geçti](acceptance.md#pr-4-merge). Ürün bağlantısı ve üretim gönderimi kapalı.
 
-**[PR #5](https://github.com/HodeTech/HodeConnect/pull/5) incelemede.** [M2-09](phases/02-hardening/operations.md#pr-4-merge) düzeltmelerinin ana dal sonucu birleşmeden sonra doğrulanacak. M4d-13 kapsamında [yönetim ağı ve şifreli yedek provası](phases/04d-application-access/production.md#ilk-bağlantı-deneyi) ile [Keycloak bağlantısı](phases/04d-application-access/production.md#personel-dizini) ilerledi. [Saha sırası](#sıradaki-işler) ürün bağlanmadan önce yönetim panelini doğrulamayı hedefliyor.
+**[PR #5](https://github.com/HodeTech/HodeConnect/pull/5) incelemede.** [M2-09](phases/02-hardening/operations.md#pr-4-merge) düzeltmelerinin ana dal sonucu birleşmeden sonra doğrulanacak. M4d-13 kapsamında [yönetim ağı ve şifreli yedek provası](phases/04d-application-access/production.md#özel-ağ-deneyi) ile [Keycloak bağlantısı](phases/04d-application-access/production.md#personel-dizini) ilerledi. [Saha sırası](#sıradaki-işler) ürün bağlanmadan önce yönetim panelini doğrulamayı hedefliyor.
 
 ## PR #4 ile tamamlanan geliştirmeler
 
@@ -33,7 +33,7 @@
 
 ## Bugün nerede duruyoruz?
 
-**15 fazdaki 97 görevin** 36’sı yerelde doğrulandı (`local`), altısı sürüyor (`active`), 36’sı dış kanıt bekliyor (`blocked`) ve 19’u planlandı (`planned`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı.
+**15 fazdaki 98 görevin** 36’sı yerelde doğrulandı (`local`), altısı sürüyor (`active`), 37’si dış kanıt bekliyor (`blocked`) ve 19’u planlandı (`planned`). M1, M2 ve M2b’nin tüm görevleri yerel doğrulamadan geçti. Üretim trafiği ve genel gönderim kapalı.
 
 | Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
@@ -45,7 +45,7 @@
 
 Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
-**36 görev dış kanıt bekliyor.** PR #4 ile teslim edilen 22 görev bu sayıya dahildir. [M3](phases/03-ses/README.md) için beş sağlayıcı doğrulaması, [M4](phases/04-rollout/README.md) için beş ürün ve operasyon kabulü, [M4b](phases/04b-console/README.md) için dört personel ve raporlama kabulü, [M4c](phases/04c-platform/README.md) için on kimlik, kullanıcı deneyimi, ortam ve yayın görevi ve [M4d](phases/04d-application-access/README.md) için on iki uygulama erişimi ve bağlantı görevi `blocked` olarak izleniyor. Her biri için yerel geliştirme ve kalan kanıt ilgili fazda ayrıldı.
+**37 görev dış kanıt bekliyor.** PR #4 ile teslim edilen 22 görev bu sayıya dahildir. [M3](phases/03-ses/README.md) için beş sağlayıcı doğrulaması, [M4](phases/04-rollout/README.md) için beş ürün ve operasyon kabulü, [M4b](phases/04b-console/README.md) için dört personel ve raporlama kabulü, [M4c](phases/04c-platform/README.md) için on kimlik, kullanıcı deneyimi, ortam ve yayın görevi ve [M4d](phases/04d-application-access/README.md) için [üretim hazırlığı](phases/04d-application-access/production.md) dahil on üç uygulama erişimi ve bağlantı görevi `blocked` olarak izleniyor. Her biri için yerel geliştirme ve kalan kanıt ilgili fazda ayrıldı.
 
 **Stockholm SES · son kayıt 25 Aralık.** [İki alan adı ve DKIM](phases/03-ses/qualification.md#stockholm-staging) doğrulandı. [İzinli posta kutusu denemelerinden birinde](phases/03-ses/qualification.md#named-mailbox-exercise) alıcı teslimatı doğruladı. [İzleme izni düzeltildikten sonraki ayrı denemede](phases/03-ses/qualification.md#tracking-override) SES kabulü ile teslimat olayı eşleşti. [Yeni salt okunur kontrol](phases/03-ses/qualification.md#production-access-granted) üretim erişimini (`GRANTED`) doğruladı. Hesap sahibine gelen AWS bildirimi 24 saatte 50.000 alıcı ve saniyede 14 alıcı bildiriyor. Canlı kota ayrıca ölçülmeli. [Eski sandbox başlatıcısı](../runbooks/amazon.md) bu hesapla çalışmaz. Gerçek ürün için hesap ayrımı, gönderici ve kurum kabulü açık.
 

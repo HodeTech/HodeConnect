@@ -1021,8 +1021,10 @@ test("M4-01 | continuous SES pins the scope and renewable worker and intake cred
   const next = sts();
   save(secret, next);
   await assert.rejects(reload());
+  const rotating = reload();
   proof.sessions.worker = sessionPin(next);
   save(file, proof);
+  assert.equal((await rotating).accessKeyId, next.accessKeyId);
   assert.equal((await reload()).accessKeyId, next.accessKeyId);
   save(file, {
     ...proof,
@@ -1153,6 +1155,22 @@ test("M4-01 | continuous production message survives encrypted queue and reaches
     s.write.submit(s.caller, { ...request, senderAddress: r.from }, key),
     { status: 409 },
   );
+  const unavailable = SesTransport.deployed(app.route, async () => {
+    throw new Error("Renewal unavailable");
+  });
+  await assert.rejects(
+    dispatch(s.send, app, unavailable),
+    /Renewal unavailable/,
+  );
+  const [unsent] = await scoped(
+    worker,
+    app,
+    "select m.state,m.tries,l.outcome from hm_message m join hm_ledger l on m.scope=l.scope and m.id=l.message_id where m.id=$1",
+    [msg.id],
+  );
+  assert.equal(unsent.state, "retry_wait");
+  assert.equal(unsent.tries, 0);
+  assert.equal(unsent.outcome, "release");
   const commands: string[] = [];
   const capture = new SesTransport(app.route, async (cmd) => {
     commands.push(...cmd.input.Destination!.ToAddresses!);
