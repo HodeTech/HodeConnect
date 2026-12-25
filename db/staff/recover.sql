@@ -13,7 +13,14 @@ update staff.install set sequence=greatest(sequence,(select sequence_floor from 
 -- With the panel and sync frozen, invalidate every generation in the restored copy.
 truncate table staff.challenge,staff.sessions;
 update staff.invitation set status='cancelled',revision=revision+1 where status in ('requested','approved');
-update staff.member set status='suspended',revision=revision+1 where status='active';
+-- Record only the permanent administrators actually suspended by this restore.
+with paused as (
+ update staff.member set status='suspended',revision=revision+1 where status='active'
+ returning scope,person,role,until_at,revision
+)
+insert into staff.event(scope,role,action,target,reason,operation,outcome,revision,details)
+select scope,'owner','recovery_suspend',person::text,ticket,gen_random_uuid(),'locked',revision,jsonb_build_object('generation',generation)
+from paused,new_epoch where role='admin' and until_at is null;
 insert into staff.event(role,action,target,reason,operation,outcome,details)
 select 'owner','recovery',generation::text,ticket,gen_random_uuid(),'locked',jsonb_build_object('generation',generation) from new_epoch;
 commit;

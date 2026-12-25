@@ -395,3 +395,5 @@ The 22 completed implementations remain `blocked` for field acceptance. [Product
 ## Production onboarding
 
 25 December 2026 · M4d-01, M4d-09, M4d-12, M4d-13, M4-01 · T09, T15, T19, T46, T57, T60. [Management and production route evidence](phases/04d-application-access/production.md) covers the empty installation, closed drafts, separation from the sandbox and synthetic provider controls. The single-owner rehearsal rejects missing mandatory SonarCloud checks even with a successful scan. Live release, production host, continuous renewal, sender approval and restore remain open.
+
+25 December 2026 · M4d-13, M4c-10 · T46, T60. [Single-owner recovery](phases/04d-application-access/production.md#tek-yetkili-kurtarma) passed on disposable PostgreSQL with one eligible pinned administrator and writes closed. Live key custody and host restore remain open.

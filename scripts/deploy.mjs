@@ -75,7 +75,7 @@ export function authorize(plan, input, trust) {
   );
   return d;
 }
-async function transaction(db, body) {
+export async function transaction(db, body) {
   await db.query("begin");
   try {
     await db.query(
@@ -187,14 +187,7 @@ async function verifyPredecessor(db, d) {
       ).rowCount === 0,
     );
 }
-export async function deploy(db, value, input, trust, supervise) {
-  const plan = validatePlan(value);
-  const d = authorize(plan, input, trust);
-  const windowAvailable = () =>
-    requireState(Date.parse(d.expires) - Date.now() > 900000);
-  windowAvailable();
-  const check = () =>
-    requireState(fingerprint(authorize(plan, input, trust)) === fingerprint(d));
+export async function verifyOwner(db, plan) {
   const {
     rows: [identity],
   } = await db.query(`select current_database() as name,current_user as login,
@@ -206,6 +199,16 @@ export async function deploy(db, value, input, trust, supervise) {
       identity.name === plan.database &&
       identity.isolated,
   );
+}
+export async function deploy(db, value, input, trust, supervise) {
+  const plan = validatePlan(value);
+  const d = authorize(plan, input, trust);
+  const windowAvailable = () =>
+    requireState(Date.parse(d.expires) - Date.now() > 900000);
+  windowAvailable();
+  const check = () =>
+    requireState(fingerprint(authorize(plan, input, trust)) === fingerprint(d));
+  await verifyOwner(db, plan);
   requireState(
     (await db.query("select pg_try_advisory_lock(78001,3) as ok")).rows[0].ok,
   );

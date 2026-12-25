@@ -44,3 +44,9 @@ M4d-03, M4d-07, M4d-13. [Adres seçimi](../../../../src/messages/senders.ts), [O
 ## Yerel yayın provası
 
 25 Aralık 2026 · M4d-12, M4d-13. `0404fa3` için temiz [imaj oluşturma ve çalıştırma](../../../../scripts/image.mjs), 16 sentetik SES sınaması, Prometheus kuralları, kota, [geri yükleme](../../../../scripts/restore.mjs) ve [zamana göre geri dönüş](../../../../scripts/pitr.sh) geçti. Her iki kurtarma provasında yazma veya teslimat kapalı kaldı. Yerel `pnpm bench:portal` ölçümünde 1.000 okuma için p95 uygulamalarda 96,83 ms, personelde 13,99 ms ve yetki iptali 104 ms oldu. Bunlar saha hedefi veya gerçek yedek kanıtı değildir.
+
+## Tek yetkili kurtarma
+
+25 Aralık 2026 · M4d-13, M4c-10 · [Kurtarma işlemi](../../../../db/staff/recover.sql) o anda etkin olan süresiz yöneticiler için askıya alma olayı üretir. [Kurtarma aracı](../../../../scripts/reinstate.mjs) yalnız bağımsız sabitlenmiş kurtarma anahtarının imzasıyla, güncel ve uygun dizin üyesini aynı nesil ve yetki sürümünde salt okunur açar. [Uygulama ve geri alma](../../../runbooks/recovery.md#single-owner-recovery) ayrı yürütülür. Yetki veya şema geçişi yoktur. Eski kurtarma betiğiyle üretilen kayıtta kanıt eksikse kilidi koru.
+
+[PostgreSQL provasında](../../../../scripts/deploy-check.mjs) farklı anahtar, yanlış yönetici, eski nesil, uyuşmayan faktör, süresi geçmiş işlem ve tekrar reddedildi. Gerçek çevrimdışı anahtar gözetimi, geçiş anahtarı kaybı ve CX33 arşivinden dönüş açık.

@@ -13,9 +13,16 @@ import {
   provenance,
   receipt,
 } from "./pull.mjs";
+import { reinstate } from "./reinstate.mjs";
 import { deploy, bundle, authorize } from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
-import { mkdtempSync, renameSync, writeFileSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 function atomicMarker() {
@@ -587,6 +594,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     phases.length = 0;
     await assert.rejects(run(ticket(12, fingerprint("six"), four)), /held/);
     assert.deepEqual(phases, []);
+    await recoverOwner(a, directory, plan, pair.owner);
     console.log(
       "Verified owner lock, interrupted migration, stale promotion, incompatible ledger and compatible rollback",
     );
@@ -596,4 +604,108 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     await a.end();
     await b.end();
   }
+}
+
+// Use the same non-superuser migration role as the controller.
+async function recoverOwner(db, directory, stage, release) {
+  const recovery = generateKeyPairSync("ed25519");
+  const pin = (key) =>
+    createHash("sha256")
+      .update(key.publicKey.export({ type: "spki", format: "der" }))
+      .digest("hex");
+  const plan = {
+    ...stage,
+    generation: randomUUID(),
+    placement: "single",
+    solo: {
+      ownerId: 7,
+      adminSubject: fingerprint({ issuer: stage.issuer, sub: "a" }),
+      releaseKey: pin(release),
+      recoveryKey: pin(recovery),
+    },
+  };
+  await db.query(
+    readFileSync("db/staff/recover.sql", "utf8")
+      .replace(":'sequence_floor'", "9999")
+      .replace(":'new_generation'", "'" + plan.generation + "'")
+      .replace(":'ticket'", "'LAB-116'"),
+  );
+  const { rows } =
+    await db.query(`select p.subject,e.operation from staff.event e join staff.person p on p.id::text=e.target
+    where action='recovery_suspend' order by p.subject`);
+  assert.deepEqual(
+    rows.map((x) => x.subject),
+    ["a", "b"],
+  );
+  const decision = {
+    policy: "hc-recover-owner-v1",
+    plan: fingerprint(plan),
+    generation: plan.generation,
+    suspension: rows[0].operation,
+    factor: 1,
+    ticket: "LAB-117",
+    issued: new Date(Date.now() - 1000).toISOString(),
+    expires: new Date(Date.now() + 300000).toISOString(),
+  };
+  const run = (d = decision, key = recovery, target = plan) =>
+    reinstate(
+      db,
+      target,
+      d,
+      key.publicKey.export({ type: "spki", format: "pem" }),
+      sign(null, Buffer.from(canonicalize(d)), key.privateKey).toString(
+        "base64url",
+      ),
+    );
+  await assert.rejects(run(), /Recovery held/);
+  await synchronize(directory, plan, {
+    issuer: plan.issuer,
+    generation: plan.generation,
+    sequence: 10000,
+    reason: "LAB-118",
+    at: new Date(Date.now() - 500).toISOString(),
+    people: ["a", "b"].map((sub) => ({
+      sub,
+      label: sub,
+      factor: 1,
+      scopes: plan.scopes,
+    })),
+  });
+  await assert.rejects(run(decision, release), /Recovery held/);
+  await assert.rejects(run(decision, recovery, stage), /Recovery held/);
+  for (const changes of [
+    { suspension: rows[1].operation },
+    { factor: 2 },
+    { generation: randomUUID() },
+    { plan: fingerprint(stage) },
+    { expires: decision.issued },
+    { expires: new Date(Date.now() + 700000).toISOString() },
+  ])
+    await assert.rejects(run({ ...decision, ...changes }), /Recovery held/);
+  assert.equal(
+    (
+      await db.query(
+        "select locked and readonly and not exists(select from staff.member where status='active') as safe from staff.install",
+      )
+    ).rows[0].safe,
+    true,
+  );
+  await run();
+  await assert.rejects(run(), /Recovery held/);
+  const result = await db.query(
+    `select p.subject,i.locked,i.readonly from staff.install i cross join staff.member m join staff.person p on m.person=p.id where m.status='active'`,
+  );
+  assert.deepEqual(result.rows, [
+    { subject: "a", locked: false, readonly: true },
+  ]);
+  assert.equal(
+    (
+      await db.query(
+        "select from staff.event where action='reinstate' and details->>'decision'=$1",
+        [fingerprint(decision)],
+      )
+    ).rowCount,
+    1,
+  );
+  console.log("Verified signed single-owner recovery into read-only mode");
 }
