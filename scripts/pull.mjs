@@ -94,7 +94,11 @@ export async function provenance(d, production, run = command, solo) {
       protection.allow_force_pushes?.enabled === false &&
       protection.allow_deletions?.enabled === false &&
       protection.required_status_checks?.strict === true &&
-      protection.required_status_checks.contexts?.includes("synthetic"),
+      protection.required_status_checks.contexts?.includes("synthetic") &&
+      (!solo ||
+        protection.required_status_checks.contexts.includes(
+          "SonarCloud Code Analysis",
+        )),
   );
   expect((d.policy === "hc-owner-v1") === !!solo);
   if (solo) await ownerEvidence(api, d, solo, production);

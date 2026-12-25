@@ -264,6 +264,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
         environments: [{ name: "production" }],
         user: { id: 7, type: "User" },
       };
+      const ownerChecks = { strict: true, contexts: ["synthetic", sonar.name] };
       const ownerGH = (file, args) => {
         const url = args[1];
         if (url.endsWith("/pulls")) return Buffer.from(JSON.stringify([data]));
@@ -274,6 +275,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
           return Buffer.from(
             JSON.stringify({
               ...protection,
+              required_status_checks: ownerChecks,
               required_pull_request_reviews: {
                 required_approving_review_count: 0,
                 require_last_push_approval: false,
@@ -283,6 +285,9 @@ export async function deployCheck(admin, syncURL, archiveURL) {
         return gh(file, args);
       };
       await provenance(d, true, ownerGH, solo);
+      ownerChecks.contexts.pop();
+      await assert.rejects(provenance(d, true, ownerGH, solo));
+      ownerChecks.contexts.push(sonar.name);
       await assert.rejects(provenance(first, true, ownerGH));
       await assert.rejects(provenance(d, true, gh, solo));
       data.merged_by.id = 8;

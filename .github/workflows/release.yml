@@ -46,6 +46,7 @@ jobs:
               .enforce_admins.enabled and .required_status_checks.strict and
               .allow_force_pushes.enabled == false and .allow_deletions.enabled == false and
               (.required_status_checks.contexts | index("synthetic") != null) and
+              ($owner == "" or (.required_status_checks.contexts | index("SonarCloud Code Analysis") != null)) and
               (.required_pull_request_reviews |
                 if $owner == "" then
                   .required_approving_review_count >= 1 and .dismiss_stale_reviews and .require_last_push_approval

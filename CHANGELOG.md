@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **25 December 2026 · M4d-13, M4c-08** · [Product-selected From addresses](docs/integrations/email.md#aynı-profilden-birden-çok-adres) use `sender.address` when discovery advertises multiple choices. Existing single-address requests are unchanged. Refresh the OpenAPI catalog pin. An optional [single-owner plan](docs/roadmap/phases/04d-application-access/production.md#kurulum-kimlikleri) pins the release key and the GitHub and directory identities.
+- **25 December 2026 · M4d-13, M4c-08** · [Product-selected From addresses](docs/integrations/email.md#aynı-profilden-birden-çok-adres) use `sender.address` when discovery advertises multiple choices. Existing single-address requests are unchanged. Refresh the OpenAPI catalog pin. An optional [single-owner plan](docs/roadmap/phases/04d-application-access/production.md#kurulum-kimlikleri) pins the release key and the GitHub and directory identities. It requires both synthetic and SonarCloud branch checks.
 
 - **25 December 2026 · M4d-13, M4-01** · [Management before onboarding and continuous SES](docs/decisions/0017-production-onboarding.md). `pnpm dev` now opens the offline portal and API console. The old sandbox commands move to `pnpm sandbox` and `pnpm sandbox:check`, `:login` and `:logout`. Production installation, role renewal and product authorization require separate evidence.
 
