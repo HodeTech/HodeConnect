@@ -34,19 +34,18 @@ export const proposal = z.strictObject({
   monthlyMicros: z.int().positive(),
 });
 
+import type { Locale } from "../messages/engine.js";
 import type { App } from "./registry.js";
 export function grantId(
   app: App,
   base: string,
-  locale: string,
+  locale: Locale,
   id: string,
   version: number,
 ) {
   const g = app.catalog?.grants.find(
     (x) =>
-      x.template === base &&
-      x.state === "active" &&
-      x.locales.some((l) => l === locale),
+      x.template === base && x.state === "active" && x.locales.includes(locale),
   );
   const product = app.catalog?.products.find((x) => x.revision === base);
   return g && product

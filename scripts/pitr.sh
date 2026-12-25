@@ -34,6 +34,7 @@ test "$(sql -c "select not exists(select from staff.sessions) and not exists(sel
 test "$(sql -c "select status from staff.invitation where role='admin'")" = cancelled
 test "$(sql -c "select status from staff.invitation where role='finance'")" = requested
 sql -c "insert into staff.sessions(token,person,generation,authenticated,ends) select 'new',person,generation,now(),now()+interval '5 min' from staff.member,staff.install"
+sql -c "insert into staff.challenge(handle,nonce,verifier,state,generation) select 'restored','test','test','test',generation from staff.install"
 pg_basebackup -D copy --checkpoint=fast -X stream
 pg_verifybackup copy
 sql -c "update staff.install set sequence=2"
@@ -66,7 +67,8 @@ test "$(sql -c 'select not pg_is_in_recovery()')" = t
 test "$(sql -c "select sequence from staff.install")" = 2
 test "$(sql -c "select status from staff.member")" = active
 test "$(sql -c "select count(*) from staff.sessions")" = 1
+test "$(sql -c "select count(*) from staff.challenge")" = 1
 sql -v new_generation="$(sql -c 'select gen_random_uuid()')" -v ticket=LAB-114 -f /fixture/recover.sql >/dev/null
-test "$(sql -c "select locked and readonly and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') from staff.install")" = t
+test "$(sql -c "select locked and readonly and not exists(select from staff.challenge) and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') from staff.install")" = t
 echo "PITR isolated and locked in $(($(millis)-start)) ms. Replayed boundary 2 of 3. Writes remain closed."
 pg_ctl -D copy -m fast -w stop >/dev/null

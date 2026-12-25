@@ -105,13 +105,16 @@ export class Work {
   }
   constructor(
     readonly app: App,
-    private token: string,
-    private data: Pool,
-    private operator: Pool,
-    private invoices: () => unknown,
-    private call: (path: string, options: RequestInit) => Promise<Response>,
-    private proof?: () => unknown,
-    private publicLeaf?: (id: string) => Buffer | undefined,
+    private readonly token: string,
+    private readonly data: Pool,
+    private readonly operator: Pool,
+    private readonly invoices: () => unknown,
+    private readonly call: (
+      path: string,
+      options: RequestInit,
+    ) => Promise<Response>,
+    private readonly proof?: () => unknown,
+    private readonly publicLeaf?: (id: string) => Buffer | undefined,
   ) {}
   preview() {
     return providerPreview(this.app, this.proof?.());

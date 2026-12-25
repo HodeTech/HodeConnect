@@ -74,7 +74,7 @@ export function staffServer(
         }
         if (
           req.method !== "POST" ||
-          req.headers.origin !== "http://" + host ||
+          req.headers.origin !== "http://127.0.0.1:" + req.socket.localPort ||
           req.headers["x-staff"] !== "1" ||
           req.headers["content-type"] !== "application/json" ||
           req.headers["content-encoding"]

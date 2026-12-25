@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+  readFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -86,8 +92,15 @@ if (
     !preview.catalog)
 )
   throw new Error("Expected a synthetic catalog product");
+const dockerBinary = [
+  "/usr/bin/docker",
+  "/bin/docker",
+  "/usr/local/bin/docker",
+  "/opt/homebrew/bin/docker",
+].find(existsSync);
+if (!dockerBinary) throw new Error("Docker required");
 const docker = (...args) =>
-  execFileSync("docker", args, { env: dockerEnv, encoding: "utf8" }).trim();
+  execFileSync(dockerBinary, args, { env: dockerEnv, encoding: "utf8" }).trim();
 const dir = mkdtempSync(join(tmpdir(), "hodeconnect-pilot-"));
 const nonce = randomBytes(32).toString("hex");
 const abort = new AbortController();
@@ -275,7 +288,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
 }
 try {
   container = execFileSync(
-    "docker",
+    dockerBinary,
     [
       "run",
       "--rm",
@@ -290,7 +303,7 @@ try {
     ],
     {
       encoding: "utf8",
-      env: { ...process.env, POSTGRES_PASSWORD: adminPassword },
+      env: { ...dockerEnv, POSTGRES_PASSWORD: adminPassword },
     },
   ).trim();
   const port = Number(docker("port", container, "5432/tcp").split(":").at(-1));
@@ -466,7 +479,7 @@ try {
           insert into staff.sessions(token,person,generation,authenticated,ends) select 'lab',id,generation,now(),now()+interval '1 min' from staff.person,staff.install where subject='recover1' and person.issuer='lab';
           insert into staff.invitation(id,scope,target,requester,role,reason,expected,status) select gen_random_uuid(),'lab/test/api/staging',p.id,q.id,'support','LAB-105',1,'requested' from staff.person p,staff.person q where p.subject='recover1' and q.subject='recover2'`);
           const backup = execFileSync(
-            "docker",
+            dockerBinary,
             [
               "exec",
               container,
@@ -484,7 +497,7 @@ try {
           await admin.query("create database recovered");
           await admin.query("revoke connect on database recovered from public");
           execFileSync(
-            "docker",
+            dockerBinary,
             [
               "exec",
               "-i",

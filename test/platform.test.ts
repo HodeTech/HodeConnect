@@ -156,6 +156,51 @@ test("M4c-01 separates six task surfaces and keeps publishing in development", (
   }
 });
 import { inventory, stateBinding } from "../src/platform/plan.js";
+test("M4d-04 | single-node peers use individual addresses outside reserved ranges", () => {
+  const installation = {
+    mode: "adopt",
+    server_id: 123,
+    name: "local",
+    size: "cx23",
+    environment: "production",
+    project: "123",
+    location: "hel1",
+    owner: "ops",
+    monthly_cents: 100,
+    ceiling_cents: 110,
+    approval_until: "2099-01-01T00:00:00Z",
+    network: "10.2.0.0/16",
+    staff: "192.0.2.1/32",
+    product: "198.51.100.1/32",
+    egress: "203.0.113.1/32",
+  };
+  const permits = (patch: Partial<typeof installation>) =>
+    inventory.safeParse({ installation: { ...installation, ...patch } })
+      .success;
+  assert.equal(permits({}), true);
+  assert.equal(permits({ network: "10.238.0.0/16" }), false);
+  for (const host of [
+    "0.0",
+    "10.1",
+    "127.0",
+    "169.254",
+    "172.16",
+    "172.31",
+    "192.168",
+    "100.64",
+    "100.127",
+    "224.0",
+    "239.255",
+  ]) {
+    const value = host + ".0.1/32";
+    for (const key of ["staff", "product", "egress"])
+      assert.equal(permits({ [key]: value }), false, value);
+  }
+  for (const host of ["172.15", "172.32", "100.63", "100.128"])
+    assert.equal(permits({ staff: host + ".0.1/32" }), true, host);
+  assert.equal(permits({ product: "192.0.2.0/24" }), false);
+});
+
 test("M4c-02 daily drift requires a complete budget and full locked refresh", () => {
   const installation = {
     environment: "staging",
@@ -274,7 +319,8 @@ test("M4c-02 offline drift CLI separates changes, failure and clean plans", (t) 
     import {syncBuiltinESMExports} from "node:module";
     import assert from "node:assert/strict";
     cp.execFileSync=(command,args,{env})=>{
-      assert.equal(command,"tofu");
+      assert.ok(["/usr/local/bin/tofu","/usr/bin/tofu"].includes(command));
+      assert.equal(env.PATH,"/usr/local/bin:/usr/bin:/bin");
       assert.equal(env.TF_WORKSPACE,"default");
       assert.equal(env.TF_CLI_CONFIG_FILE,undefined);
       assert.equal(env.TF_PLUGIN_CACHE_DIR,undefined);

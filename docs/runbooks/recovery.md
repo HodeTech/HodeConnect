@@ -2,6 +2,8 @@
 
 The [local controls](access.md) and synthetic snapshot comparison below can be rehearsed offline. No production environment, paging destination or approved RTO/RPO exists. Record the responsible incident lead, event time, scope, last known revision, evidence source and next decision in an access-controlled incident record. Alert outside HodeConnect.
 
+For the separate staff database, stop all panel and sync instances, fence the old primary and isolate the restored copy. Run the [staff recovery transaction](../../db/staff/recover.sql) as owner with an independent generation and approved ticket. It locks the installation and takes exclusive locks to truncate all sessions and unfinished sign-ins. Verify that both tables are empty, members are suspended and the installation remains locked and read-only. On failure keep both copies fenced. [Rehearse offline](../../scripts/pitr.sh) with `pnpm drill:pitr`. Never replay staff 002 as a recovery operation.
+
 | Signal | Immediate containment | Verify before resuming |
 | --- | --- | --- |
 | Unauthorized activity or unexpected recipients | Pause the smallest credible affected scope. Deny the affected key. Block provider egress if older workers or a compromised service might ignore the pause. | Compare registry, access history, attempts, message references and provider evidence. Rotate affected secrets. Security and data owners assess disclosure. |

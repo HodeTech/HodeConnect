@@ -258,9 +258,6 @@ a.signin {
   border-radius: 0;
   padding: clamp(16px, 3vw, 36px);
 }
-#drawer .stack {
-  gap: 23px;
-}
 #drawer .summary {
   padding: 16px 20px;
   background: #e6f5ef;

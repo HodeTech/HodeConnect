@@ -1229,6 +1229,7 @@ async function directory(name) {
       }
       function memberRow() {
         const member = name === "members";
+        const until = !x.pending && x.role ? date(x.until_at) : "—";
         const who = person(member ? x : { ...x, id: x.target });
         const row = box(
           "entry",
@@ -1243,11 +1244,7 @@ async function directory(name) {
             ),
             el(
               "small",
-              x.pending
-                ? t("Son gün ", "Expires ") + date(x.expires)
-                : !x.role
-                  ? "—"
-                  : date(x.until_at),
+              x.pending ? t("Son gün ", "Expires ") + date(x.expires) : until,
             ),
           ),
           el(

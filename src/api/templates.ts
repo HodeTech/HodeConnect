@@ -1,6 +1,6 @@
 import { capabilities, scope, type Caller } from "../access/registry.js";
 import { activeProduct } from "../messages/catalog.js";
-import { fields, type Locale } from "../messages/engine.js";
+import { fields } from "../messages/engine.js";
 import { maxCopiesPerList, variableSchema } from "./openapi.js";
 
 import { specFor } from "../access/binding.js";
@@ -19,7 +19,7 @@ export function describeTemplates(
       ({ sender, key, version, locales, schedule, replyProfiles }) =>
         locales.flatMap((locale) => {
           const product =
-            app.catalog && activeProduct(app.catalog, sender, locale as Locale);
+            app.catalog && activeProduct(app.catalog, sender, locale);
           if (app.catalog && !product)
             throw new Error("Missing active template");
           const descriptor = {

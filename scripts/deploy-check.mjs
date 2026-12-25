@@ -197,7 +197,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     const fake = async (_file, [, action, unit]) => {
       units.push([action, unit]);
       if (action === "start" && unit.includes("hc-api"))
-        throw Error("Fixture timeout");
+        throw new Error("Fixture timeout");
     };
     await assert.rejects(invoke("api", first, undefined, fake), /timeout/);
     assert.deepEqual(units[1], ["stop", units[0][1]]);

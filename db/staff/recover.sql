@@ -8,9 +8,10 @@ do $$ begin
  if not exists(select from staff.install i,new_epoch n where i.generation<>n.generation)
  then raise exception 'Independent generation required'; end if;
 end $$;
-update staff.install set locked=true,readonly=true,generation=(select generation from new_epoch),synced='epoch';
-delete from staff.challenge;
-delete from staff.sessions;
+update staff.install set locked=true,readonly=true,generation=(select generation from new_epoch),synced='epoch'
+ where singleton;
+-- With the panel and sync frozen, invalidate every generation in the restored copy.
+truncate table staff.challenge,staff.sessions;
 update staff.invitation set status='cancelled',revision=revision+1 where status in ('requested','approved');
 update staff.member set status='suspended',revision=revision+1 where status='active';
 insert into staff.event(role,action,target,reason,operation,outcome,details)

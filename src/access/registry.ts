@@ -177,7 +177,7 @@ export function capabilities(
         ...templates[sender],
         locales: app.catalog
           ? published(app.catalog, sender, defaults)
-          : ["en-US", "tr-TR"],
+          : (["en-US", "tr-TR"] as const),
         schedule: sender === "billing",
         replyProfiles: sender === "billing" && app.support ? ["support"] : [],
       }))

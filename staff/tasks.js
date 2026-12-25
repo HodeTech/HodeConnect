@@ -834,6 +834,19 @@ export function tasks(ui, view, user, navigate) {
       ? t("Kayıtta etkin", "Registry enabled")
       : t("Yapılandırmada kapalı", "Disabled in configuration");
   }
+  function credentialHint(valid, soon) {
+    if (!valid.length)
+      return t(
+        "Geçerli anahtar bulunmuyor. Erişim sorumlusuyla görüşün.",
+        "No valid credentials. Contact the access owner.",
+      );
+    if (soon.length)
+      return t(
+        "Süre dolmadan yeni anahtarı doğrulayın ve eski erişimi kaldırın.",
+        "Verify replacement credentials before expiry, then revoke the old ones.",
+      );
+    return t("Yaklaşan anahtar bitişi yok.", "No imminent credential expiry.");
+  }
   function summarizeKeys(c, credentials) {
     const now = Date.now(),
       valid = c.keys.filter(
@@ -867,20 +880,7 @@ export function tasks(ui, view, user, navigate) {
         ]),
         el(
           "p",
-          !valid.length
-            ? t(
-                "Geçerli anahtar bulunmuyor. Erişim sorumlusuyla görüşün.",
-                "No valid credentials. Contact the access owner.",
-              )
-            : soon.length
-              ? t(
-                  "Süre dolmadan yeni anahtarı doğrulayın ve eski erişimi kaldırın.",
-                  "Verify replacement credentials before expiry, then revoke the old ones.",
-                )
-              : t(
-                  "Yaklaşan anahtar bitişi yok.",
-                  "No imminent credential expiry.",
-                ),
+          credentialHint(valid, soon),
           !valid.length || soon.length ? "attention" : "hint",
         ),
       ),
@@ -1041,6 +1041,20 @@ export function tasks(ui, view, user, navigate) {
         "caption",
       ),
     );
+    function credentialAction(key) {
+      if (key.revoked) return el("b", t("İptal edildi", "Revoked"));
+      if (Date.parse(key.expiresAt) <= Date.now())
+        return el("b", t("Süresi doldu", "Expired"));
+      return action(
+        "revoke",
+        t("Yetkiyi kaldır", "Revoke"),
+        key.scopes.join(", ") +
+          " · " +
+          key.id.slice(0, 12) +
+          t(" · Geri alınamaz", " · Irreversible"),
+        key.id,
+      );
+    }
     for (const key of c.keys)
       keyList.append(
         box(
@@ -1055,19 +1069,7 @@ export function tasks(ui, view, user, navigate) {
                 utc(key.expiresAt),
             ),
           ),
-          key.revoked
-            ? el("b", t("İptal edildi", "Revoked"))
-            : Date.parse(key.expiresAt) <= Date.now()
-              ? el("b", t("Süresi doldu", "Expired"))
-              : action(
-                  "revoke",
-                  t("Yetkiyi kaldır", "Revoke"),
-                  key.scopes.join(", ") +
-                    " · " +
-                    key.id.slice(0, 12) +
-                    t(" · Geri alınamaz", " · Irreversible"),
-                  key.id,
-                ),
+          credentialAction(key),
         ),
       );
     return panel;
