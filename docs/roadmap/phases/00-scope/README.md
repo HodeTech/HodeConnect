@@ -25,8 +25,8 @@ Copy this table to a dated record for each candidate. Keep named people and sens
 | Decision | Starting point | Evidence needed |
 | --- | --- | --- |
 | First customer and use case | Internal, non-critical, opted-in notification. Select an eligible [candidate](../../../integrations/README.md). Relavium renewal requires M6-06 and cannot bootstrap M4. | Named product owner verifies eligibility, source of truth, localization, duplicate prevention, manual fallback and prior sender. |
-| Sending authority | SES first. No active account binding. | Region, data flows, verified subdomain owner, reply mailbox, configuration scope, provider limits and cost plan. Identify independent paging path and any required account separation. |
-| Workload | No measured peak | Per service, typical and launch requests/second, concurrent writers, delay tolerance, daily recipients, bytes, budget currency and monthly cap. Include retries and campaign overlap. |
+| Sending authority | SES first. [Regional access granted on the existing test account](../03-ses/qualification.md#production-access-granted). No production binding. | Region, data flows, verified subdomain owner, reply mailbox, configuration scope, provider limits and cost plan. Identify independent paging path and any required account separation. |
+| Workload | Initial owner estimate 50–100 messages/day across both products. No measured peak. | Per service, typical and launch requests/second, concurrent writers, delay tolerance, daily recipients, bytes, budget currency and monthly cap. Include retries and campaign overlap. |
 | Data | Synthetic only | Jurisdictions, processors, purposes, consent records, challenge handling, key custody, backup retention, deletion and incident escalation. |
 | Continuity | No agreed SLA | Choose maximum service interruption and tolerable data loss separately. Sign duration and error thresholds for the pilot. Record who can stop and reopen a route. |
 | Build or buy | Campaigns, support mail and SMTP deferred | Identify incumbent mailbox or CRM, vendor restrictions, need for inbound routing and switch criteria. |

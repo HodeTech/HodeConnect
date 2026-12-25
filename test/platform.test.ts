@@ -1,0 +1,403 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+  bind,
+  isolate,
+  permitted,
+  validatePlan,
+  fingerprint,
+  staffRole,
+} from "../src/platform/plan.js";
+import { scope, type App } from "../src/access/registry.js";
+const apps: App[] = JSON.parse(
+  readFileSync("contracts/catalog/examples.json", "utf8"),
+).map((app: App, i: number) => ({
+  ...app,
+  workload: fingerprint("workload" + i),
+  credentials: [
+    {
+      sha256: fingerprint(i),
+      scopes: ["messages.write"],
+      expiresAt: "2099-01-01T00:00:00Z",
+    },
+  ],
+}));
+const p = validatePlan({
+  environment: "development",
+  version: 1,
+  project: "123",
+  domain: "dev.example.org",
+  issuer: "https://login.dev.example.org/realms/dev",
+  client: "dev",
+  acr: "hc-webauthn",
+  region: "hel1",
+  trustRoot: "a".repeat(64),
+  scopes: apps.map(scope),
+  registry: fingerprint(apps),
+  route: "sink",
+  monitor: "observe.dev.example.org",
+  database: "dev",
+  secretsVersion: 1,
+  generation: randomUUID(),
+  schema: { service: 11, staff: 3 },
+  image: "b".repeat(64),
+});
+test("M4c-02 binds installation, secret rotation, registry and artifact independently", () => {
+  const node = {
+    environment: p.environment,
+    project: p.project,
+    database: p.database,
+    plan: fingerprint(p),
+    image: p.image,
+    secretsVersion: 1,
+    trustRoot: p.trustRoot,
+  };
+  for (const bad of [
+    apps.map((a) => ({ ...a, credentials: [] })),
+    apps.map((a) => ({ ...a, workload: undefined })),
+  ]) {
+    const wrong = { ...p, registry: fingerprint(bad) };
+    assert.throws(() =>
+      bind(wrong, { ...node, plan: fingerprint(wrong) }, bad),
+    );
+  }
+  assert.equal(permitted("admin", "members", ""), false);
+  assert.equal(permitted("editor", "save", "/development"), false);
+  assert.deepEqual(bind(p, node, apps), p);
+  for (const patch of [
+    { extra: 1 },
+    { image: p.trustRoot },
+    { project: "789" },
+    { secretsVersion: 2 },
+    { database: "other" },
+    { environment: "production" },
+    { trustRoot: p.image },
+  ])
+    assert.throws(() => bind(p, { ...node, ...patch }, apps));
+  assert.throws(() => bind(p, node, apps.slice(1)));
+  for (const patch of [
+    { route: "ses-canary" },
+    { scopes: [] },
+    { origin: "local" },
+    { issuer: "http://example.org" },
+    { schema: { service: 9, staff: 3 } },
+    { schema: { service: 11, staff: 1 } },
+  ])
+    assert.throws(() => validatePlan({ ...p, ...patch }));
+  const other = {
+    ...p,
+    environment: "staging",
+    project: "456",
+    scopes: ["hodetech/sample/demo/staging"],
+    client: "stage",
+    issuer: "https://login.stage.example.org/realms/stage",
+    trustRoot: "f".repeat(64),
+    registry: "c".repeat(64),
+    generation: randomUUID(),
+    database: "stage",
+    domain: "stage.example.org",
+    monitor: "observe.stage.example.org",
+  };
+  assert.equal(isolate([p, other]).length, 2);
+  assert.throws(() =>
+    isolate([p, { ...other, generation: p.generation.toUpperCase() }]),
+  );
+  for (const key of [
+    "client",
+    "issuer",
+    "database",
+    "registry",
+    "trustRoot",
+    "project",
+    "generation",
+    "monitor",
+  ] as const)
+    assert.throws(() => isolate([p, { ...other, [key]: p[key] }]));
+});
+test("M4c-01 separates six task surfaces and keeps publishing in development", () => {
+  for (const role of staffRole.options) {
+    const s = p.scopes[0]!;
+    for (const action of ["send", "resume", "grant"])
+      assert.equal(permitted(role, action, s), false);
+    assert.equal(
+      permitted(role, "decide", s),
+      ["approver", "admin"].includes(role),
+    );
+    for (const action of ["stop", "probe", "certificate"])
+      assert.equal(
+        permitted(role, action, s),
+        role === "operations" || role === "admin",
+      );
+    assert.equal(permitted(role, "members", s), role === "admin");
+    assert.equal(permitted(role, "assign", s), role === "admin");
+    assert.equal(
+      permitted(role, "requestRole", s),
+      !["admin", "approver"].includes(role),
+    );
+    assert.equal(
+      permitted(role, "find", s),
+      ["admin", "operations", "support"].includes(role),
+    );
+    assert.equal(
+      permitted(role, "report", s),
+      ["admin", "operations", "finance"].includes(role),
+    );
+    assert.equal(
+      permitted(role, "pause", s),
+      ["admin", "operations"].includes(role),
+    );
+    assert.equal(
+      permitted(role, "publish", s),
+      ["admin", "editor"].includes(role),
+    );
+    assert.equal(permitted(role, "publish", "a/b/c/staging"), false);
+  }
+});
+import { inventory, stateBinding } from "../src/platform/plan.js";
+test("M4d-04 | single-node peers use individual addresses outside reserved ranges", () => {
+  const installation = {
+    mode: "adopt",
+    server_id: 123,
+    name: "local",
+    size: "cx23",
+    environment: "production",
+    project: "123",
+    location: "hel1",
+    owner: "ops",
+    monthly_cents: 100,
+    ceiling_cents: 110,
+    approval_until: "2099-01-01T00:00:00Z",
+    network: "10.2.0.0/16",
+    staff: "192.0.2.1/32",
+    product: "198.51.100.1/32",
+    egress: "203.0.113.1/32",
+  };
+  const permits = (patch: Partial<typeof installation>) =>
+    inventory.safeParse({ installation: { ...installation, ...patch } })
+      .success;
+  assert.equal(permits({}), true);
+  assert.equal(permits({ network: "10.238.0.0/16" }), false);
+  for (const host of [
+    "0.0",
+    "10.1",
+    "127.0",
+    "169.254",
+    "172.16",
+    "172.31",
+    "192.168",
+    "100.64",
+    "100.127",
+    "224.0",
+    "239.255",
+    "240.1",
+    "255.0",
+  ]) {
+    const value = host + ".0.1/32";
+    for (const key of ["staff", "product", "egress"])
+      assert.equal(permits({ [key]: value }), false, value);
+  }
+  for (const host of ["172.15", "172.32", "100.63", "100.128"])
+    assert.equal(permits({ staff: host + ".0.1/32" }), true, host);
+  assert.equal(permits({ product: "192.0.2.0/24" }), false);
+});
+
+test("M4c-02 daily drift requires a complete budget and full locked refresh", () => {
+  const installation = {
+    environment: "staging",
+    project: "123",
+    location: "hel1",
+    snapshot: "123",
+    network: "10.2.0.0/16",
+    owner: "ops",
+    monthly_cents: 100,
+    ceiling_cents: 110,
+    approval_until: "2099-01-01T00:00:00Z",
+    sizes: {
+      panel: "cx23",
+      gateway: "cx23",
+      application: "cx23",
+      database: "cx33",
+    },
+  };
+  assert.ok(inventory.parse({ installation }));
+  for (const patch of [
+    { monthly_cents: 111 },
+    { secret: "x" },
+    { monthly_cents: "100" },
+    { approval_until: "2020-01-01T00:00:00Z" },
+  ])
+    assert.throws(() =>
+      inventory.parse({ installation: { ...installation, ...patch } }),
+    );
+  const env = {
+    TF_ENCRYPTION: "fixture",
+    HCLOUD_TOKEN: "fixture",
+    TF_HTTP_ADDRESS: "https://state.example.org/a",
+    TF_HTTP_LOCK_ADDRESS: "https://state.example.org/b",
+    TF_HTTP_UNLOCK_ADDRESS: "https://state.example.org/b",
+  };
+  assert.ok(stateBinding(env));
+  assert.notEqual(
+    stateBinding(env),
+    stateBinding({ ...env, TF_ENCRYPTION: "changed" }),
+  );
+  assert.throws(() => stateBinding({ ...env, TF_ENCRYPTION: " " }));
+  for (const patch of [
+    { TF_CLI_ARGS_plan: "-refresh=false" },
+    { TOFU_CLI_ARGS: "-target=x" },
+    { TF_HTTP_ADDRESS: "http://example.org" },
+    { TF_HTTP_UNLOCK_ADDRESS: "" },
+  ])
+    assert.throws(() => stateBinding({ ...env, ...patch }));
+});
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+test("M4c-02 offline drift CLI separates changes, failure and clean plans", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hc-plan-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const save = (name: string, data: object) => {
+    const path = join(dir, name);
+    writeFileSync(path, JSON.stringify(data), { mode: 0o600 });
+    return path;
+  };
+  const env = {
+    PATH: dir,
+    TF_ENCRYPTION: "fixture",
+    HCLOUD_TOKEN: "fixture",
+    TF_HTTP_ADDRESS: "https://state.example.org/a",
+    TF_HTTP_LOCK_ADDRESS: "https://state.example.org/b",
+    TF_HTTP_UNLOCK_ADDRESS: "https://state.example.org/b",
+  };
+  const cfg = {
+    installation: {
+      environment: p.environment,
+      project: p.project,
+      location: p.region,
+      snapshot: "123",
+      network: "10.2.0.0/16",
+      owner: "ops",
+      monthly_cents: 100,
+      ceiling_cents: 110,
+      approval_until: "2099-01-01T00:00:00Z",
+      sizes: {
+        panel: "cx23",
+        gateway: "cx23",
+        application: "cx23",
+        database: "cx33",
+      },
+    },
+  };
+  const args = [
+    "scripts/platform-plan.mjs",
+    save("node", {
+      project: p.project,
+      environment: p.environment,
+      inventory: fingerprint(cfg),
+      plan: fingerprint(p),
+      state: stateBinding(env),
+    }),
+    save("inventory.tfvars.json", cfg),
+    save("dev", p),
+    save("stage", {
+      ...p,
+      environment: "staging",
+      project: "456",
+      scopes: ["hodetech/sample/demo/staging"],
+      client: "stage",
+      issuer: "https://login.stage.example.org/realms/stage",
+      trustRoot: "f".repeat(64),
+      registry: "c".repeat(64),
+      generation: randomUUID(),
+      database: "stage",
+      domain: "stage.example.org",
+      monitor: "observe.stage.example.org",
+    }),
+  ];
+  // Intercept at the OS boundary so the real runner can pin PATH.
+  const stub = join(dir, "tofu.mjs");
+  writeFileSync(
+    stub,
+    `
+    import cp from "node:child_process";
+    import {syncBuiltinESMExports} from "node:module";
+    import assert from "node:assert/strict";
+    cp.execFileSync=(command,args,{env})=>{
+      assert.ok(["/usr/local/bin/tofu","/usr/bin/tofu"].includes(command));
+      assert.equal(env.PATH,"/usr/local/bin:/usr/bin:/bin");
+      assert.equal(env.TF_WORKSPACE,"default");
+      assert.equal(env.TF_CLI_CONFIG_FILE,undefined);
+      assert.equal(env.TF_PLUGIN_CACHE_DIR,undefined);
+      assert.equal(env.RESULT,undefined);
+      assert.equal(env.HCLOUD_TOKEN,"fixture");
+      if(args[1]==="init")return;
+      assert.equal(args[1],"plan");
+      const status=Number(process.env.RESULT);
+      if(status) throw Object.assign(new Error("NEVER_PRINT"),{status});
+    };
+    syncBuiltinESMExports();
+  `,
+  );
+  for (const result of [0, 1, 2]) {
+    const run = spawnSync(process.execPath, ["--import", stub, ...args], {
+      env: {
+        ...env,
+        TF_WORKSPACE: "other",
+        TF_CLI_CONFIG_FILE: "other",
+        TF_PLUGIN_CACHE_DIR: "other",
+        RESULT: String(result),
+      },
+      encoding: "utf8",
+    });
+    assert.equal(run.status, result, run.stderr);
+    assert.equal(
+      run.stdout.includes("No infrastructure changes"),
+      result === 0,
+    );
+    assert.equal(run.stderr.includes("require review"), result === 2);
+    assert.doesNotMatch(run.stdout + run.stderr, /NEVER_PRINT/);
+  }
+});
+
+test("M4d-03 | content permission pins live ID, version and role ceiling", async () => {
+  const { inventory, validatePolicy } =
+    await import("../src/staff/applications.js");
+  const app = apps.find((a) =>
+    a.catalog?.grants.some((g) => g.state === "active"),
+  )!;
+  const base = app.catalog!.grants.find((g) => g.state === "active")!.template;
+  const access = {
+    live: [{ base, id: base, active: 2 }],
+    rights: ["messages.write" as const],
+  };
+  const inv = inventory(app, access);
+  const spec = {
+    name: "Service",
+    team: "Ops",
+    backup: "Data",
+    purpose: "Notify",
+    grants: [inv.grants[0]!.id],
+    keys: access.rights,
+    route: "sink" as const,
+    copies: false,
+    second: 1,
+    day: 1,
+    monthlyMicros: 1,
+  };
+  validatePolicy(app, spec, true, access);
+  assert.throws(() => validatePolicy(app, spec, true, { ...access, live: [] }));
+  assert.throws(() =>
+    validatePolicy(app, spec, true, { ...access, rights: [] }),
+  );
+  access.live[0]!.active = 3;
+  assert.throws(() => validatePolicy(app, spec, true, access));
+  const missing = {
+    ...app,
+    capacity: undefined,
+    route: { ...app.route, type: "ses-test" },
+  } as App;
+  assert.equal(inventory(missing, access).tariff, null);
+});

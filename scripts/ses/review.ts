@@ -11,7 +11,11 @@ const mx = z
   .min(1)
   .max(32)
   .transform((rows) =>
-    rows.sort(([a, x], [b, y]) => a - b || (x < y ? -1 : x > y ? 1 : 0)),
+    rows.sort(([a, x], [b, y]) => {
+      if (a !== b) return a - b;
+      if (x === y) return 0;
+      return x < y ? -1 : 1;
+    }),
   );
 const records = z.array(z.string().max(512)).max(16);
 const observedSchema = z.strictObject({
@@ -114,7 +118,8 @@ export function review(input: unknown, approved: string, now = Date.now()) {
   );
   requireCheck(
     capacity.provider.second <= account.MaxSendRate &&
-      capacity.provider.day <= account.Max24HourSend,
+      capacity.provider.day <= account.Max24HourSend &&
+      maxMessages <= capacity.provider.day,
     "quota",
   );
   const maximumMicros =

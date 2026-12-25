@@ -13,7 +13,12 @@ import {
   digest,
   randomToken,
 } from "../dist/src/access/registry.js";
-import { control, credentialId, policy } from "../dist/src/access/control.js";
+import {
+  accessWitness,
+  control,
+  credentialId,
+  policy,
+} from "../dist/src/access/control.js";
 import { verifyRuntime } from "../dist/src/access/database.js";
 import { Vault } from "../dist/src/access/vault.js";
 import { submission } from "../dist/src/api/openapi.js";
@@ -28,6 +33,7 @@ grant select(scope,sequence,floor,key_check,catalog_generation,catalog_digest,pa
 grant select(version,verifier) on hm_key to hm_restore_reader;
 grant select(id,state,revision,payload_version,due,deadline) on hm_message to hm_restore_reader;
 grant select(sequence) on hm_event to hm_restore_reader;
+grant select(scope,generation,after_stop) on hm_binding to hm_restore_reader;
 grant select(scope,revision,action,actor,recorded,ticket,credential_id) on hm_control to hm_restore_reader;
 grant select(reason) on hm_suppression to hm_restore_reader;
 grant execute on function hm_check to hm_restore_reader;
@@ -513,6 +519,35 @@ export async function restoreDrill({ container, admin, env, signal }) {
       "insert into hm_gate values ($1,1,$2,clock_timestamp()+interval '2 minutes',true)",
       [s, digest("lab")],
     );
+    // A second, isolated scope models a signed installation with a check
+    // in progress at the recovery point. Its traffic must never resume.
+    const retained = "lab/restore/agent/development";
+    const identity = [
+      { key: digest("synthetic-key"), certificate: digest("synthetic-cert") },
+    ];
+    await admin.query(
+      "insert into hm_stream(scope,key_check,safety) values($1,'fixture',false)",
+      [retained],
+    );
+    const stage = async (pool, epoch) =>
+      pool.query(
+        `insert into hm_binding
+      (scope,generation,epoch,revision,mode,digest,authority,proposal,pair,registry,identity_context,route,identities,expires,after_stop,monthly)
+      values($1,$2,$2,1,'check',$3,$4,$4,$4,$4,$4,'sink',$5,clock_timestamp()+interval '10 minutes',$6,1000)`,
+        [
+          retained,
+          epoch,
+          digest("stage" + epoch),
+          digest("fixture"),
+          JSON.stringify(identity),
+          epoch === 1 ? 0 : stop.revision,
+        ],
+      );
+    await stage(admin, 1);
+    await admin.query(
+      "insert into hm_probe(scope,generation,credential,certificate,opened) values($1,1,$2,$3,clock_timestamp())",
+      [retained, identity[0].key, identity[0].certificate],
+    );
     const rawDump = await pg("pg_dump", ["-Fc", "-d", "postgres"]);
     const backupVault = new Vault(randomBytes(32));
     let backup;
@@ -570,6 +605,23 @@ export async function restoreDrill({ container, admin, env, signal }) {
     });
     await control(operator, [app], ["pause", s, "2", "DRILL-3"]);
     await control(operator, [app], ["revoke", s, "3", "DRILL-4", id]);
+    const retainedApp = {
+      ...app,
+      organization: "lab",
+      project: "restore",
+      app: "agent",
+      environment: "development",
+    };
+    const stop = await control(
+      operator,
+      [retainedApp],
+      ["stop", retained, "0", "DRILL-12"],
+    );
+    assert(stop.stopped && stop.peers.every((p) => p.revoked));
+    const archived = await admin.query(
+      "select revision,action,ticket,credential_id from hm_control where scope=$1 order by revision",
+      [retained],
+    );
     await assert.rejects(store.get(caller, first.id), { status: 401 });
     const closed = structuredClone(app);
     closed.catalog.generation++;
@@ -752,6 +804,39 @@ export async function restoreDrill({ container, admin, env, signal }) {
       alter database hm_restore set default_transaction_read_only=on;`),
     );
     phase = "target isolation";
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "select from hm_probe where scope=$1 and opened is not null and completed is null",
+          [retained],
+        )
+      ).rowCount,
+      1,
+    );
+    const frozen = await restoredAdmin.connect();
+    try {
+      await frozen.query("begin read write");
+      await frozen.query("select set_config('hodeconnect.scope',$1,true)", [
+        retained,
+      ]);
+      await assert.rejects(
+        accessWitness(frozen, retained, stop.witness),
+        /Access witness mismatch/,
+      );
+      for (const row of archived.rows)
+        await frozen.query(
+          "insert into hm_control(scope,revision,action,ticket,credential_id) values($1,$2,$3,$4,$5)",
+          [retained, row.revision, row.action, row.ticket, row.credential_id],
+        );
+      assert.equal(await accessWitness(frozen, retained), stop.witness);
+      assert((await policy(frozen, retained)).stopped);
+      await frozen.query("savepoint stale");
+      await assert.rejects(stage(frozen, 2), /Stopped identity/);
+      await frozen.query("rollback to stale");
+      await frozen.query("commit");
+    } finally {
+      frozen.release(true);
+    }
     assert.deepEqual(await consent(restoredAdmin), consentAtDump);
     assert.equal(
       (
@@ -775,7 +860,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       rows: [target],
     } = await reader.query(`select
       current_setting('transaction_read_only')='on' as frozen,
-      (select count(*)=14 and bool_and(row_security_active(oid) and relforcerowsecurity)
+      (select count(*)=16 and bool_and(row_security_active(oid) and relforcerowsecurity)
           from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'hm_%') as scoped,
       not has_column_privilege('hm_message','payload','SELECT')
       and not has_column_privilege('hm_template_version','definition','SELECT')

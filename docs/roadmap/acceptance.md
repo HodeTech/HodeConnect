@@ -45,6 +45,73 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T37 | Save concurrently, preview without admission, publish and roll back, then disable and delete across a restart and a stale restore | One editor wins. Scope and variable rules hold. Jobs retain the admitted source. No retired work revives. A stale restore stays frozen. |
 | T38 | Replay an implicit email as explicit email, try a different channel and migrate an existing scope | The same IDs return. Unsupported channels return a schema-valid 422 and never queue. Scope assertions, stored payloads, denials and ledger access remain consistent. |
 
+## Stockholm account update
+
+**M3-01, M3-05 · T11, T14 · 25 December 2026.** [New read-only Stockholm observation](phases/03-ses/qualification.md#production-access-granted) supersedes the earlier denied status. SES granted regional access. Sender alignment, independent account isolation, recipient sources and field approval remain open.
+
+## M4d plan
+
+25 December 2026 · M4d-02 · T49–51, T58–59 · [Applications browser rehearsal](phases/04d-application-access/portal.md) against the local portal after `7f3c0dd`. The synthetic directory, drafts, key rights, USD amounts, mobile sections and inventory outage are covered. Independent usability and field acceptance remain open.
+
+25 December 2026 · [M4d-10…12 · T58–60](phases/04d-application-access/qualification.md) · Kapsama bağlı bağlantı denetimi, sertifika iptali ve kalıcı durdurma. Field decision pending.
+
+25 December 2026 · [M4d-07…09 · T55–57](phases/04d-application-access/providers.md) · İmzalı uygulama talebi, iki sentetik rota, DNS ve tahsis denetimi. Field decision pending.
+
+25 December 2026 · [M4d-04…06 · T52–54](phases/04d-application-access/infrastructure.md) · Protected single-node profile, gated access generations and staged workload certificates. Field decision pending.
+
+25 December 2026 · [M4d-01…03 · T49–51](phases/04d-application-access/portal.md) · Scoped application drafts, immutable requests and the bilingual setup flow. Field decision pending.
+
+25 December 2026 · [M4d-01…12](phases/04d-application-access/README.md) · T49–60 · `34f58fd` through `39c208a` on `development`. Four local implementation steps, each with two independent review rounds and fixes. [Rehearsals and remaining evidence](phases/04d-application-access/qualification.md) are tracked separately from field sign-off by product, UX, platform, security, operations, finance and release owners. [Decision 0016](../decisions/0016-application-access.md) grants no production access or dispatch.
+
+| Case | Exercise | Required result |
+| --- | --- | --- |
+| T49 | Two projects with the same app name, overlapping creates, stale policy and interrupted publish | Creation requires a grant in the selected project and environment. One closed application and one operation result. No implicit membership. |
+| T50 | Complete setup, resume a draft, switch environments and stop access in both languages on narrow screens | No stale result or secret. All tasks work by keyboard. Second round ≥90% independent success per task and zero wrong-scope changes. |
+| T51 | Cross-brand template, wrong content revision or language, expired sender grant, editor or reader key at send time | No unauthorized admission or handoff. Removing a grant stops the old job without substituting content. |
+| T52 | [Single CX23 profile](phases/04d-application-access/infrastructure.md), existing host adoption, VPN, product and staff isolation, reboot and gateway loss | One VM, no unintended replacement, empty second plan. Only VPN ingress from the internet. End-to-end mTLS and restricted egress survive restart. Preserve the four-node profile. |
+| T53 | Consume enrollment twice, rotate one key, lose secret service and switch worker and intake credentials | No repeated disclosure, mixed identity, unauthorized cloud permission or fallback. Expiry stops access. |
+| T54 | Two automatic renewals, old keep-alive request, partial rollout, revoked certificate and stale trust generation | Only the bounded, approved pair works during overlap. No lost or duplicated intent. Expired or revoked identities remain denied. |
+| T55 | Conflicting bounce names, broken signing, unknown DMARC alignment or missing reply path | Candidate remains blocked. Owned records and unchanged unrelated DNS verified. Restore only the reviewed change. |
+| T56 | Select two simulated providers per application in separate revisions, retry across cutover and receive old feedback after rollback | One route per admitted intent. All new intents use the current eligible choice. Late restrictions survive. No real second provider. |
+| T57 | Production access changes, two products consume shared quota, copies, holds, limit reduction and late charges | Sandbox launcher fails closed. Totals stay within authorized bounds and reconcile. Regional limits do not grant an app budget. |
+| T58 | Test from actual client, unavailable agent, mismatched scope, expired receipt and read-only key | Fresh correlated evidence only. No send, reservation, cloud call or added write right. |
+| T59 | Concurrent full stop, credential revoke, provider request, old client and restart | No authorization after durable stop. Prior uncertain attempts retained. Intake, audit and independent operator controls remain available. |
+| T60 | Exercise two synthetic clients under load, lose the single VM and restore off-host backups to an isolated target. Rehearse CX33 rescale when available. | Independent alert and stop. Old access and dispatch remain off. One writer, measured recovery, downtime, utilization, cost and independent decision before first product integration. Track rescale evidence separately. |
+
+## M4c plan
+
+25 December 2026 · [M4c-01…10](phases/04c-platform/README.md) · Product, platform, identity, UX, security and operations. [Local decision](../decisions/0015-staff-platform.md) and tests on `development`. The independent field decision is open. The required observations below include hosted checks.
+
+| Case | Exercise | Required observation |
+| --- | --- | --- |
+| T39 | Switch between environments with a dirty form, a pending read and mismatched configuration | The target requires its own identity and scope. No old data, draft or command crosses the boundary. Invalid bindings stop startup. |
+| T40 | Provision twice, rotate a secret and simulate missing private connectivity or configuration drift | The second plan is empty. Old grants expire. Drift is visible and isolated. No public management or database fallback. |
+| T41 | Bootstrap twice, assign directly, decline or cancel an invitation, accept a single invitation concurrently, change email, suspend and rejoin | No duplicate administrator or membership. Wrong subject, expired or withdrawn invitation grants nothing. Old rights stay revoked. |
+| T42 | Use two browser sessions and two replicas, expire MFA, revoke access and interrupt identity sync | Fresh proof is required for sensitive actions. Revocation stops the next protected request. Stale identity or factor recovery cannot restore previous sessions. |
+| T43 | Request a working role change, withdraw or obtain a separate decision, race a removal and interrupt the audit outcome | No self-approval or stale decision. A pending operation is visible and reconciled once. Access loss blocks further protected actions. Independent pause still works. |
+| T44 | Complete invitation, lookup, approval, session revocation and conflict recovery in both languages | Role-based tasks meet the [usability and accessibility targets](phases/04c-platform/experience.md). No wrong target or lost saved draft. |
+| T45 | Exercise a large directory, late feedback and a slow report under load | Bounded pages and request cancellation. No stale overwrite or misleading totals. Record p75 and p95 against the agreed [budgets](phases/04c-platform/experience.md). |
+| T46 | Compare an untrusted PR build with a protected release and reject changed bytes or wrong provenance | PR has no deploy capability. Signed inventory includes panel assets and migrations. Test and production use the same approved digest. |
+| T47 | Queue two deployments, stop a migration halfway and attempt a stale promotion | One migration owner. No duplicate step, bypassed approval or automatic send. Reconcile the ledger before a compatible rollback or forward repair. |
+| T48 | Restore into isolation after a role revocation and later provider evidence, with the panel unavailable | No restored sessions, permission expansion or dispatch. Reconcile newer controls and evidence, measure recovery and record the [independent decision](phases/04c-platform/delivery.md). |
+
+## M4c local results
+
+25 December 2026 · Follow-up to `80a10a4` · [M4c-03, M4c-05](phases/04c-platform/access.md), T05, T09, T41–43. [Membership tests](../../test/identity.test.ts) verify direct administration, invitation acceptance, decline and cancellation, self-service review, withdrawal and revocation. [M4c-06, M4c-07](phases/04c-platform/experience.md), T03, T13, T37, T44–45 cover product isolation across three synthetic applications, delivery, support and finance. [M4c-08, M4c-09](phases/04c-platform/delivery.md), T46–48 cover [staff 002](../../db/staff/002.sql), schema compatibility and isolated recovery. macOS arm64, Node 22, PostgreSQL 16 and Brave. The scoped admin used the editor to create a synthetic draft and paused the isolated sink. Expired invitations and loss of the final permanent administrator are covered in the directory test. Field identity, deployment, independent user research and production approval remain open.
+
+25 December 2026 · `51499c5..ec32ff2` · macOS arm64, Node 22.23.1, pnpm 12.18.0, disposable PostgreSQL 16, Brave and Docker. [Four steps and two reviews per step](phases/04c-platform/README.md). Local checks used synthetic data. No new live delivery, corporate login, infrastructure apply, protected publish, production deployment or field sign-off.
+
+| Cases and tasks | Verified here | Evidence still required |
+| --- | --- | --- |
+| T09, T12, T39–40 · M4c-01, 02 | [Permission and plan tests](../../test/platform.test.ts) and three [OpenTofu mock runs](../../infra/hetzner/network.tftest.hcl) with 1.13.13. Invalid registry and environment bindings stop startup. | Real realm and project isolation, second plan, access removal, network, capacity, secret rotation and billing. |
+| T05, T09, T12, T41–43 · M4c-03…05 | [Identity and PostgreSQL tests](../../test/identity.test.ts) exercise signed local claims, two handlers, competing grants, revocation, loss of directory freshness, operation reconciliation and archive failure. | Institutional directory, genuine WebAuthn and recovery, independent administrators and monitored archive. |
+| T03, T13, T37, T44–45 · M4c-06, 07 | [Browser and performance record](phases/04c-platform/experience.md) includes six roles, two locales, keyboard, interruption, small screens, two sets of 360 lab navigations and 1,000 list queries on 10,000 identities. | Independent staff studies, assistive devices, live workload interference, real billing and field performance. |
+| T12, T46 · M4c-08 | [OCI build](../../scripts/image.mjs) on clean `ec32ff2` with local package `19d3a58cd374d43a4477af8355ee78aa4444b8d4e5d3462b46e8b2904b0e829e`. Read-only HTTPS verified all six assets. Actionlint and local evidence checks passed. | GitHub enforcement and an actual registry digest and attestation. Repository inspection found unprotected main and no deployment environments. [SonarCloud check](https://github.com/HodeTech/HodeConnect/runs/159097760159) reported cancellation. Its link referenced an earlier project key. The root cause has not been confirmed. Keep publication off. |
+| T05, T17, T46–47 · M4c-09 | [Controller exercise](../../scripts/deploy-check.mjs) used real PostgreSQL transactions, owner locks, directory and archive roles, interrupted 004, stale requests and a compatible rollback. GitHub, systemd actions, image IDs, observation clock and external storage were simulated. | Install the restricted request broker and environment-specific systemd units against the approved network and secret store. Observe the same registry digest in both environments with separate sign-off and a full fallback exercise. |
+| T09, T13, T16–17, T44–45, T47–48 · M4c-10 | [Staff logical restore](../../scripts/local.mjs), [physical restore](../../scripts/pitr.sh) and [application recovery](../../scripts/restore.mjs) verified separately. Newer evidence and controls were reconciled in the synthetic application drill. Delivery remained frozen. | Combined independent recovery in a separate failure domain with revocation records, post-backup evidence, measured data loss, safe reopening and named incident owners. |
+
+`pnpm verify` passed 181 Node tests and the separate receiver test. The suite also checks migration ownership and staff recovery. `pnpm ses:drill` passed 16 synthetic cases. Existing staff, console and Amazon browser checks, catalog preview and archive, short load test, Prometheus rule checks and the observability lab passed. The lab verified correlated telemetry, worker inventory and recovery after collector, database, Prometheus and Alertmanager interruptions. No production authority follows from these results. On an ambiguous outcome follow [recovery](../runbooks/recovery.md) and keep the previous signed release and the full database history.
+
 ## Relavium inventory · 22 December 2026
 
 [M0-01](phases/00-scope/relavium.md) compares T03 and the field-level subset of T29–T31 offline. The product and platform owners still need to exercise old readers, actual template grants, visual rendering, case-sensitive delivery addresses, customer eligibility, timing, cancellation and restore on approved revisions. No new route or release case is approved.
@@ -192,7 +259,7 @@ M2-09 · [Review of 50 GitHub annotations](phases/02-hardening/operations.md#son
 | T09, T11, T12, T15–17, T27 | [M2-05, M2-07, M2-09, M2-10](phases/02-hardening/operations.md#pr-2-merge), [M2b-05, M2b-09](phases/02b-observability/implementation.md) · Role, restore, short load, alert and release checks. | Sustained capacity, independent recovery, paging and release controls. |
 | T08, T10, T11, T14–16, T36 | [M3-01…05](phases/03-ses/qualification.md#pr-2-merge) · Offline implementation and focused tests. | Full regional and simulator qualification. Preserve the unresolved hold from the earlier [mailbox exercise](phases/03-ses/qualification.md#named-mailbox-exercise). |
 
-[M2-10](phases/02-hardening/documentation.md) keeps the [seven pending decisions](phases/00-scope/review.md) open. M4-01 follows M2c and M3 acceptance. M4b-04 covers the locally implemented template editor. External acceptance remains open. M6-08 covers a possible SMS assessment.
+[M2-10](phases/02-hardening/documentation.md) keeps the [seven pending decisions](phases/00-scope/review.md) open. M4-01 now follows M2c, M3 and [M4d acceptance](#m4d-plan). M4b-04 covers the locally implemented template editor. External acceptance remains open. M6-08 covers a possible SMS assessment.
 
 ## Offline rollout · 23 December 2026
 
@@ -256,3 +323,50 @@ Keep [M0 decisions](phases/00-scope/review.md), M2c, M3 and both downstream fiel
 24 December 2026 · M3-02, M4-02, M4b-01, M4b-02 · Platform, product and staff · [Sandbox](phases/03-ses/qualification.md#sandbox-follow-up), [outbox](phases/04-rollout/implementation.md#pending-admissions) and [reports](phases/04b-console/implementation.md#credential-scope-and-reporting).
 
 Local verification on macOS arm64, Node 22.23.1, pnpm 12.18 and disposable Docker PostgreSQL 16. The 176 application tests, receiver test, three browser suites and 16 offline SES cases passed. Checked SES and SNS options against AWS CLI 2.44.1 help. The [previous SonarCloud annotations](https://github.com/HodeTech/HodeConnect/runs/159058341580) match the [four retained behaviors](phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3). No live delivery or change in production approval.
+
+## PR 3 merge
+
+24 December 2026 · M2-09, M2-10 · Engineering and platform · [PR #3](https://github.com/HodeTech/HodeConnect/pull/3) merged 18 commits across 122 files into `main` as [e57bcfc](https://github.com/HodeTech/HodeConnect/commit/e57bcfcb58f3a2381491bda36e72eb41d601a3fc). All 20 review threads were resolved. The reviewed head `ef38391` and merge have identical file trees.
+
+Synthetic verification passed on Ubuntu 24.04 for the [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51478092848), [development](https://github.com/HodeTech/HodeConnect/actions/runs/51478085070) and [main](https://github.com/HodeTech/HodeConnect/actions/runs/51482175062), including browser checks, recovery, load, observability and clean packaging. [Local verification, package comparison and open SonarCloud checks](phases/02-hardening/operations.md#pr-3-merge) are tracked separately.
+
+| Cases | Completed in the merged revision | Remaining evidence |
+| --- | --- | --- |
+| T03–T06, T09, T11, T12, T15–T17, T38 | M1-05, M2-05, M2-07, M2-09, M2-10 · [Console and scope checks](phases/01-rest/connect.md), [short load tests](phases/02-hardening/README.md), [010 grants, recovery and review](phases/02-hardening/operations.md#pr-3-review) | Independent recovery, sustained load and release controls. |
+| T08, T10, T11, T14, T15 | [M3-02, M3-03, M3-05](phases/03-ses/qualification.md#pr-3-merge) · Console, recipient selection, tracking controls, diagnostics and support follow-up | Confirm test shutdown, resolve the earlier unknown attempt, qualify the provider and confirm regional access. |
+| T01, T02, T05–T09, T11, T12, T14–T17, T19, T31 | [M4-01…05](phases/04-rollout/implementation.md) · Isolated delivery, product outbox, cancellation, restore, rollout limits and login drills | M2c and M3 acceptance, real producer and sender cutoff, independent recovery, bounded rollout and separate login approval. |
+| T03, T09, T13, T37 | [M4b-01…04](phases/04b-console/implementation.md) · Scoped roles, reports, bilingual staff views and template versioning | M4 acceptance, independent identity and audit, invoice reconciliation, accessibility and publication review. |
+
+[Product selection](phases/00-scope/README.md#decision-form) is still open. The merge authorizes no production route, customer data access or new sandbox send.
+
+### M4c local verification
+
+24 December 2026 · M4c-01, M4c-02 · T09, T39, T40, T44 · macOS arm64. [Role and isolation tests](../../test/platform.test.ts) and [mock network plans](phases/04c-platform/delivery.md) cover local checks. Field evidence remains open.
+
+24 December 2026 · M4c-03…05 · [T41…43 synthetic directory tests](phases/04c-platform/access.md). Real identity custody, independently protected audit and offboarding reconciliation remain open.
+
+24 December 2026 · M4c-06, M4c-07 · [T44…45 browser and directory exercise](phases/04c-platform/experience.md). Synthetic accounts only. Human usability and field performance pending.
+
+## Shared portal and email integration
+
+25 December 2026 · development after `0e2536f` · local macOS arm64, Node 22.23.1, PostgreSQL 16, Brave. This adds local evidence to the existing cases. Field approvals remain open.
+
+| Tasks and cases | Observed result | Remaining evidence |
+| --- | --- | --- |
+| M4b-03, M4b-04, M4c-06, M4c-07 · T03, T09, T13, T37, T44, T45 | [Portal and shared email views](phases/04c-platform/experience.md) passed synthetic role, message, finance, template and narrow-screen checks. | Managed sign-in, real user tasks, invoice reconciliation and field measurements. |
+| M4c-02, M4c-08 · T03, T05, T12, T39, T40, T46 | [Three private plan checks and OCI rehearsal](phases/04c-platform/delivery.md). [Three product scopes](../../test/integration.test.ts) passed mTLS discovery, replay, delivery or cancellation, event and isolation checks. | Real private network, deployment, application owners and independent approval. |
+| M3-01, M3-05 · T11, T14 | [Regional account read](phases/03-ses/qualification.md#regional-status) confirmed both domains and denied access at that time. [Later account result](phases/03-ses/qualification.md#production-access-granted). | Sender alignment, reply routing, production account isolation, feedback and provider qualification. |
+
+25 December 2026 · M4c-07, T44 · [Concurrent local demos](phases/04c-platform/experience.md) use the assigned loopback URL for login and callback. Hosted origin controls unchanged.
+
+## PR 4 review
+
+25 December 2026 · M3-02, M3-05, M4c-02…10 and M4d-01…12 · T09, T12, T39–60 · The initial review tables above cover the implementation rounds. [Follow-up evidence](phases/04d-application-access/pr4-review.md) covers the later portal changes through `2d9c567`, corrections at `6c66b75` and follow-up on the second analysis, signed subprocess startup, temporary sessions and portal conflicts. The review of `7594e4e` covers directory decisions, typed audit data and the Linux executable path. The `3d06d70` follow-up covers portal forms, diagnostics, database bootstrap and access checks. The `3944cd8` review verified migration-wide session invalidation, recovery, tool paths and single-node address boundaries. The field gates remain open.
+
+### 25 December 2026 · PR 4 review of `79c1bee`
+
+M4d-01…06, M4d-12, M4c-02…10, M3-02 · T09, T12, T17, T39–60 · [Review evidence, impact and rollback](phases/04d-application-access/pr4-review.md). Local checks cover the private panel gateway, directory grants, pool reconnection, deployment receipts, alerts and isolated recovery. No live deployment, identity provider, vendor qualification or production approval follows from these tests.
+
+25 December 2026 · M4d-02, M4d-12, M4c-03…08 · T39–46, T49–51, T60. [Sonar follow-up on `5298d32`](phases/04d-application-access/pr4-review.md). The offline contract check now validates staff request and response examples. Live approval remains open.
+
+25 December 2026 · M4d-02, M4d-12, M4c-07, M3-02 · T09, T32, T39–46, T49–51, T60. [Scope header and console checks](phases/04d-application-access/pr4-review.md) follow the `1d91785` analysis. The template management API rejects the legacy scope header.

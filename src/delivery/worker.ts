@@ -3,6 +3,27 @@ import type { App } from "../access/registry.js";
 import type { Store } from "../storage/store.js";
 import type { Observability } from "../observability/metrics.js";
 import { Sink } from "./sink.js";
+function secondaryPort(app: App, port: ProviderPort) {
+  if (app.route.type !== "sink" || !(port instanceof Sink))
+    throw new Error("Missing pinned adapter");
+  return new Sink("other");
+}
+function availableAccess(fence: { access: number; start: number }) {
+  const remaining = Math.floor(
+    fence.access - (performance.now() - fence.start),
+  );
+  if (remaining <= 0) throw new Error("Expired dispatch policy");
+  return remaining;
+}
+async function releaseUnsent(store: Store, app: App, attemptId: string) {
+  // Only this caller knows that sendOnce has never started.
+  try {
+    await store.releaseUnsent(app, attemptId);
+  } catch {
+    // Keep an unresolved hold for recovery if the database is unavailable.
+    console.error("Unable to release unsent attempt");
+  }
+}
 export async function dispatch(
   store: Store,
   app: App,
@@ -12,18 +33,15 @@ export async function dispatch(
 ) {
   const job = await store.claim(app, port.features.maxEncodedBytes, target);
   if (!job) return false;
-  const { traceParent, ...mail } = job;
+  const { traceParent, secondary, ...mail } = job;
   let fence;
+  let access = Infinity;
   try {
+    if (secondary) port = secondaryPort(app, port);
     fence = await store.fence(app, mail.attemptId);
+    if (fence) access = availableAccess(fence);
   } catch (error) {
-    // Only this caller knows that sendOnce has never started.
-    try {
-      await store.releaseUnsent(app, mail.attemptId);
-    } catch {
-      // Keep an unresolved hold for recovery if the database is unavailable.
-      console.error("Unable to release unsent attempt");
-    }
+    await releaseUnsent(store, app, mail.attemptId);
     throw error;
   }
   const remaining = fence
@@ -37,7 +55,7 @@ export async function dispatch(
     try {
       result = await port.sendOnce(
         mail,
-        AbortSignal.timeout(Math.min(10000, remaining)),
+        AbortSignal.timeout(Math.min(10000, remaining, access)),
         fence ? Date.parse(mail.expiresAt) - remaining : undefined,
       );
     } catch {

@@ -82,6 +82,8 @@ Review round 2 · Require documented bounce pairs, retry an outstanding database
 
 ## Final local result
 
+Historical M3 implementation snapshot. Test counts in each later entry refer to that entry’s code and environment.
+
 | Work | Implementation | Review 1 fixes | Review 2 fixes |
 | --- | --- | --- | --- |
 | M3-01, M3-02, M3-05 | `186bdab` | `18a1f96` | `532810c` |
@@ -176,3 +178,28 @@ The owner authorized a new hour of console testing. The stack change affected on
 ## Sandbox follow-up
 
 24 December 2026 · [PR #3 checks](../../acceptance.md#pr-3-follow-up-on-38453d9) · M3-02 · T08, T14, T15. [Session settings](../../../../scripts/amazon/setup.mjs) narrow individual identities without rebinding the database. [SES and SNS](../../../../scripts/amazon/aws.mjs) use separate token options. The [launcher](../../../../scripts/amazon/start.mjs) rechecks overdue inventory before printing the URL. [Installation cleanup](../../../../scripts/amazon/database.mjs) keeps its marker on failure. The [offline drill](../../../../scripts/amazon/check.mjs) exercises selection, companion queues, pagination, timing and interrupted setup. Preserve state and stop dispatch on mismatch. Follow the [Amazon runbook](../../../runbooks/amazon.md) before reuse. Live qualification remains open.
+
+## PR 3 merge
+
+24 December 2026 · M3-02, M3-03, M3-05 · T08, T10, T11, T14, T15 · Platform and backend · [Merged revision and offline tests](../../acceptance.md#pr-3-merge).
+
+- [x] M3-02, M3-03 · [Local console](#local-amazon-console), [session selection](#sandbox-follow-up), [diagnostics and tracking permissions](#tracking-override) integrated. The earlier [recipient confirmation](#named-mailbox-exercise) and the later correlated sandbox delivery are separate observations.
+- [x] M3-05 · [Regional request and support response](#stockholm-access-review) recorded. The last recorded query on 23 December showed production access disabled. Confirm the current regional decision and quota before rollout.
+- [ ] M3-02, M3-03 · Before another test, verify closure of the last lease and removal of the worker grants. Preserve the first unknown attempt and its reservation until [independent reconciliation](../../../runbooks/recovery.md). Keep intake available for late evidence.
+- [ ] M3-01…05 · Complete the [provider checks](README.md) including the approved subdomain, DMARC and reply handling, independent role checks, simulator cases, outage drill and production decision. This merge used no AWS credentials or new sends.
+
+## Regional status
+
+25 December 2026 · M3-01, M3-05 · T11, T14. [Read-only check](../../../../scripts/amazon/aws.mjs) via [mail:status](../../../../scripts/amazon/status.mjs) on macOS, existing CLI profile in eu-north-1. Account sending enabled and healthy, production access false, review DENIED. Both configured product domains passed sending verification, enabled DKIM signing and custom MAIL FROM with reject on MX failure. No role assumption, delivery, queue access or configuration change. This does not qualify DMARC alignment, reply routing, feedback, quota or production. [Synthetic checks](../../../../scripts/amazon/check.mjs) cover command scope and redacted output. Repeat the [operator check](../../../runbooks/amazon.md) after an AWS decision. Retain the sandbox restriction. Rollback requires only removing the local diagnostic.
+
+## Production access granted
+
+25 December 2026 · M3-01, M3-05 · T11, T14 · Platform and account owner. Supersedes the [earlier denied result](#regional-status). After the owner supplied the AWS decision, a read-only check on macOS against `eu-north-1` used the existing HodeConnect CLI profile, [GetAccount](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_GetAccount.html) and the [identity checks](../../../../scripts/amazon/aws.mjs) for both product domains. No role assumption, queue access, changes or sends.
+
+| Observation | Result and limits |
+| --- | --- |
+| SES account | `ProductionAccessEnabled=true`, review `GRANTED`, sending enabled, enforcement `HEALTHY`. [Rolling 24-hour quota](https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas.html) 50,000 recipients and maximum rate 14 recipients/s in this account and region per the owner-supplied AWS decision. The read-only status command omits quota values. Remaining balance and future throughput are separate. |
+| Domain identity | Both product domains verified, DKIM signing enabled and successful, custom `bounce` MAIL FROM successful with rejection on MX failure. |
+| Public DNS read | Local resolver returned root MX `0 .`, DMARC `p=reject`, one `bounce` MX pointing to Stockholm SES feedback and a `bounce` SPF TXT authorizing SES on both domains. No mailbox, end-recipient header, authoritative propagation or independent reviewer test in this check. |
+
+**Impact.** The [sandbox launcher](../../../runbooks/amazon.md) requires production access to be false. Keep that safeguard. This account has staging history. The [new plan](../04d-application-access/providers.md) retains [M4 isolation](../../../runbooks/rollout.md), sender subdomain, reply-path, simulator, consent, account and quota checks. Before another authorized exercise confirm closure of prior roles and leases and reconcile the original outstanding hold independently. M3-05 still requires approved recipient sources and independent review. No M3 task is closed by this observation. Preserve the historical evidence if account status changes again, stop affected dispatch and recheck it.

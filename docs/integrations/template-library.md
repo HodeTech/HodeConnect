@@ -2,11 +2,20 @@
 
 **0.7.0 · Yerel geliştirme.** [Yönetim OpenAPI](../../contracts/templates.openapi.yaml) taslakları, sürümleri ve önizlemeyi tanımlar. [Uygulama OpenAPI](../../contracts/openapi.yaml) yalnız gönderime açık seçenekleri sunar. [Personel panelinde](../runbooks/staff.md) `editor` hesabıyla gönderici, durum ve dile göre süzün. Bir kaynak seçip **Bu kaynaktan yeni şablon** ile başlayın. İki dilde konuyu ve gövdeyi düzenleyin. **API parametreleri** istekteki girdilerdir. Metne yalnız **Gövde belirteçleri** listesini ekleyin. Örneğin `validMinutes` gövdeye yazılmaz. `accountPage` için `billing` seçildiğinde bağlantıyı sistem `{{billingUrl}}` alanına yerleştirir. **Önizle** kaydetmeden sentetik değerlerle yalıtılmış HTML ve düz metin üretir. Kaydedilen taslağı yayınla karşılaştırın. Başka bir sürümü yayınlayarak geri dönebilirsiniz. `412` durumunda yerel metni koruyup tekrar karşılaştırın. Kayıt başarılı olup liste okunamazsa yalnız **Listeyi yenile** ile tekrar okuyun. Kapatma bekleyen gönderimleri geri çeker. Silme kimliği yeniden kullanıma açmaz.
 
+## Portalda ürün ve marka
+
+`pnpm demo:portal` ile **admin → Ürün seçin → Şablonlar** yolunu izleyin. `relavium / identity` giriş kodu, `uptimefinch / notifier` durum bildirimi örneğini içerir. API konsolu ile aynı veriyi kullanmak için `sample / backend` seçin. **Ürün değiştir** erişiminiz olan uygulamaları açar. Her kütüphane tek bir kurum, ürün, uygulama ve ortamla sınırlıdır. Bir şablonun kimliğini taşımak başka bir ürün adına gönderim izni vermez.
+
+1. Ad, anahtar, marka veya gönderici ile arayın. Durum, dil ve gönderici filtrelerini kullanın. Etkin dil izni kalmayan kayıtta önizleme ve yayın kapalıdır. Son kayıt ile yayındaki sürüm farklı olabilir.
+2. Kaynağı seçin. **Marka ve logo** altında izinli marka, harf veya katalog logosu ile dil eşleşmelerini kontrol edin. Marka değişikliği için ürün kataloğunun onaylı sürümünü güncelleyin. Serbest resim adresleri, izleme pikselleri ve HTML düzenleme yoktur.
+3. Yeni kimlik için **Bu kaynaktan yeni şablon** seçin. Türkçe ve İngilizce sekmelerinde konu ve gövdeyi yazın. Bir belirteci seçmek metinde yerini gösterir veya eksikse imlece ekler. API parametrelerindeki tüm değerlerin gövdeye konması gerekmez. Şema ve zorunlu belirteçler ayrı gösterilir. Yayımlanmış sürüm varsa **Parametreler ve API sözleşmesi** altında seçili dilin `template` nesnesini örnek verilerle kopyalayabilirsiniz. Taslak metin bu örneği değiştirmez.
+4. Dar ve geniş önizlemede konu, yalıtılmış HTML ve düz metni gözden geçirin. Örnek değerler sentetiktir. Kaydetme ve yayımlama ayrı işlemlerdir. Yayın öncesi sürümleri karşılaştırın. Kapatma ve silme etkilerini aşağıdaki yaşam döngüsüne göre değerlendirin.
+
 ## Başlangıç
 
 `pnpm demo:ui` ile geçici PostgreSQL ve yerel API’yi açın. Terminalin verdiği `HC_EXPECTED_SCOPE` ve `HC_TEMPLATE_TOKEN_FILE` dışa aktarımlarını ikinci terminalde uygulayın. Editör anahtarını tarayıcıya, komut satırına veya kaynak dosyaya koymayın. API konsolu gönderim anahtarıyla çalışır. Bir saat sonunda demo ve geçici veriler silinir. Kalıcı geliştirme için [kurulum](../pilot.md) ve [geçiş](../runbooks/catalog.md) rehberlerini kullanın.
 
-Yönetim yalnız `development` ortamında, `sink` hedefli kataloglu uygulamada, tek izni `templates.manage` olan ayrı bir anahtarla çalışır. Her çağrıda `Authorization: Bearer …` ve tam `X-HodeConnect-Expected-Scope` zorunludur. Özel ağda iş yükü sertifikası da gerekir. Adres, marka, yetki, parametre şeması ve kapsam istekle değişmez.
+Eski kapsam başlığı şablon yönetiminde kabul edilmez. `X-HodeConnect-Expected-Scope` kullanın. Yönetim yalnız `development` ortamında, `sink` hedefli kataloglu uygulamada, tek izni `templates.manage` olan ayrı bir anahtarla çalışır. Her çağrıda `Authorization: Bearer …` ve tam `X-HodeConnect-Expected-Scope` zorunludur. Özel ağda iş yükü sertifikası da gerekir. Adres, marka, yetki, parametre şeması ve kapsam istekle değişmez.
 
 ## Kimlik ve sürüm
 

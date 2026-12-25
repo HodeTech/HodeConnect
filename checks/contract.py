@@ -1,22 +1,51 @@
 """Offline checks for the pilot contract, fixtures and documentation links."""
 import json
+import unicodedata
 import re
 from copy import deepcopy
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import yaml
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError, validators
 from markdown_it import MarkdownIt
 from openapi_spec_validator import validate
 
 from relavium import check_relavium
+
+JSON_MEDIA = "application/json"
+COPY_ADDRESS = "copy@example.org"
+BCC_FIELD = "to.bcc"
+ADDRESS_FIELD = "to.address"
 
 root = Path(__file__).resolve().parents[1]
 spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
 library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text())
 validate(library)
+
+# Python's re does not implement the ECMA Unicode character classes in
+# staff labels. Preserve the three accepted categories for this one rule.
+def staff_pattern(validator, pattern, value, schema):
+    if pattern == r"^[\p{L}\p{M}\p{N} ._()-]+$" and isinstance(value, str):
+        if not value or any(unicodedata.category(c)[0] not in "LMN" and c not in " ._()-" for c in value):
+            yield ValidationError("Invalid staff label")
+        return
+    yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, value, schema)
+
+
+staff = json.loads((root / "contracts/staff.openapi.json").read_text())
+validate(staff)
+command = staff["paths"]["/staff/v1/command"]["post"]
+payload = command["requestBody"]["content"][JSON_MEDIA]
+staff_validator = validators.extend(Draft202012Validator, {"pattern": staff_pattern})
+requests = staff_validator(payload["schema"], format_checker=FormatChecker())
+for example in payload["examples"].values():
+    requests.validate(example["value"])
+for response in command["responses"].values():
+    media = response["content"][JSON_MEDIA]
+    Draft202012Validator(media["schema"]).validate(media["example"])
+
 if library["info"]["version"] != spec["info"]["version"]:
     raise ValueError("Template library release metadata disagree")
 for name, schema in library["components"]["schemas"].items():
@@ -46,7 +75,7 @@ throttled = spec["components"]["responses"]["Throttled"]
 retry = throttled["headers"]["Retry-After"]
 if not retry["required"] or retry["schema"] != {"type": "integer", "minimum": 1}:
     raise ValueError("Every throttled operation must include positive integer Retry-After seconds")
-problem = throttled["content"]["application/json"]
+problem = throttled["content"][JSON_MEDIA]
 if problem["schema"] != {"$ref": "#/components/schemas/Problem"} or problem["example"]["code"] != "throttled":
     raise ValueError("Expected a throttled Problem")
 if spec["info"]["version"] != json.loads((root / "package.json").read_text())["version"]:
@@ -61,7 +90,7 @@ def accepts(name, item, expected=True):
         raise ValueError(f"{name} expected valid={expected}, got {len(errors)} errors")
 
 
-examples = spec["paths"]["/v1/messages"]["post"]["requestBody"]["content"]["application/json"]["examples"]
+examples = spec["paths"]["/v1/messages"]["post"]["requestBody"]["content"][JSON_MEDIA]["examples"]
 fixtures = {}
 for key, example in examples.items():
     sample = json.loads((root / "contracts" / example["externalValue"]).read_text())
@@ -76,23 +105,23 @@ accepts("Problem", problem["example"])
 accepts("Problem", dict(problem["example"], code="unsupported"), False)
 
 invalid = [
-    *(("login", "to.address", address) for address in addresses["reject"]),
+    *(("login", ADDRESS_FIELD, address) for address in addresses["reject"]),
     ("login", "provider", "ses"),
     ("login", "channel", "sms"),
     ("copies", "channel", None),
-    ("login", "to.cc", [{"address": "copy@example.org"}]),
-    ("renewal", "to.bcc", [{"address": "blind@example.org"}]),
+    ("login", "to.cc", [{"address": COPY_ADDRESS}]),
+    ("renewal", BCC_FIELD, [{"address": "blind@example.org"}]),
     ("copies", "sender.profile", "accounts"),
     ("copies", "sender.organization", "invalid/owner"),
     ("copies", "sender.from", "other@example.org"),
-    ("copies", "to.bcc", []),
-    ("copies", "to.cc", [{"address": "copy@example.org"}] * 5),
-    ("copies", "to.bcc", [{"address": "copy@example.org", "bcc": []}]),
+    ("copies", BCC_FIELD, []),
+    ("copies", "to.cc", [{"address": COPY_ADDRESS}] * 5),
+    ("copies", BCC_FIELD, [{"address": COPY_ADDRESS, "bcc": []}]),
     ("copies", "template.owner", "other/project/app/development"),
     ("login", "project", "foreign"),
-    ("login", "to.address", "two@example.net,other@example.org"),
-    ("login", "to.address", "member@example.net\n"),
-    ("login", "to.address", "a..b@example.org"),
+    ("login", ADDRESS_FIELD, "two@example.net,other@example.org"),
+    ("login", ADDRESS_FIELD, "member@example.net\n"),
+    ("login", ADDRESS_FIELD, "a..b@example.org"),
     ("login", "to.name", "Alice\r"),
     ("login", "to.name", "Joe\nBcc: other@example.net"),
     ("login", "sender", "billing"),
@@ -148,7 +177,7 @@ if login != fixtures["login"]:
 responses = {}
 for path, method, operation in operations:
     result = operation["responses"]
-    payload = (result.get("202") or result["200"])["content"]["application/json"]
+    payload = (result.get("202") or result["200"])["content"][JSON_MEDIA]
     accepts(payload["schema"]["$ref"].split("/")[-1], payload["example"])
     responses[operation["operationId"]] = payload["example"]
 if [responses[key] for key in ["getCapabilities", "submitMessage", "listEvents"]] != [cap, queued, page]:
@@ -163,10 +192,10 @@ if not Draft202012Validator(alert["variables"], format_checker=checker).is_valid
     raise ValueError("Alert variables disagree with discovery")
 if page["items"][0]["message"] != queued:
     raise ValueError("Admission event does not match the message")
-for example in spec["components"]["responses"]["Conflict"]["content"]["application/json"]["examples"].values():
+for example in spec["components"]["responses"]["Conflict"]["content"][JSON_MEDIA]["examples"].values():
     accepts("Problem", example["value"])
 
-accepts("Problem", spec["components"]["responses"]["Unavailable"]["content"]["application/json"]["example"])
+accepts("Problem", spec["components"]["responses"]["Unavailable"]["content"][JSON_MEDIA]["example"])
 links = 0
 parser = MarkdownIt()
 for path in [*sorted(root.glob("*.md")), *sorted((root / "docs").rglob("*.md"))]:

@@ -1,0 +1,1935 @@
+// All mutations use the existing session, operation receipt and reauthentication flow.
+export async function applications(ui, user, controls, navigate, appView) {
+  const {
+    box,
+    button,
+    el,
+    t,
+    command,
+    confirmChange,
+    select,
+    setDirty,
+    notice,
+    leave,
+  } = ui;
+  let status, act, overview, credentials;
+  const panel = await controls((info, action, infoCard, keys) => {
+    status = info;
+    act = action;
+    overview = infoCard;
+    credentials = keys;
+  });
+
+  const showList = appView === "list" && user.role === "admin";
+  let data;
+  try {
+    data = await command("applicationStatus", { currentOnly: !showList });
+  } catch (error) {
+    if (error.status && error.status < 500) throw error;
+    panel.prepend(
+      el(
+        "p",
+        t(
+          "Envanter yüklenemedi. Acil durdurma kullanılabilir.",
+          "Inventory unavailable. Emergency stop is still available.",
+        ),
+        "attention",
+      ),
+    );
+    return panel;
+  }
+  let inv = data.inventory;
+  const normalize = (value) =>
+    value.trim().toLowerCase().replaceAll("ı", "i").replaceAll("\u0307", "");
+  const remember = (section) => {
+    ui.rememberSection(section);
+    globalThis.history.replaceState(
+      { name: "controls", appView: section },
+      "",
+      "/?view=applications&section=" + encodeURIComponent(section),
+    );
+  };
+  const root = box("stack applications");
+  const phases = {
+    stale: t("Kurulum değişti · inceleyin", "Setup changed · review"),
+    draft: t("Taslak", "Draft"),
+    closed: t("Kapalı · kurulum bekliyor", "Closed · awaiting setup"),
+    requested: t("Yayın bekliyor", "Pending publication"),
+  };
+  const admin = user.role === "admin" && !user.readonly && !!inv.tariff;
+  const h = (text) => el("h2", text);
+  const hint = (text) => el("p", text, "caption");
+  const fact = (label, value) =>
+    box("fact", el("small", label), el("b", value));
+  const tr = t(true, false);
+  const format = new Intl.DateTimeFormat(tr ? "tr-TR" : "en-GB", {
+    dateStyle: "medium",
+    timeStyle: "medium",
+    timeZone: "UTC",
+  });
+  const time = (v) => format.format(new Date(v)) + " UTC";
+  const routeName = (id) =>
+    ({
+      sink: t("Yerel test", "Local test"),
+      "sink-secondary": t("İkinci yerel test", "Secondary local test"),
+      "ses-canary": t(
+        "Amazon SES · sınırlı gönderim",
+        "Amazon SES · limited rollout",
+      ),
+      "ses-simulator": t("Amazon SES · simülatör", "Amazon SES · simulator"),
+      "ses-sandbox": "Amazon SES · sandbox",
+      "ses-test": "Amazon SES · test",
+    })[id] ?? id;
+  const rights = {
+    "messages.write": t("E-posta gönder", "Send email"),
+    "messages.read": t("Mesaj durumunu oku", "Read message status"),
+    "messages.cancel": t(
+      "Bekleyen mesajı iptal et",
+      "Cancel a pending message",
+    ),
+    "events.read": t("Teslimat olaylarını oku", "Read delivery events"),
+    "templates.manage": t("Şablonları yönet", "Manage templates"),
+  };
+  const env = user.environment;
+  const environment = () =>
+    el(
+      "span",
+      {
+        production: t("⚠ Üretim", "⚠ Production"),
+        staging: t("Ön üretim", "Staging"),
+        development: t("Geliştirme", "Development"),
+      }[env] ?? env,
+      env === "production" ? "tag stale" : "tag",
+    );
+  const listTitle = t("Uygulamalar", "Applications");
+  const heading = box("row", el("h1", listTitle));
+  const actions = box("app-actions");
+  if (user.role === "admin") {
+    actions.append(
+      button(
+        showList
+          ? t("Seçili uygulamaya dön", "Back to selected app")
+          : t("Uygulama listesi", "Application list"),
+        () => navigate("controls", true, false, showList ? undefined : "list"),
+      ),
+    );
+    if (admin && data.create)
+      actions.append(
+        button(
+          t("+ Yeni uygulama", "+ New application"),
+          () => wizard(null, false),
+          "primary",
+        ),
+      );
+  }
+  heading.append(actions);
+  root.append(heading);
+  const head = status.head;
+  // Preserve all six digits on the round trip, including at the largest allowed limit.
+  const dollars = (micros) => {
+    const digits = String(micros).padStart(7, "0");
+    let fraction = digits.slice(-6);
+    while (fraction.endsWith("0")) fraction = fraction.slice(0, -1);
+    const separator = tr ? "," : ".";
+    return digits.slice(0, -6) + (fraction ? separator + fraction : "");
+  };
+  const budget = (s) =>
+    box(
+      "app-grid",
+      fact(t("Alıcı / saniye", "Recipients / second"), s.second),
+      fact(t("Alıcı / 24 saat", "Recipients / 24 hours"), s.day),
+      fact(
+        t("Aylık bütçe", "Monthly budget"),
+        dollars(s.monthlyMicros) + " USD",
+      ),
+    );
+  const grantName = (g) =>
+    [g.key + " v" + g.version, g.locale, g.sender].join(" · ");
+  const grant = (g) => {
+    const parts = g.id.split("/");
+    const text = box(
+      "app-grant",
+      el("strong", grantName(g)),
+      el(
+        "small",
+        [
+          g.brand,
+          parts[4] + " v" + parts[5],
+          g.copies
+            ? t("CC/BCC uygun", "CC/BCC allowed")
+            : t("Tek alıcı", "Single recipient"),
+        ].join(" · "),
+      ),
+      el("small", t("Alanlar · ", "Fields · ") + g.parameters.join(", ")),
+    );
+    if (g.example) text.append(el("span", g.example));
+    return text;
+  };
+
+  if (showList) {
+    remember("list");
+    renderList();
+  } else renderDetails();
+  return root;
+
+  function filterTemplates(target, rows) {
+    if (rows.length < 2) return;
+    const search = el("input");
+    search.type = "search";
+    search.placeholder = t(
+      "Şablon, marka, dil veya gönderici ara",
+      "Search template, brand, locale or sender",
+    );
+    search.setAttribute("aria-label", search.placeholder);
+    const empty = hint(t("Eşleşen şablon yok.", "No matching templates."));
+    empty.setAttribute("role", "status");
+    empty.hidden = true;
+    const texts = rows.map((row) => normalize(row.textContent));
+    search.oninput = () => {
+      const value = normalize(search.value);
+      rows.forEach(
+        (row, i) =>
+          (row.hidden =
+            !texts[i].includes(value) && !row.querySelector("input:checked")),
+      );
+      empty.hidden = rows.some((row) => !row.hidden);
+    };
+    search.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing) e.preventDefault();
+    };
+    target.insertBefore(search, rows[0]);
+    search.after(empty);
+  }
+  async function editInstalled(refresh) {
+    const page = await command("applicationStatus", {
+      currentOnly: true,
+    });
+    if (
+      page.controlRevision !== status.revision ||
+      page.generation !== head?.generation
+    ) {
+      await refresh();
+      notice(
+        t("Durum değişti. Yeniden inceleyin.", "Status changed. Review again."),
+        true,
+      );
+      return;
+    }
+    if (head?.requested && !page.effective) {
+      notice(
+        t(
+          "İmzalı ayarlar arşivde doğrulanamadı. Yayın kaydını inceleyin.",
+          "Signed settings could not be verified in the archive. Review the publication.",
+        ),
+        true,
+      );
+      return;
+    }
+    data = page;
+    inv = page.inventory;
+    wizard(page.items[0], true);
+  }
+  function renderDetails() {
+    const detail = box("stack");
+    root.append(detail);
+    const now = Date.now();
+    const current =
+      head &&
+      status.enabled &&
+      head.matches &&
+      Date.parse(head.expires) > now &&
+      !status.stopped;
+    function publicationLabel() {
+      if (status.stopped) return t("Erişim durduruldu", "Access stopped");
+      if (status.paused) return t("Duraklatıldı", "Paused");
+      if (!status.enabled)
+        return t("Yapılandırmada kapalı", "Disabled in configuration");
+      if (!head)
+        return user.provider === "sink"
+          ? t("Yerel test etkin", "Local test enabled")
+          : t("İmzalı yapılandırma yok", "No signed configuration");
+      if (!head.matches)
+        return t("Yapılandırma eşleşmiyor", "Configuration mismatch");
+      if (!current)
+        return t("Yapılandırmanın süresi doldu", "Configuration expired");
+      return head.mode === "check"
+        ? t("Yalnız bağlantı denetimi", "Connection checks only")
+        : t("Etkin politika", "Active policy");
+    }
+    const publication = publicationLabel();
+    const selected = data.items.find((x) => x.scope === user.scope);
+    function summaryCard() {
+      const summary = box("card app-summary");
+      const scopeText = el("small", undefined, "mono");
+      for (const [i, part] of user.scope.split("/").entries()) {
+        if (i) scopeText.append("/", el("wbr"));
+        scopeText.append(part);
+      }
+      const identity = box(
+        "app-identity",
+        el("span", (user.project[0] + user.app[0]).toUpperCase(), "app-mark"),
+        box(
+          "app-name",
+          box("app-actions", h(user.project + " / " + user.app), environment()),
+          scopeText,
+        ),
+      );
+      identity.querySelector(".app-mark").setAttribute("aria-hidden", "true");
+      const tools = box(
+        "app-actions",
+        button(t("Bağlantı ayrıntıları", "Connection details"), () =>
+          tab("connection", true),
+        ),
+      );
+      if (admin)
+        tools.append(
+          button(t("Ayarları düzenle", "Edit settings"), () =>
+            editInstalled(refresh),
+          ),
+        );
+      const stop = panel.querySelector("[data-stop]");
+      if (stop) tools.append(stop);
+      const snapshot = el("strong", publication, "app-policy");
+      snapshot.setAttribute("role", "status");
+      const noBinding =
+        user.provider === "sink"
+          ? t("Gerçek e-posta gönderilmez.", "No real email is sent.")
+          : t(
+              "Ürün erişimi için imzalı yapılandırma gerekir.",
+              "Product access requires a signed configuration.",
+            );
+      const summaryStatus = box(
+        "app-state",
+        snapshot,
+        hint(
+          head
+            ? routeName(head.route) +
+                " · " +
+                t("Sürüm ", "Version ") +
+                head.revision +
+                " · " +
+                t("Nesil ", "Generation ") +
+                head.generation +
+                " · " +
+                t("Bitiş ", "Expires ") +
+                time(head.expires)
+            : noBinding,
+        ),
+      );
+
+      return { summary, snapshot, summaryStatus, identity, tools };
+    }
+    const { summary, snapshot, summaryStatus, identity, tools } = summaryCard();
+    let activeSection = appView;
+    const refresh = () => navigate("controls", false, false, activeSection);
+    summary.append(
+      box("row", identity, tools),
+      box(
+        "row app-snapshot",
+        summaryStatus,
+        box(
+          "app-actions",
+          el("small", t("Veri anı · ", "As of · ") + time(now)),
+          button(t("Yenile", "Refresh"), refresh),
+        ),
+      ),
+    );
+    detail.append(summary);
+    const probeHelp = box(
+      "stack",
+      hint(
+        t(
+          "Denetimi açtıktan sonra iki dakika içinde ürün sunucusunda ilgili kimlikle şu komutu çalıştırın. Sonucu görmek için durumu yenileyin. E-posta gönderilmez.",
+          "After opening a check, run this command on the product server with the selected identity within two minutes. Refresh to see the result. No email is sent.",
+        ),
+      ),
+      el("code", "pnpm mail:check --probe", "app-command"),
+    );
+    const checks = box(
+      "card",
+      h(t("Ürün bağlantısı", "Product connection")),
+      button(t("Durumu yenile", "Refresh status"), () =>
+        navigate("controls", false, false, "connection"),
+      ),
+    );
+    const certificates = box(
+      "card",
+      h(t("Sertifikalar", "Certificates")),
+      hint(
+        t(
+          "Görünen süre imzalı kimlik bağının en geç sona ereceği zamandır. Gerçek sertifika önce sona erebilir.",
+          "Expiry is the latest end of the signed identity binding. The certificate itself may expire earlier.",
+        ),
+      ),
+    );
+    const history = box(
+      "card",
+      h(t("Son erişim işlemleri", "Recent access changes")),
+    );
+    if (!current)
+      checks.append(
+        el(
+          "p",
+          !head
+            ? t(
+                "Önce operatörün imzalı kontrol yapılandırmasını yüklemesi gerekir.",
+                "An operator must install a signed check configuration first.",
+              )
+            : publication,
+          "attention",
+        ),
+      );
+    let eligible = false;
+    const seen = new Set();
+    for (const peer of status.peers) {
+      const key = status.keys.find((k) => k.id === peer.key);
+      function addCertificate() {
+        if (!seen.has(peer.certificate)) {
+          seen.add(peer.certificate);
+          const card = box(
+            "stack",
+            el("code", peer.certificate.slice(0, 16)),
+            hint(
+              peer.until || head?.expires
+                ? t("Kimlik bağı bitişi · ", "Binding expiry · ") +
+                    time(peer.until ?? head.expires)
+                : t("Süre bilinmiyor", "Expiry unknown"),
+            ),
+          );
+          if (peer.validity) {
+            const v = peer.validity;
+            card.append(
+              hint(t("Başlangıç", "Issued") + " · " + time(v.issued)),
+              hint(
+                t("Yenileme hedefi", "Renewal target") +
+                  " · " +
+                  time(v.renewAt),
+              ),
+              hint(
+                t("Sertifika bitişi", "Certificate expiry") +
+                  " · " +
+                  time(v.expires),
+              ),
+            );
+          } else
+            card.append(
+              hint(
+                t(
+                  "Sertifika kopyası doğrulanamadı. Yenileme zamanı bilinmiyor.",
+                  "Certificate copy unavailable or unmatched. Renewal time unknown.",
+                ),
+              ),
+            );
+          if (peer.revoked)
+            card.append(el("strong", t("İptal edildi", "Revoked")));
+          else if (!status.stopped)
+            card.append(
+              act(
+                "certificate",
+                t("Sertifikayı iptal et", "Revoke certificate"),
+                t(
+                  "Bu sertifikayı kullanan tüm anahtarların erişimi kesilir.",
+                  "All keys using this certificate lose access.",
+                ) +
+                  " · " +
+                  peer.certificate.slice(0, 16),
+                peer.certificate,
+              ),
+            );
+          certificates.append(card);
+        }
+      }
+      addCertificate();
+      function addCheck() {
+        if (
+          current &&
+          !peer.until &&
+          (!peer.validity || Date.parse(peer.validity.expires) > now) &&
+          !peer.revoked &&
+          key &&
+          (head.requested || !key.scopes.includes("messages.write")) &&
+          !key.revoked &&
+          Date.parse(key.expiresAt) > now
+        ) {
+          eligible = true;
+          const last = status.checks.find(
+            (x) =>
+              Date.parse(x.deadline) > now &&
+              (!x.completed ||
+                x.credential === key.id ||
+                Date.parse(x.issued) + 5000 > now),
+          );
+          if (last) {
+            const next =
+              last.completed && last.credential !== key.id
+                ? new Date(Date.parse(last.issued) + 5000).toISOString()
+                : last.deadline;
+            checks.append(
+              hint(
+                key.id.slice(0, 12) +
+                  " · " +
+                  t("Sonraki denetim", "Next check") +
+                  " · " +
+                  time(next),
+              ),
+            );
+            return;
+          }
+          checks.append(
+            act(
+              "probe",
+              t("Bağlantıyı denetle", "Check connection") +
+                " · " +
+                key.scopes.join(", ") +
+                " · " +
+                key.id.slice(0, 12),
+              t(
+                "Seçili kimlik için tek kullanımlık denetim açılır. Sonucu görmek için durumu yenileyin.",
+                "Opens a single-use check for this identity. Refresh status to see the result.",
+              ),
+              key.id,
+            ),
+          );
+        }
+      }
+      addCheck();
+    }
+    if (!seen.size)
+      certificates.append(
+        hint(t("Kayıtlı sertifika yok.", "No registered certificate.")),
+      );
+    if (current && !eligible)
+      checks.append(
+        hint(
+          t(
+            "Uygun kimlik bulunamadı. Sertifika, yetki ve yayın talebini inceleyin.",
+            "No eligible identity. Review the certificate, rights and release request.",
+          ),
+        ),
+      );
+    if (current) checks.append(probeHelp);
+    else {
+      const guide = el("details");
+      guide.append(
+        el(
+          "summary",
+          t("Kurulumdan sonra nasıl denetlenir?", "How to check after setup"),
+        ),
+        probeHelp,
+      );
+      checks.append(guide);
+    }
+    function recentChecks() {
+      const seenChecks = new Set();
+      let latestCheck;
+      for (const item of status.checks) {
+        const live =
+          current &&
+          head.generation === item.generation &&
+          status.peers.some(
+            (p) =>
+              p.key === item.credential &&
+              p.certificate === item.certificate &&
+              !p.revoked &&
+              (!p.until || Date.parse(p.until) > now) &&
+              (!p.validity || Date.parse(p.validity.expires) > now),
+          ) &&
+          status.keys.some(
+            (k) =>
+              k.id === item.credential &&
+              !k.revoked &&
+              Date.parse(k.expiresAt) > now,
+          );
+        const old =
+          seenChecks.has(item.credential) ||
+          (item.completed && Date.parse(item.deadline) <= now);
+        seenChecks.add(item.credential);
+        let result = t("Yanıt bekleniyor", "Awaiting response");
+        if (old) result = t("Geçmiş denetim", "Historical check");
+        else if (!live) result = t("Tekrar doğrulayın", "Verify again");
+        else if (item.completed)
+          result = t("Bağlantı doğrulandı", "Connection verified");
+        else if (Date.parse(item.deadline) <= now)
+          result = t("Yanıt alınamadı", "No response");
+        latestCheck ??= result;
+        checks.append(
+          box(
+            "stack",
+            el("strong", result + " · " + item.credential.slice(0, 12)),
+            hint(item.id + " · " + time(item.completed ?? item.deadline)),
+          ),
+        );
+      }
+      checks.append(
+        hint(
+          t(
+            "Bağlantı sonucu gönderim izni vermez. Teslimat ve hesap sağlığını ayrıca kontrol edin.",
+            "A verified connection grants no sending permission. Check delivery and account health separately.",
+          ),
+        ),
+      );
+
+      return latestCheck;
+    }
+    const latestCheck = recentChecks();
+    function historyRows() {
+      const events = [];
+      const addEvent = (stamp, label, description) => {
+        const when = el("time", time(stamp));
+        when.dateTime = stamp;
+        const row = box(
+          "app-record",
+          box("app-grant", el("strong", label), el("small", description)),
+          when,
+        );
+        events.push({ stamp, row });
+      };
+      for (const item of status.recent)
+        addEvent(
+          item.recorded,
+          {
+            pause: t("Gönderim duraklatıldı", "Sending paused"),
+            resume: t("Gönderim sürdürüldü", "Sending resumed"),
+            revoke: status.peers.some(
+              (p) => p.certificate === item.credential_id,
+            )
+              ? t("Sertifika iptal edildi", "Certificate revoked")
+              : t("Kimlik iptal edildi", "Identity revoked"),
+            stop: t("Tüm erişim durduruldu", "All access stopped"),
+            certificate: t("Sertifika iptal edildi", "Certificate revoked"),
+          }[item.action] ?? item.action,
+          [
+            item.ticket,
+            "r" + item.revision,
+            item.credential_id?.slice(0, 12) ?? user.app,
+          ].join(" · "),
+        );
+      for (const release of status.releases)
+        addEvent(
+          release.recorded,
+          t("Yapılandırma", "Configuration") + " · " + routeName(release.route),
+          [
+            "r" + release.revision,
+            release.mode === "check"
+              ? t("Denetim", "Check")
+              : t("Etkinleştirme", "Activation"),
+            t("Nesil ", "Generation ") + release.generation,
+          ].join(" · "),
+        );
+      for (const check of status.checks)
+        addEvent(
+          check.issued,
+          t("Bağlantı denetimi", "Connection check"),
+          check.credential.slice(0, 12) +
+            " · " +
+            (check.completed
+              ? time(check.completed)
+              : t("Tamamlanmadı", "Incomplete")),
+        );
+
+      if (!events.length)
+        history.append(hint(t("Henüz bir işlem yok.", "No changes yet.")));
+      else {
+        events.sort((a, b) => Date.parse(b.stamp) - Date.parse(a.stamp));
+        const filter = el("input");
+        filter.type = "search";
+        filter.placeholder = t(
+          "İşlem, tarih, sürüm veya iş kaydı",
+          "Action, date, version or ticket",
+        );
+        filter.setAttribute("aria-label", filter.placeholder);
+        const empty = hint(
+          t("Son kayıtlar arasında eşleşme yok.", "No recent records match."),
+        );
+        empty.hidden = true;
+        history.append(filter, ...events.map((x) => x.row), empty);
+        filter.oninput = () => {
+          for (const { stamp, row } of events)
+            row.hidden = !normalize(row.textContent + " " + stamp).includes(
+              normalize(filter.value),
+            );
+          empty.hidden = events.some((e) => !e.row.hidden);
+        };
+      }
+    }
+    historyRows();
+    function grantDetails() {
+      const about = box(
+        "card",
+        h(t("Şablon izinleri", "Template grants")),
+        hint(
+          t(
+            "Bu uygulamaya atanabilecek içerikler. Bir yayın talebinde kullanmak için ayarlardan seçin.",
+            "Available to this application. Select templates in settings to request publication.",
+          ),
+        ),
+      );
+      if (!inv.grants.length)
+        about.append(
+          el("strong", t("Seçilebilir şablon yok.", "No templates available.")),
+        );
+      for (const g of inv.grants) {
+        const row = box("app-record", grant(g));
+        if (selected?.spec.grants.includes(g.id))
+          row.append(
+            el(
+              "span",
+              phases[selected.phase] + " · " + t("Seçili", "Selected"),
+              "tag",
+            ),
+          );
+        about.append(row);
+      }
+      filterTemplates(about, [...about.querySelectorAll(".app-record")]);
+      const cap = box(
+        "card",
+        h(t("Kota ve bütçe", "Quota and budget")),
+        hint(
+          t("Kurulu üst sınırlar · ", "Installed ceilings · ") +
+            (inv.tariff?.revision ??
+              t("Kapasite tanımsız", "Capacity missing")),
+        ),
+        budget(inv.limits),
+        hint(
+          t("Eşzamanlı devir", "Concurrent handoffs") +
+            " · " +
+            inv.concurrent +
+            " / " +
+            t("Alıcı başına saatlik", "Hourly per recipient") +
+            " · " +
+            inv.recipientHour,
+        ),
+        button(t("Teslimat raporu", "Delivery report"), () =>
+          navigate("report", true),
+        ),
+      );
+
+      return { about, cap };
+    }
+    const { about, cap } = grantDetails();
+    const menu = box("row application-sections");
+    const content = box("stack");
+    function senderDetails() {
+      const senders = box(
+        "card",
+        h(t("Göndericiler ve DNS", "Senders and DNS")),
+        ...inv.senders.map((x) => el("strong", x.profile + " · " + x.domain)),
+        hint(
+          inv.routes.includes("sink")
+            ? t(
+                "İki yerel rota da gerçek posta göndermez. DNS kaydı gerekmez.",
+                "Both local routes are offline. No DNS records are required.",
+              )
+            : t(
+                "DKIM, DMARC, MAIL FROM, SPF ve yanıt kutusu birlikte doğrulanır. DNS değişikliği alan adı sahibine aittir.",
+                "Verify DKIM, DMARC, MAIL FROM, SPF and the reply mailbox together. Only the domain owner changes DNS.",
+              ),
+        ),
+        el(
+          "strong",
+          t("Kullanılabilir rotalar · ", "Available routes · ") +
+            inv.routes.map(routeName).join(" · "),
+        ),
+        hint(
+          t(
+            "Rota değişikliği yalnız yeni iletilere uygulanır. Otomatik geçiş kapalı.",
+            "Only new messages follow a route change. Automatic failover is off.",
+          ),
+        ),
+      );
+      if (user.role === "admin" && !inv.routes.includes("sink")) {
+        const p = data.preview;
+        if (!p?.fresh)
+          senders.append(
+            el(
+              "strong",
+              t(
+                "Güncel kanıt yok. Yayın kapalı.",
+                "No current evidence. Publication blocked.",
+              ),
+            ),
+          );
+        if (p) {
+          senders.append(
+            hint(time(p.observed)),
+            ...p.rows.map((row) =>
+              el(
+                "p",
+                row.domain +
+                  " · " +
+                  (row.errors.join(", ") ||
+                    t("Kayıtlar eşleşiyor", "Records match")),
+              ),
+            ),
+          );
+          for (const row of p.rows)
+            for (const r of row.records) {
+              senders.append(
+                box(
+                  "stack",
+                  el("strong", r.type + " · " + r.name + " · TTL " + row.ttl),
+                  hint(t("Beklenen", "Expected") + " · " + r.expected),
+                  hint(
+                    t("Ölçülen", "Observed") +
+                      " · " +
+                      (r.observed.join(" / ") || "—"),
+                  ),
+                ),
+              );
+            }
+          cap.append(
+            hint(
+              t("Hesabın gözlenen kalan hakkı", "Observed account headroom") +
+                " · " +
+                p.remaining +
+                " / 24h · " +
+                p.second +
+                " / s",
+            ),
+            el(
+              "strong",
+              t("Uygulamaya ayrılan", "Allocated to application") +
+                " · " +
+                p.ceiling.day +
+                " / 24h · " +
+                p.ceiling.second +
+                " / s",
+            ),
+          );
+        }
+      }
+
+      return senders;
+    }
+    const senders = senderDetails();
+    const pause = panel.querySelector("[data-pause]");
+    const lastCheck = fact(
+      t("Son bağlantı denetimi", "Last connection check"),
+      latestCheck ?? t("Henüz yapılmadı", "Not checked yet"),
+    );
+    function labelCredentials() {
+      const byId = new Map(status.keys.map((key) => [key.id, key.scopes]));
+      for (const row of credentials.querySelectorAll(".credential")) {
+        const scopes = byId.get(row.dataset.key);
+        if (!scopes) continue;
+        const heading = row.querySelector("strong");
+        heading.after(el("small", scopes.join(", "), "mono"));
+        heading.textContent = scopes.map((k) => rights[k] ?? k).join(" · ");
+      }
+    }
+    labelCredentials();
+    const nextStep = box(
+      "card app-next",
+      h(t("Bağlantı ve erişim", "Connection and access")),
+      box(
+        "app-grid",
+        lastCheck,
+        fact(t("API anahtarı", "API keys"), status.keys.length),
+        fact(t("Sertifika", "Certificates"), seen.size),
+      ),
+    );
+    function instructions() {
+      if (status.stopped)
+        return t(
+          "Yeniden açmak için yeni kimlik ve bağımsız inceleme gerekir.",
+          "Reopening requires a new identity and independent review.",
+        );
+      if (status.paused)
+        return t(
+          "Gönderimi sürdürmek için bağımsız operatör incelemesi gerekir.",
+          "An independent operator must review resumption.",
+        );
+      if (!head)
+        return t(
+          "Bağlantıyı denemek için önce operatörün bu uygulamaya imzalı bir kontrol yapılandırması yüklemesi gerekir.",
+          "An operator must install a signed check configuration before you can test connectivity.",
+        );
+      if (!current)
+        return t(
+          "Yapılandırma ve süreleri operatörle doğrulayın.",
+          "Ask an operator to verify the configuration and its expiry.",
+        );
+      return t(
+        "Ürün sunucusundan bağlantıyı e-posta göndermeden doğrulayın.",
+        "Verify connectivity from the product server without sending email.",
+      );
+    }
+    nextStep.append(hint(instructions()));
+    if (pause) nextStep.append(box("app-actions", pause));
+    if (user.provider === "sink") overview.querySelector(".hint")?.remove();
+    overview.querySelector("h2").textContent = t(
+      "Teslimat ayarları",
+      "Delivery settings",
+    );
+    overview.querySelector(".facts b").textContent = routeName(
+      head?.route ?? user.provider,
+    );
+    const home = box("stack", overview, nextStep);
+    function proposalCard() {
+      if (user.role === "admin") {
+        const proposal = box("card", h(t("Ayar talebi", "Settings request")));
+        if (selected) {
+          proposal.append(
+            box(
+              "row",
+              el(
+                "strong",
+                selected.spec.name +
+                  " · " +
+                  routeName(selected.spec.route) +
+                  " · r" +
+                  selected.revision,
+              ),
+              el(
+                "span",
+                head?.proposal === selected.digest
+                  ? t("İmzalı yapılandırmada", "In signed configuration")
+                  : phases[selected.phase],
+                "tag",
+              ),
+            ),
+            hint(time(selected.updated) + " · " + selected.spec.team),
+            budget(selected.spec),
+          );
+        } else
+          proposal.append(
+            hint(
+              t(
+                "Bu uygulama için henüz ayar talebi yok. Ayarlar üzerinden taslak hazırlayabilirsiniz.",
+                "No settings request for this application yet. Edit settings to prepare a draft.",
+              ),
+            ),
+          );
+        if (!admin)
+          proposal.append(
+            hint(
+              user.readonly
+                ? t("Salt okunur oturum.", "Read-only session.")
+                : t(
+                    "Kota ve tarife tanımlanmadan ayarlar düzenlenemez.",
+                    "Settings require configured limits and a tariff.",
+                  ),
+            ),
+          );
+        home.append(proposal);
+      }
+    }
+    proposalCard();
+
+    const pages = [
+      ["overview", t("Genel bakış", "Overview"), home],
+      ["keys", t("API anahtarları", "API keys"), credentials],
+      ["certificates", t("Sertifikalar", "Certificates"), certificates],
+      ["senders", t("Göndericiler", "Senders"), senders],
+      ...(user.role === "admin"
+        ? [["grants", t("Şablon izinleri", "Template grants"), about]]
+        : []),
+      ["limits", t("Kota ve bütçe", "Quota and budget"), cap],
+      ["connection", t("Bağlantı", "Connection"), checks],
+      ["history", t("İşlem geçmişi", "Activity log"), history],
+    ];
+    const timestamps = [
+      head?.expires,
+      data.preview?.until,
+      ...status.checks.map((x) => x.deadline),
+      ...status.keys.map((x) => x.expiresAt),
+      ...status.peers.flatMap((x) => [x.until, x.validity?.expires]),
+    ]
+      .map((x) => (typeof x === "number" ? x : Date.parse(x)))
+      .filter((x) => x > now);
+    const staleAt = Math.min(now + 30000, ...timestamps);
+    function expireSnapshot() {
+      if (Date.now() < staleAt || summary.dataset.stale) return;
+      summary.dataset.stale = "1";
+      lastCheck.querySelector("b").textContent = t(
+        "Tekrar doğrulayın",
+        "Verify again",
+      );
+      snapshot.textContent = t("Durumu yenileyin", "Refresh status");
+      checks.replaceChildren(
+        h(t("Tekrar doğrulayın", "Verify again")),
+        button(t("Durumu yenile", "Refresh status"), () =>
+          navigate("controls", false, false, "connection"),
+        ),
+      );
+      if (data.preview)
+        senders.prepend(el("strong", t("Tekrar doğrulayın", "Verify again")));
+    }
+    setTimeout(expireSnapshot, Math.max(1, staleAt - Date.now() + 10));
+    function tab(id, focus = false) {
+      expireSnapshot();
+      const [name, label, body] =
+        pages.find(([name]) => name === id) ?? pages[0];
+      activeSection = name;
+      remember(name);
+      section.value = name;
+      content.replaceChildren(body);
+      content.setAttribute("aria-label", label);
+      Array.from(menu.children).forEach((b, j) =>
+        b.setAttribute("aria-current", String(pages[j][0] === name)),
+      );
+      if (focus) content.focus();
+    }
+    menu.setAttribute("role", "group");
+    menu.setAttribute(
+      "aria-label",
+      t("Uygulama bölümleri", "Application sections"),
+    );
+    content.tabIndex = -1;
+    content.setAttribute("role", "region");
+    pages.forEach(([name, title]) =>
+      menu.append(button(title, () => tab(name))),
+    );
+    const section = select(
+      pages.map(([id, text]) => [id, text]),
+      t("Uygulama bölümü", "Application section"),
+      tab,
+    );
+    section.className = "application-section";
+    detail.append(menu, section, content);
+    tab(appView);
+  }
+  function renderList() {
+    const list = box("stack");
+    root.append(list);
+    const grants = ui.applicationList(true);
+    const choices = [...grants.querySelectorAll(".application-choice")];
+    if (choices.length > 1) {
+      const find = el("input");
+      find.type = "search";
+      find.placeholder = t(
+        "Ürün, uygulama veya ortam ara",
+        "Search product, application or environment",
+      );
+      find.setAttribute("aria-label", find.placeholder);
+      const none = hint(
+        t("Bu aramayla eşleşen uygulama yok.", "No matching application."),
+      );
+      none.hidden = true;
+      none.setAttribute("role", "status");
+      grants.firstChild.after(find, none);
+      find.oninput = () => {
+        for (const row of choices)
+          row.hidden = !normalize(row.textContent).includes(
+            normalize(find.value),
+          );
+        none.hidden = choices.some((row) => !row.hidden);
+      };
+    }
+    grants.querySelector("h2").textContent = t(
+      "Erişebildiğim uygulamalar",
+      "Applications I can access",
+    );
+    const records = box(
+      "card",
+      h(t("Taslaklar ve kurulum talepleri", "Drafts and setup requests")),
+      hint(
+        t(
+          "Seçili uygulamanın ayarları ve bu uygulamadan başlattığınız kurulumlar. Kurulum tamamlandığında yukarıdaki listeden yeni uygulamaya geçin.",
+          "Settings for the selected application and setups started from it. After setup, switch to the new application in the list above.",
+        ),
+      ),
+      el("small", user.scope, "mono"),
+    );
+    list.append(grants, records);
+    if (!data.create && !user.readonly)
+      records.append(
+        hint(
+          t(
+            "Bu ortamda yeni uygulama oluşturma izniniz yok.",
+            "You do not have permission to create applications in this environment.",
+          ),
+        ),
+      );
+    const search = el("input");
+    search.type = "search";
+    search.maxLength = 64;
+    search.placeholder = t("Ad veya teknik kapsam", "Name or technical scope");
+    search.setAttribute("aria-label", search.placeholder);
+    const phase = select(
+      [
+        ["", t("Tüm durumlar", "All states")],
+        ...Object.entries(phases).filter(([x]) => x !== "stale"),
+      ],
+      t("Durum", "Status"),
+    );
+    const provider = select(
+      [
+        ["", t("Tüm rotalar", "All routes")],
+        ...inv.routes.map((x) => [x, routeName(x)]),
+      ],
+      t("Sağlayıcı", "Provider"),
+    );
+    const results = box("stack");
+    const count = el("output");
+    const filterButton = button(t("Filtrele", "Filter"), async () =>
+      load(filters()),
+    );
+    search.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing) filterButton.click();
+    };
+    const reset = button(t("Temizle", "Clear"), async () => {
+      phase.value = provider.value = search.value = "";
+      await load(filters());
+      search.focus();
+    });
+    records.append(
+      box(
+        "row application-filters",
+        search,
+        phase,
+        provider,
+        filterButton,
+        reset,
+      ),
+      count,
+      results,
+    );
+    const filters = () => ({
+      phase: phase.value || undefined,
+      provider: provider.value || undefined,
+      search: search.value,
+    });
+    async function load(criteria, cursors = []) {
+      results.setAttribute("aria-busy", "true");
+      try {
+        const page = await command("applicationStatus", {
+          ...criteria,
+          after: cursors.at(-1),
+        });
+        rows(page, criteria, cursors);
+      } finally {
+        results.removeAttribute("aria-busy");
+      }
+    }
+    function applicationRow(item) {
+      const line = box(
+        "row application-choice",
+        box(
+          "name",
+          el("strong", item.spec.name),
+          el("small", item.scope, "mono"),
+          el(
+            "small",
+            routeName(item.spec.route) +
+              " · r" +
+              item.revision +
+              " · " +
+              time(item.updated),
+          ),
+        ),
+        el(
+          "span",
+          head?.proposal === item.digest && item.scope === user.scope
+            ? t("İmzalı yapılandırmada", "In signed configuration")
+            : phases[item.phase],
+          "tag",
+        ),
+      );
+      if (
+        (item.saved_phase ?? item.phase) === "closed" &&
+        item.scope !== user.scope
+      ) {
+        const details = el("details");
+        details.append(
+          el("summary", t("Kurulum ayrıntıları", "Setup details")),
+          hint(
+            t(
+              "Kurulum ekibi ayrı ortamı ve iki başlangıç yöneticisini tanımladıktan sonra uygulamaya geçebilirsiniz.",
+              "Switch to the application after the setup team provisions its environment and two initial administrators.",
+            ),
+          ),
+          hint(
+            [item.spec.team, item.spec.backup, item.spec.purpose].join(" · "),
+          ),
+          budget(item.spec),
+        );
+        line.append(details);
+      }
+      if (
+        admin &&
+        (item.scope === user.scope ||
+          (item.saved_phase ?? item.phase) === "draft")
+      ) {
+        const review = button(t("İncele", "Review"), () =>
+          item.scope === user.scope
+            ? editInstalled(() => navigate("controls", false, false, "list"))
+            : wizard(item, false),
+        );
+        review.setAttribute(
+          "aria-label",
+          review.textContent + " · " + item.scope,
+        );
+        line.append(review);
+      }
+      return line;
+    }
+    function rows(page, previous = filters(), cursors = []) {
+      count.textContent =
+        t("Bu sayfadaki kayıt sayısı · ", "Records on this page · ") +
+        page.items.length;
+      results.replaceChildren();
+      reset.hidden = !(
+        previous.phase ||
+        previous.search ||
+        previous.provider ||
+        cursors.length
+      );
+      if (!page.items.length)
+        results.append(
+          hint(
+            previous.phase || previous.search || previous.provider
+              ? t("Eşleşme yok", "No matches")
+              : t("Henüz bir taslak yok.", "No drafts yet."),
+          ),
+        );
+      for (const item of page.items) {
+        const line = applicationRow(item);
+        results.append(line);
+      }
+      if (page.more || cursors.length) {
+        const move = async (next) => {
+          const criteria = filters();
+          await load(
+            criteria,
+            JSON.stringify(criteria) === JSON.stringify(previous) ? next : [],
+          );
+          results.tabIndex = -1;
+          results.focus();
+        };
+        const pager = box(
+          "row",
+          el("small", t("Sayfa ", "Page ") + (cursors.length + 1)),
+        );
+        if (cursors.length)
+          pager.prepend(
+            button(t("Önceki sayfa", "Previous page"), () =>
+              move(cursors.slice(0, -1)),
+            ),
+          );
+        if (page.more)
+          pager.append(
+            button(t("Sonraki sayfa", "Next page"), () =>
+              move([...cursors, page.items.at(-1).scope]),
+            ),
+          );
+        results.append(pager);
+      }
+    }
+    rows(data);
+  }
+  function wizard(item, installed) {
+    const pages = [
+      t("Uygulama ve ortam", "Application and environment"),
+      t("İçerik ve gönderici", "Content and sender"),
+      installed
+        ? t("Yetkiler ve bütçe", "Rights and budget")
+        : t("Rota ve bütçe", "Route and budget"),
+      t("Kontrol ve teslim", "Review and submit"),
+    ];
+    const order = installed ? [0, 1, 2, 3] : [0, 2, 3];
+    const opener = document.activeElement;
+    const baseline = installed ? data.effective?.spec : undefined;
+    const s = structuredClone(
+      item?.spec ??
+        baseline ?? {
+          name: installed ? user.app : "",
+          team: "",
+          backup: "",
+          purpose: "",
+          grants: [],
+          keys: [],
+          copies: false,
+          route: installed ? (head?.route ?? user.provider) : user.provider,
+          second: 1,
+          day: Math.min(100, inv.limits.day),
+          monthlyMicros: Math.min(1000000, inv.limits.monthlyMicros),
+        },
+    );
+    const labels = {
+      name: t("Görünen ad", "Display name"),
+      team: t("Sorumlu ekip", "Owner team"),
+      backup: t("Yedek sorumlu", "Backup owner"),
+      purpose: t("Amaç", "Purpose"),
+      grants: t("Şablonlar", "Templates"),
+      keys: t("API yetkileri", "API rights"),
+      copies: "CC / BCC",
+      route: t("Sağlayıcı", "Provider"),
+      second: t("Alıcı / saniye", "Recipients / second"),
+      day: t("Alıcı / 24 saat", "Recipients / 24 hours"),
+      monthlyMicros: t("Aylık bütçe (USD)", "Monthly budget (USD)"),
+    };
+    const describe = (key, value) => {
+      if (key === "route") return routeName(value);
+      if (key === "monthlyMicros") return dollars(value) + " USD";
+      if (key === "copies") return value ? t("Açık", "Yes") : t("Kapalı", "No");
+      if (key === "keys")
+        return (
+          value.map((k) => rights[k] ?? k).join(" · ") || t("Seçilmedi", "None")
+        );
+      if (key === "grants")
+        return (
+          value
+            .map((id) => {
+              const g = inv.grants.find((x) => x.id === id);
+              return g
+                ? grantName(g) +
+                    " · " +
+                    g.brand +
+                    " · " +
+                    g.id.split("/").slice(-2).join(" v")
+                : id;
+            })
+            .join("\n") || t("Seçilmedi", "None")
+        );
+      return String(value);
+    };
+    const copiesAllowed = () =>
+      s.grants.length &&
+      s.grants.every((id) => inv.grants.some((g) => g.id === id && g.copies));
+
+    let slug = item?.scope.split("/")[2] ?? (installed ? user.app : "");
+    const subject = () =>
+      [
+        user.organization,
+        user.project,
+        slug || t("teknik-ad", "technical-id"),
+        user.environment,
+      ].join("/");
+    const old = [...root.childNodes];
+    const invalid = () =>
+      s.grants.length > 32 ||
+      (s.copies && !copiesAllowed()) ||
+      s.grants.some((id) => !inv.grants.some((g) => g.id === id)) ||
+      s.keys.some((k) => !inv.keys.includes(k)) ||
+      !inv.routes.includes(s.route) ||
+      ["day", "second", "monthlyMicros"].some(
+        (k) => !Number.isSafeInteger(s[k]) || s[k] < 1 || s[k] > inv.limits[k],
+      );
+    const stale = t(
+      "Kayıtlı izinleri, rotayı ve üst sınırları yeniden kontrol edin.",
+      "Review saved rights, route and ceilings.",
+    );
+
+    function back() {
+      if (leave()) {
+        setDirty(false);
+        root.replaceChildren(...old);
+        if (opener?.isConnected) opener.focus();
+        else heading.querySelector("button")?.focus();
+      }
+    }
+    const form = el("form", undefined, "card app-form");
+    form.oninput = (event) => {
+      if (event.target.type !== "search") setDirty(true);
+    };
+    const title = h("");
+    const current = el("strong", "", "mono");
+    const progress = el("ol", undefined, "app-steps");
+    const draftTitle = item
+      ? t("Taslağı düzenle", "Edit draft")
+      : t("Yeni uygulama", "New application");
+    const formHead = box(
+      "row",
+      el(
+        "h1",
+        installed ? t("Uygulama ayarları", "Application settings") : draftTitle,
+      ),
+      button(
+        showList ? t("Listeye dön", "Back to list") : t("Vazgeç", "Cancel"),
+        back,
+      ),
+    );
+    const context = box("app-actions", environment(), current);
+    root.replaceChildren(formHead, context, progress, form);
+    let fields;
+    const examples = {
+      name: t("Örn. UptimeFinch Bildirimleri", "e.g. UptimeFinch Alerts"),
+      slug: "uptimefinch-alerts",
+      team: t("Örn. Platform ekibi", "e.g. Platform team"),
+      backup: t("Örn. Nöbetçi ekip", "e.g. On-call team"),
+      purpose: t(
+        "Örn. Servis kesintisi bildirimleri",
+        "e.g. Service outage alerts",
+      ),
+    };
+    let amount = dollars(s.monthlyMicros);
+    function field(name, label, max) {
+      const input = el("input");
+      input.name = name;
+      input.dataset.field = name;
+      input.required = true;
+      input.maxLength = 64;
+      const money = name === "monthlyMicros";
+      input.value = name === "slug" ? slug : s[name];
+      if (money) input.value = amount;
+      input.placeholder = examples[name] ?? "";
+      input.autocomplete = "off";
+      if (name === "slug") {
+        input.pattern = String.raw`[a-z][a-z0-9\-]{0,47}`;
+        input.maxLength = 48;
+        input.readOnly = !!item || installed;
+        input.title = t(
+          "Küçük harfle başlayın. En fazla 48 küçük harf, rakam veya tire.",
+          "Start with a lowercase letter. Up to 48 lowercase letters, digits or hyphens.",
+        );
+      } else if (money) {
+        input.inputMode = "decimal";
+        input.maxLength = 18;
+      } else if (max) {
+        input.type = "number";
+        input.min = 1;
+        input.max = max;
+        input.step = "1";
+      } else
+        input.pattern = String.raw`[\p{L}\p{M}\p{N} ._\(\)\-]*[\p{L}\p{N}][\p{L}\p{M}\p{N} ._\(\)\-]*`;
+      input.oninput = () => {
+        if (name === "slug") {
+          slug = input.value;
+          current.textContent = subject();
+          input.setCustomValidity(
+            !installed && slug === user.app
+              ? t(
+                  "Bu ad seçili uygulamaya ait. Yeni bir teknik ad girin.",
+                  "This ID belongs to the current application. Enter a new ID.",
+                )
+              : "",
+          );
+        } else if (money) {
+          amount = input.value.trim();
+          const [whole, fraction = ""] = amount.split(/[.,]/);
+          const micros = /^\d+([.,]\d{1,6})?$/.test(amount)
+            ? Number(whole + fraction.padEnd(6, "0"))
+            : Number.NaN;
+          const ok =
+            Number.isSafeInteger(micros) && micros > 0 && micros <= max;
+          input.setCustomValidity(
+            ok
+              ? ""
+              : t(
+                  "Sıfırdan büyük bir USD tutarı girin. En fazla 6 ondalık basamak kullanın. Üst sınır ",
+                  "Enter a positive USD amount with up to 6 decimal places. Maximum ",
+                ) +
+                  dollars(max) +
+                  " USD",
+          );
+          s[name] = micros;
+        } else s[name] = max ? input.valueAsNumber : input.value;
+      };
+      if (money) input.oninput();
+      const wrap = el("label", label);
+      wrap.append(input);
+      if (money)
+        wrap.append(
+          el(
+            "small",
+            t(
+              "Binlik ayırıcı kullanmayın. Nokta veya virgül ondalık ayırıcıdır. Örneğin 1.000 = 1 USD.",
+              "No thousands separators. A dot or comma marks decimals. For example 1.000 = 1 USD.",
+            ),
+          ),
+        );
+      if (name === "slug")
+        wrap.append(
+          el(
+            "small",
+            input.readOnly
+              ? t(
+                  "Kurulum kimliği değiştirilemez.",
+                  "The setup ID is permanent.",
+                )
+              : input.title,
+          ),
+        );
+      if (max)
+        wrap.append(
+          el(
+            "small",
+            t("En fazla ", "Maximum ") + (money ? dollars(max) + " USD" : max),
+          ),
+        );
+      if (name === "purpose") wrap.className = "wide";
+      fields.append(wrap);
+    }
+    function check(group, value, child, changed) {
+      const input = el("input");
+      input.type = "checkbox";
+      input.checked = group === "copies" ? s.copies : s[group].includes(value);
+      input.onchange = () => {
+        if (group === "copies") s.copies = input.checked;
+        else {
+          s[group] = input.checked
+            ? [...s[group], value]
+            : s[group].filter((x) => x !== value);
+          changed?.();
+        }
+      };
+      const wrap = el("label", undefined, "permission");
+      wrap.append(input, child);
+      form.append(wrap);
+      return wrap;
+    }
+    async function compareLatest() {
+      const page = await command("applicationStatus", {
+        search: subject().split("/")[2],
+      });
+      const remote = page.items.find((row) => row.scope === subject());
+      const conflict = box(
+        "card attention",
+        h(t("Kayıt değişti", "Record changed")),
+        hint(
+          t(
+            "Sizin girişiniz → sunucudaki değer. Kaydetmek için güncel kaydı açın.",
+            "Your entry → server value. Reopen the latest record before saving.",
+          ),
+        ),
+      );
+      if (remote)
+        for (const k of Object.keys(s)) {
+          if (JSON.stringify(remote.spec[k]) !== JSON.stringify(s[k]))
+            conflict.append(
+              fact(
+                labels[k],
+                describe(k, s[k]) + " → " + describe(k, remote.spec[k]),
+              ),
+            );
+        }
+      conflict.append(
+        button(t("Güncel kaydı aç", "Open latest"), () =>
+          navigate("controls", false, false, installed ? "overview" : "list"),
+        ),
+      );
+      conflict.tabIndex = -1;
+      for (const control of form.elements) control.disabled = true;
+      conflict.dataset.conflict = "";
+      form.prepend(conflict);
+      form.inert = false;
+      conflict.focus();
+    }
+    function unready() {
+      if (!installed || inv.routes.includes("sink")) return false;
+      const p = data.preview;
+      return (
+        !p?.fresh ||
+        Date.now() >= p.until ||
+        p.rows.some((x) => x.errors.length) ||
+        s.day > p.ceiling.day ||
+        s.second > p.ceiling.second
+      );
+    }
+    async function saveFailed(error) {
+      if (error.status === 422 || error.field === "slug") {
+        let page = 0;
+        if (
+          ["keys", "route", "second", "day", "monthlyMicros"].includes(
+            error.field,
+          )
+        )
+          page = 2;
+        else if (installed && ["copies", "grants"].includes(error.field))
+          page = 1;
+        step(page);
+        if (error.field === "slug") {
+          form.inert = false;
+          const id = form.querySelector('[name="slug"]');
+          notice(
+            t(
+              "Bu teknik ad kullanımda. Başka bir ad seçin.",
+              "This technical ID is taken. Choose another.",
+            ),
+            true,
+          );
+          id.focus();
+          return;
+        }
+        throw error;
+      }
+      if (![409, 412].includes(error.status)) throw error;
+      await compareLatest();
+    }
+    async function save(submit) {
+      if (!form.reportValidity()) return;
+      if (invalid()) {
+        notice(stale, true);
+        return;
+      }
+      const published = installed
+        ? t("Yayın talebi kaydet", "Request publication")
+        : t("Kapalı oluştur", "Create closed");
+      const label = submit ? published : t("Taslak kaydet", "Save draft");
+      const change = await confirmChange(
+        label,
+        t("Gönderim yetkisi vermez.", "Does not enable dispatch."),
+        subject(),
+      );
+      if (!change) return;
+      if (submit && unready()) {
+        step(3);
+        return;
+      }
+      form.inert = true;
+      let saved;
+      try {
+        saved = await command("applicationSave", {
+          ...change,
+          subject: subject(),
+          revision: item?.revision ?? 0,
+          spec: s,
+          submit,
+        });
+      } catch (error) {
+        return await saveFailed(error);
+      } finally {
+        form.inert = false;
+      }
+      setDirty(false);
+      await navigate("controls", false, false, installed ? "overview" : "list");
+      notice(phases[saved.phase] + " · " + subject() + " · r" + saved.revision);
+    }
+    function identityFields() {
+      form.append(
+        hint(
+          installed
+            ? t(
+                "Gönderim yetkisi ancak yayın talebi uygulanınca değişir.",
+                "Sending permissions change only after publication.",
+              )
+            : t(
+                "Yeni uygulama kapalı başlar. Kendi kurulumu doğrulandıktan sonra gönderici, şablon ve API yetkilerini seçebilirsiniz.",
+                "New applications start closed. Choose senders, templates and API rights after their own setup is verified.",
+              ),
+        ),
+        fields,
+      );
+      field("name", labels.name);
+      field(
+        "slug",
+        t("Teknik ad · sonradan değişmez", "Technical ID · permanent"),
+      );
+      field("purpose", labels.purpose);
+      field("team", labels.team);
+      field("backup", labels.backup);
+      form.append(
+        hint(
+          t(
+            "Tüm alanları doldurun. Metinlerde harf, rakam, boşluk, nokta, alt çizgi, parantez ve tire kullanabilirsiniz.",
+            "Complete every field. Text accepts letters, numbers, spaces, periods, underscores, parentheses and hyphens.",
+          ),
+        ),
+      );
+    }
+    function permissionFields() {
+      form.append(
+        hint(t("Yanıt profili", "Reply profile") + " · " + (inv.reply ?? "—")),
+      );
+      for (const id of s.grants.filter(
+        (id) => !inv.grants.some((g) => g.id === id),
+      ))
+        form.append(
+          button(
+            t("Geçersiz izni kaldır", "Remove unavailable grant") + " · " + id,
+            () => {
+              setDirty(true);
+              s.grants = s.grants.filter((x) => x !== id);
+              s.copies = false;
+              step(1);
+            },
+          ),
+        );
+      const count = el("strong");
+      count.setAttribute("role", "status");
+      form.append(count);
+      if (!inv.grants.length)
+        form.append(
+          hint(
+            t(
+              "Uygun içerik yok. Gönderim yetkisi için önce bir şablon yayımlayın.",
+              "No content available. Publish a template before requesting send access.",
+            ),
+          ),
+        );
+      const choices = inv.grants.map((g) =>
+        check("grants", g.id, grant(g), () => update(true)),
+      );
+      filterTemplates(form, choices);
+      const copies = check(
+        "copies",
+        "",
+        el("span", t("CC ve BCC izni", "Allow CC and BCC")),
+      );
+      const reason = hint(
+        t(
+          "CC ve BCC için seçilen tüm şablonların kopyalara izin vermesi gerekir.",
+          "Every selected template must allow copies to enable CC and BCC.",
+        ),
+      );
+      const reset = button(
+        t(
+          "Geçersiz CC ve BCC iznini kaldır",
+          "Remove unavailable CC and BCC permission",
+        ),
+        () => {
+          setDirty(true);
+          s.copies = false;
+          step(1);
+        },
+      );
+      form.append(reason, reset);
+      function update(changed) {
+        count.textContent =
+          s.grants.length +
+          t(" / 32 şablon seçildi", " / 32 templates selected");
+        for (const row of choices) {
+          const input = row.querySelector("input");
+          input.disabled = s.grants.length >= 32 && !input.checked;
+        }
+        const allowed = !!copiesAllowed();
+        if (changed && !allowed && s.copies) {
+          s.copies = false;
+          copies.querySelector("input").checked = false;
+          count.textContent += t(
+            " · CC ve BCC kapatıldı",
+            " · CC and BCC turned off",
+          );
+        }
+        copies.hidden = !allowed;
+        reason.hidden = allowed;
+        reset.hidden = allowed || !s.copies;
+      }
+      update(false);
+    }
+    function deliveryFields() {
+      if (installed) {
+        form.append(
+          hint(t("Her yetki için ayrı anahtar", "One credential per right")),
+        );
+        for (const key of s.keys.filter((k) => !inv.keys.includes(k)))
+          form.append(
+            button(
+              t("Geçersiz yetkiyi kaldır", "Remove unavailable right") +
+                " · " +
+                key,
+              () => {
+                setDirty(true);
+                s.keys = s.keys.filter((k) => k !== key);
+                step(2);
+              },
+            ),
+          );
+        for (const k of inv.keys)
+          check(
+            "keys",
+            k,
+            box(
+              "app-grant",
+              el("strong", rights[k] ?? k),
+              el("small", k, "mono"),
+            ),
+          );
+      }
+      const route = select(
+        inv.routes.map((x) => [x, routeName(x)]),
+        t("Rota", "Route"),
+      );
+      route.required = true;
+      route.value = s.route;
+      route.onchange = () => {
+        s.route = route.value;
+        setDirty(true);
+      };
+      const routeLabel = el("label", t("Gönderim rotası", "Delivery route"));
+      routeLabel.append(route);
+      form.append(
+        routeLabel,
+        hint(
+          inv.routes.includes("sink")
+            ? t(
+                "Yerel test rotaları gerçek e-posta göndermez.",
+                "Local test routes never send real emails.",
+              )
+            : t(
+                "Rota değişikliği yalnız yeni mesajları etkiler.",
+                "Route changes affect new messages only.",
+              ),
+        ),
+        fields,
+      );
+      field("second", labels.second, inv.limits.second);
+      field("day", labels.day, inv.limits.day);
+      field("monthlyMicros", labels.monthlyMicros, inv.limits.monthlyMicros);
+    }
+    function reviewFields() {
+      form.append(
+        box("row", h(s.name), el("span", routeName(s.route), "tag")),
+        box(
+          "app-grid",
+          ...["purpose", "team", "backup"].map((k) => fact(labels[k], s[k])),
+        ),
+        budget(s),
+      );
+      if (installed) {
+        for (const key of ["keys", "grants", "copies"])
+          form.append(fact(labels[key], describe(key, s[key])));
+      }
+      form.append(fact(t("Hedef ortam", "Target environment"), subject()));
+      if (installed) {
+        const additions = ["keys", "grants"].flatMap((k) =>
+          s[k]
+            .filter((v) => !baseline?.[k].includes(v))
+            .map((v) => describe(k, [v])),
+        );
+        if (s.copies && !baseline?.copies) additions.push("CC / BCC");
+        form.append(
+          fact(
+            t("Eklenen haklar", "Additional rights"),
+            additions.join(" · ") || "—",
+          ),
+        );
+        if (!baseline)
+          form.append(
+            hint(
+              t(
+                "İmzalı talep yok. Tüm seçimler yeni hak sayılır.",
+                "No signed request. All selections count as new rights.",
+              ),
+            ),
+          );
+        if (status.stopped || status.paused)
+          form.append(
+            el(
+              "strong",
+              t(
+                "Erişim veya gönderim durdurulmuş. Bu kayıt durdurmayı kaldırmaz.",
+                "Access or sending is on hold. Saving will not lift it.",
+              ),
+              "attention",
+            ),
+          );
+      }
+      const compare = baseline ?? item?.spec;
+      if (compare) {
+        const changes = Object.keys(s).filter(
+          (k) => JSON.stringify(s[k]) !== JSON.stringify(compare[k]),
+        );
+        form.append(
+          el(
+            "strong",
+            t("Değişen alanlar · ", "Changed fields · ") + changes.length,
+          ),
+        );
+        for (const k of changes)
+          form.append(
+            fact(
+              labels[k],
+              describe(k, compare[k]) + " → " + describe(k, s[k]),
+            ),
+          );
+      }
+      form.append(
+        el(
+          "p",
+          installed
+            ? t(
+                "Bu talep gönderimi açmaz. Kuyruktaki mesajlar mevcut rotayı kullanır.",
+                "This request does not enable sending. Queued messages retain their route.",
+              )
+            : t(
+                "Kayıt kapalı oluşturulur. Ardından kurulum ekibi iki başlangıç yöneticisini atar. Erişim ve gönderim kapalı kalır.",
+                "Creates a closed application. The setup team assigns two initial administrators. Access and sending stay off.",
+              ),
+          "hint",
+        ),
+      );
+    }
+    function checkSubmission(i, next) {
+      if (
+        i === 3 &&
+        installed &&
+        (!s.keys.length ||
+          (s.keys.includes("messages.write") && !s.grants.length))
+      ) {
+        form.append(
+          el(
+            "p",
+            t(
+              "En az bir API yetkisi seçin. Gönderim için bir şablon da seçmeniz gerekir.",
+              "Select an API right. Sending requires a template as well.",
+            ),
+            "attention",
+          ),
+        );
+        next.disabled = true;
+      }
+      if (i === 3 && installed && !inv.routes.includes("sink")) {
+        if (unready()) {
+          next.disabled = true;
+          form.append(
+            el(
+              "p",
+              t(
+                "Yayın için gönderici kayıtlarını, sağlayıcı ölçümünü ve ayrılan kotayı kontrol edin. Taslağı kaydedip sayfayı yenileyin.",
+                "Check sender records, provider evidence and allocated quota before publication. Save the draft and refresh.",
+              ),
+              "attention",
+            ),
+          );
+        }
+      }
+      if (next.disabled) {
+        const blockers = Array.from(
+          form.querySelectorAll(".attention"),
+          (node, index) => (node.id = "app-blocker-" + index),
+        );
+        next.setAttribute("aria-describedby", blockers.join(" "));
+      }
+    }
+    function step(i) {
+      const index = order.indexOf(i);
+      current.textContent = subject();
+      progress.replaceChildren(
+        ...order.map((id, n) => {
+          const li = el("li");
+          li.append(
+            el("span", n < index ? "✓" : String(n + 1)),
+            el("b", pages[id]),
+          );
+          li.setAttribute("aria-label", n + 1 + " · " + pages[id]);
+          if (id === i) li.setAttribute("aria-current", "step");
+          return li;
+        }),
+      );
+      title.textContent = index + 1 + " / " + order.length + "  ·  " + pages[i];
+      title.tabIndex = -1;
+      form.replaceChildren(title);
+      fields = box("app-fields");
+      if (i === 0) identityFields();
+      if (i === 1 && installed) permissionFields();
+      if (i === 2) deliveryFields();
+      if (i === 3) reviewFields();
+      if (invalid() && i !== 2) form.append(el("p", stale, "attention"));
+      const foot = box("app-actions app-foot");
+      if (i)
+        foot.append(button(t("Geri", "Back"), () => step(order[index - 1])));
+      foot.append(button(t("Taslak kaydet", "Save draft"), () => save(false)));
+      const finalLabel = installed
+        ? t("Yayın talebi kaydet", "Request publication")
+        : t("Kapalı oluştur", "Create closed");
+      const next = el(
+        "button",
+        i === 3 ? finalLabel : t("İleri", "Next"),
+        "primary",
+      );
+      checkSubmission(i, next);
+      next.type = "submit";
+      foot.append(next);
+      form.append(foot);
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        ui.run(() => (i === 3 ? save(true) : step(order[index + 1])));
+      };
+      title.focus({ preventScroll: true });
+      formHead.scrollIntoView({ block: "nearest" });
+    }
+    step(0);
+  }
+}

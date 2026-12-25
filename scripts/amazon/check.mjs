@@ -1,3 +1,21 @@
+import { fingerprint } from "../../dist/src/platform/plan.js";
+import {
+  checkAWS,
+  mailStatus,
+  reviewWindow,
+  sandboxReady,
+  sessions,
+  awsEnv,
+} from "./aws.mjs";
+const trust = {
+  Statement: [
+    {
+      Effect: "Allow",
+      Action: "sts:AssumeRole",
+      Principal: { AWS: "arn:aws:iam::123456789012:role/test" },
+    },
+  ],
+};
 import { resources } from "../../dist/scripts/ses/plan.js";
 // No cloud commands, personal configuration or network provider. Exercise the actual
 // browser, mTLS, application stores, runtime grants and dedicated message selection.
@@ -7,6 +25,7 @@ import { once } from "node:events";
 import { spawn } from "node:child_process";
 import {
   existsSync,
+  statSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -41,7 +60,6 @@ import {
   docker as runDocker,
   storeFile,
 } from "./database.mjs";
-import { checkAWS, reviewWindow } from "./aws.mjs";
 import { runtime, settings, recoverLocalState } from "./setup.mjs";
 
 function fixture(root) {
@@ -72,6 +90,7 @@ function fixture(root) {
     });
   const bindings = {
     senderRole: "hc-send",
+    senderTrust: fingerprint({ trust, boundary: null }),
     intakeRole: "hc-intake",
     stack: "hc-test",
     policy: "hc-mail",
@@ -376,6 +395,7 @@ try {
     assert(!JSON.stringify(report).includes(address));
     if (role === "operations") {
       const status = await backend.execute(ticket, { action: "controls" });
+      assert.equal(status.enabled, true);
       assert.equal(status.paused, false);
     }
   }
@@ -642,6 +662,14 @@ async function verifyPreflight(app, bindings) {
         RawMessageDelivery: "false",
       },
     },
+    "get-role": {
+      Role: {
+        Arn: "arn:aws:iam::" + r.account + ":role/" + bindings.senderRole,
+        AssumeRolePolicyDocument: trust,
+      },
+    },
+    "list-role-policies": { PolicyNames: [bindings.policy] },
+    "list-attached-role-policies": { AttachedPolicies: [] },
     "get-role-policy": {
       PolicyDocument: {
         Statement: [
@@ -649,11 +677,15 @@ async function verifyPreflight(app, bindings) {
             Effect: "Allow",
             Action: "ses:SendEmail",
             Resource: [
-              ses + "identity/*",
+              ses + "identity/" + domain,
+              ses + "identity/tester@example.org",
               ses + "configuration-set/" + r.configurationSet,
             ],
             Condition: {
               Bool: { "aws:SecureTransport": "true" },
+              "ForAllValues:StringLike": {
+                "ses:Recipients": ["tester@example.org"],
+              },
               Null: { "ses:Recipients": "false" },
               StringEquals: { "ses:FromAddress": from.alerts },
             },
@@ -663,13 +695,47 @@ async function verifyPreflight(app, bindings) {
       },
     },
   };
+  const calls = [];
+  const inspect = async (service, cmd, ...args) => {
+    if (service === "sts") {
+      assert.equal(cmd, "get-caller-identity");
+      return { Account: "123456789012" };
+    }
+    assert.equal(service, "sesv2");
+    calls.push(cmd);
+    if (cmd === "get-account")
+      return {
+        ...observation[cmd],
+        Details: { ReviewDetails: { Status: "DENIED", CaseId: "private" } },
+      };
+    assert.deepEqual(args, ["--email-identity", domain]);
+    return observation[cmd];
+  };
+  await assert.rejects(
+    mailStatus([domain], inspect, "123456789013"),
+    /HC_EXPECTED_AWS_ACCOUNT/,
+  );
+  const snapshot = await mailStatus([domain, domain], inspect, "123456789012");
+  assert.deepEqual(snapshot, {
+    region: "eu-north-1",
+    sending: true,
+    healthy: true,
+    productionAccess: false,
+    review: "DENIED",
+    identities: [{ domain, verified: true, dkim: true, mailFrom: true }],
+  });
+  await assert.rejects(mailStatus(["other@" + domain], inspect));
+  assert.deepEqual(calls, ["get-account", "get-email-identity"]);
+  const inspectSource = (source) => async (_, cmd, flag, value) =>
+    source[flag === "--queue-url" && value.endsWith("-dlq") ? "dlq" : cmd];
   const verify = (source, selection = bindings) =>
-    checkAWS(
-      app,
-      selection,
-      async (_, cmd, flag, value) =>
-        source[flag === "--queue-url" && value.endsWith("-dlq") ? "dlq" : cmd],
-    );
+    checkAWS(app, selection, inspectSource(source));
+  await checkSessions(
+    app,
+    bindings,
+    inspectSource(observation),
+    await verify(observation),
+  );
   assert(!(await verify(observation)).verified("another@verified.example.org"));
   const multiple = structuredClone(observation);
   multiple["list-email-identities"].EmailIdentities.push({
@@ -677,7 +743,17 @@ async function verifyPreflight(app, bindings) {
     IdentityType: "EMAIL_ADDRESS",
     VerificationStatus: "SUCCESS",
   });
-  assert((await verify(multiple)).verified("other@example.org"));
+  await assert.rejects(verify(multiple), /izinli alıcı/);
+  const grantOf = (x) => x["get-role-policy"].PolicyDocument.Statement[0];
+  const extend = (x, identity, recipient) => {
+    grantOf(x).Resource.push(ses + "identity/" + identity);
+    grantOf(x).Condition["ForAllValues:StringLike"]["ses:Recipients"].push(
+      recipient,
+    );
+  };
+  const expanded = structuredClone(multiple);
+  extend(expanded, "other@example.org", "other@example.org");
+  assert((await verify(expanded)).verified("other@example.org"));
   const selected = await verify(multiple, {
     ...bindings,
     addresses: ["tester@example.org", "waiting@example.net"],
@@ -699,6 +775,14 @@ async function verifyPreflight(app, bindings) {
     /AWS kontrolü/,
   );
   bindings.domains = ["verified.example.org"];
+  extend(observation, "verified.example.org", "*@verified.example.org");
+  assert(await sandboxReady(async () => observation["get-account"]));
+  assert(
+    !(await sandboxReady(async () => ({
+      ...observation["get-account"],
+      ProductionAccessEnabled: true,
+    }))),
+  );
   const grants = await verify(observation);
   const paged = structuredClone(observation);
   const inventory = paged["list-email-identities"];
@@ -792,6 +876,11 @@ async function verifyPreflight(app, bindings) {
     (x) =>
       (x["get-subscription-attributes"].Attributes.RawMessageDelivery = "true"),
     (x) => (x.dlq.Attributes.ApproximateNumberOfMessages = "1"),
+    (x) => delete grantOf(x).Condition["ForAllValues:StringLike"],
+    (x) => x["list-role-policies"].PolicyNames.push("other"),
+    (x) => x["list-attached-role-policies"].AttachedPolicies.push({}),
+    (x) => (x["get-role"].Role.AssumeRolePolicyDocument = {}),
+    (x) => (x["get-role"].Role.PermissionsBoundary = {}),
     (x) => (x["get-account"].ProductionAccessEnabled = true),
     (x) => x["describe-stacks"].Stacks[0].Parameters.pop(),
     (x) =>
@@ -828,4 +917,58 @@ async function verifyPreflight(app, bindings) {
     ["tester@example.org", "*@verified.example.org"],
   );
   return grants.verified;
+}
+
+async function checkSessions(app, bindings, inspect, grants) {
+  assert.equal(awsEnv.AWS_SHARED_CREDENTIALS_FILE, "/dev/null");
+  assert.equal(awsEnv.AWS_EC2_METADATA_DISABLED, "true");
+  assert.equal(awsEnv.AWS_IGNORE_CONFIGURED_ENDPOINT_URLS, "true");
+  assert.equal(awsEnv.AWS_ACCESS_KEY_ID, undefined);
+  const files = [],
+    until = Date.now() + 600000;
+  const mock = async (service, cmd, ...args) => {
+    if (cmd !== "assume-role") return inspect(service, cmd, ...args);
+    assert.equal(service, "sts");
+    const role = args[args.indexOf("--role-arn") + 1].split("/").at(-1);
+    const file = new URL(args[args.indexOf("--policy") + 1]);
+    assert.equal(file.protocol, "file:");
+    files.push(file);
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    const worker = role === bindings.senderRole;
+    if (!worker) assert.equal(role, bindings.intakeRole);
+    assert.deepEqual(
+      JSON.parse(readFileSync(file, "utf8")).Statement,
+      worker ? grants.worker : grants.intake,
+    );
+    return {
+      Credentials: {
+        AccessKeyId: "ASIA" + role,
+        SecretAccessKey: randomToken(),
+        SessionToken: randomToken(),
+        Expiration: new Date(until + (worker ? 0 : 30000)).toISOString(),
+      },
+    };
+  };
+  const roles = await sessions(app, bindings, mock, root);
+  assert.equal(roles.until, until - 60000);
+  assert.equal(roles.worker.AWS_ACCESS_KEY_ID, "ASIA" + bindings.senderRole);
+  assert.equal(roles.intake.AWS_ACCESS_KEY_ID, "ASIA" + bindings.intakeRole);
+  assert.equal(files.length, 2);
+  assert(files.every((file) => !existsSync(file)));
+  await assert.rejects(
+    sessions(
+      app,
+      bindings,
+      async (...args) => {
+        const result = await mock(...args);
+        if (result.Credentials)
+          result.Credentials.Expiration = new Date().toISOString();
+        return result;
+      },
+      root,
+    ),
+    /kısa süreli rol/,
+  );
+  assert.equal(files.length, 4);
+  assert(files.every((file) => !existsSync(file)));
 }

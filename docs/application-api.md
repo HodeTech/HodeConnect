@@ -1,5 +1,7 @@
 # Sending from an application
 
+See the [product integration guide](integrations/email.md) for a working Node.js backend client, the mTLS discovery check, receiver recovery and a local portal walkthrough.
+
 `POST /v1/messages` accepts an optional `channel` of `email`. It is the sole supported channel in 0.7.0. An omitted channel and explicit email describe the same intent, so retries across an upgrade retain the existing IDs. Unknown channels, including `sms`, fail with 422 before admission. Applications cannot select the provider. See the [upgrade guide](engineering/delivery.md#hodeconnect-07).
 
 In 0.7.0 the [optional server catalog](integrations/catalog.md) filters discovery by active sender, template and locale. An empty `GET /v1/templates` list means no new sends are available. Existing requests and single-recipient responses remain valid. The sixth operation lists the template contracts. No client selects branding or a provider.
@@ -20,7 +22,7 @@ Start with GET /v1/capabilities to check the calling organization, project, appl
 
 ## Confirm the application and template
 
-Set `X-HodeConnect-Expected-Scope` to the independently configured `organization/project/application/environment` on any operation. It is required on production requests, optional elsewhere and cannot select a tenant. The [isolated alert candidate](runbooks/rollout.md) also requires a structured sender. A mismatch returns 403. New clients should send the full `sender` object as shown in the [scoped example](../contracts/examples/alert-copies.json). Its four identity fields must match the authenticated caller, including on replay. `profile` selects a registered sender. Legacy strings such as `"alerts"` use the credential's scope.
+Set `X-HodeConnect-Expected-Scope` to the independently configured `organization/project/application/environment` on any operation. It is required in production, for every signed binding in any environment and for template library operations. It is optional on other unbound non-production calls and cannot select a tenant. The [isolated alert candidate](runbooks/rollout.md) also requires a structured sender. A mismatch returns 403. New clients should send the full `sender` object as shown in the [scoped example](../contracts/examples/alert-copies.json). Its four identity fields must match the authenticated caller, including on replay. `profile` selects a registered sender. Legacy strings such as `"alerts"` use the credential's scope.
 
 `GET /v1/templates` requires `messages.write` and no body, idempotency key or query. Match `owner`, `sender`, `key`, `version` and `locale` before preparing a request. Each active language has a separate entry. Validate `template.variables` against its standalone JSON Schema. `placeholders` describes the text renderer, which can derive fields such as `billingUrl`. Never send the grant `revision`, placeholders or owner as template inputs. Catalog entries include `content: {id, version}`. Match its id too when multiple entries share a contract. Pass it unchanged as `template.content` with a full scoped sender to require that publication. Missing, disabled, foreign or replaced selections fail with 403 on new intents. Omitting the selector chooses only the active default, as listed in capabilities. Strict discovery readers must accept the additional property and multiple entries per language. [Template administration](integrations/template-library.md) requires a separate credential and a mandatory scope header. An empty list means no active choices. Old `GET /v1/capabilities` readers retain their original shape. Neither response guarantees delivery.
 
@@ -115,9 +117,9 @@ Every successful application request now requires the control store. A valid reg
 | HTTP | Code | Client handling |
 | --- | --- | --- |
 | 400 / 413 / 415 | bad_request / oversized / unsupported_media | Repair encoding, syntax, size or content type. |
-| 401 / 403 | unauthenticated / forbidden | Check credentials and grants. Production requires `X-HodeConnect-Expected-Scope`. Missing, wrong or legacy-only scope returns 403. Both spellings together return 400. Do not try another project. |
+| 401 / 403 | unauthenticated / forbidden | Check credentials and grants. Production and signed bindings require `X-HodeConnect-Expected-Scope`. Missing, wrong or legacy-only scope returns 403. Both spellings together return 400. Do not try another project. |
 | 404 / 410 | missing / cursor_expired | Hide foreign records. Reconcile an expired feed. |
-| 409 | conflict / too_late | Investigate a changed intent or a lost cancellation race. |
+| 409 | conflict / too_late | Investigate a changed intent, lost cancellation race or an expired, consumed or mismatched probe. |
 | 422 | invalid_message | Fix the input. A safe top-level field hint is optional and can be absent for ambiguous schema failures. |
 | 429 | throttled | All operations can hit the per-process source and token limits. New submissions also have durable quotas. Wait at least the required Retry-After seconds, add jitter and respect the original deadline. |
 | 503 or transport failure | unavailable or no response | Honor Retry-After when present. Bound retries with backoff and jitter. A timeout conveys no delivery evidence. |
@@ -129,3 +131,7 @@ Application errors use a stable envelope such as `{"code":"invalid_message","req
 ## Planned extensions
 
 Each requires a separate versioned proposal and tests. A batch endpoint expands to independent intents with per-item keys, validation and partial results. A file API issues scoped, single-purpose asset IDs after size, type and malware checks. A campaign endpoint requires consent evidence, audience snapshots, scheduled waves, opt-out links and a rate ceiling. An inbound API accepts verified provider events and resolves conversation aliases. An SMTP submission gateway, if justified for legacy applications, maps per-app credentials to a restricted template profile. None may bypass the admission ledger.
+
+### Connection check without sending
+
+Use the product backend, mTLS, its bearer credential and the independent scope assertion. Send `X-HodeConnect-Probe: pending` on `GET /v1/capabilities` only. Record the returned check UUID. Echo it in the same header on `GET /v1/templates` for a writer or `GET /v1/capabilities` for a reader. No message is created. A `409` means no matching usable check or a stale or consumed step. Inspect the [portal result](runbooks/staff.md) before opening a new check. Log only the receipt, sanitized status and request ID. Keep raw tokens and private keys out of logs.

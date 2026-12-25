@@ -8,7 +8,7 @@ actions:
   - target: $
     update:
       x-hodeconnect-console:
-        authorization: Authorization başlığını yerel konsol sunucusu ekler. Uygulama anahtarını tarayıcıya girme. Tüm işlemlerde X-HodeConnect-Expected-Scope başlığıyla beklenen kurum/proje/uygulama/ortam kontrol edilir.
+        authorization: Authorization başlığını yerel konsol sunucusu ekler. Uygulama anahtarını tarayıcıya girme. X-HodeConnect-Expected-Scope ile beklenen kurum/proje/uygulama/ortam kontrol edilir. Üretimde, imzalı bağlantılarda ve şablon yönetiminde zorunludur. Diğer yerel çağrılarda isteğe bağlıdır.
         trace: Yanıttaki X-Request-Id ile isteği izleyebilirsin. Konsolun 502 yanıtı gönderimin sonucunu doğrulamaz.
           Aynı anahtar ve gövdeyi koru.
         help:
@@ -127,6 +127,8 @@ actions:
                 description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: Beklenen kapsamı ve messages.write iznini kontrol et.
+              "409":
+                description: Ürün bağlantısı denetimi bulunamadı veya makbuz artık geçerli değil. Normal keşif için denetim başlığını kullanma.
               "429":
                 description: Retry-After kadar saniye bekle.
               "503":
@@ -307,6 +309,8 @@ actions:
                 description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
+              "409":
+                description: Ürün bağlantısı denetimi bulunamadı veya makbuz artık geçerli değil. Normal keşif için denetim başlığını kullanma.
               "429":
                 description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
               "503":

@@ -1,0 +1,56 @@
+// Sent via node -e to the non-root process inside the networkless image.
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { get } from "node:https";
+import { once } from "node:events";
+import { panel } from "./dist/src/staff/http.js";
+import { assets } from "./dist/src/staff/assets.js";
+import "./dist/src/staff/oidc.js";
+import "./dist/src/staff/work.js";
+import "./dist/src/api/openapi.js";
+import "./dist/src/api/library.js";
+assert.ok(
+  process.getuid() > 0 && !existsSync("scripts") && !existsSync("test"),
+);
+for (const file of [
+  "db/staff/001.sql",
+  "db/staff/002.sql",
+  "db/staff/003.sql",
+  "contracts/staff.openapi.json",
+  "dist/src/staff/main.js",
+])
+  assert.ok(readFileSync(file).length);
+assert.equal(JSON.parse(readFileSync("build.json")).artifact, process.argv[1]);
+const { cert, key } = JSON.parse(readFileSync(0, "utf8"));
+const pages = assets();
+const server = panel({ cert, key }, "https://localhost", null, null, pages);
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+try {
+  assert.equal(pages.size, 8);
+  assert.ok(
+    !pages.has("/app.js") &&
+      !pages.get("/").bytes.toString().includes('type="password"'),
+  );
+  for (const [path, { bytes, type }] of pages) {
+    const req = get({
+      host: "127.0.0.1",
+      port: server.address().port,
+      path,
+      servername: "localhost",
+      headers: { Host: "localhost" },
+      ca: cert,
+      agent: false,
+    });
+    const [res] = await once(req, "response");
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers["content-type"], type + "; charset=utf-8");
+    assert.equal(res.headers["cache-control"], "no-store");
+    const body = [];
+    for await (const chunk of res) body.push(chunk);
+    assert.ok(bytes.length > 0);
+    assert.deepEqual(Buffer.concat(body), bytes);
+  }
+} finally {
+  server.close();
+}

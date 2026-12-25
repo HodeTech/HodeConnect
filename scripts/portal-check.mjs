@@ -1,0 +1,1208 @@
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { execFileSync, fork } from "node:child_process";
+import { dirname, join } from "node:path";
+import { once } from "node:events";
+import { createServer } from "node:https";
+import { Pool } from "pg";
+import { customFetch, calculatePKCECodeChallenge } from "openid-client";
+import { generateKeyPair, exportJWK, SignJWT } from "jose";
+import { chromium } from "playwright-core";
+import { createExplorer } from "../dist/scripts/explorer/server.js";
+import { Identity, provider } from "../dist/src/staff/oidc.js";
+import { Service } from "../dist/src/staff/service.js";
+import { assets } from "../dist/src/staff/assets.js";
+import { panel } from "../dist/src/staff/http.js";
+import { synchronize } from "../dist/src/staff/sync.js";
+import { login } from "../dist/src/staff/session.js";
+import { Work } from "../dist/src/staff/work.js";
+import {
+  randomToken,
+  scope as full,
+  digest,
+} from "../dist/src/access/registry.js";
+const dir = dirname(process.env.HC_REGISTRY);
+const fixture = JSON.parse(
+  readFileSync("contracts/catalog/console.json", "utf8"),
+);
+const scope = full(fixture),
+  token = randomToken(),
+  writer = randomToken(),
+  app = {
+    ...fixture,
+    credentials: [
+      {
+        sha256: digest(writer),
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        scopes: [
+          "messages.write",
+          "messages.read",
+          "messages.cancel",
+          "events.read",
+        ],
+      },
+      {
+        sha256: digest(token),
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        scopes: ["templates.manage"],
+      },
+      ...[
+        "messages.write",
+        "messages.read",
+        "messages.cancel",
+        "events.read",
+      ].map((right) => ({
+        sha256: digest(randomToken()),
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        scopes: [right],
+      })),
+    ],
+  };
+assert.equal(app.route.type, "sink");
+const demo = process.argv[2] === "portal",
+  bench = process.argv[2] === "portal-bench";
+const products =
+  demo || process.argv[2] === "portal-check"
+    ? JSON.parse(readFileSync("contracts/catalog/examples.json", "utf8"))
+        .filter(({ project }) => ["relavium", "uptimefinch"].includes(project))
+        .map((product) => {
+          assert.equal(product.route.type, "sink");
+          const secret = randomToken();
+          const credential = { ...app.credentials[1], sha256: digest(secret) };
+          return {
+            app: { ...product, credentials: [credential] },
+            token: secret,
+          };
+        })
+    : [];
+const applications = [{ app, token }, ...products];
+const scopes = applications.map(({ app }) => full(app));
+const pools = [
+  "HC_PANEL_DB",
+  "HC_SYNC_DB",
+  "HC_REPORTS_DB",
+  "HC_CONTROL_DB",
+].map((key) => new Pool({ connectionString: process.env[key], max: 20 }));
+const [db, sync, reports, operator] = pools;
+const names = {
+  admin: "Ece Deniz",
+  backup: "Ali Işık",
+  approver: "Selin Kaya",
+  guest: "Can Derin",
+  operations: "Zeynep Ekin",
+  editor: "Aslı Pınar",
+  finance: "Ada Mutlu",
+  support: "Eren Uzun",
+};
+const subjects = Object.keys(names);
+const people = subjects.map((sub) => ({
+  sub,
+  label: names[sub],
+  factor: 1,
+  scopes,
+}));
+if (bench)
+  while (people.length < 10000)
+    people.push({
+      sub: "sample" + people.length,
+      label: "Test " + people.length,
+      factor: 1,
+      scopes: [scope],
+    });
+const issuer = "https://login.test.example.org/realms/test",
+  generation = crypto.randomUUID(),
+  boundary = { issuer, generation, scopes };
+const until = new Date(Date.now() + 3600000).toISOString();
+let sequence = 0;
+async function update() {
+  const first = !sequence;
+  await synchronize(sync, boundary, {
+    issuer,
+    generation,
+    people,
+    sequence: ++sequence,
+    creators: scopes.map((scope) => ({ scope, sub: "admin", until })),
+    at: new Date(Date.now() - 1000).toISOString(),
+    reason: "LAB-1",
+    ...(first
+      ? {
+          setup: scopes.map((s) => ({
+            scope: s,
+            admins: ["admin", "backup"],
+            ...(s === scope ? { approver: "approver" } : {}),
+          })),
+        }
+      : {}),
+  });
+  if (first) {
+    const fixture = new Pool({ connectionString: process.env.HC_DB });
+    try {
+      await fixture.query(
+        "update staff.install set readonly=false where readonly",
+      );
+    } finally {
+      await fixture.end();
+    }
+  }
+  if (first)
+    await db.query(
+      `insert into staff.member(scope,person,role,status) select $1,id,subject::staff.staff_role,'active' from staff.person where subject=any($2)`,
+      [scope, ["operations", "editor", "finance", "support"]],
+    );
+}
+let browser, portal, idp, api, interval, explorer;
+async function listen(server, port = 0, protocol = "https") {
+  try {
+    server.listen(port, "127.0.0.1");
+    await once(server, "listening");
+  } catch (error) {
+    if (!port || error.code !== "EADDRINUSE") throw error;
+    if (demo)
+      console.warn(
+        "Port " +
+          port +
+          " kullanımda. Bu oturum için terminaldeki adresleri ayrı bir tarayıcı profilinde açın.",
+      );
+    return listen(server, 0, protocol);
+  }
+  return protocol + "://127.0.0.1:" + server.address().port;
+}
+const appUI = assets();
+async function run() {
+  await update();
+  if (bench) {
+    const service = new Service(db, boundary, new Map());
+    const tokens = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        login(db, boundary, "admin", Math.floor(Date.now() / 1000), ""),
+      ),
+    );
+    const results = [];
+    await Promise.all(
+      tokens.map(async (session) => {
+        for (let i = 0; i < 50; i++) {
+          const started = performance.now();
+          const page = await service.execute(session, {
+            scope,
+            command: {
+              action: "members",
+              search: i % 2 ? "Test" : "",
+              status: "all",
+            },
+          });
+          assert.equal(page.body.items.length, 50);
+          results.push(performance.now() - started);
+        }
+      }),
+    );
+    results.sort((a, b) => a - b);
+    const seed = new Pool({ connectionString: process.env.HC_DB });
+    const stream = await seed.connect();
+    try {
+      await stream.query("begin");
+      await stream.query("select set_config('hodeconnect.scope',$1,true)", [
+        scope,
+      ]);
+      await stream.query(
+        "insert into hm_stream(scope,key_check,safety) values($1,'bench',false)",
+        [scope],
+      );
+      await stream.query("commit");
+    } finally {
+      stream.release();
+      await seed.end();
+    }
+    const panelDb = await db.connect();
+    try {
+      await panelDb.query("begin");
+      const admin = (
+        await panelDb.query("select id from staff.person where subject='admin'")
+      ).rows[0].id;
+      await panelDb.query(
+        "select set_config('hc.anchor',$1,true),set_config('hc.creator',$2,true)",
+        [scope, admin],
+      );
+      await panelDb.query(
+        `insert into staff.application(scope,anchor,creator,revision,phase)
+       select 'hodetech/sample/app-'||lpad(i::text,5,'0')||'/development',$1,$2,1,'draft' from generate_series(1,10000) i`,
+        [scope, admin],
+      );
+      await panelDb.query(
+        `with ops as (insert into staff.operation(id,actor,scope,fingerprint,state,result)
+       select gen_random_uuid(),creator,anchor,scope,'applied','{}'::jsonb from staff.application returning *)
+       insert into staff.proposal select fingerprint,1,$1,id,'{"name":"Benchmark","route":"sink"}','draft','fixture' from ops`,
+        [generation],
+      );
+      await panelDb.query("commit");
+    } finally {
+      panelDb.release();
+    }
+    const work = new Work(
+      app,
+      "",
+      reports,
+      operator,
+      () => [],
+      async () => {
+        throw new Error("Invalid portal-check state");
+      },
+    );
+    const listing = new Service(db, boundary, new Map([[scope, work]]));
+    const times = [];
+    await Promise.all(
+      tokens.map(async (session) => {
+        let after;
+        for (let i = 0; i < 50; i++) {
+          const start = performance.now();
+          const page = await listing.execute(session, {
+            scope,
+            command: { action: "applicationStatus", after },
+          });
+          times.push(performance.now() - start);
+          assert.equal(page.body.items.length, 20);
+          after = page.body.items.at(-1).scope;
+        }
+      }),
+    );
+    times.sort((a, b) => a - b);
+    console.log({
+      applicationReads: times.length,
+      applicationP95ms: times[949],
+    });
+    const before = performance.now();
+    people.splice(subjects.length);
+    await update();
+    console.log({
+      reads: results.length,
+      p95ms: results[949],
+      offboardingMs: performance.now() - before,
+    });
+    return;
+  }
+  interval = setInterval(
+    () => update().catch(() => console.error("Synthetic sync unavailable")),
+    20000,
+  );
+  writeFileSync(
+    process.env.HC_REGISTRY,
+    JSON.stringify(applications.map(({ app }) => app)),
+    {
+      mode: 0o600,
+    },
+  );
+  api = fork("dist/src/main.js", [], {
+    env: {
+      HC_REGISTRY: process.env.HC_REGISTRY,
+      HC_DB: process.env.HC_DB,
+      HC_MASTER: process.env.HC_MASTER,
+      HC_PORT: "0",
+      HC_MODE: "all",
+    },
+  });
+  const ready = await Promise.race([once(api, "message"), once(api, "exit")]);
+  assert.ok(ready[0]?.port);
+  explorer = createExplorer(
+    { ...app, credentials: app.credentials.slice(0, 1) },
+    writer,
+    ready[0].port,
+  );
+  const consoleOrigin = await listen(explorer, demo ? 3141 : 0, "http");
+  const services = new Map(
+    applications.map(({ app, token }) => [
+      full(app),
+      new Work(
+        app,
+        token,
+        reports,
+        operator,
+        () => [],
+        (path, options) =>
+          fetch("http://127.0.0.1:" + ready[0].port + path, options),
+      ),
+    ]),
+  );
+  const { privateKey, publicKey } = await generateKeyPair("RS256");
+  const key = { ...(await exportJWK(publicKey)), alg: "RS256", kid: "demo" };
+  execFileSync(
+    "/usr/bin/openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+      "-keyout",
+      join(dir, "tls.key"),
+      "-out",
+      join(dir, "tls.crt"),
+    ],
+    { stdio: "ignore", env: { PATH: "/usr/bin:/bin" } },
+  );
+  const tls = {
+    key: readFileSync(join(dir, "tls.key")),
+    cert: readFileSync(join(dir, "tls.crt")),
+  };
+  const codes = new Map();
+  const config = provider(issuer, "portal", "synthetic");
+  config[customFetch] = async (url, options) => {
+    if (url.endsWith("/certs")) return Response.json({ keys: [key] });
+    const form = new URLSearchParams(String(options.body)),
+      code = form.get("code"),
+      entry = codes.get(code);
+    codes.delete(code);
+    assert.ok(entry);
+    assert.equal(
+      await calculatePKCECodeChallenge(form.get("code_verifier")),
+      entry.challenge,
+    );
+    const jwt = await new SignJWT({
+      nonce: entry.nonce,
+      acr: "hc-webauthn",
+      auth_time: Math.floor(Date.now() / 1000),
+    })
+      .setProtectedHeader({ alg: "RS256", kid: "demo" })
+      .setIssuer(issuer)
+      .setAudience("portal")
+      .setSubject(entry.sub)
+      .setIssuedAt()
+      .setExpirationTime("2m")
+      .sign(privateKey);
+    return Response.json({
+      id_token: jwt,
+      access_token: "synthetic",
+      token_type: "Bearer",
+    });
+  };
+  const flows = new Map();
+  idp = createServer(tls, (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+    if (req.headers.host !== new URL(providerOrigin).host)
+      return res.writeHead(403).end();
+    const url = new URL(req.url, providerOrigin);
+    const flow = flows.get(url.pathname);
+    if (!flow || flow.until < Date.now()) return res.writeHead(404).end();
+    const sub = url.searchParams.get("sub");
+    if (!subjects.includes(sub)) {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.end(
+        "<h1>HodeConnect · Yalnızca sentetik hesaplar</h1>" +
+          subjects
+            .map(
+              (s) =>
+                '<p><a href="?sub=' +
+                s +
+                '">' +
+                names[s] +
+                " · " +
+                s +
+                "</a></p>",
+            )
+            .join(""),
+      );
+    }
+    flows.delete(url.pathname);
+    const code = randomToken();
+    codes.set(code, { ...flow, sub });
+    const dest = new URL(redirect);
+    dest.searchParams.set("code", code);
+    dest.searchParams.set("state", flow.state);
+    res.writeHead(303, { location: dest.href }).end();
+  });
+  const providerOrigin = await listen(idp);
+  let redirect;
+  const handler = {
+    start: async () => {
+      const { handle, url } = await identity.start();
+      const path = "/" + randomToken();
+      const params = url.searchParams;
+      flows.set(path, {
+        state: params.get("state"),
+        nonce: params.get("nonce"),
+        challenge: params.get("code_challenge"),
+        until: Date.now() + 180000,
+      });
+      return { handle, url: new URL(path, providerOrigin) };
+    },
+    finish: (...args) => identity.finish(...args),
+  };
+  // Allocate an ephemeral TLS listener before constructing its fixed callback.
+  portal = createServer(tls);
+  // In browser tests occupy the preferred port with our own IdP. Its
+  // listener must survive and the callback must use the actual portal port.
+  const preferred = process.argv[2] === "portal-check" ? idp.address().port : 0;
+  const origin = await listen(portal, demo ? 3143 : preferred);
+  assert.notEqual(origin, providerOrigin);
+  redirect = origin + "/staff/v1/callback";
+  const identity = new Identity(db, boundary, config, redirect);
+  const replica = () =>
+    panel(
+      tls,
+      origin,
+      handler,
+      new Service(db, boundary, services),
+      appUI,
+    ).listeners("request")[0];
+  const handlers = [replica(), replica()];
+  let count = 0;
+  portal.on("request", (req, res) => handlers[count++ % 2](req, res));
+  if (demo) {
+    console.log("HodeConnect API console · synthetic sink · " + consoleOrigin);
+    console.log(
+      "HodeConnect · Synthetic portal · " +
+        origin +
+        " · temporary self-signed TLS",
+    );
+    await Promise.race([
+      once(process, "SIGTERM"),
+      once(process, "SIGINT"),
+      new Promise((resolve) => setTimeout(resolve, 3600000).unref()),
+    ]);
+    return;
+  }
+  async function checkBrowser() {
+    const executablePath = [
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+      "/usr/bin/google-chrome",
+      "/usr/bin/chromium",
+    ].find(existsSync);
+    browser = await chromium.launch({ executablePath, headless: true });
+    const errors = [];
+    async function visit(role, width) {
+      const page = await browser.newPage({
+        ignoreHTTPSErrors: true,
+        viewport: { width, height: 920 },
+      });
+      page.setDefaultTimeout(5000);
+      page.on("pageerror", (e) => {
+        errors.push(e.message);
+        console.error(e.message);
+      });
+      if (role === "guest" && width === 320)
+        await page.route("**/staff/v1/command", (route) => route.abort(), {
+          times: 1,
+        });
+      await page.goto(origin);
+      if (role === "guest" && width === 320) {
+        await page.getByText("Tekrar dene").click();
+        await page.locator(".signin").waitFor();
+        await page.locator("#language").click();
+      }
+      await page.locator(".signin").click();
+      await page.getByText("· " + role, { exact: false }).click();
+      await page.locator("nav button").first().waitFor();
+      await page.waitForSelector("body:not([aria-busy])");
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      const cookie = (await page.context().cookies()).find(
+        (c) => c.name === "__Host-hc",
+      );
+      assert.ok(cookie?.secure && cookie.httpOnly && cookie.sameSite === "Lax");
+      return page;
+    }
+    const click = async (page, name) => {
+      await page.getByRole("button", { name, exact: true }).click();
+      await page.waitForSelector("body:not([aria-busy])");
+    };
+    const admin = await visit("admin", 1440);
+    async function choose(project) {
+      const card = admin
+        .locator(".application-choice")
+        .filter({ hasText: "/" + project + "/" });
+      await card.getByRole("button", { name: "Geçiş yap" }).click();
+      await Promise.all([
+        admin.waitForEvent("domcontentloaded"),
+        click(admin, "Uygulamayı aç"),
+      ]);
+      await admin.locator('nav [data-name="members"]').waitFor();
+      await admin.waitForSelector("body:not([aria-busy])");
+      assert.ok(
+        (await admin.innerText("#scope")).includes("/" + project + "/"),
+      );
+    }
+    if (products.length) await choose("sample");
+    if (process.argv[2] === "portal-perf") {
+      const { measure } = await import("./portal-perf.mjs");
+      await measure(browser, origin, await admin.context().storageState());
+      assert.deepEqual(errors, []);
+      return;
+    }
+    let profileFailure = false;
+    async function checkInvitations() {
+      if (process.platform === "darwin")
+        await admin.screenshot({ path: ".local/portal-members.png" });
+      assert.equal(
+        await admin
+          .locator(".filters button")
+          .first()
+          .evaluate((e) => e.offsetHeight <= 48),
+        true,
+      );
+      await click(admin, "+ Kullanıcı ekle");
+      const details = admin.getByRole("button", { name: "Ekle · Can Derin" });
+      await details.press("Enter");
+      await admin.keyboard.press("Escape");
+      assert.ok(await details.evaluate((e) => document.activeElement === e));
+      await details.click();
+      const until = new Date(Date.now() + 86400000).toISOString().slice(0, 16);
+      await admin.locator("#drawer input[type=datetime-local]").fill(until);
+      await admin.getByLabel("İş kaydı").fill("OPS-333");
+      await click(admin, "Davet et");
+      await click(admin, "Geri");
+      await click(admin, "Davet et");
+      await click(admin, "Davet oluştur");
+      await admin.getByText("Bağlantıyı kopyala").waitFor();
+      const guest = await visit("guest", 320);
+      await click(guest, "Accept invitation");
+      await click(guest, "Accept");
+      await guest.getByRole("heading", { name: "Trace a message" }).waitFor();
+      const phone = await visit("guest", 768);
+      await click(phone, "Hesabım");
+      await click(phone, "Oturumu kapat");
+      await click(phone, "Oturumu sonlandır");
+      await guest.reload();
+      await guest.locator(".signin").waitFor();
+      const applicant = await visit("guest", 390);
+      await click(applicant, "Hesabım");
+      await click(applicant, "Rol değişikliği iste");
+      await applicant.getByLabel("İstenen rol").selectOption("finance");
+      await applicant.getByLabel("İş kaydı").fill("OPS-337");
+      await click(applicant, "İncelemeye gönder");
+      await applicant.getByText("Talebi geri çek").waitFor();
+      const reviewer = await visit("approver", 390);
+      await click(reviewer, "English");
+      await click(reviewer, "Review · Can Derin");
+      await reviewer.getByLabel("Decision ticket").fill("OPS-334");
+      if (process.platform === "darwin")
+        await reviewer.screenshot({ path: ".local/portal-decision.png" });
+      await click(reviewer, "Approve");
+      await applicant.reload();
+      await applicant.locator(".signin").waitFor();
+      await click(admin, "Temizle");
+      await admin.getByRole("button", { name: "Düzenle · Can Derin" }).click();
+      assert.equal(
+        (
+          await admin.locator("#drawer input[type=datetime-local]").inputValue()
+        ).slice(0, 16),
+        until,
+      );
+      await admin.getByLabel("İş kaydı").fill("OPS-335");
+      await click(admin, "Askıya al");
+      let dropSave = true,
+        invalidSave = true,
+        conflictSave = true,
+        dropped = false,
+        checked = false;
+      await admin.route("**/staff/v1/command", async (route) => {
+        const action = route.request().postDataJSON().command.action;
+        if (action === "profile" && profileFailure) {
+          profileFailure = false;
+          await route.fulfill({ status: 503, json: { error: 503 } });
+        } else if (action === "applicationSave" && dropSave) {
+          dropSave = false;
+          const answer = await route.fetch();
+          assert.equal(answer.status(), 200);
+          await route.fulfill({ status: 503, json: {} });
+        } else if (action === "applicationSave" && invalidSave) {
+          invalidSave = false;
+          await route.fulfill({
+            status: 422,
+            json: { error: 422, field: "monthlyMicros" },
+          });
+        } else if (action === "applicationSave" && conflictSave) {
+          conflictSave = false;
+          await route.fulfill({ status: 409, json: {} });
+        } else if (action === "suspend" && !dropped) {
+          const answer = await route.fetch();
+          assert.equal(answer.status(), 200);
+          dropped = true;
+          await route.abort();
+        } else if (action === "result" && !checked) {
+          checked = true;
+          await route.abort();
+        } else await route.continue();
+      });
+      await click(admin, "Askıya al");
+      await admin.locator("#pending").waitFor();
+      assert.ok(await admin.locator("#drawer #pending").isVisible());
+      await admin.keyboard.press("Escape");
+      await admin.locator("main #pending").waitFor();
+      await click(admin, "Erişim geçmişi");
+      await click(admin, "Sonucu kontrol et");
+      await click(admin, "Sonucu kontrol et");
+      assert.ok(dropped && checked);
+      assert.equal(await admin.locator("#pending").isVisible(), false);
+      assert.match(await admin.locator("#notice").textContent(), /Uygulandı/);
+      await phone.reload();
+      await phone.locator(".signin").waitFor();
+    }
+    await checkInvitations();
+    const consolePage = await browser.newPage();
+    consolePage.setDefaultTimeout(6000);
+    await consolePage.goto(consoleOrigin);
+    await consolePage.click('[data-op="submitMessage"]');
+    const accepted = consolePage.waitForResponse(
+      consoleOrigin + "/v1/messages",
+    );
+    await consolePage.click("#run");
+    const response = await accepted;
+    assert.equal(response.status(), 202);
+    const { id } = await response.json();
+    await consolePage.close();
+    async function checkProducts() {
+      for (const [name, selector] of Object.entries({
+        approvals: "#view h1",
+        report: "details.breakdown",
+        controls: "#view h1",
+        library: ".studio-info",
+        finance: ".invoice",
+        find: "#view input",
+      })) {
+        await admin.locator('nav [data-name="' + name + '"]').click();
+        await admin.waitForSelector("body:not([aria-busy])");
+        await admin.locator(selector).first().waitFor();
+        if (name === "find") {
+          await admin.fill(selector, id);
+          await admin.press(selector, "Enter");
+          await admin.getByText("Teslimat geçmişi", { exact: true }).waitFor();
+        }
+        if (process.platform === "darwin")
+          await admin.screenshot({ path: ".local/portal-" + name + ".png" });
+      }
+      await admin.locator('nav [data-name="members"]').click();
+      await click(admin, "+ Kullanıcı ekle");
+      await click(admin, "Ekle · Can Derin");
+      await admin.getByLabel("İş kaydı").fill("OPS-390");
+      await click(admin, "Doğrudan ekle");
+      await click(admin, "Erişim ver");
+      await admin
+        .getByRole("button", { name: "Düzenle · Can Derin" })
+        .waitFor();
+      const resumed = await visit("guest", 390);
+      await resumed
+        .getByRole("heading", { name: "Maliyet ve mutabakat" })
+        .waitFor();
+      for (const { app: product } of products) {
+        await click(admin, "Ürün değiştir");
+        await choose(product.project);
+        await admin.locator('nav [data-name="library"]').click();
+        await admin.locator(".studio-info").waitFor();
+        assert.ok(
+          (await admin.innerText(".studio-info")).includes(full(product)),
+        );
+        const template = JSON.parse(
+          await admin.locator(".template-example").textContent(),
+        );
+        assert.equal(template.locale, "tr-TR");
+        assert.equal(template.key, product.catalog.products[0].key);
+        assert.equal(
+          template.content.id,
+          await admin.innerText(".studio-info h2"),
+        );
+        await click(admin, "Önizle");
+        await admin.locator(".studio-work iframe").waitFor();
+        await admin.getByText("Marka ve logo", { exact: true }).click();
+        await admin
+          .locator(".brand-details")
+          .getByText(product.catalog.brands[0].name, { exact: true })
+          .first()
+          .waitFor();
+        const cards = await admin
+          .locator("#list button .choice-product")
+          .allInnerTexts();
+        assert.ok(
+          cards.length > 0 &&
+            cards.every((c) => c.startsWith(product.project + " · ")),
+        );
+        if (process.platform === "darwin")
+          await admin.screenshot({
+            path: ".local/portal-" + product.project + ".png",
+          });
+      }
+    }
+    await checkProducts();
+    const confirmAdmin = async () => {
+      await admin.fill("#confirm [name=scope]", full(products.at(-1).app));
+      await admin.fill("#confirm [name=reason]", "LAB-391");
+      await click(admin, "Onayla");
+    };
+    async function checkApplications() {
+      await click(admin, "Bu kaynaktan yeni şablon");
+      await admin.fill("[data-field=id]", "custom.admin-preview");
+      assert.equal(await admin.locator(".template-example").count(), 0);
+      await admin.getByRole("button", { name: "Taslak oluştur" }).click();
+      await confirmAdmin();
+      await admin
+        .getByRole("heading", { name: "custom.admin-preview" })
+        .waitFor();
+      await admin.locator('nav [data-name="controls"]').click();
+      await click(admin, "Uygulama listesi");
+      assert.equal(
+        await admin.locator("#applications .application-choice").count(),
+        3,
+      );
+      assert.equal(await admin.locator("[data-stop]").count(), 0);
+      await click(admin, "+ Yeni uygulama");
+      for (const name of ["name", "slug", "purpose", "team", "backup"])
+        await admin.fill("#view [name=" + name + "]", "demo");
+      if (process.platform === "darwin")
+        await admin.screenshot({
+          path: ".local/apps-setup.png",
+          fullPage: true,
+        });
+      const slug = admin.locator("#view [name=slug]");
+      await slug.fill(products.at(-1).app.app);
+      await click(admin, "İleri");
+      assert.equal(
+        await slug.evaluate((input) => input.validity.customError),
+        true,
+      );
+      await slug.fill("demo");
+      admin.once("dialog", (d) => d.dismiss());
+      await admin.getByRole("button", { name: "Listeye dön" }).click();
+      assert.equal(await slug.inputValue(), "demo");
+      admin.once("dialog", (d) => d.accept());
+      await click(admin, "Listeye dön");
+      assert.equal(await slug.count(), 0);
+      await click(admin, "+ Yeni uygulama");
+      for (const name of ["name", "slug", "purpose", "team", "backup"])
+        await admin.fill("#view [name=" + name + "]", "demo");
+      const confirmApp = async () => {
+        await admin.fill(
+          "#confirm [name=scope]",
+          full({ ...products.at(-1).app, app: "demo" }),
+        );
+        await admin.fill("#confirm [name=reason]", "LAB-392");
+        await click(admin, "Onayla");
+      };
+      await admin
+        .getByRole("button", { name: "Taslak kaydet", exact: true })
+        .click();
+      await confirmApp();
+      await click(admin, "Sonucu kontrol et");
+      assert.equal(await admin.locator(".app-form").count(), 0);
+      await click(
+        admin,
+        "İncele · " + full({ ...products.at(-1).app, app: "demo" }),
+      );
+      await click(admin, "İleri");
+      const amount = admin.locator("#view [name=monthlyMicros]");
+      await amount.fill("0.123");
+      assert(await amount.evaluate((x) => x.validity.valid));
+      for (const invalid of ["-1", "99999999999", "0,1234567"]) {
+        await amount.fill(invalid);
+        await click(admin, "İleri");
+        assert.equal(await amount.evaluate((x) => x.validity.valid), false);
+      }
+      await amount.fill("0,1234567");
+      await click(admin, "İleri");
+      assert.equal(
+        await amount.evaluate((input) => input.validity.customError),
+        true,
+      );
+      await amount.fill("0,123456");
+      await click(admin, "İleri");
+      await admin.getByText("0,123456 USD", { exact: true }).waitFor();
+      await click(admin, "Geri");
+      assert.equal(await amount.inputValue(), "0,123456");
+      await click(admin, "İleri");
+      await admin
+        .getByRole("button", { name: "Kapalı oluştur", exact: true })
+        .click();
+      await confirmApp();
+      await admin
+        .locator("#view [name=monthlyMicros][aria-invalid=true]")
+        .waitFor();
+      assert.equal(await amount.inputValue(), "0,123456");
+      await amount.fill("0,123456");
+      profileFailure = true;
+      await admin.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+      await admin.locator("#connectivity").waitFor();
+      assert.equal(await amount.inputValue(), "0,123456");
+      await click(admin, "İleri");
+      await admin
+        .getByRole("button", { name: "Kapalı oluştur", exact: true })
+        .click();
+      await confirmApp();
+      const conflict = admin
+        .locator(".app-form .attention")
+        .filter({ hasText: "Kayıt değişti" });
+      await conflict.waitFor();
+      assert(await conflict.evaluate((x) => document.activeElement === x));
+      assert.match(await conflict.innerText(), /0,123456 USD → /);
+      assert.ok(
+        await admin
+          .getByRole("button", { name: "Kapalı oluştur", exact: true })
+          .isDisabled(),
+      );
+      admin.once("dialog", (d) => d.accept());
+      await click(admin, "Güncel kaydı aç");
+      await click(
+        admin,
+        "İncele · " + full({ ...products.at(-1).app, app: "demo" }),
+      );
+      await click(admin, "İleri");
+      await amount.fill("0,123456");
+      await click(admin, "İleri");
+      await admin
+        .getByRole("button", { name: "Kapalı oluştur", exact: true })
+        .click();
+      await confirmApp();
+      await admin
+        .locator(".application-choice")
+        .getByText("Kapalı · kurulum bekliyor", { exact: true })
+        .waitFor();
+      const lookup = admin.getByRole("searchbox", {
+        name: "Ürün, uygulama veya ortam ara",
+      });
+      await lookup.fill("RELAVIUM");
+      assert.equal(
+        await admin
+          .locator("#applications .application-choice:visible")
+          .count(),
+        1,
+      );
+      await lookup.fill("");
+      await admin
+        .getByRole("searchbox", { name: "Ad veya teknik kapsam" })
+        .fill("unknown-demo");
+      await click(admin, "Filtrele");
+      await admin.getByText("Eşleşme yok", { exact: true }).waitFor();
+      await click(admin, "Temizle");
+      await admin
+        .locator(".application-choice")
+        .getByText("Kapalı · kurulum bekliyor", { exact: true })
+        .waitFor();
+      if (process.platform === "darwin")
+        await admin.screenshot({
+          path: ".local/apps-list.png",
+          fullPage: true,
+        });
+      await admin
+        .getByText("Kurulum ayrıntıları", { exact: true })
+        .press("Enter");
+      await admin.getByText("0,123456 USD", { exact: true }).waitFor();
+      await click(admin, "Seçili uygulamaya dön");
+      await click(admin, "Ayarları düzenle");
+      for (const name of ["purpose", "team", "backup"])
+        await admin.fill("#view [name=" + name + "]", "Operations");
+      await click(admin, "İleri");
+      if (process.platform === "darwin")
+        await admin.screenshot({
+          path: ".local/apps-content.png",
+          fullPage: true,
+        });
+      const templateFilter = admin.getByRole("searchbox", {
+        name: "Şablon, marka, dil veya gönderici ara",
+      });
+      await templateFilter.fill("nonexistent");
+      await admin.getByText("Eşleşen şablon yok.").waitFor();
+      await templateFilter.fill("tr-TR");
+      await admin.locator("#view .permission:visible input").first().check();
+      assert.equal(await templateFilter.inputValue(), "tr-TR");
+      await templateFilter.clear();
+      assert.equal(
+        await admin.locator("#view .permission input:checked").count(),
+        1,
+      );
+      await click(admin, "İleri");
+      if (process.platform === "darwin")
+        await admin.screenshot({
+          path: ".local/apps-cost.png",
+          fullPage: true,
+        });
+      assert.equal(
+        await admin
+          .locator("label.permission")
+          .filter({ hasText: "messages.write" })
+          .count(),
+        0,
+      );
+      await admin
+        .locator("label.permission")
+        .filter({ hasText: "templates.manage" })
+        .click();
+      await click(admin, "İleri");
+      await admin
+        .getByRole("button", { name: "Yayın talebi kaydet" })
+        .waitFor();
+      if (process.platform === "darwin")
+        await admin.screenshot({
+          path: ".local/apps-review.png",
+          fullPage: true,
+        });
+      admin.once("dialog", (d) => d.accept());
+      await click(admin, "Vazgeç");
+      await click(admin, "Bağlantı");
+      await click(admin, "Durumu yenile");
+      await admin.getByText("Kurulumdan sonra nasıl denetlenir?").click();
+      await admin.getByText("pnpm mail:check --probe").waitFor();
+      await click(admin, "Sertifikalar");
+      await admin.getByText("Kayıtlı sertifika yok.").waitFor();
+      await click(admin, "Şablon izinleri");
+      await admin.getByRole("searchbox").fill("tr-TR");
+      assert.ok((await admin.locator(".app-record:visible").count()) > 0);
+      await click(admin, "API anahtarları");
+      await admin.getByText("Uygulama anahtarları", { exact: true }).waitFor();
+      await click(admin, "Genel bakış");
+      await admin.getByRole("button", { name: "Gönderimi duraklat" }).click();
+      await confirmAdmin();
+      await admin.getByText("Duraklatıldı", { exact: true }).waitFor();
+    }
+    await checkApplications();
+    async function checkWidths() {
+      for (const width of [320, 390, 768, 1024, 1440]) {
+        await admin.setViewportSize({ width, height: 900 });
+        for (const screen of [
+          "finance",
+          "members",
+          "report",
+          "controls",
+          "library",
+        ]) {
+          if (width <= 660) await click(admin, "Menü ▾");
+          await admin.locator('nav [data-name="' + screen + '"]').click();
+          await admin.waitForSelector("body:not([aria-busy])");
+          assert.equal(
+            await admin.locator("#notice[data-error=true]:visible").count(),
+            0,
+          );
+          assert.equal(
+            await admin.evaluate(
+              () => document.documentElement.scrollWidth > innerWidth,
+            ),
+            false,
+            screen + " " + width,
+          );
+          if (process.platform === "darwin" && width === 320)
+            await admin.screenshot({
+              path: ".local/mobile-" + screen + ".png",
+            });
+        }
+      }
+    }
+    await checkWidths();
+    async function checkRoles() {
+      for (const name of ["operations", "finance", "editor", "support"]) {
+        const page = await visit(name, 390);
+        assert.equal(
+          await page.locator("#notice[data-error=true]:visible").count(),
+          0,
+        );
+        await click(page, "English");
+        if (name === "operations" || name === "finance") {
+          await page.getByText("Period costs", { exact: true }).waitFor();
+          assert.equal(
+            (await page.locator("details.breakdown").count()) > 0,
+            name === "operations",
+          );
+          assert.equal(
+            await page.locator('nav [data-name="controls"]').count(),
+            Number(name === "operations"),
+          );
+          if (name === "operations") {
+            await click(page, "Applications");
+            await page.getByText("Sender profiles", { exact: true }).waitFor();
+            assert.equal(
+              await page
+                .getByRole("option", { name: "Template grants" })
+                .count(),
+              0,
+            );
+            assert.equal(
+              await page
+                .getByRole("button", { name: "+ New application" })
+                .count(),
+              0,
+            );
+            await page
+              .getByLabel("Application section", { exact: true })
+              .selectOption({ label: "Quota and budget" });
+            await page
+              .getByRole("heading", { name: "Quota and budget" })
+              .waitFor();
+            await click(page, "Message tracking");
+          }
+        }
+        if (name === "support" || name === "operations")
+          await page.getByLabel("Message ID", { exact: true }).waitFor();
+        if (name === "support") {
+          await page.fill("#view input", id);
+          await page.press("#view input", "Enter");
+          await page.getByText("Delivery timeline", { exact: true }).waitFor();
+          assert.equal(await page.innerText("#view code"), id);
+          assert.equal(await page.innerText("#view h2"), "Delivered");
+        }
+        if (name === "editor") {
+          await page.getByRole("searchbox").fill("absent-template-id");
+          assert.equal(await page.locator("#list button").count(), 0);
+        }
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth > innerWidth,
+          ),
+          false,
+        );
+        await click(page, "My account");
+      }
+    }
+    await checkRoles();
+    async function checkStop() {
+      await admin.locator('nav [data-name="controls"]').click();
+      await admin
+        .getByRole("button", { name: "Tüm erişimi durdur", exact: true })
+        .click();
+      await confirmAdmin();
+      await admin.getByText("Erişim durduruldu", { exact: true }).waitFor();
+      await click(admin, "İşlem geçmişi");
+      const logSearch = admin.getByRole("searchbox");
+      await logSearch.fill("duraklat");
+      assert.equal(await admin.locator(".app-record:visible").count(), 1);
+      await logSearch.clear();
+      await admin.getByText("Gönderim duraklatıldı").waitFor();
+      await click(admin, "Uygulama listesi");
+      await admin
+        .locator("#applications .application-choice")
+        .filter({ hasText: "/sample/" })
+        .getByRole("button")
+        .click();
+      await Promise.all([
+        admin.waitForEvent("domcontentloaded"),
+        click(admin, "Uygulamayı aç"),
+      ]);
+      await admin.getByRole("heading", { name: "sample / backend" }).waitFor();
+      await admin.setViewportSize({ width: 320, height: 780 });
+      await click(admin, "English");
+      const mobileSection = admin.getByLabel("Application section", {
+        exact: true,
+      });
+      for (const value of [
+        "keys",
+        "grants",
+        "certificates",
+        "senders",
+        "history",
+        "limits",
+        "connection",
+        "overview",
+      ]) {
+        await mobileSection.selectOption(value);
+        await admin.waitForSelector("body:not([aria-busy])");
+        assert.equal(await mobileSection.inputValue(), value);
+        assert.equal(
+          await admin.evaluate(
+            () => document.documentElement.scrollWidth > innerWidth,
+          ),
+          false,
+          value,
+        );
+      }
+      await click(admin, "Edit settings");
+      for (const name of ["purpose", "team", "backup"])
+        await admin.fill("#view [name=" + name + "]", "Team");
+      await click(admin, "Next");
+      await admin.locator("#view .permission input").first().check();
+      await click(admin, "Next");
+      await admin
+        .locator("label.permission")
+        .filter({ hasText: "messages.write" })
+        .click();
+      await admin.locator("[name=monthlyMicros]").fill("0,01");
+      assert(
+        await admin
+          .locator("[name=monthlyMicros]")
+          .evaluate((x) => x.validity.valid),
+      );
+      await admin.locator("[name=monthlyMicros]").fill("0.000001");
+      await click(admin, "Next");
+      await admin.getByText("0.000001 USD", { exact: true }).waitFor();
+      assert.equal(
+        await admin
+          .getByRole("button", { name: "Request publication" })
+          .isEnabled(),
+        true,
+      );
+      assert.equal(
+        await admin.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      if (process.platform === "darwin")
+        await admin.screenshot({
+          path: ".local/apps-phone.png",
+          fullPage: true,
+        });
+      admin.once("dialog", (d) => d.accept());
+      await click(admin, "Cancel");
+      let unavailable = true;
+      await admin.route("**/staff/v1/command", async (route) => {
+        if (
+          unavailable &&
+          route.request().postDataJSON().command.action === "applicationStatus"
+        ) {
+          unavailable = false;
+          await route.fulfill({ status: 503, json: {} });
+        } else await route.fallback();
+      });
+      await click(admin, "Refresh");
+      await admin.getByText(/Inventory unavailable/).waitFor();
+      await admin.locator("[data-stop]").click();
+      await admin.fill("#confirm [name=scope]", full(app));
+      await admin.fill("#confirm [name=reason]", "LAB-413");
+      await click(admin, "Confirm");
+      const blocked = await fetch(
+        "http://127.0.0.1:" + ready[0].port + "/v1/capabilities",
+        {
+          headers: {
+            authorization: "Bearer " + writer,
+            "X-HodeConnect-Expected-Scope": full(app),
+          },
+        },
+      );
+      assert.equal(blocked.status, 401);
+      await admin
+        .getByText("Access stopped", { exact: true })
+        .first()
+        .waitFor();
+      await click(admin, "Refresh");
+      await admin
+        .getByText("Access stopped", { exact: true })
+        .first()
+        .waitFor();
+      assert.equal(await admin.locator("[data-stop]").count(), 0);
+    }
+    await checkStop();
+    assert.deepEqual(errors, []);
+    console.log(
+      "Two handlers, HTTPS OIDC, invitation, approval, session revocation, six roles and TR/EN passed",
+    );
+  }
+  await checkBrowser();
+}
+try {
+  await run();
+} finally {
+  clearInterval(interval);
+  await browser?.close();
+  for (const s of [portal, idp, explorer]) {
+    s?.close();
+    s?.closeAllConnections();
+  }
+  if (api?.exitCode === null) api.kill();
+  await Promise.all(pools.map((p) => p.end()));
+}

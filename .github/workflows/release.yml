@@ -1,0 +1,122 @@
+name: Protected image
+on:
+  workflow_run:
+    workflows: [Local delivery verification]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+concurrency:
+  group: protected-image
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: >-
+      vars.HC_RELEASE_ENABLED == 'true' &&
+      github.repository == 'HodeTech/HodeConnect' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_sha == github.sha &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+      checks: read
+      attestations: write
+      id-token: write
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      IMAGE: ghcr.io/hodetech/hodeconnect
+    steps:
+      - name: Require the protected revision and completed analysis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROTECTION_READ: ${{ secrets.HC_PROTECTION_READ }}
+        run: |
+          set -eo pipefail
+          test -n "$PROTECTION_READ"
+          GH_TOKEN="$PROTECTION_READ" gh api "repos/$GITHUB_REPOSITORY/branches/main/protection" |
+            jq -e '.enforce_admins.enabled and .required_pull_request_reviews.required_approving_review_count >= 1 and .required_pull_request_reviews.dismiss_stale_reviews and .required_pull_request_reviews.require_last_push_approval and .required_status_checks.strict and .allow_force_pushes.enabled==false and .allow_deletions.enabled==false and (.required_status_checks.contexts | index("synthetic") != null)'
+          gh api "repos/$GITHUB_REPOSITORY/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.protected and .commit.sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?filter=latest&per_page=100" |
+            jq -e '.total_count <= 100 and ([.check_runs[] | select(.app.slug=="sonarqubecloud" and .name=="SonarCloud Code Analysis") | .conclusion] == ["success"])'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22.23.1
+          package-manager-cache: false
+      - name: Install pinned tools and project dependencies
+        run: |
+          # Install the Linux runner binary pinned in pnpm-lock.yaml.
+          tools=$(mktemp -d)
+          archive=$(npm pack --ignore-scripts --silent --pack-destination "$tools" @pnpm/exe.linux-x64@12.18.0)
+          test "$(openssl dgst -sha512 -binary "$tools/$archive" | openssl base64 -A)" = 'OJ+X2wcraldCwj75pCIerWARQSRpdfj0eBTs/2ODyhfeW46ylOnjTIE/GKra6Mn6E72/gBmXS8igrUioa+F9fQ=='
+          tar -xzf "$tools/$archive" -C "$tools" --strip-components=1 package/pnpm
+          chmod +x "$tools/pnpm"
+          echo "$tools" >> "$GITHUB_PATH"
+          export PATH="$tools:$PATH"
+          test "$(pnpm --version)" = 12.18.0
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build and test the verified release
+        run: |
+          node scripts/image.mjs > "$RUNNER_TEMP/image.json"
+          jq -e --arg sha "$GITHUB_SHA" '.clean and .revision==$sha' "$RUNNER_TEMP/image.json"
+      - name: Publish the tested image
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image=$(jq -er .image "$RUNNER_TEMP/image.json")
+          docker tag "$image" "$IMAGE:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker push "$IMAGE:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          digest=$(docker image inspect "$image" | jq -er --arg image "$IMAGE" '[.[0].RepoDigests[] | select(startswith($image+"@")) | split("@")[1]] | unique | select(length==1) | .[]')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "$GITHUB_SHA $IMAGE@$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+  candidate:
+    name: Verified ${{ github.event.workflow_run.id }} ${{ needs.publish.outputs.digest }}
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Bind the tested image to this verification and release attempt
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]'
+  production:
+    name: Approve ${{ needs.publish.outputs.digest }}
+    needs: [publish, candidate]
+    if: vars.HC_PRODUCTION_REVIEW == 'true'
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      attestations: read
+      packages: read
+    steps:
+      - name: Verify the exact candidate after independent environment review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          gh attestation verify "oci://ghcr.io/hodetech/hodeconnect@$DIGEST" \
+            --repo "$GITHUB_REPOSITORY" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --deny-self-hosted-runners

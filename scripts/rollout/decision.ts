@@ -51,7 +51,10 @@ export function assess(app: App, input: unknown, now: number) {
     receipts.size === ledger.length &&
     product.length === ledger.length &&
     provider.length === ledger.length &&
-    ledger.every((a) => ids.delete(a.id) && receipts.delete(a.receipt));
+    ledger.every(
+      (a) =>
+        a.id !== a.receipt && ids.delete(a.id) && receipts.delete(a.receipt),
+    );
   if (!consistent || !Number.isSafeInteger(spent) || spent > route.budgetMicros)
     return "freeze";
   return observed.through >=

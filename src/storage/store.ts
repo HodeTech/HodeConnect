@@ -1,5 +1,6 @@
 import { profileLimits } from "../access/domains.js";
-import { policy } from "../access/control.js";
+import { bound, specFor, binding } from "../access/binding.js";
+import { credentialId, certificateId, policy } from "../access/control.js";
 import type {
   Feedback,
   DispatchResult,
@@ -21,14 +22,86 @@ import { expire, prune } from "./retention.js";
 import { claim, releaseUnsent, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 export class Store extends Transactions {
+  async probe(caller: Caller, ticket: string, templates: boolean) {
+    return this.authorized(
+      caller,
+      null,
+      async (t) => {
+        const head = binding(caller.app);
+        if (
+          !head ||
+          !caller.peer ||
+          (!templates &&
+            ticket !== "pending" &&
+            caller.key.scopes.includes("messages.write")) ||
+          (templates && !caller.key.scopes.includes("messages.write"))
+        )
+          throw new Problem(403, "forbidden");
+        ensureCurrent(t, caller.app);
+        const response = templates
+          ? describeTemplates(caller, await publishedContent(t, caller.app))
+          : await this.capabilities(t, caller);
+        if (templates && (!head.policy.request || !response.templates.length))
+          throw new Problem(403, "forbidden");
+        const opening = ticket === "pending";
+        if (
+          opening &&
+          caller.key.scopes.includes("messages.write") &&
+          (!head.policy.request ||
+            !describeTemplates(caller, await publishedContent(t, caller.app))
+              .templates.length)
+        )
+          throw new Problem(403, "forbidden");
+        const result = await t.db.query<{ id: string }>(
+          `update hm_probe set ${opening ? "opened" : "completed"}=clock_timestamp()
+       where scope=$1 and generation=$2 and credential=$3 and certificate=$4
+       and issued>clock_timestamp()-interval '2 minutes' and completed is null and clock_timestamp()<$5::timestamptz
+       and ${opening ? "opened is null" : "opened is not null and id=$6"} returning id`,
+          [
+            t.s,
+            head.leaf.generation,
+            credentialId(caller.key.sha256),
+            certificateId(caller.peer),
+            head.leaf.expires,
+            ...(opening ? [] : [ticket]),
+          ],
+        );
+        if (result.rowCount !== 1) throw new Problem(409, "conflict");
+        return { id: result.rows[0]!.id, response };
+      },
+      true,
+    );
+  }
+  private async capabilities(t: import("./transaction.js").Tx, caller: Caller) {
+    ensureCurrent(t, caller.app);
+    const live = await publishedContent(t, caller.app);
+    const result = capabilities(
+      caller,
+      new Set(
+        live
+          .filter((row) => specFor(caller.app) || row.id === row.base)
+          .map((row) => row.base),
+      ),
+    );
+    if (binding(caller.app) && !specFor(caller.app)) result.templates = [];
+    if (specFor(caller.app)) {
+      const visible = describeTemplates(caller, live).templates;
+      result.templates = result.templates
+        .map((t) => ({
+          ...t,
+          locales: t.locales.filter((l) =>
+            visible.some(
+              (v) => v.sender.profile === t.sender && v.locale === l,
+            ),
+          ),
+        }))
+        .filter((t) => t.locales.length);
+    }
+    return result;
+  }
   describe(caller: Caller) {
     return this.authorized(caller, null, async (t) => {
-      ensureCurrent(t, caller.app);
-      const live = await publishedContent(t, caller.app);
-      return capabilities(
-        caller,
-        new Set(live.filter((row) => row.id === row.base).map((row) => row.id)),
-      );
+      return this.capabilities(t, caller);
     });
   }
   templates(caller: Caller) {
@@ -36,6 +109,7 @@ export class Store extends Transactions {
       if (!caller.key.scopes.includes("messages.write"))
         throw new Problem(403, "forbidden");
       ensureCurrent(t, caller.app);
+      if (binding(caller.app) && !specFor(caller.app)) return { templates: [] };
       return describeTemplates(caller, await publishedContent(t, caller.app));
     });
   }
@@ -90,14 +164,31 @@ export class Store extends Transactions {
     });
   }
 
+  private async maintain<T>(
+    app: App,
+    action: (t: import("./transaction.js").Tx) => Promise<T>,
+  ) {
+    return this.run(app, async (t) => {
+      if (this.deployment && app.environment === "production") {
+        await bound(t.db, app, undefined, true);
+        if (
+          (await policy(t.db, t.s)).stopped ||
+          t.epoch === undefined ||
+          !(await verifyGate(t, app, t.epoch))
+        )
+          throw new Problem(503, "unavailable");
+      }
+      return action(t);
+    });
+  }
   async sweep(app: App) {
-    const resolved = await this.run(app, expire);
+    const resolved = await this.maintain(app, expire);
     this.obs?.sweep(app, "resolved", resolved);
-    const counts = await this.run(app, prune);
+    const counts = await this.maintain(app, prune);
     this.obs?.sweep(app, "events", counts.events);
     this.obs?.sweep(app, "messages", counts.messages);
     if (this.vault.version) {
-      const rotated = await this.run(app, (t) => rotate(t, this.vault));
+      const rotated = await this.maintain(app, (t) => rotate(t, this.vault));
       if (rotated.corrupt) throw new Error("Incomplete payload rotation");
     }
     return { resolved, ...counts };
@@ -109,8 +200,21 @@ export class Store extends Transactions {
       ensureCurrent(t, app);
       if (t.catalog.payload_version !== this.vault.version)
         throw new Error("Stale worker key");
+      await bound(t.db, app);
       if (!app.enabled || (await policy(t.db, t.s)).paused)
         throw new Problem(503, "unavailable");
+      const spec = specFor(app);
+      if (
+        spec &&
+        (!spec.keys.includes("messages.write") ||
+          !(
+            await t.db.query(
+              "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and grant_ref=any($3::text[]) and (not has_copies or $4)",
+              [t.s, attempt, spec.grants, spec.copies],
+            )
+          ).rowCount)
+      )
+        throw new Problem(403, "forbidden");
       const r = await findAttempt(t, attempt);
       if (r?.attempt !== attempt || r.state !== "dispatching" || r.released)
         throw new Error("Stale dispatch");
@@ -131,15 +235,21 @@ export class Store extends Transactions {
         ],
       );
       if (!result.rowCount) throw new Error("Stale dispatch");
-      if (t.epoch === undefined) return;
-      await verifyGate(t, app, t.epoch, attempt);
+      const expires = binding(app)?.leaf.expires;
+      if (t.epoch === undefined && !expires) return;
+      if (t.epoch !== undefined) await verifyGate(t, app, t.epoch, attempt);
       // Bound the provider timeout by the database deadline. Charge the
       // last round trip and commit against the measured remaining duration.
       const start = performance.now();
       const { rows } = await t.db.query<{ instant: Date }>(
         "select clock_timestamp() instant",
       );
-      return { start, remaining: +r.deadline - Number(rows[0]!.instant) };
+      const instant = Number(rows[0]!.instant);
+      return {
+        start,
+        remaining: +r.deadline - instant,
+        access: expires ? Date.parse(expires) - instant : Infinity,
+      };
     });
   }
   releaseUnsent(app: App, attempt: string) {

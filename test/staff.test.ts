@@ -148,6 +148,8 @@ test("M4b-02 | one cohort, duplicate evidence, distinct clocks and later complai
   assert.equal(data.summary.complaints, 1);
   assert.equal(data.summary.delivered, 1);
   assert.equal(data.rate, 1);
+  assert.equal(data.summary.failed, 0);
+  assert.equal(data.summary.cancelled, 0);
   assert.equal(data.complaintRate, 1);
   assert.equal(data.bounceRate, 0);
   for (const at of [undefined, Date.now() - 60000]) {
@@ -249,6 +251,34 @@ test("M4b-03 | origin, session and process isolation", async (t) => {
     home.headers.get("content-security-policy")!,
     /frame-ancestors 'none'/,
   );
+});
+
+test("M4c-07 | report separates failed, cancelled and pending messages", async () => {
+  const app = setup("staff-breakdown");
+  const key = app.credentials[0]!;
+  key.scopes.push("messages.cancel");
+  const store = new Store(legacy, vault, Date.now);
+  await store.ready(app);
+  const b = submission(
+    JSON.parse(readFileSync("contracts/examples/incident.json", "utf8")),
+  );
+  b.expiresAt = iso(Date.now() + 300000);
+  const submit = () => store.submit({ app, key }, b, randomToken());
+  await store.cancel({ app, key }, (await submit()).id);
+  await submit();
+  const job = await store.claim(app);
+  assert(job);
+  await store.settle(app, job, {
+    outcome: "not_accepted",
+    reason: "permission",
+  });
+  await submit();
+  const result = await read(reader, app, { days: 7 });
+  assert("summary" in result);
+  assert.equal(result.summary.failed, 1);
+  assert.equal(result.summary.cancelled, 1);
+  assert.equal(result.summary.pending, 1);
+  assert.equal(result.summary.admitted, 3);
 });
 
 test("M4b-02 | retry backoff does not contaminate the accepted handoff", async () => {

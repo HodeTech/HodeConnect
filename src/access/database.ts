@@ -13,18 +13,18 @@ export const isolatedRole = `
       (has_any_column_privilege(oid,'SELECT,UPDATE,INSERT,REFERENCES') or has_table_privilege(oid,'DELETE,TRUNCATE,TRIGGER')))))
   and not exists(select 1 from pg_proc where pronamespace='hm_private'::regnamespace
     and (proowner=current_user::regrole or has_function_privilege(oid,'EXECUTE')))
-  and (select count(*)=14 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
+  and (select count(*)=16 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
     and c.relowner<>current_user::regrole and
     (select count(*)=1 and bool_and(polname='isolate' and polcmd='*' and polpermissive and polroles='{0}'
      and pg_get_expr(polqual,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$
      and pg_get_expr(polwithcheck,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$)
      from pg_policy where polrelid=c.oid))
    from pg_class c where relnamespace='public'::regnamespace and relname in
-   ('hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',
+   ('hm_probe','hm_binding','hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',
     'hm_review','hm_attempt_receipt','hm_key','hm_gate','hm_intake','hm_template_version','hm_template_change'))`;
 
 export type Runtime = "api" | "worker" | "intake" | "combined";
-type Role = Runtime | "operator" | "reports";
+type Role = Runtime | "platform" | "operator" | "reports";
 type Permissions = [
   select?: string,
   insert?: string,
@@ -35,6 +35,16 @@ type Permissions = [
 // Each position is a privilege. A star denotes every column, empty denies it.
 // Compare effective grants (including PUBLIC), not the text of GRANT statements.
 function permissions(role: Role): Record<string, Permissions> {
+  if (role === "platform")
+    return {
+      binding: [
+        "*",
+        "scope generation digest authority pair epoch revision proposal expires mode monthly identities route identity_context after_stop registry",
+      ],
+      gate: ["*"],
+      control: ["scope action revision credential_id"],
+      probe: ["scope generation credential certificate completed"],
+    };
   if (role === "reports")
     return {
       message: [
@@ -42,14 +52,23 @@ function permissions(role: Role): Record<string, Permissions> {
       ],
       evidence: ["scope message_id kind occurred_at received_at"],
       review: ["scope attempt"],
+      template_version: ["scope id base version"],
+      template_change: ["scope id revision active"],
       ledger: ["scope attempt message_id created tariff micros outcome"],
       intake: ["scope route epoch checked healthy"],
     };
   if (role === "operator")
     return {
       stream: ["scope"],
+      probe: ["*", "scope generation credential certificate"],
+      binding: [
+        "scope generation revision proposal identities mode route after_stop expires recorded monthly registry epoch identity_context pair digest",
+      ],
       control: ["*", "scope revision action ticket credential_id"],
     };
+  return runtimePermissions(role);
+}
+function runtimePermissions(role: Role): Record<string, Permissions> {
   const all = role === "combined",
     api = all || role === "api",
     worker = all || role === "worker",
@@ -65,6 +84,7 @@ function permissions(role: Role): Record<string, Permissions> {
       ].join(" "),
     ],
     ...auxiliary(role, api, worker),
+    probe: api ? ["*", "", "opened completed"] : [],
     template_change: api ? ["*", "*"] : [],
     catalog_revision: api ? ["*", "*"] : [],
     gate: worker ? ["*"] : [],
@@ -102,6 +122,7 @@ function auxiliary(
   worker: boolean,
 ): Record<string, Permissions> {
   const tables: Record<string, Permissions> = {};
+  if (role !== "intake") tables.binding = ["*"];
   if (role !== "intake")
     tables.control = [
       role === "combined" ? "*" : "scope action revision credential_id",
@@ -130,7 +151,8 @@ const routines: Record<string, Role[]> = {
   "hm_trust(text[],text)": ["api"],
   "hm_publish(jsonb,boolean)": ["api"],
   "hm_policies(jsonb)": ["worker"],
-  "hm_lease(integer,text,timestamptz,boolean)": [],
+  "hm_lease(integer,text,timestamptz,boolean)": ["platform"],
+  "hm_budget()": ["api"],
   "hm_window()": ["worker"],
   "hm_prune_usage()": ["worker"],
   "hm_safety(text[],boolean)": ["intake"],
@@ -141,12 +163,16 @@ const routines: Record<string, Role[]> = {
   "hm_lock_limits(jsonb)": ["worker"],
 };
 
+export const bindingGuard = `exists(select 1 from pg_trigger where tgrelid='public.hm_binding'::regclass and tgname='order_binding' and tgfoid='public.hm_order_binding()'::regprocedure and tgtype=7 and tgenabled='O')`;
 export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
   const grants = permissions(role);
   const login = role === "intake" ? "hm_inbox" : "hm_" + role;
   const functions = Object.entries(routines).map(([name, roles]) => ({
     name: "public." + name,
-    allowed: role === "combined" ? roles.length > 0 : roles.includes(role),
+    allowed:
+      role === "combined"
+        ? roles.some((r) => r !== "platform")
+        : roles.includes(role),
   }));
   const result = await pool.query<{ safe: boolean }>(
     `
@@ -156,8 +182,8 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
  select ` +
       isolatedRole +
       ` and ($3::text is null or current_user=$3)
- and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
- and (select count(*)=15 and bool_and(
+ and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
+ and (select count(*)=17 and bool_and(
    not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')
    and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)
  and not exists(select 1 from relation r join pg_attribute a on a.attrelid=r.oid and a.attnum>0 and not a.attisdropped

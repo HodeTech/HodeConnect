@@ -1,3 +1,6 @@
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { installBinding } from "./access/binding.js";
 import { mountedVault, privateDatabase } from "./access/keys.js";
 import { intakeHeartbeat } from "./storage/gate.js";
 import { normalize } from "./delivery/ses/events.js";
@@ -85,6 +88,50 @@ async function main() {
   } else if (tlsDir || HC_MODE === "intake" || secrets)
     throw new Error("Private settings require isolated mode");
   const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
+  const records = process.env.HC_BINDING_DIR;
+  const bootstrap = process.env.HC_INITIALIZE_ONLY;
+  if (
+    bootstrap !== undefined &&
+    (bootstrap !== "yes" ||
+      !isolated ||
+      HC_MODE !== "api" ||
+      apps.length !== 1 ||
+      records !== undefined)
+  )
+    throw new Error("Invalid closed initialization");
+  if (
+    !bootstrap &&
+    HC_MODE !== "intake" &&
+    apps.some((a) => a.environment === "production") &&
+    records === undefined
+  )
+    throw new Error("Production requires application binding");
+  if (records !== undefined) {
+    if (
+      !isolated ||
+      apps.length !== 1 ||
+      !records.startsWith("/") ||
+      HC_MODE === "intake"
+    )
+      throw new Error("Unexpected access proof");
+    const read = (file: string) => protectedFile(join(records, file));
+    const trust = createHash("sha256")
+      .update(
+        HC_MODE === "api"
+          ? protectedFile(join(tlsDir!, "ca.pem"), 65536, true)
+          : protectedFile(join(records, "ca.pem"), 65536, true),
+      )
+      .digest("hex");
+    installBinding(
+      apps[0]!,
+      decode(read("binding.json")),
+      read("root.pem").toString(),
+      read("issuer.pem").toString(),
+      epoch,
+      trust,
+      { expectedRoot: process.env.HC_BINDING_ROOT },
+    );
+  }
   const session = verifySesStartup(apps, HC_MODE, process.env);
   const consoleDispatch = process.env.HC_CONSOLE_DISPATCH;
   if (
@@ -164,6 +211,11 @@ async function main() {
   }
   try {
     await verifyRuntime(pool, deployment?.role);
+    if (bootstrap) {
+      const store = new Store(pool, vault, Date.now, undefined, deployment);
+      await store.ready(apps[0]!, true);
+      return;
+    }
     monitoring = await startDiagnostics(HC_MODE, apps, HC_DB, pool);
     const store = new Store(pool, vault, Date.now, monitoring?.obs, deployment);
     if (HC_MODE === "api" || HC_MODE === "all")

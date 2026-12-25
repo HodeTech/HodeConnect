@@ -2,11 +2,17 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
-import { rmSync, existsSync, renameSync } from "node:fs";
+import { rmSync, existsSync, linkSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { createExplorer } from "../../dist/scripts/explorer/server.js";
 import { randomToken } from "../../dist/src/access/registry.js";
-import { state, checkAWS, sessions, reviewWindow } from "./aws.mjs";
+import {
+  state,
+  checkAWS,
+  sandboxReady,
+  sessions,
+  reviewWindow,
+} from "./aws.mjs";
 import { controller, database } from "./database.mjs";
 import {
   runtime,
@@ -152,6 +158,8 @@ async function start() {
     ready: async () =>
       !closing &&
       !pending &&
+      (await sandboxReady().catch(() => false)) &&
+      !pending &&
       (await gate.ready()) &&
       !closing &&
       reviewWindow(lastCheck).fresh,
@@ -261,7 +269,10 @@ try {
   if (dir) {
     const audit = join(dir, "staff-audit");
     if (existsSync(audit))
-      renameSync(audit, join(state, "audit-" + Date.now() + ".jsonl"));
+      linkSync(
+        audit,
+        join(state, "audit-" + Date.now() + "-" + randomToken() + ".jsonl"),
+      );
     rmSync(dir, { recursive: true, force: true });
   }
 }

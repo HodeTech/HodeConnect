@@ -1,5 +1,9 @@
 # Yeni bir HodeTech ürününü bağlama
 
+**İlk ürün bağlantısı** [M4d kabulünü](../roadmap/phases/04d-application-access/qualification.md) bekler. [Uygulama ve Erişim Yönetimi](../roadmap/phases/04d-application-access/portal.md) mevcut personel panelinde yerelde sınandı. Yeni kapsam kapalı başlar. [İmzalı bağ kurulumu](../runbooks/private.md) tamamlandıktan sonra panelden denetim açın ve ürün sunucusunda [`pnpm mail:check --probe`](email.md) çalıştırın. Bu denetim gönderim yetkisi vermez.
+
+[E-posta entegrasyonundaki](email.md) `pnpm mail:check` ile ilk gönderimden önce kapsam ve yayın seçimini doğrulayın. Test ve canlı anahtarları ayrı tutun.
+
 **Kapsam.** Bu rehber yerel geliştirmeden kontrollü açılışa kadar ekiplerin devir noktalarını tanımlar. Bugün yalnızca geliştirme ortamı ve `sink` ile başlayın. [Uygulanan API](../integration.md) altı işlem sunuyor. Marka ve temel ürün kaydı operatöre aittir. Geliştirme ortamındaki `sink` için ayrı `templates.manage` yetkisiyle [şablon yönetimi](template-library.md) kullanılabilir.
 
 **Özel bağlantı.** [Kurulum](../runbooks/private.md) sırasında uygulama sertifikasının parmak izi ile sunucu anahtarı aynı kapsama bağlanır. Ortam, marka ve gönderici bilgisini HTTP başlıklarıyla değiştirmeyin. 429 yanıtında `Retry-After` süresini bekleyin. [İşleme göre tekrar kurallarını](../application-api.md) uygulayın. Rota durduğunda 202 alan iş kuyrukta bekleyebilir. Gönderim ayrıldıktan sonra yeni bir engel veya çelişkili kanıt gelirse iş inceleme için belirsiz kalabilir. Durumu ve olayları izleyin. Belgelenen süreyi aşan bir iş için yeni bir anahtar üretmeyin.

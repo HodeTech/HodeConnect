@@ -1,3 +1,4 @@
+import { stoppedSql } from "../access/control.js";
 import { observeConnectionLoss } from "../access/database.js";
 import { profileLimits } from "../access/domains.js";
 import { join } from "node:path";
@@ -22,7 +23,7 @@ export async function snapshot(pool: Pool, app: App) {
     const { rows } = await db.query<Snapshot>(
       `with available as (
     select profile,extract(epoch from statement_timestamp()-due)::float8 as age from public.hm_message
-    where scope=$1 and state in ('queued','scheduled','retry_wait') and due<=statement_timestamp() and deadline>statement_timestamp()
+    where scope=$1 and state in ('queued','scheduled','retry_wait') and not content_revoked and payload is not null and due<=statement_timestamp() and deadline>statement_timestamp()
    ), classes as (
      select p.profile,count(a.age)::int as ready,coalesce(max(a.age),0) as oldest
      from unnest(array['accounts','alerts','billing']) p(profile)
@@ -42,7 +43,7 @@ export async function snapshot(pool: Pool, app: App) {
     coalesce((select max(age) from outstanding where state='unknown'),0) as unknown,
     (select count(*)::int from outstanding where state='unknown') as held,
     coalesce((select max(age) from outstanding where state in ('submitted','delayed')),0) as awaiting,
-    coalesce((select action='pause' from public.hm_control where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused from public.hm_window() w`,
+    ${stoppedSql} or coalesce((select action='pause' from public.hm_control where scope=$1 and action in ('pause','resume') order by revision desc limit 1),false) as paused from public.hm_window() w`,
       [scope(app), profileLimits(app)],
     );
     await db.query("commit");
@@ -126,34 +127,7 @@ export function diagnostics(
 export function clockHealthy(primary: Date, now = Date.now()) {
   return Math.abs(+primary - now) <= 2000;
 }
-export async function startDiagnostics(
-  role: Role,
-  apps: App[],
-  connectionString: string,
-  runtime: Pool,
-) {
-  const mode = process.env.HC_OBSERVABILITY;
-  if (!mode || mode === "off") {
-    if (process.env.HC_OTLP === "on")
-      throw new Error("OTLP requires monitoring");
-    return;
-  }
-  const container = mode === "demo-network";
-  if (mode !== "local" && !container)
-    throw new Error("Invalid monitoring mode");
-  if (
-    container &&
-    apps.some((a) => a.environment !== "development" || a.route.type !== "sink")
-  )
-    throw new Error("Demo network is synthetic only");
-  const tlsDir = process.env.HC_METRICS_TLS_DIR;
-  const isolated = process.env.HC_PRIVATE === "yes";
-  if (
-    (isolated && (!tlsDir || role === "all")) ||
-    (container && (tlsDir || role === "intake")) ||
-    ((isolated || tlsDir) && process.env.HC_OTLP === "on")
-  )
-    throw new Error("Invalid private telemetry settings");
+function checkTrust(tlsDir: string | undefined) {
   const apiDir = process.env.HC_API_TLS_DIR;
   if (tlsDir && apiDir) {
     if (tlsDir === apiDir) throw new Error("Separate TLS trust roots required");
@@ -172,6 +146,40 @@ export async function startDiagnostics(
     if (roots(tlsDir).some((fp) => apiRoots.has(fp)))
       throw new Error("Separate TLS trust roots required");
   }
+}
+function checkMode(mode: string, role: Role, apps: App[]) {
+  const container = mode === "demo-network";
+  if (mode !== "local" && !container)
+    throw new Error("Invalid monitoring mode");
+  if (
+    container &&
+    apps.some((a) => a.environment !== "development" || a.route.type !== "sink")
+  )
+    throw new Error("Demo network is synthetic only");
+  const tlsDir = process.env.HC_METRICS_TLS_DIR;
+  const isolated = process.env.HC_PRIVATE === "yes";
+  if (
+    (isolated && (!tlsDir || role === "all")) ||
+    (container && (tlsDir || role === "intake")) ||
+    ((isolated || tlsDir) && process.env.HC_OTLP === "on")
+  )
+    throw new Error("Invalid private telemetry settings");
+  checkTrust(tlsDir);
+  return { tlsDir, container, isolated };
+}
+export async function startDiagnostics(
+  role: Role,
+  apps: App[],
+  connectionString: string,
+  runtime: Pool,
+) {
+  const mode = process.env.HC_OBSERVABILITY;
+  if (!mode || mode === "off") {
+    if (process.env.HC_OTLP === "on")
+      throw new Error("OTLP requires monitoring");
+    return;
+  }
+  const { tlsDir, container, isolated } = checkMode(mode, role, apps);
   if (apps.length > 16 || new Set(apps.map((a) => a.environment)).size !== 1)
     throw new Error("Separate telemetry environments or split registry");
   const tokenFile = process.env.HC_METRICS_TOKEN_FILE;
@@ -181,7 +189,8 @@ export async function startDiagnostics(
     throw new Error("Separate product and scrape credentials");
   const port = Number(
     process.env.HC_METRICS_PORT ??
-      (role === "worker" ? 9465 : role === "intake" ? 9466 : 9464),
+      { worker: 9465, intake: 9466, api: 9464, all: 9464 }[role] ??
+      9464,
   );
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
     throw new Error("Invalid metrics port");

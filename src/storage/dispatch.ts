@@ -18,6 +18,7 @@ import { ensureCurrent } from "./catalog.js";
 import { canaryContent, pinned, type Binding } from "./library.js";
 import { randomInt } from "node:crypto";
 import { type App } from "../access/registry.js";
+import { bound, binding as identity, specFor } from "../access/binding.js";
 import { policy } from "../access/control.js";
 import { Vault, opaque } from "../access/vault.js";
 import { Problem } from "../messages/model.js";
@@ -37,6 +38,7 @@ import {
 import type { DispatchResult } from "../../contracts/provider.js";
 type Job = Row &
   Binding & {
+    secondary: boolean;
     safety_tags: string[];
     content_revoked: boolean;
     payload_version: number;
@@ -93,6 +95,8 @@ async function nextJob(
   ensureCurrent(t, app);
   if (t.catalog.payload_version !== vault.version)
     throw new Error("Stale worker key");
+  await bound(t.db, app, undefined, true);
+  if (identity(app)?.policy.mode === "check") return;
   if (!app.enabled || (await policy(t.db, t.s)).paused) return;
   // A stale process must not even reject or erase a newer job.
   if (t.epoch !== undefined) if (!(await verifyGate(t, app, t.epoch))) return;
@@ -103,13 +107,20 @@ async function nextJob(
     app.route.type === "ses-canary"
       ? "and (state='retry_wait' or not exists(select 1 from hm_message where scope=$1 and state='retry_wait'))"
       : "";
+  const spec = specFor(app);
+  const params: unknown[] = [s, waiting, now, skipped];
+  let filter = "";
+  if (spec) {
+    params.push(spec.grants, spec.copies, spec.keys.includes("messages.write"));
+    filter +=
+      " and grant_ref=any($5::text[]) and (not has_copies or $6) and $7 and policy_revision is not null";
+  }
+  if (target !== undefined) filter += " and id=$" + params.push(target);
   return (
     await db.query<Job>(
-      `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
-   ${retryOnly} and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${target === undefined ? "" : "and id=$5"} order by priority,due,id limit 1 for update`,
-      target === undefined
-        ? [s, waiting, now, skipped]
-        : [s, waiting, now, skipped, target],
+      `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags,secondary from hm_message where scope=$1 and state=any($2)
+   ${retryOnly} and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${filter} order by priority,due,id limit 1 for update`,
+      params,
     )
   ).rows[0];
 }
@@ -162,6 +173,23 @@ async function prepareMail(
     content.source,
   );
 }
+async function withinSignedLimits(t: Tx, app: App, cost: number) {
+  const { db } = t;
+  // The shared application pool is locked above. Reuse its historical usage,
+  // including opening balances and unsettled attempts from older policies.
+  const spec = specFor(app);
+  if (spec) {
+    const ok = await db.query(
+      `select statement_timestamp() instant from hm_window() where daily<$1
+       and opening+(ledger#>>'{held,micros}')::bigint+(ledger#>>'{debit,micros}')::bigint+$2::bigint<=$3
+       and not exists(select from hm_ledger where scope=$4 and created>date_trunc('milliseconds',statement_timestamp())-interval '1 second' offset $5 limit 1)`,
+      [spec.day, cost, spec.monthlyMicros, t.s, spec.second - 1],
+    );
+    if (!ok.rowCount) return false;
+    t.now = ok.rows[0].instant;
+  }
+  return true;
+}
 async function reserveMail(
   t: Tx,
   app: App,
@@ -180,7 +208,10 @@ async function reserveMail(
   const limits = capacity(app, mail.from.address);
   if (!limits) return;
   const cost = estimate(limits.tariff, bytes);
-  if (Object.values(limits.limits).some((c) => cost > c.monthlyMicros)) {
+  if (
+    cost > (specFor(app)?.monthlyMicros ?? Infinity) ||
+    Object.values(limits.limits).some((c) => cost > c.monthlyMicros)
+  ) {
     await move(t, r, "failed", "policy");
     return;
   }
@@ -199,6 +230,8 @@ async function reserveMail(
     if (Math.abs(+t.now - clock()) > 2000) throw new Error("Clock drift");
     if (!(await verifyGate(t, app, t.epoch))) return;
   }
+  if (t.now < r.deadline && !(await withinSignedLimits(t, app, cost)))
+    return { deferred: r.profile };
   if (t.now >= r.deadline) {
     await move(t, r, "expired", "expiry");
     return;
@@ -209,7 +242,7 @@ async function reserveMail(
   )
     return { deferred: r.profile };
   await move(t, r, "dispatching", "dispatch", { attempt });
-  return { ...mail, traceParent: r.trace_parent };
+  return { ...mail, secondary: r.secondary, traceParent: r.trace_parent };
 }
 async function retry(t: Tx, r: Row, due: Date) {
   const dispute = await t.db.query(

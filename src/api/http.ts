@@ -1,4 +1,5 @@
 import { createServer as secureServer } from "node:https";
+import { binding, matchPeer } from "../access/binding.js";
 import { tlsConfig, workload } from "../access/tls.js";
 import { scopeHeader, previousScopeHeader } from "../shared/protocol.js";
 import { libraryRoute } from "./library.js";
@@ -46,15 +47,13 @@ async function body(req: IncomingMessage) {
   }
   return decode(Buffer.concat(chunks));
 }
-async function route(
+function checkHeaders(
   req: IncomingMessage,
-  res: ServerResponse,
   caller: ReturnType<typeof authenticate>,
-  store: Store,
-  parent?: string,
 ) {
   for (const header of [
     "authorization",
+    "x-hodeconnect-probe",
     "content-type",
     "idempotency-key",
     "content-encoding",
@@ -78,23 +77,122 @@ async function route(
     previous = req.headers[previousScopeHeader];
   if (current !== undefined && previous !== undefined) bad();
   const expected = current ?? previous;
-  if (caller.app.environment === "production" && !current)
+  if (
+    (caller.app.environment === "production" || binding(caller.app)) &&
+    !current
+  )
     throw new Problem(403, "forbidden");
   if (expected !== undefined && expected !== scope(caller.app))
     throw new Problem(403, "forbidden");
-  const { key } = caller;
-  const need = (right: Right) => {
-    if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
-  };
+  return current;
+}
+function parseTarget(req: IncomingMessage) {
   const raw = req.url ?? "";
   if (!raw.startsWith("/") || raw.includes("#")) bad();
   const [path, query] = raw.split("?", 2);
   if (raw.indexOf("?") !== raw.lastIndexOf("?")) bad();
+  const ticket = req.headers["x-hodeconnect-probe"];
+  if (
+    ticket !== undefined &&
+    (typeof ticket !== "string" ||
+      req.method !== "GET" ||
+      !["/v1/capabilities", "/v1/templates"].includes(path ?? "") ||
+      (ticket === "pending"
+        ? path !== "/v1/capabilities"
+        : !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+            ticket,
+          )))
+  )
+    bad();
+  return { path, query, ticket };
+}
+function eventPage(
+  query: string | undefined,
+  store: Store,
+  caller: ReturnType<typeof authenticate>,
+) {
+  const params = new URLSearchParams(query);
+  for (const k of params.keys())
+    if (!["after", "limit"].includes(k) || params.getAll(k).length !== 1) bad();
+  const limit = params.get("limit") ?? "50";
+  const after = params.get("after") ?? undefined;
+  if (
+    !/^([1-9]\d?|100)$/.test(limit) ||
+    (after !== undefined && !validCursor(after))
+  )
+    bad();
+  return store.events(caller, after, Number(limit));
+}
+function messageRoute(
+  path: string | undefined,
+  method: string | undefined,
+  store: Store,
+  caller: ReturnType<typeof authenticate>,
+  need: (right: Right) => void,
+) {
+  const get = method === "GET",
+    post = method === "POST";
+  const match = /^\/v1\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
+  const id = match?.[1];
+  if (validId(id)) {
+    if (get && !match?.[2]) {
+      need("messages.read");
+      return store.get(caller, id);
+    }
+    if (post && match?.[2]) {
+      need("messages.cancel");
+      return store.cancel(caller, id);
+    }
+  }
+  throw new Problem(404, "missing");
+}
+async function readRoute(
+  res: ServerResponse,
+  store: Store,
+  caller: ReturnType<typeof authenticate>,
+  need: (right: Right) => void,
+  target: ReturnType<typeof parseTarget>,
+) {
+  const { path, query, ticket } = target;
+  if (typeof ticket === "string") {
+    const templates = path === "/v1/templates";
+    const { id, response: result } = await store.probe(
+      caller,
+      ticket,
+      templates,
+    );
+    res.setHeader("X-HodeConnect-Probe", id);
+    return result;
+  }
+  if (path === "/v1/capabilities") return store.describe(caller);
+  if (path === "/v1/templates") {
+    need("messages.write");
+    return store.templates(caller);
+  }
+  if (path === "/v1/events") {
+    need("events.read");
+    return eventPage(query, store, caller);
+  }
+  return messageRoute(path, "GET", store, caller, need);
+}
+async function route(
+  req: IncomingMessage,
+  res: ServerResponse,
+  caller: ReturnType<typeof authenticate>,
+  store: Store,
+  parent?: string,
+) {
+  const currentScope = checkHeaders(req, caller);
+  const { key } = caller;
+  const need = (right: Right) => {
+    if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
+  };
+  const { path, query, ticket } = parseTarget(req);
   if (
     path === "/v1/template-library" ||
     path?.startsWith("/v1/template-library/")
   ) {
-    if (!expected) throw new Problem(403, "forbidden");
+    if (!currentScope) throw new Problem(403, "forbidden");
     return libraryRoute(req, res, caller, store, () => body(req));
   }
   if (query !== undefined && path !== "/v1/events") bad();
@@ -116,39 +214,8 @@ async function route(
     Number(req.headers["content-length"] ?? 0) > 0
   )
     bad();
-  if (get && path === "/v1/capabilities") return store.describe(caller);
-  if (get && path === "/v1/templates") {
-    need("messages.write");
-    return store.templates(caller);
-  }
-  if (get && path === "/v1/events") {
-    need("events.read");
-    const params = new URLSearchParams(query);
-    for (const k of params.keys())
-      if (!["after", "limit"].includes(k) || params.getAll(k).length !== 1)
-        bad();
-    const limit = params.get("limit") ?? "50";
-    const after = params.get("after") ?? undefined;
-    if (
-      !/^([1-9][0-9]?|100)$/.test(limit) ||
-      (after !== undefined && !validCursor(after))
-    )
-      bad();
-    return store.events(caller, after, Number(limit));
-  }
-  const match = /^\/v1\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
-  const id = match?.[1];
-  if (validId(id)) {
-    if (get && !match?.[2]) {
-      need("messages.read");
-      return store.get(caller, id);
-    }
-    if (post && match?.[2]) {
-      need("messages.cancel");
-      return store.cancel(caller, id);
-    }
-  }
-  throw new Problem(404, "missing");
+  if (get) return readRoute(res, store, caller, need, { path, query, ticket });
+  return messageRoute(path, req.method, store, caller, need);
 }
 function respondError(
   req: IncomingMessage,
@@ -157,7 +224,7 @@ function respondError(
   error: unknown,
   keyAcquired: boolean,
 ) {
-  let reason: "paused" | "quota" | "throttled" | undefined;
+  let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
   const p = error instanceof Problem ? error : new Problem(503, "unavailable");
   if (!req.complete) {
     res.setHeader("Connection", "close");
@@ -167,7 +234,7 @@ function respondError(
     console.error("HodeConnect request failed", requestId);
   if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
   if (p.status === 429) reason = keyAcquired ? "quota" : "throttled";
-  if (p.status === 503 && p.retryAfter === 30) reason = "paused";
+  if (p.status === 503) reason = p.reason;
   if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
   res.statusCode = p.status;
   res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
@@ -185,7 +252,7 @@ export function server(
     let releaseSource: (() => void) | undefined,
       releaseKey: (() => void) | undefined;
     let authenticatedApp: App | undefined;
-    let reason: "paused" | "quota" | "throttled" | undefined;
+    let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
     const requestId = opaque("req");
     const observed = obs?.request(req.method, req.url, requestId);
     res.setHeader("X-Request-Id", requestId);
@@ -194,13 +261,16 @@ export function server(
     res.setHeader("Cache-Control", "no-store");
     try {
       releaseSource = sources.acquire(req.socket.remoteAddress ?? "unknown");
-      const caller = authenticate(
+      const caller: import("../access/registry.js").Caller = authenticate(
         apps,
         req.headers.authorization,
         store.clock(),
       );
-      if (tlsDir && caller.app.workload !== workload(req))
-        throw new Problem(403, "forbidden");
+      if (tlsDir) {
+        caller.peer = workload(req);
+        if (!matchPeer(caller, caller.peer, store.clock()))
+          throw new Problem(403, "forbidden");
+      }
       authenticatedApp = caller.app;
       releaseKey = keys.acquire(caller.key.sha256);
       res.end(

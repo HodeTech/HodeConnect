@@ -1,0 +1,31 @@
+<section id="login" class="card">
+  <div class="eyebrow">HodeConnect · Local</div>
+  <h1>Personel girişi</h1>
+  <p></p>
+  <form>
+    <label for="field-actor"
+      ><span>Kullanıcı</span
+      ><input name="actor" id="field-actor" required autocomplete="username"
+    /></label>
+    <label for="field-password"
+      ><span>Parola</span
+      ><input
+        name="password"
+        id="field-password"
+        type="password"
+        required
+        autocomplete="current-password"
+    /></label>
+    <label for="field-code"
+      ><span>Doğrulama kodu</span
+      ><input
+        name="code"
+        id="field-code"
+        inputmode="numeric"
+        pattern="[0-9]{6}"
+        required
+        autocomplete="one-time-code"
+    /></label>
+    <button class="primary"></button>
+  </form>
+</section>

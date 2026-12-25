@@ -19,7 +19,7 @@ if (
   process.argv.length !== 2 &&
   !(process.argv.length === 3 && process.argv[2] === "check")
 )
-  throw Error("Usage: node scripts/observe.mjs [check]");
+  throw new Error("Usage: node scripts/observe.mjs [check]");
 const check = process.argv[2] === "check";
 if (check)
   execFileSync(
@@ -36,6 +36,7 @@ mkdirSync(".local", { recursive: true, mode: 0o700 });
 const dir = mkdtempSync(resolve(".local/lab-"));
 const env = {
   ...process.env,
+  PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
   HC_LAB_DIR: dir,
   HC_LAB_UID: String(process.getuid()),
   HC_LAB_MASTER: random(),
@@ -72,7 +73,7 @@ async function until(fn, reason, seconds = 60) {
     } catch {}
     await pause(1000);
   }
-  throw Error(reason);
+  throw new Error(reason);
 }
 const probe = (...args) =>
   inside("scripts/observe-proof.mjs", ...args) === "ok";
@@ -147,9 +148,10 @@ try {
  grant select,insert,update,delete on hm_message to hodeconnect;
  grant select,insert,delete on hm_event to hodeconnect;
  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;
- grant select on hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
+  grant select,update(opened,completed) on hm_probe to hodeconnect;
+grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
  grant select,insert on hm_key to hodeconnect;
- grant execute on function hm_check,hm_trust,hm_publish,hm_policies,hm_window,hm_prune_usage to hodeconnect;
+ grant execute on function hm_check,hm_trust,hm_budget,hm_publish,hm_policies,hm_window,hm_prune_usage to hodeconnect;
  grant select,insert on hm_review,hm_attempt_receipt to hodeconnect;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;`,
   );

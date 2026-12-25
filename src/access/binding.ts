@@ -1,0 +1,405 @@
+import { accessWitness, credentialId, certificateId } from "./control.js";
+import { createPublicKey, verify } from "node:crypto";
+import { canonicalize } from "json-canonicalize";
+import type { Pool, PoolClient } from "pg";
+import { z } from "zod";
+import { fingerprint, fullScope } from "../platform/plan.js";
+import { scope, type App, type Caller } from "./registry.js";
+import { Problem } from "../messages/model.js";
+import { proposal } from "./proposal.js";
+import { eligible, evidence } from "./provider.js";
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const counter = z.int().positive().max(2147483647);
+const policy = z.strictObject({
+  scope: fullScope,
+  registry: hash,
+  epoch: counter,
+  afterStop: z
+    .string()
+    .regex(/^[1-9]\d{0,17}$/)
+    .optional(),
+  issuer: hash,
+  validUntil: z.iso.datetime(),
+  mode: z.enum(["check", "active"]),
+  revision: counter,
+  proposal: hash,
+  request: z
+    .strictObject({ operation: z.uuid(), generation: z.uuid(), spec: proposal })
+    .optional(),
+  provider: evidence.optional(),
+  trust: hash,
+});
+import { verifyPrivileges } from "./database.js";
+const extra = z
+  .array(z.strictObject({ credential: hash, certificate: hash }))
+  .max(4)
+  .optional();
+const leaf = z.strictObject({
+  policy: hash,
+  generation: counter,
+  notBefore: z.iso.datetime(),
+  expires: z.iso.datetime(),
+  certificate: hash,
+  credential: hash,
+  extra,
+  previous: z
+    .strictObject({
+      certificate: hash,
+      credential: hash,
+      extra,
+      until: z.iso.datetime(),
+    })
+    .optional(),
+});
+const record = z.strictObject({
+  policy,
+  approval: z.string(),
+  leaf,
+  signature: z.string(),
+});
+type Binding = z.infer<typeof record> & { digest: string; root: string };
+const current = new WeakMap<App, Binding>();
+export const specFor = (app: App) => binding(app)?.policy.request?.spec;
+export const binding = (app: App) => current.get(app);
+type ExtraSlots = z.infer<typeof extra>;
+const pairPin = ({
+  certificate,
+  credential,
+  extra,
+}: {
+  certificate: string;
+  credential: string;
+  extra?: ExtraSlots;
+}) => fingerprint({ certificate, credential, extras: extra ?? [] });
+function signed(pem: string, data: unknown, signature: string) {
+  const key = createPublicKey(pem);
+  if (
+    key.asymmetricKeyType !== "ed25519" ||
+    !verify(
+      null,
+      Buffer.from(canonicalize(data)),
+      key,
+      Buffer.from(signature, "base64url"),
+    )
+  )
+    throw new Error("Invalid authority");
+  return fingerprint(
+    key.export({ type: "spki", format: "der" }).toString("base64"),
+  );
+}
+function verifyRequest(
+  app: App,
+  p: Binding["policy"],
+  now: number,
+  end: number,
+) {
+  const request = p.request;
+  if (
+    !request &&
+    (app.environment === "production" || p.mode === "active" || p.provider)
+  )
+    throw new Error("Missing application policy");
+  if (request) {
+    if (
+      fingerprint({
+        scope: p.scope,
+        phase: "requested",
+        revision: p.revision,
+        ...request,
+      }) !== p.proposal ||
+      (p.mode === "active" &&
+        !eligible(app, request.spec, p.provider, now, end))
+    )
+      throw new Error("Unapproved application policy");
+  }
+}
+function verifySlot(
+  app: App,
+  pair: { credential: string; certificate: string },
+  request: Binding["policy"]["request"],
+  until: number,
+) {
+  const key = app.credentials.find((k) => k.sha256 === pair.credential);
+  if (
+    key?.scopes.length !== 1 ||
+    (request && !request.spec.keys.includes(key.scopes[0]!)) ||
+    Date.parse(key.expiresAt) < until
+  )
+    throw new Error("Invalid workload credential");
+  // Keep the explicit production review as a ceiling until the next independent release.
+  if (app.route.type !== "sink" && pair.certificate !== app.workload)
+    throw new Error("Review the provider workload");
+}
+function verifySlots(
+  app: App,
+  l: Binding["leaf"],
+  request: Binding["policy"]["request"],
+  end: number,
+) {
+  for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
+    const seen = new Set<string>();
+    for (const pair of [group, ...(group.extra ?? [])]) {
+      if (seen.has(pair.credential)) throw new Error("Duplicate slot");
+      seen.add(pair.credential);
+      verifySlot(
+        app,
+        pair,
+        request,
+        "until" in group ? Date.parse(group.until) : end,
+      );
+    }
+  }
+}
+export function verifyBinding(
+  app: App,
+  input: unknown,
+  root: string,
+  issuer: string,
+  epoch: number,
+  trust: string,
+  {
+    expectedRoot,
+    now = Date.now(),
+  }: { expectedRoot?: string | undefined; now?: number } = {},
+): Binding {
+  const r = record.parse(input);
+  const p = r.policy,
+    l = r.leaf;
+  const owner = signed(root, p, r.approval),
+    agent = signed(issuer, l, r.signature);
+  const start = Date.parse(l.notBefore),
+    end = Date.parse(l.expires);
+  if (
+    !app.workload ||
+    !app.enabled ||
+    owner === agent ||
+    ((app.environment === "production" || expectedRoot !== undefined) &&
+      owner !== expectedRoot) ||
+    p.issuer !== agent ||
+    p.scope !== scope(app) ||
+    p.registry !== fingerprint(app) ||
+    p.epoch !== epoch ||
+    p.trust !== trust ||
+    l.policy !== fingerprint(p) ||
+    start > now ||
+    end <= now ||
+    end > Date.parse(p.validUntil) ||
+    end - start > 86400000
+  )
+    throw new Error("Binding mismatch");
+  verifyRequest(app, p, now, end);
+  verifySlots(app, l, p.request, end);
+  if (
+    l.previous &&
+    (l.generation === 1 ||
+      Date.parse(l.previous.until) <= start ||
+      Date.parse(l.previous.until) > Math.min(start + 900000, end) ||
+      l.previous.certificate === l.certificate ||
+      l.previous.credential === l.credential)
+  )
+    throw new Error("Invalid overlap");
+  return { ...r, root: owner, digest: fingerprint({ policy: p, leaf: l }) };
+}
+export function installBinding(
+  app: App,
+  ...args: Parameters<typeof verifyBinding> extends [App, ...infer R]
+    ? R
+    : never
+) {
+  const verified = verifyBinding(app, ...args);
+  for (const extra of [verified.leaf.extra, verified.leaf.previous?.extra])
+    if (extra) {
+      extra.forEach(Object.freeze);
+      Object.freeze(extra);
+    }
+  if (verified.leaf.previous) Object.freeze(verified.leaf.previous);
+  Object.freeze(verified.leaf);
+  function freeze(x: unknown) {
+    if (x && typeof x === "object") {
+      Object.values(x).forEach(freeze);
+      Object.freeze(x);
+    }
+  }
+  freeze(verified.policy);
+  Object.freeze(verified);
+  current.set(app, verified);
+  return verified;
+}
+export function matchPeer(caller: Caller, peer: string, now: number) {
+  const l = binding(caller.app)?.leaf;
+  if (!l) return caller.app.workload === peer;
+  const pair = (x: {
+    certificate: string;
+    credential: string;
+    extra?: ExtraSlots;
+  }) =>
+    [x, ...(x.extra ?? [])].some(
+      (p) => p.certificate === peer && p.credential === caller.key.sha256,
+    );
+  return (
+    now >= Date.parse(l.notBefore) &&
+    now < Date.parse(l.expires) &&
+    (pair(l) ||
+      !!(l.previous && now < Date.parse(l.previous.until) && pair(l.previous)))
+  );
+}
+// The service scope lock is already held. The authoritative head never falls
+// back to a previous generation when the newest record expires.
+export async function bound(
+  db: PoolClient,
+  app: App,
+  caller?: Caller,
+  check = false,
+) {
+  const state = binding(app);
+  const row = (
+    await db.query(
+      "select digest,mode,generation,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
+      [scope(app)],
+    )
+  ).rows[0];
+  if (!row && !state) return;
+  if (
+    !state ||
+    !row ||
+    state.digest !== row.digest ||
+    state.leaf.generation !== row.generation ||
+    Date.parse(state.leaf.expires) !== +row.expires ||
+    Date.parse(state.leaf.notBefore) > +row.observed ||
+    +row.expires <= +row.observed ||
+    state.policy.mode !== row.mode ||
+    (!check && row.mode !== "active") ||
+    (caller && (!caller.peer || !matchPeer(caller, caller.peer, +row.observed)))
+  )
+    throw new Problem(403, "forbidden");
+}
+async function verifyArchived(db: PoolClient, s: string, b: Binding) {
+  const request = b.policy.request;
+  if (request) {
+    await db.query("select pg_advisory_xact_lock_shared(78001,1)");
+    await db.query(
+      "select set_config('hc.anchor',$1,true),pg_advisory_xact_lock(78002,hashtext($1))",
+      [s],
+    );
+    if (
+      !(
+        await db.query(
+          "select from staff.requested where scope=$1 and revision=$2 and generation=$3 and operation=$4 and digest=$5",
+          [
+            s,
+            b.policy.revision,
+            request.generation,
+            request.operation,
+            b.policy.proposal,
+          ],
+        )
+      ).rowCount
+    )
+      throw new Error("Missing current archived request");
+  }
+}
+export async function publishBinding(pool: Pool, app: App) {
+  const b = binding(app);
+  if (!b) throw new Error("Missing binding");
+  const db = await pool.connect();
+  try {
+    await db.query("begin;set local lock_timeout='3s'");
+    const s = scope(app);
+    const request = b.policy.request;
+    await verifyArchived(db, s, b);
+    await db.query(
+      "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
+      [s],
+    );
+    if (!(await verifyPrivileges(db, "platform")))
+      throw new Error("Unverified publisher");
+    if (app.environment === "production")
+      await accessWitness(db, s, process.env.HC_ACCESS_WITNESS ?? "");
+    const old = (
+      await db.query(
+        "select digest,generation,pair,authority,epoch,mode,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
+        [s],
+      )
+    ).rows[0];
+    if (
+      b.policy.provider &&
+      !(
+        await db.query(
+          "select from (select clock_timestamp() t) q where t >= $1::timestamptz",
+          [b.policy.provider.observed],
+        )
+      ).rowCount
+    )
+      throw new Error("Future observation");
+    if (
+      old?.digest === b.digest &&
+      (
+        await db.query(
+          `select from hm_binding b where b.scope=$1 and b.digest=$2 and exists(
+       select from hm_control c where c.scope=b.scope and ((c.action='stop' and c.revision>b.after_stop)
+       or exists(select from jsonb_array_elements(b.identities) i where c.credential_id in (i->>'key',i->>'certificate'))))`,
+          [s, b.digest],
+        )
+      ).rowCount
+    )
+      throw new Error("Stopped identity");
+    if (old?.digest !== b.digest) {
+      // An overlap can carry only the last live identity forward, and never
+      // extend its approved lifetime or promote a check-only identity.
+      const previous = b.leaf.previous;
+      if (
+        previous &&
+        (!old ||
+          old.pair !== pairPin(previous) ||
+          old.authority !== b.leaf.policy ||
+          old.epoch !== b.policy.epoch ||
+          old.mode !== b.policy.mode ||
+          Date.parse(previous.until) > +old.expires ||
+          +old.observed >= Date.parse(previous.until))
+      )
+        throw new Error("Unapproved overlap");
+      await db.query(
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
+        [
+          s,
+          b.leaf.generation,
+          b.digest,
+          pairPin(b.leaf),
+          b.policy.epoch,
+          b.policy.revision,
+          b.policy.proposal,
+          b.leaf.expires,
+          b.policy.mode,
+          b.leaf.policy,
+          request?.spec.monthlyMicros,
+          request?.spec.route ?? app.route.type,
+          JSON.stringify(
+            [b.leaf, ...(b.leaf.previous ? [b.leaf.previous] : [])].flatMap(
+              (group) =>
+                [group, ...(group.extra ?? [])].map((pair) => ({
+                  key: credentialId(pair.credential),
+                  certificate: certificateId(pair.certificate),
+                  ...("until" in group ? { until: group.until } : {}),
+                })),
+            ),
+          ),
+          fingerprint({
+            registry: b.policy.registry,
+            trust: b.policy.trust,
+            issuer: b.policy.issuer,
+            root: b.root,
+          }),
+          b.policy.afterStop ?? "0",
+          b.policy.registry,
+        ],
+      );
+    } else if (+old.observed >= +old.expires)
+      throw new Error("Expired binding");
+    await db.query("commit");
+  } catch (e) {
+    await db.query("rollback").catch(() => {});
+    throw e;
+  } finally {
+    db.release();
+  }
+}

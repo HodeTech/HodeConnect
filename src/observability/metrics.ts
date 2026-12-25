@@ -359,16 +359,17 @@ export class Observability {
         0,
       );
     }
-    this.http.inc(
-      {
-        ...tags,
-        operation: "submit",
-        status: "503",
-        status_family: "5xx",
-        reason: "paused",
-      },
-      0,
-    );
+    for (const reason of ["paused", "budget"] as const)
+      this.http.inc(
+        {
+          ...tags,
+          operation: "submit",
+          status: "503",
+          status_family: "5xx",
+          reason,
+        },
+        0,
+      );
     this.http.inc(
       {
         ...tags,
@@ -405,7 +406,8 @@ export class Observability {
       finish: (
         status: number,
         app?: App,
-        reason: "paused" | "quota" | "throttled" | "normal" = "normal",
+        reason:
+          "budget" | "paused" | "quota" | "throttled" | "normal" = "normal",
       ) =>
         this.record(() => {
           const tags = {

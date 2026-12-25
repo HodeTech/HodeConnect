@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-12** · [Template management](docs/integrations/template-library.md) requires the current scope header even for local unbound clients. The portal keeps connection details available across application tabs.
+
+- **25 December 2026 · M4d-12** · [Follow-up checks](docs/roadmap/phases/04d-application-access/pr4-review.md) validate the staff OpenAPI examples and clarify access changes, the last permanent admin and sending pauses.
+
+- **25 December 2026 · M4d-12, M4c-02…10** · [PR 4 review](docs/roadmap/phases/04d-application-access/pr4-review.md). Pair the single-host TLS listener with HAProxy PROXY v2, reapply role grants, review the new state binding and supply a directory sequence floor for recovery. Staff edits survive transient profile errors. A missing operation can be closed explicitly. [Account status](docs/runbooks/amazon.md) now requires `HC_EXPECTED_AWS_ACCOUNT`. Probe documentation changes the offline catalog lock. Preserve the previous release and lock together.
+
+- **25 December 2026 · PR 4 follow-up** · [Full analysis](docs/roadmap/phases/04d-application-access/pr4-review.md). Restricted local tool paths, checked single-host peer boundaries, clarified staff recovery and preserved the staff 002 migration digest. Rehearse recovery with the owner and stop all panel and sync processes first.
+
+- **25 December 2026 · PR 4** · [Review and remaining gates](docs/roadmap/phases/04d-application-access/pr4-review.md). Production now requires independent root and control pins. Review the [ordered private upgrade](docs/engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade), operator grants and sandbox role requirements. The portal distinguishes confirmed, pending and conflicting writes. Updated the catalog reference for the clarified expected-scope description. Added separate process checks for signed access, conflict focus and isolated session policy tests. Documented first installation before the control stream exists and split role decisions, binding checks and audit fields for review. Isolated the local database bootstrap file and separated portal forms, access checks and diagnostics.
+
+- **25 December 2026 · M4d-02** · The [Applications workspace](docs/roadmap/phases/04d-application-access/portal.md) separates installed applications from drafts, shows the selected environment and access state, and supports three-step registration, four-step settings and exact USD input. [Staff guide](docs/runbooks/staff.md). No API or migration change.
+
+- **25 December 2026 · M4d-01…12** · [Four implementation steps and eight local review rounds](docs/roadmap/phases/04d-application-access/README.md). Apply the [staff 003 and service 011 upgrade](docs/engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade) before starting the new binaries. Production requires [signed access bindings](docs/runbooks/private.md). [Field acceptance](docs/roadmap/phases/04d-application-access/qualification.md) and product rollout remain open.
+
+- **M4d-10…12** · [Kapsama bağlı bağlantı denetimi, sertifika iptali ve kalıcı durdurma](docs/roadmap/phases/04d-application-access/qualification.md)
+
+- **M4d-07…09** · [İmzalı uygulama talebi, iki sentetik rota, DNS ve tahsis denetimi](docs/roadmap/phases/04d-application-access/providers.md)
+
+- **M4d-04…06** · [Protected single-node profile, gated access generations and staged workload certificates](docs/roadmap/phases/04d-application-access/infrastructure.md)
+
+- **M4d-01…03** · [Scoped application drafts, immutable requests and the bilingual setup flow](docs/roadmap/phases/04d-application-access/portal.md)
+
+- **25 December 2026 · M4d-04, M4d-12** · [Plan one CX23 for the first low-volume production workload](docs/roadmap/phases/04d-application-access/infrastructure.md), including off-host recovery, budget and CX33 rescale criteria. The existing four-node OpenTofu module remains unchanged.
+
+- **25 December 2026 · M4d-01…12** · [Proposed application identity, private connectivity and routing plan](docs/roadmap/phases/04d-application-access/README.md) and [new acceptance criteria](docs/roadmap/acceptance.md#m4d-plan). This entry covers the original planning revision.
+- **M3-01, M3-05** · [Stockholm SES access granted](docs/roadmap/phases/03-ses/qualification.md#production-access-granted). The existing sandbox launcher rejects this account. Application dispatch remains closed.
+
+- **M4c-03, M4c-05, M4c-08, M4c-09** · [Staff 002 upgrade required](docs/engineering/delivery.md#staff-schema-002). Administrators inherit all permitted application tasks. Direct grants, invitations with recipient acceptance and independent employee role reviews use separate flows.
+- **M4c-06, M4c-07** · [Product switcher, user directory, branded template library, delivery queues, message history and finance reconciliation with scoped CSV](docs/roadmap/phases/04c-platform/experience.md).
+
+- **M4c-07** · [Keep an existing demo running when a local port is occupied and use the actual loopback callback](docs/roadmap/phases/04c-platform/experience.md).
+
+- **25 December 2026 · M4c-06…08, M4b-03…04** · [Shared task screens](docs/roadmap/phases/04c-platform/experience.md), one-command synthetic portal and API console, message timeline, delivery and cost drilldown, application status and template search. Private authentication remains separate.
+- **M4c-02, M4c-08, M3-01, M3-05** · [Private inventory handoff](docs/roadmap/phases/04c-platform/delivery.md), [backend integration guide and working client](docs/integrations/email.md), `pnpm mail:check`, `pnpm test:integration` and [read-only account check](docs/runbooks/amazon.md). Public API and schema unchanged. No production activation.
+
+- **25 December 2026 · M4c-01…10** · [Four implementation steps and eight review rounds](docs/roadmap/phases/04c-platform/README.md) on `development`. [Local results and outstanding approvals](docs/roadmap/acceptance.md#m4c-local-results). The product API and existing local launchers retain their contracts.
+- **M4c-01…05** · [Scoped personnel and OIDC](docs/roadmap/phases/04c-platform/access.md), persistent sessions, timed invitations, separate approvals, audit export and locked recovery. [Apply the staff schema](docs/runbooks/staff.md#m4c-özel-kurulum) after 010 with separate roles. Keep the original history and revocations on rollback.
+- **M4c-06, M4c-07** · [Bilingual role-based panel](docs/roadmap/phases/04c-platform/experience.md), keyboard flows, protected outcomes after a connection loss and smaller layout shifts. Use `pnpm demo:portal` with temporary synthetic accounts.
+- **M4c-02, M4c-08…10** · [Private infrastructure plan, guarded OCI publication, serialized migration and recovery rehearsals](docs/roadmap/phases/04c-platform/delivery.md). Independent provider, identity, usability and environment approvals remain open. Publication, production writes and outbound delivery stay separate.
+
+- **24 December 2026 · M2-10, M3-02…03, M3-05, M4-01…05, M4b-01…04** · [PR #3 merged](docs/roadmap/acceptance.md#pr-3-merge). All nine rollout and staff tasks have completed local implementations. The [tracker](docs/roadmap/README.md) keeps provider qualification, product rollout and staff acceptance open. No deployment or production access change.
+
 - **M3-02, M4-02, M4b-01…02** · [PR #3 follow-up](docs/roadmap/acceptance.md#pr-3-follow-up-on-38453d9). Select individual sandbox addresses per launch, paginate SES and SNS correctly and renew from the previous check’s start. Preserve interrupted database setup markers on cleanup failure. Block unrelated submissions and downstream effects during unresolved admissions. [Rollback to 009](docs/engineering/delivery.md#schema-010--m4b-02) requires compatible intake grants.
 
 - **M1-05, M2-09, M3-02, M4-01, M4b-01** · [Console and startup review](docs/roadmap/phases/02-hardening/operations.md#sonarcloud-review-of-f0f15a3) covers keyboard access, OpenAPI example verification, proxy forwarding and recovery checks. Existing plan digests remain stable.
@@ -54,7 +96,7 @@
 
 - **M1** · [REST contract and examples](docs/roadmap/phases/01-rest/implementation.md) preserve JSON errors on long-lived connections, define retry handling, validate recipient cases and distinguish private mTLS access. Reconcile expired cursors. After loss of feed order, [reset each subscriber’s revision baseline](docs/integrations/events.md) in a new feed generation before reopening. Reconcile pending effects independently of message revisions and deduplicate by product operation and action type across generations.
 - **M2** · [Delivery and accounting](docs/roadmap/phases/02-hardening/handoff.md) check all five capacity ceilings, imported spend, dispatch eligibility and estimated costs at reservation. Rejected pre-send checks release the hold without consuming a provider retry. Verified legacy complaints preserve suppression. The final check covers combined workers. Local sink delivery settles atomically. Older disputed evidence can still race a call after that check.
-- **M2** · Use the current [migration sequence](docs/engineering/delivery.md#deployment-order-through-schema-009) and [role and mount procedure](docs/runbooks/private.md). Reconcile safety and prior spend as owner. Provision intake with scoped material. API publication reconciles the active sender set without deleting historical spend. [Restore, load and release rehearsals](docs/roadmap/phases/02-hardening/operations.md) verify the target lab, recovery evidence, exact Git revision and migration inventory. Schema 007 guards state-only updates. Run the restore drill within one UTC month. Evidence checks include the root commit on a fresh history. Rebuild disposable development snapshots. Retained installations need an approved forward path.
+- **M2** · Use the current [migration sequence](docs/engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade) and [role and mount procedure](docs/runbooks/private.md). Reconcile safety and prior spend as owner. Provision intake with scoped material. API publication reconciles the active sender set without deleting historical spend. [Restore, load and release rehearsals](docs/roadmap/phases/02-hardening/operations.md) verify the target lab, recovery evidence, exact Git revision and migration inventory. Schema 007 guards state-only updates. Run the restore drill within one UTC month. Evidence checks include the root commit on a fresh history. Rebuild disposable development snapshots. Retained installations need an approved forward path.
 - **M2b** · [Monitoring](docs/roadmap/phases/02b-observability/implementation.md) checks each sender binding, includes imported spend in utilization, requires both API and worker coverage, alerts on empty worker discovery, corrects the server error denominator, tests counter resets and waits for the expected scrape targets between independent outage drills. Replace receiver read and write credentials under the updated lab procedure.
 - **M2c** · [Catalog verification](docs/roadmap/phases/02c-catalog/qualification.md) binds the UptimeFinch candidate to the revised contract. Grant withdrawal is irreversible for pending jobs. The service processes withdrawals in bounded pages.
 - **M0** · [Product review](docs/roadmap/phases/00-scope/review.md) retains the UptimeFinch migration hold and [Relavium inventory](docs/roadmap/phases/00-scope/relavium.md). [Local evidence](docs/roadmap/phases/00-scope/decisions.md) leaves product, provider and production approvals open.

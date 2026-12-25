@@ -1,5 +1,7 @@
 # Integration and operator experience
 
+**Staff portal.** [M4c user journeys](../roadmap/phases/04c-platform/experience.md) cover staff access, environment changes, error recovery, accessibility testing and measurable task outcomes.
+
 ## Design rules
 
 - Expose one stable application contract across transports. A product starts with an expiring credential, base URL, sender profile, approved template and the [working example](../../scripts/example.mjs). The operator maintains real sender and provider configuration separately.

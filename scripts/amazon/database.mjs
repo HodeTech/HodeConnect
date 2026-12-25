@@ -12,7 +12,10 @@ import { setTimeout as pause } from "node:timers/promises";
 import { Client } from "pg";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { randomToken, scope } from "../../dist/src/access/registry.js";
-import { verifyRuntime } from "../../dist/src/access/database.js";
+import {
+  verifyPrivileges,
+  verifyRuntime,
+} from "../../dist/src/access/database.js";
 import { leaseRoute } from "../../dist/src/messages/render.js";
 
 const dockerBinary = [
@@ -106,7 +109,17 @@ function discardInstall({ marker, name, path, token }, manage, container) {
       "--filter",
       "label=" + setupLabel + "=" + token,
     ]);
-  if (existsSync(path)) throw new Error("Existing installation");
+  if (existsSync(path)) {
+    // Only remove an independently identified losing container. An unreadable
+    // winner or the published container must survive a cleanup attempt.
+    const winner = JSON.parse(protectedFile(path));
+    if (
+      !/^[a-f0-9]{64}$/.test(winner.container) ||
+      !id ||
+      winner.container === id
+    )
+      throw new Error("Existing installation");
+  }
   if (id) {
     if (!/^[a-f0-9]{64}$/.test(id))
       throw new Error("Unexpected installation container");
@@ -122,23 +135,33 @@ async function install(root, path, profilePin, name, manage) {
   let container;
   try {
     if (existsSync(path)) throw new Error("Existing installation");
-    const password = randomToken();
-    container = manage(
-      [
-        "run",
-        "-d",
-        "--label",
-        setupLabel + "=" + token,
-        "--name",
-        name,
-        "-p",
-        "127.0.0.1::5432",
-        "-e",
-        "POSTGRES_PASSWORD",
-        image,
-      ],
-      { POSTGRES_PASSWORD: password },
-    );
+    // Only the first start needs a bootstrap secret. Keep it inside the
+    // container's tmpfs until the new database accepts connections.
+
+    container = manage([
+      "run",
+      "-d",
+      "--label",
+      setupLabel + "=" + token,
+      "--name",
+      name,
+      "-p",
+      "127.0.0.1::5432",
+      "--tmpfs",
+      "/run/hc-init:rw,noexec,nosuid,nodev,size=64k,mode=0700",
+      "--entrypoint",
+      "/bin/sh",
+      image,
+      "-ec",
+      'if [ ! -s "$PGDATA/PG_VERSION" ]; then umask 077; head -c 36 /dev/urandom | base64 > /run/hc-init/bootstrap; export POSTGRES_PASSWORD_FILE=/run/hc-init/bootstrap; fi; exec docker-entrypoint.sh postgres',
+    ]);
+    const password = manage([
+      "exec",
+      container,
+      "sh",
+      "-ec",
+      "until test -s /run/hc-init/bootstrap; do sleep 0.1; done; cat /run/hc-init/bootstrap",
+    ]);
     const passwords = Object.fromEntries(
       roles.map((role) => [role, randomBytes(32).toString("hex")]),
     );
@@ -164,10 +187,12 @@ async function install(root, path, profilePin, name, manage) {
           await pause(250);
         }
       }
+      manage(["exec", container, "rm", "/run/hc-init/bootstrap"]);
+      await admin.query("alter role postgres password null");
       await admin.query(
         "create role hm_migrator nosuperuser nobypassrls noinherit;grant create on database postgres to hm_migrator;grant create on schema public to hm_migrator;set role hm_migrator",
       );
-      for (let i = 1; i <= 10; i++)
+      for (let i = 1; i <= 11; i++)
         await admin.query(
           readFileSync("db/" + String(i).padStart(3, "0") + ".sql", "utf8"),
         );
@@ -182,9 +207,8 @@ async function install(root, path, profilePin, name, manage) {
         );
       await admin.query(readFileSync("db/roles.sql", "utf8"));
       await admin.query(
-        `grant select(scope) on hm_stream to hm_operator;
-        grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;
-        ` + readFileSync("db/reports.sql", "utf8"),
+        readFileSync("db/operator.sql", "utf8") +
+          readFileSync("db/reports.sql", "utf8"),
       );
     } finally {
       await admin?.end();
@@ -212,20 +236,10 @@ async function reopen(path, profilePin, name) {
     name,
   ]).split(" ");
   if (saved.container !== id) throw new Error("Database identity mismatch");
-  if (running !== "true") {
-    docker(["start", id]);
-    for (let attempt = 0; attempt < 60; attempt++) {
-      try {
-        docker(["exec", id, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]);
-        break;
-      } catch {
-        if (attempt === 59) throw new Error("Database unavailable");
-        await pause(250);
-      }
-    }
-  }
+  if (running !== "true") await restart(id);
   const port = localPort(id);
   for (const [role, login] of [
+    ["platform", "hm_platform"],
     ["reports", "hm_reports"],
     ["intake", "hm_inbox"],
     ["worker", "hm_worker"],
@@ -234,7 +248,10 @@ async function reopen(path, profilePin, name) {
     const check = client(url(login, saved.passwords[login], port));
     try {
       await check.connect();
-      await verifyRuntime(check, role);
+      if (role === "platform") {
+        if (!(await verifyPrivileges(check, role)))
+          throw new Error("Invalid platform grants");
+      } else await verifyRuntime(check, role);
     } finally {
       await check.end();
     }
@@ -254,7 +271,13 @@ function localPort(id) {
 }
 function url(role, password, port) {
   return (
-    "postgres://" + role + ":" + password + "@127.0.0.1:" + port + "/postgres"
+    "postgres://" +
+    role +
+    ":" +
+    encodeURIComponent(password) +
+    "@127.0.0.1:" +
+    port +
+    "/postgres"
   );
 }
 export async function controller(db, app, until) {
@@ -347,5 +370,18 @@ export async function controller(db, app, until) {
   } catch (e) {
     await close();
     throw e;
+  }
+}
+
+async function restart(id) {
+  docker(["start", id]);
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      docker(["exec", id, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]);
+      break;
+    } catch {
+      if (attempt === 59) throw new Error("Database unavailable");
+      await pause(250);
+    }
   }
 }

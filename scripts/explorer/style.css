@@ -144,7 +144,7 @@ select {
   border-radius: 8px;
   background: white;
   font-size: 13px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 13px;
   white-space: nowrap;
 }
@@ -386,7 +386,7 @@ h2 {
 }
 select {
   padding: 0 8px;
-  min-height: 32px;
+  min-height: 44px;
   max-width: 68%;
   color: #344462;
   font-weight: 510;
@@ -744,7 +744,7 @@ kbd {
     font-size: 13px;
   }
   .heading .outline {
-    min-height: 32px;
+    min-height: 44px;
     padding-inline: 8px;
     font-size: 12px;
   }
@@ -780,7 +780,7 @@ kbd {
     font-size: 12px;
   }
   .primary {
-    height: 39px;
+    min-height: 44px;
     padding: 0 13px;
     font-size: 13px;
   }
@@ -803,7 +803,7 @@ kbd {
   max-width: 100%;
   font: 12px var(--mono);
   width: 100%;
-  min-height: 38px;
+  min-height: 44px;
 }
 #scripts textarea {
   border: 1px solid #cbd5e5;

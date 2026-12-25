@@ -1,0 +1,137 @@
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
+import { migrations } from "./migrations.mjs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import assert from "node:assert/strict";
+const env = {
+  ...process.env,
+  PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+};
+const dirty = process.argv[2] === "--allow-dirty";
+const run = (cmd, args) =>
+  execFileSync(cmd, args, {
+    env,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+  }).trim();
+const args = [
+  "scripts/release.mjs",
+  "rehearse",
+  ...(dirty ? ["--allow-dirty"] : []),
+];
+const record = JSON.parse(run(process.execPath, args));
+if (!dirty)
+  run(process.execPath, [
+    "scripts/release.mjs",
+    "verify",
+    record.dir,
+    record.artifact,
+    record.builder,
+    record.reviewer,
+  ]);
+const bytes = readFileSync(record.dir + "/artifact.json");
+assert.equal(createHash("sha256").update(bytes).digest("hex"), record.artifact);
+const { files, inventory } = JSON.parse(bytes);
+const { bundle } = migrations((name) => files[name]);
+const dir = mkdtempSync(".local/image-");
+const tag = "hc-local:" + record.artifact;
+try {
+  for (const [file, value] of Object.entries(files)) {
+    assert.ok(
+      /^(?:dist\/src\/|db\/|contracts\/|staff\/|package\.json$|pnpm-(?:lock|workspace)\.yaml$)/.test(
+        file,
+      ) && !file.includes(".."),
+    );
+    const path = join(dir, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, value);
+  }
+  writeFileSync(
+    join(dir, "build.json"),
+    JSON.stringify({
+      revision: record.revision,
+      artifact: record.artifact,
+      clean: record.clean,
+      inventory,
+      sql: bundle,
+    }),
+  );
+  run("docker", [
+    "build",
+    "-f",
+    "infra/delivery/Containerfile",
+    "--label",
+    "org.opencontainers.image.revision=" + record.revision,
+    "-t",
+    tag,
+    dir,
+  ]);
+  const image = run("docker", ["image", "inspect", tag, "--format", "{{.Id}}"]);
+  // The disposable certificate travels over stdin after the build. No secret
+  // is present in a build context, command argument or container layer.
+  const ephemeral = mkdtempSync(join(tmpdir(), "hc-loopback-"));
+  let tls;
+  try {
+    const key = join(ephemeral, "key.pem");
+    const cert = execFileSync(
+      "/usr/bin/openssl",
+      [
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-x509",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=localhost",
+        "-keyout",
+        key,
+      ],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    tls = JSON.stringify({
+      cert: cert.toString(),
+      key: readFileSync(key, "utf8"),
+    });
+  } finally {
+    rmSync(ephemeral, { recursive: true, force: true });
+  }
+  execFileSync(
+    "docker",
+    [
+      "run",
+      "-i",
+      "--rm",
+      "--network",
+      "none",
+      "--read-only",
+      "--cap-drop=ALL",
+      image,
+      "--input-type=module",
+      "-e",
+      readFileSync("scripts/image-smoke.mjs", "utf8"),
+      record.artifact,
+    ],
+    { env, input: tls, timeout: 60000, stdio: ["pipe", "inherit", "inherit"] },
+  );
+  console.log(
+    JSON.stringify({
+      image,
+      sql: bundle,
+      artifact: record.artifact,
+      revision: record.revision,
+      clean: record.clean,
+    }),
+  );
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}

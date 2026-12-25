@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage } from "node:http";
+import { assets } from "../../src/staff/assets.js";
 import { readFileSync } from "node:fs";
 import { decode } from "../../src/shared/json.js";
 import { Denied, Directory } from "./access.js";
@@ -22,20 +23,28 @@ export function staffServer(
   directory: Directory,
   backend: Pick<Backend, "execute">,
 ) {
-  const contentType = (name: string) => {
-    if (name.endsWith(".js")) return "text/javascript";
-    if (name.endsWith(".css")) return "text/css";
-    return "text/html";
-  };
-  const pages = new Map(
-    ["index.html", "app.js", "editor.js", "style.css"].map((name) => [
-      name === "index.html" ? "/" : "/" + name,
-      {
-        type: contentType(name),
-        bytes: readFileSync("scripts/staff/" + name),
-      },
-    ]),
+  // Same portal and task modules, different authentication boundary. The
+  // loopback-only adapter is excluded from the private release.
+  const pages = assets();
+  const home = pages.get("/")!;
+  const html = home.bytes.toString("utf8");
+  if (
+    !html.includes('src="/portal.js"') ||
+    !html.includes("<!-- login-slot -->")
+  )
+    throw new Error("Missing portal entry");
+  home.bytes = Buffer.from(
+    html
+      .replace('src="/portal.js"', 'src="/app.js"')
+      .replace("<!-- login-slot -->", () =>
+        readFileSync("scripts/staff/login.html", "utf8"),
+      ),
   );
+  pages.delete("/portal.js");
+  pages.set("/app.js", {
+    type: "text/javascript",
+    bytes: readFileSync("scripts/staff/app.js"),
+  });
   const server = createServer(
     { requestTimeout: 10000, headersTimeout: 5000, maxHeaderSize: 8192 },
     async (req, res) => {
@@ -65,7 +74,7 @@ export function staffServer(
         }
         if (
           req.method !== "POST" ||
-          req.headers.origin !== "http://" + host ||
+          req.headers.origin !== "http://127.0.0.1:" + req.socket.localPort ||
           req.headers["x-staff"] !== "1" ||
           req.headers["content-type"] !== "application/json" ||
           req.headers["content-encoding"]

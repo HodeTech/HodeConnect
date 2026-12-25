@@ -1,0 +1,224 @@
+import { leaseRoute } from "../messages/render.js";
+import { z } from "zod";
+import { scope, type App } from "./registry.js";
+import { syntheticCapacity } from "./capacity.js";
+import type { proposal } from "./proposal.js";
+const amount = z.int().nonnegative().max(1000000000);
+const dnsName = z
+  .string()
+  .max(253)
+  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/);
+const allocation = z.strictObject({
+  scope: z.string().max(220),
+  day: amount,
+  second: amount,
+});
+const values = z.array(z.string().max(512)).max(12);
+// Independently reviewed authoritative answers. No resolver, AWS or user URL in the service.
+export const evidence = z.strictObject({
+  account: z.string().regex(/^\d{12}$/),
+  region: z.literal("eu-north-1"),
+  observed: z.iso.datetime(),
+  route: z.string().regex(/^[a-f0-9]{64}$/),
+  productionAccessEnabled: z.boolean(),
+  sendingEnabled: z.literal(true),
+  health: z.literal("healthy"),
+  verified: z.literal(true),
+  signedDKIM: z.literal(true),
+  rejectOnMxFailure: z.literal(true),
+  feedback: z.literal(true),
+  events: z.array(z.string()).max(20),
+  replyTested: z.boolean(),
+  day: amount,
+  second: amount,
+  used: amount,
+  reserveDay: amount,
+  reserveSecond: amount,
+  allocations: z.array(allocation).min(1).max(100),
+  identities: z
+    .array(
+      z.strictObject({
+        domain: dnsName,
+        mailFrom: dnsName,
+        ttl: z.int().positive().max(86400),
+        mx: values,
+        dmarc: values,
+        bounceMx: values,
+        bounceTxt: values,
+        conflicts: values,
+        selectors: z
+          .array(
+            z.strictObject({
+              token: z.string().regex(/^[a-z2-7]{32}$/),
+              answers: values,
+            }),
+          )
+          .length(3),
+      }),
+    )
+    .min(1)
+    .max(3),
+});
+type Proof = z.infer<typeof evidence>;
+export function dnsReview(d: Proof["identities"][number]) {
+  const one = (list: string[], value: string) =>
+    list.length === 1 && list[0] === value;
+  const errors: string[] = [];
+  if (d.conflicts.length) errors.push("conflict");
+  if (
+    !d.mx.length ||
+    d.mx.some(
+      (v) =>
+        !/^\d{1,5} /.test(v) ||
+        Number(v.split(" ")[0]) > 65535 ||
+        !dnsName.safeParse(v.split(" ").slice(1).join(" ")).success,
+    )
+  )
+    errors.push("reply_mx");
+  if (!one(d.dmarc, "v=DMARC1; p=reject")) errors.push("dmarc");
+  if (
+    d.mailFrom !== "bounce." + d.domain ||
+    !one(d.bounceMx, "10 feedback-smtp.eu-north-1.amazonses.com")
+  )
+    errors.push("mail_from");
+  if (
+    !one(d.bounceTxt, "v=spf1 include:amazonses.com ~all") &&
+    !one(d.bounceTxt, "v=spf1 include:amazonses.com -all")
+  )
+    errors.push("spf");
+  if (
+    new Set(d.selectors.map((s) => s.token)).size !== 3 ||
+    d.selectors.some((s) => !one(s.answers, s.token + ".dkim.amazonses.com"))
+  )
+    errors.push("dkim");
+  return errors;
+}
+export function eligible(
+  app: App,
+  spec: z.infer<typeof proposal>,
+  proof: Proof | undefined,
+  now: number,
+  end: number,
+) {
+  const route = app.route;
+  const capacity =
+    app.capacity ?? (route.type === "sink" ? syntheticCapacity : null);
+  if (
+    !capacity ||
+    [
+      capacity.application,
+      capacity.provider,
+      capacity.sender,
+      capacity.organization,
+      capacity.project,
+    ].some(
+      (c) =>
+        spec.day > c.day ||
+        spec.second > c.second ||
+        spec.monthlyMicros > c.monthlyMicros,
+    )
+  )
+    return false;
+  if (route.type === "sink")
+    return !proof && (spec.route === "sink" || spec.route === "sink-secondary");
+  if (
+    !proof ||
+    route.type !== spec.route ||
+    route.account !== proof.account ||
+    route.region !== proof.region
+  )
+    return false;
+  const preview = providerPreview(app, proof, now);
+  return (
+    !!preview &&
+    preview.rows.every((x) => !x.errors.length) &&
+    preview.ceiling.day >= spec.day &&
+    preview.ceiling.second >= spec.second &&
+    end <= preview.until
+  );
+}
+
+export function providerPreview(app: App, raw: unknown, now = Date.now()) {
+  const result = evidence.safeParse(raw),
+    route = app.route;
+  if (route.type === "sink" || !result.success) return null;
+  const p = result.data;
+  if (route.account !== p.account || route.region !== p.region) return null;
+  const names = new Set(
+    Object.values(app.from).map((a) => a!.split("@")[1]!.toLowerCase()),
+  );
+  const rows = Array.from(names, (domain) => {
+    const d = p.identities.find((x) => x.domain === domain);
+    if (!d) return { domain, errors: ["missing"], records: [] };
+    const errors = dnsReview(d);
+    if (!p.replyTested) errors.push("reply_test");
+    const records = [
+      ...d.selectors.map((x) => ({
+        name: x.token + "._domainkey." + domain,
+        type: "CNAME",
+        expected: x.token + ".dkim.amazonses.com",
+        observed: x.answers,
+      })),
+      {
+        name: "bounce." + domain,
+        type: "MX",
+        expected: "10 feedback-smtp.eu-north-1.amazonses.com",
+        observed: d.bounceMx,
+      },
+      {
+        name: "bounce." + domain,
+        type: "TXT",
+        expected: "v=spf1 include:amazonses.com (~all / -all)",
+        observed: d.bounceTxt,
+      },
+      {
+        name: "_dmarc." + domain,
+        type: "TXT",
+        expected: "v=DMARC1; p=reject",
+        observed: d.dmarc,
+      },
+    ];
+    return {
+      domain,
+      errors,
+      ttl: d.ttl,
+      records: records.map((r) => ({
+        ...r,
+        observed: r.observed
+          .filter((v) => /^[a-zA-Z0-9. ;=:_~-]{1,254}$/.test(v))
+          .slice(0, 3),
+      })),
+    };
+  });
+  const at = Date.parse(p.observed);
+  const until = at + Math.min(300, ...p.identities.map((x) => x.ttl)) * 1000;
+  const fresh = at <= now && now < until;
+  const share = p.allocations.find((x) => x.scope === scope(app));
+  const fits =
+    p.replyTested &&
+    p.route === leaseRoute(app) &&
+    (route.type !== "ses-canary" || p.productionAccessEnabled) &&
+    (route.type !== "ses-sandbox" || !p.productionAccessEnabled) &&
+    p.identities.length === names.size &&
+    ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT", "REJECT"].every((x) =>
+      p.events.includes(x),
+    ) &&
+    !!share &&
+    p.reserveDay > 0 &&
+    p.reserveSecond > 0 &&
+    new Set(p.allocations.map((x) => x.scope)).size === p.allocations.length &&
+    p.allocations.reduce((n, x) => n + x.day, p.used + p.reserveDay) <= p.day &&
+    p.allocations.reduce((n, x) => n + x.second, p.reserveSecond) <= p.second;
+  return {
+    until,
+    observed: p.observed,
+    rows,
+    remaining: Math.max(0, p.day - p.used),
+    second: p.second,
+    ceiling:
+      fresh && fits
+        ? { day: share.day, second: share.second }
+        : { day: 0, second: 0 },
+    fresh,
+  };
+}

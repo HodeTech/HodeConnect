@@ -156,7 +156,7 @@ export function authenticate(
   }
   throw new Problem(401, "unauthenticated");
 }
-export type Caller = ReturnType<typeof authenticate>;
+export type Caller = ReturnType<typeof authenticate> & { peer?: string };
 export function capabilities(
   { app, key }: Caller,
   defaults?: ReadonlySet<string>,
@@ -177,7 +177,7 @@ export function capabilities(
         ...templates[sender],
         locales: app.catalog
           ? published(app.catalog, sender, defaults)
-          : ["en-US", "tr-TR"],
+          : (["en-US", "tr-TR"] as const),
         schedule: sender === "billing",
         replyProfiles: sender === "billing" && app.support ? ["support"] : [],
       }))

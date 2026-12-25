@@ -31,6 +31,7 @@ const configuration = z.strictObject({
   application: reviewProfile.omit({ workload: true }),
   bindings: z.strictObject({
     senderRole: role,
+    senderTrust: z.string().regex(/^[0-9a-f]{64}$/),
     intakeRole: role,
     stack: role,
     policy: role,

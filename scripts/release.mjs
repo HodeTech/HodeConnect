@@ -103,16 +103,34 @@ function examples(files) {
 }
 
 const migrations = Array.from(
-  { length: 10 },
+  { length: 11 },
   (_, i) => `db/${String(i + 1).padStart(3, "0")}.sql`,
 );
+const panelAssets = [
+  "staff/index.html",
+  "staff/portal.css",
+  "staff/portal.js",
+  "staff/shell.js",
+  "staff/tasks.js",
+  "staff/applications.js",
+  "staff/editor.js",
+  "staff/style.css",
+];
 const metadata = [
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "db/roles.sql",
   "db/reports.sql",
+  "db/operator.sql",
   "contracts/openapi.yaml",
+  "contracts/staff.openapi.json",
+  "db/staff/001.sql",
+  "db/staff/002.sql",
+  "db/staff/003.sql",
+  "db/staff/roles.sql",
+  "db/staff/recover.sql",
+  "db/staff/reinstate.sql",
   "contracts/templates.openapi.yaml",
   "contracts/openapi.console.overlay.yaml",
   "contracts/catalog/console.json",
@@ -125,6 +143,9 @@ const metadata = [
 function manifest(files) {
   for (const key of [
     "dist/src/main.js",
+    "dist/src/staff/main.js",
+    "dist/src/platform/plan.js",
+    ...panelAssets,
     ...metadata,
     ...migrations,
     ...examples(files),
@@ -157,7 +178,9 @@ function build(source) {
           "test",
           "scripts/ses",
           "scripts/rollout",
+          "scripts/integration",
           "scripts/staff",
+          "staff",
           "scripts/explorer",
           "contracts",
           "db",
@@ -198,6 +221,7 @@ function build(source) {
     for (const name of readdirSync(join(root, "db"))) {
       if (/^\d+\.sql$/.test(name)) add("db/" + name);
     }
+    for (const key of panelAssets) add(key);
     for (const name of metadata) add(name);
     for (const file of examples(files)) add(file);
     manifest(files);
@@ -348,7 +372,17 @@ function rehearse(allowDirty) {
   );
   for (const key of [
     "db/004.sql",
+    "db/staff/001.sql",
+    "db/staff/002.sql",
+    "db/staff/003.sql",
+    "staff/portal.js",
+    "staff/shell.js",
+    "staff/tasks.js",
+    "staff/applications.js",
+    "dist/src/staff/main.js",
+    "contracts/staff.openapi.json",
     "db/010.sql",
+    "db/011.sql",
     "db/reports.sql",
     "dist/src/main.js",
     "contracts/openapi.console.overlay.yaml",

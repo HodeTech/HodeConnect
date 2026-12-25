@@ -151,7 +151,9 @@ export function normalize(r: SesRoute, input: Incoming): EvidenceResult {
     const nested = z.record(z.string(), z.unknown()).parse(data);
     const key =
       eventType === "DeliveryDelay" ? "deliveryDelay" : eventType.toLowerCase();
-    const occurrence = timestamp.safeParse(nested[key]);
+    const occurrence = timestamp.safeParse(
+      nested[eventType === "Rendering Failure" ? "failure" : key],
+    );
     return {
       outcome: "verified",
       events: [

@@ -10,7 +10,7 @@
   "scripts": {
     "docs:check": "python3 checks/roadmap.py && python3 checks/contract.py && python3 checks/observability.py",
     "docs:change": "python3 checks/roadmap.py",
-    "verify": "prettier --check src test scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test && node --test scripts/observe-receiver.test.mjs",
+    "verify": "prettier --check src test staff scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test && node scripts/staff-contract.mjs && node --test scripts/observe-receiver.test.mjs scripts/machine.test.mjs",
     "build": "tsc",
     "ses:drill": "pnpm build && node scripts/local.mjs ses",
     "ses:example": "node dist/scripts/ses/cli.js example",
@@ -28,12 +28,22 @@
     "dev": "pnpm build && node scripts/amazon/start.mjs",
     "dev:login": "pnpm build && node scripts/amazon/login.mjs",
     "dev:logout": "pnpm build && node scripts/amazon/login.mjs logout",
+    "test:integration": "pnpm build && node scripts/local.mjs integration",
+    "mail:check": "pnpm build && node dist/scripts/integration/check.js",
+    "mail:status": "pnpm build && node scripts/amazon/status.mjs",
     "dev:check": "pnpm build && node scripts/amazon/start.mjs --check",
     "demo:staff": "pnpm build && node scripts/local.mjs staff",
     "test:amazon": "pnpm build && node scripts/amazon/check.mjs",
+    "test:portal": "pnpm build && node scripts/local.mjs portal-check",
+    "demo:portal": "pnpm build && node scripts/local.mjs portal",
+    "bench:browser": "pnpm build && node scripts/local.mjs portal-perf",
+    "bench:portal": "pnpm build && node scripts/local.mjs portal-bench",
     "test:staff": "pnpm build && node scripts/staff-check.mjs",
     "demo:ui": "pnpm build && node scripts/local.mjs demo-ui",
+    "deploy:pull": "node scripts/pull.mjs",
+    "release:image": "node scripts/image.mjs",
     "release:check": "node scripts/release.mjs rehearse",
+    "drill:pitr": "docker run --rm --network none --user postgres --entrypoint sh -v \"$PWD/db/staff:/fixture:ro\" -v \"$PWD/scripts/pitr.sh:/lab.sh:ro\" postgres@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685 /lab.sh",
     "drill:restore": "pnpm build && node scripts/local.mjs restore",
     "bench:load": "pnpm build && node scripts/local.mjs load",
     "bench:review": "pnpm build && node scripts/local.mjs review",
@@ -42,7 +52,7 @@
     "test:console": "pnpm build && node scripts/console-check.mjs",
     "test": "pnpm build && node scripts/local.mjs test",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write src test scripts contracts/provider.ts observability/receiver.mjs"
+    "format": "prettier --write src test staff scripts contracts/provider.ts observability/receiver.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-sesv2": "3.1194.0",
@@ -59,6 +69,7 @@
     "ajv-formats": "3.0.1",
     "json-canonicalize": "3.0.1",
     "jsonc-parser": "3.3.1",
+    "openid-client": "6.9.1",
     "pg": "8.23.1",
     "yaml": "2.9.1",
     "zod": "4.6.7"
@@ -66,6 +77,7 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/pg": "8.20.0",
+    "jose": "6.3.1",
     "otpauth": "9.6.0",
     "playwright-core": "1.66.1",
     "prettier": "3.10.3",

@@ -1,3 +1,4 @@
+import { fingerprint } from "../src/platform/plan.js";
 import { control } from "../src/access/control.js";
 import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
@@ -383,6 +384,7 @@ test("M2-05 M2-06 | private HTTPS binds the workload to its own scope, mounted v
     },
   ]) {
     writeFileSync(path, JSON.stringify({ current: 1, keys }));
+
     assert.throws(() => mountedVault(dir));
   }
   writeFileSync(path, saved);
@@ -1041,6 +1043,7 @@ test("M2-06 | restricted mounts, per-scope intake material and database bindings
   assert.throws(() => keys.verifier(s, 0));
   assert.throws(() => keys.recipient("other", "a@example.org"));
   symlinkSync(path, join(dir, "lookup"));
+  assert.throws(() => protectedFile(join(dir, "lookup")), { code: "ELOOP" });
   assert.throws(() => mountedVault(dir));
   assert.throws(() => protectedFile(path, 10));
   chmodSync(dir, 0o777);
@@ -1192,4 +1195,244 @@ test("M1-05 | mixed legacy environment stops before loading credentials in every
       assert.doesNotMatch(result.stderr, /must-never-appear/);
       if (entry === "operator") break;
     }
+});
+
+test("M4d-06 | signed binding excludes mismatched, retired and stale credentials", async () => {
+  const { installBinding, publishBinding, matchPeer } =
+    await import("../src/access/binding.js");
+  const { fingerprint } = await import("../src/platform/plan.js");
+  const { sign, generateKeyPairSync } = await import("node:crypto");
+  const { canonicalize } = await import("json-canonicalize");
+  const key = () => generateKeyPairSync("ed25519");
+  const root = key(),
+    issuer = key();
+  const publicKey = (k: typeof root) =>
+    k.publicKey.export({ format: "pem", type: "spki" }).toString();
+  const signed = (k: typeof root, x: unknown) =>
+    sign(null, Buffer.from(canonicalize(x)), k.privateKey).toString(
+      "base64url",
+    );
+  const app = fixture("pair");
+  const current = app.credentials[0]!;
+  current.scopes = ["messages.write"];
+  const prior = { ...current, sha256: digest(randomToken()) };
+  const read = {
+    ...current,
+    sha256: digest(randomToken()),
+    scopes: ["messages.read" as const],
+  };
+  app.credentials.push(prior, read);
+  const trust = digest("test-root"),
+    peer = digest("peer");
+  app.workload = peer;
+  const { write, caller, body } = services(app);
+  await write.ready(app);
+  const now = Date.now();
+  const policy = {
+    registry: fingerprint(app),
+    scope: scope(app),
+    epoch: 1,
+    revision: 1,
+    proposal: digest("proposal"),
+    trust,
+    mode: "check",
+    validUntil: iso(now + 3600000),
+    issuer: fingerprint(
+      issuer.publicKey
+        .export({ type: "spki", format: "der" })
+        .toString("base64"),
+    ),
+  };
+  const earlier = { credential: prior.sha256, certificate: digest("old") };
+  const latest: {
+    credential: string;
+    certificate: string;
+    extra?: { credential: string; certificate: string }[];
+  } = {
+    credential: current.sha256,
+    certificate: peer,
+    extra: [{ credential: read.sha256, certificate: digest("reader") }],
+  };
+  const overlap = { ...earlier, until: iso(now + 300000) };
+  function proof(generation: number, pair = latest, previous?: typeof overlap) {
+    const leaf = {
+      policy: fingerprint(policy),
+      generation,
+      notBefore: iso(now - 1000),
+      expires: iso(now + (generation === 1 ? 400000 : 1200000)),
+      ...pair,
+      ...(previous ? { previous } : {}),
+    };
+    return {
+      policy,
+      approval: signed(root, policy),
+      leaf,
+      signature: signed(issuer, leaf),
+    };
+  }
+  const load = (record: ReturnType<typeof proof>) =>
+    installBinding(app, record, publicKey(root), publicKey(issuer), 1, trust);
+  const first = proof(1, earlier);
+  const pinned = fingerprint(
+    root.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
+  );
+  const check = (pin: string, at: number) =>
+    installBinding(app, first, publicKey(root), publicKey(issuer), 1, trust, {
+      expectedRoot: pin,
+      now: at,
+    });
+  assert.throws(() => check(digest("wrong"), now), /Binding mismatch/);
+  assert.throws(
+    () => check(pinned, Date.parse(first.leaf.expires)),
+    /Binding mismatch/,
+  );
+  assert.throws(() => check(pinned, now - 2000), /Binding mismatch/);
+  assert.equal(check(pinned, now).root, pinned);
+
+  assert.throws(() => load(proof(1, latest, overlap)), /Invalid overlap/);
+  assert.throws(
+    () => load({ ...first, approval: "invalid" }),
+    /Invalid authority/,
+  );
+  assert.throws(
+    () => load({ ...first, signature: "invalid" }),
+    /Invalid authority/,
+  );
+  load(first);
+  const oldClient = { app, key: prior, peer: earlier.certificate };
+  await assert.rejects(write.describe(oldClient));
+  await assert.rejects(publishBinding(api, app));
+  await publishBinding(platform, app);
+  await publishBinding(platform, app);
+  await write.describe(oldClient);
+  await assert.rejects(write.ready(structuredClone(app)));
+  load(proof(2, latest, { ...overlap, until: iso(now + 500000) }));
+  await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
+  load(proof(2, latest, { ...overlap, certificate: digest("other") }));
+  await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
+  policy.revision = 2;
+  load(proof(2, latest, overlap));
+  await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
+  policy.revision = 1;
+  load(proof(2, latest, overlap));
+  const client = { ...caller, peer };
+  assert.equal(matchPeer(client, digest("old"), now), false);
+  assert.equal(matchPeer(oldClient, peer, now), false);
+  assert.equal(matchPeer(oldClient, digest("old"), now), true);
+  assert.equal(matchPeer(oldClient, digest("old"), now + 300000), false);
+  await assert.rejects(write.describe(client));
+  await publishBinding(platform, app);
+  await write.describe(oldClient);
+  const reader = { ...client, key: read, peer: digest("reader") };
+  await write.describe(reader);
+  const opPool = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  const { credentialId } = await import("../src/access/control.js");
+  try {
+    const req = ["probe", scope(app), "0", "LAB-5", credentialId(read.sha256)];
+    await assert.rejects(
+      control(
+        opPool,
+        [{ ...app, limitPerMinute: app.limitPerMinute - 1 }],
+        req,
+      ),
+    );
+    await control(opPool, [app], req);
+  } finally {
+    await opPool.end();
+  }
+  const opened = await write.probe(reader, "pending", false);
+  await assert.rejects(write.describe({ ...client, key: read }));
+  await write.describe(client);
+  assert.deepEqual((await write.templates(client)).templates, []);
+  await assert.rejects(write.submit(client, body, randomToken()), {
+    status: 403,
+  });
+  await assert.rejects(write.get(client, "unknown"), { status: 403 });
+  await assert.rejects(write.events(client, undefined, 1), { status: 403 });
+  await assert.rejects(
+    write.describe({ ...client, app: structuredClone(app) }),
+  );
+  load(proof(3, latest, overlap));
+  await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
+  load(proof(3, earlier));
+  await assert.rejects(
+    publishBinding(platform, app),
+    /Stale access generation/,
+  );
+  policy.revision = 2;
+  load(proof(3, latest));
+  await publishBinding(platform, app);
+  await assert.rejects(write.probe(reader, opened.id, false), { status: 409 });
+  await write.describe(client);
+  await assert.rejects(write.describe(oldClient));
+  policy.revision = 1;
+  load(proof(4, latest));
+  await assert.rejects(
+    publishBinding(platform, app),
+    /Stale access generation/,
+  );
+  load(first);
+  await assert.rejects(publishBinding(platform, app));
+  await assert.rejects(write.describe(oldClient));
+});
+
+test("M4d-11 | stop fences a healthy pending handoff and survives new service instances", async (t) => {
+  const app = fixture("stop-test");
+  app.workload = digest(randomToken());
+  const { write, send, post, caller } = services(app);
+  const db = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(() => db.end());
+  await write.ready(app);
+  await send.ready(app);
+  await gate(app);
+  const m = await post();
+  await write.get(caller, m.id);
+  const job = await send.claim(app);
+  assert(job);
+  await send.fence(app, job.attemptId);
+  const stopped = await control(db, [app], ["stop", scope(app), "0", "LAB-1"]);
+  assert.equal(stopped.stopped, true);
+  await assert.rejects(send.fence(app, job.attemptId), { status: 503 });
+  await send.releaseUnsent(app, job.attemptId);
+  const fresh = services(app);
+  await assert.rejects(fresh.write.get(caller, m.id), { status: 401 });
+  assert.equal(await fresh.send.claim(app), undefined);
+  const [row] = await scoped(
+    worker,
+    app,
+    "select m.state,m.payload is not null retained,l.outcome from hm_message m join hm_ledger l on l.scope=m.scope and l.message_id=m.id where m.scope=$1 and m.id=$2",
+    [scope(app), m.id],
+  );
+  assert(row.retained);
+  assert.equal(row.outcome, "release");
+  assert(["queued", "retry_wait"].includes(row.state));
+});
+
+// Exercise the production witness guard on a disposable DB without a provider.
+test("M4d-12 | access checks persist across pool replacement until reconciliation", async (t) => {
+  const app = { ...fixture("witness"), environment: "production" as const };
+  const db = new Pool({ connectionString: process.env.HC_API_DB!, maxUses: 1 });
+  const before = process.env.HC_ACCESS_WITNESS;
+  t.after(async () => {
+    if (before === undefined) delete process.env.HC_ACCESS_WITNESS;
+    else process.env.HC_ACCESS_WITNESS = before;
+    await db.end();
+  });
+  const create = () =>
+    new Store(db, vault, Date.now, undefined, { role: "api", epoch: 1 });
+  const store = create();
+  const empty = fingerprint({
+    scope: scope(app),
+    head: null,
+    revision: null,
+    stopped: null,
+  });
+  process.env.HC_ACCESS_WITNESS = empty;
+  await store.ready(app, true);
+  await assert.rejects(store.ready(app, true), /already initialized/);
+  process.env.HC_ACCESS_WITNESS = fingerprint("stale");
+  await assert.rejects(store.ready(app), /reconcile/i);
+  process.env.HC_ACCESS_WITNESS = empty;
+  await assert.rejects(store.ready(app), /reconcile/i);
+  await create().ready(app);
 });

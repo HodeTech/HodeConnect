@@ -34,7 +34,7 @@ const candidate = "hodetech/uptimefinch/notifier/development";
 // Reviewed with the tool, independently of the input directory. The trusted
 // tool itself still needs separate custody for a real recovery.
 const referenceDigest =
-  "3681bd88633f172a9e08221737fa2e42cfe79b7734cb9dcc1ff331f19c3370bd";
+  "2adb3911bcedae58669f8c12fa69e304fec497f977e595a3a534d9a943000307";
 const archiveLimit = 512 * 1024;
 let stage = "arguments";
 const hash = (value) => digest(canonicalize(value));

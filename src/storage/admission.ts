@@ -134,6 +134,50 @@ async function originalReceipt(
     );
   }
 }
+import {
+  specFor,
+  matchPeer,
+  binding as accessBinding,
+} from "../access/binding.js";
+import { grantId } from "../access/proposal.js";
+async function approvedContent(
+  t: Tx,
+  app: Caller["app"],
+  b: Submission,
+  count: number,
+) {
+  const { db } = t;
+  const content = await selectContent(t, app, b);
+  const spec = specFor(app);
+  const grant =
+    content &&
+    grantId(app, content.base, b.template.locale, content.id, content.version);
+  if (
+    spec &&
+    (!spec.keys.includes("messages.write") ||
+      !grant ||
+      !spec.grants.includes(grant) ||
+      (count > 1 && !spec.copies))
+  )
+    throw new Problem(403, "forbidden");
+  if (
+    spec &&
+    !(await db.query("select from public.hm_budget() allowed where allowed"))
+      .rowCount
+  )
+    throw new Problem(503, "unavailable", undefined, 30, "budget");
+  return { content, spec, grant };
+}
+function verifyAccess(caller: Caller, now: Date) {
+  const app = caller.app;
+  if (
+    accessBinding(app) &&
+    (!caller.peer || !matchPeer(caller, caller.peer, +now))
+  )
+    throw new Problem(403, "forbidden");
+  if (Date.parse(caller.key.expiresAt) <= +now)
+    throw new Problem(401, "unauthenticated");
+}
 export async function admit(
   t: Tx,
   paused: boolean,
@@ -160,7 +204,7 @@ export async function admit(
   ensureCurrent(t, app);
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
-  if (paused) throw new Problem(503, "unavailable", undefined, 30);
+  if (paused) throw new Problem(503, "unavailable", undefined, 30, "paused");
   if (
     !matchesTemplate(b) ||
     !app.from[b.sender] ||
@@ -168,12 +212,16 @@ export async function admit(
     !allowedDelivery(app, b.sender, list)
   )
     throw new Problem(403, "forbidden");
-  const content = await selectContent(t, app, b);
+  const { content, spec, grant } = await approvedContent(
+    t,
+    app,
+    b,
+    list.length,
+  );
   const jobs = await prepareJobs(t, app, b, list, vault);
   const now = (t.now =
     t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));
-  if (Date.parse(caller.key.expiresAt) <= +now)
-    throw new Problem(401, "unauthenticated");
+  verifyAccess(caller, now);
   const { due, end } = timing(b, +now);
   await checkCanary(t, app, b, content, end, jobs[0]!.recipient);
   await checkLimits(
@@ -199,8 +247,8 @@ export async function admit(
     const state = suppressed ? "suppressed" : initialState;
     const result = await db.query<Row>(
       `insert into hm_message
-   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version,template_id,template_version,base_pin,initial_due)
-   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$13) returning ${columns}`,
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version,template_id,template_version,base_pin,initial_due,secondary,policy_revision,grant_ref,has_copies)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$13,$23,$24,$25,$26) returning ${columns}`,
       [
         s,
         id,
@@ -224,6 +272,10 @@ export async function admit(
         content?.id ?? null,
         content?.version ?? null,
         content?.basePin ?? null,
+        spec?.route === "sink-secondary",
+        accessBinding(app)?.policy.revision ?? null,
+        grant ?? null,
+        list.length > 1,
       ],
     );
     messages.push(await emit(t, result.rows[0]!, "admission"));
