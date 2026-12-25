@@ -141,7 +141,7 @@ export class Service {
         return { body: row };
       }
       if (c.action === "applicationSave" || c.action === "applicationStatus") {
-        const app = a.scope && this.work.get(a.scope)?.app;
+        const app = a.scope && this.work.get(a.scope);
         if (!app) throw new Denied();
         return {
           body: await manage(

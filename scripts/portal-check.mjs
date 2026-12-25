@@ -631,7 +631,10 @@ async function run() {
     .getByRole("button", { name: "Taslak kaydet", exact: true })
     .click();
   await confirmApp();
-  await click(admin, "İncele");
+  await click(
+    admin,
+    "İncele · " + full({ ...products.at(-1).app, app: "demo" }),
+  );
   for (let i = 0; i < 3; i++) await click(admin, "İleri");
   await admin
     .getByRole("button", { name: "Kapalı oluştur", exact: true })

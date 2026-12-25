@@ -42,6 +42,8 @@ function permissions(role: Role): Record<string, Permissions> {
       ],
       evidence: ["scope message_id kind occurred_at received_at"],
       review: ["scope attempt"],
+      template_version: ["scope id base version"],
+      template_change: ["scope id revision active"],
       ledger: ["scope attempt message_id created tariff micros outcome"],
       intake: ["scope route epoch checked healthy"],
     };

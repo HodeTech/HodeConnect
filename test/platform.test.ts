@@ -279,3 +279,43 @@ test("M4c-02 offline drift CLI separates changes, failure and clean plans", (t) 
     assert.doesNotMatch(run.stdout + run.stderr, /NEVER_PRINT/);
   }
 });
+
+test("M4d-03 | content permission pins live ID, version and role ceiling", async () => {
+  const { inventory, validatePolicy } =
+    await import("../src/staff/applications.js");
+  const app = apps.find((a) =>
+    a.catalog?.grants.some((g) => g.state === "active"),
+  )!;
+  const base = app.catalog!.grants.find((g) => g.state === "active")!.template;
+  const access = {
+    live: [{ base, id: base, active: 2 }],
+    rights: ["messages.write" as const],
+  };
+  const inv = inventory(app, access);
+  const spec = {
+    name: "Service",
+    team: "Ops",
+    backup: "Data",
+    purpose: "Notify",
+    grants: [inv.grants[0]!.id],
+    keys: access.rights,
+    route: "sink" as const,
+    copies: false,
+    second: 1,
+    day: 1,
+    monthlyMicros: 1,
+  };
+  validatePolicy(app, spec, true, access);
+  assert.throws(() => validatePolicy(app, spec, true, { ...access, live: [] }));
+  assert.throws(() =>
+    validatePolicy(app, spec, true, { ...access, rights: [] }),
+  );
+  access.live[0]!.active = 3;
+  assert.throws(() => validatePolicy(app, spec, true, access));
+  const missing = {
+    ...app,
+    capacity: undefined,
+    route: { ...app.route, type: "ses-test" },
+  } as App;
+  assert.equal(inventory(missing, access).tariff, null);
+});

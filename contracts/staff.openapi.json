@@ -1141,6 +1141,9 @@
                                 "type": "string",
                                 "const": "applicationStatus"
                               },
+                              "currentOnly": {
+                                "type": "boolean"
+                              },
                               "after": {
                                 "type": "string"
                               },

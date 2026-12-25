@@ -87,6 +87,33 @@ export class Work {
     private invoices: () => unknown,
     private call: (path: string, options: RequestInit) => Promise<Response>,
   ) {}
+  async entitlements() {
+    const db = await this.data.connect();
+    try {
+      const s = scope(this.app);
+      await db.query("begin read only");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+      const live = await db.query<{ id: string; base: string; active: number }>(
+        `select v.id,v.base,h.active from hm_template_version v cross join lateral
+       (select active from hm_template_change c where c.scope=v.scope and c.id=v.id order by revision desc limit 1) h
+       where v.scope=$1 and v.version=1 and h.active is not null order by v.id`,
+        [s],
+      );
+      await db.query("commit");
+      const status = await control(this.operator, [this.app], ["status", s]);
+      return {
+        live: live.rows,
+        rights: status.keys
+          .filter((x) => !x.revoked && Date.parse(x.expiresAt) > Date.now())
+          .flatMap((x) => x.scopes),
+      };
+    } catch (e) {
+      await db.query("rollback").catch(() => {});
+      throw e;
+    } finally {
+      db.release();
+    }
+  }
   private async library(cmd: Command) {
     const get = async (
       path: string,

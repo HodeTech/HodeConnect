@@ -126,6 +126,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     [
       scope,
       {
+        entitlements: async () => ({ live: [], rights: [] }),
         app: {
           ...JSON.parse(readFileSync("contracts/catalog/console.json", "utf8")),
           credentials: [{ scopes: ["messages.write"] }],
@@ -225,6 +226,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   );
   const targetToken = await login(p, installed, "backup", now(), "");
   const targetWork = {
+    entitlements: work.get(scope)!.entitlements,
     app: { ...work.get(scope)!.app, app: "worker", catalog: undefined },
   } as unknown as Work;
   const targetService = new Service(

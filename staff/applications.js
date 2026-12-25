@@ -18,11 +18,15 @@ export async function applications(ui, user, controls, navigate) {
     list = box("stack"),
     detail = box("stack");
   const phases = {
+    stale: t(
+      "Eski kurulum · yeniden inceleyin",
+      "Old installation · review again",
+    ),
     draft: t("Taslak", "Draft"),
     closed: t("Kapalı · kurulum bekliyor", "Closed · awaiting setup"),
     requested: t("Yayın bekliyor", "Pending publication"),
   };
-  const admin = user.role === "admin" && !user.readonly;
+  const admin = user.role === "admin" && !user.readonly && !!inv.tariff;
   const h = (text) => el("h2", text);
   const hint = (text) => el("p", text, "hint");
   const listTitle = t("Uygulamalar", "Applications");
@@ -91,7 +95,7 @@ export async function applications(ui, user, controls, navigate) {
     h(t("Kota ve bütçe", "Quota and budget")),
     hint(
       t("Kurulu üst sınırlar · ", "Installed ceilings · ") +
-        inv.tariff.revision,
+        (inv.tariff?.revision ?? t("Kapasite tanımsız", "Capacity missing")),
     ),
     el("strong", budget(inv.limits)),
     button(t("Teslimat raporu", "Delivery report"), () =>
@@ -130,7 +134,10 @@ export async function applications(ui, user, controls, navigate) {
   search.placeholder = t("Ad veya teknik kapsam", "Name or technical scope");
   search.setAttribute("aria-label", search.placeholder);
   const phase = select(
-    [["", t("Tüm durumlar", "All states")], ...Object.entries(phases)],
+    [
+      ["", t("Tüm durumlar", "All states")],
+      ...Object.entries(phases).filter(([x]) => x !== "stale"),
+    ],
     t("Durum", "Status"),
   );
   const provider = select(
@@ -140,7 +147,7 @@ export async function applications(ui, user, controls, navigate) {
   const results = box("stack");
   results.setAttribute("aria-live", "polite");
   const filterButton = button(t("Filtrele", "Filter"), async () =>
-    rows(await command("applicationStatus", filters())),
+    load(filters()),
   );
   search.onkeydown = (e) => {
     if (e.key === "Enter" && !e.isComposing) filterButton.click();
@@ -154,12 +161,15 @@ export async function applications(ui, user, controls, navigate) {
     provider: provider.value || undefined,
     search: search.value,
   });
-  function rows(page) {
+  async function load(criteria, after) {
+    rows(await command("applicationStatus", { ...criteria, after }), criteria);
+  }
+  function rows(page, previous = { search: "" }) {
     results.replaceChildren();
     if (!page.items.length)
       results.append(
         hint(
-          phase.value || search.value || provider.value
+          previous.phase || previous.search || previous.provider
             ? t("Eşleşme yok", "No matches")
             : t("Henüz bir taslak yok.", "No drafts yet."),
         ),
@@ -183,28 +193,29 @@ export async function applications(ui, user, controls, navigate) {
         ),
         el("span", phases[item.phase], "tag"),
       );
-      if (admin && (item.scope === user.scope || item.phase === "draft"))
-        line.append(
-          button(t("İncele", "Review"), () =>
-            wizard(item, item.scope === user.scope),
-          ),
+      if (admin && (item.scope === user.scope || item.phase === "draft")) {
+        const review = button(t("İncele", "Review"), () =>
+          wizard(item, item.scope === user.scope),
         );
+        review.setAttribute(
+          "aria-label",
+          review.textContent + " · " + item.scope,
+        );
+        line.append(review);
+      }
       results.append(line);
     }
     if (page.more) {
-      const previous = filters();
       results.append(
-        button(t("Sonraki sayfa", "Next page"), async () =>
-          rows(
-            await command("applicationStatus", {
-              ...filters(),
-              after:
-                JSON.stringify(filters()) === JSON.stringify(previous)
-                  ? page.items.at(-1).scope
-                  : undefined,
-            }),
-          ),
-        ),
+        button(t("Sonraki sayfa", "Next page"), async () => {
+          const criteria = filters();
+          await load(
+            criteria,
+            JSON.stringify(criteria) === JSON.stringify(previous)
+              ? page.items.at(-1).scope
+              : undefined,
+          );
+        }),
       );
     }
   }
@@ -215,19 +226,9 @@ export async function applications(ui, user, controls, navigate) {
         t("Bu uygulamayı düzenle", "Edit current application"),
         async () => {
           const page = await command("applicationStatus", {
-            search: user.scope.split("/")[2],
+            currentOnly: true,
           });
-          const item = page.items.find((x) => x.scope === user.scope);
-          if (!item && page.more) {
-            notice(
-              t(
-                "Listeden ilgili sürümü açın.",
-                "Open the revision from the list.",
-              ),
-              true,
-            );
-            return;
-          }
+          const item = page.items[0];
           wizard(item, true);
         },
       ),

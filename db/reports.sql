@@ -4,3 +4,5 @@ grant select(scope,message_id,kind,occurred_at,received_at) on hm_evidence to hm
 grant select(scope,attempt) on hm_review to hm_reports;
 grant select(scope,attempt,message_id,created,tariff,micros,outcome) on hm_ledger to hm_reports;
 grant select(scope,route,epoch,checked,healthy) on hm_intake to hm_reports;
+grant select(scope,id,base,version) on hm_template_version to hm_reports;
+grant select(scope,id,revision,active) on hm_template_change to hm_reports;

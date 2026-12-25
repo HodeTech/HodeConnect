@@ -1,3 +1,4 @@
+import type { Work } from "./work.js";
 import { z } from "zod";
 import { fingerprint, fullScope } from "../platform/plan.js";
 import { syntheticCapacity } from "../access/capacity.js";
@@ -44,6 +45,7 @@ export const proposal = z.strictObject({
 export const applications = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("applicationStatus"),
+    currentOnly: z.boolean().optional(),
     after: fullScope.optional(),
     search: z.string().trim().max(64).default(""),
     phase: z.enum(["draft", "closed", "requested"]).optional(),
@@ -59,18 +61,22 @@ export const applications = z.discriminatedUnion("action", [
     submit: z.boolean(),
   }),
 ]);
-export function inventory(app: App) {
+type Access = Awaited<ReturnType<Work["entitlements"]>>;
+export function inventory(app: App, access: Access) {
+  const configured = !!app.capacity || app.route.type === "sink";
   const capacity = app.capacity ?? syntheticCapacity;
   const limit = (k: "second" | "day" | "monthlyMicros") =>
-    Math.min(
-      ...[
-        capacity.organization,
-        capacity.provider,
-        capacity.project,
-        capacity.sender,
-        capacity.application,
-      ].map((c) => c[k]),
-    );
+    !configured
+      ? 0
+      : Math.min(
+          ...[
+            capacity.organization,
+            capacity.provider,
+            capacity.project,
+            capacity.sender,
+            capacity.application,
+          ].map((c) => c[k]),
+        );
   const catalog = app.catalog;
   const grants =
     catalog?.grants.flatMap((g) => {
@@ -78,19 +84,33 @@ export function inventory(app: App) {
         (x) => x.revision === g.template && x.owner === scope(app),
       );
       if (!p || g.state !== "active") return [];
-      return g.locales.map((locale) => ({
-        id: [g.brand, p.revision, p.version, locale].join("/"),
-        key: p.key,
-        sender: p.sender,
-        brand: g.brand,
-        locale,
-        version: p.version,
-        example: p.copy[locale].subject,
-        parameters: fields[p.key],
-        copies: !!p.allowCopies,
-      }));
+      return access.live
+        .filter((x) => x.base === p.revision)
+        .flatMap((content) =>
+          g.locales.map((locale) => ({
+            id: [
+              g.brand,
+              p.revision,
+              p.version,
+              locale,
+              content.id,
+              content.active,
+            ].join("/"),
+            key: p.key,
+            sender: p.sender,
+            brand: g.brand,
+            locale,
+            version: p.version,
+            example:
+              content.active === 1 && content.id === p.revision
+                ? p.copy[locale].subject
+                : "",
+            parameters: fields[p.key],
+            copies: !!p.allowCopies,
+          })),
+        );
     }) ?? [];
-  const keys = [...new Set(app.credentials.flatMap((k) => k.scopes))];
+  const keys = [...new Set(access.rights)];
   return {
     grants,
     keys,
@@ -101,15 +121,16 @@ export function inventory(app: App) {
       day: limit("day"),
       monthlyMicros: limit("monthlyMicros"),
     },
-    tariff: capacity.tariff,
+    tariff: configured ? capacity.tariff : null,
   };
 }
 export function validatePolicy(
   app: App,
   spec: z.infer<typeof proposal>,
   installed: boolean,
+  access: Access,
 ) {
-  const inv = inventory(app);
+  const inv = inventory(app, access);
   const selected = inv.grants.filter((x) => spec.grants.includes(x.id));
   if (
     (!installed && (spec.grants.length || spec.keys.length)) ||
@@ -127,11 +148,12 @@ export async function manage(
   db: DB,
   b: Boundary,
   a: Actor,
-  app: App,
+  work: Work,
   c: z.infer<typeof applications>,
   operation: string | undefined,
   hash: string,
 ) {
+  const app = work.app;
   if (
     !a.scope ||
     scope(app) !== a.scope ||
@@ -155,7 +177,7 @@ export async function manage(
     const rows = admin
       ? (
           await db.query(
-            `select a.scope,a.phase,a.revision,a.updated,p.spec,p.digest from application a join proposal p using(scope,revision)
+            `select a.scope,case when p.generation=$9 then a.phase else 'stale' end phase,a.revision,a.updated,p.spec,p.digest from application a join proposal p using(scope,revision)
  where (a.scope=$1 or (a.creator=$2 and a.anchor=$1 and $3 and not a.scope=any($8::text[]))) and ($4::text is null or a.scope>$4)
  and ($5::text is null or a.phase=$5) and ($6::text is null or p.spec->>'route'=$6)
  and (strpos(lower(a.scope),lower($7))>0 or strpos(lower(p.spec->>'name'),lower($7))>0)
@@ -163,12 +185,13 @@ export async function manage(
             [
               a.scope,
               a.person,
-              create,
+              create && !c.currentOnly,
               c.after,
               c.phase,
               c.provider,
               c.search,
               b.scopes,
+              b.generation,
             ],
           )
         ).rows
@@ -176,7 +199,10 @@ export async function manage(
     return {
       scope: a.scope,
       create,
-      inventory: admin ? inventory(app) : { ...inventory(app), grants: [] },
+      inventory: inventory(
+        app,
+        admin ? await work.entitlements() : { live: [], rights: [] },
+      ),
       items: rows.slice(0, 20),
       more: rows.length > 20,
     };
@@ -207,7 +233,7 @@ export async function manage(
       throw new Denied(409);
     return old.result;
   }
-  validatePolicy(app, c.spec, installed);
+  validatePolicy(app, c.spec, installed, await work.entitlements());
   const phase = c.submit ? (installed ? "requested" : "closed") : "draft";
   const revision = c.revision + 1;
   // First target-side edit transfers visibility to the installed scope. Its
@@ -225,6 +251,8 @@ export async function manage(
   if (!r.rowCount) throw new Denied(409);
   const digest = fingerprint({
     scope: c.subject,
+    phase,
+    operation,
     generation: b.generation,
     revision,
     spec: c.spec,
