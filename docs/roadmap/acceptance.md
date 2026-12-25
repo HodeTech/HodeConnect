@@ -402,6 +402,8 @@ The 22 completed implementations remain `blocked` for field acceptance. [Product
 
 25 December 2026 · M4d-13, M4c-03 · T41, T42, T52, T60. [Directory and field checks](phases/04d-application-access/production.md#personel-dizini) cover local Keycloak 26.8.4 with synthetic accounts, [virtual WebAuthn registration, OIDC login, read-only access and session removal](../../scripts/keycloak/check.mjs), separate management tunnel logins and retrieval of a synthetic encrypted backup. Production WebAuthn, identity revocation, private routing, key custody and database recovery remain open.
 
+25 December 2026 · M4d-05, M4d-13 · T52, T60. [Vault and certificate checks](phases/04d-application-access/production.md#kasa-ve-sertifika-kurtarma) confirmed the field vault reopened after key rotation. The HTTPS constraint tests used a disposable local chain. Both criteria remain open pending external restore, workload access, real client trust and renewal.
+
 25 December 2026 · M4d-13, M4-01 · T09, T15, T19, T60. [PR 5 review](phases/04d-application-access/production.md#pr-5-oturum-yenileme-incelemesi) exercised two-file rotation, failed renewal before transport, release without consuming a send and a single subsequent synthetic handoff. Live renewal remains open.
 
 25 December 2026 · M4d-13, M2-09 · T15, T42, T46. [PR 5 quality review](phases/04d-application-access/production.md#pr-5-kalite-incelemesi) records the six findings against `48c4804`. The local suite passed on macOS with Node 22 and disposable PostgreSQL, including malformed SES expiry. Main branch acceptance requires another analysis after merge.

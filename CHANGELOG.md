@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-05, M4d-13** · [Recovery guidance](docs/runbooks/recovery.md#vault-and-certificate-recovery) separates vault reopening, backup restoration and HTTPS trust checks. No application or deployment changes.
+
 - **25 December 2026 · M4d-13** · [Mount a dedicated directory per role](docs/runbooks/rollout.md#continuous-production) to make rotated sessions visible. The local Keycloak rehearsal honors cancellation before container startup.
 
 - **25 December 2026 · M4d-13, M4c-08** · [Panel image verification](docs/engineering/delivery.md#reproducible-checks) covers restricted build permissions and loading the Keycloak reader as the runtime user.

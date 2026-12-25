@@ -15,6 +15,14 @@ M4d-13 · The [single-owner plan](../roadmap/phases/04d-application-access/produ
 3. On the independently provisioned controller use protected files under `/etc/hodeconnect` for `machine`, `recovery.key` (public SPKI PEM) and `hm_migrator/database` (isolated migration owner with TLS hostname verification). Mount `plan`, `registry`, `decision` and `recovery.signature` under `/run/hodeconnect/recovery`. Refresh the complete directory snapshot, then stop sync. Run `node scripts/reinstate.mjs` from the installed controller within 60 seconds of that refresh.
 4. Inspect the owner audit for exactly one `reinstate` event with the decision digest. Confirm only the pinned administrator is active and the installation remains read-only. Resume sync, verify login and authorize writes separately. On error keep access fenced, read the audit before retrying and refresh an expired decision or snapshot. To roll back a confirmed operation, fence both copies and repeat the recovery transaction with a fresh independent generation.
 
+### Vault and certificate recovery
+
+M4d-05, M4d-13 · Keep delivery and writes stopped. Verify the management channel and the vault TLS certificate independently of the vault. After a normal restart, use the approved local unseal procedure and check the seal status. Do not initialize an existing installation again. If a [verified rekey](https://openbao.org/docs/commands/operator/rekey/) stops partway through, inspect the current operation and verification status before resuming. After activation use the new generation. Preserve earlier material until its backup and bootstrap dependencies have been reconciled.
+
+Two encrypted copies of one unseal key give the same authority. Store them separately with distinct passphrases. Record each snapshot’s key generation and verify an isolated restore from the external copy. Opening the vault alone cannot demonstrate recovery from storage loss. Verify [audit delivery](https://openbao.org/docs/audit/), short-lived administrator access and recovery before [retiring bootstrap access](https://openbao.org/docs/concepts/tokens/#root-tokens).
+
+Keep the HTTPS root signing key off the servers. Compare its public certificate fingerprint with a separate trusted record. Restrict the issuing intermediate and service roles independently. Test each actual client with the full chain, wrong name, wrong purpose and renewal before switching trust. If a check fails, keep traffic closed and retain only a previously validated, unexpired chain. Keep site-specific commands, identifiers and key material outside the repository.
+
 ### Incident containment
 
 | Signal | Immediate containment | Verify before resuming |
