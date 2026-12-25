@@ -3,11 +3,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 haproxy -c -f infra/host/haproxy.cfg
+grep -Fx '  server local-panel 127.0.0.1:8443 send-proxy-v2' infra/host/haproxy.cfg
+grep -Fx '  server local-api 127.0.0.1:3100' infra/host/haproxy.cfg
+[[ "$(grep -cE '^\s*bind ' infra/host/haproxy.cfg)" == 2 ]]
+for chain in input forward output; do
+  grep -Fx "  type filter hook $chain priority -10; policy drop;" infra/host/hc.nft
+done
 systemd-analyze verify infra/host/hc-identity@.service infra/host/hc-identity@.timer infra/delivery/hc-pull.{path,service}
 for peer in staff product; do
   octet=10 port=51820
   if [[ "$peer" == product ]]; then octet=20 port=51821; fi
   file="infra/host/hc-$peer.conf.example"
+  if grep -Ei '^[[:space:]]*(SaveConfig|PrivateKey)[[:space:]]*=' "$file" >/dev/null; then exit 1; fi
+  grep -Fx "  bind 10.238.$octet.1:443" infra/host/haproxy.cfg
   grep -Fx "Address = 10.238.$octet.1/32" "$file"
   grep -Fx "ListenPort = $port" "$file"
   grep -Fx "AllowedIPs = 10.238.$octet.2/32" "$file"

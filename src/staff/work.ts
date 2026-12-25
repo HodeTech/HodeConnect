@@ -142,6 +142,7 @@ export class Work {
             (x) =>
               x.scopes.length === 1 &&
               !x.revoked &&
+              !status.peers.some((peer) => peer.key === x.id && peer.revoked) &&
               Date.parse(x.expiresAt) > Date.now(),
           )
           .flatMap((x) => x.scopes),

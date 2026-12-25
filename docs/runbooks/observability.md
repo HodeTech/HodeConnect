@@ -68,3 +68,5 @@ Yerel prova, yalnız [Compose laboratuvarındaki](../../observability/compose.ya
 - Son gözlem aralığında `Staff login throttled` görülürse kaynağı panel ağ geçidinde inceleyin. Kimlik veya IP etiketi yayınlamayın. API bütçe retleri `reason="budget"` ile SLO hesabına girer. Planlı duraklatma `reason="paused"` olarak kalır.
 
 [Kuralların açılma ve kapanma testleri](../../observability/prometheus/rules.test.yml) sentetiktir. Dış veri toplama, kayıp gözlemci bildirimi ve nöbetçi teslimi sahada kanıtlanmadan geçiş yapmayın.
+
+**M4d-12 · Sunucu sinyali.** `HodeConnectHostEvidenceMissing` örnek zamanı yoksa veya 90 saniyeyi aşarsa, `HodeConnectHostHold` son örnekte zorunlu sekiz ölçümden biri eksikse ya da sınırı geçerse yayını durdurur. Aynı kurulumun tüm ölçümlerinde aynı etiket kümesini kullan. Zamanı ve eksik seriyi bağımsız doğrulayıp iki alarmın da temizlenmesini bekle.

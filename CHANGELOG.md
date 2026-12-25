@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-12, M4c-02…10** · [PR 4 review](docs/roadmap/phases/04d-application-access/pr4-review.md). Pair the single-host TLS listener with HAProxy PROXY v2, reapply role grants, review the new state binding and supply a directory sequence floor for recovery. Staff edits survive transient profile errors. A missing operation can be closed explicitly. [Account status](docs/runbooks/amazon.md) now requires `HC_EXPECTED_AWS_ACCOUNT`. Probe documentation changes the offline catalog lock. Preserve the previous release and lock together.
+
 - **25 December 2026 · PR 4 follow-up** · [Full analysis](docs/roadmap/phases/04d-application-access/pr4-review.md). Restricted local tool paths, checked single-host peer boundaries, clarified staff recovery and preserved the staff 002 migration digest. Rehearse recovery with the owner and stop all panel and sync processes first.
 
 - **25 December 2026 · PR 4** · [Review and remaining gates](docs/roadmap/phases/04d-application-access/pr4-review.md). Production now requires independent root and control pins. Review the [ordered private upgrade](docs/engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade), operator grants and sandbox role requirements. The portal distinguishes confirmed, pending and conflicting writes. Updated the catalog reference for the clarified expected-scope description. Added separate process checks for signed access, conflict focus and isolated session policy tests. Documented first installation before the control stream exists and split role decisions, binding checks and audit fields for review. Isolated the local database bootstrap file and separated portal forms, access checks and diagnostics.

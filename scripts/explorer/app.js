@@ -534,7 +534,15 @@ function applyRules(followup) {
   return applied;
 }
 function confirmSandbox(body) {
-  const target = JSON.parse(body)?.to;
+  const message = JSON.parse(body);
+  if (message?.sendAt !== undefined || message?.replyTo !== undefined) {
+    tab("inputTabs", "params");
+    el("json").focus();
+    return warn(
+      "SES testinde sendAt ve replyTo kullanılamaz. Bu alanları kaldırın.",
+    );
+  }
+  const target = message?.to;
   if (
     typeof target?.address !== "string" ||
     !target.address.trim() ||
@@ -612,14 +620,40 @@ function execute(followup = false) {
     warn("İstek tamamlanamadı. Sonucu kontrol etmeden yeni anahtar üretme.");
   });
 }
-async function sendRequest(followup) {
-  if (!connected || busy || !active) return;
-  warn();
+function prepareSend(followup) {
+  const prior = el("json").value;
+  const original = initial;
+  if (submission()) {
+    try {
+      JSON.parse(prior);
+    } catch {
+      tab("inputTabs", "params");
+      el("json").focus();
+      return warn("JSON geçersiz. Tırnakları ve virgülleri kontrol et.");
+    }
+  }
   const applied = applyRules(followup);
   if (!applied) return;
   const options = requestOptions();
-  if (!options) return;
+  if (!options) {
+    if (submission()) {
+      applied.undo();
+      el("json").value = prior;
+      initial = original;
+      lines();
+      route();
+    }
+    return;
+  }
   applied.commit();
+  return { applied, options };
+}
+async function sendRequest(followup) {
+  if (!connected || busy || !active) return;
+  warn();
+  const prepared = prepareSend(followup);
+  if (!prepared) return;
+  const { applied, options } = prepared;
   busy = true;
   resetResponse();
   const controls = document.querySelectorAll(

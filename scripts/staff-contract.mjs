@@ -86,7 +86,7 @@ const examples = Object.fromEntries(
     command.action,
     {
       value: envelope.parse({
-        scope: ["accept", "decline"].includes(command.action) ? null : scope,
+        scope,
         command,
         ...("confirm" in command ||
         "target" in command ||
@@ -100,6 +100,10 @@ const examples = Object.fromEntries(
     },
   ]),
 );
+for (const name of ["accept", "decline"])
+  examples[name + "WithoutMembership"] = {
+    value: envelope.parse({ ...examples[name].value, scope: null }),
+  };
 const responses = {
   200: {
     description: "Profile, page, session, action or operation result",
@@ -126,11 +130,32 @@ for (const [status, description] of Object.entries({
 }))
   responses[status] = {
     description,
-    content: { "application/json": { example: { error: Number(status) } } },
+    content: {
+      "application/json": {
+        schema: {
+          type: "object",
+          required: ["error"],
+          additionalProperties: false,
+          properties: {
+            error: { const: Number(status) },
+            field: { type: "string" },
+          },
+        },
+        example: {
+          error: Number(status),
+          ...(["403", "409", "422"].includes(status)
+            ? { field: { 403: "reauth", 409: "last", 422: "day" }[status] }
+            : {}),
+        },
+      },
+    },
   };
 const redirect = {
   responses: {
-    303: { description: "Continue in the browser at the fixed destination" },
+    303: {
+      description:
+        "Continue in the browser. Callback redirects to / on success or /#login-failed after authentication failure.",
+    },
   },
 };
 const schema = {

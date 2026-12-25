@@ -221,8 +221,7 @@ const peer = z.cidrv4().refine((cidr) => {
   if (!cidr.endsWith("/32")) return false;
   const [first, second] = cidr.split(".").map(Number);
   if (first === undefined || second === undefined) return false;
-  if ([0, 10, 127].includes(first) || (first >= 224 && first <= 239))
-    return false;
+  if ([0, 10, 127].includes(first) || first >= 224) return false;
   if (first === 169) return second !== 254;
   if (first === 172) return second < 16 || second > 31;
   if (first === 192) return second !== 168;
@@ -284,5 +283,5 @@ export function stateBinding(env: NodeJS.ProcessEnv) {
       throw new Error("Invalid backend");
     return url.href;
   });
-  return fingerprint(endpoints);
+  return fingerprint({ endpoints, encryption: fingerprint(env.TF_ENCRYPTION) });
 }

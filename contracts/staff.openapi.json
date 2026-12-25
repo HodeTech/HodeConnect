@@ -18,12 +18,27 @@
       "get": {
         "responses": {
           "303": {
-            "description": "Continue in the browser at the fixed destination"
+            "description": "Continue in the browser. Callback redirects to / on success or /#login-failed after authentication failure."
           },
           "429": {
             "description": "Retry later",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 429
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 429
                 }
@@ -34,6 +49,21 @@
             "description": "Unavailable, reconcile any write",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 503
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 503
                 }
@@ -47,7 +77,7 @@
       "get": {
         "responses": {
           "303": {
-            "description": "Continue in the browser at the fixed destination"
+            "description": "Continue in the browser. Callback redirects to / on success or /#login-failed after authentication failure."
           }
         }
       }
@@ -222,7 +252,7 @@
                 },
                 "accept": {
                   "value": {
-                    "scope": null,
+                    "scope": "hodetech/sample/backend/development",
                     "operation": "664700d4-ef1a-411e-9883-dd98fbd0100b",
                     "command": {
                       "action": "accept",
@@ -273,7 +303,7 @@
                 },
                 "decline": {
                   "value": {
-                    "scope": null,
+                    "scope": "hodetech/sample/backend/development",
                     "operation": "664700d4-ef1a-411e-9883-dd98fbd0100f",
                     "command": {
                       "action": "decline",
@@ -357,6 +387,30 @@
                       "id": "664700d4-ef1a-411e-9883-dd98fbd01088"
                     }
                   }
+                },
+                "acceptWithoutMembership": {
+                  "value": {
+                    "scope": null,
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100b",
+                    "command": {
+                      "action": "accept",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 1,
+                      "scope": "hodetech/sample/backend/development"
+                    }
+                  }
+                },
+                "declineWithoutMembership": {
+                  "value": {
+                    "scope": null,
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100f",
+                    "command": {
+                      "action": "decline",
+                      "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "revision": 1,
+                      "scope": "hodetech/sample/backend/development"
+                    }
+                  }
                 }
               },
               "schema": {
@@ -402,6 +456,10 @@
                                 "type": "string",
                                 "format": "uuid",
                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "closeMissing": {
+                                "type": "boolean",
+                                "const": true
                               }
                             },
                             "required": [
@@ -1434,6 +1492,21 @@
             "description": "Invalid JSON",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 400
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 400
                 }
@@ -1444,6 +1517,21 @@
             "description": "Sign in",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 401
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 401
                 }
@@ -1454,8 +1542,24 @@
             "description": "Permission denied or fresh sign-in required",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 403
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
-                  "error": 403
+                  "error": 403,
+                  "field": "reauth"
                 }
               }
             }
@@ -1464,6 +1568,21 @@
             "description": "No visible record",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 404
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 404
                 }
@@ -1474,8 +1593,24 @@
             "description": "Operation or membership conflict",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 409
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
-                  "error": 409
+                  "error": 409,
+                  "field": "last"
                 }
               }
             }
@@ -1484,6 +1619,21 @@
             "description": "Refresh revision",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 412
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 412
                 }
@@ -1494,6 +1644,21 @@
             "description": "Body too large",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 413
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 413
                 }
@@ -1504,8 +1669,24 @@
             "description": "Invalid command",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 422
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
-                  "error": 422
+                  "error": 422,
+                  "field": "day"
                 }
               }
             }
@@ -1514,6 +1695,21 @@
             "description": "Writes held",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 423
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 423
                 }
@@ -1524,6 +1720,21 @@
             "description": "Retry later",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 429
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 429
                 }
@@ -1534,6 +1745,21 @@
             "description": "Unavailable, reconcile any write",
             "content": {
               "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "const": 503
+                    },
+                    "field": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "example": {
                   "error": 503
                 }

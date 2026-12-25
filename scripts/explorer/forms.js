@@ -118,7 +118,15 @@ export function setupForms(el, json, reset) {
     if (submitting && el("json").value !== body) el("json").value = body;
     for (const [name, id] of Object.entries(targets))
       el(id).value = edited[name];
-    return { program, changedTarget, commit };
+    return {
+      program,
+      changedTarget,
+      commit,
+      undo() {
+        for (const [name, id] of Object.entries(targets))
+          el(id).value = fields[name];
+      },
+    };
   }
   function check(program, response) {
     const results = evaluate(program, response, variables);

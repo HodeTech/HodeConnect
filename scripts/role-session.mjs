@@ -49,6 +49,8 @@ function prepare() {
     !target.isDirectory() ||
     (target.mode & 0o777) !== 0o700 ||
     target.uid !== process.getuid() ||
+    cert.ca ||
+    Date.parse(cert.validTo) - Date.parse(cert.validFrom) > 86400000 ||
     !cert.checkPrivateKey(createPrivateKey(protectedFile(key))) ||
     !(
       Date.parse(cert.validFrom) <= Date.now() &&

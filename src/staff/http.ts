@@ -40,6 +40,8 @@ export function panel(
   id: Identity,
   service: Service,
   pages: Map<string, { type: string; bytes: Buffer }>,
+  peer: (req: IncomingMessage) => string | undefined = (req) =>
+    req.socket.remoteAddress,
 ) {
   async function servePage(
     req: IncomingMessage,
@@ -48,7 +50,9 @@ export function panel(
     token: string,
   ) {
     if (url.pathname === "/staff/v1/login" && !url.search) {
-      const flow = await id.start(req.socket.remoteAddress);
+      const source = peer(req);
+      if (!source) throw new Denied();
+      const flow = await id.start(source);
       res
         .writeHead(303, {
           "set-cookie": set(challenge, flow.handle, 180),
@@ -68,9 +72,6 @@ export function panel(
           })
           .end();
       } catch {
-        await id
-          .recordFailure()
-          .catch(() => console.error("Staff login audit unavailable"));
         res
           .writeHead(303, {
             "set-cookie": clear,

@@ -4,7 +4,7 @@
 
 **Recommendation, 21 December 2026.** Use Amazon SES v2 over HTTPS as the first live adapter after qualification. Prove portability with a local fake first and Zoho CPaaS as the second independent implementation. A project may choose a different verified default without changing the public API.
 
-**22 December 2026.** [Stockholm staging](roadmap/phases/03-ses/qualification.md#stockholm-staging) has two verified SES domains and separate feedback resources. Runtime access, an approved tariff, reply handling and delivery tests remain open.
+**Historical status on 22 December 2026.** For the subsequent regional approval see [25 December evidence](roadmap/phases/03-ses/qualification.md#production-access-granted). [Stockholm staging](roadmap/phases/03-ses/qualification.md#stockholm-staging) has two verified SES domains and separate feedback resources. Runtime access, an approved tariff, reply handling and delivery tests remain open.
 
 ## Why start with SES?
 

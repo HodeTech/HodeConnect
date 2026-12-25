@@ -16,3 +16,8 @@ CacheDirectoryMode=0700
 Environment=XDG_CACHE_HOME=%C/hc-pull
 ProtectSystem=strict
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/run/hodeconnect
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes

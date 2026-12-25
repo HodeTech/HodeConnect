@@ -697,6 +697,10 @@ async function verifyPreflight(app, bindings) {
   };
   const calls = [];
   const inspect = async (service, cmd, ...args) => {
+    if (service === "sts") {
+      assert.equal(cmd, "get-caller-identity");
+      return { Account: "123456789012" };
+    }
     assert.equal(service, "sesv2");
     calls.push(cmd);
     if (cmd === "get-account")
@@ -707,7 +711,11 @@ async function verifyPreflight(app, bindings) {
     assert.deepEqual(args, ["--email-identity", domain]);
     return observation[cmd];
   };
-  const snapshot = await mailStatus([domain, domain], inspect);
+  await assert.rejects(
+    mailStatus([domain], inspect, "123456789013"),
+    /HC_EXPECTED_AWS_ACCOUNT/,
+  );
+  const snapshot = await mailStatus([domain, domain], inspect, "123456789012");
   assert.deepEqual(snapshot, {
     region: "eu-north-1",
     sending: true,

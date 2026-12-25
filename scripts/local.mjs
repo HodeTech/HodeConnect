@@ -17,7 +17,10 @@ import { digest, randomToken } from "../dist/src/access/registry.js";
 import { v1Namespace } from "../dist/src/shared/protocol.js";
 import { verifyLab } from "./upgrade-check.mjs";
 
-const dockerEnv = { ...process.env, PATH: "/usr/bin:/bin:/usr/local/bin" };
+const dockerEnv = {
+  HOME: process.env.HOME,
+  PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+};
 const ses = process.argv[2] === "ses";
 const web = ["portal", "portal-check", "portal-bench", "portal-perf"].includes(
   process.argv[2],
@@ -101,6 +104,15 @@ const dockerBinary = [
 if (!dockerBinary) throw new Error("Docker required");
 const docker = (...args) =>
   execFileSync(dockerBinary, args, { env: dockerEnv, encoding: "utf8" }).trim();
+if (
+  !docker(
+    "context",
+    "inspect",
+    "--format",
+    "{{.Endpoints.docker.Host}}",
+  ).startsWith("unix://")
+)
+  throw new Error("Local Docker required");
 const dir = mkdtempSync(join(tmpdir(), "hodeconnect-pilot-"));
 const nonce = randomBytes(32).toString("hex");
 const abort = new AbortController();
@@ -271,7 +283,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
         readFileSync("db/staff/002.sql", "utf8") +
         readFileSync("db/staff/003.sql", "utf8") +
         readFileSync("db/staff/roles.sql", "utf8") +
-        "alter table staff.install alter column readonly set default false;" +
+        "grant usage on schema staff to hodeconnect;grant select(readonly),update(readonly) on staff.install to hodeconnect;" +
         "reset role;",
     );
     const { verifyGrants } = await import("./upgrade-check.mjs");
@@ -521,12 +533,13 @@ try {
           );
           await restored.query(
             readFileSync("db/staff/recover.sql", "utf8")
+              .replace(":'sequence_floor'", "9999")
               .replace(":'new_generation'", "'" + generation + "'")
               .replace(":'ticket'", "'LAB-102'"),
           );
           const assertLocked = async () => {
             const result = await restored.query(
-              `select locked and readonly and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') and not exists(select from staff.invitation where status in ('requested','approved')) as safe from staff.install`,
+              `select locked and readonly and sequence>=9999 and not exists(select from staff.challenge) and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') and not exists(select from staff.invitation where status in ('requested','approved')) as safe from staff.install`,
             );
             assert.equal(result.rows[0].safe, true);
           };

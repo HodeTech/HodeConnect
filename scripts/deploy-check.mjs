@@ -5,9 +5,33 @@ import { Client, Pool } from "pg";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
-import { contain, invoke, provenance, receipt } from "./pull.mjs";
+import {
+  consumeMarker,
+  shouldContain,
+  contain,
+  invoke,
+  provenance,
+  receipt,
+} from "./pull.mjs";
 import { deploy, bundle } from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
+import { mkdtempSync, renameSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+function atomicMarker() {
+  const dir = mkdtempSync(join(tmpdir(), "hc-marker-"));
+  try {
+    const ready = join(dir, "ready");
+    for (let i = 0; i < 2; i++) {
+      writeFileSync(ready + ".new", "", { flag: "wx", mode: 0o600 });
+      renameSync(ready + ".new", ready);
+      consumeMarker(ready);
+      assert.throws(() => consumeMarker(ready), { code: "ENOENT" });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 export async function deployCheck(admin, syncURL, archiveURL) {
   await admin.query("create database stage");
   await admin.query("grant create on database stage to hm_migrator");
@@ -89,6 +113,17 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     const one = plan.image,
       two = fingerprint("two");
     const first = ticket(1, one, null);
+    atomicMarker();
+    assert.equal(shouldContain("success"), false);
+    for (const reason of [
+      "exit-code",
+      "timeout",
+      "signal",
+      "watchdog",
+      "oom-kill",
+    ])
+      assert.equal(shouldContain(reason), true);
+
     let frozen = false;
     await assert.rejects(
       contain(
@@ -129,8 +164,14 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     };
     const protection = {
       enforce_admins: { enabled: true },
-      required_pull_request_reviews: { required_approving_review_count: 1 },
-      required_status_checks: { contexts: ["synthetic"] },
+      required_pull_request_reviews: {
+        required_approving_review_count: 1,
+        dismiss_stale_reviews: true,
+        require_last_push_approval: true,
+      },
+      allow_force_pushes: { enabled: false },
+      allow_deletions: { enabled: false },
+      required_status_checks: { strict: true, contexts: ["synthetic"] },
     };
     const branch = { protected: true, commit: { sha: first.revision } };
     const gh = (file, args) => {
@@ -173,7 +214,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     branch.commit.sha = two.slice(0, 40);
     await assert.rejects(provenance(first, false, gh));
     await provenance({ ...first, kind: "rollback" }, false, gh);
-    await provenance(first, false, gh, false);
+    await assert.rejects(provenance(first, false, gh));
     branch.commit.sha = first.revision;
     await assert.rejects(() => provenance(first, true, gh));
     await assert.rejects(provenance({ ...first, image: two }, false, gh));
@@ -193,6 +234,32 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       windowComplete: true,
     };
     receipt("observe", first, proof);
+    const build = { sql: first.sql, revision: first.revision, clean: true };
+    const preflight = { ...proof, phase: "preflight", build };
+    receipt("preflight", first, preflight);
+    for (const diff of [
+      { sql: "invalid" },
+      { revision: "invalid" },
+      { clean: false },
+    ])
+      assert.throws(() =>
+        receipt("preflight", first, {
+          ...preflight,
+          build: { ...build, ...diff },
+        }),
+      );
+    await assert.rejects(
+      contain(
+        first,
+        async () => {
+          throw new Error("stop");
+        },
+        async () => {
+          throw new Error("freeze");
+        },
+      ),
+      (e) => e.errors.map((x) => x.message).join(",") === "stop,freeze",
+    );
     const units = [];
     const fake = async (_file, [, action, unit]) => {
       units.push([action, unit]);

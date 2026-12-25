@@ -41,12 +41,14 @@ export async function applications(ui, user, controls, navigate, appView) {
   let inv = data.inventory;
   const normalize = (value) =>
     value.trim().toLowerCase().replaceAll("ı", "i").replaceAll("\u0307", "");
-  const remember = (section) =>
+  const remember = (section) => {
+    ui.rememberSection(section);
     globalThis.history.replaceState(
       { name: "controls", appView: section },
       "",
       "/?view=applications&section=" + encodeURIComponent(section),
     );
+  };
   const root = box("stack applications");
   const phases = {
     stale: t("Kurulum değişti · inceleyin", "Setup changed · review"),
@@ -185,7 +187,11 @@ export async function applications(ui, user, controls, navigate, appView) {
     const texts = rows.map((row) => normalize(row.textContent));
     search.oninput = () => {
       const value = normalize(search.value);
-      rows.forEach((row, i) => (row.hidden = !texts[i].includes(value)));
+      rows.forEach(
+        (row, i) =>
+          (row.hidden =
+            !texts[i].includes(value) && !row.querySelector("input:checked")),
+      );
       empty.hidden = rows.some((row) => !row.hidden);
     };
     search.onkeydown = (e) => {
@@ -193,6 +199,35 @@ export async function applications(ui, user, controls, navigate, appView) {
     };
     target.insertBefore(search, rows[0]);
     search.after(empty);
+  }
+  async function editInstalled(refresh) {
+    const page = await command("applicationStatus", {
+      currentOnly: true,
+    });
+    if (
+      page.controlRevision !== status.revision ||
+      page.generation !== head?.generation
+    ) {
+      await refresh();
+      notice(
+        t("Durum değişti. Yeniden inceleyin.", "Status changed. Review again."),
+        true,
+      );
+      return;
+    }
+    if (head?.requested && !page.effective) {
+      notice(
+        t(
+          "İmzalı ayarlar arşivde doğrulanamadı. Yayın kaydını inceleyin.",
+          "Signed settings could not be verified in the archive. Review the publication.",
+        ),
+        true,
+      );
+      return;
+    }
+    data = page;
+    inv = page.inventory;
+    wizard(page.items[0], true);
   }
   function renderDetails() {
     const detail = box("stack");
@@ -243,38 +278,9 @@ export async function applications(ui, user, controls, navigate, appView) {
       const tools = box("app-actions");
       if (admin)
         tools.append(
-          button(t("Ayarları düzenle", "Edit settings"), async () => {
-            const page = await command("applicationStatus", {
-              currentOnly: true,
-            });
-            if (
-              page.controlRevision !== status.revision ||
-              page.generation !== head?.generation
-            ) {
-              await refresh();
-              notice(
-                t(
-                  "Durum değişti. Yeniden inceleyin.",
-                  "Status changed. Review again.",
-                ),
-                true,
-              );
-              return;
-            }
-            if (head?.requested && !page.effective) {
-              notice(
-                t(
-                  "İmzalı ayarlar arşivde doğrulanamadı. Yayın kaydını inceleyin.",
-                  "Signed settings could not be verified in the archive. Review the publication.",
-                ),
-                true,
-              );
-              return;
-            }
-            data = page;
-            inv = page.inventory;
-            wizard(page.items[0], true);
-          }),
+          button(t("Ayarları düzenle", "Edit settings"), () =>
+            editInstalled(refresh),
+          ),
         );
       const stop = panel.querySelector("[data-stop]");
       if (stop) tools.append(stop);
@@ -797,10 +803,10 @@ export async function applications(ui, user, controls, navigate, appView) {
       latestCheck ?? t("Henüz yapılmadı", "Not checked yet"),
     );
     function labelCredentials() {
-      for (const [index, row] of credentials
-        .querySelectorAll(".credential")
-        .entries()) {
-        const scopes = status.keys[index].scopes;
+      const byId = new Map(status.keys.map((key) => [key.id, key.scopes]));
+      for (const row of credentials.querySelectorAll(".credential")) {
+        const scopes = byId.get(row.dataset.key);
+        if (!scopes) continue;
         const heading = row.querySelector("strong");
         heading.after(el("small", scopes.join(", "), "mono"));
         heading.textContent = scopes.map((k) => rights[k] ?? k).join(" · ");
@@ -1122,7 +1128,10 @@ export async function applications(ui, user, controls, navigate, appView) {
           "tag",
         ),
       );
-      if (item.phase === "closed" && item.scope !== user.scope) {
+      if (
+        (item.saved_phase ?? item.phase) === "closed" &&
+        item.scope !== user.scope
+      ) {
         const details = el("details");
         details.append(
           el("summary", t("Kurulum ayrıntıları", "Setup details")),
@@ -1139,9 +1148,15 @@ export async function applications(ui, user, controls, navigate, appView) {
         );
         line.append(details);
       }
-      if (admin && (item.scope === user.scope || item.phase === "draft")) {
+      if (
+        admin &&
+        (item.scope === user.scope ||
+          (item.saved_phase ?? item.phase) === "draft")
+      ) {
         const review = button(t("İncele", "Review"), () =>
-          wizard(item, item.scope === user.scope),
+          item.scope === user.scope
+            ? editInstalled(() => navigate("controls", false, false, "list"))
+            : wizard(item, false),
         );
         review.setAttribute(
           "aria-label",
@@ -1344,6 +1359,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     function field(name, label, max) {
       const input = el("input");
       input.name = name;
+      input.dataset.field = name;
       input.required = true;
       input.maxLength = 64;
       const money = name === "monthlyMicros";
@@ -1405,6 +1421,16 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (money) input.oninput();
       const wrap = el("label", label);
       wrap.append(input);
+      if (money)
+        wrap.append(
+          el(
+            "small",
+            t(
+              "Binlik ayırıcı kullanmayın. Nokta veya virgül ondalık ayırıcıdır. Örneğin 1.000 = 1 USD.",
+              "No thousands separators. A dot or comma marks decimals. For example 1.000 = 1 USD.",
+            ),
+          ),
+        );
       if (name === "slug")
         wrap.append(
           el(
@@ -1476,9 +1502,52 @@ export async function applications(ui, user, controls, navigate, appView) {
         ),
       );
       conflict.tabIndex = -1;
+      for (const control of form.elements) control.disabled = true;
+      conflict.dataset.conflict = "";
       form.prepend(conflict);
       form.inert = false;
       conflict.focus();
+    }
+    function unready() {
+      if (!installed || inv.routes.includes("sink")) return false;
+      const p = data.preview;
+      return (
+        !p?.fresh ||
+        Date.now() >= p.until ||
+        p.rows.some((x) => x.errors.length) ||
+        s.day > p.ceiling.day ||
+        s.second > p.ceiling.second
+      );
+    }
+    async function saveFailed(error) {
+      if (error.status === 422 || error.field === "slug") {
+        step(
+          ["keys", "route", "second", "day", "monthlyMicros"].includes(
+            error.field,
+          )
+            ? 2
+            : ["copies", "grants"].includes(error.field) && installed
+              ? 1
+              : 0,
+        );
+        if (error.field === "slug") {
+          form.inert = false;
+          const id = form.querySelector('[name="slug"]');
+          id.focus();
+          notice(
+            t(
+              "Bu teknik ad kullanımda. Başka bir ad seçin.",
+              "This technical ID is taken. Choose another.",
+            ),
+            true,
+          );
+          return;
+        }
+        throw error;
+      }
+      if (![409, 412].includes(error.status)) throw error;
+      await compareLatest();
+      return;
     }
     async function save(submit) {
       if (!form.reportValidity()) return;
@@ -1496,6 +1565,10 @@ export async function applications(ui, user, controls, navigate, appView) {
         subject(),
       );
       if (!change) return;
+      if (submit && unready()) {
+        step(3);
+        return;
+      }
       form.inert = true;
       let saved;
       try {
@@ -1507,9 +1580,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           submit,
         });
       } catch (error) {
-        if (![409, 412].includes(error.status)) throw error;
-        await compareLatest();
-        return;
+        return await saveFailed(error);
       } finally {
         form.inert = false;
       }
@@ -1792,14 +1863,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         next.disabled = true;
       }
       if (i === 3 && installed && !inv.routes.includes("sink")) {
-        const p = data.preview;
-        if (
-          !p?.fresh ||
-          Date.now() >= p.until ||
-          p.rows.some((x) => x.errors.length) ||
-          s.day > p.ceiling.day ||
-          s.second > p.ceiling.second
-        ) {
+        if (unready()) {
           next.disabled = true;
           form.append(
             el(
@@ -1831,6 +1895,7 @@ export async function applications(ui, user, controls, navigate, appView) {
             el("span", n < index ? "✓" : String(n + 1)),
             el("b", pages[id]),
           );
+          li.setAttribute("aria-label", n + 1 + " · " + pages[id]);
           if (id === i) li.setAttribute("aria-current", "step");
           return li;
         }),

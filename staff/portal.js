@@ -16,6 +16,8 @@ function locale() {
 }
 let english = locale(),
   user,
+  lastRoute,
+  retryAt = 0,
   dirty = false,
   editVersion = 0,
   epoch = 0,
@@ -56,7 +58,7 @@ function notice(text, error = false) {
   note.hidden = !text;
   note.textContent = text;
   note.dataset.error = String(error);
-  if (text) {
+  if (text && error) {
     note.focus();
     note.scrollIntoView({ block: "nearest" });
   }
@@ -139,6 +141,9 @@ const ui = {
   confirmChange,
   applicationList,
   leave,
+  rememberSection(section) {
+    lastRoute = { name: "controls", appView: section };
+  },
   get readonly() {
     return user?.readonly;
   },
@@ -237,8 +242,24 @@ function pendingNotice(item, stop = false, draft = undefined) {
           id,
       ),
       button(t("Sonucu kontrol et", "Check outcome"), async () => {
-        const res = await command("result", { id });
+        const res = await command("result", { id }).catch(async (error) => {
+          if (error.status !== 404) throw error;
+          if (
+            !confirm(
+              t(
+                "İşlem kaydı bulunamadı. Bu kimlikle henüz başlamamış isteği iptal edip sonucu tekrar kontrol edin. Mevcut işlemler değişmez.",
+                "No record found. Cancel any unstarted request with this ID and check again. Existing operations are unchanged.",
+              ) +
+                " " +
+                id,
+            )
+          )
+            return;
+          return command("result", { id, closeMissing: true });
+        });
+        if (!res) return;
         if (res.state !== "pending") {
+          if (drawer.open) drawer.close();
           uncertain.delete(id);
           pendingNotice();
           if (
@@ -268,6 +289,9 @@ function pendingNotice(item, stop = false, draft = undefined) {
 }
 function reset() {
   uncertain.clear();
+  lastRoute = undefined;
+  retryAt = 0;
+  $("#progress").hidden = $("#connectivity").hidden = true;
   pendingNotice();
   inFlight = undefined;
   refreshSeq++;
@@ -286,6 +310,7 @@ function reset() {
   $("#menu")?.remove();
   if (drawer.open) drawer.close();
   if (dialog.open) dialog.close();
+  $("main").prepend(...alerts);
   drawer.replaceChildren();
   $("#confirm").reset();
   for (const node of $("#confirm").querySelectorAll("strong,h2,p"))
@@ -346,7 +371,12 @@ function schedule() {
           "Oturumunuz iki dakika içinde kapanacak. ",
           "Your session ends within two minutes. ",
         ),
-        Date.parse(user.ends) - Date.now() > 120000
+        Math.min(
+          Date.parse(user.ends),
+          user.until_at ? Date.parse(user.until_at) : Infinity,
+        ) -
+          Date.parse(user.expires) >
+          1000
           ? button(t("Süreyi uzat", "Extend session"), async () => {
               await command("extend");
               await refresh();
@@ -413,7 +443,31 @@ async function refresh() {
     throw new Error("Invalid portal state");
   }
   user = next;
+  retryAt = 0;
+  $("#connectivity").hidden = true;
   schedule();
+}
+function refreshFailure(error, operation) {
+  if (error.status === 401) {
+    signIn(
+      t("Oturum sona erdi.", "Session expired.") +
+        (operation ? " · " + operation : ""),
+    );
+    return;
+  }
+  const wait = Math.min(300, Math.max(1, Number(error.retry) || 30));
+  retryAt = Date.now() + wait * 1000;
+  const out = $("#connectivity");
+  out.hidden = false;
+  out.textContent =
+    (operation
+      ? t("İşlem kaydedildi", "Change saved") + " · " + operation + ". "
+      : "") +
+    t(
+      "Oturum bilgisi yenilenemedi. Taslağınız bu sekmede korunuyor. Kontrol için bekleme süresi (sn) ",
+      "Session refresh unavailable. Keep this tab open to retain your draft. Next check in seconds ",
+    ) +
+    wait;
 }
 async function refreshAfterCommand(action, old, operation) {
   if (
@@ -424,12 +478,9 @@ async function refreshAfterCommand(action, old, operation) {
     try {
       await refresh();
     } catch (e) {
-      if (old === epoch)
-        signIn(
-          t("Oturum doğrulanamadı.", "Session unavailable.") +
-            (operation ? " · " + operation : ""),
-        );
-      throw e;
+      if (old !== epoch) throw e;
+      refreshFailure(e, operation);
+      if (e.status === 401) throw e;
     }
   }
 }
@@ -495,8 +546,7 @@ async function command(action, fields = {}) {
   return data;
 }
 function issue(e) {
-  if (drawer.open) drawer.close();
-  if (!e.stop && (e.status === 401 || (e.status === 503 && !e.operation))) {
+  if (!e.stop && e.status === 401) {
     signIn(
       t(
         "Erişiminiz doğrulanamadı. Tekrar giriş yapın.",
@@ -507,6 +557,12 @@ function issue(e) {
   }
   let text;
   if (e.stop) text = stopWarning();
+  else if (e.status === 503 && !e.operation)
+    text =
+      t(
+        "Hizmet geçici olarak kullanılamıyor. Bekleme süresi (sn) ",
+        "Service temporarily unavailable. Retry after (s) ",
+      ) + (e.retry ?? 30);
   else if (e.operation)
     text =
       t(
@@ -546,9 +602,9 @@ function issue(e) {
   notice(text, true);
   if (e.field === "reauth") note.append(" ", loginLink());
   if (e.operation) pendingNotice(e.operation, e.stop, e.draft);
-  const field = [...view.querySelectorAll("[data-field]")].find(
-    (x) => x.dataset.field === e.field,
-  );
+  const field = [
+    ...(drawer.open ? drawer : view).querySelectorAll("[data-field]"),
+  ].find((x) => x.dataset.field === e.field);
   if (field) invalidField(field, field.dataset.hint ?? text);
   if (e.status === 412) $("#view [data-conflict] button")?.focus();
 }
@@ -558,13 +614,20 @@ async function run(fn) {
   refreshSeq++;
   const old = epoch;
   document.body.setAttribute("aria-busy", "true");
+  const progress = $("#progress");
+  progress.textContent = t("İşlem sürüyor…", "Working…");
+  const feedback = setTimeout(() => {
+    if (old === epoch) progress.hidden = false;
+  }, 350);
   notice("");
   try {
     await fn();
   } catch (e) {
     if (old === epoch) issue(e);
   } finally {
+    clearTimeout(feedback);
     if (old === epoch) {
+      progress.hidden = true;
       busy = false;
       document.body.removeAttribute("aria-busy");
     }
@@ -575,11 +638,16 @@ function field(text, input) {
   label.append(input);
   return label;
 }
+const alerts = [$("#pending"), note, $("#connectivity"), $("#progress")];
+drawer.addEventListener("close", () => {
+  if (!drawer.open) $("main").prepend(...alerts);
+});
 function show(label, ...children) {
   const h = el("h2", label);
   h.id = "detail";
   const cancel = button(t("Vazgeç", "Cancel"), () => drawer.close());
   drawer.replaceChildren(box("stack", box("row", h, cancel), ...children));
+  drawer.prepend(...alerts);
   drawer.showModal();
   cancel.focus();
 }
@@ -816,6 +884,7 @@ function detail(item) {
       reason.focus();
     });
     drawer.replaceChildren(
+      ...alerts,
       box(
         "stack",
         el("h2", label),
@@ -1116,9 +1185,9 @@ async function directory(name) {
       stack = proposed;
       filter = next;
     } finally {
-      state.value = filter.status;
-      search.value = filter.text;
-      roles.value = filter.role ?? "";
+      state.value = next.status;
+      search.value = next.text;
+      roles.value = next.role ?? "";
       roles.disabled = search.disabled = state.disabled = false;
       if (active === search || active === state || active === roles)
         active.focus();
@@ -1250,7 +1319,7 @@ async function directory(name) {
           el(
             "span",
             member ? status(x.pending ?? x.status) : x.reason,
-            "pill " + (x.pending ?? x.status),
+            "pill " + (x.pending ?? x.status ?? "requested"),
           ),
         );
         if (
@@ -1662,6 +1731,7 @@ async function logout(target) {
     await command("close", { target });
   } catch (e) {
     if (!self) throw e;
+    if (e.operation) pendingNotice(e.operation);
     return signIn(
       t(
         "Yerel görünüm kapatıldı. Sunucuda çıkış doğrulanamadı.",
@@ -1692,6 +1762,7 @@ async function navigate(
   const old = epoch;
   if (name === "account" && !known) await refresh();
   current = name;
+  lastRoute = { name, appView };
   const url = name === "controls" ? "/?view=applications" : "/";
   if (push) history.pushState({ name, appView }, "", url);
   else history.replaceState({ name, appView }, "", url);
@@ -1715,7 +1786,11 @@ async function navigate(
   } catch (e) {
     if (old === epoch)
       view.replaceChildren(
-        button(t("Yeniden yükle", "Reload"), () => navigate(name)),
+        el("h1", title(name)),
+        el("p", user.scope),
+        button(t("Yeniden yükle", "Reload"), () =>
+          navigate(name, false, false, appView),
+        ),
       );
     throw e;
   }
@@ -1781,11 +1856,12 @@ async function start() {
   const section = fromList
     ? new URLSearchParams(location.search).get("section")
     : undefined;
-  await navigate(first, false, true, section);
+  await navigate(first, false, true, lastRoute?.appView ?? section);
 }
 function labels() {
   document.documentElement.lang = t("tr", "en");
   document.title = "HodeConnect · " + t("Personel paneli", "Staff portal");
+  $("#language").lang = t("en", "tr");
   $("#language").textContent = t("English", "Türkçe");
   $("#logout").textContent = t("Çıkış", "Sign out");
   $("nav").setAttribute("aria-label", t("Ana menü", "Main navigation"));
@@ -1808,26 +1884,28 @@ $("#language").onclick = () =>
   });
 $("#logout").onclick = () => run(() => logout(user.id));
 window.onpopstate = (e) => {
-  if (drawer.open) {
-    drawer.close();
-    history.pushState(
-      { name: current },
-      "",
-      current === "controls" ? "/?view=applications" : "/",
-    );
+  if (!user) return;
+  if (drawer.open || busy || !screens().includes(e.state?.name) || !leave()) {
+    if (drawer.open) drawer.close();
+    const section = lastRoute?.appView;
+    let url = "/";
+    if (current === "controls")
+      url =
+        "/?view=applications" +
+        (section ? "&section=" + encodeURIComponent(section) : "");
+    history.pushState(lastRoute, "", url);
     return;
   }
-  if (user && !busy && screens().includes(e.state?.name))
-    void run(() => navigate(e.state.name, false, false, e.state.appView));
+  dirty = false;
+  void run(() => navigate(e.state.name, false, false, e.state.appView));
 };
 async function observe() {
-  if (user && !busy && !document.hidden) {
+  if (user && !busy && !document.hidden && Date.now() >= retryAt) {
     const last = epoch;
     try {
       await refresh();
-    } catch {
-      if (last === epoch)
-        signIn(t("Oturum doğrulanamadı.", "Session unavailable."));
+    } catch (error) {
+      if (last === epoch) refreshFailure(error);
     }
   }
 }
@@ -1838,10 +1916,12 @@ window.onpageshow = (e) => {
 };
 labels();
 await run(async () => {
-  if (location.hash === "#login-failed")
+  if (location.hash === "#login-failed") {
+    history.replaceState(null, "", location.pathname + location.search);
     return signIn(
       t("Giriş tamamlanamadı. Yeniden deneyin.", "Sign-in failed. Try again."),
     );
+  }
   try {
     await refresh();
   } catch (e) {

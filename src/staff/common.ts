@@ -100,3 +100,19 @@ export async function clearAccess(db: DB, id: string, scope: string | null) {
     [id, scope],
   );
 }
+export async function ensureSettled(
+  db: DB,
+  scope: string | null,
+  emergency = false,
+) {
+  if (
+    scope &&
+    (
+      await db.query(
+        "select 1 from operation where scope=$1 and state='pending' and (not $2 or emergency)",
+        [scope, emergency],
+      )
+    ).rowCount
+  )
+    throw new Denied(423);
+}

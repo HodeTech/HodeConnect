@@ -6,7 +6,16 @@ import {
   permitted,
   templateAction,
 } from "../platform/plan.js";
-import { audit, Denied, lock, scopeLock, tx, uuid, type DB } from "./common.js";
+import {
+  ensureSettled,
+  audit,
+  Denied,
+  lock,
+  scopeLock,
+  tx,
+  uuid,
+  type DB,
+} from "./common.js";
 import { apply, browse, edit, list } from "./directory.js";
 import { authorize, choices, issue, type Actor } from "./session.js";
 import type { Boundary } from "./sync.js";
@@ -16,7 +25,11 @@ import { digest } from "../access/registry.js";
 import { applications, manage } from "./applications.js";
 const self = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("profile") }),
-  z.strictObject({ action: z.literal("result"), id: uuid }),
+  z.strictObject({
+    action: z.literal("result"),
+    id: uuid,
+    closeMissing: z.literal(true).optional(),
+  }),
   z.strictObject({ action: z.literal("switch"), scope: fullScope }),
   z.strictObject({
     action: z.literal("close"),
@@ -74,6 +87,23 @@ function auditResult(
     revision: Number(body.revision) || undefined,
     details: typeof body.id === "string" ? { ...body, member: target } : body,
   });
+}
+// An explicitly closed missing ID can never commit later. A concurrent insert
+// wins or rolls back atomically on the same operation primary key.
+async function closeMissing(db: DB, a: Actor, id: string) {
+  if (a.readonly) throw new Denied(423);
+  const claimed = await db.query(
+    "insert into operation(id,actor,scope,fingerprint,state) values($1,$2,$3,'closed','denied') on conflict(id) do nothing",
+    [id, a.person, a.scope],
+  );
+  if (claimed.rowCount)
+    await audit(db, logActor(a), {
+      action: "closeMissing",
+      target: id,
+      operation: id,
+      reason: "self",
+      outcome: "denied",
+    });
 }
 export class Service {
   constructor(
@@ -171,6 +201,7 @@ export class Service {
       return { body: await this.profile(db, a, token) };
     if (a.scope !== r.scope) throw new Denied(409);
     if (c.action === "result") {
+      if (c.closeMissing) await closeMissing(db, a, c.id);
       const row = (
         await db.query(
           "select state,result from operation where id=$1 and actor=$2 and scope is not distinct from $3",
@@ -335,17 +366,10 @@ export class Service {
     const target = auditTarget(c, scope ?? a.person);
     const ticket = "reason" in c ? c.reason : "self";
     const prior = "revision" in c ? c.revision : undefined;
+    if (!["extend", "close", "switch"].includes(c.action))
+      await ensureSettled(db, scope, c.action === "stop");
     if ("confirm" in c) {
       if (c.confirm !== scope) throw new Denied();
-      if (
-        (
-          await db.query(
-            "select 1 from operation where scope=$1 and state='pending' and (not $2 or emergency)",
-            [scope, c.action === "stop"],
-          )
-        ).rowCount
-      )
-        throw new Denied(423);
       await db.query(
         "insert into operation(id,actor,scope,fingerprint,state,emergency) values($1,$2,$3,$4,'pending',$5)",
         [id, a.person, scope, hash, c.action === "stop"],
@@ -369,6 +393,8 @@ export class Service {
       hash,
       body,
     ]);
+    if (token && (c.action === "switch" || c.action === "accept"))
+      actor.role = (await authorize(db, this.b, token)).role ?? "self";
     await auditResult(db, actor, c, body, { target, ticket, id, prior });
     return { body, ...(token === undefined ? {} : { token }) };
   }

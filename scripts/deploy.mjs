@@ -191,7 +191,7 @@ export async function deploy(db, value, input, trust, supervise) {
   const {
     rows: [identity],
   } = await db.query(`select current_database() as name,current_user as login,
- not(rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolinherit)
+ not(rolsuper or rolreplication or rolbypassrls or rolcreaterole or rolcreatedb or rolinherit)
  and not exists(select from pg_auth_members where member=current_user::regrole) as isolated
  from pg_roles where rolname=current_user`);
   requireState(
@@ -228,7 +228,7 @@ export async function deploy(db, value, input, trust, supervise) {
     const run = async (phase) => {
       check();
       if (pending) await pendingLock();
-      if (phase === "observe") windowAvailable();
+      if (phase !== "freeze") windowAvailable();
       if (phase === "panel") await directory();
       await supervise(phase, d, plan);
       if (pending) await pendingLock();
@@ -236,6 +236,7 @@ export async function deploy(db, value, input, trust, supervise) {
     };
     await verifyLedger(db);
     await run("preflight");
+    windowAvailable();
     await db.query(
       "insert into hc_release.log(sequence,operation,decision,status) values($1,$2,$3,'pending')",
       [d.sequence, d.operation, d],
@@ -253,7 +254,10 @@ export async function deploy(db, value, input, trust, supervise) {
           )
         ).rows[0].safe,
       );
-    await install(db, check);
+    await install(db, () => {
+      check();
+      windowAvailable();
+    });
     for (const phase of [
       "verify",
       "api",

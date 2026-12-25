@@ -23,7 +23,7 @@ export async function snapshot(pool: Pool, app: App) {
     const { rows } = await db.query<Snapshot>(
       `with available as (
     select profile,extract(epoch from statement_timestamp()-due)::float8 as age from public.hm_message
-    where scope=$1 and state in ('queued','scheduled','retry_wait') and due<=statement_timestamp() and deadline>statement_timestamp()
+    where scope=$1 and state in ('queued','scheduled','retry_wait') and not content_revoked and payload is not null and due<=statement_timestamp() and deadline>statement_timestamp()
    ), classes as (
      select p.profile,count(a.age)::int as ready,coalesce(max(a.age),0) as oldest
      from unnest(array['accounts','alerts','billing']) p(profile)

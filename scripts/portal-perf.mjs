@@ -1,5 +1,6 @@
 // Synthetic application settings, section selection and language change, not field Web Vitals.
 import assert from "node:assert/strict";
+const alternate = { tr: "en", en: "tr" };
 export async function measure(browser, origin, storageState) {
   const repetitions = process.argv.includes("--smoke") ? 3 : 30;
   function report(groups, width, lang) {
@@ -97,6 +98,10 @@ export async function measure(browser, origin, storageState) {
           await page.waitForSelector("body:not([aria-busy])");
           await page.locator("#language").click();
           await page.waitForSelector("body:not([aria-busy])");
+          assert.equal(
+            await page.locator("html").getAttribute("lang"),
+            alternate[lang],
+          );
           await page.waitForFunction(() => window.sample.lcp > 0);
           await page.waitForTimeout(120);
           const data = await page.evaluate(() => window.sample);

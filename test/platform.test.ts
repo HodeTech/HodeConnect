@@ -191,6 +191,8 @@ test("M4d-04 | single-node peers use individual addresses outside reserved range
     "100.127",
     "224.0",
     "239.255",
+    "240.1",
+    "255.0",
   ]) {
     const value = host + ".0.1/32";
     for (const key of ["staff", "product", "egress"])
@@ -237,6 +239,11 @@ test("M4c-02 daily drift requires a complete budget and full locked refresh", ()
     TF_HTTP_UNLOCK_ADDRESS: "https://state.example.org/b",
   };
   assert.ok(stateBinding(env));
+  assert.notEqual(
+    stateBinding(env),
+    stateBinding({ ...env, TF_ENCRYPTION: "changed" }),
+  );
+  assert.throws(() => stateBinding({ ...env, TF_ENCRYPTION: " " }));
   for (const patch of [
     { TF_CLI_ARGS_plan: "-refresh=false" },
     { TOFU_CLI_ARGS: "-target=x" },

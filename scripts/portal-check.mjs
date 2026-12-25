@@ -134,8 +134,18 @@ async function update() {
         }
       : {}),
   });
+  if (first) {
+    const fixture = new Pool({ connectionString: process.env.HC_DB });
+    try {
+      await fixture.query(
+        "update staff.install set readonly=false where readonly",
+      );
+    } finally {
+      await fixture.end();
+    }
+  }
   if (first)
-    await sync.query(
+    await db.query(
       `insert into staff.member(scope,person,role,status) select $1,id,subject::staff.staff_role,'active' from staff.person where subject=any($2)`,
       [scope, ["operations", "editor", "finance", "support"]],
     );
@@ -529,6 +539,7 @@ async function run() {
       assert.deepEqual(errors, []);
       return;
     }
+    let profileFailure = false;
     async function checkInvitations() {
       if (process.platform === "darwin")
         await admin.screenshot({ path: ".local/portal-members.png" });
@@ -590,16 +601,26 @@ async function run() {
       await admin.getByLabel("İş kaydı").fill("OPS-335");
       await click(admin, "Askıya al");
       let dropSave = true,
+        invalidSave = true,
         conflictSave = true,
         dropped = false,
         checked = false;
       await admin.route("**/staff/v1/command", async (route) => {
         const action = route.request().postDataJSON().command.action;
-        if (action === "applicationSave" && dropSave) {
+        if (action === "profile" && profileFailure) {
+          profileFailure = false;
+          await route.fulfill({ status: 503, json: { error: 503 } });
+        } else if (action === "applicationSave" && dropSave) {
           dropSave = false;
           const answer = await route.fetch();
           assert.equal(answer.status(), 200);
           await route.fulfill({ status: 503, json: {} });
+        } else if (action === "applicationSave" && invalidSave) {
+          invalidSave = false;
+          await route.fulfill({
+            status: 422,
+            json: { error: 422, field: "monthlyMicros" },
+          });
         } else if (action === "applicationSave" && conflictSave) {
           conflictSave = false;
           await route.fulfill({ status: 409, json: {} });
@@ -615,6 +636,9 @@ async function run() {
       });
       await click(admin, "Askıya al");
       await admin.locator("#pending").waitFor();
+      assert.ok(await admin.locator("#drawer #pending").isVisible());
+      await admin.keyboard.press("Escape");
+      await admin.locator("main #pending").waitFor();
       await click(admin, "Erişim geçmişi");
       await click(admin, "Sonucu kontrol et");
       await click(admin, "Sonucu kontrol et");
@@ -798,14 +822,41 @@ async function run() {
         .getByRole("button", { name: "Kapalı oluştur", exact: true })
         .click();
       await confirmApp();
+      await admin
+        .locator("#view [name=monthlyMicros][aria-invalid=true]")
+        .waitFor();
+      assert.equal(await amount.inputValue(), "0,123456");
+      await amount.fill("0,123456");
+      profileFailure = true;
+      await admin.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+      await admin.locator("#connectivity").waitFor();
+      assert.equal(await amount.inputValue(), "0,123456");
+      await click(admin, "İleri");
+      await admin
+        .getByRole("button", { name: "Kapalı oluştur", exact: true })
+        .click();
+      await confirmApp();
       const conflict = admin
         .locator(".app-form .attention")
         .filter({ hasText: "Kayıt değişti" });
       await conflict.waitFor();
       assert(await conflict.evaluate((x) => document.activeElement === x));
       assert.match(await conflict.innerText(), /0,123456 USD → /);
-      await click(admin, "Geri");
-      assert.equal(await amount.inputValue(), "0,123456");
+      assert.ok(
+        await admin
+          .getByRole("button", { name: "Kapalı oluştur", exact: true })
+          .isDisabled(),
+      );
+      admin.once("dialog", (d) => d.accept());
+      await click(admin, "Güncel kaydı aç");
+      await click(
+        admin,
+        "İncele · " + full({ ...products.at(-1).app, app: "demo" }),
+      );
+      await click(admin, "İleri");
+      await amount.fill("0,123456");
       await click(admin, "İleri");
       await admin
         .getByRole("button", { name: "Kapalı oluştur", exact: true })

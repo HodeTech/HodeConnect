@@ -1,3 +1,9 @@
+function csvCell(value) {
+  const cell = String(value ?? "");
+  const safe =
+    /^\s*[=+@-]/.test(cell) && !/^-?\d+$/.test(cell) ? "'" + cell : cell;
+  return /[",\r\n]/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
+}
 export function tasks(ui, view, user, navigate) {
   const { t, box, button, el, select, command, notice, confirmChange } = ui;
   const english = t(false, true);
@@ -490,7 +496,9 @@ export function tasks(ui, view, user, navigate) {
             v.adjustment,
             v.difference,
             v.revision,
-          ].join(","),
+          ]
+            .map(csvCell)
+            .join(","),
         );
       const url = URL.createObjectURL(
         new Blob([lines.join("\r\n") + "\r\n"], {
@@ -1055,7 +1063,7 @@ export function tasks(ui, view, user, navigate) {
         key.id,
       );
     }
-    for (const key of c.keys)
+    for (const key of c.keys) {
       keyList.append(
         box(
           "row credential",
@@ -1072,6 +1080,8 @@ export function tasks(ui, view, user, navigate) {
           credentialAction(key),
         ),
       );
+      keyList.lastElementChild.dataset.key = key.id;
+    }
     return panel;
   }
   return { report, finance: () => report(reportDays, true), controls, find };

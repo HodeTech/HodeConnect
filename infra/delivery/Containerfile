@@ -21,5 +21,6 @@ COPY db/ ./db/
 COPY contracts/ ./contracts/
 COPY staff/ ./staff/
 USER node
-ENTRYPOINT ["node"]
+ENV NODE_ENV=production
+ENTRYPOINT ["/usr/local/bin/node"]
 CMD ["dist/src/main.js"]

@@ -20,6 +20,7 @@ type Template = {
   replyProfiles: string[];
   maxCopiesPerList: number;
   variables: Record<string, unknown>;
+  placeholders: unknown[];
 };
 type Message = {
   id: string;
@@ -50,6 +51,60 @@ const identity = (x: Identity) =>
   [x.organization, x.project, x.application, x.environment].join("/");
 const messageId = /^msg_[\w-]{16,64}$/;
 const cursor = /^[\w-]{16,512}$/;
+const utc = (v: string) =>
+  typeof v === "string" &&
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v) &&
+  Number.isFinite(Date.parse(v)) &&
+  new Date(v).toISOString() === v.replace("Z", ".000Z");
+const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
+type Capabilities = Identity & {
+  scopes: string[];
+  credentialExpiresAt: string;
+  limitPerMinute: number;
+  recipientLimitPerHour: number;
+  templates: unknown[];
+};
+const rights = new Set([
+  "messages.write",
+  "messages.read",
+  "messages.cancel",
+  "events.read",
+  "templates.manage",
+]);
+function validCapabilities(x: Capabilities, scope: string) {
+  return (
+    identity(x) === scope &&
+    Array.isArray(x.scopes) &&
+    x.scopes.length > 0 &&
+    x.scopes.every((r) => rights.has(r)) &&
+    new Set(x.scopes).size === x.scopes.length &&
+    utc(x.credentialExpiresAt) &&
+    positive(x.limitPerMinute) &&
+    positive(x.recipientLimitPerHour) &&
+    Array.isArray(x.templates)
+  );
+}
+function validTemplate(t: Template, scope: string) {
+  if (
+    t.owner !== scope ||
+    identity(t.sender) !== scope ||
+    !positive(t.version) ||
+    typeof t.schedule !== "boolean" ||
+    !Array.isArray(t.replyProfiles) ||
+    ![0, 4].includes(t.maxCopiesPerList) ||
+    !t.variables ||
+    typeof t.variables !== "object" ||
+    !Array.isArray(t.placeholders)
+  )
+    return false;
+  return (
+    [t.sender.profile, t.key, t.locale, t.revision].every(
+      (x) => typeof x === "string" && x.length > 0,
+    ) &&
+    (t.content === undefined ||
+      (typeof t.content.id === "string" && positive(t.content.version)))
+  );
+}
 const isMessage = (m: Message) =>
   !!m &&
   typeof m.id === "string" &&
@@ -60,9 +115,7 @@ const isMessage = (m: Message) =>
   /^(scheduled|queued|dispatching|retry_wait|unknown|submitted|delayed|delivered|bounced|complained|suppressed|failed|expired|cancelled)$/.test(
     m.state,
   ) &&
-  [m.acceptedAt, m.updatedAt, m.expiresAt].every(
-    (v) => typeof v === "string" && Number.isFinite(Date.parse(v)),
-  );
+  [m.acceptedAt, m.updatedAt, m.expiresAt].every(utc);
 
 export class MailError extends Error {
   receipt?: string;
@@ -224,11 +277,8 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
     async probe() {
       if (!secure) throw new Error("Private mTLS required");
       const ticket = { ticket: "pending" };
-      const verify = (x: Identity & { scopes: string[] }) =>
-        identity(x) === scope &&
-        Array.isArray(x.scopes) &&
-        x.scopes.length === 1 &&
-        typeof x.scopes[0] === "string";
+      const verify = (x: Capabilities) =>
+        validCapabilities(x, scope) && x.scopes.length === 1;
       const c = await call(
         "capabilities",
         verify,
@@ -243,36 +293,25 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
           (x) =>
             Array.isArray(x.templates) &&
             x.templates.length > 0 &&
-            x.templates.every(
-              (t) => t.owner === scope && identity(t.sender) === scope,
-            ),
+            x.templates.every((t) => validTemplate(t, scope)),
           "GET",
           undefined,
           undefined,
           ticket,
         );
       } else
-        await call("capabilities", verify, "GET", undefined, undefined, ticket);
+        await call<Capabilities>(
+          "capabilities",
+          (x) => verify(x) && x.scopes[0] === c.scopes[0],
+          "GET",
+          undefined,
+          undefined,
+          ticket,
+        );
       return { scope, right: c.scopes[0], receipt: ticket.ticket };
     },
     capabilities: () =>
-      call<
-        Identity & {
-          scopes: string[];
-          credentialExpiresAt: string;
-          limitPerMinute: number;
-          recipientLimitPerHour: number;
-        }
-      >(
-        "capabilities",
-        (x) =>
-          identity(x) === scope &&
-          Array.isArray(x.scopes) &&
-          typeof x.credentialExpiresAt === "string" &&
-          Number.isFinite(Date.parse(x.credentialExpiresAt)) &&
-          Number.isSafeInteger(x.limitPerMinute) &&
-          Number.isSafeInteger(x.recipientLimitPerHour),
-      ),
+      call<Capabilities>("capabilities", (x) => validCapabilities(x, scope)),
     async template(
       profile: string,
       key: string,
@@ -284,15 +323,7 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
         "templates",
         (x) =>
           Array.isArray(x.templates) &&
-          x.templates.every(
-            (t) =>
-              t.owner === scope &&
-              identity(t.sender) === scope &&
-              (t.content === undefined ||
-                (typeof t.content.id === "string" &&
-                  Number.isSafeInteger(t.content.version) &&
-                  t.content.version > 0)),
-          ),
+          x.templates.every((t) => validTemplate(t, scope)),
       );
       const matches = templates.filter(
         (t) =>
@@ -356,6 +387,16 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
             (item) =>
               typeof item.eventId === "string" &&
               /^evt_[\w-]{16,64}$/.test(item.eventId) &&
+              utc(item.recordedAt) &&
+              [
+                "admission",
+                "dispatch",
+                "feedback",
+                "cancellation",
+                "expiry",
+                "policy",
+                "reconciliation",
+              ].includes(item.kind) &&
               isMessage(item.message),
           ),
       );

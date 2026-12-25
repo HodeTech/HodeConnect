@@ -114,7 +114,8 @@ export function review(input: unknown, approved: string, now = Date.now()) {
   );
   requireCheck(
     capacity.provider.second <= account.MaxSendRate &&
-      capacity.provider.day <= account.Max24HourSend,
+      capacity.provider.day <= account.Max24HourSend &&
+      maxMessages <= capacity.provider.day,
     "quota",
   );
   const maximumMicros =

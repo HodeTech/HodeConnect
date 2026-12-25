@@ -46,7 +46,7 @@ node scripts/example.mjs incident
 | --- | --- |
 | `HC_MAIL_ORIGIN` | Özel API’nin tam kökeni, örneğin `https://api.dev.example.org`. Yol, `/v1`, sorgu ve kullanıcı bilgisi eklemeyin. Düz HTTP yalnız `127.0.0.1` üzerindeki development demosuna ayrılmıştır. |
 | `HC_EXPECTED_SCOPE` | `organization/project/application/environment`. Ürünün dağıtım ayarından alın. Her istekte `X-HodeConnect-Expected-Scope` ile gönderin. Üretimde zorunludur. Sunucunun döndürdüğü değerle ayarı otomatik değiştirmeyin. |
-| `HC_TOKEN_FILE` | Salt okunur, uygulamaya ait `0600` dosya. İçeriği `Authorization: Bearer <token>` olur. Komut satırı, kaynak kod, log, destek kaydı veya URL’ye koymayın. |
+| `HC_TOKEN_FILE` | Salt okunur, uygulamaya ait `0600` dosya. Yalnız 43 karakterlik ham anahtarı yazın. `Authorization: Bearer ` önekini istemci ekler. Komut satırı, kaynak kod, log, destek kaydı veya URL’ye koymayın. |
 | `HC_MAIL_TLS_DIR` | Özel bağlantıda `ca.pem`, `client.pem` ve `client-key.pem` içeren korumalı dizin. TLS 1.3, sunucu adı doğrulaması ve aynı iş yüküne bağlanan en fazla 24 saatlik istemci sertifikası gerekir. Yerel HTTP demosunda bu değişkeni tanımlamayın. |
 
 `pnpm mail:check` bu ayarları okur. Başarı yalnız erişim ve şablon eşleşmesini gösterir. [Özel erişim](../runbooks/private.md) için ağ geçidi TLS’i API’ye kadar değiştirmeden iletir. Sertifika veya anahtar değişirken yeni kimliği aynı kapsamda keşifle doğrulayın, işlemleri yeni bağlantıya alın, eski erişimi iptal edin. Olay konumu ve mevcut niyetler değişmez. Herhangi bir uyumsuzlukta [erişim kılavuzunu](../runbooks/access.md) izleyin.
@@ -214,14 +214,14 @@ Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id
 | `bounced`, `complained`, `suppressed` | Adres ve izin politikasını gözden geçirin. Engeli aşmak için başka gönderici kullanmayın. |
 | `failed`, `expired`, `cancelled` | Başarılı teslimat saymayın. İş ihtiyacı devam ediyorsa ürün kuralına göre yeni kararı ayrıca kaydedin. |
 
-[Hata zarfı](../application-api.md) `code`, `requestId` ve bazen `field` döndürür. `MailError` ayrıca `status` ve varsa saniye cinsinden `retryAfter` sunar. Kod, HTTP durumu ve istek kimliği teşhis için yeterlidir. Tam yanıt, anahtar, alıcı, kişisel veri, değişken, kod ve sertifikayı loglamayın.
+[Hata zarfı](../application-api.md) `code`, `requestId` ve bazen `field` döndürür. İki adımlı bağlantı kontrolünün ilk adımı başarılı olduysa `MailError.receipt` kontrol kimliğini taşıyabilir. Bu değer HTTP isteğinin `requestId` alanından ayrıdır. `MailError` ayrıca `status` ve varsa saniye cinsinden `retryAfter` sunar. Kod, HTTP durumu ve istek kimliği teşhis için yeterlidir. Tam yanıt, anahtar, alıcı, kişisel veri, değişken, kod ve sertifikayı loglamayın.
 
 | HTTP | Eylem |
 | --- | --- |
 | `400 / 413 / 415 / 422` | Sözleşme, gövde boyutu, medya türü, dil, alanlar ve süreyi düzeltin. Kör tekrar yapmayın. |
 | `401 / 403` | Sertifika, süre, iptal, kapsam, yetki, gönderici ve yayın seçimini inceleyin. Başka uygulama anahtarı denemeyin. |
 | `404 / 410` | Eksik veya erişilemeyen mesajı ayrı tutun. Eski olay konumu için aşağıdaki kurtarmayı başlatın. |
-| `409` | `conflict` aynı anahtarın farklı içerikle kullanılmasıdır. `too_late` iptal yarışının kaybedildiğini gösterir. |
+| `409` | `conflict` aynı anahtarın farklı içerikle kullanılmasıdır. `too_late` iptal yarışının kaybedildiğini gösterir. Kontrolde `409` eşleşmeyen, süresi dolan veya kullanılmış adım anlamına gelir. Önce paneldeki sonucu inceleyin. |
 | `429 / 503` | `Retry-After` alt sınırını bekleyin. Kademeli bekleme ve küçük rastgele gecikmeyle süre ve deneme bütçesini aşmadan aynı isteği tekrarlayın. |
 | Bağlantı kesintisi, diğer 5xx, bozuk yanıt, `unconfirmed` | Sonuç belirsiz. İstek ulaşmış olabilir. Anahtarı, gövdeyi ve son tamamlanan olay konumunu koruyun. |
 
@@ -257,4 +257,4 @@ Seçili uygulamanın şablon listesi onaylı içerik sürümlerine ve dile daral
 
 ## M4d-10…12
 
-Özel ağdaki ürün sunucusunda yukarıdaki kapsam ve TLS dosyaları ile `pnpm mail:check --probe` çalıştır. Personelin açtığı denetimi bekleyen istemci ilk capabilities çağrısında `X-HodeConnect-Probe: pending` gönderir. Yanıttaki tek kullanımlık UUID aynı başlıkta, yazıcı için templates, diğer haklar için capabilities çağrısında geri verilir. Aynı sertifika, tek yetkili anahtar, kapsam ve nesil gerekir. Süre iki dakika. Yeni denetim olmadan tekrar 409 döner. Normal keşifte bu başlığı kullanma. Bir şablonun belirli sürümü ve alanları için ayrıca standart `mail:check` çağrısını çalıştır. İki denetim de gönderimsizdir. İletim kesilirse işlem numarasını operatörle karşılaştır. Kapalı erişimde gönderim kuyruğunu açma.
+Her imzalı anahtar yalnız bir hak taşır. Yazıcı ikinci adımda onaylı ve yayımlanmış en az bir şablonu görmelidir. Diğer anahtarlarla ikinci adım yine yetenek sorgusudur. Özel ağdaki ürün sunucusunda yukarıdaki kapsam ve TLS dosyaları ile `pnpm mail:check --probe` çalıştır. Personelin açtığı denetimi bekleyen istemci ilk capabilities çağrısında `X-HodeConnect-Probe: pending` gönderir. Yanıttaki tek kullanımlık UUID aynı başlıkta, yazıcı için templates, diğer haklar için capabilities çağrısında geri verilir. Aynı sertifika, tek yetkili anahtar, kapsam ve nesil gerekir. Süre iki dakika. Yeni denetim olmadan tekrar 409 döner. Normal keşifte bu başlığı kullanma. Bir şablonun belirli sürümü ve alanları için ayrıca standart `mail:check` çağrısını çalıştır. İki denetim de gönderimsizdir. İletim kesilirse işlem numarasını operatörle karşılaştır. Kapalı erişimde gönderim kuyruğunu açma.

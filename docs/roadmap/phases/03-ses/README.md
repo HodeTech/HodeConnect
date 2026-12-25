@@ -1,6 +1,6 @@
 # M3 · Amazon SES qualification
 
-**25 December 2026 · M3-01, M3-05.** [New read-only regional check](qualification.md#production-access-granted) confirms Stockholm production access granted, 50,000 recipients per rolling 24 hours and 14 recipients/s. Both sending identities verified. Qualification, reply handling, isolated account selection and application release remain open.
+**25 December 2026 · M3-01, M3-05.** [New read-only regional check](qualification.md#production-access-granted) confirms Stockholm production access granted. The owner provided the AWS notice listing 50,000 recipients per rolling 24 hours and 14 recipients/s. Recheck actual quotas before release. Both sending identities verified. Qualification, reply handling, isolated account selection and application release remain open.
 
 **24 December 2026 · [PR #3 merged](qualification.md#pr-3-merge).** M3-02, M3-03 and M3-05 · The sandbox console, delivery diagnostics and regional request record are complete on `main`. The five tasks below track provider qualification.
 

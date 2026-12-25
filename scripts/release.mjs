@@ -130,6 +130,7 @@ const metadata = [
   "db/staff/003.sql",
   "db/staff/roles.sql",
   "db/staff/recover.sql",
+  "db/staff/reinstate.sql",
   "contracts/templates.openapi.yaml",
   "contracts/openapi.console.overlay.yaml",
   "contracts/catalog/console.json",

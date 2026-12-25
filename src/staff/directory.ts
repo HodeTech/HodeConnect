@@ -185,6 +185,8 @@ async function decide(
     "update invitation set approver=$1,status=$2,revision=revision+1 where id=$3",
     [a.person, state, i.id],
   );
+  if (approve && personal && m.role === "admin")
+    await protectAdmin(db, s, i.target);
   if (approve && personal) return grant(db, s, i.target, i.role, i.until_at);
   return {
     revision: i.revision + 1,
@@ -270,14 +272,15 @@ function changeExpiry(
 async function currentMember(db: DB, s: string, c: Edit) {
   const m = await member(db, s, c.target);
   if ((m?.revision ?? 0) !== c.revision) throw new Denied(412);
-  if (m?.active && m.role === "admin") {
-    const other = await db.query(
-      "select 1 from member where scope=$1 and role='admin' and person<>$2 and status='active' and until_at is null",
-      [s, c.target],
-    );
-    if (!other.rowCount) throw new Denied(409, "last");
-  }
+  if (m?.active && m.role === "admin") await protectAdmin(db, s, c.target);
   return m;
+}
+async function protectAdmin(db: DB, s: string, person: string) {
+  const other = await db.query(
+    "select 1 from member where scope=$1 and role='admin' and person<>$2 and status='active' and until_at is null",
+    [s, person],
+  );
+  if (!other.rowCount) throw new Denied(409, "last");
 }
 export async function apply(
   db: DB,
@@ -309,7 +312,8 @@ export async function apply(
     throw new Denied();
   const m = await currentMember(db, s, c);
   if (c.action === "remove" || c.action === "suspend") {
-    if (!m?.active) throw new Denied(409);
+    if (m?.status !== "active" || (c.action === "suspend" && !m.active))
+      throw new Denied(409);
     const state = c.action === "suspend" ? "suspended" : "removed";
     await revoke(db, c.target, s, state);
     return { state, revision: m.revision + 1 };

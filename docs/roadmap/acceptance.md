@@ -362,3 +362,7 @@ Synthetic verification passed on Ubuntu 24.04 for the [PR](https://github.com/Ho
 ## PR 4 review
 
 25 December 2026 · M3-02, M3-05, M4c-02…10 and M4d-01…12 · T09, T12, T39–60 · The initial review tables above cover the implementation rounds. [Follow-up evidence](phases/04d-application-access/pr4-review.md) covers the later portal changes through `2d9c567`, corrections at `6c66b75` and follow-up on the second analysis, signed subprocess startup, temporary sessions and portal conflicts. The review of `7594e4e` covers directory decisions, typed audit data and the Linux executable path. The `3d06d70` follow-up covers portal forms, diagnostics, database bootstrap and access checks. The `3944cd8` review verified migration-wide session invalidation, recovery, tool paths and single-node address boundaries. The field gates remain open.
+
+### 25 December 2026 · PR 4 review of `79c1bee`
+
+M4d-01…06, M4d-12, M4c-02…10, M3-02 · T09, T12, T17, T39–60 · [Review evidence, impact and rollback](phases/04d-application-access/pr4-review.md). Local checks cover the private panel gateway, directory grants, pool reconnection, deployment receipts, alerts and isolated recovery. No live deployment, identity provider, vendor qualification or production approval follows from these tests.

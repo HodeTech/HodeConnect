@@ -449,6 +449,26 @@ tests:
         exp_alerts:
           - exp_labels: {owner: platform, severity: critical}
             exp_annotations: {summary: "Host evidence missing or stale. Hold promotion."}
+  - name: partial host sample
+    input_series:
+      - series: hc_host_sample_timestamp_seconds
+        values: '0+60x4'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HodeConnectHostHold
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Inspect the host, stop condition and independent evidence before proceeding."}
+  - name: frozen host sample
+    input_series:
+      - series: hc_host_sample_timestamp_seconds
+        values: '0+0x4'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HodeConnectHostEvidenceMissing
+        exp_alerts:
+          - exp_labels: {owner: platform, severity: critical}
+            exp_annotations: {summary: "Host evidence missing or stale. Hold promotion."}
   - name: host renewal_hold_seconds
     interval: 5s
     input_series:

@@ -86,15 +86,17 @@ export class Identity {
       }),
     };
   }
-  async recordFailure() {
+  private async recordFailure(reason: string) {
     await tx(this.pool, async (db) => {
       await db.query(
-        "insert into event(role,action,target,reason,operation,outcome,details) select 'anonymous','login','callback','authentication',gen_random_uuid(),'denied',jsonb_build_object('generation',generation) from install",
+        "insert into event(role,action,target,reason,operation,outcome,details) select 'anonymous','login','callback','authentication',gen_random_uuid(),'denied',jsonb_build_object('generation',generation,'stage',$1::text) from install",
+        [reason],
       );
     });
   }
   async finish(url: URL, handle: string, previous: string) {
     if (url.origin + url.pathname !== this.redirect) throw new Denied(401);
+    if (!/^[A-Za-z0-9_-]{43}$/.test(handle)) throw new Denied(401);
     const challenge = (
       await this.pool.query(
         "delete from staff.challenge where handle=$1 and generation=$2 and expires>clock_timestamp() returning *",
@@ -102,31 +104,42 @@ export class Identity {
       )
     ).rows[0];
     if (!challenge) throw new Denied(401);
-    const tokens = await oidc
-      .authorizationCodeGrant(this.config, url, {
-        expectedState: challenge.state,
-        expectedNonce: challenge.nonce,
-        pkceCodeVerifier: challenge.verifier,
-        maxAge: 300,
-      })
-      .catch(() => {
+    // A challenge is single-use and was charged to both login quotas.
+    let stage = "provider";
+    try {
+      const tokens = await oidc
+        .authorizationCodeGrant(this.config, url, {
+          expectedState: challenge.state,
+          expectedNonce: challenge.nonce,
+          pkceCodeVerifier: challenge.verifier,
+          maxAge: 300,
+        })
+        .catch(() => {
+          throw new Denied(401);
+        });
+      stage = "claims";
+      const claims = tokens.claims();
+      if (
+        claims?.acr !== "hc-webauthn" ||
+        !Number.isSafeInteger(claims.auth_time) ||
+        claims.aud !== this.config.clientMetadata().client_id ||
+        claims.exp <= Date.now() / 1000 ||
+        claims.iat > Date.now() / 1000 + 5
+      )
         throw new Denied(401);
-      });
-    const claims = tokens.claims();
-    if (
-      claims?.acr !== "hc-webauthn" ||
-      !Number.isSafeInteger(claims.auth_time) ||
-      claims.aud !== this.config.clientMetadata().client_id ||
-      claims.exp <= Date.now() / 1000 ||
-      claims.iat > Date.now() / 1000 + 5
-    )
-      throw new Denied(401);
-    return login(
-      this.pool,
-      this.boundary,
-      claims.sub,
-      Number(claims.auth_time),
-      previous,
-    );
+      stage = "directory";
+      return await login(
+        this.pool,
+        this.boundary,
+        claims.sub,
+        Number(claims.auth_time),
+        previous,
+      );
+    } catch (error) {
+      await this.recordFailure(stage).catch(() =>
+        console.error("Staff login audit unavailable"),
+      );
+      throw error;
+    }
   }
 }

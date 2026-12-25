@@ -170,11 +170,61 @@ export class Transactions {
     >,
     readonly deployment?: { role: Exclude<Runtime, "combined">; epoch: number },
   ) {}
+  private primary?: string;
+  private changed = false;
+  private readonly verified = new WeakSet<PoolClient>();
+  private async confirmConnection(db: PoolClient, app: App, s: string) {
+    if (
+      !this.deployment ||
+      this.deployment.role === "intake" ||
+      app.environment !== "production"
+    )
+      return;
+    if (this.changed) throw new Error("Reconcile access before restart");
+    if (this.verified.has(db)) return;
+    const {
+      rows: [row],
+    } = await db.query(
+      "select json_build_array(pg_postmaster_start_time(),oid)::text as server from pg_database where datname=current_database()",
+    );
+    const witness = await accessWitness(db, s);
+    if (
+      !row ||
+      (this.primary && this.primary !== row.server) ||
+      witness !== process.env.HC_ACCESS_WITNESS ||
+      this.changed
+    ) {
+      this.changed = true;
+      throw new Error("Primary or access changed, reconcile before restart");
+    }
+    this.primary = row.server;
+    this.verified.add(db);
+  }
+  private async initializeStream(
+    db: PoolClient,
+    app: App,
+    s: string,
+    check: string,
+    initializeOnly: boolean,
+  ) {
+    if (app.sharedSafety)
+      await db.query("select hm_trust($1,$2)", [
+        trustDomains(app),
+        this.vault.tag("shared", "safety-check", "v1"),
+      ]);
+    const inserted = await db.query(
+      "insert into hm_stream(scope,key_check,safety) values ($1,$2,$3) on conflict do nothing",
+      [s, check, app.sharedSafety ?? false],
+    );
+    if (initializeOnly && inserted.rowCount !== 1)
+      throw new Error("Scope already initialized");
+  }
   // One stream lock per application orders commits, reservations and cursor positions.
   protected async run<T>(
     app: App,
     action: (tx: Tx) => Promise<T>,
     read = false,
+    initializeOnly = false,
   ) {
     const start = performance.now();
     const db = await this.pool.connect().catch((err: unknown) => {
@@ -194,18 +244,10 @@ export class Transactions {
         "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
         [s],
       );
+      await this.confirmConnection(db, app, s);
       const check = this.vault.tag(s, "key-check", "v1");
-      if (!read && (!this.deployment || this.deployment.role === "api")) {
-        if (app.sharedSafety)
-          await db.query("select hm_trust($1,$2)", [
-            trustDomains(app),
-            this.vault.tag("shared", "safety-check", "v1"),
-          ]);
-        await db.query(
-          "insert into hm_stream(scope,key_check,safety) values ($1,$2,$3) on conflict do nothing",
-          [s, check, app.sharedSafety ?? false],
-        );
-      }
+      if (!read && (!this.deployment || this.deployment.role === "api"))
+        await this.initializeStream(db, app, s, check, initializeOnly);
       const { rows } = await db.query<
         CatalogState & { floor: string; key_check: string; safety: boolean }
       >(
@@ -261,27 +303,32 @@ export class Transactions {
       console.error("Post-commit observation failed");
     }
   }
-  async ready(app: App) {
-    await this.run(app, async (t) => {
-      const publish = !this.deployment || this.deployment.role === "api";
-      if (this.deployment?.role !== "intake") {
-        if (this.deployment && app.environment === "production")
-          await accessWitness(t.db, t.s, process.env.HC_ACCESS_WITNESS ?? "");
-        await bound(t.db, app, undefined, true);
-        if ((await policy(t.db, t.s)).stopped)
-          throw new Problem(403, "forbidden");
-      }
-      if (this.deployment?.role !== "intake")
-        await authorizeKeys(t, this.vault, publish);
-      if (publish) {
-        await activate(t, app);
-        if (app.catalog) await importTemplates(t, app.catalog);
-        if (app.enabled)
-          await t.db.query("select public.hm_publish($1)", [
-            profileLimits(app),
-          ]);
-      } else if (this.deployment?.role === "worker") ensureCurrent(t, app);
-    });
+  async ready(app: App, initializeOnly = false) {
+    await this.run(
+      app,
+      async (t) => {
+        const publish = !this.deployment || this.deployment.role === "api";
+        if (this.deployment?.role !== "intake") {
+          if (this.deployment && app.environment === "production")
+            await accessWitness(t.db, t.s, process.env.HC_ACCESS_WITNESS ?? "");
+          await bound(t.db, app, undefined, true);
+          if ((await policy(t.db, t.s)).stopped)
+            throw new Problem(403, "forbidden");
+        }
+        if (this.deployment?.role !== "intake")
+          await authorizeKeys(t, this.vault, publish);
+        if (publish) {
+          await activate(t, app);
+          if (app.catalog) await importTemplates(t, app.catalog);
+          if (app.enabled)
+            await t.db.query("select public.hm_publish($1)", [
+              profileLimits(app),
+            ]);
+        } else if (this.deployment?.role === "worker") ensureCurrent(t, app);
+      },
+      false,
+      initializeOnly,
+    );
   }
   protected authorized<T>(
     caller: Caller,

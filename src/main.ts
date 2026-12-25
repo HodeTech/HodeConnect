@@ -119,7 +119,7 @@ async function main() {
       .update(
         HC_MODE === "api"
           ? protectedFile(join(tlsDir!, "ca.pem"), 65536, true)
-          : read("ca.pem"),
+          : protectedFile(join(records, "ca.pem"), 65536, true),
       )
       .digest("hex");
     installBinding(
@@ -213,7 +213,7 @@ async function main() {
     await verifyRuntime(pool, deployment?.role);
     if (bootstrap) {
       const store = new Store(pool, vault, Date.now, undefined, deployment);
-      await store.ready(apps[0]!);
+      await store.ready(apps[0]!, true);
       return;
     }
     monitoring = await startDiagnostics(HC_MODE, apps, HC_DB, pool);

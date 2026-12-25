@@ -85,10 +85,11 @@ export async function switchRoute(
   archive: () => Promise<unknown>,
 ) {
   const { app } = work;
-  const dir = mkdtempSync(join(tmpdir(), "hc-probe-"));
+  const rootDir = mkdtempSync(join(tmpdir(), "hc-probe-"));
+  let dir = rootDir;
   const db = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
   t.after(async () => {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(rootDir, { recursive: true, force: true });
     await db.end();
   });
   certificates(dir);
@@ -99,6 +100,7 @@ export async function switchRoute(
   const { write, send, caller, body } = services(app);
   const client = { ...caller, peer: app.workload! };
   await write.ready(app);
+  await assert.rejects(write.ready(app, true), /already initialized/);
   await gate(app);
   const root = generateKeyPairSync("ed25519"),
     issuer = generateKeyPairSync("ed25519");
@@ -172,7 +174,6 @@ export async function switchRoute(
     await archive();
     await publishBinding(platform, app);
     if (revision === 5) {
-      await request(5, spec, false);
       leaf.generation++;
       const binding = {
         policy,
@@ -183,6 +184,8 @@ export async function switchRoute(
       installBinding(app, binding, pem(root), pem(issuer), 1, trust);
       save("binding.json", JSON.stringify(binding));
       await publishBinding(platform, app);
+      await request(5, spec, false);
+      await assert.rejects(publishBinding(platform, app), /archived request/);
     }
   }
   await publish(4, "sink");
@@ -310,6 +313,7 @@ export async function switchRoute(
   // An independent higher trust generation may recover read-only discovery.
   const replacement = structuredClone(app),
     readerToken = randomToken();
+  dir = mkdtempSync(join(rootDir, "recovery-"));
   certificates(dir);
   replacement.workload = new X509Certificate(file("client.pem")).fingerprint256
     .replaceAll(":", "")
@@ -435,6 +439,17 @@ async function mountedProcesses(
   for (const role of ["api", "worker"] as const) {
     const mount = join(dir, role);
     mkdirSync(mount, { mode: 0o700 });
+    for (const name of [
+      "ca.pem",
+      "issuer.pem",
+      "root.pem",
+      "binding.json",
+      "registry",
+      ...(role === "api" ? ["cert.pem", "key.pem"] : []),
+    ])
+      writeFileSync(join(mount, name), readFileSync(join(dir, name)), {
+        mode: 0o600,
+      });
     const save = (name: string, text: string) =>
       writeFileSync(join(mount, name), text, { mode: 0o600 });
     save("database", process.env["HC_" + role.toUpperCase() + "_DB"]!);
@@ -458,10 +473,10 @@ async function mountedProcesses(
         HC_PRIVATE: "yes",
         HC_PORT: "0",
         HC_EPOCH: "1",
-        HC_REGISTRY: join(dir, "registry"),
+        HC_REGISTRY: join(mount, "registry"),
         HC_SECRETS_DIR: mount,
-        HC_BINDING_DIR: dir,
-        ...(role === "api" ? { HC_API_TLS_DIR: dir } : {}),
+        HC_BINDING_DIR: mount,
+        ...(role === "api" ? { HC_API_TLS_DIR: mount } : {}),
       },
     });
     return { child, done: once(child, "exit") };

@@ -65,7 +65,11 @@ export async function sandboxReady(call = aws) {
   );
 }
 // Read-only account/identity snapshot. No role assumption or delivery permission.
-export async function mailStatus(domains, call = aws) {
+export async function mailStatus(
+  domains,
+  call = aws,
+  expected = process.env.HC_EXPECTED_AWS_ACCOUNT,
+) {
   if (
     !domains.length ||
     domains.length > 10 ||
@@ -78,6 +82,11 @@ export async function mailStatus(domains, call = aws) {
     throw new Error(
       "Bir ila on gönderici alan adı girin. Örnek · pnpm mail:status example.org",
     );
+  requireCheck(
+    /^\d{12}$/.test(expected ?? "") &&
+      (await call("sts", "get-caller-identity")).Account === expected,
+    "HC_EXPECTED_AWS_ACCOUNT",
+  );
   const account = await call("sesv2", "get-account");
   const identities = [];
   for (const domain of new Set(domains)) {
@@ -151,6 +160,11 @@ function policyMatches(raw, expected) {
     return (
       policy.Version === expected.Version &&
       policy.Statement.length === expected.Statement.length &&
+      policy.Statement.every(
+        (x) => typeof x.Sid === "string" && x.Sid.length > 0,
+      ) &&
+      new Set(policy.Statement.map((x) => x.Sid)).size ===
+        policy.Statement.length &&
       expected.Statement.every(({ Sid, ...want }) =>
         policy.Statement.some(({ Sid, ...actual }) =>
           isDeepStrictEqual(actual, want),

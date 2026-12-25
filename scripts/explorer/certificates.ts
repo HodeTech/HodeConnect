@@ -1,7 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, writeFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 export function certificates(dir: string) {
+  const info = lstatSync(dir);
+  if (
+    !info.isDirectory() ||
+    info.uid !== process.getuid?.() ||
+    (info.mode & 0o077) !== 0
+  )
+    throw new Error("Expected private fixture directory");
   function ssl(...args: string[]) {
     execFileSync("/usr/bin/openssl", args, { cwd: dir, stdio: "ignore" });
   }
@@ -9,6 +16,7 @@ export function certificates(dir: string) {
   writeFileSync(
     join(dir, "test.cnf"),
     "[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:true\nkeyUsage=critical,keyCertSign,cRLSign\n[server]\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n[client]\nextendedKeyUsage=clientAuth\n",
+    { mode: 0o600, flag: "wx" },
   );
   ssl(
     "req",
@@ -27,6 +35,7 @@ export function certificates(dir: string) {
     "-out",
     "ca.pem",
   );
+  chmodSync(join(dir, "ca-key.pem"), 0o600);
   for (const [kind, cert, secret, serial] of [
     ["server", "cert.pem", "key.pem", "2"],
     ["client", "client.pem", "client-key.pem", "3"],

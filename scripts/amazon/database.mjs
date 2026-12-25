@@ -12,7 +12,10 @@ import { setTimeout as pause } from "node:timers/promises";
 import { Client } from "pg";
 import { protectedFile } from "../../dist/src/access/tls.js";
 import { randomToken, scope } from "../../dist/src/access/registry.js";
-import { verifyRuntime } from "../../dist/src/access/database.js";
+import {
+  verifyPrivileges,
+  verifyRuntime,
+} from "../../dist/src/access/database.js";
 import { leaseRoute } from "../../dist/src/messages/render.js";
 
 const dockerBinary = [
@@ -106,7 +109,17 @@ function discardInstall({ marker, name, path, token }, manage, container) {
       "--filter",
       "label=" + setupLabel + "=" + token,
     ]);
-  if (existsSync(path)) throw new Error("Existing installation");
+  if (existsSync(path)) {
+    // Only remove an independently identified losing container. An unreadable
+    // winner or the published container must survive a cleanup attempt.
+    const winner = JSON.parse(protectedFile(path));
+    if (
+      !/^[a-f0-9]{64}$/.test(winner.container) ||
+      !id ||
+      winner.container === id
+    )
+      throw new Error("Existing installation");
+  }
   if (id) {
     if (!/^[a-f0-9]{64}$/.test(id))
       throw new Error("Unexpected installation container");
@@ -223,20 +236,10 @@ async function reopen(path, profilePin, name) {
     name,
   ]).split(" ");
   if (saved.container !== id) throw new Error("Database identity mismatch");
-  if (running !== "true") {
-    docker(["start", id]);
-    for (let attempt = 0; attempt < 60; attempt++) {
-      try {
-        docker(["exec", id, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]);
-        break;
-      } catch {
-        if (attempt === 59) throw new Error("Database unavailable");
-        await pause(250);
-      }
-    }
-  }
+  if (running !== "true") await restart(id);
   const port = localPort(id);
   for (const [role, login] of [
+    ["platform", "hm_platform"],
     ["reports", "hm_reports"],
     ["intake", "hm_inbox"],
     ["worker", "hm_worker"],
@@ -245,7 +248,10 @@ async function reopen(path, profilePin, name) {
     const check = client(url(login, saved.passwords[login], port));
     try {
       await check.connect();
-      await verifyRuntime(check, role);
+      if (role === "platform") {
+        if (!(await verifyPrivileges(check, role)))
+          throw new Error("Invalid platform grants");
+      } else await verifyRuntime(check, role);
     } finally {
       await check.end();
     }
@@ -364,5 +370,18 @@ export async function controller(db, app, until) {
   } catch (e) {
     await close();
     throw e;
+  }
+}
+
+async function restart(id) {
+  docker(["start", id]);
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      docker(["exec", id, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]);
+      break;
+    } catch {
+      if (attempt === 59) throw new Error("Database unavailable");
+      await pause(250);
+    }
   }
 }

@@ -2,7 +2,6 @@ import { X509Certificate } from "node:crypto";
 import { Pool } from "pg";
 import { join } from "node:path";
 import { request } from "node:https";
-import { openSync, closeSync, fsyncSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { decode } from "../shared/json.js";
 import { privateDatabase } from "../access/keys.js";
@@ -14,11 +13,13 @@ import {
   verifyRuntime,
 } from "../access/database.js";
 import { bind } from "../platform/plan.js";
-import { archive } from "./archive.js";
+import { verifyStaff } from "./permissions.js";
+import { archive, storeEvent } from "./archive.js";
 import { synchronize, reconcile } from "./sync.js";
 import { Service } from "./service.js";
 import { Identity, provider } from "./oidc.js";
 import { assets } from "./assets.js";
+import { StaffGateway } from "./proxy.js";
 import { panel } from "./http.js";
 import { Work } from "./work.js";
 import { ready } from "./session.js";
@@ -99,6 +100,7 @@ async function main() {
     ).rows[0];
     if (row.login !== name || row.db !== plan.database || !row.isolated)
       throw new Error("Invalid main state");
+    if (name.startsWith("hc_")) await verifyStaff(pool, name);
     return pool;
   }
   function createWork(reports: Pool, operator: Pool) {
@@ -195,38 +197,8 @@ async function main() {
         const result = await archive(
           await pool("hc_archive"),
           plan.generation,
-          async (seq, bytes) => {
-            const path = join(
-              dir,
-              "archive",
-              plan.generation + "-" + seq + ".json",
-            );
-            let fd,
-              created = false;
-            try {
-              fd = openSync(path, "wx", 0o400);
-              created = true;
-            } catch (e) {
-              if (
-                (e as NodeJS.ErrnoException).code !== "EEXIST" ||
-                !protectedFile(path).equals(bytes)
-              )
-                throw e;
-              fd = openSync(path, "r");
-            }
-            try {
-              if (created) writeFileSync(fd, bytes);
-              fsyncSync(fd);
-            } finally {
-              closeSync(fd);
-            }
-            const folder = openSync(join(dir, "archive"), "r");
-            try {
-              fsyncSync(folder);
-            } finally {
-              closeSync(folder);
-            }
-          },
+          async (seq, bytes) =>
+            storeEvent(join(dir, "archive"), plan.generation, seq, bytes),
         );
         console.log(JSON.stringify(result));
         if (result.oldest > 60) process.exitCode = 2;
@@ -261,17 +233,22 @@ async function main() {
     cert: protectedFile(join(dir, "cert.pem"), 65536, true),
     key: protectedFile(join(dir, "key.pem")),
   };
-  const server = panel(
+  const gateway = plan.placement === "single" ? new StaffGateway() : undefined;
+  const https = panel(
     tls,
     origin,
     new Identity(db, plan, config, origin + "/staff/v1/callback"),
     new Service(db, plan, work),
     assets(),
+    gateway ? (req) => gateway.source(req.socket) : undefined,
   );
+  const server = gateway?.listen(https) ?? https;
   server.listen(8443, plan.placement === "single" ? "127.0.0.1" : "0.0.0.0");
-  process.once("SIGTERM", () =>
-    server.close(() => void Promise.all(pools.map((p) => p.end()))),
-  );
+  process.once("SIGTERM", () => {
+    server.close(() => void Promise.all(pools.map((p) => p.end())));
+    https.closeIdleConnections();
+    setTimeout(() => https.closeAllConnections(), 10000).unref();
+  });
 }
 await main().catch(() => {
   console.error("Staff action unavailable");

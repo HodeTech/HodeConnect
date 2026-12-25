@@ -154,7 +154,10 @@ async function approvedContent(
     grantId(app, content.base, b.template.locale, content.id, content.version);
   if (
     spec &&
-    (!grant || !spec.grants.includes(grant) || (count > 1 && !spec.copies))
+    (!spec.keys.includes("messages.write") ||
+      !grant ||
+      !spec.grants.includes(grant) ||
+      (count > 1 && !spec.copies))
   )
     throw new Problem(403, "forbidden");
   if (

@@ -107,6 +107,12 @@ test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) =
     renewIfDue(dir, noCall, Date.parse(a.expires) - 3600000),
     /overdue/,
   );
+  const path = join("versions", ".renew-" + a.certificate, "candidate.json");
+  chmodSync(join(dir, path), 0o600);
+  save(path, JSON.stringify({ expires: b.expires }));
+  await assert.rejects(renewIfDue(dir, noCall, due + 300000), /uncertain/);
+  save(path, JSON.stringify(b));
+  chmodSync(join(dir, path), 0o400);
   assert.deepEqual(
     JSON.parse(readFileSync(join(dir, "active", "status.json"))),
     a,

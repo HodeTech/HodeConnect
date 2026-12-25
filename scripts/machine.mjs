@@ -180,13 +180,14 @@ export async function certificate(dir, mode, send = post) {
 // Reserve each renewal before contacting the CA. A crash after issuance
 // leaves a hold for independent reconciliation, never an automatic promotion.
 export async function renewIfDue(dir, send = post, now = Date.now()) {
-  const active = z
-    .strictObject({
-      certificate: z.string().regex(/^[a-f0-9]{64}$/),
-      expires: z.string(),
-      renewAt: z.iso.datetime(),
-    })
-    .parse(decode(protectedFile(join(dir, "active", "status.json"))));
+  const status = z.strictObject({
+    certificate: z.string().regex(/^[a-f0-9]{64}$/),
+    expires: z.string(),
+    renewAt: z.iso.datetime(),
+  });
+  const active = status.parse(
+    decode(protectedFile(join(dir, "active", "status.json"))),
+  );
   const expiry = Date.parse(active.expires),
     due = Date.parse(active.renewAt);
   if (!(due < expiry && now < expiry))
@@ -197,12 +198,7 @@ export async function renewIfDue(dir, send = post, now = Date.now()) {
     mkdirSync(hold, { mode: 0o700 });
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
-    let candidate;
-    try {
-      candidate = decode(protectedFile(join(hold, "candidate.json")));
-    } catch {
-      throw new Error("Renewal uncertain. Reconcile issuance before retry");
-    }
+    const candidate = readCandidate(hold, status, active);
     if (Date.parse(candidate.expires) > now && expiry > now + 7200000) return;
     throw new Error("Publication overdue");
   }
@@ -238,4 +234,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error("Identity renewal held");
     process.exitCode = 1;
   }
+}
+
+function readCandidate(hold, status, active) {
+  let candidate;
+  try {
+    candidate = status.parse(
+      decode(protectedFile(join(hold, "candidate.json"))),
+    );
+    if (
+      candidate.certificate === active.certificate ||
+      !(Date.parse(candidate.renewAt) < Date.parse(candidate.expires))
+    )
+      throw new Error("Invalid renewal candidate");
+  } catch {
+    throw new Error("Renewal uncertain. Reconcile issuance before retry");
+  }
+  return candidate;
 }

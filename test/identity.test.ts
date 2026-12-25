@@ -8,6 +8,7 @@ import { customFetch, calculatePKCECodeChallenge } from "openid-client";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { synchronize, reconcile } from "../src/staff/sync.js";
 import { archive as exportArchive } from "../src/staff/archive.js";
+import { verifyStaff } from "../src/staff/permissions.js";
 import { Service } from "../src/staff/service.js";
 import { login } from "../src/staff/session.js";
 import { provider, Identity } from "../src/staff/oidc.js";
@@ -90,7 +91,15 @@ async function authenticate(pool: Pool) {
   }
   const first = await flow();
   const session = await first();
+  const denials = async () =>
+    (
+      await pool.query(
+        "select count(*)::int n from staff.event where action='login' and outcome='denied'",
+      )
+    ).rows[0].n;
+  const before = await denials();
   await assert.rejects(first, fails(401));
+  assert.equal(await denials(), before);
   await assert.rejects(await flow(true), fails(401));
   const wrongNonce = await flow();
   nonce = randomUUID();
@@ -115,6 +124,10 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   t.after(async () => {
     await Promise.all([p, second, sync, archive].map((x) => x.end()));
   });
+  await verifyStaff(p, "hc_panel");
+  await verifyStaff(sync, "hc_sync");
+  await verifyStaff(archive, "hc_archive");
+  await assert.rejects(verifyStaff(p, "hc_sync"), /Staff grants/);
   await assert.rejects(p.query("update staff.install set locked=false"));
   await assert.rejects(p.query("delete from staff.event"));
   await assert.rejects(archive.query("select * from staff.person"));
@@ -131,6 +144,34 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   });
   await assert.rejects(synchronize(sync, b, { ...input(2), setup }));
   await assert.rejects(sync.query("update staff.install set readonly=false"));
+  const fixture = pool("HC_DB");
+  try {
+    assert.equal(
+      (await fixture.query("select readonly from staff.install")).rows[0]
+        .readonly,
+      true,
+    );
+    await fixture.query(
+      "update staff.install set readonly=false where readonly",
+    );
+  } finally {
+    await fixture.end();
+  }
+  for (const statement of [
+    "insert into staff.member default values",
+    "insert into staff.sessions default values",
+    "update staff.member set role='admin'",
+    "update staff.operation set actor=null",
+    "select * from staff.challenge",
+  ])
+    await assert.rejects(sync.query(statement), { code: "42501" });
+  await assert.rejects(
+    sync.query("select staff.seed_member('test','test','test','admin')"),
+    /Setup closed/,
+  );
+  await assert.rejects(p.query("update staff.operation set actor=null"), {
+    code: "42501",
+  });
   const admin = await authenticate(p);
   const open = (name: string) => login(p, b, name, now(), "");
   const approver = await open("approver");
@@ -235,7 +276,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   // A new target is separately provisioned. Its administrator may revise the
   // closed application without exposing the new policy to its original creator.
   const installed = { ...b, scopes: [subject] };
-  await sync.query(
+  await p.query(
     "insert into staff.member(scope,person,role,status) select $1,id,'admin','active' from staff.person where subject='backup'",
     [subject],
   );
@@ -280,6 +321,14 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     },
     () => exportArchive(archive, generation, async () => {}),
   );
+  const missing = req({ action: "extend" });
+  const lookup = { action: "result", id: missing.operation };
+  await assert.rejects(read(admin, lookup), fails(404));
+  assert.equal(
+    (await read(admin, { ...lookup, closeMissing: true })).state,
+    "denied",
+  );
+  await assert.rejects(one.execute(admin, missing), fails(409));
   const profile = { action: "profile" };
   const members = { action: "members", status: "all", search: "" };
   const list = await read(admin, members);
@@ -326,7 +375,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   const direct = list.items.find((x: any) => x.label === "direct").id;
   const lapsed = await invite(direct, "finance");
   const oldSession = await open("direct");
-  await sync.query(
+  await p.query(
     "update staff.invitation set expires=now()-interval '1 second' where id=$1",
     [(lapsed.command as any).target],
   );
@@ -630,7 +679,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   await one.execute(backup, req({ ...assign, revision: 4, role: "admin" }));
   const temporaryAdmin = await open("direct");
   const pending = await invite(guest, "support", 4);
-  await sync.query(
+  await p.query(
     "update staff.member set until_at=now()-interval '1 second' where person=$1",
     [(await read(admin, profile)).person],
   );
@@ -679,7 +728,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   await assert.rejects(open("guest"), fails(401));
   for (const column of ["touched", "ends"]) {
     const expiring = await open("backup");
-    await sync.query(
+    await p.query(
       "update staff.sessions set " +
         column +
         "=now()-interval '20 minutes' where token=$1",
@@ -687,7 +736,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     );
     await assert.rejects(read(expiring, profile), fails(401));
   }
-  await sync.query(
+  await p.query(
     "update staff.sessions set authenticated=now()-interval '6 minutes'",
   );
   await assert.rejects(

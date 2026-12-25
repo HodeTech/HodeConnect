@@ -1,3 +1,4 @@
+import { fingerprint } from "../src/platform/plan.js";
 import { control } from "../src/access/control.js";
 import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
@@ -1405,4 +1406,33 @@ test("M4d-11 | stop fences a healthy pending handoff and survives new service in
   assert(row.retained);
   assert.equal(row.outcome, "release");
   assert(["queued", "retry_wait"].includes(row.state));
+});
+
+// Exercise the production witness guard on a disposable DB without a provider.
+test("M4d-12 | access checks persist across pool replacement until reconciliation", async (t) => {
+  const app = { ...fixture("witness"), environment: "production" as const };
+  const db = new Pool({ connectionString: process.env.HC_API_DB!, maxUses: 1 });
+  const before = process.env.HC_ACCESS_WITNESS;
+  t.after(async () => {
+    if (before === undefined) delete process.env.HC_ACCESS_WITNESS;
+    else process.env.HC_ACCESS_WITNESS = before;
+    await db.end();
+  });
+  const create = () =>
+    new Store(db, vault, Date.now, undefined, { role: "api", epoch: 1 });
+  const store = create();
+  const empty = fingerprint({
+    scope: scope(app),
+    head: null,
+    revision: null,
+    stopped: null,
+  });
+  process.env.HC_ACCESS_WITNESS = empty;
+  await store.ready(app, true);
+  await assert.rejects(store.ready(app, true), /already initialized/);
+  process.env.HC_ACCESS_WITNESS = fingerprint("stale");
+  await assert.rejects(store.ready(app), /reconcile/i);
+  process.env.HC_ACCESS_WITNESS = empty;
+  await assert.rejects(store.ready(app), /reconcile/i);
+  await create().ready(app);
 });

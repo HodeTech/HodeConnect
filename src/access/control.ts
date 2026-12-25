@@ -163,7 +163,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
             `insert into hm_probe(scope,generation,credential,certificate)
             select $1,$2,$3,$4 where clock_timestamp()<$5::timestamptz and not exists(
               select from hm_probe where scope=$1 and issued>clock_timestamp()-interval '2 minutes'
-               and (completed is null or credential=$3 or issued>clock_timestamp()-interval '5 seconds'))`,
+               and (completed is null or credential=$3 or completed>clock_timestamp()-interval '5 seconds'))`,
             [s, head.generation, id, pair.certificate, head.expires],
           )
         ).rowCount
@@ -234,7 +234,10 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       checks: checks.rows,
       releases: releases.rows,
       head,
-      peers: peers.map((x) => ({ ...x, revoked: revoked.has(x.certificate) })),
+      peers: peers.map((x) => ({
+        ...x,
+        revoked: revoked.has(x.certificate) || revoked.has(x.key),
+      })),
       keys: keys.map((k) => ({ ...k, revoked: revoked.has(k.id) })),
       witness,
       latestStop,

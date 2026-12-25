@@ -11,7 +11,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-const env = { ...process.env, PATH: "/usr/bin:/bin:/usr/local/bin" };
+const env = {
+  ...process.env,
+  PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+};
 const dirty = process.argv[2] === "--allow-dirty";
 const run = (cmd, args) =>
   execFileSync(cmd, args, {

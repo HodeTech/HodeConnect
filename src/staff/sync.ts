@@ -62,16 +62,19 @@ async function bootstrap(db: DB, b: Boundary, data: z.infer<typeof snapshot>) {
     throw new Error("Bootstrap required");
   for (const item of data.setup) {
     if (!b.scopes.includes(item.scope)) throw new Error("Unknown scope");
-    for (const sub of [
+    const subjects = [
       ...item.admins,
       ...(item.approver ? [item.approver] : []),
-    ]) {
+    ];
+    if (new Set(subjects).size !== subjects.length)
+      throw new Error("Duplicate bootstrap identity");
+    for (const sub of subjects) {
       const role = sub === item.approver ? "approver" : "admin";
       const r = await db.query(
-        `insert into member(scope,person,role,status) select e.scope,p.id,$3,'active' from eligible e join person p on p.id=e.person where e.scope=$1 and p.subject=$2 and p.issuer=$4 returning person`,
-        [item.scope, sub, role, b.issuer],
+        "select staff.seed_member($1,$2,$3,$4) as person",
+        [item.scope, sub, b.issuer, role],
       );
-      if (r.rowCount !== 1) throw new Error("Ineligible bootstrap");
+
       await audit(
         db,
         { ...system, scope: item.scope },
@@ -106,7 +109,7 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
     );
     if (
       at > now ||
-      at < now - 60000 ||
+      at < now - 30000 ||
       (prior &&
         (prior.issuer !== b.issuer ||
           prior.generation !== b.generation ||
@@ -160,13 +163,14 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
     );
     await db.query(`delete from eligible e using person p where p.id=e.person and p.issuer=current_setting('hc.issuer') and not exists(select from incoming i where i.sub=p.subject and e.scope=any(i.scopes));
  insert into eligible select unnest(scopes),p.id from incoming i join person p on p.subject=i.sub and p.issuer=current_setting('hc.issuer') on conflict do nothing`);
+    if (!prior) await bootstrap(db, b, data);
+    await db.query(
+      "update invitation set status='cancelled',revision=revision+1 where status in ('requested','approved') and (expires<=now() or until_at<=now())",
+    );
     await db.query(
       "insert into install(issuer,generation,synced,sequence) values($1,$2,$3,$4) on conflict(singleton) do update set synced=excluded.synced,sequence=excluded.sequence",
       [b.issuer, b.generation, data.at, data.sequence],
     );
-    if (!prior) {
-      await bootstrap(db, b, data);
-    }
     // Grants are an explicit, expiring part of each directory snapshot.
     await db.query(
       "create temporary table new_creation (like staff.creation including indexes) on commit drop",

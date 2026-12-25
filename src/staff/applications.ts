@@ -1,3 +1,4 @@
+import { ensureSettled } from "./common.js";
 import type { Work } from "./work.js";
 import { z } from "zod";
 import { fingerprint, fullScope } from "../platform/plan.js";
@@ -121,16 +122,20 @@ export function validatePolicy(
   const inv = inventory(app, access);
   const selected = inv.grants.filter((x) => spec.grants.includes(x.id));
   if (
-    (!installed && (spec.grants.length || spec.keys.length)) ||
-    selected.length !== spec.grants.length ||
-    (spec.copies && (!selected.length || !selected.every((x) => x.copies))) ||
-    spec.keys.some((k) => !inv.keys.includes(k)) ||
-    !inv.routes.includes(spec.route) ||
-    spec.second > inv.limits.second ||
-    spec.day > inv.limits.day ||
-    spec.monthlyMicros > inv.limits.monthlyMicros
+    (!installed && spec.grants.length) ||
+    selected.length !== spec.grants.length
   )
-    throw new Denied(422);
+    throw new Denied(422, "grants");
+  if (spec.copies && (!selected.length || !selected.every((x) => x.copies)))
+    throw new Denied(422, "copies");
+  if (
+    (!installed && spec.keys.length) ||
+    spec.keys.some((k) => !inv.keys.includes(k))
+  )
+    throw new Denied(422, "keys");
+  if (!inv.routes.includes(spec.route)) throw new Denied(422, "route");
+  for (const field of ["second", "day", "monthlyMicros"] as const)
+    if (spec[field] > inv.limits[field]) throw new Denied(422, field);
 }
 type ApplicationCommand = z.infer<typeof applications>;
 async function applicationStatus(
@@ -146,7 +151,7 @@ async function applicationStatus(
   const rows = admin
     ? (
         await db.query(
-          `select a.scope,case when p.generation=$9 then a.phase else 'stale' end phase,a.revision,a.updated,p.spec,p.digest from application a join proposal p using(scope,revision)
+          `select a.scope,case when p.generation=$9 then a.phase else 'stale' end phase,a.phase saved_phase,a.revision,a.updated,p.spec,p.digest from application a join proposal p using(scope,revision)
  where (a.scope=$1 or (a.creator=$2 and a.anchor=$1 and $3 and not a.scope=any($8::text[]))) and ($4::text is null or a.scope>$4)
  and ($5::text is null or a.phase=$5) and ($6::text is null or p.spec->>'route'=$6)
  and (strpos(lower(a.scope),lower($7))>0 or strpos(lower(translate(p.spec->>'name','İı','ii')),lower(translate($7,'İı','ii')))>0)
@@ -200,7 +205,7 @@ async function validateSave(
     (!c.spec.keys.length ||
       (c.spec.keys.includes("messages.write") && !c.spec.grants.length))
   )
-    throw new Denied(422);
+    throw new Denied(422, c.spec.keys.length ? "grants" : "keys");
   if (installed && c.submit && app.route.type !== "sink") {
     const preview = work.preview();
     if (
@@ -209,7 +214,7 @@ async function validateSave(
       c.spec.day > preview.ceiling.day ||
       c.spec.second > preview.ceiling.second
     )
-      throw new Denied(422);
+      throw new Denied(422, "route");
   }
 }
 async function saveProposal(
@@ -237,7 +242,8 @@ async function saveProposal(
           "update application set anchor=$4,revision=revision+1,phase=$3,updated=clock_timestamp() where scope=$1 and revision=$2 and (scope=$4 or (creator=$5 and anchor=$4 and $6 and phase='draft'))",
           [c.subject, c.revision, phase, a.scope, a.person, create],
         );
-  if (!r.rowCount) throw new Denied(409);
+  if (!r.rowCount)
+    throw new Denied(409, !c.revision && !installed ? "slug" : undefined);
   const digest = fingerprint({
     scope: c.subject,
     phase,
@@ -347,6 +353,7 @@ export async function manage(
       throw new Denied(409);
     return old.result;
   }
+  await ensureSettled(db, a.scope);
   await validateSave(work, c, installed);
   return saveProposal(db, b, a, c, operation, hash, {
     installed,

@@ -44,6 +44,14 @@ export class Store extends Transactions {
         if (templates && (!head.policy.request || !response.templates.length))
           throw new Problem(403, "forbidden");
         const opening = ticket === "pending";
+        if (
+          opening &&
+          caller.key.scopes.includes("messages.write") &&
+          (!head.policy.request ||
+            !describeTemplates(caller, await publishedContent(t, caller.app))
+              .templates.length)
+        )
+          throw new Problem(403, "forbidden");
         const result = await t.db.query<{ id: string }>(
           `update hm_probe set ${opening ? "opened" : "completed"}=clock_timestamp()
        where scope=$1 and generation=$2 and credential=$3 and certificate=$4
@@ -156,14 +164,31 @@ export class Store extends Transactions {
     });
   }
 
+  private async maintain<T>(
+    app: App,
+    action: (t: import("./transaction.js").Tx) => Promise<T>,
+  ) {
+    return this.run(app, async (t) => {
+      if (this.deployment && app.environment === "production") {
+        await bound(t.db, app, undefined, true);
+        if (
+          (await policy(t.db, t.s)).stopped ||
+          t.epoch === undefined ||
+          !(await verifyGate(t, app, t.epoch))
+        )
+          throw new Problem(503, "unavailable");
+      }
+      return action(t);
+    });
+  }
   async sweep(app: App) {
-    const resolved = await this.run(app, expire);
+    const resolved = await this.maintain(app, expire);
     this.obs?.sweep(app, "resolved", resolved);
-    const counts = await this.run(app, prune);
+    const counts = await this.maintain(app, prune);
     this.obs?.sweep(app, "events", counts.events);
     this.obs?.sweep(app, "messages", counts.messages);
     if (this.vault.version) {
-      const rotated = await this.run(app, (t) => rotate(t, this.vault));
+      const rotated = await this.maintain(app, (t) => rotate(t, this.vault));
       if (rotated.corrupt) throw new Error("Incomplete payload rotation");
     }
     return { resolved, ...counts };

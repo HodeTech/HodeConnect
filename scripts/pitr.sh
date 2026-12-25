@@ -68,7 +68,20 @@ test "$(sql -c "select sequence from staff.install")" = 2
 test "$(sql -c "select status from staff.member")" = active
 test "$(sql -c "select count(*) from staff.sessions")" = 1
 test "$(sql -c "select count(*) from staff.challenge")" = 1
-sql -v new_generation="$(sql -c 'select gen_random_uuid()')" -v ticket=LAB-114 -f /fixture/recover.sql >/dev/null
-test "$(sql -c "select locked and readonly and not exists(select from staff.challenge) and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') from staff.install")" = t
+sql -v sequence_floor=3 -v new_generation="$(sql -c 'select gen_random_uuid()')" -v ticket=LAB-114 -f /fixture/recover.sql >/dev/null
+test "$(sql -c "select sequence=3 and locked and readonly and not exists(select from staff.challenge) and not exists(select from staff.sessions) and not exists(select from staff.member where status='active') from staff.install")" = t
 echo "PITR isolated and locked in $(($(millis)-start)) ms. Replayed boundary 2 of 3. Writes remain closed."
+sql <<'SQL'
+insert into staff.person(issuer,subject,label,factor) values ('lab','backup','Backup',1);
+insert into staff.member(scope,person,role,status) select 'lab/test/api/staging',id,'admin','suspended' from staff.person where subject='backup';
+insert into staff.eligible select scope,person from staff.member;
+update staff.install set sequence=4,synced=clock_timestamp();
+SQL
+reinstate() {
+  sql -v generation="$(sql -c 'select generation from staff.install')" -v ticket=LAB-115 -v admins="$1" -f /fixture/reinstate.sql >/dev/null
+}
+if reinstate '[{"scope":"lab/test/api/staging","first_admin":"operator","second_admin":"candidate"}]' 2>/dev/null; then exit 1; fi
+reinstate '[{"scope":"lab/test/api/staging","first_admin":"operator","second_admin":"backup"}]'
+test "$(sql -c "select not locked and readonly and (select count(*) from staff.member where status='active')=2 from staff.install")" = t
+echo "Only the approved pair reinstated. Writes remain closed."
 pg_ctl -D copy -m fast -w stop >/dev/null

@@ -2,6 +2,7 @@
 import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
+import { unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Client } from "pg";
@@ -30,12 +31,7 @@ const command = async (name, args, timeout = 90000, signal = undefined) =>
       maxBuffer: 1048576,
     })
   ).stdout;
-export async function provenance(
-  d,
-  production,
-  run = command,
-  starting = true,
-) {
+export async function provenance(d, production, run = command) {
   const digest = "sha256:" + d.image;
   const image = "ghcr.io/hodetech/hodeconnect@" + digest;
   const api = async (path) =>
@@ -43,14 +39,20 @@ export async function provenance(
   const branch = await api("branches/main");
   expect(
     branch.protected === true &&
-      (!starting || d.kind === "rollback" || branch.commit.sha === d.revision),
+      (d.kind === "rollback" || branch.commit.sha === d.revision),
   );
   const protection = await api("branches/main/protection");
   expect(
     protection.enforce_admins?.enabled === true &&
       protection.required_pull_request_reviews
         ?.required_approving_review_count >= 1 &&
-      protection.required_status_checks?.contexts?.includes("synthetic"),
+      protection.required_pull_request_reviews.dismiss_stale_reviews === true &&
+      protection.required_pull_request_reviews.require_last_push_approval ===
+        true &&
+      protection.allow_force_pushes?.enabled === false &&
+      protection.allow_deletions?.enabled === false &&
+      protection.required_status_checks?.strict === true &&
+      protection.required_status_checks.contexts?.includes("synthetic"),
   );
   const id = "actions/runs/" + d.run;
   const build = await api(id);
@@ -126,7 +128,10 @@ export function receipt(phase, d, proof) {
         proof.preflight === d.preflight &&
         proof.stage === d.stage &&
         proof.previous === d.previous &&
-        proof.sql === d.sql,
+        proof.sql === d.sql &&
+        proof.build?.sql === d.sql &&
+        proof.build.revision === d.revision &&
+        proof.build.clean === true,
     );
   if (phase === "observe")
     expect(
@@ -159,12 +164,20 @@ export async function invoke(
     receipt(phase, d, proof);
     if (phase === "observe") expect(now() - started >= 900000);
   } catch (error) {
-    if (phase !== "freeze")
-      await run(
-        "/usr/bin/systemctl",
-        ["--user", "stop", unit + ".service"],
-        30000,
-      );
+    if (phase !== "freeze") {
+      try {
+        await run(
+          "/usr/bin/systemctl",
+          ["--user", "stop", unit + ".service"],
+          30000,
+        );
+      } catch (cleanup) {
+        throw new AggregateError(
+          [error, cleanup],
+          "Invocation and stop failed",
+        );
+      }
+    }
     throw error;
   }
 }
@@ -192,20 +205,29 @@ export async function contain(d, run = command, freeze = invoke) {
       ],
       30000,
     );
-  } finally {
-    await freeze("freeze", d, undefined);
+  } catch (stopError) {
+    try {
+      await freeze("freeze", d, undefined);
+    } catch (cleanup) {
+      throw new AggregateError([stopError, cleanup], "Stop and freeze failed");
+    }
+    throw stopError;
   }
+  await freeze("freeze", d, undefined);
+}
+export const shouldContain = (result) => result !== "success";
+export function consumeMarker(path) {
+  // systemd serializes activation of this oneshot unit. A new marker
+  // arriving during the run remains visible to PathExists on completion.
+  unlinkSync(path);
 }
 async function main() {
   if (process.argv[2] === "contain") {
-    if (
-      ["signal", "core-dump", "timeout", "watchdog", "oom-kill"].includes(
-        process.env.SERVICE_RESULT,
-      )
-    )
+    if (shouldContain(process.env.SERVICE_RESULT))
       await contain(decision.parse(json(inbox, "decision")));
     return;
   }
+  consumeMarker("/run/hodeconnect/ready");
   const pin = json(root, "machine");
   const machine = fingerprint(pin);
   const plan = bind(json(inbox, "plan"), pin, json(inbox, "registry"));
@@ -246,7 +268,7 @@ async function main() {
     const production = plan.environment === "production";
     if (phase === "preflight") await provenance(d, production);
     await invoke(phase, d, disconnect.signal);
-    if (phase === "observe") await provenance(d, production, command, false);
+    if (phase === "observe") await provenance(d, production);
   };
   await db.connect();
   try {
