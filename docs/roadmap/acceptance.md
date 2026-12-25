@@ -421,3 +421,5 @@ The 22 completed implementations remain `blocked` for field acceptance. [Product
 26 December 2026 · M2-09, M2-11, M4d-13 · T08, T12, T17, T46. [Main comparison](phases/02-hardening/operations.md#main-comparison-for-pr-5) records local retention and signed recovery checks. The PR analysis cannot qualify the eventual main commit.
 
 26 December 2026 · M2-09, M4d-13 · T08, T12, T17, T46. [Scoped restore regression](phases/02-hardening/operations.md#scoped-restore-fixture) reproduced the seed mismatch on 797d3aa. Full queued request equality passed locally before and after restore. The point-in-time rehearsal retained the write lock.
+
+26 December 2026 · M4d-02, M4d-04, M4d-13 · T50, T52, T57. [Management setup](phases/04d-application-access/production.md#ilk-kurulumda-bütçe-ve-ağ) checks fixed and selectable routes, saved proposal limits and the management firewall output. Local evidence only.

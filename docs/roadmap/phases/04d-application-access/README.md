@@ -88,3 +88,5 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 **26 Aralık 2026 · M4d-13.** [PR 5 incelemesi](production.md#pr-5-review) kota, dizin, erişim ve yayın değişikliklerini izler. Saha doğrulaması açık.
 
 **M4d-13 · 26 Aralık 2026.** [SonarCloud bakım bulguları](production.md#sonarcloud--130524b) ve bu sürümün testleri kaydedildi.
+
+**26 Aralık 2026 · M4d-13.** [İlk kurulumda bütçe ve ağ](production.md#ilk-kurulumda-bütçe-ve-ağ) için yönetim ve ürün kurulumları ayrı sınandı.

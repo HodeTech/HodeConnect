@@ -1803,24 +1803,23 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (user.management) {
         form.append(
           hint(t("Önerilen rota · ", "Proposed route · ") + routeName(s.route)),
-          hint(deliveryHint()),
-          fields,
         );
-        return;
+      } else {
+        const route = select(
+          inv.routes.map((x) => [x, routeName(x)]),
+          t("Rota", "Route"),
+        );
+        route.required = true;
+        route.value = s.route;
+        route.onchange = () => {
+          s.route = route.value;
+          setDirty(true);
+        };
+        const routeLabel = el("label", t("Gönderim rotası", "Delivery route"));
+        routeLabel.append(route);
+        form.append(routeLabel);
       }
-      const route = select(
-        inv.routes.map((x) => [x, routeName(x)]),
-        t("Rota", "Route"),
-      );
-      route.required = true;
-      route.value = s.route;
-      route.onchange = () => {
-        s.route = route.value;
-        setDirty(true);
-      };
-      const routeLabel = el("label", t("Gönderim rotası", "Delivery route"));
-      routeLabel.append(route);
-      form.append(routeLabel, hint(deliveryHint()), fields);
+      form.append(hint(deliveryHint()), fields);
       field("second", labels.second, inv.limits.second);
       field("day", labels.day, inv.limits.day);
       field("monthlyMicros", labels.monthlyMicros, inv.limits.monthlyMicros);

@@ -836,6 +836,10 @@ async function run() {
       await click(admin, "İleri");
       const amount = admin.locator("#view [name=monthlyMicros]");
       await amount.fill("0.123");
+      assert.equal(
+        await admin.locator(".app-form select[aria-label=Rota]").count(),
+        1,
+      );
       assert(await amount.evaluate((x) => x.validity.valid));
       for (const invalid of ["-1", "99999999999", "0,1234567"]) {
         await amount.fill(invalid);
@@ -1249,6 +1253,14 @@ async function run() {
       await click(owner, "+ Yeni uygulama");
       for (const name of ["name", "slug", "purpose", "team", "backup"])
         await owner.fill("#view [name=" + name + "]", "notify");
+      await click(owner, "İleri");
+      await owner
+        .getByText("Önerilen rota · Amazon SES · üretim", { exact: true })
+        .waitFor();
+      assert.equal(await owner.locator(".app-form select").count(), 0);
+      await owner.fill(".app-form [name=second]", "2");
+      await owner.fill(".app-form [name=day]", "75");
+      await owner.fill(".app-form [name=monthlyMicros]", "0,25");
       await owner
         .getByRole("button", { name: "Taslak kaydet", exact: true })
         .click();
@@ -1270,11 +1282,14 @@ async function run() {
       );
       await click(owner, "English");
       await owner.setViewportSize({ width: 1280, height: 920 });
-      await owner
-        .getByRole("button", {
-          name: "Review · sample/owner/notify/production",
-        })
-        .waitFor();
+      await click(owner, "Review · sample/owner/notify/production");
+      await click(owner, "Next");
+      assert.equal(await owner.inputValue(".app-form [name=second]"), "2");
+      assert.equal(await owner.inputValue(".app-form [name=day]"), "75");
+      assert.equal(
+        await owner.inputValue(".app-form [name=monthlyMicros]"),
+        "0.25",
+      );
       await owner.close();
     }
     assert.deepEqual(errors, []);

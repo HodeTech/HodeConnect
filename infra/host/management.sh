@@ -13,6 +13,6 @@ render() {
 }
 case "${1-}" in
   haproxy) render haproxy.cfg 1 ;;
-  nft) render hc.nft 3 ;;
+  nft) render hc.nft 4 ;;
   *) echo 'Expected haproxy or nft' >&2; exit 1 ;;
 esac

@@ -1,6 +1,10 @@
 # Load in one batch after validating host-specific constants and rescue access.
 # Include via a root-owned wrapper defining public_if and private_if (interface
 # names), staff_peer, relay, private_dns and private_ntp (IPv4).
+# BEGIN product
+# The full template also requires product_peer (IPv4). Only the generated
+# management-only configuration omits it.
+# END product
 # Pin the private DNS and NTP servers on the approved private network.
 table inet hodeconnect
 flush table inet hodeconnect
