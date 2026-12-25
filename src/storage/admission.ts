@@ -140,6 +140,41 @@ import {
   binding as accessBinding,
 } from "../access/binding.js";
 import { grantId } from "../access/proposal.js";
+async function approvedContent(
+  t: Tx,
+  app: Caller["app"],
+  b: Submission,
+  count: number,
+) {
+  const { db } = t;
+  const content = await selectContent(t, app, b);
+  const spec = specFor(app);
+  const grant =
+    content &&
+    grantId(app, content.base, b.template.locale, content.id, content.version);
+  if (
+    spec &&
+    (!grant || !spec.grants.includes(grant) || (count > 1 && !spec.copies))
+  )
+    throw new Problem(403, "forbidden");
+  if (
+    spec &&
+    !(await db.query("select from public.hm_budget() allowed where allowed"))
+      .rowCount
+  )
+    throw new Problem(503, "unavailable", undefined, 30, "budget");
+  return { content, spec, grant };
+}
+function verifyAccess(caller: Caller, now: Date) {
+  const app = caller.app;
+  if (
+    accessBinding(app) &&
+    (!caller.peer || !matchPeer(caller, caller.peer, +now))
+  )
+    throw new Problem(403, "forbidden");
+  if (Date.parse(caller.key.expiresAt) <= +now)
+    throw new Problem(401, "unauthenticated");
+}
 export async function admit(
   t: Tx,
   paused: boolean,
@@ -174,34 +209,16 @@ export async function admit(
     !allowedDelivery(app, b.sender, list)
   )
     throw new Problem(403, "forbidden");
-  const content = await selectContent(t, app, b);
-  const spec = specFor(app);
-  const grant =
-    content &&
-    grantId(app, content.base, b.template.locale, content.id, content.version);
-  if (
-    spec &&
-    (!grant ||
-      !spec.grants.includes(grant) ||
-      (list.length > 1 && !spec.copies))
-  )
-    throw new Problem(403, "forbidden");
-  if (
-    spec &&
-    !(await db.query("select from public.hm_budget() allowed where allowed"))
-      .rowCount
-  )
-    throw new Problem(503, "unavailable", undefined, 30, "budget");
+  const { content, spec, grant } = await approvedContent(
+    t,
+    app,
+    b,
+    list.length,
+  );
   const jobs = await prepareJobs(t, app, b, list, vault);
   const now = (t.now =
     t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));
-  if (
-    accessBinding(app) &&
-    (!caller.peer || !matchPeer(caller, caller.peer, +now))
-  )
-    throw new Problem(403, "forbidden");
-  if (Date.parse(caller.key.expiresAt) <= +now)
-    throw new Problem(401, "unauthenticated");
+  verifyAccess(caller, now);
   const { due, end } = timing(b, +now);
   await checkCanary(t, app, b, content, end, jobs[0]!.recipient);
   await checkLimits(

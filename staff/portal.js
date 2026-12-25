@@ -222,7 +222,7 @@ const stopWarning = () =>
     "Durdurma doğrulanamadı. Bağımsız operatörle kontrol edin ve gerekirse VPN ile sağlayıcı erişimini kesin.",
     "Stop unconfirmed. Use the independent operator and isolate VPN and provider access if needed.",
   );
-function pendingNotice(item, stop = false, draft) {
+function pendingNotice(item, stop = false, draft = undefined) {
   if (item && !uncertain.has(item)) uncertain.set(item, { stop, draft });
   pending = uncertain.keys().next().value;
   const out = $("#pending");
@@ -664,47 +664,53 @@ function detail(item) {
   );
   const actions = box("tools");
   const update = async (action) => {
-    if (!reason.reportValidity()) return;
-    const data = {
-      reason: reason.value,
-      target: item.id,
-      revision: item.revision,
-    };
-    if (action === "request" || action === "assign") {
-      if (!until.reportValidity()) return;
-      data.role = selectRole.value;
-      data.until = until.value
-        ? new Date(until.value + "Z").toISOString()
-        : null;
-      if (
-        item.status === "active" &&
-        item.role === data.role &&
-        (item.until_at ?? null) === data.until
-      ) {
-        selectRole.setCustomValidity(
-          t(
-            "Rol ve süre aynı. Değişiklik gerekmiyor.",
-            "Role and end date are unchanged.",
-          ),
-        );
-        selectRole.reportValidity();
-        selectRole.setCustomValidity("");
-        return;
+    function changeData(action) {
+      if (!reason.reportValidity()) return;
+      const data = {
+        reason: reason.value,
+        target: item.id,
+        revision: item.revision,
+      };
+      if (action === "request" || action === "assign") {
+        if (!until.reportValidity()) return;
+        data.role = selectRole.value;
+        data.until = until.value
+          ? new Date(until.value + "Z").toISOString()
+          : null;
+        if (
+          item.status === "active" &&
+          item.role === data.role &&
+          (item.until_at ?? null) === data.until
+        ) {
+          selectRole.setCustomValidity(
+            t(
+              "Rol ve süre aynı. Değişiklik gerekmiyor.",
+              "Role and end date are unchanged.",
+            ),
+          );
+          selectRole.reportValidity();
+          selectRole.setCustomValidity("");
+          return;
+        }
+        if (data.until && Date.parse(data.until) <= Date.now()) {
+          until.focus();
+          until.setCustomValidity(
+            t("Gelecekte bir tarih seçin.", "Select a future date."),
+          );
+          until.reportValidity();
+          until.oninput = () => until.setCustomValidity("");
+          return;
+        }
       }
-      if (data.until && Date.parse(data.until) <= Date.now()) {
-        until.focus();
-        until.setCustomValidity(
-          t("Gelecekte bir tarih seçin.", "Select a future date."),
-        );
-        until.reportValidity();
-        until.oninput = () => until.setCustomValidity("");
-        return;
+      if (action === "cancel") {
+        data.target = item.invitation;
+        data.revision = item.version;
       }
+
+      return data;
     }
-    if (action === "cancel") {
-      data.target = item.invitation;
-      data.revision = item.version;
-    }
+    const data = changeData(action);
+    if (!data) return;
     const label = {
       request: t("Davet oluştur", "Create invitation"),
       assign:
@@ -749,58 +755,61 @@ function detail(item) {
       el("p", explanation()),
       el("small", data.reason + (data.role ? " · " + date(data.until) : "")),
     );
-    if (data.role && item.status === "active" && item.until_at && !data.until)
-      summary.append(
-        el(
-          "strong",
-          t("Süre sınırı kalkacak.", "The time limit will be removed."),
-          "stale",
-        ),
-      );
-    if (data.role === "admin")
-      summary.append(
-        el(
-          "strong",
-          t(
-            "Yönetici, bu üründe başka yöneticiler atayabilir ve operasyonel değişiklikler yapabilir.",
-            "An administrator can appoint other administrators and change operational settings in this product.",
+    function showConsequences() {
+      if (data.role && item.status === "active" && item.until_at && !data.until)
+        summary.append(
+          el(
+            "strong",
+            t("Süre sınırı kalkacak.", "The time limit will be removed."),
+            "stale",
           ),
-          "stale",
-        ),
-      );
-    if (action === "request")
-      summary.append(
-        el(
-          "p",
-          t(
-            "Davet bir sonraki kurumsal girişte görünür. E-posta gönderilmez. En geç 24 saat içinde kabul edilmelidir.",
-            "The invitation appears at the next work sign-in. No email is sent. Accept within 24 hours.",
+        );
+      if (data.role === "admin")
+        summary.append(
+          el(
+            "strong",
+            t(
+              "Yönetici, bu üründe başka yöneticiler atayabilir ve operasyonel değişiklikler yapabilir.",
+              "An administrator can appoint other administrators and change operational settings in this product.",
+            ),
+            "stale",
           ),
-          "hint",
-        ),
-      );
-    if (action === "assign")
-      summary.append(
-        el(
-          "p",
-          t(
-            "Erişim hemen etkinleşir. İkinci kişi onayı veya davet kabulü gerekmez.",
-            "Access takes effect immediately without a second reviewer or invitation.",
+        );
+      if (action === "request")
+        summary.append(
+          el(
+            "p",
+            t(
+              "Davet bir sonraki kurumsal girişte görünür. E-posta gönderilmez. En geç 24 saat içinde kabul edilmelidir.",
+              "The invitation appears at the next work sign-in. No email is sent. Accept within 24 hours.",
+            ),
+            "hint",
           ),
-          "hint",
-        ),
-      );
-    if (item.status === "active" && action !== "cancel")
-      summary.append(
-        el(
-          "p",
-          t(
-            "Bu kapsamdaki mevcut oturumları kapanır. Yeniden giriş gerekir.",
-            "Current sessions here will end. Sign in again to continue.",
+        );
+      if (action === "assign")
+        summary.append(
+          el(
+            "p",
+            t(
+              "Erişim hemen etkinleşir. İkinci kişi onayı veya davet kabulü gerekmez.",
+              "Access takes effect immediately without a second reviewer or invitation.",
+            ),
+            "hint",
           ),
-          "stale",
-        ),
-      );
+        );
+      if (item.status === "active" && action !== "cancel")
+        summary.append(
+          el(
+            "p",
+            t(
+              "Bu kapsamdaki mevcut oturumları kapanır. Yeniden giriş gerekir.",
+              "Current sessions here will end. Sign in again to continue.",
+            ),
+            "stale",
+          ),
+        );
+    }
+    showConsequences();
     const old = [...drawer.childNodes];
     const back = button(t("Geri", "Back"), () => {
       drawer.replaceChildren(...old);
@@ -901,19 +910,17 @@ function decide(item) {
     });
     drawer.close();
     await navigate("approvals");
-    notice(
-      approve
-        ? result.state === "active"
-          ? t(
-              "Yeni rol etkin. Çalışan tekrar giriş yapabilir.",
-              "Role active. The employee can sign in again.",
-            )
-          : t(
-              "Onaylandı. Çalışanın kabulü bekleniyor.",
-              "Approved. Waiting for acceptance.",
-            )
-        : t("Talep reddedildi.", "Request declined."),
-    );
+    const approved =
+      result.state === "active"
+        ? t(
+            "Yeni rol etkin. Çalışan tekrar giriş yapabilir.",
+            "Role active. The employee can sign in again.",
+          )
+        : t(
+            "Onaylandı. Çalışanın kabulü bekleniyor.",
+            "Approved. Waiting for acceptance.",
+          );
+    notice(approve ? approved : t("Talep reddedildi.", "Request declined."));
   };
   show(
     t("Talebi incele", "Review request"),
@@ -1054,7 +1061,7 @@ async function directory(name) {
   });
   roles.onchange = state.onchange = () => run(apply);
   search.onkeydown = (e) => {
-    if (e.key === "Enter") run(apply);
+    if (e.key === "Enter") void run(apply);
   };
   if (name === "members") {
     const invite = button(
@@ -1119,59 +1126,68 @@ async function directory(name) {
     const { items, more } = result;
     listing.replaceChildren();
     guidance.replaceChildren();
-    if (name === "members") {
-      if (next.status === "candidates")
-        guidance.append(
-          el(
-            "p",
-            t(
-              "Kişiyi seçin, rol ve süre belirleyin. Listede yoksa önce kurumsal dizinde bu uygulamaya eklenmesi gerekir.",
-              "Select a person, role and duration. Missing people need to be added to this application in the work directory first.",
-            ),
-            "hint",
-          ),
-        );
-      if (next.status === "invited") {
-        const url = location.origin + "/";
-        const link = el("input");
-        link.readOnly = true;
-        link.value = url;
-        link.setAttribute("aria-label", t("Giriş bağlantısı", "Sign-in link"));
-        guidance.append(
-          box(
-            "card",
-            el("b", t("Giriş bağlantısını paylaşın", "Share the sign-in link")),
+    function memberGuidance() {
+      if (name === "members") {
+        if (next.status === "candidates")
+          guidance.append(
             el(
               "p",
               t(
-                "Davet yalnız seçilen kurum hesabında görünür. Otomatik e-posta gönderilmez.",
-                "Only the invited work account can accept. No email is sent automatically.",
+                "Kişiyi seçin, rol ve süre belirleyin. Listede yoksa önce kurumsal dizinde bu uygulamaya eklenmesi gerekir.",
+                "Select a person, role and duration. Missing people need to be added to this application in the work directory first.",
+              ),
+              "hint",
+            ),
+          );
+        if (next.status === "invited") {
+          const url = location.origin + "/";
+          const link = el("input");
+          link.readOnly = true;
+          link.value = url;
+          link.setAttribute(
+            "aria-label",
+            t("Giriş bağlantısı", "Sign-in link"),
+          );
+          guidance.append(
+            box(
+              "card",
+              el(
+                "b",
+                t("Giriş bağlantısını paylaşın", "Share the sign-in link"),
+              ),
+              el(
+                "p",
+                t(
+                  "Davet yalnız seçilen kurum hesabında görünür. Otomatik e-posta gönderilmez.",
+                  "Only the invited work account can accept. No email is sent automatically.",
+                ),
+              ),
+              box(
+                "tools",
+                link,
+                button(t("Bağlantıyı kopyala", "Copy link"), async () => {
+                  try {
+                    await navigator.clipboard.writeText(url);
+                    notice(t("Bağlantı kopyalandı.", "Link copied."));
+                  } catch {
+                    link.select();
+                    notice(
+                      t(
+                        "Seçili adresi kopyalayın.",
+                        "Copy the selected address.",
+                      ),
+                    );
+                  }
+                }),
               ),
             ),
-            box(
-              "tools",
-              link,
-              button(t("Bağlantıyı kopyala", "Copy link"), async () => {
-                try {
-                  await navigator.clipboard.writeText(url);
-                  notice(t("Bağlantı kopyalandı.", "Link copied."));
-                } catch {
-                  link.select();
-                  notice(
-                    t(
-                      "Seçili adresi kopyalayın.",
-                      "Copy the selected address.",
-                    ),
-                  );
-                }
-              }),
-            ),
-          ),
-        );
+          );
+        }
       }
     }
+    memberGuidance();
     for (const x of items) {
-      if (name === "audit") {
+      function auditRow() {
         listing.append(
           box(
             "entry",
@@ -1206,89 +1222,98 @@ async function directory(name) {
             ),
           ),
         );
+      }
+      if (name === "audit") {
+        auditRow();
         continue;
       }
-      const member = name === "members";
-      const who = person(member ? x : { ...x, id: x.target });
-      const row = box(
-        "entry",
-        who,
-        box(
-          "name",
-          el(
-            "b",
-            x.personal
-              ? role(x.role) + " → " + role(x.proposed)
-              : role(x.proposed ?? x.role),
+      function memberRow() {
+        const member = name === "members";
+        const who = person(member ? x : { ...x, id: x.target });
+        const row = box(
+          "entry",
+          who,
+          box(
+            "name",
+            el(
+              "b",
+              x.personal
+                ? role(x.role) + " → " + role(x.proposed)
+                : role(x.proposed ?? x.role),
+            ),
+            el(
+              "small",
+              x.pending
+                ? t("Son gün ", "Expires ") + date(x.expires)
+                : !x.role
+                  ? "—"
+                  : date(x.until_at),
+            ),
           ),
           el(
-            "small",
-            x.pending
-              ? t("Son gün ", "Expires ") + date(x.expires)
-              : !x.role
-                ? "—"
-                : date(x.until_at),
-          ),
-        ),
-        el(
-          "span",
-          member ? status(x.pending ?? x.status) : x.reason,
-          "pill " + (x.pending ?? x.status),
-        ),
-      );
-      if (
-        (member ? x.id : x.target) !== user.person &&
-        x.requester !== user.person &&
-        !user.readonly
-      ) {
-        const btn = button(rowAction(member, x), () =>
-          member ? detail(x) : decide(x),
-        );
-        btn.setAttribute("aria-label", btn.textContent + " · " + x.label);
-        row.append(btn);
-      } else
-        row.append(
-          el(
-            "small",
-            user.readonly ? t("Salt okunur", "Read only") : t("Siz", "You"),
+            "span",
+            member ? status(x.pending ?? x.status) : x.reason,
+            "pill " + (x.pending ?? x.status),
           ),
         );
-      listing.append(row);
+        if (
+          (member ? x.id : x.target) !== user.person &&
+          x.requester !== user.person &&
+          !user.readonly
+        ) {
+          const btn = button(rowAction(member, x), () =>
+            member ? detail(x) : decide(x),
+          );
+          btn.setAttribute("aria-label", btn.textContent + " · " + x.label);
+          row.append(btn);
+        } else
+          row.append(
+            el(
+              "small",
+              user.readonly ? t("Salt okunur", "Read only") : t("Siz", "You"),
+            ),
+          );
+        listing.append(row);
+      }
+      memberRow();
     }
-    if (!items.length)
-      listing.append(
-        el(
-          "p",
-          name === "members"
-            ? t(
-                "Eşleşme yok. Filtreleri temizleyin.",
-                "No matches. Reset the filters.",
-              )
-            : t("Şu an kayıt yok.", "Nothing here yet."),
-          "empty",
-        ),
-      );
-    feedback.textContent =
-      t("Sayfa ", "Page ") +
-      (stack.length + 1) +
-      " · " +
-      items.length +
-      t(" kayıt", " records");
-    pages.replaceChildren();
-    if (stack.length)
-      pages.append(
-        button(t("Önceki", "Previous"), async () => {
-          await load(stack.slice(0, -1));
-          feedback.focus();
-        }),
-      );
-    if (more)
-      pages.append(
-        button(t("Sonraki", "Next"), async () => {
-          await load([...stack, items.at(-1).id ?? items.at(-1).seq]);
-          feedback.focus();
-        }),
-      );
+    function pageControls() {
+      if (!items.length)
+        listing.append(
+          el(
+            "p",
+            name === "members"
+              ? t(
+                  "Eşleşme yok. Filtreleri temizleyin.",
+                  "No matches. Reset the filters.",
+                )
+              : t("Şu an kayıt yok.", "Nothing here yet."),
+            "empty",
+          ),
+        );
+      feedback.textContent =
+        t("Sayfa ", "Page ") +
+        (stack.length + 1) +
+        " · " +
+        items.length +
+        t(" kayıt", " records");
+      pages.replaceChildren();
+      if (stack.length)
+        pages.append(
+          button(t("Önceki", "Previous"), async () => {
+            await load(stack.slice(0, -1));
+            feedback.focus();
+          }),
+        );
+      if (more)
+        pages.append(
+          button(t("Sonraki", "Next"), async () => {
+            await load([...stack, items.at(-1).id ?? items.at(-1).seq]);
+            feedback.focus();
+          }),
+        );
+    }
+    pageControls();
   }
   feedback.tabIndex = -1;
   await load();
@@ -1321,48 +1346,55 @@ function applicationList(fromControls = false) {
   for (const grant of user.grants) {
     const [, project, application, environment] = grant.scope.split("/");
     const current = grant.scope === user.scope;
-    grants.append(
-      box(
-        "row application-choice",
+    function appendGrant() {
+      grants.append(
         box(
-          "name",
-          el("strong", project + " · " + application),
-          el("small", grant.scope, "mono"),
+          "row application-choice",
+          box(
+            "name",
+            el("strong", project + " · " + application),
+            el("small", grant.scope, "mono"),
+          ),
+          ...(fromControls
+            ? [
+                el(
+                  "span",
+                  environment === "production"
+                    ? "⚠ " + environment
+                    : environment,
+                  environment === "production" ? "tag stale" : "tag",
+                ),
+              ]
+            : []),
+          el("span", role(grant.role), "pill"),
+          current
+            ? el("b", t("Geçerli", "Current"))
+            : button(t("Geçiş yap", "Switch"), () =>
+                ask(
+                  t("Uygulamayı aç", "Open application"),
+                  [
+                    grant.scope,
+                    role(grant.role),
+                    fromControls
+                      ? t("Uygulamalar", "Applications")
+                      : t("Ana menü", "Main navigation"),
+                    t(
+                      "Kaydedilmemiş değişiklikler silinir.",
+                      "Unsaved changes will be lost.",
+                    ),
+                  ].join(" · "),
+                  async () => {
+                    await command("switch", { scope: grant.scope });
+                    location.replace(
+                      fromControls ? "/?view=applications" : "/",
+                    );
+                  },
+                ),
+              ),
         ),
-        ...(fromControls
-          ? [
-              el(
-                "span",
-                environment === "production" ? "⚠ " + environment : environment,
-                environment === "production" ? "tag stale" : "tag",
-              ),
-            ]
-          : []),
-        el("span", role(grant.role), "pill"),
-        current
-          ? el("b", t("Geçerli", "Current"))
-          : button(t("Geçiş yap", "Switch"), () =>
-              ask(
-                t("Uygulamayı aç", "Open application"),
-                [
-                  grant.scope,
-                  role(grant.role),
-                  fromControls
-                    ? t("Uygulamalar", "Applications")
-                    : t("Ana menü", "Main navigation"),
-                  t(
-                    "Kaydedilmemiş değişiklikler silinir.",
-                    "Unsaved changes will be lost.",
-                  ),
-                ].join(" · "),
-                async () => {
-                  await command("switch", { scope: grant.scope });
-                  location.replace(fromControls ? "/?view=applications" : "/");
-                },
-              ),
-            ),
-      ),
-    );
+      );
+    }
+    appendGrant();
     if (fromControls) {
       const row = grants.lastElementChild;
       if (current) row.classList.add("selected-app");

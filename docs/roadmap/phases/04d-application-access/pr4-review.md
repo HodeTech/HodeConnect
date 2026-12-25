@@ -40,3 +40,11 @@ M4d-12, M4d-01…03, M4c-02, M4c-07, M4c-08 · T39–46, T49–51, T60. [`7594e4
 - SQL’de dört tekrarlı metin bulgusu [011](../../../../db/011.sql) ve [staff 003](../../../../db/staff/003.sql) içindeki bağımsız sütun kısıtları, görünüm koşulu ve RLS kapsam ayarlarına ait. Bunlar tek bir yordamın yerel sabitlerini paylaşamaz. Ek şema nesnesi ve yetki bağımlılığı yaratmamak için açık koşullar korundu.
 - Platform planlayıcıda çalıştırma yolu zaten izin verilen dizinlerle sınırlı. Geliştirme panelinde yalnız yerel HTTP kökeni korunur. Sunucu paneli TLS ve güvenli çerez gerektirir.
 - Yerel SonarJS karmaşıklık ölçümü yalnız ilgili işlevler için yardımcı kontroldür. Bulut kalite onayı ve üretim koşulları açık kalır. İlk boş kapsam ile geri yükleme ayrımı [kurulum kılavuzundadır](../../../runbooks/private.md).
+
+## Dördüncü tarama · 25 Aralık 2026
+
+M4d-01…03, M4d-12, M4c-02, M4c-07, M4c-08, M3-02 · T09, T39–46, T49–51, T60. `3d06d70` için GitHub doğrulamaları geçti. [SonarCloud](https://github.com/HodeTech/HodeConnect/runs/160137900173) 22 hata ve 28 uyarı yayımladı. Özel proje kotası yüzünden tam analiz iptal edildi. Proje sahibinin onayıyla yalnız HodeConnect herkese açıldı. Yeni analiz ayrıca doğrulanmalı.
+
+- [Uygulama ayarları](../../../../staff/applications.js), personel işlemleri, yetki ve [mesaj kabulü](../../../../src/storage/admission.ts) daha küçük kararlara ayrıldı. Sunucu yanıtı ve sözleşme korunur. [Bağlantı kontrolü](../../../../scripts/integration/check.ts) geçersiz ve süresi dolmuş tarihleri açıkça reddeder.
+- [Yerel ilk kurulum](../../../../scripts/amazon/database.mjs) özel bellek diski kullanır. Docker ile yedekleme ve geri yükleme sabit çalıştırma yolunu kullanır. `pnpm verify`, `pnpm test:integration`, `pnpm test:portal` ve `pnpm test:amazon` yerel sentetik ortamda geçti. Dış sağlayıcı sınanmadı.
+- [Personel yükseltmesi](../../../../db/staff/002.sql) ve [kurtarma](../../../../db/staff/recover.sql) tüm eski oturumları ve giriş isteklerini temizlemelidir. Tek kurulumun nesli de tümüyle değişir. Bu yüzden kapsayıcı SQL işlemlerine yapay satır koşulu eklenmedi. Geri dönüşte eski oturumları geri açmadan yukarıdaki kapalı çalışma prosedürünü izleyin.

@@ -11,7 +11,7 @@ for peer in staff product; do
   grep -Fx "Address = 10.238.$octet.1/32" "$file"
   grep -Fx "ListenPort = $port" "$file"
   grep -Fx "AllowedIPs = 10.238.$octet.2/32" "$file"
-  test "$(grep -cE '^(AllowedIPs|PublicKey) =' "$file")" = 2
+  [[ "$(grep -cE '^(AllowedIPs|PublicKey) =' "$file")" == 2 ]]
   grep -F "ip saddr 10.238.$octet.2 ip daddr 10.238.$octet.1 tcp dport 443" infra/host/hc.nft
 done
 # Validate inside a disposable network namespace, including the batch wrapper.

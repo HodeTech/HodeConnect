@@ -4,6 +4,8 @@
 
 **Salt okunur durum.** Mevcut CLI oturumunda `pnpm mail:status relavium.ai uptimefinch.com` yalnız Stockholm hesabını ve verilen gönderici alan adlarını okur. Anahtar üretmez, rol üstlenmez, kuyruk okumaz, ileti göndermez. `sending` hesabın gönderim durumudur. `mail:status` sayısal kota döndürmez. Yetkili hesap sahibi kota için aynı bölgenin [GetAccount](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_GetAccount.html) yanıtındaki `SendQuota` alanını ayrıca kontrol eder. `mailFrom` hem `bounce.<alan>` doğrulamasını hem MX hatasında reddetme ayarını arar. Başarılı çıkış sorgunun tamamlandığını gösterir. `productionAccess`, `review` ve her alanın sonuçlarını ayrıca okuyun. `pnpm dev:check` ve üretim kabulünün yerine geçmez. Hesap üretime geçince sandbox başlatıcısı kontrol gereği durur.
 
+Yeni yerel veritabanı kurulurken geçici PostgreSQL parolası yalnız konteynerin `/run/hc-init` altındaki özel bellek diskine yazılır. Kurulum bağlantısı açıldığında dosya silinir ve PostgreSQL yönetici parolası kaldırılır. Mevcut veritabanını yeniden başlatmak bu adımı tekrarlamaz.
+
 Amazon ve özel portal [aynı iş ekranlarını](staff.md) sunar. Amazon denemesinin girişi yereldir. Deneme sırasında duraklatma ve anahtar iptali kalıcı test defterine yazılır. Yeni oturum yeni anahtar kullandığı için yeniden başlatmada da durması gereken bir kapsamı duraklatın.
 
 23 Aralık 2026 · M3-02, M3-03, M4b-01, M4b-02 · [Karar 0014](../decisions/0014-amazon-console.md) · [Sağlayıcı koşulları](ses.md#named-mailbox-tests)

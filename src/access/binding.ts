@@ -121,8 +121,7 @@ function verifySlot(
 ) {
   const key = app.credentials.find((k) => k.sha256 === pair.credential);
   if (
-    !key ||
-    key.scopes.length !== 1 ||
+    key?.scopes.length !== 1 ||
     (request && !request.spec.keys.includes(key.scopes[0]!)) ||
     Date.parse(key.expiresAt) < until
   )

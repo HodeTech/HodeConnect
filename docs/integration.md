@@ -6,7 +6,7 @@
 
 Bu rehber [yerel pilot](../README.md) içindir. Ürün, alıcının kim olduğunu ve mesajın ne zaman geçersiz olacağını belirler. HodeConnect kayıt, şablon, kuyruk, sağlayıcı ve teslimat takibini yönetir. Ürünün kendi işlem kaydıyla gönderim niyetini birlikte sakla. Bir ödeme ya da oturum açma işlemini e-posta durumuna dayanarak onaylama.
 
-Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md) kullan. [Katmanlar ve sahiplik](engineering/product-architecture.md) marka, uygulama yetkisi ve iş kararlarını ayırır.
+Yeni bir ürün için [bağlantı kontrol listesini](integrations/onboarding.md) kullan. Bağlantı denetiminde `messages.write` yetkisini ve `credentialExpiresAt` değerinin geçerli, gelecekte bir tarih olduğunu doğrula. [Katmanlar ve sahiplik](engineering/product-architecture.md) marka, uygulama yetkisi ve iş kararlarını ayırır.
 
 ## API konsolu
 

@@ -125,7 +125,7 @@ export function validatePolicy(
     selected.length !== spec.grants.length ||
     (spec.copies && (!selected.length || !selected.every((x) => x.copies))) ||
     spec.keys.some((k) => !inv.keys.includes(k)) ||
-    !inv.routes.some((r) => r === spec.route) ||
+    !inv.routes.includes(spec.route) ||
     spec.second > inv.limits.second ||
     spec.day > inv.limits.day ||
     spec.monthlyMicros > inv.limits.monthlyMicros

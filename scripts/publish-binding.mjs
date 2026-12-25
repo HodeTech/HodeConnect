@@ -57,7 +57,9 @@ async function publish() {
   }
   console.log("Generation recorded", signed.leaf.generation);
 }
-publish().catch(() => {
+try {
+  await publish();
+} catch {
   console.error("Publication held. Reconcile the primary before retry.");
   process.exitCode = 1;
-});
+}

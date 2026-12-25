@@ -135,6 +135,84 @@ export class Service {
         : {}),
     };
   }
+  private async scopedCommand(db: DB, a: Actor, r: Request, mutating: boolean) {
+    const c = r.command;
+    if (!a.scope || !a.role || !permitted(a.role, c.action, a.scope))
+      throw new Denied();
+    if (
+      c.action === "members" ||
+      c.action === "approvals" ||
+      c.action === "audit"
+    ) {
+      const rows = await list(db, a, c);
+      return { body: { items: rows.slice(0, 50), more: rows.length > 50 } };
+    }
+    if (templateAction(c.action) && !this.work.get(a.scope)?.editing)
+      throw new Denied();
+    if (mutating) {
+      if (!a.fresh) throw new Denied(403, "reauth");
+      if (a.readonly && c.action !== "stop") throw new Denied(423);
+      return this.mutate(db, a, r, a.scope);
+    }
+    const work = this.work.get(a.scope);
+    if (!work) throw new Denied();
+    return { work, read: command.parse(c), role: a.role };
+  }
+  private async handleAuthorized(
+    db: DB,
+    a: Actor,
+    r: Request,
+    token: string,
+    scope: string | null,
+    mutating: boolean,
+  ) {
+    const c = r.command;
+    if (c.action === "profile")
+      return { body: await this.profile(db, a, token) };
+    if (a.scope !== r.scope) throw new Denied(409);
+    if (c.action === "result") {
+      const row = (
+        await db.query(
+          "select state,result from operation where id=$1 and actor=$2 and scope is not distinct from $3",
+          [c.id, a.person, a.scope],
+        )
+      ).rows[0];
+      if (!row) throw new Denied(404);
+      return { body: row };
+    }
+    if (c.action === "applicationSave" || c.action === "applicationStatus") {
+      const app = a.scope && this.work.get(a.scope);
+      if (!app) throw new Denied();
+      return {
+        body: await manage(db, this.b, a, app, c, r.operation, fingerprint(r)),
+      };
+    }
+    return this.handleSession(db, a, r, scope, mutating);
+  }
+  private async handleSession(
+    db: DB,
+    a: Actor,
+    r: Request,
+    scope: string | null,
+    mutating: boolean,
+  ) {
+    const c = r.command;
+    if (
+      c.action === "close" ||
+      c.action === "switch" ||
+      c.action === "extend" ||
+      c.action === "accept" ||
+      c.action === "decline"
+    ) {
+      if (c.action === "accept" || c.action === "decline") {
+        if (!this.b.scopes.includes(c.scope)) throw new Denied();
+        if (!a.fresh) throw new Denied(403, "reauth");
+        if (a.readonly) throw new Denied(423);
+      }
+      return this.mutate(db, a, r, scope);
+    }
+    return this.scopedCommand(db, a, r, mutating);
+  }
   async execute(token: string, raw: unknown): Promise<Response> {
     const result = envelope.safeParse(raw);
     if (!result.success) throw new Denied(422);
@@ -161,70 +239,9 @@ export class Service {
         token,
         c.action !== "profile" && c.action !== "result",
       );
-      if (c.action === "profile")
-        return { body: await this.profile(db, a, token) };
-      if (a.scope !== r.scope) throw new Denied(409);
-      if (c.action === "result") {
-        const row = (
-          await db.query(
-            "select state,result from operation where id=$1 and actor=$2 and scope is not distinct from $3",
-            [c.id, a.person, a.scope],
-          )
-        ).rows[0];
-        if (!row) throw new Denied(404);
-        return { body: row };
-      }
-      if (c.action === "applicationSave" || c.action === "applicationStatus") {
-        const app = a.scope && this.work.get(a.scope);
-        if (!app) throw new Denied();
-        return {
-          body: await manage(
-            db,
-            this.b,
-            a,
-            app,
-            c,
-            r.operation,
-            fingerprint(r),
-          ),
-        };
-      }
-      if (
-        c.action === "close" ||
-        c.action === "switch" ||
-        c.action === "extend" ||
-        c.action === "accept" ||
-        c.action === "decline"
-      ) {
-        if (c.action === "accept" || c.action === "decline") {
-          if (!this.b.scopes.includes(c.scope)) throw new Denied();
-          if (!a.fresh) throw new Denied(403, "reauth");
-          if (a.readonly) throw new Denied(423);
-        }
-        return this.mutate(db, a, r, scope);
-      }
-      if (!a.scope || !a.role || !permitted(a.role, c.action, a.scope))
-        throw new Denied();
-      if (
-        c.action === "members" ||
-        c.action === "approvals" ||
-        c.action === "audit"
-      ) {
-        const rows = await list(db, a, c);
-        return { body: { items: rows.slice(0, 50), more: rows.length > 50 } };
-      }
-      if (templateAction(c.action) && !this.work.get(a.scope)?.editing)
-        throw new Denied();
-      if (mutating) {
-        if (!a.fresh) throw new Denied(403, "reauth");
-        if (a.readonly && c.action !== "stop") throw new Denied(423);
-        return this.mutate(db, a, r, a.scope);
-      }
-      const work = this.work.get(a.scope);
-      if (!work) throw new Denied();
-      return { work, read: command.parse(c), role: a.role };
+      return this.handleAuthorized(db, a, r, token, scope, mutating);
     });
-    if (response && "work" in response && response.work) {
+    if (response && "work" in response) {
       const body = await response.work.run(response.read, response.role);
       await tx(this.pool, async (db) => {
         await lock(db);

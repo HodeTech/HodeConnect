@@ -24,12 +24,12 @@ export async function library(ui, user) {
     draft: t("Taslak", "Draft"),
     disabled: t("Kapalı", "Disabled"),
   };
-  const visibility = (item) =>
-    !item.locales.length
-      ? t("Gönderime kapalı", "No active grant")
-      : item.active && item.latest !== item.active
-        ? t("Yeni sürüm bekliyor", "Unpublished changes")
-        : states[item.state];
+  function visibility(item) {
+    if (!item.locales.length) return t("Gönderime kapalı", "No active grant");
+    return item.active && item.latest !== item.active
+      ? t("Yeni sürüm bekliyor", "Unpublished changes")
+      : states[item.state];
+  }
   const purpose = (key) =>
     ({
       "sign-in-code": t("Giriş kodu", "Sign-in code"),
@@ -193,7 +193,7 @@ export async function library(ui, user) {
     sender.length = 1;
     const senders = [
       ...new Set(items.map((item) => item.sender).filter(Boolean)),
-    ].sort();
+    ].sort((a, b) => a.localeCompare(b, "en"));
     for (const value of senders) sender.add(new Option(value, value));
     if (senders.includes(priorSender)) sender.value = priorSender;
     selected =

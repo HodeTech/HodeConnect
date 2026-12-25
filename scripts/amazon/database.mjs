@@ -134,18 +134,20 @@ async function install(root, path, profilePin, name, manage) {
       name,
       "-p",
       "127.0.0.1::5432",
+      "--tmpfs",
+      "/run/hc-init:rw,noexec,nosuid,nodev,size=64k,mode=0700",
       "--entrypoint",
       "/bin/sh",
       image,
       "-ec",
-      'if [ ! -s "$PGDATA/PG_VERSION" ]; then umask 077; head -c 36 /dev/urandom | base64 > /dev/shm/bootstrap; export POSTGRES_PASSWORD_FILE=/dev/shm/bootstrap; fi; exec docker-entrypoint.sh postgres',
+      'if [ ! -s "$PGDATA/PG_VERSION" ]; then umask 077; head -c 36 /dev/urandom | base64 > /run/hc-init/bootstrap; export POSTGRES_PASSWORD_FILE=/run/hc-init/bootstrap; fi; exec docker-entrypoint.sh postgres',
     ]);
     const password = manage([
       "exec",
       container,
       "sh",
       "-ec",
-      "until test -s /dev/shm/bootstrap; do sleep 0.1; done; cat /dev/shm/bootstrap",
+      "until test -s /run/hc-init/bootstrap; do sleep 0.1; done; cat /run/hc-init/bootstrap",
     ]);
     const passwords = Object.fromEntries(
       roles.map((role) => [role, randomBytes(32).toString("hex")]),
@@ -172,7 +174,7 @@ async function install(root, path, profilePin, name, manage) {
           await pause(250);
         }
       }
-      manage(["exec", container, "rm", "/dev/shm/bootstrap"]);
+      manage(["exec", container, "rm", "/run/hc-init/bootstrap"]);
       await admin.query("alter role postgres password null");
       await admin.query(
         "create role hm_migrator nosuperuser nobypassrls noinherit;grant create on database postgres to hm_migrator;grant create on schema public to hm_migrator;set role hm_migrator",

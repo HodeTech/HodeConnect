@@ -44,9 +44,11 @@ async function check() {
   }
   const { scopes, credentialExpiresAt, limitPerMinute, recipientLimitPerHour } =
     await mail.capabilities();
+  const expiration = Date.parse(credentialExpiresAt);
   if (
     !scopes.includes("messages.write") ||
-    !(Date.parse(credentialExpiresAt) > Date.now())
+    !Number.isFinite(expiration) ||
+    expiration <= Date.now()
   )
     throw new Error("Invalid connection check");
   const entry = await mail.template(

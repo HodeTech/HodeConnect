@@ -71,8 +71,9 @@ const command = z.union([
 export class ControlConflict extends Error {}
 export async function control(pool: Pool, apps: App[], args: string[]) {
   const [action, s, expected, issue, id] = command.parse(args);
-  const app = apps.find((a) => scope(a) === s);
-  if (!app) throw Error("Unknown scope");
+  const match = apps.find((a) => scope(a) === s);
+  if (!match) throw new Error("Unknown scope");
+  const app = match;
   const keys = app.credentials.map((c) => ({
     id: credentialId(c.sha256),
     expiresAt: c.expiresAt,
@@ -129,66 +130,75 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         : keys.some((x) => x.id === id))
     )
       throw new ControlConflict("Unknown identity");
-    const before = await policy(db, s, id);
-    if (action !== "status") {
-      if (
-        expected !== before.revision ||
-        before.revoked ||
-        (before.stopped && ["resume", "stop", "probe"].includes(action)) ||
-        (action === "resume" && !before.paused) ||
-        (action === "pause" && before.paused)
-      )
-        throw new ControlConflict("Refresh status before acting");
-      if (action === "probe") {
-        const pair = peers.find((x) => !x.until && x.key === id);
+    async function applyChange() {
+      const before = await policy(db, s, id);
+      if (action !== "status") {
         if (
-          !head ||
-          !app.enabled ||
-          !head.matches ||
-          !pair ||
-          (!head.requested &&
-            keys.find((k) => k.id === id)?.scopes.includes("messages.write")) ||
-          (await policy(db, s, id, pair.certificate)).revoked ||
-          !(
-            await db.query(
-              `insert into hm_probe(scope,generation,credential,certificate)
+          expected !== before.revision ||
+          before.revoked ||
+          (before.stopped && ["resume", "stop", "probe"].includes(action)) ||
+          (action === "resume" && !before.paused) ||
+          (action === "pause" && before.paused)
+        )
+          throw new ControlConflict("Refresh status before acting");
+        if (action === "probe") {
+          await startProbe();
+        } else {
+          await recordChange();
+        }
+      }
+    }
+    async function startProbe() {
+      const pair = peers.find((x) => !x.until && x.key === id);
+      if (
+        !head ||
+        !app.enabled ||
+        !head.matches ||
+        !pair ||
+        (!head.requested &&
+          keys.find((k) => k.id === id)?.scopes.includes("messages.write")) ||
+        (await policy(db, s, id, pair.certificate)).revoked ||
+        !(
+          await db.query(
+            `insert into hm_probe(scope,generation,credential,certificate)
             select $1,$2,$3,$4 where clock_timestamp()<$5::timestamptz and not exists(
               select from hm_probe where scope=$1 and issued>clock_timestamp()-interval '2 minutes'
                and (completed is null or credential=$3 or issued>clock_timestamp()-interval '5 seconds'))`,
-              [s, head.generation, id, pair.certificate, head.expires],
-            )
-          ).rowCount
-        )
-          throw new ControlConflict("Check unavailable");
-      } else {
-        if (action === "stop") {
-          const blocked = new Set([
-            ...keys.map((k) => k.id),
-            ...peers.flatMap((p) => [p.key, p.certificate]).filter(Boolean),
-            ...(app.workload ? [certificateId(app.workload)] : []),
-          ]);
-          for (const identifier of blocked) {
-            await db.query(
-              `insert into public.hm_control(scope,revision,action,ticket,credential_id)
+            [s, head.generation, id, pair.certificate, head.expires],
+          )
+        ).rowCount
+      )
+        throw new ControlConflict("Check unavailable");
+    }
+    async function recordChange() {
+      if (action === "stop") {
+        const blocked = new Set([
+          ...keys.map((k) => k.id),
+          ...peers.flatMap((p) => [p.key, p.certificate]).filter(Boolean),
+          ...(app.workload ? [certificateId(app.workload)] : []),
+        ]);
+        for (const identifier of blocked) {
+          await db.query(
+            `insert into public.hm_control(scope,revision,action,ticket,credential_id)
           select $1,coalesce(max(revision),0)+1,'revoke',$2,$3 from public.hm_control where scope=$1
           having not coalesce(bool_or(credential_id=$3),false)`,
-              [s, issue, identifier],
-            );
-          }
+            [s, issue, identifier],
+          );
         }
-        await db.query(
-          `insert into public.hm_control(scope,revision,action,ticket,credential_id)
-     values ($1,$2::bigint+1,$3,$4,$5)`,
-          [
-            s,
-            action === "stop" ? (await policy(db, s)).revision : expected,
-            action === "certificate" ? "revoke" : action,
-            issue,
-            id,
-          ],
-        );
       }
+      await db.query(
+        `insert into public.hm_control(scope,revision,action,ticket,credential_id)
+     values ($1,$2::bigint+1,$3,$4,$5)`,
+        [
+          s,
+          action === "stop" ? (await policy(db, s)).revision : expected,
+          action === "certificate" ? "revoke" : action,
+          issue,
+          id,
+        ],
+      );
     }
+    await applyChange();
     const { paused, revision, stopped } = await policy(db, s);
     const records = await db.query<{ credential_id: string }>(
       "select credential_id from public.hm_control where scope=$1 and action='revoke' and credential_id=any($2::text[])",

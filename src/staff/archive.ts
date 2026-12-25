@@ -15,7 +15,7 @@ export async function archive(
         ])
       ).rowCount
     )
-      throw Error("Stale archive generation");
+      throw new Error("Stale archive generation");
     await db.query("select pg_advisory_xact_lock(78001,2)");
     const rows = await db.query(
       "select e.* from event e left join archived a using(seq) where a.seq is null order by seq limit 100",

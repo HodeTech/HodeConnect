@@ -127,34 +127,7 @@ export function diagnostics(
 export function clockHealthy(primary: Date, now = Date.now()) {
   return Math.abs(+primary - now) <= 2000;
 }
-export async function startDiagnostics(
-  role: Role,
-  apps: App[],
-  connectionString: string,
-  runtime: Pool,
-) {
-  const mode = process.env.HC_OBSERVABILITY;
-  if (!mode || mode === "off") {
-    if (process.env.HC_OTLP === "on")
-      throw new Error("OTLP requires monitoring");
-    return;
-  }
-  const container = mode === "demo-network";
-  if (mode !== "local" && !container)
-    throw new Error("Invalid monitoring mode");
-  if (
-    container &&
-    apps.some((a) => a.environment !== "development" || a.route.type !== "sink")
-  )
-    throw new Error("Demo network is synthetic only");
-  const tlsDir = process.env.HC_METRICS_TLS_DIR;
-  const isolated = process.env.HC_PRIVATE === "yes";
-  if (
-    (isolated && (!tlsDir || role === "all")) ||
-    (container && (tlsDir || role === "intake")) ||
-    ((isolated || tlsDir) && process.env.HC_OTLP === "on")
-  )
-    throw new Error("Invalid private telemetry settings");
+function checkTrust(tlsDir: string | undefined) {
   const apiDir = process.env.HC_API_TLS_DIR;
   if (tlsDir && apiDir) {
     if (tlsDir === apiDir) throw new Error("Separate TLS trust roots required");
@@ -173,6 +146,40 @@ export async function startDiagnostics(
     if (roots(tlsDir).some((fp) => apiRoots.has(fp)))
       throw new Error("Separate TLS trust roots required");
   }
+}
+function checkMode(mode: string, role: Role, apps: App[]) {
+  const container = mode === "demo-network";
+  if (mode !== "local" && !container)
+    throw new Error("Invalid monitoring mode");
+  if (
+    container &&
+    apps.some((a) => a.environment !== "development" || a.route.type !== "sink")
+  )
+    throw new Error("Demo network is synthetic only");
+  const tlsDir = process.env.HC_METRICS_TLS_DIR;
+  const isolated = process.env.HC_PRIVATE === "yes";
+  if (
+    (isolated && (!tlsDir || role === "all")) ||
+    (container && (tlsDir || role === "intake")) ||
+    ((isolated || tlsDir) && process.env.HC_OTLP === "on")
+  )
+    throw new Error("Invalid private telemetry settings");
+  checkTrust(tlsDir);
+  return { tlsDir, container, isolated };
+}
+export async function startDiagnostics(
+  role: Role,
+  apps: App[],
+  connectionString: string,
+  runtime: Pool,
+) {
+  const mode = process.env.HC_OBSERVABILITY;
+  if (!mode || mode === "off") {
+    if (process.env.HC_OTLP === "on")
+      throw new Error("OTLP requires monitoring");
+    return;
+  }
+  const { tlsDir, container, isolated } = checkMode(mode, role, apps);
   if (apps.length > 16 || new Set(apps.map((a) => a.environment)).size !== 1)
     throw new Error("Separate telemetry environments or split registry");
   const tokenFile = process.env.HC_METRICS_TOKEN_FILE;

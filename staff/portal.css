@@ -83,6 +83,7 @@ nav {
   gap: 5px;
 }
 nav button {
+  font-weight: 600;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -519,9 +520,6 @@ nav button[data-section="account"] {
 }
 nav button[data-section="members"] {
   margin-top: 0;
-}
-nav button {
-  font-weight: 600;
 }
 
 .kicker {
@@ -993,6 +991,8 @@ textarea {
   max-width: 100%;
 }
 .applications .permission {
+  flex-direction: row;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -1010,10 +1010,6 @@ textarea {
   min-width: 22px;
   min-height: 22px;
   accent-color: var(--accent);
-}
-.applications .permission {
-  flex-direction: row;
-  cursor: pointer;
 }
 .applications .application-filters > input {
   flex: 1 1 240px;

@@ -143,7 +143,7 @@ async function invitation(db: DB, s: string, id: string, version: number) {
       [s, id],
     )
   ).rows[0];
-  if (!row || row.revision !== version) throw new Denied(412);
+  if (row?.revision !== version) throw new Denied(412);
   return row;
 }
 

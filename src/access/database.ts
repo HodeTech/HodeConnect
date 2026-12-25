@@ -66,6 +66,9 @@ function permissions(role: Role): Record<string, Permissions> {
       ],
       control: ["*", "scope revision action ticket credential_id"],
     };
+  return runtimePermissions(role);
+}
+function runtimePermissions(role: Role): Record<string, Permissions> {
   const all = role === "combined",
     api = all || role === "api",
     worker = all || role === "worker",

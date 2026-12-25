@@ -412,10 +412,8 @@ export function tasks(ui, view, user, navigate) {
     if (value == null) return "—";
     const n = BigInt(value),
       abs = n < 0n ? -n : n;
-    const decimal = (abs % 1000000n)
-      .toString()
-      .padStart(6, "0")
-      .replace(/0+$/, "");
+    let decimal = (abs % 1000000n).toString().padStart(6, "0");
+    while (decimal.endsWith("0")) decimal = decimal.slice(0, -1);
     return (
       (n < 0n ? "−" : "") +
       (abs / 1000000n).toLocaleString(english ? "en" : "tr") +

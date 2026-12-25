@@ -32,7 +32,7 @@ export function staffServer(
     !html.includes('src="/portal.js"') ||
     !html.includes("<!-- login-slot -->")
   )
-    throw Error("Missing portal entry");
+    throw new Error("Missing portal entry");
   home.bytes = Buffer.from(
     html
       .replace('src="/portal.js"', 'src="/app.js"')

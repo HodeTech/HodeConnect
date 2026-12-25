@@ -47,7 +47,7 @@ function library(dir: string, app: string) {
             res.on("error", reject);
             res.on("data", (chunk) => {
               if ((n += chunk.length) > 1048576)
-                req.destroy(Error("Response too large"));
+                req.destroy(new Error("Response too large"));
               else data.push(chunk);
             });
             res.on("end", () =>
@@ -101,6 +101,86 @@ async function main() {
       throw new Error("Invalid main state");
     return pool;
   }
+  function createWork(reports: Pool, operator: Pool) {
+    const work = new Map<string, Work>();
+    for (const app of apps) {
+      const s = scope(app);
+      const editor = app.credentials.find((c) =>
+        c.scopes.includes("templates.manage"),
+      );
+      const lib = editor ? library(join(dir, "editor", s), plan.domain) : null;
+      if (
+        editor &&
+        (!lib ||
+          lib.workload !== app.workload ||
+          digest(lib.token) !== editor.sha256)
+      )
+        throw new Error("Invalid main state");
+      work.set(
+        s,
+        new Work(
+          app,
+          lib?.token ?? "",
+          reports,
+          operator,
+          () => {
+            try {
+              return json("invoices");
+            } catch {
+              return null;
+            }
+          },
+          lib?.call ??
+            (async () => {
+              throw new Error("Invalid main state");
+            }),
+          () => {
+            try {
+              return json(join("providers", s));
+            } catch {
+              return null;
+            }
+          },
+          (id) => {
+            if (!/^[a-f0-9]{64}$/.test(id)) return;
+            try {
+              return protectedFile(
+                join(dir, "certificates", s, id + ".pem"),
+                65536,
+                true,
+              );
+            } catch {
+              return;
+            }
+          },
+        ),
+      );
+    }
+    return work;
+  }
+  async function reconcileSnapshot() {
+    const item = z
+      .strictObject({
+        id: z.uuid(),
+        scope: z.string(),
+        generation: z.uuid(),
+        reason: z.string(),
+        outcome: z.enum(["applied", "denied"]),
+      })
+      .parse(json("decision"));
+    if (
+      item.generation !== plan.generation ||
+      !plan.scopes.includes(item.scope)
+    )
+      throw new Error("Invalid main state");
+    await reconcile(
+      await pool("hc_sync"),
+      item,
+      item.id,
+      item.reason,
+      item.outcome,
+    );
+  }
   const mode = process.argv[2];
   if (mode === "sync" || mode === "reconcile" || mode === "archive") {
     try {
@@ -110,29 +190,7 @@ async function main() {
           plan,
           json("snapshot", 16777216),
         );
-      if (mode === "reconcile") {
-        const item = z
-          .strictObject({
-            id: z.uuid(),
-            scope: z.string(),
-            generation: z.uuid(),
-            reason: z.string(),
-            outcome: z.enum(["applied", "denied"]),
-          })
-          .parse(json("decision"));
-        if (
-          item.generation !== plan.generation ||
-          !plan.scopes.includes(item.scope)
-        )
-          throw new Error("Invalid main state");
-        await reconcile(
-          await pool("hc_sync"),
-          item,
-          item.id,
-          item.reason,
-          item.outcome,
-        );
-      }
+      if (mode === "reconcile") await reconcileSnapshot();
       if (mode === "archive") {
         const result = await archive(
           await pool("hc_archive"),
@@ -192,60 +250,7 @@ async function main() {
   } finally {
     client.release();
   }
-  const work = new Map<string, Work>();
-  for (const app of apps) {
-    const s = scope(app);
-    const editor = app.credentials.find((c) =>
-      c.scopes.includes("templates.manage"),
-    );
-    const lib = editor ? library(join(dir, "editor", s), plan.domain) : null;
-    if (
-      editor &&
-      (!lib ||
-        lib.workload !== app.workload ||
-        digest(lib.token) !== editor.sha256)
-    )
-      throw new Error("Invalid main state");
-    work.set(
-      s,
-      new Work(
-        app,
-        lib?.token ?? "",
-        reports,
-        operator,
-        () => {
-          try {
-            return json("invoices");
-          } catch {
-            return null;
-          }
-        },
-        lib?.call ??
-          (async () => {
-            throw new Error("Invalid main state");
-          }),
-        () => {
-          try {
-            return json(join("providers", s));
-          } catch {
-            return null;
-          }
-        },
-        (id) => {
-          if (!/^[a-f0-9]{64}$/.test(id)) return;
-          try {
-            return protectedFile(
-              join(dir, "certificates", s, id + ".pem"),
-              65536,
-              true,
-            );
-          } catch {
-            return;
-          }
-        },
-      ),
-    );
-  }
+  const work = createWork(reports, operator);
   const origin = "https://" + plan.domain;
   const config = provider(
     plan.issuer,

@@ -11,6 +11,7 @@ import { digest, randomToken } from "../dist/src/access/registry.js";
 import { v1Namespace } from "../dist/src/shared/protocol.js";
 import { verifyLab } from "./upgrade-check.mjs";
 
+const dockerEnv = { ...process.env, PATH: "/usr/bin:/bin:/usr/local/bin" };
 const ses = process.argv[2] === "ses";
 const web = ["portal", "portal-check", "portal-bench", "portal-perf"].includes(
   process.argv[2],
@@ -86,7 +87,7 @@ if (
 )
   throw new Error("Expected a synthetic catalog product");
 const docker = (...args) =>
-  execFileSync("docker", args, { encoding: "utf8" }).trim();
+  execFileSync("docker", args, { env: dockerEnv, encoding: "utf8" }).trim();
 const dir = mkdtempSync(join(tmpdir(), "hodeconnect-pilot-"));
 const nonce = randomBytes(32).toString("hex");
 const abort = new AbortController();
@@ -198,19 +199,29 @@ async function prepare(port) {
     connectionTimeoutMillis: 1000,
   });
   try {
-    for (let i = 0; i < 60; i++) {
-      if (stopping) return;
-      try {
-        await admin.query("select 1");
-        break;
-      } catch {
-        if (i === 59) throw new Error("PostgreSQL failed to start");
-        await pause(250);
-      }
-    }
+    if (!(await waitForDatabase(admin))) return;
     await verifyLab(admin, nonce, "postgres");
     await migrate(admin);
-    await admin.query(`create role hodeconnect login password '${rolePassword}' nosuperuser nobypassrls noinherit;
+    await createRoles(admin);
+  } finally {
+    await admin.end();
+  }
+}
+async function waitForDatabase(admin) {
+  for (let i = 0; i < 60; i++) {
+    if (stopping) return false;
+    try {
+      await admin.query("select 1");
+      break;
+    } catch {
+      if (i === 59) throw new Error("PostgreSQL failed to start");
+      await pause(250);
+    }
+  }
+  return true;
+}
+async function createRoles(admin) {
+  await admin.query(`create role hodeconnect login password '${rolePassword}' nosuperuser nobypassrls noinherit;
   grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
   grant select,insert,update,delete on hm_message to hodeconnect;
   grant select,insert,delete on hm_event to hodeconnect;
@@ -223,47 +234,44 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
   ${readFileSync("db/operator.sql", "utf8")}`);
-    if (staff || test) {
-      await admin.query(
-        `create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;
+  if (staff || test) {
+    await admin.query(
+      `create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;
 ` + readFileSync("db/reports.sql", "utf8"),
-      );
-    }
-    if (test || restore) {
-      for (const { name, password } of serviceRoles)
-        await admin.query(
-          `create role ${name} login password '${password}' nosuperuser nobypassrls noinherit`,
-        );
-      await admin.query(readFileSync("db/roles.sql", "utf8"));
-    }
-    if (test) {
-      for (const { name, password } of staffRoles)
-        await admin.query(
-          `create role ${name} login password '${password}' nosuperuser nobypassrls noinherit`,
-        );
+    );
+  }
+  if (test || restore) {
+    for (const { name, password } of serviceRoles)
       await admin.query(
-        "set role hm_migrator;" +
-          readFileSync("db/staff/001.sql", "utf8") +
-          readFileSync("db/staff/002.sql", "utf8") +
-          readFileSync("db/staff/003.sql", "utf8") +
-          readFileSync("db/staff/roles.sql", "utf8") +
-          "alter table staff.install alter column readonly set default false;" +
-          "reset role;",
+        `create role ${name} login password '${password}' nosuperuser nobypassrls noinherit`,
       );
-      const { verifyGrants } = await import("./upgrade-check.mjs");
-      await verifyGrants(admin);
-    }
-    if (bench)
-      await admin.query(`
+    await admin.query(readFileSync("db/roles.sql", "utf8"));
+  }
+  if (test) {
+    for (const { name, password } of staffRoles)
+      await admin.query(
+        `create role ${name} login password '${password}' nosuperuser nobypassrls noinherit`,
+      );
+    await admin.query(
+      "set role hm_migrator;" +
+        readFileSync("db/staff/001.sql", "utf8") +
+        readFileSync("db/staff/002.sql", "utf8") +
+        readFileSync("db/staff/003.sql", "utf8") +
+        readFileSync("db/staff/roles.sql", "utf8") +
+        "alter table staff.install alter column readonly set default false;" +
+        "reset role;",
+    );
+    const { verifyGrants } = await import("./upgrade-check.mjs");
+    await verifyGrants(admin);
+  }
+  if (bench)
+    await admin.query(`
      insert into hm_stream(scope,key_check) values ('sample/bench/api/development','fixture');
      insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline)
      select 'sample/bench/api/development','m'||n,'i'||n,'f','r'||(n%1000),'route','alerts',2,'delivered',4,
        '2027-02-01 10:00:00+00'::timestamptz-interval '60 milliseconds'*n,now(),now(),now()
        from generate_series(0,59999) n;
      analyze hm_message;`);
-  } finally {
-    await admin.end();
-  }
 }
 try {
   container = execFileSync(
@@ -470,7 +478,7 @@ try {
               "staff",
               "postgres",
             ],
-            { maxBuffer: 16777216 },
+            { env: dockerEnv, maxBuffer: 16777216 },
           );
           const start = performance.now();
           await admin.query("create database recovered");
@@ -488,7 +496,7 @@ try {
               "-d",
               "recovered",
             ],
-            { input: backup },
+            { env: dockerEnv, input: backup },
           );
           assert.equal(
             (
