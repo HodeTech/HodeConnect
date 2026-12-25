@@ -55,6 +55,13 @@ const base = new URL("http://127.0.0.1:3100/v1/");
 const token = demoToken();
 const expected =
   process.env.HC_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
+// Report a fixed label only. Paths, IDs and headers stay private.
+function operation(path, method) {
+  for (const name of ["cancel", "events", "templates", "capabilities"])
+    if (path.endsWith("/" + name)) return name;
+  return method === "POST" ? "submit" : "status";
+}
+
 async function call(path, options = {}, attempt = 0) {
   const endpoint = new URL(path, base);
   assert(
@@ -73,18 +80,7 @@ async function call(path, options = {}, attempt = 0) {
     },
   });
   const data = await response.json().catch(() => null);
-  // Labels are fixed. Never print provider bodies, paths, IDs or headers.
-  const op = endpoint.pathname.endsWith("/cancel")
-    ? "cancel"
-    : endpoint.pathname.endsWith("/events")
-      ? "events"
-      : endpoint.pathname.endsWith("/templates")
-        ? "templates"
-        : endpoint.pathname.endsWith("/capabilities")
-          ? "capabilities"
-          : options.method === "POST"
-            ? "submit"
-            : "status";
+  const op = operation(endpoint.pathname, options.method);
   const code = [
     "bad_request",
     "unauthenticated",

@@ -676,6 +676,16 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   assert.deepEqual((await two.execute(ops, pause)).body, { state: "applied" });
   assert.equal(attempts.length, 2);
   await management.execute(admin, req(pendingDraft));
+  const closedSubject = pendingSubject.replace("/other-new/", "/closed-new/");
+  await management.execute(
+    admin,
+    req({
+      ...pendingDraft,
+      subject: closedSubject,
+      confirm: closedSubject,
+      submit: true,
+    }),
+  );
   const newPeople = people.map((x) =>
     x.sub === "guest" ? { ...x, label: "New name" } : x,
   );
@@ -706,6 +716,12 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     management,
   );
   assert.equal(remaining.create, false);
+  assert(
+    remaining.items.some(
+      (x: { scope: string; phase: string }) =>
+        x.scope === closedSubject && x.phase === "closed",
+    ),
+  );
   assert(
     remaining.items.some((x: { scope: string }) => x.scope === pendingSubject),
   );

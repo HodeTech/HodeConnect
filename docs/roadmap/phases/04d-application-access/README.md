@@ -86,3 +86,5 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 **25 Aralık 2026 · M4d-13.** [Ürünlerden önce yönetim kurulumu ve üretim geçişi](production.md). Sahada etkinleştirme açık.
 
 **26 Aralık 2026 · M4d-13.** [PR 5 incelemesi](production.md#pr-5-review) kota, dizin, erişim ve yayın değişikliklerini izler. Saha doğrulaması açık.
+
+**M4d-13 · 26 Aralık 2026.** [SonarCloud bakım bulguları](production.md#sonarcloud--130524b) ve bu sürümün testleri kaydedildi.

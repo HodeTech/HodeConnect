@@ -283,3 +283,5 @@ Adres geçersiz biçimdeyse 422, yetkisizse veya birden çok seçenek varken eks
 ### Yerel örnekte adres seçimi
 
 Standart tek adresli katalogda `node scripts/example.mjs incident` yeterlidir. Örnek `sink` profiline ek adres tanımladıysan `node scripts/example.mjs incident <kayıtlı-adres>` komutunda keşif listesindeki adreslerden birini aynen kullan. Adres seçimini ilk istekle birlikte kaydet. Aynı işlem anahtarıyla farklı bir izinli adres vermek 409 döndürür. Tanımsız adresi yeniden deneyerek düzeltmeye çalışma. [Uçtan uca örnek](../../test/integration.test.ts) yerel TLS üzerinden keşif, gönderim, 403, tekrar ve 409 yollarını doğrular.
+
+Örnek istemci tanı için işlem adını, HTTP durumunu ve bilinen hata kodunu gösterir. Gönderici, alıcı, gövde ve işlem anahtarını çıktıya eklemez.

@@ -24,8 +24,8 @@ import { dispatch, type DispatchPort } from "./delivery/worker.js";
 import { verifySesStartup } from "./delivery/ses/profile.js";
 import { guardedPoll, poller, queue } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
-
 import { SessionRenewalError } from "./delivery/ses/production.js";
+
 function operationError(task: Loop, error: unknown) {
   if (error instanceof SessionRenewalError)
     return "Production session renewal unavailable";
@@ -214,6 +214,19 @@ function termination(
   return { shutdown, signal, expiry };
 }
 
+// Production resumes at its normal cadence after a successful renewal.
+// Only synthetic dispatch skips the delay while work is available.
+function nextDelay(
+  task: Loop,
+  app: App,
+  busy: unknown,
+  ms: number,
+  previous: number,
+) {
+  if (task !== "dispatch" || app.route.type !== "sink") return ms;
+  return busy ? 0 : Math.min(500, Math.max(ms, previous * 2));
+}
+
 function background(
   tasks: Promise<void>[],
   monitoring: Monitoring,
@@ -227,10 +240,7 @@ function background(
         while (!signal.aborted) {
           try {
             const busy = await work();
-            // Idle backoff is separate from the shared reservation controls.
-            if (app.route.type === "ses-production") delay = ms;
-            if (task === "dispatch" && app.route.type === "sink")
-              delay = busy ? 0 : Math.min(500, Math.max(ms, delay * 2));
+            delay = nextDelay(task, app, busy, ms, delay);
             monitoring?.obs.cycle(app, task, true);
           } catch (error) {
             delay =
@@ -283,9 +293,16 @@ function onDemand(
   process.send?.({ event: "ready" });
 }
 
+type Delivery = ReturnType<typeof delivery>;
+function workerAdapter(route: App["route"], runtime: Delivery) {
+  if (route.type === "sink") return new Sink();
+  const adapter = SesTransport.deployed(route, runtime.session);
+  runtime.transports.add(adapter);
+  return adapter;
+}
 function startWorkers(
   { apps, HC_MODE, epoch }: Settings,
-  { consoleDispatch, session, transports }: ReturnType<typeof delivery>,
+  runtime: Delivery,
   store: Store,
   pool: Pool,
   monitoring: Monitoring,
@@ -308,7 +325,7 @@ function startWorkers(
           },
         },
         monitoring?.obs,
-        queue(r, session),
+        queue(r, runtime.session),
       );
       run(
         app,
@@ -329,10 +346,8 @@ function startWorkers(
       },
       5000,
     );
-    const adapter =
-      r.type === "sink" ? new Sink() : SesTransport.deployed(r, session);
-    if ("close" in adapter) transports.add(adapter);
-    if (consoleDispatch) onDemand(app, store, adapter, monitoring, run);
+    const adapter = workerAdapter(r, runtime);
+    if (runtime.consoleDispatch) onDemand(app, store, adapter, monitoring, run);
     else if (app.enabled)
       run(
         app,
@@ -410,26 +425,31 @@ async function main() {
     await pool.end();
   }
 }
+function startupCode(error: unknown) {
+  if (!(error instanceof Error)) return "CONFIG";
+  if (error instanceof SessionRenewalError) return "SESSION_RENEWAL";
+  if (
+    [
+      "Missing continuous production review",
+      "Continuous production review mismatch",
+    ].includes(error.message)
+  )
+    return "PRODUCTION_REVIEW";
+  if (
+    "code" in error &&
+    typeof error.code === "string" &&
+    /^(?:[0-9A-Z]{5}|ENOENT|EACCES|ELOOP|ECONNREFUSED|EADDRINUSE|ETIMEDOUT)$/.test(
+      error.code,
+    )
+  )
+    return error.code;
+  return "CONFIG";
+}
+
 try {
   await main();
 } catch (error: unknown) {
-  const code =
-    error instanceof SessionRenewalError
-      ? "SESSION_RENEWAL"
-      : error instanceof Error &&
-          [
-            "Missing continuous production review",
-            "Continuous production review mismatch",
-          ].includes(error.message)
-        ? "PRODUCTION_REVIEW"
-        : error instanceof Error &&
-            "code" in error &&
-            typeof error.code === "string" &&
-            /^(?:[0-9A-Z]{5}|ENOENT|EACCES|ELOOP|ECONNREFUSED|EADDRINUSE|ETIMEDOUT)$/.test(
-              error.code,
-            )
-          ? error.code
-          : "CONFIG";
+  const code = startupCode(error);
   console.error(
     "HodeConnect startup failed. Check registry, environment, port and database permissions.",
     code,

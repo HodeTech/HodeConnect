@@ -1074,6 +1074,11 @@ test("M4-01 | continuous SES pins the scope and renewable worker and intake cred
     nonProduction: { ...proof.nonProduction, accounts: [r.account] },
   });
   assert.throws(() => verifySesStartup([app], "api", env));
+  save(file, {
+    ...proof,
+    nonProduction: { ...proof.nonProduction, testRecipients: [to] },
+  });
+  assert.throws(() => verifySesStartup([app], "api", env));
   const expired = { ...next, expiresAt: iso(Date.now() - 1000) };
   save(secret, expired);
   save(file, {

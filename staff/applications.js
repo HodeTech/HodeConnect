@@ -1179,10 +1179,20 @@ export async function applications(ui, user, controls, navigate, appView) {
         details.append(
           el("summary", t("Kurulum ayrıntıları", "Setup details")),
           hint(
-            t(
-              "Kurulum ekibi ortamı ve başlangıç yöneticilerini tanımladıktan sonra uygulamaya geçebilirsiniz.",
-              "Switch to the application after the setup team provisions its environment and administrator access.",
-            ),
+            item.phase === "closed"
+              ? t(
+                  "Kurulum ekibiyle kapsamı, sürümü ve kayıt özetini doğrulayın. İstek tek başına erişim açmaz.",
+                  "Confirm the scope, revision and digest with the setup team. This request alone grants no access.",
+                )
+              : t(
+                  "Bu kayıt salt okunur. Düzenlemek için güncel yetki gerekir.",
+                  "This record is read-only. Editing requires current access.",
+                ),
+          ),
+          el(
+            "small",
+            t("Kayıt özeti · ", "Record digest · ") + item.digest,
+            "mono",
           ),
           hint(
             [item.spec.team, item.spec.backup, item.spec.purpose].join(" · "),
