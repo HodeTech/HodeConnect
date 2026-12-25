@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-01…12** · [Four implementation steps and eight local review rounds](docs/roadmap/phases/04d-application-access/README.md). Apply the [staff 003 and service 011 upgrade](docs/engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade) before starting the new binaries. Production requires [signed access bindings](docs/runbooks/private.md). [Field acceptance](docs/roadmap/phases/04d-application-access/qualification.md) and product rollout remain open.
+
 - **M4d-10…12** · [Kapsama bağlı bağlantı denetimi, sertifika iptali ve kalıcı durdurma](docs/roadmap/phases/04d-application-access/qualification.md)
 
 - **M4d-07…09** · [İmzalı uygulama talebi, iki sentetik rota, DNS ve tahsis denetimi](docs/roadmap/phases/04d-application-access/providers.md)
@@ -12,7 +14,7 @@
 
 - **25 December 2026 · M4d-04, M4d-12** · [Plan one CX23 for the first low-volume production workload](docs/roadmap/phases/04d-application-access/infrastructure.md), including off-host recovery, budget and CX33 rescale criteria. The existing four-node OpenTofu module remains unchanged.
 
-- **25 December 2026 · M4d-01…12** · [Proposed application identity, private connectivity and routing plan](docs/roadmap/phases/04d-application-access/README.md) and [new acceptance criteria](docs/roadmap/acceptance.md#m4d-plan). Documentation only. No API, database, network or deployment change.
+- **25 December 2026 · M4d-01…12** · [Proposed application identity, private connectivity and routing plan](docs/roadmap/phases/04d-application-access/README.md) and [new acceptance criteria](docs/roadmap/acceptance.md#m4d-plan). This entry covers the original planning revision.
 - **M3-01, M3-05** · [Stockholm SES access granted](docs/roadmap/phases/03-ses/qualification.md#production-access-granted). The existing sandbox launcher rejects this account. Application dispatch remains closed.
 
 - **M4c-03, M4c-05, M4c-08, M4c-09** · [Staff 002 upgrade required](docs/engineering/delivery.md#staff-schema-002). Administrators inherit all permitted application tasks. Direct grants, invitations with recipient acceptance and independent employee role reviews use separate flows.

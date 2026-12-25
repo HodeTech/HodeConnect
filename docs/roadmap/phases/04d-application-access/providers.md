@@ -1,6 +1,6 @@
 # DNS kayıtları, sağlayıcı seçimi ve maliyet
 
-M4d-07, M4d-08, M4d-09 · T06, T11, T13–15, T18, T19, T55–57 · 25 Aralık 2026 · Plan ve kaynak incelemesi. Alan adı sahibi, teslimat, operasyon ve finans. [Mevcut sağlayıcı sınırı](../../../providers.md) ve [M3 kaydı](../03-ses/qualification.md#production-access-granted).
+M4d-07, M4d-08, M4d-09 · T06, T11, T13–15, T18, T19, T55–57 · 25 Aralık 2026 · Yerel uygulama, kaynak incelemesi ve saha koşulları. Alan adı sahibi, teslimat, operasyon ve finans. [Mevcut sağlayıcı sınırı](../../../providers.md) ve [M3 kaydı](../03-ses/qualification.md#production-access-granted).
 
 ## Hostinger’ı her geçişte değiştirmek gerekir mi?
 
@@ -97,7 +97,7 @@ Kapasite örneği, bir uygulamaya 10 ve diğerine 8 alıcı/s verilirse ortak 14
 
 **İşletim.** [AWS koşulları](https://aws.amazon.com/service-terms/), [kullanım politikası](https://aws.amazon.com/aup/), [iyi gönderim uygulamaları](https://docs.aws.amazon.com/ses/latest/dg/best-practices.html) ve [izleme](https://docs.aws.amazon.com/ses/latest/dg/monitor-sending-activity.html) ilk açılışta tekrar incelenir. SEND, DELIVERY, REJECT, BOUNCE ve COMPLAINT olayları için SNS → şifreli SQS → intake → defter → kısıt yolunu ve hata kuyruğunu doğrula. Kalıcı ret veya şikâyette ilgili adresi aynı politika alanında durdur. Geri bildirim kaybı, izin veya hesap sağlığı değişiminde ilgili rota iznini kes. Alarmı gönderim hizmetinden bağımsız ilet. [İlk belirsiz denemeyi](../03-ses/qualification.md#named-mailbox-exercise) kanıtsız kapatma, yeniden gönderme veya rezervasyonu serbest bırakma.
 
-**Doğrulama.** [SES inceleme testleri](../../../../test/ses-review.test.ts), [hesaplama](../../../../test/accounting.test.ts), [canary](../../../../test/rollout.test.ts) ve [sentetik Amazon](../../../../scripts/amazon/check.mjs) kontrolleri genişletilecek. Yeni hesap kararı, gerçek bölge ve gönderici delilleri, kapasite tutarlılığı ve bağımsız geri dönüş doğrulanana dek sağlayıcı yetkisi kapalıdır.
+**Doğrulama.** [SES inceleme testleri](../../../../test/ses-review.test.ts), [hesaplama](../../../../test/accounting.test.ts), [canary](../../../../test/rollout.test.ts) ve [sentetik Amazon](../../../../scripts/amazon/check.mjs) kontrollerini [M4d sağlayıcı kanıtı testleriyle](../../../../test/provider.test.ts) birlikte çalıştır. Yeni hesap kararı, gerçek bölge ve gönderici delilleri, kapasite tutarlılığı ve bağımsız geri dönüş doğrulanana dek sağlayıcı yetkisi kapalıdır.
 
 ## Yerel uygulama · 25 Aralık 2026 · M4d-07…09
 

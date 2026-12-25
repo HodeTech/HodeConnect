@@ -59,7 +59,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 
 25 December 2026 · [M4d-01…03 · T49–51](phases/04d-application-access/portal.md) · Scoped application drafts, immutable requests and the bilingual setup flow. Field decision pending.
 
-25 December 2026 · [M4d-01…12](phases/04d-application-access/README.md) · Baseline `359d440`. Planned observations only. Product, UX, platform, security, operations, finance and release owners record [field evidence](phases/04d-application-access/qualification.md) separately. The [proposed decision](../decisions/0016-application-access.md) grants no access or dispatch.
+25 December 2026 · [M4d-01…12](phases/04d-application-access/README.md) · T49–60 · `34f58fd` through `39c208a` on `development`. Four local implementation steps, each with two independent review rounds and fixes. [Rehearsals and remaining evidence](phases/04d-application-access/qualification.md) are tracked separately from field sign-off by product, UX, platform, security, operations, finance and release owners. [Decision 0016](../decisions/0016-application-access.md) grants no production access or dispatch.
 
 | Case | Exercise | Required result |
 | --- | --- | --- |

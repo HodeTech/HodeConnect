@@ -16,9 +16,11 @@ HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-p
 
 **[M4c personel paneli](docs/roadmap/phases/04c-platform/README.md).** `pnpm demo:portal` ile [Türkçe ve İngilizce paneli](docs/runbooks/staff.md#yalıtılmış-panel-denemesi) sentetik hesaplarla deneyin. `admin` ile `sample / backend` seçin. [Kullanıcı ekleme ve davet](docs/runbooks/staff.md#kullanıcı-ve-davet-yönetimi), teslimat, destek, şablon ve finans aynı hesaptadır. Yönetici doğrudan atama yapar. Çalışanların kendi rol taleplerini `approver` veya `admin` inceler. [Hetzner planı ve yayın akışı](docs/roadmap/phases/04c-platform/delivery.md) yerelde sentetik verilerle sınandı. Gerçek ortam ve bağımsız kullanıcı kabulü bekleniyor.
 
+**[M4d uygulama erişimi](docs/roadmap/phases/04d-application-access/README.md).** `pnpm demo:portal` ile `admin` olarak **Uygulamalar** bölümünü açın. Yeni kaydı kapalı oluşturun, gönderici, şablon, izin ve bütçe taslağını gözden geçirin. Bu işlem bulut kaynağı oluşturmaz. Gerçek kurulumda [imzalı yetki ve durdurma](docs/runbooks/private.md) ile [ürün sunucusundan gönderimsiz bağlantı denetimi](docs/integrations/email.md) ayrıca uygulanır.
+
 **[İlk ürün kararı M0-01](docs/roadmap/README.md#sıradaki-işler).** İlk ürün için kritik olmayan, isteğe bağlı bir iç bildirim seçilecek. Önceki göndericiyi durdurma ve geri dönüş adımları ürün sahibiyle doğrulanacak. SES sağlayıcı kabulü ve kontrollü canlıya geçiş bekliyor.
 
-M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [010’a kadar sıralı geçişler ve güncel rol izinleri](docs/engineering/delivery.md#schema-010--m4b-02) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
+M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/private.md), anahtar değişimi, [yük](docs/engineering/performance.md) ve [geri yükleme](docs/runbooks/recovery.md) yerelde sınandı. [Kabul kanıtları](docs/roadmap/acceptance.md) üretime geçiş için kalan işleri açıklar. Mevcut bir veritabanı için [hizmet 011, panel kullanılıyorsa personel 003 ve güncel rol izinleri](docs/engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade) ve [operatör yetkileri](docs/runbooks/access.md) gerekir.
 
 [Ürün mimarisi](docs/engineering/product-architecture.md) · [Yeni servis ekleme](docs/integrations/onboarding.md) · [Teknik inceleme sonuçları](docs/roadmap/phases/02-hardening/review.md)
 
@@ -30,7 +32,7 @@ M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/pr
 
 ## Gerçek Amazon SES testi
 
-**25 Aralık 2026.** [Stockholm SES üretim erişimi onaylandı](docs/roadmap/phases/03-ses/qualification.md#production-access-granted). Bu hesap eski sandbox başlatıcısı `pnpm dev` ile kullanılamaz. [M4d hazırlığı](docs/roadmap/phases/04d-application-access/README.md) tamamlanana dek yerel deneme için `pnpm demo:portal` kullanın. Ürün gönderimi kapalı.
+**25 Aralık 2026.** [Stockholm SES üretim erişimi onaylandı](docs/roadmap/phases/03-ses/qualification.md#production-access-granted). Bu hesap eski sandbox başlatıcısı `pnpm dev` ile kullanılamaz. [M4d saha kabulü](docs/roadmap/phases/04d-application-access/README.md) tamamlanana dek yerel deneme için `pnpm demo:portal` kullanın. Ürün gönderimi kapalı.
 
 **Yalnız sandbox hesabında** [kurulum ve kullanım](docs/runbooks/amazon.md) için özel test profili, hesap sahibinin gönderim izni, AWS CLI ve yerel Docker gerekir. İlk oturumda `pnpm dev:login` ve `pnpm dev:check` çalıştırın. Sonraki açılışlarda `pnpm dev` ile API, gönderim işçisi, SQS okuyucusu, API konsolu ve personel panelini birlikte başlatın. Terminaldeki 3201 bağlantısını açın, `to.address` alanına SES’te doğrulanmış bir adres veya doğrulanmış alan adındaki bir alıcıyı yazın ve gönderimi onaylayın. Gerçek e-posta gidebilir. Oturum veya yetki eksikse açılış durur.
 

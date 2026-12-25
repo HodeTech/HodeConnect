@@ -1,6 +1,6 @@
 # İlk ürün öncesi bağlantı, durdurma ve kabul
 
-M4d-10, M4d-11, M4d-12 · T05, T09, T12, T16–17, T23, T46–48, T58–60 · 25 Aralık 2026 · Ürün, operasyon, yayın ve bağımsız inceleyen. Aşağıdaki deneyler planlandı. Henüz M4d saha deneyi yapılmadı.
+M4d-10, M4d-11, M4d-12 · T05, T09, T12, T16–17, T23, T46–48, T58–60 · 25 Aralık 2026 · Ürün, operasyon, yayın ve bağımsız inceleyen. Yerel doğrulama sonuçları bu belgenin sonunda. Gerçek ürün bağlantısı ve M4d saha kabulü açık.
 
 ## M4d-10 · Ürünün kendi sunucusundan doğrulama
 
@@ -28,7 +28,7 @@ pnpm mail:check alerts monitor-change 1 en-US uptimefinch-copy-2
 
 **Paneldeki düğme nasıl çalışır?** Sunucu tek kullanımlık, kısa süreli bir denetim kimliği oluşturur. Bu kimlik kapsam, iş yükü, ortam, amaç, gerekli adımlar ve sürüme bağlanır, erişim yetkisi taşımaz. Ürün tarafındaki kayıtlı yardımcı yalnız kendi bekleyen işini dışarı doğru açtığı kimlikli oturumda alır. Yerleşik salt okunur kontrolü o ürünün gerçek çalışma ağı, hizmet hesabı ve kimlik dosyalarıyla çalıştırır. İstemciye komut satırı, hedef URL veya betik gönderilmez. Sonuç, API’nin aynı iş yükü ve denetime bağladığı başarılı çağrılarla eşleştirilir. Önerilen geçerlilik iki dakika. Aynı makbuzu tekrar kullanma. Eski sürüm, tek taraflı beyan veya yanlış sertifika başarı oluşturmaz.
 
-Yardımcı yoksa paketlenen yerel denetim komutunu ve işlem numarasını göster. Bugünkü `mail:check` tek başına panele makbuz üretmez. Ulaşılamayan istemcide **Yanıt alınamadı**, güncel kanıt yoksa **Bilinmiyor**, kimlik veya sürüm değişiminde **Tekrar doğrulayın** göster. Başarısız ağ adımının kanıtı gelmediyse belirli bir neden uydurma. Sağlık verisi gönderim yetkisi vermez. Kapsam başına aynı anda tek denetim, sonlandırma süresi, hız sınırı ve erişim kaydı gerekir. Testin mesaj, alıcı, rezervasyon, müşteri olayı ve SES çağrısı sayısı sıfır olmalı.
+Yardımcı yoksa paketlenen yerel denetim komutunu ve işlem numarasını göster. Yalın `pnpm mail:check` panele makbuz üretmez. Panelde denetimi başlat ve ürün sunucusunda [`pnpm mail:check --probe`](../../../integrations/email.md) çalıştır. İstemci tek kullanımlık kimliği ilk yanıttan alıp ikinci çağrıya kendisi ekler. Ulaşılamayan istemcide **Yanıt alınamadı**, güncel kanıt yoksa **Bilinmiyor**, kimlik veya sürüm değişiminde **Tekrar doğrulayın** göster. Başarısız ağ adımının kanıtı gelmediyse belirli bir neden uydurma. Sağlık verisi gönderim yetkisi vermez. Kapsam başına aynı anda tek denetim, sonlandırma süresi, hız sınırı ve erişim kaydı gerekir. Testin mesaj, alıcı, rezervasyon, müşteri olayı ve SES çağrısı sayısı sıfır olmalı.
 
 ## M4d-11 · Anında durdurma
 
@@ -54,7 +54,7 @@ Yardımcı yoksa paketlenen yerel denetim komutunu ve işlem numarasını göste
 
 **Arıza ve boyut değişimi.** Test projesinde aynı boyutlu tek VM’i durdur. Sunucudan bağımsız alarm, sağlayıcıyı durdurabilme, dış yedekten temiz hedefe dönüş ve tek etkin yazıcıyı doğrula. CX33’e geçişte duruş süresini, kaynak farkını ve maliyeti kaydet. Stok yoksa gerçek geçişi yapılmış sayma. Mevcut boyutun kapasite ve kurtarma kabulünü ayrı değerlendir. İlerideki yükseltme, yetersiz kapasiteyi bugün kabul etmek için dayanak olamaz.
 
-**Yerel sıra.** Ayrı veri, geçici sertifikalar ve iki sentetik sağlayıcı kullan. [Teslim komutları](../../../engineering/delivery.md) kapsamında `pnpm verify`, `pnpm docs:change --base <başlangıç>`, `pnpm test:integration`, `pnpm test:portal`, `pnpm test:amazon`, `pnpm ses:drill` ve yalıtılmış geri yükleme çalıştırılacak. [İstemci](../../../../test/integration.test.ts), [personel](../../../../test/staff.test.ts) ve [dağıtım](../../../../scripts/deploy-check.mjs) testleri yeni görevleri bugün kapsamaz.
+**Yerel sıra.** [Teslim komutlarını](../../../engineering/delivery.md) ayrı veri, geçici sertifikalar ve sentetik sağlayıcılarla çalıştır. [İstemci](../../../../test/integration.test.ts), [personel](../../../../test/staff.test.ts), [özel erişim](../../../../test/private.test.ts), [sağlayıcı](../../../../test/provider.test.ts) ve [dağıtım](../../../../scripts/deploy-check.mjs) denetimlerinin kapsamını aşağıdaki yerel sonuçlarla karşılaştır.
 
 | Saha deneyi | Gereken sonuç | Sorumlu |
 | --- | --- | --- |
@@ -77,3 +77,18 @@ Karar kaydına tarih, sürüm, ortam, kapsanan T kimlikleri, sorumlu ve bağıms
 İlk tur · 6df3031. M4d-10…12. Şablon yanıtı ile makbuz aynı veritabanı işleminde doğrulanır. Okuyucu ve yazıcı ayrı geçici sertifikalarla sınandı. İptalden sonra eski veya doğrulanmamış kimlikle etkinleştirme reddediliyor. Envanter kaybında acil durum denetimleri ayrı kalır. Yeni operatör yetkileri [bağımsız müdahale kılavuzunda](../../../runbooks/access.md) yer alır. Arşiv kilidindeki değişim yalnız OpenAPI özetidir. Önceki paketler eski doğrulayıcıyla saklanır.
 
 İkinci tur · 82a300c. Kontrol kipindeki işçi gönderim seçmeden bekler. Yeniden açma aynı güven paketi ve veren kimliği gerektirir. [Kapsam testleri](../../../../test/private.test.ts) uygun bir devirden hemen önce durdurmayı, iade ve içeriği korumayı, henüz kullanılmamış denetim kimliğinin nesil değişiminde reddini kapsar. [Yedek provasında](../../../../scripts/restore.mjs) açık bir denetimle dönen ikinci kapsam kapatıldı ve eski kimlik daha yüksek nesilde reddedildi. [Aracı](../../../../scripts/machine.mjs) belirsiz imzayı tekrar istemez. [İlk kurulum](../../../runbooks/private.md) yalnız hazırlık kipinde imzasız çalışabilir.
+
+## Yerel doğrulama özeti · 25 Aralık 2026
+
+M4d-01…12 · T49–60 · [İnceleme kaydı](README.md) · `development`, `34f58fd`…`39c208a`, macOS arm64, Node 22.23.1, pnpm 12.18.0, PostgreSQL 16 ve yalıtılmış test verisi. Aşağıdaki sayılar yerel örneklemdir. Kapasite ve kullanıcı kabulü için saha ölçümü gerekir.
+
+| Kapsam | Sonuç ve sınır |
+| --- | --- |
+| Sözleşme ve hizmet | `pnpm verify` ile 189 hizmet testi, iki makine aracısı testi ve bir gözlem alıcısı testi geçti. `pnpm test:integration` iki testte üç ürün akışını kapsadı. `pnpm test:amazon` ve `pnpm ses:drill` sentetik verilerle çalıştı. Gerçek e-posta gönderilmedi. |
+| Panel | `pnpm test:portal` ile iki işleyici, altı rol, TR/EN ve 320, 390, 768, 1024, 1440 piksel genişlikler denendi. `pnpm test:console` ve `pnpm test:staff` geçti. Eski durum başlığını bekleyen test güncellenip tekrar çalıştırıldı. |
+| Listeleme | `39c208a` üzerinde [`pnpm bench:portal`](../../../../scripts/portal-check.mjs) ile 10 bin üyede ve 10 bin uygulamada ayrı ayrı 20 oturum × 50 okuma. Üyeler p95 15,03 ms, uygulamalar p95 129,32 ms. Ölçüm hizmet katmanında yapıldı. |
+| Tarayıcı | `82a300c` üzerinde [`pnpm bench:browser`](../../../../scripts/portal-perf.mjs) ile iki dil, üç genişlik, ilk ve tekrar açılış için 12 grup × 30 deneme. Grup p75 değerleri LCP 828–852 ms, yerleşim kayması 0,00029–0,00284 ve tek betikli etkileşim 16–24 ms. Gerçek kullanıcı INP ölçümü açık. |
+| Altyapı | OpenTofu testlerinde tek VM için sekiz, önceki yerleşim için üç senaryo geçti. Gerçek ağa uygulanmadı. `pnpm bench:load` kısa yük denemesini, `pnpm observe:rules` ve `pnpm observe:check` alarm kurallarını ve yerel kesinti sonrası toparlanmayı doğruladı. |
+| Kurtarma | `pnpm catalog:preview` ve `pnpm catalog:archive` geçti. Rol izni düzeltildikten sonra `pnpm drill:restore` ile güvenli okuma 853 ms ve gönderim kapalı. `pnpm drill:pitr` ile üç sınırdan ikincisine 670 ms içinde dönüldü, yazma kapalı kaldı. Bu ölçümler saha RTO veya RPO taahhüdü vermez. |
+
+**Karar · beklet.** [Mevcut CX23 envanteri](infrastructure.md) ve yerel provalar kaydedildi. Gerçek tünel, bağımsız kimlik ve sır hizmetleri, otomatik sertifika devri, [hesap ve gönderici kabulü](providers.md), dış alarm ve arşiv, bağımsız geri yükleme, uzun yük ve kullanıcı denemeleri açık. Yalnız onaylı test ortamında iki sentetik ürünle doğrula. Üretim ve gerçek ürün bağlantısı için ayrı kayıt gerekir.
