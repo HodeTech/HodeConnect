@@ -41,3 +41,6 @@ Her bağlantıya ilgili fazda bir iş aç. [Şablondan](template.md) yeni bir re
 Each example has a distinct synthetic operation ID. A second decision requires a fresh ID. A read-only panel returns 423 for invitation acceptance. For 403 with the reauth hint, sign in again and review before confirming.
 
 Staff commands require an operation ID exactly when they change state. Profile, result and list queries omit it. A login may return 429 or 503 before redirecting.
+
+
+[Private panel image verification](../engineering/delivery.md#reproducible-checks) includes the Keycloak reader. Host build permissions do not change the client API or the access requirements for runtime credentials.

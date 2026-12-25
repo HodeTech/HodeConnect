@@ -20,6 +20,12 @@ COPY dist/src/ ./dist/src/
 COPY db/ ./db/
 COPY contracts/ ./contracts/
 COPY staff/ ./staff/
+# The build host may use umask 077. Keep the bundle root-owned and grant
+# the runtime group read access to files and traversal of directories only.
+RUN set -eu; \
+    set -- package.json pnpm-lock.yaml pnpm-workspace.yaml build.json dist db contracts staff; \
+    chgrp -R node "$@"; \
+    chmod -R u=rX,g=rX,o= "$@"
 USER node
 ENV NODE_ENV=production
 ENTRYPOINT ["/usr/local/bin/node"]

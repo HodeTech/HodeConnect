@@ -106,4 +106,4 @@ jobs:
           echo "$result"
           node scripts/release.mjs verify "$(jq -er .dir <<<"$result")" \
             "$(jq -er .artifact <<<"$result")" "$(jq -er .builder <<<"$result")" "$(jq -er .reviewer <<<"$result")"
-          node scripts/image.mjs
+          (umask 077 && node scripts/image.mjs)
