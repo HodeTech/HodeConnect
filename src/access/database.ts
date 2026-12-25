@@ -52,7 +52,7 @@ function permissions(role: Role): Record<string, Permissions> {
       stream: ["scope"],
       probe: ["*", "scope generation credential certificate"],
       binding: [
-        "scope generation revision proposal identities mode route after_stop expires recorded",
+        "scope generation revision proposal identities mode route after_stop expires recorded monthly",
       ],
       control: ["*", "scope revision action ticket credential_id"],
     };

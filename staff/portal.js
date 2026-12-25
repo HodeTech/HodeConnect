@@ -205,29 +205,40 @@ const loginLink = () => {
 let pending,
   inFlight,
   refreshSeq = 0;
-function pendingNotice(id) {
-  pending = id;
-  const out = $("#pending");
-  out.hidden = !id;
-  out.replaceChildren();
-  if (!id) return;
-  out.append(
-    el(
-      "strong",
-      t("Tekrar göndermeyin. İşlem ", "Do not resubmit. Operation ") + id,
-    ),
-    button(t("Sonucu kontrol et", "Check outcome"), async () => {
-      const res = await command("result", { id });
-      if (res.state !== "pending") {
-        pendingNotice();
-        if (res.state === "applied" && !dirty && current)
-          await navigate(current);
-      }
-      notice(status(res.state) + " · " + id);
-    }),
+const uncertain = new Map();
+const stopWarning = () =>
+  t(
+    "Durdurma doğrulanamadı. Bağımsız operatörle kontrol edin ve gerekirse VPN ile sağlayıcı erişimini kesin.",
+    "Stop unconfirmed. Use the independent operator and isolate VPN and provider access if needed.",
   );
+function pendingNotice(item, stop = false) {
+  if (item) uncertain.set(item, stop || uncertain.get(item));
+  pending = uncertain.keys().next().value;
+  const out = $("#pending");
+  out.hidden = !pending;
+  out.replaceChildren();
+  for (const [id, emergency] of uncertain)
+    out.append(
+      el(
+        "strong",
+        (emergency ? stopWarning() + " " : "") +
+          t("Tekrar göndermeyin. İşlem ", "Do not resubmit. Operation ") +
+          id,
+      ),
+      button(t("Sonucu kontrol et", "Check outcome"), async () => {
+        const res = await command("result", { id });
+        if (res.state !== "pending") {
+          uncertain.delete(id);
+          pendingNotice();
+          if (res.state === "applied" && !dirty && current)
+            await navigate(current);
+        }
+        notice(status(res.state) + " · " + id);
+      }),
+    );
 }
 function reset() {
+  uncertain.clear();
   pendingNotice();
   inFlight = undefined;
   refreshSeq++;
@@ -445,7 +456,7 @@ async function command(action, fields = {}) {
 }
 function issue(e) {
   if (drawer.open) drawer.close();
-  if (e.status === 401 || (e.status === 503 && !e.operation)) {
+  if (!e.stop && (e.status === 401 || (e.status === 503 && !e.operation))) {
     signIn(
       t(
         "Erişiminiz doğrulanamadı. Tekrar giriş yapın.",
@@ -454,42 +465,47 @@ function issue(e) {
     );
     return;
   }
-  const text = e.operation
-    ? t(
-        "Sonuç doğrulanıyor. Tekrar göndermeyin. İşlem ",
-        "Confirming outcome. Do not resubmit. Operation ",
-      ) + e.operation
-    : ({
-        403: t("İzin doğrulanamadı.", "Permission unavailable."),
-        404: t("Kayıt bulunamadı.", "Record unavailable."),
-        409:
-          e.field === "last"
-            ? t(
-                "Önce kalıcı bir yedek yetkili ekleyin.",
-                "Assign another permanent custodian first.",
-              )
-            : t(
-                "Kayıt değişti. Yenileyip karşılaştırın.",
-                "Record changed. Refresh and compare.",
-              ),
-        412: t(
-          "Bu kayıt siz incelerken değişti. Güncel sürümü karşılaştırın.",
-          "This record changed. Compare the latest version.",
-        ),
-        422: t("Girdi ve süreyi kontrol edin.", "Check the input and expiry."),
-        423: t(
-          "Değişiklikler kilitli. Operasyon ekibine başvurun.",
-          "Changes locked. Contact operations.",
-        ),
-        429: t("Bekleme süresi (sn) ", "Retry after (s) ") + (e.retry ?? 30),
-      }[e.status] ??
-      t(
-        "Bağlantı kesildi. Son durumu yenileyin.",
-        "Connection interrupted. Refresh to confirm status.",
-      ));
+  const text = e.stop
+    ? stopWarning()
+    : e.operation
+      ? t(
+          "Sonuç doğrulanıyor. Tekrar göndermeyin. İşlem ",
+          "Confirming outcome. Do not resubmit. Operation ",
+        ) + e.operation
+      : ({
+          403: t("İzin doğrulanamadı.", "Permission unavailable."),
+          404: t("Kayıt bulunamadı.", "Record unavailable."),
+          409:
+            e.field === "last"
+              ? t(
+                  "Önce kalıcı bir yedek yetkili ekleyin.",
+                  "Assign another permanent custodian first.",
+                )
+              : t(
+                  "Kayıt değişti. Yenileyip karşılaştırın.",
+                  "Record changed. Refresh and compare.",
+                ),
+          412: t(
+            "Bu kayıt siz incelerken değişti. Güncel sürümü karşılaştırın.",
+            "This record changed. Compare the latest version.",
+          ),
+          422: t(
+            "Girdi ve süreyi kontrol edin.",
+            "Check the input and expiry.",
+          ),
+          423: t(
+            "Değişiklikler kilitli. Operasyon ekibine başvurun.",
+            "Changes locked. Contact operations.",
+          ),
+          429: t("Bekleme süresi (sn) ", "Retry after (s) ") + (e.retry ?? 30),
+        }[e.status] ??
+        t(
+          "Bağlantı kesildi. Son durumu yenileyin.",
+          "Connection interrupted. Refresh to confirm status.",
+        ));
   notice(text, true);
   if (e.field === "reauth") note.append(" ", loginLink());
-  if (e.operation) pendingNotice(e.operation);
+  if (e.operation) pendingNotice(e.operation, e.stop);
   const field = [...view.querySelectorAll("[data-field]")].find(
     (x) => x.dataset.field === e.field,
   );
@@ -1539,7 +1555,7 @@ async function logout(target) {
     await navigate("account");
   }
 }
-async function navigate(name, push = false, known = false) {
+async function navigate(name, push = false, known = false, connection = false) {
   if (!leave()) return;
   dirty = false;
   const old = epoch;
@@ -1556,7 +1572,7 @@ async function navigate(name, push = false, known = false) {
   view.replaceChildren(el("p", t("Yükleniyor…", "Loading…")));
   try {
     const content = await (name === "controls"
-      ? applications(ui, user, flows.controls, navigate)
+      ? applications(ui, user, flows.controls, navigate, connection)
       : name === "account"
         ? account()
         : name === "library"

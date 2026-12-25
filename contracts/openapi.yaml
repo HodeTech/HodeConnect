@@ -36,13 +36,18 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Throttled' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
   /v1/templates:
     parameters:
       - $ref: '#/components/parameters/ExpectedScope'
-      - $ref: '#/components/parameters/Probe'
+      - name: X-HodeConnect-Probe
+        in: header
+        required: false
+        description: Echo the one-time check UUID obtained on capabilities with the same writer.
+        schema: { type: string, format: uuid, pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$' }
     get:
       operationId: listTemplates
       summary: Inspect active template contracts for this application
@@ -81,6 +86,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Throttled' }
         '503': { $ref: '#/components/responses/Unavailable' }
         default: { $ref: '#/components/responses/Error' }
@@ -219,7 +225,7 @@ components:
       schema:
         oneOf:
           - { type: string, enum: [pending] }
-          - { type: string, format: uuid, pattern: '^[0-9a-f-]{36}$' }
+          - { type: string, format: uuid, pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$' }
     ExpectedScope:
       name: X-HodeConnect-Expected-Scope
       in: header

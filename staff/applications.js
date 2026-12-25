@@ -1,5 +1,11 @@
 // All mutations use the existing session, operation receipt and reauthentication flow.
-export async function applications(ui, user, controls, navigate) {
+export async function applications(
+  ui,
+  user,
+  controls,
+  navigate,
+  connection = false,
+) {
   const {
     box,
     button,
@@ -12,8 +18,30 @@ export async function applications(ui, user, controls, navigate) {
     notice,
     leave,
   } = ui;
-  const data = await command("applicationStatus"),
-    inv = data.inventory;
+  let status, act;
+  const panel = await controls((info, action) => {
+    status = info;
+    act = action;
+  });
+
+  let data;
+  try {
+    data = await command("applicationStatus");
+  } catch (error) {
+    if (error.status && error.status < 500) throw error;
+    panel.prepend(
+      el(
+        "p",
+        t(
+          "Envanter yüklenemedi. Acil durdurma kullanılabilir.",
+          "Inventory unavailable. Emergency stop is still available.",
+        ),
+        "attention",
+      ),
+    );
+    return panel;
+  }
+  const inv = data.inventory;
   const root = box("stack applications"),
     list = box("stack"),
     detail = box("stack");
@@ -59,11 +87,6 @@ export async function applications(ui, user, controls, navigate) {
     list,
     detail,
   );
-  let status, act;
-  const panel = await controls((info, action) => {
-    status = info;
-    act = action;
-  });
   const head = status.head;
   const now = Date.now();
   const current = head && Date.parse(head.expires) > now && !status.stopped;
@@ -101,7 +124,9 @@ export async function applications(ui, user, controls, navigate) {
         ),
       ),
     );
-  panel.prepend(summary);
+  const stop = panel.querySelector("[data-stop]");
+  if (stop) summary.append(stop);
+  detail.append(summary);
   const checks = box(
     "card",
     h(t("Ürün bağlantısı", "Product connection")),
@@ -112,7 +137,9 @@ export async function applications(ui, user, controls, navigate) {
       ),
     ),
     el("code", "pnpm mail:check --probe"),
-    button(t("Durumu yenile", "Refresh status"), () => navigate("controls")),
+    button(t("Durumu yenile", "Refresh status"), () =>
+      navigate("controls", false, false, true),
+    ),
   );
   const certificates = box(
     "card",
@@ -171,9 +198,33 @@ export async function applications(ui, user, controls, navigate) {
       !peer.until &&
       !peer.revoked &&
       key &&
+      (head.requested || !key.scopes.includes("messages.write")) &&
       !key.revoked &&
       Date.parse(key.expiresAt) > now
-    )
+    ) {
+      const last = status.checks.find(
+        (x) =>
+          Date.parse(x.deadline) > now &&
+          (!x.completed ||
+            x.credential === key.id ||
+            Date.parse(x.issued) + 5000 > now),
+      );
+      if (last) {
+        const next =
+          last.completed && last.credential !== key.id
+            ? new Date(Date.parse(last.issued) + 5000).toISOString()
+            : last.deadline;
+        checks.append(
+          hint(
+            key.id.slice(0, 12) +
+              " · " +
+              t("Sonraki denetim", "Next check") +
+              " · " +
+              next,
+          ),
+        );
+        continue;
+      }
       checks.append(
         act(
           "probe",
@@ -189,11 +240,22 @@ export async function applications(ui, user, controls, navigate) {
           key.id,
         ),
       );
+    }
   }
   if (!seen.size)
     certificates.append(
       hint(t("Kayıtlı sertifika yok.", "No registered certificate.")),
     );
+  if (current && !checks.querySelector(".danger") && !status.checks.length)
+    checks.append(
+      hint(
+        t(
+          "Uygun kimlik bulunamadı. Sertifika, yetki ve yayın talebini inceleyin.",
+          "No eligible identity. Review the certificate, rights and release request.",
+        ),
+      ),
+    );
+  const seenChecks = new Set();
   for (const item of status.checks) {
     const live =
       current &&
@@ -202,13 +264,19 @@ export async function applications(ui, user, controls, navigate) {
         (p) => p.certificate === item.certificate && !p.revoked,
       ) &&
       status.keys.some((k) => k.id === item.credential && !k.revoked);
-    const result = !live
-      ? t("Tekrar doğrulayın", "Verify again")
-      : item.completed
-        ? t("Bağlantı doğrulandı", "Connection verified")
-        : Date.parse(item.deadline) <= now
-          ? t("Yanıt alınamadı", "No response")
-          : t("Yanıt bekleniyor", "Awaiting response");
+    const old =
+      seenChecks.has(item.credential) ||
+      (item.completed && Date.parse(item.deadline) <= now);
+    seenChecks.add(item.credential);
+    const result = old
+      ? t("Geçmiş denetim", "Historical check")
+      : !live
+        ? t("Tekrar doğrulayın", "Verify again")
+        : item.completed
+          ? t("Bağlantı doğrulandı", "Connection verified")
+          : Date.parse(item.deadline) <= now
+            ? t("Yanıt alınamadı", "No response")
+            : t("Yanıt bekleniyor", "Awaiting response");
     checks.append(
       box(
         "stack",
@@ -240,9 +308,33 @@ export async function applications(ui, user, controls, navigate) {
     );
   if (!status.recent.length)
     history.append(hint(t("Henüz bir işlem yok.", "No changes yet.")));
-  if (head)
+  for (const release of status.releases)
     history.append(
-      el("p", head.recorded + " · " + head.route + " · r" + head.revision),
+      el(
+        "p",
+        release.recorded +
+          " · " +
+          release.route +
+          " · r" +
+          release.revision +
+          " · " +
+          release.mode +
+          " · " +
+          release.generation,
+      ),
+    );
+  for (const check of status.checks)
+    history.append(
+      el(
+        "p",
+        check.issued +
+          " · " +
+          t("Bağlantı", "Connection") +
+          " · " +
+          check.credential.slice(0, 12) +
+          " · " +
+          (check.completed ?? "—"),
+      ),
     );
   const existing = panel.querySelector("h1");
   if (existing) existing.replaceWith(h(existing.textContent));
@@ -407,7 +499,7 @@ export async function applications(ui, user, controls, navigate) {
   );
   section.className = "application-section";
   detail.append(menu, section, content);
-  tab(0);
+  tab(connection ? pages.findIndex((x) => x[1] === checks) : 0);
   if (user.role !== "admin") return root;
   const search = el("input");
   search.type = "search";

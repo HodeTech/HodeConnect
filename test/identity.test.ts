@@ -508,6 +508,23 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   assert.equal((await read(ops, profile)).roleRequest, null);
   const pause = req({ action: "pause", revision: "0", confirm: scope, reason });
   await assert.rejects(one.execute(ops, pause), /uncertain/);
+  const stop = req({ action: "stop", revision: "0", confirm: scope, reason });
+  await assert.rejects(two.execute(ops, stop), /uncertain/);
+  await assert.rejects(
+    one.execute(ops, { ...stop, operation: randomUUID() }),
+    fails(423),
+  );
+  assert.equal(
+    (await read(ops, { action: "result", id: stop.operation })).state,
+    "pending",
+  );
+  await reconcile(
+    sync,
+    { scope, generation },
+    stop.operation,
+    reason,
+    "denied",
+  );
   await assert.rejects(
     two.execute(ops, { ...pause, operation: randomUUID() }),
     fails(423),
@@ -536,7 +553,7 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     reconcile(sync, { scope, generation }, pause.operation, reason, "applied"),
   );
   assert.deepEqual((await two.execute(ops, pause)).body, { state: "applied" });
-  assert.equal(attempts.length, 1);
+  assert.equal(attempts.length, 2);
   const newPeople = people.map((x) =>
     x.sub === "guest" ? { ...x, label: "New name" } : x,
   );

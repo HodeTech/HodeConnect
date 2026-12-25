@@ -14,6 +14,10 @@ const policy = z.strictObject({
   scope: fullScope,
   registry: hash,
   epoch: counter,
+  afterStop: z
+    .string()
+    .regex(/^[1-9][0-9]{0,17}$/)
+    .optional(),
   issuer: hash,
   validUntil: z.iso.datetime(),
   mode: z.enum(["check", "active"]),
@@ -292,6 +296,18 @@ export async function publishBinding(pool: Pool, app: App) {
       ).rowCount
     )
       throw Error("Future observation");
+    if (
+      old?.digest === b.digest &&
+      (
+        await db.query(
+          `select from hm_binding b where b.scope=$1 and b.digest=$2 and exists(
+       select from hm_control c where c.scope=b.scope and ((c.action='stop' and c.revision>b.after_stop)
+       or exists(select from jsonb_array_elements(b.identities) i where c.credential_id in (i->>'key',i->>'certificate'))))`,
+          [s, b.digest],
+        )
+      ).rowCount
+    )
+      throw Error("Stopped identity");
     if (old?.digest !== b.digest) {
       // An overlap can carry only the last live identity forward, and never
       // extend its approved lifetime or promote a check-only identity.
@@ -308,7 +324,7 @@ export async function publishBinding(pool: Pool, app: App) {
       )
         throw Error("Unapproved overlap");
       await db.query(
-        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,registry,after_stop) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
         [
           s,
           b.leaf.generation,
@@ -332,6 +348,8 @@ export async function publishBinding(pool: Pool, app: App) {
                 })),
             ),
           ),
+          b.policy.registry,
+          b.policy.afterStop ?? "0",
         ],
       );
     } else if (+old.observed >= +old.expires) throw Error("Expired binding");

@@ -51,7 +51,7 @@ export function installedWork(subject: string) {
     app,
     entitlements: async () => ({
       live: [{ id: "sample-alerts-1", base: "sample-alerts-1", active: 1 }],
-      rights: ["messages.write"],
+      rights: ["messages.write", "messages.read"],
     }),
   } as unknown as Work;
 }
@@ -259,4 +259,115 @@ export async function switchRoute(
   await assert.rejects(op("resume", stopped.revision, "LAB-4"));
   await assert.rejects(services(app).write.describe(client));
   assert.equal(await dispatch(send, app, new Sink()), false);
+  await assert.rejects(publishBinding(platform, app), /Stopped identity/);
+  // An independent higher trust generation may recover read-only discovery.
+  const replacement = structuredClone(app),
+    readerToken = randomToken();
+  certificates(dir);
+  replacement.workload = new X509Certificate(file("client.pem")).fingerprint256
+    .replaceAll(":", "")
+    .toLowerCase();
+  const reader = {
+    ...replacement.credentials[0]!,
+    scopes: ["messages.read" as const],
+    sha256: digest(readerToken),
+  };
+  replacement.credentials = [reader];
+  const spec = {
+    name: "Worker",
+    purpose: "Alerts",
+    team: "Team",
+    backup: "Backup",
+    keys: ["messages.read"],
+    grants: [],
+    copies: false,
+    second: 1,
+    day: 2,
+    monthlyMicros: 5000,
+    route: "sink",
+  };
+  const r = await request(7, spec);
+  await archive();
+  const recover = async (
+    mode: string,
+    n: number,
+    afterStop = stopped.revision,
+  ) => {
+    const policy = {
+      scope: s,
+      registry: fingerprint(replacement),
+      epoch: 2,
+      trust,
+      afterStop,
+      issuer: fingerprint(
+        issuer.publicKey
+          .export({ type: "spki", format: "der" })
+          .toString("base64"),
+      ),
+      validUntil: iso(now + 600000),
+      revision: 8,
+      mode,
+      proposal: r.digest,
+      request: { generation, operation: r.operation, spec },
+    };
+    const leaf = {
+      policy: fingerprint(policy),
+      generation: n,
+      notBefore: iso(now - 1000),
+      expires: iso(now + 300000),
+      certificate: replacement.workload,
+      credential: reader.sha256,
+    };
+    installBinding(
+      replacement,
+      {
+        policy,
+        leaf,
+        signature: signature(issuer, leaf),
+        approval: signature(root, policy),
+      },
+      pem(root),
+      pem(issuer),
+      2,
+      trust,
+    );
+    await publishBinding(platform, replacement);
+  };
+  await assert.rejects(recover("check", 5, "1"), /Stale stop/);
+  await assert.rejects(recover("active", 5), /Stopped identity/);
+  await recover("check", 5);
+  await assert.rejects(recover("active", 6), /Unverified recovery/);
+  await recover("check", 5);
+  const recovery = server([replacement], write, undefined, dir);
+  t.after(() => {
+    recovery.close();
+    recovery.closeAllConnections();
+  });
+  recovery.listen(0, "127.0.0.1");
+  await once(recovery, "listening");
+  const host = recovery.address();
+  assert(host && typeof host !== "string");
+  const readonly = createMailClient({
+    origin: "https://127.0.0.1:" + host.port,
+    scope: s,
+    token: readerToken,
+    tls: {
+      ca: file("ca.pem"),
+      cert: file("client.pem"),
+      key: file("client-key.pem"),
+    },
+  });
+  await readonly.capabilities();
+  await new Promise((resolve) =>
+    setTimeout(resolve, Math.max(0, +check.issued + 5100 - Date.now())),
+  );
+  await control(
+    db,
+    [replacement],
+    ["probe", s, stopped.revision, "LAB-4", credentialId(reader.sha256)],
+  );
+  assert.equal((await readonly.probe()).right, "messages.read");
+  await recover("active", 6);
+  await readonly.capabilities();
+  await assert.rejects(mail.capabilities());
 }

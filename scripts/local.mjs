@@ -209,7 +209,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
  grant select,insert on hm_review,hm_attempt_receipt to hodeconnect;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
-  grant select(scope,generation,revision,proposal,identities,mode,route,after_stop,expires,recorded) on hm_binding to hm_operator;
+  grant select(scope,generation,revision,proposal,identities,mode,route,after_stop,expires,recorded,monthly) on hm_binding to hm_operator;
 grant select,insert(scope,generation,credential,certificate) on hm_probe to hm_operator;
 grant select(scope) on hm_stream to hm_operator;
   grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;`);

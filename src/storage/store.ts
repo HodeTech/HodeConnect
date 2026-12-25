@@ -38,12 +38,10 @@ export class Store extends Transactions {
         )
           throw new Problem(403, "forbidden");
         ensureCurrent(t, caller.app);
-        if (
-          templates &&
-          (!head.policy.request ||
-            !describeTemplates(caller, await publishedContent(t, caller.app))
-              .templates.length)
-        )
+        const response = templates
+          ? describeTemplates(caller, await publishedContent(t, caller.app))
+          : await this.capabilities(t, caller);
+        if (templates && (!head.policy.request || !response.templates.length))
           throw new Problem(403, "forbidden");
         const opening = ticket === "pending";
         const result = await t.db.query<{ id: string }>(
@@ -61,37 +59,40 @@ export class Store extends Transactions {
           ],
         );
         if (result.rowCount !== 1) throw new Problem(409, "conflict");
-        return result.rows[0]!.id;
+        return { id: result.rows[0]!.id, response };
       },
       true,
     );
   }
+  private async capabilities(t: import("./transaction.js").Tx, caller: Caller) {
+    ensureCurrent(t, caller.app);
+    const live = await publishedContent(t, caller.app);
+    const result = capabilities(
+      caller,
+      new Set(live.filter((row) => row.id === row.base).map((row) => row.id)),
+    );
+    if (binding(caller.app) && !specFor(caller.app)) result.templates = [];
+    if (specFor(caller.app)) {
+      const visible = describeTemplates(
+        caller,
+        live.filter((r) => r.id === r.base),
+      ).templates;
+      result.templates = result.templates
+        .map((t) => ({
+          ...t,
+          locales: t.locales.filter((l) =>
+            visible.some(
+              (v) => v.sender.profile === t.sender && v.locale === l,
+            ),
+          ),
+        }))
+        .filter((t) => t.locales.length);
+    }
+    return result;
+  }
   describe(caller: Caller) {
     return this.authorized(caller, null, async (t) => {
-      ensureCurrent(t, caller.app);
-      const live = await publishedContent(t, caller.app);
-      const result = capabilities(
-        caller,
-        new Set(live.filter((row) => row.id === row.base).map((row) => row.id)),
-      );
-      if (binding(caller.app) && !specFor(caller.app)) result.templates = [];
-      if (specFor(caller.app)) {
-        const visible = describeTemplates(
-          caller,
-          live.filter((r) => r.id === r.base),
-        ).templates;
-        result.templates = result.templates
-          .map((t) => ({
-            ...t,
-            locales: t.locales.filter((l) =>
-              visible.some(
-                (v) => v.sender.profile === t.sender && v.locale === l,
-              ),
-            ),
-          }))
-          .filter((t) => t.locales.length);
-      }
-      return result;
+      return this.capabilities(t, caller);
     });
   }
   templates(caller: Caller) {

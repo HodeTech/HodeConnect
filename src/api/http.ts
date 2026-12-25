@@ -136,13 +136,12 @@ async function route(
     bad();
   if (get && typeof ticket === "string") {
     const templates = path === "/v1/templates";
-    const result = templates
-      ? await store.templates(caller)
-      : await store.describe(caller);
-    res.setHeader(
-      "X-HodeConnect-Probe",
-      await store.probe(caller, ticket, templates),
+    const { id, response: result } = await store.probe(
+      caller,
+      ticket,
+      templates,
     );
+    res.setHeader("X-HodeConnect-Probe", id);
     return result;
   }
   if (get && path === "/v1/capabilities") return store.describe(caller);

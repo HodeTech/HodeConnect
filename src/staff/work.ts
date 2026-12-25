@@ -276,6 +276,7 @@ export class Work {
         head: result.head,
         peers: result.peers,
         checks: result.checks,
+        releases: result.releases,
         recent: result.recent.map(
           ({ action, revision, recorded, credential_id }) => ({
             action,

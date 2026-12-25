@@ -127,6 +127,8 @@ actions:
                 description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: Beklenen kapsamı ve messages.write iznini kontrol et.
+              "409":
+                description: Ürün bağlantısı denetimi bulunamadı veya makbuz artık geçerli değil. Normal keşif için denetim başlığını kullanma.
               "429":
                 description: Retry-After kadar saniye bekle.
               "503":
@@ -307,6 +309,8 @@ actions:
                 description: Anahtar geçersiz veya süresi dolmuş. Konsol oturumunu kontrol et.
               "403":
                 description: İzin, profil veya şablon kapsamını Yetkiler ile doğrula.
+              "409":
+                description: Ürün bağlantısı denetimi bulunamadı veya makbuz artık geçerli değil. Normal keşif için denetim başlığını kullanma.
               "429":
                 description: İstek sınırı doldu. Retry-After kadar saniye bekle ve aynı isteği dene.
               "503":

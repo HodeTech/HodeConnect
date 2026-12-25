@@ -64,7 +64,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     await db.query("begin isolation level read committed");
     await db.query("set local lock_timeout='3s'");
     await db.query(
-      "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
+      `select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock${action === "status" ? "_shared" : ""}(hashtextextended($1,0))`,
       [s],
     );
     if (
@@ -79,13 +79,14 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         generation: number;
         revision: number;
         route: string;
+        requested: boolean;
         mode: string;
         expires: Date;
         recorded: Date;
         proposal: string;
         identities: Identity[];
       }>(
-        "select generation,revision,route,mode,expires,recorded,proposal,identities from hm_binding where scope=$1 order by generation desc limit 1",
+        "select generation,revision,route,mode,expires,recorded,proposal,identities,monthly is not null as requested from hm_binding where scope=$1 order by generation desc limit 1",
         [s],
       )
     ).rows[0];
@@ -116,12 +117,15 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         if (
           !head ||
           !pair ||
+          (!head.requested &&
+            keys.find((k) => k.id === id)?.scopes.includes("messages.write")) ||
           (await policy(db, s, id, pair.certificate)).revoked ||
           !(
             await db.query(
               `insert into hm_probe(scope,generation,credential,certificate)
             select $1,$2,$3,$4 where clock_timestamp()<$5::timestamptz and not exists(
-              select from hm_probe where scope=$1 and issued>clock_timestamp()-interval '2 minutes')`,
+              select from hm_probe where scope=$1 and issued>clock_timestamp()-interval '2 minutes'
+               and (completed is null or credential=$3 or issued>clock_timestamp()-interval '5 seconds'))`,
               [s, head.generation, id, pair.certificate, head.expires],
             )
           ).rowCount
@@ -129,12 +133,16 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
           throw new ControlConflict("Check unavailable");
       } else {
         if (action === "stop") {
-          for (const key of keys) {
+          const blocked = new Set([
+            ...keys.map((k) => k.id),
+            ...(app.workload ? [certificateId(app.workload)] : []),
+          ]);
+          for (const identifier of blocked) {
             await db.query(
               `insert into public.hm_control(scope,revision,action,ticket,credential_id)
           select $1,coalesce(max(revision),0)+1,'revoke',$2,$3 from public.hm_control where scope=$1
           having not coalesce(bool_or(credential_id=$3),false)`,
-              [s, issue, key.id],
+              [s, issue, identifier],
             );
           }
         }
@@ -153,12 +161,16 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     }
     const { paused, revision, stopped } = await policy(db, s);
     const records = await db.query<{ credential_id: string }>(
-      "select credential_id from public.hm_control where scope=$1 and action='revoke'",
-      [s],
+      "select credential_id from public.hm_control where scope=$1 and action='revoke' and credential_id=any($2::text[])",
+      [s, [...keys.map((k) => k.id), ...peers.map((p) => p.certificate)]],
     );
     const revoked = new Set(records.rows.map((r) => r.credential_id));
     const recent = await db.query(
       "select revision,action,ticket,actor,recorded,credential_id from public.hm_control where scope=$1 order by revision desc limit 10",
+      [s],
+    );
+    const releases = await db.query(
+      "select generation,revision,route,recorded,mode from hm_binding where scope=$1 order by generation desc limit 10",
       [s],
     );
     const checks = await db.query(
@@ -173,6 +185,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       paused,
       stopped,
       checks: checks.rows,
+      releases: releases.rows,
       head,
       peers: peers.map((x) => ({ ...x, revoked: revoked.has(x.certificate) })),
       keys: keys.map((k) => ({ ...k, revoked: revoked.has(k.id) })),

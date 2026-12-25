@@ -1,17 +1,13 @@
 # Bir servisi durdurma ve anahtar iptali
 
-**Kapsam** M2-01 ve M2-05, şema 010. Komutlar ayrı bir PostgreSQL hesabıyla çalışır. İşletim işlemlerini müşteri API’sine açmaz. Önce yetkili bir test ortamında dene. Komutun kullandığı uygulama kaydı, hizmetin etkin kaydıyla aynı olmalı.
+**Kapsam** M2-01 ve M2-05, şema 011. Komutlar ayrı bir PostgreSQL hesabıyla çalışır. İşletim işlemlerini müşteri API’sine açmaz. Önce yetkili bir test ortamında dene. Komutun kullandığı uygulama kaydı, hizmetin etkin kaydıyla aynı olmalı.
 
 ## Hazırlık
 
-1. [Kurulum](../pilot.md) adımlarını izle. [010.sql](../../db/010.sql) dahil tüm geçişler ve [özel mod rolleri](private.md) uygulanmış, tüm API ve işçi süreçleri güncellenmiş, ilgili servis en az bir kez başlatılmış olmalı. Eski sürümler kısıtlamayı uygulamaz.
+1. [Kurulum](../pilot.md) adımlarını izle. [011.sql](../../db/011.sql) dahil tüm geçişler ve [özel mod rolleri](private.md) uygulanmış, tüm API ve işçi süreçleri güncellenmiş, ilgili servis en az bir kez başlatılmış olmalı. Eski sürümler kısıtlamayı uygulamaz.
 2. Veritabanı sahibi, ayrı bir operatör hesabına bağlantı ve `public` şemasını kullanma izni verir. Hesap `NOINHERIT` olmalı. Başka bir role üye olmamalı ve tablo sahibi olmamalı. Yönetici, rol değiştirme, RLS atlama, şema oluşturma ve mesaj okuma yetkisi verme. Aşağıda örnek rol adı `hm_operator`. Kalıcı ortamda her operatör için ayrı oturum kimliği kullan.
 
-```sql
-GRANT SELECT (scope) ON public.hm_stream TO hm_operator;
-GRANT SELECT, INSERT (scope, revision, action, ticket, credential_id)
-  ON public.hm_control TO hm_operator;
-```
+[Operatör izinlerini](../../db/operator.sql) geçiş sahibi olarak yeniden uygula. Salt durum okumasıyla kapsamı doğrula. `pause` yalnız gönderimi duraklatır. `certificate` sertifikaya bağlı tüm oturumların sonraki isteklerini keser. `stop` bütün uygulama erişimini kalıcı kapatır. Teyit alınamazsa hemen bağımsız operatör yolundan kontrol et ve gerekirse ürün VPN erişimini ve sağlayıcı gönderim iznini kes. Kanıt alımı açık kalsın. [İşlem ve kurtarma](private.md) adımlarını izle.
 
 3. Güvenilir bir operatör oturumuna sır yöneticisinden `HC_CONTROL_DB` ve korumalı kayıt dosyasının yolu `HC_REGISTRY` sağla. Uzak bağlantıda `sslmode=verify-full` ve güvenilir sunucu sertifikası kullan. Operatörün `HC_MASTER`, uygulama anahtarı veya AWS erişimine ihtiyacı yoktur. Operatör bağlantısını API ve işçi süreçlerine verme. `pnpm build` ardından proje kökünde çalış. Demo operatör bağlantısını dışarı açmaz. `pnpm test` ayrı rollerle işlemleri otomatik doğrular.
 

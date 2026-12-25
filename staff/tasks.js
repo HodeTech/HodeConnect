@@ -863,7 +863,7 @@ export function tasks(ui, view, user, navigate) {
         ),
         box(
           "facts",
-          fact(t("Rota", "Route"), user.provider),
+          fact(t("Rota", "Route"), c.head?.route ?? user.provider),
           fact(
             t("Gönderici profilleri", "Sender profiles"),
             user.senders.join(", "),
@@ -877,7 +877,20 @@ export function tasks(ui, view, user, navigate) {
       ),
     );
     const now = Date.now(),
-      valid = c.keys.filter((k) => !k.revoked && Date.parse(k.expiresAt) > now);
+      valid = c.keys.filter(
+        (k) =>
+          !c.stopped &&
+          !k.revoked &&
+          Date.parse(k.expiresAt) > now &&
+          (!c.head ||
+            (Date.parse(c.head.expires) > now &&
+              c.peers.some(
+                (p) =>
+                  p.key === k.id &&
+                  !p.revoked &&
+                  (!p.until || Date.parse(p.until) > now),
+              ))),
+      );
     const soon = valid.filter((k) => Date.parse(k.expiresAt) <= now + 86400000);
     panel.append(
       box(
@@ -924,8 +937,12 @@ export function tasks(ui, view, user, navigate) {
               ...(key ? { key } : {}),
             });
           } catch (e) {
+            if (name === "stop") {
+              e.stop = true;
+              throw e;
+            }
             if (e.status === 409) {
-              await navigate("controls");
+              await navigate("controls", false, false, name === "probe");
               notice(
                 t(
                   "Uygulama durumu değişti. Güncel durumu kontrol edin.",
@@ -937,13 +954,14 @@ export function tasks(ui, view, user, navigate) {
             }
             throw e;
           }
-          await navigate("controls");
+          await navigate("controls", false, false, name === "probe");
           notice(t("İşlem kaydedildi.", "Change recorded."));
         },
         "danger",
       );
       if (key)
         control.setAttribute("aria-label", label + " · " + key.slice(0, 12));
+      if (name === "stop") control.dataset.stop = "true";
       if (user.readonly && name !== "stop") control.disabled = true;
       return control;
     }
