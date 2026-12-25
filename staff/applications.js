@@ -667,6 +667,47 @@ export async function applications(ui, user, controls, navigate) {
           : t("İleri", "Next"),
         "primary",
       );
+      if (
+        i === 3 &&
+        installed &&
+        (!s.keys.length ||
+          (s.keys.includes("messages.write") && !s.grants.length))
+      ) {
+        form.append(
+          el(
+            "p",
+            t(
+              "En az bir API yetkisi seçin. Gönderim için bir şablon da seçmeniz gerekir.",
+              "Select an API right. Sending requires a template as well.",
+            ),
+            "attention",
+          ),
+        );
+        next.disabled = true;
+      }
+      if (i === 3 && installed && !inv.routes.includes("sink")) {
+        const p = data.preview;
+        if (
+          !p ||
+          !p.fresh ||
+          Date.now() >= p.until ||
+          p.rows.some((x) => x.errors.length) ||
+          s.day > p.ceiling.day ||
+          s.second > p.ceiling.second
+        ) {
+          next.disabled = true;
+          form.append(
+            el(
+              "p",
+              t(
+                "Yayın için gönderici kayıtlarını, sağlayıcı ölçümünü ve ayrılan kotayı kontrol edin. Taslağı kaydedip sayfayı yenileyin.",
+                "Check sender records, provider evidence and allocated quota before publication. Save the draft and refresh.",
+              ),
+              "attention",
+            ),
+          );
+        }
+      }
       next.type = "submit";
       foot.append(next);
       form.append(foot);

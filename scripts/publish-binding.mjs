@@ -12,7 +12,8 @@ import { z } from "zod";
 async function publish() {
   const dir = process.env.HC_PUBLISH_DIR;
   if (!dir?.startsWith("/")) throw Error();
-  const read = (name) => protectedFile(join(dir, name), 1048576);
+  const read = (name) =>
+    protectedFile(join(dir, name), name === "registry" ? 1048576 : 65536);
   const pin = z
     .strictObject({
       epoch: z.int().positive(),

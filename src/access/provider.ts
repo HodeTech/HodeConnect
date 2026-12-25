@@ -1,3 +1,4 @@
+import { leaseRoute } from "../messages/render.js";
 import { z } from "zod";
 import { scope, type App } from "./registry.js";
 import { syntheticCapacity } from "./capacity.js";
@@ -18,6 +19,9 @@ export const evidence = z.strictObject({
   account: z.string().regex(/^\d{12}$/),
   region: z.literal("eu-north-1"),
   observed: z.iso.datetime(),
+  route: z.string().regex(/^[a-f0-9]{64}$/),
+  productionAccessEnabled: z.boolean(),
+  sendingEnabled: z.literal(true),
   health: z.literal("healthy"),
   verified: z.literal(true),
   signedDKIM: z.literal(true),
@@ -151,6 +155,9 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const fresh = at <= now && now < until;
   const share = p.allocations.find((x) => x.scope === scope(app));
   const fits =
+    p.route === leaseRoute(app) &&
+    (route.type !== "ses-canary" || p.productionAccessEnabled) &&
+    (route.type !== "ses-sandbox" || !p.productionAccessEnabled) &&
     p.identities.length === names.size &&
     ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT", "REJECT"].every((x) =>
       p.events.includes(x),

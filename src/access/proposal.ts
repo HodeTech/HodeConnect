@@ -18,7 +18,7 @@ export const proposal = z.strictObject({
   team: label,
   backup: label,
   purpose: label,
-  grants: z.array(z.string().max(160)).max(32).refine(unique),
+  grants: z.array(z.string().max(192)).max(32).refine(unique),
   keys: z.array(rights).max(5).refine(unique),
   copies: z.boolean(),
   route: z.enum([

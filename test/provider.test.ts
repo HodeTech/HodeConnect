@@ -1,3 +1,4 @@
+import { leaseRoute } from "../src/messages/render.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -24,6 +25,9 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
     account: "100000000000",
     region: "eu-north-1",
     observed: new Date(now).toISOString(),
+    route: leaseRoute(app),
+    productionAccessEnabled: true,
+    sendingEnabled: true,
     verified: true,
     feedback: true,
     replyTested: true,
@@ -71,6 +75,17 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
   const check = (input: unknown, ms = 0) =>
     providerPreview(app, input, now + ms)?.ceiling.second;
   assert.equal(check(p), 10);
+  assert.equal(check({ ...p, route: "0".repeat(64) }), 0);
+  assert.equal(check({ ...p, sendingEnabled: false }), undefined);
+  const canary = { ...app, route: { ...app.route, type: "ses-canary" } } as App;
+  assert.equal(
+    providerPreview(
+      canary,
+      { ...p, productionAccessEnabled: false, route: leaseRoute(canary) },
+      now,
+    )?.ceiling.day,
+    0,
+  );
   assert.equal(check(p, -1), 0);
   assert.equal(check(p, 60000), 0);
   assert.equal(check({ ...p, used: 49990 }), 0);
@@ -86,4 +101,12 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
     0,
   );
   assert.equal(check({ ...p, verified: false }), undefined);
+});
+
+test("M4d-03 | long custom grant fits the catalog limits", async () => {
+  const { proposal } = await import("../src/access/proposal.js");
+  const name = "a".repeat(48);
+  proposal.shape.grants.parse([
+    [name, name, 1, "tr-TR", "custom." + name, 2147483647].join("/"),
+  ]);
 });

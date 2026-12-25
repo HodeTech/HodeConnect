@@ -254,8 +254,8 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   await switchRoute(
     targetWork,
     generation,
-    async (revision, spec) => {
-      const envelope = req({ ...save, revision, spec, submit: true }, subject);
+    async (revision, spec, submit = true) => {
+      const envelope = req({ ...save, revision, spec, submit }, subject);
       const result = await targetService.execute(targetToken, envelope);
       return {
         operation: envelope.operation,

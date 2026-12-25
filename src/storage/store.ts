@@ -1,5 +1,5 @@
 import { profileLimits } from "../access/domains.js";
-import { bound, specFor } from "../access/binding.js";
+import { bound, specFor, binding } from "../access/binding.js";
 import { policy } from "../access/control.js";
 import type {
   Feedback,
@@ -30,6 +30,7 @@ export class Store extends Transactions {
         caller,
         new Set(live.filter((row) => row.id === row.base).map((row) => row.id)),
       );
+      if (binding(caller.app) && !specFor(caller.app)) result.templates = [];
       if (specFor(caller.app)) {
         const visible = describeTemplates(
           caller,
@@ -54,6 +55,7 @@ export class Store extends Transactions {
       if (!caller.key.scopes.includes("messages.write"))
         throw new Problem(403, "forbidden");
       ensureCurrent(t, caller.app);
+      if (binding(caller.app) && !specFor(caller.app)) return { templates: [] };
       return describeTemplates(caller, await publishedContent(t, caller.app));
     });
   }
@@ -162,15 +164,21 @@ export class Store extends Transactions {
         ],
       );
       if (!result.rowCount) throw new Error("Stale dispatch");
-      if (t.epoch === undefined) return;
-      await verifyGate(t, app, t.epoch, attempt);
+      const expires = binding(app)?.leaf.expires;
+      if (t.epoch === undefined && !expires) return;
+      if (t.epoch !== undefined) await verifyGate(t, app, t.epoch, attempt);
       // Bound the provider timeout by the database deadline. Charge the
       // last round trip and commit against the measured remaining duration.
       const start = performance.now();
       const { rows } = await t.db.query<{ instant: Date }>(
         "select clock_timestamp() instant",
       );
-      return { start, remaining: +r.deadline - Number(rows[0]!.instant) };
+      const instant = Number(rows[0]!.instant);
+      return {
+        start,
+        remaining: +r.deadline - instant,
+        access: expires ? Date.parse(expires) - instant : Infinity,
+      };
     });
   }
   releaseUnsent(app: App, attempt: string) {

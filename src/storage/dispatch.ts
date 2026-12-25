@@ -190,7 +190,10 @@ async function reserveMail(
   const limits = capacity(app, mail.from.address);
   if (!limits) return;
   const cost = estimate(limits.tariff, bytes);
-  if (Object.values(limits.limits).some((c) => cost > c.monthlyMicros)) {
+  if (
+    cost > (specFor(app)?.monthlyMicros ?? Infinity) ||
+    Object.values(limits.limits).some((c) => cost > c.monthlyMicros)
+  ) {
     await move(t, r, "failed", "policy");
     return;
   }
@@ -218,12 +221,17 @@ async function reserveMail(
   const spec = specFor(app);
   if (spec) {
     const ok = await db.query(
-      `select from hm_window() where daily<$1
+      `select statement_timestamp() instant from hm_window() where daily<$1
        and opening+(ledger#>>'{held,micros}')::bigint+(ledger#>>'{debit,micros}')::bigint+$2::bigint<=$3
-       and not exists(select from hm_ledger where scope=$4 and created>$5::timestamptz-interval '1 second' offset $6 limit 1)`,
-      [spec.day, cost, spec.monthlyMicros, t.s, t.now, spec.second - 1],
+       and not exists(select from hm_ledger where scope=$4 and created>date_trunc('milliseconds',statement_timestamp())-interval '1 second' offset $5 limit 1)`,
+      [spec.day, cost, spec.monthlyMicros, t.s, spec.second - 1],
     );
     if (!ok.rowCount) return { deferred: r.profile };
+    t.now = ok.rows[0].instant;
+    if (t.now >= r.deadline) {
+      await move(t, r, "expired", "expiry");
+      return;
+    }
   }
   if (
     t.now < r.due ||

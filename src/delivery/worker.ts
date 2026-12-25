@@ -14,6 +14,7 @@ export async function dispatch(
   if (!job) return false;
   const { traceParent, secondary, ...mail } = job;
   let fence;
+  let access = Infinity;
   try {
     if (secondary) {
       if (app.route.type !== "sink" || !(port instanceof Sink))
@@ -21,6 +22,10 @@ export async function dispatch(
       port = new Sink("other");
     }
     fence = await store.fence(app, mail.attemptId);
+    if (fence) {
+      access = Math.floor(fence.access - (performance.now() - fence.start));
+      if (access <= 0) throw Error("Expired dispatch policy");
+    }
   } catch (error) {
     // Only this caller knows that sendOnce has never started.
     try {
@@ -42,7 +47,7 @@ export async function dispatch(
     try {
       result = await port.sendOnce(
         mail,
-        AbortSignal.timeout(Math.min(10000, remaining)),
+        AbortSignal.timeout(Math.min(10000, remaining, access)),
         fence ? Date.parse(mail.expiresAt) - remaining : undefined,
       );
     } catch {

@@ -49,6 +49,7 @@ export async function switchRoute(
   request: (
     revision: number,
     spec: object,
+    submit?: boolean,
   ) => Promise<{ operation: string; digest: string }>,
   archive: () => Promise<unknown>,
 ) {
@@ -122,6 +123,24 @@ export async function switchRoute(
     await assert.rejects(publishBinding(platform, app), /archived request/);
     await archive();
     await publishBinding(platform, app);
+    if (revision === 5) {
+      await request(5, spec, false);
+      leaf.generation++;
+      installBinding(
+        app,
+        {
+          policy,
+          leaf,
+          signature: signature(issuer, leaf),
+          approval: signature(root, policy),
+        },
+        pem(root),
+        pem(issuer),
+        1,
+        trust,
+      );
+      await publishBinding(platform, app);
+    }
   }
   await publish(4, "sink");
   await send.ready(app);

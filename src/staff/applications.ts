@@ -220,6 +220,13 @@ export async function manage(
     return old.result;
   }
   validatePolicy(app, c.spec, installed, await work.entitlements());
+  if (
+    installed &&
+    c.submit &&
+    (!c.spec.keys.length ||
+      (c.spec.keys.includes("messages.write") && !c.spec.grants.length))
+  )
+    throw new Denied(422);
   if (installed && c.submit && app.route.type !== "sink") {
     const preview = work.preview();
     if (
