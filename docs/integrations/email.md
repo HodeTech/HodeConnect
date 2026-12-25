@@ -6,6 +6,8 @@
 
 **Bugün başlayabileceğiniz kapsam** geliştirme ortamında sentetik teslimat ve ayrı bir özel ağda doğrulama provasıdır. Aşağıdaki alan adları, şablonlar ve roller örnektir. Her ürün için [canlı geçiş kararı](../runbooks/rollout.md) ayrıca verilir. [Stockholm SES üretim erişimi](../roadmap/phases/03-ses/qualification.md#production-access-granted) açıldı. HodeConnect’te gerçek ürün bağlantısı [M4d kabulünü](../roadmap/phases/04d-application-access/qualification.md) bekliyor. Hesap onayı tek başına gönderimi açmaz.
 
+**Planlanan ilk üretim ortamı** [tek CX23](../roadmap/phases/04d-application-access/infrastructure.md) üzerinde çalışacak. Bakım veya sunucu arızası sırasında API ve durum sorguları birlikte kesilebilir. Ürün kendi çıkış kuyruğunda aynı istek gövdesini, son geçerlilik zamanını ve tekrar anahtarını korumalı. Sonuç belirsizken yeni anahtarla veya doğrudan sağlayıcı üzerinden tekrar göndermeyin. [Kurtarma sırasını](events.md) izleyin. API sözleşmesi değişmedi.
+
 ## 1. İlk mesajı izleyin
 
 [Kurulum](../../README.md#ilk-gönderim) için Node.js 22.18+, pnpm 12.18, Docker ve OpenSSL kullanın. Komutları depo kökünde çalıştırın. Üç denemede de AWS bağlantısı ve gerçek adres gerekmez.

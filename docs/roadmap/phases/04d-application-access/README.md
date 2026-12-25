@@ -2,6 +2,8 @@
 
 **25 Aralık 2026 · İnceleme taslağı · 12 görev planlandı.** Başlangıç revizyonu `359d440`. Bu faz, bir ürün ekibinin sağlayıcı hesabına erişmeden kendi sunucusunu HodeConnect’e bağlaması için gerekenleri tanımlar. Kod, şema, dağıtım, DNS ve erişim yetkileri değişmedi. İlk gerçek ürün bağlantısı bu fazın çıkışını bekler.
 
+**Üretim tercihi · M4d-04.** [Tek CX23, maliyet ve CX33’e geçiş](infrastructure.md) düşük hacimli ilk ürünün hedefidir. Önceki dört VM yerleşimi alternatif olarak kalır. Tek sunucu arızasının etkisi, saha ölçümleri ve geri yükleme süresi M4d-12’de değerlendirilir. Mevcut OpenTofu kodu henüz dört sunucu bekler.
+
 [Mimari karar önerisi 0016](../../../decisions/0016-application-access.md) · [Panel ve API](portal.md) · [Hetzner, VPN ve kimlik](infrastructure.md) · [DNS ve sağlayıcı seçimi](providers.md) · [Bağlantı, durdurma ve kabul](qualification.md) · [T49–60](../../acceptance.md#m4d-plan)
 
 ## Hangi sorunu çözüyoruz?
@@ -17,8 +19,8 @@ Bugün [özel API](../../../runbooks/private.md) açılışta dosyadan yüklenen
 | Karar | Öneri | En geç ne zaman? |
 | --- | --- | --- |
 | Uygulama oluşturma | Mevcut `admin` rolüne yalnız yetkili olduğu proje ve ortamda oluşturma izni ver. Kapsam içindeki rutin işlerinde ikinci çalışan onayı arama. | 1. adımın tasarım onayı |
-| CX22 | Önce kurulum ve veri envanteri, sonra uygunsa sentetik prova. Tek makineyi üretim olarak kabul etme. | İlk sunucu değişikliğinden önce |
-| Ağ ve sır hizmeti | Mevcut kurumsal altyapı varsa koşulları karşılaştır. Referans WireGuard ve ayrı OpenBao. Dış VPN ucu, kasa, yedek ve ek sunucuların maliyetini birlikte incele. | 2. adımın saha kurulumu |
+| Üretim boyutu | Bir CX23 ile başla. İhtiyaç ölçülürse CX33’e geç. Mevcut CX22’nin tipini ve geçiş seçeneğini doğrula. | İlk sunucu değişikliğinden önce |
+| Ağ ve sır hizmeti | Mevcut kurumsal altyapı varsa koşulları karşılaştır. WireGuard aynı sunucuda. Kurumsal kimlik, kasa, bağımsız alarm ve yedek dışarıda. Ortak hizmetlerin maliyetini ayrıca doğrula. | 2. adımın saha kurulumu |
 | Gönderici adresi | Kök alanlardaki `info@…` isteğini korumak için gelen posta ve mevcut alt alan şartını çöz. İlk deneme için yanıta açık ayrı alt alan önerisini incele. | M3 gönderici kararı |
 | AWS hesabı ve kapsamı | Mevcut onay staging geçmişi olan hesaba ait. M4 bağımsız hesap kuralını koru. Yeni hesabın uygunluğunu ayrıca doğrula. | Üretim planını bağlamadan önce |
 | Sağlayıcı değişimi | DNS kayıtlarının yönetimi ve gönderici yetkisi ayrı. M4d’de seçim ve sentetik geçiş, M5’te gerçek Zoho CPaaS. | 3. adımın rota tasarımı |
@@ -30,7 +32,7 @@ Bugün [özel API](../../../runbooks/private.md) açılışta dosyadan yüklenen
 | M4d-01 | planned | Platform ve erişim. Proje içinde oluşturma yetkisi, uygulama ve ortam kaydı, taslak, değişmez sürüm, geçiş ve geri dönüş | T09, T39, T49 | [Kayıt ve yetki](portal.md) |
 | M4d-02 | planned | Ürün ve UX. Mevcut panelde liste, kurulum, ayrıntılar, izinli rol görünümleri, iki dil ve erişilebilirlik | T44, T45, T50 | [Panel akışları](portal.md) |
 | M4d-03 | planned | Backend ve katalog. Gönderici, yanıt profili, izinli şablon ve sürüm, anahtar başına en dar API yetkisi, yayın farkı | T03, T32, T34, T51 | [Sözleşme](portal.md) |
-| M4d-04 | planned | Altyapı. Mevcut CX22 envanteri, Hetzner özel ağı, gerçek VPN geçidi, çıkış, özel DNS ve sunucu güvenlik duvarları | T40, T52 | [Ağ ve kurulum](infrastructure.md) |
+| M4d-04 | planned | Altyapı. Tek CX23 üretim profili, mevcut makinenin devri, özel ağ, VPN, trafik kuralları, maliyet ve CX33 geçişi | T16, T40, T52, T60 | [Ağ ve kurulum](infrastructure.md) |
 | M4d-05 | planned | Platform ve güvenlik. Merkezi sır yönetimi, ilk kimlik teslimi, süreli API anahtarları ve Hetzner iş yüklerine geçici AWS rolleri | T12, T19, T53 | [Sır yaşam döngüsü](infrastructure.md) |
 | M4d-06 | planned | Kimlik ve backend. İstemci ve sunucu sertifikası, otomatik yenileme, sürümlü kimlik doğrulaması ve süre sonu | T01, T09, T54 | [Sertifika yenileme](infrastructure.md) |
 | M4d-07 | planned | Alan adı sahibi ve teslimat. Hostinger kayıt farkı, doğrulama, DKIM, SPF, DMARC, dönüş ve gerçek yanıt yolu | T14, T15, T55 | [DNS seçenekleri](providers.md) |
@@ -49,9 +51,9 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 | 1 | 01–03 | Yetkili yönetici iki üründen birine taslak açar, kapalı ortam oluşturur, yalnız kendi gönderici ve şablonunu seçer. Boş, eski ve çakışan kayıttan dönülür. | Yanlış kapsama erişim, sessiz yetki artışı, kayıp düzenleme |
 | 2 | 04–06 | Yetkili özel istemcilerden kimlik edinme, yeni bağlantıya geçiş ve iptal. Önce yalıtılmış laboratuvar, sonra onaylı test ağı. | Açık hizmet portu, kilitlenme halinde bağımsız kurtarma yokluğu, yeniden yetkilenen eski kimlik |
 | 3 | 07–09 | İki sentetik sağlayıcı ile seçim ve dönüş, iki ürünle eşzamanlı bütçe, SES durum değişikliği ve eksik geri bildirim provası | Çakışan DNS, tekrar teslim, paylaşılan kotanın aşılması, yetkisiz canlı yol |
-| 4 | 10–12 | Gerçek ağda iki sentetik ürün sunucusu, panel, kesinti, yeniden başlatma, yalıtılmış geri yükleme ve imzalı karar | Kaybolan iptal, belirsiz teslimin tekrarı, ölçülmemiş kurtarma veya kritik kullanıcı hatası |
+| 4 | 10–12 | Gerçek ağda iki sentetik istemci, tek CX23 ile yük ve kesinti, CX33 geçiş provası, yalıtılmış geri yükleme ve imzalı karar | Kaybolan iptal, belirsiz teslimin tekrarı, ölçülmemiş kurtarma veya kritik kullanıcı hatası |
 
-**Başlangıç.** Plan incelemesinden sonra [M4c yerel çıktıları](../04c-platform/README.md) ile çevrimdışı geliştirme yapılabilir. M0-02…04 bütçe, veri ve operasyon kararları, envanter ve kurtarma erişimi doğrulanmadan ücretli veya mevcut harici kaynakları değiştirmeyin. CX22 bilgisi hesap sahibinin beyanıdır.
+**Başlangıç.** Plan incelemesinden sonra [M4c yerel çıktıları](../04c-platform/README.md) ile çevrimdışı geliştirme yapılabilir. M0-02…04 bütçe, veri ve operasyon kararları, envanter ve kurtarma erişimi doğrulanmadan ücretli veya mevcut harici kaynakları değiştirmeyin. Önceden bildirilen CX22 ile hedef CX23’ün envanterini kurulum öncesinde ayırt et.
 
 **Çıkış sırası.** M0, M2, M2b, M2c ve M3 kabulü ile [M4d-12 saha kanıtı](qualification.md) gerekir. M4c’nin kimlik, ortam ve yayın kontrolleri aynı ortamda fiilen doğrulanır. M4c’nin tüm faz olarak kapanması M4b’ye bağlı olduğundan ön koşul yapılmaz. M3 sağlayıcı testleri ve M4d provaları gerçek ürün bağlamadan, sentetik istemciyle yapılır. Ardından [M4-01…03](../04-rollout/README.md) kapsamında ilk gerçek uygulama bağlanır. M4-04 ayrı süre, alıcı ve harcama kararı gerektirir.
 
@@ -61,6 +63,6 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 
 ## Plan doğrulaması
 
-25 Aralık 2026 · M4d-01…12 · `development`, temel sürüm `359d440`, macOS arm64, Node 22.23.1, pnpm 12.18.0 ve yalıtılmış PostgreSQL. [Yol haritası denetimi](../../../../checks/roadmap.py) 15 faz, 97 görev ve 60 senaryoyu eşleştirir. `pnpm verify` mevcut 184 hizmet testi ve bir gözlem alıcısı testinde geçti. `pnpm test:integration` iki testte üç sentetik ürünün mevcut istemcisini, `pnpm test:amazon` sentetik SES ile mevcut başlatıcıyı doğruladı. Yeni senaryolar bu testlerin kapsamında değildir. [M3 gözlemi](../03-ses/qualification.md#production-access-granted) yalnız hesap ve DNS okumasıdır. M4d uygulaması, CX22 incelemesi ve bağımsız kabul açık.
+25 Aralık 2026 · M4d-01…12 · `development`, temel sürüm `359d440`, macOS arm64, Node 22.23.1, pnpm 12.18.0 ve yalıtılmış PostgreSQL. [Yol haritası denetimi](../../../../checks/roadmap.py) 15 faz, 97 görev ve 60 senaryoyu eşleştirir. `pnpm verify` mevcut 184 hizmet testi ve bir gözlem alıcısı testinde geçti. `pnpm test:integration` iki testte üç sentetik ürünün mevcut istemcisini, `pnpm test:amazon` sentetik SES ile mevcut başlatıcıyı doğruladı. Yeni senaryolar bu testlerin kapsamında değildir. [M3 gözlemi](../03-ses/qualification.md#production-access-granted) yalnız hesap ve DNS okumasıdır. M4d uygulaması, envanter incelemesi ve bağımsız kabul açık.
 
 [Genel sıra](../../README.md) · [Kabul kaydı](../../acceptance.md) · [Sürüm notları](../../../../CHANGELOG.md)

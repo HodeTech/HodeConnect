@@ -4,6 +4,8 @@
 
 ## M4c-02 · Ortam sözleşmesi
 
+**25 Aralık 2026 · M4c-02, M4d-04.** Dört düğüm bu fazdaki mevcut modülün davranışıdır. [M4d’nin tek CX23 üretim hedefi](../04d-application-access/infrastructure.md) ayrı bir profille uygulanacak. Aşağıdaki dört VM kurulumunu bu makineye uygulama. Proje, güven kökü, yetki, yayın ve geri dönüş ayrımı sürer.
+
 | Yer | Veri ve yetki | Giriş ve teslimat |
 | --- | --- | --- |
 | Yerel demo | Geçici kullanıcı ve veritabanı | Loopback, sentetik `sink`. [Mevcut komut](../../../runbooks/staff.md) korunur. |

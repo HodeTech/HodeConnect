@@ -1,6 +1,6 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
-**25 Aralık 2026 · [M4d · Uygulama Kimliği, Güvenli Bağlantı ve Entegrasyon Yönetimi](phases/04d-application-access/README.md).** İlk gerçek ürün bağlantısından önce 12 görev, dört teslim adımı ve [T49–60 kabul ölçütleri](acceptance.md#m4d-plan) planlandı. [Panel](phases/04d-application-access/portal.md), [CX22 ve özel erişim](phases/04d-application-access/infrastructure.md), [DNS ve sağlayıcı seçimi](phases/04d-application-access/providers.md) inceleme bekliyor. Uygulama ve dağıtım başlamadı.
+**25 Aralık 2026 · [M4d · Uygulama Kimliği, Güvenli Bağlantı ve Entegrasyon Yönetimi](phases/04d-application-access/README.md).** İlk gerçek ürün bağlantısından önce 12 görev, dört teslim adımı ve [T49–60 kabul ölçütleri](acceptance.md#m4d-plan) planlandı. [Panel](phases/04d-application-access/portal.md), [tek CX23 ile üretim ve gerektiğinde CX33’e geçiş](phases/04d-application-access/infrastructure.md), [DNS ve sağlayıcı seçimi](phases/04d-application-access/providers.md) inceleme bekliyor. Uygulama ve dağıtım başlamadı.
 
 **25 Aralık 2026 · [Personel deneyimi](phases/04c-platform/README.md).** Yönetici görev ekranlarına doğrudan erişir. Çalışan rol talepleri ayrı incelenir. [Personel şeması 002](../engineering/delivery.md#staff-schema-002) ve [ürün bazlı şablonlar](../integrations/template-library.md) yerel doğrulama kapsamındadır.
 

@@ -58,7 +58,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T49 | Two projects with the same app name, overlapping creates, stale policy and interrupted publish | Creation requires a grant in the selected project and environment. One closed application and one operation result. No implicit membership. |
 | T50 | Complete setup, resume a draft, switch environments and stop access in both languages on narrow screens | No stale result or secret. All tasks work by keyboard. Second round ≥90% independent success per task and zero wrong-scope changes. |
 | T51 | Cross-brand template, wrong content revision or language, expired sender grant, editor or reader key at send time | No unauthorized admission or handoff. Removing a grant stops the old job without substituting content. |
-| T52 | Actual VPN, product and staff networks, host reboot, isolated routes and loss of gateway | Only approved traffic reaches each service. End-to-end mTLS, independent recovery and egress controls survive restart. |
+| T52 | [Single CX23 profile](phases/04d-application-access/infrastructure.md), existing host adoption, VPN, product and staff isolation, reboot and gateway loss | One VM, no unintended replacement, empty second plan. Only VPN ingress from the internet. End-to-end mTLS and restricted egress survive restart. Preserve the four-node profile. |
 | T53 | Consume enrollment twice, rotate one key, lose secret service and switch worker and intake credentials | No repeated disclosure, mixed identity, unauthorized cloud permission or fallback. Expiry stops access. |
 | T54 | Two automatic renewals, old keep-alive request, partial rollout, revoked certificate and stale trust generation | Only the bounded, approved pair works during overlap. No lost or duplicated intent. Expired or revoked identities remain denied. |
 | T55 | Conflicting bounce names, broken signing, unknown DMARC alignment or missing reply path | Candidate remains blocked. Owned records and unchanged unrelated DNS verified. Restore only the reviewed change. |
@@ -66,7 +66,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T57 | Production access changes, two products consume shared quota, copies, holds, limit reduction and late charges | Sandbox launcher fails closed. Totals stay within authorized bounds and reconcile. Regional limits do not grant an app budget. |
 | T58 | Test from actual client, unavailable agent, mismatched scope, expired receipt and read-only key | Fresh correlated evidence only. No send, reservation, cloud call or added write right. |
 | T59 | Concurrent full stop, credential revoke, provider request, old client and restart | No authorization after durable stop. Prior uncertain attempts retained. Intake, audit and independent operator controls remain available. |
-| T60 | Rebuild isolated environment from backup, reconcile and exercise two synthetic products under load | Old access and dispatch remain off. Recovery, environment separation, performance and independent decision recorded before first product integration. |
+| T60 | Exercise two synthetic clients under load, lose the single VM and restore off-host backups to an isolated target. Rehearse CX33 rescale when available. | Independent alert and stop. Old access and dispatch remain off. One writer, measured recovery, downtime, utilization, cost and independent decision before first product integration. Track rescale evidence separately. |
 
 ## M4c plan
 

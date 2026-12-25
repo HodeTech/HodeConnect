@@ -1,22 +1,75 @@
 # Özel bağlantı ve iş yükü kimliği
 
-M4d-04, M4d-05, M4d-06 · T01, T09, T12, T19, T40, T52–54. 25 Aralık 2026 · Uygulama öncesi plan. [M4c dağıtım sözleşmesi](../04c-platform/delivery.md), [özel çalışma kılavuzu](../../../runbooks/private.md) ve [karar önerisi](../../../decisions/0016-application-access.md) birlikte uygulanacak. Buradaki süreler saha için sınanacak tasarım hedefleridir.
+M4d-04, M4d-05, M4d-06, M4d-12 · T01, T09, T12, T16, T19, T40, T52–54, T60. 25 Aralık 2026 · Uygulama öncesi plan. [M4c dağıtım sözleşmesi](../04c-platform/delivery.md), [özel çalışma kılavuzu](../../../runbooks/private.md) ve [karar önerisi](../../../decisions/0016-application-access.md) birlikte uygulanacak. Buradaki süreler saha için sınanacak tasarım hedefleridir.
 
-## M4d-04 · CX22’den kuruluma
+## M4d-04 · Tek sunucuyla üretime başlangıç
 
-**Mevcut beyan.** Hesap sahibi bir CX22 oluşturdu. Proje, bölge, boyut, işletim sistemi, bağlı ağlar, disk verisi ve erişim koşulları henüz incelenmedi. Bu plan sunucuya erişmez. [Mevcut modül](../../../../infra/hetzner/main.tf) dört yeni özel düğüm ve önceden hazırlanmış imaj bekler. Eldeki sunucuya doğrudan uygulama.
+25 Aralık 2026 · M4d-04, M4d-12 · `a4cb814` üzerine plan değişikliği. Platform, finans ve operasyon. [Kabul deneyleri](qualification.md), [T52 ve T60](../../acceptance.md#m4d-plan). Yalnız doküman güncellemesi. Gerçek makine, bölge, fiyat teklifi, yük ve kurtarma deneyi açık. Gerekirse önceki taslağa dönerken çalışan altyapıyı veya durumu değiştirme.
 
-| Seçenek | Kullanım | Sınır ve maliyet |
+**Hedef bir CX23.** Düşük hacimli, kritik olmayan ilk bildirim için tek üretim sunucusu planla. Gerekirse önce CX33’e yükselt. Sunucu arızası, bakım ve yeniden boyutlandırma sırasında panel, API, kuyruk işçisi, geri bildirim ve veritabanı birlikte durabilir. Ürün kendi çıkış kuyruğunda özgün niyeti, süreyi ve tekrar anahtarını korur. Süresi geçen işi veya sonucu bilinmeyen teslimi otomatik tekrarlamaz. Giriş kodu gibi kesintiye duyarlı bir iş için [M4-05](../04-rollout/README.md) kabulü ayrıca gerekir.
+
+### Dört sunucu nereden geliyor?
+
+[OpenTofu modülünde](../../../../infra/hetzner/main.tf) `sizes` tam dört rol bekler. `local.hosts` her role ayrı özel IP verir ve `for_each` her biri için bir sanal makine tanımlar. Genel IPv4 ve IPv6 kapalıdır. Bu tasarım rol ve arıza etkisini ayırır. Her rolden yalnız bir örnek olduğu için kendi başına yüksek kullanılabilirlik sağlamaz. Aynı sunucu tipini dört kez seçmek yine dört makine oluşturur. [Çevrimdışı örnekte](../../../../infra/hetzner/network.tftest.hcl) iki CX23 ve iki CX33 kullanılması bir kapasite ölçümü değildir.
+
+| Mevcut rol | Tek CX23’te karşılığı | Korunacak sınır |
 | --- | --- | --- |
-| Mevcut CX22 | İlk tercih, uygunluğu doğrulanmışsa yalnız geçici test. Korumalı özel erişimden aynı makinedeki ayrı hizmet kullanıcılarıyla panel, API, işçi ve yerel PostgreSQL. Sentetik `sink`. | Aynı arıza ve yönetim alanı. Dış yedek, erişim geçidi ve sır kaynağı ayrıca gerekir. Kapasite veya bağımsız kurtarma kanıtı sağlamaz. |
-| Ayrı test projesi | Ağ geçidi, panel, uygulama ve veritabanı için M4c topolojisi. Gerçek VPN, dış kimlik, sır servisi ve gözlem. CX22 uygunsa tek bir özel rol için korunarak dahil edilebilir. | Onaylı dört düğüm, dış erişim, yedek ve izleme maliyeti. Tek makineli denemede atlanan sınırlar burada zorunlu. |
-| Ayrı üretim projesi | Ayrı güven kökü, adresleme, veritabanı ve erişim kayıtları. Aynı imzalı paket. Tek üretim kapsamı için ayrı süreçler. | Tek düğüm kaybı hedef süreyi aşıyorsa ikinci geçit, veritabanı yedeği ve bağımsız arıza alanı olmadan açma. |
+| `gateway` | WireGuard, sunucu kuralları ve yerel TCP aktarımı | Ayrı ürün ve personel ağları. İnternetten yalnız VPN girişi. |
+| `panel` | Ayrı kullanıcıyla personel HTTPS hizmeti | Sadece personel ağından, kurumsal kimlik ve MFA. Üretimde editör anahtarı yok. |
+| `application` | API, işçi ve intake ayrı süreç, kullanıcı ve sır dizinlerinde | API’ye AWS yetkisi verilmez. Gönderme ve olay alma rolleri ayrıdır. |
+| `database` | Yerel PostgreSQL 16, hizmet ve personel için ayrı yetkiler | Genel veya doğrudan VPN erişimi yok. Yerel TLS, doğrulanan ad, RLS ve ayrı geçiş sahibi. |
+
+**Makine sınırı.** Hizmetler cgroup kaynak sınırları ve ayrı kullanıcılarla çalışır. Aynı çekirdeği ve diski paylaşırlar. Makine yöneticisinin ele geçirilmesi tüm yerel rolleri etkileyebilir. Güven kökü, yayın onayı, sağlayıcıyı durdurma, denetim arşivi, alarm ve kurtarma erişimi makineden bağımsız kalır. Kurumun ortak OIDC, sır ve sertifika hizmetlerini tercih et. Yoksa uygun yönetilen hizmet maliyetini bütçeye ekle. CX23 üzerinde ayrı bir kimlik platformu, OpenBao kümesi, CI derlemesi ve tam izleme yığını çalıştırma. Bir adet HodeConnect üretim VM’i hedeflenir. Harici bağımlılıkların hazır veya ücretsiz olduğu varsayılmaz.
+
+**Yazılım sınırı.** [İmzalı plan](../../../../src/platform/plan.ts) ve [uygulama kaydı](../../../../src/access/registry.ts) üretimde tek kapsamı zorunlu tutar. İlk açılış bir ürünle sınırlıdır. İkinci ürün aynı sunucuya ancak kendi ayrı süreç, port, veri, plan ve kimlik sınırlarıyla ve iki ürünlü kapasite ölçümü geçerse eklenebilir. Düşük trafik, bu sınırları veya [mevcut üretim denemesi koşullarını](../../../runbooks/rollout.md) kaldırmaz.
+
+### Aylık maliyet
+
+25 Aralık 2026 · [Hetzner CX fiyat sayfasında](https://www.hetzner.com/cloud/cost-optimized/) görülen IPv4 dahil, KDV hariç başlangıç tutarlarıyla örnek. CX23 ve CX33 bu kontrolde siparişe açık görünmedi. Seçili konumun gerçek sipariş ve yeniden boyutlandırma teklifini uygulama gününde doğrula. Mevcut makineye veya hesaba ait bir fatura okunmadı.
+
+| Almanya veya Finlandiya, EUR/ay | CX23 | CX33 |
+| --- | ---: | ---: |
+| Paylaşımlı vCPU / RAM / ilan edilen NVMe | 2 / 4 GB / 40 GB | 4 / 8 GB / 80 GB |
+| VM ve bir genel IPv4 | 5,99 | 8,99 |
+| Gönderilmeden önce şifrelenen yedekler için örnek [BX11](https://www.hetzner.com/storage/storage-box/) | 3,20 | 3,20 |
+| **VM + örnek dış depolama** | **9,19** | **12,19** |
+| İsteğe bağlı Hetzner sunucu yedeği de eklenirse yaklaşık toplam | 10,29 | 13,89 |
+
+- Mevcut onaylı dış yedek deposu yeterliyse ikinci depolama paketi alma. [Otomatik sunucu yedeği](https://docs.hetzner.com/cloud/billing/faq/) VM bedelinin %20’sidir. İsteğe bağlı yedek ücretini hesaplarken [IPv4 için 0,50 EUR](https://docs.hetzner.com/general/infrastructure-and-availability/ipv4-pricing/) sunucu bedelinden düşüldü. Bu yedek veritabanı kurtarma planının yerine geçmez.
+- Aynı fiyat varsayımıyla dört özel VM örneği için yalnız sunucu bedeli ayda yaklaşık 27,96 EUR olur. Harici ağ geçidi ve yedekler ayrıca hesaplanır. Test ortamı ayrı projede, yalnız prova ve terfi süresince çalışır. Saatlik kaynakları ayrıca bütçele. [Kapatılmış ancak silinmemiş sunucu ücretlenir](https://docs.hetzner.com/cloud/billing/faq/). Üretim verisi veya mevcut CX22 otomatik silinmez.
+- Ayda 1.500–3.000 tek alıcılı gönderim için [SES](https://aws.amazon.com/ses/pricing/) ücretli birim maliyeti temel tarifede 0,15–0,30 USD, Essentials’ta 0,24–0,48 USD. [KMS](https://aws.amazon.com/kms/pricing/), SNS/SQS, trafik, loglar, alarm, sır ve kimlik hizmetleri, ilave saklama, kur ve vergiler hariç. Toplam harcamayı açılıştan önce ayrı kalemlerle kaydet. Dış harcama yetkisi bu belgeyle verilmez.
+
+### Devralma ve kurulum
+
+**Envanter açık.** Önceden oluşturulduğu bildirilen makine CX22, yeni hedef CX23. Gerçek tip ve bölgeyi yetkili envanterden doğrula. Mevcut makine CX23 ise tekrar oluşturma. CX22 ise aynı konumda uyumlu ve uygun fiyatlı yerinde geçiş seçeneğini incele. Stok yoksa önce mevcut makinenin eşdeğer koşulları sağlayıp sağlamadığını ölç. Sağlayamıyorsa CX23 stok durumunu veya tek CX33 teklifini değerlendir. Onay olmadan planı değiştirme veya iki kalıcı makine ücreti başlatma.
 
 1. **Devralma.** Yetkili konsolda sahiplik, kaynak kimliği ve bölgeyi korumalı envantere bağla. Kamuya açık IP’ler, güvenlik duvarı, disk/bağlı depolama, mevcut hizmetler, erişim sorumlusu, yedek, veri sınıfı ve silme korumasını kaydet. Kaynağın başka bir amaca hizmet ettiği görülürse olduğu gibi bırak. Mevcut kurulum için tutarlı yedek ve ayrı hedefe geri yükleme kanıtı iste.
 2. **Maliyet ve yönetim.** Sunucular, varsa ek genel IP ve geçit, yedek ve depolama, trafik, günlükler, sır servisi, nöbet, vergi ve sağlayıcı maliyetini kalem kalem aylık sınırla karşılaştır. [M0-02…04](../00-scope/README.md) bölge, bütçe, RTO, RPO ve sorumluları kaydeder. Kaynak fiyatlarını uygulama gününde doğrula.
-3. **Durum yönetimi.** Önce salt okunur envanter olarak modelle. Sahiplik devri gerekiyorsa ayrı, kilitli ve [şifreli OpenTofu durumu](https://opentofu.org/docs/language/state/encryption/) içinde kaynağı mevcut özellikleriyle eşleştir. Önce sıfır değişiklik gösteren bir plan bekle. Sonraki her değişikliği ayrı incele. Beklenmedik yeniden oluşturma, IP veya disk kaybı, koruma kaldırma ve silme planını reddet. Küçük laboratuvar profili üretim doğrulamasını gevşetmez.
+3. **Durum yönetimi.** Önce salt okunur envanter olarak modelle. Sahiplik devri gerekiyorsa ayrı, kilitli ve [şifreli OpenTofu durumu](https://opentofu.org/docs/language/state/encryption/) içinde kaynağı mevcut özellikleriyle eşleştir. Önce sıfır değişiklik gösteren bir plan bekle. Sonraki her değişikliği ayrı incele. Beklenmedik yeniden oluşturma, IP veya disk kaybı, koruma kaldırma ve silme planını reddet. M4d uygulamasında ayrı bir tek sunucu profili ve bağımsız durum tanımla. Var olan dört düğümün kaynak adreslerini ve korumalarını koru. Dört düğümlü duruma tek sunucu planı uygulama. Yeni profil bir VM, taşıdığı dört rol ve izinli ağları envantere yazmalı. Var olan makineyi kullanırken ikinci bir VM oluşturma. Yeni kurulum ve devralma ayrı test edilir.
 4. **Sistem tabanı.** Desteklenen işletim sistemi, güncelleme ve geri dönüş penceresi, izole hizmet kullanıcıları, salt okunur imaj, kaynak ve disk sınırları, saat eşitleme, özel DNS, yeniden başlatma sonrası politika ve günlük maskelemesi. Yedekler ayrı erişimle şifrelenir. Otomatik yenileme ile yedek ve geri dönüş işlerini aynı anda çalıştırarak CPU, bellek, disk doluluğu, G/Ç beklemesi ve kuyruk yaşını ölç. M0 hedeflerine uymuyorsa sonraki kurulumda kapasiteyi değiştir. Yönetim konsolundan bağımsız kurtarma denenmeden genel erişimi keserek operatörü dışarıda bırakma.
-5. **Kurulum.** Ağ ve kurallar → sır kaynağı → hizmet ve personel şemaları → OIDC ve bağımsız denetim → kapalı API → sağlık ve sürüm kanıtı → sentetik işçi. [Teslim prosedürü](../../../engineering/delivery.md) dışında doğrudan sunucuda derleme, Git kimliği veya kişisel AWS oturumu kullanma.
+5. **Kurulum.** Ağ ve kurallar → sır kaynağı → hizmet ve personel şemaları → OIDC ve bağımsız denetim → kapalı API → sağlık ve sürüm kanıtı. Yalnız yalıtılmış test projesinde sentetik işçi başlat. Üretimde gönderim yetkisi ayrı açılır. [Teslim prosedürü](../../../engineering/delivery.md) dışında doğrudan sunucuda derleme, Git kimliği veya kişisel AWS oturumu kullanma.
+
+### Kapasite ve yükseltme
+
+Öngörü günde toplam 50–100 iletidir. [M0 ölçüm taslağı](../00-scope/decisions.md) ile kısa süreli yoğunluğu, yeniden denemeleri, yedeği ve geri bildirimleri ayrıca sına. İlk işletim ayarında gönderim eşzamanlılığı bir, veritabanı bağlantı havuzları süreç sayısına göre sınırlı, imaj ve günlük saklama boyutu sınırlı olsun. [Personel hizmetindeki](../../../../src/staff/main.ts) havuz başına 10 bağlantı sınırını süreçler toplamında denetle. Ağır rapor, arşiv ve yedek işlerini mümkün olduğunca farklı saatlerde çalıştır.
+
+**4 GB RAM için ilk ölçüm bütçesi.** İşletim sistemi, VPN ve hafif aracılara 700 MiB, PostgreSQL’in toplamına 900 MiB, panel, API, işçi ve intake süreçlerinin toplamına 1.200 MiB, geçici yedek ve bakım işlerine 300 MiB ayırmayı dene. Toplam 3.100 MiB. Bunlar ölçüm öncesi tahminlerdir. Gerçek kullanılabilir belleği, süreçlerin toplam tüketimini, dosya önbelleğini ve yoğun anları ölç. PostgreSQL bütçesini tek bir önbellek ayarına, Node.js bütçesini yalnız JavaScript yığınına eşitleme. Geri yükleme ve yük üretimini ayrı test hedefinde yürüt.
+
+| Karar | Ölçüm ve işlem |
+| --- | --- |
+| CX23 ile açılış | Ayrı, eş boyutlu test makinesinde 24 saat [M2-07 iş yükü](../../../engineering/performance.md), iki kat pik, geri bildirim, personel trafiği ve yedek aynı dönemde ölçülür. Bellek tükenmesi ve kayıp yok. Kabul p95 ≤250 ms, p99 ≤750 ms, geri bildirim p95 ≤60 sn. Üretimde gerçek değerleri yeniden izle. |
+| CX33 incelemesi | Öneri olarak iki ayrı yoğun dönemde 15 dakika boyunca CPU kullanımı %75’i aşarsa veya kullanılabilir RAM %20’nin altına düşerse kök nedeni belirle. Yerel kaynak yüzünden gecikme hedefi kaçarsa veya bellek tükenirse açılışı ya da genişlemeyi durdur. Sorgu, bağlantı, bellek ve sağlayıcı darboğazlarını ayır. Kapasite sorunu sürüyorsa CX33’e geç. |
+| Disk durumu | %70’te büyümeyi ve yedeği incele, %85’te acil müdahale et. WAL, veritabanı, günlük, imaj ve geri dönüş için yer ayır. Arşivlenmemiş WAL veya bekleyen iş silme. Disk sorunu için yalnız CPU ve RAM artırmak yeterli olmaz. |
+| İkinci düğüm | Arıza toleransı, veri ayrımı veya kurtarma hedefleri tek sunucuda sağlanamıyorsa doğru hizmeti ayır. CX33 de tek arıza noktasıdır. Yalnız veritabanını taşımak otomatik devralma sağlamaz. |
+
+**CX23 → CX33 bakım sırası.** [Hetzner Rescale](https://docs.hetzner.com/cloud/servers/faq/) için aynı mimari, konumda kapasite, mevcut disk boyutu, fiyat ve koruma özelliklerini kontrol et. Önceki boyuta dönüş gerekebileceğinden ilk tercih yalnız CPU ve RAM yükseltmesiyle 40 GB diski korumaktır. 80 GB’a büyütülürse dosya sistemi genişlemesini doğrula. Hetzner yerinde disk küçültmeyi desteklemez.
+
+1. Ürün sahibine bakım aralığını bildir. Yeni kabulü ve gönderimi durdur, teslim yetkisini kes. Devredilmiş veya belirsiz işleri sakla. Olay tüketimini son güvenli işleme kadar tamamla. Dış kuyrukta kalan olayların saklama süresini doğrula.
+2. [PostgreSQL taban yedeği ve WAL](https://www.postgresql.org/docs/16/continuous-archiving.html) makine dışında şifreli tutulmalı. Saklama ve kurtarma anahtarları ayrı yetkide olmalı. Makinenin yedek yazma erişimi eski sürümleri silememeli. Arşiv gecikmesini düşük trafikte de ölç. Son işlem konumu ve dış arşivi doğrula, yalıtılmış geri yükleme kanıtını kontrol et. Yedek ve bağımsız müdahale yolu doğrulanmadan ilerleme.
+3. Hizmetleri ve veritabanını temiz kapat, makineyi durdur ve boyutu değiştir. Yeniden açıldığında kimlik, ağ, VPN, güvenlik duvarı, saat, disk, PostgreSQL, sürüm ve iptalleri kontrol et. OpenTofu durumunu uzlaştır. Eski plana dönen beklenmedik küçültmeyi engelle.
+4. Intake ve olay birikimini kontrol et, gönderimsiz doğrulamayı çalıştır. [Kurtarma prosedürüyle](../../../runbooks/recovery.md) tutarsızlıkları gider, ardından izinli trafiği kademeli aç. Hata durumunda uyumlu eski boyuta dönüş mümkünse dene. Aksi halde yeni yalıtılmış hedefe geri yükle. Aynı anda iki gönderici başlatma.
+
+**Kesinti kabulü.** VM tümüyle kaybedildiğinde dış gözlem alarm vermeli. Ayrı yetkili operatör AWS gönderimini kesebilmeli ve yedeği temiz hedefte açabilmeli. M0-04 için güvenli okumaya kadar süreyi, güvenli gönderime kadar süreyi ve arşivde eksik kalan veri aralığını ayrı raporla. %99,9 erişilebilirlik ve 15 dakikada okuma yerel taslak hedefleridir. Tek makineyle kanıtlanmış taahhüt sayılmaz. Kabul edilen süre veya veri kaybı sınırı sağlanamıyorsa ilk açılışı beklet.
 
 ## Özel ağ ve gerçek VPN
 
@@ -24,22 +77,23 @@ M4d-04, M4d-05, M4d-06 · T01, T09, T12, T19, T40, T52–54. 25 Aralık 2026 · 
 
 ~~~mermaid
 flowchart LR
-  Staff[Kurumsal cihaz] -->|Personel VPN| VPN[Ortamın dış VPN ucu]
-  Remote[Uzak ürün sunucusu] -->|Ürün VPN| VPN
-  VPN --> GW[Özel geçit]
-  Internal[Onaylı yerel ürün] --> GW
-  GW -->|HTTPS| Panel[Panel]
-  GW -->|TCP ve mTLS| Relay[Uygulama makinesinde TCP aktarımı]
-  Relay --> API[Loopback API]
-  Panel --> DB[(Özel PostgreSQL)]
-  API --> DB
-  Worker[İşçi ve intake] --> DB
-  Worker --> Exit[Denetimli dış çıkış]
-  Exit --> AWS[İzinli bölgesel AWS uçları]
+  Staff[Kurumsal cihaz] -->|Personel VPN| VPN
+  Remote[Ürün sunucusu] -->|Ürün VPN| VPN
+  subgraph VM[Tek CX23]
+    VPN[WireGuard ve sunucu kuralları] -->|Personel adresi| Panel[HTTPS panel]
+    VPN -->|Ürün adresi| Relay[TCP aktarımı]
+    Relay -->|mTLS| API[Loopback API]
+    Panel --> DB[(PostgreSQL)]
+    API --> DB
+    Worker[İşçi ve intake] --> DB
+  end
+  Worker -->|İzinli çıkış| AWS[SES ve SQS]
+  DB -->|Şifreli yedek ve WAL| Backup[Dış arşiv]
+  Monitor[Bağımsız izleme] -.-> VPN
 ~~~
 
 - Ayrı projelere çakışmayan özel ağ ve tünel adresleri ata. Ev/ofis, ürün ve konteyner adresleriyle çakışmayı önceden denetle. Ortamlar arası varsayılan rota oluşturma. Ortam başına ayrı özel ad çözümleyici ve sunucu sertifikası kullan. Dış posta DNS’i ile özel servis adlarını ayrı yönet.
-- Referans çözüm [WireGuard](https://www.wireguard.com/) kullanan bağımsız yönetilen bir uçtur. Mevcut dış geçit yoksa yalnız VPN trafiği için ayrı uç ve maliyet planı oluştur. Dört özel düğümün hiçbirine genel adres ekleme. Dış ucun ilgili özel ağa ulaşabildiğini ve dönüş rotasının doğru olduğunu göster. Yetkisiz geçiş ve ağlar arası iletimi kapat. Ürün ve personel için ayrı arayüz, adres havuzu ve kurallar kullan.
+- Tek sunucu profilinde [WireGuard](https://www.wireguard.com/) aynı CX23 üzerinde çalışır. Genel IPv4’ten yalnız izin verilen VPN UDP portlarını aç. Ürün ve personel için ayrı arayüzler, adresler ve erişim kuralları tanımla. Ağlar arası geçişi engelle. Özel servisleri yalnız ilgili arayüzden erişilebilir yap. Hetzner özel ağına bağlanan ilave iş yüklerinde de eşdeğer TLS ve kaynak kısıtlarını uygula. Mevcut dört özel düğüm profili ayrıca yönetilen bir dış geçit gerektirmeye devam eder.
 - Her cihaz veya iş yükü kendi anahtar çiftini üretir. Yetkili kayıt, sahibi, bitişi ve dar `AllowedIPs` ile bağlanır. Anahtarı paylaşma. Cihaz kaybı ve ayrılmada eş kaydını iki uçta kaldır, aktif akışı kes, oturumları iptal et. VPN içinde de insan için kurum OIDC ve güçlü ikinci faktör, uygulama için mTLS ve Bearer zorunlu. [Kimlik temelli erişim ilkesi](https://csrc.nist.gov/pubs/sp/800/207/final) geçerlidir.
 - Yetkili kişi için ayrı yönetim yolu ve süreli erişim. Genel SSH, demo ve veritabanı portları kapalı. Sunucu erişimi kesildiğinde ikinci sorumlu konsol üzerinden son kurallara dönebilmeli. Yeni bağlantıdan doğrulamadan eski yönetim yolunu kaldırma.
 
@@ -49,10 +103,10 @@ flowchart LR
 
 | Kaynak | İzinli hedef ve protokol | Sınır |
 | --- | --- | --- |
-| İnternet | Sadece dış VPN ucuna seçilen UDP portu | Örnek 51820. Sabit eşler için kaynak kısıtı. Panel, API ve yönetim doğrudan kapalı |
-| Personel ağı | Ortama ait panel HTTPS 443 → özel 8443 | [Panel](../../../../src/staff/main.ts) tüm arayüzlerde dinleyebildiğinden yalnız geçit kaynağını kabul et |
+| İnternet | Sadece CX23’teki VPN uçlarına seçilen UDP portları | Örnek 51820 ve 51821. Sabit eşler için kaynak kısıtı. Panel, API ve yönetim doğrudan kapalı |
+| Personel ağı | Ortama ait panel HTTPS 443 → özel 8443 | [Panel](../../../../src/staff/main.ts) bugün tüm arayüzlerde dinlediği için tek sunucu profilinde özel dinleme adresini zorunlu kıl. 8443 dış bağlantılarını engelle |
 | Ürün ağı | Atanmış özel API adı TCP 443 → uygulama makinesi aktarımı → `127.0.0.1:HC_PORT` | TLS [API’de](../../../../src/main.ts) sonlanır. Panel, PostgreSQL ve komşu ürün erişimi yok |
-| Ayrı yönetim ağı | Süreli ve kayıtlı işletim erişimi | Yalnız izinli hedef ve rol. Kalıcı ortak yönetici anahtarı yok |
+| Ayrı yönetim ağı | Personel kullanıcılarından ayrılmış, süreli ve kayıtlı işletim erişimi | Yalnız izinli hedef ve rol. Kalıcı ortak yönetici anahtarı yok |
 | Panel, API, işçi ve intake | Gerekli veritabanlarına TCP 5432, `verify-full` | Servise özel rol, zorunlu satır politikası, şema sahibi ayrı. Panelin katalog erişimi yalnız development `sink` için özel mTLS |
 | Kimlik aracıları | Kendi ortamının sır/sertifika servisine TLS | Sadece tanımlı yollar. API süreci ve tarayıcı bulut yetkisi almaz |
 | İşçi, intake ve bağımsız kontrolcü | Denetimli çıkış üzerinden ayrı HTTPS 443 izinleri | İşçi SES, intake SQS, kontrolcü onaylı sağlık sorguları. Geçici rol alma işini ilgili kimlik aracısı yapar |
@@ -62,7 +116,7 @@ flowchart LR
 
 ## M4d-05 · Sırlar ve ilk kayıt
 
-**Referans.** Ayrı bir güven alanında [OpenBao KV v2](https://openbao.org/docs/secrets/kv/kv-v2/) ve [PKI](https://openbao.org/docs/secrets/pki/). Çevrimdışı kök, ortam ve kullanım amacına ayrılmış ara otoriteler. Sır sunucusunun kendi TLS güveni ve kilit açma materyali kendisine erişmeye bağlı olamaz. Üretimde ayrıca yönetilen hizmet veya bağımsız arıza alanlarında [çoğunlukla çalışan depolama](https://openbao.org/docs/configuration/storage/raft/), şifreli dış yedek, [ayrı kurtarma sorumluları](https://openbao.org/docs/concepts/seal/) ve [iki denetim hedefi](https://openbao.org/docs/audit/) için bütçe gerekir. Tek CX22 üzerinde üretim sır kasası kurma.
+**Referans.** Ayrı bir güven alanında [OpenBao KV v2](https://openbao.org/docs/secrets/kv/kv-v2/) ve [PKI](https://openbao.org/docs/secrets/pki/). Çevrimdışı kök, ortam ve kullanım amacına ayrılmış ara otoriteler. Sır sunucusunun kendi TLS güveni ve kilit açma materyali kendisine erişmeye bağlı olamaz. Üretimde ayrıca yönetilen hizmet veya bağımsız arıza alanlarında [çoğunlukla çalışan depolama](https://openbao.org/docs/configuration/storage/raft/), şifreli dış yedek, [ayrı kurtarma sorumluları](https://openbao.org/docs/concepts/seal/) ve [iki denetim hedefi](https://openbao.org/docs/audit/) için bütçe gerekir. Bu hizmeti tek üretim VM’inin dışında tut. HodeConnect’e özel yeni bir kasa kümesi varsayılmıyor. Kuruluş hizmetinin kullanılabilirliği veya uygun yönetilen alternatif ve ücreti M4d-05’te doğrulanır.
 
 1. **Yetkilendir.** Kayıt yetkilisi ortam, kapsam, iş yükü, dağıtım kimliği, amaç ve süreyi bağımsız envantere bağlar. Ağ ve makine kimliği önceden doğrulanır. Ürün başına ayrı gönderici, okuma ve olay tüketicisi profilleri oluştur. Sır yazan, politika onaylayan ve çalıştıran yetkileri ayır.
 2. **İlk teslim.** Ayrı dağıtım kanalıyla sunucuya sabit güven kökü ve kısa süreli, bir defalık [sarmalanmış](https://openbao.org/docs/concepts/response-wrapping/) kayıt yetkisi sağla. Öneri, kapsama özel [AppRole](https://openbao.org/docs/auth/approle/) ile yalnız ilk kayıt, ardından ayrı [makine sertifikası](https://openbao.org/docs/auth/cert/) ile yenileme. İş yükü kimliğini başvurudaki serbest addan alma. Tüketilmiş veya süresi geçmiş teslimi iptal edip yeni işlem aç. Portal, e-posta, CI günlükleri veya OpenTofu durumundan sır aktarma.
@@ -82,4 +136,4 @@ flowchart LR
 4. **Etkinleştir.** Korumalı dosyaları aynı dizinde atomik değiştir. Bellekteki bağlamı da yenile. Desteklemeyen süreçleri sağlıklı ikinci örnekle sırayla değiştir, eski bağlantıları boşalt. Kalıcı HTTP bağlantısı dahil her istekte güncel izin, süre ve iptali denetle. Önceki kimlik süresi bitince veya iptal edilince hemen geçersizdir. Eski oturumdan yeni hak edinilemez. Kök geçişi ayrı güven paketi, çift doğrulama ve eski kökün kaldırılması provası gerektirir.
 5. **Kesinti.** Kayıt veya kasa erişilemezse yeni yetki verme. Sadece son doğrulanmış politika, geçerli sertifika, anahtar ve güncel iptal kaydı birlikte yeterliyken hizmet sürer. Süre bitince kapat ve bağımsız uyar. Sızıntıda örtüşme yoktur. Sertifikayı ve ilişkili kayıt yetkisini iptal et, mahremiyet incelemesi aç, oturumları kapat ve yeniden kayıt iste.
 
-**Kanıt ve dönüş.** [Ağ plan testleri](../../../../infra/hetzner/network.tftest.hcl), [özel hizmet](../../../../test/private.test.ts), [platform](../../../../test/platform.test.ts) ve [canary](../../../../test/rollout.test.ts) senaryoları genişletilir. Gerçek laboratuvarda iki istemci, iki API örneği, farklı ağlar, iki yenileme, uygulama yeniden başlatma, bağlantı kaybı, kasa kilidi, geri dönüş ve gecikmiş sürüm denenir. Erişim matrisini hem izinli hem reddedilen akışlarla doğrula. Yetkili konsoldan son bilinen ağ kurallarını geri yükle. İptal edilmiş kimliği veya eski yetkili yedeği etkinleştirme. [Kabul](qualification.md) için süre ve başarısızlık kaydı gerekir.
+**Kanıt ve dönüş.** [Ağ plan testleri](../../../../infra/hetzner/network.tftest.hcl), [özel hizmet](../../../../test/private.test.ts), [platform](../../../../test/platform.test.ts) ve [canary](../../../../test/rollout.test.ts) senaryoları genişletilir. Gerçek laboratuvarda iki istemci, iki API süreci, farklı ağlar, iki yenileme, uygulama yeniden başlatma, bağlantı kaybı, kasa kilidi, geri dönüş ve gecikmiş sürüm denenir. Tek makinedeki iki süreç bağımsız donanım kanıtı sağlamaz. Erişim matrisini hem izinli hem reddedilen akışlarla doğrula. Yetkili konsoldan son bilinen ağ kurallarını geri yükle. İptal edilmiş kimliği veya eski yetkili yedeği etkinleştirme. [Kabul](qualification.md) için süre ve başarısızlık kaydı gerekir.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-04, M4d-12** · [Plan one CX23 for the first low-volume production workload](docs/roadmap/phases/04d-application-access/infrastructure.md), including off-host recovery, budget and CX33 rescale criteria. The existing four-node OpenTofu module remains unchanged.
+
 - **25 December 2026 · M4d-01…12** · [Proposed application identity, private connectivity and routing plan](docs/roadmap/phases/04d-application-access/README.md) and [new acceptance criteria](docs/roadmap/acceptance.md#m4d-plan). Documentation only. No API, database, network or deployment change.
 - **M3-01, M3-05** · [Stockholm SES access granted](docs/roadmap/phases/03-ses/qualification.md#production-access-granted). The existing sandbox launcher rejects this account. Application dispatch remains closed.
 

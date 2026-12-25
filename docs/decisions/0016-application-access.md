@@ -67,8 +67,14 @@ flowchart TB
 25 Aralık 2026 · `359d440` ile karşılaştırma. Bu bir plan incelemesidir. Bağımsız güvenlik ve üretim kararı açıktır.
 
 - **M4d-01, 02.** Yeni uygulama henüz bir personel kapsamı taşımıyor. Oluşturmayı mevcut herhangi bir `admin` kaydına bağlamak komşu projelere hak verir. Proje yetkisi, ilk yönetici ataması ve uygulama seçimi ayrı denetlenir.
-- **M4d-04…06.** Özel IP’li bir sunucu kendi başına internet VPN ucu sağlayamaz. Mevcut CX22 için yıkıcı yeniden kurulum olmadan laboratuvar, üretim için ayrı erişim sınırı planlandı. Kök güveni ve acil kurtarma aynı düğüme emanet edilmez.
+- **M4d-04…06.** İlk taslaktaki dört özel VM ve harici VPN geçidi varsayımı düşük başlangıç hacmi için aşağıdaki tek VM önerisiyle güncellendi. Kök güveni ve acil kurtarma aynı düğüme emanet edilmez.
 - **M4d-07…09.** AWS erişim durumu değiştiği için 0014 yeniden açıldı. Eski sandbox koşulu korunur. Birincil adresteki Null MX ve mevcut `ses-canary` alt alan adı şartı, ürün sahibi seçiminden önce çözülmelidir. [Sağlayıcı değerlendirmesi](../roadmap/phases/04d-application-access/providers.md) bu farkı açılış engeli sayar.
 - **M4d-10…12.** Panelden yapılan sunucu kontrolü ürünün kendi bağlantısını kanıtlamaz. Başarılı API erişimi de gönderim onayı sağlamaz. İptal öncesi devredilmiş iş, belirsiz teslim ve yedekten dönen izinler ayrı sınanır.
 
-**Yeniden açma koşulları.** Genel internetten ürün erişimi, dış müşteriler, DNS yazma yetkisi, yeni veri bölgesi, farklı güven kökü, ikinci gerçek adaptör, otomatik sağlayıcı geçişi, tek sunucuda üretim veya birden fazla üretim kapsamının birleştirilmesi. Sorumlular ilgili veri akışı, maliyet, bağımsız denetim ve geri dönüşü kayda geçirir.
+**Yeniden açma koşulları.** Genel internetten ürün erişimi, dış müşteriler, DNS yazma yetkisi, yeni veri bölgesi, farklı güven kökü, ikinci gerçek adaptör, otomatik sağlayıcı geçişi, daha yüksek erişilebilirlik gereksinimi veya birden fazla üretim kapsamının birleştirilmesi. Sorumlular ilgili veri akışı, maliyet, bağımsız denetim ve geri dönüşü kayda geçirir.
+
+## 25 Aralık 2026 · M4d-04 ve M4d-12 · Üretim yerleşimi
+
+**Plan tercihi.** Hesap sahibi düşük hacim ve maliyet nedeniyle tek CX23 ile başlamayı, ihtiyaçta CX33’e geçmeyi seçti. [Fiziksel yerleşim ve geçiş](../roadmap/phases/04d-application-access/infrastructure.md) dört mantıksal görevi bir sunucuda toplar. [0015](0015-staff-platform.md) kapsamındaki ortam, oturum ve yayın ayrımları korunur. Mevcut dört özel sunucu profili alternatif olarak kalır.
+
+**Bedel.** Aynı arıza alanı ve makine yöneticisine bağımlılık kabul öncesi raporlanır. Tek VM’in genel adresi yalnız VPN’e hizmet eder. Özel sunucular arasına konan fiziksel ağ sınırları yerelde ayrı süreç, rol, dinleme adresi ve güvenlik duvarı kurallarıyla uygulanır. Yedekleme, yetki iptali ve alarmın sunucu dışında çalışması gerekir. Kurtarma hedefleri veya hizmet ayrımı sağlanmazsa ek kaynak maliyetini tekrar değerlendir. Bu tercih üretimi açmaz.
