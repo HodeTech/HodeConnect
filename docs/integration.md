@@ -1,6 +1,6 @@
 # Bir ürünü HodeConnect’e bağlamak
 
-[Uçtan uca e-posta rehberi](integrations/email.md) ürün sunucusunu ve olay tüketicisini bağlar. Birlikte denemek için `pnpm demo:portal` ile [konsolu](http://127.0.0.1:3141/) ve [yeni paneli](https://127.0.0.1:3143/) açın. Port doluysa terminaldeki adresleri kullanın. Bu oturumda yalnız sentetik alıcı kullanın.
+[Uçtan uca e-posta rehberi](integrations/email.md) ürün sunucusunu ve olay tüketicisini bağlar. Birlikte denemek için `pnpm demo:portal` ile [konsolu](http://127.0.0.1:3141/) ve [yeni paneli](https://127.0.0.1:3143/) açın. Port doluysa terminaldeki adresleri kullanın. Bu oturumda yalnız sentetik alıcı kullanın. Uygulama ayarlarında çakışma olursa yerel değerleri sunucudakilerle karşılaştırın ve kaydetmeden önce güncel kaydı açın. Ürün API’sinin mesaj biçimi değişmedi.
 
 [Şablon kütüphanesi](integrations/template-library.md) ayrı bir yetkiyle veritabanında taslak kaydetmeyi, önizlemeyi ve yayınlamayı sağlar. Ürününüze özel metin ve marka için [katalog denemesini](integrations/catalog.md) izleyin. Tek alıcılı eski istekler geçerlidir. Keşif yalnız etkin izinleri gösterir. [İşçi](engineering/queue-worker.md) kuyruktaki mesajı kabul edildiği içerikle işler.
 

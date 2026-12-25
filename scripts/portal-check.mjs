@@ -586,6 +586,7 @@ async function run() {
   await admin.getByLabel("İş kaydı").fill("OPS-335");
   await click(admin, "Askıya al");
   let dropSave = true,
+    conflictSave = true,
     dropped = false,
     checked = false;
   await admin.route("**/staff/v1/command", async (route) => {
@@ -595,6 +596,9 @@ async function run() {
       const answer = await route.fetch();
       assert.equal(answer.status(), 200);
       await route.fulfill({ status: 503, json: {} });
+    } else if (action === "applicationSave" && conflictSave) {
+      conflictSave = false;
+      await route.fulfill({ status: 409, json: {} });
     } else if (action === "suspend" && !dropped) {
       const answer = await route.fetch();
       assert.equal(answer.status(), 200);
@@ -763,6 +767,19 @@ async function run() {
   await amount.fill("0,123456");
   await click(admin, "İleri");
   await admin.getByText("0,123456 USD", { exact: true }).waitFor();
+  await click(admin, "Geri");
+  assert.equal(await amount.inputValue(), "0,123456");
+  await click(admin, "İleri");
+  await admin
+    .getByRole("button", { name: "Kapalı oluştur", exact: true })
+    .click();
+  await confirmApp();
+  const conflict = admin
+    .locator(".app-form .attention")
+    .filter({ hasText: "Kayıt değişti" });
+  await conflict.waitFor();
+  assert(await conflict.evaluate((x) => document.activeElement === x));
+  assert.match(await conflict.innerText(), /0,123456 USD → /);
   await click(admin, "Geri");
   assert.equal(await amount.inputValue(), "0,123456");
   await click(admin, "İleri");

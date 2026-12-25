@@ -265,9 +265,6 @@ a.signin {
   border-radius: 10px;
   color: #104f47;
 }
-#drawer .tools {
-  padding-block: 16px;
-}
 output {
   color: var(--muted);
   font-size: 14px;

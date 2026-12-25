@@ -565,6 +565,10 @@ export function tasks(ui, view, user, navigate) {
     const bills = d.costs.filter((v) => v.invoiced != null);
     if (finance) financeSummary(root, d, bills, costs, entries);
     for (const v of d.costs) {
+      const reconciliation =
+        v.difference === "0"
+          ? t("Tutarlar eşleşiyor", "Reconciled")
+          : t("Farkı inceleyin", "Review difference");
       const bill = box(
         "stack invoice",
         box(
@@ -578,9 +582,7 @@ export function tasks(ui, view, user, navigate) {
             "span",
             v.invoiced == null
               ? t("Fatura bekleniyor", "Awaiting invoice")
-              : v.difference === "0"
-                ? t("Tutarlar eşleşiyor", "Reconciled")
-                : t("Farkı inceleyin", "Review difference"),
+              : reconciliation,
             v.invoiced == null || v.difference !== "0"
               ? "pill review"
               : "pill active",

@@ -11,9 +11,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
+const env = { ...process.env, PATH: "/usr/bin:/bin:/usr/local/bin" };
 const dirty = process.argv[2] === "--allow-dirty";
 const run = (cmd, args) =>
   execFileSync(cmd, args, {
+    env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
@@ -77,7 +79,7 @@ try {
   try {
     const key = join(ephemeral, "key.pem");
     const cert = execFileSync(
-      "openssl",
+      "/usr/bin/openssl",
       [
         "req",
         "-newkey",
@@ -116,7 +118,7 @@ try {
       readFileSync("scripts/image-smoke.mjs", "utf8"),
       record.artifact,
     ],
-    { input: tls, timeout: 60000, stdio: ["pipe", "inherit", "inherit"] },
+    { env, input: tls, timeout: 60000, stdio: ["pipe", "inherit", "inherit"] },
   );
   console.log(
     JSON.stringify({

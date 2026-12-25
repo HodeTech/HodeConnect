@@ -30,7 +30,7 @@ export const decision = z.strictObject({
   expires: z.iso.datetime(),
 });
 function requireState(valid) {
-  if (!valid) throw Error("Installation held");
+  if (!valid) throw new Error("Installation held");
 }
 function authorize(plan, input, trust) {
   const d = decision.parse(input);
@@ -150,6 +150,36 @@ async function install(db, check) {
     });
   }
 }
+async function verifyPredecessor(db, d) {
+  const {
+    rows: [latest],
+  } = await db.query(
+    "select * from hc_release.log order by sequence desc limit 1",
+  );
+  const { rows: active } = await db.query(
+    "select decision from hc_release.log where status='observed' order by sequence desc limit 2",
+  );
+  requireState(
+    !latest ||
+      (["observed", "reconciled"].includes(latest.status) &&
+        d.sequence > Number(latest.sequence)),
+  );
+  requireState(d.previous === (active[0]?.decision.image ?? null));
+  if (d.kind === "rollback")
+    requireState(
+      active[1]?.decision.image === d.image &&
+        active[1].decision.revision === d.revision,
+    );
+  else
+    requireState(
+      (
+        await db.query(
+          "select 1 from hc_release.log where status='observed' and decision->>'image'=$1 limit 1",
+          [d.image],
+        )
+      ).rowCount === 0,
+    );
+}
 export async function deploy(db, value, input, trust, supervise) {
   const plan = validatePlan(value);
   const d = authorize(plan, input, trust);
@@ -176,34 +206,7 @@ export async function deploy(db, value, input, trust, supervise) {
     failed = false;
   try {
     await transaction(db, () => db.query(init));
-    const {
-      rows: [latest],
-    } = await db.query(
-      "select * from hc_release.log order by sequence desc limit 1",
-    );
-    const { rows: active } = await db.query(
-      "select decision from hc_release.log where status='observed' order by sequence desc limit 2",
-    );
-    requireState(
-      !latest ||
-        (["observed", "reconciled"].includes(latest.status) &&
-          d.sequence > Number(latest.sequence)),
-    );
-    requireState(d.previous === (active[0]?.decision.image ?? null));
-    if (d.kind === "rollback")
-      requireState(
-        active[1]?.decision.image === d.image &&
-          active[1].decision.revision === d.revision,
-      );
-    else
-      requireState(
-        (
-          await db.query(
-            "select 1 from hc_release.log where status='observed' and decision->>'image'=$1 limit 1",
-            [d.image],
-          )
-        ).rowCount === 0,
-      );
+    await verifyPredecessor(db, d);
     const pendingLock = async () => {
       const { rowCount } = await db.query(
         `select from hc_release.log where operation=$1 and status='pending'

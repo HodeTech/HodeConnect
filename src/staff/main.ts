@@ -1,4 +1,3 @@
-import { observeConnectionLoss } from "../access/database.js";
 import { X509Certificate } from "node:crypto";
 import { Pool } from "pg";
 import { join } from "node:path";
@@ -9,7 +8,11 @@ import { decode } from "../shared/json.js";
 import { privateDatabase } from "../access/keys.js";
 import { registry, scope, digest } from "../access/registry.js";
 import { protectedFile, tlsConfig } from "../access/tls.js";
-import { verifyPrivileges, verifyRuntime } from "../access/database.js";
+import {
+  observeConnectionLoss,
+  verifyPrivileges,
+  verifyRuntime,
+} from "../access/database.js";
 import { bind } from "../platform/plan.js";
 import { archive } from "./archive.js";
 import { synchronize, reconcile } from "./sync.js";

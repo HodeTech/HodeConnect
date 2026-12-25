@@ -150,7 +150,7 @@ export function verifyBinding(
       if (
         !key ||
         key.scopes.length !== 1 ||
-        (request && !request.spec.keys.some((k) => k === key.scopes[0])) ||
+        (request && !request.spec.keys.includes(key.scopes[0]!)) ||
         Date.parse(key.expiresAt) <
           ("until" in group ? Date.parse(group.until) : end)
       )
@@ -244,6 +244,31 @@ export async function bound(
   )
     throw new Problem(403, "forbidden");
 }
+async function verifyArchived(db: PoolClient, s: string, b: Binding) {
+  const request = b.policy.request;
+  if (request) {
+    await db.query("select pg_advisory_xact_lock_shared(78001,1)");
+    await db.query(
+      "select set_config('hc.anchor',$1,true),pg_advisory_xact_lock(78002,hashtext($1))",
+      [s],
+    );
+    if (
+      !(
+        await db.query(
+          "select from staff.requested where scope=$1 and revision=$2 and generation=$3 and operation=$4 and digest=$5",
+          [
+            s,
+            b.policy.revision,
+            request.generation,
+            request.operation,
+            b.policy.proposal,
+          ],
+        )
+      ).rowCount
+    )
+      throw new Error("Missing current archived request");
+  }
+}
 export async function publishBinding(pool: Pool, app: App) {
   const b = binding(app);
   if (!b) throw new Error("Missing binding");
@@ -252,28 +277,7 @@ export async function publishBinding(pool: Pool, app: App) {
     await db.query("begin;set local lock_timeout='3s'");
     const s = scope(app);
     const request = b.policy.request;
-    if (request) {
-      await db.query("select pg_advisory_xact_lock_shared(78001,1)");
-      await db.query(
-        "select set_config('hc.anchor',$1,true),pg_advisory_xact_lock(78002,hashtext($1))",
-        [s],
-      );
-      if (
-        !(
-          await db.query(
-            "select from staff.requested where scope=$1 and revision=$2 and generation=$3 and operation=$4 and digest=$5",
-            [
-              s,
-              b.policy.revision,
-              request.generation,
-              request.operation,
-              b.policy.proposal,
-            ],
-          )
-        ).rowCount
-      )
-        throw new Error("Missing current archived request");
-    }
+    await verifyArchived(db, s, b);
     await db.query(
       "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
       [s],

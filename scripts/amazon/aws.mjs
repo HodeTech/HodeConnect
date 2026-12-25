@@ -492,18 +492,22 @@ export async function checkAWS(app, bindings, call = aws) {
     Null: { "ses:Recipients": "false" },
     Bool: { "aws:SecureTransport": "true" },
   };
+  // IAM resource and recipient order is irrelevant. Preserve exact string equality.
+  const sameEntries = (actual, expected) =>
+    Array.isArray(actual) &&
+    actual.length === expected.length &&
+    new Set(actual).size === expected.length &&
+    expected.every((item) => actual.includes(item));
   const allowed =
     grant?.Condition?.["ForAllValues:StringLike"]?.["ses:Recipients"];
   requireCheck(
     grant?.Effect === "Allow" &&
-      Array.isArray(allowed) &&
-      isDeepStrictEqual([...allowed].sort(), [...recipients].sort()) &&
+      sameEntries(allowed, recipients) &&
       isDeepStrictEqual(grant.Condition, {
         ...condition,
         "ForAllValues:StringLike": { "ses:Recipients": allowed },
       }) &&
-      Array.isArray(grant.Resource) &&
-      isDeepStrictEqual([...grant.Resource].sort(), [...resources].sort()),
+      sameEntries(grant.Resource, resources),
     "gönderici yetkisi veya izinli alıcı",
   );
   return {
@@ -527,12 +531,12 @@ export async function checkAWS(app, bindings, call = aws) {
     ],
   };
 }
-export async function sessions(app, bindings) {
-  const grants = await checkAWS(app, bindings);
+export async function sessions(app, bindings, call = aws, folder = state) {
+  const grants = await checkAWS(app, bindings, call);
   async function role(name, statements) {
     const roleArn = "arn:aws:iam::" + app.route.account + ":role/" + name;
     // Pass the policy in a restricted temporary file rather than exposing mailboxes in argv.
-    const { Credentials: c } = await assume(roleArn, statements);
+    const { Credentials: c } = await assume(roleArn, statements, call, folder);
     requireCheck(
       c?.AccessKeyId?.startsWith("ASIA") &&
         c.SessionToken &&
@@ -562,8 +566,8 @@ export async function sessions(app, bindings) {
     until: Math.min(worker.expires, intake.expires) - 60000,
   };
 }
-async function assume(arn, statements) {
-  const dir = sessionFolder(state, "hc-policy-");
+async function assume(arn, statements, call, folder) {
+  const dir = sessionFolder(folder, "hc-policy-");
   try {
     const file = join(dir, "policy.json");
     const policy = JSON.stringify({
@@ -575,7 +579,7 @@ async function assume(arn, statements) {
       "Geçici AWS oturum politikası çok büyük. HC_SANDBOX_ADDRESSES ile daha az adres seçerek boyutu azaltabilirsiniz.",
     );
     writeFileSync(file, policy, { mode: 0o600, flag: "wx" });
-    return await aws(
+    return await call(
       "sts",
       "assume-role",
       "--role-arn",

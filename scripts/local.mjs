@@ -47,7 +47,7 @@ function childArguments() {
   ];
 }
 const usage =
-  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|platform|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
 if (
   (process.argv[2] === "--help" && !args.length) ||
@@ -58,16 +58,18 @@ if (
 }
 if (
   !(test || load || restore || review || bench || demo) ||
-  (load
-    ? !(
-        args.length === 0 ||
-        (args.length === 1 &&
-          ["smoke", "--full", "--soak", "--burst"].includes(args[0])) ||
-        (args.length === 2 &&
-          args[0] === "--burst" &&
-          ["1", "4"].includes(args[1]))
-      )
-    : args.length > Number(demo && !consoleDemo))
+  (process.argv[2] === "portal-perf"
+    ? args.length > 1 || (args.length === 1 && args[0] !== "--smoke")
+    : load
+      ? !(
+          args.length === 0 ||
+          (args.length === 1 &&
+            ["smoke", "--full", "--soak", "--burst"].includes(args[0])) ||
+          (args.length === 2 &&
+            args[0] === "--burst" &&
+            ["1", "4"].includes(args[1]))
+        )
+      : args.length > Number(demo && !consoleDemo))
 )
   throw new Error(usage);
 const project = demo ? process.argv[3] : undefined;

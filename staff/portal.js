@@ -193,14 +193,17 @@ const status = (key) =>
     accepted: t("Kabul edildi", "Accepted"),
     cancelled: t("İptal edildi", "Cancelled"),
   })[key] ?? key;
-const date = (value) =>
-  value
-    ? new Date(value).toLocaleString(english ? "en-GB" : "tr-TR", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "UTC",
-      }) + " UTC"
-    : t("Süresiz", "No end date");
+function date(value) {
+  if (!value) return t("Süresiz", "No end date");
+  const locale = english ? "en-GB" : "tr-TR";
+  return (
+    new Date(value).toLocaleString(locale, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "UTC",
+    }) + " UTC"
+  );
+}
 const loginLink = () => {
   const a = el(
     "a",
@@ -240,8 +243,7 @@ function pendingNotice(item, stop = false, draft) {
           pendingNotice();
           if (
             res.state === "applied" &&
-            draft &&
-            editVersion === draft.version &&
+            editVersion === draft?.version &&
             current === "controls"
           ) {
             dirty = false;
@@ -413,6 +415,37 @@ async function refresh() {
   user = next;
   schedule();
 }
+async function refreshAfterCommand(action, old, operation) {
+  if (
+    !["close", "switch", "accept", "decline", "extend", "result"].includes(
+      action,
+    )
+  ) {
+    try {
+      await refresh();
+    } catch (e) {
+      if (old === epoch)
+        signIn(
+          t("Oturum doğrulanamadı.", "Session unavailable.") +
+            (operation ? " · " + operation : ""),
+        );
+      throw e;
+    }
+  }
+}
+function checkPending(action, fields) {
+  if (
+    pending &&
+    action !== "stop" &&
+    !(
+      action === "close" &&
+      (fields.target === user.id || fields.target === "all")
+    )
+  )
+    throw Object.assign(new Error("Operation unavailable"), {
+      operation: pending,
+    });
+}
 async function command(action, fields = {}) {
   const write = [
     "applicationSave",
@@ -440,18 +473,7 @@ async function command(action, fields = {}) {
     "delete",
     "disable",
   ].includes(action);
-  if (
-    write &&
-    pending &&
-    action !== "stop" &&
-    !(
-      action === "close" &&
-      (fields.target === user.id || fields.target === "all")
-    )
-  )
-    throw Object.assign(new Error("Operation unavailable"), {
-      operation: pending,
-    });
+  if (write) checkPending(action, fields);
   const operation = write ? crypto.randomUUID() : undefined,
     old = epoch;
   let data;
@@ -469,22 +491,7 @@ async function command(action, fields = {}) {
     if (write && old === epoch) inFlight = undefined;
   }
   if (old !== epoch) throw new Error("Invalid portal state");
-  if (
-    !["close", "switch", "accept", "decline", "extend", "result"].includes(
-      action,
-    )
-  ) {
-    try {
-      await refresh();
-    } catch (e) {
-      if (old === epoch)
-        signIn(
-          t("Oturum doğrulanamadı.", "Session unavailable.") +
-            (operation ? " · " + operation : ""),
-        );
-      throw e;
-    }
-  }
+  await refreshAfterCommand(action, old, operation);
   return data;
 }
 function issue(e) {
@@ -1366,17 +1373,7 @@ function applicationList(fromControls = false) {
   }
   return grants;
 }
-function account() {
-  const root = box(
-    "stack",
-    el(
-      "h1",
-      !user.scope && user.grants.length
-        ? t("Ürün seçin", "Choose a product")
-        : title("account"),
-    ),
-    el("p", user.label + (user.role ? " · " + role(user.role) : "")),
-  );
+function invitations(root) {
   for (const offer of user.offers) {
     const info =
       offer.scope + " · " + role(offer.role) + " · " + date(offer.until_at);
@@ -1426,6 +1423,8 @@ function account() {
       ),
     );
   }
+}
+function roleRequests(root) {
   if (["editor", "operations", "finance", "support"].includes(user.role)) {
     const req = user.roleRequest;
     const card = box(
@@ -1525,6 +1524,20 @@ function account() {
       );
     root.append(card);
   }
+}
+function account() {
+  const root = box(
+    "stack",
+    el(
+      "h1",
+      !user.scope && user.grants.length
+        ? t("Ürün seçin", "Choose a product")
+        : title("account"),
+    ),
+    el("p", user.label + (user.role ? " · " + role(user.role) : "")),
+  );
+  invitations(root);
+  roleRequests(root);
   if (user.destinations?.length) {
     const other = box(
       "card",
@@ -1628,7 +1641,12 @@ async function logout(target) {
     await navigate("account");
   }
 }
-async function navigate(name, push = false, known = false, appView) {
+async function navigate(
+  name,
+  push = false,
+  known = false,
+  appView = undefined,
+) {
   if (!leave()) return;
   dirty = false;
   const old = epoch;

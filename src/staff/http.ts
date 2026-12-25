@@ -84,7 +84,6 @@ export function panel(
     if (!asset) throw new Denied(404);
     res.setHeader("content-type", asset.type + "; charset=utf-8");
     res.end(asset.bytes);
-    return;
   }
   const server = createServer(
     {

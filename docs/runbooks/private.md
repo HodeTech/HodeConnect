@@ -1,6 +1,6 @@
 # Private service rehearsal
 
-**Boundary.** [Decision 0007](../decisions/0007-qualification.md) permits synthetic local verification. Use `pnpm test` with OpenSSL and Docker for the [separate API and worker exercise](../../test/private.test.ts). It issues temporary certificates, uses a disposable database and confirms delivery through the local sink. No external network, identity provider, domain, cloud grant, long-term secret storage or provider is qualified here.
+**Boundary.** [Decision 0007](../decisions/0007-qualification.md) permits synthetic local verification. Use `pnpm test` with OpenSSL and Docker for the [separate API and worker exercise](../../test/private.test.ts). The [signed route test](../../test/provider-fixture.ts) also starts both processes with `HC_BINDING_DIR`. Mount a private copy of `ca.pem` for the worker with the same bytes as the API trust CA. The rehearsal issues temporary certificates, uses a disposable database and confirms delivery through the local sink. No external network, identity provider, domain, cloud grant, long-term secret storage or provider is qualified here.
 
 ## Provision and start
 

@@ -13,12 +13,29 @@ import { iso } from "../src/messages/model.js";
 import assert from "node:assert/strict";
 import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";
-import { platform, scoped, worker, services, gate } from "./private-fixture.js";
+import {
+  platform,
+  scoped,
+  worker,
+  services,
+  gate,
+  root as lookup,
+  material,
+} from "./private-fixture.js";
 import { certificateStatus, type Work } from "../src/staff/work.js";
 import { type TestContext } from "node:test";
 import { once } from "node:events";
 import { Pool } from "pg";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { fork } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  readFileSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+  chmodSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -49,10 +66,11 @@ export function installedWork(subject: string) {
   ])[0]!;
   return {
     app,
-    entitlements: async () => ({
-      live: [{ id: "sample-alerts-1", base: "sample-alerts-1", active: 1 }],
-      rights: ["messages.write", "messages.read"],
-    }),
+    entitlements: () =>
+      Promise.resolve({
+        live: [{ id: "sample-alerts-1", base: "sample-alerts-1", active: 1 }],
+        rights: ["messages.write", "messages.read"],
+      }),
   } as unknown as Work;
 }
 export async function switchRoute(
@@ -91,7 +109,13 @@ export async function switchRoute(
       "base64url",
     );
   const now = Date.now(),
-    trust = digest("root");
+    trust = digest(file("ca.pem").toString());
+  const save = (name: string, text: string) =>
+    writeFileSync(join(dir, name), text, { mode: 0o600 });
+  chmodSync(join(dir, "ca.pem"), 0o600);
+  save("registry", JSON.stringify([app]));
+  save("issuer.pem", pem(issuer));
+  save("root.pem", pem(root));
   async function publish(revision: number, route: string) {
     const spec = {
       name: "Worker",
@@ -150,19 +174,14 @@ export async function switchRoute(
     if (revision === 5) {
       await request(5, spec, false);
       leaf.generation++;
-      installBinding(
-        app,
-        {
-          policy,
-          leaf,
-          signature: signature(issuer, leaf),
-          approval: signature(root, policy),
-        },
-        pem(root),
-        pem(issuer),
-        1,
-        trust,
-      );
+      const binding = {
+        policy,
+        leaf,
+        signature: signature(issuer, leaf),
+        approval: signature(root, policy),
+      };
+      installBinding(app, binding, pem(root), pem(issuer), 1, trust);
+      save("binding.json", JSON.stringify(binding));
       await publishBinding(platform, app);
     }
   }
@@ -230,11 +249,29 @@ export async function switchRoute(
   await publish(5, "sink-secondary");
   assert.deepEqual(await write.submit(client, body, id), first);
   const second = await write.submit(client, body, randomToken());
-  for (const message of [first, second])
-    assert.equal(
-      await dispatch(send, app, new Sink(), undefined, message.id),
-      true,
-    );
+  assert.notEqual(first.id, second.id);
+  await mountedProcesses(
+    dir,
+    (mailPort) =>
+      createMailClient({
+        origin: "https://127.0.0.1:" + mailPort,
+        scope: s,
+        token,
+        tls: {
+          ca: file("ca.pem"),
+          cert: file("client.pem"),
+          key: file("client-key.pem"),
+        },
+      }).capabilities(),
+    async () =>
+      (
+        await scoped(
+          worker,
+          app,
+          "select from hm_message where state='delivered'",
+        )
+      ).length === 2,
+  );
   const rows = await scoped(
     worker,
     app,
@@ -386,4 +423,64 @@ export async function switchRoute(
   await recover("active", 6);
   await readonly.capabilities();
   await assert.rejects(mail.capabilities());
+}
+
+// A real process must reconstruct the signed generation from its restricted mount.
+async function mountedProcesses(
+  dir: string,
+  discover: (port: number) => Promise<unknown>,
+  delivered: () => Promise<boolean>,
+) {
+  const children: { role: string; mount: string }[] = [];
+  for (const role of ["api", "worker"] as const) {
+    const mount = join(dir, role);
+    mkdirSync(mount, { mode: 0o700 });
+    const save = (name: string, text: string) =>
+      writeFileSync(join(mount, name), text, { mode: 0o600 });
+    save("database", process.env["HC_" + role.toUpperCase() + "_DB"]!);
+    save("lookup", lookup.toString("base64url"));
+    save(
+      "payload.json",
+      JSON.stringify({
+        current: 1,
+        keys: { "1": material.toString("base64url") },
+      }),
+    );
+    children.push({ role, mount });
+  }
+  const run = ({ role, mount }: (typeof children)[number]) => {
+    const child = fork("dist/src/main.js", [], {
+      execArgv: [],
+      silent: true,
+      timeout: 20000,
+      env: {
+        HC_MODE: role,
+        HC_PRIVATE: "yes",
+        HC_PORT: "0",
+        HC_EPOCH: "1",
+        HC_REGISTRY: join(dir, "registry"),
+        HC_SECRETS_DIR: mount,
+        HC_BINDING_DIR: dir,
+        ...(role === "api" ? { HC_API_TLS_DIR: dir } : {}),
+      },
+    });
+    return { child, done: once(child, "exit") };
+  };
+  const running = children.map(run);
+  try {
+    const [msg] = await once(running[0]!.child, "message", {
+      signal: AbortSignal.timeout(10000),
+    });
+    assert.equal(msg.event, "listening");
+    await discover(msg.port);
+    for (let i = 0; i < 100; i++) {
+      if (await delivered()) return;
+      await delay(80);
+    }
+    assert.fail("No receipts from the bound worker");
+  } finally {
+    for (const { child } of running) child.kill("SIGTERM");
+    const exits = await Promise.all(running.map(({ done }) => done));
+    for (const [code] of exits) assert.equal(code, 0);
+  }
 }

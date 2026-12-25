@@ -16,7 +16,7 @@ export const files = [
 ];
 export const migrationCount = 14;
 export function migrations(read) {
-  const sql = files.map(read);
+  const sql = files.map((path) => read(path));
   const digest = (value) => createHash("sha256").update(value).digest("hex");
   const checksum = sql.map(digest);
   const bundle = digest(

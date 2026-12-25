@@ -36,6 +36,7 @@ mkdirSync(".local", { recursive: true, mode: 0o700 });
 const dir = mkdtempSync(resolve(".local/lab-"));
 const env = {
   ...process.env,
+  PATH: "/usr/bin:/bin:/usr/local/bin",
   HC_LAB_DIR: dir,
   HC_LAB_UID: String(process.getuid()),
   HC_LAB_MASTER: random(),

@@ -2,6 +2,34 @@
 import assert from "node:assert/strict";
 export async function measure(browser, origin, storageState) {
   const repetitions = process.argv.includes("--smoke") ? 3 : 30;
+  function report(groups, width, lang) {
+    for (const [group, rows] of Object.entries(groups)) {
+      const p75 = (key) =>
+        rows.map((r) => r[key]).sort((a, b) => a - b)[
+          Math.ceil(repetitions * 0.75) - 1
+        ];
+      console.log(
+        JSON.stringify({
+          width,
+          lang,
+          group,
+          repetitions,
+          lcp: p75("lcp"),
+          shift: p75("shift"),
+          interaction: p75("interaction"),
+          wizard: p75("wizard"),
+        }),
+      );
+      assert(
+        p75("lcp") > 0 &&
+          p75("lcp") <= 2500 &&
+          p75("shift") <= 0.1 &&
+          p75("interaction") <= 200 &&
+          p75("wizard") <= 2500,
+        "Browser budget exceeded",
+      );
+    }
+  }
   async function sample(width, lang) {
     const page = await browser.newPage({
       ignoreHTTPSErrors: true,
@@ -75,32 +103,7 @@ export async function measure(browser, origin, storageState) {
           groups[group].push({ ...data, wizard });
         }
       }
-      for (const [group, rows] of Object.entries(groups)) {
-        const p75 = (key) =>
-          rows.map((r) => r[key]).sort((a, b) => a - b)[
-            Math.ceil(repetitions * 0.75) - 1
-          ];
-        console.log(
-          JSON.stringify({
-            width,
-            lang,
-            group,
-            repetitions,
-            lcp: p75("lcp"),
-            shift: p75("shift"),
-            interaction: p75("interaction"),
-            wizard: p75("wizard"),
-          }),
-        );
-        assert(
-          p75("lcp") > 0 &&
-            p75("lcp") <= 2500 &&
-            p75("shift") <= 0.1 &&
-            p75("interaction") <= 200 &&
-            p75("wizard") <= 2500,
-          "Browser budget exceeded",
-        );
-      }
+      report(groups, width, lang);
     } finally {
       await page.close();
     }

@@ -133,7 +133,7 @@ export function validatePlan(value: unknown) {
     new URL(p.issuer).href !== p.issuer ||
     new Set([p.domain, p.monitor, new URL(p.issuer).hostname]).size !== 3
   )
-    throw Error("Environment mismatch");
+    throw new Error("Environment mismatch");
   return p;
 }
 // Independent, read-only machine identity supplied outside the candidate bundle.
@@ -166,12 +166,12 @@ export function bind(value: unknown, observed: unknown, input: unknown) {
         !a.workload || a.route.type !== p.route || !p.scopes.includes(scope(a)),
     )
   )
-    throw Error("Unapproved deployment");
+    throw new Error("Unapproved deployment");
   return p;
 }
 export function isolate(values: unknown[]) {
   const plans = values.map(validatePlan);
-  if (plans.length < 2) throw Error("Expected independent environments");
+  if (plans.length < 2) throw new Error("Expected independent environments");
   for (const key of [
     "environment",
     "project",
@@ -183,13 +183,13 @@ export function isolate(values: unknown[]) {
     "registry",
   ] as const)
     if (new Set(plans.map((p) => p[key])).size !== plans.length)
-      throw Error("Shared " + key);
+      throw new Error("Shared " + key);
   const hosts = plans.flatMap((p) => [
     p.domain,
     p.monitor,
     new URL(p.issuer).hostname,
   ]);
-  if (new Set(hosts).size !== hosts.length) throw Error("Shared hostname");
+  if (new Set(hosts).size !== hosts.length) throw new Error("Shared hostname");
   for (const p of plans)
     for (const d of p.destinations ?? [])
       if (
@@ -198,7 +198,7 @@ export function isolate(values: unknown[]) {
             target.domain === d.domain && target.scopes.includes(d.scope),
         )
       )
-        throw Error("Unknown destination");
+        throw new Error("Unknown destination");
   return plans;
 }
 
@@ -222,7 +222,7 @@ const peer = z
   .refine(
     (x) =>
       x.endsWith("/32") &&
-      !/^(0|10|127|169[.]254|172[.](1[6-9]|2[0-9]|3[01])|192[.]168|100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|22[4-9]|2[3-5][0-9])[.]/.test(
+      !/^(0|10|127|169[.]254|172[.](1[6-9]|2\d|3[01])|192[.]168|100[.](6[4-9]|[7-9]\d|1[01]\d|12[0-7])|22[4-9]|2[3-5]\d)[.]/.test(
         x,
       ),
   );
@@ -268,7 +268,7 @@ export function stateBinding(env: NodeJS.ProcessEnv) {
     !env.TF_ENCRYPTION?.trim() ||
     !env.HCLOUD_TOKEN?.trim()
   )
-    throw Error("Unbound runner");
+    throw new Error("Unbound runner");
   const endpoints = ["ADDRESS", "LOCK_ADDRESS", "UNLOCK_ADDRESS"].map((key) => {
     const url = new URL(env["TF_HTTP_" + key] ?? "");
     if (
@@ -278,7 +278,7 @@ export function stateBinding(env: NodeJS.ProcessEnv) {
       url.hash ||
       url.search
     )
-      throw Error("Invalid backend");
+      throw new Error("Invalid backend");
     return url.href;
   });
   return fingerprint(endpoints);

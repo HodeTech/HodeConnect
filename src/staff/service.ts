@@ -41,6 +41,44 @@ function metadata(c: Write, a: Actor) {
     version: "version" in c ? c.version : null,
   };
 }
+function auditTarget(c: Request["command"], fallback: string) {
+  if ("target" in c) return c.target;
+  if ("id" in c) return c.id;
+  if ("key" in c && c.key) return c.key;
+  return fallback;
+}
+type LocalCommand = Exclude<
+  Request["command"],
+  { action: "applicationSave" | "applicationStatus" } | Write
+>;
+function auditResult(
+  db: DB,
+  actor: ReturnType<typeof logActor>,
+  c: LocalCommand,
+  body: Record<string, unknown>,
+  context: {
+    target: string;
+    ticket: string;
+    id: string;
+    prior: number | string | undefined;
+  },
+) {
+  const { target, ticket, id, prior } = context;
+  return audit(
+    db,
+    actor,
+    c.action,
+    typeof body.id === "string" ? body.id : target,
+    ticket,
+    id,
+    "applied",
+    {
+      prior: typeof body.id === "string" ? 0 : prior,
+      revision: Number(body.revision) || undefined,
+      details: typeof body.id === "string" ? { ...body, member: target } : body,
+    },
+  );
+}
 export class Service {
   constructor(
     private readonly pool: Pool,
@@ -215,61 +253,14 @@ export class Service {
     if (!response) throw new Denied(503);
     return response;
   }
-  private async mutate(
+  private async applyLocal(
     db: DB,
     a: Actor,
-    r: Request,
     scope: string | null,
-  ): Promise<Response | undefined> {
-    if (
-      r.command.action === "applicationSave" ||
-      r.command.action === "applicationStatus"
-    )
-      throw new Denied();
-    const c = r.command,
-      id = r.operation!,
-      hash = fingerprint(r);
-    const prev = (await db.query("select * from operation where id=$1", [id]))
-      .rows[0];
-    if (prev) {
-      if (prev.actor !== a.person || prev.fingerprint !== hash)
-        throw new Denied(409);
-      return { body: prev.result ?? { state: prev.state } };
-    }
-    const actor = { ...logActor(a), scope };
+    c: LocalCommand,
+  ) {
     let body: Record<string, unknown> = { state: "applied" };
     let token: string | undefined;
-    const target =
-      "target" in c
-        ? c.target
-        : "id" in c
-          ? c.id
-          : "key" in c && c.key
-            ? c.key
-            : (scope ?? a.person);
-    const ticket = "reason" in c ? c.reason : "self";
-    const prior = "revision" in c ? c.revision : undefined;
-    if ("confirm" in c) {
-      if (c.confirm !== scope) throw new Denied();
-      if (
-        (
-          await db.query(
-            "select 1 from operation where scope=$1 and state='pending' and (not $2 or emergency)",
-            [scope, c.action === "stop"],
-          )
-        ).rowCount
-      )
-        throw new Denied(423);
-      await db.query(
-        "insert into operation(id,actor,scope,fingerprint,state,emergency) values($1,$2,$3,$4,'pending',$5)",
-        [id, a.person, scope, hash, c.action === "stop"],
-      );
-      await audit(db, actor, c.action, target, ticket, id, "pending", {
-        prior,
-        details: metadata(c, a),
-      });
-      return;
-    }
     if (c.action === "close") {
       const res = await db.query(
         "delete from sessions where person=$1 and ($2='all' or id::text=$2)",
@@ -306,6 +297,55 @@ export class Service {
         edit.parse(c),
         !!this.work.get(scope!)?.editing,
       );
+    return { body, token };
+  }
+  private async mutate(
+    db: DB,
+    a: Actor,
+    r: Request,
+    scope: string | null,
+  ): Promise<Response | undefined> {
+    if (
+      r.command.action === "applicationSave" ||
+      r.command.action === "applicationStatus"
+    )
+      throw new Denied();
+    const c = r.command,
+      id = r.operation!,
+      hash = fingerprint(r);
+    const prev = (await db.query("select * from operation where id=$1", [id]))
+      .rows[0];
+    if (prev) {
+      if (prev.actor !== a.person || prev.fingerprint !== hash)
+        throw new Denied(409);
+      return { body: prev.result ?? { state: prev.state } };
+    }
+    const actor = { ...logActor(a), scope };
+    const target = auditTarget(c, scope ?? a.person);
+    const ticket = "reason" in c ? c.reason : "self";
+    const prior = "revision" in c ? c.revision : undefined;
+    if ("confirm" in c) {
+      if (c.confirm !== scope) throw new Denied();
+      if (
+        (
+          await db.query(
+            "select 1 from operation where scope=$1 and state='pending' and (not $2 or emergency)",
+            [scope, c.action === "stop"],
+          )
+        ).rowCount
+      )
+        throw new Denied(423);
+      await db.query(
+        "insert into operation(id,actor,scope,fingerprint,state,emergency) values($1,$2,$3,$4,'pending',$5)",
+        [id, a.person, scope, hash, c.action === "stop"],
+      );
+      await audit(db, actor, c.action, target, ticket, id, "pending", {
+        prior,
+        details: metadata(c, a),
+      });
+      return;
+    }
+    const { body, token } = await this.applyLocal(db, a, scope, c);
     await db.query("insert into operation values($1,$2,$3,$4,'applied',$5)", [
       id,
       a.person,
@@ -313,21 +353,7 @@ export class Service {
       hash,
       body,
     ]);
-    await audit(
-      db,
-      actor,
-      c.action,
-      typeof body.id === "string" ? body.id : target,
-      ticket,
-      id,
-      "applied",
-      {
-        prior: typeof body.id === "string" ? 0 : prior,
-        revision: Number(body.revision) || undefined,
-        details:
-          typeof body.id === "string" ? { ...body, member: target } : body,
-      },
-    );
+    await auditResult(db, actor, c, body, { target, ticket, id, prior });
     return { body, ...(token === undefined ? {} : { token }) };
   }
   private async dispatch(

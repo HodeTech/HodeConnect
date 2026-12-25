@@ -25,7 +25,7 @@ async function check() {
         !locale ||
         extra.length))
   )
-    throw Error();
+    throw new Error("Invalid connection check");
   const mail = createMailClient({
     origin,
     scope,
@@ -48,7 +48,7 @@ async function check() {
     !scopes.includes("messages.write") ||
     !(Date.parse(credentialExpiresAt) > Date.now())
   )
-    throw Error();
+    throw new Error("Invalid connection check");
   const entry = await mail.template(
     profile!,
     key!,

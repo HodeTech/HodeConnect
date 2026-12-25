@@ -47,12 +47,9 @@ async function body(req: IncomingMessage) {
   }
   return decode(Buffer.concat(chunks));
 }
-async function route(
+function checkHeaders(
   req: IncomingMessage,
-  res: ServerResponse,
   caller: ReturnType<typeof authenticate>,
-  store: Store,
-  parent?: string,
 ) {
   for (const header of [
     "authorization",
@@ -87,10 +84,9 @@ async function route(
     throw new Problem(403, "forbidden");
   if (expected !== undefined && expected !== scope(caller.app))
     throw new Problem(403, "forbidden");
-  const { key } = caller;
-  const need = (right: Right) => {
-    if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
-  };
+  return expected;
+}
+function parseTarget(req: IncomingMessage) {
   const raw = req.url ?? "";
   if (!raw.startsWith("/") || raw.includes("#")) bad();
   const [path, query] = raw.split("?", 2);
@@ -108,6 +104,90 @@ async function route(
           )))
   )
     bad();
+  return { path, query, ticket };
+}
+function eventPage(
+  query: string | undefined,
+  store: Store,
+  caller: ReturnType<typeof authenticate>,
+) {
+  const params = new URLSearchParams(query);
+  for (const k of params.keys())
+    if (!["after", "limit"].includes(k) || params.getAll(k).length !== 1) bad();
+  const limit = params.get("limit") ?? "50";
+  const after = params.get("after") ?? undefined;
+  if (
+    !/^([1-9][0-9]?|100)$/.test(limit) ||
+    (after !== undefined && !validCursor(after))
+  )
+    bad();
+  return store.events(caller, after, Number(limit));
+}
+function messageRoute(
+  path: string | undefined,
+  method: string | undefined,
+  store: Store,
+  caller: ReturnType<typeof authenticate>,
+  need: (right: Right) => void,
+) {
+  const get = method === "GET",
+    post = method === "POST";
+  const match = /^\/v1\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
+  const id = match?.[1];
+  if (validId(id)) {
+    if (get && !match?.[2]) {
+      need("messages.read");
+      return store.get(caller, id);
+    }
+    if (post && match?.[2]) {
+      need("messages.cancel");
+      return store.cancel(caller, id);
+    }
+  }
+  throw new Problem(404, "missing");
+}
+async function readRoute(
+  res: ServerResponse,
+  store: Store,
+  caller: ReturnType<typeof authenticate>,
+  need: (right: Right) => void,
+  target: ReturnType<typeof parseTarget>,
+) {
+  const { path, query, ticket } = target;
+  if (typeof ticket === "string") {
+    const templates = path === "/v1/templates";
+    const { id, response: result } = await store.probe(
+      caller,
+      ticket,
+      templates,
+    );
+    res.setHeader("X-HodeConnect-Probe", id);
+    return result;
+  }
+  if (path === "/v1/capabilities") return store.describe(caller);
+  if (path === "/v1/templates") {
+    need("messages.write");
+    return store.templates(caller);
+  }
+  if (path === "/v1/events") {
+    need("events.read");
+    return eventPage(query, store, caller);
+  }
+  return messageRoute(path, "GET", store, caller, need);
+}
+async function route(
+  req: IncomingMessage,
+  res: ServerResponse,
+  caller: ReturnType<typeof authenticate>,
+  store: Store,
+  parent?: string,
+) {
+  const expected = checkHeaders(req, caller);
+  const { key } = caller;
+  const need = (right: Right) => {
+    if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
+  };
+  const { path, query, ticket } = parseTarget(req);
   if (
     path === "/v1/template-library" ||
     path?.startsWith("/v1/template-library/")
@@ -134,49 +214,8 @@ async function route(
     Number(req.headers["content-length"] ?? 0) > 0
   )
     bad();
-  if (get && typeof ticket === "string") {
-    const templates = path === "/v1/templates";
-    const { id, response: result } = await store.probe(
-      caller,
-      ticket,
-      templates,
-    );
-    res.setHeader("X-HodeConnect-Probe", id);
-    return result;
-  }
-  if (get && path === "/v1/capabilities") return store.describe(caller);
-  if (get && path === "/v1/templates") {
-    need("messages.write");
-    return store.templates(caller);
-  }
-  if (get && path === "/v1/events") {
-    need("events.read");
-    const params = new URLSearchParams(query);
-    for (const k of params.keys())
-      if (!["after", "limit"].includes(k) || params.getAll(k).length !== 1)
-        bad();
-    const limit = params.get("limit") ?? "50";
-    const after = params.get("after") ?? undefined;
-    if (
-      !/^([1-9][0-9]?|100)$/.test(limit) ||
-      (after !== undefined && !validCursor(after))
-    )
-      bad();
-    return store.events(caller, after, Number(limit));
-  }
-  const match = /^\/v1\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
-  const id = match?.[1];
-  if (validId(id)) {
-    if (get && !match?.[2]) {
-      need("messages.read");
-      return store.get(caller, id);
-    }
-    if (post && match?.[2]) {
-      need("messages.cancel");
-      return store.cancel(caller, id);
-    }
-  }
-  throw new Problem(404, "missing");
+  if (get) return readRoute(res, store, caller, need, { path, query, ticket });
+  return messageRoute(path, req.method, store, caller, need);
 }
 function respondError(
   req: IncomingMessage,

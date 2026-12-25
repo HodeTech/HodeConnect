@@ -21,7 +21,7 @@ const authorization = z.strictObject({
 export function session(raw) {
   const { Version, AccessKeyId, SecretAccessKey, SessionToken, Expiration } =
     raw;
-  if (Version !== 1) throw Error();
+  if (Version !== 1) throw new Error("Invalid role session");
   const data = {
     accessKeyId: AccessKeyId,
     secretAccessKey: SecretAccessKey,
@@ -30,12 +30,13 @@ export function session(raw) {
   };
   const pin = sessionPin(data);
   const left = +approvedSession(data, pin).expiration - Date.now();
-  if (!(left >= 60000 && left <= 3605000)) throw Error();
+  if (!(left >= 60000 && left <= 3605000))
+    throw new Error("Invalid role session");
   return { pin, data };
 }
 function prepare() {
   const dir = process.env.HC_ROLE_DIR;
-  if (!dir?.startsWith("/")) throw Error();
+  if (!dir?.startsWith("/")) throw new Error("Invalid role session");
   const auth = authorization.parse(
     decode(protectedFile(join(dir, "decision"))),
   );
@@ -54,7 +55,7 @@ function prepare() {
       Date.now() < Date.parse(cert.validTo)
     )
   )
-    throw Error();
+    throw new Error("Invalid role session");
   if (
     process.argv[2] !== auth.purpose ||
     auth.certificate !==
@@ -62,7 +63,7 @@ function prepare() {
     auth.binary !==
       createHash("sha256").update(readFileSync(binary)).digest("hex")
   )
-    throw Error();
+    throw new Error("Invalid role session");
   const arn = "arn:aws:rolesanywhere:eu-north-1:" + auth.account + ":";
   const result = execFileSync(
     binary,

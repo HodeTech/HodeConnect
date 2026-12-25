@@ -42,7 +42,8 @@ function post(origin, ca, path, body, token) {
         let n = 0;
         res.on("error", reject);
         res.on("data", (b) => {
-          if ((n += b.length) > 65536) res.destroy(Error());
+          if ((n += b.length) > 65536)
+            res.destroy(new Error("Response too large"));
           else bytes.push(b);
         });
         res.on("end", () => {
@@ -51,7 +52,7 @@ function post(origin, ca, path, body, token) {
               throw new Error("Invalid machine state");
             resolve(decode(Buffer.concat(bytes)));
           } catch {
-            reject(Error("Agent unavailable"));
+            reject(new Error("Agent unavailable"));
           }
         });
       },

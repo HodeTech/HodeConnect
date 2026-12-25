@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { fullScope } from "../platform/plan.js";
-import { audit, lock, reason, scopeLock, tx, uuid } from "./common.js";
+import { type DB, audit, lock, reason, scopeLock, tx, uuid } from "./common.js";
 
 const subject = z.string().regex(/^[\x21-\x7e]{1,255}$/);
 const snapshot = z.strictObject({
@@ -54,6 +54,37 @@ export type Boundary = {
   scopes: string[];
 };
 const system = { person: null, role: "sync", scope: null };
+async function bootstrap(db: DB, b: Boundary, data: z.infer<typeof snapshot>) {
+  if (
+    data.setup?.length !== b.scopes.length ||
+    new Set(data.setup.map((x) => x.scope)).size !== b.scopes.length
+  )
+    throw new Error("Bootstrap required");
+  for (const item of data.setup) {
+    if (!b.scopes.includes(item.scope)) throw new Error("Unknown scope");
+    for (const sub of [
+      ...item.admins,
+      ...(item.approver ? [item.approver] : []),
+    ]) {
+      const role = sub === item.approver ? "approver" : "admin";
+      const r = await db.query(
+        `insert into member(scope,person,role,status) select e.scope,p.id,$3,'active' from eligible e join person p on p.id=e.person where e.scope=$1 and p.subject=$2 and p.issuer=$4 returning person`,
+        [item.scope, sub, role, b.issuer],
+      );
+      if (r.rowCount !== 1) throw new Error("Ineligible bootstrap");
+      await audit(
+        db,
+        { ...system, scope: item.scope },
+        "bootstrap_" + role,
+        r.rows[0].person,
+        data.reason,
+        randomUUID(),
+        "applied",
+        { prior: 0, revision: 1 },
+      );
+    }
+  }
+}
 export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
   const data = snapshot.parse(input);
   if (
@@ -131,35 +162,7 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
       [b.issuer, b.generation, data.at, data.sequence],
     );
     if (!prior) {
-      if (
-        data.setup?.length !== b.scopes.length ||
-        new Set(data.setup.map((x) => x.scope)).size !== b.scopes.length
-      )
-        throw new Error("Bootstrap required");
-      for (const item of data.setup) {
-        if (!b.scopes.includes(item.scope)) throw new Error("Unknown scope");
-        for (const sub of [
-          ...item.admins,
-          ...(item.approver ? [item.approver] : []),
-        ]) {
-          const role = sub === item.approver ? "approver" : "admin";
-          const r = await db.query(
-            `insert into member(scope,person,role,status) select e.scope,p.id,$3,'active' from eligible e join person p on p.id=e.person where e.scope=$1 and p.subject=$2 and p.issuer=$4 returning person`,
-            [item.scope, sub, role, b.issuer],
-          );
-          if (r.rowCount !== 1) throw new Error("Ineligible bootstrap");
-          await audit(
-            db,
-            { ...system, scope: item.scope },
-            "bootstrap_" + role,
-            r.rows[0].person,
-            data.reason,
-            randomUUID(),
-            "applied",
-            { prior: 0, revision: 1 },
-          );
-        }
-      }
+      await bootstrap(db, b, data);
     }
     // Grants are an explicit, expiring part of each directory snapshot.
     await db.query(

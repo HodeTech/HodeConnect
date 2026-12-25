@@ -126,8 +126,10 @@ export async function applications(ui, user, controls, navigate, appView) {
   // Preserve all six digits on the round trip, including at the largest allowed limit.
   const dollars = (micros) => {
     const digits = String(micros).padStart(7, "0");
-    const fraction = digits.slice(-6).replace(/0+$/, "");
-    return digits.slice(0, -6) + (fraction ? (tr ? "," : ".") + fraction : "");
+    let fraction = digits.slice(-6);
+    while (fraction.endsWith("0")) fraction = fraction.slice(0, -1);
+    const separator = tr ? "," : ".";
+    return digits.slice(0, -6) + (fraction ? separator + fraction : "");
   };
   const budget = (s) =>
     box(
@@ -1296,11 +1298,12 @@ export async function applications(ui, user, controls, navigate, appView) {
       input.required = true;
       input.maxLength = 64;
       const money = name === "monthlyMicros";
-      input.value = money ? amount : name === "slug" ? slug : s[name];
+      input.value = name === "slug" ? slug : s[name];
+      if (money) input.value = amount;
       input.placeholder = examples[name] ?? "";
       input.autocomplete = "off";
       if (name === "slug") {
-        input.pattern = "[a-z][a-z0-9\\-]{0,47}";
+        input.pattern = String.raw`[a-z][a-z0-9\-]{0,47}`;
         input.maxLength = 48;
         input.readOnly = !!item || installed;
         input.title = t(
@@ -1335,7 +1338,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           const [whole, fraction = ""] = amount.split(/[.,]/);
           const micros = /^[0-9]+([.,][0-9]{1,6})?$/.test(amount)
             ? Number(whole + fraction.padEnd(6, "0"))
-            : NaN;
+            : Number.NaN;
           const ok =
             Number.isSafeInteger(micros) && micros > 0 && micros <= max;
           input.setCustomValidity(
@@ -1454,6 +1457,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         );
         conflict.tabIndex = -1;
         form.prepend(conflict);
+        form.inert = false;
         conflict.focus();
         return;
       } finally {

@@ -132,106 +132,67 @@ export function validatePolicy(
   )
     throw new Denied(422);
 }
-export async function manage(
+type ApplicationCommand = z.infer<typeof applications>;
+async function applicationStatus(
   db: DB,
   b: Boundary,
   a: Actor,
   work: Work,
-  c: z.infer<typeof applications>,
-  operation: string | undefined,
-  hash: string,
+  c: Extract<ApplicationCommand, { action: "applicationStatus" }>,
+  create: boolean,
 ) {
-  const app = work.app;
-  if (
-    !a.scope ||
-    scope(app) !== a.scope ||
-    !["admin", "operations"].includes(a.role ?? "")
-  )
-    throw new Denied();
-  const admin = a.role === "admin";
-  const create =
-    admin &&
-    !!(
-      await db.query(
-        "select from creation where anchor=$1 and person=$2 and generation=$3 and membership=$4 and expires>clock_timestamp()",
-        [a.scope, a.person, b.generation, a.revision],
-      )
-    ).rowCount;
-  await db.query(
-    "select set_config('hc.anchor',$1,true),set_config('hc.creator',$2,true)",
-    [a.scope, create ? a.person : ""],
-  );
-  if (c.action === "applicationStatus") {
-    const rows = admin
-      ? (
-          await db.query(
-            `select a.scope,case when p.generation=$9 then a.phase else 'stale' end phase,a.revision,a.updated,p.spec,p.digest from application a join proposal p using(scope,revision)
+  const admin = a.role === "admin",
+    app = work.app;
+  const rows = admin
+    ? (
+        await db.query(
+          `select a.scope,case when p.generation=$9 then a.phase else 'stale' end phase,a.revision,a.updated,p.spec,p.digest from application a join proposal p using(scope,revision)
  where (a.scope=$1 or (a.creator=$2 and a.anchor=$1 and $3 and not a.scope=any($8::text[]))) and ($4::text is null or a.scope>$4)
  and ($5::text is null or a.phase=$5) and ($6::text is null or p.spec->>'route'=$6)
  and (strpos(lower(a.scope),lower($7))>0 or strpos(lower(translate(p.spec->>'name','İı','ii')),lower(translate($7,'İı','ii')))>0)
  order by a.scope limit 21`,
-            [
-              a.scope,
-              a.person,
-              create && !c.currentOnly,
-              c.after,
-              c.phase,
-              c.provider,
-              c.search,
-              b.scopes,
-              b.generation,
-            ],
-          )
-        ).rows
-      : [];
-    const access = admin ? await work.entitlements() : undefined;
-    const head = access?.head;
-    const effective = head?.requested
-      ? (
-          await db.query(
-            "select spec,digest from proposal where scope=$1 and revision=$2 and digest=$3 and phase='requested' and generation=$4",
-            [a.scope, head.revision, head.proposal, b.generation],
-          )
-        ).rows[0]
-      : undefined;
-    return {
-      scope: a.scope,
-      effective,
-      generation: head?.generation,
-      controlRevision: access?.revision,
-      create,
-      preview: admin ? (work.preview?.() ?? null) : null,
-      inventory: inventory(app, access ?? { live: [], rights: [] }),
-      items: rows.slice(0, 20),
-      more: rows.length > 20,
-    };
-  }
-  if (!admin || !operation || c.confirm !== c.subject) throw new Denied();
-  if (!a.fresh) throw new Denied(403, "reauth");
-  if (a.readonly) throw new Denied(423);
-  const installed = c.subject === a.scope;
-  const [o, p, , env] = c.subject.split("/");
-  if (
-    !installed &&
-    (!create ||
-      b.scopes.includes(c.subject) ||
-      o !== app.organization ||
-      p !== app.project ||
-      env !== app.environment)
-  )
-    throw new Denied();
-  const old = (
-    await db.query("select * from operation where id=$1", [operation])
-  ).rows[0];
-  if (old) {
-    if (
-      old.actor !== a.person ||
-      old.fingerprint !== hash ||
-      old.scope !== a.scope
-    )
-      throw new Denied(409);
-    return old.result;
-  }
+          [
+            a.scope,
+            a.person,
+            create && !c.currentOnly,
+            c.after,
+            c.phase,
+            c.provider,
+            c.search,
+            b.scopes,
+            b.generation,
+          ],
+        )
+      ).rows
+    : [];
+  const access = admin ? await work.entitlements() : undefined;
+  const head = access?.head;
+  const effective = head?.requested
+    ? (
+        await db.query(
+          "select spec,digest from proposal where scope=$1 and revision=$2 and digest=$3 and phase='requested' and generation=$4",
+          [a.scope, head.revision, head.proposal, b.generation],
+        )
+      ).rows[0]
+    : undefined;
+  return {
+    scope: a.scope,
+    effective,
+    generation: head?.generation,
+    controlRevision: access?.revision,
+    create,
+    preview: admin ? (work.preview?.() ?? null) : null,
+    inventory: inventory(app, access ?? { live: [], rights: [] }),
+    items: rows.slice(0, 20),
+    more: rows.length > 20,
+  };
+}
+async function validateSave(
+  work: Work,
+  c: Extract<ApplicationCommand, { action: "applicationSave" }>,
+  installed: boolean,
+) {
+  const app = work.app;
   validatePolicy(app, c.spec, installed, await work.entitlements());
   if (
     installed &&
@@ -250,7 +211,19 @@ export async function manage(
     )
       throw new Denied(422);
   }
-  const phase = c.submit ? (installed ? "requested" : "closed") : "draft";
+}
+async function saveProposal(
+  db: DB,
+  b: Boundary,
+  a: Actor,
+  c: Extract<ApplicationCommand, { action: "applicationSave" }>,
+  operation: string,
+  hash: string,
+  options: { installed: boolean; create: boolean },
+) {
+  const { installed, create } = options;
+  const submitted = installed ? "requested" : "closed";
+  const phase = c.submit ? submitted : "draft";
   const revision = c.revision + 1;
   // First target-side edit transfers visibility to the installed scope. Its
   // original creator may still have an unrelated project creation grant.
@@ -301,4 +274,78 @@ export async function manage(
     { prior: c.revision, revision, details: result },
   );
   return result;
+}
+function isInstalled(
+  c: Extract<ApplicationCommand, { action: "applicationSave" }>,
+  a: Actor,
+  b: Boundary,
+  app: App,
+  create: boolean,
+) {
+  const installed = c.subject === a.scope;
+  const [o, p, , env] = c.subject.split("/");
+  if (
+    !installed &&
+    (!create ||
+      b.scopes.includes(c.subject) ||
+      o !== app.organization ||
+      p !== app.project ||
+      env !== app.environment)
+  )
+    throw new Denied();
+  return installed;
+}
+export async function manage(
+  db: DB,
+  b: Boundary,
+  a: Actor,
+  work: Work,
+  c: z.infer<typeof applications>,
+  operation: string | undefined,
+  hash: string,
+) {
+  const app = work.app;
+  if (
+    !a.scope ||
+    scope(app) !== a.scope ||
+    !["admin", "operations"].includes(a.role ?? "")
+  )
+    throw new Denied();
+  const admin = a.role === "admin";
+  const create =
+    admin &&
+    !!(
+      await db.query(
+        "select from creation where anchor=$1 and person=$2 and generation=$3 and membership=$4 and expires>clock_timestamp()",
+        [a.scope, a.person, b.generation, a.revision],
+      )
+    ).rowCount;
+  await db.query(
+    "select set_config('hc.anchor',$1,true),set_config('hc.creator',$2,true)",
+    [a.scope, create ? a.person : ""],
+  );
+  if (c.action === "applicationStatus") {
+    return applicationStatus(db, b, a, work, c, create);
+  }
+  if (!admin || !operation || c.confirm !== c.subject) throw new Denied();
+  if (!a.fresh) throw new Denied(403, "reauth");
+  if (a.readonly) throw new Denied(423);
+  const installed = isInstalled(c, a, b, app, create);
+  const old = (
+    await db.query("select * from operation where id=$1", [operation])
+  ).rows[0];
+  if (old) {
+    if (
+      old.actor !== a.person ||
+      old.fingerprint !== hash ||
+      old.scope !== a.scope
+    )
+      throw new Denied(409);
+    return old.result;
+  }
+  await validateSave(work, c, installed);
+  return saveProposal(db, b, a, c, operation, hash, {
+    installed,
+    create,
+  });
 }

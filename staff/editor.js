@@ -226,15 +226,14 @@ export async function library(ui, user) {
       "custom. ile başlayın. Küçük İngilizce harf, rakam veya tire kullanın.",
       "Start with custom. and use lowercase letters, digits or hyphens.",
     );
+    const state = head.locales.length ? head.state : "disabled";
     const versionBadge = el(
       "span",
       creating ? t("Yeni taslak", "New draft") : visibility(head),
       "pill " +
         (creating || (head.active && head.latest !== head.active)
           ? "draft"
-          : head.locales.length
-            ? head.state
-            : "disabled"),
+          : state),
     );
     const info = box(
       "card studio-info",
@@ -479,6 +478,101 @@ export async function library(ui, user) {
         tab.setAttribute("aria-pressed", String(tab.dataset.locale === l));
       for (const card of fields.children) card.hidden = card.lang !== l;
     };
+    function addPlaceholders(input, tokens) {
+      input.rows = 5;
+      for (const param of schema.placeholders) {
+        const token = "{{" + param + "}}";
+        const chip = button(token, () => {
+          const index = input.value.indexOf(token);
+          input.focus();
+          if (index >= 0) input.setSelectionRange(index, index + token.length);
+          else if (
+            !input.readOnly &&
+            input.value.length + token.length <= input.maxLength
+          ) {
+            input.setRangeText(
+              token,
+              input.selectionStart,
+              input.selectionStart,
+              "end",
+            );
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        });
+        tokens.append(chip);
+      }
+    }
+    function renderTranslation(card, locale, key) {
+      const input = el(key === "body" ? "textarea" : "input");
+      input.readOnly = !!ui.readonly || !head.locales.length;
+      inputs.push(input);
+      input.dataset.field = "copy." + locale + "." + key;
+      input.value = copy[locale][key];
+      input.lang = locale;
+      input.required = true;
+      input.dataset.hint =
+        key === "subject"
+          ? t(
+              "Konu 1–120 karakter olmalı. Belirteç, adres, HTML veya bağlantı kullanmayın.",
+              "Use 1–120 characters without placeholders, addresses, HTML or links.",
+            )
+          : t(
+              "Gövde 1–1000 karakter ve tek satır olmalı. Yalnız listelenen belirteçleri birer kez kullanın. Kenar boşluğu, adres, HTML veya bağlantı eklemeyin.",
+              "Use one line of 1–1000 characters, with each listed placeholder exactly once. Avoid surrounding whitespace, addresses, HTML and links.",
+            );
+      input.maxLength = key === "subject" ? 120 : 1000;
+      const counter = el("small", undefined, "field-count");
+      const tokens = box("tools token-tools");
+      const usage = () => {
+        counter.textContent = input.value.length + " / " + input.maxLength;
+        for (const chip of tokens.children) {
+          const n = input.value.split(chip.textContent).length - 1;
+          chip.dataset.count = String(n);
+          const used =
+            n === 1
+              ? t("Metinde bul", "Locate in body")
+              : t("Birden fazla kullanılmış", "Used more than once");
+          chip.title = n === 0 ? t("İmlece ekle", "Insert at cursor") : used;
+          chip.setAttribute(
+            "aria-label",
+            chip.textContent + " · " + chip.title,
+          );
+        }
+      };
+      if (key === "body") addPlaceholders(input, tokens);
+      usage();
+      input.addEventListener("reveal", () => changeLocale(locale));
+      input.oninput = () => {
+        usage();
+        versionBadge.textContent = t("Kaydedilmedi", "Unsaved");
+        versionBadge.className = "pill review";
+        copy[locale][key] = input.value;
+        changed = true;
+        setDirty(true);
+        preview.replaceChildren();
+        comparison.replaceChildren();
+      };
+      card.append(
+        label(
+          (key === "subject" ? t("Konu", "Subject") : t("Gövde", "Body")) +
+            " · " +
+            locale,
+          input,
+        ),
+        counter,
+      );
+      if (key === "body")
+        card.append(
+          el(
+            "small",
+            t(
+              "Her değişkeni bir kez kullanın. Metinde bulmak veya eksikse eklemek için seçin.",
+              "Use each placeholder once. Select to locate or insert a missing one.",
+            ),
+          ),
+          tokens,
+        );
+    }
     function renderFields() {
       for (const locale of languages) {
         const card = box("stack translation");
@@ -492,100 +586,7 @@ export async function library(ui, user) {
         tab.dataset.locale = locale;
         tabs.append(tab);
         for (const key of ["subject", "body"]) {
-          const input = el(key === "body" ? "textarea" : "input");
-          input.readOnly = !!ui.readonly || !head.locales.length;
-          inputs.push(input);
-          input.dataset.field = "copy." + locale + "." + key;
-          input.value = copy[locale][key];
-          input.lang = locale;
-          input.required = true;
-          input.dataset.hint =
-            key === "subject"
-              ? t(
-                  "Konu 1–120 karakter olmalı. Belirteç, adres, HTML veya bağlantı kullanmayın.",
-                  "Use 1–120 characters without placeholders, addresses, HTML or links.",
-                )
-              : t(
-                  "Gövde 1–1000 karakter ve tek satır olmalı. Yalnız listelenen belirteçleri birer kez kullanın. Kenar boşluğu, adres, HTML veya bağlantı eklemeyin.",
-                  "Use one line of 1–1000 characters, with each listed placeholder exactly once. Avoid surrounding whitespace, addresses, HTML and links.",
-                );
-          input.maxLength = key === "subject" ? 120 : 1000;
-          const counter = el("small", undefined, "field-count");
-          const tokens = box("tools token-tools");
-          const usage = () => {
-            counter.textContent = input.value.length + " / " + input.maxLength;
-            for (const chip of tokens.children) {
-              const n = input.value.split(chip.textContent).length - 1;
-              chip.dataset.count = String(n);
-              chip.title =
-                n === 0
-                  ? t("İmlece ekle", "Insert at cursor")
-                  : n === 1
-                    ? t("Metinde bul", "Locate in body")
-                    : t("Birden fazla kullanılmış", "Used more than once");
-              chip.setAttribute(
-                "aria-label",
-                chip.textContent + " · " + chip.title,
-              );
-            }
-          };
-          if (key === "body") {
-            input.rows = 5;
-            for (const param of schema.placeholders) {
-              const token = "{{" + param + "}}";
-              const chip = button(token, () => {
-                const index = input.value.indexOf(token);
-                input.focus();
-                if (index >= 0)
-                  input.setSelectionRange(index, index + token.length);
-                else if (
-                  !input.readOnly &&
-                  input.value.length + token.length <= input.maxLength
-                ) {
-                  input.setRangeText(
-                    token,
-                    input.selectionStart,
-                    input.selectionStart,
-                    "end",
-                  );
-                  input.dispatchEvent(new Event("input", { bubbles: true }));
-                }
-              });
-              tokens.append(chip);
-            }
-          }
-          usage();
-          input.addEventListener("reveal", () => changeLocale(locale));
-          input.oninput = () => {
-            usage();
-            versionBadge.textContent = t("Kaydedilmedi", "Unsaved");
-            versionBadge.className = "pill review";
-            copy[locale][key] = input.value;
-            changed = true;
-            setDirty(true);
-            preview.replaceChildren();
-            comparison.replaceChildren();
-          };
-          card.append(
-            label(
-              (key === "subject" ? t("Konu", "Subject") : t("Gövde", "Body")) +
-                " · " +
-                locale,
-              input,
-            ),
-            counter,
-          );
-          if (key === "body")
-            card.append(
-              el(
-                "small",
-                t(
-                  "Her değişkeni bir kez kullanın. Metinde bulmak veya eksikse eklemek için seçin.",
-                  "Use each placeholder once. Select to locate or insert a missing one.",
-                ),
-              ),
-              tokens,
-            );
+          renderTranslation(card, locale, key);
         }
         fields.append(card);
       }
