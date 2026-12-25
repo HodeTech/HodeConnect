@@ -775,7 +775,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       rows: [target],
     } = await reader.query(`select
       current_setting('transaction_read_only')='on' as frozen,
-      (select count(*)=14 and bool_and(row_security_active(oid) and relforcerowsecurity)
+      (select count(*)=15 and bool_and(row_security_active(oid) and relforcerowsecurity)
           from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'hm_%') as scoped,
       not has_column_privilege('hm_message','payload','SELECT')
       and not has_column_privilege('hm_template_version','definition','SELECT')

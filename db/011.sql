@@ -5,6 +5,7 @@ create table public.hm_binding (
  scope text not null references public.hm_stream(scope),
  generation integer not null check(generation>0),
  digest text not null check(digest ~ '^[0-9a-f]{64}$'),
+ authority text not null check(authority ~ '^[0-9a-f]{64}$'),
  pair text not null check(pair ~ '^[0-9a-f]{64}$'),
  epoch integer not null check(epoch>0),
  revision integer not null check(revision>0),

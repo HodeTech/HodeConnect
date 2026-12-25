@@ -18,6 +18,11 @@ const policy = z.strictObject({
   proposal: hash,
   trust: hash,
 });
+import { bindingGuard, isolatedRole } from "./database.js";
+const extra = z
+  .array(z.strictObject({ credential: hash, certificate: hash }))
+  .max(4)
+  .optional();
 const leaf = z.strictObject({
   policy: hash,
   generation: counter,
@@ -25,10 +30,12 @@ const leaf = z.strictObject({
   expires: z.iso.datetime(),
   certificate: hash,
   credential: hash,
+  extra,
   previous: z
     .strictObject({
       certificate: hash,
       credential: hash,
+      extra,
       until: z.iso.datetime(),
     })
     .optional(),
@@ -42,13 +49,16 @@ const record = z.strictObject({
 type Binding = z.infer<typeof record> & { digest: string };
 const current = new WeakMap<App, Binding>();
 export const binding = (app: App) => current.get(app);
+type ExtraSlots = z.infer<typeof extra>;
 const pairPin = ({
   certificate,
   credential,
+  extra,
 }: {
   certificate: string;
   credential: string;
-}) => fingerprint({ certificate, credential });
+  extra?: ExtraSlots;
+}) => fingerprint({ certificate, credential, extras: extra ?? [] });
 function signed(pem: string, data: unknown, signature: string) {
   const key = createPublicKey(pem);
   if (
@@ -97,18 +107,23 @@ export function verifyBinding(
     end - start > 86400000
   )
     throw Error("Binding mismatch");
-  for (const pair of [l, ...(l.previous ? [l.previous] : [])]) {
-    const key = app.credentials.find((k) => k.sha256 === pair.credential);
-    if (
-      !key ||
-      key.scopes.length !== 1 ||
-      Date.parse(key.expiresAt) <
-        ("until" in pair ? Date.parse(pair.until) : end)
-    )
-      throw Error("Invalid workload credential");
-    // Keep the explicit production review as a ceiling until the next independent release.
-    if (app.route.type !== "sink" && pair.certificate !== app.workload)
-      throw Error("Review the provider workload");
+  for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
+    const seen = new Set<string>();
+    for (const pair of [group, ...(group.extra ?? [])]) {
+      if (seen.has(pair.credential)) throw Error("Duplicate slot");
+      seen.add(pair.credential);
+      const key = app.credentials.find((k) => k.sha256 === pair.credential);
+      if (
+        !key ||
+        key.scopes.length !== 1 ||
+        Date.parse(key.expiresAt) <
+          ("until" in group ? Date.parse(group.until) : end)
+      )
+        throw Error("Invalid workload credential");
+      // Keep the explicit production review as a ceiling until the next independent release.
+      if (app.route.type !== "sink" && pair.certificate !== app.workload)
+        throw Error("Review the provider workload");
+    }
   }
   if (
     l.previous &&
@@ -128,6 +143,11 @@ export function installBinding(
     : never
 ) {
   const verified = verifyBinding(app, ...args);
+  for (const extra of [verified.leaf.extra, verified.leaf.previous?.extra])
+    if (extra) {
+      extra.forEach(Object.freeze);
+      Object.freeze(extra);
+    }
   if (verified.leaf.previous) Object.freeze(verified.leaf.previous);
   Object.freeze(verified.leaf);
   Object.freeze(verified.policy);
@@ -138,8 +158,14 @@ export function installBinding(
 export function matchPeer(caller: Caller, peer: string, now: number) {
   const l = binding(caller.app)?.leaf;
   if (!l) return caller.app.workload === peer;
-  const pair = (x: { certificate: string; credential: string }) =>
-    x.certificate === peer && x.credential === caller.key.sha256;
+  const pair = (x: {
+    certificate: string;
+    credential: string;
+    extra?: ExtraSlots;
+  }) =>
+    [x, ...(x.extra ?? [])].some(
+      (p) => p.certificate === peer && p.credential === caller.key.sha256,
+    );
   return (
     now >= Date.parse(l.notBefore) &&
     now < Date.parse(l.expires) &&
@@ -188,9 +214,17 @@ export async function publishBinding(pool: Pool, app: App) {
       "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
       [s],
     );
+    if (
+      !(
+        await db.query(`select 1 from pg_roles where rolname=current_user and current_user='hm_platform' and ${isolatedRole} and ${bindingGuard}
+     and not has_any_column_privilege('hm_binding','UPDATE,REFERENCES') and not has_table_privilege('hm_binding','DELETE,TRUNCATE,TRIGGER')
+     and not has_column_privilege('hm_binding','recorded','INSERT')`)
+      ).rowCount
+    )
+      throw Error("Unverified publisher");
     const old = (
       await db.query(
-        "select digest,generation,pair,epoch,mode,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
+        "select digest,generation,pair,authority,epoch,mode,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
         [s],
       )
     ).rows[0];
@@ -202,6 +236,7 @@ export async function publishBinding(pool: Pool, app: App) {
         previous &&
         (!old ||
           old.pair !== pairPin(previous) ||
+          old.authority !== b.leaf.policy ||
           old.epoch !== b.policy.epoch ||
           old.mode !== b.policy.mode ||
           Date.parse(previous.until) > +old.expires ||
@@ -209,7 +244,7 @@ export async function publishBinding(pool: Pool, app: App) {
       )
         throw Error("Unapproved overlap");
       await db.query(
-        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode) values($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
         [
           s,
           b.leaf.generation,
@@ -220,6 +255,7 @@ export async function publishBinding(pool: Pool, app: App) {
           b.policy.proposal,
           b.leaf.expires,
           b.policy.mode,
+          b.leaf.policy,
         ],
       );
     } else if (+old.observed >= +old.expires) throw Error("Expired binding");

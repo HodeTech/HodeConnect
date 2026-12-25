@@ -48,6 +48,7 @@ services:
       - ../db/008.sql:/docker-entrypoint-initdb.d/008.sql:ro
       - ../db/009.sql:/docker-entrypoint-initdb.d/009.sql:ro
       - ../db/010.sql:/docker-entrypoint-initdb.d/010.sql:ro
+      - ../db/011.sql:/docker-entrypoint-initdb.d/011.sql:ro
       - ${HC_LAB_DIR:?}/099.sql:/docker-entrypoint-initdb.d/099.sql:ro
     healthcheck:
       test: ["CMD","pg_isready","-U","postgres","-h","127.0.0.1"]

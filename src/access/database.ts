@@ -144,6 +144,7 @@ const routines: Record<string, Role[]> = {
   "hm_lock_limits(jsonb)": ["worker"],
 };
 
+export const bindingGuard = `exists(select 1 from pg_trigger where tgrelid='public.hm_binding'::regclass and tgname='order_binding' and tgfoid='public.hm_order_binding()'::regprocedure and tgtype=7 and tgenabled='O')`;
 export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
   const grants = permissions(role);
   const login = role === "intake" ? "hm_inbox" : "hm_" + role;
@@ -159,7 +160,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
  select ` +
       isolatedRole +
       ` and ($3::text is null or current_user=$3)
- and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
+ and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
  and (select count(*)=16 and bool_and(
    not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')
    and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)

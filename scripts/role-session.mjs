@@ -3,8 +3,8 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeFileSync, readFileSync } from "node:fs";
-import { createHash, X509Certificate } from "node:crypto";
+import { writeFileSync, readFileSync, lstatSync } from "node:fs";
+import { createHash, X509Certificate, createPrivateKey } from "node:crypto";
 import { z } from "zod";
 import { decode } from "../dist/src/shared/json.js";
 import { protectedFile } from "../dist/src/access/tls.js";
@@ -43,7 +43,18 @@ function prepare() {
     certificate = join(dir, "aws.crt"),
     key = join(dir, "aws.key");
   const cert = new X509Certificate(protectedFile(certificate));
-  protectedFile(key);
+  const target = lstatSync(join(dir, "sessions"));
+  if (
+    !target.isDirectory() ||
+    (target.mode & 0o777) !== 0o700 ||
+    target.uid !== process.getuid() ||
+    !cert.checkPrivateKey(createPrivateKey(protectedFile(key))) ||
+    !(
+      Date.parse(cert.validFrom) <= Date.now() &&
+      Date.now() < Date.parse(cert.validTo)
+    )
+  )
+    throw Error();
   if (
     process.argv[2] !== auth.purpose ||
     auth.certificate !==

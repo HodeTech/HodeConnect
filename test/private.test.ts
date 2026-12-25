@@ -1213,7 +1213,12 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   const current = app.credentials[0]!;
   current.scopes = ["messages.write"];
   const prior = { ...current, sha256: digest(randomToken()) };
-  app.credentials.push(prior);
+  const read = {
+    ...current,
+    sha256: digest(randomToken()),
+    scopes: ["messages.read" as const],
+  };
+  app.credentials.push(prior, read);
   const trust = digest("test-root"),
     peer = digest("peer");
   app.workload = peer;
@@ -1236,7 +1241,15 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
     ),
   };
   const earlier = { credential: prior.sha256, certificate: digest("old") };
-  const latest = { credential: current.sha256, certificate: peer };
+  const latest: {
+    credential: string;
+    certificate: string;
+    extra?: { credential: string; certificate: string }[];
+  } = {
+    credential: current.sha256,
+    certificate: peer,
+    extra: [{ credential: read.sha256, certificate: digest("reader") }],
+  };
   const overlap = { ...earlier, until: iso(now + 300000) };
   function proof(generation: number, pair = latest, previous?: typeof overlap) {
     const leaf = {
@@ -1277,6 +1290,10 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
   load(proof(2, latest, { ...overlap, certificate: digest("other") }));
   await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
+  policy.revision = 2;
+  load(proof(2, latest, overlap));
+  await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
+  policy.revision = 1;
   load(proof(2, latest, overlap));
   const client = { ...caller, peer };
   assert.equal(matchPeer(client, digest("old"), now), false);
@@ -1286,6 +1303,8 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   await assert.rejects(write.describe(client));
   await publishBinding(platform, app);
   await write.describe(oldClient);
+  await write.describe({ ...client, key: read, peer: digest("reader") });
+  await assert.rejects(write.describe({ ...client, key: read }));
   await write.describe(client);
   await write.templates(client);
   await assert.rejects(write.submit(client, body, randomToken()), {

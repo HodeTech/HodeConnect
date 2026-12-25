@@ -343,6 +343,7 @@ export async function verifyGrants(admin) {
     for (const ddl of [
       "alter table hm_evidence alter column received_at drop default",
       "drop index hm_evidence_received",
+      "alter table hm_binding disable trigger order_binding",
       "grant select(payload) on hm_message to hm_reports",
       "grant select(scope) on hm_message to hm_reports with grant option",
       "grant create on database postgres to hm_reports",
