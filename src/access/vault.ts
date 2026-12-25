@@ -19,7 +19,7 @@ export class Vault {
     private readonly payloadKeys: ReadonlyMap<number, Buffer> = new Map(),
   ) {
     if (secret && secret.length !== 32)
-      throw Error("A 32 byte master secret is required");
+      throw new Error("A 32 byte master secret is required");
   }
   private readonly intake = new Map<string, Buffer>();
   // Provision once outside the intake process. Never mount a root or a
@@ -46,14 +46,14 @@ export class Vault {
         Buffer.from(pair.recipient, "base64url"),
       );
       if (vault.tag(scope, "key-check", pair.recipient) !== pair.binding)
-        throw Error("Intake key mismatch");
+        throw new Error("Intake key mismatch");
     }
     return vault;
   }
   private key(scope: string, label: string) {
     if (!this.secret) {
       const key = this.intake.get(scope + "/" + label);
-      if (!key) throw Error("Key unavailable to intake");
+      if (!key) throw new Error("Key unavailable to intake");
       return key;
     }
     return Buffer.from(
@@ -82,7 +82,7 @@ export class Vault {
   private payloadKey(scope: string, version: number) {
     if (version === 0) return this.key(scope, "payload");
     const secret = this.payloadKeys.get(version);
-    if (secret?.length !== 32) throw Error("Payload reader missing");
+    if (secret?.length !== 32) throw new Error("Payload reader missing");
     return Buffer.from(
       hkdfSync(
         "sha256",
@@ -129,7 +129,7 @@ export class Vault {
   }
   position(scope: string, cursor: string) {
     const pos = cursor.split("_")[0];
-    if (pos && /^(0|[1-9][0-9]{0,17})$/.test(pos)) {
+    if (pos && /^(0|[1-9]\d{0,17})$/.test(pos)) {
       const expected = Buffer.from(this.cursor(scope, pos));
       if (
         expected.length === Buffer.byteLength(cursor) &&

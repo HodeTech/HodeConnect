@@ -26,7 +26,7 @@ export function protectedFile(
 ) {
   const dir = lstatSync(dirname(path));
   if (!dir.isDirectory() || !trusted(dir))
-    throw Error("Expected restricted mount");
+    throw new Error("Expected restricted mount");
   const fd = openSync(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -39,9 +39,9 @@ export function protectedFile(
       stats.size > maxBytes ||
       (!publicCertificate && (stats.mode & 0o077) !== 0)
     )
-      throw Error("Expected restricted secret file");
+      throw new Error("Expected restricted secret file");
     const data = readFileSync(fd);
-    if (data.length !== stats.size) throw Error("Unstable mount");
+    if (data.length !== stats.size) throw new Error("Unstable mount");
     return data;
   } finally {
     closeSync(fd);

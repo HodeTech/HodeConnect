@@ -37,9 +37,8 @@ const batch = {
 };
 export function encodeParent(span?: Span) {
   const c = span?.spanContext();
-  return c && isSpanContextValid(c)
-    ? `00-${c.traceId}-${c.spanId}-${c.traceFlags & 1 ? "01" : "00"}`
-    : undefined;
+  if (!c || !isSpanContextValid(c)) return undefined;
+  return `00-${c.traceId}-${c.spanId}-${c.traceFlags & 1 ? "01" : "00"}`;
 }
 function parent(raw: string | null | undefined) {
   const parts = /^00-([a-f0-9]{32})-([a-f0-9]{16})-(0[01])$/.exec(raw ?? "");

@@ -3,11 +3,34 @@ import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 
+const fixtures = new Map([
+  ["sign-in", "sign-in.json"],
+  ["renewal", "renewal.json"],
+  ["incident", "incident.json"],
+]);
 const scenario = process.argv[2] ?? "sign-in";
-assert(
-  ["sign-in", "renewal", "incident"].includes(scenario),
-  "Choose sign-in, renewal or incident",
-);
+const fixture = fixtures.get(scenario);
+assert(fixture, "Choose sign-in, renewal or incident");
+
+function events(cursor) {
+  assert(
+    typeof cursor === "string" && /^[\w-]{16,512}$/.test(cursor),
+    "Invalid demo cursor",
+  );
+  const query = new URLSearchParams({ after: cursor, limit: "100" });
+  return new URL("events?" + query, base);
+}
+function message(id, cancel = false) {
+  assert(
+    typeof id === "string" && /^msg_[\w-]{16,64}$/.test(id),
+    "Invalid demo message ID",
+  );
+  return new URL(
+    "messages/" + encodeURIComponent(id) + (cancel ? "/cancel" : ""),
+    base,
+  );
+}
+
 function demoToken() {
   try {
     const token = readFileSync(process.env.HC_TOKEN_FILE, "utf8").trim();
@@ -19,11 +42,18 @@ function demoToken() {
     "Run the current demo export for HC_TOKEN_FILE and HC_EXPECTED_SCOPE",
   );
 }
+const base = new URL("http://127.0.0.1:3100/v1/");
 const token = demoToken();
 const expected =
   process.env.HC_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
 async function call(path, options = {}, attempt = 0) {
-  const response = await fetch("http://127.0.0.1:3100/v1/" + path, {
+  const endpoint = new URL(path, base);
+  assert(
+    endpoint.origin === base.origin &&
+      endpoint.pathname.startsWith(base.pathname),
+    "Unexpected demo endpoint",
+  );
+  const response = await fetch(endpoint, {
     ...options,
     redirect: "error",
     signal: AbortSignal.timeout(5000),
@@ -34,13 +64,8 @@ async function call(path, options = {}, attempt = 0) {
     },
   });
   const data = await response.json().catch(() => null);
-  // Never print a cursor, token, request body or raw error.
-  console.log(
-    path.split("?")[0],
-    response.status,
-    data?.state ?? data?.code ?? (response.ok ? "ok" : "unknown"),
-    response.headers.get("x-request-id"),
-  );
+  // Log only the HTTP result. Response headers and fields stay private.
+  console.log("Demo HTTP status", Number(response.status));
   if (!data || typeof data !== "object")
     throw new Error(
       "Missing JSON response. Reconcile the operation before retrying",
@@ -85,7 +110,10 @@ for (const right of [
 ])
   assert(app.scopes.includes(right), "Missing demo permission " + right);
 const body = JSON.parse(
-  readFileSync("contracts/examples/" + scenario + ".json", "utf8"),
+  readFileSync(
+    new URL("../contracts/examples/" + fixture, import.meta.url),
+    "utf8",
+  ),
 );
 assert(
   app.templates.some(
@@ -130,12 +158,12 @@ const request = {
 let cursor = (await call("events?limit=100")).nextCursor;
 const first = await call("messages", request);
 assert.equal((await call("messages", request)).id, first.id);
-const resource = "messages/" + first.id;
+const resource = message(first.id);
 const target = scenario === "renewal" ? "cancelled" : "delivered";
 if (scenario === "renewal") {
   assert.equal(first.state, "scheduled");
   assert.equal(
-    (await call(resource + "/cancel", { method: "POST" })).state,
+    (await call(message(first.id, true), { method: "POST" })).state,
     target,
   );
 }
@@ -145,7 +173,7 @@ for (let i = 0; i < 25; i++) {
 }
 let observed = false;
 for (let n = 0; n < 100 && !observed; n++) {
-  const page = await call("events?after=" + cursor + "&limit=100");
+  const page = await call(events(cursor));
   observed = page.items.some(
     (e) => e.message.id === first.id && e.message.state === target,
   );
@@ -153,4 +181,4 @@ for (let n = 0; n < 100 && !observed; n++) {
   if (!observed && page.items.length < 100) await pause(200);
 }
 assert(observed, "Expected the final state in the local consumer feed");
-console.log(scenario, "verified", target);
+console.log("Demo verified", target);

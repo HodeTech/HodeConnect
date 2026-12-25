@@ -7,7 +7,7 @@ if (process.argv.length === 3 && process.argv[2] === "--help") {
   console.log("Usage: node scripts/quota.mjs");
   process.exit(0);
 }
-if (process.argv.length !== 2) throw Error("Usage: node scripts/quota.mjs");
+if (process.argv.length !== 2) throw new Error("Usage: node scripts/quota.mjs");
 const pool = new Pool({
   connectionString: labURL(process.env.HC_DB, "hodeconnect").href,
 });

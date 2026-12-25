@@ -35,7 +35,7 @@ import {
 import { server } from "../src/api/http.js";
 import { render, binding } from "../src/messages/render.js";
 import { catalogDigest, edition } from "../src/messages/catalog.js";
-import { compose } from "../src/messages/engine.js";
+import { compose, translations } from "../src/messages/engine.js";
 import { sealCatalogProfile } from "../src/storage/catalog.js";
 import { Store } from "../src/storage/store.js";
 import { dispatch } from "../src/delivery/worker.js";
@@ -992,4 +992,28 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
     outcome: "accepted",
     receiptId: "recovered",
   });
+});
+
+test("M2-09 | localized copy preserves punctuation and rejects embedded links", () => {
+  function valid(body: string) {
+    const copy = { subject: "Update", body };
+    return translations.safeParse({ "en-US": copy, "tr-TR": copy }).success;
+  }
+  for (const body of [
+    "Status: ready",
+    "Saat 13:45",
+    "a".repeat(1000),
+    "Durum (v2.1)",
+  ])
+    assert(valid(body));
+  for (const body of [
+    "a+1.2-test:next",
+    "mailto: ",
+    "www.example",
+    "örnek.şirket",
+    "a@b",
+    "https: adres",
+    "see //host",
+  ])
+    assert(!valid(body));
 });

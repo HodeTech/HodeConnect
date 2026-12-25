@@ -412,7 +412,7 @@ export async function switchRoute(
   });
   await readonly.capabilities();
   await new Promise((resolve) =>
-    setTimeout(resolve, Math.max(0, +check.issued + 5100 - Date.now())),
+    setTimeout(resolve, Math.max(0, +check.completed + 5100 - Date.now())),
   );
   await control(
     db,

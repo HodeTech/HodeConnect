@@ -1,5 +1,7 @@
 # M2 · Service hardening
 
+**25 December 2026 · M2-09** · [Review of the main branch report](operations.md#main-094b3a2). Follow-up changes require analysis on the merged revision. No release permission granted.
+
 **25 December 2026 · [PR #4 merged](operations.md#pr-4-merge).** M2-09 · Both SonarCloud analyses completed. The PR passed and `main` failed the reliability and security conditions. Review the main branch results before releasing. M2-10 · [All 97 task records reconciled](documentation.md).
 
 **24 December 2026 · [PR #3 merged](operations.md#pr-3-merge).** M2-09 and M2-10 verified the merged tree, package and [task records](documentation.md). Hosted analysis and independent release approval remain open.

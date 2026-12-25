@@ -10,7 +10,7 @@ import { submission } from "../src/api/openapi.js";
 import { Store } from "../src/storage/store.js";
 function connect(name: string) {
   const connectionString = process.env[name];
-  if (!connectionString) throw Error("Use the isolated test harness");
+  if (!connectionString) throw new Error("Use the isolated test harness");
   const db = new Pool({ connectionString, statement_timeout: 4000 });
   after(() => db.end());
   return db;

@@ -30,7 +30,7 @@ async function watch(target, url) {
         redirect: "error",
       });
       await response.body?.cancel();
-      if (!response.ok) throw Error();
+      if (!response.ok) throw new Error("Unhealthy service");
       if (incident) record("watchdog", target, "resolved", incident);
       incident = undefined;
       misses = 0;
@@ -52,7 +52,7 @@ export function receiver(webhook, historyKey) {
     webhook === historyKey ||
     ![webhook, historyKey].every((v) => /^[A-Za-z0-9_-]{43}$/.test(v))
   )
-    throw Error("Separate receiver credentials required");
+    throw new Error("Separate receiver credentials required");
   const server = createServer(
     {
       requestTimeout: 5000,
@@ -98,7 +98,8 @@ export function receiver(webhook, historyKey) {
           chunks.push(chunk);
         }
         const { alerts } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-        if (!Array.isArray(alerts) || !alerts.length) throw Error();
+        if (!Array.isArray(alerts) || !alerts.length)
+          throw new Error("Missing alerts");
         const events = alerts.map((event) => {
           const name = event.labels.alertname;
           const started = Date.parse(event.startsAt);
@@ -108,7 +109,7 @@ export function receiver(webhook, historyKey) {
             !Number.isFinite(started) ||
             !["firing", "resolved"].includes(event.status)
           )
-            throw Error();
+            throw new Error("Invalid alert");
           return [
             event.labels.job === "collector" ? "collector" : "other",
             name,
@@ -131,6 +132,8 @@ if (import.meta.main) {
   const read = (name) =>
     readFileSync("/run/secrets/" + name + "-token", "utf8").trim();
   receiver(read("webhook"), read("history")).listen(8099, "0.0.0.0");
-  void watch("prometheus", "http://prometheus:9090/-/ready");
-  void watch("alertmanager", "http://alertmanager:9093/-/ready");
+  await Promise.all([
+    watch("prometheus", "http://prometheus:9090/-/ready"),
+    watch("alertmanager", "http://alertmanager:9093/-/ready"),
+  ]);
 }

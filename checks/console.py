@@ -7,11 +7,13 @@ from playwright.sync_api import sync_playwright
 
 def check(page):
     errors = []
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", lambda request: errors.append(request.url)
             if not request.url.startswith("file:") else None)
     page.goto((Path(__file__).resolve().parents[1] / "prototype/index.html").as_uri())
     assert page.locator(".value").all_text_contents() == ["6.300", "6.256", "%99,2", "$1,131"]
+    assert page.locator(".bar").first.bounding_box()["height"] > 0
     page.locator('[data-day="0"]').click()
     assert "15 Ara" in page.locator("#dayDetail").inner_text()
     page.locator('[data-app="0"]').click()

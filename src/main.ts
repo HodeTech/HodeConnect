@@ -35,14 +35,10 @@ function operationError(task: Loop, error: unknown) {
       ));
   return safeFeedbackError ? error.message : "Worker operation failed";
 }
-async function main() {
-  if (Object.keys(process.env).some((key) => key.startsWith("HM_"))) {
-    console.error(
-      "Legacy environment rejected. Migrate all service settings to HC_*.",
-    );
-    process.exitCode = 1;
-    return;
-  }
+type Mode = "api" | "worker" | "intake" | "all";
+type Monitoring = Awaited<ReturnType<typeof startDiagnostics>>;
+
+function settings() {
   const {
     HC_MASTER,
     HC_REGISTRY,
@@ -88,6 +84,22 @@ async function main() {
   } else if (tlsDir || HC_MODE === "intake" || secrets)
     throw new Error("Private settings require isolated mode");
   const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
+  return {
+    apps,
+    HC_MODE: HC_MODE as Mode,
+    HC_PORT,
+    isolated,
+    secrets,
+    tlsDir,
+    HC_MASTER,
+    HC_DB,
+    epoch,
+  };
+}
+
+type Settings = ReturnType<typeof settings>;
+
+function binding({ apps, HC_MODE, isolated, tlsDir, epoch }: Settings) {
   const records = process.env.HC_BINDING_DIR;
   const bootstrap = process.env.HC_INITIALIZE_ONLY;
   if (
@@ -132,6 +144,17 @@ async function main() {
       { expectedRoot: process.env.HC_BINDING_ROOT },
     );
   }
+  return bootstrap;
+}
+
+function delivery({
+  apps,
+  HC_MODE,
+  isolated,
+  epoch,
+  secrets,
+  HC_MASTER,
+}: Settings) {
   const session = verifySesStartup(apps, HC_MODE, process.env);
   const consoleDispatch = process.env.HC_CONSOLE_DISPATCH;
   if (
@@ -150,17 +173,13 @@ async function main() {
   const vault = secrets
     ? mountedVault(secrets, HC_MODE === "intake")
     : new Vault(Buffer.from(HC_MASTER ?? "", "base64url"));
-  const pool = new Pool({
-    connectionString: HC_DB,
-    connectionTimeoutMillis: 3000,
-    statement_timeout: 5000,
-    idle_in_transaction_session_timeout: 10000,
-  });
-  observeConnectionLoss(pool, () =>
-    console.error("Database connection interrupted"),
-  );
+  return { session, consoleDispatch, deployment, vault };
+}
 
-  let monitoring: Awaited<ReturnType<typeof startDiagnostics>>;
+function termination(
+  { apps, isolated }: Settings,
+  session: ReturnType<typeof verifySesStartup>,
+) {
   const stop = new AbortController();
   const { signal } = stop;
   const shutdown = () => stop.abort();
@@ -182,8 +201,14 @@ async function main() {
       apps[0]?.route.type === "ses-canary")
   )
     process.once("disconnect", shutdown);
-  const tasks: Promise<void>[] = [];
-  let api: ReturnType<typeof server> | undefined;
+  return { shutdown, signal, expiry };
+}
+
+function background(
+  tasks: Promise<void>[],
+  monitoring: Monitoring,
+  signal: AbortSignal,
+) {
   function run(app: App, task: Loop, work: () => Promise<unknown>, ms: number) {
     monitoring?.obs.expect(app, task);
     tasks.push(
@@ -209,6 +234,127 @@ async function main() {
       })(),
     );
   }
+  return run;
+}
+
+function onDemand(
+  app: App,
+  store: Store,
+  adapter: Sink | SesTransport,
+  monitoring: Monitoring,
+  run: ReturnType<typeof background>,
+) {
+  // Nothing is eligible on process start. Each human confirmation names
+  // exactly one admitted record. A failed or lost command is never replayed.
+  let next: string | undefined;
+  process.on("message", (id: unknown) => {
+    if (typeof id === "string" && /^msg_[a-zA-Z0-9_-]{24}$/.test(id) && !next)
+      next = id;
+  });
+  run(
+    app,
+    "dispatch",
+    async () => {
+      if (!next) return false;
+      const id = next;
+      next = undefined;
+      try {
+        return await dispatch(store, app, adapter, monitoring?.obs, id);
+      } finally {
+        if (process.connected) process.send?.({ event: "settled" });
+      }
+    },
+    250,
+  );
+  process.send?.({ event: "ready" });
+}
+
+function startWorkers(
+  { apps, HC_MODE, epoch }: Settings,
+  { consoleDispatch, session }: ReturnType<typeof delivery>,
+  store: Store,
+  pool: Pool,
+  monitoring: Monitoring,
+  signal: AbortSignal,
+  tasks: Promise<void>[],
+) {
+  if (HC_MODE === "api") return;
+  const run = background(tasks, monitoring, signal);
+  for (const app of apps) {
+    const r = app.route;
+    if (HC_MODE === "intake") {
+      if (r.type === "sink") continue;
+      const poll = poller(
+        store,
+        app,
+        r,
+        {
+          async verifyAndNormalize(input) {
+            return normalize(r, input);
+          },
+        },
+        monitoring?.obs,
+        queue(r, session),
+      );
+      run(
+        app,
+        "feedback",
+        guardedPoll(poll, signal, (healthy) =>
+          intakeHeartbeat(pool, app, epoch, healthy),
+        ),
+        1000,
+      );
+      continue;
+    }
+    run(
+      app,
+      "sweep",
+      async () => {
+        await store.sweep(app);
+        if (app === apps[0]) await pool.query("select public.hm_prune_usage()");
+      },
+      5000,
+    );
+    const adapter =
+      r.type === "sink" ? new Sink() : SesTransport.deployed(r, session);
+    if (consoleDispatch) onDemand(app, store, adapter, monitoring, run);
+    else if (app.enabled)
+      run(
+        app,
+        "dispatch",
+        () => dispatch(store, app, adapter, monitoring?.obs),
+        r.type === "sink" ? 100 : 1100,
+      );
+  }
+}
+
+async function main() {
+  if (Object.keys(process.env).some((key) => key.startsWith("HM_"))) {
+    console.error(
+      "Legacy environment rejected. Migrate all service settings to HC_*.",
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const config = settings();
+  const { apps, HC_MODE, HC_PORT, tlsDir, HC_DB } = config;
+  const bootstrap = binding(config);
+  const runtime = delivery(config);
+  const { vault, deployment, session } = runtime;
+  const pool = new Pool({
+    connectionString: HC_DB,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 5000,
+    idle_in_transaction_session_timeout: 10000,
+  });
+  observeConnectionLoss(pool, () =>
+    console.error("Database connection interrupted"),
+  );
+
+  let monitoring: Monitoring;
+  const { shutdown, signal, expiry } = termination(config, session);
+  const tasks: Promise<void>[] = [];
+  let api: ReturnType<typeof server> | undefined;
   try {
     await verifyRuntime(pool, deployment?.role);
     if (bootstrap) {
@@ -233,81 +379,7 @@ async function main() {
           port,
       );
     }
-    if (HC_MODE !== "api")
-      for (const app of apps) {
-        const r = app.route;
-        if (HC_MODE === "intake") {
-          if (r.type === "sink") continue;
-          const poll = poller(
-            store,
-            app,
-            r,
-            {
-              async verifyAndNormalize(input) {
-                return normalize(r, input);
-              },
-            },
-            monitoring?.obs,
-            queue(r, session),
-          );
-          run(
-            app,
-            "feedback",
-            guardedPoll(poll, signal, (healthy) =>
-              intakeHeartbeat(pool, app, epoch, healthy),
-            ),
-            1000,
-          );
-          continue;
-        }
-        run(
-          app,
-          "sweep",
-          async () => {
-            await store.sweep(app);
-            if (app === apps[0])
-              await pool.query("select public.hm_prune_usage()");
-          },
-          5000,
-        );
-        const adapter =
-          r.type === "sink" ? new Sink() : SesTransport.deployed(r, session);
-        if (consoleDispatch) {
-          // Nothing is eligible on process start. Each human confirmation names
-          // exactly one admitted record. A failed or lost command is never replayed.
-          let next: string | undefined;
-          process.on("message", (id: unknown) => {
-            if (
-              typeof id === "string" &&
-              /^msg_[a-zA-Z0-9_-]{24}$/.test(id) &&
-              !next
-            )
-              next = id;
-          });
-          run(
-            app,
-            "dispatch",
-            async () => {
-              if (!next) return false;
-              const id = next;
-              next = undefined;
-              try {
-                return await dispatch(store, app, adapter, monitoring?.obs, id);
-              } finally {
-                if (process.connected) process.send?.({ event: "settled" });
-              }
-            },
-            250,
-          );
-          process.send?.({ event: "ready" });
-        } else if (app.enabled)
-          run(
-            app,
-            "dispatch",
-            () => dispatch(store, app, adapter, monitoring?.obs),
-            r.type === "sink" ? 100 : 1100,
-          );
-      }
+    startWorkers(config, runtime, store, pool, monitoring, signal, tasks);
     monitoring?.obs.startedServing();
     if (!signal.aborted) await once(signal, "abort");
   } finally {

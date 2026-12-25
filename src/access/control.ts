@@ -55,7 +55,7 @@ export async function accessWitness(
   return witness;
 }
 const revision = z.string().regex(/^(0|[1-9]\d{0,17})$/);
-const ticket = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}$/);
+const ticket = z.string().regex(/^[A-Z][A-Z\d]{1,11}-[1-9]\d{0,11}$/);
 const command = z.union([
   z.tuple([z.literal("status"), z.string()]),
   z.tuple([z.enum(["pause", "resume", "stop"]), z.string(), revision, ticket]),

@@ -49,12 +49,12 @@ try {
           "planDigest",
         ]
       : ["target", "application"];
+  const label = section === "observed" ? field : section;
+  const fallback = section === "observed" ? "observed" : "input-or-profile";
   const check =
     error instanceof CheckError
       ? error.message
-      : (labels.find(
-          (label) => label === (section === "observed" ? field : section),
-        ) ?? (section === "observed" ? "observed" : "input-or-profile"));
+      : (labels.find((item) => item === label) ?? fallback);
   console.error(
     JSON.stringify({
       status: "blocked",

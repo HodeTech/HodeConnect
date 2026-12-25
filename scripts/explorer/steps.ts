@@ -55,7 +55,7 @@ const scalar = (v: unknown): v is Scalar =>
   typeof v === "string" ||
   typeof v === "boolean" ||
   Number.isFinite(v);
-const variable = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
+const variable = /^[A-Za-z]\w{0,31}$/;
 function entries(value: unknown) {
   if (!record(value) || Object.keys(value).length > 16)
     throw new Error("En çok 16 alanlı bir JSON nesnesi kullan.");
@@ -129,7 +129,7 @@ function setBodyField(
   for (const key of keys) {
     if (
       Array.isArray(target) &&
-      /^(0|[1-9][0-9]*)$/.test(key) &&
+      /^(0|[1-9]\d*)$/.test(key) &&
       Object.hasOwn(target, key)
     ) {
       target = target[Number(key)];

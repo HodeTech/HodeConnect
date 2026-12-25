@@ -599,6 +599,14 @@ test("M2c-09 | management preconditions, publication independence, pagination an
   const { call, send, writer } = await setup(t, "bounds");
   await call("", { body: draft, intent: randomToken(), status: 400 });
   await call("?before=1", { status: 400 });
+  for (const resource of [
+    "/custom.notify/history?before=2?extra",
+    "/notify/versions/1/extra",
+    "/notify/preview/1",
+    "/notify/",
+  ]) {
+    await call(resource, { status: 400 });
+  }
   await call("", { body: draft });
   await call(path, { method: "DELETE", body: {}, match: 1, status: 400 });
   await call(path + "/disable", { method: "POST", match: 1, status: 409 });

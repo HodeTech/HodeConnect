@@ -36,11 +36,11 @@ class Queue implements Inbox {
   offline = false;
   failDelete = false;
   async receive() {
-    if (this.offline) throw Error("Queue offline");
+    if (this.offline) throw new Error("Queue offline");
     return [...this.pending];
   }
   async remove(id: string) {
-    if (this.failDelete) throw Error("Delete interrupted");
+    if (this.failDelete) throw new Error("Delete interrupted");
     const i = this.pending.findIndex((m) => m.ReceiptHandle === id);
     assert(i >= 0);
     this.pending.splice(i, 1);
@@ -64,6 +64,7 @@ export function event(
 ) {
   const recipient = input.Destination!.ToAddresses![0]!;
   const recipients = [{ emailAddress: recipient }];
+  const bounceSubType = recipient === address("ooto") ? "AutoReply" : "General";
   const timestamp = new Date().toISOString();
   const details: Record<string, object> = {
     Send: { send: {} },
@@ -80,9 +81,7 @@ export function event(
         bounceSubType:
           recipient === address("suppressionlist")
             ? "Suppressed"
-            : recipient === address("ooto")
-              ? "AutoReply"
-              : "General",
+            : bounceSubType,
       },
     },
     Reject: { reject: { reason: "Bad content" } },

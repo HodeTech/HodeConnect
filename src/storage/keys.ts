@@ -4,9 +4,9 @@ import type { Tx } from "./transaction.js";
 export async function authorizeKeys(t: Tx, vault: Vault, publish: boolean) {
   const active = t.catalog.payload_version;
   if (vault.version < active || (!publish && vault.version !== active))
-    throw Error("Stale payload key");
+    throw new Error("Stale payload key");
   if (vault.version === 0 && t.epoch !== undefined)
-    throw Error("Missing private payload key");
+    throw new Error("Missing private payload key");
   if (publish && vault.version)
     await t.db.query(
       "insert into hm_key(scope,version,verifier) values($1,$2,$3) on conflict do nothing",
@@ -29,7 +29,7 @@ export async function authorizeKeys(t: Tx, vault: Vault, publish: boolean) {
       continue;
     }
     if (vault.verifier(t.s, version) !== verifier)
-      throw Error("Payload key mismatch");
+      throw new Error("Payload key mismatch");
   }
   if (vault.version > active)
     await t.db.query("update hm_stream set payload_version=$2 where scope=$1", [
@@ -40,7 +40,7 @@ export async function authorizeKeys(t: Tx, vault: Vault, publish: boolean) {
 
 export async function rotate(t: Tx, vault: Vault) {
   if (vault.version !== t.catalog.payload_version)
-    throw Error("Stale payload key");
+    throw new Error("Stale payload key");
   const { rows } = await t.db.query<{
     id: string;
     payload: Buffer;

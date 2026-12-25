@@ -385,3 +385,7 @@ The Ubuntu 24.04 synthetic workflow passed for the [PR](https://github.com/HodeT
 | T49–T60 | [M4d-01…12](phases/04d-application-access/README.md) · Application access, private infrastructure profile, route selection, limits, connection checks and revocation | [Field criteria](#m4d-plan) include CX23 isolation, private networking, credential renewal, sender and budget evidence, two synthetic clients and independent recovery. |
 
 The 22 completed implementations remain `blocked` for field acceptance. [Product and operating decisions](phases/00-scope/README.md#decision-form), [M4d qualification](phases/04d-application-access/qualification.md) and [bounded rollout approval](../runbooks/rollout.md) remain open. This merge did not deploy a service, enroll a product or authorize sending.
+
+## Main branch review after PR 4
+
+25 December 2026 · M2-09, M2-07, M2-10 · T03, T09, T12, T15–17, T26, T39–46, T58. [Source review, failed run, verification and rollback](phases/02-hardening/operations.md#main-094b3a2). Browser, service, local provider and load checks use synthetic data. Main branch analysis, field tests and release approval remain open.

@@ -232,7 +232,10 @@ export function plan(input: unknown) {
   // Order is part of the reviewed plan digest and must be independent of locale.
   const senders = Object.values(app.from)
     .filter((s): s is string => !!s)
-    .sort();
+    .sort((a, b) => {
+      if (a === b) return 0;
+      return a < b ? -1 : 1;
+    });
   const domain = host.parse(senders[0]?.split("@")[1]);
   const mailFrom = host.parse("bounce." + domain);
   if (
