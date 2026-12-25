@@ -366,15 +366,15 @@ function schedule() {
   warning = setTimeout(
     () => {
       banner.hidden = false;
+      const membershipEnd = user.until_at
+        ? Date.parse(user.until_at)
+        : Infinity;
       banner.replaceChildren(
         t(
           "Oturumunuz iki dakika içinde kapanacak. ",
           "Your session ends within two minutes. ",
         ),
-        Math.min(
-          Date.parse(user.ends),
-          user.until_at ? Date.parse(user.until_at) : Infinity,
-        ) -
+        Math.min(Date.parse(user.ends), membershipEnd) -
           Date.parse(user.expires) >
           1000
           ? button(t("Süreyi uzat", "Extend session"), async () => {
@@ -660,6 +660,19 @@ function ticket() {
 }
 let filter = { text: "", status: "all", role: "" };
 function appendMemberActions(item, actions, update) {
+  if (item.last_admin) {
+    actions.append(
+      el(
+        "p",
+        t(
+          "Bu kapsamdaki tek kalıcı yönetici. Önce başka bir kalıcı yönetici atayın.",
+          "Only permanent admin in this scope. Assign another permanent admin first.",
+        ),
+        "attention",
+      ),
+    );
+    return;
+  }
   if (item.pending)
     actions.append(
       button(
@@ -848,8 +861,8 @@ function detail(item) {
           el(
             "p",
             t(
-              "Davet bir sonraki kurumsal girişte görünür. E-posta gönderilmez. En geç 24 saat içinde kabul edilmelidir.",
-              "The invitation appears at the next work sign-in. No email is sent. Accept within 24 hours.",
+              "Davet bir sonraki kurumsal girişte görünür. E-posta gönderilmez. 24 saat veya seçilen bitiş süresinden önce, hangisi daha erkense kabul edilmelidir.",
+              "The invitation appears at the next work sign-in. No email is sent. Accept before the selected end time or within 24 hours, whichever comes first.",
             ),
             "hint",
           ),
@@ -996,6 +1009,14 @@ function decide(item) {
     el("strong", user.scope),
     person({ ...item, id: item.target }),
     el("p", role(item.prior) + " → " + role(item.role)),
+    ...(item.prior
+      ? [
+          el("strong", t("Kaldırılan erişim", "Access removed")),
+          el("p", powers(item.prior)),
+        ]
+      : []),
+    el("strong", t("Yeni erişim", "New access")),
+    el("p", powers(item.role)),
     ...(item.requester === item.target
       ? [
           el(

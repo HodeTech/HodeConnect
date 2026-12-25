@@ -78,7 +78,8 @@ insert into staff.eligible select scope,person from staff.member;
 update staff.install set sequence=4,synced=clock_timestamp();
 SQL
 reinstate() {
-  sql -v generation="$(sql -c 'select generation from staff.install')" -v ticket=LAB-115 -v admins="$1" -f /fixture/reinstate.sql >/dev/null
+  approved_pair="$1"
+  sql -v generation="$(sql -c 'select generation from staff.install')" -v ticket=LAB-115 -v admins="$approved_pair" -f /fixture/reinstate.sql >/dev/null
 }
 if reinstate '[{"scope":"lab/test/api/staging","first_admin":"operator","second_admin":"candidate"}]' 2>/dev/null; then exit 1; fi
 reinstate '[{"scope":"lab/test/api/staging","first_admin":"operator","second_admin":"backup"}]'

@@ -11,7 +11,11 @@ const mx = z
   .min(1)
   .max(32)
   .transform((rows) =>
-    rows.sort(([a, x], [b, y]) => a - b || (x < y ? -1 : x > y ? 1 : 0)),
+    rows.sort(([a, x], [b, y]) => {
+      if (a !== b) return a - b;
+      if (x === y) return 0;
+      return x < y ? -1 : 1;
+    }),
   );
 const records = z.array(z.string().max(512)).max(16);
 const observedSchema = z.strictObject({

@@ -1521,19 +1521,19 @@ export async function applications(ui, user, controls, navigate, appView) {
     }
     async function saveFailed(error) {
       if (error.status === 422 || error.field === "slug") {
-        step(
+        let page = 0;
+        if (
           ["keys", "route", "second", "day", "monthlyMicros"].includes(
             error.field,
           )
-            ? 2
-            : ["copies", "grants"].includes(error.field) && installed
-              ? 1
-              : 0,
-        );
+        )
+          page = 2;
+        else if (installed && ["copies", "grants"].includes(error.field))
+          page = 1;
+        step(page);
         if (error.field === "slug") {
           form.inert = false;
           const id = form.querySelector('[name="slug"]');
-          id.focus();
           notice(
             t(
               "Bu teknik ad kullanımda. Başka bir ad seçin.",
@@ -1541,13 +1541,13 @@ export async function applications(ui, user, controls, navigate, appView) {
             ),
             true,
           );
+          id.focus();
           return;
         }
         throw error;
       }
       if (![409, 412].includes(error.status)) throw error;
       await compareLatest();
-      return;
     }
     async function save(submit) {
       if (!form.reportValidity()) return;

@@ -91,6 +91,8 @@ export async function list(db: DB, a: Actor, c: z.infer<typeof browse>) {
     await db.query(
       `select * from (
  select e.person as id,p.label, m.role,m.until_at,coalesce(m.revision,0) revision,
+ (m.role='admin' and m.status='active' and m.until_at is null and
+  (select count(*) from member where scope=$1 and role='admin' and status='active' and until_at is null)=1) is true as last_admin,
  case when m.status='active' and m.until_at<=now() then 'expired' else coalesce(m.status,'available') end status,
  i.id as invitation,least(i.until_at,i.expires) expires,i.reason as ticket,i.requester=i.target as personal,i.role as proposed,i.until_at as proposed_until,i.status as pending,i.revision as version
  from eligible e join person p on e.person=p.id and p.enabled left join member m on m.scope=e.scope and m.person=e.person

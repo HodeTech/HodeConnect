@@ -107,21 +107,22 @@ export async function library(ui, user) {
   );
   panel.classList.add("studio-work");
   let items, selected;
+  const normalize = (value) =>
+    value.trim().toLowerCase().replaceAll("ı", "i").replaceAll("\u0307", "");
   function choices() {
     list.replaceChildren();
     for (const item of items) {
       if (
-        ![
-          item.id,
-          item.sender,
-          item.owner,
-          item.key,
-          purpose(item.key),
-          ...item.brands.map((b) => b.name),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(search.value.trim().toLowerCase()) ||
+        !normalize(
+          [
+            item.id,
+            item.sender,
+            item.owner,
+            item.key,
+            purpose(item.key),
+            ...item.brands.map((b) => b.name),
+          ].join(" "),
+        ).includes(normalize(search.value)) ||
         (status.value &&
           status.value !==
             (item.locales.length ? item.state : "unavailable")) ||

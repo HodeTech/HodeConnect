@@ -20,6 +20,10 @@ M4d-01…06, M4d-12, M4c-02…10 ve M3-02 · T09, T12, T17, T39–60. [İncelene
 
 **Geri dönüş.** Yazıcıları, paneli, eşitlemeyi ve dış trafiği durdur. Doğrulanmış yedek ve tam 11/3 defteri olmadan ilerleme. İzin betikleri ve paket özeti değişti. Özel paneli, HAProxy profilini ve daraltılmış yetkileri uyumlu sürüm olarak kur. Süresi geçmiş tanık, eski dizin sırası veya geniş izinlerle açma. Gerekirse daha yüksek nesille ileri düzelt. Yerel sonuçlar CX23, canlı ağ, kimlik sağlayıcı, SES veya ürün kabulü vermez. M4d-12 açık kalır.
 
+## `5298d32` sonrası kalite denetimi · 25 Aralık 2026
+
+M4d-02, M4d-12 ve M4c-03…08 · T39–46, T49–51, T60. [SonarCloud denetimi](https://github.com/HodeTech/HodeConnect/runs/160185080544) kalite kapısını geçti. Önceki altı kayıt yanında on bir bakım uyarısı incelendi. Geçersiz tarihi reddetme, hata zinciri, personel dinleyicisi, kabuk parametresi, form dalları, doğal durum etiketleri ve MX sıralaması sadeleştirildi. [Sözleşme denetimi](../../../../checks/contract.py) personel OpenAPI belgesini ve tüm istek ve yanıt örneklerini de doğrular. Beş SQL tekrarını değiştirmek izlenen 003 ve 011 geçişlerini bozardı. `10.238.0.0/16` ayrılmış tünel aralığıdır. Sabit bir dış bağlantı hedefi olarak kullanılmaz. Kurallar kapatılmadı.
+
 ## Öncelikli kararlar
 
 | Bulgu | Doğrulama ve karar |

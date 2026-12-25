@@ -366,3 +366,5 @@ Synthetic verification passed on Ubuntu 24.04 for the [PR](https://github.com/Ho
 ### 25 December 2026 · PR 4 review of `79c1bee`
 
 M4d-01…06, M4d-12, M4c-02…10, M3-02 · T09, T12, T17, T39–60 · [Review evidence, impact and rollback](phases/04d-application-access/pr4-review.md). Local checks cover the private panel gateway, directory grants, pool reconnection, deployment receipts, alerts and isolated recovery. No live deployment, identity provider, vendor qualification or production approval follows from these tests.
+
+25 December 2026 · M4d-02, M4d-12, M4c-03…08 · T39–46, T49–51, T60. [Sonar follow-up on `5298d32`](phases/04d-application-access/pr4-review.md). The offline contract check now validates staff request and response examples. Live approval remains open.

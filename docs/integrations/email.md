@@ -18,7 +18,7 @@
 | Konsol ve personel deneyimi | `pnpm demo:portal` | [Konsol](http://127.0.0.1:3141/) ve [portal](https://127.0.0.1:3143/) aynı geçici veritabanını kullanır. `admin` ile konsol mesajları için `sample / backend` seçin. |
 | Ürünün kendi sunucusunu bağlama | `pnpm demo:catalog uptimefinch` | `http://127.0.0.1:3100` altında yalnız seçilen örnek uygulama çalışır. |
 
-**Tarayıcı denemesi.** Tablodaki portlar varsayılandır. Port doluysa aynı terminalde yazan iki adresi kullanın. İkinci demoyu ayrı tarayıcı profilinde açın. Konsolda **Mesaj gönder** bölümünde örneği gönderin. `202` yanıtındaki `msg_…` değerini alın. Portalda [sentetik giriş](../runbooks/staff.md#yalıtılmış-panel-denemesi) ile `support` rolünü seçin. **Mesaj takibi** alanına tam kimliği yapıştırın. **Durumu getir** ile durumu ve geçmişi kontrol edin. `operations` ile **Teslimat ve maliyet** ve **Uygulama**, `editor` ile **Şablonlar** açılır. Rol değiştirmek için çıkış yapın veya başka tarayıcı profili kullanın. Geçici sertifika yalnız bu demo içindir.
+**Tarayıcı denemesi.** Tablodaki portlar varsayılandır. Port doluysa aynı terminalde yazan iki adresi kullanın. İkinci demoyu ayrı tarayıcı profilinde açın. Konsolda **Mesaj gönder** bölümünde örneği gönderin. `202` yanıtındaki `msg_…` değerini alın. Portalda [sentetik giriş](../runbooks/staff.md#yalıtılmış-panel-denemesi) ile `support` rolünü seçin. **Mesaj takibi** alanına tam kimliği yapıştırın. **Durumu getir** ile durumu ve geçmişi kontrol edin. `operations` ile **Teslimat** ve **Uygulamalar**, `editor` ile **Şablonlar** açılır. Rol değiştirmek için çıkış yapın veya başka tarayıcı profili kullanın. Geçici sertifika yalnız bu demo içindir.
 
 **Ürün denemesi.** `pnpm demo:catalog uptimefinch` açıkken ikinci terminalde ilk terminalin ürettiği `HC_EXPECTED_SCOPE` ve `HC_TOKEN_FILE` dışa aktarma satırını çalıştırın. Gönderim için `HC_TEMPLATE_TOKEN_FILE` kullanmayın. Yeni terminalde önce yalnız keşif, sonra sentetik mesaj için aşağıdaki komutları çalıştırın.
 
@@ -139,10 +139,10 @@ Content-Type: application/json
 
 [Örnek istemci](../../scripts/integration/email.ts) yalnız Node.js standart kütüphanesini kullanır. `pnpm build` ile derledikten sonra depo kökünden ES modülü olarak kullanabilir veya TypeScript dosyasını ürün sunucunuza alabilirsiniz. Bu kod altı uygulama işlemini gösterir. Kalıcı iş kaydı ve şema doğrulaması ürünün sorumluluğundadır. Diğer dillerde [OpenAPI](../../contracts/openapi.yaml) sözleşmesini alın. Üreteciniz `x-required-security` alanını atlıyorsa istemci sertifikasını ayrıca yapılandırın.
 
-Aşağıdaki örnek `uptimefinch` geliştirme kataloğu içindir. Özel sunucuda `HC_MAIL_TLS_DIR` ve sunucu kimliği zorunludur. Gerçek alıcı ve olay bilgisini yalnız yetkili ürün kayıtlarından okuyun.
+Aşağıdaki örnek derlenmiş depodaki `protectedFile` yardımcısıyla anahtar dosyasının izinlerini ve sahibini kontrol eder. Bağımsız üründe aynı kontrolleri uygulayın. Örnek `uptimefinch` geliştirme kataloğu içindir. Özel sunucuda `HC_MAIL_TLS_DIR` ve sunucu kimliği zorunludur. Gerçek alıcı ve olay bilgisini yalnız yetkili ürün kayıtlarından okuyun.
 
 ~~~js
-import { readFileSync } from "node:fs"
+import { protectedFile } from "./dist/src/access/tls.js"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { createMailClient } from "./dist/scripts/integration/email.js"
@@ -152,14 +152,14 @@ const connection = {
   origin: process.env.HC_MAIL_ORIGIN,
   scope: process.env.HC_EXPECTED_SCOPE,
   ...(dir && { tls: {
-    ca: readFileSync(join(dir, "ca.pem")),
-    cert: readFileSync(join(dir, "client.pem")),
-    key: readFileSync(join(dir, "client-key.pem"))
+    ca: protectedFile(join(dir, "ca.pem"), 65536, true),
+    cert: protectedFile(join(dir, "client.pem"), 65536, true),
+    key: protectedFile(join(dir, "client-key.pem"))
   } })
 }
 const mail = createMailClient({
   ...connection,
-  token: readFileSync(process.env.HC_TOKEN_FILE, "utf8").trim()
+  token: protectedFile(process.env.HC_TOKEN_FILE, 256).toString().trim()
 })
 const rights = await mail.capabilities()
 if (!rights.scopes.includes("messages.write")) throw Error("Gönderim izni yok")

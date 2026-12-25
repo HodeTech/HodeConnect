@@ -427,7 +427,7 @@ try {
     },
     { times: 1 },
   );
-  await ops.getByRole("button", { name: "Gönderimi durdur" }).click();
+  await ops.getByRole("button", { name: "Gönderimi duraklat" }).click();
   await confirm(ops);
   await ops.waitForSelector("body:not([aria-busy=true])");
   await ops.getByText("Kayıtta etkin", { exact: true }).waitFor();
@@ -437,7 +437,7 @@ try {
   await ops.setViewportSize({ width: 320, height: 820 });
   await layout(ops);
   await ops.setViewportSize({ width: 1440, height: 940 });
-  await ops.getByRole("button", { name: "Gönderimi durdur" }).click();
+  await ops.getByRole("button", { name: "Gönderimi duraklat" }).click();
   await confirm(ops);
   await ops.getByText("Duraklatıldı").waitFor();
   const log = readFileSync(join(dir, "staff-audit"), "utf8");

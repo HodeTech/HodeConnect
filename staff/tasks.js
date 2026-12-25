@@ -1015,9 +1015,7 @@ export function tasks(ui, view, user, navigate) {
       panel.append(
         action(
           "pause",
-          onStatus
-            ? t("Gönderimi duraklat", "Pause sending")
-            : t("Gönderimi durdur", "Pause sending"),
+          t("Gönderimi duraklat", "Pause sending"),
           t(
             "Yeni kabul ve gönderim durur. Devam için bağımsız kontrol gerekir.",
             "Stops admissions and dispatch. Independent review is required for resume.",

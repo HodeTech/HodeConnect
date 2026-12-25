@@ -242,8 +242,15 @@ async function main() {
     assets(),
     gateway ? (req) => gateway.source(req.socket) : undefined,
   );
+  listen(https, gateway, pools);
+}
+function listen(
+  https: ReturnType<typeof panel>,
+  gateway: StaffGateway | undefined,
+  pools: Pool[],
+) {
   const server = gateway?.listen(https) ?? https;
-  server.listen(8443, plan.placement === "single" ? "127.0.0.1" : "0.0.0.0");
+  server.listen(8443, gateway ? "127.0.0.1" : "0.0.0.0");
   process.once("SIGTERM", () => {
     server.close(() => void Promise.all(pools.map((p) => p.end())));
     https.closeIdleConnections();

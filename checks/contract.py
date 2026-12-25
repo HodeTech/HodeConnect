@@ -1,12 +1,13 @@
 """Offline checks for the pilot contract, fixtures and documentation links."""
 import json
+import unicodedata
 import re
 from copy import deepcopy
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import yaml
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError, validators
 from markdown_it import MarkdownIt
 from openapi_spec_validator import validate
 
@@ -17,6 +18,29 @@ spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
 library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text())
 validate(library)
+
+# Python's re does not implement the ECMA Unicode character classes in
+# staff labels. Preserve the three accepted categories for this one rule.
+def staff_pattern(validator, pattern, value, schema):
+    if pattern == r"^[\p{L}\p{M}\p{N} ._()-]+$" and isinstance(value, str):
+        if not value or any(unicodedata.category(c)[0] not in "LMN" and c not in " ._()-" for c in value):
+            yield ValidationError("Invalid staff label")
+        return
+    yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, value, schema)
+
+
+staff = json.loads((root / "contracts/staff.openapi.json").read_text())
+validate(staff)
+command = staff["paths"]["/staff/v1/command"]["post"]
+payload = command["requestBody"]["content"]["application/json"]
+staff_validator = validators.extend(Draft202012Validator, {"pattern": staff_pattern})
+requests = staff_validator(payload["schema"], format_checker=FormatChecker())
+for example in payload["examples"].values():
+    requests.validate(example["value"])
+for response in command["responses"].values():
+    media = response["content"]["application/json"]
+    Draft202012Validator(media["schema"]).validate(media["example"])
+
 if library["info"]["version"] != spec["info"]["version"]:
     raise ValueError("Template library release metadata disagree")
 for name, schema in library["components"]["schemas"].items():

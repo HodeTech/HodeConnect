@@ -244,7 +244,8 @@ function readCandidate(hold, status, active) {
     );
     if (
       candidate.certificate === active.certificate ||
-      !(Date.parse(candidate.renewAt) < Date.parse(candidate.expires))
+      !Number.isFinite(Date.parse(candidate.expires)) ||
+      Date.parse(candidate.renewAt) >= Date.parse(candidate.expires)
     )
       throw new Error("Invalid renewal candidate");
   } catch {

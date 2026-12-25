@@ -171,11 +171,8 @@ export async function invoke(
           ["--user", "stop", unit + ".service"],
           30000,
         );
-      } catch (cleanup) {
-        throw new AggregateError(
-          [error, cleanup],
-          "Invocation and stop failed",
-        );
+      } catch (error_) {
+        throw new AggregateError([error, error_], "Invocation and stop failed");
       }
     }
     throw error;
@@ -208,8 +205,8 @@ export async function contain(d, run = command, freeze = invoke) {
   } catch (stopError) {
     try {
       await freeze("freeze", d, undefined);
-    } catch (cleanup) {
-      throw new AggregateError([stopError, cleanup], "Stop and freeze failed");
+    } catch (error_) {
+      throw new AggregateError([stopError, error_], "Stop and freeze failed");
     }
     throw stopError;
   }
