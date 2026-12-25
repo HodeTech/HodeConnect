@@ -117,7 +117,7 @@ function eventPage(
   const limit = params.get("limit") ?? "50";
   const after = params.get("after") ?? undefined;
   if (
-    !/^([1-9][0-9]?|100)$/.test(limit) ||
+    !/^([1-9]\d?|100)$/.test(limit) ||
     (after !== undefined && !validCursor(after))
   )
     bad();

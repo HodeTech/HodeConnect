@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+      content="default-src 'none'; style-src 'sha256-fWKK88Kipeluh18WvnTxeOgpWNcjqIkUjYtXlMH+DB8='; script-src 'sha256-OhwLdOb3SeEAK8RARImcYb2302/+TgqBQdVpDG7wEDU='; form-action 'none'; base-uri 'none'"
     />
     <title>Erişim yönetimi · HodeConnect · M4c taslağı</title>
     <style>
@@ -778,13 +778,8 @@
         $("#search").focus();
       }
       function inspect([name, role, state]) {
-        const effect =
-          state === "Etkin"
-            ? grants[role]
-            : "Etkin erişim yok. " +
-              (state === "Askıda"
-                ? "Önceki oturumlar kapatıldı."
-                : "Üyenin kabulü gerekiyor.");
+        const inactive = state === "Askıda" ? "Önceki oturumlar kapatıldı." : "Üyenin kabulü gerekiyor.";
+        const effect = state === "Etkin" ? grants[role] : "Etkin erişim yok. " + inactive;
         openBox(
           name,
           "<dl><dt>Rol</dt><dd>" +
@@ -867,11 +862,8 @@
           item.className = "detail";
           const text = document.createElement("div");
           const hint = document.createElement("small");
-          hint.textContent = sessions
-            ? i
-              ? "Son etkinlik · 8 dakika önce"
-              : "Şimdi etkin"
-            : "UptimeFinch / API / Test · Örnek işlem";
+          const activity = i ? "Son etkinlik · 8 dakika önce" : "Şimdi etkin";
+          hint.textContent = sessions ? activity : "UptimeFinch / API / Test · Örnek işlem";
           text.append(label, hint);
           item.append(text);
           if (sessions && i)

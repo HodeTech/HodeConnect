@@ -41,20 +41,25 @@ export async function scopeLock(db: DB, scope: string) {
 export async function audit(
   db: DB,
   actor: { person: string | null; role: string; scope: string | null },
-  action: string,
-  target: string,
-  reason: string,
-  operation: string,
-  outcome: string,
   {
+    action,
+    target,
+    reason,
+    operation,
+    outcome,
     prior,
     revision,
     details,
   }: {
+    action: string;
+    target: string;
+    reason: string;
+    operation: string;
+    outcome: string;
     prior?: number | string | undefined;
     revision?: number | string | undefined;
     details?: Record<string, unknown>;
-  } = {},
+  },
 ) {
   await db.query(
     "insert into event(actor,role,scope,action,target,reason,operation,outcome,prior,revision,details) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11::jsonb,'{}') || jsonb_build_object('generation',(select generation from install)))",

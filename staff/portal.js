@@ -505,44 +505,44 @@ function issue(e) {
     );
     return;
   }
-  const text = e.stop
-    ? stopWarning()
-    : e.operation
-      ? t(
-          "Sonuç doğrulanıyor. Tekrar göndermeyin. İşlem ",
-          "Confirming outcome. Do not resubmit. Operation ",
-        ) + e.operation
-      : ({
-          403: t("İzin doğrulanamadı.", "Permission unavailable."),
-          404: t("Kayıt bulunamadı.", "Record unavailable."),
-          409:
-            e.field === "last"
-              ? t(
-                  "Önce kalıcı bir yedek yetkili ekleyin.",
-                  "Assign another permanent custodian first.",
-                )
-              : t(
-                  "Kayıt değişti. Yenileyip karşılaştırın.",
-                  "Record changed. Refresh and compare.",
-                ),
-          412: t(
-            "Bu kayıt siz incelerken değişti. Güncel sürümü karşılaştırın.",
-            "This record changed. Compare the latest version.",
-          ),
-          422: t(
-            "Girdi ve süreyi kontrol edin.",
-            "Check the input and expiry.",
-          ),
-          423: t(
-            "Değişiklikler kilitli. Operasyon ekibine başvurun.",
-            "Changes locked. Contact operations.",
-          ),
-          429: t("Bekleme süresi (sn) ", "Retry after (s) ") + (e.retry ?? 30),
-        }[e.status] ??
-        t(
-          "Bağlantı kesildi. Son durumu yenileyin.",
-          "Connection interrupted. Refresh to confirm status.",
-        ));
+  let text;
+  if (e.stop) text = stopWarning();
+  else if (e.operation)
+    text =
+      t(
+        "Sonuç doğrulanıyor. Tekrar göndermeyin. İşlem ",
+        "Confirming outcome. Do not resubmit. Operation ",
+      ) + e.operation;
+  else
+    text =
+      {
+        403: t("İzin doğrulanamadı.", "Permission unavailable."),
+        404: t("Kayıt bulunamadı.", "Record unavailable."),
+        409:
+          e.field === "last"
+            ? t(
+                "Önce kalıcı bir yedek yetkili ekleyin.",
+                "Assign another permanent custodian first.",
+              )
+            : t(
+                "Kayıt değişti. Yenileyip karşılaştırın.",
+                "Record changed. Refresh and compare.",
+              ),
+        412: t(
+          "Bu kayıt siz incelerken değişti. Güncel sürümü karşılaştırın.",
+          "This record changed. Compare the latest version.",
+        ),
+        422: t("Girdi ve süreyi kontrol edin.", "Check the input and expiry."),
+        423: t(
+          "Değişiklikler kilitli. Operasyon ekibine başvurun.",
+          "Changes locked. Contact operations.",
+        ),
+        429: t("Bekleme süresi (sn) ", "Retry after (s) ") + (e.retry ?? 30),
+      }[e.status] ??
+      t(
+        "Bağlantı kesildi. Son durumu yenileyin.",
+        "Connection interrupted. Refresh to confirm status.",
+      );
   notice(text, true);
   if (e.field === "reauth") note.append(" ", loginLink());
   if (e.operation) pendingNotice(e.operation, e.stop, e.draft);
@@ -591,6 +591,37 @@ function ticket() {
   return reason;
 }
 let filter = { text: "", status: "all", role: "" };
+function appendMemberActions(item, actions, update) {
+  if (item.pending)
+    actions.append(
+      button(
+        item.personal
+          ? t("Talebi iptal et", "Cancel request")
+          : t("Daveti iptal et", "Cancel invitation"),
+        () => update("cancel"),
+        "danger",
+      ),
+    );
+  else {
+    actions.append(
+      button(
+        item.status === "active"
+          ? t("Değişikliği incele", "Review change")
+          : t("Doğrudan ekle", "Add directly"),
+        () => update("assign"),
+        "primary",
+      ),
+    );
+    if (item.status !== "active")
+      actions.append(button(t("Davet et", "Invite"), () => update("request")));
+  }
+  if (item.status === "active")
+    for (const [type, label] of [
+      ["suspend", t("Askıya al", "Suspend")],
+      ["remove", t("Uygulamadan çıkar", "Remove from app")],
+    ])
+      actions.append(button(label, () => update(type), "danger"));
+}
 function detail(item) {
   const reason = ticket();
   const key = field(t("İş kaydı", "Ticket"), reason);
@@ -704,6 +735,7 @@ function detail(item) {
             "Access to this scope will end.",
           );
     }
+    const destination = data.role ? role(data.role) : label;
     const summary = box(
       "stack",
       person(item),
@@ -712,7 +744,7 @@ function detail(item) {
         "p",
         action === "cancel"
           ? role(item.proposed)
-          : role(item.role) + " → " + (data.role ? role(data.role) : label),
+          : role(item.role) + " → " + destination,
       ),
       el("p", explanation()),
       el("small", data.reason + (data.role ? " · " + date(data.until) : "")),
@@ -810,41 +842,13 @@ function detail(item) {
     drawer.querySelector("h2").id = "detail";
     back.focus();
   };
-  if (item.pending)
-    actions.append(
-      button(
-        item.personal
-          ? t("Talebi iptal et", "Cancel request")
-          : t("Daveti iptal et", "Cancel invitation"),
-        () => update("cancel"),
-        "danger",
-      ),
-    );
-  else {
-    actions.append(
-      button(
-        item.status === "active"
-          ? t("Değişikliği incele", "Review change")
-          : t("Doğrudan ekle", "Add directly"),
-        () => update("assign"),
-        "primary",
-      ),
-    );
-    if (item.status !== "active")
-      actions.append(button(t("Davet et", "Invite"), () => update("request")));
-  }
-  if (item.status === "active")
-    for (const [type, label] of [
-      ["suspend", t("Askıya al", "Suspend")],
-      ["remove", t("Uygulamadan çıkar", "Remove from app")],
-    ])
-      actions.append(button(label, () => update(type), "danger"));
+  appendMemberActions(item, actions, update);
+  const label =
+    item.status === "active"
+      ? t("Erişimi düzenle", "Edit access")
+      : t("Kullanıcı ekle", "Add user");
   show(
-    item.pending
-      ? t("Bekleyen işlem", "Pending change")
-      : item.status === "active"
-        ? t("Erişimi düzenle", "Edit access")
-        : t("Kullanıcı ekle", "Add user"),
+    item.pending ? t("Bekleyen işlem", "Pending change") : label,
     before,
     ...(item.pending
       ? [
@@ -1641,6 +1645,13 @@ async function logout(target) {
     await navigate("account");
   }
 }
+function renderView(name, appView) {
+  if (name === "controls")
+    return applications(ui, user, flows.controls, navigate, appView);
+  if (name === "account") return account();
+  if (name === "library") return library(ui, user);
+  return flows[name] ? flows[name]() : directory(name);
+}
 async function navigate(
   name,
   push = false,
@@ -1664,15 +1675,7 @@ async function navigate(
   }
   view.replaceChildren(el("p", t("Yükleniyor…", "Loading…")));
   try {
-    const content = await (name === "controls"
-      ? applications(ui, user, flows.controls, navigate, appView)
-      : name === "account"
-        ? account()
-        : name === "library"
-          ? library(ui, user)
-          : flows[name]
-            ? flows[name]()
-            : directory(name));
+    const content = await renderView(name, appView);
     if (old !== epoch) return;
     view.replaceChildren(content);
     const h = view.querySelector("h1");
@@ -1744,9 +1747,8 @@ async function start() {
   const fromList =
     new URLSearchParams(location.search).get("view") === "applications" &&
     screens().includes("controls");
-  const first =
-    current ??
-    (fromList ? "controls" : user.offers.length ? "account" : screens()[0]);
+  const landing = user.offers.length ? "account" : screens()[0];
+  const first = current ?? (fromList ? "controls" : landing);
   const section = fromList
     ? new URLSearchParams(location.search).get("section")
     : undefined;

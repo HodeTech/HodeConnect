@@ -72,7 +72,7 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 | `M4d-07…09` | `ad19840` | `4b25b62` | `9761d05` | [Gönderici kanıtı, DNS farkı, bütçe ve devir süresi](providers.md) |
 | `M4d-10…12` | `6df3031` | `82a300c` | `39c208a` | [Denetim, iptal, durdurma, yedekten dönüş ve başlangıç](qualification.md) |
 
-**M4d-02 ve M4d-12 · 25 Aralık 2026.** `2d9c567` ile gelen sihirbaz ve `7f3c0dd` sonrasındaki değişiklikler [PR 4 incelemesinde](pr4-review.md) ayrıca ele alındı. `6c66b75` sonrası imzalı süreç açılışı, 409 karşılaştırması ve rol oturumu test edildi. [Saha kabulü](qualification.md) bekliyor.
+**M4d-02 ve M4d-12 · 25 Aralık 2026.** `2d9c567` ile gelen sihirbaz ve `7f3c0dd` sonrasındaki değişiklikler [PR 4 incelemesinde](pr4-review.md) ayrıca ele alındı. `6c66b75` sonrası imzalı süreç açılışı, 409 karşılaştırması ve rol oturumu test edildi. `7594e4e` sonrası denetim kaydı, davet kararları ve Linux şablon denetimi gözden geçirildi. [Saha kabulü](qualification.md) bekliyor.
 
 [Yerel ölçümler ve eksik saha kanıtları](qualification.md) birlikte değerlendirilir. Sekiz kod incelemesi bağımsız üretim kararı vermez.
 

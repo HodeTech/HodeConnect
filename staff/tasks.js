@@ -4,11 +4,10 @@ export function tasks(ui, view, user, navigate) {
   let reportDays = 7;
   function duration(seconds) {
     const s = Math.max(0, Math.round(seconds));
-    return s < 60
-      ? s + t(" sn", " s")
-      : s < 3600
-        ? Math.floor(s / 60) + t(" dk", " min")
-        : Math.floor(s / 3600) +
+    if (s < 60) return s + t(" sn", " s");
+    return s < 3600
+      ? Math.floor(s / 60) + t(" dk", " min")
+      : Math.floor(s / 3600) +
           t(" sa ", " h ") +
           Math.floor((s % 3600) / 60) +
           t(" dk", " min");
@@ -837,57 +836,7 @@ export function tasks(ui, view, user, navigate) {
       ? t("Kayıtta etkin", "Registry enabled")
       : t("Yapılandırmada kapalı", "Disabled in configuration");
   }
-  async function controls(onStatus) {
-    const c = await command("controls");
-    const panel = box(
-      "stack",
-      box(
-        "row",
-        el("h1", user.project + " / " + user.app),
-        button(t("Yenile", "Refresh"), () => navigate("controls")),
-      ),
-      box(
-        "card",
-        box(
-          "row",
-          el("h2", controlTitle(c)),
-          el(
-            "span",
-            (onStatus ? t("Sürüm ", "Revision ") : user.environment + " · r") +
-              c.revision,
-            "tag",
-          ),
-        ),
-        el(
-          "p",
-          user.provider === "sink"
-            ? t(
-                "Sentetik teslimat. Gerçek e-posta gönderilmez.",
-                "Synthetic delivery. No real email leaves this environment.",
-              )
-            : t(
-                "Gerçek alıcılara ulaşabilir. Bu durum yalnız uygulama ayarını gösterir. Sağlayıcı ve kota ayrıca doğrulanır.",
-                "Mail can reach real recipients. This status reflects application configuration only. Check provider and quota separately.",
-              ),
-          "hint",
-        ),
-        box(
-          "facts",
-          fact(t("Rota", "Route"), c.head?.route ?? user.provider),
-          fact(
-            t("Gönderici profilleri", "Sender profiles"),
-            user.senders.join(", "),
-          ),
-          fact(t("İstek / dakika", "Requests / minute"), user.limitPerMinute),
-          fact(
-            t("Alıcı başına / saat", "Per recipient / hour"),
-            user.recipientLimitPerHour,
-          ),
-        ),
-      ),
-    );
-    const overview = panel.lastElementChild;
-    const credentials = box("stack");
+  function summarizeKeys(c, credentials) {
     const now = Date.now(),
       valid = c.keys.filter(
         (k) =>
@@ -938,6 +887,63 @@ export function tasks(ui, view, user, navigate) {
         ),
       ),
     );
+  }
+  function controlPanel(c, onStatus) {
+    const panel = box(
+      "stack",
+      box(
+        "row",
+        el("h1", user.project + " / " + user.app),
+        button(t("Yenile", "Refresh"), () => navigate("controls")),
+      ),
+      box(
+        "card",
+        box(
+          "row",
+          el("h2", controlTitle(c)),
+          el(
+            "span",
+            (onStatus ? t("Sürüm ", "Revision ") : user.environment + " · r") +
+              c.revision,
+            "tag",
+          ),
+        ),
+        el(
+          "p",
+          user.provider === "sink"
+            ? t(
+                "Sentetik teslimat. Gerçek e-posta gönderilmez.",
+                "Synthetic delivery. No real email leaves this environment.",
+              )
+            : t(
+                "Gerçek alıcılara ulaşabilir. Bu durum yalnız uygulama ayarını gösterir. Sağlayıcı ve kota ayrıca doğrulanır.",
+                "Mail can reach real recipients. This status reflects application configuration only. Check provider and quota separately.",
+              ),
+          "hint",
+        ),
+        box(
+          "facts",
+          fact(t("Rota", "Route"), c.head?.route ?? user.provider),
+          fact(
+            t("Gönderici profilleri", "Sender profiles"),
+            user.senders.join(", "),
+          ),
+          fact(t("İstek / dakika", "Requests / minute"), user.limitPerMinute),
+          fact(
+            t("Alıcı başına / saat", "Per recipient / hour"),
+            user.recipientLimitPerHour,
+          ),
+        ),
+      ),
+    );
+    return panel;
+  }
+  async function controls(onStatus) {
+    const c = await command("controls");
+    const panel = controlPanel(c, onStatus);
+    const overview = panel.lastElementChild;
+    const credentials = box("stack");
+    summarizeKeys(c, credentials);
     function action(name, label, info, key) {
       const section = {
         probe: "connection",

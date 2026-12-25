@@ -77,7 +77,9 @@ async function check() {
     ),
   );
 }
-check().catch((error) => {
+try {
+  await check();
+} catch (error) {
   console.error(
     error instanceof MailError
       ? JSON.stringify({
@@ -91,4 +93,4 @@ check().catch((error) => {
       : "Erişim veya şablon doğrulanamadı. Bağlantı ayarlarını ve etkin yayını denetleyin. Kullanım · pnpm mail:check profil anahtar sürüm dil [içerik-kimliği]",
   );
   process.exitCode = 1;
-});
+}

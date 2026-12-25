@@ -184,6 +184,7 @@ a.signin {
   background: #f7fbfa;
 }
 .entry button {
+  font-size: 14px;
   color: #006555;
 }
 .who {
@@ -554,9 +555,6 @@ nav button {
   min-width: 115px;
 }
 
-.entry button {
-  font-size: 14px;
-}
 #drawer .tools {
   padding: 0;
 }
@@ -987,9 +985,6 @@ textarea {
   }
 }
 
-.applications {
-  overflow-wrap: anywhere;
-}
 .applications .row {
   flex-wrap: wrap;
 }
@@ -1029,6 +1024,7 @@ textarea {
 
 /* The panel sits beside a sidebar that changes width independently of the viewport. */
 .applications {
+  overflow-wrap: anywhere;
   container: apps / inline-size;
   gap: 20px;
 }

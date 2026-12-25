@@ -13,11 +13,10 @@ export function assets() {
     "portal.css",
   ]) {
     const bytes = readFileSync(join("staff", name));
-    const type = name.endsWith(".css")
-      ? "text/css"
-      : name.endsWith(".js")
-        ? "text/javascript"
-        : "text/html";
+    const type = { css: "text/css", js: "text/javascript", html: "text/html" }[
+      name.split(".").at(-1)!
+    ];
+    if (!type) throw new Error("Unknown portal asset type");
     pages.set(name === "index.html" ? "/" : "/" + name, { bytes, type });
   }
   return pages;

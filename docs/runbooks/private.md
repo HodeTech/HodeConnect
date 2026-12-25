@@ -106,6 +106,11 @@ Her tam durdurmadan sonra imzalı politikaya son stop satırının revision değ
 
 Üretim için `HC_BINDING_ROOT` değerini dağıtım sorumlusu, yayın klasörünü yazan süreçten ayrı bir kaynaktan sağlar. Değer [fingerprint](../../src/platform/plan.ts) fonksiyonunun Ed25519 kökünün SPKI DER baytlarının standart base64 metnine uygulanmasıyla hesaplanır. Kök, veren ve güven paketi değişikliklerinde imzalı kararı ve süreçleri birlikte yenile. Hem `check` hem `active` için güncel arşivlenmiş `policy.request` zorunludur.
 
-1. Üretimde her kapsamın `pnpm control status <scope>` çıktısındaki `witness` değerini bağımsız ve geri alınamayan dış kayıtta doğrula. Değer kapsamı, son bağın neslini, özetini, `after_stop` değerini, en büyük kontrol revizyonunu ve son durdurmayı kapsar. İlk boş kurulumda açıkça boş durumun onayını kaydet.
+1. Üretimde her kapsamın `pnpm control status <scope>` çıktısındaki `witness` değerini bağımsız ve geri alınamayan dış kayıtta doğrula. Değer kapsamı, son bağın neslini, özetini, `after_stop` değerini, en büyük kontrol revizyonunu ve son durdurmayı kapsar. İlk kurulumda `hm_stream` henüz yoksa `control status` kullanılamaz. Yalnız daha önce hiç kurulmadığı bağımsız envanterde doğrulanan kapsam için `fingerprint({scope,head:null,revision:null,stopped:null})` ile boş durumun onayını kaydet. `scope` tam dört parçalı kapsamdır. Aşağıdaki hesap, derlenmiş paketin bulunduğu güvenilir ortamda yapılır. Geri yüklemede boş değer üretme.
+
+   ```sh
+   node --input-type=module -e 'import {fingerprint,fullScope} from "./dist/src/platform/plan.js"; const scope=fullScope.parse(process.argv[1]); console.log(fingerprint({scope,head:null,revision:null,stopped:null}))' "${SCOPE:?}"
+   ```
+
 2. Yayıncıya işlem öncesi, API ve işçiye açılış öncesi o kapsamın son onaylı değerini `HC_ACCESS_WITNESS` olarak ver. Her kontrol ve yayın sonrasında dış kaydı güncelle. Ani durdurma dış kayıt yazımını beklemez. Dış kayda iletim başarısızsa yeniden başlatmayı ve terfiyi kapalı tut.
 3. Kurtarmada yedekten hesaplanan değeri onay yerine kullanma. Önce eski birincili ayır. Dışarıdaki tüm kararları, ek iptalleri, revizyonları ve bağları doğrula. Kayıp kararları sahip denetiminde sırayla uzlaştır. Fark, eksik geçmiş veya kanıt yokluğunda kapalı kal. [Yerel prova](../../scripts/restore.mjs) arşivi süreç belleğinde taklit eder. Bağımsız saklama, kesinti ve geri dönüş saha kanıtı gerektirir.

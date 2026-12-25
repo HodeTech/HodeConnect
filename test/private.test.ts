@@ -1276,16 +1276,10 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
     root.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
   );
   const check = (pin: string, at: number) =>
-    installBinding(
-      app,
-      first,
-      publicKey(root),
-      publicKey(issuer),
-      1,
-      trust,
-      pin,
-      at,
-    );
+    installBinding(app, first, publicKey(root), publicKey(issuer), 1, trust, {
+      expectedRoot: pin,
+      now: at,
+    });
   assert.throws(() => check(digest("wrong"), now), /Binding mismatch/);
   assert.throws(
     () => check(pinned, Date.parse(first.leaf.expires)),

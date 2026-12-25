@@ -127,11 +127,13 @@ export async function login(
     await audit(
       db,
       { person: row.id, scope, role: scope ? grants[0]!.role : "self" },
-      "login",
-      row.id,
-      "oidc",
-      randomUUID(),
-      "applied",
+      {
+        action: "login",
+        target: row.id,
+        reason: "oidc",
+        operation: randomUUID(),
+        outcome: "applied",
+      },
     );
     return token;
   });

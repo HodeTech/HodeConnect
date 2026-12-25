@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **25 December 2026 · PR 4** · [Review and remaining gates](docs/roadmap/phases/04d-application-access/pr4-review.md). Production now requires independent root and control pins. Review the [ordered private upgrade](docs/engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade), operator grants and sandbox role requirements. The portal distinguishes confirmed, pending and conflicting writes. Updated the catalog reference for the clarified expected-scope description. Added separate process checks for signed access, conflict focus and isolated session policy tests.
+- **25 December 2026 · PR 4** · [Review and remaining gates](docs/roadmap/phases/04d-application-access/pr4-review.md). Production now requires independent root and control pins. Review the [ordered private upgrade](docs/engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade), operator grants and sandbox role requirements. The portal distinguishes confirmed, pending and conflicting writes. Updated the catalog reference for the clarified expected-scope description. Added separate process checks for signed access, conflict focus and isolated session policy tests. Documented first installation before the control stream exists and split role decisions, binding checks and audit fields for review.
 
 - **25 December 2026 · M4d-02** · The [Applications workspace](docs/roadmap/phases/04d-application-access/portal.md) separates installed applications from drafts, shows the selected environment and access state, and supports three-step registration, four-step settings and exact USD input. [Staff guide](docs/runbooks/staff.md). No API or migration change.
 

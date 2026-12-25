@@ -56,21 +56,21 @@ if (
   console.log(usage);
   process.exit(0);
 }
-if (
-  !(test || load || restore || review || bench || demo) ||
-  (process.argv[2] === "portal-perf"
-    ? args.length > 1 || (args.length === 1 && args[0] !== "--smoke")
-    : load
-      ? !(
-          args.length === 0 ||
-          (args.length === 1 &&
-            ["smoke", "--full", "--soak", "--burst"].includes(args[0])) ||
-          (args.length === 2 &&
-            args[0] === "--burst" &&
-            ["1", "4"].includes(args[1]))
-        )
-      : args.length > Number(demo && !consoleDemo))
-)
+function invalidArgs() {
+  if (process.argv[2] === "portal-perf")
+    return args.length > 1 || (args.length === 1 && args[0] !== "--smoke");
+  return load
+    ? !(
+        args.length === 0 ||
+        (args.length === 1 &&
+          ["smoke", "--full", "--soak", "--burst"].includes(args[0])) ||
+        (args.length === 2 &&
+          args[0] === "--burst" &&
+          ["1", "4"].includes(args[1]))
+      )
+    : args.length > Number(demo && !consoleDemo);
+}
+if (!(test || load || restore || review || bench || demo) || invalidArgs())
   throw new Error(usage);
 const project = demo ? process.argv[3] : undefined;
 const preview = project

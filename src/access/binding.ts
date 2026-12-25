@@ -16,7 +16,7 @@ const policy = z.strictObject({
   epoch: counter,
   afterStop: z
     .string()
-    .regex(/^[1-9][0-9]{0,17}$/)
+    .regex(/^[1-9]\d{0,17}$/)
     .optional(),
   issuer: hash,
   validUntil: z.iso.datetime(),
@@ -87,6 +87,70 @@ function signed(pem: string, data: unknown, signature: string) {
     key.export({ type: "spki", format: "der" }).toString("base64"),
   );
 }
+function verifyRequest(
+  app: App,
+  p: Binding["policy"],
+  now: number,
+  end: number,
+) {
+  const request = p.request;
+  if (
+    !request &&
+    (app.environment === "production" || p.mode === "active" || p.provider)
+  )
+    throw new Error("Missing application policy");
+  if (request) {
+    if (
+      fingerprint({
+        scope: p.scope,
+        phase: "requested",
+        revision: p.revision,
+        ...request,
+      }) !== p.proposal ||
+      (p.mode === "active" &&
+        !eligible(app, request.spec, p.provider, now, end))
+    )
+      throw new Error("Unapproved application policy");
+  }
+}
+function verifySlot(
+  app: App,
+  pair: { credential: string; certificate: string },
+  request: Binding["policy"]["request"],
+  until: number,
+) {
+  const key = app.credentials.find((k) => k.sha256 === pair.credential);
+  if (
+    !key ||
+    key.scopes.length !== 1 ||
+    (request && !request.spec.keys.includes(key.scopes[0]!)) ||
+    Date.parse(key.expiresAt) < until
+  )
+    throw new Error("Invalid workload credential");
+  // Keep the explicit production review as a ceiling until the next independent release.
+  if (app.route.type !== "sink" && pair.certificate !== app.workload)
+    throw new Error("Review the provider workload");
+}
+function verifySlots(
+  app: App,
+  l: Binding["leaf"],
+  request: Binding["policy"]["request"],
+  end: number,
+) {
+  for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
+    const seen = new Set<string>();
+    for (const pair of [group, ...(group.extra ?? [])]) {
+      if (seen.has(pair.credential)) throw new Error("Duplicate slot");
+      seen.add(pair.credential);
+      verifySlot(
+        app,
+        pair,
+        request,
+        "until" in group ? Date.parse(group.until) : end,
+      );
+    }
+  }
+}
 export function verifyBinding(
   app: App,
   input: unknown,
@@ -94,8 +158,10 @@ export function verifyBinding(
   issuer: string,
   epoch: number,
   trust: string,
-  expectedRoot?: string,
-  now = Date.now(),
+  {
+    expectedRoot,
+    now = Date.now(),
+  }: { expectedRoot?: string | undefined; now?: number } = {},
 ): Binding {
   const r = record.parse(input);
   const p = r.policy,
@@ -122,44 +188,8 @@ export function verifyBinding(
     end - start > 86400000
   )
     throw new Error("Binding mismatch");
-  const request = p.request;
-  if (
-    !request &&
-    (app.environment === "production" || p.mode === "active" || p.provider)
-  )
-    throw new Error("Missing application policy");
-  if (request) {
-    if (
-      fingerprint({
-        scope: p.scope,
-        phase: "requested",
-        revision: p.revision,
-        ...request,
-      }) !== p.proposal ||
-      (p.mode === "active" &&
-        !eligible(app, request.spec, p.provider, now, end))
-    )
-      throw new Error("Unapproved application policy");
-  }
-  for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
-    const seen = new Set<string>();
-    for (const pair of [group, ...(group.extra ?? [])]) {
-      if (seen.has(pair.credential)) throw new Error("Duplicate slot");
-      seen.add(pair.credential);
-      const key = app.credentials.find((k) => k.sha256 === pair.credential);
-      if (
-        !key ||
-        key.scopes.length !== 1 ||
-        (request && !request.spec.keys.includes(key.scopes[0]!)) ||
-        Date.parse(key.expiresAt) <
-          ("until" in group ? Date.parse(group.until) : end)
-      )
-        throw new Error("Invalid workload credential");
-      // Keep the explicit production review as a ceiling until the next independent release.
-      if (app.route.type !== "sink" && pair.certificate !== app.workload)
-        throw new Error("Review the provider workload");
-    }
-  }
+  verifyRequest(app, p, now, end);
+  verifySlots(app, l, p.request, end);
   if (
     l.previous &&
     (l.generation === 1 ||

@@ -778,31 +778,33 @@ export async function applications(ui, user, controls, navigate, appView) {
         fact(t("Sertifika", "Certificates"), seen.size),
       ),
     );
-    const instructions = status.stopped
-      ? t(
+    function instructions() {
+      if (status.stopped)
+        return t(
           "Yeniden açmak için yeni kimlik ve bağımsız inceleme gerekir.",
           "Reopening requires a new identity and independent review.",
-        )
-      : status.paused
-        ? t(
-            "Gönderimi sürdürmek için bağımsız operatör incelemesi gerekir.",
-            "An independent operator must review resumption.",
-          )
-        : !head
-          ? t(
-              "Bağlantıyı denemek için önce operatörün bu uygulamaya imzalı bir kontrol yapılandırması yüklemesi gerekir.",
-              "An operator must install a signed check configuration before you can test connectivity.",
-            )
-          : !current
-            ? t(
-                "Yapılandırma ve süreleri operatörle doğrulayın.",
-                "Ask an operator to verify the configuration and its expiry.",
-              )
-            : t(
-                "Ürün sunucusundan bağlantıyı e-posta göndermeden doğrulayın.",
-                "Verify connectivity from the product server without sending email.",
-              );
-    nextStep.append(hint(instructions));
+        );
+      if (status.paused)
+        return t(
+          "Gönderimi sürdürmek için bağımsız operatör incelemesi gerekir.",
+          "An independent operator must review resumption.",
+        );
+      if (!head)
+        return t(
+          "Bağlantıyı denemek için önce operatörün bu uygulamaya imzalı bir kontrol yapılandırması yüklemesi gerekir.",
+          "An operator must install a signed check configuration before you can test connectivity.",
+        );
+      if (!current)
+        return t(
+          "Yapılandırma ve süreleri operatörle doğrulayın.",
+          "Ask an operator to verify the configuration and its expiry.",
+        );
+      return t(
+        "Ürün sunucusundan bağlantıyı e-posta göndermeden doğrulayın.",
+        "Verify connectivity from the product server without sending email.",
+      );
+    }
+    nextStep.append(hint(instructions()));
     const more = box(
       "app-actions",
       button(t("Bağlantı ayrıntıları", "Connection details"), () =>
@@ -1053,6 +1055,59 @@ export async function applications(ui, user, controls, navigate, appView) {
         results.removeAttribute("aria-busy");
       }
     }
+    function applicationRow(item) {
+      const line = box(
+        "row application-choice",
+        box(
+          "name",
+          el("strong", item.spec.name),
+          el("small", item.scope, "mono"),
+          el(
+            "small",
+            routeName(item.spec.route) +
+              " · r" +
+              item.revision +
+              " · " +
+              time(item.updated),
+          ),
+        ),
+        el(
+          "span",
+          head?.proposal === item.digest && item.scope === user.scope
+            ? t("İmzalı yapılandırmada", "In signed configuration")
+            : phases[item.phase],
+          "tag",
+        ),
+      );
+      if (item.phase === "closed" && item.scope !== user.scope) {
+        const details = el("details");
+        details.append(
+          el("summary", t("Kurulum ayrıntıları", "Setup details")),
+          hint(
+            t(
+              "Kurulum ekibi ayrı ortamı ve iki başlangıç yöneticisini tanımladıktan sonra uygulamaya geçebilirsiniz.",
+              "Switch to the application after the setup team provisions its environment and two initial administrators.",
+            ),
+          ),
+          hint(
+            [item.spec.team, item.spec.backup, item.spec.purpose].join(" · "),
+          ),
+          budget(item.spec),
+        );
+        line.append(details);
+      }
+      if (admin && (item.scope === user.scope || item.phase === "draft")) {
+        const review = button(t("İncele", "Review"), () =>
+          wizard(item, item.scope === user.scope),
+        );
+        review.setAttribute(
+          "aria-label",
+          review.textContent + " · " + item.scope,
+        );
+        line.append(review);
+      }
+      return line;
+    }
     function rows(page, previous = filters(), cursors = []) {
       count.textContent =
         t("Bu sayfadaki kayıt sayısı · ", "Records on this page · ") +
@@ -1073,56 +1128,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           ),
         );
       for (const item of page.items) {
-        const line = box(
-          "row application-choice",
-          box(
-            "name",
-            el("strong", item.spec.name),
-            el("small", item.scope, "mono"),
-            el(
-              "small",
-              routeName(item.spec.route) +
-                " · r" +
-                item.revision +
-                " · " +
-                time(item.updated),
-            ),
-          ),
-          el(
-            "span",
-            head?.proposal === item.digest && item.scope === user.scope
-              ? t("İmzalı yapılandırmada", "In signed configuration")
-              : phases[item.phase],
-            "tag",
-          ),
-        );
-        if (item.phase === "closed" && item.scope !== user.scope) {
-          const details = el("details");
-          details.append(
-            el("summary", t("Kurulum ayrıntıları", "Setup details")),
-            hint(
-              t(
-                "Kurulum ekibi ayrı ortamı ve iki başlangıç yöneticisini tanımladıktan sonra uygulamaya geçebilirsiniz.",
-                "Switch to the application after the setup team provisions its environment and two initial administrators.",
-              ),
-            ),
-            hint(
-              [item.spec.team, item.spec.backup, item.spec.purpose].join(" · "),
-            ),
-            budget(item.spec),
-          );
-          line.append(details);
-        }
-        if (admin && (item.scope === user.scope || item.phase === "draft")) {
-          const review = button(t("İncele", "Review"), () =>
-            wizard(item, item.scope === user.scope),
-          );
-          review.setAttribute(
-            "aria-label",
-            review.textContent + " · " + item.scope,
-          );
-          line.append(review);
-        }
+        const line = applicationRow(item);
         results.append(line);
       }
       if (page.more || cursors.length) {
@@ -1749,13 +1755,12 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (i)
         foot.append(button(t("Geri", "Back"), () => step(order[index - 1])));
       foot.append(button(t("Taslak kaydet", "Save draft"), () => save(false)));
+      const finalLabel = installed
+        ? t("Yayın talebi kaydet", "Request publication")
+        : t("Kapalı oluştur", "Create closed");
       const next = el(
         "button",
-        i === 3
-          ? installed
-            ? t("Yayın talebi kaydet", "Request publication")
-            : t("Kapalı oluştur", "Create closed")
-          : t("İleri", "Next"),
+        i === 3 ? finalLabel : t("İleri", "Next"),
         "primary",
       );
       if (
@@ -1779,8 +1784,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (i === 3 && installed && !inv.routes.includes("sink")) {
         const p = data.preview;
         if (
-          !p ||
-          !p.fresh ||
+          !p?.fresh ||
           Date.now() >= p.until ||
           p.rows.some((x) => x.errors.length) ||
           s.day > p.ceiling.day ||

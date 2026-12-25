@@ -152,6 +152,133 @@ async function requireRole(db: DB, s: string, id: string, ...roles: string[]) {
   if (!m?.active || !roles.includes(m.role)) throw new Denied(409);
 }
 
+type Invite = Awaited<ReturnType<typeof invitation>>;
+type Member = Awaited<ReturnType<typeof member>>;
+async function decide(
+  db: DB,
+  a: Actor,
+  s: string,
+  approve: boolean,
+  editing: boolean,
+  i: Invite,
+  m: Member,
+) {
+  const personal = i.requester === i.target;
+  if (i.status !== "requested" || [i.target, i.requester].includes(a.person))
+    throw new Denied();
+  if (personal) {
+    if (
+      !m?.active ||
+      m.role !== i.prior ||
+      (m.until_at?.getTime() ?? null) !== (i.until_at?.getTime() ?? null)
+    )
+      throw new Denied(409);
+  } else {
+    // Existing pre-002 invitations still require their original independent decision.
+    await requireRole(db, s, i.requester, "admin");
+    if (m?.active) throw new Denied(409);
+  }
+  if (approve && i.role === "editor" && !editing) throw new Denied();
+  const approved = personal ? "accepted" : "approved";
+  const state = approve ? approved : "denied";
+  await db.query(
+    "update invitation set approver=$1,status=$2,revision=revision+1 where id=$3",
+    [a.person, state, i.id],
+  );
+  if (approve && personal) return grant(db, s, i.target, i.role, i.until_at);
+  return {
+    revision: i.revision + 1,
+    state,
+    member: i.target,
+    role: i.role,
+  };
+}
+async function respond(db: DB, a: Actor, s: string, c: Edit, editing: boolean) {
+  const i = await invitation(db, s, c.target, c.revision);
+  const personal = i.requester === i.target;
+  if (
+    c.action === "withdraw" &&
+    (!personal || i.target !== a.person || i.status !== "requested")
+  )
+    throw new Denied();
+  if (c.action === "cancel" || c.action === "withdraw") {
+    if (!personal)
+      await db.query("delete from sessions where person=$1 and scope is null", [
+        i.target,
+      ]);
+    await db.query(
+      "update invitation set status='cancelled',revision=revision+1 where id=$1",
+      [i.id],
+    );
+    return { revision: i.revision + 1, state: "cancelled", member: i.target };
+  }
+  const m = await member(db, s, i.target);
+  if ((m?.revision ?? 0) !== i.expected) throw new Denied(412);
+  if (c.action === "decide") {
+    return decide(db, a, s, c.approve, editing, i, m);
+  }
+  if (
+    (c.action !== "accept" && c.action !== "decline") ||
+    i.status !== "approved" ||
+    i.target !== a.person ||
+    c.scope !== s ||
+    personal ||
+    m?.active
+  )
+    throw new Denied();
+  if (c.action === "decline") {
+    await db.query(
+      "update invitation set status='denied',revision=revision+1 where id=$1",
+      [i.id],
+    );
+    await db.query("delete from sessions where person=$1 and scope is null", [
+      a.person,
+    ]);
+    return { state: "denied", revision: i.revision + 1, member: a.person };
+  }
+  await requireRole(db, s, i.requester, "admin");
+  if (i.approver) await requireRole(db, s, i.approver, "approver", "admin");
+  if (i.role === "editor" && !editing) throw new Denied();
+  await db.query(
+    "update invitation set status='accepted',revision=revision+1 where id=$1",
+    [i.id],
+  );
+  return grant(db, s, a.person, i.role, i.until_at);
+}
+function changeExpiry(
+  c: Extract<Edit, { role: string }>,
+  a: Actor,
+  s: string,
+  editing: boolean,
+  m: Member,
+) {
+  const self = c.action === "requestRole";
+  if (c.role === "editor" && (!editing || !s.endsWith("/development")))
+    throw new Denied();
+  if (self && (!m?.active || m.role !== a.role)) throw new Denied();
+  if (c.action === "request" && m?.active) throw new Denied(409);
+  const until = self ? (m.until_at?.toISOString() ?? null) : c.until;
+  if (
+    m?.active &&
+    m.role === c.role &&
+    (m.until_at?.getTime() ?? null) === (until ? Date.parse(until) : null)
+  )
+    throw new Denied(409, "unchanged");
+  if (until && Date.parse(until) <= Date.now()) throw new Denied(422);
+  return until;
+}
+async function currentMember(db: DB, s: string, c: Edit) {
+  const m = await member(db, s, c.target);
+  if ((m?.revision ?? 0) !== c.revision) throw new Denied(412);
+  if (m?.active && m.role === "admin") {
+    const other = await db.query(
+      "select 1 from member where scope=$1 and role='admin' and person<>$2 and status='active' and until_at is null",
+      [s, c.target],
+    );
+    if (!other.rowCount) throw new Denied(409, "last");
+  }
+  return m;
+}
 export async function apply(
   db: DB,
   a: Actor,
@@ -167,87 +294,7 @@ export async function apply(
     c.action === "decline" ||
     c.action === "decide"
   ) {
-    const i = await invitation(db, s, c.target, c.revision);
-    const personal = i.requester === i.target;
-    if (
-      c.action === "withdraw" &&
-      (!personal || i.target !== a.person || i.status !== "requested")
-    )
-      throw new Denied();
-    if (c.action === "cancel" || c.action === "withdraw") {
-      if (!personal)
-        await db.query(
-          "delete from sessions where person=$1 and scope is null",
-          [i.target],
-        );
-      await db.query(
-        "update invitation set status='cancelled',revision=revision+1 where id=$1",
-        [i.id],
-      );
-      return { revision: i.revision + 1, state: "cancelled", member: i.target };
-    }
-    const m = await member(db, s, i.target);
-    if ((m?.revision ?? 0) !== i.expected) throw new Denied(412);
-    if (c.action === "decide") {
-      if (
-        i.status !== "requested" ||
-        [i.target, i.requester].includes(a.person)
-      )
-        throw new Denied();
-      if (personal) {
-        if (
-          !m?.active ||
-          m.role !== i.prior ||
-          (m.until_at?.getTime() ?? null) !== (i.until_at?.getTime() ?? null)
-        )
-          throw new Denied(409);
-      } else {
-        // Existing pre-002 invitations still require their original independent decision.
-        await requireRole(db, s, i.requester, "admin");
-        if (m?.active) throw new Denied(409);
-      }
-      if (c.approve && i.role === "editor" && !editing) throw new Denied();
-      const state = c.approve ? (personal ? "accepted" : "approved") : "denied";
-      await db.query(
-        "update invitation set approver=$1,status=$2,revision=revision+1 where id=$3",
-        [a.person, state, i.id],
-      );
-      if (c.approve && personal)
-        return grant(db, s, i.target, i.role, i.until_at);
-      return {
-        revision: i.revision + 1,
-        state,
-        member: i.target,
-        role: i.role,
-      };
-    }
-    if (
-      (c.action !== "accept" && c.action !== "decline") ||
-      i.status !== "approved" ||
-      i.target !== a.person ||
-      c.scope !== s ||
-      personal ||
-      m?.active
-    )
-      throw new Denied();
-    if (c.action === "decline") {
-      await db.query(
-        "update invitation set status='denied',revision=revision+1 where id=$1",
-        [i.id],
-      );
-      await db.query("delete from sessions where person=$1 and scope is null", [
-        a.person,
-      ]);
-      return { state: "denied", revision: i.revision + 1, member: a.person };
-    }
-    await requireRole(db, s, i.requester, "admin");
-    if (i.approver) await requireRole(db, s, i.approver, "approver", "admin");
-    if (i.role === "editor" && !editing) throw new Denied();
-    await db.query(
-      "update invitation set status='accepted',revision=revision+1 where id=$1",
-      [i.id],
-    );
-    return grant(db, s, a.person, i.role, i.until_at);
+    return respond(db, a, s, c, editing);
   }
   const self = c.action === "requestRole";
   if (
@@ -260,15 +307,7 @@ export async function apply(
     ).rowCount
   )
     throw new Denied();
-  const m = await member(db, s, c.target);
-  if ((m?.revision ?? 0) !== c.revision) throw new Denied(412);
-  if (m?.active && m.role === "admin") {
-    const other = await db.query(
-      "select 1 from member where scope=$1 and role='admin' and person<>$2 and status='active' and until_at is null",
-      [s, c.target],
-    );
-    if (!other.rowCount) throw new Denied(409, "last");
-  }
+  const m = await currentMember(db, s, c);
   if (c.action === "remove" || c.action === "suspend") {
     if (!m?.active) throw new Denied(409);
     const state = c.action === "suspend" ? "suspended" : "removed";
@@ -276,18 +315,7 @@ export async function apply(
     return { state, revision: m.revision + 1 };
   }
   if (!("role" in c)) throw new Denied();
-  if (c.role === "editor" && (!editing || !s.endsWith("/development")))
-    throw new Denied();
-  if (self && (!m?.active || m.role !== a.role)) throw new Denied();
-  if (c.action === "request" && m?.active) throw new Denied(409);
-  const until = self ? (m.until_at?.toISOString() ?? null) : c.until;
-  if (
-    m?.active &&
-    m.role === c.role &&
-    (m.until_at?.getTime() ?? null) === (until ? Date.parse(until) : null)
-  )
-    throw new Denied(409, "unchanged");
-  if (until && Date.parse(until) <= Date.now()) throw new Denied(422);
+  const until = changeExpiry(c, a, s, editing, m);
   await db.query(
     "update invitation set status='cancelled',revision=revision+1 where scope=$1 and target=$2 and status in('requested','approved') and (expires<=now() or until_at<=now())",
     [s, c.target],

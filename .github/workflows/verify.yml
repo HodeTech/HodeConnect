@@ -66,6 +66,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends haproxy nftables
+          # systemd verifies absolute executable paths. Expose setup-node on this disposable runner.
+          if [ ! -e /usr/bin/node ]; then sudo ln -s "$(command -v node)" /usr/bin/node; fi
           bash checks/host.sh
       - name: Exercise the local API console with Chrome
         run: pnpm test:console

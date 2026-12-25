@@ -64,20 +64,16 @@ function auditResult(
   },
 ) {
   const { target, ticket, id, prior } = context;
-  return audit(
-    db,
-    actor,
-    c.action,
-    typeof body.id === "string" ? body.id : target,
-    ticket,
-    id,
-    "applied",
-    {
-      prior: typeof body.id === "string" ? 0 : prior,
-      revision: Number(body.revision) || undefined,
-      details: typeof body.id === "string" ? { ...body, member: target } : body,
-    },
-  );
+  return audit(db, actor, {
+    action: c.action,
+    target: typeof body.id === "string" ? body.id : target,
+    reason: ticket,
+    operation: id,
+    outcome: "applied",
+    prior: typeof body.id === "string" ? 0 : prior,
+    revision: Number(body.revision) || undefined,
+    details: typeof body.id === "string" ? { ...body, member: target } : body,
+  });
 }
 export class Service {
   constructor(
@@ -236,15 +232,13 @@ export class Service {
         if (current.scope !== r.scope || current.role !== response.role)
           throw new Denied();
         if (response.read.action === "find")
-          await audit(
-            db,
-            logActor(current),
-            "find",
-            response.read.id,
-            "lookup",
-            crypto.randomUUID(),
-            "read",
-          );
+          await audit(db, logActor(current), {
+            action: "find",
+            target: response.read.id,
+            reason: "lookup",
+            operation: crypto.randomUUID(),
+            outcome: "read",
+          });
       });
       return { body };
     }
@@ -339,7 +333,12 @@ export class Service {
         "insert into operation(id,actor,scope,fingerprint,state,emergency) values($1,$2,$3,$4,'pending',$5)",
         [id, a.person, scope, hash, c.action === "stop"],
       );
-      await audit(db, actor, c.action, target, ticket, id, "pending", {
+      await audit(db, actor, {
+        action: c.action,
+        target,
+        reason: ticket,
+        operation: id,
+        outcome: "pending",
         prior,
         details: metadata(c, a),
       });
@@ -399,12 +398,15 @@ export class Service {
       await audit(
         db,
         { person: pending.actor, scope, role: pending.role },
-        c.action,
-        "id" in c ? c.id : (c.key ?? scope),
-        c.reason,
-        id,
-        state,
-        { revision: body?.revision ?? undefined, details: pending.details },
+        {
+          action: c.action,
+          target: "id" in c ? c.id : (c.key ?? scope),
+          reason: c.reason,
+          operation: id,
+          outcome: state,
+          revision: body?.revision ?? undefined,
+          details: pending.details,
+        },
       );
       return { body, denial };
     });

@@ -20,7 +20,8 @@ export function describeTemplates(
         locales.flatMap((locale) => {
           const product =
             app.catalog && activeProduct(app.catalog, sender, locale as Locale);
-          if (app.catalog && !product) throw Error("Missing active template");
+          if (app.catalog && !product)
+            throw new Error("Missing active template");
           const descriptor = {
             owner: scope(app),
             sender: {

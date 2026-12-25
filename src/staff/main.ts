@@ -66,7 +66,7 @@ function library(dir: string, app: string) {
 }
 async function main() {
   const dir = process.env.HC_STAFF_DIR ?? "";
-  if (!dir || !dir.startsWith("/")) throw new Error("Invalid main state");
+  if (!dir.startsWith("/")) throw new Error("Invalid main state");
   const json = (name: string, max = 65536) =>
     decode(protectedFile(join(dir, name), max));
   const apps = registry(json("registry", 1048576));

@@ -98,14 +98,14 @@ async function main() {
       apps.length !== 1 ||
       records !== undefined)
   )
-    throw Error("Invalid closed initialization");
+    throw new Error("Invalid closed initialization");
   if (
     !bootstrap &&
     HC_MODE !== "intake" &&
     apps.some((a) => a.environment === "production") &&
     records === undefined
   )
-    throw Error("Production requires application binding");
+    throw new Error("Production requires application binding");
   if (records !== undefined) {
     if (
       !isolated ||
@@ -113,7 +113,7 @@ async function main() {
       !records.startsWith("/") ||
       HC_MODE === "intake"
     )
-      throw Error("Unexpected access proof");
+      throw new Error("Unexpected access proof");
     const read = (file: string) => protectedFile(join(records, file));
     const trust = createHash("sha256")
       .update(
@@ -129,7 +129,7 @@ async function main() {
       read("issuer.pem").toString(),
       epoch,
       trust,
-      process.env.HC_BINDING_ROOT,
+      { expectedRoot: process.env.HC_BINDING_ROOT },
     );
   }
   const session = verifySesStartup(apps, HC_MODE, process.env);

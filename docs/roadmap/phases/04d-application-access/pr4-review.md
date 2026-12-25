@@ -32,3 +32,11 @@ macOS arm64, Node 22.23.1, pnpm 12.18.0, geçici PostgreSQL 16, Docker ve Chromi
 - [Tarayıcı ölçümü](../../../../scripts/portal-perf.mjs) iki dil, 390/768/1440 piksel, ilk ve tekrar açılışta 30’ar örnek. En yüksek grup p75 değerleri LCP 1.280 ms, kayma 0,00284 altında, ölçülen olay 16 ms, ayar formu 325 ms altında. Bunlar yerel laboratuvar göstergeleridir.
 - [Saha koşulları](qualification.md) açık. Gerçek ağ, dış arşiv, alarm teslimi, dizin, yetki ve sağlayıcı kanıtları, ikinci boş plan, hesap koruması, CX23 yükü ve yardımcı teknolojilerle kullanıcı kabulü gerekir. Kurulum veya gönderim onayı verilmedi.
 - Geri dönüşte yazıcıları, erişimi ve çıkışı kapat. İptalleri, bağ geçmişini, operasyon makbuzlarını ve defter özetlerini koru. Yalnız güncel 14 kayıtla ve yeni güven kararlarıyla uyumlu paket kullan. Aksi halde kapalı kalıp ileri düzeltme yap. [Kurtarma](../../../runbooks/recovery.md) sırasında dış arşivi bağımsız karşılaştır.
+
+## Üçüncü tarama · 25 Aralık 2026
+
+M4d-12, M4d-01…03, M4c-02, M4c-07, M4c-08 · T39–46, T49–51, T60. [`7594e4e` taraması](https://github.com/HodeTech/HodeConnect/runs/160135528978) iptal edildi ve 12 hata ile 38 uyarı yayımlandı. Davet ve üyelik kararları, imzalı anahtar kontrolleri, yerel adaptör seçimi, panel yönlendirmesi ve tarayıcı senaryoları ayrıldı. [Denetim kaydı](../../../../src/staff/common.ts) adlandırılmış alanlar alır. Statik [önizleme](../04c-platform/preview.html) için içerik özetleri sınandı. Önizleme değişirse stil ve betik özetlerini de yenile. Linux denetimi geçici çalıştırıcıda kurulu Node yolunu systemd ile aynı konuma bağlar.
+
+- SQL’de dört tekrarlı metin bulgusu [011](../../../../db/011.sql) ve [staff 003](../../../../db/staff/003.sql) içindeki bağımsız sütun kısıtları, görünüm koşulu ve RLS kapsam ayarlarına ait. Bunlar tek bir yordamın yerel sabitlerini paylaşamaz. Ek şema nesnesi ve yetki bağımlılığı yaratmamak için açık koşullar korundu.
+- Platform planlayıcıda çalıştırma yolu zaten izin verilen dizinlerle sınırlı. Geliştirme panelinde yalnız yerel HTTP kökeni korunur. Sunucu paneli TLS ve güvenli çerez gerektirir.
+- Yerel SonarJS karmaşıklık ölçümü yalnız ilgili işlevler için yardımcı kontroldür. Bulut kalite onayı ve üretim koşulları açık kalır. İlk boş kapsam ile geri yükleme ayrımı [kurulum kılavuzundadır](../../../runbooks/private.md).

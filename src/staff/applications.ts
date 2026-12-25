@@ -266,12 +266,16 @@ async function saveProposal(
   await audit(
     db,
     { person: a.person, scope: a.scope, role: "admin" },
-    c.action,
-    c.subject,
-    c.reason,
-    operation,
-    "applied",
-    { prior: c.revision, revision, details: result },
+    {
+      action: c.action,
+      target: c.subject,
+      reason: c.reason,
+      operation,
+      outcome: "applied",
+      prior: c.revision,
+      revision,
+      details: result,
+    },
   );
   return result;
 }

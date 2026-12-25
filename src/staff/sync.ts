@@ -75,12 +75,15 @@ async function bootstrap(db: DB, b: Boundary, data: z.infer<typeof snapshot>) {
       await audit(
         db,
         { ...system, scope: item.scope },
-        "bootstrap_" + role,
-        r.rows[0].person,
-        data.reason,
-        randomUUID(),
-        "applied",
-        { prior: 0, revision: 1 },
+        {
+          action: "bootstrap_" + role,
+          target: r.rows[0].person,
+          reason: data.reason,
+          operation: randomUUID(),
+          outcome: "applied",
+          prior: 0,
+          revision: 1,
+        },
       );
     }
   }
@@ -224,11 +227,13 @@ export async function reconcile(
     await audit(
       db,
       { ...system, scope: row.scope },
-      "reconcile",
-      id,
-      reason.parse(ticket),
-      id,
-      outcome,
+      {
+        action: "reconcile",
+        target: id,
+        reason: reason.parse(ticket),
+        operation: id,
+        outcome,
+      },
     );
   });
 }

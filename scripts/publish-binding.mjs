@@ -32,7 +32,7 @@ async function publish() {
     read("issuer.pem").toString(),
     pin.epoch,
     createHash("sha256").update(read("ca.pem")).digest("hex"),
-    process.env.HC_BINDING_ROOT,
+    { expectedRoot: process.env.HC_BINDING_ROOT },
   );
   const connectionString = privateDatabase(dir);
   const uri = new URL(connectionString);

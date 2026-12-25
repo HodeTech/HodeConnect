@@ -17,10 +17,10 @@ const root = "/etc/hodeconnect";
 const inbox = "/run/hodeconnect/request";
 const json = (base, name) => decode(protectedFile(join(base, name), 1048576));
 function expect(ok) {
-  if (!ok) throw Error("Release evidence unavailable");
+  if (!ok) throw new Error("Release evidence unavailable");
 }
 const execute = promisify(execFile);
-const command = async (name, args, timeout = 90000, signal) =>
+const command = async (name, args, timeout = 90000, signal = undefined) =>
   (
     await execute(name, args, {
       timeout,

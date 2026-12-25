@@ -185,7 +185,9 @@ export async function library(ui, user) {
   async function refresh(id) {
     items = (await command("list")).items;
     if (!owner || items.some((item) => item.owner !== owner))
-      throw Object.assign(Error(), { status: 403 });
+      throw Object.assign(new Error("Unavailable template owner"), {
+        status: 403,
+      });
     items.sort((a, b) => Number(!a.locales.length) - Number(!b.locales.length));
     const priorSender = sender.value;
     sender.length = 1;
@@ -226,6 +228,7 @@ export async function library(ui, user) {
       "custom. ile başlayın. Küçük İngilizce harf, rakam veya tire kullanın.",
       "Start with custom. and use lowercase letters, digits or hyphens.",
     );
+    const published = head.active ? "v" + head.active : "—";
     const state = head.locales.length ? head.state : "disabled";
     const versionBadge = el(
       "span",
@@ -261,12 +264,7 @@ export async function library(ui, user) {
         box(
           "fact",
           el("small", t("Yayında / Son kayıt", "Published / Latest")),
-          el(
-            "b",
-            creating
-              ? "—"
-              : (head.active ? "v" + head.active : "—") + " / v" + head.latest,
-          ),
+          el("b", creating ? "—" : published + " / v" + head.latest),
         ),
       ),
       el("small", t("Sahip · ", "Owner · ") + owner, "mono"),
@@ -309,7 +307,9 @@ export async function library(ui, user) {
     const schema = saved.definition;
     const record = items.find((x) => x.id === id);
     if (!record || record.owner !== owner || record.base !== head.base)
-      throw Object.assign(Error(), { status: 409 });
+      throw Object.assign(new Error("Template version changed"), {
+        status: 409,
+      });
     const brands = record.brands;
     let expected = head.revision,
       changed = creating;

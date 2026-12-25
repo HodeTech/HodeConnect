@@ -7,7 +7,7 @@ import type { Boundary } from "./sync.js";
 export function provider(issuer: string, client: string, secret: string) {
   const base = issuer + "/protocol/openid-connect/";
   if (!issuer.startsWith("https://") || !secret)
-    throw Error("Invalid provider");
+    throw new Error("Invalid provider");
   const config = new oidc.Configuration(
     {
       issuer,
@@ -30,13 +30,13 @@ export function provider(issuer: string, client: string, secret: string) {
 }
 export class Identity {
   constructor(
-    private pool: Pool,
-    private boundary: Boundary,
-    private config: oidc.Configuration,
-    private redirect: string,
+    private readonly pool: Pool,
+    private readonly boundary: Boundary,
+    private readonly config: oidc.Configuration,
+    private readonly redirect: string,
   ) {
     if (config.serverMetadata().issuer !== boundary.issuer)
-      throw Error("Provider mismatch");
+      throw new Error("Provider mismatch");
   }
   async start(peer = "unknown") {
     const handle = randomToken(),
@@ -114,8 +114,7 @@ export class Identity {
       });
     const claims = tokens.claims();
     if (
-      !claims ||
-      claims.acr !== "hc-webauthn" ||
+      claims?.acr !== "hc-webauthn" ||
       !Number.isSafeInteger(claims.auth_time) ||
       claims.aud !== this.config.clientMetadata().client_id ||
       claims.exp <= Date.now() / 1000 ||
