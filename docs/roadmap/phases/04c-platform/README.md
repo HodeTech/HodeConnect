@@ -1,6 +1,8 @@
 # M4c · Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı
 
-**25 Aralık 2026 · Yerel uygulama ve iki turlu incelemeler tamamlandı. Saha kabulü bekleniyor.** [`pnpm demo:portal` ile yalıtılmış giriş](../../../runbooks/staff.md#yalıtılmış-panel-denemesi) geçici veri ve sentetik kimlik kullanır. Özel kurulum personel verisini PostgreSQL’de saklar. Mevcut dört sunuculu modüle ek olarak [M4d’de tek CX23 ile üretim](../04d-application-access/infrastructure.md) planlandı. Helsinki’deki CX23 için devralma öncesi koruma, disk ve ağ kontrolleri gerekir. Yönetilen kurulum, kurumsal hesap, üretim yazma ve gönderim açık değil.
+**25 Aralık 2026 · [PR #4 birleşti](../../acceptance.md#pr-4-merge).** M4c-01…10 için geliştirme ve yerel testler `main` dalında tamamlandı. T39–48 için [saha kabulü](../../acceptance.md#m4c-plan) bekleniyor.
+
+[`pnpm demo:portal` ile yalıtılmış giriş](../../../runbooks/staff.md#yalıtılmış-panel-denemesi) geçici veri ve sentetik kimlik kullanır. Özel kurulum personel verisini PostgreSQL’de saklar. Mevcut dört sunuculu modüle ek olarak [M4d’nin tek CX23 profili](../04d-application-access/infrastructure.md) yerelde doğrulandı. Helsinki’deki mevcut CX23 için silme ve yeniden kurma koruması açıldı. Devralmadan önce proje ayrımı, disk, ağ ve kurtarma erişimi doğrulanmalı. Yönetilen kurulum, kurumsal hesap, üretim yazma ve gönderim açık değil.
 
 [Panel taslağını aç](preview.html) · [Kullanıcı akışları ve ölçüm](experience.md) · [Mimari karar 0015](../../../decisions/0015-staff-platform.md) · [Dağıtım ve kurtarma](delivery.md) · [Kabul senaryoları](../../acceptance.md#m4c-plan)
 
@@ -12,18 +14,18 @@
 
 ## İş listesi
 
-| ID | State | Teslimat ve sorumlu | Cases | Plan |
+| ID | Saha kabulü | Teslimat ve sorumlu | Senaryolar | Geliştirme |
 | --- | --- | --- | --- | --- |
-| M4c-01 | blocked | Ürün, UX ve platform. Kapsam/ortam sözleşmesi, rol matrisi, görev akışları, taslak değerlendirmesi ve kimlik sağlayıcı seçimi | T09, T39, T44 | [Tasarım ve kararlar](experience.md) |
-| M4c-02 | blocked | Platform. Hetzner projeleri, tekrarlanabilir kurulum, özel ağ, TLS, gizli bilgiler, bütçe ve ortam sapması kontrolü | T12, T39, T40 | [Altyapı](delivery.md) |
-| M4c-03 | blocked | Backend ve erişim sorumlusu. Personel dizini, ilk yöneticiler, davet, süreli üyelik, askıya alma, ayrılma ve yeniden davet | T09, T12, T41 | [Yaşam döngüsü](access.md) |
-| M4c-04 | blocked | Kimlik ekibi. Kurumsal oturum açma, güçlü ikinci faktör, yeniden doğrulama, cihaz oturumları, çıkış ve kurtarma | T09, T42 | [Oturumlar](access.md) |
-| M4c-05 | blocked | Backend ve güvenlik. Kapsam bazlı yetkilendirme, çalışan talebinde bağımsız karar, kalıcı denetim, iptal ve belirsiz işlem uzlaştırması | T05, T09, T43 | [Yetki ve denetim](access.md) |
-| M4c-06 | blocked | UX ve frontend. Giriş, hesabım, üyeler, rol farkları, onaylar, erişim geçmişi ve ortam değiştirme | T41, T42, T43, T44 | [Personel deneyimi](experience.md) |
-| M4c-07 | blocked | UX, operasyon ve finans. Mesaj takibi, rapor, uygulama ve şablon ekranları, erişilebilirlik ve performans | T03, T13, T37, T44, T45 | [Görev deneyimi](experience.md) |
-| M4c-08 | blocked | Yayın ekibi. Zorunlu CI, personel dahil sürüm paketi, bağımlılık dökümü, imzalı kaynak bilgisi ve korumalı kayıt | T12, T46 | [Derleme](delivery.md) |
-| M4c-09 | blocked | Platform ve veritabanı ekibi. Teste otomatik kurulum, aynı paketin onaylı terfisi, geçiş kilidi ve geri dönüş | T05, T17, T46, T47 | [Dağıtım](delivery.md) |
-| M4c-10 | blocked | Operasyon, UX ve bağımsız inceleyen. Veri kurtarma, oturum iptali, kullanıcı kabulü, olay müdahalesi ve yayın kararı | T09, T13, T16, T17, T44, T45, T47, T48 | [Saha kabulü](delivery.md) |
+| M4c-01 | blocked | Ürün, UX ve platform. Kapsam/ortam sözleşmesi, rol matrisi, görev akışları, taslak değerlendirmesi ve kimlik sağlayıcı seçimi | T09, T39, T44 | [✓ Tamamlandı · Tasarım ve kararlar](experience.md) |
+| M4c-02 | blocked | Platform. Hetzner projeleri, tekrarlanabilir kurulum, özel ağ, TLS, gizli bilgiler, bütçe ve ortam sapması kontrolü | T12, T39, T40 | [✓ Tamamlandı · Altyapı](delivery.md) |
+| M4c-03 | blocked | Backend ve erişim sorumlusu. Personel dizini, ilk yöneticiler, davet, süreli üyelik, askıya alma, ayrılma ve yeniden davet | T09, T12, T41 | [✓ Tamamlandı · Yaşam döngüsü](access.md) |
+| M4c-04 | blocked | Kimlik ekibi. Kurumsal oturum açma, güçlü ikinci faktör, yeniden doğrulama, cihaz oturumları, çıkış ve kurtarma | T09, T42 | [✓ Tamamlandı · Oturumlar](access.md) |
+| M4c-05 | blocked | Backend ve güvenlik. Kapsam bazlı yetkilendirme, çalışan talebinde bağımsız karar, kalıcı denetim, iptal ve belirsiz işlem uzlaştırması | T05, T09, T43 | [✓ Tamamlandı · Yetki ve denetim](access.md) |
+| M4c-06 | blocked | UX ve frontend. Giriş, hesabım, üyeler, rol farkları, onaylar, erişim geçmişi ve ortam değiştirme | T41, T42, T43, T44 | [✓ Tamamlandı · Personel deneyimi](experience.md) |
+| M4c-07 | blocked | UX, operasyon ve finans. Mesaj takibi, rapor, uygulama ve şablon ekranları, erişilebilirlik ve performans | T03, T13, T37, T44, T45 | [✓ Tamamlandı · Görev deneyimi](experience.md) |
+| M4c-08 | blocked | Yayın ekibi. Zorunlu CI, personel dahil sürüm paketi, bağımlılık dökümü, imzalı kaynak bilgisi ve korumalı kayıt | T12, T46 | [✓ Tamamlandı · Derleme](delivery.md) |
+| M4c-09 | blocked | Platform ve veritabanı ekibi. Teste otomatik kurulum, aynı paketin onaylı terfisi, geçiş kilidi ve geri dönüş | T05, T17, T46, T47 | [✓ Tamamlandı · Dağıtım](delivery.md) |
+| M4c-10 | blocked | Operasyon, UX ve bağımsız inceleyen. Veri kurtarma, oturum iptali, kullanıcı kabulü, olay müdahalesi ve yayın kararı | T09, T13, T16, T17, T44, T45, T47, T48 | [✓ Tamamlandı · Saha kabulü](delivery.md) |
 
 ## Panel ve e-posta entegrasyonu · 25 Aralık 2026
 
@@ -42,7 +44,7 @@
 
 **M4c-02…10 · 25 Aralık 2026.** İlk inceleme tablosundan sonraki `0e2536f`, `e64d66f`, `80a10a4` ve `359d440` değişiklikleri ile `2d9c567` üzerindeki portal [PR 4 doğrulamasına](../04d-application-access/pr4-review.md) dahildir.
 
-**Sıradaki saha işi.** Platform ve ürün sorumluları M0 bütçe, veri ve operasyon sınırlarını, gerçek kimlik sağlayıcısını ve bağımsız inceleyicileri belirler. GitHub korumaları ve Sonar sonucu doğrulanır. Ancak bundan sonra özel hedefte kurulum, iptal, geri dönüş ve kullanıcı denemeleri yapılır. Hata durumunda dışarıdan dondur, [kurtarma prosedürünü](../../../runbooks/recovery.md) kullan. M2, M2b ve M4b kabulü olmadan faz kapanmaz.
+**Sıradaki saha işi.** Platform ve ürün sorumluları M0 bütçe, veri ve operasyon sınırlarını, gerçek kimlik sağlayıcısını ve bağımsız inceleyicileri belirler. GitHub korumaları doğrulanır ve [`main` için başarısız SonarCloud kontrolü](../02-hardening/operations.md#pr-4-merge) yeni analizle kapatılır. Ancak bundan sonra özel hedefte kurulum, iptal, geri dönüş ve kullanıcı denemeleri yapılır. Hata durumunda dışarıdan dondur, [kurtarma prosedürünü](../../../runbooks/recovery.md) kullan. M2, M2b ve M4b kabulü olmadan faz kapanmaz.
 
 ## Dört teslim adımı
 

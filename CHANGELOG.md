@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **25 December 2026 · M2-09, M2-10, M4c-01…10, M4d-01…12** · [PR #4 merged](docs/roadmap/acceptance.md#pr-4-merge). All 22 local implementations are on `main`. The [main branch quality gate](docs/roadmap/phases/02-hardening/operations.md#pr-4-merge), field acceptance and production approval remain open.
+
 - **25 December 2026 · M4d-12** · [Template management](docs/integrations/template-library.md) requires the current scope header even for local unbound clients. The portal keeps connection details available across application tabs.
 
 - **25 December 2026 · M4d-12** · [Follow-up checks](docs/roadmap/phases/04d-application-access/pr4-review.md) validate the staff OpenAPI examples and clarify access changes, the last permanent admin and sending pauses.

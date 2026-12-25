@@ -2,6 +2,10 @@
 
 25 Aralık 2026 · M4d-12, M4d-01…11, M4c-02…10, M3-02 ve M3-05 · T09, T12, T39–60. [PR 4](https://github.com/HodeTech/HodeConnect/pull/4) için ilk tarihsel karşılaştırma `e57bcfc` → `2d9c567`. İki rapordaki tekrarlar tek karar altında toplandı. [İlk inceleme tablosu](README.md) ve [kabul kaydı](../../acceptance.md) önceki adımları tarihlendirir.
 
+## PR 4 birleşmesi
+
+25 Aralık 2026 · M4d-01…12, M4c-01…10 · T39–60. [`15e7057` ile aynı dosya ağacına sahip `094b3a2`](../../acceptance.md#pr-4-merge) dört adımlık iki teslimi ve sonraki düzeltmeleri içeriyor. [M2-09](../02-hardening/operations.md#pr-4-merge) PR ve `main` analizlerini ayrı izliyor. [Saha provası](qualification.md), [kurulum ve geri dönüş koşulları](../../../engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade) geçerliliğini koruyor.
+
 ## 25 Aralık 2026 · `79c1bee` üzerindeki iki yeni rapor
 
 M4d-01…06, M4d-12, M4c-02…10 ve M3-02 · T09, T12, T17, T39–60. [İncelenen sürüm](https://github.com/HodeTech/HodeConnect/commit/79c1bee04ab1a2a3b4e8bbf7827fb9def57e2c77). A kod ve doküman raporu, B çok boyutlu rapordur. Aşağıdaki kararlar aynı nedene bağlı maddeleri birleştirir. Önceki taramalardaki kimlikler kendi sürümlerine aittir.
@@ -69,7 +73,7 @@ M4d-12, M4d-01…03, M4c-02, M4c-07, M4c-08 · T39–46, T49–51, T60. [`7594e4
 
 ## Dördüncü tarama · 25 Aralık 2026
 
-M4d-01…03, M4d-12, M4c-02, M4c-07, M4c-08, M3-02 · T09, T39–46, T49–51, T60. `3d06d70` için GitHub doğrulamaları geçti. [SonarCloud](https://github.com/HodeTech/HodeConnect/runs/160137900173) 22 hata ve 28 uyarı yayımladı. Özel proje kotası yüzünden tam analiz iptal edildi. Proje sahibinin onayıyla yalnız HodeConnect herkese açıldı. Yeni analiz ayrıca doğrulanmalı.
+M4d-01…03, M4d-12, M4c-02, M4c-07, M4c-08, M3-02 · T09, T39–46, T49–51, T60. `3d06d70` için GitHub doğrulamaları geçti. [SonarCloud](https://github.com/HodeTech/HodeConnect/runs/160137900173) 22 hata ve 28 uyarı yayımladı. Özel proje kotası yüzünden tam analiz iptal edildi. Proje sahibinin onayıyla yalnız HodeConnect herkese açıldı. [Sonraki PR ve ana dal analizleri](../02-hardening/operations.md#pr-4-merge) tamamlandı.
 
 - [Uygulama ayarları](../../../../staff/applications.js), personel işlemleri, yetki ve [mesaj kabulü](../../../../src/storage/admission.ts) daha küçük kararlara ayrıldı. Sunucu yanıtı ve sözleşme korunur. [Bağlantı kontrolü](../../../../scripts/integration/check.ts) geçersiz ve süresi dolmuş tarihleri açıkça reddeder.
 - [Yerel ilk kurulum](../../../../scripts/amazon/database.mjs) özel bellek diski kullanır. Docker ile yedekleme ve geri yükleme sabit çalıştırma yolunu kullanır. `pnpm verify`, `pnpm test:integration`, `pnpm test:portal` ve `pnpm test:amazon` yerel sentetik ortamda geçti. Dış sağlayıcı sınanmadı.

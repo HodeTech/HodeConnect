@@ -1,6 +1,8 @@
 # M4d · Uygulama Kimliği, Güvenli Bağlantı ve Entegrasyon Yönetimi
 
-**25 Aralık 2026 · 12 görev · saha kabulü bekleniyor (`blocked`).** `development` dalında `34f58fd` üzerine dört adımda uygulandı. [Karar 0016](../../../decisions/0016-application-access.md) yerel uygulamayı kapsar. Ürün ekibinin sağlayıcı hesabına erişmesi gerekmez. İlk gerçek ürün bağlantısı bu fazın çıkışını bekler.
+**25 Aralık 2026 · [PR #4 birleşti](../../acceptance.md#pr-4-merge).** M4d-01…12 için geliştirme ve yerel testler `main` dalında tamamlandı. T49–60 için [saha kabulü](../../acceptance.md#m4d-plan) bekleniyor.
+
+[Karar 0016](../../../decisions/0016-application-access.md) yerel uygulamayı kapsar. Ürün ekibinin sağlayıcı hesabına erişmesi gerekmez. İlk gerçek ürün bağlantısı bu fazın çıkışını bekler.
 
 **Üretim tercihi · M4d-04.** [Tek CX23, maliyet ve CX33’e geçiş](infrastructure.md) düşük hacimli ilk ürünün hedefidir. Önceki dört VM yerleşimi alternatif olarak kalır. Tek sunucu arızasının etkisi, saha ölçümleri ve geri yükleme süresi M4d-12’de değerlendirilir. [Tek VM profili](../../../../infra/single/main.tf) bağımsız durumda çalışır.
 
@@ -27,20 +29,20 @@
 
 ## İş listesi
 
-| ID | State | Teslimat ve sorumlu | Cases | Plan |
+| ID | Saha kabulü | Teslimat ve sorumlu | Senaryolar | Geliştirme |
 | --- | --- | --- | --- | --- |
-| M4d-01 | blocked | Platform ve erişim. Proje içinde oluşturma yetkisi, uygulama ve ortam kaydı, taslak, değişmez sürüm, geçiş ve geri dönüş | T09, T39, T49 | [Kayıt ve yetki](portal.md) |
-| M4d-02 | blocked | Ürün ve UX. Mevcut panelde liste, kurulum, ayrıntılar, izinli rol görünümleri, iki dil, erişilebilirlik ve kurulum ile etkin erişimin ayrıldığı yönetici deneyimi | T44, T45, T50 | [Panel akışları](portal.md) |
-| M4d-03 | blocked | Backend ve katalog. Gönderici, yanıt profili, izinli şablon ve sürüm, anahtar başına en dar API yetkisi, yayın farkı | T03, T32, T34, T51 | [Sözleşme](portal.md) |
-| M4d-04 | blocked | Altyapı. Tek CX23 üretim profili, mevcut makinenin devri, özel ağ, VPN, trafik kuralları, maliyet ve CX33 geçişi | T16, T40, T52, T60 | [Ağ ve kurulum](infrastructure.md) |
-| M4d-05 | blocked | Platform ve güvenlik. Merkezi sır yönetimi, ilk kimlik teslimi, süreli API anahtarları ve Hetzner iş yüklerine geçici AWS rolleri | T12, T19, T53 | [Sır yaşam döngüsü](infrastructure.md) |
-| M4d-06 | blocked | Kimlik ve backend. İstemci ve sunucu sertifikası, otomatik yenileme, sürümlü kimlik doğrulaması ve süre sonu | T01, T09, T54 | [Sertifika yenileme](infrastructure.md) |
-| M4d-07 | blocked | Alan adı sahibi ve teslimat. Hostinger kayıt farkı, doğrulama, DKIM, SPF, DMARC, dönüş ve gerçek yanıt yolu | T14, T15, T55 | [DNS seçenekleri](providers.md) |
-| M4d-08 | blocked | Backend ve operasyon. Uygulama ve ortam için sürümlü sağlayıcı seçimi, uygunluk, geçmiş bağlar ve geri alma | T06, T18, T19, T56 | [Sağlayıcı seçimi](providers.md) |
-| M4d-09 | blocked | Finans, platform ve operasyon. Eşzamanlı kota, bütçe, SES hesap sınırları, geri bildirim ve sandbox sonrası test ayrımı | T11, T13, T15, T57 | [SES ve maliyet](providers.md) |
-| M4d-10 | blocked | Ürün entegrasyonu. Gerçek istemci yolunu gönderimsiz doğrulama, kurulum çıktısı, bağlantı durumu ve tanı | T09, T23, T58 | [Ürün bağlantısı](qualification.md) |
-| M4d-11 | blocked | Operasyon ve güvenlik. Kalıcı durdurma, anahtar ve sertifika iptali, erişim geçmişi, bağımsız alarm ve yeniden açma | T05, T12, T16, T59 | [Olay yönetimi](qualification.md) |
-| M4d-12 | blocked | Yayın, veri, UX ve bağımsız inceleyen. Kapalı kurulum, kesinti, yedekten dönüş, iki ürün provası ve entegrasyon kararı | T17, T46, T47, T48, T60 | [PR 4 incelemesi ve saha kararı](pr4-review.md) |
+| M4d-01 | blocked | Platform ve erişim. Proje içinde oluşturma yetkisi, uygulama ve ortam kaydı, taslak, değişmez sürüm, geçiş ve geri dönüş | T09, T39, T49 | [✓ Tamamlandı · Kayıt ve yetki](portal.md) |
+| M4d-02 | blocked | Ürün ve UX. Mevcut panelde liste, kurulum, ayrıntılar, izinli rol görünümleri, iki dil, erişilebilirlik ve kurulum ile etkin erişimin ayrıldığı yönetici deneyimi | T44, T45, T50 | [✓ Tamamlandı · Panel akışları](portal.md) |
+| M4d-03 | blocked | Backend ve katalog. Gönderici, yanıt profili, izinli şablon ve sürüm, anahtar başına en dar API yetkisi, yayın farkı | T03, T32, T34, T51 | [✓ Tamamlandı · Sözleşme](portal.md) |
+| M4d-04 | blocked | Altyapı. Tek CX23 üretim profili, mevcut makinenin devri, özel ağ, VPN, trafik kuralları, maliyet ve CX33 geçişi | T16, T40, T52, T60 | [✓ Tamamlandı · Ağ ve kurulum](infrastructure.md) |
+| M4d-05 | blocked | Platform ve güvenlik. Merkezi sır yönetimi, ilk kimlik teslimi, süreli API anahtarları ve Hetzner iş yüklerine geçici AWS rolleri | T12, T19, T53 | [✓ Tamamlandı · Sır yaşam döngüsü](infrastructure.md) |
+| M4d-06 | blocked | Kimlik ve backend. İstemci ve sunucu sertifikası, otomatik yenileme, sürümlü kimlik doğrulaması ve süre sonu | T01, T09, T54 | [✓ Tamamlandı · Sertifika yenileme](infrastructure.md) |
+| M4d-07 | blocked | Alan adı sahibi ve teslimat. Hostinger kayıt farkı, doğrulama, DKIM, SPF, DMARC, dönüş ve gerçek yanıt yolu | T14, T15, T55 | [✓ Tamamlandı · DNS seçenekleri](providers.md) |
+| M4d-08 | blocked | Backend ve operasyon. Uygulama ve ortam için sürümlü sağlayıcı seçimi, uygunluk, geçmiş bağlar ve geri alma | T06, T18, T19, T56 | [✓ Tamamlandı · Sağlayıcı seçimi](providers.md) |
+| M4d-09 | blocked | Finans, platform ve operasyon. Eşzamanlı kota, bütçe, SES hesap sınırları, geri bildirim ve sandbox sonrası test ayrımı | T11, T13, T15, T57 | [✓ Tamamlandı · SES ve maliyet](providers.md) |
+| M4d-10 | blocked | Ürün entegrasyonu. Gerçek istemci yolunu gönderimsiz doğrulama, kurulum çıktısı, bağlantı durumu ve tanı | T09, T23, T58 | [✓ Tamamlandı · Ürün bağlantısı](qualification.md) |
+| M4d-11 | blocked | Operasyon ve güvenlik. Kalıcı durdurma, anahtar ve sertifika iptali, erişim geçmişi, bağımsız alarm ve yeniden açma | T05, T12, T16, T59 | [✓ Tamamlandı · Olay yönetimi](qualification.md) |
+| M4d-12 | blocked | Yayın, veri, UX ve bağımsız inceleyen. Kapalı kurulum, kesinti, yedekten dönüş, iki ürün provası ve entegrasyon kararı | T17, T46, T47, T48, T60 | [✓ Tamamlandı · PR 4 incelemesi ve saha kararı](pr4-review.md) |
 
 ## Dört teslim adımı
 

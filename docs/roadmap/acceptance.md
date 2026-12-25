@@ -370,3 +370,18 @@ M4d-01…06, M4d-12, M4c-02…10, M3-02 · T09, T12, T17, T39–60 · [Review ev
 25 December 2026 · M4d-02, M4d-12, M4c-03…08 · T39–46, T49–51, T60. [Sonar follow-up on `5298d32`](phases/04d-application-access/pr4-review.md). The offline contract check now validates staff request and response examples. Live approval remains open.
 
 25 December 2026 · M4d-02, M4d-12, M4c-07, M3-02 · T09, T32, T39–46, T49–51, T60. [Scope header and console checks](phases/04d-application-access/pr4-review.md) follow the `1d91785` analysis. The template management API rejects the legacy scope header.
+
+## PR 4 merge
+
+25 December 2026 · Engineering and platform · M2-09, M2-10, M3-01…03, M3-05, M4c-01…10, M4d-01…12. [PR #4](https://github.com/HodeTech/HodeConnect/pull/4) merged 44 commits across 191 files into `main` at [094b3a2](https://github.com/HodeTech/HodeConnect/commit/094b3a2cd4569c64f7c72c7d8594d40497aaa1c9). Reviewed head `15e7057` and merge have identical file trees.
+
+The Ubuntu 24.04 synthetic workflow passed for the [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51814933293), [development](https://github.com/HodeTech/HodeConnect/actions/runs/51814927318) and [main](https://github.com/HodeTech/HodeConnect/actions/runs/51818685048). It exercised the portal, infrastructure templates, isolated recovery, load, observability and clean packaging. The [PR SonarCloud check passed](https://github.com/HodeTech/HodeConnect/runs/160188828523). The [main check failed](https://github.com/HodeTech/HodeConnect/runs/160200885850) on reliability and security over a broader period.
+
+| Cases | Completed work | Remaining evidence |
+| --- | --- | --- |
+| T03, T09, T12, T15, T17, T46 | M2-09, M2-10 · [Merge comparison](phases/02-hardening/operations.md#pr-4-merge) and [task reconciliation](phases/02-hardening/documentation.md) | Resolve the main quality gate, verify repository enforcement and independent release approval. |
+| T08, T10, T11, T14, T15 | M3-01…03, M3-05 · [Stockholm production access confirmed](phases/03-ses/qualification.md#production-access-granted) and [local console checks](phases/04d-application-access/pr4-review.md) | Verify previous session closure, reconcile the unknown attempt, qualify the isolated account, senders, quotas and feedback. |
+| T39–T48 | [M4c-01…10](phases/04c-platform/README.md) · Staff identity, roles, bilingual workflows, packaging, deployment and restore rehearsals | [Field criteria](#m4c-plan) include corporate identity, independent audit, staff trials, protected promotion and recovery. |
+| T49–T60 | [M4d-01…12](phases/04d-application-access/README.md) · Application access, private infrastructure profile, route selection, limits, connection checks and revocation | [Field criteria](#m4d-plan) include CX23 isolation, private networking, credential renewal, sender and budget evidence, two synthetic clients and independent recovery. |
+
+The 22 completed implementations remain `blocked` for field acceptance. [Product and operating decisions](phases/00-scope/README.md#decision-form), [M4d qualification](phases/04d-application-access/qualification.md) and [bounded rollout approval](../runbooks/rollout.md) remain open. This merge did not deploy a service, enroll a product or authorize sending.
