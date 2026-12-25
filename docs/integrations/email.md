@@ -4,7 +4,7 @@
 
 Ürün sunucusu bildirimin amacını, alıcısını, dilini ve son geçerlilik zamanını belirler. HodeConnect gönderici adresini, içerik sürümünü, kotayı, sağlayıcıya teslimi ve geri bildirimi yönetir. Ürün yalnız özel HTTP API’sine bağlanır. AWS hesabı, personel oturumu, doğrudan veritabanı bağlantısı veya sağlayıcı kuyruk erişimi almaz.
 
-**Bugün başlayabileceğiniz kapsam** geliştirme ortamında sentetik teslimat ve ayrı bir özel ağda doğrulama provasıdır. Aşağıdaki alan adları, şablonlar ve roller örnektir. Her ürün için [canlı geçiş kararı](../runbooks/rollout.md) ayrıca verilir. [Stockholm SES durumu](../roadmap/phases/03-ses/qualification.md#regional-status) genel alıcılara gönderime izin vermiyor.
+**Bugün başlayabileceğiniz kapsam** geliştirme ortamında sentetik teslimat ve ayrı bir özel ağda doğrulama provasıdır. Aşağıdaki alan adları, şablonlar ve roller örnektir. Her ürün için [canlı geçiş kararı](../runbooks/rollout.md) ayrıca verilir. [Stockholm SES üretim erişimi](../roadmap/phases/03-ses/qualification.md#production-access-granted) açıldı. HodeConnect’te gerçek ürün bağlantısı [M4d kabulünü](../roadmap/phases/04d-application-access/qualification.md) bekliyor. Hesap onayı tek başına gönderimi açmaz.
 
 ## 1. İlk mesajı izleyin
 

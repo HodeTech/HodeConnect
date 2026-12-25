@@ -1,16 +1,18 @@
 # Amazon SES ile yerel gönderim
 
-**25 Aralık 2026 · [Hesap ve alan adı kontrolü](../roadmap/phases/03-ses/qualification.md#regional-status).** Üretim erişimi `DENIED`. Mevcut CLI oturumunda `pnpm mail:status relavium.ai uptimefinch.com` yalnız Stockholm hesabını ve verilen gönderici alan adlarını okur. Anahtar üretmez, rol üstlenmez, kuyruk okumaz, ileti göndermez. `sending` sandbox içindeki hesap durumudur. `mailFrom` hem `bounce.<alan>` doğrulamasını hem MX hatasında reddetme ayarını arar. Başarılı çıkış sorgunun tamamlandığını gösterir. `productionAccess`, `review` ve her alanın sonuçlarını ayrıca okuyun. `pnpm dev:check` ve üretim kabulünün yerine geçmez. Hesap üretime geçince sandbox başlatıcısı kontrol gereği durur.
+**25 Aralık 2026 · [Hesap ve alan adı kontrolü](../roadmap/phases/03-ses/qualification.md#production-access-granted).** Stockholm üretim erişimi `GRANTED`. **Bu hesapta `pnpm dev` ve `pnpm dev:check` sandbox kontrolünü geçemez.** Önceki test rollerini açmayın ve kontrolü atlamayın. Yerelde `pnpm demo:portal` kullanın. [Yeni ortam ve gönderim planını](../roadmap/phases/04d-application-access/providers.md) inceleyin.
+
+**Salt okunur durum.** Mevcut CLI oturumunda `pnpm mail:status relavium.ai uptimefinch.com` yalnız Stockholm hesabını ve verilen gönderici alan adlarını okur. Anahtar üretmez, rol üstlenmez, kuyruk okumaz, ileti göndermez. `sending` hesabın gönderim durumudur. `mail:status` sayısal kota döndürmez. Yetkili hesap sahibi kota için aynı bölgenin [GetAccount](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_GetAccount.html) yanıtındaki `SendQuota` alanını ayrıca kontrol eder. `mailFrom` hem `bounce.<alan>` doğrulamasını hem MX hatasında reddetme ayarını arar. Başarılı çıkış sorgunun tamamlandığını gösterir. `productionAccess`, `review` ve her alanın sonuçlarını ayrıca okuyun. `pnpm dev:check` ve üretim kabulünün yerine geçmez. Hesap üretime geçince sandbox başlatıcısı kontrol gereği durur.
 
 Amazon ve özel portal [aynı iş ekranlarını](staff.md) sunar. Amazon denemesinin girişi yereldir. Deneme sırasında duraklatma ve anahtar iptali kalıcı test defterine yazılır. Yeni oturum yeni anahtar kullandığı için yeniden başlatmada da durması gereken bir kapsamı duraklatın.
 
 23 Aralık 2026 · M3-02, M3-03, M4b-01, M4b-02 · [Karar 0014](../decisions/0014-amazon-console.md) · [Sağlayıcı koşulları](ses.md#named-mailbox-tests)
 
-**23 Aralık 2026 · [Stockholm durumu](../roadmap/phases/03-ses/qualification.md#stockholm-access-review).** Üretim erişimi kapalı. AWS’nin istediği ek bilgiler iletildi. Destek kaydındaki ilerleme tek başına gönderim izni sağlamaz. [Süreli denemede](../roadmap/phases/03-ses/qualification.md#timed-sandbox-test) AWS tarafında da zaman sınırı uygulandı. Onaylı test süresi dışında gönderimi kapalı tutun. `pnpm demo:staff` yalnızca sentetik deneme içindir.
+**Geçmiş kayıt · 23 Aralık 2026 · [Stockholm durumu](../roadmap/phases/03-ses/qualification.md#stockholm-access-review).** Üretim erişimi kapalı. AWS’nin istediği ek bilgiler iletildi. Destek kaydındaki ilerleme tek başına gönderim izni sağlamaz. [Süreli denemede](../roadmap/phases/03-ses/qualification.md#timed-sandbox-test) AWS tarafında da zaman sınırı uygulandı. Onaylı test süresi dışında gönderimi kapalı tutun. `pnpm demo:staff` yalnızca sentetik deneme içindir.
 
 ## Başlatma
 
-Bu kurulum tek kullanıcılı, güvenilir bir bilgisayarda Stockholm bölgesinde gerçek bir posta kutusu denemesi içindir. Gerçek e-posta ve AWS maliyeti oluşabilir. [Yerel araçlara](../engineering/delivery.md) ek olarak çalışan yerel Docker ve [tarayıcı oturumunu destekleyen AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) gerekir. Önce aşağıdaki özel kurulum ve hesap onayı tamamlanmış olmalı.
+Aşağıdaki adımlar yalnız halen sandbox içinde bulunan yetkili hesaplar için geçerlidir. Bu kurulum tek kullanıcılı, güvenilir bir bilgisayarda Stockholm bölgesinde gerçek bir posta kutusu denemesi içindir. Gerçek e-posta ve AWS maliyeti oluşabilir. [Yerel araçlara](../engineering/delivery.md) ek olarak çalışan yerel Docker ve [tarayıcı oturumunu destekleyen AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) gerekir. Önce aşağıdaki özel kurulum ve hesap onayı tamamlanmış olmalı.
 
 ```sh
 pnpm dev:login

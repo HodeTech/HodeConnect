@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-01…12** · [Proposed application identity, private connectivity and routing plan](docs/roadmap/phases/04d-application-access/README.md) and [new acceptance criteria](docs/roadmap/acceptance.md#m4d-plan). Documentation only. No API, database, network or deployment change.
+- **M3-01, M3-05** · [Stockholm SES access granted](docs/roadmap/phases/03-ses/qualification.md#production-access-granted). The existing sandbox launcher rejects this account. Application dispatch remains closed.
+
 - **M4c-03, M4c-05, M4c-08, M4c-09** · [Staff 002 upgrade required](docs/engineering/delivery.md#staff-schema-002). Administrators inherit all permitted application tasks. Direct grants, invitations with recipient acceptance and independent employee role reviews use separate flows.
 - **M4c-06, M4c-07** · [Product switcher, user directory, branded template library, delivery queues, message history and finance reconciliation with scoped CSV](docs/roadmap/phases/04c-platform/experience.md).
 

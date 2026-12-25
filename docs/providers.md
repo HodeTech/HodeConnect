@@ -1,12 +1,14 @@
 # Provider selection and changeover
 
+**25 December 2026 · [M4d proposal](roadmap/phases/04d-application-access/providers.md).** Keep sending identity records distinct from application routing. Qualify both providers before selecting between them without DNS edits. [M5](roadmap/phases/05-portability/README.md) owns the second live adapter.
+
 **Recommendation, 21 December 2026.** Use Amazon SES v2 over HTTPS as the first live adapter after qualification. Prove portability with a local fake first and Zoho CPaaS as the second independent implementation. A project may choose a different verified default without changing the public API.
 
 **22 December 2026.** [Stockholm staging](roadmap/phases/03-ses/qualification.md#stockholm-staging) has two verified SES domains and separate feedback resources. Runtime access, an approved tariff, reply handling and delivery tests remain open.
 
 ## Why start with SES?
 
-For one small application a dashboard, trial credit and one API token can make Zoho attractive. With four projects the shared service can perform sender verification, feedback processing, retry control and per-project reporting once. SES still needs regional production approval and regular attention to reputation and quotas. The engineering cost of HodeConnect can exceed the transport savings. Central access control and a stable contract are the reasons to build it.
+For one small application a dashboard, trial credit and one API token can make Zoho attractive. With four projects the shared service can perform sender verification, feedback processing, retry control and per-project reporting once. The [existing Stockholm account now has production access](roadmap/phases/03-ses/qualification.md#production-access-granted). Recheck approval for the actual isolated account and region, plus reputation and quotas. The engineering cost of HodeConnect can exceed the transport savings. Central access control and a stable contract are the reasons to build it.
 
 | Combined monthly recipients | SES Essentials | SES à la carte, send only | Zoho paid credits consumed |
 | ---: | ---: | ---: | ---: |

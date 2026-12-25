@@ -1,6 +1,6 @@
 # M4c · Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı
 
-**25 Aralık 2026 · Yerel uygulama ve iki turlu incelemeler tamamlandı. Saha kabulü bekleniyor.** [`pnpm demo:portal` ile yalıtılmış giriş](../../../runbooks/staff.md#yalıtılmış-panel-denemesi) geçici veri ve sentetik kimlik kullanır. Özel kurulum personel verisini PostgreSQL’de saklar. Henüz Hetzner kaynağı, kurumsal hesap, üretim yazma veya gönderim yetkisi açılmadı.
+**25 Aralık 2026 · Yerel uygulama ve iki turlu incelemeler tamamlandı. Saha kabulü bekleniyor.** [`pnpm demo:portal` ile yalıtılmış giriş](../../../runbooks/staff.md#yalıtılmış-panel-denemesi) geçici veri ve sentetik kimlik kullanır. Özel kurulum personel verisini PostgreSQL’de saklar. Hesap sahibi bir CX22 oluşturduğunu bildirdi. [M4d envanter ve erişim planı](../04d-application-access/infrastructure.md) inceleme bekliyor. Yönetilen kurulum, kurumsal hesap, üretim yazma ve gönderim açık değil.
 
 [Panel taslağını aç](preview.html) · [Kullanıcı akışları ve ölçüm](experience.md) · [Mimari karar 0015](../../../decisions/0015-staff-platform.md) · [Dağıtım ve kurtarma](delivery.md) · [Kabul senaryoları](../../acceptance.md#m4c-plan)
 

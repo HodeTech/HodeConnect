@@ -6,7 +6,7 @@
 
 **24 December 2026.** M4-01…05 · [Retry and recovery review](implementation.md#pr-3-recovery-review) covers a throttled canary, uncertain admissions and evidence validation. The live gate stays closed.
 
-**Entry.** [M2c](../02c-catalog/README.md) and M3 accepted. Verify the selected scope, production candidate brand, product copy, approved locales and rollback evidence before any product integration. Named release owner, criticality and opt-in list approved. After two reviews the [local implementation](implementation.md) remains unapproved for live use.
+**Entry.** [M2c](../02c-catalog/README.md), M3 and [M4d](../04d-application-access/README.md) accepted before the first real product connection. The historical local rehearsal remains synthetic. Verify the selected scope, production candidate brand, product copy, approved locales and rollback evidence before any product integration. Named release owner, criticality and opt-in list approved. After two reviews the [local implementation](implementation.md) remains unapproved for live use.
 
 | ID | Field acceptance | Deliverable and proof | Cases | Development |
 | --- | --- | --- | --- | --- |

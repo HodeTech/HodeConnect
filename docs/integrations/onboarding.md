@@ -1,5 +1,7 @@
 # Yeni bir HodeTech ürününü bağlama
 
+**İlk ürün bağlantısı** [M4d kabulünü](../roadmap/phases/04d-application-access/qualification.md) bekler. [Uygulama ve Erişim Yönetimi](../roadmap/phases/04d-application-access/portal.md) plan aşamasında. Bugünkü kurulum ve ürün API’si değişmedi.
+
 [E-posta entegrasyonundaki](email.md) `pnpm mail:check` ile ilk gönderimden önce kapsam ve yayın seçimini doğrulayın. Test ve canlı anahtarları ayrı tutun.
 
 **Kapsam.** Bu rehber yerel geliştirmeden kontrollü açılışa kadar ekiplerin devir noktalarını tanımlar. Bugün yalnızca geliştirme ortamı ve `sink` ile başlayın. [Uygulanan API](../integration.md) altı işlem sunuyor. Marka ve temel ürün kaydı operatöre aittir. Geliştirme ortamındaki `sink` için ayrı `templates.manage` yetkisiyle [şablon yönetimi](template-library.md) kullanılabilir.
