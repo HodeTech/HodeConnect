@@ -28,7 +28,7 @@ export const evidence = z.strictObject({
   rejectOnMxFailure: z.literal(true),
   feedback: z.literal(true),
   events: z.array(z.string()).max(20),
-  replyTested: z.literal(true),
+  replyTested: z.boolean(),
   day: amount,
   second: amount,
   used: amount,
@@ -148,13 +148,53 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   );
   const rows = Array.from(names, (domain) => {
     const d = p.identities.find((x) => x.domain === domain);
-    return { domain, errors: d ? dnsReview(d) : ["missing"] };
+    if (!d) return { domain, errors: ["missing"], records: [] };
+    const errors = dnsReview(d);
+    if (!p.replyTested) errors.push("reply_test");
+    const records = [
+      ...d.selectors.map((x) => ({
+        name: x.token + "._domainkey." + domain,
+        type: "CNAME",
+        expected: x.token + ".dkim.amazonses.com",
+        observed: x.answers,
+      })),
+      {
+        name: "bounce." + domain,
+        type: "MX",
+        expected: "10 feedback-smtp.eu-north-1.amazonses.com",
+        observed: d.bounceMx,
+      },
+      {
+        name: "bounce." + domain,
+        type: "TXT",
+        expected: "v=spf1 include:amazonses.com (~all / -all)",
+        observed: d.bounceTxt,
+      },
+      {
+        name: "_dmarc." + domain,
+        type: "TXT",
+        expected: "v=DMARC1; p=reject",
+        observed: d.dmarc,
+      },
+    ];
+    return {
+      domain,
+      errors,
+      ttl: d.ttl,
+      records: records.map((r) => ({
+        ...r,
+        observed: r.observed
+          .filter((v) => /^[a-zA-Z0-9. ;=:_~-]{1,254}$/.test(v))
+          .slice(0, 3),
+      })),
+    };
   });
   const at = Date.parse(p.observed);
   const until = at + Math.min(300, ...p.identities.map((x) => x.ttl)) * 1000;
   const fresh = at <= now && now < until;
   const share = p.allocations.find((x) => x.scope === scope(app));
   const fits =
+    p.replyTested &&
     p.route === leaseRoute(app) &&
     (route.type !== "ses-canary" || p.productionAccessEnabled) &&
     (route.type !== "ses-sandbox" || !p.productionAccessEnabled) &&

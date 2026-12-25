@@ -79,7 +79,7 @@ export async function switchRoute(
       copies: false,
       second: 5,
       day: 2,
-      monthlyMicros: 1000000,
+      monthlyMicros: revision === 7 ? 1 : 1000000,
       route,
     };
     const r = await request(revision - 1, spec);
@@ -174,4 +174,9 @@ export async function switchRoute(
   assert.match(rows[1].receipt, /^other_/);
   await write.submit(client, body, randomToken());
   assert.equal(await dispatch(send, app, new Sink()), false);
+  await publish(7, "sink");
+  assert.equal((await write.submit(client, body, id)).id, first.id);
+  await assert.rejects(write.submit(client, body, randomToken()), {
+    status: 503,
+  });
 }

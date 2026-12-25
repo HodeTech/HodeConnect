@@ -134,7 +134,11 @@ async function originalReceipt(
     );
   }
 }
-import { specFor, binding as accessBinding } from "../access/binding.js";
+import {
+  specFor,
+  matchPeer,
+  binding as accessBinding,
+} from "../access/binding.js";
 import { grantId } from "../access/proposal.js";
 export async function admit(
   t: Tx,
@@ -182,9 +186,20 @@ export async function admit(
       (list.length > 1 && !spec.copies))
   )
     throw new Problem(403, "forbidden");
+  if (
+    spec &&
+    !(await db.query("select from public.hm_budget() allowed where allowed"))
+      .rowCount
+  )
+    throw new Problem(503, "unavailable", undefined, 30);
   const jobs = await prepareJobs(t, app, b, list, vault);
   const now = (t.now =
     t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));
+  if (
+    accessBinding(app) &&
+    (!caller.peer || !matchPeer(caller, caller.peer, +now))
+  )
+    throw new Problem(403, "forbidden");
   if (Date.parse(caller.key.expiresAt) <= +now)
     throw new Problem(401, "unauthenticated");
   const { due, end } = timing(b, +now);

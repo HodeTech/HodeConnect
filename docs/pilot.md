@@ -17,7 +17,7 @@ GRANT SELECT, INSERT, DELETE ON hm_event TO hodeconnect;
 GRANT SELECT, INSERT ON hm_evidence, hm_suppression, hm_catalog_revision, hm_template_version, hm_template_change TO hodeconnect;
 GRANT SELECT ON hm_binding, hm_control, hm_ledger, hm_gate, hm_intake TO hodeconnect;
 GRANT SELECT, INSERT ON hm_key TO hodeconnect;
-GRANT EXECUTE ON FUNCTION hm_check, hm_trust, hm_publish, hm_policies, hm_window, hm_prune_usage TO hodeconnect;
+GRANT EXECUTE ON FUNCTION hm_check, hm_trust, hm_budget,hm_publish, hm_policies, hm_window, hm_prune_usage TO hodeconnect;
 GRANT SELECT, INSERT ON hm_review, hm_attempt_receipt TO hodeconnect;
 GRANT EXECUTE ON FUNCTION hm_safety, hm_lock_limits, hm_reserve, hm_resolve TO hodeconnect;
 ```

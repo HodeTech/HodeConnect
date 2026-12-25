@@ -1307,7 +1307,7 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   await write.describe({ ...client, key: read, peer: digest("reader") });
   await assert.rejects(write.describe({ ...client, key: read }));
   await write.describe(client);
-  await write.templates(client);
+  assert.deepEqual((await write.templates(client)).templates, []);
   await assert.rejects(write.submit(client, body, randomToken()), {
     status: 403,
   });

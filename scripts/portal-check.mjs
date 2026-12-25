@@ -46,6 +46,16 @@ const scope = full(fixture),
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
         scopes: ["templates.manage"],
       },
+      ...[
+        "messages.write",
+        "messages.read",
+        "messages.cancel",
+        "events.read",
+      ].map((right) => ({
+        sha256: digest(randomToken()),
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+        scopes: [right],
+      })),
     ],
   };
 assert.equal(app.route.type, "sink");

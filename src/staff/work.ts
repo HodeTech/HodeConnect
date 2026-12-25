@@ -109,7 +109,12 @@ export class Work {
       return {
         live: live.rows,
         rights: status.keys
-          .filter((x) => !x.revoked && Date.parse(x.expiresAt) > Date.now())
+          .filter(
+            (x) =>
+              x.scopes.length === 1 &&
+              !x.revoked &&
+              Date.parse(x.expiresAt) > Date.now(),
+          )
           .flatMap((x) => x.scopes),
       };
     } catch (e) {

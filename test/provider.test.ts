@@ -1,7 +1,9 @@
 import { leaseRoute } from "../src/messages/render.js";
+import { syntheticCapacity } from "../src/access/capacity.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  eligible,
   dnsReview,
   providerPreview,
   evidence,
@@ -20,6 +22,7 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
       account: "100000000000",
     },
   } as App;
+  app.capacity = syntheticCapacity;
   const now = Date.now();
   const p = evidence.parse({
     account: "100000000000",
@@ -75,6 +78,25 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
   const check = (input: unknown, ms = 0) =>
     providerPreview(app, input, now + ms)?.ceiling.second;
   assert.equal(check(p), 10);
+  const spec = {
+    route: "ses-simulator" as const,
+    day: 100,
+    second: 10,
+    monthlyMicros: 4000,
+    grants: [],
+    keys: [],
+    copies: false,
+    name: "Alert",
+    team: "Platform",
+    backup: "Ops",
+    purpose: "Test",
+  };
+  assert.equal(eligible(app, spec, p, now, now + 60000), true);
+  assert.equal(eligible(app, spec, p, now, now + 60001), false);
+  assert.equal(
+    eligible(app, { ...spec, second: 11 }, p, now, now + 10000),
+    false,
+  );
   assert.equal(check({ ...p, route: "0".repeat(64) }), 0);
   assert.equal(check({ ...p, sendingEnabled: false }), undefined);
   const canary = { ...app, route: { ...app.route, type: "ses-canary" } } as App;
@@ -85,6 +107,12 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
       now,
     )?.ceiling.day,
     0,
+  );
+  assert.equal(check({ ...p, replyTested: false }), 0);
+  assert.equal(
+    providerPreview(app, { ...p, replyTested: false }, now)?.rows[0]?.records
+      .length,
+    6,
   );
   assert.equal(check(p, -1), 0);
   assert.equal(check(p, 60000), 0);

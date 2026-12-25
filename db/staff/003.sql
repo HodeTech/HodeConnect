@@ -26,7 +26,7 @@ create policy visible on staff.application using (
 create policy visible on staff.proposal using (exists(select from staff.application a where a.scope=proposal.scope));
 -- Release reader sees only the latest archived request for this scope.
 create view staff.requested with (security_barrier=true) as
- select a.scope,p.revision,p.digest,p.generation,p.operation
+ select a.scope,p.revision,p.spec,p.digest,p.generation,p.operation
  from staff.application a cross join lateral (select * from staff.proposal where scope=a.scope and phase='requested' order by revision desc limit 1) p
  join staff.install i on i.generation=p.generation
  where a.scope=current_setting('hc.anchor',true) and a.anchor=a.scope

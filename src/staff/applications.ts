@@ -184,7 +184,7 @@ export async function manage(
     return {
       scope: a.scope,
       create,
-      preview: work.preview?.() ?? null,
+      preview: admin ? (work.preview?.() ?? null) : null,
       inventory: inventory(
         app,
         admin ? await work.entitlements() : { live: [], rights: [] },

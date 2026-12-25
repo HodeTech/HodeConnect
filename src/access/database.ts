@@ -134,6 +134,7 @@ const routines: Record<string, Role[]> = {
   "hm_publish(jsonb,boolean)": ["api"],
   "hm_policies(jsonb)": ["worker"],
   "hm_lease(integer,text,timestamptz,boolean)": [],
+  "hm_budget()": ["api"],
   "hm_window()": ["worker"],
   "hm_prune_usage()": ["worker"],
   "hm_safety(text[],boolean)": ["intake"],

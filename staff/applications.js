@@ -136,7 +136,7 @@ export async function applications(ui, user, controls, navigate) {
       ),
     ),
   );
-  if (!inv.routes.includes("sink")) {
+  if (user.role === "admin" && !inv.routes.includes("sink")) {
     const p = data.preview;
     if (!p || !p.fresh)
       senders.append(
@@ -161,6 +161,21 @@ export async function applications(ui, user, controls, navigate) {
           ),
         ),
       );
+      for (const row of p.rows)
+        for (const r of row.records) {
+          senders.append(
+            box(
+              "stack",
+              el("strong", r.type + " · " + r.name + " · TTL " + row.ttl),
+              hint(t("Beklenen", "Expected") + " · " + r.expected),
+              hint(
+                t("Ölçülen", "Observed") +
+                  " · " +
+                  (r.observed.join(" / ") || "—"),
+              ),
+            ),
+          );
+        }
       cap.append(
         hint(
           t("Hesabın gözlenen kalan hakkı", "Observed account headroom") +

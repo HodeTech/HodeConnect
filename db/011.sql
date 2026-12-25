@@ -10,6 +10,7 @@ create table public.hm_binding (
  scope text not null references public.hm_stream(scope),
  generation integer not null check(generation>0),
  digest text not null check(digest ~ '^[0-9a-f]{64}$'),
+ monthly bigint check(monthly>0),
  authority text not null check(authority ~ '^[0-9a-f]{64}$'),
  pair text not null check(pair ~ '^[0-9a-f]{64}$'),
  epoch integer not null check(epoch>0),
@@ -41,4 +42,12 @@ begin
 end $$;
 revoke all on function public.hm_order_binding from public;
 create trigger order_binding before insert on public.hm_binding for each row execute function public.hm_order_binding();
+create function public.hm_budget() returns boolean
+language sql stable security definer set search_path=pg_catalog as $$
+ select w.opening+(w.ledger#>>'{held,micros}')::bigint+(w.ledger#>>'{debit,micros}')::bigint<b.monthly
+ from public.hm_window() w cross join lateral (
+ select monthly from public.hm_binding where scope=current_setting('hodeconnect.scope',true)
+ order by generation desc limit 1) b
+$$;
+revoke all on function public.hm_budget from public;
 commit;
