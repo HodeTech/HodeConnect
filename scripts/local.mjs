@@ -22,9 +22,12 @@ const dockerEnv = {
   PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
 };
 const ses = process.argv[2] === "ses";
-const web = ["portal", "portal-check", "portal-bench", "portal-perf"].includes(
-  process.argv[2],
-);
+const keycloak = process.argv[2] === "keycloak";
+const web =
+  keycloak ||
+  ["portal", "portal-check", "portal-bench", "portal-perf"].includes(
+    process.argv[2],
+  );
 const platform = web || process.argv[2] === "platform";
 const integration = process.argv[2] === "integration";
 const test = process.argv[2] === "test" || ses || platform || integration;
@@ -36,6 +39,7 @@ const staff = process.argv[2] === "staff";
 const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
 function childArguments() {
+  if (keycloak) return ["scripts/keycloak/check.mjs"];
   if (web)
     return [
       "scripts/portal-check.mjs",
@@ -57,7 +61,7 @@ function childArguments() {
   ];
 }
 const usage =
-  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|platform|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
 if (
   (process.argv[2] === "--help" && !args.length) ||
@@ -127,6 +131,7 @@ const staffRoles = ["hc_panel", "hc_sync", "hc_archive"].map((name) => ({
 const operatorPassword = randomBytes(32).toString("hex");
 const adminPassword = randomBytes(32).toString("hex");
 let container;
+let identity;
 let child;
 let explorer;
 let panel;
@@ -415,6 +420,14 @@ try {
         );
       }
       if (stopping) throw new Error("Startup cancelled");
+      if (keycloak) {
+        const { startKeycloak } = await import("./keycloak/fixture.mjs");
+        identity = startKeycloak(docker, dir);
+        const endpoint = docker("port", identity, "8443/tcp");
+        assert.match(endpoint, /^127\.0\.0\.1:[0-9]+$/);
+        env.HC_KEYCLOAK_PORT = endpoint.split(":")[1];
+        env.NODE_EXTRA_CA_CERTS = join(dir, "keycloak", "tls.pem");
+      }
       child = spawn(process.execPath, childArguments(), {
         env,
         stdio: consoleDemo
@@ -573,7 +586,11 @@ try {
     clearTimeout(expiry);
     clearTimeout(forceExit);
     closeExplorer();
-    if (container) docker("stop", "--time", "2", container);
+    try {
+      if (identity) docker("stop", "--time", "2", identity);
+    } finally {
+      if (container) docker("stop", "--time", "2", container);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

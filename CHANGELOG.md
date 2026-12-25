@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **25 December 2026 · M4d-13, M4c-03** · An optional [Keycloak directory reader](docs/runbooks/staff.md#keycloak-dizin-bağlantısı) checks approved staff identities and enrolled authenticators before updating the panel. It requires a separate read-only client. No schema or product API change.
+- **25 December 2026 · M4d-13, M4c-03** · An optional [Keycloak directory reader](docs/runbooks/staff.md#keycloak-dizin-bağlantısı) checks approved staff identities and enrolled authenticators before updating the panel. It requires a separate read-only client. Run `pnpm test:keycloak` for an isolated WebAuthn login and revocation rehearsal. No schema or product API change.
 
 - **25 December 2026 · M4d-04, M4d-13** · [First private connectivity check](docs/roadmap/phases/04d-application-access/production.md#ilk-bağlantı-deneyi) records the scope of the WireGuard and synthetic backup tests and remaining network work before applying the production inventory. No application or client contract changes.
 

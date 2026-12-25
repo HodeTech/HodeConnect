@@ -95,7 +95,9 @@ M4c-05 · Kilit ve yazma izni yalnız sahip tarafından değiştirilebilir. Eşi
 
 ## Keycloak dizin bağlantısı
 
-Panelde **Giriş yap** kullanıcıyı kurumun özel Keycloak giriş sayfasına götürür. Geçiş anahtarı doğrulandıktan sonra kullanıcı panele döner ve yetkili olduğu kapsamı seçer. Kimlik yöneticisi hesabı ve doğrulama yöntemlerini yönetir. HodeConnect yöneticisi **Kullanıcılar** ekranından üyelik ve rol verir. Keycloak hesabı açılması tek başına panel yetkisi sağlamaz. Ürün API istekleri bu akışı kullanmaz.
+Önce [yalıtılmış giriş provasını](../engineering/delivery.md#reproducible-checks) `pnpm test:keycloak` ile çalıştır. Deneme hesabı ve sanal anahtar yalnız bu testte kullanılır. Canlı kabulde aynı akışı kuruma ait iki ayrı geçiş anahtarıyla ve erişim iptaliyle doğrula.
+
+Panelde **Kurumsal hesabımla giriş yap** kullanıcıyı kurumun özel Keycloak giriş sayfasına götürür. Geçiş anahtarı doğrulandıktan sonra kullanıcı panele döner ve yetkili olduğu kapsamı seçer. Kimlik yöneticisi hesabı ve doğrulama yöntemlerini yönetir. HodeConnect yöneticisi **Kullanıcılar** ekranından üyelik ve rol verir. Keycloak hesabı açılması tek başına panel yetkisi sağlamaz. Ürün API istekleri bu akışı kullanmaz.
 
 1. Personel için ayrı bir realm kullan. Kurulumdaki `issuer` tam olarak `https://<kimlik alanı>/realms/<realm>` olsun. Özel CA'yı tarayıcıya ve ilgili Node süreçlerine (`NODE_EXTRA_CA_CERTS`) tanıt. Yalnız kimlik doğrulama uçlarını personel ağına aç. Yönetim API'sini bu girişten geçirme.
 2. [Panel istemcisi](../../src/staff/oidc.ts) gizli istemcidir. Yalnız yetkilendirme kodu akışını ve PKCE S256'yı aç. Tam dönüş adresi `https://<panel alanı>/staff/v1/callback`. RS256 imzalı ID token içinde tek `aud` panel istemcisi, `sub` kalıcı kullanıcı UUID'si olmalı. `auth_time`, `nonce` ve `acr` alanlarını doğrula. [Keycloak ACR eşlemesini](https://www.keycloak.org/docs/latest/server_admin/) gerçek WebAuthn doğrulaması gerektiren seviyeye bağla. `hc-webauthn` sabit bir iddia olamaz. Yalnız parolayla bu seviyeye ulaşılamadığını sına.

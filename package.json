@@ -35,6 +35,7 @@
     "sandbox:check": "pnpm build && node scripts/amazon/start.mjs --check",
     "demo:staff": "pnpm build && node scripts/local.mjs staff",
     "test:amazon": "pnpm build && node scripts/amazon/check.mjs",
+    "test:keycloak": "pnpm build && node scripts/local.mjs keycloak",
     "test:portal": "pnpm build && node scripts/local.mjs portal-check",
     "demo:portal": "pnpm build && node scripts/local.mjs portal",
     "bench:browser": "pnpm build && node scripts/local.mjs portal-perf",

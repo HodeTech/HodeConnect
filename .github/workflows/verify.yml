@@ -60,6 +60,7 @@ jobs:
           tofu -chdir=infra/single test
           node scripts/staff-contract.mjs
           pnpm test:portal
+          node scripts/local.mjs keycloak
           pnpm bench:portal
           node scripts/local.mjs portal-perf --smoke
       - name: Validate host templates without applying them

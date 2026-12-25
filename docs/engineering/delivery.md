@@ -13,6 +13,8 @@
 
 [Local tests](../../scripts/local.mjs) use Docker from `/usr/bin`, `/bin`, `/usr/local/bin` or `/opt/homebrew/bin` in that order. The [private planner](../../scripts/platform-plan.mjs) runs `/usr/local/bin/tofu` or `/usr/bin/tofu`. Verify the runner owns trusted installations and the workload cannot replace binaries or their parent paths. Project-local PATH overrides are ignored for these commands.
 
+[The Keycloak rehearsal](../../scripts/keycloak/check.mjs) uses a [disposable realm](../../scripts/keycloak/fixture.mjs), PostgreSQL and a fresh Chrome, Brave or Chromium profile with a virtual authenticator. Reserve 1,300 MiB for the pinned Keycloak container in addition to the browser and database. Only its loopback HTTPS port is published. The test handles the callback in memory and never modifies a real realm or the machine trust store. Do not import the test realm into staging or production.
+
 Prerequisites are Node 22.18+, pnpm 12.18, local Docker, OpenSSL and Python 3.12 with a compatible virtual environment. Keep the virtual environment outside version control.
 
 ```sh
@@ -34,6 +36,7 @@ pnpm catalog:archive
 pnpm drill:restore
 pnpm drill:pitr
 pnpm test:portal
+pnpm test:keycloak
 pnpm bench:portal
 pnpm bench:browser
 pnpm release:image
