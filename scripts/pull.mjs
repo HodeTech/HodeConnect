@@ -77,7 +77,12 @@ async function ownerEvidence(api, d, solo, production) {
       approval.comment === "sha256:" + d.image + " #" + d.attempt,
   );
 }
-export async function provenance(d, production, run = command, solo) {
+export async function provenance(
+  d,
+  production,
+  run = command,
+  solo = undefined,
+) {
   const digest = "sha256:" + d.image;
   const image = "ghcr.io/hodetech/hodeconnect@" + digest;
   const api = async (path) =>

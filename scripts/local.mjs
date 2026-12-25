@@ -424,7 +424,7 @@ try {
         const { startKeycloak } = await import("./keycloak/fixture.mjs");
         identity = startKeycloak(docker, dir);
         const endpoint = docker("port", identity, "8443/tcp");
-        assert.match(endpoint, /^127\.0\.0\.1:[0-9]+$/);
+        assert.match(endpoint, /^127\.0\.0\.1:\d+$/);
         env.HC_KEYCLOAK_PORT = endpoint.split(":")[1];
         env.NODE_EXTRA_CA_CERTS = join(dir, "keycloak", "tls.pem");
       }

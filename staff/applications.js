@@ -1740,6 +1740,22 @@ export async function applications(ui, user, controls, navigate, appView) {
       }
       update(false);
     }
+    function deliveryHint() {
+      if (user.management)
+        return t(
+          "Bu tutarlar öneridir. Gönderim, ürün kurulup yetkilendirildikten sonra açılır.",
+          "These values are proposals. Sending requires installation and authorization.",
+        );
+      if (inv.routes.includes("sink"))
+        return t(
+          "Yerel test rotaları gerçek e-posta göndermez.",
+          "Local test routes never send real emails.",
+        );
+      return t(
+        "Rota değişikliği yalnız yeni mesajları etkiler.",
+        "Route changes affect new messages only.",
+      );
+    }
     function deliveryFields() {
       if (installed) {
         form.append(
@@ -1781,26 +1797,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       };
       const routeLabel = el("label", t("Gönderim rotası", "Delivery route"));
       routeLabel.append(route);
-      form.append(
-        routeLabel,
-        hint(
-          user.management
-            ? t(
-                "Bu tutarlar öneridir. Gönderim, ürün kurulup yetkilendirildikten sonra açılır.",
-                "These values are proposals. Sending requires installation and authorization.",
-              )
-            : inv.routes.includes("sink")
-              ? t(
-                  "Yerel test rotaları gerçek e-posta göndermez.",
-                  "Local test routes never send real emails.",
-                )
-              : t(
-                  "Rota değişikliği yalnız yeni mesajları etkiler.",
-                  "Route changes affect new messages only.",
-                ),
-        ),
-        fields,
-      );
+      form.append(routeLabel, hint(deliveryHint()), fields);
       field("second", labels.second, inv.limits.second);
       field("day", labels.day, inv.limits.day);
       field("monthlyMicros", labels.monthlyMicros, inv.limits.monthlyMicros);

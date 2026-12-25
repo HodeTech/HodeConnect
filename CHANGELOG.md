@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-13, M2-09** · [PR 5 maintenance review](docs/roadmap/phases/04d-application-access/production.md#pr-5-kalite-incelemesi) separates panel startup from staff jobs and covers invalid SES deadlines. No deployment or schema changes.
+
 - **25 December 2026 · M4d-13, M4-01** · [Production session renewal](docs/runbooks/rollout.md#continuous-production) runs before handoff. Failed refresh leaves unsent work retryable. Validate existing [sender addresses](docs/integrations/ses.md#registered-alternate-senders) before updating.
 
 - **25 December 2026 · M4d-13, M4c-03** · An optional [Keycloak directory reader](docs/runbooks/staff.md#keycloak-dizin-bağlantısı) checks approved staff identities and enrolled authenticators before updating the panel. It requires a separate read-only client. Run `pnpm test:keycloak` for an isolated WebAuthn login and revocation rehearsal. No schema or product API change.

@@ -148,6 +148,7 @@ function permitted(route: SesRoute, mail: RenderedMail, now: number) {
       Date.parse(mail.expiresAt) <= Date.parse(route.closes)
     );
   if (route.type === "ses-production") {
+    const unexpired = Date.parse(mail.expiresAt) > now;
     const sender = {
       authentication: "accounts",
       transactional: "billing",
@@ -156,7 +157,7 @@ function permitted(route: SesRoute, mail: RenderedMail, now: number) {
     if (
       (mail.from.address !== route.from[sender[mail.purpose]] &&
         !route.aliases?.[sender[mail.purpose]]?.includes(mail.from.address)) ||
-      !(Date.parse(mail.expiresAt) > now) ||
+      !unexpired ||
       (mail.replyTo &&
         (mail.purpose !== "transactional" ||
           mail.replyTo.address !== route.support))
@@ -219,7 +220,7 @@ export class SesTransport implements ProviderPort {
             credentials,
             port: new SesTransport(
               r,
-              transport(r, async () => credentials),
+              transport(r, () => Promise.resolve(credentials)),
             ),
           };
         return active.port;

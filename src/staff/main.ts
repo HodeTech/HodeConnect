@@ -185,37 +185,35 @@ async function main() {
       item.outcome,
     );
   }
+  async function staffAction(mode: string) {
+    if (mode === "reconcile") return reconcileSnapshot();
+    if (mode === "archive") {
+      const result = await archive(
+        await pool("hc_archive"),
+        plan.generation,
+        async (seq, bytes) =>
+          storeEvent(join(dir, "archive"), plan.generation, seq, bytes),
+      );
+      console.log(JSON.stringify(result));
+      if (result.oldest > 60) process.exitCode = 2;
+      return;
+    }
+    if (mode !== "sync" && mode !== "keycloak")
+      throw new Error("Invalid staff action");
+    const data =
+      mode === "keycloak"
+        ? await keycloakSnapshot(
+            plan,
+            json("keycloak", 1048576),
+            protectedFile(join(dir, "directory-secret")).toString().trim(),
+          )
+        : json("snapshot", 16777216);
+    await synchronize(await pool("hc_sync"), plan, data);
+  }
   const mode = process.argv[2];
-  if (
-    mode === "sync" ||
-    mode === "keycloak" ||
-    mode === "reconcile" ||
-    mode === "archive"
-  ) {
+  if (mode && mode !== "panel") {
     try {
-      if (mode === "sync" || mode === "keycloak")
-        await synchronize(
-          await pool("hc_sync"),
-          plan,
-          mode === "keycloak"
-            ? await keycloakSnapshot(
-                plan,
-                json("keycloak", 1048576),
-                protectedFile(join(dir, "directory-secret")).toString().trim(),
-              )
-            : json("snapshot", 16777216),
-        );
-      if (mode === "reconcile") await reconcileSnapshot();
-      if (mode === "archive") {
-        const result = await archive(
-          await pool("hc_archive"),
-          plan.generation,
-          async (seq, bytes) =>
-            storeEvent(join(dir, "archive"), plan.generation, seq, bytes),
-        );
-        console.log(JSON.stringify(result));
-        if (result.oldest > 60) process.exitCode = 2;
-      }
+      await staffAction(mode);
     } finally {
       await Promise.all(pools.map((p) => p.end()));
     }

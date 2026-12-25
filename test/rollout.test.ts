@@ -1083,6 +1083,7 @@ test("M4-01 | continuous SES checks sender, purpose, recipient and expiry before
     { from: { address: to } },
     { to: { address: "a@example.org" } },
     { expiresAt: iso(0) },
+    { expiresAt: "invalid" },
   ])
     assert.equal(
       (await send({ ...mail, ...change }, signal)).outcome,
