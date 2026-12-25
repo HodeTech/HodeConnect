@@ -2,7 +2,7 @@
 
 **25 Aralık 2026 · Uygulama kaydı · 12 görev.** Başlangıç revizyonu `359d440`. Bu faz, bir ürün ekibinin sağlayıcı hesabına erişmeden kendi sunucusunu HodeConnect’e bağlaması için gerekenleri tanımlar. [Karar 0016](../../../decisions/0016-application-access.md) yerel geliştirme için incelendi. Saha kabulü açık. İlk gerçek ürün bağlantısı bu fazın çıkışını bekler.
 
-**Üretim tercihi · M4d-04.** [Tek CX23, maliyet ve CX33’e geçiş](infrastructure.md) düşük hacimli ilk ürünün hedefidir. Önceki dört VM yerleşimi alternatif olarak kalır. Tek sunucu arızasının etkisi, saha ölçümleri ve geri yükleme süresi M4d-12’de değerlendirilir. Mevcut OpenTofu kodu henüz dört sunucu bekler.
+**Üretim tercihi · M4d-04.** [Tek CX23, maliyet ve CX33’e geçiş](infrastructure.md) düşük hacimli ilk ürünün hedefidir. Önceki dört VM yerleşimi alternatif olarak kalır. Tek sunucu arızasının etkisi, saha ölçümleri ve geri yükleme süresi M4d-12’de değerlendirilir. [Tek VM profili](../../../../infra/single/main.tf) bağımsız durumda çalışır.
 
 [Mimari karar önerisi 0016](../../../decisions/0016-application-access.md) · [Panel ve API](portal.md) · [Hetzner, VPN ve kimlik](infrastructure.md) · [DNS ve sağlayıcı seçimi](providers.md) · [Bağlantı, durdurma ve kabul](qualification.md) · [T49–60](../../acceptance.md#m4d-plan)
 
@@ -32,9 +32,9 @@ Bugün [özel API](../../../runbooks/private.md) açılışta dosyadan yüklenen
 | M4d-01 | blocked | Platform ve erişim. Proje içinde oluşturma yetkisi, uygulama ve ortam kaydı, taslak, değişmez sürüm, geçiş ve geri dönüş | T09, T39, T49 | [Kayıt ve yetki](portal.md) |
 | M4d-02 | blocked | Ürün ve UX. Mevcut panelde liste, kurulum, ayrıntılar, izinli rol görünümleri, iki dil ve erişilebilirlik | T44, T45, T50 | [Panel akışları](portal.md) |
 | M4d-03 | blocked | Backend ve katalog. Gönderici, yanıt profili, izinli şablon ve sürüm, anahtar başına en dar API yetkisi, yayın farkı | T03, T32, T34, T51 | [Sözleşme](portal.md) |
-| M4d-04 | planned | Altyapı. Tek CX23 üretim profili, mevcut makinenin devri, özel ağ, VPN, trafik kuralları, maliyet ve CX33 geçişi | T16, T40, T52, T60 | [Ağ ve kurulum](infrastructure.md) |
-| M4d-05 | planned | Platform ve güvenlik. Merkezi sır yönetimi, ilk kimlik teslimi, süreli API anahtarları ve Hetzner iş yüklerine geçici AWS rolleri | T12, T19, T53 | [Sır yaşam döngüsü](infrastructure.md) |
-| M4d-06 | planned | Kimlik ve backend. İstemci ve sunucu sertifikası, otomatik yenileme, sürümlü kimlik doğrulaması ve süre sonu | T01, T09, T54 | [Sertifika yenileme](infrastructure.md) |
+| M4d-04 | blocked | Altyapı. Tek CX23 üretim profili, mevcut makinenin devri, özel ağ, VPN, trafik kuralları, maliyet ve CX33 geçişi | T16, T40, T52, T60 | [Ağ ve kurulum](infrastructure.md) |
+| M4d-05 | blocked | Platform ve güvenlik. Merkezi sır yönetimi, ilk kimlik teslimi, süreli API anahtarları ve Hetzner iş yüklerine geçici AWS rolleri | T12, T19, T53 | [Sır yaşam döngüsü](infrastructure.md) |
+| M4d-06 | blocked | Kimlik ve backend. İstemci ve sunucu sertifikası, otomatik yenileme, sürümlü kimlik doğrulaması ve süre sonu | T01, T09, T54 | [Sertifika yenileme](infrastructure.md) |
 | M4d-07 | planned | Alan adı sahibi ve teslimat. Hostinger kayıt farkı, doğrulama, DKIM, SPF, DMARC, dönüş ve gerçek yanıt yolu | T14, T15, T55 | [DNS seçenekleri](providers.md) |
 | M4d-08 | planned | Backend ve operasyon. Uygulama ve ortam için sürümlü sağlayıcı seçimi, uygunluk, geçmiş bağlar ve geri alma | T06, T18, T19, T56 | [Sağlayıcı seçimi](providers.md) |
 | M4d-09 | planned | Finans, platform ve operasyon. Eşzamanlı kota, bütçe, SES hesap sınırları, geri bildirim ve sandbox sonrası test ayrımı | T11, T13, T15, T57 | [SES ve maliyet](providers.md) |

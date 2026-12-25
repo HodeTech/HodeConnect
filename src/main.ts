@@ -1,3 +1,6 @@
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { installBinding } from "./access/binding.js";
 import { mountedVault, privateDatabase } from "./access/keys.js";
 import { intakeHeartbeat } from "./storage/gate.js";
 import { normalize } from "./delivery/ses/events.js";
@@ -85,6 +88,32 @@ async function main() {
   } else if (tlsDir || HC_MODE === "intake" || secrets)
     throw new Error("Private settings require isolated mode");
   const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
+  const records = process.env.HC_BINDING_DIR;
+  if (records !== undefined) {
+    if (
+      !isolated ||
+      apps.length !== 1 ||
+      !records.startsWith("/") ||
+      HC_MODE === "intake"
+    )
+      throw Error("Unexpected access proof");
+    const read = (file: string) => protectedFile(join(records, file));
+    const trust = createHash("sha256")
+      .update(
+        HC_MODE === "api"
+          ? protectedFile(join(tlsDir!, "ca.pem"), 65536, true)
+          : read("ca.pem"),
+      )
+      .digest("hex");
+    installBinding(
+      apps[0]!,
+      decode(read("binding.json")),
+      read("root.pem").toString(),
+      read("issuer.pem").toString(),
+      epoch,
+      trust,
+    );
+  }
   const session = verifySesStartup(apps, HC_MODE, process.env);
   const consoleDispatch = process.env.HC_CONSOLE_DISPATCH;
   if (

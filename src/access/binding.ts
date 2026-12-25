@@ -1,0 +1,192 @@
+import { createPublicKey, verify } from "node:crypto";
+import { canonicalize } from "json-canonicalize";
+import type { Pool, PoolClient } from "pg";
+import { z } from "zod";
+import { fingerprint, fullScope } from "../platform/plan.js";
+import { scope, type App, type Caller } from "./registry.js";
+import { Problem } from "../messages/model.js";
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const policy = z.strictObject({
+  scope: fullScope,
+  registry: hash,
+  epoch: z.int().positive(),
+  issuer: hash,
+  validUntil: z.iso.datetime(),
+  mode: z.enum(["check", "active"]),
+  revision: z.int().positive(),
+  proposal: hash,
+  trust: hash,
+});
+const leaf = z.strictObject({
+  policy: hash,
+  generation: z.int().positive(),
+  notBefore: z.iso.datetime(),
+  expires: z.iso.datetime(),
+  certificate: hash,
+  credential: hash,
+  previous: z
+    .strictObject({
+      certificate: hash,
+      credential: hash,
+      until: z.iso.datetime(),
+    })
+    .optional(),
+});
+const record = z.strictObject({
+  policy,
+  approval: z.string(),
+  leaf,
+  signature: z.string(),
+});
+type Binding = z.infer<typeof record> & { digest: string };
+const current = new WeakMap<App, Binding>();
+export const binding = (app: App) => current.get(app);
+function signed(pem: string, data: unknown, signature: string) {
+  const key = createPublicKey(pem);
+  if (
+    key.asymmetricKeyType !== "ed25519" ||
+    !verify(
+      null,
+      Buffer.from(canonicalize(data)),
+      key,
+      Buffer.from(signature, "base64url"),
+    )
+  )
+    throw Error("Invalid authority");
+  return fingerprint(
+    key.export({ type: "spki", format: "der" }).toString("base64"),
+  );
+}
+export function verifyBinding(
+  app: App,
+  input: unknown,
+  root: string,
+  issuer: string,
+  epoch: number,
+  trust: string,
+  now = Date.now(),
+): Binding {
+  const r = record.parse(input);
+  const p = r.policy,
+    l = r.leaf;
+  const owner = signed(root, p, r.approval),
+    agent = signed(issuer, l, r.signature);
+  const start = Date.parse(l.notBefore),
+    end = Date.parse(l.expires);
+  if (
+    !app.workload ||
+    !app.enabled ||
+    owner === agent ||
+    p.issuer !== agent ||
+    p.scope !== scope(app) ||
+    p.registry !== fingerprint(app) ||
+    p.epoch !== epoch ||
+    p.trust !== trust ||
+    l.policy !== fingerprint(p) ||
+    start > now ||
+    end <= now ||
+    end > Date.parse(p.validUntil) ||
+    end - start > 86400000
+  )
+    throw Error("Binding mismatch");
+  for (const pair of [l, ...(l.previous ? [l.previous] : [])]) {
+    const key = app.credentials.find((k) => k.sha256 === pair.credential);
+    if (
+      !key ||
+      key.scopes.length !== 1 ||
+      Date.parse(key.expiresAt) <
+        ("until" in pair ? Date.parse(pair.until) : end)
+    )
+      throw Error("Invalid workload credential");
+    // Keep the explicit production review as a ceiling until the next independent release.
+    if (app.route.type !== "sink" && pair.certificate !== app.workload)
+      throw Error("Review the provider workload");
+  }
+  if (
+    l.previous &&
+    (Date.parse(l.previous.until) <= start ||
+      Date.parse(l.previous.until) > Math.min(start + 900000, end) ||
+      l.previous.certificate === l.certificate ||
+      l.previous.credential === l.credential)
+  )
+    throw Error("Invalid overlap");
+  return { ...r, digest: fingerprint({ policy: p, leaf: l }) };
+}
+export function installBinding(
+  app: App,
+  ...args: Parameters<typeof verifyBinding> extends [App, ...infer R]
+    ? R
+    : never
+) {
+  const verified = verifyBinding(app, ...args);
+  current.set(app, verified);
+  return verified;
+}
+export function matchPeer(caller: Caller, peer: string, now: number) {
+  const l = binding(caller.app)?.leaf;
+  if (!l) return caller.app.workload === peer;
+  const pair = (x: { certificate: string; credential: string }) =>
+    x.certificate === peer && x.credential === caller.key.sha256;
+  return (
+    now >= Date.parse(l.notBefore) &&
+    now < Date.parse(l.expires) &&
+    (pair(l) ||
+      !!(l.previous && now < Date.parse(l.previous.until) && pair(l.previous)))
+  );
+}
+// The service scope lock is already held. The authoritative head never falls
+// back to a previous generation when the newest record expires.
+export async function bound(
+  db: PoolClient,
+  app: App,
+  caller?: Caller,
+  check = false,
+) {
+  const state = binding(app);
+  const row = (
+    await db.query(
+      "select digest,mode,expires>clock_timestamp() valid from hm_binding where scope=$1 order by generation desc limit 1",
+      [scope(app)],
+    )
+  ).rows[0];
+  if (!row && !state) return;
+  if (
+    !state ||
+    !row?.valid ||
+    state.digest !== row.digest ||
+    state.policy.mode !== row.mode ||
+    (!check && row.mode !== "active") ||
+    (caller && (!caller.peer || !matchPeer(caller, caller.peer, Date.now())))
+  )
+    throw new Problem(403, "forbidden");
+}
+export async function publishBinding(pool: Pool, app: App) {
+  const b = binding(app);
+  if (!b) throw Error("Missing binding");
+  const db = await pool.connect();
+  try {
+    await db.query("begin;set local lock_timeout='3s'");
+    const s = scope(app);
+    await db.query(
+      "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
+      [s],
+    );
+    const old = (
+      await db.query(
+        "select digest,generation from hm_binding where scope=$1 order by generation desc limit 1",
+        [s],
+      )
+    ).rows[0];
+    if (old?.digest !== b.digest)
+      await db.query(
+        "insert into hm_binding(scope,generation,digest,expires,mode) values($1,$2,$3,$4,$5)",
+        [s, b.leaf.generation, b.digest, b.leaf.expires, b.policy.mode],
+      );
+    await db.query("commit");
+  } catch (e) {
+    await db.query("rollback").catch(() => {});
+    throw e;
+  } finally {
+    db.release();
+  }
+}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4d-04…06** · [Protected single-node profile, gated access generations and staged workload certificates](docs/roadmap/phases/04d-application-access/infrastructure.md)
+
 - **M4d-01…03** · [Scoped application drafts, immutable requests and the bilingual setup flow](docs/roadmap/phases/04d-application-access/portal.md)
 
 - **25 December 2026 · M4d-04, M4d-12** · [Plan one CX23 for the first low-volume production workload](docs/roadmap/phases/04d-application-access/infrastructure.md), including off-host recovery, budget and CX33 rescale criteria. The existing four-node OpenTofu module remains unchanged.

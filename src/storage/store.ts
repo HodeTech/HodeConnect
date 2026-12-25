@@ -1,4 +1,5 @@
 import { profileLimits } from "../access/domains.js";
+import { bound } from "../access/binding.js";
 import { policy } from "../access/control.js";
 import type {
   Feedback,
@@ -109,6 +110,7 @@ export class Store extends Transactions {
       ensureCurrent(t, app);
       if (t.catalog.payload_version !== this.vault.version)
         throw new Error("Stale worker key");
+      await bound(t.db, app);
       if (!app.enabled || (await policy(t.db, t.s)).paused)
         throw new Problem(503, "unavailable");
       const r = await findAttempt(t, attempt);

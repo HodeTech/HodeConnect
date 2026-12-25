@@ -73,6 +73,7 @@ const host = z
   .regex(/^(?:[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/);
 const schema = z.strictObject({
   version: z.literal(1),
+  placement: z.enum(["single", "private"]).optional(),
   environment,
   project: z.string().regex(/^[1-9]\d{0,17}$/),
   region: z.enum(["hel1", "fsn1", "nbg1"]),
@@ -92,7 +93,7 @@ const schema = z.strictObject({
   secretsVersion: z.int().positive(),
   generation: z.uuid().toLowerCase(),
   monitor: host,
-  schema: z.strictObject({ service: z.literal(10), staff: z.literal(3) }),
+  schema: z.strictObject({ service: z.literal(11), staff: z.literal(3) }),
   image: hash,
   registry: hash,
   route: z.enum(["sink", "ses-canary"]),
@@ -193,27 +194,44 @@ export function isolate(values: unknown[]) {
 }
 
 const size = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
+const base = z.strictObject({
+  environment,
+  project: schema.shape.project,
+  location: schema.shape.region,
+  snapshot: schema.shape.project,
+  network: z
+    .string()
+    .regex(/^10\.(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])\.0\.0\/16$/),
+  monthly_cents: z.int().positive(),
+  ceiling_cents: z.int().positive(),
+  owner: slug,
+  approval_until: z.iso.datetime(),
+});
+const peer = z.cidrv4().refine((x) => x.endsWith("/32"));
+const single = base.omit({ snapshot: true }).extend({
+  size: z.enum(["cx23", "cx33"]),
+  name: z.string().regex(/^[a-zA-Z0-9-]{1,63}$/),
+  staff: peer,
+  product: peer,
+  egress: peer,
+});
 export const inventory = z.strictObject({
   installation: z
-    .strictObject({
-      environment,
-      project: schema.shape.project,
-      location: schema.shape.region,
-      snapshot: schema.shape.project,
-      network: z
-        .string()
-        .regex(/^10\.(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])\.0\.0\/16$/),
-      monthly_cents: z.int().positive(),
-      ceiling_cents: z.int().positive(),
-      owner: slug,
-      approval_until: z.iso.datetime(),
-      sizes: z.strictObject({
-        gateway: size,
-        panel: size,
-        application: size,
-        database: size,
+    .union([
+      single.extend({
+        mode: z.literal("adopt"),
+        server_id: z.int().positive(),
       }),
-    })
+      single.extend({ mode: z.literal("new"), snapshot: base.shape.snapshot }),
+      base.extend({
+        sizes: z.strictObject({
+          gateway: size,
+          panel: size,
+          application: size,
+          database: size,
+        }),
+      }),
+    ])
     .refine(
       (v) =>
         v.monthly_cents <= v.ceiling_cents &&

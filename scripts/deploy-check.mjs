@@ -53,7 +53,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       secretsVersion: 1,
       route: "sink",
       database: "stage",
-      schema: { service: 10, staff: 3 },
+      schema: { service: 11, staff: 3 },
     };
     const pair = {
       operator: generateKeyPairSync("ed25519"),
@@ -359,7 +359,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       "synthetic",
       "observe",
     ]);
-    assert.equal(await ledger(), 13);
+    assert.equal(await ledger(), 14);
     assert.equal(
       (
         await a.query(
@@ -391,7 +391,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     await run(ticket(7, two, one));
     await assert.rejects(run(ticket(8, one, two)), /held/);
     await run(ticket(8, one, two, "rollback"));
-    assert.equal(await ledger(), 13);
+    assert.equal(await ledger(), 14);
     const three = fingerprint("three"),
       four = fingerprint("four");
     await run(ticket(9, three, one));

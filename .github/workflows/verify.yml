@@ -54,6 +54,10 @@ jobs:
           tofu -chdir=infra/hetzner init -backend=false -lockfile=readonly
           tofu -chdir=infra/hetzner validate
           tofu -chdir=infra/hetzner test
+          tofu -chdir=infra/single fmt -check
+          tofu -chdir=infra/single init -backend=false -lockfile=readonly
+          tofu -chdir=infra/single validate
+          tofu -chdir=infra/single test
           node scripts/staff-contract.mjs
           pnpm test:portal
           pnpm bench:portal

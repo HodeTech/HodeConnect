@@ -240,7 +240,7 @@ async function main() {
     new Service(db, plan, work),
     assets(),
   );
-  server.listen(8443, "0.0.0.0");
+  server.listen(8443, plan.placement === "single" ? "127.0.0.1" : "0.0.0.0");
   process.once("SIGTERM", () =>
     server.close(() => void Promise.all(pools.map((p) => p.end()))),
   );

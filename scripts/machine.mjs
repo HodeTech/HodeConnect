@@ -1,0 +1,173 @@
+// Runs on the target host as one service-specific agent. No secrets on argv.
+import { execFileSync } from "node:child_process";
+import {
+  mkdtempSync,
+  writeFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { request } from "node:https";
+import { join } from "node:path";
+import { X509Certificate, createPrivateKey } from "node:crypto";
+import { z } from "zod";
+import { protectedFile } from "../dist/src/access/tls.js";
+import { digest, randomToken } from "../dist/src/access/registry.js";
+import { decode } from "../dist/src/shared/json.js";
+import { fileURLToPath } from "node:url";
+const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
+const profile = z.strictObject({
+  origin: z.string().regex(/^https:\/\/[a-z0-9.-]+(:8200)?$/),
+  role: slug,
+  name: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/),
+  kind: z.enum(["client", "server"]),
+});
+function post(origin, ca, path, body, token) {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      origin + path,
+      {
+        method: "POST",
+        signal: AbortSignal.timeout(6000),
+        minVersion: "TLSv1.3",
+        ca,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { "X-Vault-Token": token } : {}),
+        },
+      },
+      (res) => {
+        const bytes = [];
+        let n = 0;
+        res.on("error", reject);
+        res.on("data", (b) => {
+          if ((n += b.length) > 65536) res.destroy(Error());
+          else bytes.push(b);
+        });
+        res.on("end", () => {
+          try {
+            if (res.statusCode !== 200) throw Error();
+            resolve(decode(Buffer.concat(bytes)));
+          } catch {
+            reject(Error("Agent unavailable"));
+          }
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end(JSON.stringify(body));
+  });
+}
+export async function certificate(dir, mode, send = post) {
+  const read = (name) => protectedFile(join(dir, name));
+  const conf = profile.parse(decode(read("profile.json")));
+  const ca = read("bao-ca.pem");
+  const call = (path, body, token) =>
+    send(conf.origin, ca, "/v1/" + path, body, token);
+  // Wrapping tokens are consumed by the independent secret service exactly once.
+  const initial = mode === "enroll";
+  const token = initial
+    ? (await call("sys/wrapping/unwrap", {}, read("wrap").toString().trim()))
+        .data.secret_id
+    : null;
+  const session = initial
+    ? (
+        await call("auth/approle/login", {
+          role_id: read("role-id").toString().trim(),
+          secret_id: token,
+        })
+      ).auth.client_token
+    : read("agent-token").toString().trim();
+  if (!session) throw Error();
+  const target = join(dir, "versions");
+  if (statSync(target).mode & 0o077) throw Error();
+  const draft = mkdtempSync(join(target, ".pending-"));
+  try {
+    const key = join(draft, "key.pem");
+    writeFileSync(key, "", { flag: "wx", mode: 0o600 });
+    const csr = execFileSync(
+      "/usr/bin/openssl",
+      [
+        "req",
+        "-new",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:P-256",
+        "-nodes",
+        "-subj",
+        "/CN=" + conf.name,
+        "-keyout",
+        key,
+      ],
+      { stdio: ["ignore", "pipe", "ignore"], timeout: 5000 },
+    ).toString();
+    const client = conf.kind === "client";
+    const answer = await call(
+      "pki/sign/" + conf.role,
+      {
+        csr,
+        common_name: conf.name,
+        alt_names: conf.name,
+        ttl: client ? "12h" : "168h",
+      },
+      session,
+    );
+    const cert = new X509Certificate(answer.data.certificate);
+    const start = Date.parse(cert.validFrom),
+      end = Date.parse(cert.validTo);
+    const pem = read("ca.pem");
+    if (
+      !cert.checkPrivateKey(createPrivateKey(protectedFile(key))) ||
+      !cert.verify(new X509Certificate(pem).publicKey) ||
+      cert.ca ||
+      cert.subjectAltName !== "DNS:" + conf.name ||
+      cert.keyUsage?.join(",") !==
+        (client ? "1.3.6.1.5.5.7.3.2" : "1.3.6.1.5.5.7.3.1") ||
+      !(
+        start <= Date.now() &&
+        end > Date.now() + 1800000 &&
+        end - start <= (client ? 86400000 : 8 * 86400000)
+      )
+    )
+      throw Error();
+    const save = (name, bytes) =>
+      writeFileSync(join(draft, name), bytes, { flag: "wx", mode: 0o400 });
+    save("ca.pem", pem);
+    save("cert.pem", cert.toString());
+    const result = {
+      certificate: cert.fingerprint256.replaceAll(":", "").toLowerCase(),
+      expires: cert.validTo,
+      renewAt: new Date((start + end) / 2).toISOString(),
+    };
+    if (client) {
+      const bearer = randomToken();
+      save("token", bearer);
+      save("verifier", digest(bearer));
+    }
+    save("status.json", JSON.stringify(result));
+    renameSync(draft, join(target, result.certificate));
+    return result;
+  } catch (e) {
+    rmSync(draft, { recursive: true, force: true });
+    throw e;
+  }
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.umask(0o077);
+  try {
+    const dir = process.env.HC_AGENT_DIR;
+    const mode = z.enum(["enroll", "renew"]).parse(process.argv[2]);
+    if (!dir?.startsWith("/")) throw Error();
+    if (mode === "renew") {
+      const last = decode(protectedFile(join(dir, "active", "status.json")));
+      const valid = z.iso.datetime().parse(last.renewAt);
+      if (Date.parse(valid) > Date.now()) process.exit(0);
+    }
+    await certificate(dir, mode);
+    console.log("Staged identity requires verified publication");
+  } catch {
+    console.error("Identity renewal held");
+    process.exitCode = 1;
+  }
+}

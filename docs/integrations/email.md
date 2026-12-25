@@ -246,3 +246,7 @@ Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id
 ## M4d-01…03
 
 Yönetici Uygulamalar ekranında kendi ortamı için taslak kaydedebilir. Yeni kapsam kapalı kalır. Katalog ve anahtar izinlerini yalnız hedefin ayrı kurulumu ardından seçin. [Personel sözleşmesindeki](../../contracts/staff.openapi.json) applicationSave sonucu bir kayıt makbuzudur. Ürün anahtarı veya teslimat yetkisi vermez.
+
+## M4d-04…06
+
+Yeni özel profilde her isteğe X-HodeConnect-Expected-Scope ekleyin. Denetim modunda yalnız keşif çağrısı yapılabilir. API anahtarı ve istemci sertifikasını aynı sürümden birlikte yükleyin. Önce yeni bağlantıyı doğrulayın. Eski dosyaları geri getirerek iptali geri alamazsınız. [Geçiş koşulları](../roadmap/phases/04d-application-access/infrastructure.md).

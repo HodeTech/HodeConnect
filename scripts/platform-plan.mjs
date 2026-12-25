@@ -32,6 +32,7 @@ try {
   const cfg = raw.installation;
   if (
     !plan ||
+    "mode" in cfg !== (plan.placement === "single") ||
     plan.project !== authority.project ||
     plan.project !== cfg.project ||
     cfg.environment !== plan.environment ||
@@ -61,7 +62,9 @@ try {
   execFileSync(
     "tofu",
     [
-      "-chdir=infra/hetzner",
+      plan.placement === "single"
+        ? "-chdir=infra/single"
+        : "-chdir=infra/hetzner",
       "init",
       "-input=false",
       "-reconfigure",
@@ -73,7 +76,9 @@ try {
   execFileSync(
     "tofu",
     [
-      "-chdir=infra/hetzner",
+      plan.placement === "single"
+        ? "-chdir=infra/single"
+        : "-chdir=infra/hetzner",
       "plan",
       "-input=false",
       "-lock=true",

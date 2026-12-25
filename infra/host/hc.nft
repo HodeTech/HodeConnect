@@ -1,0 +1,30 @@
+# Load in one batch after validating host-specific constants and rescue access.
+# Supply staff_peer, product_peer and relay as approved IPv4 addresses.
+table inet hodeconnect
+flush table inet hodeconnect
+table inet hodeconnect {
+ chain input {
+  type filter hook input priority -10; policy drop;
+  ct state invalid drop
+  iifname "lo" accept
+  ip saddr $staff_peer udp dport 51820 accept
+  ip saddr $product_peer udp dport 51821 accept
+  iifname "hc-staff" ip saddr 10.238.10.2 ip daddr 10.238.10.1 tcp dport 443 accept
+  iifname "hc-product" ip saddr 10.238.20.2 ip daddr 10.238.20.1 tcp dport 443 accept
+  ct state established,related accept
+  udp sport 67 udp dport 68 accept
+ }
+ chain forward {
+  type filter hook forward priority -10; policy drop;
+ }
+ chain output {
+  type filter hook output priority -10; policy drop;
+  oifname "lo" accept
+  ct state established,related accept
+  ip daddr $relay tcp dport 443 accept
+  ip daddr $private_dns udp dport 53 accept
+  ip daddr $private_dns tcp dport 53 accept
+  ip daddr $private_ntp udp dport 123 accept
+  udp sport 68 udp dport 67 accept
+ }
+}

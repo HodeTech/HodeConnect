@@ -1,4 +1,5 @@
 import { createServer as secureServer } from "node:https";
+import { binding, matchPeer } from "../access/binding.js";
 import { tlsConfig, workload } from "../access/tls.js";
 import { scopeHeader, previousScopeHeader } from "../shared/protocol.js";
 import { libraryRoute } from "./library.js";
@@ -78,7 +79,10 @@ async function route(
     previous = req.headers[previousScopeHeader];
   if (current !== undefined && previous !== undefined) bad();
   const expected = current ?? previous;
-  if (caller.app.environment === "production" && !current)
+  if (
+    (caller.app.environment === "production" || binding(caller.app)) &&
+    !current
+  )
     throw new Problem(403, "forbidden");
   if (expected !== undefined && expected !== scope(caller.app))
     throw new Problem(403, "forbidden");
@@ -194,12 +198,15 @@ export function server(
     res.setHeader("Cache-Control", "no-store");
     try {
       releaseSource = sources.acquire(req.socket.remoteAddress ?? "unknown");
-      const caller = authenticate(
+      const caller: import("../access/registry.js").Caller = authenticate(
         apps,
         req.headers.authorization,
         store.clock(),
       );
-      if (tlsDir && caller.app.workload !== workload(req))
+      if (
+        tlsDir &&
+        !matchPeer(caller, (caller.peer = workload(req)), store.clock())
+      )
         throw new Problem(403, "forbidden");
       authenticatedApp = caller.app;
       releaseKey = keys.acquire(caller.key.sha256);

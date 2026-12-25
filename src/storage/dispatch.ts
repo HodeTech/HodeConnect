@@ -18,6 +18,7 @@ import { ensureCurrent } from "./catalog.js";
 import { canaryContent, pinned, type Binding } from "./library.js";
 import { randomInt } from "node:crypto";
 import { type App } from "../access/registry.js";
+import { bound } from "../access/binding.js";
 import { policy } from "../access/control.js";
 import { Vault, opaque } from "../access/vault.js";
 import { Problem } from "../messages/model.js";
@@ -93,6 +94,7 @@ async function nextJob(
   ensureCurrent(t, app);
   if (t.catalog.payload_version !== vault.version)
     throw new Error("Stale worker key");
+  await bound(t.db, app);
   if (!app.enabled || (await policy(t.db, t.s)).paused) return;
   // A stale process must not even reject or erase a newer job.
   if (t.epoch !== undefined) if (!(await verifyGate(t, app, t.epoch))) return;

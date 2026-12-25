@@ -1,0 +1,61 @@
+// Run from the independently provisioned release controller with no
+// signing key, product token or provider credentials.
+import { Pool } from "pg";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { protectedFile } from "../dist/src/access/tls.js";
+import { privateDatabase } from "../dist/src/access/keys.js";
+import { registry } from "../dist/src/access/registry.js";
+import { installBinding, publishBinding } from "../dist/src/access/binding.js";
+import { decode } from "../dist/src/shared/json.js";
+import { z } from "zod";
+async function publish() {
+  const dir = process.env.HC_PUBLISH_DIR;
+  if (!dir?.startsWith("/")) throw Error();
+  const read = (name) => protectedFile(join(dir, name), 1048576);
+  const pin = z
+    .strictObject({
+      epoch: z.int().positive(),
+      digest: z.string().regex(/^[a-f0-9]{64}$/),
+      database: z.string(),
+      host: z.string(),
+    })
+    .parse(decode(read("decision")));
+  const apps = registry(decode(read("registry")));
+  if (apps.length !== 1) throw Error();
+  const app = apps[0];
+  const signed = installBinding(
+    app,
+    decode(read("binding.json")),
+    read("root.pem").toString(),
+    read("issuer.pem").toString(),
+    pin.epoch,
+    createHash("sha256").update(read("ca.pem")).digest("hex"),
+  );
+  const connectionString = privateDatabase(dir);
+  const uri = new URL(connectionString);
+  if (
+    signed.digest !== pin.digest ||
+    uri.username !== "hm_platform" ||
+    uri.pathname !== "/" + pin.database ||
+    uri.hostname !== pin.host ||
+    uri.searchParams.get("sslmode") !== "verify-full"
+  )
+    throw Error();
+  const db = new Pool({
+    connectionString,
+    max: 1,
+    statement_timeout: 5000,
+    connectionTimeoutMillis: 3000,
+  });
+  try {
+    await publishBinding(db, app);
+  } finally {
+    await db.end();
+  }
+  console.log("Generation recorded", signed.leaf.generation);
+}
+publish().catch(() => {
+  console.error("Publication held. Reconcile the primary before retry.");
+  process.exitCode = 1;
+});

@@ -39,6 +39,8 @@ grant insert on hm_suppression to hm_inbox;
 revoke insert on hm_evidence from hm_inbox;
 grant select,insert(scope,route,event_key,message_id,kind,attempt,occurred_at) on hm_evidence to hm_inbox;
 grant execute on function hm_safety to hm_inbox;
+grant select on hm_binding to hm_api,hm_worker,hm_platform;
+grant insert(scope,generation,digest,expires,mode) on hm_binding to hm_platform;
 grant select on hm_gate to hm_platform;
 grant execute on function hm_lease to hm_platform;
 commit;

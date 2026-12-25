@@ -167,7 +167,7 @@ async function install(root, path, profilePin, name, manage) {
       await admin.query(
         "create role hm_migrator nosuperuser nobypassrls noinherit;grant create on database postgres to hm_migrator;grant create on schema public to hm_migrator;set role hm_migrator",
       );
-      for (let i = 1; i <= 10; i++)
+      for (let i = 1; i <= 11; i++)
         await admin.query(
           readFileSync("db/" + String(i).padStart(3, "0") + ".sql", "utf8"),
         );

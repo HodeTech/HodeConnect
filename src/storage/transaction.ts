@@ -1,3 +1,4 @@
+import { bound } from "../access/binding.js";
 import { importTemplates } from "./library.js";
 import { authorizeKeys } from "./keys.js";
 import type { Runtime } from "../access/database.js";
@@ -279,6 +280,7 @@ export class Transactions {
     return this.run(
       app,
       async (t) => {
+        await bound(t.db, app, caller, right === null);
         const state = await policy(t.db, t.s, credentialId(key.sha256));
         t.now = this.deployment
           ? await primaryTime(t.db, this.clock)

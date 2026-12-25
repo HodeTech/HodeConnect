@@ -1193,3 +1193,107 @@ test("M1-05 | mixed legacy environment stops before loading credentials in every
       if (entry === "operator") break;
     }
 });
+
+test("M4d-06 | signed binding excludes mismatched, retired and stale credentials", async () => {
+  const { installBinding, publishBinding, matchPeer } =
+    await import("../src/access/binding.js");
+  const { fingerprint } = await import("../src/platform/plan.js");
+  const { sign, generateKeyPairSync } = await import("node:crypto");
+  const { canonicalize } = await import("json-canonicalize");
+  const key = () => generateKeyPairSync("ed25519");
+  const root = key(),
+    issuer = key();
+  const publicKey = (k: typeof root) =>
+    k.publicKey.export({ format: "pem", type: "spki" }).toString();
+  const signed = (k: typeof root, x: unknown) =>
+    sign(null, Buffer.from(canonicalize(x)), k.privateKey).toString(
+      "base64url",
+    );
+  const app = fixture("pair");
+  const current = app.credentials[0]!;
+  current.scopes = ["messages.write"];
+  const prior = { ...current, sha256: digest(randomToken()) };
+  app.credentials.push(prior);
+  const trust = digest("test-root"),
+    peer = digest("peer");
+  app.workload = peer;
+  const { write, caller, body } = services(app);
+  await write.ready(app);
+  const now = Date.now();
+  const policy = {
+    registry: fingerprint(app),
+    scope: scope(app),
+    epoch: 1,
+    revision: 1,
+    proposal: digest("proposal"),
+    trust,
+    mode: "check",
+    validUntil: iso(now + 3600000),
+    issuer: fingerprint(
+      issuer.publicKey
+        .export({ type: "spki", format: "der" })
+        .toString("base64"),
+    ),
+  };
+  function install(generation: number, cert = peer) {
+    const leaf = {
+      policy: fingerprint(policy),
+      generation,
+      notBefore: iso(now - 1000),
+      expires: iso(now + 1200000),
+      certificate: cert,
+      credential: current.sha256,
+      previous: {
+        credential: prior.sha256,
+        certificate: digest("old"),
+        until: iso(now + 600000),
+      },
+    };
+    return installBinding(
+      app,
+      {
+        policy,
+        approval: signed(root, policy),
+        leaf,
+        signature: signed(issuer, leaf),
+      },
+      publicKey(root),
+      publicKey(issuer),
+      1,
+      trust,
+    );
+  }
+  const first = install(1);
+  const client = { ...caller, peer };
+  assert.equal(matchPeer(client, digest("old"), now), false);
+  assert.equal(matchPeer({ app, key: prior }, digest("old"), now), true);
+  assert.equal(
+    matchPeer({ app, key: prior }, digest("old"), now + 600000),
+    false,
+  );
+  await assert.rejects(write.describe(client));
+  await assert.rejects(publishBinding(api, app));
+  await publishBinding(platform, app);
+  await publishBinding(platform, app);
+  await write.describe(client);
+  await assert.rejects(write.submit(client, body, randomToken()));
+  await assert.rejects(
+    write.describe({ ...client, app: structuredClone(app) }),
+  );
+  assert.throws(() =>
+    installBinding(
+      app,
+      { ...first, approval: "invalid" },
+      publicKey(root),
+      publicKey(issuer),
+      1,
+      trust,
+    ),
+  );
+  install(2, digest("new"));
+  await publishBinding(platform, app);
+  await assert.rejects(write.describe(client));
+  install(1);
+  await assert.rejects(publishBinding(platform, app));
+  await assert.rejects(write.describe(client));
+});

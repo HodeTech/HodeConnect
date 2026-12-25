@@ -1,0 +1,22 @@
+[Unit]
+Description=Refresh HodeConnect identity for %i
+After=network-online.target
+[Service]
+Type=oneshot
+User=hc-%i
+Group=hc-%i
+UMask=0077
+WorkingDirectory=/opt/hc-agent
+Environment=HC_AGENT_DIR=/run/hc-agent/%i
+ExecStart=/usr/bin/node scripts/machine.mjs renew
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/run/hc-agent/%i/versions
+TimeoutStartSec=30
