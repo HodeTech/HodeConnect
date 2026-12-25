@@ -29,7 +29,7 @@ def link(base, cell):
 
 
 def changed(base):
-    require(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./~-]{0,254}", base),
+    require(re.fullmatch(r"\w[\w./~-]{0,254}", base, flags=re.ASCII),
             "Expected a comparison revision")
     revision = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", base + "^{tree}"],

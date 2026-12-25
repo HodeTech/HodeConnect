@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **25 December 2026 · M2-09, M2-07, M2-10** · [Main branch review](docs/roadmap/phases/02-hardening/operations.md#main-094b3a2) covers demo input and output, load cancellation, reproducible SES plans, service and template validation, and the offline console assets. Keep the prototype files together.
+- **25 December 2026 · M2-09, M2-07, M2-10** · [Main branch review](docs/roadmap/phases/02-hardening/operations.md#main-094b3a2) covers demo input and output, load cancellation, reproducible SES plans, service and template validation, and the offline console assets. Keep the prototype files together. Git comparison references remain ASCII-only.
 
 - **25 December 2026 · M2-09, M2-10, M4c-01…10, M4d-01…12** · [PR #4 merged](docs/roadmap/acceptance.md#pr-4-merge). All 22 local implementations are on `main`. The [main branch quality gate](docs/roadmap/phases/02-hardening/operations.md#pr-4-merge), field acceptance and production approval remain open.
 
