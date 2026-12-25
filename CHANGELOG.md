@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-13, M4c-03** · An optional [Keycloak directory reader](docs/runbooks/staff.md#keycloak-dizin-bağlantısı) checks approved staff identities and enrolled authenticators before updating the panel. It requires a separate read-only client. No schema or product API change.
+
+- **25 December 2026 · M4d-04, M4d-13** · [First private connectivity check](docs/roadmap/phases/04d-application-access/production.md#ilk-bağlantı-deneyi) records the scope of the WireGuard and synthetic backup tests and remaining network work before applying the production inventory. No application or client contract changes.
+
 - **25 December 2026 · M4d-13, M4c-10** · [Single-owner staff recovery](docs/runbooks/recovery.md#single-owner-recovery) requires the separate offline key, a fresh directory and evidence of an active permanent administrator suspended by this restore. Use the new recovery transaction. No schema migration or runtime grant change.
 
 - **25 December 2026 · M4d-13, M4c-08** · [Product-selected From addresses](docs/integrations/email.md#aynı-profilden-birden-çok-adres) use `sender.address` when discovery advertises multiple choices. Existing single-address requests are unchanged. Refresh the OpenAPI catalog pin. An optional [single-owner plan](docs/roadmap/phases/04d-application-access/production.md#kurulum-kimlikleri) pins the release key and the GitHub and directory identities. It requires both synthetic and SonarCloud branch checks.

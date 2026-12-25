@@ -5,7 +5,7 @@ import { fingerprint, fullScope, type Plan } from "../platform/plan.js";
 import { type DB, audit, lock, reason, scopeLock, tx, uuid } from "./common.js";
 
 const subject = z.string().regex(/^[\x21-\x7e]{1,255}$/);
-const snapshot = z.strictObject({
+export const snapshot = z.strictObject({
   issuer: z.string(),
   generation: uuid,
   sequence: z.int().positive(),

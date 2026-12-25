@@ -3,8 +3,26 @@
 25 Aralık 2026 · [Karar ve geri alma](../../../decisions/0017-production-onboarding.md) · M0-02…04, M4-01, M4d-01, M4d-09, M4d-12.
 
 - İşletme kararı mevcut kaynakları kullanmak, yeni ücretli hizmet açmamak, ilk ürünü sonradan bağlamak ve yerel testleri sentetik yürütmektir. Önceki 50–100 ileti/gün tahmini bütçe onayı değildir.
-- Yeni CX23 ayrı projede görünüyor. İlk konsol girişi ve makine kimliği, özel ağ, ikinci kurtarma yolu, dış şifreli yedek ve izleme kanıtları açık. Ortak CX33 için yalıtılmış kurulum izni verildi. Gerçek kaynak ve erişim doğrulaması açık.
+- CX23 ayrı projede. İki sunucunun ilk girişi ve [tünel deneyi](#ilk-bağlantı-deneyi) tamamlandı. Özel ağın nihai denetimi, ikinci kurtarma yolu, dış şifreli yedek ve izleme kanıtları açık. Ortak CX33 için yalıtılmış kurulum izni verildi.
 - Mevcut SES hesabı yalnız üretime ayrılacak. Sağlayıcı erişimi tek başına canlı bağlantı kanıtı sayılmaz. Alıcı, gerçek kullanıcı veya özel altyapı bilgilerini bu kayda ekleme.
+
+## İlk bağlantı deneyi
+
+25 Aralık 2026 · M4d-04, M4d-13 · T52, T60 · Platform ve operasyon. Gerçek CX23 ve ortak yardımcı sunucuda ED25519 makine kimlikleri, saat eşitlemesi ve kullanılabilir kaynaklar kontrol edildi. Yardımcı sunucuya ürün verisi yüklenmedi. Bu ölçüm üretim yükü veya felaket kurtarma deneyi sayılmaz.
+
+- CX23 üzerinde geçici yönetim erişimi tek kaynakla sınırlandı. SSH parola girişi kapatıldı. Geri alma zamanlayıcısı, yeni anahtarlı bağlantıdan etkin kurallar doğrulandıktan sonra kaldırıldı.
+- macOS personel tüneli tek özel hedefe erişti. Varsayılan rota korundu. Sunucuda WireGuard el sıkışması ve iki yönde trafik gözlendi. İki ölçümde toplam 7/7 ICMP yanıtı alındı. Uygulama TLS ve kimlik akışı henüz sınanmadı.
+- Ayrı sunucular arası tünelde iki yön de 3/3 yanıt verdi. Sadece yeni tünel servislerini yeniden başlattıktan sonra 4/4 ve 3/3 yanıt alındı. Ortak makinedeki mevcut servislerin başlangıç zamanları değişmedi. Tünellerde yönlendirme kapalı tutuldu. Makineye bağlı şifreli servis dosyaları merkezi kasa kabulü sağlamaz.
+- [Tek sunucu envanteri](../../../../infra/single/main.tf) ve [makine kuralları](../../../../infra/host/hc.nft) yeni yardımcı bağlantıyı henüz kapsamıyor. Adres ailesini, hizmet bazlı izinleri, kontrollü çıkışı ve kurtarma yolunu eşleştirmeden bu şablonları çalışan sunucuya uygulama. T52 ve T60 açık. Yalnız VPN girişi, yeniden başlatma, erişim iptali, gerçek yük ve bağımsız geri yükleme doğrulanmalı.
+- Geri alırken önce bağımsız konsolu doğrula. Etkilenen HodeConnect tünelini durdur, otomatik açılışını kapat ve yalnız o eşe ait kuralı, servis eklerini ve kimliği kaldır. Paylaşılan sunucuda genel bir güvenlik duvarı sıfırlaması yapma. Adresler, kimlikler ve erişim dosyaları özel işletim kaydında kalır.
+- Yönetim için ayrı WireGuard tünelinde Mac’ten her iki sunucuya 3/3 yanıt ve sunucu başına ayrı anahtarla SSH girişi doğrulandı. Bu çalışma için açılmış geçici genel SSH izinleri kaldırıldı. Ortak sunucudaki diğer erişimler korunuyor.
+- Yardımcı sunucuda toplam 2 GiB bellek sınırı altında yalıtılmış Keycloak ve PostgreSQL, henüz başlatılmamış mühürlü OpenBao kasası ve 15 GiB ayrılmış şifreli yedek alanı hazırlandı. Sunucular arası tünelde yalnız ilgili kaynaktan yedek hizmetine TLS erişimi eklendi. [Restic sunucusu](https://github.com/restic/rest-server) ekleme modunda. Kimliksiz okuma reddedildi. Sentetik dosya iki kez geri yüklendi ve özet eşleşti. Bu, üretim veritabanının veya çevrimdışı kopyanın kurtarıldığını göstermez. Ortak bölge kaybı, bağımsız kurtarma, sertifika yenileme ve kasa erişimi açık. Geri almada yalnız bu hizmetleri durdur, yedekleri koru ve ilgili ek ağ iznini kaldır.
+
+## Personel dizini
+
+25 Aralık 2026 · M4d-13, M4c-03 · T41, T42. [Mevcut OIDC oturumu](../../../../src/staff/oidc.ts) ile [Keycloak okuyucusu](../../../../src/staff/keycloak.ts) aynı sağlayıcı ve kalıcı kullanıcı kimliğini kullanır. [Yeni komut](../../../../src/staff/main.ts) onaylı kişileri doğrulayıp [mevcut eşitleme işlemine](../../../../src/staff/sync.ts) gönderir. [Kurulum ve geri alma](../../../runbooks/staff.md#keycloak-dizin-bağlantısı) ayrı servis istemcisi gerektirir. Şema, ürün sözleşmesi ve panelin veritabanı izinleri değişmedi.
+
+[Bağlayıcı testleri](../../../../test/keycloak.test.ts) güncel yöntemleri, değişiklik ve iptali, sınırları ve kısmi okuma hatalarını kapsar. macOS üzerinde geçici Keycloak 26.8.4 konteyneriyle yalnız yerel HTTPS üzerinden sentetik personel dizini okundu. Ayrı istemciye `kc-admin-api` kapsamı eklendikten sonra belirteç, iki hesap ve bir yöntem sorgusu başarılı oldu. Devre dışı ve geçiş anahtarsız hesaplar dışarıda kaldı. Canlı realm, tarayıcıda gerçek WebAuthn, ilk yönetici, eşitleme kesintisi, erişim iptali ve hesap kurtarma saha kabulü gerektirir.
 
 ## Tek yetkili işletim
 

@@ -16,6 +16,7 @@ import { bind } from "../platform/plan.js";
 import { verifyStaff } from "./permissions.js";
 import { archive, storeEvent } from "./archive.js";
 import { synchronize, reconcile } from "./sync.js";
+import { keycloakSnapshot } from "./keycloak.js";
 import { Service } from "./service.js";
 import { Identity, provider } from "./oidc.js";
 import { assets } from "./assets.js";
@@ -185,13 +186,24 @@ async function main() {
     );
   }
   const mode = process.argv[2];
-  if (mode === "sync" || mode === "reconcile" || mode === "archive") {
+  if (
+    mode === "sync" ||
+    mode === "keycloak" ||
+    mode === "reconcile" ||
+    mode === "archive"
+  ) {
     try {
-      if (mode === "sync")
+      if (mode === "sync" || mode === "keycloak")
         await synchronize(
           await pool("hc_sync"),
           plan,
-          json("snapshot", 16777216),
+          mode === "keycloak"
+            ? await keycloakSnapshot(
+                plan,
+                json("keycloak", 1048576),
+                protectedFile(join(dir, "directory-secret")).toString().trim(),
+              )
+            : json("snapshot", 16777216),
         );
       if (mode === "reconcile") await reconcileSnapshot();
       if (mode === "archive") {

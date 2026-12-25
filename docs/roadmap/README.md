@@ -2,7 +2,7 @@
 
 **25 Aralık 2026 · [PR #4](https://github.com/HodeTech/HodeConnect/pull/4) birleşti.** 44 commit ve 191 dosyalık çalışma [094b3a2](https://github.com/HodeTech/HodeConnect/commit/094b3a2cd4569c64f7c72c7d8594d40497aaa1c9) ile `main` dalına alındı. M4c ve M4d’nin 22 görevi için geliştirme ve yerel testler tamamlandı. [PR, development ve main için sentetik doğrulama geçti](acceptance.md#pr-4-merge). Ürün bağlantısı ve üretim gönderimi kapalı.
 
-**İlk teknik iş [M2-09](phases/02-hardening/operations.md#pr-4-merge).** PR için SonarCloud kontrolü geçti. `main` için güvenilirlik ve güvenlik koşulları karşılanmadı. [Paralel kararlar ve saha sırası](#sıradaki-işler) ilk ürünü, işletim koşullarını ve kapalı CX23 kurulumunu kapsar.
+**[PR #5](https://github.com/HodeTech/HodeConnect/pull/5) incelemede.** [M2-09](phases/02-hardening/operations.md#pr-4-merge) düzeltmelerinin ana dal sonucu birleşmeden sonra doğrulanacak. M4d-13 kapsamında [yönetim ağı ve şifreli yedek provası](phases/04d-application-access/production.md#ilk-bağlantı-deneyi) ile [Keycloak bağlantısı](phases/04d-application-access/production.md#personel-dizini) ilerledi. [Saha sırası](#sıradaki-işler) ürün bağlanmadan önce yönetim panelini doğrulamayı hedefliyor.
 
 ## PR #4 ile tamamlanan geliştirmeler
 
