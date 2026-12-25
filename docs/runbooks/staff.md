@@ -1,4 +1,4 @@
-# HodeConnect · Yerel personel paneli
+# HodeConnect · Personel paneli
 
 **Tek personel arayüzü · 25 Aralık 2026.** Günlük işler için özel portalı, yerel inceleme için `pnpm demo:portal` komutunu kullanın. Menü, rapor, mesaj takibi, uygulama ve şablonlar ortak modüllerdir. Giriş yöntemi ve görünen işlevler ortama ve role bağlıdır.
 
@@ -8,6 +8,8 @@
 | `pnpm demo:staff` | [3102](http://127.0.0.1:3102/) | [3101](http://127.0.0.1:3101/) | Geçici parola ve tek kullanımlık kod, dört rol, yalnız `sink` |
 | `pnpm sandbox` | [3202](http://127.0.0.1:3202/) | Terminalde verilen tek kullanımlık 3201 bağlantısı | Amazon deneme rolleri, kalıcı staging verisi ve onaylı gerçek gönderim riski |
 | Özel kurulum | Yönetilen HTTPS adresi | Paket dışında | Gerçek kurumsal OIDC, kalıcı üyelik, kapsam yetkileri ve çalışan taleplerinin incelenmesi |
+
+**Yalnız yönetim kurulumu.** Personel VPN’ine bağlanın. Onaylanmış panel adresini Safari’de açın ve kimlik sağlayıcısında parolanızla geçiş anahtarınızı kullanın. Sertifika uyarısında durun. Kişisel hesap sayfası ile panel ayrı uygulamalardır. İlk kurulumda **Uygulamalar** bölümünde taslak oluşturmak için yönetici üyeliğine ek olarak süreli oluşturma izni gerekir. Süre bittiğinde kalıcı üyelik devam eder. Önceki taslaklar salt okunur görünebilir. Yeni bir izin için kapsamı ve bitişi [dizin denetiminde](../roadmap/phases/04d-application-access/production.md#personel-dizini) yeniden onaylatın. Taslaklardaki kota önerileri sağlayıcı harcaması başlatmaz. Ürün API’si, gerçek gönderim ve ürün raporları ayrı kurulum gerektirir.
 
 **Mesajı kontrol etme.** Konsoldan gönderim yanıtındaki `msg_…` kimliğini alın. Aynı ortamda `support`, `operations` veya `admin` ile **Mesaj takibi** ekranına yapıştırın. Tam kimlik gerekir. Alıcı, gövde ve giriş kodu gösterilmez. Geçmişte olay zamanı ile kanıtın alınma zamanını ayırın. Sonuç belirsiz veya gecikmişse yeni gönderim oluşturmayın. Kopyaları kendi kimlikleriyle sorgulayın.
 

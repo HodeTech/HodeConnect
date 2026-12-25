@@ -4,6 +4,8 @@
 
 **26 Aralık 2026 · [PR #5](https://github.com/HodeTech/HodeConnect/pull/5) birleşti.** [Ana dal doğrulaması](acceptance.md#pr-5-merge) geçti. SonarCloud kalite kapısı geçti. Korumalı yayın henüz başlamadı. [M4d-13 saha geçişi](phases/04d-application-access/production.md#saha-geçişi) kapsamında özel ağ, kimlik sağlayıcısı ve veritabanı yedeği sınandı. [Sıradaki işler](#sıradaki-işler) ürün bağlanmadan önce yönetim panelini doğrulamayı hedefliyor.
 
+**26 Aralık 2026 · [PR #6](https://github.com/HodeTech/HodeConnect/pull/6) birleşti.** [İki dalın doğrulaması ve ana dal SonarCloud analizi geçti](acceptance.md#pr-6-merge-and-manual-management). GitHub ayarları korunuyor. [İmzalı yönetim yayını](phases/04d-application-access/production.md#imzalı-yönetim-yayını) tamamlandı. Kalıcı panel ve kapalı uygulama taslakları açıldı. Ürün erişimi ve e-posta gönderimi kapalı.
+
 ## PR #4 ile tamamlanan geliştirmeler
 
 - [x] **M4c-01…07** · [Kalıcı personel kimliği, davetler, oturumlar ve roller](phases/04c-platform/access.md). [İki dilli panelde](phases/04c-platform/experience.md) yönetici kendi kapsamında kullanıcıları, teslimatı, desteği, şablonları ve finansı yönetebilir. Çalışanların rol talepleri ayrı incelenir.
@@ -53,7 +55,7 @@ Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/re
 
 ## Sıradaki işler
 
-1. **M4d-13 · Ürünlerden önce üretim kurulumunu doğrula.** [Yönetim ve sürekli teslimat](phases/04d-application-access/production.md) ayrı doğrulanır. M0-01 ürün kararı, izin ve eski göndericinin kapatılması ilk uygulama bağlanırken gerekir. UptimeFinch ve Relavium için şu an etkin ürün yetkisi yoktur.
+1. **M4d-13 · Yönetim ekranından ilk kapalı ürün taslağını doğrula.** [Yönetim ve sürekli teslimat](phases/04d-application-access/production.md) ayrı doğrulanır. M0-01 ürün kararı, izin ve eski göndericinin kapatılması ilk uygulama bağlanırken gerekir. UptimeFinch ve Relavium için şu an etkin ürün yetkisi yoktur.
 2. **M0-02…04 · İşletim kararlarını tamamla.** Trafik, maliyet ve hizmet sınırlarını, veri saklama ve anahtar yönetimini, asıl ve yedek nöbetçileri, kurtarma süresini ve kabul edilebilir veri kaybını belirle.
 3. **M4d-04…06 · Saha kurulumunu tamamla.** [Üç tünel ve özel ağ](phases/04d-application-access/production.md#saha-geçişi) kuruldu. Devralma, denetimli çıkış, iş yükü kimlikleri, sertifika iptali, yeniden başlatma ve bağımsız kurtarma kanıtlarını tamamla.
 4. **M2-07, M2b, M2c · Ortam ve ürün kanıtlarını paralel topla.** Onaylı yük profiliyle [24 saatlik karşılaştırmayı](../engineering/performance.md), bağımsız uyarı ve [yalıtılmış kurtarma](../runbooks/recovery.md) denemelerini yap. M2c-05, M2c-07 ve M2c-08 için marka, iki dilde gerçek metin, posta istemcileri ve korumalı arşivden bağımsız geri yükleme onaylarını tamamla.

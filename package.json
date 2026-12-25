@@ -10,7 +10,7 @@
   "scripts": {
     "docs:check": "python3 checks/roadmap.py && python3 checks/contract.py && python3 checks/observability.py",
     "docs:change": "python3 checks/roadmap.py",
-    "verify": "prettier --check src test staff scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test && node scripts/staff-contract.mjs && node --test scripts/observe-receiver.test.mjs scripts/machine.test.mjs",
+    "verify": "prettier --check src test staff scripts contracts/provider.ts observability/receiver.mjs && pnpm typecheck && pnpm docs:check && pnpm test && node scripts/staff-contract.mjs && node --test scripts/observe-receiver.test.mjs scripts/machine.test.mjs scripts/manual.test.mjs",
     "build": "tsc",
     "ses:drill": "pnpm build && node scripts/local.mjs ses",
     "ses:example": "node dist/scripts/ses/cli.js example",
@@ -43,6 +43,7 @@
     "test:staff": "pnpm build && node scripts/staff-check.mjs",
     "demo:ui": "pnpm build && node scripts/local.mjs demo-ui",
     "deploy:pull": "node scripts/pull.mjs",
+    "release:publish": "node scripts/manual.mjs",
     "release:image": "node scripts/image.mjs",
     "release:check": "node scripts/release.mjs rehearse",
     "drill:pitr": "docker run --rm --network none --user postgres --entrypoint sh -v \"$PWD/db/staff:/fixture:ro\" -v \"$PWD/scripts/pitr.sh:/lab.sh:ro\" postgres@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685 /lab.sh",
