@@ -156,18 +156,27 @@ export async function manage(
       ? (
           await db.query(
             `select a.scope,a.phase,a.revision,a.updated,p.spec,p.digest from application a join proposal p using(scope,revision)
- where (a.scope=$1 or (a.creator=$2 and a.anchor=$1 and $3)) and ($4::text is null or a.scope>$4)
+ where (a.scope=$1 or (a.creator=$2 and a.anchor=$1 and $3 and not a.scope=any($8::text[]))) and ($4::text is null or a.scope>$4)
  and ($5::text is null or a.phase=$5) and ($6::text is null or p.spec->>'route'=$6)
  and (strpos(lower(a.scope),lower($7))>0 or strpos(lower(p.spec->>'name'),lower($7))>0)
  order by a.scope limit 21`,
-            [a.scope, a.person, create, c.after, c.phase, c.provider, c.search],
+            [
+              a.scope,
+              a.person,
+              create,
+              c.after,
+              c.phase,
+              c.provider,
+              c.search,
+              b.scopes,
+            ],
           )
         ).rows
       : [];
     return {
       scope: a.scope,
       create,
-      inventory: inventory(app),
+      inventory: admin ? inventory(app) : { ...inventory(app), grants: [] },
       items: rows.slice(0, 20),
       more: rows.length > 20,
     };
@@ -201,6 +210,8 @@ export async function manage(
   validatePolicy(app, c.spec, installed);
   const phase = c.submit ? (installed ? "requested" : "closed") : "draft";
   const revision = c.revision + 1;
+  // First target-side edit transfers visibility to the installed scope. Its
+  // original creator may still have an unrelated project creation grant.
   const r =
     c.revision === 0
       ? await db.query(
@@ -208,7 +219,7 @@ export async function manage(
           [c.subject, a.scope, a.person, phase],
         )
       : await db.query(
-          "update application set revision=revision+1,phase=$3,updated=clock_timestamp() where scope=$1 and revision=$2 and (scope=$4 or (creator=$5 and anchor=$4 and $6 and phase='draft'))",
+          "update application set anchor=$4,revision=revision+1,phase=$3,updated=clock_timestamp() where scope=$1 and revision=$2 and (scope=$4 or (creator=$5 and anchor=$4 and $6 and phase='draft'))",
           [c.subject, c.revision, phase, a.scope, a.person, create],
         );
   if (!r.rowCount) throw new Denied(409);

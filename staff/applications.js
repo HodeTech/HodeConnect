@@ -41,10 +41,15 @@ export async function applications(ui, user, controls, navigate) {
       "card",
       el("strong", user.scope, "mono"),
       hint(
-        t(
-          "Seçili ortamın kayıtları. Ürün değiştirmek için üst menüden kapsamı seçin.",
-          "Records in the selected environment. Switch scope in the header to change product.",
-        ),
+        user.grants.length > 1
+          ? t(
+              "Seçili ortamın kayıtları. Ürün değiştirmek için üst menüden kapsamı seçin.",
+              "Records in the selected environment. Switch scope in the header to change product.",
+            )
+          : t(
+              "Bu oturum yalnız seçili kapsamı yönetir.",
+              "This session manages the selected scope only.",
+            ),
       ),
     ),
     list,
@@ -93,24 +98,35 @@ export async function applications(ui, user, controls, navigate) {
       navigate("report", true),
     ),
   );
-  const menu = box("row");
+  const menu = box("row application-sections");
   const content = box("stack");
   const pages = [
     [t("Genel bakış ve API anahtarları", "Overview and API keys"), panel],
-    [t("Şablon izinleri", "Template grants"), about],
+    ...(user.role === "admin"
+      ? [[t("Şablon izinleri", "Template grants"), about]]
+      : []),
     [t("Kota ve bütçe", "Quota and budget"), cap],
   ];
   function tab(i) {
+    section.value = String(i);
     content.replaceChildren(pages[i][1]);
     Array.from(menu.children).forEach((b, j) =>
       b.setAttribute("aria-current", String(j === i)),
     );
   }
   pages.forEach(([title], i) => menu.append(button(title, () => tab(i))));
-  detail.append(menu, content);
+  const section = select(
+    pages.map(([text], i) => [String(i), text]),
+    t("Uygulama bölümü", "Application section"),
+    (value) => tab(Number(value)),
+  );
+  section.className = "application-section";
+  detail.append(menu, section, content);
   tab(0);
   if (user.role !== "admin") return root;
   const search = el("input");
+  search.type = "search";
+  search.maxLength = 64;
   search.placeholder = t("Ad veya teknik kapsam", "Name or technical scope");
   search.setAttribute("aria-label", search.placeholder);
   const phase = select(
@@ -122,16 +138,15 @@ export async function applications(ui, user, controls, navigate) {
     t("Sağlayıcı", "Provider"),
   );
   const results = box("stack");
+  results.setAttribute("aria-live", "polite");
+  const filterButton = button(t("Filtrele", "Filter"), async () =>
+    rows(await command("applicationStatus", filters())),
+  );
+  search.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing) filterButton.click();
+  };
   list.append(
-    box(
-      "row",
-      search,
-      phase,
-      provider,
-      button(t("Filtrele", "Filter"), async () =>
-        rows(await command("applicationStatus", filters())),
-      ),
-    ),
+    box("row application-filters", search, phase, provider, filterButton),
     results,
   );
   const filters = () => ({
@@ -176,17 +191,22 @@ export async function applications(ui, user, controls, navigate) {
         );
       results.append(line);
     }
-    if (page.more)
+    if (page.more) {
+      const previous = filters();
       results.append(
         button(t("Sonraki sayfa", "Next page"), async () =>
           rows(
             await command("applicationStatus", {
               ...filters(),
-              after: page.items.at(-1).scope,
+              after:
+                JSON.stringify(filters()) === JSON.stringify(previous)
+                  ? page.items.at(-1).scope
+                  : undefined,
             }),
           ),
         ),
       );
+    }
   }
   rows(data);
   if (admin)
@@ -234,10 +254,46 @@ export async function applications(ui, user, controls, navigate) {
         monthlyMicros: Math.min(1000000, inv.limits.monthlyMicros),
       },
     );
+    const labels = {
+      name: t("Görünen ad", "Display name"),
+      team: t("Sorumlu ekip", "Owner team"),
+      backup: t("Yedek sorumlu", "Backup owner"),
+      purpose: t("Amaç", "Purpose"),
+      grants: t("Şablonlar", "Templates"),
+      keys: t("API yetkileri", "API rights"),
+      copies: "CC / BCC",
+      route: t("Sağlayıcı", "Provider"),
+      second: t("Alıcı / saniye", "Recipients / second"),
+      day: t("Alıcı / 24 saat", "Recipients / 24 hours"),
+      monthlyMicros: t("Mikro USD / ay", "Micro USD / month"),
+    };
+    const display = (value) =>
+      typeof value === "boolean"
+        ? value
+          ? t("Açık", "Yes")
+          : t("Kapalı", "No")
+        : String(value) || "—";
+    const copiesAllowed = () =>
+      s.grants.length &&
+      s.grants.every((id) => inv.grants.some((g) => g.id === id && g.copies));
+
     let slug = item?.scope.split("/")[2] ?? (installed ? user.app : "");
     const subject = () =>
       [user.organization, user.project, slug, user.environment].join("/");
     const old = [...root.childNodes];
+    const invalid = () =>
+      (s.copies && !copiesAllowed()) ||
+      s.grants.some((id) => !inv.grants.some((g) => g.id === id)) ||
+      s.keys.some((k) => !inv.keys.includes(k)) ||
+      !inv.routes.includes(s.route) ||
+      ["day", "second", "monthlyMicros"].some(
+        (k) => !Number.isSafeInteger(s[k]) || s[k] < 1 || s[k] > inv.limits[k],
+      );
+    const stale = t(
+      "Kayıtlı izinleri, rotayı ve üst sınırları yeniden kontrol edin.",
+      "Review saved rights, route and ceilings.",
+    );
+
     function back() {
       if (leave()) {
         setDirty(false);
@@ -263,6 +319,7 @@ export async function applications(ui, user, controls, navigate) {
       input.value = name === "slug" ? slug : s[name];
       if (name === "slug") {
         input.pattern = "[a-z][a-z0-9\\-]{0,47}";
+        input.maxLength = 48;
         input.readOnly = !!item || installed;
         input.title = t(
           "Küçük harfle başlayın. En fazla 48 küçük harf, rakam veya tire.",
@@ -280,6 +337,14 @@ export async function applications(ui, user, controls, navigate) {
         if (name === "slug") {
           slug = input.value;
           current.textContent = subject();
+          input.setCustomValidity(
+            !installed && slug === user.app
+              ? t(
+                  "Bu ad seçili uygulamaya ait. Yeni bir teknik ad girin.",
+                  "This ID belongs to the current application. Enter a new ID.",
+                )
+              : "",
+          );
         } else s[name] = max ? input.valueAsNumber : input.value;
       };
       const wrap = el("label", label);
@@ -311,6 +376,10 @@ export async function applications(ui, user, controls, navigate) {
     }
     async function save(submit) {
       if (!form.reportValidity()) return;
+      if (invalid()) {
+        notice(stale, true);
+        return;
+      }
       const label = submit
         ? installed
           ? t("Yayın talebi kaydet", "Request publication")
@@ -322,13 +391,19 @@ export async function applications(ui, user, controls, navigate) {
         subject(),
       );
       if (!change) return;
-      const saved = await command("applicationSave", {
-        ...change,
-        subject: subject(),
-        revision: item?.revision ?? 0,
-        spec: s,
-        submit,
-      });
+      form.inert = true;
+      let saved;
+      try {
+        saved = await command("applicationSave", {
+          ...change,
+          subject: subject(),
+          revision: item?.revision ?? 0,
+          spec: s,
+          submit,
+        });
+      } finally {
+        form.inert = false;
+      }
       setDirty(false);
       await navigate("controls");
       notice(phases[saved.phase] + " · " + subject() + " · r" + saved.revision);
@@ -339,20 +414,25 @@ export async function applications(ui, user, controls, navigate) {
       title.tabIndex = -1;
       form.replaceChildren();
       if (i === 0) {
-        field("name", t("Görünen ad", "Display name"));
+        field("name", labels.name);
         field(
           "slug",
           t("Teknik ad · sonradan değişmez", "Technical ID · permanent"),
         );
-        field("purpose", t("Amaç", "Purpose"));
-        field("team", t("Sorumlu ekip", "Owner team"));
-        field("backup", t("Yedek sorumlu", "Backup owner"));
+        field("purpose", labels.purpose);
+        field("team", labels.team);
+        field("backup", labels.backup);
         form.append(
           hint(
-            t(
-              "İki başlangıç yöneticisi hedefin dizin kurulumunda atanır.",
-              "Two bootstrap administrators are assigned in the target directory.",
-            ),
+            installed
+              ? t(
+                  "Bu form bir yetki önerisidir. Gereken erişimleri açıkça seçin. Yalnız kaydedilen öneriler geri yüklenir.",
+                  "This form proposes access. Select every required permission explicitly. Only saved proposals are restored.",
+                )
+              : t(
+                  "İki başlangıç yöneticisi hedefin dizin kurulumunda atanır.",
+                  "Two bootstrap administrators are assigned in the target directory.",
+                ),
           ),
         );
       } else if (!installed && i < 3)
@@ -370,13 +450,38 @@ export async function applications(ui, user, controls, navigate) {
             t("Yanıt profili", "Reply profile") + " · " + (inv.reply ?? "—"),
           ),
         );
+        for (const id of s.grants.filter(
+          (id) => !inv.grants.some((g) => g.id === id),
+        ))
+          form.append(
+            button(
+              t("Geçersiz izni kaldır", "Remove unavailable grant") +
+                " · " +
+                id,
+              () => {
+                setDirty(true);
+                s.grants = s.grants.filter((x) => x !== id);
+                s.copies = false;
+                step(1);
+              },
+            ),
+          );
         for (const g of inv.grants) check("grants", g.id, grant(g));
-        if (
-          s.grants.length &&
-          s.grants.every((id) =>
-            inv.grants.some((g) => g.id === id && g.copies),
-          )
-        )
+        if (s.copies && !copiesAllowed())
+          form.append(
+            button(
+              t(
+                "Geçersiz CC ve BCC iznini kaldır",
+                "Remove unavailable CC and BCC permission",
+              ),
+              () => {
+                setDirty(true);
+                s.copies = false;
+                step(1);
+              },
+            ),
+          );
+        if (copiesAllowed())
           check(
             "copies",
             "",
@@ -388,12 +493,26 @@ export async function applications(ui, user, controls, navigate) {
           form.append(
             hint(t("Her yetki için ayrı anahtar", "One credential per right")),
           );
+          for (const key of s.keys.filter((k) => !inv.keys.includes(k)))
+            form.append(
+              button(
+                t("Geçersiz yetkiyi kaldır", "Remove unavailable right") +
+                  " · " +
+                  key,
+                () => {
+                  setDirty(true);
+                  s.keys = s.keys.filter((k) => k !== key);
+                  step(2);
+                },
+              ),
+            );
           for (const k of inv.keys) check("keys", k, el("strong", k));
         }
         const route = select(
           inv.routes.map((x) => [x, x]),
           t("Rota", "Route"),
         );
+        route.required = true;
         route.value = s.route;
         route.onchange = () => (s.route = route.value);
         form.append(
@@ -401,16 +520,8 @@ export async function applications(ui, user, controls, navigate) {
           route,
           hint(t("Üst sınır", "Ceiling") + " · " + budget(inv.limits)),
         );
-        field(
-          "second",
-          t("Alıcı / saniye", "Recipients / second"),
-          inv.limits.second,
-        );
-        field(
-          "day",
-          t("Alıcı / 24 saat", "Recipients / 24 hours"),
-          inv.limits.day,
-        );
+        field("second", labels.second, inv.limits.second);
+        field("day", labels.day, inv.limits.day);
         field(
           "monthlyMicros",
           t(
@@ -447,11 +558,11 @@ export async function applications(ui, user, controls, navigate) {
               form.append(
                 el(
                   "p",
-                  k +
+                  labels[k] +
                     " · " +
-                    (String(item.spec[k]) || "—") +
+                    display(item.spec[k]) +
                     " → " +
-                    (String(s[k]) || "—"),
+                    display(s[k]),
                 ),
               );
         form.append(
@@ -463,6 +574,7 @@ export async function applications(ui, user, controls, navigate) {
           ),
         );
       }
+      if (invalid()) form.append(el("p", stale, "attention"));
       const foot = box("row");
       if (i) foot.append(button(t("Geri", "Back"), () => step(i - 1)));
       foot.append(button(t("Taslak kaydet", "Save draft"), () => save(false)));

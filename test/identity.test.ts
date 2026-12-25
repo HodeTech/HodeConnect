@@ -216,7 +216,41 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     ),
     fails(422),
   );
+  // A new target is separately provisioned. Its administrator may revise the
+  // closed application without exposing the new policy to its original creator.
+  const installed = { ...b, scopes: [subject] };
+  await sync.query(
+    "insert into staff.member(scope,person,role,status) select $1,id,'admin','active' from staff.person where subject='backup'",
+    [subject],
+  );
+  const targetToken = await login(p, installed, "backup", now(), "");
+  const targetWork = {
+    app: { ...work.get(scope)!.app, app: "worker", catalog: undefined },
+  } as unknown as Work;
+  const targetService = new Service(
+    p,
+    installed,
+    new Map([[subject, targetWork]]),
+  );
+  const firstTarget = await targetService.execute(
+    targetToken,
+    req(
+      { ...save, revision: 2, spec: { ...save.spec, name: "Installed" } },
+      subject,
+    ),
+  );
+  assert.equal((firstTarget.body as any).revision, 3);
+  assert.equal(
+    (await read(admin, { action: "applicationStatus" })).items.length,
+    0,
+  );
+  await assert.rejects(
+    one.execute(admin, req({ ...save, revision: 3 })),
+    fails(409),
+  );
   await assert.rejects(p.query("delete from staff.proposal"));
+  await assert.rejects(p.query("update staff.proposal set spec='{}'"));
+  assert.equal((await p.query("select * from staff.application")).rowCount, 0);
   const profile = { action: "profile" };
   const members = { action: "members", status: "all", search: "" };
   const list = await read(admin, members);
@@ -427,6 +461,10 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   assert.equal((await read(member, profile)).role, "finance");
   const elevated = await invite(op, "operations");
   const ops = (await one.execute(await open("ops"), elevated)).token!;
+  const opsStatus = await read(ops, { action: "applicationStatus" });
+  assert.equal(opsStatus.inventory.grants.length, 0);
+  assert.equal(opsStatus.create, false);
+  await assert.rejects(one.execute(ops, req(save)), fails(403));
   const change = {
     action: "requestRole",
     target: op,
@@ -488,10 +526,38 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   const newPeople = people.map((x) =>
     x.sub === "guest" ? { ...x, label: "New name" } : x,
   );
-  await synchronize(sync, b, { ...input(2), people: newPeople });
+  await synchronize(sync, b, {
+    ...input(2),
+    people: newPeople,
+    creators: [
+      { scope, sub: "admin", until: new Date(0).toISOString() },
+      {
+        scope,
+        sub: "backup",
+        membership: 2,
+        until: new Date(Date.now() + 60000).toISOString(),
+      },
+    ],
+  });
+  assert.equal(
+    (await read(admin, { action: "applicationStatus" })).create,
+    false,
+  );
+  assert.equal(
+    (await read(backupToken, { action: "applicationStatus" })).create,
+    false,
+  );
+  await assert.rejects(one.execute(admin, packet), fails(403));
   assert.equal((await read(member, profile)).label, "New name");
   await synchronize(sync, b, {
     ...input(3),
+    creators: [
+      {
+        scope,
+        sub: "guest",
+        until: new Date(Date.now() + 60000).toISOString(),
+      },
+    ],
     people: newPeople.filter((x) => x.sub !== "guest"),
   });
   await assert.rejects(read(member, profile, two), fails(401));

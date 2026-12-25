@@ -70,4 +70,4 @@ The worker verifies the route before interpreting a queued job and again after c
 
 ## M4d-01…03
 
-Stop staff writes, sync and deployments. Verify recovery and retain the first twelve ledger entries. Append [staff 003](../../db/staff/003.sql) at position 13 once as owner. Refresh grants. Use schema.staff 3 and verify a new signed plan. For each directory refresh supply creators as a list of objects with sub, source admin scope and UTC until within 24 hours. Omission removes the grant. Recovery requires a new generation and fresh eligibility. Keep writes off on mismatch.
+Stop staff writes, sync and deployments. Verify recovery and retain the first twelve ledger entries. Append [staff 003](../../db/staff/003.sql) at position 13 once as owner. Refresh grants. Use schema.staff 3 and verify a new signed plan. For each directory refresh supply creators as a list of objects with sub, source admin scope, membership revision (defaults to 1) and UTC until within 24 hours. Omission removes the grant. Recovery requires a new generation and fresh eligibility. Keep writes off on mismatch.

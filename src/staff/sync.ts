@@ -30,6 +30,7 @@ const snapshot = z.strictObject({
       z.strictObject({
         scope: fullScope,
         sub: subject,
+        membership: z.int().positive().default(1),
         until: z.iso.datetime(),
       }),
     )
@@ -163,18 +164,25 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
     await db.query(
       "create temporary table new_creation (like staff.creation including indexes) on commit drop",
     );
-    for (const item of data.creators) {
-      if (!b.scopes.includes(item.scope)) throw Error("Unknown project");
-      const added = await db.query(
-        `insert into new_creation
-        select scope,person,$3,revision,$4 from member join person p on p.id=person
-        where p.subject=$1 and p.enabled and scope=$2 and role='admin' and status='active'
-        and $4::timestamptz between clock_timestamp() and clock_timestamp()+interval '24 hours'
-        and (until_at is null or until_at >= $4)`,
-        [item.sub, item.scope, b.generation, item.until],
-      );
-      if (!added.rowCount) throw Error("Ineligible creator");
-    }
+    // Filter stale grants in the same snapshot as revocations. A removed
+    // administrator or expired grant must never roll back directory changes.
+    await db.query(
+      `insert into new_creation
+       select m.scope,m.person,$2,m.revision,g.expires
+       from jsonb_to_recordset($1::jsonb) g(scope text,sub text,membership bigint,expires timestamptz)
+       join person p on p.subject=g.sub and p.enabled
+       join member m on m.person=p.id and m.scope=g.scope and m.revision=g.membership
+       where m.scope=any($3) and m.role='admin' and m.status='active'
+       and g.expires>clock_timestamp() and g.expires<=clock_timestamp()+interval '24 hours'
+       and (m.until_at is null or m.until_at>=g.expires)`,
+      [
+        JSON.stringify(
+          data.creators.map(({ until, ...g }) => ({ ...g, expires: until })),
+        ),
+        b.generation,
+        b.scopes,
+      ],
+    );
     await db.query(
       `insert into event(role,scope,action,target,reason,operation,outcome,details)
     select 'sync',coalesce(n.anchor,o.anchor),case when n.person is null then 'creation_removed' else 'creation_granted' end,

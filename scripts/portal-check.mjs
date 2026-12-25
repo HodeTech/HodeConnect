@@ -609,6 +609,16 @@ async function run() {
   await click(admin, "+ Yeni uygulama");
   for (const name of ["name", "slug", "purpose", "team", "backup"])
     await admin.fill("#view [name=" + name + "]", "demo");
+  const slug = admin.locator("#view [name=slug]");
+  await slug.fill(products.at(-1).app.app);
+  await click(admin, "İleri");
+  assert.equal(
+    await slug.evaluate((input) => input.validity.customError),
+    true,
+  );
+  await slug.fill("demo");
+  await admin.getByRole("button", { name: "Listeye dön" }).click();
+  assert.equal(await slug.inputValue(), "demo");
   const confirmApp = async () => {
     await admin.fill(
       "#confirm [name=scope]",
@@ -681,6 +691,18 @@ async function run() {
       if (name === "operations") {
         await click(page, "Applications");
         await page.getByText("Sender profiles", { exact: true }).waitFor();
+        assert.equal(
+          await page.getByRole("option", { name: "Template grants" }).count(),
+          0,
+        );
+        assert.equal(
+          await page.getByRole("button", { name: "+ New application" }).count(),
+          0,
+        );
+        await page
+          .getByLabel("Application section")
+          .selectOption({ label: "Quota and budget" });
+        await page.getByRole("heading", { name: "Quota and budget" }).waitFor();
         await click(page, "Message tracking");
       }
     }

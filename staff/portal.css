@@ -1025,3 +1025,30 @@ textarea {
 .applications form {
   max-width: 780px;
 }
+.applications .permission {
+  flex-direction: row;
+  cursor: pointer;
+}
+.applications .application-filters > input {
+  flex: 1 1 240px;
+}
+.applications .application-filters > select {
+  width: auto;
+}
+.applications .application-sections {
+  justify-content: flex-start;
+}
+.application-section {
+  display: none;
+}
+@media (max-width: 660px) {
+  .application-section {
+    display: block;
+  }
+  .applications .application-sections {
+    display: none;
+  }
+  .applications .application-filters > select {
+    width: 100%;
+  }
+}

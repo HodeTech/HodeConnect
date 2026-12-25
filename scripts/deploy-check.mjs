@@ -314,8 +314,30 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     await a.query(
       `set hodeconnect.scope='retained';delete from public.hm_stream where scope='retained';reset hodeconnect.scope`,
     );
+    // Stop at the exact last M4c ledger position and resume with retained data.
+    a.query = (text, values) =>
+      text.startsWith("insert into hc_release.migration") && values[0] === 13
+        ? query("select 1/0")
+        : query(text, values);
     await assert.rejects(
-      run(retry, async (phase) => {
+      run(retry, async () => {}),
+      /division by zero/,
+    );
+    a.query = query;
+    assert.equal(await ledger(), 12);
+    assert.equal(
+      (await a.query("select to_regclass('staff.application') as id")).rows[0]
+        .id,
+      null,
+    );
+    await a.query(
+      "insert into staff.person(issuer,subject,label,factor,enabled) values('fixture','retained','Retained',1,false)",
+    );
+    await a.query(
+      "update hc_release.log set status='reconciled',ticket='LAB-13' where status='held'",
+    );
+    await assert.rejects(
+      run(ticket(3, one, null), async (phase) => {
         assert.notEqual(phase, "panel");
       }),
       /held/,
@@ -325,7 +347,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
         "update hc_release.log set status='reconciled',ticket='LAB-112' where status='held'",
       );
     await repair();
-    await run(ticket(3, one, null));
+    await run(ticket(4, one, null));
     assert.deepEqual(phases, [
       "preflight",
       "freeze",
@@ -338,10 +360,18 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       "observe",
     ]);
     assert.equal(await ledger(), 13);
+    assert.equal(
+      (
+        await a.query(
+          "select from staff.person where subject='retained' and not enabled",
+        )
+      ).rowCount,
+      1,
+    );
     await assert.rejects(run(retry), /held/);
-    await assert.rejects(run(ticket(4, two, null)), /held/);
+    await assert.rejects(run(ticket(5, two, null)), /held/);
     await assert.rejects(
-      run(ticket(4, two, one), async (phase) => {
+      run(ticket(5, two, one), async (phase) => {
         await supervise(phase);
         if (phase === "observe")
           await a.query("update staff.install set synced='epoch'");
@@ -350,7 +380,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     );
     await repair();
     await assert.rejects(
-      run(ticket(5, two, one), async (phase) => {
+      run(ticket(6, two, one), async (phase) => {
         if (phase === "verify")
           await a.query("select pg_advisory_unlock(78001,3)");
         assert.notEqual(phase, "api");
@@ -358,17 +388,17 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       /held/,
     );
     await repair();
-    await run(ticket(6, two, one));
-    await assert.rejects(run(ticket(7, one, two)), /held/);
-    await run(ticket(7, one, two, "rollback"));
+    await run(ticket(7, two, one));
+    await assert.rejects(run(ticket(8, one, two)), /held/);
+    await run(ticket(8, one, two, "rollback"));
     assert.equal(await ledger(), 13);
     const three = fingerprint("three"),
       four = fingerprint("four");
-    await run(ticket(8, three, one));
-    await run(ticket(9, four, three));
-    await assert.rejects(run(ticket(10, one, four)), /held/);
+    await run(ticket(9, three, one));
+    await run(ticket(10, four, three));
+    await assert.rejects(run(ticket(11, one, four)), /held/);
     await assert.rejects(
-      run(ticket(10, fingerprint("five"), four), async (phase) => {
+      run(ticket(11, fingerprint("five"), four), async (phase) => {
         await supervise(phase);
         if (phase === "observe")
           await a.query(
@@ -382,7 +412,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       "update hc_release.migration set digest='mismatch' where position=7",
     );
     phases.length = 0;
-    await assert.rejects(run(ticket(11, fingerprint("six"), four)), /held/);
+    await assert.rejects(run(ticket(12, fingerprint("six"), four)), /held/);
     assert.deepEqual(phases, []);
     console.log(
       "Verified owner lock, interrupted migration, stale promotion, incompatible ledger and compatible rollback",
