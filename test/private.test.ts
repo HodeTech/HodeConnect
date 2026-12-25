@@ -1235,65 +1235,86 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
         .toString("base64"),
     ),
   };
-  function install(generation: number, cert = peer) {
+  const earlier = { credential: prior.sha256, certificate: digest("old") };
+  const latest = { credential: current.sha256, certificate: peer };
+  const overlap = { ...earlier, until: iso(now + 300000) };
+  function proof(generation: number, pair = latest, previous?: typeof overlap) {
     const leaf = {
       policy: fingerprint(policy),
       generation,
       notBefore: iso(now - 1000),
-      expires: iso(now + 1200000),
-      certificate: cert,
-      credential: current.sha256,
-      previous: {
-        credential: prior.sha256,
-        certificate: digest("old"),
-        until: iso(now + 600000),
-      },
+      expires: iso(now + (generation === 1 ? 400000 : 1200000)),
+      ...pair,
+      ...(previous ? { previous } : {}),
     };
-    return installBinding(
-      app,
-      {
-        policy,
-        approval: signed(root, policy),
-        leaf,
-        signature: signed(issuer, leaf),
-      },
-      publicKey(root),
-      publicKey(issuer),
-      1,
-      trust,
-    );
+    return {
+      policy,
+      approval: signed(root, policy),
+      leaf,
+      signature: signed(issuer, leaf),
+    };
   }
-  const first = install(1);
-  const client = { ...caller, peer };
-  assert.equal(matchPeer(client, digest("old"), now), false);
-  assert.equal(matchPeer({ app, key: prior }, digest("old"), now), true);
-  assert.equal(
-    matchPeer({ app, key: prior }, digest("old"), now + 600000),
-    false,
+  const load = (record: ReturnType<typeof proof>) =>
+    installBinding(app, record, publicKey(root), publicKey(issuer), 1, trust);
+  const first = proof(1, earlier);
+  assert.throws(() => load(proof(1, latest, overlap)), /Invalid overlap/);
+  assert.throws(
+    () => load({ ...first, approval: "invalid" }),
+    /Invalid authority/,
   );
-  await assert.rejects(write.describe(client));
+  assert.throws(
+    () => load({ ...first, signature: "invalid" }),
+    /Invalid authority/,
+  );
+  load(first);
+  const oldClient = { app, key: prior, peer: earlier.certificate };
+  await assert.rejects(write.describe(oldClient));
   await assert.rejects(publishBinding(api, app));
   await publishBinding(platform, app);
   await publishBinding(platform, app);
+  await write.describe(oldClient);
+  load(proof(2, latest, { ...overlap, until: iso(now + 500000) }));
+  await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
+  load(proof(2, latest, { ...overlap, certificate: digest("other") }));
+  await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
+  load(proof(2, latest, overlap));
+  const client = { ...caller, peer };
+  assert.equal(matchPeer(client, digest("old"), now), false);
+  assert.equal(matchPeer(oldClient, peer, now), false);
+  assert.equal(matchPeer(oldClient, digest("old"), now), true);
+  assert.equal(matchPeer(oldClient, digest("old"), now + 300000), false);
+  await assert.rejects(write.describe(client));
+  await publishBinding(platform, app);
+  await write.describe(oldClient);
   await write.describe(client);
-  await assert.rejects(write.submit(client, body, randomToken()));
+  await write.templates(client);
+  await assert.rejects(write.submit(client, body, randomToken()), {
+    status: 403,
+  });
+  await assert.rejects(write.get(client, "unknown"), { status: 403 });
+  await assert.rejects(write.events(client, undefined, 1), { status: 403 });
   await assert.rejects(
     write.describe({ ...client, app: structuredClone(app) }),
   );
-  assert.throws(() =>
-    installBinding(
-      app,
-      { ...first, approval: "invalid" },
-      publicKey(root),
-      publicKey(issuer),
-      1,
-      trust,
-    ),
+  load(proof(3, latest, overlap));
+  await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
+  load(proof(3, earlier));
+  await assert.rejects(
+    publishBinding(platform, app),
+    /Stale access generation/,
   );
-  install(2, digest("new"));
+  policy.revision = 2;
+  load(proof(3, latest));
   await publishBinding(platform, app);
-  await assert.rejects(write.describe(client));
-  install(1);
+  await write.describe(client);
+  await assert.rejects(write.describe(oldClient));
+  policy.revision = 1;
+  load(proof(4, latest));
+  await assert.rejects(
+    publishBinding(platform, app),
+    /Stale access generation/,
+  );
+  load(first);
   await assert.rejects(publishBinding(platform, app));
-  await assert.rejects(write.describe(client));
+  await assert.rejects(write.describe(oldClient));
 });

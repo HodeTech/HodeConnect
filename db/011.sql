@@ -5,19 +5,29 @@ create table public.hm_binding (
  scope text not null references public.hm_stream(scope),
  generation integer not null check(generation>0),
  digest text not null check(digest ~ '^[0-9a-f]{64}$'),
+ pair text not null check(pair ~ '^[0-9a-f]{64}$'),
+ epoch integer not null check(epoch>0),
+ revision integer not null check(revision>0),
+ proposal text not null check(proposal ~ '^[0-9a-f]{64}$'),
  expires timestamptz not null,
  mode text not null check(mode in ('check','active')),
  recorded timestamptz not null default clock_timestamp(),
  primary key(scope,generation),unique(scope,digest)
 );
+create index hm_binding_pair on public.hm_binding(scope,pair);
 alter table public.hm_binding enable row level security;
 alter table public.hm_binding force row level security;
 create policy isolate on public.hm_binding using (scope=current_setting('hodeconnect.scope',true))
  with check (scope=current_setting('hodeconnect.scope',true));
 create function public.hm_order_binding() returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
+declare prior public.hm_binding%rowtype;
 begin
  perform pg_advisory_xact_lock(hashtextextended(new.scope,0));
- if new.generation<>coalesce((select max(generation) from public.hm_binding where scope=new.scope),0)+1
+ select * into prior from public.hm_binding where scope=new.scope order by generation desc limit 1;
+ if new.generation<>coalesce(prior.generation,0)+1
+    or new.epoch<prior.epoch or new.revision<prior.revision
+    or (new.revision=prior.revision and new.proposal<>prior.proposal)
+    or (new.pair is distinct from prior.pair and exists(select from public.hm_binding where scope=new.scope and pair=new.pair))
     or new.expires<=clock_timestamp() or new.expires>clock_timestamp()+interval '24 hours' then
   raise exception 'Stale access generation';
  end if;

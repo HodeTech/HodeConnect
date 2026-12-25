@@ -30,12 +30,18 @@ variable "installation" {
       contains(["development", "staging", "production"], var.installation.environment) &&
       contains(["hel1", "fsn1", "nbg1"], var.installation.location) &&
       contains(["cx23", "cx33"], var.installation.size) &&
-      length(trimspace(var.installation.owner)) > 0 &&
+      can(regex("^[a-z][a-z0-9-]{0,47}$", var.installation.owner)) &&
+      can(regex("^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$", var.installation.name)) &&
+      floor(var.installation.monthly_cents) == var.installation.monthly_cents &&
+      floor(var.installation.ceiling_cents) == var.installation.ceiling_cents &&
       can(regex("^[1-9][0-9]*$", var.installation.project)) &&
       var.installation.monthly_cents > 0 && var.installation.monthly_cents <= var.installation.ceiling_cents &&
       can(regex("^10\\.[0-9]{1,3}\\.0\\.0/16$", var.installation.network)) && can(cidrhost(var.installation.network, 2)) &&
-      alltrue([for v in [var.installation.staff, var.installation.product, var.installation.egress] : can(cidrnetmask(v)) && endswith(v, "/32")]) &&
-      (var.installation.mode == "adopt" ? try(var.installation.server_id > 0 && var.installation.snapshot == null, false) :
+      var.installation.network != "10.238.0.0/16" &&
+      alltrue([for v in [var.installation.staff, var.installation.product, var.installation.egress] :
+        try("${cidrhost(v, 0)}/32" == v && can(cidrnetmask(v)) &&
+      !can(regex("^(0|10|127|169[.]254|172[.](1[6-9]|2[0-9]|3[01])|192[.]168|100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|22[4-9]|2[3-5][0-9])[.]", v)), false)]) &&
+      (var.installation.mode == "adopt" ? try(var.installation.server_id > 0 && floor(var.installation.server_id) == var.installation.server_id && var.installation.snapshot == null, false) :
       var.installation.mode == "new" && var.installation.server_id == null && can(regex("^[1-9][0-9]*$", var.installation.snapshot)))
     )
     error_message = "Expected one funded private installation with pinned VPN peers, egress relay and either a snapshot or a retained server."
@@ -53,7 +59,7 @@ data "hcloud_server" "existing" {
   id    = local.cfg.server_id
   lifecycle {
     postcondition {
-      condition     = self.server_type == local.cfg.size && self.name == local.cfg.name && self.location == local.cfg.location && self.delete_protection && self.rebuild_protection
+      condition     = self.id == local.cfg.server_id && can(cidrnetmask("${self.ipv4_address}/32")) && self.server_type == local.cfg.size && self.name == local.cfg.name && self.location == local.cfg.location && self.delete_protection && self.rebuild_protection
       error_message = "Unexpected or unprotected server. Stop and reconcile the inventory."
     }
   }
@@ -118,13 +124,25 @@ resource "hcloud_firewall_attachment" "existing" {
   count       = local.adopt ? 1 : 0
   firewall_id = hcloud_firewall.vpn.id
   server_ids  = [local.server_id]
-  lifecycle { prevent_destroy = true }
+  lifecycle {
+    prevent_destroy = true
+    precondition {
+      condition     = length(data.hcloud_server.existing[0].firewall_ids) <= 1 && alltrue([for id in data.hcloud_server.existing[0].firewall_ids : id == tonumber(hcloud_firewall.vpn.id)])
+      error_message = "Other attached firewalls require reconciliation before takeover."
+    }
+  }
 }
 resource "hcloud_server_network" "node" {
   server_id = local.server_id
   subnet_id = hcloud_network_subnet.host.id
   ip        = cidrhost(hcloud_network_subnet.host.ip_range, 2)
-  lifecycle { prevent_destroy = true }
+  lifecycle {
+    prevent_destroy = true
+    precondition {
+      condition     = local.adopt ? alltrue([for n in data.hcloud_server.existing[0].network : n.network_id == tonumber(hcloud_network.private.id) && n.ip == cidrhost(hcloud_network_subnet.host.ip_range, 2) && length(n.alias_ips) == 0]) : true
+      error_message = "Reconcile unexpected private networks and addresses before takeover."
+    }
+  }
 }
 output "private_inventory" {
   sensitive = true

@@ -136,3 +136,7 @@ The two files in `.local/release-…` are owner-read-only for the exercise. A fi
 | Expansion | Compare expected and observed recipients, unknowns, delivery lag, safety holds and provider invoice. Verify support coverage before adding critical traffic or an external organization. |
 
 Incident response and rollback belong to [recovery](../runbooks/recovery.md). Future delivery automation should retain the test report and immutable artifact reference for each decision. No release step should require dumping customer payloads.
+
+## M4d-01 and M4d-06 · Ordered upgrade
+
+The [staff 002 instructions](#staff-schema-002) describe the prior release. Keep its original twelve ledger rows. With old writers, panel, sync and external admission stopped, verify an off-host recovery point. Append [staff 003](../../db/staff/003.sql) then [service 011](../../db/011.sql) once as migration owner. Refresh all grant files after the migrations. Confirm positions 13–14, service 11, staff 3, bundle digest and role checks. Service-only deployments apply only 011 after 010. Keep the portal, worker and API closed while reconciling prior controls. A release which ignores the new binding head cannot be used for rollback. [Private setup](../runbooks/private.md) describes signed publication and the hold path.

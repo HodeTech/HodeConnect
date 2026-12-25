@@ -6,20 +6,21 @@ import { fingerprint, fullScope } from "../platform/plan.js";
 import { scope, type App, type Caller } from "./registry.js";
 import { Problem } from "../messages/model.js";
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const counter = z.int().positive().max(2147483647);
 const policy = z.strictObject({
   scope: fullScope,
   registry: hash,
-  epoch: z.int().positive(),
+  epoch: counter,
   issuer: hash,
   validUntil: z.iso.datetime(),
   mode: z.enum(["check", "active"]),
-  revision: z.int().positive(),
+  revision: counter,
   proposal: hash,
   trust: hash,
 });
 const leaf = z.strictObject({
   policy: hash,
-  generation: z.int().positive(),
+  generation: counter,
   notBefore: z.iso.datetime(),
   expires: z.iso.datetime(),
   certificate: hash,
@@ -41,6 +42,13 @@ const record = z.strictObject({
 type Binding = z.infer<typeof record> & { digest: string };
 const current = new WeakMap<App, Binding>();
 export const binding = (app: App) => current.get(app);
+const pairPin = ({
+  certificate,
+  credential,
+}: {
+  certificate: string;
+  credential: string;
+}) => fingerprint({ certificate, credential });
 function signed(pem: string, data: unknown, signature: string) {
   const key = createPublicKey(pem);
   if (
@@ -104,7 +112,8 @@ export function verifyBinding(
   }
   if (
     l.previous &&
-    (Date.parse(l.previous.until) <= start ||
+    (l.generation === 1 ||
+      Date.parse(l.previous.until) <= start ||
       Date.parse(l.previous.until) > Math.min(start + 900000, end) ||
       l.previous.certificate === l.certificate ||
       l.previous.credential === l.credential)
@@ -119,6 +128,10 @@ export function installBinding(
     : never
 ) {
   const verified = verifyBinding(app, ...args);
+  if (verified.leaf.previous) Object.freeze(verified.leaf.previous);
+  Object.freeze(verified.leaf);
+  Object.freeze(verified.policy);
+  Object.freeze(verified);
   current.set(app, verified);
   return verified;
 }
@@ -145,18 +158,22 @@ export async function bound(
   const state = binding(app);
   const row = (
     await db.query(
-      "select digest,mode,expires>clock_timestamp() valid from hm_binding where scope=$1 order by generation desc limit 1",
+      "select digest,mode,generation,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
       [scope(app)],
     )
   ).rows[0];
   if (!row && !state) return;
   if (
     !state ||
-    !row?.valid ||
+    !row ||
     state.digest !== row.digest ||
+    state.leaf.generation !== row.generation ||
+    Date.parse(state.leaf.expires) !== +row.expires ||
+    Date.parse(state.leaf.notBefore) > +row.observed ||
+    +row.expires <= +row.observed ||
     state.policy.mode !== row.mode ||
     (!check && row.mode !== "active") ||
-    (caller && (!caller.peer || !matchPeer(caller, caller.peer, Date.now())))
+    (caller && (!caller.peer || !matchPeer(caller, caller.peer, +row.observed)))
   )
     throw new Problem(403, "forbidden");
 }
@@ -173,15 +190,39 @@ export async function publishBinding(pool: Pool, app: App) {
     );
     const old = (
       await db.query(
-        "select digest,generation from hm_binding where scope=$1 order by generation desc limit 1",
+        "select digest,generation,pair,epoch,mode,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
         [s],
       )
     ).rows[0];
-    if (old?.digest !== b.digest)
+    if (old?.digest !== b.digest) {
+      // An overlap can carry only the last live identity forward, and never
+      // extend its approved lifetime or promote a check-only identity.
+      const previous = b.leaf.previous;
+      if (
+        previous &&
+        (!old ||
+          old.pair !== pairPin(previous) ||
+          old.epoch !== b.policy.epoch ||
+          old.mode !== b.policy.mode ||
+          Date.parse(previous.until) > +old.expires ||
+          +old.observed >= Date.parse(previous.until))
+      )
+        throw Error("Unapproved overlap");
       await db.query(
-        "insert into hm_binding(scope,generation,digest,expires,mode) values($1,$2,$3,$4,$5)",
-        [s, b.leaf.generation, b.digest, b.leaf.expires, b.policy.mode],
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode) values($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        [
+          s,
+          b.leaf.generation,
+          b.digest,
+          pairPin(b.leaf),
+          b.policy.epoch,
+          b.policy.revision,
+          b.policy.proposal,
+          b.leaf.expires,
+          b.policy.mode,
+        ],
       );
+    } else if (+old.observed >= +old.expires) throw Error("Expired binding");
     await db.query("commit");
   } catch (e) {
     await db.query("rollback").catch(() => {});

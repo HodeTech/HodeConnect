@@ -9,8 +9,11 @@ import {
   writeFileSync,
   readFileSync,
   rmSync,
+  symlinkSync,
+  renameSync,
+  chmodSync,
 } from "node:fs";
-import { certificate } from "./machine.mjs";
+import { certificate, renewIfDue } from "./machine.mjs";
 import { randomToken } from "../dist/src/access/registry.js";
 test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hc-agent-"));
@@ -22,8 +25,14 @@ test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) =
       cwd: dir,
       stdio: ["ignore", "pipe", "ignore"],
     });
+  save(
+    "ca.cnf",
+    "[req]\ndistinguished_name=dn\nx509_extensions=lab_ca\n[dn]\n[lab_ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n",
+  );
   ssl(
     "req",
+    "-config",
+    "ca.cnf",
     "-new",
     "-x509",
     "-newkey",
@@ -39,6 +48,7 @@ test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) =
     "/CN=lab",
   );
   save("ca.pem", readFileSync(join(dir, "ca.tmp")));
+  save("issuer.pem", readFileSync(join(dir, "ca.tmp")));
   mkdirSync(join(dir, "versions"), { mode: 0o700 });
   for (const name of ["role-id", "wrap", "bao-ca.pem", "agent-token"])
     save(name, randomToken());
@@ -86,12 +96,89 @@ test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) =
   };
   const a = await certificate(dir, "enroll", send);
   await assert.rejects(certificate(dir, "enroll", send), /consumed/);
-  const b = await certificate(dir, "renew", send),
-    c = await certificate(dir, "renew", send);
-  assert.equal(new Set([a, b, c].map((x) => x.certificate)).size, 3);
+  mkdirSync(join(dir, "active"), { mode: 0o700 });
+  save("active/status.json", JSON.stringify(a));
+  const noCall = async () => assert.fail("Unnecessary enrollment");
+  assert.equal(await renewIfDue(dir, noCall), undefined);
+  const due = Date.parse(a.renewAt);
+  const b = await renewIfDue(dir, send, due);
+  assert.equal(await renewIfDue(dir, noCall, due + 300000), undefined);
   await assert.rejects(
-    certificate(dir, "renew", async () => {
-      throw Error("offline");
+    renewIfDue(dir, noCall, Date.parse(a.expires) - 3600000),
+    /overdue/,
+  );
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(dir, "active", "status.json"))),
+    a,
+  );
+  for (const file of [
+    "client-key.pem",
+    "client.pem",
+    "ca.pem",
+    "token",
+    "verifier",
+  ])
+    assert.ok(readFileSync(join(dir, "versions", b.certificate, file)).length);
+  save("active/status.json", JSON.stringify(b));
+  await assert.rejects(
+    renewIfDue(
+      dir,
+      async () => {
+        throw Error("offline");
+      },
+      Date.parse(b.renewAt),
+    ),
+    /offline/,
+  );
+  const c = await renewIfDue(dir, send, Date.parse(b.renewAt));
+  assert.equal(new Set([a, b, c].map((x) => x.certificate)).size, 3);
+  save("active/status.json", JSON.stringify(c));
+  const versions = join(dir, "versions");
+  save(
+    "profile.json",
+    JSON.stringify({
+      origin: "https://bao.example.org",
+      role: "product",
+      name,
+      kind: "server",
     }),
   );
+  await assert.rejects(certificate(dir, "renew", send));
+  save("ext", "extendedKeyUsage=serverAuth\nsubjectAltName=DNS:" + name + "\n");
+  const server = await certificate(dir, "renew", send);
+  for (const name of ["cert.pem", "key.pem"])
+    assert.ok(readFileSync(join(versions, server.certificate, name)).length);
+  assert.throws(
+    () => readFileSync(join(versions, server.certificate, "token")),
+    { code: "ENOENT" },
+  );
+  chmodSync(versions, 0o755);
+  await assert.rejects(
+    renewIfDue(dir, noCall, Date.parse(c.renewAt)),
+    /private versions/,
+  );
+  chmodSync(versions, 0o700);
+  renameSync(versions, versions + "-old");
+  symlinkSync(versions + "-old", versions);
+  await assert.rejects(
+    renewIfDue(dir, noCall, Date.parse(c.renewAt)),
+    /private versions/,
+  );
+});
+
+test("M4d-05 | transient AWS broker output preserves the canary session pin", async () => {
+  const { session } = await import("./role-session.mjs");
+  const result = {
+    Version: 1,
+    AccessKeyId: "ASIA" + "X".repeat(16),
+    SecretAccessKey: randomToken(),
+    SessionToken: randomToken(),
+    Expiration: new Date(Date.now() + 300000).toISOString(),
+  };
+  assert.equal(session(result).pin.length, 64);
+  assert.throws(() => session({ ...result, AccessKeyId: "permanent" }));
+  assert.throws(() =>
+    session({ ...result, Expiration: new Date().toISOString() }),
+  );
+  assert.throws(() => session({ ...result, SessionToken: "" }));
 });

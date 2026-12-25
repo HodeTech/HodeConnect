@@ -207,10 +207,20 @@ const base = z.strictObject({
   owner: slug,
   approval_until: z.iso.datetime(),
 });
-const peer = z.cidrv4().refine((x) => x.endsWith("/32"));
+// Keep single-host checks aligned with the independently usable OpenTofu input.
+const peer = z
+  .cidrv4()
+  .refine(
+    (x) =>
+      x.endsWith("/32") &&
+      !/^(0|10|127|169[.]254|172[.](1[6-9]|2[0-9]|3[01])|192[.]168|100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|22[4-9]|2[3-5][0-9])[.]/.test(
+        x,
+      ),
+  );
 const single = base.omit({ snapshot: true }).extend({
+  network: base.shape.network.refine((x) => x !== "10.238.0.0/16"),
   size: z.enum(["cx23", "cx33"]),
-  name: z.string().regex(/^[a-zA-Z0-9-]{1,63}$/),
+  name: z.string().regex(/^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/),
   staff: peer,
   product: peer,
   egress: peer,

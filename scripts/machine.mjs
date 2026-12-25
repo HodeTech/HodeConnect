@@ -2,10 +2,11 @@
 import { execFileSync } from "node:child_process";
 import {
   mkdtempSync,
+  mkdirSync,
+  lstatSync,
   writeFileSync,
   renameSync,
   rmSync,
-  statSync,
 } from "node:fs";
 import { request } from "node:https";
 import { join } from "node:path";
@@ -58,10 +59,27 @@ function post(origin, ca, path, body, token) {
     req.end(JSON.stringify(body));
   });
 }
+function versions(dir) {
+  const target = join(dir, "versions");
+  const info = lstatSync(target);
+  if (!info.isDirectory() || info.uid !== process.getuid() || info.mode & 0o077)
+    throw Error("Expected a private versions directory");
+  return target;
+}
 export async function certificate(dir, mode, send = post) {
+  z.enum(["enroll", "renew"]).parse(mode);
+  const target = versions(dir);
   const read = (name) => protectedFile(join(dir, name));
   const conf = profile.parse(decode(read("profile.json")));
   const ca = read("bao-ca.pem");
+  const pem = read("ca.pem");
+  const issuer = new X509Certificate(read("issuer.pem"));
+  const currentAuthority = (cert) =>
+    cert.ca &&
+    Date.parse(cert.validFrom) <= Date.now() &&
+    Date.parse(cert.validTo) > Date.now();
+  if (!currentAuthority(issuer) || !currentAuthority(new X509Certificate(pem)))
+    throw Error("Expected current issuing and peer authorities");
   const call = (path, body, token) =>
     send(conf.origin, ca, "/v1/" + path, body, token);
   // Wrapping tokens are consumed by the independent secret service exactly once.
@@ -79,11 +97,10 @@ export async function certificate(dir, mode, send = post) {
       ).auth.client_token
     : read("agent-token").toString().trim();
   if (!session) throw Error();
-  const target = join(dir, "versions");
-  if (statSync(target).mode & 0o077) throw Error();
   const draft = mkdtempSync(join(target, ".pending-"));
   try {
-    const key = join(draft, "key.pem");
+    const client = conf.kind === "client";
+    const key = join(draft, client ? "client-key.pem" : "key.pem");
     writeFileSync(key, "", { flag: "wx", mode: 0o600 });
     const csr = execFileSync(
       "/usr/bin/openssl",
@@ -102,7 +119,6 @@ export async function certificate(dir, mode, send = post) {
       ],
       { stdio: ["ignore", "pipe", "ignore"], timeout: 5000 },
     ).toString();
-    const client = conf.kind === "client";
     const answer = await call(
       "pki/sign/" + conf.role,
       {
@@ -116,10 +132,11 @@ export async function certificate(dir, mode, send = post) {
     const cert = new X509Certificate(answer.data.certificate);
     const start = Date.parse(cert.validFrom),
       end = Date.parse(cert.validTo);
-    const pem = read("ca.pem");
     if (
       !cert.checkPrivateKey(createPrivateKey(protectedFile(key))) ||
-      !cert.verify(new X509Certificate(pem).publicKey) ||
+      !cert.checkIssued(issuer) ||
+      !cert.verify(issuer.publicKey) ||
+      end > Date.parse(issuer.validTo) ||
       cert.ca ||
       cert.subjectAltName !== "DNS:" + conf.name ||
       cert.keyUsage?.join(",") !==
@@ -134,7 +151,11 @@ export async function certificate(dir, mode, send = post) {
     const save = (name, bytes) =>
       writeFileSync(join(draft, name), bytes, { flag: "wx", mode: 0o400 });
     save("ca.pem", pem);
-    save("cert.pem", cert.toString());
+    const chain =
+      issuer.checkIssued(issuer) && issuer.verify(issuer.publicKey)
+        ? cert.toString()
+        : cert.toString() + "\n" + issuer.toString();
+    save(client ? "client.pem" : "cert.pem", chain);
     const result = {
       certificate: cert.fingerprint256.replaceAll(":", "").toLowerCase(),
       expires: cert.validTo,
@@ -153,19 +174,53 @@ export async function certificate(dir, mode, send = post) {
     throw e;
   }
 }
+// The controller supplies a read-only copy of the last approved status.
+// Reserve each renewal before contacting the CA. A crash after issuance
+// leaves a hold for independent reconciliation, never an automatic promotion.
+export async function renewIfDue(dir, send = post, now = Date.now()) {
+  const active = z
+    .strictObject({
+      certificate: z.string().regex(/^[a-f0-9]{64}$/),
+      expires: z.string(),
+      renewAt: z.iso.datetime(),
+    })
+    .parse(decode(protectedFile(join(dir, "active", "status.json"))));
+  const expiry = Date.parse(active.expires),
+    due = Date.parse(active.renewAt);
+  if (!(due < expiry && now < expiry))
+    throw Error("Identity must be re-enrolled");
+  if (now < due) return;
+  const hold = join(versions(dir), ".renew-" + active.certificate);
+  try {
+    mkdirSync(hold, { mode: 0o700 });
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+    const candidate = decode(protectedFile(join(hold, "candidate.json")));
+    if (Date.parse(candidate.expires) > now && expiry > now + 7200000) return;
+    throw Error("Publication overdue");
+  }
+  let candidate;
+  try {
+    candidate = await certificate(dir, "renew", send);
+  } catch (e) {
+    rmSync(hold, { recursive: true, force: true });
+    throw e;
+  }
+  writeFileSync(join(hold, "candidate.json"), JSON.stringify(candidate), {
+    flag: "wx",
+    mode: 0o400,
+  });
+  return candidate;
+}
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.umask(0o077);
   try {
     const dir = process.env.HC_AGENT_DIR;
     const mode = z.enum(["enroll", "renew"]).parse(process.argv[2]);
     if (!dir?.startsWith("/")) throw Error();
-    if (mode === "renew") {
-      const last = decode(protectedFile(join(dir, "active", "status.json")));
-      const valid = z.iso.datetime().parse(last.renewAt);
-      if (Date.parse(valid) > Date.now()) process.exit(0);
-    }
-    await certificate(dir, mode);
-    console.log("Staged identity requires verified publication");
+    const staged =
+      mode === "renew" ? await renewIfDue(dir) : await certificate(dir, mode);
+    if (staged) console.log("Staged identity requires verified publication");
   } catch {
     console.error("Identity renewal held");
     process.exitCode = 1;

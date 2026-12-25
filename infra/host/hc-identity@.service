@@ -1,5 +1,6 @@
 [Unit]
 Description=Refresh HodeConnect identity for %i
+Wants=network-online.target
 After=network-online.target
 [Service]
 Type=oneshot
@@ -10,6 +11,10 @@ WorkingDirectory=/opt/hc-agent
 Environment=HC_AGENT_DIR=/run/hc-agent/%i
 ExecStart=/usr/bin/node scripts/machine.mjs renew
 NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictSUIDSGID=true
+LockPersonality=true
+LimitCORE=0
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
