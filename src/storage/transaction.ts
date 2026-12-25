@@ -260,6 +260,8 @@ export class Transactions {
     await this.run(app, async (t) => {
       const publish = !this.deployment || this.deployment.role === "api";
       if (this.deployment?.role !== "intake")
+        await bound(t.db, app, undefined, true);
+      if (this.deployment?.role !== "intake")
         await authorizeKeys(t, this.vault, publish);
       if (publish) {
         await activate(t, app);

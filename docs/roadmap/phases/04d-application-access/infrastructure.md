@@ -157,3 +157,5 @@ flowchart LR
 **İlk inceleme · b3d55fa.** Önceki eşin kalan ömrü, tek aday, yanlış sunucu, ek güvenlik duvarı, ağ çakışması ve bütçe düzeltildi. 186 hizmet testi, iki aracı testi, sekiz tek VM ve üç eski plan testi geçti. Saha aracısında bao-ca.pem kasa için, issuer.pem imzalayan otorite için, ca.pem karşı tarafı doğrulamak içindir. active/status.json denetimli sürüm dizininde ve versions yalnız aracıya açık 0700 olmalıdır. Kesilmiş aday işlemini uzlaştırmadan tekrar başlatma.
 
 **İkinci inceleme · 8a43f5c.** Tek haklı ek çiftler, aynı politika ile örtüşme, yayın tetikleyicisi, AWS aracı dizini, gözlem kurulumu ve geri yükleme düzeltildi. Eski 14 tablo varsayımı yalıtılmış geri yüklemede durdu. 15 korumalı tabloda denetimle tekrar geçti. 186 hizmet ve üç araç testi geçti. Sunucu EKU testi zaten vardı. SES tek sertifika onayını korur. Geçişi durdurup yeni imzalı canary değerlendirmesi gerekir. Otomatik anahtar teslimi tek başına canlı geçiş değildir.
+
+M4d-06 · İkinci tur ek kontrolü. Eski API kaydının açılışta katalog veya limit yazmasını da engelle. İlk kapalı kurulum ve TCP aktarımı için [özel kurulum](../../../runbooks/private.md) sırasını izle.

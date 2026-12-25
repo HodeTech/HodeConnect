@@ -1286,6 +1286,7 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   await publishBinding(platform, app);
   await publishBinding(platform, app);
   await write.describe(oldClient);
+  await assert.rejects(write.ready(structuredClone(app)));
   load(proof(2, latest, { ...overlap, until: iso(now + 500000) }));
   await assert.rejects(publishBinding(platform, app), /Unapproved overlap/);
   load(proof(2, latest, { ...overlap, certificate: digest("other") }));
