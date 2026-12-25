@@ -35,9 +35,9 @@ Bugün [özel API](../../../runbooks/private.md) açılışta dosyadan yüklenen
 | M4d-04 | blocked | Altyapı. Tek CX23 üretim profili, mevcut makinenin devri, özel ağ, VPN, trafik kuralları, maliyet ve CX33 geçişi | T16, T40, T52, T60 | [Ağ ve kurulum](infrastructure.md) |
 | M4d-05 | blocked | Platform ve güvenlik. Merkezi sır yönetimi, ilk kimlik teslimi, süreli API anahtarları ve Hetzner iş yüklerine geçici AWS rolleri | T12, T19, T53 | [Sır yaşam döngüsü](infrastructure.md) |
 | M4d-06 | blocked | Kimlik ve backend. İstemci ve sunucu sertifikası, otomatik yenileme, sürümlü kimlik doğrulaması ve süre sonu | T01, T09, T54 | [Sertifika yenileme](infrastructure.md) |
-| M4d-07 | planned | Alan adı sahibi ve teslimat. Hostinger kayıt farkı, doğrulama, DKIM, SPF, DMARC, dönüş ve gerçek yanıt yolu | T14, T15, T55 | [DNS seçenekleri](providers.md) |
-| M4d-08 | planned | Backend ve operasyon. Uygulama ve ortam için sürümlü sağlayıcı seçimi, uygunluk, geçmiş bağlar ve geri alma | T06, T18, T19, T56 | [Sağlayıcı seçimi](providers.md) |
-| M4d-09 | planned | Finans, platform ve operasyon. Eşzamanlı kota, bütçe, SES hesap sınırları, geri bildirim ve sandbox sonrası test ayrımı | T11, T13, T15, T57 | [SES ve maliyet](providers.md) |
+| M4d-07 | blocked | Alan adı sahibi ve teslimat. Hostinger kayıt farkı, doğrulama, DKIM, SPF, DMARC, dönüş ve gerçek yanıt yolu | T14, T15, T55 | [DNS seçenekleri](providers.md) |
+| M4d-08 | blocked | Backend ve operasyon. Uygulama ve ortam için sürümlü sağlayıcı seçimi, uygunluk, geçmiş bağlar ve geri alma | T06, T18, T19, T56 | [Sağlayıcı seçimi](providers.md) |
+| M4d-09 | blocked | Finans, platform ve operasyon. Eşzamanlı kota, bütçe, SES hesap sınırları, geri bildirim ve sandbox sonrası test ayrımı | T11, T13, T15, T57 | [SES ve maliyet](providers.md) |
 | M4d-10 | planned | Ürün entegrasyonu. Gerçek istemci yolunu gönderimsiz doğrulama, kurulum çıktısı, bağlantı durumu ve tanı | T09, T23, T58 | [Ürün bağlantısı](qualification.md) |
 | M4d-11 | planned | Operasyon ve güvenlik. Kalıcı durdurma, anahtar ve sertifika iptali, erişim geçmişi, bağımsız alarm ve yeniden açma | T05, T12, T16, T59 | [Olay yönetimi](qualification.md) |
 | M4d-12 | planned | Yayın, veri, UX ve bağımsız inceleyen. Kapalı kurulum, kesinti, yedekten dönüş, iki ürün provası ve entegrasyon kararı | T17, T46, T47, T48, T60 | [Saha kabulü](qualification.md) |

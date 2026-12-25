@@ -1,3 +1,4 @@
+import { providerPreview } from "../access/provider.js";
 import { z } from "zod";
 import type { Pool } from "pg";
 import { control, ControlConflict } from "../access/control.js";
@@ -86,7 +87,11 @@ export class Work {
     private operator: Pool,
     private invoices: () => unknown,
     private call: (path: string, options: RequestInit) => Promise<Response>,
+    private proof?: () => unknown,
   ) {}
+  preview() {
+    return providerPreview(this.app, this.proof?.());
+  }
   async entitlements() {
     const db = await this.data.connect();
     try {

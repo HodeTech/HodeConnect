@@ -250,3 +250,7 @@ Yönetici Uygulamalar ekranında kendi ortamı için taslak kaydedebilir. Yeni k
 ## M4d-04…06
 
 Yeni özel profilde her isteğe X-HodeConnect-Expected-Scope ekleyin. Denetim modunda yalnız keşif çağrısı yapılabilir. API anahtarı ve istemci sertifikasını aynı sürümden birlikte yükleyin. Önce yeni bağlantıyı doğrulayın. Eski dosyaları geri getirerek iptali geri alamazsınız. [Geçiş koşulları](../roadmap/phases/04d-application-access/infrastructure.md).
+
+## M4d-07…09
+
+Seçili uygulamanın şablon listesi onaylı içerik sürümlerine ve dile daralır. Sağlayıcı ve maliyet sınırını istemci belirlemez. Rota değişiminde aynı iş anahtarı ve aynı gövdeyle sorgula. Yeni sağlayıcıya ikinci bir niyet açma. Gönderici alanı ve yanıt adresinin kabulü için [işletim adımlarını](../runbooks/private.md) izle.

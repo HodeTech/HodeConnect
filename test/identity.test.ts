@@ -225,10 +225,8 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     [subject],
   );
   const targetToken = await login(p, installed, "backup", now(), "");
-  const targetWork = {
-    entitlements: work.get(scope)!.entitlements,
-    app: { ...work.get(scope)!.app, app: "worker", catalog: undefined },
-  } as unknown as Work;
+  const { installedWork, switchRoute } = await import("./provider-fixture.js");
+  const targetWork = installedWork(subject);
   const targetService = new Service(
     p,
     installed,
@@ -253,6 +251,19 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   await assert.rejects(p.query("delete from staff.proposal"));
   await assert.rejects(p.query("update staff.proposal set spec='{}'"));
   assert.equal((await p.query("select * from staff.application")).rowCount, 0);
+  await switchRoute(
+    targetWork,
+    generation,
+    async (revision, spec) => {
+      const envelope = req({ ...save, revision, spec, submit: true }, subject);
+      const result = await targetService.execute(targetToken, envelope);
+      return {
+        operation: envelope.operation,
+        digest: (result.body as any).digest,
+      };
+    },
+    () => exportArchive(archive, generation, async () => {}),
+  );
   const profile = { action: "profile" };
   const members = { action: "members", status: "all", search: "" };
   const list = await read(admin, members);

@@ -18,7 +18,7 @@ import { ensureCurrent } from "./catalog.js";
 import { canaryContent, pinned, type Binding } from "./library.js";
 import { randomInt } from "node:crypto";
 import { type App } from "../access/registry.js";
-import { bound } from "../access/binding.js";
+import { bound, specFor } from "../access/binding.js";
 import { policy } from "../access/control.js";
 import { Vault, opaque } from "../access/vault.js";
 import { Problem } from "../messages/model.js";
@@ -38,6 +38,7 @@ import {
 import type { DispatchResult } from "../../contracts/provider.js";
 type Job = Row &
   Binding & {
+    secondary: boolean;
     safety_tags: string[];
     content_revoked: boolean;
     payload_version: number;
@@ -105,13 +106,20 @@ async function nextJob(
     app.route.type === "ses-canary"
       ? "and (state='retry_wait' or not exists(select 1 from hm_message where scope=$1 and state='retry_wait'))"
       : "";
+  const spec = specFor(app);
+  const params: unknown[] = [s, waiting, now, skipped];
+  let filter = "";
+  if (spec) {
+    params.push(spec.grants, spec.copies, spec.keys.includes("messages.write"));
+    filter +=
+      " and grant_ref=any($5::text[]) and (not has_copies or $6) and $7 and policy_revision is not null";
+  }
+  if (target !== undefined) filter += " and id=$" + params.push(target);
   return (
     await db.query<Job>(
-      `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags from hm_message where scope=$1 and state=any($2)
-   ${retryOnly} and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${target === undefined ? "" : "and id=$5"} order by priority,due,id limit 1 for update`,
-      target === undefined
-        ? [s, waiting, now, skipped]
-        : [s, waiting, now, skipped, target],
+      `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags,secondary from hm_message where scope=$1 and state=any($2)
+   ${retryOnly} and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${filter} order by priority,due,id limit 1 for update`,
+      params,
     )
   ).rows[0];
 }
@@ -205,13 +213,25 @@ async function reserveMail(
     await move(t, r, "expired", "expiry");
     return;
   }
+  // The shared application pool is locked above. Reuse its historical usage,
+  // including opening balances and unsettled attempts from older policies.
+  const spec = specFor(app);
+  if (spec) {
+    const ok = await db.query(
+      `select from hm_window() where daily<$1
+       and opening+(ledger#>>'{held,micros}')::bigint+(ledger#>>'{debit,micros}')::bigint+$2::bigint<=$3
+       and not exists(select from hm_ledger where scope=$4 and created>$5::timestamptz-interval '1 second' offset $6 limit 1)`,
+      [spec.day, cost, spec.monthlyMicros, t.s, t.now, spec.second - 1],
+    );
+    if (!ok.rowCount) return { deferred: r.profile };
+  }
   if (
     t.now < r.due ||
     !(await reserve(t, limits, r.id, r.profile, mail, bytes))
   )
     return { deferred: r.profile };
   await move(t, r, "dispatching", "dispatch", { attempt });
-  return { ...mail, traceParent: r.trace_parent };
+  return { ...mail, secondary: r.secondary, traceParent: r.trace_parent };
 }
 async function retry(t: Tx, r: Row, due: Date) {
   const dispute = await t.db.query(

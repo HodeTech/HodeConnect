@@ -220,6 +220,13 @@ async function main() {
           (async () => {
             throw Error();
           }),
+        () => {
+          try {
+            return json(join("providers", s));
+          } catch {
+            return null;
+          }
+        },
       ),
     );
   }

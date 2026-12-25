@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4d-07…09** · [İmzalı uygulama talebi, iki sentetik rota, DNS ve tahsis denetimi](docs/roadmap/phases/04d-application-access/providers.md)
+
 - **M4d-04…06** · [Protected single-node profile, gated access generations and staged workload certificates](docs/roadmap/phases/04d-application-access/infrastructure.md)
 
 - **M4d-01…03** · [Scoped application drafts, immutable requests and the bilingual setup flow](docs/roadmap/phases/04d-application-access/portal.md)

@@ -12,9 +12,14 @@ export async function dispatch(
 ) {
   const job = await store.claim(app, port.features.maxEncodedBytes, target);
   if (!job) return false;
-  const { traceParent, ...mail } = job;
+  const { traceParent, secondary, ...mail } = job;
   let fence;
   try {
+    if (secondary) {
+      if (app.route.type !== "sink" || !(port instanceof Sink))
+        throw Error("Missing pinned adapter");
+      port = new Sink("other");
+    }
     fence = await store.fence(app, mail.attemptId);
   } catch (error) {
     // Only this caller knows that sendOnce has never started.

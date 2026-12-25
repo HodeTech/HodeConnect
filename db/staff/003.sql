@@ -24,4 +24,14 @@ create policy visible on staff.application using (
  (anchor=current_setting('hc.anchor',true) and creator::text=current_setting('hc.creator',true))
 );
 create policy visible on staff.proposal using (exists(select from staff.application a where a.scope=proposal.scope));
+-- Release reader sees only the latest archived request for this scope.
+create view staff.requested with (security_barrier=true) as
+ select a.scope,a.revision,p.digest,p.generation,p.operation
+ from staff.application a join staff.proposal p using(scope,revision)
+ join staff.install i on i.generation=p.generation
+ where a.scope=current_setting('hc.anchor',true) and a.anchor=a.scope
+ and a.phase='requested' and p.phase=a.phase and not i.locked and not i.readonly
+ and i.synced between clock_timestamp()-interval '60 seconds' and clock_timestamp()
+ and exists(select from staff.event e join staff.archived r using(seq)
+ where e.operation=p.operation and e.action='applicationSave' and e.scope=a.scope and e.outcome='applied');
 commit;

@@ -17,3 +17,5 @@ grant select on staff.creation to hc_panel;
 grant select,insert,update(anchor,revision,phase,updated) on staff.application to hc_panel;
 grant select,insert on staff.proposal to hc_panel;
 grant select,insert,delete on staff.creation to hc_sync;
+grant usage on schema staff to hm_platform;
+grant select on staff.requested to hm_platform;

@@ -1,6 +1,11 @@
 -- Append after staff 003 in the private deployment ledger. API and worker
 -- can compare pins, never mint, renew or erase one. Keep all generations.
 begin;
+alter table public.hm_message
+ add column secondary boolean not null default false,
+ add column policy_revision integer,
+ add column grant_ref text,
+ add column has_copies boolean not null default false;
 create table public.hm_binding (
  scope text not null references public.hm_stream(scope),
  generation integer not null check(generation>0),

@@ -134,6 +134,8 @@ async function originalReceipt(
     );
   }
 }
+import { specFor, binding as accessBinding } from "../access/binding.js";
+import { grantId } from "../access/proposal.js";
 export async function admit(
   t: Tx,
   paused: boolean,
@@ -169,6 +171,17 @@ export async function admit(
   )
     throw new Problem(403, "forbidden");
   const content = await selectContent(t, app, b);
+  const spec = specFor(app);
+  const grant =
+    content &&
+    grantId(app, content.base, b.template.locale, content.id, content.version);
+  if (
+    spec &&
+    (!grant ||
+      !spec.grants.includes(grant) ||
+      (list.length > 1 && !spec.copies))
+  )
+    throw new Problem(403, "forbidden");
   const jobs = await prepareJobs(t, app, b, list, vault);
   const now = (t.now =
     t.epoch !== undefined ? await primaryTime(db, clock) : new Date(clock()));
@@ -199,8 +212,8 @@ export async function admit(
     const state = suppressed ? "suppressed" : initialState;
     const result = await db.query<Row>(
       `insert into hm_message
-   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version,template_id,template_version,base_pin,initial_due)
-   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$13) returning ${columns}`,
+   (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,content_pin,safety_tags,payload_version,template_id,template_version,base_pin,initial_due,secondary,policy_revision,grant_ref,has_copies)
+   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$13,$23,$24,$25,$26) returning ${columns}`,
       [
         s,
         id,
@@ -224,6 +237,10 @@ export async function admit(
         content?.id ?? null,
         content?.version ?? null,
         content?.basePin ?? null,
+        spec?.route === "sink-secondary",
+        accessBinding(app)?.policy.revision ?? null,
+        grant ?? null,
+        list.length > 1,
       ],
     );
     messages.push(await emit(t, result.rows[0]!, "admission"));

@@ -98,17 +98,96 @@ export async function applications(ui, user, controls, navigate) {
         (inv.tariff?.revision ?? t("Kapasite tanımsız", "Capacity missing")),
     ),
     el("strong", budget(inv.limits)),
+    hint(
+      t("Eşzamanlı devir", "Concurrent handoffs") +
+        " · " +
+        inv.concurrent +
+        " / " +
+        t("Alıcı başına saatlik", "Hourly per recipient") +
+        " · " +
+        inv.recipientHour,
+    ),
     button(t("Teslimat raporu", "Delivery report"), () =>
       navigate("report", true),
     ),
   );
   const menu = box("row application-sections");
   const content = box("stack");
+  const senders = box(
+    "card",
+    h(t("Göndericiler ve DNS", "Senders and DNS")),
+    ...inv.senders.map((x) => el("strong", x.profile + " · " + x.domain)),
+    hint(
+      inv.routes.includes("sink")
+        ? t(
+            "İki yerel rota da gerçek posta göndermez. DNS kaydı gerekmez.",
+            "Both local routes are offline. No DNS records are required.",
+          )
+        : t(
+            "DKIM, DMARC, MAIL FROM, SPF ve yanıt kutusu birlikte doğrulanır. DNS değişikliği alan adı sahibine aittir.",
+            "Verify DKIM, DMARC, MAIL FROM, SPF and the reply mailbox together. Only the domain owner changes DNS.",
+          ),
+    ),
+    el("strong", inv.routes.join(" · ")),
+    hint(
+      t(
+        "Rota değişikliği yalnız yeni iletilere uygulanır. Otomatik geçiş kapalı.",
+        "Only new messages follow a route change. Automatic failover is off.",
+      ),
+    ),
+  );
+  if (!inv.routes.includes("sink")) {
+    const p = data.preview;
+    if (!p || !p.fresh)
+      senders.append(
+        el(
+          "strong",
+          t(
+            "Güncel kanıt yok. Yayın kapalı.",
+            "No current evidence. Publication blocked.",
+          ),
+        ),
+      );
+    if (p) {
+      senders.append(
+        hint(p.observed),
+        ...p.rows.map((row) =>
+          el(
+            "p",
+            row.domain +
+              " · " +
+              (row.errors.join(", ") ||
+                t("Kayıtlar eşleşiyor", "Records match")),
+          ),
+        ),
+      );
+      cap.append(
+        hint(
+          t("Hesabın gözlenen kalan hakkı", "Observed account headroom") +
+            " · " +
+            p.remaining +
+            " / 24h · " +
+            p.second +
+            " / s",
+        ),
+        el(
+          "strong",
+          t("Uygulamaya ayrılan", "Allocated to application") +
+            " · " +
+            p.ceiling.day +
+            " / 24h · " +
+            p.ceiling.second +
+            " / s",
+        ),
+      );
+    }
+  }
   const pages = [
     [t("Genel bakış ve API anahtarları", "Overview and API keys"), panel],
     ...(user.role === "admin"
       ? [[t("Şablon izinleri", "Template grants"), about]]
       : []),
+    [t("Göndericiler", "Senders"), senders],
     [t("Kota ve bütçe", "Quota and budget"), cap],
   ];
   function tab(i) {

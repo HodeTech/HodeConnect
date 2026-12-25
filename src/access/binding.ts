@@ -5,6 +5,8 @@ import { z } from "zod";
 import { fingerprint, fullScope } from "../platform/plan.js";
 import { scope, type App, type Caller } from "./registry.js";
 import { Problem } from "../messages/model.js";
+import { proposal } from "./proposal.js";
+import { eligible, evidence } from "./provider.js";
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const counter = z.int().positive().max(2147483647);
 const policy = z.strictObject({
@@ -16,6 +18,10 @@ const policy = z.strictObject({
   mode: z.enum(["check", "active"]),
   revision: counter,
   proposal: hash,
+  request: z
+    .strictObject({ operation: z.uuid(), generation: z.uuid(), spec: proposal })
+    .optional(),
+  provider: evidence.optional(),
   trust: hash,
 });
 import { bindingGuard, isolatedRole } from "./database.js";
@@ -48,6 +54,7 @@ const record = z.strictObject({
 });
 type Binding = z.infer<typeof record> & { digest: string };
 const current = new WeakMap<App, Binding>();
+export const specFor = (app: App) => binding(app)?.policy.request?.spec;
 export const binding = (app: App) => current.get(app);
 type ExtraSlots = z.infer<typeof extra>;
 const pairPin = ({
@@ -107,6 +114,22 @@ export function verifyBinding(
     end - start > 86400000
   )
     throw Error("Binding mismatch");
+  const request = p.request;
+  if ((p.mode === "active" && !request) || (p.provider && !request))
+    throw Error("Missing application policy");
+  if (request) {
+    if (
+      fingerprint({
+        scope: p.scope,
+        phase: "requested",
+        revision: p.revision,
+        ...request,
+      }) !== p.proposal ||
+      (p.mode === "active" &&
+        !eligible(app, request.spec, p.provider, now, end))
+    )
+      throw Error("Unapproved application policy");
+  }
   for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
     const seen = new Set<string>();
     for (const pair of [group, ...(group.extra ?? [])]) {
@@ -116,6 +139,7 @@ export function verifyBinding(
       if (
         !key ||
         key.scopes.length !== 1 ||
+        (request && !request.spec.keys.some((k) => k === key.scopes[0])) ||
         Date.parse(key.expiresAt) <
           ("until" in group ? Date.parse(group.until) : end)
       )
@@ -150,7 +174,13 @@ export function installBinding(
     }
   if (verified.leaf.previous) Object.freeze(verified.leaf.previous);
   Object.freeze(verified.leaf);
-  Object.freeze(verified.policy);
+  function freeze(x: unknown) {
+    if (x && typeof x === "object") {
+      Object.values(x).forEach(freeze);
+      Object.freeze(x);
+    }
+  }
+  freeze(verified.policy);
   Object.freeze(verified);
   current.set(app, verified);
   return verified;
@@ -210,6 +240,29 @@ export async function publishBinding(pool: Pool, app: App) {
   try {
     await db.query("begin;set local lock_timeout='3s'");
     const s = scope(app);
+    const request = b.policy.request;
+    if (request) {
+      await db.query("select pg_advisory_xact_lock_shared(78001,1)");
+      await db.query(
+        "select set_config('hc.anchor',$1,true),pg_advisory_xact_lock(78002,hashtext($1))",
+        [s],
+      );
+      if (
+        !(
+          await db.query(
+            "select from staff.requested where scope=$1 and revision=$2 and generation=$3 and operation=$4 and digest=$5",
+            [
+              s,
+              b.policy.revision,
+              request.generation,
+              request.operation,
+              b.policy.proposal,
+            ],
+          )
+        ).rowCount
+      )
+        throw Error("Missing current archived request");
+    }
     await db.query(
       "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock(hashtextextended($1,0))",
       [s],
@@ -228,6 +281,16 @@ export async function publishBinding(pool: Pool, app: App) {
         [s],
       )
     ).rows[0];
+    if (
+      b.policy.provider &&
+      !(
+        await db.query(
+          "select from (select clock_timestamp() t) q where t >= $1::timestamptz",
+          [b.policy.provider.observed],
+        )
+      ).rowCount
+    )
+      throw Error("Future observation");
     if (old?.digest !== b.digest) {
       // An overlap can carry only the last live identity forward, and never
       // extend its approved lifetime or promote a check-only identity.

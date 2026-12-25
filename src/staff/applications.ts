@@ -8,40 +8,8 @@ import { audit, Denied, reason, type DB } from "./common.js";
 import type { Actor } from "./session.js";
 import type { Boundary } from "./sync.js";
 
-const label = z
-  .string()
-  .trim()
-  .min(1)
-  .max(64)
-  .regex(/^[\p{L}\p{M}\p{N} ._()-]+$/u);
-const rights = z.enum([
-  "messages.write",
-  "messages.read",
-  "messages.cancel",
-  "events.read",
-  "templates.manage",
-]);
-const unique = <T>(v: T[]) => new Set(v).size === v.length;
-export const proposal = z.strictObject({
-  name: label,
-  team: label,
-  backup: label,
-  purpose: label,
-  grants: z.array(z.string().max(160)).max(32).refine(unique),
-  keys: z.array(rights).max(5).refine(unique),
-  copies: z.boolean(),
-  route: z.enum([
-    "sink",
-    "sink-secondary",
-    "ses-canary",
-    "ses-simulator",
-    "ses-test",
-    "ses-sandbox",
-  ]),
-  second: z.int().positive(),
-  day: z.int().positive(),
-  monthlyMicros: z.int().positive(),
-});
+import { proposal } from "../access/proposal.js";
+export { proposal };
 export const applications = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("applicationStatus"),
@@ -115,7 +83,24 @@ export function inventory(app: App, access: Access) {
     grants,
     keys,
     reply: app.support ? "support" : null,
-    routes: [app.route.type],
+    routes:
+      app.route.type === "sink" ? ["sink", "sink-secondary"] : [app.route.type],
+    senders: Object.entries(app.from).map(([profile, address]) => ({
+      profile,
+      domain: address!.split("@")[1]!.toLowerCase(),
+    })),
+    concurrent: configured
+      ? Math.min(
+          ...[
+            capacity.organization,
+            capacity.project,
+            capacity.sender,
+            capacity.provider,
+            capacity.application,
+          ].map((x) => x.concurrent),
+        )
+      : 0,
+    recipientHour: app.recipientLimitPerHour,
     limits: {
       second: limit("second"),
       day: limit("day"),
@@ -199,6 +184,7 @@ export async function manage(
     return {
       scope: a.scope,
       create,
+      preview: work.preview?.() ?? null,
       inventory: inventory(
         app,
         admin ? await work.entitlements() : { live: [], rights: [] },
@@ -234,6 +220,16 @@ export async function manage(
     return old.result;
   }
   validatePolicy(app, c.spec, installed, await work.entitlements());
+  if (installed && c.submit && app.route.type !== "sink") {
+    const preview = work.preview();
+    if (
+      !preview ||
+      preview.rows.some((x) => x.errors.length) ||
+      c.spec.day > preview.ceiling.day ||
+      c.spec.second > preview.ceiling.second
+    )
+      throw new Denied(422);
+  }
   const phase = c.submit ? (installed ? "requested" : "closed") : "draft";
   const revision = c.revision + 1;
   // First target-side edit transfers visibility to the installed scope. Its

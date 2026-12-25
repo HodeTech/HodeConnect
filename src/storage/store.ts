@@ -1,5 +1,5 @@
 import { profileLimits } from "../access/domains.js";
-import { bound } from "../access/binding.js";
+import { bound, specFor } from "../access/binding.js";
 import { policy } from "../access/control.js";
 import type {
   Feedback,
@@ -26,10 +26,27 @@ export class Store extends Transactions {
     return this.authorized(caller, null, async (t) => {
       ensureCurrent(t, caller.app);
       const live = await publishedContent(t, caller.app);
-      return capabilities(
+      const result = capabilities(
         caller,
         new Set(live.filter((row) => row.id === row.base).map((row) => row.id)),
       );
+      if (specFor(caller.app)) {
+        const visible = describeTemplates(
+          caller,
+          live.filter((r) => r.id === r.base),
+        ).templates;
+        result.templates = result.templates
+          .map((t) => ({
+            ...t,
+            locales: t.locales.filter((l) =>
+              visible.some(
+                (v) => v.sender.profile === t.sender && v.locale === l,
+              ),
+            ),
+          }))
+          .filter((t) => t.locales.length);
+      }
+      return result;
     });
   }
   templates(caller: Caller) {
@@ -113,6 +130,18 @@ export class Store extends Transactions {
       await bound(t.db, app);
       if (!app.enabled || (await policy(t.db, t.s)).paused)
         throw new Problem(503, "unavailable");
+      const spec = specFor(app);
+      if (
+        spec &&
+        (!spec.keys.includes("messages.write") ||
+          !(
+            await t.db.query(
+              "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and grant_ref=any($3::text[]) and (not has_copies or $4)",
+              [t.s, attempt, spec.grants, spec.copies],
+            )
+          ).rowCount)
+      )
+        throw new Problem(403, "forbidden");
       const r = await findAttempt(t, attempt);
       if (r?.attempt !== attempt || r.state !== "dispatching" || r.released)
         throw new Error("Stale dispatch");
