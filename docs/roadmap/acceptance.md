@@ -423,3 +423,9 @@ The 22 completed implementations remain `blocked` for field acceptance. [Product
 26 December 2026 · M2-09, M4d-13 · T08, T12, T17, T46. [Scoped restore regression](phases/02-hardening/operations.md#scoped-restore-fixture) reproduced the seed mismatch on 797d3aa. Full queued request equality passed locally before and after restore. The point-in-time rehearsal retained the write lock.
 
 26 December 2026 · M4d-02, M4d-04, M4d-13 · T50, T52, T57. [Management setup](phases/04d-application-access/production.md#ilk-kurulumda-bütçe-ve-ağ) checks fixed and selectable routes, saved proposal limits and the management firewall output. Local evidence only.
+
+## PR 5 merge
+
+26 December 2026 · M2-09, M4c-03, M4d-04, M4d-05, M4d-13 · T19, T41–42, T46, T52–54, T60. [PR 5](https://github.com/HodeTech/HodeConnect/pull/5) merged as [23e18b3](https://github.com/HodeTech/HodeConnect/commit/23e18b39191503547c2762bef04d150cc2867994). [Synthetic CI passed](https://github.com/HodeTech/HodeConnect/actions/runs/51853475178). [Main analysis passed](https://github.com/HodeTech/HodeConnect/runs/160312064306) after the owner [accepted the lab-only HTTP finding](phases/02-hardening/operations.md#pr-5-quality-gate). [Publication was skipped](https://github.com/HodeTech/HodeConnect/actions/runs/51854396193).
+
+The [field log](phases/04d-application-access/production.md#saha-geçişi) separates host, identity and restore checks from merge evidence. Post-merge template checks do not authorize a deployment. The owner still controls publication. Product access and delivery remain off.

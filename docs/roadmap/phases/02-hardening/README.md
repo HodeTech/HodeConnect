@@ -46,3 +46,5 @@
 **26 December 2026 · M2-09, M2-11.** [Main comparison](operations.md#main-comparison-for-pr-5) records the remaining error constructor change and recovery timing cases.
 
 **26 December 2026 · M2-09.** [Scoped restore fixture](operations.md#scoped-restore-fixture) aligns the queued data check with the submitted scope.
+
+26 December 2026 · M2-09 · [PR 5 main quality gate passed](operations.md#pr-5-quality-gate).

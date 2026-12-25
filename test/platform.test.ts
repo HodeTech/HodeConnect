@@ -173,6 +173,8 @@ test("M4d-04 | single-node peers use individual addresses outside reserved range
     approval_until: "2099-01-01T00:00:00Z",
     network: "10.2.0.0/16",
     staff: "192.0.2.1/32",
+    admin: "192.0.2.4/32",
+    link: "192.0.2.5/32",
     product: "198.51.100.1/32",
     egress: "203.0.113.1/32",
   };
@@ -197,12 +199,15 @@ test("M4d-04 | single-node peers use individual addresses outside reserved range
     "255.0",
   ]) {
     const value = host + ".0.1/32";
-    for (const key of ["staff", "product", "egress"])
+    for (const key of ["staff", "admin", "link", "product", "egress"])
       assert.equal(permits({ [key]: value }), false, value);
   }
   for (const host of ["172.15", "172.32", "100.63", "100.128"])
     assert.equal(permits({ staff: host + ".0.1/32" }), true, host);
-  assert.equal(permits({ product: "192.0.2.0/24" }), false);
+  for (const key of ["staff", "admin", "link", "product"]) {
+    assert.equal(permits({ [key]: "192.0.2.0/24" }), false);
+    assert.equal(permits({ [key]: undefined }), false);
+  }
   const closed = { ...installation, product: null };
   assert(inventory.safeParse({ installation: closed }).success);
   assert(

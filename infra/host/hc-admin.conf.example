@@ -1,0 +1,8 @@
+[Interface]
+Address = 10.238.40.1/32
+ListenPort = 51823
+PostUp = wg set %i private-key /run/hc-wireguard/%i.key
+
+[Peer]
+PublicKey = REPLACE_WITH_APPROVED_PEER_PUBLIC_KEY
+AllowedIPs = 10.238.40.10/32

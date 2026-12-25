@@ -266,6 +266,8 @@ const single = base.omit({ snapshot: true }).extend({
   size: z.enum(["cx23", "cx33"]),
   name: z.string().regex(/^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/),
   staff: peer,
+  admin: peer,
+  link: peer,
   product: peer.nullable(),
   egress: peer,
 });
