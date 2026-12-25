@@ -120,3 +120,20 @@ Her tam durdurmadan sonra imzalı politikaya son stop satırının revision değ
 Her yeni üretim API ve işçi bağlantısı, birincil sunucunun açılış zamanı ve veritabanı kimliği ile bağımsız `HC_ACCESS_WITNESS` değerini karşılaştırır. Kimlik veya tanık uyuşmazsa süreç sonraki işlemleri de reddeder. Planlı kontrol değişikliğinde bağımsız defteri yenile, eski havuzları boşalt ve doğrulanmış değerlerle yeniden başlat. Yedekten dönüşte eski birincili dışarıdan yalıt. [Kurtarma](recovery.md) adımlarını tamamlamadan yeni tanık üretme. Saha provası ayrı bir kabul koşuludur.
 
 İmzalı sağlayıcı rotası tek onaylı iş yükü sertifikasına bağlıdır. Çift sertifika ile 15 dakikalık `previous` geçişi yalnız sentetik rotada kullanılabilir. SES değişikliğinde gönderimi durdur, yeni sertifikayı ayrı incelet, mevcut durumu uzlaştır ve daha yüksek nesille başlat. Aynı kanıtı ikinci bir sertifika için kullanma. Personel kontrolü için arşivlenen panel işlemini kullan. Bağımsız operatör denetiminde görevli, iş kaydı ve dönen kontrol kimliğini dış denetim defterinde birlikte sakla. `hm_probe` bu kimlikleri tek başına tutmaz.
+
+## Management network
+
+For a single host, update the [inventory](../../infra/single/main.tf) and [preflight](../../src/platform/plan.ts) together. Pin the approved public IPv4 /32 for each of `staff`, `admin`, `link` and the outbound relay `egress`. Supply `product: null` for management. Old inventories need explicit review. Never use sample addresses as defaults.
+
+| Interface on application host | UDP entry | Inner traffic |
+| --- | --- | --- |
+| [Staff](../../infra/host/hc-staff.conf.example) | 51820 | Private DNS on TCP/UDP 53 and TLS on 443 |
+| [Administration](../../infra/host/hc-admin.conf.example) | 51823 | SSH from the management peer only |
+| [Service link](../../infra/host/hc-link.conf.example) | 51822 | Outbound identity, encrypted archive and two public certificates on TCP 18443–18445 |
+| [Product](../../infra/host/hc-product.conf.example) | 51821 | Application TLS only after a separate product approval |
+
+1. Preserve a tested independent console and schedule rollback. Validate each peer and use distinct keys even behind one NAT. Check both IP families, host and cloud rules, private interfaces and the permitted egress path. Reconcile the live network, labels, protection and IPv6 before adopting a host. Block replacement, broad egress or a second plan with changes.
+2. Generate both management files with [management.sh](../../infra/host/management.sh). Define the addresses named in [hc.nft](../../infra/host/hc.nft). Omit only `product_peer` for management. Run [host checks](../../checks/host.sh) and validate the rendered deployment files under their actual runtime versions before changing listeners. Preserve unrelated host rules.
+3. [HAProxy](../../infra/host/haproxy.cfg) accepts only the two configured staff SNI names. Forward the panel connection with PROXY v2. Keep the identity connection as TLS through the service tunnel. Restrict the directory bridge to the required user and credential reads. Reject other hosts. Check the staff issuer and the panel callback separately. Verify browser trust without exceptions. A successful discovery response does not prove a browser can enroll a passkey.
+4. Verify the certificate chain, SAN, lifetime, public key and serial served after each reload. Keep private keys on their originating host. Test a new management connection before releasing rollback. On failure restore the last valid chain and reviewed configuration for the affected service, recheck its listener and leave product ingress closed. Never reset the shared host firewall.
+5. Follow [recovery](recovery.md) with dispatch stopped. Verify base backups and replay archived WAL in an isolated instance. Confirm both pre-backup and later records. Check disk limits and the last recoverable transaction before resuming. Preserve prior encrypted snapshots through rollback.

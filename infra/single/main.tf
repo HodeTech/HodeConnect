@@ -22,6 +22,8 @@ variable "installation" {
     name           = string
     snapshot       = optional(string)
     staff          = string
+    admin          = string
+    link           = string
     product        = string
     egress         = string
   })
@@ -39,7 +41,7 @@ variable "installation" {
       can(regex("^10\\.[0-9]{1,3}\\.0\\.0/16$", var.installation.network)) && can(cidrhost(var.installation.network, 2)) &&
       try(cidrhost(var.installation.network, 0) != "10.238.0.0" && format("%s/16", cidrhost(var.installation.network, 0)) == var.installation.network, false) &&
       (var.installation.product != null || var.installation.environment == "production") &&
-      alltrue([for v in concat([var.installation.staff, var.installation.egress], var.installation.product == null ? [] : [var.installation.product]) :
+      alltrue([for v in concat([var.installation.staff, var.installation.admin, var.installation.link, var.installation.egress], var.installation.product == null ? [] : [var.installation.product]) :
         try("${cidrhost(v, 0)}/32" == v && can(cidrnetmask(v)) &&
       !can(regex("^(0|10|127|169[.]254|172[.](1[6-9]|2[0-9]|3[01])|192[.]168|100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|22[4-9]|2[3-5][0-9])[.]", v)), false)]) &&
       (var.installation.mode == "adopt" ? try(var.installation.server_id > 0 && floor(var.installation.server_id) == var.installation.server_id && var.installation.snapshot == null, false) :
@@ -50,7 +52,7 @@ variable "installation" {
 }
 locals {
   cfg       = var.installation
-  peers     = { for port, address in { 51820 = local.cfg.staff, 51821 = local.cfg.product } : port => address if address != null }
+  peers     = { for port, address in { 51820 = local.cfg.staff, 51821 = local.cfg.product, 51822 = local.cfg.link, 51823 = local.cfg.admin } : port => address if address != null }
   adopt     = local.cfg.mode == "adopt"
   labels    = { environment = local.cfg.environment, project = local.cfg.project, service = "hodeconnect" }
   server_id = local.adopt ? data.hcloud_server.existing[0].id : hcloud_server.fresh[0].id
