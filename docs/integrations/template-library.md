@@ -15,7 +15,7 @@
 
 `pnpm demo:ui` ile geçici PostgreSQL ve yerel API’yi açın. Terminalin verdiği `HC_EXPECTED_SCOPE` ve `HC_TEMPLATE_TOKEN_FILE` dışa aktarımlarını ikinci terminalde uygulayın. Editör anahtarını tarayıcıya, komut satırına veya kaynak dosyaya koymayın. API konsolu gönderim anahtarıyla çalışır. Bir saat sonunda demo ve geçici veriler silinir. Kalıcı geliştirme için [kurulum](../pilot.md) ve [geçiş](../runbooks/catalog.md) rehberlerini kullanın.
 
-Yönetim yalnız `development` ortamında, `sink` hedefli kataloglu uygulamada, tek izni `templates.manage` olan ayrı bir anahtarla çalışır. Her çağrıda `Authorization: Bearer …` ve tam `X-HodeConnect-Expected-Scope` zorunludur. Özel ağda iş yükü sertifikası da gerekir. Adres, marka, yetki, parametre şeması ve kapsam istekle değişmez.
+Eski kapsam başlığı şablon yönetiminde kabul edilmez. `X-HodeConnect-Expected-Scope` kullanın. Yönetim yalnız `development` ortamında, `sink` hedefli kataloglu uygulamada, tek izni `templates.manage` olan ayrı bir anahtarla çalışır. Her çağrıda `Authorization: Bearer …` ve tam `X-HodeConnect-Expected-Scope` zorunludur. Özel ağda iş yükü sertifikası da gerekir. Adres, marka, yetki, parametre şeması ve kapsam istekle değişmez.
 
 ## Kimlik ve sürüm
 

@@ -84,7 +84,7 @@ function checkHeaders(
     throw new Problem(403, "forbidden");
   if (expected !== undefined && expected !== scope(caller.app))
     throw new Problem(403, "forbidden");
-  return expected;
+  return current;
 }
 function parseTarget(req: IncomingMessage) {
   const raw = req.url ?? "";
@@ -182,7 +182,7 @@ async function route(
   store: Store,
   parent?: string,
 ) {
-  const expected = checkHeaders(req, caller);
+  const currentScope = checkHeaders(req, caller);
   const { key } = caller;
   const need = (right: Right) => {
     if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
@@ -192,7 +192,7 @@ async function route(
     path === "/v1/template-library" ||
     path?.startsWith("/v1/template-library/")
   ) {
-    if (!expected) throw new Problem(403, "forbidden");
+    if (!currentScope) throw new Problem(403, "forbidden");
     return libraryRoute(req, res, caller, store, () => body(req));
   }
   if (query !== undefined && path !== "/v1/events") bad();

@@ -275,7 +275,12 @@ export async function applications(ui, user, controls, navigate, appView) {
         ),
       );
       identity.querySelector(".app-mark").setAttribute("aria-hidden", "true");
-      const tools = box("app-actions");
+      const tools = box(
+        "app-actions",
+        button(t("Bağlantı ayrıntıları", "Connection details"), () =>
+          tab("connection", true),
+        ),
+      );
       if (admin)
         tools.append(
           button(t("Ayarları düzenle", "Edit settings"), () =>
@@ -850,14 +855,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     }
     nextStep.append(hint(instructions()));
-    const more = box(
-      "app-actions",
-      button(t("Bağlantı ayrıntıları", "Connection details"), () =>
-        tab("connection", true),
-      ),
-    );
-    if (pause) more.append(pause);
-    nextStep.append(more);
+    if (pause) nextStep.append(box("app-actions", pause));
     if (user.provider === "sink") overview.querySelector(".hint")?.remove();
     overview.querySelector("h2").textContent = t(
       "Teslimat ayarları",

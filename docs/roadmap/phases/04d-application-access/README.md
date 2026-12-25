@@ -63,7 +63,7 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 
 ## Uygulama ve inceleme kaydı
 
-**25 Aralık 2026 · M4d-12.** [`79c1bee` sonrası iki rapor](pr4-review.md) için izinler, dağıtım, portal ve geri yükleme kanıtı güncellendi. `5298d32` için ikinci kontrol personel OpenAPI örneklerini ve yönetici işlemlerini kapsar. Gerçek sistem kabulü ayrı izlenir.
+**25 Aralık 2026 · M4d-12.** [`79c1bee` sonrası iki rapor](pr4-review.md) için izinler, dağıtım, portal ve geri yükleme kanıtı güncellendi. `5298d32` için ikinci kontrol personel OpenAPI örneklerini ve yönetici işlemlerini kapsar. `1d91785` sonrasında şablon yönetimi başlığı ve konsol kapsam açıklaması da eşleştirildi. Gerçek sistem kabulü ayrı izlenir.
 
 25 Aralık 2026 · Her adımda ilk uygulamayı ayrı inceleyenler denetledi. Düzeltmelerden sonra yeni inceleyenlerle ikinci tur yapıldı. Aşağıdaki kimlikler `development` dalındaki commit’lerdir.
 

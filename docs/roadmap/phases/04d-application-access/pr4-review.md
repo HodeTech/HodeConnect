@@ -24,6 +24,10 @@ M4d-01…06, M4d-12, M4c-02…10 ve M3-02 · T09, T12, T17, T39–60. [İncelene
 
 M4d-02, M4d-12 ve M4c-03…08 · T39–46, T49–51, T60. [SonarCloud denetimi](https://github.com/HodeTech/HodeConnect/runs/160185080544) kalite kapısını geçti. Önceki altı kayıt yanında on bir bakım uyarısı incelendi. Geçersiz tarihi reddetme, hata zinciri, personel dinleyicisi, kabuk parametresi, form dalları, doğal durum etiketleri ve MX sıralaması sadeleştirildi. [Sözleşme denetimi](../../../../checks/contract.py) personel OpenAPI belgesini ve tüm istek ve yanıt örneklerini de doğrular. Beş SQL tekrarını değiştirmek izlenen 003 ve 011 geçişlerini bozardı. `10.238.0.0/16` ayrılmış tünel aralığıdır. Sabit bir dış bağlantı hedefi olarak kullanılmaz. Kurallar kapatılmadı.
 
+### `1d91785` · M4d-02, M4d-12, M4c-07 ve M3-02 · 25 Aralık 2026
+
+T09, T32, T39–46, T49–51 ve T60. Önceki 11 Sonar uyarısı kapandı. [Personel denetimi](../../../../checks/contract.py) eklenince görünür olan dört yinelenen örnek sabite alındı. A P2-30, 42, 46 ve 48 için [yönetim testi](../../../../test/library.test.ts) eski kapsam başlığını ayrıca reddeder. İmzalanmamış yerel ürün çağrılarının uyumluluğu korunur. Bağlantı ayrıntıları kurulu uygulamanın tüm sekmelerinden açılır. [Yerel denetim arşivi](../../../../scripts/amazon/start.mjs) aynı anda üretilen dosyanın üzerine yazmaz. Geri dönüşte yeni başlığı kullanmaya devam et.
+
 ## Öncelikli kararlar
 
 | Bulgu | Doğrulama ve karar |

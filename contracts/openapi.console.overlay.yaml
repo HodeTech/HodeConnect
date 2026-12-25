@@ -8,7 +8,7 @@ actions:
   - target: $
     update:
       x-hodeconnect-console:
-        authorization: Authorization başlığını yerel konsol sunucusu ekler. Uygulama anahtarını tarayıcıya girme. Tüm işlemlerde X-HodeConnect-Expected-Scope başlığıyla beklenen kurum/proje/uygulama/ortam kontrol edilir.
+        authorization: Authorization başlığını yerel konsol sunucusu ekler. Uygulama anahtarını tarayıcıya girme. X-HodeConnect-Expected-Scope ile beklenen kurum/proje/uygulama/ortam kontrol edilir. Üretimde, imzalı bağlantılarda ve şablon yönetiminde zorunludur. Diğer yerel çağrılarda isteğe bağlıdır.
         trace: Yanıttaki X-Request-Id ile isteği izleyebilirsin. Konsolun 502 yanıtı gönderimin sonucunu doğrulamaz.
           Aynı anahtar ve gövdeyi koru.
         help:

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-12** · [Template management](docs/integrations/template-library.md) requires the current scope header even for local unbound clients. The portal keeps connection details available across application tabs.
+
 - **25 December 2026 · M4d-12** · [Follow-up checks](docs/roadmap/phases/04d-application-access/pr4-review.md) validate the staff OpenAPI examples and clarify access changes, the last permanent admin and sending pauses.
 
 - **25 December 2026 · M4d-12, M4c-02…10** · [PR 4 review](docs/roadmap/phases/04d-application-access/pr4-review.md). Pair the single-host TLS listener with HAProxy PROXY v2, reapply role grants, review the new state binding and supply a directory sequence floor for recovery. Staff edits survive transient profile errors. A missing operation can be closed explicitly. [Account status](docs/runbooks/amazon.md) now requires `HC_EXPECTED_AWS_ACCOUNT`. Probe documentation changes the offline catalog lock. Preserve the previous release and lock together.

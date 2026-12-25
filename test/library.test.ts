@@ -1,3 +1,4 @@
+import { previousScopeHeader, scopeHeader } from "../src/shared/protocol.js";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -96,6 +97,7 @@ async function setup(t: TestContext, name: string) {
       method?: string;
       user?: string;
       owner?: string;
+      previous?: boolean;
       status?: number;
       schema?: string;
       intent?: string;
@@ -121,7 +123,9 @@ async function setup(t: TestContext, name: string) {
         method,
         headers: {
           Authorization: "Bearer " + user,
-          ...(owner && { "X-HodeConnect-Expected-Scope": owner }),
+          ...(owner && {
+            [opts.previous ? previousScopeHeader : scopeHeader]: owner,
+          }),
           ...(body !== undefined && { "Content-Type": "application/json" }),
           ...(match !== undefined && {
             "If-Match": typeof match === "string" ? match : '"' + match + '"',
@@ -168,6 +172,7 @@ test("M2c-09 | authenticated library, unsaved preview, two languages, immutable 
   const { call, writer, app, send, store, caller } = await setup(t, "editor");
   await call("", { user: writer, status: 403 });
   await call("", { owner: "", status: 403 });
+  await call("", { previous: true, status: 403 });
   await call("", { owner: "library/other/backend/development", status: 403 });
   await call("@templates", { status: 403 });
   await call("@messages", {
