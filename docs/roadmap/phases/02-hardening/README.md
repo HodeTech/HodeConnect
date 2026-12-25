@@ -42,3 +42,5 @@
 [Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md)
 
 **26 December 2026 · M2-09.** [PR 5 verification](operations.md) includes the expanded browser rehearsal. Main analysis follows merge.
+
+**26 December 2026 · M2-09, M2-11.** [Main comparison](operations.md#main-comparison-for-pr-5) records the remaining error constructor change and recovery timing cases.

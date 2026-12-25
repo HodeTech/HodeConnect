@@ -754,6 +754,11 @@ async function recoverOwner(db, directory, stage, release) {
     { factor: 2 },
     { generation: randomUUID() },
     { plan: fingerprint(stage) },
+    { issued: new Date(Date.now() + 60000).toISOString() },
+    {
+      issued: new Date(Date.now() - 120000).toISOString(),
+      expires: new Date(Date.now() - 60000).toISOString(),
+    },
     { expires: decision.issued },
     { expires: new Date(Date.now() + 700000).toISOString() },
   ])

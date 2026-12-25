@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **26 December 2026 · M2-09, M2-11** · [Main comparison](docs/roadmap/phases/02-hardening/operations.md#main-comparison-for-pr-5) preserves the event cleanup guard and adds signed recovery timing cases.
+
 - **26 December 2026 · M4d-13, M2-09** · [SonarCloud follow-up](docs/roadmap/phases/04d-application-access/production.md#sonarcloud--130524b) simplifies worker and demo diagnostics, uses native section semantics and clarifies read-only setup records.
 
 - **26 December 2026 · M4d-13, M4c-03, M4-01, M2-09** · [PR 5 review](docs/roadmap/phases/04d-application-access/production.md#pr-5-review) moves SES renewal ahead of quota reservation, binds releases to the protected environment and check providers, and invalidates sessions on directory changes. Private deployments must append staff 004, refresh grants and sign service 11 / staff 4. Includes alternate sender examples, read-only setup history and keyboard access in the offline console.

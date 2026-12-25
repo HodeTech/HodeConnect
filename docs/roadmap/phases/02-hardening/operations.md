@@ -264,3 +264,9 @@ The [local suites](#pr-3-review) passed, including Tab access at 320, 390 and 14
 **25 December 2026 · M2-09, M2-10 · T12, T17.** [PR #5 analysis of 546f91c](https://github.com/HodeTech/HodeConnect/runs/160212217125) passed with one Python S6353 suggestion. Use `re.ASCII` with `\w` to preserve the original accepted characters. The Compose exercise also verified replica counts, a collector interruption and database and monitoring recovery. A new main branch check is still required.
 
 **26 December 2026 · M2-09, M4d-13.** [PR 5 follow-up](../04d-application-access/production.md#pr-5-review) supersedes the earlier 60-layout rehearsal. The [browser check](../../../../scripts/prototype-check.mjs) covers 216 synthetic layouts. Main analysis remains a separate release gate.
+
+### Main comparison for PR 5
+
+26 December 2026 · M2-09, M2-11, M4d-13 · T08, T12, T17, T46. The [main report](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&branch=main) at `094b3a2` still showed 107 issues. Checking the original locations against `2a604c4` identified a remaining S7723 in [event cleanup](../../../../src/storage/retention.ts). Construct the same error explicitly. The deletion query and transaction boundary are unchanged. Keep the historical SQL checksums, reserved-network exclusion, keyboard access and isolated lab HTTP as documented above. Verify the merged revision separately. No rules were suppressed.
+
+[Local PostgreSQL checks](../../../../test/review.test.ts) exercise cleanup and expiry. [Recovery tests](../../../../scripts/deploy-check.mjs) include a signed decision in the future and one already expired, each with an otherwise valid interval. For rollback keep the staff 004 ledger and the recovery lock. Restore only a compatible signed build. No production database is modified by this test.

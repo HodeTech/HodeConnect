@@ -37,7 +37,7 @@ export async function prune({ db, s, now, floor }: Tx) {
   const end = BigInt(floor) + BigInt(deleted.rows.length);
   if (deleted.rows.length) {
     if (!deleted.rows.every((r) => BigInt(r.sequence) <= end))
-      throw Error("Noncontiguous event prefix");
+      throw new Error("Noncontiguous event prefix");
     await db.query("update hm_stream set floor=$2 where scope=$1", [
       s,
       end.toString(),
