@@ -80,5 +80,5 @@ run "unrelated_firewall" {
     target = data.hcloud_server.existing
     values = { name = "fixture", ipv4_address = "192.0.2.99", firewall_ids = [121, 122], location = "hel1", delete_protection = true, rebuild_protection = true, server_type = "cx23" }
   }
-  expect_failures = [hcloud_firewall_attachment.existing]
+  expect_failures = [hcloud_firewall_attachment.existing, hcloud_server_network.node]
 }

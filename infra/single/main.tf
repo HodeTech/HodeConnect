@@ -120,6 +120,9 @@ resource "hcloud_server" "fresh" {
   }
   lifecycle { prevent_destroy = true }
 }
+locals {
+  reconciled = local.adopt ? (length(data.hcloud_server.existing[0].firewall_ids) <= 1 && alltrue([for id in data.hcloud_server.existing[0].firewall_ids : id == tonumber(hcloud_firewall.vpn.id)]) && alltrue([for n in data.hcloud_server.existing[0].network : n.network_id == tonumber(hcloud_network.private.id) && n.ip == cidrhost(hcloud_network_subnet.host.ip_range, 2) && length(n.alias_ips) == 0])) : true
+}
 resource "hcloud_firewall_attachment" "existing" {
   count       = local.adopt ? 1 : 0
   firewall_id = hcloud_firewall.vpn.id
@@ -127,7 +130,7 @@ resource "hcloud_firewall_attachment" "existing" {
   lifecycle {
     prevent_destroy = true
     precondition {
-      condition     = length(data.hcloud_server.existing[0].firewall_ids) <= 1 && alltrue([for id in data.hcloud_server.existing[0].firewall_ids : id == tonumber(hcloud_firewall.vpn.id)])
+      condition     = local.reconciled
       error_message = "Other attached firewalls require reconciliation before takeover."
     }
   }
@@ -139,7 +142,7 @@ resource "hcloud_server_network" "node" {
   lifecycle {
     prevent_destroy = true
     precondition {
-      condition     = local.adopt ? alltrue([for n in data.hcloud_server.existing[0].network : n.network_id == tonumber(hcloud_network.private.id) && n.ip == cidrhost(hcloud_network_subnet.host.ip_range, 2) && length(n.alias_ips) == 0]) : true
+      condition     = local.reconciled
       error_message = "Reconcile unexpected private networks and addresses before takeover."
     }
   }

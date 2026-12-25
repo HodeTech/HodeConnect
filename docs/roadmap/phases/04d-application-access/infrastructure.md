@@ -159,3 +159,5 @@ flowchart LR
 **İkinci inceleme · 8a43f5c.** Tek haklı ek çiftler, aynı politika ile örtüşme, yayın tetikleyicisi, AWS aracı dizini, gözlem kurulumu ve geri yükleme düzeltildi. Eski 14 tablo varsayımı yalıtılmış geri yüklemede durdu. 15 korumalı tabloda denetimle tekrar geçti. 186 hizmet ve üç araç testi geçti. Sunucu EKU testi zaten vardı. SES tek sertifika onayını korur. Geçişi durdurup yeni imzalı canary değerlendirmesi gerekir. Otomatik anahtar teslimi tek başına canlı geçiş değildir.
 
 M4d-06 · İkinci tur ek kontrolü. Eski API kaydının açılışta katalog veya limit yazmasını da engelle. İlk kapalı kurulum ve TCP aktarımı için [özel kurulum](../../../runbooks/private.md) sırasını izle.
+
+M4d-04 · İlk salt okunur envanter denetimi bağımsız konsoldadır. İlk devralmada hem ağlar hem güvenlik duvarı listesi boş olmalı. adopt planı ek ağ ve filtre kaynaklarını gösterir. İki bağlantı aynı önkoşulu bekler. İlk kontrollü uygulamadan sonraki ikinci plan tamamen boş olmalıdır.
