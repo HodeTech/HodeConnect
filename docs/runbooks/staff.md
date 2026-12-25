@@ -4,9 +4,9 @@
 
 | Başlatma | Personel | API konsolu | Kimlik ve veri |
 | --- | --- | --- | --- |
-| `pnpm demo:portal` | [3143](https://127.0.0.1:3143/) | [3141](http://127.0.0.1:3141/) | Sentetik kurumsal giriş, altı rol, geçici PostgreSQL, yalnız `sink` |
+| `pnpm dev` veya `pnpm demo:portal` | [3143](https://127.0.0.1:3143/) | [3141](http://127.0.0.1:3141/) | Sentetik kurumsal giriş, altı rol, geçici PostgreSQL, yalnız `sink` |
 | `pnpm demo:staff` | [3102](http://127.0.0.1:3102/) | [3101](http://127.0.0.1:3101/) | Geçici parola ve tek kullanımlık kod, dört rol, yalnız `sink` |
-| `pnpm dev` | [3202](http://127.0.0.1:3202/) | Terminalde verilen tek kullanımlık 3201 bağlantısı | Amazon deneme rolleri, kalıcı staging verisi ve onaylı gerçek gönderim riski |
+| `pnpm sandbox` | [3202](http://127.0.0.1:3202/) | Terminalde verilen tek kullanımlık 3201 bağlantısı | Amazon deneme rolleri, kalıcı staging verisi ve onaylı gerçek gönderim riski |
 | Özel kurulum | Yönetilen HTTPS adresi | Paket dışında | Gerçek kurumsal OIDC, kalıcı üyelik, kapsam yetkileri ve çalışan taleplerinin incelenmesi |
 
 **Mesajı kontrol etme.** Konsoldan gönderim yanıtındaki `msg_…` kimliğini alın. Aynı ortamda `support`, `operations` veya `admin` ile **Mesaj takibi** ekranına yapıştırın. Tam kimlik gerekir. Alıcı, gövde ve giriş kodu gösterilmez. Geçmişte olay zamanı ile kanıtın alınma zamanını ayırın. Sonuç belirsiz veya gecikmişse yeni gönderim oluşturmayın. Kopyaları kendi kimlikleriyle sorgulayın.
@@ -15,7 +15,7 @@
 
 **M4c personel paneli.** `pnpm demo:portal` [yalıtılmış denemeyi](#yalıtılmış-panel-denemesi) açar. [Özel kurulum](#m4c-özel-kurulum) kurumsal giriş ve kalıcı üyelik kullanır. Aşağıdaki eski demo hesaplarını ve Amazon deneme kodlarını bu ortama taşımayın.
 
-**Amazon SES denemesi.** [`pnpm dev` ile başlatılan ortamda](amazon.md) panel 3202 portunu kullanır. Terminaldeki `operations` giriş komutuyla aynı kalıcı test defterini görüntüleyin. `support` ve `finance` da kullanılabilir. Düzenleme ve yayınlama bu profilde kapalıdır. Gönderim API konsolunda ayrıca onaylanır. Aşağıdaki 3102 kurulumu çevrimdışı demo içindir.
+**Amazon SES denemesi.** [`pnpm sandbox` ile başlatılan ortamda](amazon.md) panel 3202 portunu kullanır. Terminaldeki `operations` giriş komutuyla aynı kalıcı test defterini görüntüleyin. `support` ve `finance` da kullanılabilir. Düzenleme ve yayınlama bu profilde kapalıdır. Gönderim API konsolunda ayrıca onaylanır. Aşağıdaki 3102 kurulumu çevrimdışı demo içindir.
 
 ## Kullanıcı ve davet yönetimi
 

@@ -1,0 +1,87 @@
+import { z } from "zod";
+import type { App } from "../../access/registry.js";
+import { decode } from "../../shared/json.js";
+import { protectedFile } from "../../access/tls.js";
+import {
+  approvedSession,
+  registryPin,
+  releaseArtifacts,
+  review,
+} from "../canary.js";
+
+// The independent release pins stay constant during an STS rotation. A trusted
+// host agent publishes role-specific credentials and their reviewed digests.
+const proof = review.extend({
+  profile: review.shape.registry,
+  nonProduction: review.shape.nonProduction.extend({
+    accounts: z.array(z.string().regex(/^\d{12}$/)),
+  }),
+  approved: review.shape.approved.extend({
+    continuous: z.literal(true),
+    legacyAccessRetired: z.literal(true),
+  }),
+});
+function pins(app: App, path: string, epoch: number, profile: string) {
+  const parsed = proof.safeParse(decode(protectedFile(path)));
+  if (!parsed.success || app.route.type !== "ses-production")
+    throw new Error("Missing continuous production review");
+  const p = parsed.data;
+  const blocked = p.nonProduction;
+  if (
+    p.epoch !== epoch ||
+    p.profile !== profile ||
+    p.registry !== registryPin(app) ||
+    p.m2c !== releaseArtifacts(app) ||
+    p.m3 !== p.m2c ||
+    blocked.accounts.includes(app.route.account) ||
+    blocked.workloads.includes(app.workload!) ||
+    app.credentials.some((k) => blocked.credentials.includes(k.sha256))
+  )
+    throw new Error("Continuous production review mismatch");
+  return p.sessions;
+}
+
+export function continuousStartup(
+  app: App,
+  mode: string,
+  env: NodeJS.ProcessEnv,
+  profile: string,
+) {
+  const reviewPath = env.HC_PRODUCTION_REVIEW;
+  const credentials = env.HC_PRODUCTION_SESSION;
+  const epoch = Number(env.HC_EPOCH);
+  const incompatible = [
+    "HC_ALLOW_SES_TEST",
+    "HC_ALLOW_SIMULATOR",
+    "HC_ALLOW_SES_SANDBOX",
+    "HC_SES_PROFILES",
+    "HC_CANARY_REVIEW",
+    "HC_CANARY_SESSION",
+    "HC_CONSOLE_DISPATCH",
+  ];
+  if (
+    env.HC_PRIVATE !== "yes" ||
+    !reviewPath?.startsWith("/") ||
+    incompatible.some((k) => env[k] !== undefined)
+  )
+    throw new Error("Private continuous production required");
+  const current = () => pins(app, reviewPath, epoch, profile);
+  if (mode === "api" && credentials === undefined) {
+    current();
+    return;
+  }
+  if ((mode !== "worker" && mode !== "intake") || !credentials?.startsWith("/"))
+    throw new Error("Unexpected production session");
+  const load = () => {
+    const session = approvedSession(
+      decode(protectedFile(credentials)),
+      current()[mode],
+    );
+    const remaining = +session.expiration - Date.now();
+    if (remaining < 60000 || remaining > 3600000)
+      throw new Error("Renew production session");
+    return session;
+  };
+  load();
+  return async () => load();
+}

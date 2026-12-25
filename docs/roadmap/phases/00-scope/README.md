@@ -34,3 +34,5 @@ Copy this table to a dated record for each candidate. Keep named people and sens
 **Exit.** All four records have owners, approvals and no unresolved production input. **Stop.** Unresolved data handling or budget keeps real traffic closed. Scope changes return to this form before a new traffic class is introduced.
 
 [Phase tracker](../../README.md)
+
+**25 Aralık 2026 · M4d-12.** [Ürünlerden önce yönetim kurulumu ve üretim geçişi](../04d-application-access/production.md). Sahada etkinleştirme açık.

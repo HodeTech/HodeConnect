@@ -31,7 +31,7 @@ For [named mailbox tests](../runbooks/ses.md#named-mailbox-tests) the operator s
 | HodeConnect | AWS | Evidence |
 | --- | --- | --- |
 | Fixed From and optional support | FromEmailAddress, ReplyToAddresses | Match approved route, verify outbound identity and reply destination. |
-| One rendered recipient | Destination.ToAddresses | Admission, claim and adapter enforce exact mailbox lists for `ses-test` and `ses-canary` or fixed simulator addresses. For `ses-sandbox`, `allowedRecipient` checks mailbox syntax and excludes simulator destinations. The console proxy separately checks verified identities before forwarding submissions. Temporary IAM grants restrict delivery. Never mix recipients. |
+| One rendered recipient | Destination.ToAddresses | Admission, claim and adapter enforce exact mailbox lists for `ses-test` and `ses-canary` or fixed simulator addresses. For `ses-production`, the authenticated product selects an authorized sender profile and real recipient. The [production checks](../runbooks/rollout.md#continuous-production) keep the provider and role configuration server-side. For `ses-sandbox`, `allowedRecipient` checks mailbox syntax and excludes simulator destinations. The console proxy separately checks verified identities before forwarding submissions. Temporary IAM grants restrict delivery. Never mix recipients. |
 | Subject, text and HTML | Simple message with UTF-8 content | Review localized rendering and absence of open or click tracking. |
 | Attempt ID and pinned binding | hm_attempt tag and ConfigurationSetName | Inspect mocked command. Confirm tags survive on actual events. |
 | Provider acceptance | SES MessageId | Persist submitted. A response timeout remains unknown, never a fallback trigger. Named tests report bounded diagnostics on the worker. They cannot establish acceptance or authorize another attempt. |
@@ -59,3 +59,7 @@ Retain only a sanitized evidence sheet per case with route revision, test time, 
 [Simulator plan](../../scripts/ses/plan.ts) sender order is locale-independent because it contributes to the reviewed digest. Compare the same approved input and build before using a plan.
 
 [Integration index](README.md)
+
+## Registered alternate senders
+
+M4d-13 · Only `sink` and `ses-production` with an approved catalog accept `route.aliases`. For instance, the synthetic route may include `"aliases":{"alerts":["notify@example.org"]}` next to an application primary of `"from":{"alerts":"alerts@example.org"}`. Add up to 15 unique alternatives per configured profile on that same approved brand domain. Automatic address generation is prohibited. Require control of each address and explicit IAM authorization of every production From value. Keep the provider configuration, domain proof, workload, signed registry and active content grants current. Changes require a new catalog generation, route review and reconciliation of pending jobs. The API returns choices only for available template grants. [The client selects the mailbox](email.md#aynı-profilden-birden-çok-adres). All addresses in a profile share the primary sender's capacity bucket. Suppression includes the actual selected sender, project and provider. Preserve the prior registry and freeze affected delivery before reverting.

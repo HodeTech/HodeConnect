@@ -43,6 +43,7 @@
 | M4d-10 | blocked | Ürün entegrasyonu. Gerçek istemci yolunu gönderimsiz doğrulama, kurulum çıktısı, bağlantı durumu ve tanı | T09, T23, T58 | [✓ Tamamlandı · Ürün bağlantısı](qualification.md) |
 | M4d-11 | blocked | Operasyon ve güvenlik. Kalıcı durdurma, anahtar ve sertifika iptali, erişim geçmişi, bağımsız alarm ve yeniden açma | T05, T12, T16, T59 | [✓ Tamamlandı · Olay yönetimi](qualification.md) |
 | M4d-12 | blocked | Yayın, veri, UX ve bağımsız inceleyen. Kapalı kurulum, kesinti, yedekten dönüş, iki ürün provası ve entegrasyon kararı | T17, T46, T47, T48, T60 | [✓ Tamamlandı · PR 4 incelemesi ve saha kararı](pr4-review.md) |
+| M4d-13 | blocked | Platform ve operasyon. İlk üründen önce yönetim kurulumu, sürekli SES, gönderici seçimi ve tek yetkili işletim | T09, T15, T19, T46, T57, T60 | [Kurulum ve üretim geçişi](production.md) |
 
 ## Dört teslim adımı
 
@@ -55,7 +56,7 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 | 3 | 07–09 | İki sentetik sağlayıcı ile seçim ve dönüş, iki ürünle eşzamanlı bütçe, SES durum değişikliği ve eksik geri bildirim provası | Çakışan DNS, tekrar teslim, paylaşılan kotanın aşılması, yetkisiz canlı yol |
 | 4 | 10–12 | Gerçek ağda iki sentetik istemci, tek CX23 ile yük ve kesinti, CX33 geçiş provası, yalıtılmış geri yükleme ve imzalı karar | Kaybolan iptal, belirsiz teslimin tekrarı, ölçülmemiş kurtarma veya kritik kullanıcı hatası |
 
-**Saha başlangıcı.** [Envanter kaydındaki](infrastructure.md) mevcut CX23’ü yeniden oluşturma. Sunucu başka bir iş yüküyle aynı projede. M0-02…04 bütçe, veri ve operasyon kararlarını, proje ayrımını, onaylı ağ uçlarını ve bağımsız kurtarma erişimini doğrulamadan ağ kurallarını uygulama veya ücretli kaynak açma.
+**Saha başlangıcı.** [Envanter kaydındaki](infrastructure.md) mevcut CX23’ü yeniden oluşturma. Sunucu ayrı projeye taşındı. Proje ve makine eşleşmesini dağıtım öncesinde yeniden denetle. M0-02…04 bütçe, veri ve operasyon kararlarını, proje ayrımını, onaylı ağ uçlarını ve bağımsız kurtarma erişimini doğrulamadan ağ kurallarını uygulama veya ücretli kaynak açma.
 
 **Çıkış sırası.** M0, M2, M2b, M2c ve M3 kabulü ile [M4d-12 saha kanıtı](qualification.md) gerekir. M4c’nin kimlik, ortam ve yayın kontrolleri aynı ortamda fiilen doğrulanır. M4c’nin tüm faz olarak kapanması M4b’ye bağlı olduğundan ön koşul yapılmaz. M3 sağlayıcı testleri ve M4d provaları gerçek ürün bağlamadan, sentetik istemciyle yapılır. Ardından [M4-01…03](../04-rollout/README.md) kapsamında ilk gerçek uygulama bağlanır. M4-04 ayrı süre, alıcı ve harcama kararı gerektirir.
 
@@ -81,3 +82,5 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 [Yerel ölçümler ve eksik saha kanıtları](qualification.md) birlikte değerlendirilir. Sekiz kod incelemesi bağımsız üretim kararı vermez.
 
 [Genel sıra](../../README.md) · [Kabul kaydı](../../acceptance.md) · [Sürüm notları](../../../../CHANGELOG.md)
+
+**25 Aralık 2026 · M4d-12.** [Ürünlerden önce yönetim kurulumu ve üretim geçişi](production.md). Sahada etkinleştirme açık.

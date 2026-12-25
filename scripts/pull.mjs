@@ -31,7 +31,53 @@ const command = async (name, args, timeout = 90000, signal = undefined) =>
       maxBuffer: 1048576,
     })
   ).stdout;
-export async function provenance(d, production, run = command) {
+function reviewRule(value, solo) {
+  if (!value) return false;
+  if (solo)
+    return (
+      value.required_approving_review_count === 0 &&
+      value.require_last_push_approval === false
+    );
+  return (
+    value.required_approving_review_count >= 1 &&
+    value.dismiss_stale_reviews === true &&
+    value.require_last_push_approval === true
+  );
+}
+async function ownerEvidence(api, d, solo, production) {
+  const related = await api("commits/" + d.revision + "/pulls");
+  const matches = related.filter(
+    (pr) =>
+      pr.merge_commit_sha === d.revision &&
+      pr.merged_at &&
+      pr.base?.ref === "main" &&
+      pr.head?.ref === "development" &&
+      pr.head?.repo?.full_name === repo &&
+      pr.base?.repo?.full_name === repo,
+  );
+  expect(matches.length === 1 && Number.isSafeInteger(matches[0].number));
+  const merged = await api("pulls/" + matches[0].number);
+  expect(
+    merged.merged === true &&
+      merged.merge_commit_sha === d.revision &&
+      merged.merged_by?.id === solo.ownerId &&
+      merged.merged_by.type === "User",
+  );
+  if (!production) return;
+  const decisions = await api("actions/runs/" + d.run + "/approvals");
+  const productionReviews = decisions.filter((x) =>
+    x.environments?.some((e) => e.name === "production"),
+  );
+  const [approval] = productionReviews;
+  expect(
+    productionReviews.length === 1 &&
+      approval.state === "approved" &&
+      approval.user?.id === solo.ownerId &&
+      approval.user.type === "User" &&
+      approval.comment === "sha256:" + d.image + " #" + d.attempt,
+  );
+}
+export async function provenance(d, production, run = command, solo) {
   const digest = "sha256:" + d.image;
   const image = "ghcr.io/hodetech/hodeconnect@" + digest;
   const api = async (path) =>
@@ -44,16 +90,14 @@ export async function provenance(d, production, run = command) {
   const protection = await api("branches/main/protection");
   expect(
     protection.enforce_admins?.enabled === true &&
-      protection.required_pull_request_reviews
-        ?.required_approving_review_count >= 1 &&
-      protection.required_pull_request_reviews.dismiss_stale_reviews === true &&
-      protection.required_pull_request_reviews.require_last_push_approval ===
-        true &&
+      reviewRule(protection.required_pull_request_reviews, solo) &&
       protection.allow_force_pushes?.enabled === false &&
       protection.allow_deletions?.enabled === false &&
       protection.required_status_checks?.strict === true &&
       protection.required_status_checks.contexts?.includes("synthetic"),
   );
+  expect((d.policy === "hc-owner-v1") === !!solo);
+  if (solo) await ownerEvidence(api, d, solo, production);
   const id = "actions/runs/" + d.run;
   const build = await api(id);
   const tests = await api("actions/runs/" + d.verification);
@@ -263,9 +307,11 @@ async function main() {
 
   const supervise = async (phase, d) => {
     const production = plan.environment === "production";
-    if (phase === "preflight") await provenance(d, production);
+    if (phase === "preflight")
+      await provenance(d, production, command, plan.solo);
     await invoke(phase, d, disconnect.signal);
-    if (phase === "observe") await provenance(d, production);
+    if (phase === "observe")
+      await provenance(d, production, command, plan.solo);
   };
   await db.connect();
   try {

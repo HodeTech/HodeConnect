@@ -391,3 +391,7 @@ The 22 completed implementations remain `blocked` for field acceptance. [Product
 25 December 2026 · M2-09, M2-07, M2-10 · T03, T09, T12, T15–17, T26, T39–46, T58. [Source review, failed run, verification and rollback](phases/02-hardening/operations.md#main-094b3a2). Browser, service, local provider and load checks use synthetic data. Main branch analysis, field tests and release approval remain open.
 
 25 December 2026 · M2-09, M2-10 · T12, T17, T26. [PR #5 follow-up](phases/02-hardening/operations.md#main-094b3a2) preserves ASCII-only comparison references and records the isolated monitoring drill.
+
+## Production onboarding
+
+25 December 2026 · M4d-01, M4d-09, M4d-12, M4d-13, M4-01 · T09, T15, T19, T46, T57, T60. [Management and production route evidence](phases/04d-application-access/production.md) covers the empty installation, closed drafts, separation from the sandbox and synthetic provider controls. Live release, production host, continuous renewal, sender approval and restore remain open.

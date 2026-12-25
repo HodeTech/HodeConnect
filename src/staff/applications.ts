@@ -1,3 +1,4 @@
+import { senderAddresses } from "../messages/senders.js";
 import { ensureSettled } from "./common.js";
 import type { Work } from "./work.js";
 import { z } from "zod";
@@ -92,6 +93,11 @@ export function inventory(app: App, access: Access) {
     senders: Object.entries(app.from).map(([profile, address]) => ({
       profile,
       domain: address!.split("@")[1]!.toLowerCase(),
+      ...(access.rights.length && {
+        addresses: senderAddresses(app, profile as keyof App["from"]) ?? [
+          address,
+        ],
+      }),
     })),
     concurrent: configured
       ? Math.min(
@@ -138,16 +144,28 @@ export function validatePolicy(
     if (spec[field] > inv.limits[field]) throw new Denied(422, field);
 }
 type ApplicationCommand = z.infer<typeof applications>;
+function emptyInventory(limits: NonNullable<Boundary["onboarding"]>) {
+  return {
+    limits,
+    grants: [],
+    keys: [],
+    senders: [],
+    routes: ["ses-production"],
+    reply: null,
+    concurrent: 0,
+    recipientHour: 0,
+    tariff: null,
+  };
+}
 async function applicationStatus(
   db: DB,
   b: Boundary,
   a: Actor,
-  work: Work,
+  work: Work | undefined,
   c: Extract<ApplicationCommand, { action: "applicationStatus" }>,
   create: boolean,
 ) {
-  const admin = a.role === "admin",
-    app = work.app;
+  const admin = a.role === "admin";
   const rows = admin
     ? (
         await db.query(
@@ -170,7 +188,7 @@ async function applicationStatus(
         )
       ).rows
     : [];
-  const access = admin ? await work.entitlements() : undefined;
+  const access = admin ? await work?.entitlements() : undefined;
   const head = access?.head;
   const effective = head?.requested
     ? (
@@ -186,8 +204,10 @@ async function applicationStatus(
     generation: head?.generation,
     controlRevision: access?.revision,
     create,
-    preview: admin ? (work.preview?.() ?? null) : null,
-    inventory: inventory(app, access ?? { live: [], rights: [] }),
+    preview: admin ? (work?.preview?.() ?? null) : null,
+    inventory: work
+      ? inventory(work.app, access ?? { live: [], rights: [] })
+      : emptyInventory(b.onboarding!),
     items: rows.slice(0, 20),
     more: rows.length > 20,
   };
@@ -289,18 +309,19 @@ function isInstalled(
   c: Extract<ApplicationCommand, { action: "applicationSave" }>,
   a: Actor,
   b: Boundary,
-  app: App,
   create: boolean,
 ) {
   const installed = c.subject === a.scope;
+  if (installed && b.onboarding) throw new Denied();
   const [o, p, , env] = c.subject.split("/");
+  const [organization, project, , environment] = a.scope!.split("/");
   if (
     !installed &&
     (!create ||
       b.scopes.includes(c.subject) ||
-      o !== app.organization ||
-      p !== app.project ||
-      env !== app.environment)
+      o !== organization ||
+      p !== project ||
+      env !== environment)
   )
     throw new Denied();
   return installed;
@@ -309,15 +330,16 @@ export async function manage(
   db: DB,
   b: Boundary,
   a: Actor,
-  work: Work,
+  work: Work | undefined,
   c: z.infer<typeof applications>,
   operation: string | undefined,
   hash: string,
 ) {
-  const app = work.app;
   if (
     !a.scope ||
-    scope(app) !== a.scope ||
+    (work
+      ? !!b.onboarding || scope(work.app) !== a.scope
+      : !b.onboarding || a.scope !== b.scopes[0] || a.role !== "admin") ||
     !["admin", "operations"].includes(a.role ?? "")
   )
     throw new Denied();
@@ -340,7 +362,7 @@ export async function manage(
   if (!admin || !operation || c.confirm !== c.subject) throw new Denied();
   if (!a.fresh) throw new Denied(403, "reauth");
   if (a.readonly) throw new Denied(423);
-  const installed = isInstalled(c, a, b, app, create);
+  const installed = isInstalled(c, a, b, create);
   const old = (
     await db.query("select * from operation where id=$1", [operation])
   ).rows[0];
@@ -354,9 +376,22 @@ export async function manage(
     return old.result;
   }
   await ensureSettled(db, a.scope);
-  await validateSave(work, c, installed);
+  if (work) await validateSave(work, c, installed);
+  else validateDraft(c.spec, b.onboarding!);
   return saveProposal(db, b, a, c, operation, hash, {
     installed,
     create,
   });
+}
+
+function validateDraft(
+  spec: z.infer<typeof proposal>,
+  limits: NonNullable<Boundary["onboarding"]>,
+) {
+  if (spec.grants.length) throw new Denied(422, "grants");
+  if (spec.keys.length) throw new Denied(422, "keys");
+  if (spec.copies) throw new Denied(422, "copies");
+  if (spec.route !== "ses-production") throw new Denied(422, "route");
+  for (const field of ["second", "day", "monthlyMicros"] as const)
+    if (spec[field] > limits[field]) throw new Denied(422, field);
 }

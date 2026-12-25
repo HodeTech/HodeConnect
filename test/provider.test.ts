@@ -108,6 +108,21 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
     )?.ceiling.day,
     0,
   );
+  const continuous = {
+    ...app,
+    route: { ...app.route, type: "ses-production" },
+  } as App;
+  for (const active of [true, false]) {
+    const proof = {
+      ...p,
+      productionAccessEnabled: active,
+      route: leaseRoute(continuous),
+    };
+    assert.equal(
+      providerPreview(continuous, proof, now)?.ceiling.day,
+      active ? p.allocations[0]!.day : 0,
+    );
+  }
   assert.equal(check({ ...p, replyTested: false }), 0);
   assert.equal(
     providerPreview(app, { ...p, replyTested: false }, now)?.rows[0]?.records

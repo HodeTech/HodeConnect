@@ -32,11 +32,15 @@ M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/pr
 
 [0.7 geçişi](docs/engineering/delivery.md#hodeconnect-07) yapılandırma, kapsam başlığı, metrik adları ve mevcut veritabanları için uygulanacak adımları içerir.
 
+## Yerel geliştirme
+
+`pnpm dev` ve `pnpm demo:portal` yerel PostgreSQL, yönetim paneli ve API konsolunu sentetik teslimatla başlatır. AWS kimliği gerekmez. Terminalin verdiği bağlantıları kullanın. [Üretim hazırlığı](docs/runbooks/rollout.md#continuous-production) ayrı bir özel kurulum gerektirir.
+
 ## Gerçek Amazon SES testi
 
-**25 Aralık 2026.** [Stockholm SES üretim erişimi onaylandı](docs/roadmap/phases/03-ses/qualification.md#production-access-granted). Bu hesap eski sandbox başlatıcısı `pnpm dev` ile kullanılamaz. [M4d saha kabulü](docs/roadmap/phases/04d-application-access/README.md) tamamlanana dek yerel deneme için `pnpm demo:portal` kullanın. Ürün gönderimi kapalı.
+**25 Aralık 2026.** [Stockholm SES üretim erişimi onaylandı](docs/roadmap/phases/03-ses/qualification.md#production-access-granted). Bu hesap eski sandbox başlatıcısı `pnpm sandbox` ile kullanılamaz. [M4d saha kabulü](docs/roadmap/phases/04d-application-access/README.md) tamamlanana dek yerel deneme için `pnpm demo:portal` kullanın. Ürün gönderimi kapalı.
 
-**Yalnız sandbox hesabında** [kurulum ve kullanım](docs/runbooks/amazon.md) için özel test profili, hesap sahibinin gönderim izni, AWS CLI ve yerel Docker gerekir. İlk oturumda `pnpm dev:login` ve `pnpm dev:check` çalıştırın. Sonraki açılışlarda `pnpm dev` ile API, gönderim işçisi, SQS okuyucusu, API konsolu ve personel panelini birlikte başlatın. Terminaldeki 3201 bağlantısını açın, `to.address` alanına SES’te doğrulanmış bir adres veya doğrulanmış alan adındaki bir alıcıyı yazın ve gönderimi onaylayın. Gerçek e-posta gidebilir. Oturum veya yetki eksikse açılış durur.
+**Yalnız sandbox hesabında** [kurulum ve kullanım](docs/runbooks/amazon.md) için özel test profili, hesap sahibinin gönderim izni, AWS CLI ve yerel Docker gerekir. İlk oturumda `pnpm sandbox:login` ve `pnpm sandbox:check` çalıştırın. Sonraki açılışlarda `pnpm sandbox` ile API, gönderim işçisi, SQS okuyucusu, API konsolu ve personel panelini birlikte başlatın. Terminaldeki 3201 bağlantısını açın, `to.address` alanına SES’te doğrulanmış bir adres veya doğrulanmış alan adındaki bir alıcıyı yazın ve gönderimi onaylayın. Gerçek e-posta gidebilir. Oturum veya yetki eksikse açılış durur.
 
 ## İlk gönderim
 

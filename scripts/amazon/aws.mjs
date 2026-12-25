@@ -50,7 +50,7 @@ async function aws(...args) {
     else if (/AccessDenied|Unauthorized/.test(error.stderr))
       hint = "İşlem yetkisini kontrol edin.";
     else if (/Expired|login|credentials/i.test(error.stderr))
-      hint = "Oturum için pnpm dev:login çalıştırın.";
+      hint = "Oturum için pnpm sandbox:login çalıştırın.";
     throw new Error("AWS " + args.slice(0, 2).join(" ") + " · " + hint);
   }
 }

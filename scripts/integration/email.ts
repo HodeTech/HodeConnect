@@ -11,6 +11,7 @@ type Identity = {
 type Template = {
   owner: string;
   sender: Identity & { profile: string };
+  senderAddresses?: string[];
   key: string;
   version: number;
   locale: string;
@@ -84,9 +85,33 @@ function validCapabilities(x: Capabilities, scope: string) {
     Array.isArray(x.templates)
   );
 }
+function validChoices(values: unknown) {
+  return (
+    values === undefined ||
+    (Array.isArray(values) &&
+      values.length >= 2 &&
+      values.length <= 16 &&
+      new Set(values).size === values.length &&
+      values.every(
+        (x) =>
+          typeof x === "string" &&
+          x.length <= 254 &&
+          !/\s/.test(x) &&
+          x.includes("@"),
+      ))
+  );
+}
+export function selectSender(template: Template, address?: string) {
+  if (!template.senderAddresses && address === undefined)
+    return template.sender;
+  if (!address || !template.senderAddresses?.includes(address))
+    throw new Error("Choose a registered sender address");
+  return { ...template.sender, address };
+}
 function validTemplate(t: Template, scope: string) {
   if (
     t.owner !== scope ||
+    !validChoices(t.senderAddresses) ||
     identity(t.sender) !== scope ||
     !positive(t.version) ||
     typeof t.schedule !== "boolean" ||

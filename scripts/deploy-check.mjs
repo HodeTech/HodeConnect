@@ -3,7 +3,7 @@ import { archive } from "../dist/src/staff/archive.js";
 import { synchronize } from "../dist/src/staff/sync.js";
 import { Client, Pool } from "pg";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import {
   consumeMarker,
@@ -13,7 +13,7 @@ import {
   provenance,
   receipt,
 } from "./pull.mjs";
-import { deploy, bundle } from "./deploy.mjs";
+import { deploy, bundle, authorize } from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
 import { mkdtempSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,6 +82,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     const pair = {
       operator: generateKeyPairSync("ed25519"),
       reviewer: generateKeyPairSync("ed25519"),
+      owner: generateKeyPairSync("ed25519"),
     };
     const ticket = (sequence, image, previous, kind = "forward") => ({
       policy: "hc-install-v1",
@@ -221,6 +222,78 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     jobs.total_count++;
     jobs.jobs.push({ ...job, name: "Approve sha256:" + one });
     await provenance(first, true, gh);
+    await verifyOwnerMode();
+    async function verifyOwnerMode() {
+      const releaseKey = createHash("sha256")
+        .update(pair.owner.publicKey.export({ type: "spki", format: "der" }))
+        .digest("hex");
+      const solo = {
+        ownerId: 7,
+        adminSubject: fingerprint("person"),
+        releaseKey,
+        recoveryKey: fingerprint("backup"),
+      };
+      const soloPlan = { ...plan, placement: "single", solo };
+      const d = {
+        ...first,
+        policy: "hc-owner-v1",
+        plan: fingerprint(soloPlan),
+      };
+      assert.deepEqual(authorize(soloPlan, d, trust(d)), d);
+      assert.throws(() =>
+        authorize(plan, { ...d, plan: first.plan }, trust(d)),
+      );
+      assert.throws(() =>
+        authorize(soloPlan, { ...d, policy: first.policy }, trust(d)),
+      );
+      assert.throws(() =>
+        authorize(soloPlan, d, (_role, kind) => trust(d)("reviewer", kind)),
+      );
+      const data = {
+        merged: true,
+        merged_at: first.issued,
+        number: 8,
+        merge_commit_sha: first.revision,
+        merged_by: { type: "User", id: 7 },
+        head: { ref: "development", repo: evidence.repository },
+        base: { ref: "main", repo: evidence.repository },
+      };
+      const approval = {
+        state: "approved",
+        comment: "sha256:" + one + " #1",
+        environments: [{ name: "production" }],
+        user: { id: 7, type: "User" },
+      };
+      const ownerGH = (file, args) => {
+        const url = args[1];
+        if (url.endsWith("/pulls")) return Buffer.from(JSON.stringify([data]));
+        if (url.endsWith("/pulls/8")) return Buffer.from(JSON.stringify(data));
+        if (url.endsWith("/approvals"))
+          return Buffer.from(JSON.stringify([approval]));
+        if (url.endsWith("/branches/main/protection"))
+          return Buffer.from(
+            JSON.stringify({
+              ...protection,
+              required_pull_request_reviews: {
+                required_approving_review_count: 0,
+                require_last_push_approval: false,
+              },
+            }),
+          );
+        return gh(file, args);
+      };
+      await provenance(d, true, ownerGH, solo);
+      await assert.rejects(provenance(first, true, ownerGH));
+      await assert.rejects(provenance(d, true, gh, solo));
+      data.merged_by.id = 8;
+      await assert.rejects(provenance(d, true, ownerGH, solo));
+      data.merged_by.id = 7;
+      approval.user.id = 8;
+      await assert.rejects(provenance(d, true, ownerGH, solo));
+      approval.user.id = 7;
+      approval.comment = "previous artifact";
+      await assert.rejects(provenance(d, true, ownerGH, solo));
+    }
     await assert.rejects(() => provenance({ ...first, image: two }, true, gh));
     sonar.conclusion = "cancelled";
     await assert.rejects(() => provenance(first, false, gh));

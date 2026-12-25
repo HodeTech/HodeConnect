@@ -37,7 +37,10 @@ function schema<T>(name: string) {
     $ref: "#/components/schemas/" + name,
   });
 }
-type Request = Omit<Submission, "sender" | "expectedScope"> & {
+type Request = Omit<
+  Submission,
+  "sender" | "expectedScope" | "senderAddress"
+> & {
   channel?: "email";
   sender:
     | Sender
@@ -47,6 +50,7 @@ type Request = Omit<Submission, "sender" | "expectedScope"> & {
         application: string;
         environment: string;
         profile: Sender;
+        address?: string;
       };
 };
 const validate = schema<Request>("Submission");
@@ -151,6 +155,7 @@ export function submission(body: unknown): Submission {
       : {
           ...message,
           sender: sender.profile,
+          ...(sender.address && { senderAddress: sender.address }),
           expectedScope: [
             sender.organization,
             sender.project,

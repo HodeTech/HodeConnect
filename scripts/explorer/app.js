@@ -130,6 +130,8 @@ function example() {
   if (typeof body.sender === "string") {
     body.sender = { ...applicationContext, profile: body.sender };
   }
+  const primary = model.senderDefaults?.[body.sender.profile];
+  if (primary) body.sender.address = primary;
   if (chosen) {
     body.sender = chosen.sender;
     body.template.locale = chosen.locale;
@@ -315,7 +317,20 @@ function addVariables(card, item) {
     card.append(line);
   }
 }
+function chooseSender(card, item) {
+  if (!item.senderAddresses) return;
+  const label = node("label", "Gönderen adresi");
+  const input = node("select");
+  input.add(new Option("Bir adres seçin", ""));
+  for (const address of item.senderAddresses)
+    input.add(new Option(address, address));
+  input.required = true;
+  label.append(input);
+  card.append(label);
+  return input;
+}
 function addExamples(card, item, examples) {
+  const choice = chooseSender(card, item);
   for (const [name, { value }] of Object.entries(examples)) {
     const copies = value.to.cc || value.to.bcc;
     if (
@@ -330,11 +345,15 @@ function addExamples(card, item, examples) {
       "text",
     );
     prepare.onclick = () => {
-      if (busy || !connected) return;
+      if (busy || !connected || (choice && !choice.reportValidity())) return;
       if (!mayReplace()) return;
       el("example").value = name;
       select("submitMessage");
-      newRequest(item);
+      newRequest(
+        choice
+          ? { ...item, sender: { ...item.sender, address: choice.value } }
+          : item,
+      );
       el("json").focus();
     };
     card.append(prepare);
@@ -407,7 +426,7 @@ function showError(status, data, headers) {
   let help = active.responses[status]?.description;
   if (data.code === "recipient_not_allowed")
     help =
-      "SES sandbox için Stockholm’de doğrulanmış bir adres veya alan adı kullan. Yeni adresleri SES → Identities → Create identity ile doğruladıktan sonra pnpm dev komutunu yeniden çalıştır.";
+      "SES sandbox için Stockholm’de doğrulanmış bir adres veya alan adı kullan. Yeni adresleri SES → Identities → Create identity ile doğruladıktan sonra pnpm sandbox komutunu yeniden çalıştır.";
   if (data.code === "ses_busy")
     help = "Bir gönderim zaten işleniyor. Önce o işlemin sonucunu kontrol et.";
   if (data.code === "ses_not_ready")
@@ -935,7 +954,7 @@ function disconnect(
 ) {
   if (model?.amazon && message.includes("pnpm demo"))
     message =
-      "Oturum sona erdi. pnpm dev ile yeniden başlatıp yeni konsol bağlantısını aç.";
+      "Oturum sona erdi. pnpm sandbox ile yeniden başlatıp yeni konsol bağlantısını aç.";
   disconnectedReason = message;
   connected = false;
   el("run").disabled = true;

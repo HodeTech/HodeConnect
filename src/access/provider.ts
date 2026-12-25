@@ -197,7 +197,8 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const fits =
     p.replyTested &&
     p.route === leaseRoute(app) &&
-    (route.type !== "ses-canary" || p.productionAccessEnabled) &&
+    ((route.type !== "ses-canary" && route.type !== "ses-production") ||
+      p.productionAccessEnabled) &&
     (route.type !== "ses-sandbox" || !p.productionAccessEnabled) &&
     p.identities.length === names.size &&
     ["SEND", "DELIVERY", "BOUNCE", "COMPLAINT", "REJECT"].every((x) =>

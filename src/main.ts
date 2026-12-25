@@ -186,14 +186,15 @@ function termination(
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
   const expiry =
-    session &&
-    setTimeout(
-      shutdown,
-      Math.max(
-        0,
-        Math.min(2147483647, +session.expiration - Date.now() - 15000),
-      ),
-    );
+    session && typeof session !== "function"
+      ? setTimeout(
+          shutdown,
+          Math.max(
+            0,
+            Math.min(2147483647, +session.expiration - Date.now() - 15000),
+          ),
+        )
+      : undefined;
   if (
     process.send &&
     isolated &&

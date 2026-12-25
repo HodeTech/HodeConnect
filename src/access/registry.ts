@@ -4,7 +4,7 @@ import { templates } from "../messages/templates.js";
 import { createHash, timingSafeEqual, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Problem, iso } from "../messages/model.js";
-import { canary, checkCanary } from "../delivery/canary.js";
+import { canary, checkCanary, mailbox } from "../delivery/canary.js";
 import { testMailbox } from "../delivery/routing.js";
 
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
@@ -24,9 +24,28 @@ const ses = {
   topic: slug,
   queue: slug,
 };
+const aliases = (mail: typeof address) => {
+  const choices = z.array(mail).min(1).max(15).optional();
+  return z
+    .strictObject({ accounts: choices, alerts: choices, billing: choices })
+    .optional();
+};
 const channel = z.discriminatedUnion("type", [
   z.strictObject({ ...canary, ...ses }),
-  z.strictObject({ type: z.literal("sink") }),
+  z.strictObject({
+    ...ses,
+    type: z.literal("ses-production"),
+    region: z.literal("eu-north-1"),
+    version: z.int().positive(),
+    from: z.strictObject({
+      accounts: mailbox.optional(),
+      alerts: mailbox.optional(),
+      billing: mailbox.optional(),
+    }),
+    support: mailbox.optional(),
+    aliases: aliases(mailbox),
+  }),
+  z.strictObject({ type: z.literal("sink"), aliases: aliases(address) }),
   z.strictObject({ type: z.literal("ses-simulator"), ...ses }),
   z.strictObject({ type: z.literal("ses-sandbox"), ...ses }),
   z.strictObject({
@@ -85,12 +104,58 @@ export const scope = (a: App) =>
 export const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 export const randomToken = () => randomBytes(32).toString("base64url");
+function checkProduction(a: App) {
+  const r = a.route;
+  if (
+    r.type !== "ses-production" ||
+    a.environment !== "production" ||
+    !a.workload ||
+    !a.sharedSafety ||
+    !a.capacity ||
+    !a.catalog ||
+    a.catalog.generation !== r.version ||
+    !a.catalog.grants.some((g) => g.state === "active") ||
+    a.credentials.some((k) => k.scopes.length !== 1) ||
+    (["alerts", "accounts", "billing"] as const).some(
+      (k) => a.from[k] !== r.from[k],
+    ) ||
+    a.support !== r.support ||
+    (a.support && !a.from.billing)
+  )
+    throw new Error("Invalid continuous production isolation");
+}
+function validateAliases(app: App) {
+  const route = app.route;
+  if (!("aliases" in route) || !route.aliases) return;
+  if (!app.catalog || !Object.keys(route.aliases).length)
+    throw new Error("Sender aliases require an approved catalog");
+  for (const profile of ["alerts", "billing", "accounts"] as const) {
+    const list = route.aliases[profile];
+    if (!list) continue;
+    const primary = app.from[profile];
+    const domain = primary?.split("@")[1]?.toLowerCase();
+    if (
+      !primary ||
+      !domain ||
+      !published(app.catalog, profile).length ||
+      list.some((v) => v.split("@")[1]?.toLowerCase() !== domain) ||
+      new Set([primary, ...list].map((v) => v.toLowerCase())).size !==
+        list.length + 1
+    )
+      throw new Error("Invalid sender aliases");
+  }
+}
 function validateDelivery(a: App, unique: (value: string) => void) {
   if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
     throw new Error("Incomplete sender profiles");
   if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
+  validateAliases(a);
   const r = a.route;
-  if (a.environment === "production" || r.type === "ses-canary") checkCanary(a);
+  if (r.type === "ses-production") checkProduction(a);
+  else if (a.environment === "production" || r.type === "ses-canary")
+    checkCanary(a);
+  else if (r.type !== "sink" && a.environment !== "staging")
+    throw new Error("Only staging may use SES");
   if (
     (r.type === "ses-test" || r.type === "ses-sandbox") &&
     a.catalog?.products.some((p) => p.allowCopies)
@@ -99,8 +164,6 @@ function validateDelivery(a: App, unique: (value: string) => void) {
   if (r.type !== "sink") {
     if (a.enabled && (!a.capacity || !a.sharedSafety))
       throw new Error("SES requires approved capacity and shared restrictions");
-    if (r.type !== "ses-canary" && a.environment !== "staging")
-      throw new Error("Only staging may use SES");
     for (const k of ["queue", "topic", "configurationSet"] as const)
       unique([k, r.account, r.region, r[k]].join("/"));
   }

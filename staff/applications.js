@@ -13,19 +13,22 @@ export async function applications(ui, user, controls, navigate, appView) {
     leave,
   } = ui;
   let status, act, overview, credentials;
-  const panel = await controls((info, action, infoCard, keys) => {
-    status = info;
-    act = action;
-    overview = infoCard;
-    credentials = keys;
-  });
+  const panel = user.management
+    ? null
+    : await controls((info, action, infoCard, keys) => {
+        status = info;
+        act = action;
+        overview = infoCard;
+        credentials = keys;
+      });
 
-  const showList = appView === "list" && user.role === "admin";
+  const showList =
+    (user.management || appView === "list") && user.role === "admin";
   let data;
   try {
     data = await command("applicationStatus", { currentOnly: !showList });
   } catch (error) {
-    if (error.status && error.status < 500) throw error;
+    if (!panel || (error.status && error.status < 500)) throw error;
     panel.prepend(
       el(
         "p",
@@ -56,7 +59,10 @@ export async function applications(ui, user, controls, navigate, appView) {
     closed: t("Kapalı · kurulum bekliyor", "Closed · awaiting setup"),
     requested: t("Yayın bekliyor", "Pending publication"),
   };
-  const admin = user.role === "admin" && !user.readonly && !!inv.tariff;
+  const admin =
+    user.role === "admin" &&
+    !user.readonly &&
+    (user.management || !!inv.tariff);
   const h = (text) => el("h2", text);
   const hint = (text) => el("p", text, "caption");
   const fact = (label, value) =>
@@ -72,6 +78,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     ({
       sink: t("Yerel test", "Local test"),
       "sink-secondary": t("İkinci yerel test", "Secondary local test"),
+      "ses-production": t("Amazon SES · üretim", "Amazon SES · production"),
       "ses-canary": t(
         "Amazon SES · sınırlı gönderim",
         "Amazon SES · limited rollout",
@@ -103,28 +110,33 @@ export async function applications(ui, user, controls, navigate, appView) {
     );
   const listTitle = t("Uygulamalar", "Applications");
   const heading = box("row", el("h1", listTitle));
-  const actions = box("app-actions");
-  if (user.role === "admin") {
-    actions.append(
-      button(
-        showList
-          ? t("Seçili uygulamaya dön", "Back to selected app")
-          : t("Uygulama listesi", "Application list"),
-        () => navigate("controls", true, false, showList ? undefined : "list"),
-      ),
-    );
-    if (admin && data.create)
-      actions.append(
-        button(
-          t("+ Yeni uygulama", "+ New application"),
-          () => wizard(null, false),
-          "primary",
-        ),
-      );
+  addActions();
+  function addActions() {
+    const actions = box("app-actions");
+    if (user.role === "admin") {
+      if (!user.management)
+        actions.append(
+          button(
+            showList
+              ? t("Seçili uygulamaya dön", "Back to selected app")
+              : t("Uygulama listesi", "Application list"),
+            () =>
+              navigate("controls", true, false, showList ? undefined : "list"),
+          ),
+        );
+      if (admin && data.create)
+        actions.append(
+          button(
+            t("+ Yeni uygulama", "+ New application"),
+            () => wizard(null, false),
+            "primary",
+          ),
+        );
+    }
+    heading.append(actions);
   }
-  heading.append(actions);
   root.append(heading);
-  const head = status.head;
+  const head = status?.head;
   // Preserve all six digits on the round trip, including at the largest allowed limit.
   const dollars = (micros) => {
     const digits = String(micros).padStart(7, "0");
@@ -713,7 +725,15 @@ export async function applications(ui, user, controls, navigate, appView) {
       const senders = box(
         "card",
         h(t("Göndericiler ve DNS", "Senders and DNS")),
-        ...inv.senders.map((x) => el("strong", x.profile + " · " + x.domain)),
+        ...inv.senders.map((x) =>
+          box(
+            "stack",
+            el("strong", x.profile + " · " + x.domain),
+            ...(x.addresses ?? []).map((address) =>
+              el("small", address, "mono"),
+            ),
+          ),
+        ),
         hint(
           inv.routes.includes("sink")
             ? t(
@@ -992,7 +1012,23 @@ export async function applications(ui, user, controls, navigate, appView) {
   function renderList() {
     const list = box("stack");
     root.append(list);
-    const grants = ui.applicationList(true);
+    const grants = user.management
+      ? box(
+          "card",
+          el(
+            "h2",
+            t("İlk uygulamanızı hazırlayın", "Prepare your first application"),
+          ),
+          el(
+            "p",
+            t(
+              "Henüz bir ürün bağlı değil. Uygulama adını, sorumlu ekibi ve bütçe önerisini kaydedin. Gönderici, şablon ve bağlantı izinleri ürün kurulurken doğrulanacak.",
+              "No product is connected yet. Save the application name, owner and proposed budget. Sender, template and connection permissions will be verified during setup.",
+            ),
+          ),
+          environment(),
+        )
+      : ui.applicationList(true);
     const choices = [...grants.querySelectorAll(".application-choice")];
     if (choices.length > 1) {
       const find = el("input");
@@ -1016,18 +1052,24 @@ export async function applications(ui, user, controls, navigate, appView) {
         none.hidden = choices.some((row) => !row.hidden);
       };
     }
-    grants.querySelector("h2").textContent = t(
-      "Erişebildiğim uygulamalar",
-      "Applications I can access",
-    );
+    if (!user.management)
+      grants.querySelector("h2").textContent = t(
+        "Erişebildiğim uygulamalar",
+        "Applications I can access",
+      );
     const records = box(
       "card",
       h(t("Taslaklar ve kurulum talepleri", "Drafts and setup requests")),
       hint(
-        t(
-          "Seçili uygulamanın ayarları ve bu uygulamadan başlattığınız kurulumlar. Kurulum tamamlandığında yukarıdaki listeden yeni uygulamaya geçin.",
-          "Settings for the selected application and setups started from it. After setup, switch to the new application in the list above.",
-        ),
+        user.management
+          ? t(
+              "Kurulum isteği erişim açmaz veya e-posta göndermez.",
+              "Setup requests do not grant access or send email.",
+            )
+          : t(
+              "Seçili uygulamanın ayarları ve bu uygulamadan başlattığınız kurulumlar. Kurulum tamamlandığında yukarıdaki listeden yeni uygulamaya geçin.",
+              "Settings for the selected application and setups started from it. After setup, switch to the new application in the list above.",
+            ),
       ),
       el("small", user.scope, "mono"),
     );
@@ -1135,8 +1177,8 @@ export async function applications(ui, user, controls, navigate, appView) {
           el("summary", t("Kurulum ayrıntıları", "Setup details")),
           hint(
             t(
-              "Kurulum ekibi ayrı ortamı ve iki başlangıç yöneticisini tanımladıktan sonra uygulamaya geçebilirsiniz.",
-              "Switch to the application after the setup team provisions its environment and two initial administrators.",
+              "Kurulum ekibi ortamı ve başlangıç yöneticilerini tanımladıktan sonra uygulamaya geçebilirsiniz.",
+              "Switch to the application after the setup team provisions its environment and administrator access.",
             ),
           ),
           hint(
@@ -1742,15 +1784,20 @@ export async function applications(ui, user, controls, navigate, appView) {
       form.append(
         routeLabel,
         hint(
-          inv.routes.includes("sink")
+          user.management
             ? t(
-                "Yerel test rotaları gerçek e-posta göndermez.",
-                "Local test routes never send real emails.",
+                "Bu tutarlar öneridir. Gönderim, ürün kurulup yetkilendirildikten sonra açılır.",
+                "These values are proposals. Sending requires installation and authorization.",
               )
-            : t(
-                "Rota değişikliği yalnız yeni mesajları etkiler.",
-                "Route changes affect new messages only.",
-              ),
+            : inv.routes.includes("sink")
+              ? t(
+                  "Yerel test rotaları gerçek e-posta göndermez.",
+                  "Local test routes never send real emails.",
+                )
+              : t(
+                  "Rota değişikliği yalnız yeni mesajları etkiler.",
+                  "Route changes affect new messages only.",
+                ),
         ),
         fields,
       );
@@ -1834,8 +1881,8 @@ export async function applications(ui, user, controls, navigate, appView) {
                 "This request does not enable sending. Queued messages retain their route.",
               )
             : t(
-                "Kayıt kapalı oluşturulur. Ardından kurulum ekibi iki başlangıç yöneticisini atar. Erişim ve gönderim kapalı kalır.",
-                "Creates a closed application. The setup team assigns two initial administrators. Access and sending stay off.",
+                "Kayıt kapalı oluşturulur. Kurulum ekibi ilk yönetici erişimini tanımlar. Erişim ve gönderim kapalı kalır.",
+                "Creates a closed application. The setup team provisions administrator access. Access and sending stay off.",
               ),
           "hint",
         ),

@@ -18,7 +18,7 @@ export function productionMailbox(value: string) {
     )
   );
 }
-const mailbox = z.email().max(254).refine(productionMailbox);
+export const mailbox = z.email().max(254).refine(productionMailbox);
 export const canary = {
   type: z.literal("ses-canary"),
   version: z.int().positive(),
@@ -96,7 +96,7 @@ export function releaseArtifacts(app: App) {
   });
 }
 const pin = z.string().regex(/^[0-9a-f]{64}$/);
-const review = z.strictObject({
+export const review = z.strictObject({
   registry: pin,
   sessions: z
     .strictObject({ worker: pin, intake: pin })
@@ -167,9 +167,17 @@ export function approvedSession(raw: unknown, expected: string) {
   const { expiresAt, ...credentials } = parsed.data;
   return { ...credentials, expiration: new Date(expiresAt) };
 }
-export type Session = ReturnType<typeof approvedSession>;
+export type Session =
+  | ReturnType<typeof approvedSession>
+  | (() => Promise<ReturnType<typeof approvedSession>>);
 export function sessionOptions(r: App["route"], credentials?: Session) {
+  if (r.type === "ses-production") {
+    if (typeof credentials !== "function")
+      throw new Error("Renewable session required");
+    return { credentials };
+  }
   if (r.type !== "ses-canary") return {};
-  if (!credentials) throw new Error("Dedicated session required");
+  if (!credentials || typeof credentials === "function")
+    throw new Error("Dedicated session required");
   return { credentials };
 }

@@ -1,3 +1,4 @@
+import { selectedSender } from "./senders.js";
 import { compose, engineRevision } from "./engine.js";
 import { edition, type Content } from "./catalog.js";
 import type { RenderedMail } from "../../contracts/provider.js";
@@ -14,7 +15,7 @@ export const leaseRoute = (app: App) =>
     ),
   );
 export function evidenceRoute(app: App) {
-  if (app.route.type === "ses-canary") {
+  if (app.route.type === "ses-canary" || app.route.type === "ses-production") {
     const { type, region, account, configurationSet, topic, queue } = app.route;
     return digest(
       canonicalize({ type, region, account, configurationSet, topic, queue }),
@@ -36,7 +37,7 @@ export const binding = (app: App, b: Submission) =>
         generation: app.catalog?.generation,
       }),
       sender: b.sender,
-      from: app.from[b.sender] ?? null,
+      from: selectedSender(app, b) ?? null,
       support: b.replyTo ? (app.support ?? null) : null,
       origin: b.sender === "billing" ? (app.accountOrigin ?? null) : null,
       template: b.template.key,
@@ -75,7 +76,7 @@ export function render(
   )
     throw new Error("Foreign application");
   const t = b.template;
-  const from = app.from[b.sender];
+  const from = selectedSender(app, b);
   if (!from || (b.replyTo && !app.support))
     throw new Error("Sender unavailable");
   const selected = app.catalog

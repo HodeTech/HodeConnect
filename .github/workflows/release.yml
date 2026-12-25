@@ -37,11 +37,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PROTECTION_READ: ${{ secrets.HC_PROTECTION_READ }}
+          SOLO_OWNER: ${{ vars.HC_SOLO_OWNER_ID }}
         run: |
           set -eo pipefail
           test -n "$PROTECTION_READ"
           GH_TOKEN="$PROTECTION_READ" gh api "repos/$GITHUB_REPOSITORY/branches/main/protection" |
-            jq -e '.enforce_admins.enabled and .required_pull_request_reviews.required_approving_review_count >= 1 and .required_pull_request_reviews.dismiss_stale_reviews and .required_pull_request_reviews.require_last_push_approval and .required_status_checks.strict and .allow_force_pushes.enabled==false and .allow_deletions.enabled==false and (.required_status_checks.contexts | index("synthetic") != null)'
+            jq -e --arg owner "$SOLO_OWNER" '
+              .enforce_admins.enabled and .required_status_checks.strict and
+              .allow_force_pushes.enabled == false and .allow_deletions.enabled == false and
+              (.required_status_checks.contexts | index("synthetic") != null) and
+              (.required_pull_request_reviews |
+                if $owner == "" then
+                  .required_approving_review_count >= 1 and .dismiss_stale_reviews and .require_last_push_approval
+                else
+                  ($owner | test("^[1-9][0-9]{0,15}$")) and
+                  .required_approving_review_count == 0 and .require_last_push_approval == false
+                end)'
+          if [[ -n "$SOLO_OWNER" ]]; then
+            number=$(GH_TOKEN="$PROTECTION_READ" gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+              jq -er --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+                [.[] | select(.merge_commit_sha == $sha and .merged_at and .head.ref == "development" and
+                  .base.ref == "main" and .head.repo.full_name == $repo and .base.repo.full_name == $repo)] |
+                select(length == 1) | .[0].number')
+            GH_TOKEN="$PROTECTION_READ" gh api "repos/$GITHUB_REPOSITORY/pulls/$number" |
+              jq -e --arg owner "$SOLO_OWNER" --arg sha "$GITHUB_SHA" '
+                .merged and .merge_commit_sha == $sha and .merged_by.type == "User" and (.merged_by.id | tostring) == $owner'
+          fi
           gh api "repos/$GITHUB_REPOSITORY/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.protected and .commit.sha == $sha'
           gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?filter=latest&per_page=100" |
             jq -e '.total_count <= 100 and ([.check_runs[] | select(.app.slug=="sonarqubecloud" and .name=="SonarCloud Code Analysis") | .conclusion] == ["success"])'
@@ -110,7 +131,7 @@ jobs:
       attestations: read
       packages: read
     steps:
-      - name: Verify the exact candidate after independent environment review
+      - name: Verify the exact candidate after environment approval
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ needs.publish.outputs.digest }}

@@ -33,3 +33,22 @@ done
   echo 'define private_ntp = 10.25.1.4'
   cat infra/host/hc.nft
 } | sudo unshare --net nft --check -f -
+
+# No product port in either layer at first install.
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+bash infra/host/management.sh haproxy > "$work/panel.cfg"
+bash infra/host/management.sh nft > "$work/panel.nft"
+haproxy -c -f "$work/panel.cfg"
+grep -Fx '  bind 10.238.10.1:443' "$work/panel.cfg"
+grep -F 'ip saddr $staff_peer udp dport 51820 accept' "$work/panel.nft"
+if grep -E '51821|10[.]238[.]20[.]|local-api|hc-product|product_peer' "$work"/panel.*; then exit 1; fi
+{
+  echo 'define public_if = "eth0"'
+  echo 'define private_if = "eth1"'
+  echo 'define staff_peer = 192.0.2.1'
+  echo 'define relay = 192.0.2.3'
+  echo 'define private_dns = 10.25.1.3'
+  echo 'define private_ntp = 10.25.1.4'
+  cat "$work/panel.nft"
+} | sudo unshare --net nft --check -f -

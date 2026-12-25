@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { fullScope } from "../platform/plan.js";
+import { fingerprint, fullScope, type Plan } from "../platform/plan.js";
 import { type DB, audit, lock, reason, scopeLock, tx, uuid } from "./common.js";
 
 const subject = z.string().regex(/^[\x21-\x7e]{1,255}$/);
@@ -40,7 +40,7 @@ const snapshot = z.strictObject({
     .array(
       z.strictObject({
         scope: fullScope,
-        admins: z.tuple([subject, subject]),
+        admins: z.array(subject).min(1).max(2),
         approver: subject.optional(),
       }),
     )
@@ -48,11 +48,20 @@ const snapshot = z.strictObject({
   reason,
 });
 export type Boundary = {
+  onboarding?: Plan["onboarding"];
+  solo?: Plan["solo"];
   destinations?: { scope: string; domain: string }[] | undefined;
   issuer: string;
   generation: string;
   scopes: string[];
 };
+export function validAdmins(b: Boundary, admins: string[]) {
+  if (!b.solo) return admins.length === 2 && admins[0] !== admins[1];
+  return (
+    admins.length === 1 &&
+    b.solo.adminSubject === fingerprint({ issuer: b.issuer, sub: admins[0] })
+  );
+}
 const system = { person: null, role: "sync", scope: null };
 async function bootstrap(db: DB, b: Boundary, data: z.infer<typeof snapshot>) {
   if (
@@ -62,6 +71,8 @@ async function bootstrap(db: DB, b: Boundary, data: z.infer<typeof snapshot>) {
     throw new Error("Bootstrap required");
   for (const item of data.setup) {
     if (!b.scopes.includes(item.scope)) throw new Error("Unknown scope");
+    if (!validAdmins(b, item.admins))
+      throw new Error("Unexpected bootstrap authority");
     const subjects = [
       ...item.admins,
       ...(item.approver ? [item.approver] : []),

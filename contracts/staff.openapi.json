@@ -1268,6 +1268,7 @@
                                   "sink",
                                   "sink-secondary",
                                   "ses-canary",
+                                  "ses-production",
                                   "ses-simulator",
                                   "ses-test",
                                   "ses-sandbox"
@@ -1359,6 +1360,7 @@
                                       "sink",
                                       "sink-secondary",
                                       "ses-canary",
+                                      "ses-production",
                                       "ses-simulator",
                                       "ses-test",
                                       "ses-sandbox"

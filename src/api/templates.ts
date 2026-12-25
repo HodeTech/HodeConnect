@@ -1,3 +1,4 @@
+import { senderAddresses } from "../messages/senders.js";
 import { capabilities, scope, type Caller } from "../access/registry.js";
 import { activeProduct } from "../messages/catalog.js";
 import { fields } from "../messages/engine.js";
@@ -22,7 +23,9 @@ export function describeTemplates(
             app.catalog && activeProduct(app.catalog, sender, locale);
           if (app.catalog && !product)
             throw new Error("Missing active template");
+          const choices = senderAddresses(app, sender);
           const descriptor = {
+            ...(choices && { senderAddresses: choices }),
             owner: scope(app),
             sender: {
               organization,

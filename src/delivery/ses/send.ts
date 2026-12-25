@@ -146,9 +146,25 @@ function permitted(route: SesRoute, mail: RenderedMail, now: number) {
       Date.parse(mail.expiresAt) > now &&
       Date.parse(mail.expiresAt) <= Date.parse(route.closes)
     );
+  if (route.type === "ses-production") {
+    const sender = {
+      authentication: "accounts",
+      transactional: "billing",
+      alert: "alerts",
+    } as const;
+    if (
+      (mail.from.address !== route.from[sender[mail.purpose]] &&
+        !route.aliases?.[sender[mail.purpose]]?.includes(mail.from.address)) ||
+      !(Date.parse(mail.expiresAt) > now) ||
+      (mail.replyTo &&
+        (mail.purpose !== "transactional" ||
+          mail.replyTo.address !== route.support))
+    )
+      return false;
+  }
   if (!mail.visible) return true;
   return (
-    route.type === "ses-simulator" &&
+    (route.type === "ses-simulator" || route.type === "ses-production") &&
     mail.purpose === "alert" &&
     !mail.replyTo &&
     /^[!-~]+@[a-z0-9.-]+$/i.test(mail.from.address) &&

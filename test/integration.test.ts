@@ -9,7 +9,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pool } from "pg";
-import { createMailClient, MailError } from "../scripts/integration/email.js";
+import {
+  createMailClient,
+  MailError,
+  selectSender,
+} from "../scripts/integration/email.js";
 import { certificates } from "../scripts/explorer/certificates.js";
 import {
   digest,
@@ -110,6 +114,17 @@ test("M4c-08 | product backends discover, submit, replay and consume scoped emai
     const body = fixture("examples/" + scenario);
     const { key, version, locale } = body.template;
     const entry = await mail.template(body.sender, key, version, locale);
+    assert.deepEqual(selectSender(entry), entry.sender);
+    const choices = {
+      ...entry,
+      senderAddresses: ["primary@example.org", "other@example.org"],
+    };
+    assert.throws(() => selectSender(choices));
+    assert.throws(() => selectSender(choices, "foreign@example.org"));
+    assert.deepEqual(selectSender(choices, "other@example.org"), {
+      ...entry.sender,
+      address: "other@example.org",
+    });
     assert(entry.content);
     if (scenario === "incident") {
       const guide = readFileSync("docs/integrations/email.md", "utf8");

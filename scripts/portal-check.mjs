@@ -30,6 +30,9 @@ const scope = full(fixture),
   writer = randomToken(),
   app = {
     ...fixture,
+    ...(["portal", "portal-check"].includes(process.argv[2]) && {
+      route: { type: "sink", aliases: { alerts: ["notify@example.org"] } },
+    }),
     credentials: [
       {
         sha256: digest(writer),
@@ -661,6 +664,30 @@ async function run() {
     assert.equal(response.status(), 202);
     const { id } = await response.json();
     await consolePage.close();
+    const explorerPage = await browser.newPage({
+      viewport: { width: 390, height: 900 },
+    });
+    explorerPage.setDefaultTimeout(6000);
+    await explorerPage.goto(consoleOrigin);
+    await explorerPage.click('[data-op="listTemplates"]');
+    await explorerPage.click("#run");
+    const card = explorerPage
+      .locator(".template-card")
+      .filter({ hasText: "monitor-change" })
+      .first();
+    const senderChoice = card.getByLabel("Gönderen adresi");
+    await senderChoice.selectOption("notify@example.org");
+    await card.getByText("İstek hazırla", { exact: true }).click();
+    assert.equal(
+      JSON.parse(await explorerPage.inputValue("#json")).sender.address,
+      "notify@example.org",
+    );
+    const aliasResponse = explorerPage.waitForResponse(
+      consoleOrigin + "/v1/messages",
+    );
+    await explorerPage.click("#run");
+    assert.equal((await aliasResponse).status(), 202);
+    await explorerPage.close();
     async function checkProducts() {
       for (const [name, selector] of Object.entries({
         approvals: "#view h1",
@@ -1187,6 +1214,53 @@ async function run() {
       assert.equal(await admin.locator("[data-stop]").count(), 0);
     }
     await checkStop();
+    await checkManagement();
+    async function checkManagement() {
+      // Last scenario in this disposable database. A new, empty authority
+      // should never touch product controls or offer delivery permissions.
+      clearInterval(interval);
+      const anchor = "sample/owner/management/production";
+      scopes.splice(0, scopes.length, anchor);
+      boundary.onboarding = { second: 2, day: 100, monthlyMicros: 1000000 };
+      services.clear();
+      await update();
+      await db.query(
+        "insert into staff.member(scope,person,role,status) select $1,id,'admin','active' from staff.person where subject='admin'",
+        [anchor],
+      );
+      await update();
+      const owner = await visit("admin", 320);
+      await owner
+        .getByRole("heading", { name: "İlk uygulamanızı hazırlayın" })
+        .waitFor();
+      assert.equal(
+        await owner.locator("[data-stop],nav [data-name=report]").count(),
+        0,
+      );
+      await click(owner, "+ Yeni uygulama");
+      for (const name of ["name", "slug", "purpose", "team", "backup"])
+        await owner.fill("#view [name=" + name + "]", "notify");
+      await owner
+        .getByRole("button", { name: "Taslak kaydet", exact: true })
+        .click();
+      await owner.fill(
+        "#confirm [name=scope]",
+        "sample/owner/notify/production",
+      );
+      await owner.fill("#confirm [name=reason]", "LAB-414");
+      await click(owner, "Onayla");
+      await owner
+        .getByRole("button", {
+          name: "İncele · sample/owner/notify/production",
+        })
+        .waitFor();
+      assert(
+        await owner.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await owner.close();
+    }
     assert.deepEqual(errors, []);
     console.log(
       "Two handlers, HTTPS OIDC, invitation, approval, session revocation, six roles and TR/EN passed",

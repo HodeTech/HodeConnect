@@ -225,6 +225,49 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
       monthlyMicros: 1000000,
     },
   };
+  const management = new Service(
+    p,
+    { ...b, onboarding: { second: 1, day: 100, monthlyMicros: 1000000 } },
+    new Map(),
+  );
+  const empty = await read(admin, { action: "applicationStatus" }, management);
+  assert.deepEqual(empty.inventory.grants, []);
+  assert.deepEqual(empty.inventory.routes, ["ses-production"]);
+  assert.equal(empty.create, true);
+  await assert.rejects(
+    management.execute(admin, { scope, command: { action: "controls" } }),
+    fails(403),
+  );
+  const onboardingDraft = {
+    ...save,
+    spec: { ...save.spec, route: "ses-production" },
+  };
+  await assert.rejects(
+    management.execute(
+      admin,
+      req({ ...onboardingDraft, subject: scope, confirm: scope }),
+    ),
+    fails(403),
+  );
+  for (const invalid of [
+    { route: "sink" },
+    { second: 2 },
+    { day: 101 },
+    { monthlyMicros: 1000001 },
+    { keys: ["messages.write"] },
+    { copies: true },
+    { grants: ["unknown"] },
+  ])
+    await assert.rejects(
+      management.execute(
+        admin,
+        req({
+          ...onboardingDraft,
+          spec: { ...onboardingDraft.spec, ...invalid },
+        }),
+      ),
+      fails(422),
+    );
   const packet = req(save);
   const backupToken = await open("backup");
   await assert.rejects(one.execute(backupToken, req(save)), fails(403));

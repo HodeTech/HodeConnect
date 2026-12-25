@@ -1,5 +1,5 @@
 // Preinstalled on the private controller independently of candidate images.
-import { createPublicKey, verify } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { readFileSync } from "node:fs";
@@ -11,7 +11,7 @@ const { sql, checksum, bundle } = migrations((name) =>
 export { bundle };
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const decision = z.strictObject({
-  policy: z.literal("hc-install-v1"),
+  policy: z.enum(["hc-install-v1", "hc-owner-v1"]),
   operation: z.uuid(),
   sequence: z.int().positive(),
   kind: z.enum(["forward", "rollback"]),
@@ -32,11 +32,12 @@ export const decision = z.strictObject({
 function requireState(valid) {
   if (!valid) throw new Error("Installation held");
 }
-function authorize(plan, input, trust) {
+export function authorize(plan, input, trust) {
   const d = decision.parse(input);
   const production = plan.environment === "production";
   requireState(
-    plan.environment !== "development" &&
+    (d.policy === "hc-owner-v1") === !!plan.solo &&
+      plan.environment !== "development" &&
       production === !!d.stage &&
       d.image === plan.image &&
       d.plan === fingerprint(plan) &&
@@ -44,7 +45,8 @@ function authorize(plan, input, trust) {
   );
   const payload = Buffer.from(canonicalize(d));
   const identities = new Set();
-  for (const role of ["operator", "reviewer"]) {
+  const roles = plan.solo ? ["owner"] : ["operator", "reviewer"];
+  for (const role of roles) {
     const key = createPublicKey(trust(role, "key"));
     requireState(
       key.asymmetricKeyType === "ed25519" &&
@@ -55,13 +57,18 @@ function authorize(plan, input, trust) {
           Buffer.from(trust(role, "signature").toString().trim(), "base64url"),
         ),
     );
-    identities.add(
-      key.export({ type: "spki", format: "der" }).toString("base64"),
-    );
+    const pin = createHash("sha256")
+      .update(key.export({ type: "spki", format: "der" }))
+      .digest("hex");
+    if (plan.solo)
+      requireState(
+        pin === plan.solo.releaseKey && pin !== plan.solo.recoveryKey,
+      );
+    identities.add(pin);
   }
   const now = Date.now();
   requireState(
-    identities.size === 2 &&
+    identities.size === roles.length &&
       Date.parse(d.issued) <= now &&
       now < Date.parse(d.expires) &&
       Date.parse(d.expires) - Date.parse(d.issued) <= 3600000,
@@ -260,8 +267,8 @@ export async function deploy(db, value, input, trust, supervise) {
     });
     for (const phase of [
       "verify",
-      "api",
-      ...(plan.route === "sink" ? [] : ["feedback"]),
+      ...(plan.route === "management" ? [] : ["api"]),
+      ...(plan.route.startsWith("ses-") ? ["feedback"] : []),
       "paused",
       "directory",
       "panel",

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **25 December 2026 · M4d-13, M4c-08** · [Product-selected From addresses](docs/integrations/email.md#aynı-profilden-birden-çok-adres) use `sender.address` when discovery advertises multiple choices. Existing single-address requests are unchanged. Refresh the OpenAPI catalog pin. An optional [single-owner plan](docs/roadmap/phases/04d-application-access/production.md#kurulum-kimlikleri) pins the release key and the GitHub and directory identities.
+
+- **25 December 2026 · M4d-13, M4-01** · [Management before onboarding and continuous SES](docs/decisions/0017-production-onboarding.md). `pnpm dev` now opens the offline portal and API console. The old sandbox commands move to `pnpm sandbox` and `pnpm sandbox:check`, `:login` and `:logout`. Production installation, role renewal and product authorization require separate evidence.
+
 - **25 December 2026 · M2-09, M2-07, M2-10** · [Main branch review](docs/roadmap/phases/02-hardening/operations.md#main-094b3a2) covers demo input and output, load cancellation, reproducible SES plans, service and template validation, and the offline console assets. Keep the prototype files together. Git comparison references remain ASCII-only.
 
 - **25 December 2026 · M2-09, M2-10, M4c-01…10, M4d-01…12** · [PR #4 merged](docs/roadmap/acceptance.md#pr-4-merge). All 22 local implementations are on `main`. The [main branch quality gate](docs/roadmap/phases/02-hardening/operations.md#pr-4-merge), field acceptance and production approval remain open.

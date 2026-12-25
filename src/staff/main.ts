@@ -70,8 +70,9 @@ async function main() {
   if (!dir.startsWith("/")) throw new Error("Invalid main state");
   const json = (name: string, max = 65536) =>
     decode(protectedFile(join(dir, name), max));
-  const apps = registry(json("registry", 1048576));
-  const plan = bind(json("plan"), json("machine"), apps);
+  const records = json("registry", 1048576);
+  const plan = bind(json("plan"), json("machine"), records);
+  const apps = plan.route === "management" ? [] : registry(records);
   const pools: Pool[] = [];
   async function pool(name: string) {
     const connectionString = privateDatabase(join(dir, name));
@@ -209,12 +210,16 @@ async function main() {
     return;
   }
   if (mode !== "panel") throw new Error("Invalid main state");
-  const db = await pool("hc_panel"),
-    reports = await pool("hm_reports"),
-    operator = await pool("hm_operator");
-  await verifyRuntime(reports, "reports");
-  if (!(await verifyPrivileges(operator, "operator")))
-    throw new Error("Invalid main state");
+  const db = await pool("hc_panel");
+  async function productWork() {
+    if (plan.route === "management") return new Map<string, Work>();
+    const reports = await pool("hm_reports"),
+      operator = await pool("hm_operator");
+    await verifyRuntime(reports, "reports");
+    if (!(await verifyPrivileges(operator, "operator")))
+      throw new Error("Invalid main state");
+    return createWork(reports, operator);
+  }
   const client = await db.connect();
   try {
     await client.query("set search_path=pg_catalog,staff");
@@ -222,7 +227,7 @@ async function main() {
   } finally {
     client.release();
   }
-  const work = createWork(reports, operator);
+  const work = await productWork();
   const origin = "https://" + plan.domain;
   const config = provider(
     plan.issuer,
