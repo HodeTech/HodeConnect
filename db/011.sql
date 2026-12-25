@@ -14,6 +14,7 @@ create table public.hm_binding (
  generation integer not null check(generation>0),
  digest text not null check(digest ~ '^[0-9a-f]{64}$'),
  registry text not null,
+ identity_context text not null,
  identities jsonb not null,
  route text not null,
  after_stop bigint not null default 0,
@@ -41,7 +42,7 @@ begin
  select coalesce(max(revision),0) into stopped from public.hm_control where scope=new.scope and action='stop';
  if new.after_stop<>stopped then raise exception 'Stale stop decision';end if;
  if new.after_stop>0 and new.mode='active' and prior.mode='check' and (
-    prior.expires<=clock_timestamp() or prior.proposal<>new.proposal or prior.epoch<>new.epoch or prior.registry<>new.registry
+    prior.expires<=clock_timestamp() or prior.proposal<>new.proposal or prior.epoch<>new.epoch or prior.identity_context<>new.identity_context
     or prior.pair<>new.pair or exists(select from jsonb_array_elements(new.identities) i
        where not exists(select from public.hm_probe p where p.scope=new.scope and p.generation=prior.generation
        and p.credential=i->>'key' and p.certificate=i->>'certificate' and p.completed between clock_timestamp()-interval '10 minutes' and clock_timestamp()))) then

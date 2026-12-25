@@ -200,10 +200,16 @@ export async function renewIfDue(dir, send = post, now = Date.now()) {
     throw Error("Publication overdue");
   }
   let candidate;
+  let submitted = false;
   try {
-    candidate = await certificate(dir, "renew", send);
+    candidate = await certificate(dir, "renew", (...args) => {
+      submitted = true;
+      return send(...args);
+    });
   } catch (e) {
-    rmSync(hold, { recursive: true, force: true });
+    // An ambiguous PKI response or lost local write may follow issuance.
+    // Preserve the marker until independent serial reconciliation.
+    if (!submitted) rmSync(hold, { recursive: true, force: true });
     throw e;
   }
   writeFileSync(join(hold, "candidate.json"), JSON.stringify(candidate), {

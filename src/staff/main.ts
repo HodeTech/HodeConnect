@@ -227,6 +227,18 @@ async function main() {
             return null;
           }
         },
+        (id) => {
+          if (!/^[a-f0-9]{64}$/.test(id)) return;
+          try {
+            return protectedFile(
+              join(dir, "certificates", s, id + ".pem"),
+              65536,
+              true,
+            );
+          } catch {
+            return;
+          }
+        },
       ),
     );
   }

@@ -214,3 +214,7 @@ SES’in SNS → SQS akışı HodeConnect’in sağlayıcıdan teslimat bilgisi 
 ## Kalıcı personel oturumu
 
 [Özel personel API’si](../contracts/staff.openapi.json) yönetim panelinin aynı kökendeki sunucusudur. Ürün anahtarı ve personel oturumu birbirinin yerine kullanılamaz. [Yalıtılmış denemede](runbooks/staff.md) `pnpm demo:portal` komutu sentetik hesaplarla [doğrudan atamayı, daveti ve çalışan taleplerini](runbooks/staff.md#kullanıcı-ve-davet-yönetimi) sınar. Konsol ile aynı kapsamı görmek için yönetici olarak `sample / backend` seçin. Yönetici seçimi doğrudan geçerlidir. Davet akışında yalnız çalışanın kabulü beklenir. Özel kurulumda yöneticinizin verdiği HTTPS alan adını ve kurum kimliğinizi kullanın. Yetkiler uygulama ve ortama bağlıdır. Ortam değiştirince yeniden giriş gerekir. Ürünlerin `/v1` sözleşmesi değişmedi.
+
+## İmzalı uygulama bağlantısı
+
+[Özel bağlantı denetiminde](integrations/email.md) panelde seçilen tek yetkili anahtarla `pnpm mail:check --probe` çalıştır. Yalnız bu akıştaki `409 conflict` artık kullanılamayan bir denetime işaret eder. Normal çağrılarda denetim başlığı gönderme. Tam durdurma, okuma ve iptal isteklerini de keser. Eski anahtarlarla tekrar deneme yapma.

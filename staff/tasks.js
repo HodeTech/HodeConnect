@@ -836,15 +836,20 @@ export function tasks(ui, view, user, navigate) {
             "h2",
             c.stopped
               ? t("Erişim durduruldu", "Access stopped")
-              : c.head && Date.parse(c.head.expires) <= Date.now()
-                ? t("Bağ süresi doldu", "Binding expired")
-                : c.head?.mode === "check"
-                  ? t("Kontrol kipi", "Check only")
-                  : c.paused
-                    ? t("Duraklatıldı", "Paused")
-                    : c.enabled
-                      ? t("Kayıtta etkin", "Registry enabled")
-                      : t("Yapılandırmada kapalı", "Disabled in configuration"),
+              : c.head && !c.head.matches
+                ? t("Kayıt farklı", "Registry mismatch")
+                : c.head && Date.parse(c.head.expires) <= Date.now()
+                  ? t("Bağ süresi doldu", "Binding expired")
+                  : c.head?.mode === "check"
+                    ? t("Kontrol kipi", "Check only")
+                    : c.paused
+                      ? t("Duraklatıldı", "Paused")
+                      : c.enabled
+                        ? t("Kayıtta etkin", "Registry enabled")
+                        : t(
+                            "Yapılandırmada kapalı",
+                            "Disabled in configuration",
+                          ),
           ),
           el("span", user.environment + " · r" + c.revision, "tag"),
         ),
@@ -883,7 +888,9 @@ export function tasks(ui, view, user, navigate) {
           !k.revoked &&
           Date.parse(k.expiresAt) > now &&
           (!c.head ||
-            (Date.parse(c.head.expires) > now &&
+            (c.head.matches &&
+              c.enabled &&
+              Date.parse(c.head.expires) > now &&
               c.peers.some(
                 (p) =>
                   p.key === k.id &&

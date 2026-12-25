@@ -267,13 +267,14 @@ function reset() {
   filter = { text: "", status: "all" };
 }
 function signIn(problem) {
-  const id = pending ?? inFlight;
-  if (id)
+  const ids = new Set([...uncertain.keys(), ...(inFlight ? [inFlight] : [])]);
+  if (ids.size)
     problem =
       (problem ?? "") +
       " " +
       t("Sonucu kontrol edin. İşlem ", "Check outcome. Operation ") +
-      id;
+      [...ids].join(" · ") +
+      ([...uncertain.values()].includes(true) ? " " + stopWarning() : "");
   reset();
   view.replaceChildren(
     box(

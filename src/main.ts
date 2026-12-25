@@ -89,6 +89,23 @@ async function main() {
     throw new Error("Private settings require isolated mode");
   const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
   const records = process.env.HC_BINDING_DIR;
+  const bootstrap = process.env.HC_INITIALIZE_ONLY;
+  if (
+    bootstrap !== undefined &&
+    (bootstrap !== "yes" ||
+      !isolated ||
+      HC_MODE !== "api" ||
+      apps.length !== 1 ||
+      records !== undefined)
+  )
+    throw Error("Invalid closed initialization");
+  if (
+    !bootstrap &&
+    HC_MODE !== "intake" &&
+    apps.some((a) => a.environment === "production") &&
+    records === undefined
+  )
+    throw Error("Production requires application binding");
   if (records !== undefined) {
     if (
       !isolated ||
@@ -193,6 +210,11 @@ async function main() {
   }
   try {
     await verifyRuntime(pool, deployment?.role);
+    if (bootstrap) {
+      const store = new Store(pool, vault, Date.now, undefined, deployment);
+      await store.ready(apps[0]!);
+      return;
+    }
     monitoring = await startDiagnostics(HC_MODE, apps, HC_DB, pool);
     const store = new Store(pool, vault, Date.now, monitoring?.obs, deployment);
     if (HC_MODE === "api" || HC_MODE === "all")

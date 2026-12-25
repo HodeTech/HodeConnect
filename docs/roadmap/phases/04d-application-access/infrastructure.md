@@ -41,7 +41,7 @@ M4d-04, M4d-05, M4d-06, M4d-12 · T01, T09, T12, T16, T19, T40, T52–54, T60. 2
 
 ### Devralma ve kurulum
 
-**Envanter açık.** Önceden oluşturulduğu bildirilen makine CX22, yeni hedef CX23. Gerçek tip ve bölgeyi yetkili envanterden doğrula. Mevcut makine CX23 ise tekrar oluşturma. CX22 ise aynı konumda uyumlu ve uygun fiyatlı yerinde geçiş seçeneğini incele. Stok yoksa önce mevcut makinenin eşdeğer koşulları sağlayıp sağlamadığını ölç. Sağlayamıyorsa CX23 stok durumunu veya tek CX33 teklifini değerlendir. Onay olmadan planı değiştirme veya iki kalıcı makine ücreti başlatma.
+**Envanter doğrulandı.** 25 Aralık’ta Helsinki’deki CX23 görüldü. Yeniden makine oluşturma. Aynı projedeki diğer iş yükü nedeniyle devralmadan önce üretim yalıtımı kararı ve bağımsız kurtarma gerekiyor. Envanteri plan anında tekrar doğrula.
 
 1. **Devralma.** Yetkili konsolda sahiplik, kaynak kimliği ve bölgeyi korumalı envantere bağla. Kamuya açık IP’ler, güvenlik duvarı, disk/bağlı depolama, mevcut hizmetler, erişim sorumlusu, yedek, veri sınıfı ve silme korumasını kaydet. Kaynağın başka bir amaca hizmet ettiği görülürse olduğu gibi bırak. Mevcut kurulum için tutarlı yedek ve ayrı hedefe geri yükleme kanıtı iste.
 2. **Maliyet ve yönetim.** Sunucular, varsa ek genel IP ve geçit, yedek ve depolama, trafik, günlükler, sır servisi, nöbet, vergi ve sağlayıcı maliyetini kalem kalem aylık sınırla karşılaştır. [M0-02…04](../00-scope/README.md) bölge, bütçe, RTO, RPO ve sorumluları kaydeder. Kaynak fiyatlarını uygulama gününde doğrula.
@@ -161,3 +161,5 @@ flowchart LR
 M4d-06 · İkinci tur ek kontrolü. Eski API kaydının açılışta katalog veya limit yazmasını da engelle. İlk kapalı kurulum ve TCP aktarımı için [özel kurulum](../../../runbooks/private.md) sırasını izle.
 
 M4d-04 · İlk salt okunur envanter denetimi bağımsız konsoldadır. İlk devralmada hem ağlar hem güvenlik duvarı listesi boş olmalı. adopt planı ek ağ ve filtre kaynaklarını gösterir. İki bağlantı aynı önkoşulu bekler. İlk kontrollü uygulamadan sonraki ikinci plan tamamen boş olmalıdır.
+
+M4d-05…06 ve M4d-12 · Son işletim incelemesi. İmza isteği yola çıktıktan sonra zaman aşımında aracı yenileme kilidini korur. CA kayıtlarında yeni seri numarasını bul, belirsiz sertifikayı iptal et, geçerli kimliğin ömrünü kontrol et. Operatör doğrulaması ve arşiv kaydı sonrası yalnız ilgili yenileme işaretini kaldır. Eski kimlik kesinlikle doğrulanamıyorsa kapsamı durdur. [Sentetik test](../../../../scripts/machine.test.mjs) başarılı imza ardından kayıp yanıtı kapsıyor.

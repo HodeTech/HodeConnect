@@ -1304,7 +1304,24 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   await assert.rejects(write.describe(client));
   await publishBinding(platform, app);
   await write.describe(oldClient);
-  await write.describe({ ...client, key: read, peer: digest("reader") });
+  const reader = { ...client, key: read, peer: digest("reader") };
+  await write.describe(reader);
+  const opPool = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  const { credentialId } = await import("../src/access/control.js");
+  try {
+    const req = ["probe", scope(app), "0", "LAB-5", credentialId(read.sha256)];
+    await assert.rejects(
+      control(
+        opPool,
+        [{ ...app, limitPerMinute: app.limitPerMinute - 1 }],
+        req,
+      ),
+    );
+    await control(opPool, [app], req);
+  } finally {
+    await opPool.end();
+  }
+  const opened = await write.probe(reader, "pending", false);
   await assert.rejects(write.describe({ ...client, key: read }));
   await write.describe(client);
   assert.deepEqual((await write.templates(client)).templates, []);
@@ -1326,6 +1343,7 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   policy.revision = 2;
   load(proof(3, latest));
   await publishBinding(platform, app);
+  await assert.rejects(write.probe(reader, opened.id, false), { status: 409 });
   await write.describe(client);
   await assert.rejects(write.describe(oldClient));
   policy.revision = 1;
@@ -1337,4 +1355,36 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   load(first);
   await assert.rejects(publishBinding(platform, app));
   await assert.rejects(write.describe(oldClient));
+});
+
+test("M4d-11 | stop fences a healthy pending handoff and survives new service instances", async (t) => {
+  const app = fixture("stop-test");
+  app.workload = digest(randomToken());
+  const { write, send, post, caller } = services(app);
+  const db = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(() => db.end());
+  await write.ready(app);
+  await send.ready(app);
+  await gate(app);
+  const m = await post();
+  await write.get(caller, m.id);
+  const job = await send.claim(app);
+  assert(job);
+  await send.fence(app, job.attemptId);
+  const stopped = await control(db, [app], ["stop", scope(app), "0", "LAB-1"]);
+  assert.equal(stopped.stopped, true);
+  await assert.rejects(send.fence(app, job.attemptId), { status: 503 });
+  await send.releaseUnsent(app, job.attemptId);
+  const fresh = services(app);
+  await assert.rejects(fresh.write.get(caller, m.id), { status: 401 });
+  assert.equal(await fresh.send.claim(app), undefined);
+  const [row] = await scoped(
+    worker,
+    app,
+    "select m.state,m.payload is not null retained,l.outcome from hm_message m join hm_ledger l on l.scope=m.scope and l.message_id=m.id where m.scope=$1 and m.id=$2",
+    [scope(app), m.id],
+  );
+  assert(row.retained);
+  assert.equal(row.outcome, "release");
+  assert(["queued", "retry_wait"].includes(row.state));
 });

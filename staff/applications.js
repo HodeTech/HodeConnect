@@ -89,19 +89,30 @@ export async function applications(
   );
   const head = status.head;
   const now = Date.now();
-  const current = head && Date.parse(head.expires) > now && !status.stopped;
+  const current =
+    head &&
+    status.enabled &&
+    head.matches &&
+    Date.parse(head.expires) > now &&
+    !status.stopped;
   const publication = status.stopped
     ? t("Erişim kapalı", "Access stopped")
     : !head
       ? t("İmzalı bağ yok", "No signed binding")
-      : !current
-        ? t("Süre doldu", "Expired")
-        : head.mode === "check"
-          ? t("Yalnız kontrol", "Check only")
-          : status.paused
-            ? t("Duraklatıldı", "Paused")
-            : t("Etkin politika", "Active policy");
-  const summary = box("card", h(publication));
+      : !head.matches || !status.enabled
+        ? t("Kayıt farklı veya kapalı", "Registry differs or is disabled")
+        : !current
+          ? t("Süre doldu", "Expired")
+          : head.mode === "check"
+            ? t("Yalnız kontrol", "Check only")
+            : status.paused
+              ? t("Duraklatıldı", "Paused")
+              : t("Etkin politika", "Active policy");
+  const summary = box(
+    "card",
+    h(publication),
+    hint(t("Durum anı", "Status as of") + " · " + new Date(now).toISOString()),
+  );
   if (head)
     summary.append(
       el(
@@ -176,6 +187,22 @@ export async function applications(
           peer.until ?? head?.expires ?? t("Süre bilinmiyor", "Expiry unknown"),
         ),
       );
+      if (peer.validity) {
+        const v = peer.validity;
+        card.append(
+          hint(t("Başlangıç", "Issued") + " · " + v.issued),
+          hint(t("Yenileme hedefi", "Renewal target") + " · " + v.renewAt),
+          hint(t("Sertifika bitişi", "Certificate expiry") + " · " + v.expires),
+        );
+      } else
+        card.append(
+          hint(
+            t(
+              "Sertifika kopyası doğrulanamadı. Yenileme zamanı bilinmiyor.",
+              "Certificate copy unavailable or unmatched. Renewal time unknown.",
+            ),
+          ),
+        );
       if (peer.revoked) card.append(el("strong", t("İptal edildi", "Revoked")));
       else if (!status.stopped)
         card.append(
@@ -196,6 +223,7 @@ export async function applications(
     if (
       current &&
       !peer.until &&
+      (!peer.validity || Date.parse(peer.validity.expires) > now) &&
       !peer.revoked &&
       key &&
       (head.requested || !key.scopes.includes("messages.write")) &&
@@ -301,12 +329,19 @@ export async function applications(
           " · r" +
           item.revision +
           " · " +
-          item.action +
+          ({
+            pause: t("Duraklatma", "Pause"),
+            resume: t("Sürdürme", "Resume"),
+            revoke: t("İptal", "Revocation"),
+            stop: t("Tam durdurma", "Stop access"),
+          }[item.action] ?? item.action) +
+          " · " +
+          item.ticket +
           " · " +
           (item.credential_id?.slice(0, 12) ?? user.app),
       ),
     );
-  if (!status.recent.length)
+  if (!status.recent.length && !status.releases.length && !status.checks.length)
     history.append(hint(t("Henüz bir işlem yok.", "No changes yet.")));
   for (const release of status.releases)
     history.append(
@@ -336,6 +371,27 @@ export async function applications(
           (check.completed ?? "—"),
       ),
     );
+  const events = [...history.children].slice(1);
+  const filter = el("input");
+  filter.type = "search";
+  filter.placeholder = t(
+    "İşlem, tarih, sürüm veya iş kaydı",
+    "Action, date, version or ticket",
+  );
+  filter.setAttribute("aria-label", filter.placeholder);
+  const empty = hint(
+    t("Son kayıtlar arasında eşleşme yok.", "No recent records match."),
+  );
+  empty.hidden = true;
+  history.firstChild.after(filter);
+  history.append(empty);
+  filter.oninput = () => {
+    for (const e of events)
+      e.hidden = !e.textContent
+        .toLowerCase()
+        .includes(filter.value.trim().toLowerCase());
+    empty.hidden = events.some((e) => !e.hidden);
+  };
   const existing = panel.querySelector("h1");
   if (existing) existing.replaceWith(h(existing.textContent));
 
@@ -484,7 +540,35 @@ export async function applications(
     [t("Erişim geçmişi", "Access history"), history],
     [t("Kota ve bütçe", "Quota and budget"), cap],
   ];
+  const timestamps = [
+    head?.expires,
+    data.preview?.until,
+    ...status.checks.map((x) => x.deadline),
+    ...status.keys.map((x) => x.expiresAt),
+    ...status.peers.map((x) => x.until),
+  ]
+    .map((x) => (typeof x === "number" ? x : Date.parse(x)))
+    .filter((x) => x > now);
+  const staleAt = Math.min(now + 120000, ...timestamps);
+  function expireSnapshot() {
+    if (Date.now() < staleAt || summary.dataset.stale) return;
+    summary.dataset.stale = "1";
+    summary.querySelector("h2").textContent = t(
+      "Durumu yenileyin",
+      "Refresh status",
+    );
+    checks.replaceChildren(
+      h(t("Tekrar doğrulayın", "Verify again")),
+      button(t("Durumu yenile", "Refresh status"), () =>
+        navigate("controls", false, false, true),
+      ),
+    );
+    if (data.preview)
+      senders.prepend(el("strong", t("Tekrar doğrulayın", "Verify again")));
+  }
+  setTimeout(expireSnapshot, Math.max(1, staleAt - Date.now() + 10));
   function tab(i) {
+    expireSnapshot();
     section.value = String(i);
     content.replaceChildren(pages[i][1]);
     Array.from(menu.children).forEach((b, j) =>

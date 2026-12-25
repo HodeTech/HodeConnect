@@ -1,7 +1,8 @@
 import { providerPreview } from "../access/provider.js";
 import { z } from "zod";
 import type { Pool } from "pg";
-import { control, ControlConflict } from "../access/control.js";
+import { X509Certificate } from "node:crypto";
+import { control, ControlConflict, certificateId } from "../access/control.js";
 import { scope, type App } from "../access/registry.js";
 import { Denied } from "./common.js";
 import { read } from "./report.js";
@@ -72,6 +73,28 @@ const trials: Record<string, unknown> = {
   },
 };
 
+// Only a redacted projection of a local, public certificate copy reaches the browser.
+export function certificateStatus(copy: Buffer | undefined, id: string) {
+  try {
+    if (!copy) return null;
+    const cert = new X509Certificate(copy);
+    if (
+      cert.ca ||
+      certificateId(cert.fingerprint256.replaceAll(":", "").toLowerCase()) !==
+        id
+    )
+      return null;
+    const issued = Date.parse(cert.validFrom),
+      ends = Date.parse(cert.validTo);
+    return {
+      issued: new Date(issued).toISOString(),
+      renewAt: new Date((issued + ends) / 2).toISOString(),
+      expires: new Date(ends).toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
 export class Work {
   get editing() {
     return (
@@ -88,6 +111,7 @@ export class Work {
     private invoices: () => unknown,
     private call: (path: string, options: RequestInit) => Promise<Response>,
     private proof?: () => unknown,
+    private publicLeaf?: (id: string) => Buffer | undefined,
   ) {}
   preview() {
     return providerPreview(this.app, this.proof?.());
@@ -274,11 +298,18 @@ export class Work {
         paused: result.paused,
         stopped: result.stopped,
         head: result.head,
-        peers: result.peers,
+        peers: result.peers.map((p) => ({
+          ...p,
+          validity: certificateStatus(
+            this.publicLeaf?.(p.certificate),
+            p.certificate,
+          ),
+        })),
         checks: result.checks,
         releases: result.releases,
         recent: result.recent.map(
-          ({ action, revision, recorded, credential_id }) => ({
+          ({ action, revision, recorded, credential_id, ticket }) => ({
+            ticket,
             action,
             revision,
             recorded,

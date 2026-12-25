@@ -66,7 +66,7 @@ Sonraki adım   Yeni dilin içerik onayını incele
 
 [Personel komut zarfını](../../../../src/staff/service.ts) ve [sözleşme üreticisini](../../../../scripts/staff-contract.mjs) birlikte genişlet. `POST /staff/v1/command` için kurumsal oturum, aynı köken, `X-Staff: 1` ve profil sonrası `X-CSRF` korunur. Liste ve oluşturma için ayrı proje yetkisi kontrolü zorunlu. Boş `scope` sınırsız yetki sağlayamaz. Özel işlemler için yeni doğrulama, kapsam teyidi, neden, önceki revizyon ve tekil işlem kimliği iste.
 
-Önerilen komut aileleri uygulama listesi, proje taslağı, kayıt, yetki farkı, kimlik verme ve iptal, alan adı kontrolü, rota seçimi, bütçe, yayın, bağlantı testi, durdurma ve geçmiş. Aşağıdaki durum okuma örneği taslaktır. Mevcut API bu komutu henüz desteklemiyor.
+[Güncel personel sözleşmesinde](../../../../contracts/staff.openapi.json) `applicationStatus` liste ve envanteri, `applicationSave` taslak veya sürümlü talebi, `controls` yürürlükteki durumu verir. `probe`, `certificate` ve `stop` denetim, sertifika iptali ve tam durdurma içindir. İlk sorgu örneği aşağıdadır.
 
 ~~~json
 {
@@ -77,18 +77,7 @@ Sonraki adım   Yeni dilin içerik onayını incele
 }
 ~~~
 
-Örnek yanıt hedefi
-
-~~~json
-{
-  "scope": "hodetech/sample/backend/development",
-  "desiredRevision": 8,
-  "appliedRevision": 7,
-  "connection": "verified",
-  "dispatch": "disabled",
-  "blockers": ["content_review_required"]
-}
-~~~
+Yanıtın `scope` değeri seçili ortamdır. `create` proje oluşturma hakkını, `inventory` kullanılabilir kayıtları, `preview` rol izin veriyorsa korumalı sağlayıcı gözlemini taşır. `items` ve `more` ile sayfala. `controls.head` boşsa imzalı kurulum yoktur. `head.proposal` ile `items[].digest` eşleşmesini ve süreyi denetle. `checks` geçmişi gönderim hazırlığı kararı vermez.
 
 - Tekrarlanan yazmada aynı işlem ve içerik aynı sonucu döndürür. Farklı içerik veya eski sürüm çakışmadır. `401` yeniden giriş, `403` kapsam göstermeyen ret, `409` güncel fark, `429` bekleme ve `503` sonucun denetlenmesi olarak sunulur. Otomatik yeni yazma yapma.
 - [Ürün hakları](../../../integrations/email.md) için `messages.write`, `messages.read`, `messages.cancel` ve `events.read` ayrı seçilir. Olay tüketicisinin kurtarma için gereken durumu okuma hakkı ayrıca verilir. Mevcut üretim denemesinde her anahtar tek hak taşır. `templates.manage` yalnız ayrı geliştirme ve `sink` anahtarıyla verilir. Yeni özel kurulumlarda her çağrıda `X-HodeConnect-Expected-Scope` başlığını iste. Mevcut üretim dışı istemcilerde geriye uyum için eski profilin isteğe bağlı başlık kuralını koru. Yeni profile geçişten önce başlık kullanımını doğrula.

@@ -514,6 +514,35 @@ export async function restoreDrill({ container, admin, env, signal }) {
       "insert into hm_gate values ($1,1,$2,clock_timestamp()+interval '2 minutes',true)",
       [s, digest("lab")],
     );
+    // A second, isolated scope models a signed installation with a check
+    // in progress at the recovery point. Its traffic must never resume.
+    const retained = "lab/restore/agent/development";
+    const identity = [
+      { key: digest("synthetic-key"), certificate: digest("synthetic-cert") },
+    ];
+    await admin.query(
+      "insert into hm_stream(scope,key_check,safety) values($1,'fixture',false)",
+      [retained],
+    );
+    const stage = async (pool, epoch) =>
+      pool.query(
+        `insert into hm_binding
+      (scope,generation,epoch,revision,mode,digest,authority,proposal,pair,registry,identity_context,route,identities,expires,after_stop,monthly)
+      values($1,$2,$2,1,'check',$3,$4,$4,$4,$4,$4,'sink',$5,clock_timestamp()+interval '10 minutes',$6,1000)`,
+        [
+          retained,
+          epoch,
+          digest("stage" + epoch),
+          digest("fixture"),
+          JSON.stringify(identity),
+          epoch - 1,
+        ],
+      );
+    await stage(admin, 1);
+    await admin.query(
+      "insert into hm_probe(scope,generation,credential,certificate,opened) values($1,1,$2,$3,clock_timestamp())",
+      [retained, identity[0].key, identity[0].certificate],
+    );
     const rawDump = await pg("pg_dump", ["-Fc", "-d", "postgres"]);
     const backupVault = new Vault(randomBytes(32));
     let backup;
@@ -753,6 +782,33 @@ export async function restoreDrill({ container, admin, env, signal }) {
       alter database hm_restore set default_transaction_read_only=on;`),
     );
     phase = "target isolation";
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "select from hm_probe where scope=$1 and opened is not null and completed is null",
+          [retained],
+        )
+      ).rowCount,
+      1,
+    );
+    const frozen = await restoredAdmin.connect();
+    try {
+      await frozen.query("begin read write");
+      await frozen.query("select set_config('hodeconnect.scope',$1,true)", [
+        retained,
+      ]);
+      await frozen.query(
+        "insert into hm_control(scope,revision,action,ticket) values($1,1,'stop','DRILL-12')",
+        [retained],
+      );
+      assert((await policy(frozen, retained)).stopped);
+      await frozen.query("savepoint stale");
+      await assert.rejects(stage(frozen, 2), /Stopped identity/);
+      await frozen.query("rollback to stale");
+      await frozen.query("commit");
+    } finally {
+      frozen.release(true);
+    }
     assert.deepEqual(await consent(restoredAdmin), consentAtDump);
     assert.equal(
       (

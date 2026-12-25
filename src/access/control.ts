@@ -1,3 +1,4 @@
+import { fingerprint } from "../platform/plan.js";
 import { v1Namespace } from "../shared/protocol.js";
 import type { Pool, PoolClient } from "pg";
 import { verifyPrivileges } from "./database.js";
@@ -80,14 +81,15 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         revision: number;
         route: string;
         requested: boolean;
+        matches: boolean;
         mode: string;
         expires: Date;
         recorded: Date;
         proposal: string;
         identities: Identity[];
       }>(
-        "select generation,revision,route,mode,expires,recorded,proposal,identities,monthly is not null as requested from hm_binding where scope=$1 order by generation desc limit 1",
-        [s],
+        "select generation,revision,route,mode,expires,recorded,proposal,identities,monthly is not null as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
+        [s, fingerprint(app)],
       )
     ).rows[0];
     const peers =
@@ -116,6 +118,8 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         const pair = peers.find((x) => !x.until && x.key === id);
         if (
           !head ||
+          !app.enabled ||
+          !head.matches ||
           !pair ||
           (!head.requested &&
             keys.find((k) => k.id === id)?.scopes.includes("messages.write")) ||

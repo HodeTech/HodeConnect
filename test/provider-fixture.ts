@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";
 import { platform, scoped, worker, services, gate } from "./private-fixture.js";
-import type { Work } from "../src/staff/work.js";
+import { certificateStatus, type Work } from "../src/staff/work.js";
 import { type TestContext } from "node:test";
 import { once } from "node:events";
 import { Pool } from "pg";
@@ -173,6 +173,11 @@ export async function switchRoute(
     cert = certificateId(client.peer);
   const op = (action: string, ...args: string[]) =>
     control(db, [app], [action, s, ...args]);
+  const valid = certificateStatus(file("client.pem"), cert);
+  assert(
+    valid && valid.issued < valid.renewAt && valid.renewAt < valid.expires,
+  );
+  assert.equal(certificateStatus(file("client.pem"), key), null);
   const https = server([app], write, undefined, dir);
   t.after(() => {
     https.close();
@@ -292,12 +297,13 @@ export async function switchRoute(
     mode: string,
     n: number,
     afterStop = stopped.revision,
+    ca = trust,
   ) => {
     const policy = {
       scope: s,
       registry: fingerprint(replacement),
       epoch: 2,
-      trust,
+      trust: ca,
       afterStop,
       issuer: fingerprint(
         issuer.publicKey
@@ -329,7 +335,7 @@ export async function switchRoute(
       pem(root),
       pem(issuer),
       2,
-      trust,
+      ca,
     );
     await publishBinding(platform, replacement);
   };
@@ -338,6 +344,7 @@ export async function switchRoute(
   await recover("check", 5);
   await assert.rejects(recover("active", 6), /Unverified recovery/);
   await recover("check", 5);
+  assert.equal(await dispatch(send, replacement, new Sink()), false);
   const recovery = server([replacement], write, undefined, dir);
   t.after(() => {
     recovery.close();
@@ -367,6 +374,10 @@ export async function switchRoute(
     ["probe", s, stopped.revision, "LAB-4", credentialId(reader.sha256)],
   );
   assert.equal((await readonly.probe()).right, "messages.read");
+  await assert.rejects(
+    recover("active", 6, stopped.revision, digest("other CA")),
+    /Unverified recovery/,
+  );
   await recover("active", 6);
   await readonly.capabilities();
   await assert.rejects(mail.capabilities());

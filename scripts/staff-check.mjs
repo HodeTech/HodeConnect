@@ -430,7 +430,7 @@ try {
   await ops.getByRole("button", { name: "Gönderimi durdur" }).click();
   await confirm(ops);
   await ops.waitForSelector("body:not([aria-busy=true])");
-  await ops.getByText("Etkin", { exact: true }).waitFor();
+  await ops.getByText("Kayıtta etkin", { exact: true }).waitFor();
   await ops.getByText("Uygulama anahtarları", { exact: true }).waitFor();
   if (process.env.HC_SHOTS)
     await ops.screenshot({ path: ".local/mail-controls.png" });

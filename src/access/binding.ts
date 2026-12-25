@@ -324,7 +324,7 @@ export async function publishBinding(pool: Pool, app: App) {
       )
         throw Error("Unapproved overlap");
       await db.query(
-        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,registry,after_stop) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
         [
           s,
           b.leaf.generation,
@@ -348,8 +348,13 @@ export async function publishBinding(pool: Pool, app: App) {
                 })),
             ),
           ),
-          b.policy.registry,
+          fingerprint({
+            registry: b.policy.registry,
+            trust: b.policy.trust,
+            issuer: b.policy.issuer,
+          }),
           b.policy.afterStop ?? "0",
+          b.policy.registry,
         ],
       );
     } else if (+old.observed >= +old.expires) throw Error("Expired binding");

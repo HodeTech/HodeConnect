@@ -120,16 +120,23 @@ test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) =
   ])
     assert.ok(readFileSync(join(dir, "versions", b.certificate, file)).length);
   save("active/status.json", JSON.stringify(b));
+  rmSync(join(dir, "agent-token"));
+  await assert.rejects(renewIfDue(dir, noCall, Date.parse(b.renewAt)));
+  save("agent-token", randomToken());
   await assert.rejects(
     renewIfDue(
       dir,
-      async () => {
-        throw Error("offline");
+      async (...args) => {
+        await send(...args);
+        throw Error("lost response");
       },
       Date.parse(b.renewAt),
     ),
-    /offline/,
+    /lost response/,
   );
+  await assert.rejects(renewIfDue(dir, noCall, Date.parse(b.renewAt)));
+  // Simulate the authority reconciling and retiring that serial.
+  rmSync(join(dir, "versions", ".renew-" + b.certificate), { recursive: true });
   const c = await renewIfDue(dir, send, Date.parse(b.renewAt));
   assert.equal(new Set([a, b, c].map((x) => x.certificate)).size, 3);
   save("active/status.json", JSON.stringify(c));
