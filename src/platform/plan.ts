@@ -110,7 +110,7 @@ const schema = z.strictObject({
   secretsVersion: z.int().positive(),
   generation: z.uuid().toLowerCase(),
   monitor: host,
-  schema: z.strictObject({ service: z.literal(11), staff: z.literal(3) }),
+  schema: z.strictObject({ service: z.literal(11), staff: z.literal(4) }),
   image: hash,
   registry: hash,
   route: z.enum(["sink", "ses-canary", "ses-production", "management"]),

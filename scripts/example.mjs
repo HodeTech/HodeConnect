@@ -10,7 +10,16 @@ const fixtures = new Map([
 ]);
 const scenario = process.argv[2] ?? "sign-in";
 const fixture = fixtures.get(scenario);
-assert(fixture, "Choose sign-in, renewal or incident");
+if (scenario === "--help") {
+  console.log(
+    "node scripts/example.mjs [sign-in|renewal|incident] [registered-address]",
+  );
+  process.exit(0);
+}
+assert(
+  fixture && process.argv.length <= 4,
+  "Choose sign-in, renewal or incident and an optional registered address",
+);
 
 function events(cursor) {
   assert(
@@ -64,8 +73,31 @@ async function call(path, options = {}, attempt = 0) {
     },
   });
   const data = await response.json().catch(() => null);
-  // Log only the HTTP result. Response headers and fields stay private.
-  console.log("Demo HTTP status", Number(response.status));
+  // Labels are fixed. Never print provider bodies, paths, IDs or headers.
+  const op = endpoint.pathname.endsWith("/cancel")
+    ? "cancel"
+    : endpoint.pathname.endsWith("/events")
+      ? "events"
+      : endpoint.pathname.endsWith("/templates")
+        ? "templates"
+        : endpoint.pathname.endsWith("/capabilities")
+          ? "capabilities"
+          : options.method === "POST"
+            ? "submit"
+            : "status";
+  const code = [
+    "bad_request",
+    "unauthenticated",
+    "forbidden",
+    "missing",
+    "cursor_expired",
+    "conflict",
+    "too_late",
+    "invalid_message",
+    "throttled",
+    "unavailable",
+  ].find((x) => x === data?.code);
+  console.log("Demo", op, Number(response.status), code ?? "");
   if (!data || typeof data !== "object")
     throw new Error(
       "Missing JSON response. Reconcile the operation before retrying",
@@ -138,7 +170,16 @@ const entry = templates.find(
 );
 assert(entry, "Missing active template for this application");
 body.channel = "email";
-body.sender = entry.sender;
+const selected = process.argv[3];
+if (entry.senderAddresses || selected !== undefined) {
+  if (
+    !selected ||
+    !Array.isArray(entry.senderAddresses) ||
+    !entry.senderAddresses.includes(selected)
+  )
+    throw new Error("Choose one sender address advertised by the template");
+  body.sender = { ...entry.sender, address: selected };
+} else body.sender = entry.sender;
 if (entry.content) body.template.content = entry.content;
 const now = Date.now();
 const utc = (ms) => new Date(ms).toISOString().slice(0, 19) + "Z";
@@ -181,4 +222,4 @@ for (let n = 0; n < 100 && !observed; n++) {
   if (!observed && page.items.length < 100) await pause(200);
 }
 assert(observed, "Expected the final state in the local consumer feed");
-console.log("Demo verified", target);
+console.log(scenario, "verified", target);

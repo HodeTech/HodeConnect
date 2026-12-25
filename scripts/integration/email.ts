@@ -86,22 +86,47 @@ function validCapabilities(x: Capabilities, scope: string) {
   );
 }
 function validChoices(values: unknown) {
-  return (
-    values === undefined ||
-    (Array.isArray(values) &&
-      values.length >= 2 &&
-      values.length <= 16 &&
-      new Set(values).size === values.length &&
-      values.every(
-        (x) =>
-          typeof x === "string" &&
-          x.length <= 254 &&
-          !/\s/.test(x) &&
-          x.includes("@"),
-      ))
-  );
+  if (values === undefined) return true;
+  if (!Array.isArray(values) || values.length < 2 || values.length > 16)
+    return false;
+  const seen = new Set<string>();
+  for (const address of values) {
+    if (
+      typeof address !== "string" ||
+      address.length > 254 ||
+      /\s/.test(address)
+    )
+      return false;
+    const [local, domain, ...extra] = address.split("@");
+    if (
+      !local ||
+      local.length > 64 ||
+      !domain ||
+      extra.length ||
+      seen.has(address.toLowerCase())
+    )
+      return false;
+    const labels = domain.split(".");
+    if (
+      labels.length < 2 ||
+      !/^[a-z]/i.test(labels.at(-1)!) ||
+      labels.some((label) => !validLabel(label)) ||
+      local.split(".").some((atom) => !validAtom(atom))
+    )
+      return false;
+    seen.add(address.toLowerCase());
+  }
+  return true;
 }
+const validLabel = (value: string) =>
+  value.length <= 63 &&
+  /^[a-z0-9][a-z0-9-]*$/i.test(value) &&
+  !value.endsWith("-");
+const validAtom = (value: string) =>
+  /^[a-z0-9!#$%&'*+/=?^_\x60{|}~-]+$/i.test(value);
 export function selectSender(template: Template, address?: string) {
+  if (!validChoices(template.senderAddresses))
+    throw new Error("Invalid sender address list");
   if (!template.senderAddresses && address === undefined)
     return template.sender;
   if (!address || !template.senderAddresses?.includes(address))

@@ -676,7 +676,16 @@ async function run() {
       .filter({ hasText: "monitor-change" })
       .first();
     const senderChoice = card.getByLabel("Gönderen adresi");
-    await senderChoice.selectOption("notify@example.org");
+    for (const width of [320, 390, 1280]) {
+      await explorerPage.setViewportSize({ width, height: 900 });
+      await senderChoice.selectOption("notify@example.org");
+      assert.equal(await senderChoice.inputValue(), "notify@example.org");
+      assert(
+        await explorerPage.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
     await card.getByText("İstek hazırla", { exact: true }).click();
     assert.equal(
       JSON.parse(await explorerPage.inputValue("#json")).sender.address,
@@ -1259,6 +1268,13 @@ async function run() {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      await click(owner, "English");
+      await owner.setViewportSize({ width: 1280, height: 920 });
+      await owner
+        .getByRole("button", {
+          name: "Review · sample/owner/notify/production",
+        })
+        .waitFor();
       await owner.close();
     }
     assert.deepEqual(errors, []);

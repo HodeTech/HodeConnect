@@ -89,7 +89,11 @@ run "management_without_product" {
     installation = merge({ environment = "staging", project = "123", location = "hel1", network = "10.25.0.0/16", owner = "sample", monthly_cents = 650, ceiling_cents = 900, approval_until = "2035-01-01T00:00:00Z", size = "cx23", mode = "adopt", server_id = 123, name = "fixture", staff = "192.0.2.1/32", product = "192.0.2.2/32", egress = "192.0.2.3/32" }, { environment = "production", product = null, mode = "new", server_id = null, snapshot = "456" })
   }
   assert {
-    condition     = length(hcloud_firewall.vpn.rule) == 3 && alltrue([for r in hcloud_firewall.vpn.rule : r.port == "51820" || (r.direction == "out" && r.port == "443")])
+    condition = length(hcloud_firewall.vpn.rule) == 3 && alltrue([for r in hcloud_firewall.vpn.rule :
+      (r.direction == "in" && r.protocol == "udp" && r.port == "51820" && r.source_ips == toset(["192.0.2.1/32"])) ||
+      (r.direction == "out" && r.protocol == "udp" && r.port == "51820" && r.destination_ips == toset(["192.0.2.1/32"])) ||
+      (r.direction == "out" && r.protocol == "tcp" && r.port == "443" && r.destination_ips == toset(["192.0.2.3/32"]))
+    ])
     error_message = "The management plan cannot open the product VPN."
   }
 }
@@ -98,6 +102,14 @@ run "missing_staff" {
   command = plan
   variables {
     installation = merge({ environment = "staging", project = "123", location = "hel1", network = "10.25.0.0/16", owner = "sample", monthly_cents = 650, ceiling_cents = 900, approval_until = "2035-01-01T00:00:00Z", size = "cx23", mode = "adopt", server_id = 123, name = "fixture", staff = "192.0.2.1/32", product = "192.0.2.2/32", egress = "192.0.2.3/32" }, { staff = null })
+  }
+  expect_failures = [var.installation]
+}
+
+run "staging_requires_product" {
+  command = plan
+  variables {
+    installation = merge({ environment = "staging", project = "123", location = "hel1", network = "10.25.0.0/16", owner = "sample", monthly_cents = 650, ceiling_cents = 900, approval_until = "2035-01-01T00:00:00Z", size = "cx23", mode = "adopt", server_id = 123, name = "fixture", staff = "192.0.2.1/32", product = "192.0.2.2/32", egress = "192.0.2.3/32" }, { product = null })
   }
   expect_failures = [var.installation]
 }

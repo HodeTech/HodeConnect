@@ -40,3 +40,5 @@
 - **Rollback.** Freeze ingress and dispatch, drain old workers, preserve control and attempt history, then use a compatible build. Never deploy a build that ignores active restrictions into a serving environment.
 
 [Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md)
+
+**26 December 2026 · M2-09.** [PR 5 verification](operations.md) includes the expanded browser rehearsal. Main analysis follows merge.

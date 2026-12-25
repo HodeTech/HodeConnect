@@ -1,4 +1,4 @@
-import { SESv2ServiceException } from "@aws-sdk/client-sesv2";
+import { SESv2Client, SESv2ServiceException } from "@aws-sdk/client-sesv2";
 import { scopeHeader, previousScopeHeader } from "../src/shared/protocol.js";
 import { allowedRecipient } from "../src/delivery/routing.js";
 import { Problem } from "../src/messages/model.js";
@@ -946,6 +946,8 @@ test("M4-01 | continuous SES pins the scope and renewable worker and intake cred
     { route: { ...route, from: { alerts: to } } },
     { route: { ...route, region: "us-west-2" } },
     { route: { ...route, aliases: { alerts: [r.from] } } },
+    { route: { ...route, support: "help@staff.local" } },
+    { route: { ...route, from: { alerts: "info@hc.internal" } } },
     { route: { ...route, aliases: { billing: [to] } } },
     { route: { ...route, aliases: { alerts: ["foreign@other.com"] } } },
   ])
@@ -957,6 +959,9 @@ test("M4-01 | continuous SES pins the scope and renewable worker and intake cred
   for (const address of [
     "bad",
     "a@example.org",
+    "a@mail.Local",
+    "a@hc.internal",
+    "a@home.arpa",
     "success@simulator.amazonses.com",
   ])
     assert(!allowedRecipient(route, address));
@@ -1005,26 +1010,59 @@ test("M4-01 | continuous SES pins the scope and renewable worker and intake cred
   assert.equal(verifySesStartup([app], "api", env), undefined);
   assert.throws(() => verifySesStartup([app], "api", scoped));
   assert.throws(() => verifySesStartup([app], "worker", env));
-  assert.throws(() => verifySesStartup([app], "intake", scoped));
+  const wrongRole = verifySesStartup([app], "intake", scoped);
+  assert(typeof wrongRole === "function");
+  await assert.rejects(wrongRole());
   assert.throws(() =>
     verifySesStartup([app], "worker", { ...scoped, HC_ALLOW_SES_TEST: "yes" }),
   );
-  assert.throws(() =>
-    verifySesStartup([app], "worker", { ...scoped, HC_EPOCH: "2" }),
-  );
+  const oldEpoch = verifySesStartup([app], "worker", {
+    ...scoped,
+    HC_EPOCH: "2",
+  });
+  assert(typeof oldEpoch === "function");
+  await assert.rejects(oldEpoch());
   const reload = verifySesStartup([app], "worker", scoped);
   assert(typeof reload === "function");
   assert.equal((await reload()).accessKeyId, worker.accessKeyId);
+  const destroy = t.mock.method(SESv2Client.prototype, "destroy", () => {});
+  const source = SesTransport.deployed(route, reload);
+  assert("prepare" in source);
+  const initial = await source.prepare();
+  assert.equal(await source.prepare(), initial);
+  assert.equal(destroy.mock.callCount(), 0);
   save(secret, intake);
-  assert(typeof verifySesStartup([app], "intake", scoped) === "function");
+  const disabled = { ...app, enabled: false };
+  const intakeSession = verifySesStartup([disabled], "intake", scoped);
+  assert(typeof intakeSession === "function");
+  await assert.rejects(intakeSession());
+  save(file, {
+    ...proof,
+    registry: registryPin(disabled),
+    profile: sesProfile(disabled),
+    m2c: releaseArtifacts(disabled),
+    m3: releaseArtifacts(disabled),
+  });
+  assert.equal((await intakeSession()).accessKeyId, intake.accessKeyId);
+  save(file, proof);
   await assert.rejects(reload());
   const next = sts();
   save(secret, next);
   await assert.rejects(reload());
+  // First startup and subsequent reads share the same two-file retry.
+  const first = verifySesStartup([app], "worker", scoped);
+  assert(typeof first === "function");
+  const startup = first();
   const rotating = reload();
   proof.sessions.worker = sessionPin(next);
   save(file, proof);
+  assert.equal((await startup).accessKeyId, next.accessKeyId);
   assert.equal((await rotating).accessKeyId, next.accessKeyId);
+  assert.notEqual(await source.prepare(), initial);
+  assert.equal(destroy.mock.callCount(), 1);
+  source.close();
+  source.close();
+  assert.equal(destroy.mock.callCount(), 2);
   assert.equal((await reload()).accessKeyId, next.accessKeyId);
   save(file, {
     ...proof,
@@ -1159,19 +1197,25 @@ test("M4-01 | continuous production message survives encrypted queue and reaches
   const unavailable = SesTransport.deployed(app.route, async () => {
     throw new Error("Renewal unavailable");
   });
-  await assert.rejects(
-    dispatch(s.send, app, unavailable),
-    /Renewal unavailable/,
-  );
-  const [unsent] = await scoped(
-    worker,
-    app,
-    "select m.state,m.tries,l.outcome from hm_message m join hm_ledger l on m.scope=l.scope and m.id=l.message_id where m.id=$1",
-    [msg.id],
-  );
-  assert.equal(unsent.state, "retry_wait");
-  assert.equal(unsent.tries, 0);
-  assert.equal(unsent.outcome, "release");
+  const usage = async () =>
+    (
+      await scoped(
+        worker,
+        app,
+        "select state,tries,revision,(select count(*) from hm_ledger where message_id=$1) as attempts from hm_message where id=$1",
+        [msg.id],
+      )
+    )[0];
+  const before = await usage();
+  assert.equal(before.state, "queued");
+  assert.equal(before.attempts, "0");
+  for (let i = 0; i < 3; i++) {
+    await assert.rejects(
+      dispatch(s.send, app, unavailable),
+      /Renewal unavailable/,
+    );
+    assert.deepEqual(await usage(), before);
+  }
   const commands: string[] = [];
   const capture = new SesTransport(app.route, async (cmd) => {
     commands.push(...cmd.input.Destination!.ToAddresses!);

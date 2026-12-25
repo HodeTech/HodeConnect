@@ -42,5 +42,4 @@ Each example has a distinct synthetic operation ID. A second decision requires a
 
 Staff commands require an operation ID exactly when they change state. Profile, result and list queries omit it. A login may return 429 or 503 before redirecting.
 
-
 [Private panel image verification](../engineering/delivery.md#reproducible-checks) includes the Keycloak reader. Host build permissions do not change the client API or the access requirements for runtime credentials.

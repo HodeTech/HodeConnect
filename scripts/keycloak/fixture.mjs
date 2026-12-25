@@ -111,7 +111,10 @@ export function startKeycloak(docker, dir) {
   // Only this child of the private temporary directory is ever mounted.
   const fixture = join(dir, "keycloak");
   mkdirSync(fixture);
-  writeFileSync(join(fixture, "staff-realm.json"), JSON.stringify(realm()));
+  writeFileSync(join(fixture, "staff-realm.json"), JSON.stringify(realm()), {
+    mode: 0o600,
+    flag: "wx",
+  });
   writeFileSync(
     join(fixture, "tls.cnf"),
     "[req]\ndistinguished_name=dn\n[dn]\n[server]\nsubjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n",

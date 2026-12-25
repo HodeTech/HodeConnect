@@ -242,6 +242,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     wizard(page.items[0], true);
   }
   function renderDetails() {
+    if (!panel || !status) return renderList();
     const detail = box("stack");
     root.append(detail);
     const now = Date.now();
@@ -1169,7 +1170,9 @@ export async function applications(ui, user, controls, navigate, appView) {
         ),
       );
       if (
-        (item.saved_phase ?? item.phase) === "closed" &&
+        ((item.saved_phase ?? item.phase) === "closed" ||
+          !data.create ||
+          user.readonly) &&
         item.scope !== user.scope
       ) {
         const details = el("details");
@@ -1191,7 +1194,9 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (
         admin &&
         (item.scope === user.scope ||
-          (item.saved_phase ?? item.phase) === "draft")
+          (data.create &&
+            !user.readonly &&
+            (item.saved_phase ?? item.phase) === "draft"))
       ) {
         const review = button(t("İncele", "Review"), () =>
           item.scope === user.scope
@@ -1784,6 +1789,14 @@ export async function applications(ui, user, controls, navigate, appView) {
               el("small", k, "mono"),
             ),
           );
+      }
+      if (user.management) {
+        form.append(
+          hint(t("Önerilen rota · ", "Proposed route · ") + routeName(s.route)),
+          hint(deliveryHint()),
+          fields,
+        );
+        return;
       }
       const route = select(
         inv.routes.map((x) => [x, routeName(x)]),

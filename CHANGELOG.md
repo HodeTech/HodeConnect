@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **26 December 2026 · M4d-13, M4c-03, M4-01, M2-09** · [PR 5 review](docs/roadmap/phases/04d-application-access/production.md#pr-5-review) moves SES renewal ahead of quota reservation, binds releases to the protected environment and check providers, and invalidates sessions on directory changes. Private deployments must append staff 004, refresh grants and sign service 11 / staff 4. Includes alternate sender examples, read-only setup history and keyboard access in the offline console.
+
 - **25 December 2026 · M4d-05, M4d-13** · [Recovery guidance](docs/runbooks/recovery.md#vault-and-certificate-recovery) separates vault reopening, backup restoration and HTTPS trust checks. No application or deployment changes.
 
 - **25 December 2026 · M4d-13** · [Mount a dedicated directory per role](docs/runbooks/rollout.md#continuous-production) to make rotated sessions visible. The local Keycloak rehearsal honors cancellation before container startup.

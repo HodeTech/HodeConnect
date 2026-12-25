@@ -20,13 +20,15 @@ function record(source, name, status, incident) {
 // This timer and local incident log survive simultaneous failure of both
 // monitoring processes. No HodeConnect call or Alertmanager route is involved.
 const health = {};
-async function watch(target, url) {
+async function watch(target, url, signal) {
+  let timer;
+  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
   let misses = 0;
   let incident;
   const check = async () => {
     try {
       const response = await fetch(url, {
-        signal: AbortSignal.timeout(1500),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(1500)]),
         redirect: "error",
       });
       await response.body?.cancel();
@@ -36,13 +38,14 @@ async function watch(target, url) {
       misses = 0;
       health[target] = true;
     } catch {
+      if (signal.aborted) return;
       health[target] = false;
       if (++misses === 2) {
         incident = Date.now();
         record("watchdog", target, "firing", incident);
       }
     } finally {
-      setTimeout(check, 2000);
+      if (!signal.aborted) timer = setTimeout(check, 2000);
     }
   };
   await check();
@@ -131,9 +134,19 @@ export function receiver(webhook, historyKey) {
 if (import.meta.main) {
   const read = (name) =>
     readFileSync("/run/secrets/" + name + "-token", "utf8").trim();
-  receiver(read("webhook"), read("history")).listen(8099, "0.0.0.0");
+  const stop = new AbortController();
+  const server = receiver(read("webhook"), read("history")).listen(
+    8099,
+    "0.0.0.0",
+  );
+  const shutdown = () => {
+    stop.abort();
+    server.close();
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
   await Promise.all([
-    watch("prometheus", "http://prometheus:9090/-/ready"),
-    watch("alertmanager", "http://alertmanager:9093/-/ready"),
+    watch("prometheus", "http://prometheus:9090/-/ready", stop.signal),
+    watch("alertmanager", "http://alertmanager:9093/-/ready", stop.signal),
   ]);
 }

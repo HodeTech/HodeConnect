@@ -43,13 +43,14 @@ async function aws(...args) {
     );
     return JSON.parse(stdout);
   } catch (error) {
+    const stderr = typeof error?.stderr === "string" ? error.stderr : "";
     let hint = "Bağlantı veya yanıt denetlenemedi.";
     if (!awsBinary || error.code === "ENOENT") hint = "AWS CLI bulunamadı.";
-    else if (/Throttl|TooManyRequests/.test(error.stderr))
+    else if (/Throttl|TooManyRequests/.test(stderr))
       hint = "İstek sıklığı sınırı aşıldı.";
-    else if (/AccessDenied|Unauthorized/.test(error.stderr))
+    else if (/AccessDenied|Unauthorized/.test(stderr))
       hint = "İşlem yetkisini kontrol edin.";
-    else if (/Expired|login|credentials/i.test(error.stderr))
+    else if (/Expired|login|credentials/i.test(stderr))
       hint = "Oturum için pnpm sandbox:login çalıştırın.";
     throw new Error("AWS " + args.slice(0, 2).join(" ") + " · " + hint);
   }

@@ -23,3 +23,15 @@ Her ürün tek kapsamlı süreçlerde çalışır. API sağlayıcı oturumu alma
 ## Kabul edilen ek kararlar
 
 M4d-13 · 25 Aralık 2026. Ürün aynı profilde birden çok adres varsa `sender.address` seçimini yapar. HodeConnect kayıtlı profil, şablon, uygulama ve alan adı sınırını doğrular. Tek adresli kayıtlar geriye uyumludur. Özel ağ adları `hodeconnect.internal` altında kalır. Alan adı satın alınmaz. [Tek yetkili profil](../roadmap/phases/04d-application-access/production.md#kurulum-kimlikleri) için ek insan denetimi eksikliği açıkça kabul edildi. Makine pinleri ve ayrı yayın imzası gereklidir. Geçiş ve geri alma bu profilde kullanıcı onayı ister. Bu istisna ürünlerin kimlik ve gönderim sınırlarını değiştirmez.
+
+## Seçenekler, sorumluluklar ve yeniden inceleme
+
+26 Aralık 2026 · M4d-13. Önceki yol, ürün ve süreli SES denemesi hazır olmadan personel kurulumuna izin vermiyordu. Boş bir ürün taklidi gerçek gönderim yetkisi yaratabilirdi. Ürün başına yalıtılmış kurulum daha çok imzalı plan ve izleme gerektirir. Karşılığında bir ürünün durdurulması diğerinin teslimatını etkilemez.
+
+`Personel VPN → panel → OIDC ve personel dizini → kapalı kurulum kaydı`
+
+`Ürün VPN → mTLS ve API anahtarı → izinli şablon ve adres → kuyruk → işçi → SES`
+
+`SES → SNS → SQS → olay alıcı → teslimat ve engelleme kaydı`
+
+Platform sahibi özel ağı, anahtarları, [yayın kapılarını](../engineering/delivery.md#release-authority) ve geri dönüşü doğrular. Dizin sorumlusu WebAuthn ve oturum iptalini, ürün sahibi alıcı iznini, şablonları ve eski göndericinin kapatıldığını, teslimat sorumlusu ise alan adını, kuyrukları ve kotaları kanıtlar. Ortak hesap maliyeti azaltır, eski test yetkileri kaldırılmadıkça üretim kapalı kalır. Tek yetkili profili ikinci kişinin hata yakalama güvencesini vermez. İkinci yetkili geldiğinde çift imzaya geçişi değerlendir. Sağlayıcı, hesap, güven kökü veya iş yükü sınırı değiştiğinde yeniden incele. İmzalı plan ve çevrimdışı kurtarma doğrulanana kadar etkinleştirme.

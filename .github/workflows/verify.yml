@@ -71,7 +71,9 @@ jobs:
           if [ ! -e /usr/bin/node ]; then sudo ln -s "$(command -v node)" /usr/bin/node; fi
           bash checks/host.sh
       - name: Exercise the local API console with Chrome
-        run: pnpm test:console
+        run: |
+          pnpm test:prototype
+          pnpm test:console
       - name: Exercise scoped staff views and template editing with Chrome
         run: pnpm test:staff
       - name: Exercise the isolated Amazon console with synthetic transport

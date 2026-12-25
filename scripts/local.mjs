@@ -127,7 +127,7 @@ const serviceRoles = ["hm_api", "hm_worker", "hm_inbox", "hm_platform"].map(
 );
 const staffRoles = ["hc_panel", "hc_sync", "hc_archive"].map((name) => ({
   name,
-  password: randomToken(),
+  password: randomBytes(32).toString("hex"),
 }));
 const operatorPassword = randomBytes(32).toString("hex");
 const adminPassword = randomBytes(32).toString("hex");
@@ -288,6 +288,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
         readFileSync("db/staff/001.sql", "utf8") +
         readFileSync("db/staff/002.sql", "utf8") +
         readFileSync("db/staff/003.sql", "utf8") +
+        readFileSync("db/staff/004.sql", "utf8") +
         readFileSync("db/staff/roles.sql", "utf8") +
         "grant usage on schema staff to hodeconnect;grant select(readonly),update(readonly) on staff.install to hodeconnect;" +
         "reset role;",
@@ -337,7 +338,8 @@ try {
     };
     if (!demo && !bench && !review)
       env.HC_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
-    if (load || restore || review || bench) env.HC_LAB_NONCE = nonce;
+    if (load || restore || review || bench || keycloak)
+      env.HC_LAB_NONCE = nonce;
     if (test)
       env.HC_REPORTS_DB = `postgres://hm_reports:${readerPassword}@127.0.0.1:${port}/postgres`;
     if (test)
@@ -546,9 +548,9 @@ try {
           );
           await restored.query(
             readFileSync("db/staff/recover.sql", "utf8")
-              .replace(":'sequence_floor'", "9999")
-              .replace(":'new_generation'", "'" + generation + "'")
-              .replace(":'ticket'", "'LAB-102'"),
+              .replaceAll(":'sequence_floor'", "9999")
+              .replaceAll(":'new_generation'", "'" + generation + "'")
+              .replaceAll(":'ticket'", "'LAB-102'"),
           );
           const assertLocked = async () => {
             const result = await restored.query(

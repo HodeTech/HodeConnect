@@ -22,4 +22,4 @@
 
 [Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)
 
-**25 Aralık 2026 · M4d-12.** [Ürünlerden önce yönetim kurulumu ve üretim geçişi](../04d-application-access/production.md). Sahada etkinleştirme açık.
+**25 Aralık 2026 · M4d-13.** [Ürünlerden önce yönetim kurulumu ve üretim geçişi](../04d-application-access/production.md). Sahada etkinleştirme açık.

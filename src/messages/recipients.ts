@@ -27,17 +27,17 @@ export function deliveryBody(b: Submission, recipient: Recipient) {
   // The queue reuses the public schema. Keep the choice inside the scoped
   // sender, never as a top-level client field or an unencrypted column.
   let sender: unknown = body.sender;
-  if (senderAddress) {
-    if (!expectedScope) invalid("sender");
-    const [organization, project, application, environment] =
-      expectedScope.split("/");
+  if (senderAddress || expectedScope !== undefined) {
+    const parts = expectedScope?.split("/");
+    if (parts?.length !== 4 || parts.some((p) => !p)) invalid("sender");
+    const [organization, project, application, environment] = parts;
     sender = {
       organization,
       project,
       application,
       environment,
       profile: b.sender,
-      address: senderAddress,
+      ...(senderAddress && { address: senderAddress }),
     };
   }
   return {

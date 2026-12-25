@@ -114,6 +114,24 @@ export const validProblem = schema<{
   field?: string;
 }>("Problem");
 
+const senderBranches = new Map<string, number>();
+for (const [
+  index,
+  branch,
+] of spec.components.schemas.Submission.oneOf.entries()) {
+  const variants = branch.properties.sender.oneOf;
+  const name = variants.find((v: { const?: string }) => v.const)?.const;
+  if (
+    !name ||
+    senderBranches.has(name) ||
+    !variants.some(
+      (v: { properties?: { profile?: { const?: string } } }) =>
+        v.properties?.profile?.const === name,
+    )
+  )
+    throw new Error("Invalid sender schema");
+  senderBranches.set(name, index);
+}
 function invalidSubmission(body: unknown): never {
   // Ignore errors from unrelated branches of the sender/template union.
   // Expose only known top-level names, never an arbitrary input key.
@@ -122,7 +140,7 @@ function invalidSubmission(body: unknown): never {
     invalid("sender");
   const sender =
     typeof input?.sender === "string" ? input.sender : input?.sender?.profile;
-  const selected = ["accounts", "billing", "alerts"].indexOf(sender ?? "");
+  const selected = senderBranches.get(sender ?? "") ?? -1;
   return invalidField(selected, input?.sender !== undefined);
 }
 function invalidField(selected: number, hasSender: boolean): never {

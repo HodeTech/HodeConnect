@@ -1,10 +1,13 @@
 <!doctype html>
 <html lang="tr">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>HodeConnect · Gönderim merkezi</title>
 <link rel="stylesheet" href="console.css">
+</head>
+<body>
 <header>
   <div class="shell">
     <div class="top">
@@ -12,23 +15,24 @@
       <span class="badge">HodeTech · Örnek veriler</span>
     </div>
     <nav aria-label="Bölümler">
-      <button data-page="summary" aria-pressed="true">Genel bakış</button>
-      <button data-page="apps" aria-pressed="false">Uygulamalar</button>
-      <button data-page="routes" aria-pressed="false">Sağlayıcılar</button>
-      <button data-page="review" aria-pressed="false">İnceleme</button>
+      <button data-page="summary" aria-current="page">Genel bakış</button>
+      <button data-page="apps">Uygulamalar</button>
+      <button data-page="routes">Sağlayıcılar</button>
+      <button data-page="review">İnceleme</button>
     </nav>
   </div>
 </header>
 <main class="shell">
   <div class="toolbar">
-    <div><h1 id="title">Gönderim özeti</h1><p id="period"></p></div>
+    <div><h1 id="title" tabindex="-1">Gönderim özeti</h1><p id="period"></p></div>
     <div class="filters">
       <label>Uygulama<select id="app"><option value="all">Tüm uygulamalar</option></select></label>
       <label>Zaman aralığı<select id="days"><option value="7">Son 7 gün</option><option value="30">Son 30 gün</option><option value="1">Son gün</option></select></label>
     </div>
   </div>
-  <div id="view"></div>
+  <div id="view" role="region" aria-labelledby="title"></div>
   <footer>Çevrimdışı taslak · Tüm değerler kurgusaldır. Tutarlar tahmini gönderim maliyetidir. Harici servislere bağlanmaz.</footer>
 </main>
 <script src="console.js"></script>
+</body>
 </html>

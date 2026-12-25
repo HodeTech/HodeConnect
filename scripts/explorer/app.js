@@ -345,8 +345,8 @@ function addExamples(card, item, examples) {
       "text",
     );
     prepare.onclick = () => {
-      if (busy || !connected || (choice && !choice.reportValidity())) return;
-      if (!mayReplace()) return;
+      if (busy || !connected || !mayReplace()) return;
+      if (choice && !choice.reportValidity()) return;
       el("example").value = name;
       select("submitMessage");
       newRequest(
@@ -426,7 +426,7 @@ function showError(status, data, headers) {
   let help = active.responses[status]?.description;
   if (data.code === "recipient_not_allowed")
     help =
-      "SES sandbox için Stockholm’de doğrulanmış bir adres veya alan adı kullan. Yeni adresleri SES → Identities → Create identity ile doğruladıktan sonra pnpm sandbox komutunu yeniden çalıştır.";
+      "Üretimden ayrı SES sandbox hesabında doğrulanmış bir adres veya alan adı kullan. Yeni adresleri SES → Identities → Create identity ile doğruladıktan sonra pnpm sandbox komutunu yeniden çalıştır.";
   if (data.code === "ses_busy")
     help = "Bir gönderim zaten işleniyor. Önce o işlemin sonucunu kontrol et.";
   if (data.code === "ses_not_ready")
@@ -906,10 +906,7 @@ async function start() {
   const response = await request(ops.get("getCapabilities").path);
   if (response.status === 401 && model.amazon)
     return disconnect("Terminaldeki güncel SES konsolu bağlantısını aç.");
-  if (response.status === 401)
-    return disconnect(
-      "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat.",
-    );
+  if (response.status === 401) return disconnect();
   if (!response.ok) {
     const retry = response.headers.get("retry-after");
     const hint = retry
@@ -949,12 +946,10 @@ function signalConnection(ok) {
   el("connection").textContent = ok ? "Bağlı" : "Çevrimdışı";
   el("connection").className = "connection " + (ok ? "ok" : "bad");
 }
-function disconnect(
-  message = "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.",
-) {
-  if (model?.amazon && message.includes("pnpm demo"))
-    message =
-      "Oturum sona erdi. pnpm sandbox ile yeniden başlatıp yeni konsol bağlantısını aç.";
+function disconnect(message) {
+  message ??= model?.amazon
+    ? "Oturum sona erdi. pnpm sandbox ile yeniden başlatıp yeni konsol bağlantısını aç."
+    : "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.";
   disconnectedReason = message;
   connected = false;
   el("run").disabled = true;

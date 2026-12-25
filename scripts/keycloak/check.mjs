@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import * as oidc from "openid-client";
 import { Pool } from "pg";
+import { labURL, verifyLab } from "../upgrade-check.mjs";
 import { chromium } from "playwright-core";
 import { fingerprint } from "../../dist/src/platform/plan.js";
 import { tx } from "../../dist/src/staff/common.js";
@@ -208,14 +209,22 @@ async function lifecycle(browser, pool, sync) {
 }
 
 async function check() {
+  const panelURL = labURL(process.env.HC_PANEL_DB, "hc_panel");
+  labURL(process.env.HC_SYNC_DB, "hc_sync", panelURL.port);
   await ready();
   const pool = new Pool({ connectionString: process.env.HC_PANEL_DB });
   const sync = new Pool({ connectionString: process.env.HC_SYNC_DB });
-  const browser = await localBrowser();
   try {
-    await lifecycle(browser, pool, sync);
+    await verifyLab(pool, process.env.HC_LAB_NONCE, "hc_panel");
+    await verifyLab(sync, process.env.HC_LAB_NONCE, "hc_sync");
+    const browser = await localBrowser();
+    try {
+      await lifecycle(browser, pool, sync);
+    } finally {
+      await browser.close();
+    }
   } finally {
-    await Promise.all([browser.close(), pool.end(), sync.end()]);
+    await Promise.all([pool.end(), sync.end()]);
   }
 }
 // Browser exceptions can contain a callback URL or a test secret.
@@ -223,6 +232,16 @@ await check().catch((error) => {
   console.error(
     "Keycloak rehearsal failed",
     error.name,
+    [
+      "Expected a disposable lab connection",
+      "Unexpected lab connection",
+      "Missing disposable lab",
+      "Unexpected lab instance",
+      "Expected a fresh WebAuthn assertion",
+      "Local realm unavailable",
+    ].includes(error.message)
+      ? error.message
+      : "Check fixture step",
     error.stack
       ?.split("\n")
       .find(

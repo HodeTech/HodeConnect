@@ -15,6 +15,8 @@ jobs:
       vars.HC_RELEASE_ENABLED == 'true' &&
       github.repository == 'HodeTech/HodeConnect' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/verify.yml' &&
+      github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_sha == github.sha &&
@@ -25,27 +27,40 @@ jobs:
     permissions:
       contents: read
       checks: read
+      actions: read
+      pull-requests: read
       attestations: write
       id-token: write
       packages: write
     outputs:
       digest: ${{ steps.push.outputs.digest }}
+      owner: ${{ steps.policy.outputs.owner }}
+      production: ${{ steps.policy.outputs.production }}
     env:
       IMAGE: ghcr.io/hodetech/hodeconnect
     steps:
       - name: Require the protected revision and completed analysis
+        id: policy
         env:
           GH_TOKEN: ${{ github.token }}
           PROTECTION_READ: ${{ secrets.HC_PROTECTION_READ }}
-          SOLO_OWNER: ${{ vars.HC_SOLO_OWNER_ID }}
+          VERIFY_RUN: ${{ github.event.workflow_run.id }}
         run: |
-          set -eo pipefail
+          set -euo pipefail
           test -n "$PROTECTION_READ"
+          # Repository variables may stop this workflow, never select its authority.
+          policy=$(GH_TOKEN="$PROTECTION_READ" gh api "repos/$GITHUB_REPOSITORY/environments/staging/variables/HC_RELEASE_POLICY" |
+            jq -ec '.value | fromjson | select(.publish == true and (.production|type)=="boolean" and
+              (.owner=="dual" or (.owner|test("^[1-9][0-9]{0,15}$"))))')
+          SOLO_OWNER=$(jq -r 'if .owner=="dual" then "" else .owner end' <<<"$policy")
+          echo "owner=$SOLO_OWNER" >> "$GITHUB_OUTPUT"
+          echo "production=$(jq -r .production <<<"$policy")" >> "$GITHUB_OUTPUT"
           GH_TOKEN="$PROTECTION_READ" gh api "repos/$GITHUB_REPOSITORY/branches/main/protection" |
             jq -e --arg owner "$SOLO_OWNER" '
               .enforce_admins.enabled and .required_status_checks.strict and
               .allow_force_pushes.enabled == false and .allow_deletions.enabled == false and
-              (.required_status_checks.contexts | index("synthetic") != null) and
+              ([.required_status_checks.checks[] | select(.context=="synthetic") | .app_id] == [15368]) and
+              ($owner == "" or ([.required_status_checks.checks[] | select(.context=="SonarCloud Code Analysis") | .app_id] == [12526])) and
               ($owner == "" or (.required_status_checks.contexts | index("SonarCloud Code Analysis") != null)) and
               (.required_pull_request_reviews |
                 if $owner == "" then
@@ -55,18 +70,29 @@ jobs:
                   .required_approving_review_count == 0 and .require_last_push_approval == false
                 end)'
           if [[ -n "$SOLO_OWNER" ]]; then
-            number=$(GH_TOKEN="$PROTECTION_READ" gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+              jq -e --arg owner "$SOLO_OWNER" '
+                [.[] | select(any(.environments[]; .name=="staging"))] |
+                length==1 and .[0].state=="approved" and .[0].user.type=="User" and (.[0].user.id|tostring)==$owner'
+            number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
               jq -er --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
                 [.[] | select(.merge_commit_sha == $sha and .merged_at and .head.ref == "development" and
                   .base.ref == "main" and .head.repo.full_name == $repo and .base.repo.full_name == $repo)] |
                 select(length == 1) | .[0].number')
-            GH_TOKEN="$PROTECTION_READ" gh api "repos/$GITHUB_REPOSITORY/pulls/$number" |
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number" |
               jq -e --arg owner "$SOLO_OWNER" --arg sha "$GITHUB_SHA" '
-                .merged and .merge_commit_sha == $sha and .merged_by.type == "User" and (.merged_by.id | tostring) == $owner'
+                .merged and .merge_commit_sha == $sha and .user.type == "User" and (.user.id | tostring) == $owner and .merged_by.type == "User" and (.merged_by.id | tostring) == $owner'
           fi
           gh api "repos/$GITHUB_REPOSITORY/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.protected and .commit.sha == $sha'
+          check_url=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFY_RUN/jobs?filter=latest&per_page=100" |
+            jq -er --arg sha "$GITHUB_SHA" '
+              select(.total_count == (.jobs|length)) | [.jobs[] | select(.name=="synthetic")] |
+              select(length==1 and .[0].head_sha==$sha and .[0].conclusion=="success") | .[0].check_run_url')
           gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?filter=latest&per_page=100" |
-            jq -e '.total_count <= 100 and ([.check_runs[] | select(.app.slug=="sonarqubecloud" and .name=="SonarCloud Code Analysis") | .conclusion] == ["success"])'
+            jq -e --arg url "$check_url" '
+              .total_count == (.check_runs|length) and
+              ([.check_runs[] | select(.url==$url and .app.id==15368 and .name=="synthetic") | .conclusion] == ["success"]) and
+              ([.check_runs[] | select(.app.id==12526 and .app.slug=="sonarqubecloud" and .name=="SonarCloud Code Analysis") | .conclusion] == ["success"])'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
@@ -89,6 +115,7 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
       - name: Build and test the verified release
         run: |
+          umask 077
           node scripts/image.mjs > "$RUNNER_TEMP/image.json"
           jq -e --arg sha "$GITHUB_SHA" '.clean and .revision==$sha' "$RUNNER_TEMP/image.json"
       - name: Publish the tested image
@@ -123,21 +150,29 @@ jobs:
   production:
     name: Approve ${{ needs.publish.outputs.digest }}
     needs: [publish, candidate]
-    if: vars.HC_PRODUCTION_REVIEW == 'true'
+    if: needs.publish.outputs.production == 'true'
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 5
     permissions:
       contents: read
       attestations: read
+      actions: read
       packages: read
     steps:
       - name: Verify the exact candidate after environment approval
         env:
+          OWNER: ${{ needs.publish.outputs.owner }}
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
+          set -euo pipefail
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e --arg owner "$OWNER" --arg decision "$DIGEST #$GITHUB_RUN_ATTEMPT" '
+              [.[] | select(any(.environments[]; .name=="production"))] |
+              length==1 and .[0].state=="approved" and .[0].user.type=="User" and
+              ($owner=="" or ((.[0].user.id|tostring)==$owner and .[0].comment==$decision))'
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           gh attestation verify "oci://ghcr.io/hodetech/hodeconnect@$DIGEST" \
             --repo "$GITHUB_REPOSITORY" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" \

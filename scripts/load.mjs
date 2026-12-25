@@ -24,6 +24,12 @@ import { Store } from "../dist/src/storage/store.js";
 import { labURL, verifyLab } from "./upgrade-check.mjs";
 
 const mode = process.argv[2] ?? "smoke";
+if (mode === "--help") {
+  console.log(
+    "node scripts/local.mjs load [smoke|--full|--soak|--burst [1|4]]",
+  );
+  process.exit(0);
+}
 const seconds = {
   smoke: [3, 3, 3],
   "--burst": [30],
@@ -36,7 +42,7 @@ assert(
       (mode === "--burst" &&
         process.argv.length === 4 &&
         ["1", "4"].includes(process.argv[3]))),
-  "Expected --full, --burst [1|4] or --soak",
+  "Expected smoke, --full, --burst [1|4] or --soak",
 );
 const db = labURL(process.env.HC_DB, "hodeconnect");
 const pool = new Pool({
@@ -68,7 +74,6 @@ const timings = () => {
 };
 const round = (n) => Number(n.toFixed(2));
 const now = () => performance.now();
-const until = (deadline) => wait(Math.max(0, deadline - now()));
 
 const authSlots = mode === "--burst" ? Number(process.argv[3] ?? 4) : 1;
 function profiles(name, keys) {
@@ -272,6 +277,8 @@ async function phase(metrics, rate, duration) {
     end = start + duration * 1000,
     cpu = process.cpuUsage();
   const stop = new AbortController();
+  const sleep = (ms) => wait(ms, undefined, { signal: stop.signal });
+  const until = (deadline) => sleep(Math.max(0, deadline - now()));
   let finished = 0,
     maxRss = 0,
     maxReady = 0,
@@ -308,7 +315,7 @@ async function phase(metrics, rate, duration) {
       const t = now();
       const res = await fetch(base + path, {
         method: body ? "POST" : "GET",
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
         headers: {
           authorization: "Bearer " + keys[i],
           ...(body
@@ -417,7 +424,7 @@ async function phase(metrics, rate, duration) {
       await until(end);
       while (pending.size && !stop.signal.aborted) {
         assert(now() < end + 60000, "Drain timeout");
-        await wait(100);
+        await sleep(100);
         await consume();
       }
       assert(now() <= end + 60000, "Consumer drain exceeded deadline");
@@ -433,7 +440,7 @@ async function phase(metrics, rate, duration) {
         }
         const busy = await dispatch(store, app, sink, obs);
         delay = busy ? 0 : Math.min(500, Math.max(100, delay * 2));
-        await wait(delay);
+        await sleep(delay);
       }
     }
     const pair = [produce(), worker()];
@@ -465,7 +472,7 @@ async function phase(metrics, rate, duration) {
         i < ticks && finished < apps.length && !stop.signal.aborted;
         i++
       )
-        await wait(250);
+        await sleep(250);
     }
     if (!stop.signal.aborted) await sample();
   }

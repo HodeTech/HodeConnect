@@ -50,7 +50,7 @@ grant select,insert,update(state) on staff.operation to hc_panel;
 grant select,insert,update,delete on staff.sessions,staff.challenge,staff.throttle to hc_panel;
 grant select,insert on staff.event to hc_panel;
 grant select,insert,delete on staff.eligible to hc_sync;
-grant select,insert(issuer,subject,label,factor),update(label,enabled,factor,since) on staff.person to hc_sync;
+grant select,insert(issuer,subject,label,factor,auth_stamp),update(label,enabled,factor,since,auth_stamp) on staff.person to hc_sync;
 grant select,update(status,revision) on staff.member,staff.invitation to hc_sync;
 grant select(person,scope),delete on staff.sessions to hc_sync;
 grant select,insert(issuer,generation,synced,sequence),update(synced,sequence) on staff.install to hc_sync;

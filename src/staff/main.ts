@@ -272,7 +272,17 @@ function listen(
     setTimeout(() => https.closeAllConnections(), 10000).unref();
   });
 }
-await main().catch(() => {
-  console.error("Staff action unavailable");
+const directoryFailures = new Map([
+  ["Invalid directory binding", "DIRECTORY_BINDING"],
+  ["Directory unavailable", "DIRECTORY_HTTP"],
+  ["Directory response too large", "DIRECTORY_SIZE"],
+  ["Unexpected directory subject", "DIRECTORY_SUBJECT"],
+  ["Stale directory", "DIRECTORY_STALE"],
+  ["Stale factor", "FACTOR_STALE"],
+]);
+await main().catch((error: unknown) => {
+  const reason =
+    error instanceof Error ? directoryFailures.get(error.message) : undefined;
+  console.error("Staff action unavailable", reason ?? "CONFIG_OR_STORAGE");
   process.exit(1);
 });

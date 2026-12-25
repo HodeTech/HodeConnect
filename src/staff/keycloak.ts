@@ -4,7 +4,7 @@ import { decode } from "../shared/json.js";
 import { snapshot } from "./sync.js";
 
 // The operator controls eligibility. Keycloak can remove it, never grant a role.
-const member = snapshot.shape.people.element.extend({
+const member = snapshot.shape.people.element.omit({ auth_stamp: true }).extend({
   sub: z.uuid().toLowerCase(),
   credentials: z.string().regex(/^[a-f0-9]{64}$/),
   notBefore: z.int().nonnegative(),
@@ -77,6 +77,7 @@ async function resolveMember(
   if (
     !identity.enabled ||
     identity.requiredActions.length ||
+    identity.notBefore * 1000 > Date.now() ||
     identity.notBefore !== person.notBefore
   )
     return null;
@@ -87,6 +88,10 @@ async function resolveMember(
     label: person.label,
     scopes: person.scopes,
     factor: person.factor,
+    auth_stamp: fingerprint({
+      credentials: person.credentials,
+      notBefore: identity.notBefore,
+    }),
   };
 }
 
@@ -122,6 +127,7 @@ export async function keycloakSnapshot(
   const { config, url } = binding(plan, input, secret);
   // Stamp the start, so slow or overlapping reads cannot renew a stale view.
   const sequence = Date.now();
+  // One deadline covers the token endpoint and every batch of users.
   const options = {
     signal: AbortSignal.timeout(15000),
     redirect: "error",

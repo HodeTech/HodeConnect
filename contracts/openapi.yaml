@@ -361,7 +361,7 @@ components:
     ScopedSender:
       type: object
       additionalProperties: false
-      description: Expected caller identity and sender profile. When a template advertises senderAddresses, choose exactly one listed address. The application cannot set an arbitrary From header.
+      description: The identity must match the authenticated application and environment or the server returns 403. When a template advertises senderAddresses, choose exactly one listed address. The application cannot set an arbitrary From header.
       required: [organization, project, application, environment, profile]
       properties:
         organization: { $ref: '#/components/schemas/Slug' }

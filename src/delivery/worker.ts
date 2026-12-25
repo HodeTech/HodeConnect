@@ -37,15 +37,15 @@ export async function dispatch(
   obs?: Pick<Observability, "provider">,
   target?: string,
 ) {
+  // A committed reservation consumes rolling quota even when released.
+  // Pin credentials first. No other work may rotate this serial worker's port.
+  let port = "prepare" in source ? await source.prepare() : source;
   const job = await store.claim(app, source.features.maxEncodedBytes, target);
   if (!job) return false;
   const { traceParent, secondary, ...mail } = job;
-  let port: ProviderPort;
   let fence;
   let access = Infinity;
   try {
-    // Preparation cannot hand off a message. A failed refresh releases the claim.
-    port = "prepare" in source ? await source.prepare() : source;
     if (secondary) port = secondaryPort(app, port);
     fence = await store.fence(app, mail.attemptId);
     if (fence) access = availableAccess(fence);

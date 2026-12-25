@@ -76,7 +76,7 @@ actions:
                 Content-Type · zorunlu başlık: application/json ile UTF-8 JSON gönder. En fazla 32 KiB. Bilinmeyen veya
                   tekrarlanan alan kabul edilmez.
                 channel · isteğe bağlı: Yalnız email desteklenir. Alanı atlamak aynı e-posta isteğini ifade eder. Diğer kanallar reddedilir.
-                sender · zorunlu: Şablonlar yanıtındaki sender nesnesini kullan. organization, project, application ve environment anahtarla eşleşmeli. profile onaylı göndericiyi seçer. Eski profil metni de geçerlidir.
+                sender · zorunlu: Şablonlar yanıtındaki sender nesnesini kullan. organization, project, application ve environment anahtarla eşleşmeli. profile onaylı göndericiyi seçer. senderAddresses varsa listeden tek bir değeri aynen sender.address alanına yaz. Tam nesne üretimde zorunludur. Eski profil metni yalnız tek adresli üretim dışı profillerde kullanılabilir.
                 to.address · zorunlu: Tek e-posta adresi, en çok 254 karakter. to.name isteğe bağlıdır, en çok 80 karakter.
                   Yerel denemede pnpm dev ile sentetik adres ve içerik kullan. Stockholm hesabı üretime ayrıldı. pnpm sandbox yalnız ayrı bir SES sandbox hesabında doğrulanmış alıcılar içindir.
                 to.cc ve to.bcc · isteğe bağlı: İzinli olay bildirimlerinde her listeye en çok dört ayrı address ve isteğe bağlı name içeren nesne ekle. Asıl adres ve CC tüm alıcılara görünür. BCC gizlidir. Giriş ve yenileme tek alıcı alır.

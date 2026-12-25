@@ -13,7 +13,7 @@ export function productionMailbox(value: string) {
     !!domain &&
     isEmailValid(value, { allowUnicode: false }) &&
     !/[\s*?]/.test(value) &&
-    !/(^|\.)(?:(?:example|localhost|invalid|test|simulator)(?:\.|$)|amazonses\.com$)/.test(
+    !/(^|\.)(?:(?:example|localhost|invalid|test|simulator)(?:\.|$)|(?:internal|local|home\.arpa)$|amazonses\.com$)/.test(
       domain,
     )
   );

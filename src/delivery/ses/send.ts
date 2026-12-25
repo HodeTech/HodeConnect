@@ -92,14 +92,16 @@ type Send = (
   cmd: SendEmailCommand,
   signal: AbortSignal,
 ) => Promise<{ MessageId?: string | undefined }>;
-function transport(r: SesRoute, session?: Session): Send {
+type ManagedSend = Send & { close?: () => void };
+function transport(r: SesRoute, session?: Session): ManagedSend {
   const client = new SESv2Client({
     region: r.region,
     ...sessionOptions(r, session),
     maxAttempts: 1,
     ignoreConfiguredEndpointUrls: true,
   });
-  return (cmd, signal) => client.send(cmd, { abortSignal: signal });
+  const send: Send = (cmd, signal) => client.send(cmd, { abortSignal: signal });
+  return Object.assign(send, { close: () => client.destroy() });
 }
 // A later rejection cannot disprove an earlier handoff. Only a recognized
 // client response with one attempt and a request id settles a refusal.
@@ -213,9 +215,14 @@ export class SesTransport implements ProviderPort {
       | undefined;
     return {
       features,
+      close() {
+        active?.port.close();
+        active = undefined;
+      },
       async prepare() {
         const credentials = await session();
-        if (!active || !isDeepStrictEqual(active.credentials, credentials))
+        if (!active || !isDeepStrictEqual(active.credentials, credentials)) {
+          const previous = active;
           active = {
             credentials,
             port: new SesTransport(
@@ -223,14 +230,19 @@ export class SesTransport implements ProviderPort {
               transport(r, () => Promise.resolve(credentials)),
             ),
           };
+          previous?.port.close();
+        }
         return active.port;
       },
     };
   }
   constructor(
     private readonly route: SesRoute,
-    private readonly send: Send = transport(route),
+    private readonly send: ManagedSend = transport(route),
   ) {}
+  close() {
+    this.send.close?.();
+  }
   async reconcile() {
     return { outcome: "unsupported" } as const;
   }

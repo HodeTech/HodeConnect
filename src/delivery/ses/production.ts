@@ -10,12 +10,21 @@ import {
   review,
 } from "../canary.js";
 
+export class SessionRenewalError extends Error {
+  constructor() {
+    super("Production session renewal unavailable");
+  }
+}
+export function validSessionLifetime(ms: number) {
+  return ms >= 60000 && ms <= 3600000;
+}
 // The independent release pins stay constant during an STS rotation. A trusted
 // host agent publishes role-specific credentials and their reviewed digests.
 const proof = review.extend({
   profile: review.shape.registry,
   nonProduction: review.shape.nonProduction.extend({
     accounts: z.array(z.string().regex(/^\d{12}$/)),
+    testRecipients: z.tuple([]).optional(),
   }),
   approved: review.shape.approved.extend({
     continuous: z.literal(true),
@@ -79,18 +88,21 @@ export function continuousStartup(
       current()[mode],
     );
     const remaining = +session.expiration - Date.now();
-    if (remaining < 60000 || remaining > 3600000)
+    if (!validSessionLifetime(remaining))
       throw new Error("Renew production session");
     return session;
   };
-  load();
   return async () => {
     try {
       return load();
     } catch {
       // A rotation can straddle two atomic renames. Reread both files once.
       await pause(100);
-      return load();
+      try {
+        return load();
+      } catch {
+        throw new SessionRenewalError();
+      }
     }
   };
 }

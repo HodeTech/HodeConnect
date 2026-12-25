@@ -84,7 +84,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       secretsVersion: 1,
       route: "sink",
       database: "stage",
-      schema: { service: 11, staff: 3 },
+      schema: { service: 11, staff: 4 },
     };
     const pair = {
       operator: generateKeyPairSync("ed25519"),
@@ -167,7 +167,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     };
     const sonar = {
       name: "SonarCloud Code Analysis",
-      app: { slug: "sonarqubecloud" },
+      app: { slug: "sonarqubecloud", id: 12526 },
       conclusion: "success",
     };
     const protection = {
@@ -179,7 +179,11 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       },
       allow_force_pushes: { enabled: false },
       allow_deletions: { enabled: false },
-      required_status_checks: { strict: true, contexts: ["synthetic"] },
+      required_status_checks: {
+        strict: true,
+        contexts: ["synthetic"],
+        checks: [{ context: "synthetic", app_id: 15368 }],
+      },
     };
     const branch = { protected: true, commit: { sha: first.revision } };
     const gh = (file, args) => {
@@ -198,8 +202,31 @@ export async function deployCheck(admin, syncURL, archiveURL) {
             conclusion: "success",
           };
         if (args[1].includes("/jobs?")) result = jobs;
+        if (args[1].includes("/99/jobs?"))
+          result = {
+            total_count: 1,
+            jobs: [
+              {
+                name: "synthetic",
+                conclusion: "success",
+                head_sha: first.revision,
+                check_run_url: "checks/99",
+              },
+            ],
+          };
         if (args[1].includes("/check-runs?"))
-          result = { total_count: 1, check_runs: [sonar] };
+          result = {
+            total_count: 2,
+            check_runs: [
+              sonar,
+              {
+                name: "synthetic",
+                app: { id: 15368 },
+                url: "checks/99",
+                conclusion: "success",
+              },
+            ],
+          };
         return Buffer.from(JSON.stringify(result));
       }
       assert.equal(args[2], "oci://ghcr.io/hodetech/hodeconnect@sha256:" + one);
@@ -262,6 +289,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
         number: 8,
         merge_commit_sha: first.revision,
         merged_by: { type: "User", id: 7 },
+        user: { type: "User", id: 7 },
         head: { ref: "development", repo: evidence.repository },
         base: { ref: "main", repo: evidence.repository },
       };
@@ -271,13 +299,21 @@ export async function deployCheck(admin, syncURL, archiveURL) {
         environments: [{ name: "production" }],
         user: { id: 7, type: "User" },
       };
-      const ownerChecks = { strict: true, contexts: ["synthetic", sonar.name] };
+      const ownerChecks = {
+        strict: true,
+        contexts: ["synthetic", sonar.name],
+        checks: [
+          { context: "synthetic", app_id: 15368 },
+          { context: sonar.name, app_id: 12526 },
+        ],
+      };
+      let approvals = [approval];
       const ownerGH = (file, args) => {
         const url = args[1];
         if (url.endsWith("/pulls")) return Buffer.from(JSON.stringify([data]));
         if (url.endsWith("/pulls/8")) return Buffer.from(JSON.stringify(data));
         if (url.endsWith("/approvals"))
-          return Buffer.from(JSON.stringify([approval]));
+          return Buffer.from(JSON.stringify(approvals));
         if (url.endsWith("/branches/main/protection"))
           return Buffer.from(
             JSON.stringify({
@@ -292,11 +328,47 @@ export async function deployCheck(admin, syncURL, archiveURL) {
         return gh(file, args);
       };
       await provenance(d, true, ownerGH, solo);
+      for (const item of ownerChecks.checks) {
+        const id = item.app_id;
+        item.app_id = -1;
+        await assert.rejects(
+          provenance(d, true, ownerGH, solo),
+          /Release evidence/,
+        );
+        item.app_id = id;
+      }
+      for (const bad of [
+        [],
+        [approval, approval],
+        [{ ...approval, state: "pending" }],
+      ]) {
+        approvals = bad;
+        await assert.rejects(
+          provenance(d, true, ownerGH, solo),
+          /Release evidence/,
+        );
+      }
+      approvals = [approval];
+      for (const item of [data.head, data.base]) {
+        const ref = item.ref;
+        item.ref = "other";
+        await assert.rejects(
+          provenance(d, true, ownerGH, solo),
+          /Release evidence/,
+        );
+        item.ref = ref;
+      }
+      data.user.id = 8;
+      await assert.rejects(
+        provenance(d, true, ownerGH, solo),
+        /Release evidence/,
+      );
+      data.user.id = 7;
       ownerChecks.contexts.pop();
       await assert.rejects(provenance(d, true, ownerGH, solo));
       ownerChecks.contexts.push(sonar.name);
       await assert.rejects(provenance(first, true, ownerGH));
-      await assert.rejects(provenance(d, true, gh, solo));
+
       data.merged_by.id = 8;
       await assert.rejects(provenance(d, true, ownerGH, solo));
       data.merged_by.id = 7;
@@ -539,7 +611,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       "synthetic",
       "observe",
     ]);
-    assert.equal(await ledger(), 14);
+    assert.equal(await ledger(), 15);
     assert.equal(
       (
         await a.query(
@@ -571,7 +643,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     await run(ticket(7, two, one));
     await assert.rejects(run(ticket(8, one, two)), /held/);
     await run(ticket(8, one, two, "rollback"));
-    assert.equal(await ledger(), 14);
+    assert.equal(await ledger(), 15);
     const three = fingerprint("three"),
       four = fingerprint("four");
     await run(ticket(9, three, one));
@@ -624,12 +696,16 @@ async function recoverOwner(db, directory, stage, release) {
       recoveryKey: pin(recovery),
     },
   };
-  await db.query(
-    readFileSync("db/staff/recover.sql", "utf8")
-      .replace(":'sequence_floor'", "9999")
-      .replace(":'new_generation'", "'" + plan.generation + "'")
-      .replace(":'ticket'", "'LAB-116'"),
-  );
+  const recover = (generation) =>
+    db.query(
+      readFileSync("db/staff/recover.sql", "utf8")
+        .replaceAll(":'sequence_floor'", "9999")
+        .replaceAll(":'new_generation'", "'" + generation + "'")
+        .replaceAll(":'ticket'", "'LAB-116'"),
+    );
+  await recover(plan.generation);
+  await assert.rejects(recover(randomUUID()), /Recovery already in progress/);
+  await db.query("rollback");
   const { rows } =
     await db.query(`select p.subject,e.operation from staff.event e join staff.person p on p.id::text=e.target
     where action='recovery_suspend' order by p.subject`);

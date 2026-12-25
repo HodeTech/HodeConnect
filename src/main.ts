@@ -25,7 +25,10 @@ import { verifySesStartup } from "./delivery/ses/profile.js";
 import { guardedPoll, poller, queue } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
 
+import { SessionRenewalError } from "./delivery/ses/production.js";
 function operationError(task: Loop, error: unknown) {
+  if (error instanceof SessionRenewalError)
+    return "Production session renewal unavailable";
   const safeFeedbackError =
     task === "feedback" &&
     error instanceof Error &&
@@ -173,7 +176,13 @@ function delivery({
   const vault = secrets
     ? mountedVault(secrets, HC_MODE === "intake")
     : new Vault(Buffer.from(HC_MASTER ?? "", "base64url"));
-  return { session, consoleDispatch, deployment, vault };
+  return {
+    session,
+    consoleDispatch,
+    deployment,
+    vault,
+    transports: new Set<{ close(): void }>(),
+  };
 }
 
 function termination(
@@ -219,11 +228,15 @@ function background(
           try {
             const busy = await work();
             // Idle backoff is separate from the shared reservation controls.
+            if (app.route.type === "ses-production") delay = ms;
             if (task === "dispatch" && app.route.type === "sink")
               delay = busy ? 0 : Math.min(500, Math.max(ms, delay * 2));
             monitoring?.obs.cycle(app, task, true);
           } catch (error) {
-            delay = ms;
+            delay =
+              error instanceof SessionRenewalError
+                ? Math.min(30000, delay * 2)
+                : ms;
             if (!signal.aborted) {
               monitoring?.obs.cycle(app, task, false);
               console.error(operationError(task, error), task);
@@ -272,7 +285,7 @@ function onDemand(
 
 function startWorkers(
   { apps, HC_MODE, epoch }: Settings,
-  { consoleDispatch, session }: ReturnType<typeof delivery>,
+  { consoleDispatch, session, transports }: ReturnType<typeof delivery>,
   store: Store,
   pool: Pool,
   monitoring: Monitoring,
@@ -318,6 +331,7 @@ function startWorkers(
     );
     const adapter =
       r.type === "sink" ? new Sink() : SesTransport.deployed(r, session);
+    if ("close" in adapter) transports.add(adapter);
     if (consoleDispatch) onDemand(app, store, adapter, monitoring, run);
     else if (app.enabled)
       run(
@@ -342,6 +356,7 @@ async function main() {
   const bootstrap = binding(config);
   const runtime = delivery(config);
   const { vault, deployment, session } = runtime;
+  if (typeof session === "function") await session();
   const pool = new Pool({
     connectionString: HC_DB,
     connectionTimeoutMillis: 3000,
@@ -390,6 +405,7 @@ async function main() {
     if (api?.listening)
       await new Promise<void>((done) => api?.close(() => done()));
     await Promise.all(tasks);
+    for (const transport of runtime.transports) transport.close();
     await monitoring?.stop();
     await pool.end();
   }
@@ -398,14 +414,22 @@ try {
   await main();
 } catch (error: unknown) {
   const code =
-    error instanceof Error &&
-    "code" in error &&
-    typeof error.code === "string" &&
-    /^(?:[0-9A-Z]{5}|ENOENT|EACCES|ELOOP|ECONNREFUSED|EADDRINUSE|ETIMEDOUT)$/.test(
-      error.code,
-    )
-      ? error.code
-      : "CONFIG";
+    error instanceof SessionRenewalError
+      ? "SESSION_RENEWAL"
+      : error instanceof Error &&
+          [
+            "Missing continuous production review",
+            "Continuous production review mismatch",
+          ].includes(error.message)
+        ? "PRODUCTION_REVIEW"
+        : error instanceof Error &&
+            "code" in error &&
+            typeof error.code === "string" &&
+            /^(?:[0-9A-Z]{5}|ENOENT|EACCES|ELOOP|ECONNREFUSED|EADDRINUSE|ETIMEDOUT)$/.test(
+              error.code,
+            )
+          ? error.code
+          : "CONFIG";
   console.error(
     "HodeConnect startup failed. Check registry, environment, port and database permissions.",
     code,

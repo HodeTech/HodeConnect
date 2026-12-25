@@ -157,7 +157,9 @@ async function prepareMail(
         +r.deadline > Date.parse(app.route.closes))) ||
     expected !== r.route ||
     !destination ||
-    (body.expectedScope !== undefined && body.expectedScope !== s) ||
+    ((app.route.type === "ses-production" ||
+      body.expectedScope !== undefined) &&
+      body.expectedScope !== s) ||
     !selectedSender(app, body) ||
     !allowedDelivery(app, body.sender, list) ||
     body.sender !== r.profile ||

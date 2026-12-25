@@ -79,7 +79,15 @@ test("M4d-13 | Keycloak only confirms approved subjects, passkeys and scope", as
       [...keys].reverse().map((k) => ({ ...k, userLabel: "changed" })),
     ),
   );
-  assert.deepEqual(result.people, [person]);
+  assert.deepEqual(result.people, [
+    {
+      ...person,
+      auth_stamp: fingerprint({
+        credentials: member.credentials,
+        notBefore: 0,
+      }),
+    },
+  ]);
   assert.equal(result.issuer, issuer);
   assert.equal(result.generation, generation);
   assert.equal(Date.parse(result.at), result.sequence);
@@ -191,4 +199,79 @@ test("M4d-13 | unavailable or incomplete reads cannot produce a fresh directory"
           : send(url, options),
     ),
   );
+});
+
+test("M4d-13 | approved credential and sign-out changes invalidate a fixed factor", async () => {
+  const read = (identity: typeof user, factors: typeof keys) =>
+    keycloakSnapshot(
+      plan,
+      {
+        ...roster,
+        people: [
+          {
+            ...member,
+            notBefore: identity.notBefore,
+            credentials: credentialFingerprint(factors),
+          },
+        ],
+      },
+      "fixture",
+      source(identity, factors),
+    );
+  const first = (await read(user, keys)).people[0]!;
+  assert.notEqual(
+    first.auth_stamp,
+    (await read({ ...user, notBefore: 1 }, keys)).people[0]!.auth_stamp,
+  );
+  assert.notEqual(
+    first.auth_stamp,
+    (await read(user, [...keys, { type: "webauthn", id: "third" }])).people[0]!
+      .auth_stamp,
+  );
+});
+test("M4d-13 | one round deadline covers all batches, and oversized reads are cancelled", async () => {
+  let cancelled = false;
+  const large = new ReadableStream({
+    pull(ctrl) {
+      ctrl.enqueue(new Uint8Array(262145));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  await assert.rejects(
+    keycloakSnapshot(
+      plan,
+      roster,
+      "fixture",
+      async () =>
+        new Response(large, {
+          headers: { "content-type": "application/json" },
+        }),
+    ),
+    /too large/,
+  );
+  assert(cancelled);
+  const all = Array.from({ length: 5 }, () => ({
+    ...member,
+    sub: randomUUID(),
+  }));
+  const signals = new Set();
+  const result = await keycloakSnapshot(
+    plan,
+    { ...roster, people: all },
+    "fixture",
+    async (url, opts) => {
+      signals.add(opts?.signal);
+      if (String(url).endsWith("/token")) return source()(url, opts);
+      if (String(url).endsWith("/credentials")) return Response.json(keys);
+      return Response.json({
+        id: String(url).split("/").at(-1),
+        enabled: true,
+        requiredActions: [],
+      });
+    },
+  );
+  assert.equal(result.people.length, 5);
+  assert.equal(signals.size, 1);
 });

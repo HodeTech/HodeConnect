@@ -16,7 +16,7 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
       (route.type === "ses-canary" || route.type === "ses-production"
         ? "production"
         : "staging") ||
-    !profile.enabled ||
+    (!profile.enabled && route.type !== "ses-production") ||
     !profile.workload ||
     !profile.sharedSafety ||
     !profile.capacity ||

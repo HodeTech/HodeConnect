@@ -27,6 +27,7 @@ function requireRecovery(ok) {
 }
 function authorize(plan, input, pem, signature) {
   const d = schema.parse(input);
+  const now = Date.now();
   const key = createPublicKey(pem);
   const pin = createHash("sha256")
     .update(key.export({ type: "spki", format: "der" }))
@@ -37,6 +38,8 @@ function authorize(plan, input, pem, signature) {
       d.plan === fingerprint(plan) &&
       d.generation === plan.generation &&
       key.asymmetricKeyType === "ed25519" &&
+      Date.parse(d.issued) <= now &&
+      now < Date.parse(d.expires) &&
       Date.parse(d.expires) - Date.parse(d.issued) <= 600000 &&
       verify(
         null,

@@ -262,3 +262,5 @@ The [local suites](#pr-3-review) passed, including Tab access at 320, 390 and 14
 - **Impact and rollback.** No database, provider policy or public contract change. Restore the prior compatible package and its matching assets if needed. Keep exposure closed pending main analysis and release controls. No issues were suppressed or marked accepted by these edits.
 
 **25 December 2026 · M2-09, M2-10 · T12, T17.** [PR #5 analysis of 546f91c](https://github.com/HodeTech/HodeConnect/runs/160212217125) passed with one Python S6353 suggestion. Use `re.ASCII` with `\w` to preserve the original accepted characters. The Compose exercise also verified replica counts, a collector interruption and database and monitoring recovery. A new main branch check is still required.
+
+**26 December 2026 · M2-09, M4d-13.** [PR 5 follow-up](../04d-application-access/production.md#pr-5-review) supersedes the earlier 60-layout rehearsal. The [browser check](../../../../scripts/prototype-check.mjs) covers 216 synthetic layouts. Main analysis remains a separate release gate.

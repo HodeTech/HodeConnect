@@ -19,7 +19,8 @@ const grants: Record<string, Record<string, string>> = {
   },
   hc_sync: {
     eligible: "sid",
-    person: "s i:issuer,subject,label,factor u:label,enabled,factor,since",
+    person:
+      "s i:issuer,subject,label,factor,auth_stamp u:label,enabled,factor,since,auth_stamp",
     member: "s u:status,revision",
     invitation: "s u:status,revision",
     sessions: "d s:person,scope",

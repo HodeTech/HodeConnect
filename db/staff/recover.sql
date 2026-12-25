@@ -5,6 +5,8 @@ select pg_advisory_xact_lock(78001,1);
 create temporary table new_epoch(sequence_floor bigint not null check(sequence_floor>=0),generation uuid not null, ticket text not null check(ticket ~ '^[A-Z][A-Z0-9]{1,11}-[1-9][0-9]{0,11}$')) on commit drop;
 insert into new_epoch values(:'sequence_floor',:'new_generation',:'ticket');
 do $$ begin
+ if exists(select from staff.install where locked)
+ then raise exception 'Recovery already in progress'; end if;
  if not exists(select from staff.install i,new_epoch n where i.generation<>n.generation)
  then raise exception 'Independent generation required'; end if;
 end $$;

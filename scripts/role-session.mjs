@@ -9,6 +9,7 @@ import { z } from "zod";
 import { decode } from "../dist/src/shared/json.js";
 import { protectedFile } from "../dist/src/access/tls.js";
 import { approvedSession, sessionPin } from "../dist/src/delivery/canary.js";
+import { validSessionLifetime } from "../dist/src/delivery/ses/production.js";
 const authorization = z.strictObject({
   account: z.string().regex(/^\d{12}$/),
   purpose: z.enum(["worker", "intake"]),
@@ -30,8 +31,7 @@ export function session(raw) {
   };
   const pin = sessionPin(data);
   const left = +approvedSession(data, pin).expiration - Date.now();
-  if (!(left >= 60000 && left <= 3605000))
-    throw new Error("Invalid role session");
+  if (!validSessionLifetime(left)) throw new Error("Invalid role session");
   return { pin, data };
 }
 function prepare() {

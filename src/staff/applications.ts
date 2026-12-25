@@ -144,13 +144,14 @@ export function validatePolicy(
     if (spec[field] > inv.limits[field]) throw new Denied(422, field);
 }
 type ApplicationCommand = z.infer<typeof applications>;
+const setupRoute: z.infer<typeof proposal>["route"] = "ses-production";
 function emptyInventory(limits: NonNullable<Boundary["onboarding"]>) {
   return {
     limits,
     grants: [],
     keys: [],
     senders: [],
-    routes: ["ses-production"],
+    routes: [setupRoute],
     reply: null,
     concurrent: 0,
     recipientHour: 0,
@@ -177,7 +178,7 @@ async function applicationStatus(
           [
             a.scope,
             a.person,
-            create && !c.currentOnly,
+            (create || !!b.onboarding) && !c.currentOnly,
             c.after,
             c.phase,
             c.provider,
@@ -354,7 +355,12 @@ export async function manage(
     ).rowCount;
   await db.query(
     "select set_config('hc.anchor',$1,true),set_config('hc.creator',$2,true)",
-    [a.scope, create ? a.person : ""],
+    [
+      a.scope,
+      create || (b.onboarding && admin && c.action === "applicationStatus")
+        ? a.person
+        : "",
+    ],
   );
   if (c.action === "applicationStatus") {
     return applicationStatus(db, b, a, work, c, create);
@@ -391,7 +397,7 @@ function validateDraft(
   if (spec.grants.length) throw new Denied(422, "grants");
   if (spec.keys.length) throw new Denied(422, "keys");
   if (spec.copies) throw new Denied(422, "copies");
-  if (spec.route !== "ses-production") throw new Denied(422, "route");
+  if (spec.route !== setupRoute) throw new Denied(422, "route");
   for (const field of ["second", "day", "monthlyMicros"] as const)
     if (spec[field] > limits[field]) throw new Denied(422, field);
 }

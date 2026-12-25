@@ -394,7 +394,7 @@ The 22 completed implementations remain `blocked` for field acceptance. [Product
 
 ## Production onboarding
 
-25 December 2026 · M4d-01, M4d-09, M4d-12, M4d-13, M4-01 · T09, T15, T19, T46, T57, T60. [Management and production route evidence](phases/04d-application-access/production.md) covers the empty installation, closed drafts, separation from the sandbox and synthetic provider controls. The single-owner rehearsal rejects missing mandatory SonarCloud checks even with a successful scan. Live release, production host, continuous renewal, sender approval and restore remain open.
+25 December 2026 · M4d-01, M4d-09, M4d-12, M4d-13, M4-01, M4c-03, M4c-08, M4c-09 · T05, T09, T12, T15, T17, T19, T41, T46, T47, T57, T60. [Management and production route evidence](phases/04d-application-access/production.md) covers the empty installation, closed drafts, separation from the sandbox and synthetic provider controls. The single-owner rehearsal rejects missing mandatory SonarCloud checks even with a successful scan. Live release, production host, continuous renewal, sender approval and restore remain open.
 
 25 December 2026 · M4d-13, M4c-10 · T46, T60. [Single-owner recovery](phases/04d-application-access/production.md#tek-yetkili-kurtarma) passed on disposable PostgreSQL with one eligible pinned administrator and writes closed. Live key custody and host restore remain open.
 
@@ -402,7 +402,7 @@ The 22 completed implementations remain `blocked` for field acceptance. [Product
 
 25 December 2026 · M4d-13, M4c-03 · T41, T42, T52, T60. [Directory and field checks](phases/04d-application-access/production.md#personel-dizini) cover local Keycloak 26.8.4 with synthetic accounts, [virtual WebAuthn registration, OIDC login, read-only access and session removal](../../scripts/keycloak/check.mjs), separate management tunnel logins and retrieval of a synthetic encrypted backup. Production WebAuthn, identity revocation, private routing, key custody and database recovery remain open.
 
-25 December 2026 · M4d-05, M4d-13 · T52, T60. [Vault and certificate checks](phases/04d-application-access/production.md#kasa-ve-sertifika-kurtarma) confirmed the field vault reopened after key rotation. The HTTPS constraint tests used a disposable local chain. Both criteria remain open pending external restore, workload access, real client trust and renewal.
+25 December 2026 · M4d-05, M4d-13 · T12, T19, T52, T53, T60. [Vault and certificate checks](phases/04d-application-access/production.md#kasa-ve-sertifika-kurtarma) confirmed the field vault reopened after key rotation. The HTTPS constraint tests used a disposable local chain. Both criteria remain open pending external restore, workload access, real client trust and renewal.
 
 25 December 2026 · M4d-13, M4-01 · T09, T15, T19, T60. [PR 5 review](phases/04d-application-access/production.md#pr-5-oturum-yenileme-incelemesi) exercised two-file rotation, failed renewal before transport, release without consuming a send and a single subsequent synthetic handoff. Live renewal remains open.
 
@@ -411,3 +411,7 @@ The 22 completed implementations remain `blocked` for field acceptance. [Product
 25 December 2026 · M4d-13, M4c-08 · T46, T60. [Private build](phases/04d-application-access/production.md#kısıtlı-dosya-izinleriyle-imaj) reproduced and corrected the non-root panel import failure under a restrictive build umask. Local container checks do not authorize publication.
 
 25 December 2026 · M4d-13 · T42, T60. [Launcher and renewal follow-up](phases/04d-application-access/production.md#başlatma-ve-yenileme-takibi) separates local test startup from the production requirement to verify credential rotation inside each workload.
+
+26 December 2026 · M4d-03, M4d-07, M4d-13 · T03, T14, T15, T32, T34, T51, T55. [Sender discovery over mTLS](../../test/integration.test.ts) checked `senderAddresses`, required `sender.address`, 403 for missing or unregistered addresses and 409 on a changed choice under the same key. Synthetic delivery only. DNS and real sender authorization remain open.
+
+26 December 2026 · M4d-04, M4d-05, M4d-13, M4c-03, M4c-08, M4c-09, M4-01, M2-09 · T05, T09, T12, T15, T17, T19, T41, T42, T46, T47, T52, T53, T57, T60. [PR 5 review against d738bc1](phases/04d-application-access/production.md#pr-5-review) covers the private host naming and migration sequence, issuer failures before admission to the worker, session invalidation, scoped drafts, single-owner recovery and publication evidence. No production access or live test. Verify protected environments, private DNS, recovery media and main analysis separately.

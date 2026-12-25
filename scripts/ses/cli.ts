@@ -5,7 +5,7 @@ import { plan, testProfile } from "./plan.js";
 import { CheckError, review } from "./review.js";
 
 const usage =
-  "Build first with pnpm build. Use ses:example, ses:plan < target.json, ses:test-profile < profile.json, or ses:check APPROVED_SHA256 < review.json. Offline only.";
+  "Build first with pnpm build. Use ses:example, ses:plan < target.json, ses:test-profile < profile.json, or ses:check APPROVED_SHA256 < review.json. Offline only. Extract the target with jq .target before using ses:plan.";
 async function read() {
   const parts: Buffer[] = [];
   let size = 0;
@@ -30,12 +30,19 @@ async function execute([command, approved, ...extra]: string[]) {
   throw new CheckError("usage");
 }
 
+if (process.argv.at(-1) === "--help") {
+  console.log(usage);
+  process.exit(0);
+}
 try {
   console.log(JSON.stringify(await execute(process.argv.slice(2)), null, 2));
 } catch (error) {
   // Never echo account data, untrusted values, arguments or provider errors.
   const [section, field] =
-    error instanceof z.ZodError ? (error.issues[0]?.path ?? []) : [];
+    error instanceof z.ZodError
+      ? ((error.issues.find((i) => i.path.length === 0) ?? error.issues[0])
+          ?.path ?? [])
+      : [];
   const labels =
     section === "observed"
       ? [

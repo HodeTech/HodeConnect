@@ -21,7 +21,7 @@
 | Karar | Uygulama | Doğrulama |
 | --- | --- | --- |
 | Uygulama oluşturma | Mevcut `admin` rolüne yalnız yetkili olduğu proje ve ortamda oluşturma izni ver. Kapsam içindeki rutin işlerinde ikinci çalışan onayı arama. | 1. adımda yerel rol denetimi geçti. Gerçek dizin bekleniyor. |
-| Üretim boyutu | Bir CX23 ile başla. İhtiyaç ölçülürse CX33’e geç. Helsinki’deki mevcut CX23 korumaya alındı. | Proje ayrımı, kapasite ve kurtarma provası açık. |
+| Üretim boyutu | Bir CX23 ile başla. İhtiyaç ölçülürse CX33’e geç. Helsinki’deki mevcut CX23 korumaya alındı. | Proje ayrımı tamamlandı. Kapasite ve kurtarma provası açık. |
 | Ağ ve sır hizmeti | Mevcut kurumsal altyapı varsa koşulları karşılaştır. WireGuard aynı sunucuda. Kurumsal kimlik, kasa, bağımsız alarm ve yedek dışarıda. Ortak hizmetlerin maliyetini ayrıca doğrula. | 2. adımın saha kurulumu |
 | Gönderici adresi | Kök alanlardaki `info@…` isteğini korumak için gelen posta ve mevcut alt alan şartını çöz. İlk deneme için yanıta açık ayrı alt alan önerisini incele. | M3 gönderici kararı |
 | AWS hesabı ve kapsamı | Mevcut onay staging geçmişi olan hesaba ait. M4 bağımsız hesap kuralını koru. Yeni hesabın uygunluğunu ayrıca doğrula. | Üretim planını bağlamadan önce |
@@ -83,4 +83,6 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 
 [Genel sıra](../../README.md) · [Kabul kaydı](../../acceptance.md) · [Sürüm notları](../../../../CHANGELOG.md)
 
-**25 Aralık 2026 · M4d-12.** [Ürünlerden önce yönetim kurulumu ve üretim geçişi](production.md). Sahada etkinleştirme açık.
+**25 Aralık 2026 · M4d-13.** [Ürünlerden önce yönetim kurulumu ve üretim geçişi](production.md). Sahada etkinleştirme açık.
+
+**26 Aralık 2026 · M4d-13.** [PR 5 incelemesi](production.md#pr-5-review) kota, dizin, erişim ve yayın değişikliklerini izler. Saha doğrulaması açık.

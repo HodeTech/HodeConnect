@@ -2,7 +2,7 @@
 
 **25 Aralık 2026 · [PR #4 birleşti](../../acceptance.md#pr-4-merge).** M4c-01…10 için geliştirme ve yerel testler `main` dalında tamamlandı. T39–48 için [saha kabulü](../../acceptance.md#m4c-plan) bekleniyor.
 
-[`pnpm demo:portal` ile yalıtılmış giriş](../../../runbooks/staff.md#yalıtılmış-panel-denemesi) geçici veri ve sentetik kimlik kullanır. Özel kurulum personel verisini PostgreSQL’de saklar. Mevcut dört sunuculu modüle ek olarak [M4d’nin tek CX23 profili](../04d-application-access/infrastructure.md) yerelde doğrulandı. Helsinki’deki mevcut CX23 için silme ve yeniden kurma koruması açıldı. Devralmadan önce proje ayrımı, disk, ağ ve kurtarma erişimi doğrulanmalı. Yönetilen kurulum, kurumsal hesap, üretim yazma ve gönderim açık değil.
+[`pnpm demo:portal` ile yalıtılmış giriş](../../../runbooks/staff.md#yalıtılmış-panel-denemesi) geçici veri ve sentetik kimlik kullanır. Özel kurulum personel verisini PostgreSQL’de saklar. Mevcut dört sunuculu modüle ek olarak [M4d’nin tek CX23 profili](../04d-application-access/infrastructure.md) yerelde doğrulandı. Helsinki’deki mevcut CX23 için silme ve yeniden kurma koruması açıldı. CX23 ayrı projeye taşındı. Devralmadan önce disk, ağ ve kurtarma erişimi doğrulanmalı. Yönetilen kurulum, kurumsal hesap, üretim yazma ve gönderim açık değil.
 
 [Panel taslağını aç](preview.html) · [Kullanıcı akışları ve ölçüm](experience.md) · [Mimari karar 0015](../../../decisions/0015-staff-platform.md) · [Dağıtım ve kurtarma](delivery.md) · [Kabul senaryoları](../../acceptance.md#m4c-plan)
 

@@ -44,6 +44,14 @@ function reviewRule(value, solo) {
     value.require_last_push_approval === true
   );
 }
+function pinnedCheck(status, name, appId) {
+  const checks = status.checks?.filter((c) => c.context === name);
+  return (
+    status.contexts?.includes(name) &&
+    checks?.length === 1 &&
+    checks[0].app_id === appId
+  );
+}
 async function ownerEvidence(api, d, solo, production) {
   const related = await api("commits/" + d.revision + "/pulls");
   const matches = related.filter(
@@ -59,6 +67,8 @@ async function ownerEvidence(api, d, solo, production) {
   const merged = await api("pulls/" + matches[0].number);
   expect(
     merged.merged === true &&
+      merged.user?.type === "User" &&
+      merged.user.id === solo.ownerId &&
       merged.merge_commit_sha === d.revision &&
       merged.merged_by?.id === solo.ownerId &&
       merged.merged_by.type === "User",
@@ -99,10 +109,12 @@ export async function provenance(
       protection.allow_force_pushes?.enabled === false &&
       protection.allow_deletions?.enabled === false &&
       protection.required_status_checks?.strict === true &&
-      protection.required_status_checks.contexts?.includes("synthetic") &&
+      pinnedCheck(protection.required_status_checks, "synthetic", 15368) &&
       (!solo ||
-        protection.required_status_checks.contexts.includes(
+        pinnedCheck(
+          protection.required_status_checks,
           "SonarCloud Code Analysis",
+          12526,
         )),
   );
   expect((d.policy === "hc-owner-v1") === !!solo);
@@ -137,12 +149,35 @@ export async function provenance(
     const matches = jobs.jobs.filter((j) => j.name === name);
     expect(matches.length === 1 && matches[0].conclusion === "success");
   }
+  const verificationJobs = await api(
+    "actions/runs/" + d.verification + "/jobs?filter=latest&per_page=100",
+  );
+  const synthetic = verificationJobs.jobs.filter((j) => j.name === "synthetic");
+  expect(
+    verificationJobs.total_count === verificationJobs.jobs.length &&
+      synthetic.length === 1 &&
+      synthetic[0].conclusion === "success" &&
+      synthetic[0].head_sha === d.revision,
+  );
   const checks = await api(
     "commits/" + d.revision + "/check-runs?filter=latest&per_page=100",
   );
+  const verified = checks.check_runs.filter(
+    (c) =>
+      c.name === "synthetic" &&
+      c.app?.id === 15368 &&
+      c.url === synthetic[0].check_run_url,
+  );
+  expect(
+    typeof synthetic[0].check_run_url === "string" &&
+      verified.length === 1 &&
+      verified[0].conclusion === "success",
+  );
   const sonar = checks.check_runs.filter(
     (c) =>
-      c.name === "SonarCloud Code Analysis" && c.app.slug === "sonarqubecloud",
+      c.name === "SonarCloud Code Analysis" &&
+      c.app?.id === 12526 &&
+      c.app.slug === "sonarqubecloud",
   );
   expect(
     checks.total_count === checks.check_runs.length &&

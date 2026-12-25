@@ -40,6 +40,9 @@ trap 'rm -rf -- "$work"' EXIT
 bash infra/host/management.sh haproxy > "$work/panel.cfg"
 bash infra/host/management.sh nft > "$work/panel.nft"
 haproxy -c -f "$work/panel.cfg"
+test "$(grep -c '^listen ' "$work/panel.cfg")" = 1
+test "$(grep -c '^  bind ' "$work/panel.cfg")" = 1
+test "$(grep -c '^  iifname .*udp dport 51820 accept' "$work/panel.nft")" = 1
 grep -Fx '  bind 10.238.10.1:443' "$work/panel.cfg"
 grep -F 'ip saddr $staff_peer udp dport 51820 accept' "$work/panel.nft"
 if grep -E '51821|10[.]238[.]20[.]|local-api|hc-product|product_peer' "$work"/panel.*; then exit 1; fi

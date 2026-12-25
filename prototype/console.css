@@ -14,8 +14,12 @@ nav{gap:28px}
 button,select{font:inherit;color:inherit;cursor:pointer}
 button{background:none;border:none;padding:0}
 nav button{color:#c1d4cf;padding:10px 1px 13px;border-bottom:3px solid transparent;font-weight:550}
-nav button[aria-pressed=true]{border-color:#91ecc8;color:white}
-button:focus-visible,select:focus-visible{outline:3px solid #d89b36;outline-offset:3px}
+nav button[aria-current=page]{border-color:#91ecc8;color:white}
+:focus-visible{outline:3px solid #164b87;outline-offset:3px}
+header :focus-visible{outline-color:#91ecc8}
+.day:focus-visible{outline-offset:-3px}
+.day[aria-pressed=true]{box-shadow:inset 0 0 0 2px #164b87}
+.day[aria-pressed=true] .bar{background:#164b87}
 .toolbar{margin:30px 0 22px}
 h1,h2,p{margin:0}
 h1{font-size:29px;letter-spacing:-1px;font-weight:650}
@@ -28,11 +32,11 @@ select{border:1px solid #cbd7d2;border-radius:9px;padding:9px 26px 9px 10px;back
 .box{background:white;border:1px solid var(--edge);border-radius:15px;padding:21px}
 .value{font-weight:650;letter-spacing:-1.1px;font-size:clamp(23px,2.5vw,32px);margin:5px 0}
 .space{margin-top:18px}
-.link{color:var(--sea);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.link{min-height:32px;color:var(--sea);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .legend span:before{display:inline-block;content:"";width:10px;height:10px;border-radius:3px;background:var(--sea);margin-right:6px}
 .legend span:nth-child(2):before{background:#ba7655}
-.plot{height:192px;display:flex;align-items:stretch;gap:clamp(2px,.8vw,12px);background:repeating-linear-gradient(to top,#e9efec 0 1px,transparent 1px 25%);margin:22px 0 5px}
-.day{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.plot{overflow-x:auto;overscroll-behavior-x:contain;height:192px;display:flex;align-items:stretch;gap:clamp(2px,.8vw,12px);background:repeating-linear-gradient(to top,#e9efec 0 1px,transparent 1px 25%);margin:22px 0 5px}
+.day{flex:1;min-width:32px;padding:5px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
 .bar{width:min(44px,100%);background:var(--sea);border-radius:3px 3px 0 0}
 .miss{background:#ba7655;width:min(44px,100%)}
 .day:hover,.day:focus-visible,.day[aria-pressed=true]{background:#e2f3ed}
@@ -53,7 +57,7 @@ hr{border:0;border-top:1px solid var(--edge);margin:17px 0}
 nav{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}nav button{text-align:left;min-height:44px}
 .filters{gap:9px;flex:1 1 100%;display:grid;grid-template-columns:1fr 1fr}
 select{padding:10px 2px;font-size:13px;min-width:0;height:44px}
-th,thead{display:none}tbody,tr{display:block}tr{border-top:1px solid var(--edge);padding:10px 0}
+thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}tbody,tr{display:block}tr{border-top:1px solid var(--edge);padding:10px 0}
 td,td:first-child,td:last-child{padding:5px 0;display:flex;justify-content:space-between;gap:10px;border:0;flex-wrap:wrap}
 td:before{content:attr(data-label);font-size:12px;color:var(--dim)}
 td:first-child{font-weight:600}td:first-child:before{display:none}.plot{height:140px}.value{font-size:24px}

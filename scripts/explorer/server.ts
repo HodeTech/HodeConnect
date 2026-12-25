@@ -206,10 +206,10 @@ export function createExplorer(
       : undefined,
     route.type === "sink" && route.aliases
       ? Object.fromEntries(
-          Object.keys(route.aliases).map((profile) => [
-            profile,
-            app.from[profile as keyof typeof app.from]!,
-          ]),
+          Object.entries(app.from).filter(
+            (entry): entry is [string, string] =>
+              !!entry[1] && Object.hasOwn(route.aliases ?? {}, entry[0]),
+          ),
         )
       : undefined,
   );

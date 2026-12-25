@@ -279,3 +279,7 @@ Aşağıdaki sentetik örnekte panelde bir bildirim profili için iki adres tan�
 Adres geçersiz biçimdeyse 422, yetkisizse veya birden çok seçenek varken eksikse 403 alınır. Seçilen adres gövdeyle birlikte uygulama outbox kaydına yazılır. Aynı niyette özgün gövde ve anahtar korunur. Aynı anahtar ile adresi değiştirmek 409 döndürür. CC ve BCC alıcılarında aynı gönderen korunur. Gerçek kullanımda `X-HodeConnect-Expected-Scope` gönderin. Uygulama kimliği ve API anahtarı gövdedeki alanlar üzerinden seçilemez.
 
 `pnpm dev` ile açılan sentetik API konsolunda şablon listesini çalıştırın. Bildirim kartında **Gönderen adresi** seçin ve **İstek hazırla** ile gövdeyi oluşturun. Birincil adres konsoldaki varsayılan örnekte açıkça belirtilir.
+
+### Yerel örnekte adres seçimi
+
+Standart tek adresli katalogda `node scripts/example.mjs incident` yeterlidir. Örnek `sink` profiline ek adres tanımladıysan `node scripts/example.mjs incident <kayıtlı-adres>` komutunda keşif listesindeki adreslerden birini aynen kullan. Adres seçimini ilk istekle birlikte kaydet. Aynı işlem anahtarıyla farklı bir izinli adres vermek 409 döndürür. Tanımsız adresi yeniden deneyerek düzeltmeye çalışma. [Uçtan uca örnek](../../test/integration.test.ts) yerel TLS üzerinden keşif, gönderim, 403, tekrar ve 409 yollarını doğrular.
