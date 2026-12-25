@@ -1,4 +1,4 @@
-import { SESv2ServiceException } from "@aws-sdk/client-sesv2";
+import { SESv2Client, SESv2ServiceException } from "@aws-sdk/client-sesv2";
 import { scopeHeader, previousScopeHeader } from "../src/shared/protocol.js";
 import { allowedRecipient } from "../src/delivery/routing.js";
 import { Problem } from "../src/messages/model.js";
@@ -14,7 +14,7 @@ import {
   randomToken,
   digest,
 } from "../src/access/registry.js";
-import { submission } from "../src/api/openapi.js";
+import { submission, validTemplateList } from "../src/api/openapi.js";
 import { server } from "../src/api/http.js";
 import { iso, type Message, type Event } from "../src/messages/model.js";
 import { dispatch } from "../src/delivery/worker.js";
@@ -28,7 +28,7 @@ import {
   registryPin,
   releaseArtifacts,
 } from "../src/delivery/canary.js";
-import { verifySesStartup } from "../src/delivery/ses/profile.js";
+import { sesProfile, verifySesStartup } from "../src/delivery/ses/profile.js";
 import { lab } from "./ses-fixture.js";
 import {
   gate,
@@ -922,4 +922,320 @@ test("M4-04 | throttle permits only the due retry, preserving attempt limits", a
 
   assert(await dispatch(s.send, a, capture));
   assert.deepEqual(sent, [throttled]);
+});
+
+test("M4-01 | continuous SES pins the scope and renewable worker and intake credentials without a recipient list", async (t) => {
+  const { a, r, to } = candidate();
+  const route = {
+    type: "ses-production",
+    account: r.account,
+    version: r.version,
+    topic: r.topic,
+    queue: r.queue,
+    configurationSet: r.configurationSet,
+    region: "eu-north-1",
+    from: a.from,
+  } as const;
+  const [app] = registry([{ ...a, route }]);
+  assert(app);
+  for (const change of [
+    { environment: "staging" },
+    { sharedSafety: false },
+    { route: { ...route, version: r.version + 1 } },
+    { route: { ...route, allowlist: [] } },
+    { route: { ...route, from: { alerts: to } } },
+    { route: { ...route, region: "us-west-2" } },
+    { route: { ...route, aliases: { alerts: [r.from] } } },
+    { route: { ...route, support: "help@staff.local" } },
+    { route: { ...route, from: { alerts: "info@hc.internal" } } },
+    { route: { ...route, aliases: { billing: [to] } } },
+    { route: { ...route, aliases: { alerts: ["foreign@other.com"] } } },
+  ])
+    assert.throws(() => registry([{ ...app, ...change }]));
+  assert.throws(() => registry([app, a]));
+  assert.throws(() => new SesTransport(route), /Renewable session/);
+  const dest = "unlisted" + to;
+  assert(allowedRecipient(route, dest));
+  for (const address of [
+    "bad",
+    "a@example.org",
+    "a@mail.Local",
+    "a@hc.internal",
+    "a@home.arpa",
+    "success@simulator.amazonses.com",
+  ])
+    assert(!allowedRecipient(route, address));
+  const tmp = mkdtempSync(join(tmpdir(), "hc-continuous-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const file = join(tmp, "proof"),
+    secret = join(tmp, "role");
+  const save = (path: string, v: unknown) =>
+    writeFileSync(path, JSON.stringify(v), { mode: 0o600 });
+  const sts = () => ({
+    accessKeyId: "ASIA" + digest(randomToken()).slice(0, 16).toUpperCase(),
+    secretAccessKey: randomToken(),
+    sessionToken: randomToken(),
+    expiresAt: iso(Date.now() + 1800000),
+  });
+  const worker = sts(),
+    intake = sts();
+  const proof = {
+    registry: registryPin(app),
+    profile: sesProfile(app),
+    epoch: 1,
+    m2c: releaseArtifacts(app),
+    m3: releaseArtifacts(app),
+    sessions: { worker: sessionPin(worker), intake: sessionPin(intake) },
+    approved: {
+      isolation: true,
+      staging: true,
+      restore: true,
+      pager: true,
+      optIn: true,
+      previousSenderStopped: true,
+      continuous: true,
+      legacyAccessRetired: true,
+    },
+    nonProduction: {
+      accounts: [],
+      workloads: [digest("lab")],
+      credentials: [digest("other")],
+      testRecipients: [],
+    },
+  };
+  const env = { HC_PRIVATE: "yes", HC_EPOCH: "1", HC_PRODUCTION_REVIEW: file };
+  const scoped = { ...env, HC_PRODUCTION_SESSION: secret };
+  save(file, proof);
+  save(secret, worker);
+  assert.equal(verifySesStartup([app], "api", env), undefined);
+  assert.throws(() => verifySesStartup([app], "api", scoped));
+  assert.throws(() => verifySesStartup([app], "worker", env));
+  const wrongRole = verifySesStartup([app], "intake", scoped);
+  assert(typeof wrongRole === "function");
+  await assert.rejects(wrongRole());
+  assert.throws(() =>
+    verifySesStartup([app], "worker", { ...scoped, HC_ALLOW_SES_TEST: "yes" }),
+  );
+  const oldEpoch = verifySesStartup([app], "worker", {
+    ...scoped,
+    HC_EPOCH: "2",
+  });
+  assert(typeof oldEpoch === "function");
+  await assert.rejects(oldEpoch());
+  const reload = verifySesStartup([app], "worker", scoped);
+  assert(typeof reload === "function");
+  assert.equal((await reload()).accessKeyId, worker.accessKeyId);
+  const destroy = t.mock.method(SESv2Client.prototype, "destroy", () => {});
+  const source = SesTransport.deployed(route, reload);
+  assert("prepare" in source);
+  const initial = await source.prepare();
+  assert.equal(await source.prepare(), initial);
+  assert.equal(destroy.mock.callCount(), 0);
+  save(secret, intake);
+  const disabled = { ...app, enabled: false };
+  const intakeSession = verifySesStartup([disabled], "intake", scoped);
+  assert(typeof intakeSession === "function");
+  await assert.rejects(intakeSession());
+  save(file, {
+    ...proof,
+    registry: registryPin(disabled),
+    profile: sesProfile(disabled),
+    m2c: releaseArtifacts(disabled),
+    m3: releaseArtifacts(disabled),
+  });
+  assert.equal((await intakeSession()).accessKeyId, intake.accessKeyId);
+  save(file, proof);
+  await assert.rejects(reload());
+  const next = sts();
+  save(secret, next);
+  await assert.rejects(reload());
+  // First startup and subsequent reads share the same two-file retry.
+  const first = verifySesStartup([app], "worker", scoped);
+  assert(typeof first === "function");
+  const startup = first();
+  const rotating = reload();
+  proof.sessions.worker = sessionPin(next);
+  save(file, proof);
+  assert.equal((await startup).accessKeyId, next.accessKeyId);
+  assert.equal((await rotating).accessKeyId, next.accessKeyId);
+  assert.notEqual(await source.prepare(), initial);
+  assert.equal(destroy.mock.callCount(), 1);
+  source.close();
+  source.close();
+  assert.equal(destroy.mock.callCount(), 2);
+  assert.equal((await reload()).accessKeyId, next.accessKeyId);
+  save(file, {
+    ...proof,
+    approved: { ...proof.approved, legacyAccessRetired: false },
+  });
+  await assert.rejects(reload());
+  save(file, {
+    ...proof,
+    nonProduction: { ...proof.nonProduction, accounts: [r.account] },
+  });
+  assert.throws(() => verifySesStartup([app], "api", env));
+  save(file, {
+    ...proof,
+    nonProduction: { ...proof.nonProduction, testRecipients: [to] },
+  });
+  assert.throws(() => verifySesStartup([app], "api", env));
+  const expired = { ...next, expiresAt: iso(Date.now() - 1000) };
+  save(secret, expired);
+  save(file, {
+    ...proof,
+    sessions: { ...proof.sessions, worker: sessionPin(expired) },
+  });
+  await assert.rejects(reload());
+});
+test("M4-01 | continuous SES checks sender, purpose, recipient and expiry before the only handoff", async () => {
+  const { a, r, to } = candidate();
+  const route = {
+    type: "ses-production",
+    account: r.account,
+    version: r.version,
+    topic: r.topic,
+    queue: r.queue,
+    configurationSet: r.configurationSet,
+    region: "eu-north-1",
+    from: a.from,
+  } as const;
+  let calls = 0;
+  const dest = "other" + to;
+  const transport = new SesTransport(route, async (cmd) => {
+    calls++;
+    assert.deepEqual(cmd.input.Destination, { ToAddresses: [dest] });
+    assert.equal(cmd.input.ConfigurationSetName, r.configurationSet);
+    return { MessageId: "accepted" };
+  });
+  const send = transport.sendOnce.bind(transport);
+  const mail = {
+    from: { address: r.from },
+    to: { address: dest },
+    attemptId: "a",
+    purpose: "alert",
+    subject: "Test",
+    text: "Test",
+    html: "Test",
+    tracking: "disabled",
+    expiresAt: iso(Date.now() + 120000),
+  } as const;
+  const signal = new AbortController().signal;
+  for (const change of [
+    { purpose: "authentication" as const },
+    { replyTo: { address: to } },
+    { from: { address: to } },
+    { to: { address: "a@example.org" } },
+    { expiresAt: iso(0) },
+    { expiresAt: "invalid" },
+  ])
+    assert.equal(
+      (await send({ ...mail, ...change }, signal)).outcome,
+      "not_accepted",
+    );
+  assert.equal((await send(mail, signal)).outcome, "accepted");
+  assert.equal(calls, 1);
+});
+
+test("M4-01 | continuous production message survives encrypted queue and reaches one synthetic handoff", async () => {
+  const { a, r, to } = candidate("sustained");
+  const alias = "notify" + to;
+  const [app] = registry([
+    {
+      ...a,
+      route: {
+        type: "ses-production",
+        account: r.account,
+        version: r.version,
+        topic: r.topic,
+        queue: r.queue,
+        configurationSet: r.configurationSet,
+        region: "eu-north-1",
+        from: a.from,
+        aliases: { alerts: [alias] },
+      },
+    },
+  ]);
+  assert(app && app.route.type === "ses-production");
+  const s = services(app);
+  await readyCandidate(app, s);
+  await gate(app);
+  await intakeHeartbeat(intake, app, 1, true);
+  s.body.expiresAt = iso(Date.now() + 300000);
+  const destination = "new" + to;
+  s.body.to.address = destination;
+  await assert.rejects(s.post(), { status: 403 });
+  s.body.expectedScope = scope(app);
+  await assert.rejects(s.post(), { status: 403 });
+  const list = await s.write.templates(s.caller);
+  assert(validTemplateList(list));
+  const item = list.templates.find((t) => t.locale === s.body.template.locale)!;
+  assert.deepEqual(item.senderAddresses, [r.from, alias]);
+  const wire = JSON.parse(
+    readFileSync("contracts/examples/incident.json", "utf8"),
+  );
+  wire.to.address = destination;
+  wire.expiresAt = s.body.expiresAt;
+  wire.sender = { ...item.sender, address: alias };
+  const request = submission(wire);
+  assert.equal(request.senderAddress, alias);
+  for (const addr of [to, alias.toUpperCase(), "foreign@other.com"]) {
+    await assert.rejects(
+      s.write.submit(
+        s.caller,
+        { ...request, senderAddress: addr },
+        randomToken(),
+      ),
+      { status: 403 },
+    );
+  }
+  assert.throws(() => submission({ ...wire, senderAddress: alias }));
+  assert.throws(() =>
+    submission({ ...wire, sender: { ...wire.sender, address: "bad" } }),
+  );
+  const key = randomToken();
+  const msg = await s.write.submit(s.caller, request, key);
+  assert.equal((await s.write.submit(s.caller, request, key)).id, msg.id);
+  await assert.rejects(
+    s.write.submit(s.caller, { ...request, senderAddress: r.from }, key),
+    { status: 409 },
+  );
+  const unavailable = SesTransport.deployed(app.route, async () => {
+    throw new Error("Renewal unavailable");
+  });
+  const usage = async () =>
+    (
+      await scoped(
+        worker,
+        app,
+        "select state,tries,revision,(select count(*) from hm_ledger where message_id=$1) as attempts from hm_message where id=$1",
+        [msg.id],
+      )
+    )[0];
+  const before = await usage();
+  assert.equal(before.state, "queued");
+  assert.equal(before.attempts, "0");
+  for (let i = 0; i < 3; i++) {
+    await assert.rejects(
+      dispatch(s.send, app, unavailable),
+      /Renewal unavailable/,
+    );
+    assert.deepEqual(await usage(), before);
+  }
+  const commands: string[] = [];
+  const capture = new SesTransport(app.route, async (cmd) => {
+    commands.push(...cmd.input.Destination!.ToAddresses!);
+    assert.equal(cmd.input.FromEmailAddress, alias);
+    return { MessageId: "continuous1" };
+  });
+  assert(await dispatch(s.send, app, capture));
+  assert.deepEqual(commands, [destination]);
+  assert.equal(await s.send.claim(app), undefined);
+  assert.equal(
+    (
+      await scoped(worker, app, "select state from hm_message where id=$1", [
+        msg.id,
+      ])
+    )[0].state,
+    "submitted",
+  );
 });

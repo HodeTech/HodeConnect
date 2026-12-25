@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // Restricted to the disposable Compose network. All addresses are fixed by
 // the lab and no redirects are followed, including on authenticated checks.
+assert(
+  process.env.HC_OBSERVABILITY === "demo-network" &&
+    process.env.HC_PRIVATE === undefined,
+  "Only the disposable Compose lab is supported",
+);
 const labHosts = new Set([
   "api:9464",
   "worker:9465",
@@ -104,8 +109,8 @@ if (mode === "db-down") {
   assert.equal(response.status, 202);
   assert.equal((await response.json()).state, "queued");
   const requestId = response.headers.get("x-request-id");
-  assert(requestId);
-  console.log(requestId);
+  assert.match(requestId ?? "", /^req_[\w-]{24}$/);
+  console.log(encodeURIComponent(requestId));
 } else if (mode === "ready") {
   for (const target of ["api:9464", "worker:9465"]) {
     assert((await get(target + "/readyz")).ok);
@@ -190,6 +195,7 @@ if (mode === "db-down") {
   const hits = await get("tempo:3200/api/search?limit=80");
   let linked = false;
   for (const hit of hits.traces) {
+    assert.match(hit.traceID, /^[a-f0-9]{1,32}$/i);
     const data = JSON.stringify(
       await get("tempo:3200/api/traces/" + hit.traceID),
     );
@@ -221,7 +227,7 @@ if (mode === "db-down") {
         .length,
       0,
     );
-    console.log(sequence.toString(10) + "-" + Date.now());
+    console.log("%d-%d", Number(sequence), Date.now());
   } else {
     assert(
       ["firing", "resolved", "watch-firing", "watch-resolved"].includes(mode),

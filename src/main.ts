@@ -20,12 +20,15 @@ import { Vault } from "./access/vault.js";
 import { server } from "./api/http.js";
 import { SesTransport } from "./delivery/ses/send.js";
 import { Sink } from "./delivery/sink.js";
-import { dispatch } from "./delivery/worker.js";
+import { dispatch, type DispatchPort } from "./delivery/worker.js";
 import { verifySesStartup } from "./delivery/ses/profile.js";
 import { guardedPoll, poller, queue } from "./delivery/ses/poller.js";
 import { decode } from "./shared/json.js";
+import { SessionRenewalError } from "./delivery/ses/production.js";
 
 function operationError(task: Loop, error: unknown) {
+  if (error instanceof SessionRenewalError)
+    return "Production session renewal unavailable";
   const safeFeedbackError =
     task === "feedback" &&
     error instanceof Error &&
@@ -35,14 +38,10 @@ function operationError(task: Loop, error: unknown) {
       ));
   return safeFeedbackError ? error.message : "Worker operation failed";
 }
-async function main() {
-  if (Object.keys(process.env).some((key) => key.startsWith("HM_"))) {
-    console.error(
-      "Legacy environment rejected. Migrate all service settings to HC_*.",
-    );
-    process.exitCode = 1;
-    return;
-  }
+type Mode = "api" | "worker" | "intake" | "all";
+type Monitoring = Awaited<ReturnType<typeof startDiagnostics>>;
+
+function settings() {
   const {
     HC_MASTER,
     HC_REGISTRY,
@@ -88,6 +87,22 @@ async function main() {
   } else if (tlsDir || HC_MODE === "intake" || secrets)
     throw new Error("Private settings require isolated mode");
   const HC_DB = secrets ? privateDatabase(secrets) : process.env.HC_DB!;
+  return {
+    apps,
+    HC_MODE: HC_MODE as Mode,
+    HC_PORT,
+    isolated,
+    secrets,
+    tlsDir,
+    HC_MASTER,
+    HC_DB,
+    epoch,
+  };
+}
+
+type Settings = ReturnType<typeof settings>;
+
+function binding({ apps, HC_MODE, isolated, tlsDir, epoch }: Settings) {
   const records = process.env.HC_BINDING_DIR;
   const bootstrap = process.env.HC_INITIALIZE_ONLY;
   if (
@@ -132,6 +147,17 @@ async function main() {
       { expectedRoot: process.env.HC_BINDING_ROOT },
     );
   }
+  return bootstrap;
+}
+
+function delivery({
+  apps,
+  HC_MODE,
+  isolated,
+  epoch,
+  secrets,
+  HC_MASTER,
+}: Settings) {
   const session = verifySesStartup(apps, HC_MODE, process.env);
   const consoleDispatch = process.env.HC_CONSOLE_DISPATCH;
   if (
@@ -150,31 +176,34 @@ async function main() {
   const vault = secrets
     ? mountedVault(secrets, HC_MODE === "intake")
     : new Vault(Buffer.from(HC_MASTER ?? "", "base64url"));
-  const pool = new Pool({
-    connectionString: HC_DB,
-    connectionTimeoutMillis: 3000,
-    statement_timeout: 5000,
-    idle_in_transaction_session_timeout: 10000,
-  });
-  observeConnectionLoss(pool, () =>
-    console.error("Database connection interrupted"),
-  );
+  return {
+    session,
+    consoleDispatch,
+    deployment,
+    vault,
+    transports: new Set<{ close(): void }>(),
+  };
+}
 
-  let monitoring: Awaited<ReturnType<typeof startDiagnostics>>;
+function termination(
+  { apps, isolated }: Settings,
+  session: ReturnType<typeof verifySesStartup>,
+) {
   const stop = new AbortController();
   const { signal } = stop;
   const shutdown = () => stop.abort();
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
   const expiry =
-    session &&
-    setTimeout(
-      shutdown,
-      Math.max(
-        0,
-        Math.min(2147483647, +session.expiration - Date.now() - 15000),
-      ),
-    );
+    session && typeof session !== "function"
+      ? setTimeout(
+          shutdown,
+          Math.max(
+            0,
+            Math.min(2147483647, +session.expiration - Date.now() - 15000),
+          ),
+        )
+      : undefined;
   if (
     process.send &&
     isolated &&
@@ -182,8 +211,27 @@ async function main() {
       apps[0]?.route.type === "ses-canary")
   )
     process.once("disconnect", shutdown);
-  const tasks: Promise<void>[] = [];
-  let api: ReturnType<typeof server> | undefined;
+  return { shutdown, signal, expiry };
+}
+
+// Production resumes at its normal cadence after a successful renewal.
+// Only synthetic dispatch skips the delay while work is available.
+function nextDelay(
+  task: Loop,
+  app: App,
+  busy: unknown,
+  ms: number,
+  previous: number,
+) {
+  if (task !== "dispatch" || app.route.type !== "sink") return ms;
+  return busy ? 0 : Math.min(500, Math.max(ms, previous * 2));
+}
+
+function background(
+  tasks: Promise<void>[],
+  monitoring: Monitoring,
+  signal: AbortSignal,
+) {
   function run(app: App, task: Loop, work: () => Promise<unknown>, ms: number) {
     monitoring?.obs.expect(app, task);
     tasks.push(
@@ -192,12 +240,13 @@ async function main() {
         while (!signal.aborted) {
           try {
             const busy = await work();
-            // Idle backoff is separate from the shared reservation controls.
-            if (task === "dispatch" && app.route.type === "sink")
-              delay = busy ? 0 : Math.min(500, Math.max(ms, delay * 2));
+            delay = nextDelay(task, app, busy, ms, delay);
             monitoring?.obs.cycle(app, task, true);
           } catch (error) {
-            delay = ms;
+            delay =
+              error instanceof SessionRenewalError
+                ? Math.min(30000, delay * 2)
+                : ms;
             if (!signal.aborted) {
               monitoring?.obs.cycle(app, task, false);
               console.error(operationError(task, error), task);
@@ -209,6 +258,134 @@ async function main() {
       })(),
     );
   }
+  return run;
+}
+
+function onDemand(
+  app: App,
+  store: Store,
+  adapter: DispatchPort,
+  monitoring: Monitoring,
+  run: ReturnType<typeof background>,
+) {
+  // Nothing is eligible on process start. Each human confirmation names
+  // exactly one admitted record. A failed or lost command is never replayed.
+  let next: string | undefined;
+  process.on("message", (id: unknown) => {
+    if (typeof id === "string" && /^msg_[a-zA-Z0-9_-]{24}$/.test(id) && !next)
+      next = id;
+  });
+  run(
+    app,
+    "dispatch",
+    async () => {
+      if (!next) return false;
+      const id = next;
+      next = undefined;
+      try {
+        return await dispatch(store, app, adapter, monitoring?.obs, id);
+      } finally {
+        if (process.connected) process.send?.({ event: "settled" });
+      }
+    },
+    250,
+  );
+  process.send?.({ event: "ready" });
+}
+
+type Delivery = ReturnType<typeof delivery>;
+function workerAdapter(route: App["route"], runtime: Delivery) {
+  if (route.type === "sink") return new Sink();
+  const adapter = SesTransport.deployed(route, runtime.session);
+  runtime.transports.add(adapter);
+  return adapter;
+}
+function startWorkers(
+  { apps, HC_MODE, epoch }: Settings,
+  runtime: Delivery,
+  store: Store,
+  pool: Pool,
+  monitoring: Monitoring,
+  signal: AbortSignal,
+  tasks: Promise<void>[],
+) {
+  if (HC_MODE === "api") return;
+  const run = background(tasks, monitoring, signal);
+  for (const app of apps) {
+    const r = app.route;
+    if (HC_MODE === "intake") {
+      if (r.type === "sink") continue;
+      const poll = poller(
+        store,
+        app,
+        r,
+        {
+          async verifyAndNormalize(input) {
+            return normalize(r, input);
+          },
+        },
+        monitoring?.obs,
+        queue(r, runtime.session),
+      );
+      run(
+        app,
+        "feedback",
+        guardedPoll(poll, signal, (healthy) =>
+          intakeHeartbeat(pool, app, epoch, healthy),
+        ),
+        1000,
+      );
+      continue;
+    }
+    run(
+      app,
+      "sweep",
+      async () => {
+        await store.sweep(app);
+        if (app === apps[0]) await pool.query("select public.hm_prune_usage()");
+      },
+      5000,
+    );
+    const adapter = workerAdapter(r, runtime);
+    if (runtime.consoleDispatch) onDemand(app, store, adapter, monitoring, run);
+    else if (app.enabled)
+      run(
+        app,
+        "dispatch",
+        () => dispatch(store, app, adapter, monitoring?.obs),
+        r.type === "sink" ? 100 : 1100,
+      );
+  }
+}
+
+async function main() {
+  if (Object.keys(process.env).some((key) => key.startsWith("HM_"))) {
+    console.error(
+      "Legacy environment rejected. Migrate all service settings to HC_*.",
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const config = settings();
+  const { apps, HC_MODE, HC_PORT, tlsDir, HC_DB } = config;
+  const bootstrap = binding(config);
+  const runtime = delivery(config);
+  const { vault, deployment, session } = runtime;
+  if (typeof session === "function") await session();
+  const pool = new Pool({
+    connectionString: HC_DB,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 5000,
+    idle_in_transaction_session_timeout: 10000,
+  });
+  observeConnectionLoss(pool, () =>
+    console.error("Database connection interrupted"),
+  );
+
+  let monitoring: Monitoring;
+  const { shutdown, signal, expiry } = termination(config, session);
+  const tasks: Promise<void>[] = [];
+  let api: ReturnType<typeof server> | undefined;
   try {
     await verifyRuntime(pool, deployment?.role);
     if (bootstrap) {
@@ -233,81 +410,7 @@ async function main() {
           port,
       );
     }
-    if (HC_MODE !== "api")
-      for (const app of apps) {
-        const r = app.route;
-        if (HC_MODE === "intake") {
-          if (r.type === "sink") continue;
-          const poll = poller(
-            store,
-            app,
-            r,
-            {
-              async verifyAndNormalize(input) {
-                return normalize(r, input);
-              },
-            },
-            monitoring?.obs,
-            queue(r, session),
-          );
-          run(
-            app,
-            "feedback",
-            guardedPoll(poll, signal, (healthy) =>
-              intakeHeartbeat(pool, app, epoch, healthy),
-            ),
-            1000,
-          );
-          continue;
-        }
-        run(
-          app,
-          "sweep",
-          async () => {
-            await store.sweep(app);
-            if (app === apps[0])
-              await pool.query("select public.hm_prune_usage()");
-          },
-          5000,
-        );
-        const adapter =
-          r.type === "sink" ? new Sink() : SesTransport.deployed(r, session);
-        if (consoleDispatch) {
-          // Nothing is eligible on process start. Each human confirmation names
-          // exactly one admitted record. A failed or lost command is never replayed.
-          let next: string | undefined;
-          process.on("message", (id: unknown) => {
-            if (
-              typeof id === "string" &&
-              /^msg_[a-zA-Z0-9_-]{24}$/.test(id) &&
-              !next
-            )
-              next = id;
-          });
-          run(
-            app,
-            "dispatch",
-            async () => {
-              if (!next) return false;
-              const id = next;
-              next = undefined;
-              try {
-                return await dispatch(store, app, adapter, monitoring?.obs, id);
-              } finally {
-                if (process.connected) process.send?.({ event: "settled" });
-              }
-            },
-            250,
-          );
-          process.send?.({ event: "ready" });
-        } else if (app.enabled)
-          run(
-            app,
-            "dispatch",
-            () => dispatch(store, app, adapter, monitoring?.obs),
-            r.type === "sink" ? 100 : 1100,
-          );
-      }
+    startWorkers(config, runtime, store, pool, monitoring, signal, tasks);
     monitoring?.obs.startedServing();
     if (!signal.aborted) await once(signal, "abort");
   } finally {
@@ -317,22 +420,36 @@ async function main() {
     if (api?.listening)
       await new Promise<void>((done) => api?.close(() => done()));
     await Promise.all(tasks);
+    for (const transport of runtime.transports) transport.close();
     await monitoring?.stop();
     await pool.end();
   }
 }
-try {
-  await main();
-} catch (error: unknown) {
-  const code =
-    error instanceof Error &&
+function startupCode(error: unknown) {
+  if (!(error instanceof Error)) return "CONFIG";
+  if (error instanceof SessionRenewalError) return "SESSION_RENEWAL";
+  if (
+    [
+      "Missing continuous production review",
+      "Continuous production review mismatch",
+    ].includes(error.message)
+  )
+    return "PRODUCTION_REVIEW";
+  if (
     "code" in error &&
     typeof error.code === "string" &&
     /^(?:[0-9A-Z]{5}|ENOENT|EACCES|ELOOP|ECONNREFUSED|EADDRINUSE|ETIMEDOUT)$/.test(
       error.code,
     )
-      ? error.code
-      : "CONFIG";
+  )
+    return error.code;
+  return "CONFIG";
+}
+
+try {
+  await main();
+} catch (error: unknown) {
+  const code = startupCode(error);
   console.error(
     "HodeConnect startup failed. Check registry, environment, port and database permissions.",
     code,

@@ -6,13 +6,13 @@ export function decode(raw: Uint8Array): unknown {
     const keys: Set<string>[] = [];
     let depth = 0;
     const enter = () => {
-      if (++depth > 12) throw Error();
+      if (++depth > 12) throw new Error("JSON depth limit");
     };
     const leave = () => {
       depth--;
     };
     const check = (s: string) => {
-      if (!s.isWellFormed()) throw Error();
+      if (!s.isWellFormed()) throw new Error("Invalid Unicode");
     };
     visit(
       json,
@@ -30,14 +30,15 @@ export function decode(raw: Uint8Array): unknown {
         onObjectProperty: (key) => {
           check(key);
           const current = keys.at(-1);
-          if (!current || current.has(key)) throw Error();
+          if (!current || current.has(key))
+            throw new Error("Duplicate or misplaced key");
           current.add(key);
         },
         onLiteralValue: (value: unknown) => {
           if (typeof value === "string") check(value);
         },
         onError: () => {
-          throw Error();
+          throw new Error("Malformed JSON");
         },
       },
       { disallowComments: true, allowTrailingComma: false },

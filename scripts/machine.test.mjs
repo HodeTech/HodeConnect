@@ -206,4 +206,10 @@ test("M4d-05 | transient AWS broker output preserves the canary session pin", as
     session({ ...result, Expiration: new Date().toISOString() }),
   );
   assert.throws(() => session({ ...result, SessionToken: "" }));
+  assert.throws(() =>
+    session({
+      ...result,
+      Expiration: new Date(Date.now() + 3605000).toISOString(),
+    }),
+  );
 });

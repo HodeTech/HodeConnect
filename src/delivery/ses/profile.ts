@@ -1,3 +1,4 @@
+import { continuousStartup } from "./production.js";
 import { approvedSession, verifyCanary } from "../canary.js";
 import { protectedFile } from "../../access/tls.js";
 import { decode } from "../../shared/json.js";
@@ -12,8 +13,10 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
   if (
     route.type === "sink" ||
     profile.environment !==
-      (route.type === "ses-canary" ? "production" : "staging") ||
-    !profile.enabled ||
+      (route.type === "ses-canary" || route.type === "ses-production"
+        ? "production"
+        : "staging") ||
+    (!profile.enabled && route.type !== "ses-production") ||
     !profile.workload ||
     !profile.sharedSafety ||
     !profile.capacity ||
@@ -58,6 +61,16 @@ export function verifySesStartup(
   mode: string,
   env: NodeJS.ProcessEnv,
 ) {
+  const continuous = apps.find((a) => a.route.type === "ses-production");
+  if (
+    continuous ||
+    env.HC_PRODUCTION_REVIEW !== undefined ||
+    env.HC_PRODUCTION_SESSION !== undefined
+  ) {
+    if (!continuous || apps.length !== 1)
+      throw new Error("Dedicated production required");
+    return continuousStartup(continuous, mode, env, sesProfile(continuous));
+  }
   const sandbox = apps.some((a) => a.route.type === "ses-sandbox");
   if (sandbox || env.HC_ALLOW_SES_SANDBOX !== undefined) {
     if (

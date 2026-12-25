@@ -72,3 +72,5 @@ archive=$(node scripts/catalog-release.mjs archive) &&
 Başlık, açıklama ve örnek gibi şema açıklamaları değişebilir. Değişken doğrulama kuralları, yer tutucular, kaynak metin veya motor değişiyorsa eski tanımı yerinde değiştirmeyin. Yeni ürün revizyonu ve daha yüksek katalog nesli hazırlayın. Yeni kabulleri durdurun, eski işleri uyumlu sürümde bitirin veya onayla iptal edin. Özel metinleri yeni tabanda yeniden inceleyin ve yayımlayın. Eski kayıtları silmeyin veya tekrar içe aktarmayın.
 
 Onaylı taban tanımı uyuşmuyorsa başlatma başarısız olur. Çalışırken uyumsuz bir sürüm görülürse erişimi durdurup kimliği ve sürümü karşılaştırın. Böyle bir işe farklı içerik seçilmez, gönderim politika gerekçesiyle kapanır. Aynı sözleşmeyi kullanan sonraki işler için de uyumluluğu doğrulayın. Trafiği ancak yedek ve sürüm geçmişi mutabakatı tamamlandıktan sonra açın.
+
+25 Aralık 2026 · M4d-13 · `sender.address` ve `senderAddresses` için örnek kilidin yalnız OpenAPI ve şema özetleri değişti. Profil, içerik ve izinler aynı. Eski arşivleri yeni sözleşmeyle otomatik açmayın. [Geçiş](../integrations/ses.md#registered-alternate-senders) sırasında yeni nesil ve izinleri doğrulayın.

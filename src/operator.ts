@@ -15,7 +15,8 @@ async function main() {
     return;
   }
   const { HC_CONTROL_DB, HC_REGISTRY } = process.env;
-  if (!HC_CONTROL_DB || !HC_REGISTRY) throw Error();
+  if (!HC_CONTROL_DB || !HC_REGISTRY)
+    throw new Error("Missing control configuration");
   const apps = registry(decode(protectedFile(HC_REGISTRY, 1048576)));
   const pool = new Pool({
     connectionString: databaseBinding(HC_CONTROL_DB),
@@ -34,9 +35,11 @@ async function main() {
     await pool.end();
   }
 }
-main().catch(() => {
+try {
+  await main();
+} catch {
   console.error(
     "Control failed. Check operator role, scope and arguments. Read status before retrying any change.",
   );
   process.exitCode = 1;
-});
+}

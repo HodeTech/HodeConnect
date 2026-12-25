@@ -225,6 +225,49 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
       monthlyMicros: 1000000,
     },
   };
+  const management = new Service(
+    p,
+    { ...b, onboarding: { second: 1, day: 100, monthlyMicros: 1000000 } },
+    new Map(),
+  );
+  const empty = await read(admin, { action: "applicationStatus" }, management);
+  assert.deepEqual(empty.inventory.grants, []);
+  assert.deepEqual(empty.inventory.routes, ["ses-production"]);
+  assert.equal(empty.create, true);
+  await assert.rejects(
+    management.execute(admin, { scope, command: { action: "controls" } }),
+    fails(403),
+  );
+  const onboardingDraft = {
+    ...save,
+    spec: { ...save.spec, route: "ses-production" },
+  };
+  await assert.rejects(
+    management.execute(
+      admin,
+      req({ ...onboardingDraft, subject: scope, confirm: scope }),
+    ),
+    fails(403),
+  );
+  for (const invalid of [
+    { route: "sink" },
+    { second: 2 },
+    { day: 101 },
+    { monthlyMicros: 1000001 },
+    { keys: ["messages.write"] },
+    { copies: true },
+    { grants: ["unknown"] },
+  ])
+    await assert.rejects(
+      management.execute(
+        admin,
+        req({
+          ...onboardingDraft,
+          spec: { ...onboardingDraft.spec, ...invalid },
+        }),
+      ),
+      fails(422),
+    );
   const packet = req(save);
   const backupToken = await open("backup");
   await assert.rejects(one.execute(backupToken, req(save)), fails(403));
@@ -244,6 +287,16 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     ),
     fails(422),
   );
+  const pendingSubject = subject.replace(
+    /\/[^/]+\/development$/,
+    "/other-new/development",
+  );
+  const pendingDraft = {
+    ...onboardingDraft,
+    subject: pendingSubject,
+    confirm: pendingSubject,
+    submit: false,
+  };
   const firstDraft = await one.execute(admin, packet);
   assert.deepEqual(await two.execute(admin, packet), firstDraft);
   await assert.rejects(two.execute(admin, req(save)), fails(409));
@@ -622,6 +675,17 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   );
   assert.deepEqual((await two.execute(ops, pause)).body, { state: "applied" });
   assert.equal(attempts.length, 2);
+  await management.execute(admin, req(pendingDraft));
+  const closedSubject = pendingSubject.replace("/other-new/", "/closed-new/");
+  await management.execute(
+    admin,
+    req({
+      ...pendingDraft,
+      subject: closedSubject,
+      confirm: closedSubject,
+      submit: true,
+    }),
+  );
   const newPeople = people.map((x) =>
     x.sub === "guest" ? { ...x, label: "New name" } : x,
   );
@@ -645,6 +709,30 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   assert.equal(
     (await read(backupToken, { action: "applicationStatus" })).create,
     false,
+  );
+  const remaining = await read(
+    admin,
+    { action: "applicationStatus" },
+    management,
+  );
+  assert.equal(remaining.create, false);
+  assert(
+    remaining.items.some(
+      (x: { scope: string; phase: string }) =>
+        x.scope === closedSubject && x.phase === "closed",
+    ),
+  );
+  assert(
+    remaining.items.some((x: { scope: string }) => x.scope === pendingSubject),
+  );
+  assert.equal(
+    (await read(backupToken, { action: "applicationStatus" }, management)).items
+      .length,
+    0,
+  );
+  await assert.rejects(
+    management.execute(admin, req({ ...pendingDraft, revision: 1 })),
+    fails(403),
   );
   await assert.rejects(one.execute(admin, packet), fails(403));
   assert.equal((await read(member, profile)).label, "New name");
@@ -746,6 +834,14 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     ),
     fails(403),
   );
+  await read(backup, profile);
+  await synchronize(sync, b, {
+    ...input(5),
+    people: people.map((x) =>
+      x.sub === "backup" ? { ...x, auth_stamp: digest("new-credential") } : x,
+    ),
+  });
+  await assert.rejects(read(backup, profile), fails(401));
   await sync.query(
     "update staff.install set synced=now()-interval '61 seconds'",
   );

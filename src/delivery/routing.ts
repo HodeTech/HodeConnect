@@ -20,6 +20,8 @@ export const testMailbox = (address: string) =>
 // Named mailbox routes always use exact matches. The sandbox console checks
 // verified identities in the supervisor and in the temporary IAM grant.
 export function allowedRecipient(route: SesRoute, address: string) {
+  if (route.type === "ses-production")
+    return address.length <= 254 && productionMailbox(address);
   if (route.type === "ses-sandbox") return testMailbox(address);
   if (route.type === "ses-canary")
     return productionMailbox(address) && route.allowlist.includes(address);
@@ -32,6 +34,7 @@ export function allowedRecipient(route: SesRoute, address: string) {
 
 export function allowedDelivery(app: App, sender: Sender, list: Recipient[]) {
   const { route } = app;
+  if (route.type === "ses-production" && !list.length) return false;
   if (route.type === "ses-canary")
     return (
       sender === "alerts" &&

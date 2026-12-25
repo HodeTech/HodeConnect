@@ -134,6 +134,16 @@ export class Service {
               a.scope!.slice(0, a.scope!.lastIndexOf("/")),
           )
         : [],
+      ...(this.b.onboarding && a.scope
+        ? {
+            management: true,
+            organization: a.scope.split("/")[0],
+            project: a.scope.split("/")[1],
+            app: "management",
+            environment: "production",
+            provider: "ses-production",
+          }
+        : {}),
       editing: !!a.scope && !!this.work.get(a.scope)?.editing,
       csrf: csrf(token),
       offers,
@@ -212,8 +222,8 @@ export class Service {
       return { body: row };
     }
     if (c.action === "applicationSave" || c.action === "applicationStatus") {
-      const app = a.scope && this.work.get(a.scope);
-      if (!app) throw new Denied();
+      if (!a.scope) throw new Denied();
+      const app = this.work.get(a.scope);
       return {
         body: await manage(db, this.b, a, app, c, r.operation, fingerprint(r)),
       };

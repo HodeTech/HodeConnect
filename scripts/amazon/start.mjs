@@ -97,7 +97,7 @@ async function start() {
   stage = "Önceki oturumu ve bekleyen personel denetim kayıtlarını inceleyin.";
   if (!check) recoverLocalState(state);
   stage =
-    "AWS oturumunu pnpm dev:login ile yenileyin ve test izinlerini kontrol edin.";
+    "AWS oturumunu pnpm sandbox:login ile yenileyin ve test izinlerini kontrol edin.";
   const checkedAt = performance.now();
   const roles = await openSessions(application, bindings);
   if (check) {

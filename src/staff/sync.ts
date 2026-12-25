@@ -1,11 +1,11 @@
 import type { Pool } from "pg";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { fullScope } from "../platform/plan.js";
+import { fingerprint, fullScope, type Plan } from "../platform/plan.js";
 import { type DB, audit, lock, reason, scopeLock, tx, uuid } from "./common.js";
 
 const subject = z.string().regex(/^[\x21-\x7e]{1,255}$/);
-const snapshot = z.strictObject({
+export const snapshot = z.strictObject({
   issuer: z.string(),
   generation: uuid,
   sequence: z.int().positive(),
@@ -21,6 +21,10 @@ const snapshot = z.strictObject({
           .max(100)
           .regex(/^[^\p{C}]+$/u),
         factor: z.int().positive(),
+        auth_stamp: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
         scopes: z.array(fullScope).max(32),
       }),
     )
@@ -40,7 +44,7 @@ const snapshot = z.strictObject({
     .array(
       z.strictObject({
         scope: fullScope,
-        admins: z.tuple([subject, subject]),
+        admins: z.array(subject).min(1).max(2),
         approver: subject.optional(),
       }),
     )
@@ -48,11 +52,20 @@ const snapshot = z.strictObject({
   reason,
 });
 export type Boundary = {
+  onboarding?: Plan["onboarding"];
+  solo?: Plan["solo"];
   destinations?: { scope: string; domain: string }[] | undefined;
   issuer: string;
   generation: string;
   scopes: string[];
 };
+export function validAdmins(b: Boundary, admins: string[]) {
+  if (!b.solo) return admins.length === 2 && admins[0] !== admins[1];
+  return (
+    admins.length === 1 &&
+    b.solo.adminSubject === fingerprint({ issuer: b.issuer, sub: admins[0] })
+  );
+}
 const system = { person: null, role: "sync", scope: null };
 async function bootstrap(db: DB, b: Boundary, data: z.infer<typeof snapshot>) {
   if (
@@ -62,6 +75,8 @@ async function bootstrap(db: DB, b: Boundary, data: z.infer<typeof snapshot>) {
     throw new Error("Bootstrap required");
   for (const item of data.setup) {
     if (!b.scopes.includes(item.scope)) throw new Error("Unknown scope");
+    if (!validAdmins(b, item.admins))
+      throw new Error("Unexpected bootstrap authority");
     const subjects = [
       ...item.admins,
       ...(item.approver ? [item.approver] : []),
@@ -119,10 +134,10 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
     )
       throw new Error("Stale directory");
     await db.query(
-      "create temporary table incoming(sub text primary key,label text,factor bigint,scopes text[]) on commit drop",
+      "create temporary table incoming(sub text primary key,label text,factor bigint,scopes text[],auth_stamp text) on commit drop",
     );
     await db.query(
-      "insert into incoming select * from jsonb_to_recordset($1::jsonb) x(sub text,label text,factor bigint,scopes text[])",
+      "insert into incoming select * from jsonb_to_recordset($1::jsonb) x(sub text,label text,factor bigint,scopes text[],auth_stamp text)",
       [JSON.stringify(data.people)],
     );
     if (
@@ -141,6 +156,11 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
       union all select p.id,e.scope from eligible e join person p on p.id=e.person
         join incoming i on i.sub=p.subject where p.issuer=current_setting('hc.issuer') and not e.scope=any(i.scopes) and p.factor=i.factor;
       analyze lost;
+      -- A directory-wide sign-out or updated credential approval invalidates
+      -- sessions even without a manual factor bump. Keep authorized memberships.
+      delete from sessions s using person p,incoming i where s.person=p.id
+       and p.issuer=current_setting('hc.issuer') and p.subject=i.sub
+       and p.auth_stamp is distinct from i.auth_stamp;
       delete from sessions s using lost l where s.person=l.id and (l.scope is null or s.scope=l.scope or s.scope is null);
       update member m set status='removed',revision=revision+1 from lost l where m.person=l.id and (l.scope is null or m.scope=l.scope) and m.status='active';
       update invitation i set status='cancelled',revision=revision+1 from lost l where l.id in(i.target,i.requester,i.approver) and (l.scope is null or i.scope=l.scope) and i.status in('requested','approved')`);
@@ -155,10 +175,10 @@ export async function synchronize(pool: Pool, b: Boundary, input: unknown) {
       [b.issuer],
     );
     await db.query(
-      `insert into person(issuer,subject,label,factor) select $1,sub,label,factor from incoming
- on conflict(issuer,subject) do update set label=excluded.label,enabled=true,factor=excluded.factor,
- since=case when not person.enabled or person.factor<>excluded.factor then date_trunc('second',clock_timestamp()) else person.since end
- where not person.enabled or person.label<>excluded.label or person.factor<>excluded.factor`,
+      `insert into person(issuer,subject,label,factor,auth_stamp) select $1,sub,label,factor,auth_stamp from incoming
+ on conflict(issuer,subject) do update set label=excluded.label,enabled=true,factor=excluded.factor,auth_stamp=excluded.auth_stamp,
+ since=case when person.auth_stamp is distinct from excluded.auth_stamp then clock_timestamp() when not person.enabled or person.factor<>excluded.factor then date_trunc('second',clock_timestamp()) else person.since end
+ where person.auth_stamp is distinct from excluded.auth_stamp or not person.enabled or person.label<>excluded.label or person.factor<>excluded.factor`,
       [b.issuer],
     );
     await db.query(`delete from eligible e using person p where p.id=e.person and p.issuer=current_setting('hc.issuer') and not exists(select from incoming i where i.sub=p.subject and e.scope=any(i.scopes));

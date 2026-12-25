@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { digest, randomToken } from "../dist/src/access/registry.js";
 import { v1Namespace } from "../dist/src/shared/protocol.js";
+import { startKeycloak } from "./keycloak/fixture.mjs";
 import { verifyLab } from "./upgrade-check.mjs";
 
 const dockerEnv = {
@@ -22,9 +23,12 @@ const dockerEnv = {
   PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
 };
 const ses = process.argv[2] === "ses";
-const web = ["portal", "portal-check", "portal-bench", "portal-perf"].includes(
-  process.argv[2],
-);
+const keycloak = process.argv[2] === "keycloak";
+const web =
+  keycloak ||
+  ["portal", "portal-check", "portal-bench", "portal-perf"].includes(
+    process.argv[2],
+  );
 const platform = web || process.argv[2] === "platform";
 const integration = process.argv[2] === "integration";
 const test = process.argv[2] === "test" || ses || platform || integration;
@@ -36,6 +40,7 @@ const staff = process.argv[2] === "staff";
 const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
 function childArguments() {
+  if (keycloak) return ["scripts/keycloak/check.mjs"];
   if (web)
     return [
       "scripts/portal-check.mjs",
@@ -57,7 +62,7 @@ function childArguments() {
   ];
 }
 const usage =
-  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|platform|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
 if (
   (process.argv[2] === "--help" && !args.length) ||
@@ -122,11 +127,12 @@ const serviceRoles = ["hm_api", "hm_worker", "hm_inbox", "hm_platform"].map(
 );
 const staffRoles = ["hc_panel", "hc_sync", "hc_archive"].map((name) => ({
   name,
-  password: randomToken(),
+  password: randomBytes(32).toString("hex"),
 }));
 const operatorPassword = randomBytes(32).toString("hex");
 const adminPassword = randomBytes(32).toString("hex");
 let container;
+let identity;
 let child;
 let explorer;
 let panel;
@@ -282,6 +288,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
         readFileSync("db/staff/001.sql", "utf8") +
         readFileSync("db/staff/002.sql", "utf8") +
         readFileSync("db/staff/003.sql", "utf8") +
+        readFileSync("db/staff/004.sql", "utf8") +
         readFileSync("db/staff/roles.sql", "utf8") +
         "grant usage on schema staff to hodeconnect;grant select(readonly),update(readonly) on staff.install to hodeconnect;" +
         "reset role;",
@@ -331,7 +338,8 @@ try {
     };
     if (!demo && !bench && !review)
       env.HC_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
-    if (load || restore || review || bench) env.HC_LAB_NONCE = nonce;
+    if (load || restore || review || bench || keycloak)
+      env.HC_LAB_NONCE = nonce;
     if (test)
       env.HC_REPORTS_DB = `postgres://hm_reports:${readerPassword}@127.0.0.1:${port}/postgres`;
     if (test)
@@ -415,6 +423,13 @@ try {
         );
       }
       if (stopping) throw new Error("Startup cancelled");
+      if (keycloak) {
+        identity = startKeycloak(docker, dir);
+        const endpoint = docker("port", identity, "8443/tcp");
+        assert.match(endpoint, /^127\.0\.0\.1:\d+$/);
+        env.HC_KEYCLOAK_PORT = endpoint.split(":")[1];
+        env.NODE_EXTRA_CA_CERTS = join(dir, "keycloak", "tls.pem");
+      }
       child = spawn(process.execPath, childArguments(), {
         env,
         stdio: consoleDemo
@@ -533,9 +548,9 @@ try {
           );
           await restored.query(
             readFileSync("db/staff/recover.sql", "utf8")
-              .replace(":'sequence_floor'", "9999")
-              .replace(":'new_generation'", "'" + generation + "'")
-              .replace(":'ticket'", "'LAB-102'"),
+              .replaceAll(":'sequence_floor'", "9999")
+              .replaceAll(":'new_generation'", "'" + generation + "'")
+              .replaceAll(":'ticket'", "'LAB-102'"),
           );
           const assertLocked = async () => {
             const result = await restored.query(
@@ -573,7 +588,11 @@ try {
     clearTimeout(expiry);
     clearTimeout(forceExit);
     closeExplorer();
-    if (container) docker("stop", "--time", "2", container);
+    try {
+      if (identity) docker("stop", "--time", "2", identity);
+    } finally {
+      if (container) docker("stop", "--time", "2", container);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -10,6 +10,7 @@ import {
   review,
   safety,
 } from "./accounting.js";
+import { selectedSender } from "../messages/senders.js";
 import { profileLimits } from "../access/domains.js";
 import { verifyGate } from "./gate.js";
 import { features } from "../delivery/features.js";
@@ -90,7 +91,7 @@ async function nextJob(
   skipped: string[],
   target?: string,
 ) {
-  if (app.route.type === "ses-canary" && t.epoch === undefined)
+  if (app.environment === "production" && t.epoch === undefined)
     throw new Problem(503, "unavailable");
   ensureCurrent(t, app);
   if (t.catalog.payload_version !== vault.version)
@@ -156,7 +157,10 @@ async function prepareMail(
         +r.deadline > Date.parse(app.route.closes))) ||
     expected !== r.route ||
     !destination ||
-    (body.expectedScope !== undefined && body.expectedScope !== s) ||
+    ((app.route.type === "ses-production" ||
+      body.expectedScope !== undefined) &&
+      body.expectedScope !== s) ||
+    !selectedSender(app, body) ||
     !allowedDelivery(app, body.sender, list) ||
     body.sender !== r.profile ||
     !matchesTemplate(body)
@@ -205,7 +209,8 @@ async function reserveMail(
     await move(t, r, "failed", "policy");
     return;
   }
-  const limits = capacity(app, mail.from.address);
+  // All addresses in this profile share its registered sender budget.
+  const limits = capacity(app, app.from[r.profile]!);
   if (!limits) return;
   const cost = estimate(limits.tariff, bytes);
   if (

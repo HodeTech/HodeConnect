@@ -16,6 +16,7 @@ import { bind } from "../platform/plan.js";
 import { verifyStaff } from "./permissions.js";
 import { archive, storeEvent } from "./archive.js";
 import { synchronize, reconcile } from "./sync.js";
+import { keycloakSnapshot } from "./keycloak.js";
 import { Service } from "./service.js";
 import { Identity, provider } from "./oidc.js";
 import { assets } from "./assets.js";
@@ -70,8 +71,9 @@ async function main() {
   if (!dir.startsWith("/")) throw new Error("Invalid main state");
   const json = (name: string, max = 65536) =>
     decode(protectedFile(join(dir, name), max));
-  const apps = registry(json("registry", 1048576));
-  const plan = bind(json("plan"), json("machine"), apps);
+  const records = json("registry", 1048576);
+  const plan = bind(json("plan"), json("machine"), records);
+  const apps = plan.route === "management" ? [] : registry(records);
   const pools: Pool[] = [];
   async function pool(name: string) {
     const connectionString = privateDatabase(join(dir, name));
@@ -183,38 +185,51 @@ async function main() {
       item.outcome,
     );
   }
+  async function staffAction(mode: string) {
+    if (mode === "reconcile") return reconcileSnapshot();
+    if (mode === "archive") {
+      const result = await archive(
+        await pool("hc_archive"),
+        plan.generation,
+        async (seq, bytes) =>
+          storeEvent(join(dir, "archive"), plan.generation, seq, bytes),
+      );
+      console.log(JSON.stringify(result));
+      if (result.oldest > 60) process.exitCode = 2;
+      return;
+    }
+    if (mode !== "sync" && mode !== "keycloak")
+      throw new Error("Invalid staff action");
+    const data =
+      mode === "keycloak"
+        ? await keycloakSnapshot(
+            plan,
+            json("keycloak", 1048576),
+            protectedFile(join(dir, "directory-secret")).toString().trim(),
+          )
+        : json("snapshot", 16777216);
+    await synchronize(await pool("hc_sync"), plan, data);
+  }
   const mode = process.argv[2];
-  if (mode === "sync" || mode === "reconcile" || mode === "archive") {
+  if (mode && mode !== "panel") {
     try {
-      if (mode === "sync")
-        await synchronize(
-          await pool("hc_sync"),
-          plan,
-          json("snapshot", 16777216),
-        );
-      if (mode === "reconcile") await reconcileSnapshot();
-      if (mode === "archive") {
-        const result = await archive(
-          await pool("hc_archive"),
-          plan.generation,
-          async (seq, bytes) =>
-            storeEvent(join(dir, "archive"), plan.generation, seq, bytes),
-        );
-        console.log(JSON.stringify(result));
-        if (result.oldest > 60) process.exitCode = 2;
-      }
+      await staffAction(mode);
     } finally {
       await Promise.all(pools.map((p) => p.end()));
     }
     return;
   }
   if (mode !== "panel") throw new Error("Invalid main state");
-  const db = await pool("hc_panel"),
-    reports = await pool("hm_reports"),
-    operator = await pool("hm_operator");
-  await verifyRuntime(reports, "reports");
-  if (!(await verifyPrivileges(operator, "operator")))
-    throw new Error("Invalid main state");
+  const db = await pool("hc_panel");
+  async function productWork() {
+    if (plan.route === "management") return new Map<string, Work>();
+    const reports = await pool("hm_reports"),
+      operator = await pool("hm_operator");
+    await verifyRuntime(reports, "reports");
+    if (!(await verifyPrivileges(operator, "operator")))
+      throw new Error("Invalid main state");
+    return createWork(reports, operator);
+  }
   const client = await db.connect();
   try {
     await client.query("set search_path=pg_catalog,staff");
@@ -222,7 +237,7 @@ async function main() {
   } finally {
     client.release();
   }
-  const work = createWork(reports, operator);
+  const work = await productWork();
   const origin = "https://" + plan.domain;
   const config = provider(
     plan.issuer,
@@ -257,7 +272,17 @@ function listen(
     setTimeout(() => https.closeAllConnections(), 10000).unref();
   });
 }
-await main().catch(() => {
-  console.error("Staff action unavailable");
+const directoryFailures = new Map([
+  ["Invalid directory binding", "DIRECTORY_BINDING"],
+  ["Directory unavailable", "DIRECTORY_HTTP"],
+  ["Directory response too large", "DIRECTORY_SIZE"],
+  ["Unexpected directory subject", "DIRECTORY_SUBJECT"],
+  ["Stale directory", "DIRECTORY_STALE"],
+  ["Stale factor", "FACTOR_STALE"],
+]);
+await main().catch((error: unknown) => {
+  const reason =
+    error instanceof Error ? directoryFailures.get(error.message) : undefined;
+  console.error("Staff action unavailable", reason ?? "CONFIG_OR_STORAGE");
   process.exit(1);
 });

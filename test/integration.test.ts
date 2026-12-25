@@ -9,7 +9,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pool } from "pg";
-import { createMailClient, MailError } from "../scripts/integration/email.js";
+import {
+  createMailClient,
+  MailError,
+  selectSender,
+} from "../scripts/integration/email.js";
 import { certificates } from "../scripts/explorer/certificates.js";
 import {
   digest,
@@ -51,6 +55,9 @@ test("M4c-08 | product backends discover, submit, replay and consume scoped emai
     };
     // Use an independent namespace in the parallel test database.
     sample.organization = "integration";
+    const alias = "incidents@uptimefinch.example.org";
+    if (sample.project === "uptimefinch")
+      sample.route = { type: "sink", aliases: { alerts: [alias] } };
     sample.catalog!.scope = scope(sample);
     for (const p of sample.catalog!.products) p.owner = scope(sample);
     const token = randomToken(),
@@ -110,6 +117,36 @@ test("M4c-08 | product backends discover, submit, replay and consume scoped emai
     const body = fixture("examples/" + scenario);
     const { key, version, locale } = body.template;
     const entry = await mail.template(body.sender, key, version, locale);
+    if (scenario === "incident") {
+      assert.deepEqual(entry.senderAddresses, [app.from.alerts, alias]);
+      assert.throws(() => selectSender(entry));
+    } else assert.deepEqual(selectSender(entry), entry.sender);
+    const choices = {
+      ...entry,
+      senderAddresses: ["primary@example.org", "other@example.org"],
+    };
+    for (const bad of [
+      "a@",
+      "a@b@c",
+      "a@-invalid.org",
+      "a@bad..net",
+      "a@bad.net\n",
+      "a".repeat(65) + "@mail.org",
+    ])
+      assert.throws(
+        () =>
+          selectSender(
+            { ...entry, senderAddresses: ["one@example.org", bad] },
+            bad,
+          ),
+        /Invalid sender address list/,
+      );
+    assert.throws(() => selectSender(choices));
+    assert.throws(() => selectSender(choices, "foreign@example.org"));
+    assert.deepEqual(selectSender(choices, "other@example.org"), {
+      ...entry.sender,
+      address: "other@example.org",
+    });
     assert(entry.content);
     if (scenario === "incident") {
       const guide = readFileSync("docs/integrations/email.md", "utf8");
@@ -161,7 +198,10 @@ test("M4c-08 | product backends discover, submit, replay and consume scoped emai
       /one active/,
     );
     body.channel = "email";
-    body.sender = entry.sender;
+    body.sender = selectSender(
+      entry,
+      scenario === "incident" ? alias : undefined,
+    );
     body.template.content = entry.content;
     body.expiresAt = utc(240);
     if (body.sendAt) {
@@ -173,6 +213,20 @@ test("M4c-08 | product backends discover, submit, replay and consume scoped emai
     const intent = randomUUID(),
       bytes = JSON.stringify(body);
     const first = await mail.submit(intent, bytes);
+    if (scenario === "incident") {
+      const alternate = (address: string | undefined) =>
+        JSON.stringify({ ...body, sender: { ...entry.sender, address } });
+      await assert.rejects(mail.submit(intent, alternate(app.from.alerts)), {
+        status: 409,
+      });
+      await assert.rejects(
+        mail.submit(randomUUID(), alternate("foreign@uptimefinch.example.org")),
+        { status: 403 },
+      );
+      await assert.rejects(mail.submit(randomUUID(), alternate(undefined)), {
+        status: 403,
+      });
+    }
     assert.equal((await mail.submit(intent, bytes)).id, first.id);
     await assert.rejects(
       mail.submit(intent, JSON.stringify({ ...body, reference: "changed" })),

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { sessionOptions, type Session } from "../canary.js";
 import {
   SESv2Client,
@@ -91,14 +92,16 @@ type Send = (
   cmd: SendEmailCommand,
   signal: AbortSignal,
 ) => Promise<{ MessageId?: string | undefined }>;
-function transport(r: SesRoute, session?: Session): Send {
+type ManagedSend = Send & { close?: () => void };
+function transport(r: SesRoute, session?: Session): ManagedSend {
   const client = new SESv2Client({
     region: r.region,
     ...sessionOptions(r, session),
     maxAttempts: 1,
     ignoreConfiguredEndpointUrls: true,
   });
-  return (cmd, signal) => client.send(cmd, { abortSignal: signal });
+  const send: Send = (cmd, signal) => client.send(cmd, { abortSignal: signal });
+  return Object.assign(send, { close: () => client.destroy() });
 }
 // A later rejection cannot disprove an earlier handoff. Only a recognized
 // client response with one attempt and a request id settles a refusal.
@@ -146,9 +149,26 @@ function permitted(route: SesRoute, mail: RenderedMail, now: number) {
       Date.parse(mail.expiresAt) > now &&
       Date.parse(mail.expiresAt) <= Date.parse(route.closes)
     );
+  if (route.type === "ses-production") {
+    const unexpired = Date.parse(mail.expiresAt) > now;
+    const sender = {
+      authentication: "accounts",
+      transactional: "billing",
+      alert: "alerts",
+    } as const;
+    if (
+      (mail.from.address !== route.from[sender[mail.purpose]] &&
+        !route.aliases?.[sender[mail.purpose]]?.includes(mail.from.address)) ||
+      !unexpired ||
+      (mail.replyTo &&
+        (mail.purpose !== "transactional" ||
+          mail.replyTo.address !== route.support))
+    )
+      return false;
+  }
   if (!mail.visible) return true;
   return (
-    route.type === "ses-simulator" &&
+    (route.type === "ses-simulator" || route.type === "ses-production") &&
     mail.purpose === "alert" &&
     !mail.replyTo &&
     /^[!-~]+@[a-z0-9.-]+$/i.test(mail.from.address) &&
@@ -186,12 +206,43 @@ function emailCommand(mail: RenderedMail, route: SesRoute) {
 export class SesTransport implements ProviderPort {
   readonly features = features;
   static deployed(r: SesRoute, session?: Session) {
-    return new SesTransport(r, transport(r, session));
+    if (r.type !== "ses-production" || typeof session !== "function")
+      return new SesTransport(r, transport(r, session));
+    // Keep SDK connection pooling, but bind each send to one verified session.
+    // The signing provider never reopens rotating files after the final fence.
+    let active:
+      | { credentials: Awaited<ReturnType<typeof session>>; port: SesTransport }
+      | undefined;
+    return {
+      features,
+      close() {
+        active?.port.close();
+        active = undefined;
+      },
+      async prepare() {
+        const credentials = await session();
+        if (!active || !isDeepStrictEqual(active.credentials, credentials)) {
+          const previous = active;
+          active = {
+            credentials,
+            port: new SesTransport(
+              r,
+              transport(r, () => Promise.resolve(credentials)),
+            ),
+          };
+          previous?.port.close();
+        }
+        return active.port;
+      },
+    };
   }
   constructor(
     private readonly route: SesRoute,
-    private readonly send: Send = transport(route),
+    private readonly send: ManagedSend = transport(route),
   ) {}
+  close() {
+    this.send.close?.();
+  }
   async reconcile() {
     return { outcome: "unsupported" } as const;
   }

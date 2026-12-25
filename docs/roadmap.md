@@ -4,7 +4,7 @@
 
 The phase tracker owns live execution status. This page preserves the original decision IDs. A local pass never opens an external route.
 
-[Proposed decision 0016](decisions/0016-application-access.md) covers [M4d](roadmap/phases/04d-application-access/README.md), the private application onboarding and provider policy work required before the first product connection.
+[Local implementation decision 0016](decisions/0016-application-access.md) covers [M4d](roadmap/phases/04d-application-access/README.md), the private application onboarding and provider policy work required before the first product connection.
 
 [Message channels](decisions/0012-message-channels.md) defines the current email contract and the conditions for assessing another channel.
 

@@ -1817,6 +1817,11 @@ async function navigate(
   }
 }
 function screens() {
+  if (user.management) {
+    if (user.role === "admin")
+      return ["controls", "members", "approvals", "audit", "account"];
+    if (user.role !== "approver") return ["account"];
+  }
   return [
     ...({
       admin: [

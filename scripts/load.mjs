@@ -24,6 +24,12 @@ import { Store } from "../dist/src/storage/store.js";
 import { labURL, verifyLab } from "./upgrade-check.mjs";
 
 const mode = process.argv[2] ?? "smoke";
+if (mode === "--help") {
+  console.log(
+    "node scripts/local.mjs load [smoke|--full|--soak|--burst [1|4]]",
+  );
+  process.exit(0);
+}
 const seconds = {
   smoke: [3, 3, 3],
   "--burst": [30],
@@ -36,7 +42,7 @@ assert(
       (mode === "--burst" &&
         process.argv.length === 4 &&
         ["1", "4"].includes(process.argv[3]))),
-  "Expected --full, --burst [1|4] or --soak",
+  "Expected smoke, --full, --burst [1|4] or --soak",
 );
 const db = labURL(process.env.HC_DB, "hodeconnect");
 const pool = new Pool({
@@ -68,7 +74,6 @@ const timings = () => {
 };
 const round = (n) => Number(n.toFixed(2));
 const now = () => performance.now();
-const until = (deadline) => wait(Math.max(0, deadline - now()));
 
 const authSlots = mode === "--burst" ? Number(process.argv[3] ?? 4) : 1;
 function profiles(name, keys) {
@@ -271,8 +276,10 @@ async function phase(metrics, rate, duration) {
   const start = now(),
     end = start + duration * 1000,
     cpu = process.cpuUsage();
-  let stopped = false,
-    finished = 0,
+  const stop = new AbortController();
+  const sleep = (ms) => wait(ms, undefined, { signal: stop.signal });
+  const until = (deadline) => sleep(Math.max(0, deadline - now()));
+  let finished = 0,
     maxRss = 0,
     maxReady = 0,
     oldest = 0;
@@ -302,13 +309,13 @@ async function phase(metrics, rate, duration) {
     const sink = new PacedSink();
     const expected = {};
     const pending = new Map();
-    let cursor,
-      injected = false;
+    let cursor;
+    const drained = new AbortController();
     async function request(op, path, body, key) {
       const t = now();
       const res = await fetch(base + path, {
         method: body ? "POST" : "GET",
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
         headers: {
           authorization: "Bearer " + keys[i],
           ...(body
@@ -365,75 +372,75 @@ async function phase(metrics, rate, duration) {
       }
       cursor = page.nextCursor;
     }
+    async function admitAndRead(j) {
+      // Mix the two projects differently while exercising every class.
+      const fixture = fixtures[i < 2 ? j % 3 : [1, 2, 0, 1, 1, 0][j % 6]];
+      const body = {
+        ...fixture,
+        to: {
+          address:
+            (j % 16 === 1 ? "retry-" : "load-") + i + "-" + j + "@example.org",
+        },
+        expiresAt: iso(Date.now() + 240000),
+      };
+      if (body.sendAt) body.sendAt = iso(Date.now() + 2000);
+      const key = randomToken();
+      const admission = await request("admit", "messages", body, key);
+      const { id } = admission;
+      assert.equal(admission.revision, 1);
+      assert.equal(admission.state, body.sendAt ? "scheduled" : "queued");
+      assert.equal(admission.expiresAt, body.expiresAt);
+      assert.equal(admission.reference, body.reference);
+      lastWrite = now();
+      expected[body.sender] = (expected[body.sender] ?? 0) + 1;
+      assert(!pending.has(id));
+      const snapshots = [admission];
+      pending.set(id, { revision: 0, snapshots });
+      maxPending = Math.max(maxPending, pending.size);
+      assert(pending.size <= 256, "Consumer backlog limit");
+      const replay = await request("replay", "messages", body, key);
+      const status = await request("status", "messages/" + id);
+      for (const snapshot of [replay, status]) {
+        assert.equal(snapshot.id, id);
+        assert(
+          Number.isInteger(snapshot.revision) &&
+            snapshot.revision >= snapshots.at(-1).revision,
+        );
+        snapshots.push(snapshot);
+      }
+    }
     async function produce() {
-      for (let j = 0; j < n && !stopped; j++) {
+      for (let j = 0; j < n && !stop.signal.aborted; j++) {
         const due = start + (1000 * j) / rate;
         await until(due);
+        if (stop.signal.aborted) return;
         const lag = now() - due;
         assert(lag < 5000, "Producer more than five seconds behind");
         stats.add("producerLag", lag);
-        // Mix the two projects differently while exercising every class.
-        const fixture = fixtures[i < 2 ? j % 3 : [1, 2, 0, 1, 1, 0][j % 6]];
-        const body = {
-          ...fixture,
-          to: {
-            address:
-              (j % 16 === 1 ? "retry-" : "load-") +
-              i +
-              "-" +
-              j +
-              "@example.org",
-          },
-          expiresAt: iso(Date.now() + 240000),
-        };
-        if (body.sendAt) body.sendAt = iso(Date.now() + 2000);
-        const key = randomToken();
-        const admission = await request("admit", "messages", body, key);
-        const { id } = admission;
-        assert.equal(admission.revision, 1);
-        assert.equal(admission.state, body.sendAt ? "scheduled" : "queued");
-        assert.equal(admission.expiresAt, body.expiresAt);
-        assert.equal(admission.reference, body.reference);
-        lastWrite = now();
-        expected[body.sender] = (expected[body.sender] ?? 0) + 1;
-        assert(!pending.has(id));
-        const snapshots = [admission];
-        pending.set(id, { revision: 0, snapshots });
-        maxPending = Math.max(maxPending, pending.size);
-        assert(pending.size <= 256, "Consumer backlog limit");
-        const replay = await request("replay", "messages", body, key);
-        const status = await request("status", "messages/" + id);
-        for (const snapshot of [replay, status]) {
-          assert.equal(snapshot.id, id);
-          assert(
-            Number.isInteger(snapshot.revision) &&
-              snapshot.revision >= snapshots.at(-1).revision,
-          );
-          snapshots.push(snapshot);
-        }
+        await admitAndRead(j);
         await consume();
       }
-      if (stopped) return;
+      if (stop.signal.aborted) return;
       await until(end);
-      while (pending.size && !stopped) {
+      while (pending.size && !stop.signal.aborted) {
         assert(now() < end + 60000, "Drain timeout");
-        await wait(100);
+        await sleep(100);
         await consume();
       }
       assert(now() <= end + 60000, "Consumer drain exceeded deadline");
-      injected = true;
+      drained.abort();
     }
     async function worker() {
       let delay = 100,
         sweep = start + 5000;
-      while (!injected && !stopped) {
+      while (!drained.signal.aborted && !stop.signal.aborted) {
         if (now() >= sweep) {
           await store.sweep(app);
           sweep = now() + 5000;
         }
         const busy = await dispatch(store, app, sink, obs);
         delay = busy ? 0 : Math.min(500, Math.max(100, delay * 2));
-        await wait(delay);
+        await sleep(delay);
       }
     }
     const pair = [produce(), worker()];
@@ -444,7 +451,7 @@ async function phase(metrics, rate, duration) {
   }
   async function monitor() {
     let nextProgress = start + 600000;
-    while (finished < apps.length && !stopped) {
+    while (finished < apps.length && !stop.signal.aborted) {
       await sample();
       if (now() >= nextProgress) {
         console.log(
@@ -460,10 +467,14 @@ async function phase(metrics, rate, duration) {
         nextProgress = now() + 600000;
       }
       const ticks = mode === "smoke" ? 4 : 20;
-      for (let i = 0; i < ticks && finished < apps.length && !stopped; i++)
-        await wait(250);
+      for (
+        let i = 0;
+        i < ticks && finished < apps.length && !stop.signal.aborted;
+        i++
+      )
+        await sleep(250);
     }
-    if (!stopped) await sample();
+    if (!stop.signal.aborted) await sample();
   }
   try {
     const monitoring = monitor();
@@ -553,7 +564,7 @@ async function phase(metrics, rate, duration) {
     };
     console.log(JSON.stringify(report));
   } finally {
-    stopped = true;
+    stop.abort();
     api.close();
     api.closeAllConnections();
     await Promise.allSettled(tasks);

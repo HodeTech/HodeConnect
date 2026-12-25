@@ -1,3 +1,4 @@
+import { selectedSender } from "../messages/senders.js";
 import { inWindow } from "../delivery/canary.js";
 import { type Caller } from "../access/registry.js";
 import { Vault, opaque } from "../access/vault.js";
@@ -45,10 +46,11 @@ async function prepareJobs(
 ) {
   const { db, s } = t;
   if (list.length > app.limitPerMinute) invalid("to");
+  const from = selectedSender(app, b)!;
   const jobs = list.map((destination) => ({
     destination,
     recipient: vault.recipient(s, destination.address),
-    tags: safetyTags(app, app.from[b.sender]!, destination.address, vault),
+    tags: safetyTags(app, from, destination.address, vault),
     suppressed: false,
   }));
   if (jobs.length === 1) {
@@ -189,7 +191,11 @@ export async function admit(
 ) {
   const { app } = caller;
   const { db, s } = t;
-  if (b.expectedScope !== undefined && b.expectedScope !== s)
+  if (
+    (app.route.type === "ses-production" &&
+      (!t.epoch || b.expectedScope !== s)) ||
+    (b.expectedScope !== undefined && b.expectedScope !== s)
+  )
     throw new Problem(403, "forbidden");
   const list = recipients(b);
   const cc = b.to.cc?.length ?? 0;
@@ -207,7 +213,7 @@ export async function admit(
   if (paused) throw new Problem(503, "unavailable", undefined, 30, "paused");
   if (
     !matchesTemplate(b) ||
-    !app.from[b.sender] ||
+    !selectedSender(app, b) ||
     (b.replyTo && !app.support) ||
     !allowedDelivery(app, b.sender, list)
   )

@@ -11,6 +11,7 @@ import {
   type Message,
   type Event,
   type State,
+  type Sender,
   Problem,
   iso,
 } from "../messages/model.js";
@@ -31,7 +32,7 @@ export const columns =
   "id,profile,state,revision,admitted,changed,due,deadline,reference,trace_parent";
 export interface Row {
   id: string;
-  profile: string;
+  profile: Sender;
   state: State;
   revision: number;
   trace_parent: string | null;

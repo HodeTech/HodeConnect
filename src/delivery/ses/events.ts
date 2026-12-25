@@ -5,7 +5,7 @@ import type {
   Incoming,
 } from "../../../contracts/provider.js";
 import { type SesRoute, digest } from "../../access/registry.js";
-import { simulatorAddress, testMailbox } from "../routing.js";
+import { allowedRecipient, testMailbox } from "../routing.js";
 import { decode } from "../../shared/json.js";
 const envelope = z.object({
   Type: z.literal("Notification"),
@@ -137,9 +137,9 @@ export function normalize(r: SesRoute, input: Incoming): EvidenceResult {
     if (
       // A removed test recipient can still report a late complaint. Storage
       // matches the original recipient tag, route, attempt and receipt.
-      !(r.type !== "ses-simulator"
-        ? testMailbox(destination)
-        : simulatorAddress(destination)) ||
+      !(r.type === "ses-simulator" || r.type === "ses-production"
+        ? allowedRecipient(r, destination)
+        : testMailbox(destination)) ||
       mail.sendingAccountId !== r.account ||
       mail.tags["ses:configuration-set"][0] !== r.configurationSet
     )

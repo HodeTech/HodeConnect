@@ -221,7 +221,11 @@ export type AmazonContext = {
   sender: string;
   daily: number;
 };
-export function consoleFiles(api: string, amazon?: AmazonContext) {
+export function consoleFiles(
+  api: string,
+  amazon?: AmazonContext,
+  senderDefaults?: Record<string, string>,
+) {
   // Only explicit model/download requests read files. Rebuild all inputs
   // together so editing a linked example never leaves stale cached bytes.
   return (path: string): [string, string] | undefined => {
@@ -284,7 +288,10 @@ export function consoleFiles(api: string, amazon?: AmazonContext) {
       spec.servers = [{ url: api }];
     }
     return path === "/model.json"
-      ? ["application/json", JSON.stringify({ api, spec, amazon })]
+      ? [
+          "application/json",
+          JSON.stringify({ api, spec, amazon, senderDefaults }),
+        ]
       : ["application/yaml", stringify(spec, { lineWidth: 0 })];
   };
 }

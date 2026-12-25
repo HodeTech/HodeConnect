@@ -11,7 +11,7 @@ if (process.argv.length === 3 && process.argv[2] === "--help") {
   process.exit(0);
 }
 if (process.argv.length !== 2)
-  throw Error("Usage: node scripts/catalog-preview.mjs");
+  throw new Error("Usage: node scripts/catalog-preview.mjs");
 const examples = decode(readFileSync("contracts/catalog/examples.json"));
 examples.push(decode(readFileSync("contracts/catalog/console.json")));
 const apps = registry(
@@ -30,7 +30,7 @@ mkdirSync(".local", { recursive: true, mode: 0o700 });
 const output = mkdtempSync(resolve(".local/catalog-preview-"));
 for (const app of apps) {
   if (app.route.type !== "sink" || app.environment !== "development")
-    throw Error("Synthetic previews only");
+    throw new Error("Synthetic previews only");
   for (const [sender, example] of Object.entries({
     accounts: "sign-in",
     alerts: "incident",

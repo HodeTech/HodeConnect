@@ -56,7 +56,7 @@ export async function activate(t: Tx, app: App) {
       [t.s],
     );
     if (waiting.rowCount)
-      throw Error("Drain pending pilot jobs before catalog activation");
+      throw new Error("Drain pending pilot jobs before catalog activation");
   }
   const revisions = artifacts(app.catalog);
   const values = JSON.stringify(revisions);
@@ -73,7 +73,7 @@ export async function activate(t: Tx, app: App) {
     [t.s, values],
   );
   if (known.rowCount !== revisions.length)
-    throw Error("Catalog revision content changed");
+    throw new Error("Catalog revision content changed");
   // Withdrawal is irreversible for already admitted jobs, including a job
   // that may receive a safe refusal while the worker is on the network.
   const pins = retainedPins(app.catalog);

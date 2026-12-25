@@ -1,6 +1,10 @@
 # Load in one batch after validating host-specific constants and rescue access.
 # Include via a root-owned wrapper defining public_if and private_if (interface
-# names), staff_peer, product_peer, relay, private_dns and private_ntp (IPv4).
+# names), staff_peer, relay, private_dns and private_ntp (IPv4).
+# BEGIN product
+# The full template also requires product_peer (IPv4). Only the generated
+# management-only configuration omits it.
+# END product
 # Pin the private DNS and NTP servers on the approved private network.
 table inet hodeconnect
 flush table inet hodeconnect
@@ -11,9 +15,13 @@ table inet hodeconnect {
   iifname "lo" accept
   ct state related ip protocol icmp icmp type destination-unreachable icmp code 4 accept
   iifname $public_if ip saddr $staff_peer udp dport 51820 accept
+# BEGIN product
   iifname $public_if ip saddr $product_peer udp dport 51821 accept
+# END product
   iifname "hc-staff" ip saddr 10.238.10.2 ip daddr 10.238.10.1 tcp dport 443 accept
+# BEGIN product
   iifname "hc-product" ip saddr 10.238.20.2 ip daddr 10.238.20.1 tcp dport 443 accept
+# END product
   ct state established,related ct direction reply accept
   iifname { $public_if, $private_if } ip protocol udp udp sport 67 udp dport 68 accept
  }
@@ -25,7 +33,9 @@ table inet hodeconnect {
   oifname "lo" accept
   ct state related ip protocol icmp icmp type destination-unreachable icmp code 4 accept
   oifname $public_if ip daddr $staff_peer udp sport 51820 udp dport 51820 accept
+# BEGIN product
   oifname $public_if ip daddr $product_peer udp sport 51821 udp dport 51821 accept
+# END product
   ct state established,related ct direction reply accept
   oifname $public_if ip daddr $relay tcp dport 443 accept
   oifname $private_if ip daddr $private_dns udp dport 53 accept

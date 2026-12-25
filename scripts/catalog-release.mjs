@@ -34,7 +34,7 @@ const candidate = "hodetech/uptimefinch/notifier/development";
 // Reviewed with the tool, independently of the input directory. The trusted
 // tool itself still needs separate custody for a real recovery.
 const referenceDigest =
-  "2adb3911bcedae58669f8c12fa69e304fec497f977e595a3a534d9a943000307";
+  "293a0cb0e5de2d6e1259549c668bdaf90934cae4aa23c5cbc3fca21da16487dd";
 const archiveLimit = 512 * 1024;
 let stage = "arguments";
 const hash = (value) => digest(canonicalize(value));
@@ -148,6 +148,12 @@ function reference() {
 
 function main([mode, path, generation, ...extra]) {
   requireCondition(!extra.length);
+  if (mode === "--help" && path === undefined) {
+    console.log(
+      "catalog-release.mjs inspect | archive | restore FILE GENERATION",
+    );
+    return;
+  }
   // Never read the current profile on restore. Trust the reviewed lock from
   // the separate build, never hashes supplied by an archive.
   if (mode === "restore") {

@@ -3,7 +3,7 @@ import { archive } from "../dist/src/staff/archive.js";
 import { synchronize } from "../dist/src/staff/sync.js";
 import { Client, Pool } from "pg";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import {
   consumeMarker,
@@ -13,9 +13,16 @@ import {
   provenance,
   receipt,
 } from "./pull.mjs";
-import { deploy, bundle } from "./deploy.mjs";
+import { reinstate } from "./reinstate.mjs";
+import { deploy, bundle, authorize } from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
-import { mkdtempSync, renameSync, writeFileSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 function atomicMarker() {
@@ -77,11 +84,12 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       secretsVersion: 1,
       route: "sink",
       database: "stage",
-      schema: { service: 11, staff: 3 },
+      schema: { service: 11, staff: 4 },
     };
     const pair = {
       operator: generateKeyPairSync("ed25519"),
       reviewer: generateKeyPairSync("ed25519"),
+      owner: generateKeyPairSync("ed25519"),
     };
     const ticket = (sequence, image, previous, kind = "forward") => ({
       policy: "hc-install-v1",
@@ -159,7 +167,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     };
     const sonar = {
       name: "SonarCloud Code Analysis",
-      app: { slug: "sonarqubecloud" },
+      app: { slug: "sonarqubecloud", id: 12526 },
       conclusion: "success",
     };
     const protection = {
@@ -171,7 +179,11 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       },
       allow_force_pushes: { enabled: false },
       allow_deletions: { enabled: false },
-      required_status_checks: { strict: true, contexts: ["synthetic"] },
+      required_status_checks: {
+        strict: true,
+        contexts: ["synthetic"],
+        checks: [{ context: "synthetic", app_id: 15368 }],
+      },
     };
     const branch = { protected: true, commit: { sha: first.revision } };
     const gh = (file, args) => {
@@ -190,8 +202,31 @@ export async function deployCheck(admin, syncURL, archiveURL) {
             conclusion: "success",
           };
         if (args[1].includes("/jobs?")) result = jobs;
+        if (args[1].includes("/99/jobs?"))
+          result = {
+            total_count: 1,
+            jobs: [
+              {
+                name: "synthetic",
+                conclusion: "success",
+                head_sha: first.revision,
+                check_run_url: "checks/99",
+              },
+            ],
+          };
         if (args[1].includes("/check-runs?"))
-          result = { total_count: 1, check_runs: [sonar] };
+          result = {
+            total_count: 2,
+            check_runs: [
+              sonar,
+              {
+                name: "synthetic",
+                app: { id: 15368 },
+                url: "checks/99",
+                conclusion: "success",
+              },
+            ],
+          };
         return Buffer.from(JSON.stringify(result));
       }
       assert.equal(args[2], "oci://ghcr.io/hodetech/hodeconnect@sha256:" + one);
@@ -221,6 +256,128 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     jobs.total_count++;
     jobs.jobs.push({ ...job, name: "Approve sha256:" + one });
     await provenance(first, true, gh);
+    await verifyOwnerMode();
+    async function verifyOwnerMode() {
+      const releaseKey = createHash("sha256")
+        .update(pair.owner.publicKey.export({ type: "spki", format: "der" }))
+        .digest("hex");
+      const solo = {
+        ownerId: 7,
+        adminSubject: fingerprint("person"),
+        releaseKey,
+        recoveryKey: fingerprint("backup"),
+      };
+      const soloPlan = { ...plan, placement: "single", solo };
+      const d = {
+        ...first,
+        policy: "hc-owner-v1",
+        plan: fingerprint(soloPlan),
+      };
+      assert.deepEqual(authorize(soloPlan, d, trust(d)), d);
+      assert.throws(() =>
+        authorize(plan, { ...d, plan: first.plan }, trust(d)),
+      );
+      assert.throws(() =>
+        authorize(soloPlan, { ...d, policy: first.policy }, trust(d)),
+      );
+      assert.throws(() =>
+        authorize(soloPlan, d, (_role, kind) => trust(d)("reviewer", kind)),
+      );
+      const data = {
+        merged: true,
+        merged_at: first.issued,
+        number: 8,
+        merge_commit_sha: first.revision,
+        merged_by: { type: "User", id: 7 },
+        user: { type: "User", id: 7 },
+        head: { ref: "development", repo: evidence.repository },
+        base: { ref: "main", repo: evidence.repository },
+      };
+      const approval = {
+        state: "approved",
+        comment: "sha256:" + one + " #1",
+        environments: [{ name: "production" }],
+        user: { id: 7, type: "User" },
+      };
+      const ownerChecks = {
+        strict: true,
+        contexts: ["synthetic", sonar.name],
+        checks: [
+          { context: "synthetic", app_id: 15368 },
+          { context: sonar.name, app_id: 12526 },
+        ],
+      };
+      let approvals = [approval];
+      const ownerGH = (file, args) => {
+        const url = args[1];
+        if (url.endsWith("/pulls")) return Buffer.from(JSON.stringify([data]));
+        if (url.endsWith("/pulls/8")) return Buffer.from(JSON.stringify(data));
+        if (url.endsWith("/approvals"))
+          return Buffer.from(JSON.stringify(approvals));
+        if (url.endsWith("/branches/main/protection"))
+          return Buffer.from(
+            JSON.stringify({
+              ...protection,
+              required_status_checks: ownerChecks,
+              required_pull_request_reviews: {
+                required_approving_review_count: 0,
+                require_last_push_approval: false,
+              },
+            }),
+          );
+        return gh(file, args);
+      };
+      await provenance(d, true, ownerGH, solo);
+      for (const item of ownerChecks.checks) {
+        const id = item.app_id;
+        item.app_id = -1;
+        await assert.rejects(
+          provenance(d, true, ownerGH, solo),
+          /Release evidence/,
+        );
+        item.app_id = id;
+      }
+      for (const bad of [
+        [],
+        [approval, approval],
+        [{ ...approval, state: "pending" }],
+      ]) {
+        approvals = bad;
+        await assert.rejects(
+          provenance(d, true, ownerGH, solo),
+          /Release evidence/,
+        );
+      }
+      approvals = [approval];
+      for (const item of [data.head, data.base]) {
+        const ref = item.ref;
+        item.ref = "other";
+        await assert.rejects(
+          provenance(d, true, ownerGH, solo),
+          /Release evidence/,
+        );
+        item.ref = ref;
+      }
+      data.user.id = 8;
+      await assert.rejects(
+        provenance(d, true, ownerGH, solo),
+        /Release evidence/,
+      );
+      data.user.id = 7;
+      ownerChecks.contexts.pop();
+      await assert.rejects(provenance(d, true, ownerGH, solo));
+      ownerChecks.contexts.push(sonar.name);
+      await assert.rejects(provenance(first, true, ownerGH));
+
+      data.merged_by.id = 8;
+      await assert.rejects(provenance(d, true, ownerGH, solo));
+      data.merged_by.id = 7;
+      approval.user.id = 8;
+      await assert.rejects(provenance(d, true, ownerGH, solo));
+      approval.user.id = 7;
+      approval.comment = "previous artifact";
+      await assert.rejects(provenance(d, true, ownerGH, solo));
+    }
     await assert.rejects(() => provenance({ ...first, image: two }, true, gh));
     sonar.conclusion = "cancelled";
     await assert.rejects(() => provenance(first, false, gh));
@@ -454,7 +611,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       "synthetic",
       "observe",
     ]);
-    assert.equal(await ledger(), 14);
+    assert.equal(await ledger(), 15);
     assert.equal(
       (
         await a.query(
@@ -486,7 +643,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     await run(ticket(7, two, one));
     await assert.rejects(run(ticket(8, one, two)), /held/);
     await run(ticket(8, one, two, "rollback"));
-    assert.equal(await ledger(), 14);
+    assert.equal(await ledger(), 15);
     const three = fingerprint("three"),
       four = fingerprint("four");
     await run(ticket(9, three, one));
@@ -509,6 +666,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     phases.length = 0;
     await assert.rejects(run(ticket(12, fingerprint("six"), four)), /held/);
     assert.deepEqual(phases, []);
+    await recoverOwner(a, directory, plan, pair.owner);
     console.log(
       "Verified owner lock, interrupted migration, stale promotion, incompatible ledger and compatible rollback",
     );
@@ -518,4 +676,117 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     await a.end();
     await b.end();
   }
+}
+
+// Use the same non-superuser migration role as the controller.
+async function recoverOwner(db, directory, stage, release) {
+  const recovery = generateKeyPairSync("ed25519");
+  const pin = (key) =>
+    createHash("sha256")
+      .update(key.publicKey.export({ type: "spki", format: "der" }))
+      .digest("hex");
+  const plan = {
+    ...stage,
+    generation: randomUUID(),
+    placement: "single",
+    solo: {
+      ownerId: 7,
+      adminSubject: fingerprint({ issuer: stage.issuer, sub: "a" }),
+      releaseKey: pin(release),
+      recoveryKey: pin(recovery),
+    },
+  };
+  const recover = (generation) =>
+    db.query(
+      readFileSync("db/staff/recover.sql", "utf8")
+        .replaceAll(":'sequence_floor'", "9999")
+        .replaceAll(":'new_generation'", "'" + generation + "'")
+        .replaceAll(":'ticket'", "'LAB-116'"),
+    );
+  await recover(plan.generation);
+  await assert.rejects(recover(randomUUID()), /Recovery already in progress/);
+  await db.query("rollback");
+  const { rows } =
+    await db.query(`select p.subject,e.operation from staff.event e join staff.person p on p.id::text=e.target
+    where action='recovery_suspend' order by p.subject`);
+  assert.deepEqual(
+    rows.map((x) => x.subject),
+    ["a", "b"],
+  );
+  const decision = {
+    policy: "hc-recover-owner-v1",
+    plan: fingerprint(plan),
+    generation: plan.generation,
+    suspension: rows[0].operation,
+    factor: 1,
+    ticket: "LAB-117",
+    issued: new Date(Date.now() - 1000).toISOString(),
+    expires: new Date(Date.now() + 300000).toISOString(),
+  };
+  const run = (d = decision, key = recovery, target = plan) =>
+    reinstate(
+      db,
+      target,
+      d,
+      key.publicKey.export({ type: "spki", format: "pem" }),
+      sign(null, Buffer.from(canonicalize(d)), key.privateKey).toString(
+        "base64url",
+      ),
+    );
+  await assert.rejects(run(), /Recovery held/);
+  await synchronize(directory, plan, {
+    issuer: plan.issuer,
+    generation: plan.generation,
+    sequence: 10000,
+    reason: "LAB-118",
+    at: new Date(Date.now() - 500).toISOString(),
+    people: ["a", "b"].map((sub) => ({
+      sub,
+      label: sub,
+      factor: 1,
+      scopes: plan.scopes,
+    })),
+  });
+  await assert.rejects(run(decision, release), /Recovery held/);
+  await assert.rejects(run(decision, recovery, stage), /Recovery held/);
+  for (const changes of [
+    { suspension: rows[1].operation },
+    { factor: 2 },
+    { generation: randomUUID() },
+    { plan: fingerprint(stage) },
+    { issued: new Date(Date.now() + 60000).toISOString() },
+    {
+      issued: new Date(Date.now() - 120000).toISOString(),
+      expires: new Date(Date.now() - 60000).toISOString(),
+    },
+    { expires: decision.issued },
+    { expires: new Date(Date.now() + 700000).toISOString() },
+  ])
+    await assert.rejects(run({ ...decision, ...changes }), /Recovery held/);
+  assert.equal(
+    (
+      await db.query(
+        "select locked and readonly and not exists(select from staff.member where status='active') as safe from staff.install",
+      )
+    ).rows[0].safe,
+    true,
+  );
+  await run();
+  await assert.rejects(run(), /Recovery held/);
+  const result = await db.query(
+    `select p.subject,i.locked,i.readonly from staff.install i cross join staff.member m join staff.person p on m.person=p.id where m.status='active'`,
+  );
+  assert.deepEqual(result.rows, [
+    { subject: "a", locked: false, readonly: true },
+  ]);
+  assert.equal(
+    (
+      await db.query(
+        "select from staff.event where action='reinstate' and details->>'decision'=$1",
+        [fingerprint(decision)],
+      )
+    ).rowCount,
+    1,
+  );
+  console.log("Verified signed single-owner recovery into read-only mode");
 }

@@ -28,14 +28,17 @@ def link(base, cell):
     return result
 
 
-def git(*args):
-    return subprocess.check_output(["git", *args], cwd=root, text=True)
-
-
 def changed(base):
-    revision = git("rev-parse", "--verify", "--end-of-options", base + "^{tree}").strip()
-    tracked = git("diff", "--name-only", "-z", revision, "--")
-    new = git("ls-files", "-z", "--others", "--exclude-standard")
+    require(re.fullmatch(r"\w[\w./~-]{0,254}", base, flags=re.ASCII),
+            "Expected a comparison revision")
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", base + "^{tree}"],
+        cwd=root, text=True).strip()
+    require(re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", revision), "Unexpected tree ID")
+    tracked = subprocess.check_output(
+        ["git", "diff", "--name-only", "-z", revision, "--"], cwd=root, text=True)
+    new = subprocess.check_output(
+        ["git", "ls-files", "-z", "--others", "--exclude-standard"], cwd=root, text=True)
     return set((tracked + new).split("\0")) - {""}
 
 
@@ -59,6 +62,32 @@ def check_impact(base, records):
     print(f"Documentation impact checked for {len(paths)} changed files against {base}")
 
 
+def check_phase_state(phase, state, predecessors, dependencies):
+    if phase in {"M3", "M4", "M4d"} and state in {"active", "local"}:
+        require(all(predecessors[d] == "accepted" for d in dependencies), f"Premature start {phase}")
+    if state == "accepted":
+        require(all(predecessors[d] == "accepted" for d in dependencies), f"Open predecessor of {phase}")
+
+
+def check_task_state(phase, state, task, status, predecessors, dependencies):
+    if phase in {"M3", "M4", "M4d"} and status in {"active", "local", "accepted"}:
+        require(all(predecessors[d] == "accepted" for d in dependencies), f"Premature start {task}")
+    if state == "accepted":
+        require(status == "accepted", f"Open task {task} in accepted phase")
+    if state in {"planned", "blocked"}:
+        require(status in {"planned", "blocked"}, f"Premature start {task} in {state} phase")
+    if state == "local":
+        require(status in {"local", "accepted"}, f"Unverified task {task} in local phase")
+
+
+def implementation(path, target, status, task, records):
+    record = link(path, target)
+    if status in {"local", "accepted"} or record.parent == path.parent:
+        require(record.parent == path.parent and record != path and task in record.read_text(),
+                f"{task} needs a linked implementation record in the same phase")
+        records.add(record)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base")
@@ -77,10 +106,7 @@ def main():
         predecessors = phases | task_states
         require(all(dep in predecessors for dep in dependencies), f"Undefined or out-of-order dependency for {phase}")
         require(gates.get(phase, set()) <= set(dependencies), f"Release gate missing for {phase}")
-        if phase in {"M3", "M4", "M4d"} and state in {"active", "local"}:
-            require(all(predecessors[d] == "accepted" for d in dependencies), f"Premature start {phase}")
-        if state == "accepted":
-            require(all(predecessors[d] == "accepted" for d in dependencies), f"Open predecessor of {phase}")
+        check_phase_state(phase, state, predecessors, dependencies)
         phases[phase] = state
         path = link(catalog, name)
         require(path not in indexes and path.read_text().startswith("# " + phase + " ·"), f"Phase ID mismatch in {path}")
@@ -92,22 +118,11 @@ def main():
             tasks.add(task)
             require(status in states and summary, f"Invalid task {task}")
             task_states[task] = status
-            if phase in {"M3", "M4", "M4d"} and status in {"active", "local", "accepted"}:
-                require(all(predecessors[d] == "accepted" for d in dependencies), f"Premature start {task}")
-            if state == "accepted":
-                require(status == "accepted", f"Open task {task} in accepted phase")
-            if state in {"planned", "blocked"}:
-                require(status in {"planned", "blocked"}, f"Premature start {task} in {state} phase")
-            if state == "local":
-                require(status in {"local", "accepted"}, f"Unverified task {task} in local phase")
+            check_task_state(phase, state, task, status, predecessors, dependencies)
             mapped = set(references.split(", "))
             require(mapped and mapped <= cases, f"Bad case mapping in {task}")
             linked.update(mapped)
-            record = link(path, target)
-            if status in {"local", "accepted"} or record.parent == path.parent:
-                require(record.parent == path.parent and record != path and task in record.read_text(),
-                        f"{task} needs a linked implementation record in the same phase")
-                records.add(record)
+            implementation(path, target, status, task, records)
     require({f"M2c-{n:02}" for n in range(1, 9)} <= tasks, "Missing catalog deliverable")
     require({f"M4-{n:02}" for n in range(1, 5)} <= tasks, "Missing rollout deliverable")
     if task_states["M4-04"] in {"active", "local", "accepted"}:

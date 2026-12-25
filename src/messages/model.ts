@@ -2,6 +2,7 @@ export type Sender = "accounts" | "alerts" | "billing";
 export type Recipient = { address: string; name?: string };
 export type Submission = {
   sender: Sender;
+  senderAddress?: string;
   // Derived only from a validated structured sender. Never a routing input.
   expectedScope?: string;
   to: Recipient & { cc?: Recipient[]; bcc?: Recipient[] };

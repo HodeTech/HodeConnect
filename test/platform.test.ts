@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { validAdmins } from "../src/staff/sync.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -41,7 +42,7 @@ const p = validatePlan({
   database: "dev",
   secretsVersion: 1,
   generation: randomUUID(),
-  schema: { service: 11, staff: 3 },
+  schema: { service: 11, staff: 4 },
   image: "b".repeat(64),
 });
 test("M4c-02 binds installation, secret rotation, registry and artifact independently", () => {
@@ -82,7 +83,8 @@ test("M4c-02 binds installation, secret rotation, registry and artifact independ
     { scopes: [] },
     { origin: "local" },
     { issuer: "http://example.org" },
-    { schema: { service: 9, staff: 3 } },
+    { schema: { service: 9, staff: 4 } },
+    { schema: { service: 11, staff: 3 } },
     { schema: { service: 11, staff: 1 } },
   ])
     assert.throws(() => validatePlan({ ...p, ...patch }));
@@ -201,6 +203,20 @@ test("M4d-04 | single-node peers use individual addresses outside reserved range
   for (const host of ["172.15", "172.32", "100.63", "100.128"])
     assert.equal(permits({ staff: host + ".0.1/32" }), true, host);
   assert.equal(permits({ product: "192.0.2.0/24" }), false);
+  const closed = { ...installation, product: null };
+  assert(inventory.safeParse({ installation: closed }).success);
+  assert(
+    !inventory.safeParse({
+      installation: { ...closed, environment: "staging" },
+    }).success,
+  );
+  assert(
+    !inventory.safeParse({ installation: { ...closed, staff: null } }).success,
+  );
+  assert(
+    !inventory.safeParse({ installation: { ...closed, product: undefined } })
+      .success,
+  );
 });
 
 test("M4c-02 daily drift requires a complete budget and full locked refresh", () => {
@@ -400,4 +416,76 @@ test("M4d-03 | content permission pins live ID, version and role ceiling", async
     route: { ...app.route, type: "ses-test" },
   } as App;
   assert.equal(inventory(missing, access).tariff, null);
+});
+
+test("M4d-12 | a signed management plan binds only an empty single-host production inventory", () => {
+  const management = {
+    ...p,
+    route: "management",
+    environment: "production",
+    placement: "single",
+    scopes: ["owner/project/management/production"],
+    registry: fingerprint([]),
+    onboarding: { second: 1, day: 100, monthlyMicros: 1000000 },
+  };
+  const node = {
+    environment: management.environment,
+    project: p.project,
+    database: p.database,
+    plan: fingerprint(management),
+    image: p.image,
+    secretsVersion: p.secretsVersion,
+    trustRoot: p.trustRoot,
+  };
+  assert.deepEqual(bind(management, node, []), management);
+  assert.throws(() => bind(management, node, apps));
+  assert.throws(() => bind(management, { ...node, plan: p.registry }, []));
+  for (const change of [
+    { onboarding: undefined },
+    { placement: "private" },
+    { environment: "staging" },
+    { scopes: ["owner/project/app/production"] },
+    { registry: p.registry },
+    { route: "ses-production" },
+    { onboarding: { ...management.onboarding, day: 0 } },
+  ])
+    assert.throws(() => validatePlan({ ...management, ...change }));
+});
+
+test("M4c-03/08 | single owner requires a pinned subject and separate recovery and release keys", () => {
+  const issuer = "https://kimlik.hodeconnect.internal/realms/hc";
+  const solo = {
+    ownerId: 123,
+    adminSubject: fingerprint({ issuer, sub: "owner" }),
+    releaseKey: fingerprint("release"),
+    recoveryKey: fingerprint("recovery"),
+  };
+  const host = {
+    ...p,
+    placement: "single",
+    route: "management",
+    environment: "production",
+    registry: fingerprint([]),
+    domain: "panel.hodeconnect.internal",
+    monitor: "monitor.hodeconnect.internal",
+    scopes: ["owner/project/management/production"],
+    issuer,
+    solo,
+    onboarding: { second: 1, day: 100, monthlyMicros: 1000000 },
+  };
+  const boundary = validatePlan(host);
+  assert(validAdmins(boundary, ["owner"]));
+  assert(!validAdmins(boundary, ["different"]));
+  assert(!validAdmins(boundary, ["owner", "backup"]));
+  assert(!validAdmins({ ...boundary, issuer: p.issuer }, ["owner"]));
+  const normal = validatePlan({ ...host, solo: undefined });
+  assert(!validAdmins(normal, ["owner"]));
+  assert(validAdmins(normal, ["owner", "backup"]));
+  assert.throws(() =>
+    validatePlan({ ...host, solo: { ...solo, recoveryKey: solo.releaseKey } }),
+  );
+  assert.throws(() =>
+    validatePlan({ ...host, solo: { ...solo, releaseKey: p.trustRoot } }),
+  );
+  assert.throws(() => validatePlan({ ...p, solo }));
 });

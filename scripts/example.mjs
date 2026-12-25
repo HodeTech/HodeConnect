@@ -3,11 +3,43 @@ import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 
+const fixtures = new Map([
+  ["sign-in", "sign-in.json"],
+  ["renewal", "renewal.json"],
+  ["incident", "incident.json"],
+]);
 const scenario = process.argv[2] ?? "sign-in";
+const fixture = fixtures.get(scenario);
+if (scenario === "--help") {
+  console.log(
+    "node scripts/example.mjs [sign-in|renewal|incident] [registered-address]",
+  );
+  process.exit(0);
+}
 assert(
-  ["sign-in", "renewal", "incident"].includes(scenario),
-  "Choose sign-in, renewal or incident",
+  fixture && process.argv.length <= 4,
+  "Choose sign-in, renewal or incident and an optional registered address",
 );
+
+function events(cursor) {
+  assert(
+    typeof cursor === "string" && /^[\w-]{16,512}$/.test(cursor),
+    "Invalid demo cursor",
+  );
+  const query = new URLSearchParams({ after: cursor, limit: "100" });
+  return new URL("events?" + query, base);
+}
+function message(id, cancel = false) {
+  assert(
+    typeof id === "string" && /^msg_[\w-]{16,64}$/.test(id),
+    "Invalid demo message ID",
+  );
+  return new URL(
+    "messages/" + encodeURIComponent(id) + (cancel ? "/cancel" : ""),
+    base,
+  );
+}
+
 function demoToken() {
   try {
     const token = readFileSync(process.env.HC_TOKEN_FILE, "utf8").trim();
@@ -19,11 +51,25 @@ function demoToken() {
     "Run the current demo export for HC_TOKEN_FILE and HC_EXPECTED_SCOPE",
   );
 }
+const base = new URL("http://127.0.0.1:3100/v1/");
 const token = demoToken();
 const expected =
   process.env.HC_EXPECTED_SCOPE ?? "hodetech/sample/backend/development";
+// Report a fixed label only. Paths, IDs and headers stay private.
+function operation(path, method) {
+  for (const name of ["cancel", "events", "templates", "capabilities"])
+    if (path.endsWith("/" + name)) return name;
+  return method === "POST" ? "submit" : "status";
+}
+
 async function call(path, options = {}, attempt = 0) {
-  const response = await fetch("http://127.0.0.1:3100/v1/" + path, {
+  const endpoint = new URL(path, base);
+  assert(
+    endpoint.origin === base.origin &&
+      endpoint.pathname.startsWith(base.pathname),
+    "Unexpected demo endpoint",
+  );
+  const response = await fetch(endpoint, {
     ...options,
     redirect: "error",
     signal: AbortSignal.timeout(5000),
@@ -34,13 +80,20 @@ async function call(path, options = {}, attempt = 0) {
     },
   });
   const data = await response.json().catch(() => null);
-  // Never print a cursor, token, request body or raw error.
-  console.log(
-    path.split("?")[0],
-    response.status,
-    data?.state ?? data?.code ?? (response.ok ? "ok" : "unknown"),
-    response.headers.get("x-request-id"),
-  );
+  const op = operation(endpoint.pathname, options.method);
+  const code = [
+    "bad_request",
+    "unauthenticated",
+    "forbidden",
+    "missing",
+    "cursor_expired",
+    "conflict",
+    "too_late",
+    "invalid_message",
+    "throttled",
+    "unavailable",
+  ].find((x) => x === data?.code);
+  console.log("Demo", op, Number(response.status), code ?? "");
   if (!data || typeof data !== "object")
     throw new Error(
       "Missing JSON response. Reconcile the operation before retrying",
@@ -85,7 +138,10 @@ for (const right of [
 ])
   assert(app.scopes.includes(right), "Missing demo permission " + right);
 const body = JSON.parse(
-  readFileSync("contracts/examples/" + scenario + ".json", "utf8"),
+  readFileSync(
+    new URL("../contracts/examples/" + fixture, import.meta.url),
+    "utf8",
+  ),
 );
 assert(
   app.templates.some(
@@ -110,7 +166,16 @@ const entry = templates.find(
 );
 assert(entry, "Missing active template for this application");
 body.channel = "email";
-body.sender = entry.sender;
+const selected = process.argv[3];
+if (entry.senderAddresses || selected !== undefined) {
+  if (
+    !selected ||
+    !Array.isArray(entry.senderAddresses) ||
+    !entry.senderAddresses.includes(selected)
+  )
+    throw new Error("Choose one sender address advertised by the template");
+  body.sender = { ...entry.sender, address: selected };
+} else body.sender = entry.sender;
 if (entry.content) body.template.content = entry.content;
 const now = Date.now();
 const utc = (ms) => new Date(ms).toISOString().slice(0, 19) + "Z";
@@ -130,12 +195,12 @@ const request = {
 let cursor = (await call("events?limit=100")).nextCursor;
 const first = await call("messages", request);
 assert.equal((await call("messages", request)).id, first.id);
-const resource = "messages/" + first.id;
+const resource = message(first.id);
 const target = scenario === "renewal" ? "cancelled" : "delivered";
 if (scenario === "renewal") {
   assert.equal(first.state, "scheduled");
   assert.equal(
-    (await call(resource + "/cancel", { method: "POST" })).state,
+    (await call(message(first.id, true), { method: "POST" })).state,
     target,
   );
 }
@@ -145,7 +210,7 @@ for (let i = 0; i < 25; i++) {
 }
 let observed = false;
 for (let n = 0; n < 100 && !observed; n++) {
-  const page = await call("events?after=" + cursor + "&limit=100");
+  const page = await call(events(cursor));
   observed = page.items.some(
     (e) => e.message.id === first.id && e.message.state === target,
   );

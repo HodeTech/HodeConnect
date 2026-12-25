@@ -21,3 +21,5 @@
 **Stop and recovery.** Pause the service. Reconcile admitted IDs before resuming. Use only a compatible approved HodeConnect revision for new product mail. Keep the affected feature paused when none is available. Escalate independently of email.
 
 [Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)
+
+**25 Aralık 2026 · M4d-13.** [Ürünlerden önce yönetim kurulumu ve üretim geçişi](../04d-application-access/production.md). Sahada etkinleştirme açık.

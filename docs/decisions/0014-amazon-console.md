@@ -24,3 +24,5 @@ The supervisor owns both application startup and local lease renewal. Passwords 
 
 
 **24 December 2026 · PR #3.** An additional test subscriber receives the same events and must be explicitly bound for each run. Verify its custody independently. A stale preflight, an unowned session, pending audit outcome or mismatched database stops reuse. Keep the original database, archive reconciled operator decisions and review effective AWS grants separately from the temporary session. [Startup and recovery](../runbooks/amazon.md).
+
+25 Aralık 2026 · [0017](0017-production-onboarding.md) sonrasında buradaki tarihsel `pnpm dev` komutları yalnız ayrı test hesabı için `pnpm sandbox` adını kullanır. Yerel `pnpm dev` sentetik çalışır.

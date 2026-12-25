@@ -24,14 +24,23 @@ async function releaseUnsent(store: Store, app: App, attemptId: string) {
     console.error("Unable to release unsent attempt");
   }
 }
+export type DispatchPort =
+  | ProviderPort
+  | {
+      features: ProviderPort["features"];
+      prepare(): Promise<ProviderPort>;
+    };
 export async function dispatch(
   store: Store,
   app: App,
-  port: ProviderPort,
+  source: DispatchPort,
   obs?: Pick<Observability, "provider">,
   target?: string,
 ) {
-  const job = await store.claim(app, port.features.maxEncodedBytes, target);
+  // A committed reservation consumes rolling quota even when released.
+  // Pin credentials first. No other work may rotate this serial worker's port.
+  let port = "prepare" in source ? await source.prepare() : source;
+  const job = await store.claim(app, source.features.maxEncodedBytes, target);
   if (!job) return false;
   const { traceParent, secondary, ...mail } = job;
   let fence;

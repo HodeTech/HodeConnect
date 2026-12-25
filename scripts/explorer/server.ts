@@ -204,6 +204,14 @@ export function createExplorer(
           daily: app.capacity!.application.day,
         }
       : undefined,
+    route.type === "sink" && route.aliases
+      ? Object.fromEntries(
+          Object.entries(app.from).filter(
+            (entry): entry is [string, string] =>
+              !!entry[1] && Object.hasOwn(route.aliases ?? {}, entry[0]),
+          ),
+        )
+      : undefined,
   );
   const files = new Map<string, [string, string]>([
     [

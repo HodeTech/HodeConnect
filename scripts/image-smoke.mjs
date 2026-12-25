@@ -1,21 +1,35 @@
 // Sent via node -e to the non-root process inside the networkless image.
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, lstatSync, readdirSync } from "node:fs";
 import { get } from "node:https";
 import { once } from "node:events";
 import { panel } from "./dist/src/staff/http.js";
 import { assets } from "./dist/src/staff/assets.js";
 import "./dist/src/staff/oidc.js";
+import "./dist/src/staff/keycloak.js";
 import "./dist/src/staff/work.js";
 import "./dist/src/api/openapi.js";
 import "./dist/src/api/library.js";
 assert.ok(
   process.getuid() > 0 && !existsSync("scripts") && !existsSync("test"),
 );
+function checkAsset(path) {
+  const entry = lstatSync(path);
+  assert(entry.isDirectory() || entry.isFile());
+  assert.equal(entry.uid, 0);
+  assert.equal(entry.gid, process.getgid());
+  assert.equal(entry.mode & 0o777, entry.isDirectory() ? 0o550 : 0o440);
+  if (entry.isDirectory())
+    for (const file of readdirSync(path)) checkAsset(path + "/" + file);
+}
+// Dependencies are installed separately and contain package-manager symlinks.
+for (const entry of readdirSync("."))
+  if (entry !== "node_modules") checkAsset(entry);
 for (const file of [
   "db/staff/001.sql",
   "db/staff/002.sql",
   "db/staff/003.sql",
+  "db/staff/004.sql",
   "contracts/staff.openapi.json",
   "dist/src/staff/main.js",
 ])

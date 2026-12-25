@@ -16,7 +16,7 @@ Aşağıdaki örneklerin tamamı sentetik verilerle yerelde çalışır. Relaviu
 
 Altı REST işlemini tarayıcıdan denemek için [API konsolunu](../integration.md#api-konsolu) kullan. Terminalden entegrasyon için aşağıdaki adımları izle.
 
-1. [Demoyu başlat](../../README.md) ve ikinci terminale geçici dosya yolunu aktar. [İstemci](../../scripts/example.mjs) yalnızca yerel geliştirme adresini kullanır. Gerçek anahtar veya alıcı verme.
+1. [Demoyu başlat](../../README.md) ve ikinci terminale geçici dosya yolunu aktar. [İstemci](../../scripts/example.mjs) yalnızca yerel geliştirme adresini kullanır. Üç sabit örnek arasından seçim yapar, ileti kimliğini ve olay imlecini doğrular. Çıktıda yalnız HTTP durumu ve beklenen sonucun doğrulaması vardır. Gerçek anahtar veya alıcı verme.
 2. Kullanacağın iş akışını seç. Demo bütün profillere sahip tek bir test uygulaması kullanır. Gerçek kurulumda farklı servisler için ayrı kayıt ve yetki ver.
 3. Ürünün kendi işlem kaydında tek bir gönderim niyeti oluştur. Başarılı kabul, iptal ve teslimat sonucunu ayrı tut. Hata durumunda [yanıt kodlarını](../application-api.md) uygula.
 4. [Olay tüketicisini](events.md) ayrı bir anahtarla ve kalıcı okuma konumuyla kur. İkinci hizmetin kayıtlarına erişilemediğini, eski anahtarın iptal edildiğini ve tam kesinti sonrası konumdan devam edildiğini doğrula.
@@ -41,3 +41,5 @@ Her bağlantıya ilgili fazda bir iş aç. [Şablondan](template.md) yeni bir re
 Each example has a distinct synthetic operation ID. A second decision requires a fresh ID. A read-only panel returns 423 for invitation acceptance. For 403 with the reauth hint, sign in again and review before confirming.
 
 Staff commands require an operation ID exactly when they change state. Profile, result and list queries omit it. A login may return 429 or 503 before redirecting.
+
+[Private panel image verification](../engineering/delivery.md#reproducible-checks) includes the Keycloak reader. Host build permissions do not change the client API or the access requirements for runtime credentials.

@@ -135,3 +135,5 @@ Each requires a separate versioned proposal and tests. A batch endpoint expands 
 ### Connection check without sending
 
 Use the product backend, mTLS, its bearer credential and the independent scope assertion. Send `X-HodeConnect-Probe: pending` on `GET /v1/capabilities` only. Record the returned check UUID. Echo it in the same header on `GET /v1/templates` for a writer or `GET /v1/capabilities` for a reader. No message is created. A `409` means no matching usable check or a stale or consumed step. Inspect the [portal result](runbooks/staff.md) before opening a new check. Log only the receipt, sanitized status and request ID. Keep raw tokens and private keys out of logs.
+
+M4d-13 · [Selecting a registered sender address](integrations/email.md#aynı-profilden-birden-çok-adres) extends the structured sender. If the template advertises `senderAddresses`, choose one exact entry in `sender.address`. Keep the address in every replay. Single-address profiles retain the existing request shape.

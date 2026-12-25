@@ -35,7 +35,7 @@ import {
 import { server } from "../src/api/http.js";
 import { render, binding } from "../src/messages/render.js";
 import { catalogDigest, edition } from "../src/messages/catalog.js";
-import { compose } from "../src/messages/engine.js";
+import { compose, translations } from "../src/messages/engine.js";
 import { sealCatalogProfile } from "../src/storage/catalog.js";
 import { Store } from "../src/storage/store.js";
 import { dispatch } from "../src/delivery/worker.js";
@@ -66,6 +66,23 @@ function fixture(name: string, index = 0) {
   for (const product of catalog.products) product.owner = catalog.scope;
   return { token, app, catalog };
 }
+test("M4d-13 | catalog sender addresses meet the public mailbox constraints", () => {
+  const { app } = fixture("address-limit");
+  const suffix = "@relavium.example.org";
+  const sink = (primary: string, alias: string) =>
+    registry([
+      {
+        ...app,
+        from: { accounts: primary },
+        route: { type: "sink", aliases: { accounts: [alias] } },
+      },
+    ]);
+  const valid = "a".repeat(64) + suffix;
+  const invalid = "a" + valid;
+  assert.doesNotThrow(() => sink(app.from.accounts!, valid));
+  assert.throws(() => sink(app.from.accounts!, invalid));
+  assert.throws(() => sink(invalid, valid));
+});
 const principal = (app: App) => ({ app, key: app.credentials[0]! });
 const message = (example = "sign-in") =>
   submission(decode(readFileSync("contracts/examples/" + example + ".json")));
@@ -992,4 +1009,28 @@ test("M2c-08 | archive validation, disabled restore, scoped reauthorization and 
     outcome: "accepted",
     receiptId: "recovered",
   });
+});
+
+test("M2-09 | localized copy preserves punctuation and rejects embedded links", () => {
+  function valid(body: string) {
+    const copy = { subject: "Update", body };
+    return translations.safeParse({ "en-US": copy, "tr-TR": copy }).success;
+  }
+  for (const body of [
+    "Status: ready",
+    "Saat 13:45",
+    "a".repeat(1000),
+    "Durum (v2.1)",
+  ])
+    assert(valid(body));
+  for (const body of [
+    "a+1.2-test:next",
+    "mailto: ",
+    "www.example",
+    "örnek.şirket",
+    "a@b",
+    "https: adres",
+    "see //host",
+  ])
+    assert(!valid(body));
 });

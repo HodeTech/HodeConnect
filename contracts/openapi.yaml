@@ -361,7 +361,7 @@ components:
     ScopedSender:
       type: object
       additionalProperties: false
-      description: Expected caller identity plus the registered sender profile. Must match the authenticated application.
+      description: The identity must match the authenticated application and environment or the server returns 403. When a template advertises senderAddresses, choose exactly one listed address. The application cannot set an arbitrary From header.
       required: [organization, project, application, environment, profile]
       properties:
         organization: { $ref: '#/components/schemas/Slug' }
@@ -369,6 +369,7 @@ components:
         application: { $ref: '#/components/schemas/Slug' }
         environment: {type: string, enum: [development, staging, production]}
         profile: {type: string, enum: [accounts, alerts, billing]}
+        address: { $ref: '#/components/schemas/Recipient/properties/address' }
     ContentSelection:
       type: object
       description: Exact published content. Supply a scoped sender when selecting a version. Omit for the active default.
@@ -392,6 +393,13 @@ components:
             properties:
               owner: { $ref: '#/components/schemas/Scope' }
               sender: { $ref: '#/components/schemas/ScopedSender' }
+              senderAddresses:
+                description: Authorized From mailboxes for this scope, profile and template. Copy one exact value to sender.address.
+                type: array
+                uniqueItems: true
+                minItems: 2
+                maxItems: 16
+                items: { $ref: '#/components/schemas/Recipient/properties/address' }
               key: {type: string, enum: [sign-in-code, monitor-change, renewal-reminder]}
               version: {type: integer, minimum: 1}
               revision: { $ref: '#/components/schemas/Slug' }
@@ -447,7 +455,7 @@ components:
           default: email
           description: Email only. Omitting this field represents the same email intent. Other channels are rejected before admission.
         sender:
-          description: Production requires a scoped alert sender. Elsewhere a legacy profile string uses the authenticated application.
+          description: Production requires a scoped sender. For multiple permitted addresses the calling product selects sender.address. Legacy profile strings work only on single-address non-production profiles.
           oneOf:
             - { $ref: '#/components/schemas/ScopedSender' }
             - {type: string, enum: [accounts, alerts, billing]}

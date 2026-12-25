@@ -1,71 +1,13 @@
 <!doctype html>
 <html lang="tr">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>HodeConnect · Gönderim merkezi</title>
-<style>
-*{box-sizing:border-box}
-:root{--ink:#142f30;--dim:#536867;--edge:#dbe5e1;--sea:#087864;--mint:#d8f2e8;--plum:#6845aa;--rust:#964119}
-body{margin:0;background:#f5f7f5;color:var(--ink);font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-header{background:#123834;color:#fff}
-.shell{max-width:1180px;margin:auto;padding:0 30px}
-.top,.toolbar,.filters,.line,.legend,nav,.brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.top,.line,.toolbar{justify-content:space-between}
-.top{padding:20px 0}
-.brand{font-size:23px;letter-spacing:-1px;font-weight:690;gap:10px}
-.brand svg{width:35px;height:35px}
-.badge{display:inline-block;font-size:12px;color:#165e50;background:var(--mint);padding:4px 10px;border-radius:20px;font-weight:600}
-header .badge{background:#2b504d;color:#dcfff1}
-nav{gap:28px}
-button,select{font:inherit;color:inherit;cursor:pointer}
-button{background:none;border:none;padding:0}
-nav button{color:#c1d4cf;padding:10px 1px 13px;border-bottom:3px solid transparent;font-weight:550}
-nav button[aria-pressed=true]{border-color:#91ecc8;color:white}
-button:focus-visible,select:focus-visible{outline:3px solid #d89b36;outline-offset:3px}
-.toolbar{margin:30px 0 22px}
-h1,h2,p{margin:0}
-h1{font-size:29px;letter-spacing:-1px;font-weight:650}
-h2{font-size:17px;letter-spacing:-.3px;font-weight:640}
-p,small,footer,label,.legend{color:var(--dim)}
-label,small,.legend{font-size:12px}
-label{display:grid;gap:4px}
-select{border:1px solid #cbd7d2;border-radius:9px;padding:9px 26px 9px 10px;background:#fff;color:var(--ink);font-size:14px;max-width:100%}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
-.box{background:white;border:1px solid var(--edge);border-radius:15px;padding:21px}
-.value{font-weight:650;letter-spacing:-1.1px;font-size:clamp(23px,2.5vw,32px);margin:5px 0}
-.space{margin-top:18px}
-.link{color:var(--sea);font-weight:600;text-decoration:underline;text-underline-offset:3px}
-.legend span:before{display:inline-block;content:"";width:10px;height:10px;border-radius:3px;background:var(--sea);margin-right:6px}
-.legend span:nth-child(2):before{background:#ba7655}
-.plot{height:192px;display:flex;align-items:stretch;gap:clamp(2px,.8vw,12px);background:repeating-linear-gradient(to top,#e9efec 0 1px,transparent 1px 25%);margin:22px 0 5px}
-.day{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
-.bar{width:min(44px,100%);background:var(--sea);border-radius:3px 3px 0 0}
-.miss{background:#ba7655;width:min(44px,100%)}
-.day:hover,.day:focus-visible,.day[aria-pressed=true]{background:#e2f3ed}
-.data{border-collapse:collapse;width:100%;margin-top:16px}
-th,td{padding:13px 10px;text-align:right;border-top:1px solid #ebf0ed}
-th{font-size:12px;font-weight:580;color:var(--dim)}
-th:first-child,td:first-child{text-align:left;padding-left:0}
-td:last-child,th:last-child{padding-right:0}
-td small{display:block}
-.warn{color:var(--rust);background:#fff0df}
-.info{color:var(--plum);background:#f1edfb}
-.hint{margin-top:12px;padding:13px 15px;border-radius:9px;background:#f2f6f4;color:var(--dim)}
-footer{padding:20px 0 34px;font-size:12px}
-.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-hr{border:0;border-top:1px solid var(--edge);margin:17px 0}
-@media(max-width:810px){.shell{padding:0 16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.split{grid-template-columns:1fr}.box{padding:15px}.toolbar{margin:20px 0}nav{gap:17px}}
-@media(max-width:640px){
-nav{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}nav button{text-align:left;min-height:44px}
-.filters{gap:9px;flex:1 1 100%;display:grid;grid-template-columns:1fr 1fr}
-select{padding:10px 2px;font-size:13px;min-width:0;height:44px}
-th,thead{display:none}tbody,tr{display:block}tr{border-top:1px solid var(--edge);padding:10px 0}
-td,td:first-child,td:last-child{padding:5px 0;display:flex;justify-content:space-between;gap:10px;border:0;flex-wrap:wrap}
-td:before{content:attr(data-label);font-size:12px;color:var(--dim)}
-td:first-child{font-weight:600}td:first-child:before{display:none}.plot{height:140px}.value{font-size:24px}
-}
-</style>
+<link rel="stylesheet" href="console.css">
+</head>
+<body>
 <header>
   <div class="shell">
     <div class="top">
@@ -73,108 +15,24 @@ td:first-child{font-weight:600}td:first-child:before{display:none}.plot{height:1
       <span class="badge">HodeTech · Örnek veriler</span>
     </div>
     <nav aria-label="Bölümler">
-      <button data-page="summary" aria-pressed="true">Genel bakış</button>
-      <button data-page="apps" aria-pressed="false">Uygulamalar</button>
-      <button data-page="routes" aria-pressed="false">Sağlayıcılar</button>
-      <button data-page="review" aria-pressed="false">İnceleme</button>
+      <button data-page="summary" aria-current="page">Genel bakış</button>
+      <button data-page="apps">Uygulamalar</button>
+      <button data-page="routes">Sağlayıcılar</button>
+      <button data-page="review">İnceleme</button>
     </nav>
   </div>
 </header>
 <main class="shell">
   <div class="toolbar">
-    <div><h1 id="title">Gönderim özeti</h1><p id="period"></p></div>
+    <div><h1 id="title" tabindex="-1">Gönderim özeti</h1><p id="period"></p></div>
     <div class="filters">
       <label>Uygulama<select id="app"><option value="all">Tüm uygulamalar</option></select></label>
       <label>Zaman aralığı<select id="days"><option value="7">Son 7 gün</option><option value="30">Son 30 gün</option><option value="1">Son gün</option></select></label>
     </div>
   </div>
-  <div id="view"></div>
+  <section id="view" aria-labelledby="title"></section>
   <footer>Çevrimdışı taslak · Tüm değerler kurgusaldır. Tutarlar tahmini gönderim maliyetidir. Harici servislere bağlanmaz.</footer>
 </main>
-<script>
-'use strict'
-const get=id=>document.getElementById(id)
-const number=n=>n.toLocaleString('tr-TR')
-const usd=n=>n.toLocaleString('tr-TR',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:3})
-const pct=(n,d)=>d?'%'+(100*n/d).toLocaleString('tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1}):'—'
-const projects=[
-  {name:'Relavium',domain:'notify.relavium.example',source:'Amazon SES',unit:0.00016,profile:'Hesap ve abonelik',cap:1200},
-  {name:'UptimeFinch',domain:'notify.uptimefinch.example',source:'Amazon SES',unit:0.00016,profile:'Kesinti bildirimi',cap:600},
-  {name:'HodeTech',domain:'notify.hodetech.example',source:'Zoho CPaaS',unit:0.00025,profile:'İletişim formu',cap:250},
-  {name:'Demo Store',domain:'notify.store.example',source:'Zoho CPaaS',unit:0.00025,profile:'Sipariş durumu',cap:300}
-]
-const titles={summary:'Gönderim özeti',apps:'Bağlı uygulamalar',routes:'Sağlayıcı kullanımı',review:'İnceleme bekleyenler'}
-const date=i=>new Date(Date.UTC(2026,11,21-i)).toLocaleDateString('tr-TR',{day:'numeric',month:'short',timeZone:'UTC'})
-const dataset=projects.flatMap((p,index)=>Array.from({length:30},(_,day)=>{
-  const submitted=Math.round([570,164,82,128][index]*(0.6+((day*17+index*9+3)%13)/18))
-  const bounced=(day+index)%3
-  const pending=day===0?4+index:day===1?1:0
-  const unknown=(day===0&&index===0)||(day===4&&index===2)?1:0
-  const suppressed=(day*3+index)%4
-  const complaint=day===2&&index===0?1:0
-  const delivered=submitted-bounced-pending
-  return {day,index,submitted,delivered,bounced,pending,complaint,unknown,suppressed,
-          admitted:submitted+unknown+suppressed,price:submitted*p.unit}
-}))
-for (const [i,p] of projects.entries()) get('app').add(new Option(p.name,String(i)))
-let page='summary'
-const sum=(rows,k)=>rows.reduce((v,r)=>v+r[k],0)
-const metric=(name,val,note)=>'<section class="box"><p>'+name+'</p><div class="value">'+val+'</div><small>'+note+'</small></section>'
-const badge=(s,c='')=>'<span class="badge '+c+'">'+s+'</span>'
-const table=(headers,rows)=>'<table class="data"><thead><tr>'+headers.map(s=>'<th scope="col">'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((s,i)=>'<td data-label="'+headers[i]+'">'+s+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
-const appLink=i=>'<button class="link" data-app="'+i+'">'+projects[i].name+'</button>'
-function draw(){
-  const days=Number(get('days').value)
-  const list=dataset.filter(r=>r.day<days&&(get('app').value==='all'||Number(get('app').value)===r.index))
-  const ids=[...new Set(list.map(r=>r.index))]
-  const total=k=>sum(list,k)
-  const host=get('view')
-  get('title').textContent=titles[page]
-  get('period').textContent=(days===1?'':date(days-1)+' – ')+date(0)+' 2026 · UTC'
-  for(const b of document.querySelectorAll('[data-page]')) b.setAttribute('aria-pressed',String(page===b.dataset.page))
-  const byApp=ids.map(i=>list.filter(r=>r.index===i))
-  if(page==='summary'){
-    const buckets=Array.from({length:days},(_,i)=>list.filter(r=>r.day===days-1-i))
-    const max=Math.max(1,...buckets.map(r=>sum(r,'submitted')))
-    const describe=r=>date(r[0].day)+' · '+number(sum(r,'submitted'))+' kabul · '+number(sum(r,'delivered'))+' teslim · '+number(sum(r,'bounced'))+' geri dönen · '+number(sum(r,'pending'))+' bekleyen'
-    const bars=buckets.map((r,i)=>'<button class="day" data-day="'+i+'" aria-label="'+describe(r)+'" aria-pressed="false"><span class="miss" style="height:'+((sum(r,'submitted')-sum(r,'delivered'))/max*100)+'%"></span><span class="bar" style="height:'+sum(r,'delivered')/max*100+'%"></span></button>').join('')
-    host.innerHTML='<div class="grid">'+metric('Kayda alınan',number(total('admitted')),number(total('suppressed'))+' engellenen')+
-      metric('Sağlayıcı kabulü',number(total('submitted')),number(total('unknown'))+' belirsiz gönderim')+
-      metric('Teslim oranı',pct(total('delivered'),total('submitted')),number(total('delivered'))+' alıcı sunucusuna teslim')+
-      metric('Tahmini tutar',usd(total('price')),'Gönderim tarifesi')+'</div>'+
-      '<section class="box space"><div class="line"><h2>Günlük gönderimler</h2><div class="legend"><span>Teslim</span><span>Bekleyen veya dönen</span></div></div><div class="plot">'+bars+'</div><div class="line"><small>'+date(days-1)+'</small><small>Tepe '+number(max)+'</small><small>'+date(0)+'</small></div><div class="hint" role="status" id="dayDetail"></div></section>'+
-      '<section class="box space"><div class="line"><h2>Uygulama dağılımı</h2><button class="link" data-go="review">İnceleme kuyruğu →</button></div>'+
-      table(['Uygulama','Kabul','Teslim','Dönen','Şikâyet','Tutar'],byApp.map(a=>[appLink(a[0].index),number(sum(a,'submitted')),number(sum(a,'delivered')),number(sum(a,'bounced')),number(sum(a,'complaint')),usd(sum(a,'price'))]))+'</section>'
-    function select(i){
-      get('dayDetail').textContent=describe(buckets[i])
-      host.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.day===i)))
-    }
-    host.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>select(+b.dataset.day))
-    select(days-1)
-  } else if(page==='apps'){
-    host.innerHTML='<div class="split">'+byApp.map(a=>{
-      const i=a[0].index,p=projects[i]
-      return '<section class="box"><div class="line"><h2>'+p.name+'</h2>'+badge('DNS doğrulandı')+'</div><p>'+p.domain+'</p><hr><div class="line"><span>'+p.profile+'</span><strong>'+p.source+'</strong></div><div class="line"><span>Dönem kabulü</span>'+number(sum(a,'submitted'))+'</div><div class="line"><span>Son gün / günlük limit</span>'+number(a[0].admitted)+' / '+number(p.cap)+'</div><div class="line"><span>Tahmini tutar</span>'+usd(sum(a,'price'))+'</div><hr><button class="link" data-app="'+i+'">Gönderim ayrıntıları →</button></section>'
-    }).join('')+'</div>'
-  } else if(page==='routes'){
-    const sources=[...new Set(ids.map(i=>projects[i].source))]
-    host.innerHTML='<section class="box"><h2>Sağlayıcıya göre trafik</h2>'+
-      table(['Bağlantı','Uygulama','Kabul','Teslim oranı','Tahmini tutar'],sources.map(s=>{
-        const a=list.filter(r=>projects[r.index].source===s)
-        return [s+'<small>'+usd(projects[a[0].index].unit*1000)+' / 1.000 gönderim</small>',new Set(a.map(r=>r.index)).size,number(sum(a,'submitted')),pct(sum(a,'delivered'),sum(a,'submitted')),usd(sum(a,'price'))]
-      }))+'<div class="hint">Hesap, sağlayıcının kabul ettiği tekil alıcıları kapsar. Belirsiz gönderimler, ek hizmetler ve kredi alımları hariçtir.</div></section>'+
-      '<section class="box space"><h2>Etkin gönderim kuralları</h2>'+table(['Uygulama','Rota sürümü','Sağlayıcı','Otomatik geçiş'],ids.map(i=>[appLink(i),'v'+(i+2),projects[i].source,badge('Kapalı','info')]))+'</section>'
-  } else {
-    const cases=list.filter(r=>r.unknown||r.complaint).sort((a,b)=>a.day-b.day)
-    host.innerHTML='<div class="grid">'+metric('Belirsiz',number(total('unknown')),'Yeniden gönderim durdu')+
-      metric('Şikâyet',number(total('complaint')),'Gönderim engellendi')+metric('Geri dönen',number(total('bounced')),'Kesinleşen sonuçlar')+metric('Teslim bekliyor',number(total('pending')),'Sağlayıcıda')+'</div>'+
-      '<section class="box space"><h2>Operatör incelemesi</h2>'+(cases.length?table(['Uygulama','Tarih','Olay','İşlem'],cases.map(r=>[appLink(r.index),date(r.day),r.unknown?badge('Yanıt alınamadı','warn'):badge('Şikâyet','info'),r.unknown?'Sağlayıcı kaydını doğrula':'Engelleme kapsamını denetle'])):'<p class="hint">Bu seçimde açık inceleme yok.</p>')+'</section>'
-  }
-  host.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>{get('app').value=b.dataset.app;page='summary';draw()})
-  host.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{page=b.dataset.go;draw()})
-}
-document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;draw()})
-get('app').onchange=get('days').onchange=draw
-draw()
-</script>
+<script src="console.js"></script>
+</body>
 </html>

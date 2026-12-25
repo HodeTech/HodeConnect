@@ -83,6 +83,14 @@ const host = z
 const schema = z.strictObject({
   version: z.literal(1),
   placement: z.enum(["single", "private"]).optional(),
+  solo: z
+    .strictObject({
+      ownerId: z.int().positive(),
+      adminSubject: hash,
+      releaseKey: hash,
+      recoveryKey: hash,
+    })
+    .optional(),
   environment,
   project: z.string().regex(/^[1-9]\d{0,17}$/),
   region: z.enum(["hel1", "fsn1", "nbg1"]),
@@ -102,10 +110,17 @@ const schema = z.strictObject({
   secretsVersion: z.int().positive(),
   generation: z.uuid().toLowerCase(),
   monitor: host,
-  schema: z.strictObject({ service: z.literal(11), staff: z.literal(3) }),
+  schema: z.strictObject({ service: z.literal(11), staff: z.literal(4) }),
   image: hash,
   registry: hash,
-  route: z.enum(["sink", "ses-canary"]),
+  route: z.enum(["sink", "ses-canary", "ses-production", "management"]),
+  onboarding: z
+    .strictObject({
+      second: z.int().positive().max(10000),
+      day: z.int().positive().max(10000000),
+      monthlyMicros: z.int().positive(),
+    })
+    .optional(),
 });
 export type Plan = z.infer<typeof schema>;
 export function fingerprint(value: unknown) {
@@ -125,7 +140,18 @@ export function validatePlan(value: unknown) {
             d.scope.slice(0, d.scope.lastIndexOf("/")),
         ),
     ) ||
-    production !== (p.route === "ses-canary") ||
+    (p.solo &&
+      (p.placement !== "single" ||
+        p.environment === "development" ||
+        new Set([p.solo.releaseKey, p.solo.recoveryKey, p.trustRoot]).size !==
+          3)) ||
+    production !== (p.route !== "sink") ||
+    (p.route === "management") !== !!p.onboarding ||
+    (p.route === "management" &&
+      (p.placement !== "single" ||
+        !p.scopes[0]?.endsWith("/management/production") ||
+        p.registry !== fingerprint([]) ||
+        !!p.destinations?.length)) ||
     (production && p.scopes.length !== 1) ||
     new Set(p.scopes).size !== p.scopes.length ||
     p.scopes.some((s) => !s.endsWith("/" + p.environment)) ||
@@ -147,7 +173,6 @@ const identity = z.strictObject({
   trustRoot: hash,
 });
 export function bind(value: unknown, observed: unknown, input: unknown) {
-  const apps = registry(input);
   const p = validatePlan(value),
     i = identity.parse(observed);
   if (
@@ -157,7 +182,15 @@ export function bind(value: unknown, observed: unknown, input: unknown) {
     i.environment !== p.environment ||
     i.database !== p.database ||
     i.secretsVersion !== p.secretsVersion ||
-    i.trustRoot !== p.trustRoot ||
+    i.trustRoot !== p.trustRoot
+  )
+    throw new Error("Unapproved deployment");
+  if (p.route === "management") {
+    z.tuple([]).parse(input);
+    return p;
+  }
+  const apps = registry(input);
+  if (
     fingerprint(apps) !== p.registry ||
     new Set(apps.map(scope)).size !== p.scopes.length ||
     apps.length !== p.scopes.length ||
@@ -233,7 +266,7 @@ const single = base.omit({ snapshot: true }).extend({
   size: z.enum(["cx23", "cx33"]),
   name: z.string().regex(/^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/),
   staff: peer,
-  product: peer,
+  product: peer.nullable(),
   egress: peer,
 });
 export const inventory = z.strictObject({
@@ -260,6 +293,9 @@ export const inventory = z.strictObject({
     ])
     .refine(
       (v) =>
+        (!("product" in v) ||
+          v.product !== null ||
+          v.environment === "production") &&
         v.monthly_cents <= v.ceiling_cents &&
         Date.parse(v.approval_until) > Date.now(),
     ),

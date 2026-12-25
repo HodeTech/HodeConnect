@@ -34,6 +34,8 @@ try {
   if (
     !plan ||
     "mode" in cfg !== (plan.placement === "single") ||
+    ("mode" in cfg &&
+      (cfg.product === null) !== (plan.route === "management")) ||
     plan.project !== authority.project ||
     plan.project !== cfg.project ||
     cfg.environment !== plan.environment ||

@@ -258,3 +258,30 @@ Seçili uygulamanın şablon listesi onaylı içerik sürümlerine ve dile daral
 ## M4d-10…12
 
 Her imzalı anahtar yalnız bir hak taşır. Yazıcı ikinci adımda onaylı ve yayımlanmış en az bir şablonu görmelidir. Diğer anahtarlarla ikinci adım yine yetenek sorgusudur. Özel ağdaki ürün sunucusunda yukarıdaki kapsam ve TLS dosyaları ile `pnpm mail:check --probe` çalıştır. Personelin açtığı denetimi bekleyen istemci ilk capabilities çağrısında `X-HodeConnect-Probe: pending` gönderir. Yanıttaki tek kullanımlık UUID aynı başlıkta, yazıcı için templates, diğer haklar için capabilities çağrısında geri verilir. Aynı sertifika, tek yetkili anahtar, kapsam ve nesil gerekir. Süre iki dakika. Yeni denetim olmadan tekrar 409 döner. Normal keşifte bu başlığı kullanma. Bir şablonun belirli sürümü ve alanları için ayrıca standart `mail:check` çağrısını çalıştır. İki denetim de gönderimsizdir. İletim kesilirse işlem numarasını operatörle karşılaştır. Kapalı erişimde gönderim kuyruğunu açma.
+
+## Aynı profilden birden çok adres
+
+Ürün sunucusu `GET /v1/templates` yanıtında kendi `owner`, `key`, `version`, `locale` ve gerekiyorsa `content` kaydını seçer. `senderAddresses` varsa ürün iş kuralıyla bu listeden bir tam adres seçmek zorundadır. Adresi son kullanıcıdan serbest metin olarak aktarmayın. Alan adının tek başına eşleşmesi yetmez. Dizi yoksa keşiften gelen `sender` nesnesini olduğu gibi kullanın. [TypeScript örneğindeki](../../scripts/integration/email.ts) `selectSender(entry, selectedAddress)` bu ayrımı uygular.
+
+Aşağıdaki sentetik örnekte panelde bir bildirim profili için iki adres tanımlıdır. Keşif kaydında `senderAddresses` alanı `["alerts@example.org", "notify@example.org"]` döner. İkinci adres için [örnek isteğin](../../contracts/examples/alert-copies.json) `sender` alanı şu değeri alır.
+
+```json
+{
+  "organization": "hodetech",
+  "project": "sample",
+  "application": "backend",
+  "environment": "development",
+  "profile": "alerts",
+  "address": "notify@example.org"
+}
+```
+
+Adres geçersiz biçimdeyse 422, yetkisizse veya birden çok seçenek varken eksikse 403 alınır. Seçilen adres gövdeyle birlikte uygulama outbox kaydına yazılır. Aynı niyette özgün gövde ve anahtar korunur. Aynı anahtar ile adresi değiştirmek 409 döndürür. CC ve BCC alıcılarında aynı gönderen korunur. Gerçek kullanımda `X-HodeConnect-Expected-Scope` gönderin. Uygulama kimliği ve API anahtarı gövdedeki alanlar üzerinden seçilemez.
+
+`pnpm dev` ile açılan sentetik API konsolunda şablon listesini çalıştırın. Bildirim kartında **Gönderen adresi** seçin ve **İstek hazırla** ile gövdeyi oluşturun. Birincil adres konsoldaki varsayılan örnekte açıkça belirtilir.
+
+### Yerel örnekte adres seçimi
+
+Standart tek adresli katalogda `node scripts/example.mjs incident` yeterlidir. Örnek `sink` profiline ek adres tanımladıysan `node scripts/example.mjs incident <kayıtlı-adres>` komutunda keşif listesindeki adreslerden birini aynen kullan. Adres seçimini ilk istekle birlikte kaydet. Aynı işlem anahtarıyla farklı bir izinli adres vermek 409 döndürür. Tanımsız adresi yeniden deneyerek düzeltmeye çalışma. [Uçtan uca örnek](../../test/integration.test.ts) yerel TLS üzerinden keşif, gönderim, 403, tekrar ve 409 yollarını doğrular.
+
+Örnek istemci tanı için işlem adını, HTTP durumunu ve bilinen hata kodunu gösterir. Gönderici, alıcı, gövde ve işlem anahtarını çıktıya eklemez.

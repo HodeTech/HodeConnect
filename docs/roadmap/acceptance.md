@@ -370,3 +370,56 @@ M4d-01…06, M4d-12, M4c-02…10, M3-02 · T09, T12, T17, T39–60 · [Review ev
 25 December 2026 · M4d-02, M4d-12, M4c-03…08 · T39–46, T49–51, T60. [Sonar follow-up on `5298d32`](phases/04d-application-access/pr4-review.md). The offline contract check now validates staff request and response examples. Live approval remains open.
 
 25 December 2026 · M4d-02, M4d-12, M4c-07, M3-02 · T09, T32, T39–46, T49–51, T60. [Scope header and console checks](phases/04d-application-access/pr4-review.md) follow the `1d91785` analysis. The template management API rejects the legacy scope header.
+
+## PR 4 merge
+
+25 December 2026 · Engineering and platform · M2-09, M2-10, M3-01…03, M3-05, M4c-01…10, M4d-01…12. [PR #4](https://github.com/HodeTech/HodeConnect/pull/4) merged 44 commits across 191 files into `main` at [094b3a2](https://github.com/HodeTech/HodeConnect/commit/094b3a2cd4569c64f7c72c7d8594d40497aaa1c9). Reviewed head `15e7057` and merge have identical file trees.
+
+The Ubuntu 24.04 synthetic workflow passed for the [PR](https://github.com/HodeTech/HodeConnect/actions/runs/51814933293), [development](https://github.com/HodeTech/HodeConnect/actions/runs/51814927318) and [main](https://github.com/HodeTech/HodeConnect/actions/runs/51818685048). It exercised the portal, infrastructure templates, isolated recovery, load, observability and clean packaging. The [PR SonarCloud check passed](https://github.com/HodeTech/HodeConnect/runs/160188828523). The [main check failed](https://github.com/HodeTech/HodeConnect/runs/160200885850) on reliability and security over a broader period.
+
+| Cases | Completed work | Remaining evidence |
+| --- | --- | --- |
+| T03, T09, T12, T15, T17, T46 | M2-09, M2-10 · [Merge comparison](phases/02-hardening/operations.md#pr-4-merge) and [task reconciliation](phases/02-hardening/documentation.md) | Resolve the main quality gate, verify repository enforcement and independent release approval. |
+| T08, T10, T11, T14, T15 | M3-01…03, M3-05 · [Stockholm production access confirmed](phases/03-ses/qualification.md#production-access-granted) and [local console checks](phases/04d-application-access/pr4-review.md) | Verify previous session closure, reconcile the unknown attempt, qualify the isolated account, senders, quotas and feedback. |
+| T39–T48 | [M4c-01…10](phases/04c-platform/README.md) · Staff identity, roles, bilingual workflows, packaging, deployment and restore rehearsals | [Field criteria](#m4c-plan) include corporate identity, independent audit, staff trials, protected promotion and recovery. |
+| T49–T60 | [M4d-01…12](phases/04d-application-access/README.md) · Application access, private infrastructure profile, route selection, limits, connection checks and revocation | [Field criteria](#m4d-plan) include CX23 isolation, private networking, credential renewal, sender and budget evidence, two synthetic clients and independent recovery. |
+
+The 22 completed implementations remain `blocked` for field acceptance. [Product and operating decisions](phases/00-scope/README.md#decision-form), [M4d qualification](phases/04d-application-access/qualification.md) and [bounded rollout approval](../runbooks/rollout.md) remain open. This merge did not deploy a service, enroll a product or authorize sending.
+
+## Main branch review after PR 4
+
+25 December 2026 · M2-09, M2-07, M2-10 · T03, T09, T12, T15–17, T26, T39–46, T58. [Source review, failed run, verification and rollback](phases/02-hardening/operations.md#main-094b3a2). Browser, service, local provider and load checks use synthetic data. Main branch analysis, field tests and release approval remain open.
+
+25 December 2026 · M2-09, M2-10 · T12, T17, T26. [PR #5 follow-up](phases/02-hardening/operations.md#main-094b3a2) preserves ASCII-only comparison references and records the isolated monitoring drill.
+
+## Production onboarding
+
+25 December 2026 · M4d-01, M4d-09, M4d-12, M4d-13, M4-01, M4c-03, M4c-08, M4c-09 · T05, T09, T12, T15, T17, T19, T41, T46, T47, T57, T60. [Management and production route evidence](phases/04d-application-access/production.md) covers the empty installation, closed drafts, separation from the sandbox and synthetic provider controls. The single-owner rehearsal rejects missing mandatory SonarCloud checks even with a successful scan. Live release, production host, continuous renewal, sender approval and restore remain open.
+
+25 December 2026 · M4d-13, M4c-10 · T46, T60. [Single-owner recovery](phases/04d-application-access/production.md#tek-yetkili-kurtarma) passed on disposable PostgreSQL with one eligible pinned administrator and writes closed. Live key custody and host restore remain open.
+
+25 December 2026 · M4d-04, M4d-13 · T52, T60. [Initial field connectivity](phases/04d-application-access/production.md#özel-ağ-deneyi) confirmed staff and inter-host WireGuard traffic and a restart of the new inter-host services. Both criteria remain open pending final ingress, egress, mTLS, host restart and recovery evidence. No production release or product enrollment.
+
+25 December 2026 · M4d-13, M4c-03 · T41, T42, T52, T60. [Directory and field checks](phases/04d-application-access/production.md#personel-dizini) cover local Keycloak 26.8.4 with synthetic accounts, [virtual WebAuthn registration, OIDC login, read-only access and session removal](../../scripts/keycloak/check.mjs), separate management tunnel logins and retrieval of a synthetic encrypted backup. Production WebAuthn, identity revocation, private routing, key custody and database recovery remain open.
+
+25 December 2026 · M4d-05, M4d-13 · T12, T19, T52, T53, T60. [Vault and certificate checks](phases/04d-application-access/production.md#kasa-ve-sertifika-kurtarma) confirmed the field vault reopened after key rotation. The HTTPS constraint tests used a disposable local chain. Both criteria remain open pending external restore, workload access, real client trust and renewal.
+
+25 December 2026 · M4d-13, M4-01 · T09, T15, T19, T60. [PR 5 review](phases/04d-application-access/production.md#pr-5-oturum-yenileme-incelemesi) exercised two-file rotation, failed renewal before transport, release without consuming a send and a single subsequent synthetic handoff. Live renewal remains open.
+
+25 December 2026 · M4d-13, M2-09 · T15, T42, T46. [PR 5 quality review](phases/04d-application-access/production.md#pr-5-kalite-incelemesi) records the six findings against `48c4804`. The local suite passed on macOS with Node 22 and disposable PostgreSQL, including malformed SES expiry. Main branch acceptance requires another analysis after merge.
+
+25 December 2026 · M4d-13, M4c-08 · T46, T60. [Private build](phases/04d-application-access/production.md#kısıtlı-dosya-izinleriyle-imaj) reproduced and corrected the non-root panel import failure under a restrictive build umask. Local container checks do not authorize publication.
+
+25 December 2026 · M4d-13 · T42, T60. [Launcher and renewal follow-up](phases/04d-application-access/production.md#başlatma-ve-yenileme-takibi) separates local test startup from the production requirement to verify credential rotation inside each workload.
+
+26 December 2026 · M4d-03, M4d-07, M4d-13 · T03, T14, T15, T32, T34, T51, T55. [Sender discovery over mTLS](../../test/integration.test.ts) checked `senderAddresses`, required `sender.address`, 403 for missing or unregistered addresses and 409 on a changed choice under the same key. Synthetic delivery only. DNS and real sender authorization remain open.
+
+26 December 2026 · M4d-04, M4d-05, M4d-13, M4c-03, M4c-08, M4c-09, M4-01, M2-09 · T05, T09, T12, T15, T17, T19, T41, T42, T46, T47, T52, T53, T57, T60. [PR 5 review against d738bc1](phases/04d-application-access/production.md#pr-5-review) covers the private host naming and migration sequence, issuer failures before admission to the worker, session invalidation, scoped drafts, single-owner recovery and publication evidence. No production access or live test. Verify protected environments, private DNS, recovery media and main analysis separately.
+
+26 December 2026 · M4d-13, M4-01, M2-09 · T09, T15, T42, T46, T60. [Maintenance review](phases/04d-application-access/production.md#sonarcloud--130524b) covers worker cadence, the session lifetime limit, read-only closed setup history and synthetic browser checks. Check the final PR and merged revision independently.
+
+26 December 2026 · M2-09, M2-11, M4d-13 · T08, T12, T17, T46. [Main comparison](phases/02-hardening/operations.md#main-comparison-for-pr-5) records local retention and signed recovery checks. The PR analysis cannot qualify the eventual main commit.
+
+26 December 2026 · M2-09, M4d-13 · T08, T12, T17, T46. [Scoped restore regression](phases/02-hardening/operations.md#scoped-restore-fixture) reproduced the seed mismatch on 797d3aa. Full queued request equality passed locally before and after restore. The point-in-time rehearsal retained the write lock.
+
+26 December 2026 · M4d-02, M4d-04, M4d-13 · T50, T52, T57. [Management setup](phases/04d-application-access/production.md#ilk-kurulumda-bütçe-ve-ağ) checks fixed and selectable routes, saved proposal limits and the management firewall output. Local evidence only.

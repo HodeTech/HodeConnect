@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+- **26 December 2026 · M4d-13** · [Management setup](docs/roadmap/phases/04d-application-access/production.md#ilk-kurulumda-bütçe-ve-ağ) now shows all three proposed limits with the fixed SES route. The full firewall template documents its required product peer.
+
+- **26 December 2026 · M2-09** · [Restore rehearsal](docs/roadmap/phases/02-hardening/operations.md#scoped-restore-fixture) checks the original sender scope in the decrypted queue before backup and after restore.
+
+- **26 December 2026 · M2-09, M2-11** · [Main comparison](docs/roadmap/phases/02-hardening/operations.md#main-comparison-for-pr-5) preserves the event cleanup guard and adds signed recovery timing cases.
+
+- **26 December 2026 · M4d-13, M2-09** · [SonarCloud follow-up](docs/roadmap/phases/04d-application-access/production.md#sonarcloud--130524b) simplifies worker and demo diagnostics, uses native section semantics and clarifies read-only setup records.
+
+- **26 December 2026 · M4d-13, M4c-03, M4-01, M2-09** · [PR 5 review](docs/roadmap/phases/04d-application-access/production.md#pr-5-review) moves SES renewal ahead of quota reservation, binds releases to the protected environment and check providers, and invalidates sessions on directory changes. Private deployments must append staff 004, refresh grants and sign service 11 / staff 4. Includes alternate sender examples, read-only setup history and keyboard access in the offline console.
+
+- **25 December 2026 · M4d-05, M4d-13** · [Recovery guidance](docs/runbooks/recovery.md#vault-and-certificate-recovery) separates vault reopening, backup restoration and HTTPS trust checks. No application or deployment changes.
+
+- **25 December 2026 · M4d-13** · [Mount a dedicated directory per role](docs/runbooks/rollout.md#continuous-production) to make rotated sessions visible. The local Keycloak rehearsal honors cancellation before container startup.
+
+- **25 December 2026 · M4d-13, M4c-08** · [Panel image verification](docs/engineering/delivery.md#reproducible-checks) covers restricted build permissions and loading the Keycloak reader as the runtime user.
+
+- **25 December 2026 · M4d-13, M2-09** · [PR 5 maintenance review](docs/roadmap/phases/04d-application-access/production.md#pr-5-kalite-incelemesi) separates panel startup from staff jobs and covers invalid SES deadlines. No deployment or schema changes.
+
+- **25 December 2026 · M4d-13, M4-01** · [Production session renewal](docs/runbooks/rollout.md#continuous-production) runs before handoff. Failed refresh leaves unsent work retryable. Validate existing [sender addresses](docs/integrations/ses.md#registered-alternate-senders) before updating.
+
+- **25 December 2026 · M4d-13, M4c-03** · An optional [Keycloak directory reader](docs/runbooks/staff.md#keycloak-dizin-bağlantısı) checks approved staff identities and enrolled authenticators before updating the panel. It requires a separate read-only client. Run `pnpm test:keycloak` for an isolated WebAuthn login and revocation rehearsal. No schema or product API change.
+
+- **25 December 2026 · M4d-04, M4d-13** · [First private connectivity check](docs/roadmap/phases/04d-application-access/production.md#özel-ağ-deneyi) records the scope of the WireGuard and synthetic backup tests and remaining network work before applying the production inventory. No application or client contract changes.
+
+- **25 December 2026 · M4d-13, M4c-10** · [Single-owner staff recovery](docs/runbooks/recovery.md#single-owner-recovery) requires the separate offline key, a fresh directory and evidence of an active permanent administrator suspended by this restore. Use the new recovery transaction. No schema migration or runtime grant change.
+
+- **25 December 2026 · M4d-13, M4c-08** · [Product-selected From addresses](docs/integrations/email.md#aynı-profilden-birden-çok-adres) use `sender.address` when discovery advertises multiple choices. Existing single-address requests are unchanged. Refresh the OpenAPI catalog pin. An optional [single-owner plan](docs/roadmap/phases/04d-application-access/production.md#kurulum-kimlikleri) pins the release key and the GitHub and directory identities. It requires both synthetic and SonarCloud branch checks.
+
+- **25 December 2026 · M4d-13, M4-01** · [Management before onboarding and continuous SES](docs/decisions/0017-production-onboarding.md). `pnpm dev` now opens the offline portal and API console. The old sandbox commands move to `pnpm sandbox` and `pnpm sandbox:check`, `:login` and `:logout`. Production installation, role renewal and product authorization require separate evidence.
+
+- **25 December 2026 · M2-09, M2-07, M2-10** · [Main branch review](docs/roadmap/phases/02-hardening/operations.md#main-094b3a2) covers demo input and output, load cancellation, reproducible SES plans, service and template validation, and the offline console assets. Keep the prototype files together. Git comparison references remain ASCII-only.
+
+- **25 December 2026 · M2-09, M2-10, M4c-01…10, M4d-01…12** · [PR #4 merged](docs/roadmap/acceptance.md#pr-4-merge). All 22 local implementations are on `main`. The [main branch quality gate](docs/roadmap/phases/02-hardening/operations.md#pr-4-merge), field acceptance and production approval remain open.
+
 - **25 December 2026 · M4d-12** · [Template management](docs/integrations/template-library.md) requires the current scope header even for local unbound clients. The portal keeps connection details available across application tabs.
 
 - **25 December 2026 · M4d-12** · [Follow-up checks](docs/roadmap/phases/04d-application-access/pr4-review.md) validate the staff OpenAPI examples and clarify access changes, the last permanent admin and sending pauses.

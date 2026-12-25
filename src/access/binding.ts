@@ -171,7 +171,7 @@ export function verifyBinding(
     end = Date.parse(l.expires);
   if (
     !app.workload ||
-    !app.enabled ||
+    (!app.enabled && app.route.type !== "ses-production") ||
     owner === agent ||
     ((app.environment === "production" || expectedRoot !== undefined) &&
       owner !== expectedRoot) ||

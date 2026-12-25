@@ -86,7 +86,7 @@ Her ortamda proje ve uygulama için varsayılan rota belirle. Gönderici profili
 | Ekran veya deneme | Beklenen davranış |
 | --- | --- |
 | Bağlantı testi | Salt okunur keşif. SES çağrısı ve alıcı yok. |
-| Yerel test | `sink` varsayılanı. Gerçek AWS kimliği gerekmez. `pnpm dev` [sandbox koşulu](../../../../scripts/amazon/aws.mjs) nedeniyle bu hesapla açılamaz. Koşulu kaldırma. |
+| Yerel test | `sink` varsayılanı. Gerçek AWS kimliği gerekmez. `pnpm sandbox` [sandbox koşulu](../../../../scripts/amazon/aws.mjs) nedeniyle bu hesapla açılamaz. Koşulu kaldırma. |
 | Sağlayıcı doğrulaması | Ayrı yetkili M3 ortamında [SES simülatörü](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html). Hız sınırı ve ücret geçerli, günlük SES kotası ve itibar ölçümleri etkilenmez. HodeConnect yerel limiti yine uygulanır. |
 | Gerçek posta kutusu testi | Panelde ayrı ve varsayılan kapalı. Yalnız uygun, yalıtılmış staging ortamında [isimli test](../../../runbooks/ses.md#named-mailbox-tests) politikası, kesin adres, tek niyet, kısa süre, maliyet ve açık onay ile. Sandbox çıkışı bu yolu kendiliğinden açmaz. |
 | İlk ürün | [Mevcut M4 sınırları](../../../../src/delivery/canary.ts) korunur. Tek `alerts` profili, bir izinli şablon, kopya yok, en fazla 25 deneme, en fazla bir saat ve tek eşzamanlı devir. Daha geniş gönderim ayrı karardır. |

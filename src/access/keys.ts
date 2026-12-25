@@ -12,7 +12,7 @@ const manifest = z.strictObject({
   keys: z.record(
     z
       .string()
-      .regex(/^[1-9][0-9]{0,9}$/)
+      .regex(/^[1-9]\d{0,9}$/)
       .refine((n) => Number(n) <= 2147483647),
     material,
   ),
@@ -44,7 +44,7 @@ export function mountedVault(dir: string, intake = false) {
     values.length > 8 ||
     new Set([lookup, ...values]).size !== values.length + 1
   )
-    throw Error("Invalid key inventory");
+    throw new Error("Invalid key inventory");
   return new Vault(
     root,
     current,
@@ -79,6 +79,6 @@ export function databaseBinding(value: string) {
     ((!["127.0.0.1", "[::1]"].includes(uri.hostname) || uri.search) &&
       uri.searchParams.get("sslmode") !== "verify-full")
   )
-    throw Error("Expected a private database binding");
+    throw new Error("Expected a private database binding");
   return value;
 }

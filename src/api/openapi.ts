@@ -37,7 +37,10 @@ function schema<T>(name: string) {
     $ref: "#/components/schemas/" + name,
   });
 }
-type Request = Omit<Submission, "sender" | "expectedScope"> & {
+type Request = Omit<
+  Submission,
+  "sender" | "expectedScope" | "senderAddress"
+> & {
   channel?: "email";
   sender:
     | Sender
@@ -47,6 +50,7 @@ type Request = Omit<Submission, "sender" | "expectedScope"> & {
         application: string;
         environment: string;
         profile: Sender;
+        address?: string;
       };
 };
 const validate = schema<Request>("Submission");
@@ -82,7 +86,8 @@ for (const entry of spec.components.schemas.Submission.properties.template
         const { $ref, ...annotations } = rule;
         const target = String($ref).split("/").at(-1)!;
         const resolved = spec.components.schemas[target];
-        if (!resolved || resolved.$ref) throw Error("Invalid variable schema");
+        if (!resolved || resolved.$ref)
+          throw new Error("Invalid variable schema");
         return [field, { ...resolved, ...annotations }];
       }
       return [field, rule];
@@ -92,7 +97,7 @@ for (const entry of spec.components.schemas.Submission.properties.template
 }
 export function variableSchema(key: string, version: number) {
   const shape = variables.get(key + "/" + version);
-  if (!shape) throw Error("Missing template contract");
+  if (!shape) throw new Error("Missing template contract");
   return structuredClone(shape);
 }
 export const validMessage = schema<Message>("Message");
@@ -109,33 +114,56 @@ export const validProblem = schema<{
   field?: string;
 }>("Problem");
 
-export function submission(body: unknown): Submission {
-  if (!validate(body)) {
-    // Ignore errors from unrelated branches of the sender/template union.
-    // Expose only known top-level names, never an arbitrary input key.
-    const input = body as Partial<Request> | null;
-    if (input && Object.hasOwn(input, "sender") && !validSender(input.sender))
-      invalid("sender");
-    const sender =
-      typeof input?.sender === "string" ? input.sender : input?.sender?.profile;
-    const selected = ["accounts", "billing", "alerts"].indexOf(sender ?? "");
-    for (const error of validate.errors ?? []) {
-      const branch = /^#\/components\/schemas\/Submission\/oneOf\/(\d+)\//.exec(
-        error.schemaPath,
-      );
-      if (branch && Number(branch[1]) !== selected) continue;
-      let field = error.instancePath.split("/")[1];
-      if (!error.instancePath && error.keyword === "required")
-        field = error.params.missingProperty;
-      if (field === "sender" && input?.sender !== undefined) continue;
-      if (
-        field &&
-        Object.hasOwn(spec.components.schemas.Submission.properties, field)
-      )
-        invalid(field);
-    }
-    invalid();
+const senderBranches = new Map<string, number>();
+for (const [
+  index,
+  branch,
+] of spec.components.schemas.Submission.oneOf.entries()) {
+  const variants = branch.properties.sender.oneOf;
+  const name = variants.find((v: { const?: string }) => v.const)?.const;
+  if (
+    !name ||
+    senderBranches.has(name) ||
+    !variants.some(
+      (v: { properties?: { profile?: { const?: string } } }) =>
+        v.properties?.profile?.const === name,
+    )
+  )
+    throw new Error("Invalid sender schema");
+  senderBranches.set(name, index);
+}
+function invalidSubmission(body: unknown): never {
+  // Ignore errors from unrelated branches of the sender/template union.
+  // Expose only known top-level names, never an arbitrary input key.
+  const input = body as Partial<Request> | null;
+  if (input && Object.hasOwn(input, "sender") && !validSender(input.sender))
+    invalid("sender");
+  const sender =
+    typeof input?.sender === "string" ? input.sender : input?.sender?.profile;
+  const selected = senderBranches.get(sender ?? "") ?? -1;
+  return invalidField(selected, input?.sender !== undefined);
+}
+function invalidField(selected: number, hasSender: boolean): never {
+  for (const error of validate.errors ?? []) {
+    const branch = /^#\/components\/schemas\/Submission\/oneOf\/(\d+)\//.exec(
+      error.schemaPath,
+    );
+    if (branch && Number(branch[1]) !== selected) continue;
+    let field = error.instancePath.split("/")[1];
+    if (!error.instancePath && error.keyword === "required")
+      field = error.params.missingProperty;
+    if (field === "sender" && hasSender) continue;
+    if (
+      field &&
+      Object.hasOwn(spec.components.schemas.Submission.properties, field)
+    )
+      invalid(field);
   }
+  invalid();
+}
+
+export function submission(body: unknown): Submission {
+  if (!validate(body)) invalidSubmission(body);
   // The original email intent has no channel field. Both wire spellings
   // must resolve to its existing fingerprint, including on a v1 replay.
   const { sender, channel: _email, ...message } = body;
@@ -145,6 +173,7 @@ export function submission(body: unknown): Submission {
       : {
           ...message,
           sender: sender.profile,
+          ...(sender.address && { senderAddress: sender.address }),
           expectedScope: [
             sender.organization,
             sender.project,

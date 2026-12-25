@@ -94,7 +94,7 @@ export async function resolve(
       [t.s, attempt, outcome, t.now],
     )
   ).rows[0]!.prior;
-  if (!decision) throw Error("Missing attempt ledger");
+  if (!decision) throw new Error("Missing attempt ledger");
   if (decision !== outcome) await review(t, attempt, "settlement");
   return decision;
 }

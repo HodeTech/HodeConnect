@@ -25,6 +25,7 @@ export const proposal = z.strictObject({
     "sink",
     "sink-secondary",
     "ses-canary",
+    "ses-production",
     "ses-simulator",
     "ses-test",
     "ses-sandbox",

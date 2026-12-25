@@ -9,12 +9,13 @@ export const files = [
   "db/staff/002.sql",
   "db/staff/003.sql",
   "db/011.sql",
+  "db/staff/004.sql",
   "db/roles.sql",
   "db/staff/roles.sql",
   "db/reports.sql",
   "db/operator.sql",
 ];
-export const migrationCount = 14;
+export const migrationCount = 15;
 export function migrations(read) {
   const sql = files.map((path) => read(path));
   const digest = (value) => createHash("sha256").update(value).digest("hex");

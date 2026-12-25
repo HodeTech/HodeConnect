@@ -7,6 +7,21 @@ export const locale = z.enum(["en-US", "tr-TR"]);
 export type Locale = z.infer<typeof locale>;
 type Key = Submission["template"]["key"];
 
+// A scheme ending at a colon must start with a letter somewhere in the
+// preceding run. Walk each run once, including for long text without a colon.
+function hasLink(value: string) {
+  if (/https?:|mailto:|www\.|\/\/|@|[\p{L}\p{N}]\.\p{L}{2}/iu.test(value))
+    return true;
+  let scheme = false;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]!;
+    if (ch === ":" && scheme && /\S/u.test(value[i + 1] ?? "")) return true;
+    if (/[a-z]/iu.test(ch)) scheme = true;
+    else if (!/[\d+.-]/u.test(ch)) scheme = false;
+  }
+  return false;
+}
+
 const text = (max: number) =>
   z
     .string()
@@ -15,9 +30,8 @@ const text = (max: number) =>
     .refine(
       (v) =>
         v.trim() === v &&
-        !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]|(?:[a-z][a-z0-9+.-]*:(?=\S)|https?:|www\.|mailto:|\/\/|@|[\p{L}\p{N}]\.\p{L}{2,})/iu.test(
-          v,
-        ),
+        !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u.test(v) &&
+        !hasLink(v),
     );
 const copy = z.strictObject({
   subject: text(120).refine((s) => !/[{}]/u.test(s)),
