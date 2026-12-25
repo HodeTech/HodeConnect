@@ -17,6 +17,7 @@ for peer in staff product link admin; do
     product) octet=20 port=51821 ;;
     link) octet=30 port=51822 ;;
     admin) octet=40 port=51823 remote=10 ;;
+    *) echo "Unexpected WireGuard peer: $peer" >&2; exit 1 ;;
   esac
   file="infra/host/hc-$peer.conf.example"
   if grep -Ei '^[[:space:]]*(SaveConfig|PrivateKey)[[:space:]]*=' "$file" >/dev/null; then exit 1; fi

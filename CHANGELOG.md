@@ -4,7 +4,7 @@
 
 - **26 December 2026 · M2-09** · [Main quality gate](docs/roadmap/phases/02-hardening/operations.md#pr-5-quality-gate) passed after the isolated HTTP lab finding was accepted. Production TLS requirements are unchanged.
 
-- **26 December 2026 · M4d-04, M4d-05, M4d-13** · [Single-host management](docs/runbooks/private.md#management-network) requires separate admin and service peer entries, routes identity TLS by SNI and reserves product access for a later approval. [Field checks](docs/roadmap/phases/04d-application-access/production.md#saha-geçişi) cover private DNS, certificate delivery and a synthetic physical database restore.
+- **26 December 2026 · M4d-04, M4d-05, M4d-13** · [Single-host management](docs/runbooks/private.md#management-network) requires separate admin and service peer entries, routes identity TLS by SNI and reserves product access for a later approval. [Field checks](docs/roadmap/phases/04d-application-access/production.md#saha-geçişi) cover private DNS, certificate delivery and a synthetic point-in-time database restore. Host checks reject unrecognized peer names.
 
 - **26 December 2026 · M4d-13** · [Management setup](docs/roadmap/phases/04d-application-access/production.md#ilk-kurulumda-bütçe-ve-ağ) now shows all three proposed limits with the fixed SES route. The full firewall template documents its required product peer.
 
