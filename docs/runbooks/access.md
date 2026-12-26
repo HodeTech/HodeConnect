@@ -13,10 +13,10 @@
 
 ## Müdahale sırası
 
-Aşağıdaki örnek yeni kurulmuş bir test servisi ve sırasıyla 0, 1, 2 revizyonlarını varsayar. **Her değişiklikten önce güncel revizyonu tekrar oku.** Olay numarası gerçek süreçte onaylı bir kayda işaret etmelidir. Araç kaydın içeriğini doğrulamaz.
+Aşağıdaki örnek yeni kurulmuş bir test servisi ve sırasıyla 0, 1, 2 revizyonlarını varsayar. **Örnekteki kapsamı yetkili test kaydınla değiştir. Her değişiklikten önce güncel revizyonu tekrar oku.** Olay numarası gerçek süreçte onaylı bir kayda işaret etmelidir. Araç kaydın içeriğini doğrulamaz.
 
 ```sh
-scope='hodetech/relavium/identity/development'
+scope='hodetech/sample/backend/development'
 pnpm control status "$scope"
 pnpm control pause "$scope" 0 INC-104
 pnpm control status "$scope"

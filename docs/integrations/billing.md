@@ -22,6 +22,6 @@ Aşağıdaki sentetik örnek varsayılan gönderen ve `validitySeconds` tanıml�
 
 ## Ürün kuralları
 
-İş anahtarını hesap, dönem ve bildirim türüyle ilişkilendirin. Tutarı kuruş gibi en küçük birimde hesaplayın. Zamanlama açıksa UTC sendAt kullanın ve expiresAt değerini daha ileriye koyun. Plan değişirse önceki niyeti iptal edip sonucunu uzlaştırın. Ödeme durumunu e-posta teslimatından türetmeyin.
+İş anahtarını hesap, dönem ve bildirim türüyle ilişkilendirin. Tutarı kuruş gibi en küçük birimde hesaplayın. Zamanlama açıksa `sendAt` ve `expiresAt` için UTC saniyelerini kullanın. `expiresAt` gönderim anından sonra olmalı ve hatırlatmanın anlamlı kaldığı son zamanı aşmamalıdır. Plan değişirse önceki niyeti iptal edip sonucunu uzlaştırın. Ödeme durumunu e-posta teslimatından türetmeyin.
 
 İçeriği ortak yönetmek isterseniz [şablon oluşturun](template-library.md), yayını keşfedin ve `content` yerine `template` kullanın. Kabul yanıtı kaybolursa [niyet sorgusu](operations.md) yapın. Alıcı sonucunu [olaylardan](events.md) izleyin.

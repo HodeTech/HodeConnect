@@ -4,7 +4,7 @@
 
 ## Doğrudan gönderim
 
-Aşağıdaki sentetik örnek varsayılan gönderen ve `validitySeconds` tanımlı bir bağlantı içindir. Gerekirse [göndereni ve son geçerliliği](v2.md) açıkça ekleyin. `POST /v2/messages/validate` ile denetleyin. Gönderimde `POST /v2/messages` ve [kalıcı iş anahtarı](product.md) kullanın.
+Aşağıdaki sentetik örnek varsayılan gönderen ve `validitySeconds` tanımlı bir bağlantı içindir. Gerçek akışta [göndereni ve son geçerliliği](v2.md) seçerken kodun bitişini aşmayan mutlak `expiresAt` değerini ilk isteğe ekleyin. Bu zaman gönderim için son sınırdır. Alıcıya varış zamanı garanti edilmez. Kodu kullanan ürün geçerliliği ayrıca kontrol etmelidir. `POST /v2/messages/validate` ile denetleyin. Gönderimde `POST /v2/messages` ve [kalıcı iş anahtarı](product.md) kullanın.
 
 ~~~json
 {

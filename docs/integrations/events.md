@@ -2,7 +2,7 @@
 
 Olaylar için `GET /v2/events`, güncel durum için `GET /v2/messages/{id}` kullan. [Kabul makbuzunu](v2.md) ve her alıcının mesaj kimliğini sakla.
 
-**Sözleşme** · [GET /v2/events](../../contracts/v2.openapi.json), `events.read`. Bu anahtar tek başına mesaj durumunu okuyamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
+**Sözleşme** · [GET /v2/events](../../contracts/v2.openapi.json), `events.read`. Her olay o revizyondaki mesajı içerir. Bu anahtar tek başına güncel durumu sorgulayamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
 
 [Kopyalı bildirimde](../integration.md#uygulama-ve-kopyalar) `recipients[].messageId` ile olayın `message.id` değerini eşleştir. Bir kopyanın teslim edilmesi asıl mesajın teslim edildiğini göstermez. Alıcıya özel eylemlerde kalıcı ürün işlem kimliğine ürünün alıcıya ait işlem kimliğini dahil et. Tüm bildirim için tek seferlik eylemleri kopya başına tekrarlama.
 
@@ -12,10 +12,37 @@ Olaylar için `GET /v2/events`, güncel durum için `GET /v2/messages/{id}` kull
 
 Kalıcı teslimat takibi ve dış eylemler için aynı uygulama kapsamında düzenli okuma yapan bir arka plan işçisi çalıştır. Gönderim yanıtını bekleyen kullanıcı isteğini olay döngüsüne bağlama. Olaylar uygulama ve ortam düzeyindedir. Bir son kullanıcı tüm akışı görmemeli.
 
-- İlk çağrı `GET /v2/events?limit=50`. `limit` 1–100, varsayılan 50. Sonraki çağrıda aynı sürüm ve yola `?after=<nextCursor>&limit=50` ekle. İmleci opak değer olarak URL parametresine kodla. Kendin üretme, çözmeye çalışma veya başka kapsama taşıma.
+- İlk çağrı `GET /v2/events?limit=50`. İmleçsiz okuma saklanan en eski olaydan başlar. Önceden silinen olayları geri getirmez. `limit` 1–100, varsayılan 50. Sonraki çağrıda aynı sürüm ve yola `?after=<nextCursor>&limit=50` ekle. İmleci opak değer olarak URL parametresine kodla. Kendin üretme, çözmeye çalışma veya başka kapsama taşıma.
 - Yanıtta `items[]` ve `nextCursor` bulunur. Her kayıt `eventId`, `kind`, `recordedAt` ve o sürümdeki `message` görünümünü taşır. `kind` olayın nedenini, `message.state` teslimat durumunu belirtir. Örneğin `feedback` tek başına teslimat anlamına gelmez. [Durum tablosunu](email.md) uygula.
-- Sayfa doluysa işledikten sonra devam et. Boş sayfada da imleci kaydet, bekle ve aynı okuyucuyla sürdür. Bekleme aralığını gecikme hedefine göre belirle. Olayların saklama süresi 7 gündür. [En son başarılı kayıt zamanını izle](observability.md).
+- Sayfa doluysa işledikten sonra devam et. Boş sayfada da imleci kaydet, bekle ve aynı okuyucuyla sürdür. Bekleme aralığını gecikme hedefine göre belirle. Yedi günden eski olayların hâlâ bulunacağına güvenme. [En son başarılı kayıt zamanını izle](observability.md).
 - **Olay kabul yanıtından önce geldiyse** henüz eşleşmemiş olayı aynı işlemde kapsam ve mesaj kimliğiyle kalıcı beklemeye al. İmleci ancak güvenli kayıt gerçekleşince ilerlet. Ürün niyeti ve alıcı doğrulanınca olayı yeniden değerlendir. Önceden kaydettiğin `eventId` bu değerlendirmeyi engellememeli. Eşleşme yoksa dış eylem üretme. Bekleme uzarsa operasyon incelemesi aç.
+
+### İlk sayfa örneği
+
+[Örnek makbuzdaki](v2.md#makbuzu-iş-kaydına-bağlama) `to[0]` için kabul olayı aşağıdaki gibi görünür. Bu örnekteki imleç temsilidir. Sonraki istekte sunucunun verdiği gerçek değeri kullan.
+
+~~~http
+HTTP/1.1 200 OK
+X-Request-Id: req_ABCDEFGHIJKLMN0123456789
+Content-Type: application/json
+
+{
+  "items": [{
+    "eventId": "evt_0123456789abcdefghijklmn",
+    "kind": "admission",
+    "recordedAt": "2030-02-03T10:00:00Z",
+    "message": {
+      "id": "msg_abcdefghijklmn0123456789",
+      "state": "queued",
+      "acceptedAt": "2030-02-03T10:00:00Z",
+      "updatedAt": "2030-02-03T10:00:00Z",
+      "expiresAt": "2030-02-03T10:10:00Z",
+      "revision": 1
+    }
+  }],
+  "nextCursor": "AQIDBAUGBwgJCgsMDQ4PEA"
+}
+~~~
 
 ## Ürün veritabanındaki kayıtlar
 
@@ -59,7 +86,7 @@ commit
 
 **Aynı nesilde kurtarma.** `410` durumunda önce takip ettiğin mesaj kimliklerini `messages.read` yetkisiyle sorgula, ardından en eski tutulan sayfadan başlayarak örtüşen olayları işle, en yüksek sürümü koru ve açık kalan boşluğu kaydet. Bir durum sorgusu kayıp tüm olayların yeniden oluşturulmasını garanti etmez. Tanınmayan bir durum otomatik yeniden gönderim başlatamaz.
 
-**Veritabanı geri yüklendiğinde** eski imleç yeniden kullanılmış bir konuma işaret edebilir. `410` bekleme. [Kurtarma planına](../runbooks/recovery.md) göre özgün sıra kurtarılamıyorsa gönderimi ve dış eylemleri kapalı tut.
+**Veritabanı geri yüklendiğinde** eski imleç yeniden kullanılmış bir konuma işaret edebilir. `410` bekleme. [Kurtarma planına](../runbooks/recovery.md) göre gönderimi ve dış eylemleri kapalı tut. Eksik makbuzları ve kabulden önce kaydedilen iptal engellerini [iş kayıtlarıyla](operations.md#kayıp-makbuzun-doğrulanması) uzlaştır.
 
 1. Operasyon ekibiyle her kapsam için yeni bir akış nesli belirle. Nesli tüketicide sakla. API imlecinde bu alan yoktur. Eski okuyucuları durdur ve eski imleci, olay kümesini ve mesaj sürümü eşiğini yeni nesle taşıma.
 2. Her abone için izlenen tüm mesajları `messages.read` ile sorgula. Geri yüklenen durumu eski eşikle karşılaştırmadan başlangıç olarak kabul et. Örneğin eski sürüm 8, geri yüklenen sürüm 5 ise 5’i kaydet. 4. sürümdeki olay görünümü değiştirmez, 6. sürümdeki olay günceller. Her iki olayın da bekleyen eylemlerini değerlendir. Bulunamayan veya çelişkili kayıtları ayır. Yeniden gönderim başlatma.

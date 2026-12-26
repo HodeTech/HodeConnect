@@ -19,8 +19,9 @@ Her uygulama ve ortam ayrı bir kapsamdır. HodeConnect’e birden fazla servis 
 | Yeni iş tipi veya değişken | Hazır gövdede ürün kendi modelini yönetir. Yönetilen içerikte yeni bir anahtar veya sözleşme sürümü tanımlayın. Gönderen sınıfı ve profil izinleriyle eşleştirin |
 | Zamanlama, kopya, yanıt adresi veya dosya | `GET /v2/capabilities` ile `schedule`, `copies`, seçili göndericinin `replyProfiles` ve `assets` alanlarını denetleyin. Dosya yolu yalnız yetkili yerel deneme ortamındadır. SES’te ek veya satır içi dosya kullanmayın |
 
-v2'de gönderici adresleri önceden doğrulanır. Aynı profilde birden çok adres varsa seçim kuralını uygulamada belirleyin. İşletme kotası isteğe bağlıdır. Kapalıysa da teknik kapasite, sağlayıcı sınırları ve maliyet izleme devam eder.
+Önce bağlantı türünü doğrulayın. [Yalnız yönetim kurulumu](../runbooks/private.md#m4e-17--product-activation) uygulama taslağı kaydedebilir. Bu kurulumda ürün API’si açılmaz. Ürün dağıtımında sentetik `sink` veya ayrıca onaylanmış `ses-production` yolu kullanılır. İsteğin içinde sağlayıcı seçilmez.
 
+Canlı gönderici adresleri önceden doğrulanır. Aynı profilde birden çok adres varsa seçim kuralını uygulamada belirleyin. İşletme kotası isteğe bağlıdır. Kapalıysa da teknik kapasite, sağlayıcı sınırları ve maliyet izleme devam eder.
 
 ## 2. İki ekip arasında teslim
 

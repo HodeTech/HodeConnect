@@ -16,9 +16,18 @@ Bu kurallar uygulama işçisine aittir. Kararı önce **işlem türüne**, sonra
 | Kimlik var ve durum `unknown` | Sağlayıcı sonucu belirsizdir. Olayları izleyip operasyon kaydı aç. İlişkili sonraki işlemleri beklet | Otomatik tekrar, yeni anahtar, farklı adres veya ikinci sağlayıcı kullanma |
 | Kimlik var ve son kullanıcı iptal istedi | Ürün iznini hemen güncelle. İptali kalıcı kayda al. İptal edilebilir her mesajı ayrı işle | İptal tamamlanmadan üründe “iptal edildi” gösterme. Bağlantı ve kod geçerliliğini ürün sunucusunda bağımsız kaldır |
 
-**Yanıt kaybı.** `messages.read` ile `POST /v2/submissions/lookup` kullan. Gövde yalnız `{"key":"<özgün-tekilleştirme-anahtarı>"}` içerir. Aynı anahtarı başlığa ekleme. Bu sorgu ilk kabul makbuzunu veya iptal engelini döndürür. Güncel durumu her `messageId` için ayrıca oku. 404 geç gelen ilk kabulü dışlamaz. Yalnız iş hâlâ yetkili, geçerli ve iptal edilmemişse özgün gönderimi aynı anahtarla tekrarla. Süre bitince gönderim yerine yalnız sorgu ve uzlaştırma yap. Keşifteki `retentionDays` dolmadan incelemeyi tamamla.
+### Kayıp makbuzun doğrulanması
 
-**İptal.** Tek alıcı için gövdesiz `POST /v2/messages/{id}/cancel` kullan. Tüm niyeti durdurmak veya belirsiz kabulü önlemek için `messages.cancel` ile `POST /v2/submissions/cancel` çağır. Gövde sorguyla aynıdır. Henüz kabul yoksa `{"cancelled":true}` döner ve aynı anahtar için engel oluşur. Kabul varsa her alıcının sonucunu kontrol et. Bir kısmı aktarılmış olabilir. İptal yanıtı kaybolduysa durumları uzlaştır ve gerekiyorsa aynı iptali tekrarla. Yeni anahtar üretme.
+`messages.read` ile `POST /v2/submissions/lookup` kullan. Gövde yalnız `{"key":"<özgün-tekilleştirme-anahtarı>"}` içerir. Aynı anahtarı başlığa ekleme. Bu sorgu ilk kabul makbuzunu veya iptal engelini döndürür. Güncel durumu her `messageId` için ayrıca oku. 404 geç gelen ilk kabulü dışlamaz. Yalnız iş hâlâ yetkili, geçerli ve iptal edilmemişse özgün gönderimi aynı anahtarla tekrarla. Süre bitince gönderim yerine yalnız sorgu ve uzlaştırma yap. Keşifteki `retentionDays` dolmadan incelemeyi tamamla.
+
+[Referans istemcide](../../scripts/integration/email.ts) `reader.lookup(job.key, job.body)` çağrısının ikinci parametresi yerel doğrulama içindir. Makbuzdaki alıcı sayıları, rol ve sıra, içerik seçimi ve açıkça belirtilmiş son tarih gibi bilgileri özgün istekle karşılaştırır. Makbuz alıcı adreslerini veya gövdeyi içermez. Bu kontrol hangi adrese hangi metnin gittiğini tek başına kanıtlamaz.
+
+- İlk denemeden önce niyet, anahtar ve sıralı alıcı eşlemesini kaydet. Belirsiz kayıt için gereken şifreli gövdeye yalnız izin verilen süre boyunca eriş. Kabul kesinleşince veya saklama sınırına ulaşınca artık tutulmaması gereken içeriği temizle.
+- İçerik silindiyse yapay gövde oluşturma. REST sorgusunu yalnız anahtarla yap ve sonucu önceden saklanmış asgari eşleme ve seçim bilgileriyle karşılaştır. Güvenilir eşleme yoksa alıcıya özel işlemleri durdur ve incelemeye al. Sürenin dolması veya içeriğin silinmesi yeni bir gönderime izin vermez.
+
+### Mesaj iptali ve saklama
+
+Tek alıcı için gövdesiz `POST /v2/messages/{id}/cancel` kullan. Tüm niyeti durdurmak veya belirsiz kabulü önlemek için `messages.cancel` ile `POST /v2/submissions/cancel` çağır. Gövde sorguyla aynıdır. Henüz kabul yoksa `{"cancelled":true}` döner ve aynı anahtar için engel oluşur. Kabul varsa her alıcının sonucunu kontrol et. Bir kısmı aktarılmış olabilir. Toplu iptalde `409 too_late` dönerse makbuzdaki tüm alıcılarla sonuçlar eşleştirilememiş olabilir. Durumları tek tek kontrol et ve eksik olanları incelemeye al. İptal yanıtı kaybolduysa durumları uzlaştır ve gerekiyorsa aynı iptali tekrarla. Yeni anahtar üretme.
 
 **Eski işleri yeniden başlatmadan önce.** [Saklama süresi](../../src/storage/retention.ts) keşifteki `retentionDays` ile belirtilir ve şu anda 32 gündür. Kabul ve son değişiklik üzerinden bu süre tüm alıcılarda geçmeden, her mesaj son duruma ulaşmadan ve geçerlilik bitmeden grup ile makbuzu temizlenmez. Kabul öncesi iptal engelinin süresi oluşturulmasından itibaren hesaplanır. Bu eşikler kalıcı tekilleştirme garantisi vermez. Süreyi aşmış bir işte `404` görürsen gönderimi durdur ve ürün kayıtlarıyla uzlaştır. Aynı anahtarı yeni bir iş için kullanma.
 
@@ -30,14 +39,25 @@ Bu kurallar uygulama işçisine aittir. Kararı önce **işlem türüne**, sonra
 | --- | --- | --- |
 | Keşif ve durum okuma | Kapsam, beklenen hak, mesaj kimliği | Sınırlı yeniden oku. Yeni erişimle eski mesajın kapsamını değiştirme |
 | Mesaj kabulü | İş anahtarı, `Idempotency-Key`, serileştirilmiş gövde, tüm alıcıların sırası ve son zaman | Sonucu doğrula. İstemci yarım bir `202` aldıysa veya veritabanına yazamadan çöktüyse belirsiz kabul yolunu kullan |
-| Tek mesajın iptali | Aynı mesaj kimliği. Gövdesiz ve anahtarsız POST | Durumu oku. Gerekiyorsa aynı iptali tekrarla. Tekrar iptal `200` olabilir. `409 too_late` sonrasında güncel sonucu izle |
+| Tek mesajın iptali | Aynı mesaj kimliği. Gövdesiz POST. `Idempotency-Key` gönderme | Durumu oku. Gerekiyorsa aynı iptali tekrarla. Tekrar iptal `200` olabilir. `409 too_late` sonrasında güncel sonucu izle |
 | Olay sayfası | Aynı kapsam, tüketici, nesil, `after` ve `limit` | İşlem tamamlanmadıysa aynı konumdan oku. İlk sayfada `after` yok. Konumu yalnız tam sayfa ile birlikte kaydet |
 | Panel bağlantı kontrolü | Denetim kaydı, kapsam, tek yetki ve eşleşmiş sertifika | Kayıp yanıtta önce operatör panelden kontrol eder. Kullanılmış adımı otomatik tekrarlama. [Yeni denetim](network.md) gerekebilir |
 | Şablon yönetimi | Kimlik, düzenlenen yerel kopya, beklenen revizyon ve hedef sürüm | Yazma yanıtı kaybolduysa başlık kaydını, geçmişi ve sürüm içeriğini oku. Etkin sürümü karşılaştır. Yeni etiketle otomatik üzerine yazma |
 
 ## 3. HTTP karar tablosu
 
-HodeConnect’in [v2](../../contracts/v2.openapi.json) hata zarflarında `code`, `requestId` ve bazen `field` bulunur. Örnek bir geçici ret için sunucu `429` ve `Retry-After: 30` başlığı ile `{"code":"throttled","requestId":"req_01ABC"}` dönebilir. Ağ geçidi hatasında veya zaman aşımında zarf gelmeyebilir. Ham hatayı son kullanıcıya aktarma.
+HodeConnect’in [v2](../../contracts/v2.openapi.json) hata zarflarında `code`, `requestId` ve bazen `field` bulunur. API yanıtındaki `X-Request-Id` hata gövdesindeki kimlikle aynıdır. Örnek bir geçici ret aşağıdaki gibidir.
+
+~~~http
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/json
+X-Request-Id: req_0123456789abcdefghijklmn
+Retry-After: 30
+
+{"code":"throttled","requestId":"req_0123456789abcdefghijklmn"}
+~~~
+
+Bu yanıtın [örnek günlük kaydını](observability.md#günlükler-ve-izler) incele. Ağ geçidi hatasında veya zaman aşımında zarf gelmeyebilir. Ham hatayı son kullanıcıya aktarma.
 
 | Sonuç | Uygulama kararı | Sorumlu ve yeniden başlama koşulu |
 | --- | --- | --- |

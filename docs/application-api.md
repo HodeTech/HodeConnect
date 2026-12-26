@@ -17,11 +17,12 @@ Uygulama sunucuları için tek sözleşme **REST v2**. [OpenAPI 3.1](../contract
 | `POST /v2/messages` | `messages.write`. 202 kalıcı kabulü gösterir. Üstteki `id` niyetin `sub_` kimliğidir. Her `recipients` satırında `role`, sıfır tabanlı `index` ve `messageId` saklayın. Durumu `msg_` kimliğiyle okuyun |
 | `POST /v2/submissions/lookup` | `messages.read` ve gövdede `{"key":"34172c01-bcc4-4fd6-b608-04c714fa44a3"}`. Örnekteki değeri kendi tekilleştirme anahtarınızla değiştirin. Kayıp makbuzu okur. 404 geç gelen ilk kabulü dışlamaz |
 | `POST /v2/submissions/cancel` | `messages.cancel` ve aynı anahtar gövdesiyle, kabul yoksa engel kaydı, varsa her mesajın sonucu. Aktarılmış mesajı geri çağırmaz |
-| `GET /v2/messages/{id}`, `POST /v2/messages/{id}/cancel` | Sırasıyla `messages.read` ve `messages.cancel`. Tek alıcıyı izleyin veya gövdesiz iptal edin |
+| `GET /v2/messages/{id}` | `messages.read`. Tek alıcının güncel durumunu okuyun |
+| `POST /v2/messages/{id}/cancel` | `messages.cancel`. Tek alıcı için gövdesiz, `Idempotency-Key` olmadan iptal isteyin |
 | `GET /v2/events` | `events.read`. `after` ve `limit` ile [olay tüketimi ve kurtarma](integrations/events.md) kurallarını uygulayın |
 
 ## Kabul, hata ve kurtarma
 
-[İstek ve makbuz örnekleri](integrations/v2.md) ile başlayın. HTTP `202` kabulü, `delivered` alıcı sunucusuna teslimi gösterir. [Hata yanıtlarında](integrations/operations.md) `code`, `requestId` ve varsa `field` kullanın. Gövdeyi tanı günlüklerine yazmayın. Özgün gövde ve anahtarı ağ çağrısından önce [şifreli iş kaydına](integrations/product.md) alın. Tekrar için gövdeyi yalnız ilk kabul netleşene veya özgün süre dolana kadar saklayın. Sonrasında uzlaştırma için gerekli kimlikleri ve anahtarı veri saklama politikanıza göre koruyun. Yanıt kaybında özgün anahtarla sorgulayın. Son tarih geçince gönderimi tekrarlamayın.
+[İstek ve makbuz örnekleri](integrations/v2.md) ile başlayın. HTTP `202` kabulü, `delivered` alıcı sunucusuna teslimi gösterir. [Hata yanıtlarında](integrations/operations.md) `code`, `requestId` ve varsa `field` kullanın. Gövdeyi tanı günlüklerine yazmayın. Özgün gövde ve anahtarı ağ çağrısından önce [şifreli iş kaydına](integrations/product.md) alın. Yanıt kaybında özgün anahtarla sorgulayın. Son tarih geçince gönderimi tekrarlamayın. [Örnek istemcinin makbuz kontrolü](integrations/operations.md#kayıp-makbuzun-doğrulanması) için gerekebilecek şifreli gövdeyi ve alıcı eşlemesini ürünün veri saklama politikası içinde yönetin.
 
 [Olay okuyucusunda](integrations/events.md) tam sayfayı ve imleci atomik kaydedin. Geri yüklemede yeni akış nesli açın, daha düşük revizyon dahil yetkili görünümü yeniden kurun ve her aboneyi açmadan önce bekleyen eylemleri bağımsız uzlaştırın.

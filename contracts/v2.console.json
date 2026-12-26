@@ -205,9 +205,9 @@
     },
     "assetStatus": {
       "summary": "Ek durumunu sorgula",
-      "description": "Dosya içeriğini döndürmez. Yalnız ready durumunda kullanılabilir.",
+      "description": "Durumu, kimliği ve son tarihi okuyun. Dosyayı yalnız ready durumunda iletiye ekleyin.",
       "x-hodeconnect-console": {
-        "hint": "Dosya içeriğini döndürmez. Yalnız ready durumunda kullanılabilir.",
+        "hint": "Durumu, kimliği ve son tarihi okuyun. Dosyayı yalnız ready durumunda iletiye ekleyin.",
         "permission": "messages.write",
         "fields": {
           "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
@@ -370,9 +370,9 @@
     },
     "cancelSubmission": {
       "summary": "Gönderimi iptal et",
-      "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa bu anahtarla ileride gönderimi de önler.",
+      "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller.",
       "x-hodeconnect-console": {
-        "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa bu anahtarla ileride gönderimi de önler.",
+        "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller.",
         "permission": "messages.cancel",
         "fields": {
           "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
@@ -429,9 +429,9 @@
     },
     "events": {
       "summary": "Olayları oku",
-      "description": "İmleçle ilerleyin. 410 sonrasında izlenen mesajları uzlaştırın.",
+      "description": "Her sayfayı imleciyle birlikte kaydedin. 410 sonrasında izlenen mesajları ve bekleyen işlemleri uzlaştırın.",
       "x-hodeconnect-console": {
-        "hint": "İmleçle ilerleyin. 410 sonrasında izlenen mesajları uzlaştırın.",
+        "hint": "Her sayfayı imleciyle birlikte kaydedin. 410 sonrasında izlenen mesajları ve bekleyen işlemleri uzlaştırın.",
         "permission": "events.read",
         "fields": {
           "after": "after",

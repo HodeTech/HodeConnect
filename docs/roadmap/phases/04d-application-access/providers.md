@@ -2,6 +2,8 @@
 
 M4d-07, M4d-08, M4d-09 · T06, T11, T13–15, T18, T19, T55–57 · 25 Aralık 2026 · Yerel uygulama, kaynak incelemesi ve saha koşulları. Alan adı sahibi, teslimat, operasyon ve finans. [Mevcut sağlayıcı sınırı](../../../providers.md) ve [M3 kaydı](../03-ses/qualification.md#production-access-granted).
 
+**Uygulama sınırı · REST v2.** Aşağıdaki çok sağlayıcılı akış bir tasarım hedefidir. [Geçerli mesajlaşma ayarlarında](../../../../src/messaging/settings.ts) sentetik `sink` ve `ses-production` desteklenir. İkinci bir gerçek sağlayıcıya geçiş henüz uygulanmadı. Ürün [özel API](../../../integrations/network.md) üzerinden konuşur. Gönderici ve sağlayıcı DNS kayıtları ürünün bağlantı adresinden bağımsızdır.
+
 ## Hostinger’ı her geçişte değiştirmek gerekir mi?
 
 **İki sağlayıcı da aynı gönderici için önceden doğrulanmışsa hayır.** Ürün hep HodeConnect’in özel API’sine gelir. Yönetici yalnız uygun sağlayıcılar arasından seçim yapar. İlk defa bir sağlayıcı veya gönderici alan adı eklerken gerekli DNS kayıtları yine yayımlanır. Kayıt değişimi, anahtar yenileme, doğrulama kaybı veya hizmetten çıkış ayrıca yönetilir.

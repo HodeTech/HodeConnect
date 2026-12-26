@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 27 December 2026 · M4e-16 · Integration documentation
+
+- Aligned the [REST v2 guides](docs/integrations/README.md) and linked operating procedures with effective permissions, discovery output, publication checks, receipt retention, recovery and alert scope. The example keeps the public reference separate from the private idempotency key.
+- [OpenAPI](contracts/v2.openapi.json) exposes required permissions in standard descriptions, response request IDs, the authentication challenge and the event page default. [Offline checks](docs/roadmap/phases/04e-messaging/qualification.md#rehber-ve-bağlantı-incelemesi) exercise the use cases, catalog and documentation links. No service protocol or database change.
+
 ### 27 December 2026 · M4e · Breaking product API change
 
 - [M4e-01, 08, 13, 16, 17](docs/roadmap/phases/04e-messaging/qualification.md#tek-ürün-apisi) retire the first product API. Use [REST v2](docs/integrations/README.md) throughout. Provision scoped credentials explicitly. No redirects, implicit retries or automatic conversion of previous work.

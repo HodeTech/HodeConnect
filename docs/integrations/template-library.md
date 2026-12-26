@@ -37,7 +37,7 @@ Göndericinin `GET /v2/capabilities` yanıtında `content` listesinde `template`
 
 İşlem sırası ile içerik numarası farklı amaçlara hizmet eder. `{"action":"list","q":"report"}` başlıkları getirir. Sonraki sayfa için aynı `q` ve yanıttaki `nextCursor` değerini `after` alanında kullanın. `{"action":"history","key":"report","contractVersion":1}` en yeni 50 işlemi döndürür. Daha eskileri okumak için son satırın `revision` değerini `before` alanına verin. Geçmiş satırındaki `content` sayısı, `version` ve `publish` isteklerinin `contentVersion` alanına karşılık gelir. Kaynaklar ve durum değişimleri [hm_design](../../db/012.sql) tablosunda tutulur. Uygulamalar veritabanına doğrudan bağlanmaz.
 
-**Taslak ile yayını ayırt edin.** Yukarıdaki örnekte ikinci taslağı kaydettiğinizde yönetim kimliğinin `list` sonucunda `action: "draft"`, `revision: 3` ve `contentVersion: 3` görünür. Yazıcı aynı anda `GET /v2/templates/report/1` üzerinden hâlâ `action: "publish"`, `revision: 2` ve `contentVersion: 1` görür. Yeni yayına kadar gönderim sürümünü yönetim listesinden seçmeyin. Henüz yayınlanmamış, kapatılmış, arşivlenmiş veya uygun göndericisi kalmamış sözleşme yazıcı listesinde yer almaz. Bu durumda tek sözleşme sorgusu `404 missing` döndürür.
+**Taslak ile yayını ayırt edin.** Yukarıdaki örnekte ikinci taslağı kaydettiğinizde yönetim kimliğinin `list` sonucunda `action: "draft"`, `revision: 3` ve `contentVersion: 3` ve `publishedVersion: 1` görünür. Etkin yayın yoksa `publishedVersion` değeri `null` olur. Yazıcı aynı anda `GET /v2/templates/report/1` üzerinden hâlâ `action: "publish"`, `revision: 2` ve `contentVersion: 1` görür. Yeni yayına kadar gönderim sürümünü yönetim listesinden seçmeyin. Henüz yayınlanmamış, kapatılmış, arşivlenmiş veya uygun göndericisi kalmamış sözleşme yazıcı listesinde yer almaz. Bu durumda tek sözleşme sorgusu `404 missing` döndürür.
 
 ### Seçim, hata ve geri dönüş
 
@@ -52,9 +52,15 @@ Göndericinin `GET /v2/capabilities` yanıtında `content` listesinde `template`
 
 `templates.manage` ayrı bir hizmet kimliğidir. Gönderici listesini bu anahtarla alamazsınız. İzinli sınıfı yazma kimliğinin keşfinden veya uygulama yöneticisinden öğrenin. Tasarım kaynağı ve önceki sürümler veritabanında açık metindir. Kişisel bilgiyi, parolayı veya gerçek örnek veriyi kaynakta, varsayılanlarda ya da koşul sabitlerinde tutmayın. Her dilde koşulsuz içerik bırakın. Önizleme değişkenleri ve metni sınar. Seçilen başlıklar, dosyalar ve tüm alıcılarla ayrıca gönderim doğrulaması yapın.
 
-`draft`, `publish`, `disable` ve `archive` işlemlerinde `operation` olarak yeni bir UUID verebilirsiniz. Ağ kesilirse aynı kimlik, işlem numarası ve gövdeyle tekrar edin. Değişen istek için `409` beklenir. Yazma yanıtı `key`, `contractVersion`, `contentVersion`, `revision` ve `action` alanlarını içerir. `list` ile son taslak ve `publishedVersion` ayrımını izleyin. `history` için `key` ve `contractVersion` gönderin. Yanıtta `history` ve `more` vardır. Sonraki sayfa için son `revision` değerini `before` olarak verin. Aktör hizmet kimliğidir. Panelde insan aktörünü işlem kaydıyla eşleştirin.
+`draft`, `publish`, `disable` ve `archive` işlemlerinde `operation` olarak yeni bir UUID verebilirsiniz. Ağ kesilirse aynı kimlik, işlem numarası ve gövdeyle tekrar edin. Aynı `operation` değeri farklı gövdeyle veya değişmiş yönetim belirteciyle kullanılırsa `409 conflict` alınır. Belirteç yenilendiyse önce `list`, `history` ve gerekirse `version` ile kayıtlı değişikliği doğrulayın. Sonuç belirsizken yeni işlem başlatmayın. Yazma yanıtı `key`, `contractVersion`, `contentVersion`, `revision` ve `action` alanlarını içerir. `list` ile son taslak ve `publishedVersion` ayrımını izleyin. `history` için `key` ve `contractVersion` gönderin. Yanıtta `history` ve `more` vardır. Sonraki sayfa için son `revision` değerini `before` olarak verin. Aktör hizmet kimliğidir. Panelde insan aktörünü işlem kaydıyla eşleştirin.
 
-`disable` ve `archive` bekleyen sürümleri geri çeker. Sonraki işçi taramasında veya devir kontrolünde durumun değiştiğini doğrulayın. Sağlayıcıya devredilmiş ileti geri çağrılamaz. Arşiv sonrasında aynı sözleşme sürümünü yeniden kullanmayın.
+`disable` ve `archive` bekleyen sürümleri geri çeker. Yayın geri çekildiği için devri engellenen bekleyen iletiler `failed` olabilir. Sonucu mesaj kimliğiyle doğrulayın. Yeniden yayın, geri çekilmiş işleri canlandırmaz. Sağlayıcıya devredilmiş ileti geri çağrılamaz. Arşiv sonrasında aynı sözleşme sürümünü yeniden kullanmayın.
+
+**Yayımdan önce her çeviriyi denetleyin**
+
+- Örnek veriyle önizleme geçse bile [yayın denetimi](../../src/messaging/content.ts) tüm dillerde çalışır. Konuda, düz metinde ve yönetilen HTML içinde kullanılan her alanı, iç içe nesnelerde üst alanlarıyla birlikte `required` listelerine ekleyin. `repeat` içindeki `item.name` gibi alanlar da liste öğesinin şemasında zorunlu olmalıdır.
+- İsteğe bağlı `note` alanı için `{"type":"paragraph","whenPresent":"note","text":"{{note}}"}` kullanabilirsiniz. Koşul yalnız ilgili yolu ve üstlerini kapsar. Aynı nesnedeki başka bir isteğe bağlı alanı zorunlu kılmaz. Her dil için hem eksik hem dolu değerle önizleyin.
+- Yalnız bloklarla tasarlanan her çeviride `when`, `whenPresent` ve `repeat` alanlarının hiçbirini kullanmayan en az bir blok bulunsun. Örneğin sabit bir başlığın altında isteğe bağlı açıklama gösterin. Her çevirinin tek başına gönderilebilir olduğundan emin olun.
 
 ### Çok dilli örnek
 
@@ -79,6 +85,7 @@ Bu örnekte yazıcı keşfinde `notification` sınıfında `service` profili, y�
       "properties": {
         "title": {"type": "string", "minLength": 1},
         "amount": {"type": "integer", "currency": "TRY", "scale": 2},
+        "note": {"type": "string", "minLength": 1},
         "lines": {
           "type": "array", "maxItems": 5,
           "items": {
@@ -92,19 +99,21 @@ Bu örnekte yazıcı keşfinde `notification` sınıfında `service` profili, y�
       "tr": {"subject": "Özetiniz", "blocks": [
         {"type": "heading", "text": "{{title}}"},
         {"type": "list", "repeat": "lines", "text": "{{item.name}}"},
-        {"type": "paragraph", "text": "Toplam {{amount}}"}
+        {"type": "paragraph", "text": "Toplam {{amount}}"},
+        {"type": "paragraph", "whenPresent": "note", "text": "{{note}}"}
       ]},
       "en": {"subject": "Your summary", "blocks": [
         {"type": "heading", "text": "{{title}}"},
         {"type": "list", "repeat": "lines", "text": "{{item.name}}"},
-        {"type": "paragraph", "text": "Total {{amount}}"}
+        {"type": "paragraph", "text": "Total {{amount}}"},
+        {"type": "paragraph", "whenPresent": "note", "text": "{{note}}"}
       ]}
     }
   }
 }
 ~~~
 
-1. Önce `action=preview` ile yalnız `definition`, aşağıdaki `template.variables` değerini `variables` olarak ve `locale` alanını üst düzeyde gönderin. Her iki dilde başlığı, listeyi ve tutarı kontrol edin. `scale: 2` ile `1234` kuruş, `tr` için `₺12,34` ve `en` için `TRY 12.34` olarak biçimlenir.
+1. Önizleme için `action` değerini `preview` yapın ve `revision` alanını kaldırın. `definition` nesnesini koruyun. Aşağıdaki gönderim örneğinden `template.variables` ve `template.locale` değerlerini alıp üst düzeyde `variables` ve `locale` olarak ekleyin. Her iki dilde başlığı, listeyi ve tutarı kontrol edin. İlk önizlemede `note` alanını atlayın. Ardından `variables` içine `"note":"Ek bilgi"` ekleyin. Yalnız ikinci önizlemede son paragraf görünmelidir. `scale: 2` ile `1234` kuruş, `tr` için `₺12,34` ve `en` için `TRY 12.34` olarak biçimlenir.
 2. Taslağı kaydedin. İlk yanıtta iki sürüm de 1 ise aynı yönetim yoluna şu yayın isteğini gönderin.
 
 ~~~json

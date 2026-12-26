@@ -88,3 +88,5 @@ Her adımın uygulama commit’inden sonra iki ayrı inceleme turu yapılır. İ
 | 5 · [Doğrulama ve yayın](qualification.md#yerel-sonuçlar) | `0910900` | `fe92c1e` | `ee5fd1c` · [PR 7 incelemesi](review-7.md) · [Kalite kapısı](review-7.md#ikinci-doğrulama) · [91 Sonar bulgusu](review-7.md#sonar-91) |
 
 14 görev yerel doğrulama düzeyinde. M4e-14 için gerçek özel ağda bağımsız uygulama bağlantıları, M4e-16 için bağımsız kullanıcı ve uzun yük deneyleri, M4e-17 için hedef yedeği, sağlayıcı uygunluğu ve imzalı ürün yayını gerekiyor. [15 entegrasyon belgesi](../../../integrations/README.md) son adımda iki kez incelendi. Bu kayıt canlı kullanım onayı vermez.
+
+**27 Aralık 2026 · M4e-16.** [Rehber ve bağlantı incelemesi](qualification.md#rehber-ve-bağlantı-incelemesi) işlem haklarını, kullanım örneklerini ve operasyon adımlarını kapsar. Bağımsız ürün ve saha kabulü açık.

@@ -45,7 +45,7 @@ try {
     ...(cancel && { sendAt: utc(300) }),
     to: [{ address: "reader@example.org" }],
     content: { subject: "Rapor", text: "Rapor hazır." },
-    reference: key,
+    reference: randomUUID(),
   });
 
   await client.validate(body);

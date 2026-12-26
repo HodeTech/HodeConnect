@@ -4,7 +4,7 @@
 
 ## API konsolu
 
-[Kurulumdan](../CONTRIBUTING.md) sonra Docker açıkken `pnpm demo:ui` çalıştırın. [Konsol](http://127.0.0.1:3101/) yerel API'ye `127.0.0.1:3100` üzerinden bağlanır. Personel paneliyle birlikte çalışmak için ayrı bir oturumda `pnpm demo:portal` kullanın. Bu oturumun [konsolu](http://127.0.0.1:3141/) ve [paneli](https://127.0.0.1:3143/) kendi geçici verilerini kullanır. Demolar gerçek alıcıya göndermez.
+[Kurulumdan](../CONTRIBUTING.md) sonra Docker açıkken `pnpm demo:ui` çalıştırın. [Konsol](http://127.0.0.1:3101/) yerel API'ye `127.0.0.1:3100` üzerinden bağlanır. Personel paneliyle birlikte çalışmak için ayrı bir oturumda `pnpm demo:portal` kullanın. Bu oturumun [konsolu](http://127.0.0.1:3141/) ve [paneli](https://127.0.0.1:3143/) kendi geçici verilerini kullanır. Bu iki adres varsayılandır. Port doluysa `demo:portal` için terminalde yazdırılan adresleri kullanın. Demolar gerçek alıcıya göndermez.
 
 1. Bağlantıyı kontrol edin. `apiVersion: 2`, kapsam, izinler ve kullanılabilir gönderenleri doğrulayın.
 2. Doğrudan içerik örneğini seçin. Gövde ve izin verilen başlıkları değiştirin. Konsol yetki ve kapsamı kendisi ekler. [İstemciyle denemek](integrations/email.md) için terminaldeki dosya yollarını kullanın.

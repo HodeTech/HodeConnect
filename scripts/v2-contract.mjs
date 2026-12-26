@@ -49,7 +49,6 @@ submission.examples = [
   {
     to: [{ address: "reader@example.org" }],
     content: { subject: "Report", text: "Ready" },
-    expiresAt: "2027-01-01T01:00:00Z",
   },
 ];
 submission.oneOf = [{ required: ["content"] }, { required: ["template"] }];
@@ -208,6 +207,14 @@ const data = {
       bearer: { type: "http", scheme: "bearer" },
       clientCertificate: { type: "mutualTLS" },
     },
+    headers: {
+      RequestId: {
+        description:
+          "Opaque identifier of this HTTP request. Matches requestId in an error response.",
+        required: true,
+        schema: str,
+      },
+    },
     schemas: {
       Submission: submission,
       Receipt: receipt,
@@ -257,21 +264,30 @@ for (const operation of data.components.schemas.TemplateCommand.anyOf ??
   if (operation.properties.definition)
     operation.properties.definition = ref("Design");
 }
+const requestIdHeader = {
+  "X-Request-Id": { $ref: "#/components/headers/RequestId" },
+};
 function add(path, id, right, res, body, params = []) {
+  const docs = meta.operations[id];
+  const guide = docs["x-hodeconnect-console"];
+  if (guide.permission !== right)
+    throw new Error("Permission mismatch for " + id);
   const status = id === "submit" ? 202 : 200;
   const method = body || id === "cancel" ? "post" : "get";
   const entry = {
     operationId: id,
-    description: right,
+    description: docs.description + " Gereken yetki: " + right + ".",
     parameters: [scope, ...params],
     responses: {
       [status]: {
         description: status === 202 ? "Accepted" : "OK",
+        headers: requestIdHeader,
         ...json(res),
       },
       default: {
         description: "Request error",
         headers: {
+          ...requestIdHeader,
           "Retry-After": {
             description: "Minimum delay in seconds, when supplied",
             schema: number,
@@ -304,19 +320,24 @@ function add(path, id, right, res, body, params = []) {
     data.components.responses["Error" + status] = {
       description,
       ...json(ref("Problem")),
-      ...([429, 503].includes(status) && {
-        headers: {
+      headers: {
+        ...requestIdHeader,
+        ...(status === 401 && {
+          "WWW-Authenticate": { required: true, schema: { const: "Bearer" } },
+        }),
+        ...([429, 503].includes(status) && {
           "Retry-After": {
             description: "Minimum delay in seconds",
             required: status === 429,
             schema: number,
           },
-        },
-      }),
+        }),
+      },
     };
   }
   if (id === "capabilities")
     entry.responses[200].headers = {
+      ...requestIdHeader,
       "X-HodeConnect-Probe": {
         description: "UUID issued for pending and echoed on completion",
         schema: shared.parameters.Probe.schema.oneOf[1],
@@ -324,6 +345,8 @@ function add(path, id, right, res, body, params = []) {
     };
 
   if (body) entry.requestBody = { required: true, ...json(ref(body)) };
+  entry.summary = docs.summary;
+  entry["x-hodeconnect-console"] = guide;
   data.paths["/v2/" + path] = { [method]: entry };
 }
 const query = (name, schema) => ({ in: "query", name, schema });
@@ -336,7 +359,7 @@ const param = (name, schema = str) => ({
 add(
   "capabilities",
   "capabilities",
-  "Verify scope and effective rights",
+  "Geçerli kimlik",
   object(
     {
       apiVersion: { const: 2 },
@@ -417,7 +440,7 @@ add(
 add(
   "assets",
   "upload",
-  "messages.write, qualified asset handling",
+  "messages.write",
   object({
     assetId: { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" },
     state: { const: "quarantine" },
@@ -428,7 +451,7 @@ add(
 add(
   "assets/{assetId}",
   "assetStatus",
-  "messages.write, qualified asset handling",
+  "messages.write",
   object({
     assetId: { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" },
     state: { enum: ["quarantine", "ready", "revoked", "expired"] },
@@ -487,16 +510,14 @@ add(
 );
 add("events", "events", "events.read", common("EventPage"), undefined, [
   query("after", shared.schemas.Cursor),
-  { name: "limit", in: "query", schema: { ...number, maximum: 100 } },
+  query("limit", { ...number, maximum: 100, default: 50 }),
 ]);
 
 data["x-hodeconnect-console"] = meta.common;
 for (const methods of Object.values(data.paths))
   for (const op of Object.values(methods)) {
-    const { summary, description, examples, ...docs } =
-      meta.operations[op.operationId];
-    const guide = docs["x-hodeconnect-console"];
-    Object.assign(op, { summary, description, "x-hodeconnect-console": guide });
+    const { examples } = meta.operations[op.operationId];
+    const guide = op["x-hodeconnect-console"];
     if (examples) {
       const values =
         typeof examples === "string"

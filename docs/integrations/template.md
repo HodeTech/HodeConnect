@@ -15,7 +15,7 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Ürün, depo, iş kaydı, ürün sorumlusu ve operasyon kanalı | … |
 | Beklenen kapsam, ortam ve dağıtım birimi | … |
 | Ürün kodu, HodeConnect ve OpenAPI sürümleri, doğrulama tarihi | … |
-| REST v2 doğrulaması, keşifteki haklar ve varsa politika revizyonu | … |
+| REST v2 doğrulaması, keşifte beklenen ve alınan haklar, mesajlaşma politikası ve kota revizyonları | … |
 | API kökeni ayarı, özel DNS ve ağ teslim kaydının referansı | … |
 | Ürün eşinin sahibi, tünel ve izinli rota teyidi | … |
 | Güven paketi sürümü, kimlik dosyası ayar isimleri, yenileme ve iptal sorumlusu | … |
@@ -34,7 +34,7 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Seçilen profil, dil ve sürüm bilgisini makbuzla karşılaştırma | … |
 | Değişken → ürün kaynağı, tipi, sınırı ve veri sınıfı. Sentetik örneğe bağlantı | … |
 | Son zamanın hesabı, varsa zamanlama, opak referans ve etiketler | … |
-| Ürün işlemi ve kalıcı kayıt yeri, aynı anahtarın korunması, saklama ve silme | … |
+| Ürün işlemi ve kalıcı kayıt yeri, şifreli gövdenin silinme zamanı, anahtar ve alıcı eşlemesiyle [geç makbuzun doğrulanması](operations.md#kayıp-makbuzun-doğrulanması) | … |
 | Zaman aşımı, deneme sınırı, belirsiz sonuç, iptal ve süre sonrası sorgu | … |
 | Özgün niyet anahtarıyla arama, iptal ve her alıcıya ait sonuçların eşlemesi | … |
 | Kabul öncesi iptal engeli, kabul sonrası ilk makbuz ile güncel durum ayrımı, geç gelen yanıt testi | … |
@@ -48,11 +48,11 @@ Doğrudan içerik gönderirken bu bölümü atlayın. Ürün kendi metinlerini v
 | Karar | Uygulamanın yanıtı |
 | --- | --- |
 | Mevcut yayın, yeni metin veya yeni sözleşme ihtiyacı ve gerekçesi | … |
-| Profil, temel kayıt, sözleşme, dil izinleri ve hedef ortam | … |
+| Hedef kapsam, gönderici sınıfı, izinli profiller, şablon anahtarı ve sözleşme sürümü | … |
 | Parametre adı, veri tipi, doğrulama, kaynak ve saklama kararı | … |
-| Türetilen alanlar, güvenilir hedefler ve zorunlu gövde belirteçleri | … |
+| Her dilde koşulsuz gövde, zorunlu alanlar, koşullu bloklar, bağlantı ve görsel hedefleri | … |
 | Her tanımlı dilde sentetik örnek, önizleme ve içerik sahibi onayı | … |
-| Hedef ortamın keşifte doğrulanmış içerik kimliği, sürümü ve geri dönüş kararı | … |
+| Kaydedilen revizyon, yazıcının keşfettiği etkin içerik sürümü, yayını durdurma ve geri dönüş kararı | … |
 
 ### İşletim ve gözlemlenebilirlik
 

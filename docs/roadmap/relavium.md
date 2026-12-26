@@ -22,7 +22,7 @@ Portal iş olayını, üyeliği, ödeme sahibini, alıcıyı, dili, izni ve son 
 
 ## Şablonların kapsamı
 
-[Çevrimdışı şema](../../contracts/proposals/relavium.yaml) yalnızca `sender` ve `template` alanlarını kapsar. Aşağıdaki sürümler yayın önerisidir. Mevcut [OpenAPI](../../contracts/openapi.yaml) bunları kabul etmez. Türkçe için `tr-TR`, İngilizce için `en-US` kullanılır. Eksik çeviride gönderim durur.
+[Çevrimdışı şema](../../contracts/proposals/relavium.yaml) yalnızca `sender` ve `template` alanlarını kapsar. Aşağıdaki sürümler yayın önerisidir. Bu tarihsel önerileri doğrudan istek olarak kullanmayın. Göndericiyi ve yayımlı şablonları [REST v2](../../contracts/v2.openapi.json) üzerinden keşfedin. Türkçe için `tr-TR`, İngilizce için `en-US` kullanılır. Eksik çeviride gönderim durur.
 
 | Gönderici ve aday sürüm | Girdi ve içerik | Zaman ve hedef |
 | --- | --- | --- |

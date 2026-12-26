@@ -21,6 +21,15 @@
         "type": "mutualTLS"
       }
     },
+    "headers": {
+      "RequestId": {
+        "description": "Opaque identifier of this HTTP request. Matches requestId in an error response.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
     "schemas": {
       "Submission": {
         "type": "object",
@@ -283,8 +292,7 @@
             "content": {
               "subject": "Report",
               "text": "Ready"
-            },
-            "expiresAt": "2027-01-01T01:00:00Z"
+            }
           }
         ],
         "oneOf": [
@@ -1633,6 +1641,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
         }
       },
       "Error401": {
@@ -1641,6 +1654,17 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
+          "WWW-Authenticate": {
+            "required": true,
+            "schema": {
+              "const": "Bearer"
             }
           }
         }
@@ -1653,6 +1677,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
         }
       },
       "Error404": {
@@ -1662,6 +1691,11 @@
             "schema": {
               "$ref": "#/components/schemas/Problem"
             }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         }
       },
@@ -1675,6 +1709,9 @@
           }
         },
         "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
           "Retry-After": {
             "description": "Minimum delay in seconds",
             "required": true,
@@ -1695,6 +1732,9 @@
           }
         },
         "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
           "Retry-After": {
             "description": "Minimum delay in seconds",
             "required": false,
@@ -1713,6 +1753,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
         }
       },
       "Error413": {
@@ -1722,6 +1767,11 @@
             "schema": {
               "$ref": "#/components/schemas/Problem"
             }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         }
       },
@@ -1733,6 +1783,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
         }
       },
       "Error422": {
@@ -1742,6 +1797,11 @@
             "schema": {
               "$ref": "#/components/schemas/Problem"
             }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
           }
         }
       },
@@ -1753,6 +1813,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
         }
       }
     }
@@ -1761,7 +1826,7 @@
     "/v2/capabilities": {
       "get": {
         "operationId": "capabilities",
-        "description": "Kapsamı, yetkileri ve izinli göndericileri gönderim yapmadan okuyun.",
+        "description": "Kapsamı, yetkileri ve izinli göndericileri gönderim yapmadan okuyun. Gereken yetki: Geçerli kimlik.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -1797,6 +1862,19 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-HodeConnect-Probe": {
+                "description": "UUID issued for pending and echoed on completion",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1940,16 +2018,6 @@
                   }
                 }
               }
-            },
-            "headers": {
-              "X-HodeConnect-Probe": {
-                "description": "UUID issued for pending and echoed on completion",
-                "schema": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
-                }
-              }
             }
           },
           "400": {
@@ -1976,6 +2044,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -2012,7 +2083,7 @@
     "/v2/templates": {
       "get": {
         "operationId": "templates",
-        "description": "Yayındaki sözleşmeleri, dilleri ve değişkenleri inceleyin.",
+        "description": "Yayındaki sözleşmeleri, dilleri ve değişkenleri inceleyin. Gereken yetki: messages.write.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -2043,6 +2114,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2072,6 +2148,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -2109,7 +2188,7 @@
     "/v2/templates/{key}/{contractVersion}": {
       "get": {
         "operationId": "template",
-        "description": "Anahtar ve sözleşme sürümü ile etkin yayını okuyun.",
+        "description": "Anahtar ve sözleşme sürümü ile etkin yayını okuyun. Gereken yetki: messages.write.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -2143,6 +2222,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2172,6 +2256,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -2209,7 +2296,7 @@
     "/v2/template-library": {
       "post": {
         "operationId": "library",
-        "description": "Taslağı önizleyin, kaydedin ve son revizyonla yayımlayın. Bu işlem ileti göndermez.",
+        "description": "Taslağı önizleyin, kaydedin ve son revizyonla yayımlayın. Bu işlem ileti göndermez. Gereken yetki: templates.manage.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -2224,6 +2311,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2265,6 +2357,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -2411,7 +2506,7 @@
     "/v2/assets": {
       "post": {
         "operationId": "upload",
-        "description": "Karantinaya alır. Yalnız dosya yetkisi açıkken kullanılabilir.",
+        "description": "Karantinaya alır. Yalnız dosya yetkisi açıkken kullanılabilir. Gereken yetki: messages.write.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -2426,6 +2521,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2482,6 +2582,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -2528,7 +2631,7 @@
     "/v2/assets/{assetId}": {
       "get": {
         "operationId": "assetStatus",
-        "description": "Dosya içeriğini döndürmez. Yalnız ready durumunda kullanılabilir.",
+        "description": "Durumu, kimliği ve son tarihi okuyun. Dosyayı yalnız ready durumunda iletiye ekleyin. Gereken yetki: messages.write.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -2552,6 +2655,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2604,6 +2712,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -2623,7 +2734,7 @@
         },
         "summary": "Ek durumunu sorgula",
         "x-hodeconnect-console": {
-          "hint": "Dosya içeriğini döndürmez. Yalnız ready durumunda kullanılabilir.",
+          "hint": "Durumu, kimliği ve son tarihi okuyun. Dosyayı yalnız ready durumunda iletiye ekleyin.",
           "permission": "messages.write",
           "fields": {
             "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
@@ -2640,7 +2751,7 @@
     "/v2/messages": {
       "post": {
         "operationId": "submit",
-        "description": "Tek bir iş için aynı anahtarı ve gövdeyi koruyun. 202 kabulü bildirir. Her alıcıyı kendi mesaj kimliğiyle izleyin.",
+        "description": "Tek bir iş için aynı anahtarı ve gövdeyi koruyun. 202 kabulü bildirir. Her alıcıyı kendi mesaj kimliğiyle izleyin. Gereken yetki: messages.write.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -2665,6 +2776,11 @@
         "responses": {
           "202": {
             "description": "Accepted",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2706,6 +2822,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -2844,7 +2963,7 @@
     "/v2/messages/validate": {
       "post": {
         "operationId": "validate",
-        "description": "Gönderici ve içerik seçimini sınayın. Kabul veya kota rezervasyonu yapılmaz.",
+        "description": "Gönderici ve içerik seçimini sınayın. Kabul veya kota rezervasyonu yapılmaz. Gereken yetki: messages.write.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -2859,6 +2978,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2917,6 +3041,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -3048,7 +3175,7 @@
     "/v2/submissions/lookup": {
       "post": {
         "operationId": "lookup",
-        "description": "Kaybolan yanıtı özgün tekilleştirme anahtarıyla arayın. 404 geç gelen bir kabulü dışlamaz.",
+        "description": "Kaybolan yanıtı özgün tekilleştirme anahtarıyla arayın. 404 geç gelen bir kabulü dışlamaz. Gereken yetki: messages.read.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -3063,6 +3190,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3120,6 +3252,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -3177,7 +3312,7 @@
     "/v2/submissions/cancel": {
       "post": {
         "operationId": "cancelSubmission",
-        "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa bu anahtarla ileride gönderimi de önler.",
+        "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller. Gereken yetki: messages.cancel.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -3192,6 +3327,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3271,6 +3411,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -3308,7 +3451,7 @@
         },
         "summary": "Gönderimi iptal et",
         "x-hodeconnect-console": {
-          "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa bu anahtarla ileride gönderimi de önler.",
+          "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller.",
           "permission": "messages.cancel",
           "fields": {
             "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
@@ -3328,7 +3471,7 @@
     "/v2/messages/{id}": {
       "get": {
         "operationId": "status",
-        "description": "Alıcıya ait msg_ kimliğiyle güncel sonucu alın.",
+        "description": "Alıcıya ait msg_ kimliğiyle güncel sonucu alın. Gereken yetki: messages.read.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -3352,6 +3495,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3381,6 +3529,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -3417,7 +3568,7 @@
     "/v2/messages/{id}/cancel": {
       "post": {
         "operationId": "cancel",
-        "description": "Yalnız seçili mesajın bekleyen teslimatını durdurur. Aktarılmış ileti geri çağrılamaz.",
+        "description": "Yalnız seçili mesajın bekleyen teslimatını durdurur. Aktarılmış ileti geri çağrılamaz. Gereken yetki: messages.cancel.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -3441,6 +3592,11 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3473,6 +3629,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -3509,7 +3668,7 @@
     "/v2/events": {
       "get": {
         "operationId": "events",
-        "description": "İmleçle ilerleyin. 410 sonrasında izlenen mesajları uzlaştırın.",
+        "description": "Her sayfayı imleciyle birlikte kaydedin. 410 sonrasında izlenen mesajları ve bekleyen işlemleri uzlaştırın. Gereken yetki: events.read.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -3529,18 +3688,24 @@
             }
           },
           {
-            "name": "limit",
             "in": "query",
+            "name": "limit",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 100,
+              "default": 50
             }
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3573,6 +3738,9 @@
           "default": {
             "description": "Request error",
             "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
               "Retry-After": {
                 "description": "Minimum delay in seconds, when supplied",
                 "schema": {
@@ -3592,7 +3760,7 @@
         },
         "summary": "Olayları oku",
         "x-hodeconnect-console": {
-          "hint": "İmleçle ilerleyin. 410 sonrasında izlenen mesajları uzlaştırın.",
+          "hint": "Her sayfayı imleciyle birlikte kaydedin. 410 sonrasında izlenen mesajları ve bekleyen işlemleri uzlaştırın.",
           "permission": "events.read",
           "fields": {
             "after": "after",

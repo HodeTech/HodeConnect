@@ -613,7 +613,7 @@ tests:
         alertname: HodeConnectDeliveryFailure
         exp_alerts:
           - exp_labels: {service_id: alpha, environment: development, provider: sink, severity: warning, owner: delivery}
-            exp_annotations: {summary: "Check recent direct and v1 failures by scope."}
+            exp_annotations: {summary: "Check recent direct mail and unclassified failures by scope."}
       - eval_time: 65s
         alertname: HodeConnectDeliveryFailure
         exp_alerts: []

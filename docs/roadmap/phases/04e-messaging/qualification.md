@@ -101,6 +101,8 @@ Bu komutlar bugünkü testlerin başlangıç noktasıdır. Yeni davranışları,
 
 **26 Aralık 2026 · M4e-16.** İlk incelemede 15 entegrasyon belgesi güncellendi ve yayın, geri yükleme, alarm ile yük sınamaları güçlendirildi. `0910900` üzerinde `pnpm release:check` temiz paket ve 34 ret senaryosuyla geçti. Ardından raporlama modülünün kaybı da eklendi. [İstemci](../../../../test/integration.test.ts) taslak, önizleme, yayın ve yanlış yetkiyi mTLS üzerinden doğrular. [Kurtarma provası](../../../../scripts/restore.mjs) ayrı ürün için de imzalı özetle eşleşti. Güncel koşuda okuma 525 ms, fark penceresi 202 ms. Yerel 254 servis ve 7 ek test, portal ve 21 uyarı kuralı doğrulandı. [Yük verisi](../../../../scripts/messaging-data.mjs) 100 kapsamda 10.000’er iptal edilmiş zarf içerir. [Ölçüm](../../../../scripts/bench-messaging.mjs) için `pnpm bench:messaging` ile 20 okuyucu ve her senaryoda 1.000 çağrı kullanıldı. 10.000 yayımlanmış tasarımda ilk 50 için p50/p95/p99 187/264/306 ms, kapsam başına 10.000 kayıtlık yaklaşık 30 günlük kabul raporunda 132/164/180 ms. Tek kapsamda milyon satır, gerçek teslim defteri, tepe yük ve 24 saatlik ölçüm bu sonuca dahil değildir.
 
+<a id="ikinci-inceleme-ve-teslim"></a>
+
 ### İkinci inceleme ve teslim
 
 **26 Aralık 2026 · M4e-14, M4e-16, M4e-17 · Codex · `fe92c1e` sonrası.** Aynı yerel macOS arm64, Node 22.23.1, PostgreSQL 16.15, Docker ve Chromium ortamı kullanıldı.
@@ -126,3 +128,17 @@ Veri kümesinin tamamında bir milyon zarf vardı. Bu deney tek uygulamanın bir
 27 Aralık 2026 · Codex · M4e-16 · `0a22647` sonrası. [Ortak rehber](../../../integrations/README.md) ve doğrudan başvuruları [kimlik bağlama](../../../../src/access/binding.ts), [içerik](../../../../src/messaging/content.ts), [makbuz ve iptal](../../../../src/messaging/submission.ts), [temizlik](../../../../src/storage/retention.ts) ve [ölçümler](../../../../src/observability/metrics.ts) ile karşılaştırıldı. Örneklerin [OpenAPI denetimi](../../../../checks/contract.py) ve [yerel mTLS testi](../../../../test/integration.test.ts) çok dilli yayın, alternatif dil, kapatma, görünür kopyalar ve kabul öncesi iptal engelini kapsar.
 
 macOS, Node 22, PostgreSQL 16, sentetik sağlayıcı. `pnpm verify`, `pnpm test:integration` (güncel koşuda 5 test), `pnpm test:portal` ve `pnpm test:staff` geçti. Yerel eski katalog örneği de iki dilde ikinci sürümü keşfetti. Servis ve şema değişmedi. Geri dönüş bu belge ve kontrol değişikliğini geri almaktır. Ürün ortamı, yük, uzun süreli çalışma ve canlı teslimat kanıtları ayrı kalır.
+
+### Rehber ve bağlantı incelemesi
+
+27 Aralık 2026 · Codex · M4e-16 · `development` · `b18a99d` sonrası. [Entegrasyon dizinindeki](../../../integrations/README.md) 15 rehber ve doğrudan başvurulan 12 belge, sözleşme, uygulama ve testlerle karşılaştırıldı. [API özeti](../../../application-api.md) ve ikinci düzey başvurulardaki ilgili işlemler de denetlendi.
+
+| Alan | Düzeltme ve doğrulama |
+| --- | --- |
+| Ağ ve izinler | [Keşif aracının](../../../../scripts/integration/check.ts) çıktısı, [panel denetimi](../04d-application-access/qualification.md), [stüdyo dosyaları](../../../runbooks/staff.md) ve üretime açma ayrı anlatıldı. [Sözleşme üreticisi](../../../../scripts/v2-contract.mjs) işlem hakkını standart açıklamaya yazar. [Belge denetimi](../../../../checks/contract.py) bölüm bağlantılarını, iki tablodaki 13 işlemi, izinleri ve örnek yanıtları doğrular. |
+| Şablon ve gönderim | [mTLS testi](../../../../test/integration.test.ts) üç doğrudan gönderim örneğini, isteğe bağlı alanı iki dilde, taslak ve etkin sürüm farkını, yönetim komutunun tekrarını ve yanlış alıcı sayısıyla makbuz kontrolünü çalıştırır. [Yerel örnekte](../../../../scripts/example.mjs) tekilleştirme anahtarı dış referansa yazılmaz. |
+| Kurtarma ve izleme | [İşletim](../../../integrations/operations.md) gövde saklama süresiyle gönderim süresini ayırır. [Akış kurtarma](../../../integrations/events.md) örneği makbuzla eşleşir. [Alarm açıklamaları](../../../runbooks/observability.md#templatefailure) güncel ölçüm ve geçmiş kayıt ayrımını içerir. |
+
+Yerel macOS, Node 22.23.1, Python 3.12, Docker PostgreSQL 16, Chromium ve sentetik teslimat. `pnpm verify` 270 servis ve 7 yardımcı testle, `pnpm test:integration` 7 testle geçti. `pnpm docs:change` hem `b18a99d` hem de yerel `origin/main` karşısında geçti. `pnpm demo:ui` ile iki kimliğin keşfi, teslimat, zamanlanmış iptal, şablon yaşam döngüsü ve yanıt şemaları denendi. `pnpm test:console` 320, 390 ve 1440 pikselde, `pnpm test:portal` altı rol ve iki dilde geçti. `pnpm observe:rules` ve `pnpm drill:restore` başarılı. Yalıtılmış provada v2 kayıtları doğrulandı ve gönderim kapalı kaldı.
+
+**Kapsam ve geri dönüş.** Gerçek ürün ağı, sağlayıcı uygunluğu, bağımsız tüketici kurtarması, uzun yük ve üretim onayı ayrı kalır. Servis davranışı, izinler ve veri şeması değişmedi. Gerekirse rehber, üretici, üretilmiş sözleşme, örnek, kontroller ve alarm açıklamasını aynı değişiklikle geri alın. Kural metnini geri yüklerken `pnpm observe:rules` çalıştırın.

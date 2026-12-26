@@ -2,6 +2,8 @@
 
 **Boundary.** [Decision 0007](../decisions/0007-qualification.md) permits synthetic local verification. Use `pnpm test` with OpenSSL and Docker for the [separate API and worker exercise](../../test/private.test.ts). The [signed route test](../../test/provider-fixture.ts) also starts both processes with `HC_BINDING_DIR`. Mount a private copy of `ca.pem` for the worker with the same bytes as the API trust CA. The rehearsal issues temporary certificates, uses a disposable database and confirms delivery through the local sink. No external network, identity provider, domain, cloud grant, long-term secret storage or provider is qualified here.
 
+**Product integration.** The [REST v2 connection guide](../integrations/network.md) defines the client files, required scope header, capability discovery and two-step check. The [messaging registry](../../src/messaging/settings.ts) accepts only `sink` and `ses-production` routes for this API. Simulator evidence below does not qualify a product route. A management-only installation has no product listener. Verify the signed binding, active rights and separate delivery approval before admitting traffic.
+
 ## Provision and start
 
 1. Freeze ingress and outbound mail. Follow the [migration order](../engineering/delivery.md). Create four distinct non-owner logins without inheritance, role memberships, administrative privileges, schema creation or RLS bypass. Grant database connection and public schema usage. Apply [roles.sql](../../db/roles.sql) once under the migration owner. Keep the [operator](access.md) separate. Remove the combined development login from a private installation. Verify role isolation, forced policies and rollback with no active transport.

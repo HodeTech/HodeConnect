@@ -505,3 +505,5 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 **27 Aralık 2026 · Codex · M4e-17 · PR 7, `67f8de0` sonrası.** [Üç raporun sonuçları](phases/04e-messaging/review-7.md#review-67f8de0) T62–66, T70–78 ve T79–85 için yerel kanıtı genişletir. Eski işçi, ay sonu sayımı, karantina, rol ayrımı, işletim ve kurtarma tekrar sınandı. Tek etkin ürün sözleşmesi REST v2. Bağımsız ürün denemesi, gerçek sağlayıcı ve yayın kabulleri açık.
 
 **27 Aralık 2026 · Codex · M4e-17 · `ab09902` sonrası.** T62–66, T70–78 ve T79–85 için [kalite taraması ve yeniden doğrulama](phases/04e-messaging/review-7.md#sonar-ab09902) aynı yerel ortamı ve kabul sınırlarını kullanır. `622be55` sonrasında alan adı örnekleri ve tutarlı API okumalarında kilidin bırakılması da bu kapsamdadır.
+
+**27 Aralık 2026 · Codex · M4e-16 · `b18a99d` sonrası.** T64–66, T70–71, T73–74, T76–77, T83–84 için [rehber incelemesi ve yerel kanıt](phases/04e-messaging/qualification.md#rehber-ve-bağlantı-incelemesi). Ürün tüketicisi, hedef ağ ve canlı teslimat kabulü açık.

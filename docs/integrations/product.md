@@ -50,7 +50,7 @@ Mevcut modülleri kullan. Tablodaki isimler örnektir. Ayrı bir veritabanı ya 
 
 1. `GET /v2/capabilities` ile kapsam, yetki, geçerlilik ve içerik özelliklerini doğrula. [Bağlantı kontrolü](network.md) ve etkinleştirmeyi ayrı tamamla.
 2. [Göndereni seç](email.md#aynı-profilden-birden-çok-adres). Mesajı `content` ile hazırla veya [yayımlanmış şablonun](catalog.md) sözleşmesini uygula. İkisini bir arada gönderme.
-3. İsteği `POST /v2/messages/validate` ile anahtarsız denetle. Bu adım teslimat veya kapasite ayırmaz. Son geçerlilik ve izinleri üründe tekrar denetle.
+3. İlk bağlantıda isteği `POST /v2/messages/validate` ile denetle. Yetki başlıklarını koru, `Idempotency-Key` gönderme. Her gönderimden önce bu ek çağrı zorunlu değildir. Bu adım teslimat veya kapasite ayırmaz. Son geçerlilik ve izinleri üründe tekrar denetle.
 4. `POST /v2/messages` için kalıcı anahtarı kullan. `202` sonrası yeni bir gönderim oluşturma. `sub_` niyet kimliğini ve her `msg_` kimliğini kaydet.
 
 ## 6. Gönderim ve iptal işçisini uygula
@@ -63,7 +63,7 @@ Mevcut modülleri kullan. Tablodaki isimler örnektir. Ayrı bir veritabanı ya 
 | Alıcı ve mesaj eşlemesi | Benzersiz `(kapsam, messageId)`. Niyet, alıcının üründeki opak kimliği, `to/cc/bcc` ve sıra, durum, `revision` ve güncelleme zamanı | `202` yanıtındaki tüm kimlikler tek işlemde. Sonradan durum ve olay okumalarında güncellenir |
 | Olay tüketimi | [İmleç, işlenmiş olay, mesaj görünümü ve ürün eylemi](events.md) | Her tam sayfa, eylem kayıtları ve yeni imleç aynı işlemde |
 
-`Idempotency-Key` için örneğin 24 rastgele baytı dolgusuz base64url ile kodla. Anahtar 16–96 karakter olmalı ve yalnız `A-Z a-z 0-9 _ -` içermeli. E-posta, iş numarası veya kod kullanma. `reference` bir ilişkilendirme alanıdır. Tekilleştirme veya erişim kontrolü için kullanma. Şifreli gövdeyi sadece yetkili işçi okuyabilsin. Yeniden deneme ihtiyacı bitince kişisel veriyi ürünün saklama kararına göre temizle. Anahtar ve sonuç eşleşmesini tekrarları engelleyecek süre boyunca koru.
+`Idempotency-Key` için örneğin 24 rastgele baytı dolgusuz base64url ile kodla. Anahtar 16–96 karakter olmalı ve yalnız `A-Z a-z 0-9 _ -` içermeli. E-posta, iş numarası veya kod kullanma. `reference` ayrı bir ilişkilendirme alanıdır. Tekilleştirme anahtarını buraya kopyalama. Tekilleştirme veya erişim kontrolü için kullanma. Şifreli gövdeyi sadece yetkili işçi okuyabilsin. [Makbuz kontrolü](operations.md#kayıp-makbuzun-doğrulanması) için gerekli eşlemeyi önceden kaydet. İçeriği tutma ihtiyacı veya izin verilen saklama süresi bittiğinde temizle. Gönderim süresi dolduktan sonra yalnız uzlaştırma yap. Anahtar ve sonuç eşleşmesini tekrarları engelleyecek süre boyunca koru.
 
 **Makbuz.** niyet için `sub_` kimliğini ve `selection` kararını sakla. Makbuz gönderici profilini verir. Belirli bir adres gerekiyorsa keşiften seçip hem `sender.profile` hem `sender.address` alanını özgün istekte sakla. Varsayılanlar teknik doğrulama ile kabul arasında değişebilir. Her `recipients` satırındaki `role` ve `index` çiftini istek dizisiyle, `messageId` değerini alıcı kaydıyla eşleştir. Sonraki tekrar ve sorgular ilk makbuzu döndürür. Yeni mesaj durumunu daha eski bir makbuzla ezme.
 
@@ -95,7 +95,7 @@ işçi
 1. İlk `GET /v2/events?limit=50` çağrısında `after` kullanma. Sonraki sayfada `after` değerini önceki `nextCursor` ile URL parametresi olarak kodla. `limit` 1–100 aralığındadır. Boş sayfanın imlecini de kaydet ve tekrar okumadan önce bekle.
 2. `items` içindeki `eventId`, `kind`, `recordedAt` ve `message` alanlarını doğrula. Mesaj eşlemesi henüz kaydedilmediyse olayı güvenli biçimde beklet ve eşleme geldiğinde uzlaştır. Kayıtsız bir olayı sessizce atlayıp imleci ilerletme.
 3. Aynı akış neslinde yalnız daha yüksek `revision` görünümü değiştirir. Durum sorgusu önce gelmiş olabilir. Olayın gerektirdiği bekleyen ürün eylemini ayrıca değerlendir. Eylemi kalıcı iş kimliğiyle tekilleştir. `eventId`, anahtar veya akış nesli değişince tamamlanmış eylem tekrarlanmamalı.
-4. Olaylar 7 gün tutulur. `410` sonrasında izlenen tüm kimlikleri ayrı `messages.read` ile sorgula, sonra `after` olmadan örtüşen olayları işle. Eksik kanıtı kayda al. **Veritabanı geri yüklemesinde** `410` bekleme. Eski sıra korunamadıysa yeni nesle geç, geri yüklenen daha düşük sürümü de başlangıç kabul et. Bütün aboneler uzlaştırılana dek gönderimi ve dış eylemleri kapalı tut.
+4. Yedi günden eski olaylar akışın başından silinebilir. `410` sonrasında izlenen tüm kimlikleri ayrı `messages.read` ile sorgula, sonra `after` olmadan örtüşen olayları işle. Eksik kanıtı kayda al. **Veritabanı geri yüklemesinde** `410` bekleme. Yeni nesle geç, geri yüklenen daha düşük sürümü de başlangıç kabul et. Bütün aboneler uzlaştırılana dek gönderimi ve dış eylemleri kapalı tut.
 
 ## 8. Entegrasyon hangi koşullarda hazır?
 

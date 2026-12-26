@@ -98,3 +98,5 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 **26 Aralık 2026 · M4d-13.** [İmzalı yönetim yayını](production.md#imzalı-yönetim-yayını) sahibin açık kararını, yerel paket doğrulamasını ve saha kaydını ayırır. Ürün kabulü açık.
 
 **26 Aralık 2026 · [PR 7 takibi](../04e-messaging/review-7.md).** [İmzalı yönetim yayını](production.md#imzalı-yönetim-yayını) için [güncel imzalama ve denetleyici adımlarını](../../../engineering/delivery.md) kullanın.
+
+**27 Aralık 2026 · M4d-03, M4d-07, M4d-10.** [Panel hakları](portal.md), [sağlayıcı kapsamı](providers.md) ve [ürün denetimi](qualification.md) için REST v2 yönlendirmeleri [M4e-16 incelemesiyle](../04e-messaging/qualification.md#rehber-ve-bağlantı-incelemesi) güncellendi. Gerçek bağlantı kararı değişmedi.

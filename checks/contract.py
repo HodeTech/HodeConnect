@@ -1,8 +1,10 @@
 """Offline checks for the pilot contract, fixtures and documentation links."""
 import json
-import unicodedata
 import re
+import unicodedata
 from copy import deepcopy
+from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -25,13 +27,22 @@ library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text()
 validate(library)
 v2 = json.loads((root / "contracts/v2.openapi.json").read_text())
 validate(v2)
+
+
+def v2_response(response):
+    if "$ref" in response:
+        return v2["components"]["responses"][response["$ref"].split("/")[-1]]
+    return response
+
+
 for path, methods in v2["paths"].items():
     for op in methods.values():
         for code, response in op["responses"].items():
-            if "$ref" in response:
-                response = v2["components"]["responses"][response["$ref"].split("/")[-1]]
+            response = v2_response(response)
             if not response.get("description", "").strip():
                 raise ValueError(f"Missing explanation on {path} {code}")
+            if "X-Request-Id" not in response.get("headers", {}):
+                raise ValueError(f"Missing request correlation on {path} {code}")
             if code == "429" and response["headers"]["Retry-After"].get("required") is not True:
                 raise ValueError(f"Missing delay on {path}")
         if "429" not in op["responses"]:
@@ -68,26 +79,108 @@ for path, endpoint in v2["paths"].items():
 
 for guide in ("docs/roadmap/uptimefinch.md","docs/roadmap/relavium.md",
               "docs/roadmap/phases/04d-application-access/qualification.md","docs/pilot.md"):
-    if re.search(r"(?:GET|POST|PUT|DELETE) /v1/|pnpm mail:check +(?!-)[a-zA-Z]", (root / guide).read_text()):
+    if re.search(r"contracts/(?:templates\.)?openapi\.yaml|(?:GET|POST|PUT|DELETE) /v1/|pnpm mail:check +(?!-)[a-zA-Z]", (root / guide).read_text()):
         raise ValueError(f"Closed operation in {guide}")
 if "Existing v1 clients keep their contract" in (root / "CHANGELOG.md").read_text():
     raise ValueError("Outdated compatibility promise")
 guides = root / "docs/integrations"
+reference = root / "docs/application-api.md"
+parser = MarkdownIt()
+
+
+def check_permissions(path):
+    expected = {}
+    for route, methods in v2["paths"].items():
+        for method, op in methods.items():
+            permission = op["x-hodeconnect-console"]["permission"]
+            if permission not in op["description"]:
+                raise ValueError(f"Missing permission in OpenAPI description for {route}")
+            expected[method.upper() + " " + route] = permission
+
+    actual = {}
+    for line in path.read_text().splitlines():
+        if not line.startswith("| `"):
+            continue
+        _, endpoints, explanation, *_ = line.split("|")
+        for endpoint in re.findall(r"`([A-Z]+ /v2/[^`]+)`", endpoints):
+            if endpoint in actual:
+                raise ValueError(f"Duplicate {endpoint} in {path}")
+            rights = re.findall(r"`((?:messages|events|templates)\.[a-z]+)`", explanation)
+            if not rights and "Geçerli v2 kimliği" in explanation:
+                rights.append("Geçerli kimlik")
+            actual[endpoint] = ", ".join(rights)
+    if actual != expected:
+        differences = actual.items() ^ expected.items()
+        raise ValueError(f"Incorrect endpoint or permission in {path}: {differences}")
+
+
+for path in (reference, guides / "v2.md"):
+    check_permissions(path)
+
+# Exercise both request and response examples, including the cross-guide
+# relationship between an accepted recipient and its first event.
+responses_by_guide = {
+    "network": ("get", "/v2/capabilities", 200),
+    "v2": ("post", "/v2/messages", 202),
+    "events": ("get", "/v2/events", 200),
+    "operations": ("post", "/v2/messages", 429),
+}
+samples = {}
 for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.md",
-             root / "docs/application-api.md", root / "docs/README.md"]:
+             reference, root / "docs/README.md"]:
     content = path.read_text()
     if re.search(r"\bv1\b|contracts/(?:templates\.)?openapi\.yaml|--probe-v2", content, re.I):
         raise ValueError(f"Retired product API in {path}")
-    if path.stem not in ("v2", "template-library", "identity", "billing", "monitoring"):
+    if path.parent != guides:
         continue
-    for block in MarkdownIt().parse(content):
+    for block in parser.parse(content):
         if block.type != "fence":
             continue
         if block.info == "json":
             value = json.loads(block.content)
-            check_v2_example("TemplateCommand" if "action" in value else "Submission", value)
-        elif block.info == "http" and block.content.startswith("HTTP/1.1 202 "):
-            check_v2_example("Receipt", json.loads(block.content.split("\n\n", 1)[1]))
+            if path.stem == "observability":
+                samples["log"] = value
+            else:
+                check_v2_example("TemplateCommand" if "action" in value else "Submission", value)
+        elif block.info == "http" and block.content.startswith("HTTP/"):
+            method, route, status = responses_by_guide[path.stem]
+            response = v2_response(v2["paths"][route][method]["responses"][str(status)])
+            schema = response["content"][JSON_MEDIA]["schema"]
+            head, body = block.content.split("\n\n", 1)
+            first, *lines = head.splitlines()
+            headers = dict(line.split(": ", 1) for line in lines)
+            value = json.loads(body)
+            v2_validator({"components": v2["components"], **schema},
+                         format_checker=FormatChecker()).validate(value)
+            if int(first.split()[1]) != status or not headers.get("X-Request-Id"):
+                raise ValueError(f"Wrong HTTP status or missing request ID in {path}")
+            samples[path.stem] = value
+            if status == 429:
+                delay = int(headers["Retry-After"])
+                if delay < 1 or headers["X-Request-Id"] != value["requestId"]:
+                    raise ValueError(f"Inconsistent throttle example in {path}")
+                samples["retry_after"] = delay
+
+log = samples["log"]
+if (log["status"] != 429 or log["retryAfterSeconds"] != samples["retry_after"] or
+        any(log[k] != samples["operations"][k] for k in ("requestId", "code"))):
+    raise ValueError("The log entry must match the throttled request")
+discovery = samples["network"]
+receipt = samples["v2"]
+selection = receipt["selection"]
+validity = datetime.fromisoformat(receipt["expiresAt"]) - datetime.fromisoformat(receipt["acceptedAt"])
+if (selection["senderProfile"] != discovery["defaultProfile"] or
+        selection["policyRevision"] != discovery["policyRevision"] or
+        selection["mode"] not in discovery["content"] or
+        validity.total_seconds() != discovery["validitySeconds"]):
+    raise ValueError("The receipt must match the discovery example")
+recipient = receipt["recipients"][0]
+event = samples["events"]["items"][0]
+message = event["message"]
+if (event["kind"] != "admission" or message["id"] != recipient["messageId"] or
+        any(message[k] != recipient[k] for k in ("state", "revision")) or
+        any(message[k] != receipt[k] for k in ("acceptedAt", "expiresAt"))):
+    raise ValueError("The admission event must match the guide's receipt")
 
 # Python's re does not implement the ECMA Unicode character classes in
 # staff labels. Preserve the three accepted categories for this one rule.
@@ -249,8 +342,24 @@ for example in spec["components"]["responses"]["Conflict"]["content"][JSON_MEDIA
     accepts("Problem", example["value"])
 
 accepts("Problem", spec["components"]["responses"]["Unavailable"]["content"][JSON_MEDIA]["example"])
+
+
+@lru_cache(maxsize=None)
+def anchors(path):
+    content = path.read_text()
+    result = set(re.findall(r'<a id="([^"]+)"', content))
+    tokens = parser.parse(content)
+    for i, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        title = "".join(c.content for c in tokens[i + 1].children
+                        if c.type in ("text", "code_inline")).lower()
+        slug = "".join(c for c in title if c in "-_ " or unicodedata.category(c)[0] in "LMN")
+        result.add(slug.replace(" ", "-"))
+    return result
+
+
 links = 0
-parser = MarkdownIt()
 for path in [*sorted(root.glob("*.md")), *sorted((root / "docs").rglob("*.md"))]:
     for token in parser.parse(path.read_text()):
         for child in token.children or []:
@@ -258,10 +367,12 @@ for path in [*sorted(root.glob("*.md")), *sorted((root / "docs").rglob("*.md"))]
                 continue
             url = child.attrGet("href") or child.attrGet("src")
             link = urlsplit(url)
-            if link.scheme in ("https", "http", "mailto") or not link.path:
+            if link.scheme in ("https", "http", "mailto"):
                 continue
-            target = (path.parent / unquote(link.path)).resolve()
+            target = (path.parent / unquote(link.path)).resolve() if link.path else path
             if root not in target.parents or not target.is_file():
                 raise ValueError(f"Missing or external file in {path.name}: {url}")
+            if link.fragment and target.suffix == ".md" and unquote(link.fragment) not in anchors(target):
+                raise ValueError(f"Missing section in {path.name}: {url}")
             links += 1
 print(f"OpenAPI, {len(fixtures)} fixtures, {len(invalid)+6} invalid cases, {len(responses)} responses, REST v2 guides, console requests and {links} local links passed")

@@ -219,20 +219,21 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
     return receipt.recipients[0]!.messageId;
   };
   const first = await send(sample);
-  // Use the public mTLS route for the guide's editor operations too.
-  const edit = async (
+  // Use the public mTLS route for the guide’s editor and catalog operations too.
+  const contact = async (
+    path: string,
     op: unknown,
-    right = "templates.manage",
+    right: string,
     expected = 200,
   ) => {
-    const req = request(config.origin + "/v2/template-library", {
+    const req = request(config.origin + "/v2/" + path, {
       ...tls,
       agent: false,
-      method: "POST",
+      method: op ? "POST" : "GET",
       signal: AbortSignal.timeout(5000),
       headers: {
         Authorization: "Bearer " + tokens[right],
-        "Content-Type": "application/json",
+        ...(op ? { "Content-Type": "application/json" } : {}),
         "X-HodeConnect-Expected-Scope": config.scope,
       },
     });
@@ -240,16 +241,25 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
     req.end(JSON.stringify(op));
     const [res] = await response;
     assert.equal(res.statusCode, expected);
+    assert.match(String(res.headers["x-request-id"]), /^req_[\w-]{24}$/);
     let content = "";
     for await (const part of res.setEncoding("utf8")) content += part;
-    return JSON.parse(content);
+    const result = JSON.parse(content);
+    if (expected >= 400)
+      assert.equal(result.requestId, res.headers["x-request-id"]);
+    return result;
   };
+  const edit = (op: unknown, right = "templates.manage", expected = 200) =>
+    contact("template-library", op, right, expected);
+  const catalog = (path: string, expected = 200) =>
+    contact("templates" + path, undefined, "messages.write", expected);
   const draft = json.find((x) => x.action === "draft"),
     publish = json.find((x) => x.action === "publish"),
     managed = json.find((x) => x.template?.key && x.to);
   assert.ok(draft && publish && managed);
   await edit(draft, "messages.write", 403);
   assert.equal((await edit(draft)).revision, 1);
+  await catalog("/report/1", 404);
   const preview = await edit({
     action: "preview",
     definition: draft.definition,
@@ -269,6 +279,40 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
     [first, second],
   );
 
+  await t.test("direct use cases in the product guides", async () => {
+    for (const scenario of ["identity", "billing", "monitoring"]) {
+      const [body] = examples(scenario);
+      assert.ok(body?.content, scenario);
+      await send(body);
+    }
+  });
+
+  await t.test(
+    "draft, publication and history have distinct versions",
+    async () => {
+      const key = { key: "report", contractVersion: 1 };
+      const operation = randomUUID();
+      const next = { ...draft, revision: 2, operation };
+      const result = await edit(next);
+      assert.equal(result.contentVersion, 3);
+      assert.deepEqual(await edit(next), result);
+      await edit({ ...next, revision: 3 }, "templates.manage", 409);
+      const [head] = (await edit({ action: "list", q: key.key })).templates;
+      assert.equal(head.publishedVersion, 1);
+      assert.equal(head.contentVersion, 3);
+      const history = await edit({ action: "history", ...key, before: 3 });
+      assert.deepEqual(
+        history.history.map((row: { revision: number }) => row.revision),
+        [2, 1],
+      );
+      const active = await catalog("/report/1");
+      assert.equal(active.scope, config.scope);
+      assert.equal(active.templates[0].contentVersion, 1);
+      assert.equal(active.templates[0].revision, 2);
+      assert.deepEqual(await catalog("?q=report"), active);
+    },
+  );
+
   await t.test(
     "multilingual library example, exact locale and withdrawal",
     async () => {
@@ -284,16 +328,23 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
         ["tr", "tr", "Özetiniz"],
         [template.locale, "en", "Your summary"],
       ]) {
-        const view = await edit({
+        const previewRequest = {
           action: "preview",
           definition: draft.definition,
           locale,
           variables: template.variables,
-        });
+        };
+        const view = await edit(previewRequest);
         assert.equal(view.locale, chosen);
         assert.equal(view.subject, subject);
         assert.match(view.html, /A &amp; B/);
         assert.match(view.text, /12[,.]34/);
+        const annotated = await edit({
+          ...previewRequest,
+          variables: { ...template.variables, note: "Ek bilgi" },
+        });
+        assert.doesNotMatch(view.text, /Ek bilgi/);
+        assert.match(annotated.text, /Ek bilgi/);
       }
       const op = { ...draft, operation: randomUUID() };
       const saved = await edit(op);
@@ -362,6 +413,7 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
       );
       assert.ok(result.results.every((m) => m.state === "cancelled"));
       assert.deepEqual(await read.lookup(key, body), receipt);
+      await assert.rejects(read.lookup(key, JSON.stringify(sample)), MailError);
       const blocked = randomToken();
       assert.deepEqual(await cancel.cancel(blocked), { cancelled: true });
       assert.deepEqual(await read.lookup(blocked, body), { cancelled: true });

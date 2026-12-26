@@ -182,7 +182,7 @@ groups:
           ) == 1
         for: 30s
         labels: {severity: warning, owner: delivery}
-        annotations: {summary: "Check recent direct and v1 failures by scope."}
+        annotations: {summary: "Check recent direct mail and unclassified failures by scope."}
       - alert: HodeConnectAssetQuarantine
         expr: |
           max by (service_id,environment,provider) (

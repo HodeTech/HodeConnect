@@ -4,7 +4,7 @@
 
 [Ürün entegrasyonuna dön](product.md) · [Teslim formu](template.md) · [Platform kurulum kılavuzu](../runbooks/private.md) · [Bağlantı kabulü](../roadmap/phases/04d-application-access/qualification.md)
 
-**26 Aralık 2026 · Ürün arka ucu ve platform ekibi**. Bu bölüm [deponun özel bağlantı profiline](../runbooks/private.md) göre yazılmıştır. Üretime ait uç noktaları ve anahtarları içermez. Yalnız yönetim kurulumu bulunan ortamlarda [yönetim yapılandırması](../../infra/host/management.sh) ürün kurallarını ve dinleyicisini dışarıda bırakır. IP ve portlar [referans WireGuard şablonuna](../../infra/host/hc-product.conf.example), uygulama örnekleri sentetik kataloğa aittir. Tahsis edilen değerleri ortam sorumlusundan al.
+**27 Aralık 2026 · Ürün arka ucu ve platform ekibi**. Bu bölüm [deponun özel bağlantı profiline](../runbooks/private.md) göre yazılmıştır. Üretime ait uç noktaları ve anahtarları içermez. Yalnız yönetim kurulumu bulunan ortamlarda [yönetim yapılandırması](../../infra/host/management.sh) ürün kurallarını ve dinleyicisini dışarıda bırakır. IP ve portlar [referans WireGuard şablonuna](../../infra/host/hc-product.conf.example), uygulama örnekleri sentetik kataloğa aittir. Tahsis edilen değerleri ortam sorumlusundan al.
 
 ## 1. Bağlantıyı kim hazırlar?
 
@@ -80,18 +80,18 @@ export HC_MAIL_TLS_DIR=/run/hc/write/tls
 
 | Girdi | Biçim ve kontrol |
 | --- | --- |
-| `HC_MAIL_ORIGIN` | Yalnız HTTPS kökeni. Yol, sürüm, kullanıcı bilgisi, sorgu ve parça yok. İstemci seçilen sürümün yolunu bir kez ekler. Tek HTTP istisnası [yerel geliştirme demosu](product.md) için `127.0.0.1` |
+| `HC_MAIL_ORIGIN` | Yalnız HTTPS kökeni. Yol, sürüm, kullanıcı bilgisi, sorgu ve parça yok. İstemci `/v2` yolunu bir kez ekler. Tek HTTP istisnası [yerel geliştirme demosu](product.md) için `127.0.0.1` |
 | `HC_EXPECTED_SCOPE` | `organization/project/application/environment`. İlk üç bileşenin her biri `[a-z][a-z0-9-]{0,47}`. Son bileşen `development`, `staging` veya `production`. Değeri dağıtım ayarından al |
 | `HC_TOKEN_FILE` | Yalnız 43 karakterlik dolgusuz base64url belirteci içeren normal dosyanın yolu. `Bearer ` öneki istemcide eklenir. Dosya içeriğini ortam değişkenine, komut satırına veya yapı loguna kopyalama |
 | `HC_MAIL_TLS_DIR/ca.pem` | Özel API sunucusunun güven zincirini doğrulamak için platformun verdiği CA paketi |
 | `HC_MAIL_TLS_DIR/client.pem` | Ürün iş yükünün istemci sertifikası ve gerekiyorsa ara sertifikalar |
 | `HC_MAIL_TLS_DIR/client-key.pem` | Bu istemci sertifikasının özel anahtarı. WireGuard, personel veya sunucu anahtarı kullanma |
 
-[Dosya okuyucu](../../src/access/tls.ts) hizmet kullanıcısı veya root sahipliği, güvenilir üst dizin ve normal dosya bekler. Grup ve diğerleri dizine veya dosyalara yazamamalı. Gizli dosyalarda grup ve diğerleri için okuma ve çalıştırma bitleri de sıfır olmalı. Örnek yerleşimde dizinler `0700`, gizli dosyalar `0400` veya `0600` olsun. Dosyaları sürecin gerçekten okuyabildiğini kontrol et. Sembolik bağlantı kullanan sır dağıtımlarında kısıtlı bir çalışma dizinine tutarlı bir sürüm olarak teslim et. Uygulama imajına gömme.
+[Dosya okuyucu](../../src/access/tls.ts) hizmet kullanıcısı veya root sahipliği, güvenilir üst dizin ve normal dosya bekler. Bağlantı aracında belirteç dosyası en fazla 256 bayt, her PEM dosyası en fazla 65.536 bayt olabilir. Dosya ve doğrudan üst dizini sembolik bağlantı olamaz. Grup ve diğerleri dizine veya dosyalara yazamamalı. Gizli dosyalarda grup ve diğerleri için okuma ve çalıştırma bitleri de sıfır olmalı. Örnek yerleşimde dizinler `0700`, gizli dosyalar `0400` veya `0600` olsun. Dosyaları sürecin gerçekten okuyabildiğini kontrol et. Sembolik bağlantı kullanan sır dağıtımlarında kısıtlı bir çalışma dizinine tutarlı bir sürüm olarak teslim et. Uygulama imajına gömme.
 
 ### Node.js kullanıyorsan
 
-[İstemci kaynağını](../../scripts/integration/email.ts) ve [dosya okuma örneğini](../../scripts/integration/check.ts) incele. Aşağıdaki parça ürünün kendi güvenli yükleyicisinin döndürdüğü değerleri kullanır. `bundle` tek hak için güvenilir ayar ve dosyaları, `expectedRight` o işçinin beklediği hakkı temsil eder. `ca`, `cert` ve `key` PEM içerikli `Buffer` değerleridir. Kimlik başına ayrı istemci oluştur.
+[İstemci kaynağını](../../scripts/integration/email.ts) ve [dosya okuma örneğini](../../scripts/integration/check.ts) incele. Aşağıdaki parça ürünün kendi güvenli yükleyicisinin döndürdüğü değerleri kullanır. `bundle` tek hak için güvenilir ayar ve dosyaları, `expectedRight` o işçinin beklediği hakkı, `expectedPolicyRevision` operatörün onayladığı mesajlaşma sürümünü temsil eder. `ca`, `cert` ve `key` PEM içerikli `Buffer` değerleridir. Kimlik başına ayrı istemci oluştur.
 
 ```ts
 const client = createMailClient({
@@ -103,6 +103,8 @@ const client = createMailClient({
 const caps = await client.v2.capabilities()
 const rights = caps.rights
 if (rights.length !== 1 || rights[0] !== expectedRight ||
+    caps.policyRevision !== expectedPolicyRevision ||
+    !Number.isFinite(Date.parse(caps.credentialExpiresAt)) ||
     Date.parse(caps.credentialExpiresAt) <= Date.now()) {
   throw new Error("HodeConnect erişimi doğrulanamadı")
 }
@@ -116,7 +118,48 @@ if (rights.length !== 1 || rights[0] !== expectedRight ||
 
 Platform kayıtlı ürün kapsamına güncel, imzalı `check` bağını kurar. Bu kayıt uygulama kimliğini, geçerli sertifika ve anahtar eşleşmelerini ve izin verilen işlemleri tek sürümde toplar. Ürün sürecinin gerçekten kullanacağı cihazı, ağ alanını ve dosyaları kullan. Araç çalıştırılacaksa denetimden **önce** HodeConnect deposunda bağımlılıkları ve derlemeyi hazırla. Üretim imajına geliştirme araçları kurma. Aynı işlemleri ürünün kendi istemcisi de gerçekleştirebilir.
 
-`pnpm mail:check` ile `GET /v2/capabilities` yanıtında tam kapsamı, tek hakkı, sona erme zamanını ve politika revizyonunu kontrol et. Özel ağdaki mTLS istemcisi birden fazla hak bildirilirse durur. Yerel birleşik örnekte birden çok hak bulunabilir. `check` kipinde yalnız keşif ve yetkili bağlantı denetimi açıktır. Şablon isteği ve gönderim 403 döner. Etkinleştirmeden sonra `messages.write` ile göndereni, içerik seçeneklerini ve gerekiyorsa [yayınları](catalog.md) denetle.
+[`pnpm mail:check`](../../scripts/integration/check.ts) ile `GET /v2/capabilities` çağrısını yap. Komut kapsamı ve API sürümünü doğrular. Süresi dolmuş belirteçte veya mTLS yanıtında birden fazla hak varsa durur. Yerel birleşik örnekte birden çok hak bulunabilir.
+
+- `rights` ve `policyRevision` değerlerini operatörden aldığın beklenen hak ve mesajlaşma politikası sürümüyle ayrıca karşılaştır. Komut hangi hakkı beklediğini bilmez. `quota.revision` kota kurallarına aittir. Bunlar imzalı bağlantının neslini göstermez.
+- `credentialExpiresAt` belirtecin son geçerliliğidir. İstemci sertifikasının ve bağlantı kaydının son tarihlerini de ayrıca izle.
+- Komut özet döndürür. `senders`, `defaultProfile`, `defaultAddress` ve `retentionDays` için ürün istemcisinden `capabilities()` sonucunu oku. Gönderici seçenekleri yalnız yazıcıya açıktır. Yanıtın tamamını günlüğe yazma.
+
+`check` kipinde yalnız keşif ve yetkili bağlantı denetimi açıktır. Şablon isteği ve gönderim 403 döner. Etkinleştirmeden sonra `messages.write` ile göndereni, içerik seçeneklerini ve gerekiyorsa [yayınları](catalog.md) denetle.
+
+#### Örnek yazıcı yanıtı
+
+Aşağıdaki sentetik `GET /v2/capabilities` yanıtı [örnek gönderim ve makbuzla](v2.md#makbuzu-iş-kaydına-bağlama) aynı ayarları kullanır. Örnekte yanıt gövdesinin tamamı ve ilgili başlıklar yer alır. Komut satırı özeti daha az alan gösterir.
+
+~~~http
+HTTP/1.1 200 OK
+X-Request-Id: req_0123456789ABCDEFGHIJKLMN
+Content-Type: application/json
+
+{
+  "apiVersion": 2,
+  "scope": "hodetech/sample/backend/development",
+  "rights": ["messages.write"],
+  "credentialExpiresAt": "2030-02-03T11:00:00Z",
+  "policyRevision": 1,
+  "content": ["direct", "template"],
+  "senders": [{
+    "profile": "service",
+    "address": "mail@example.org",
+    "class": "notification",
+    "replyProfiles": []
+  }],
+  "defaultProfile": "service",
+  "defaultAddress": "mail@example.org",
+  "validitySeconds": 600,
+  "copies": true,
+  "assets": false,
+  "schedule": true,
+  "retentionDays": 32,
+  "quota": {"revision": 0, "mode": "off"}
+}
+~~~
+
+Bu örnekte tek kayıt varsayılan olarak seçilir. `replyProfiles` boş olduğu için `replyTo` ekleme. `assets: false` olduğu için dosya yükleme. `quota.mode: "off"` işletme kotasının kapalı olduğunu gösterir. Sağlayıcı kapasitesini veya erişimin `active` olduğunu doğrulamaz.
 
 ### B · Panelden başlatılan kontrol
 

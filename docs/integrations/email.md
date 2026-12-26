@@ -4,15 +4,18 @@
 
 ## Yerel prova
 
-HodeConnect deposunda bağımlılıkları [geliştirme talimatıyla](../../CONTRIBUTING.md) kurun. Docker açıkken `pnpm demo:ui` çalıştırın. [API konsolu](../integration.md#api-konsolu) ve yerel API geçici veriler kullanır. İkinci terminalde aynı dizinde, ilk terminalin yazdırdığı `HC_MAIL_ORIGIN`, `HC_EXPECTED_SCOPE` ve `HC_TOKEN_FILE` değişkenlerini dışa aktarın. Anahtar değerini kopyalamayın.
+HodeConnect deposunda bağımlılıkları [geliştirme talimatıyla](../../CONTRIBUTING.md) kurun. Docker açıkken `pnpm demo:ui` çalıştırın. [API konsolu](../integration.md#api-konsolu) ve yerel API geçici veriler kullanır. İkinci terminalde aynı dizinde, ilk terminalin yazdırdığı `HC_MAIL_ORIGIN`, `HC_EXPECTED_SCOPE` ve `HC_TOKEN_FILE` değişkenlerini dışa aktarın. Şablon yönetimini de deneyecekseniz aynı oturumun `HC_TEMPLATE_TOKEN_FILE` yolunu dışa aktarın. Anahtar değerini kopyalamayın.
 
 ~~~sh
+unset HC_MAIL_TLS_DIR  # Yalnız yerel HTTP demosunda
 pnpm mail:check
 node scripts/example.mjs incident
 node scripts/example.mjs renewal
 ~~~
 
 `pnpm mail:check` yetenekleri okur. `incident` sentetik teslimatı, `renewal` zamanlanmış iletinin iptalini doğrular. Örnek her çalışmada yeni niyet oluşturur. İşlem içindeki tekrar ve sorgu aynı makbuzu dönmelidir. Demo kapatılınca veriler silinir. Ürün bağlantısında [mTLS dosyalarını ve her hak için ayrı anahtarı](network.md) kullanın.
+
+Şablon yöneticisini ayrıca denemek için `HC_TOKEN_FILE="$HC_TEMPLATE_TOKEN_FILE" pnpm mail:check` çalıştırın. Yalnız bu komutta belirteç değişir. `rights` içinde `templates.manage` olmalı. Yazma hakkı olmayan bu kimlikle `content` boş döner. [Şablonu oluşturup yayımladıktan](template-library.md) sonra keşif ve gönderim için tekrar yazıcıyı kullanın.
 
 ## Ürün arka ucunda
 
@@ -30,7 +33,7 @@ for (const recipient of receipt.recipients) {
 }
 ~~~
 
-Örnek başarılı akışı gösterir. Kaydetme ve gönderim arasındaki kesintileri [kalıcı işçiyle](product.md) yönetin. Yanıt kaybolduysa `reader.lookup(job.key, job.body)` ilk makbuzu doğrular. Ağda yalnız `{"key":"…"}` gönderilir. `404` gecikmiş kabulü dışlamaz. Süresi geçen niyeti yeniden göndermeyin. İzni geri çekilen iş için `messages.cancel` yetkili istemcide `cancel(job.key)` kullanın. Tek alıcıyı `cancelMessage(messageId)` ile durdurun. [Olay tüketicisi](events.md) ayrı hak kullanır.
+Örnek başarılı akışı gösterir. Kaydetme ve gönderim arasındaki kesintileri [kalıcı işçiyle](product.md) yönetin. Yanıt kaybolduysa `reader.lookup(job.key, job.body)` ilk makbuzu [yerel istekle karşılaştırır](operations.md#kayıp-makbuzun-doğrulanması). Ağda yalnız `{"key":"…"}` gönderilir. `404` gecikmiş kabulü dışlamaz. Süresi geçen niyeti yeniden göndermeyin. İzni geri çekilen iş için `messages.cancel` yetkili istemcide `cancel(job.key)` kullanın. Tek alıcıyı `cancelMessage(messageId)` ile durdurun. [Olay tüketicisi](events.md) ayrı hak kullanır.
 
 ## Aynı profilden birden çok adres
 

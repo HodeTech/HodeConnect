@@ -22,7 +22,7 @@ Zamanları UTC kaydet. Geçen süre için yerel monoton saat kullan. Sunucunun `
 
 ### Günlükler ve izler
 
-İzin verilen alanları açıkça seç. Örnek bir tanı kaydı aşağıdadır. HTTP yanıtı gelmediyse `status` ve `requestId` alanlarını atla. İstemcide güvenilir sınıflandırma yoksa sabit bir `unconfirmed` sonucu kullan.
+İzin verilen alanları açıkça seç. Aşağıdaki örnek [geçici ret yanıtını](operations.md#3-http-karar-tablosu) kaydeder. HTTP yanıtı gelmediyse `status` ve `requestId` alanlarını atla. İstemcide güvenilir sınıflandırma yoksa sabit bir `unconfirmed` sonucu kullan.
 
 ```json
 {
@@ -31,7 +31,7 @@ Zamanları UTC kaydet. Geçen süre için yerel monoton saat kullan. Sunucunun `
   "environment": "development",
   "status": 429,
   "code": "throttled",
-  "requestId": "req_01ABC",
+  "requestId": "req_0123456789abcdefghijklmn",
   "attempt": 2,
   "durationMs": 135,
   "retryAfterSeconds": 30,
@@ -95,4 +95,4 @@ Devreye almadan önce her iş sınıfı için geçerlilik süresi, kabul hedefi,
 
 ### V2 tanı sinyalleri
 
-`HodeConnectDeliveryFailure` doğrudan gönderim hataları, `HodeConnectTemplateFailure` yönetilen v2 başarısızlıkları içindir. `HodeConnectAssetQuarantine` beş dakikayı aşan tarama bekleyişini bildirir. [İşletim adımları](../runbooks/observability.md#templatefailure) ile önce ölçümün güncelliğine bakın. Tarayıcı geri gelmeden karantinayı elle geçmeyin. Alarm bir yeniden gönderim talimatı değildir.
+`HodeConnectTemplateFailure` yönetilen şablonla kabul edilmiş, `HodeConnectDeliveryFailure` diğer iletileri kapsar. İkinci gruba doğrudan içerik ve içerik modu kaydedilmemiş geçmiş zarflar da girer. [Ölçüm](../../src/observability/diagnostics.ts) son 15 dakikada güncellenmiş `failed` kayıtlarının varlığını gösterir. Önizleme hatalarını ve kabulden önceki `422` yanıtlarını ürün tarafında ayrı izle. `HodeConnectAssetQuarantine` süresi dolmamış en eski karantina kaydının yaşı beş dakikayı aşınca devreye girer. [Üç alarm](../../observability/prometheus/rules.yml) için de koşulun güncel işçi ölçümüyle 30 saniye sürmesi gerekir. [İşletim adımları](../runbooks/observability.md#templatefailure) ile önce ölçümün güncelliğine bakın. Tarayıcı geri gelmeden karantinayı elle geçmeyin. Alarm bir yeniden gönderim talimatı değildir.

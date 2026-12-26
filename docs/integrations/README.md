@@ -2,6 +2,8 @@
 
 Uygulamalar e-posta işlemleri için yalnız **REST v2** kullanır. Başlangıç noktası [uygulama standardı](product.md), makinece okunabilir kaynak [OpenAPI 3.1](../../contracts/v2.openapi.json) dosyasıdır. Tüm örnekler sentetiktir.
 
+**İlk kontrol.** [Sentetik demoyu](email.md#yerel-prova) gerçek kimlik almadan çalıştırabilirsiniz. Ürünü bağlarken [örnek keşif yanıtını](network.md#örnek-yazıcı-yanıtı) kendi kapsamınızla karşılaştırın. İşlem başına gereken hakları [yetki tablosunda](v2.md#işlem-ve-yetki) bulabilirsiniz. Yönetim panelinde uygulama kaydı bulunması ürün erişiminin açıldığını göstermez.
+
 **Sorumluluklar.** Uygulama kime, hangi gerekçeyle, hangi içerikle ve ne zaman gönderileceğini belirler. Alıcı izni, kişiselleştirme, tutarlar, bağlantıların doğruluğu, kodların geçerliliği ve iş akışı uygulamaya aittir. HodeConnect erişim ve gönderici yetkisini denetler, gönderimi takip eder ve kanıtlanan sonucu bildirir.
 
 | Sıra | Uygulama ekibinin işi | Doğrulama |
