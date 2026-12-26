@@ -146,15 +146,30 @@ export async function applications(ui, user, controls, navigate, appView) {
     return digits.slice(0, -6) + (fraction ? separator + fraction : "");
   };
   const budget = (s) =>
-    box(
-      "app-grid",
-      fact(t("Alıcı / saniye", "Recipients / second"), s.second),
-      fact(t("Alıcı / 24 saat", "Recipients / 24 hours"), s.day),
-      fact(
-        t("Aylık bütçe", "Monthly budget"),
-        dollars(s.monthlyMicros) + " USD",
-      ),
-    );
+    s.apiVersion === 2
+      ? box(
+          "card",
+          el(
+            "strong",
+            t("İşletme kotası isteğe bağlı", "Optional business quotas"),
+          ),
+          el(
+            "p",
+            t(
+              "Kullanım ekranından yönetilir. Kurulumda otomatik sınır eklenmez.",
+              "Manage in Usage. Setup adds no automatic cap.",
+            ),
+          ),
+        )
+      : box(
+          "app-grid",
+          fact(t("Alıcı / saniye", "Recipients / second"), s.second),
+          fact(t("Alıcı / 24 saat", "Recipients / 24 hours"), s.day),
+          fact(
+            t("Aylık bütçe", "Monthly budget"),
+            dollars(s.monthlyMicros) + " USD",
+          ),
+        );
   const grantName = (g) =>
     [g.key + " v" + g.version, g.locale, g.sender].join(" · ");
   const grant = (g) => {
@@ -677,7 +692,24 @@ export async function applications(ui, user, controls, navigate, appView) {
           ),
         ),
       );
-      if (!inv.grants.length)
+      if (inv.apiVersion === 2) {
+        about.replaceChildren(
+          h(t("İçerik", "Content")),
+          hint(
+            t(
+              "Doğrudan içerik için şablon gerekmez. Kullanılabilir sınıflar ve profiller kayıtlı bağlantıya bağlıdır.",
+              "Direct delivery needs no template. Classes and profiles depend on the registered connection.",
+            ),
+          ),
+        );
+        if (user.designs)
+          about.append(
+            button(t("Stüdyoyu aç", "Open studio"), () =>
+              navigate("studio", true),
+            ),
+          );
+      }
+      if (!inv.grants.length && inv.apiVersion !== 2)
         about.append(
           el("strong", t("Seçilebilir şablon yok.", "No templates available.")),
         );
@@ -710,13 +742,21 @@ export async function applications(ui, user, controls, navigate, appView) {
             " / " +
             t("Alıcı başına saatlik", "Hourly per recipient") +
             " · " +
-            inv.recipientHour,
+            (inv.recipientHour ?? t("v1 sınırı yok", "No legacy limit")),
         ),
         button(t("Teslimat raporu", "Delivery report"), () =>
           navigate("report", true),
         ),
       );
 
+      if (user.messaging)
+        cap.prepend(
+          button(
+            t("Kullanımı ve kuralları aç", "Open usage and rules"),
+            () => navigate("usage", true),
+            "primary",
+          ),
+        );
       return { about, cap };
     }
     const { about, cap } = grantDetails();
@@ -1023,8 +1063,8 @@ export async function applications(ui, user, controls, navigate, appView) {
           el(
             "p",
             t(
-              "Henüz bir ürün bağlı değil. Uygulama adını, sorumlu ekibi ve bütçe önerisini kaydedin. Gönderici, şablon ve bağlantı izinleri ürün kurulurken doğrulanacak.",
-              "No product is connected yet. Save the application name, owner and proposed budget. Sender, template and connection permissions will be verified during setup.",
+              "Henüz bir ürün bağlı değil. Uygulama adını ve sorumlu ekibi kaydedin. Gönderici ve bağlantı izinleri kurulumda doğrulanır. v2 için şablon ve işletme kotası isteğe bağlıdır.",
+              "No product is connected yet. Save the name and owner. Setup verifies senders and connection permissions. Templates and business quotas are optional in v2.",
             ),
           ),
           environment(),
@@ -1303,7 +1343,18 @@ export async function applications(ui, user, controls, navigate, appView) {
           monthlyMicros: Math.min(1000000, inv.limits.monthlyMicros),
         },
     );
+    if (
+      !item &&
+      !baseline &&
+      (user.management || !installed || inv.apiVersion === 2)
+    ) {
+      s.apiVersion = 2;
+      delete s.day;
+      delete s.second;
+      delete s.monthlyMicros;
+    }
     const labels = {
+      apiVersion: t("API sürümü", "API version"),
       name: t("Görünen ad", "Display name"),
       team: t("Sorumlu ekip", "Owner team"),
       backup: t("Yedek sorumlu", "Backup owner"),
@@ -1318,6 +1369,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     };
     const describe = (key, value) => {
       if (key === "route") return routeName(value);
+      if (value === undefined) return "—";
       if (key === "monthlyMicros") return dollars(value) + " USD";
       if (key === "copies") return value ? t("Açık", "Yes") : t("Kapalı", "No");
       if (key === "keys")
@@ -1342,8 +1394,12 @@ export async function applications(ui, user, controls, navigate, appView) {
       return String(value);
     };
     const copiesAllowed = () =>
-      s.grants.length &&
-      s.grants.every((id) => inv.grants.some((g) => g.id === id && g.copies));
+      s.apiVersion === 2
+        ? installed && !!inv.messaging?.copies
+        : s.grants.length &&
+          s.grants.every((id) =>
+            inv.grants.some((g) => g.id === id && g.copies),
+          );
 
     let slug = item?.scope.split("/")[2] ?? (installed ? user.app : "");
     const subject = () =>
@@ -1360,9 +1416,11 @@ export async function applications(ui, user, controls, navigate, appView) {
       s.grants.some((id) => !inv.grants.some((g) => g.id === id)) ||
       s.keys.some((k) => !inv.keys.includes(k)) ||
       !inv.routes.includes(s.route) ||
-      ["day", "second", "monthlyMicros"].some(
-        (k) => !Number.isSafeInteger(s[k]) || s[k] < 1 || s[k] > inv.limits[k],
-      );
+      (s.apiVersion !== 2 &&
+        ["day", "second", "monthlyMicros"].some(
+          (k) =>
+            !Number.isSafeInteger(s[k]) || s[k] < 1 || s[k] > inv.limits[k],
+        ));
     const stale = t(
       "Kayıtlı izinleri, rotayı ve üst sınırları yeniden kontrol edin.",
       "Review saved rights, route and ceilings.",
@@ -1401,8 +1459,8 @@ export async function applications(ui, user, controls, navigate, appView) {
     root.replaceChildren(formHead, context, progress, form);
     let fields;
     const examples = {
-      name: t("Örn. UptimeFinch Bildirimleri", "e.g. UptimeFinch Alerts"),
-      slug: "uptimefinch-alerts",
+      name: t("Örn. Sipariş Bildirimleri", "e.g. Order Updates"),
+      slug: "order-updates",
       team: t("Örn. Platform ekibi", "e.g. Platform team"),
       backup: t("Örn. Nöbetçi ekip", "e.g. On-call team"),
       purpose: t(
@@ -1410,7 +1468,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         "e.g. Service outage alerts",
       ),
     };
-    let amount = dollars(s.monthlyMicros);
+    let amount = dollars(s.monthlyMicros ?? 0);
     function field(name, label, max) {
       const input = el("input");
       input.name = name;
@@ -1676,6 +1734,34 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     }
     function permissionFields() {
+      if (s.apiVersion === 2) {
+        form.append(
+          hint(
+            t(
+              "Uygulama kendi metnini veya HTML içeriğini gönderebilir. Şablon isteğe bağlıdır.",
+              "Applications can supply their own text or HTML. Templates are optional.",
+            ),
+          ),
+        );
+        for (const x of installed ? (inv.messaging?.senders ?? []) : [])
+          form.append(fact(x.profile, x.address + " · " + x.class));
+        if (copiesAllowed()) {
+          const l = el(
+            "label",
+            t("Birden fazla alıcıya izin ver", "Allow multiple recipients"),
+          );
+          const c = el("input");
+          c.type = "checkbox";
+          c.checked = s.copies;
+          c.onchange = () => {
+            s.copies = c.checked;
+            setDirty(true);
+          };
+          l.prepend(c);
+          form.append(l);
+        }
+        return;
+      }
       form.append(
         hint(t("Yanıt profili", "Reply profile") + " · " + (inv.reply ?? "—")),
       );
@@ -1772,6 +1858,37 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     }
     function deliveryFields() {
+      if (!installed && s.apiVersion !== 2) {
+        form.append(
+          button(
+            t("v2 kullan · isteğe bağlı kota", "Use v2 · optional quotas"),
+            () => {
+              s.apiVersion = 2;
+              delete s.second;
+              delete s.day;
+              delete s.monthlyMicros;
+              setDirty(true);
+              step(2);
+            },
+          ),
+        );
+      }
+      if (!installed && s.apiVersion === 2) {
+        form.append(
+          button(
+            t("v1 uyumluluk sınırlarını kullan", "Use v1 compatibility limits"),
+            () => {
+              delete s.apiVersion;
+              s.second = 1;
+              s.day = Math.min(100, inv.limits.day);
+              s.monthlyMicros = Math.min(1000000, inv.limits.monthlyMicros);
+              amount = dollars(s.monthlyMicros);
+              setDirty(true);
+              step(2);
+            },
+          ),
+        );
+      }
       if (installed) {
         form.append(
           hint(t("Her yetki için ayrı anahtar", "One credential per right")),
@@ -1819,6 +1936,18 @@ export async function applications(ui, user, controls, navigate, appView) {
         routeLabel.append(route);
         form.append(routeLabel);
       }
+      if (s.apiVersion === 2) {
+        form.append(
+          budget(s),
+          hint(
+            t(
+              "Gönderim yalnız bağlantı ve yetki onayından sonra açılır.",
+              "Delivery requires verified access and approval.",
+            ),
+          ),
+        );
+        return;
+      }
       form.append(hint(deliveryHint()), fields);
       field("second", labels.second, inv.limits.second);
       field("day", labels.day, inv.limits.day);
@@ -1831,10 +1960,13 @@ export async function applications(ui, user, controls, navigate, appView) {
           "app-grid",
           ...["purpose", "team", "backup"].map((k) => fact(labels[k], s[k])),
         ),
+        fact(labels.apiVersion, "v" + (s.apiVersion ?? 1)),
         budget(s),
       );
       if (installed) {
-        for (const key of ["keys", "grants", "copies"])
+        for (const key of s.apiVersion === 2
+          ? ["keys", "copies"]
+          : ["keys", "grants", "copies"])
           form.append(fact(labels[key], describe(key, s[key])));
       }
       form.append(fact(t("Hedef ortam", "Target environment"), subject()));
@@ -1874,9 +2006,9 @@ export async function applications(ui, user, controls, navigate, appView) {
       }
       const compare = baseline ?? item?.spec;
       if (compare) {
-        const changes = Object.keys(s).filter(
-          (k) => JSON.stringify(s[k]) !== JSON.stringify(compare[k]),
-        );
+        const changes = [
+          ...new Set([...Object.keys(s), ...Object.keys(compare)]),
+        ].filter((k) => JSON.stringify(s[k]) !== JSON.stringify(compare[k]));
         form.append(
           el(
             "strong",
@@ -1912,15 +2044,22 @@ export async function applications(ui, user, controls, navigate, appView) {
         i === 3 &&
         installed &&
         (!s.keys.length ||
-          (s.keys.includes("messages.write") && !s.grants.length))
+          (s.apiVersion !== 2 &&
+            s.keys.includes("messages.write") &&
+            !s.grants.length))
       ) {
         form.append(
           el(
             "p",
-            t(
-              "En az bir API yetkisi seçin. Gönderim için bir şablon da seçmeniz gerekir.",
-              "Select an API right. Sending requires a template as well.",
-            ),
+            s.apiVersion === 2
+              ? t(
+                  "En az bir API yetkisi seçin.",
+                  "Select at least one API right.",
+                )
+              : t(
+                  "En az bir API yetkisi seçin. Gönderim için bir şablon da seçmeniz gerekir.",
+                  "Select an API right. Sending requires a template as well.",
+                ),
             "attention",
           ),
         );

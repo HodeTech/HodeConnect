@@ -7,6 +7,8 @@ export function assets() {
     "portal.js",
     "shell.js",
     "tasks.js",
+    "usage.js",
+    "studio.js",
     "applications.js",
     "editor.js",
     "style.css",

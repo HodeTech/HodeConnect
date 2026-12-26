@@ -1,7 +1,9 @@
 begin;
--- Dedicated control login. Reapply as the migration owner after 011.
+grant select,insert on hm_rules to hm_operator;
+grant update(state),select(scope,id,state,expires) on hm_asset to hm_operator;
+-- Dedicated control login. Reapply as the migration owner after 012.
 grant select(scope) on hm_stream to hm_operator;
 grant select,insert(scope,revision,action,ticket,credential_id) on hm_control to hm_operator;
-grant select(scope,generation,revision,proposal,identities,mode,route,after_stop,expires,recorded,monthly,registry,epoch,identity_context,pair,digest) on hm_binding to hm_operator;
+grant select(scope,generation,revision,proposal,identities,mode,route,after_stop,expires,recorded,monthly,registry,epoch,identity_context,pair,digest,flexible) on hm_binding to hm_operator;
 grant select,insert(scope,generation,credential,certificate) on hm_probe to hm_operator;
 commit;

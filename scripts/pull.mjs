@@ -52,7 +52,7 @@ function pinnedCheck(status, name, appId) {
     checks[0].app_id === appId
   );
 }
-async function ownerEvidence(api, d, solo, production) {
+export async function ownerEvidence(api, d, solo, production) {
   const related = await api("commits/" + d.revision + "/pulls");
   const matches = related.filter(
     (pr) =>
@@ -73,7 +73,7 @@ async function ownerEvidence(api, d, solo, production) {
       merged.merged_by?.id === solo.ownerId &&
       merged.merged_by.type === "User",
   );
-  if (!production) return;
+  if (!production) return merged;
   const decisions = await api("actions/runs/" + d.run + "/approvals");
   const productionReviews = decisions.filter((x) =>
     x.environments?.some((e) => e.name === "production"),
@@ -149,6 +149,23 @@ export async function provenance(
     const matches = jobs.jobs.filter((j) => j.name === name);
     expect(matches.length === 1 && matches[0].conclusion === "success");
   }
+  await verificationEvidence(api, d);
+  await run("/usr/bin/gh", [
+    "attestation",
+    "verify",
+    "oci://" + image,
+    "--repo",
+    repo,
+    "--source-ref",
+    "refs/heads/main",
+    "--source-digest",
+    d.revision,
+    "--signer-workflow",
+    repo + "/" + workflow,
+    "--deny-self-hosted-runners",
+  ]);
+}
+export async function verificationEvidence(api, d) {
   const verificationJobs = await api(
     "actions/runs/" + d.verification + "/jobs?filter=latest&per_page=100",
   );
@@ -184,20 +201,6 @@ export async function provenance(
       sonar.length === 1 &&
       sonar[0].conclusion === "success",
   );
-  await run("/usr/bin/gh", [
-    "attestation",
-    "verify",
-    "oci://" + image,
-    "--repo",
-    repo,
-    "--source-ref",
-    "refs/heads/main",
-    "--source-digest",
-    d.revision,
-    "--signer-workflow",
-    repo + "/" + workflow,
-    "--deny-self-hosted-runners",
-  ]);
 }
 export function receipt(phase, d, proof) {
   expect(

@@ -38,6 +38,7 @@ export const templateAction = (action: string) =>
   (editing as readonly string[]).includes(action);
 const operations = [
   "report",
+  "usage",
   "find",
   "controls",
   "pause",
@@ -51,6 +52,12 @@ const review = ["decide", "approvals", "audit"] as const;
 export const capabilities = {
   admin: [
     "members",
+    "simulate",
+    "quota",
+    "designRead",
+    "designWrite",
+    "trial",
+    "trialSend",
     "request",
     "assign",
     "cancel",
@@ -63,13 +70,26 @@ export const capabilities = {
   approver: review,
   operations: [...operations, ...requests],
   support: ["find", ...requests],
-  finance: ["report", ...requests],
-  editor: [...editing, ...requests],
+  finance: ["report", "usage", ...requests],
+  editor: [
+    "usage",
+    "designRead",
+    "designWrite",
+    "trial",
+    "trialSend",
+    ...editing,
+    ...requests,
+  ],
 } as const satisfies Record<StaffRole, readonly string[]>;
 export function permitted(role: StaffRole, action: string, target: string) {
   return (
     fullScope.safeParse(target).success &&
-    (!(role === "editor" || templateAction(action)) ||
+    (!(
+      role === "editor" ||
+      templateAction(action) ||
+      action === "trial" ||
+      action === "trialSend"
+    ) ||
       target.endsWith("/development")) &&
     (capabilities[role] as readonly string[]).includes(action)
   );
@@ -110,7 +130,7 @@ const schema = z.strictObject({
   secretsVersion: z.int().positive(),
   generation: z.uuid().toLowerCase(),
   monitor: host,
-  schema: z.strictObject({ service: z.literal(11), staff: z.literal(4) }),
+  schema: z.strictObject({ service: z.literal(12), staff: z.literal(4) }),
   image: hash,
   registry: hash,
   route: z.enum(["sink", "ses-canary", "ses-production", "management"]),

@@ -1,0 +1,59 @@
+import { z } from "zod";
+import type { App } from "../access/registry.js";
+export const slug = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
+export const header = z
+  .string()
+  .min(1)
+  .refine((s) => !/[\p{Cc}\u2028\u2029]/u.test(s) && s.isWellFormed());
+export const settings = z.strictObject({
+  revision: z.int().positive(),
+  defaultProfile: slug.optional(),
+  defaultAddress: z.email().optional(),
+  validitySeconds: z.int().positive().optional(),
+  copies: z.boolean(),
+  schedule: z.boolean(),
+  managed: z.boolean(),
+  assets: z.boolean().optional(),
+  senders: z
+    .array(
+      z.strictObject({
+        profile: slug,
+        address: z.email(),
+        name: header.optional(),
+        transport: z.enum(["accounts", "alerts", "billing"]),
+        class: z.enum(["identity", "transactional", "notification"]),
+        reply: z.record(slug, z.email()).optional(),
+      }),
+    )
+    .min(1),
+});
+export function assertSettings(a: App) {
+  const v = a.messaging;
+  if (!v) return;
+  if (v.assets && a.route.type !== "sink")
+    throw new Error("Attachments require qualified transport");
+  const seen = new Set<string>();
+  for (const x of v.senders) {
+    const aliases =
+      "aliases" in a.route ? a.route.aliases?.[x.transport] : undefined;
+    const id = JSON.stringify([x.profile, x.address]);
+    if (
+      seen.has(id) ||
+      !(x.address === a.from[x.transport] || aliases?.includes(x.address)) ||
+      Object.values(x.reply ?? {}).some((y) => y !== a.support)
+    )
+      throw new Error("Unapproved sender or reply target");
+    seen.add(id);
+  }
+  if (v.defaultProfile || v.defaultAddress) {
+    const defaults = v.senders.filter(
+      (s) =>
+        (!v.defaultProfile || s.profile === v.defaultProfile) &&
+        (!v.defaultAddress || s.address === v.defaultAddress),
+    );
+    if (defaults.length !== 1)
+      throw new Error("Missing or ambiguous default sender");
+  }
+  if (!["sink", "ses-production"].includes(a.route.type))
+    throw new Error("Unqualified v2 route");
+}

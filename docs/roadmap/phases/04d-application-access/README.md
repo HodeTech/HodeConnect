@@ -40,7 +40,7 @@
 | M4d-07 | blocked | Alan adı sahibi ve teslimat. Hostinger kayıt farkı, doğrulama, DKIM, SPF, DMARC, dönüş ve gerçek yanıt yolu | T14, T15, T55 | [✓ Tamamlandı · DNS seçenekleri](providers.md) |
 | M4d-08 | blocked | Backend ve operasyon. Uygulama ve ortam için sürümlü sağlayıcı seçimi, uygunluk, geçmiş bağlar ve geri alma | T06, T18, T19, T56 | [✓ Tamamlandı · Sağlayıcı seçimi](providers.md) |
 | M4d-09 | blocked | Finans, platform ve operasyon. Eşzamanlı kota, bütçe, SES hesap sınırları, geri bildirim ve sandbox sonrası test ayrımı | T11, T13, T15, T57 | [✓ Tamamlandı · SES ve maliyet](providers.md) |
-| M4d-10 | blocked | Ürün entegrasyonu. Gerçek istemci yolunu gönderimsiz doğrulama, kurulum çıktısı, bağlantı durumu ve tanı | T09, T23, T58 | [✓ Tamamlandı · Ürün bağlantısı](qualification.md) |
+| M4d-10 | blocked | [Ortak entegrasyon standardı](../../../integrations/README.md), [özel ağ](../../../integrations/network.md), [hata yönetimi](../../../integrations/operations.md) ve [gözlemlenebilirlik](../../../integrations/observability.md). Gerçek istemci yolunu gönderimsiz doğrulama, kurulum çıktısı, bağlantı durumu ve tanı | T09, T23, T58 | [✓ Tamamlandı · Ürün bağlantısı](qualification.md) |
 | M4d-11 | blocked | Operasyon ve güvenlik. Kalıcı durdurma, anahtar ve sertifika iptali, erişim geçmişi, bağımsız alarm ve yeniden açma | T05, T12, T16, T59 | [✓ Tamamlandı · Olay yönetimi](qualification.md) |
 | M4d-12 | blocked | Yayın, veri, UX ve bağımsız inceleyen. Kapalı kurulum, kesinti, yedekten dönüş, iki ürün provası ve entegrasyon kararı | T17, T46, T47, T48, T60 | [✓ Tamamlandı · PR 4 incelemesi ve saha kararı](pr4-review.md) |
 | M4d-13 | blocked | Platform ve operasyon. İlk üründen önce yönetim kurulumu, [Keycloak](production.md#personel-dizini), [SES oturum yenilemesi](production.md#pr-5-oturum-yenileme-incelemesi), gönderici seçimi ve tek yetkili işletim | T09, T15, T19, T41, T42, T46, T52, T57, T60 | [Kurulum, imaj, oturum yenileme ve üretim geçişi](production.md) |
@@ -92,3 +92,5 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 **26 Aralık 2026 · M4d-13.** [İlk kurulumda bütçe ve ağ](production.md#ilk-kurulumda-bütçe-ve-ağ) için yönetim ve ürün kurulumları ayrı sınandı.
 
 **26 Aralık 2026 · M4d-04, M4d-05 ve M4d-13.** [Saha geçişi](production.md#saha-geçişi) üç tüneli, kimlik girişini ve belirli bir ana dönüş provasını izler. [PR 6 saha doğrulaması](../../acceptance.md#pr-6-field-checks) kapsamında otomatik yedekleme kapalı kaldı. Yayın onayı açık.
+
+**26 Aralık 2026 · M4d-13.** [İmzalı yönetim yayını](production.md#imzalı-yönetim-yayını) sahibin açık kararını, yerel paket doğrulamasını ve saha kaydını ayırır. Ürün kabulü açık.

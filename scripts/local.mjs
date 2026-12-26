@@ -35,7 +35,8 @@ const test = process.argv[2] === "test" || ses || platform || integration;
 const load = process.argv[2] === "load";
 const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
-const bench = process.argv[2] === "quota";
+const messaging = process.argv[2] === "messaging";
+const bench = process.argv[2] === "quota" || messaging;
 const staff = process.argv[2] === "staff";
 const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
@@ -54,6 +55,7 @@ function childArguments() {
   if (load) return ["scripts/load.mjs", ...process.argv.slice(3)];
   if (demo) return ["dist/src/main.js"];
   if (review) return ["scripts/review.mjs"];
+  if (messaging) return ["scripts/bench-messaging.mjs"];
   if (bench) return ["scripts/quota.mjs"];
   return [
     "--test",
@@ -62,7 +64,7 @@ function childArguments() {
   ];
 }
 const usage =
-  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|messaging|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
 if (
   (process.argv[2] === "--help" && !args.length) ||
@@ -136,7 +138,7 @@ let identity;
 let child;
 let explorer;
 let panel;
-const readerPassword = randomToken();
+const readerPassword = randomBytes(32).toString("hex");
 let expiry;
 let forceExit;
 function closeExplorer() {
@@ -208,6 +210,7 @@ async function migrate(admin) {
     "set role hm_migrator;" +
       readFileSync("db/010.sql", "utf8") +
       readFileSync("db/011.sql", "utf8") +
+      readFileSync("db/012.sql", "utf8") +
       "\nreset role;",
   );
   if (test) {
@@ -255,7 +258,10 @@ async function createRoles(admin) {
   await admin.query(`create role hodeconnect login password '${rolePassword}' nosuperuser nobypassrls noinherit;
   grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
   grant select,insert,update,delete on hm_message to hodeconnect;
-  grant select,insert,delete on hm_event to hodeconnect;
+  grant select,insert on hm_design, hm_rules to hodeconnect;
+ grant select,insert,delete on hm_submission,hm_asset to hodeconnect;
+ grant update(state) on hm_asset to hodeconnect;
+ grant select,insert,delete on hm_event to hodeconnect;
   grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;
    grant select,update(opened,completed) on hm_probe to hodeconnect;
 grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
@@ -265,7 +271,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
   ${readFileSync("db/operator.sql", "utf8")}`);
-  if (staff || test) {
+  if (staff || test || messaging) {
     await admin.query(
       `create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;
 ` + readFileSync("db/reports.sql", "utf8"),
@@ -296,7 +302,10 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
     const { verifyGrants } = await import("./upgrade-check.mjs");
     await verifyGrants(admin);
   }
-  if (bench)
+  if (messaging) {
+    const { seed } = await import("./messaging-data.mjs");
+    await seed(admin, nonce);
+  } else if (bench)
     await admin.query(`
      insert into hm_stream(scope,key_check) values ('sample/bench/api/development','fixture');
      insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline)
@@ -340,7 +349,7 @@ try {
       env.HC_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
     if (load || restore || review || bench || keycloak)
       env.HC_LAB_NONCE = nonce;
-    if (test)
+    if (test || messaging)
       env.HC_REPORTS_DB = `postgres://hm_reports:${readerPassword}@127.0.0.1:${port}/postgres`;
     if (test)
       for (const { name, password } of serviceRoles)

@@ -41,7 +41,16 @@ const elapsed = (start: number) => (performance.now() - start) / 1000;
 
 // Never pass an incoming URL, exception object, body or header to a recorder.
 function operation(method: string | undefined, path: string | undefined) {
-  const url = path?.split("?")[0] ?? "";
+  const endpoint = path?.split("?")[0] ?? "";
+  if (method === "GET" && endpoint.startsWith("/v2/templates/"))
+    return "templates";
+  if (method === "POST") {
+    if (endpoint === "/v2/submissions/lookup") return "status";
+    if (endpoint === "/v2/submissions/cancel") return "cancel";
+    if (endpoint === "/v2/messages/validate") return "validate";
+    if (endpoint === "/v2/assets") return "asset";
+  }
+  const url = endpoint.replace(/^\/v2\//, "/v1/");
   if (/^\/v1\/template-library(?:\/|$)/.test(url)) return "library";
   if (method === "GET") {
     if (url === "/v1/templates") return "templates";
@@ -70,6 +79,7 @@ export interface Snapshot {
   daily: number;
   opening: number;
   reviews: boolean;
+  template_failure: boolean;
   suppressed: boolean;
   ready: number;
   oldest: number;
@@ -282,6 +292,11 @@ export class Observability {
     "Estimated application use relative to configured cap",
     [...identity, "window"],
   );
+  private readonly templateFailure = this.gauge(
+    "template_failure_recent",
+    "A managed v2 envelope failed in the last 15 minutes",
+    identity,
+  );
   private readonly restriction = this.gauge(
     "scope_restricted",
     "Review records or local recipient restrictions exist",
@@ -452,7 +467,10 @@ export class Observability {
     for (const outcome of ["accepted", "unknown", "not_accepted"])
       this.results.inc({ ...tags, outcome }, 0);
     // The first increase after a scrape must include a one-shot transition.
-    for (const profile of Object.keys(app.from))
+    // v2 selects traffic class independently from the transport mailbox.
+    for (const profile of app.messaging
+      ? trafficClasses
+      : Object.keys(app.from))
       for (const state of [
         "scheduled",
         "queued",
@@ -580,6 +598,7 @@ export class Observability {
         tag,
         Number(Boolean(limit && app.enabled && !s.paused && s.ledger)),
       );
+      this.templateFailure.set(tag, Number(s.template_failure));
       this.restriction.set({ ...tag, reason: "review" }, Number(s.reviews));
       this.restriction.set(
         { ...tag, reason: "suppression" },

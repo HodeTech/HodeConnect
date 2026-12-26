@@ -1,7 +1,7 @@
 import type { Mailbox, RenderedMail } from "../../../contracts/provider.js";
 
-// Only for approved simulator alerts. Destination contains exactly one
-// envelope mailbox. All recipients see the same To/Cc headers, never Bcc.
+// SES receives a separate envelope destination. Only the explicitly visible
+// mailboxes are rendered here, including when the envelope is a blind copy.
 const words = (text: string) =>
   text
     .match(/.{1,10}/gsu)
@@ -31,20 +31,45 @@ export function rawAlert(
   visible: NonNullable<RenderedMail["visible"]>,
 ) {
   // The MIME boundary contains '-' which never occurs in the base64 body.
+  const v = mail.version2,
+    files = v?.files ?? [];
+  const to = [visible.to, ...(v?.extraTo ?? [])];
   return Buffer.from(
     [
-      "From: " + mail.from.address,
-      "To: " + mailbox(visible.to),
+      "From: " + mailbox(mail.from),
+      ...(mail.replyTo ? ["Reply-To: " + mailbox(mail.replyTo)] : []),
+      "To: " + to.map(mailbox).join(",\r\n "),
       ...(visible.cc.length
         ? ["Cc: " + visible.cc.map(mailbox).join(",\r\n ")]
         : []),
       "Subject: " + words(mail.subject),
       "MIME-Version: 1.0",
+      ...(files.length
+        ? [
+            'Content-Type: multipart/mixed; boundary="hc-mixed"',
+            "",
+            "--hc-mixed",
+          ]
+        : []),
       'Content-Type: multipart/alternative; boundary="hc-alternative"',
       "",
-      ...part("plain", mail.text),
-      ...part("html", mail.html),
+      ...(v?.parts === "html" ? [] : part("plain", mail.text)),
+      ...(v?.parts === "text" ? [] : part("html", mail.html)),
       "--hc-alternative--",
+      ...files.flatMap((f) => [
+        "--hc-mixed",
+        "Content-Type: " + f.type,
+        "Content-Transfer-Encoding: base64",
+        "Content-Disposition: " +
+          (f.inline ? "inline" : "attachment") +
+          '; filename="' +
+          f.name +
+          '"',
+        ...(f.inline ? ["Content-ID: <" + f.id + ">"] : []),
+        "",
+        f.data.match(/.{1,76}/g)?.join("\r\n") ?? "",
+      ]),
+      ...(files.length ? ["--hc-mixed--"] : []),
       "",
     ].join("\r\n"),
   );

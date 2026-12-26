@@ -37,8 +37,20 @@ import {
   primaryTime,
 } from "./transaction.js";
 import type { DispatchResult } from "../../contracts/provider.js";
+import { dimension, dimensionsSql, quota } from "../messaging/quota.js";
+import { verifiedMail } from "../messaging/submission.js";
+export type Position = { priority: number; due: string; id: string };
+export type Deferred = {
+  id?: string;
+  dimension: Record<string, unknown>;
+  recipient?: string;
+};
+
 type Job = Row &
   Binding & {
+    priority: number;
+    order_due: string;
+    v2: (Parameters<typeof quota>[1] & { capacity: string }) | null;
     secondary: boolean;
     safety_tags: string[];
     content_revoked: boolean;
@@ -53,11 +65,12 @@ export async function claim(
   app: App,
   vault: Vault,
   clock: () => number,
-  skipped: string[],
+  skipped: Deferred[],
   maxBytes = features.maxEncodedBytes,
   target?: string,
+  after?: Position,
 ) {
-  const r = await nextJob(t, app, vault, clock, skipped, target);
+  const r = await nextJob(t, app, vault, clock, skipped, target, after);
   if (!r) return;
   if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))) {
     await move(t, r, "suppressed", "policy");
@@ -88,8 +101,9 @@ async function nextJob(
   app: App,
   vault: Vault,
   clock: () => number,
-  skipped: string[],
+  skipped: Deferred[],
   target?: string,
+  after?: Position,
 ) {
   if (app.environment === "production" && t.epoch === undefined)
     throw new Problem(503, "unavailable");
@@ -109,18 +123,32 @@ async function nextJob(
       ? "and (state='retry_wait' or not exists(select 1 from hm_message where scope=$1 and state='retry_wait'))"
       : "";
   const spec = specFor(app);
-  const params: unknown[] = [s, waiting, now, skipped];
-  let filter = "";
+  const params: unknown[] = [s, waiting, now, JSON.stringify(skipped)];
+  let filter = app.messaging ? "" : " and v2 is null";
   if (spec) {
     params.push(spec.grants, spec.copies, spec.keys.includes("messages.write"));
     filter +=
-      " and grant_ref=any($5::text[]) and (not has_copies or $6) and $7 and policy_revision is not null";
+      " and ((v2 is null and grant_ref=any($5::text[])) or v2 is not null) and (not has_copies or $6) and $7 and policy_revision is not null";
   }
   if (target !== undefined) filter += " and id=$" + params.push(target);
+  else if (after)
+    filter +=
+      " and (priority,due,id)>($" +
+      params.push(after.priority) +
+      ",$" +
+      params.push(after.due) +
+      "::timestamptz,$" +
+      params.push(after.id) +
+      ")";
   return (
     await db.query<Job>(
-      `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags,secondary from hm_message where scope=$1 and state=any($2)
-   ${retryOnly} and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${filter} order by priority,due,id limit 1 for update`,
+      `select ${columns},priority,due::text as order_due,v2,payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags,secondary from hm_message m where scope=$1 and state=any($2)
+   ${retryOnly} and due<=$3 and deadline>$3 and not exists (
+      select from jsonb_array_elements($4::jsonb) d
+      where ${dimensionsSql} @> (d->'dimension')
+      and (not (d ? 'id') or d->>'id'=m.id)
+      and (not (d ? 'recipient') or d->>'recipient'=m.recipient)
+   ) ${filter} order by priority,due,id limit 1 for update`,
       params,
     )
   ).rows[0];
@@ -135,6 +163,11 @@ async function prepareMail(
 ) {
   const { s } = t;
   const input = vault.open(s, r.id, payload, r.payload_version);
+  if (r.v2) {
+    const mail = await verifiedMail(t, app, vault, r, input, attempt);
+    if (!mail) await move(t, r, "failed", "policy");
+    return mail;
+  }
   let body;
   try {
     body = submission(input);
@@ -182,12 +215,12 @@ async function withinSignedLimits(t: Tx, app: App, cost: number) {
   // The shared application pool is locked above. Reuse its historical usage,
   // including opening balances and unsettled attempts from older policies.
   const spec = specFor(app);
-  if (spec) {
+  if (spec && spec.apiVersion !== 2) {
     const ok = await db.query(
       `select statement_timestamp() instant from hm_window() where daily<$1
        and opening+(ledger#>>'{held,micros}')::bigint+(ledger#>>'{debit,micros}')::bigint+$2::bigint<=$3
        and not exists(select from hm_ledger where scope=$4 and created>date_trunc('milliseconds',statement_timestamp())-interval '1 second' offset $5 limit 1)`,
-      [spec.day, cost, spec.monthlyMicros, t.s, spec.second - 1],
+      [spec.day, cost, spec.monthlyMicros, t.s, spec.second! - 1],
     );
     if (!ok.rowCount) return false;
     t.now = ok.rows[0].instant;
@@ -210,7 +243,7 @@ async function reserveMail(
     return;
   }
   // All addresses in this profile share its registered sender budget.
-  const limits = capacity(app, app.from[r.profile]!);
+  const limits = capacity(app, r.v2 ? mail.from.address : app.from[r.profile]!);
   if (!limits) return;
   const cost = estimate(limits.tariff, bytes);
   if (
@@ -235,17 +268,57 @@ async function reserveMail(
     if (Math.abs(+t.now - clock()) > 2000) throw new Error("Clock drift");
     if (!(await verifyGate(t, app, t.epoch))) return;
   }
+  const position: Position = {
+    priority: r.priority,
+    due: r.order_due,
+    id: r.id,
+  };
+  // A tiny message can fit a remaining balance even if this one cannot.
+  // Only skip the entire selector if every matching charge is too high.
+  const capacityWait = {
+    position,
+    deferred: {
+      ...(app.messaging &&
+        cost > estimate(limits.tariff, r.v2 ? 1025 : 8193) && { id: r.id }),
+      dimension: r.v2
+        ? { capacity: r.v2.capacity }
+        : { mode: "legacy", senderProfile: r.profile },
+    },
+  };
   if (t.now < r.deadline && !(await withinSignedLimits(t, app, cost)))
-    return { deferred: r.profile };
+    return capacityWait;
   if (t.now >= r.deadline) {
     await move(t, r, "expired", "expiry");
     return;
   }
+  if (t.now < r.due) return capacityWait;
+  if (app.messaging) {
+    const meta = r.v2 ?? {
+      mode: "legacy",
+      senderProfile: r.profile,
+      class: {
+        accounts: "identity",
+        billing: "transactional",
+        alerts: "notification",
+      }[r.profile],
+    };
+    const result = await quota(t, meta, [r.recipient], cost);
+    if (result !== true)
+      return {
+        position,
+        deferred: {
+          dimension: dimension(result.rule),
+          ...(result.rule.recipient && { recipient: r.recipient }),
+          ...(result.remaining >= estimate(limits.tariff, 1025) && {
+            id: r.id,
+          }),
+        },
+      };
+  }
   if (
-    t.now < r.due ||
-    !(await reserve(t, limits, r.id, r.profile, mail, bytes))
+    !(await reserve(t, limits, r.id, r.v2?.capacity ?? r.profile, mail, bytes))
   )
-    return { deferred: r.profile };
+    return capacityWait;
   await move(t, r, "dispatching", "dispatch", { attempt });
   return { ...mail, secondary: r.secondary, traceParent: r.trace_parent };
 }

@@ -1,7 +1,9 @@
 import { applications } from "./applications.js";
 import { shell } from "./shell.js";
 import { library } from "./editor.js";
-import { tasks } from "./tasks.js";
+import { usage } from "./usage.js";
+import { studio } from "./studio.js";
+import { tasks, deliveryState } from "./tasks.js";
 const $ = (s) => document.querySelector(s),
   view = $("#view"),
   dialog = $("#confirm").parentElement,
@@ -130,6 +132,7 @@ function confirmChange(title, info, targetScope = user.scope) {
 }
 const ui = {
   t,
+  stateText: (key) => deliveryState(t, key),
   box,
   button,
   el,
@@ -500,6 +503,9 @@ function checkPending(action, fields) {
 async function command(action, fields = {}) {
   const write = [
     "applicationSave",
+    "designWrite",
+    "trialSend",
+    "quota",
     "close",
     "switch",
     "extend",
@@ -712,7 +718,7 @@ function detail(item) {
       "support",
       "finance",
       "operations",
-      ...(user.editing ? ["editor"] : []),
+      ...(user.editing || user.designs ? ["editor"] : []),
       "admin",
       "approver",
     ].map((k) => [k, role(k)]),
@@ -1582,7 +1588,7 @@ function roleRequests(root) {
               "support",
               "finance",
               "operations",
-              ...(user.editing ? ["editor"] : []),
+              ...(user.editing || user.designs ? ["editor"] : []),
             ].filter((k) => k !== user.role);
             const choice = select(
               options.map((k) => [k, role(k)]),
@@ -1769,6 +1775,8 @@ function renderView(name, appView) {
   if (name === "controls")
     return applications(ui, user, flows.controls, navigate, appView);
   if (name === "account") return account();
+  if (name === "usage") return usage(ui, user);
+  if (name === "studio") return studio(ui, user);
   if (name === "library") return library(ui, user);
   return flows[name] ? flows[name]() : directory(name);
 }
@@ -1829,16 +1837,22 @@ function screens() {
         "approvals",
         "audit",
         "report",
+        "usage",
+        ...(user.designs || user.testing ? ["studio"] : []),
         "find",
         "controls",
         ...(user.editing ? ["library"] : []),
         "finance",
       ],
       approver: ["approvals", "audit"],
-      operations: ["report", "find", "controls"],
+      operations: ["report", "usage", "find", "controls"],
       support: ["find"],
-      editor: user.editing ? ["library"] : [],
-      finance: ["finance"],
+      editor: [
+        ...(user.editing ? ["library"] : []),
+        ...(user.designs || user.testing ? ["studio"] : []),
+        ...(user.messaging ? ["usage"] : []),
+      ],
+      finance: ["finance", "usage"],
     }[user.role] ?? []),
     "account",
   ];

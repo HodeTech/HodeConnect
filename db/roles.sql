@@ -1,5 +1,12 @@
--- Apply after 011 to separately provisioned non-owner logins of these names.
+-- Apply after 012 to separately provisioned non-owner logins of these names.
 begin;
+grant select,insert on hm_submission,hm_design to hm_api;
+grant select,insert(scope,id,expires,payload,version) on hm_asset to hm_api;
+grant select on hm_rules to hm_api,hm_worker;
+grant select on hm_design,hm_asset to hm_worker;
+grant select,delete on hm_submission to hm_worker;
+grant delete on hm_asset to hm_worker;
+grant select(v2) on hm_message to hm_api;
 grant select on hm_stream to hm_api,hm_worker,hm_inbox;
 grant select(scope,action,revision,credential_id) on hm_control to hm_api,hm_worker;
 grant select,insert on hm_template_version,hm_template_change to hm_api;
@@ -40,7 +47,7 @@ revoke insert on hm_evidence from hm_inbox;
 grant select,insert(scope,route,event_key,message_id,kind,attempt,occurred_at) on hm_evidence to hm_inbox;
 grant execute on function hm_safety to hm_inbox;
 grant select on hm_binding to hm_api,hm_worker,hm_platform;
-grant insert(scope,generation,digest,authority,pair,epoch,revision,proposal,expires,mode,monthly,identities,route,identity_context,after_stop,registry) on hm_binding to hm_platform;
+grant insert(scope,generation,digest,authority,pair,epoch,revision,proposal,expires,mode,monthly,identities,route,identity_context,after_stop,registry,flexible) on hm_binding to hm_platform;
 grant select on hm_gate to hm_platform;
 grant execute on function hm_lease to hm_platform;
 grant select(scope,action,revision,credential_id) on hm_control to hm_platform;

@@ -1,5 +1,7 @@
 # Sending from an application
 
+**Choosing a version.** Use the [v2 integration guide](integrations/v2.md) and [v2 OpenAPI](../contracts/v2.openapi.json) for application-provided bodies, scoped templates, scheduling and per-recipient receipts. The following pilot uses v1. Select the version provisioned for the credential and keep it stable for the lifetime of each intent.
+
 See the [product integration guide](integrations/email.md) for a working Node.js backend client, the mTLS discovery check, receiver recovery and a local portal walkthrough.
 
 `POST /v1/messages` accepts an optional `channel` of `email`. It is the sole supported channel in 0.7.0. An omitted channel and explicit email describe the same intent, so retries across an upgrade retain the existing IDs. Unknown channels, including `sms`, fail with 422 before admission. Applications cannot select the provider. See the [upgrade guide](engineering/delivery.md#hodeconnect-07).
@@ -84,7 +86,7 @@ The response records durable responsibility. Only an authenticated delivery even
 
 Strict JSON, UTF-8, 32 KiB maximum before parsing. Reject duplicates, unknown fields, malformed numbers and invalid dates. Ignore no optional field silently. Apply a 128 KiB rendered UTF-8 budget and the tighter provider-encoded limit. Use contextual escaping, a plain-text alternative and header-safe display names. Reject unsupported character sets before dispatch.
 
-[Relavium draft fields](integrations/relavium.md) are reviewed offline. They are absent from the v1 pilot. Keep v2 renewal unchanged, including its refusal of an extra USD field.
+[Relavium draft fields](roadmap/relavium.md) are reviewed offline. They are absent from the v1 pilot. Keep v2 renewal unchanged, including its refusal of an extra USD field.
 
 ### Alert copies
 

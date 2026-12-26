@@ -1,6 +1,8 @@
 const $ = (s) => document.querySelector(s);
 const icon = (key) => {
   const paths = {
+    usage: "M3 18l6-7 4 4 8-11 M3 21h18",
+    studio: "M2 6h20v13H2z M2 6l10 8L22 6",
     members:
       "M16 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M16 4q6 3 0 6 M18 13q4 1 4 7",
     audit: "M3 12a9 9 0 1 0 2-6L3 9 M3 4v5h5 M12 7v5l4 2",
@@ -25,6 +27,8 @@ const icon = (key) => {
 export function shell({ t, el, box, button }) {
   const title = (name) =>
     ({
+      usage: t("Kullanım", "Usage"),
+      studio: t("E-posta stüdyosu", "Email studio"),
       members: t("Kullanıcılar", "People"),
       finance: t("Finans", "Finance"),
       approvals: t("Rol talepleri", "Role requests"),

@@ -103,7 +103,7 @@ function examples(files) {
 }
 
 const migrations = Array.from(
-  { length: 11 },
+  { length: 12 },
   (_, i) => `db/${String(i + 1).padStart(3, "0")}.sql`,
 );
 const panelAssets = [
@@ -112,6 +112,8 @@ const panelAssets = [
   "staff/portal.js",
   "staff/shell.js",
   "staff/tasks.js",
+  "staff/usage.js",
+  "staff/studio.js",
   "staff/applications.js",
   "staff/editor.js",
   "staff/style.css",
@@ -124,6 +126,7 @@ const metadata = [
   "db/reports.sql",
   "db/operator.sql",
   "contracts/openapi.yaml",
+  "contracts/v2.openapi.json",
   "contracts/staff.openapi.json",
   "db/staff/001.sql",
   "db/staff/002.sql",
@@ -145,6 +148,8 @@ function manifest(files) {
   for (const key of [
     "dist/src/main.js",
     "dist/src/staff/main.js",
+    "dist/src/staff/usage.js",
+    "dist/src/messaging/submission.js",
     "dist/src/platform/plan.js",
     ...panelAssets,
     ...metadata,
@@ -380,11 +385,17 @@ function rehearse(allowDirty) {
     "staff/portal.js",
     "staff/shell.js",
     "staff/tasks.js",
+    "staff/usage.js",
+    "staff/studio.js",
     "staff/applications.js",
     "dist/src/staff/main.js",
     "contracts/staff.openapi.json",
+    "contracts/v2.openapi.json",
+    "dist/src/messaging/submission.js",
+    "dist/src/staff/usage.js",
     "db/010.sql",
     "db/011.sql",
+    "db/012.sql",
     "db/reports.sql",
     "dist/src/main.js",
     "contracts/openapi.console.overlay.yaml",
@@ -394,7 +405,8 @@ function rehearse(allowDirty) {
     "contracts/examples/ses-observation.json",
   ]) {
     const changed = JSON.parse(stored);
-    if (key.startsWith("db/")) delete changed.files[key];
+    const remove = key.startsWith("db/") || key === "dist/src/staff/usage.js";
+    if (remove) delete changed.files[key];
     else changed.files[key] += "\n// changed";
     const altered = Buffer.from(canonicalize(changed));
     const artifact = sha(altered);
@@ -406,9 +418,7 @@ function rehearse(allowDirty) {
     );
     assert.equal(
       phase,
-      key.startsWith("db/")
-        ? "verified manifest"
-        : "comparison with revision build",
+      remove ? "verified manifest" : "comparison with revision build",
     );
   }
   console.log(

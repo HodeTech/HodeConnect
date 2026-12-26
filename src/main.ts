@@ -10,6 +10,7 @@ import type { Loop } from "./observability/metrics.js";
 import type { App } from "./access/registry.js";
 import { protectedFile } from "./access/tls.js";
 import { readFileSync } from "node:fs";
+import { inspect } from "./messaging/scan.js";
 import { setTimeout as pause } from "node:timers/promises";
 import { once } from "node:events";
 import { Pool } from "pg";
@@ -343,6 +344,8 @@ function startWorkers(
       async () => {
         await store.sweep(app);
         if (app === apps[0]) await pool.query("select public.hm_prune_usage()");
+        if (HC_MODE === "all" && app.messaging?.assets)
+          await inspect(pool, app, runtime.vault);
       },
       5000,
     );

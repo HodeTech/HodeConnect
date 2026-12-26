@@ -48,6 +48,18 @@ type Response = { body: unknown; token?: string };
 const logActor = (a: Actor) => ({ ...a, role: a.role ?? "self" });
 export const csrf = (token: string) => digest("staff-csrf:" + token);
 function metadata(c: Write, a: Actor) {
+  if (c.action === "designWrite") {
+    const op = c.op;
+    return {
+      membership: a.revision,
+      action: op.action,
+      contractVersion:
+        op.action === "draft"
+          ? op.definition.contractVersion
+          : op.contractVersion,
+      contentVersion: "contentVersion" in op ? op.contentVersion : null,
+    };
+  }
   return {
     membership: a.revision,
     base: "base" in c ? c.base : null,
@@ -55,10 +67,20 @@ function metadata(c: Write, a: Actor) {
   };
 }
 function auditTarget(c: Request["command"], fallback: string) {
+  if (c.action === "designWrite")
+    return c.op.action === "draft" ? c.op.definition.key : c.op.key;
   if ("target" in c) return c.target;
   if ("id" in c) return c.id;
   if ("key" in c && c.key) return c.key;
   return fallback;
+}
+function available(work: Work | undefined, action: string) {
+  if (templateAction(action)) return !!work?.editing;
+  if (action === "designRead" || action === "designWrite")
+    return !!work?.designing;
+  if (action === "trial" || action === "trialSend") return !!work?.testing;
+  if (action === "simulate" || action === "quota") return !!work?.app.messaging;
+  return true;
 }
 type LocalCommand = Exclude<
   Request["command"],
@@ -144,6 +166,9 @@ export class Service {
             provider: "ses-production",
           }
         : {}),
+      designs: !!a.scope && !!this.work.get(a.scope)?.designing,
+      testing: !!a.scope && !!this.work.get(a.scope)?.testing,
+      messaging: !!app?.messaging,
       editing: !!a.scope && !!this.work.get(a.scope)?.editing,
       csrf: csrf(token),
       offers,
@@ -187,8 +212,7 @@ export class Service {
       const rows = await list(db, a, c);
       return { body: { items: rows.slice(0, 50), more: rows.length > 50 } };
     }
-    if (templateAction(c.action) && !this.work.get(a.scope)?.editing)
-      throw new Denied();
+    if (!available(this.work.get(a.scope), c.action)) throw new Denied();
     if (mutating) {
       if (!a.fresh) throw new Denied(403, "reauth");
       if (a.readonly && c.action !== "stop") throw new Denied(423);
@@ -196,7 +220,19 @@ export class Service {
     }
     const work = this.work.get(a.scope);
     if (!work) throw new Denied();
-    return { work, read: command.parse(c), role: a.role };
+    const read = command.parse(c);
+    const comparison =
+      read.action === "usage" && read.compare && a.role === "admin"
+        ? (await choices(db, this.b, a.person))
+            .filter(
+              (g) =>
+                g.role === "admin" &&
+                g.scope !== a.scope &&
+                this.work.has(g.scope),
+            )
+            .map((g) => g.scope as string)
+        : [];
+    return { work, read, role: a.role, comparison };
   }
   private async handleAuthorized(
     db: DB,
@@ -284,11 +320,36 @@ export class Service {
     });
     if (response && "work" in response) {
       const body = await response.work.run(response.read, response.role);
+      if (response.read.action === "usage" && response.comparison.length) {
+        body.comparison = [];
+        for (const other of response.comparison) {
+          body.comparison.push(
+            await this.work
+              .get(other)!
+              .comparison(response.read, response.role),
+          );
+        }
+      }
       await tx(this.pool, async (db) => {
         await lock(db);
         const current = await authorize(db, this.b, token);
         if (current.scope !== r.scope || current.role !== response.role)
           throw new Denied();
+        if (response.comparison.length) {
+          const visible = (await choices(db, this.b, current.person))
+            .filter((g) => g.role === "admin")
+            .map((g) => g.scope);
+          if (response.comparison.some((s) => !visible.includes(s)))
+            throw new Denied();
+        }
+        if (response.read.action === "usage" && response.read.export)
+          await audit(db, logActor(current), {
+            action: "usageExport",
+            target: r.scope!,
+            reason: "export",
+            operation: crypto.randomUUID(),
+            outcome: "read",
+          });
         if (response.read.action === "find")
           await audit(db, logActor(current), {
             action: "find",
@@ -330,7 +391,8 @@ export class Service {
           a,
           c.scope,
           c,
-          !!this.work.get(c.scope)?.editing,
+          !!this.work.get(c.scope)?.editing ||
+            !!this.work.get(c.scope)?.designing,
         );
       await db.query("delete from sessions where id=$1", [a.id]);
       token = await issue(
@@ -347,7 +409,7 @@ export class Service {
         a,
         scope!,
         edit.parse(c),
-        !!this.work.get(scope!)?.editing,
+        !!this.work.get(scope!)?.editing || !!this.work.get(scope!)?.designing,
       );
     return { body, token };
   }
@@ -375,7 +437,12 @@ export class Service {
     const actor = { ...logActor(a), scope };
     const target = auditTarget(c, scope ?? a.person);
     const ticket = "reason" in c ? c.reason : "self";
-    const prior = "revision" in c ? c.revision : undefined;
+    const prior =
+      c.action === "designWrite"
+        ? c.op.revision
+        : "revision" in c
+          ? c.revision
+          : undefined;
     if (!["extend", "close", "switch"].includes(c.action))
       await ensureSettled(db, scope, c.action === "stop");
     if ("confirm" in c) {
@@ -431,7 +498,7 @@ export class Service {
         const work = this.work.get(scope);
         if (
           !work ||
-          (templateAction(c.action) && !work.editing) ||
+          !available(work, c.action) ||
           (a.readonly && c.action !== "stop") ||
           !a.fresh ||
           a.person !== pending.actor ||
@@ -441,7 +508,7 @@ export class Service {
         )
           throw new Denied();
         sent = true;
-        body = await work.run(c, a.role);
+        body = await work.run(c, a.role, a.person);
       } catch (e) {
         if (!(e instanceof Denied) || (sent && e.status >= 500)) throw e;
         denial = e;
@@ -453,7 +520,7 @@ export class Service {
         { person: pending.actor, scope, role: pending.role },
         {
           action: c.action,
-          target: "id" in c ? c.id : (c.key ?? scope),
+          target: auditTarget(c, scope),
           reason: c.reason,
           operation: id,
           outcome: state,

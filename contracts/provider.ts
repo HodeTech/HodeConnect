@@ -23,6 +23,18 @@ export type RenderedMail = Readonly<{
   visible?: Readonly<{ to: Mailbox; cc: readonly Mailbox[] }>;
   replyTo?: Mailbox;
   purpose: "authentication" | "transactional" | "alert";
+  version2?: Readonly<{
+    transport: "accounts" | "billing" | "alerts";
+    parts: "text" | "html" | "both";
+    extraTo: readonly Mailbox[];
+    files: readonly {
+      name: string;
+      type: string;
+      data: string;
+      id: string;
+      inline: boolean;
+    }[];
+  }>;
   subject: string;
   text: string;
   html: string;

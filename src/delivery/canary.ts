@@ -84,7 +84,23 @@ export function checkCanary(a: App) {
 const hash = (x: unknown) =>
   createHash("sha256").update(canonicalize(x)).digest("hex");
 export function releaseArtifacts(app: App) {
-  const c = app.catalog!;
+  // A v2 transport review covers the resolved policy, including the set of
+  // permitted senders. Only mixed applications also need legacy artifacts.
+  const c = app.catalog;
+  if (app.messaging)
+    return hash({
+      format: "email-v2",
+      organization: app.organization,
+      project: app.project,
+      app: app.app,
+      from: app.from,
+      messaging: app.messaging,
+      support: app.support ?? null,
+      legacy: c
+        ? { artifacts: artifacts(c), grants: c.grants, engineRevision }
+        : null,
+    });
+  if (!c) throw new Error("Missing reviewed content");
   return hash({
     organization: app.organization,
     project: app.project,

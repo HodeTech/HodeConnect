@@ -3,15 +3,66 @@ import { z } from "zod";
 import type { Pool } from "pg";
 import { X509Certificate } from "node:crypto";
 import { control, ControlConflict, certificateId } from "../access/control.js";
-import { scope, type App } from "../access/registry.js";
+import { digest, scope, type App } from "../access/registry.js";
 import { Denied } from "./common.js";
+import {
+  period,
+  simulation,
+  usage,
+  applyRules,
+  previewRules,
+} from "./usage.js";
+import { rules } from "../messaging/quota.js";
+import { actions } from "../messaging/library.js";
+import { definition } from "../messaging/content.js";
+import { request } from "../messaging/submission.js";
+import { permitted, staffRole } from "../platform/plan.js";
 import { read } from "./report.js";
 const reason = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9]\d{0,11}$/);
 const name = z.string().regex(/^(?:custom\.)?[a-z][a-z0-9-]{0,47}$/);
 const version = z.int().positive().max(2147483647);
 const change = { reason, confirm: z.string() };
 const revision = { ...change, id: name, revision: version };
+// Separate the command schemas before the service decides whether to require
+// a fresh session, confirmation, an operation ID and a pending audit entry.
+const [draft, transition, history, edition, preview, list] = actions.options;
+const designRead = z.discriminatedUnion("action", [
+  history,
+  edition,
+  preview,
+  list,
+]);
+const designWrite = z.discriminatedUnion("action", [
+  draft.extend({
+    definition: z.looseObject({
+      key: definition.shape.key,
+      contractVersion: version,
+    }),
+  }),
+  transition,
+]);
 export const command = z.discriminatedUnion("action", [
+  period,
+  simulation,
+  z.strictObject({
+    action: z.literal("quota"),
+    rules,
+    revision: z.int().nonnegative(),
+    ...change,
+  }),
+  z.strictObject({ action: z.literal("designRead"), op: designRead }),
+  z.strictObject({
+    action: z.literal("designWrite"),
+    op: designWrite,
+    ...change,
+  }),
+  z.strictObject({ action: z.literal("trial"), body: z.unknown() }),
+  z.strictObject({
+    action: z.literal("trialSend"),
+    body: z.unknown(),
+    intent: z.uuid(),
+    ...change,
+  }),
   z.strictObject({ action: z.literal("profile") }),
   z.strictObject({
     action: z.literal("report"),
@@ -115,6 +166,7 @@ export class Work {
     ) => Promise<Response>,
     private readonly proof?: () => unknown,
     private readonly publicLeaf?: (id: string) => Buffer | undefined,
+    private readonly studio?: { editor?: string; trial?: string },
   ) {}
   preview() {
     return providerPreview(this.app, this.proof?.());
@@ -263,8 +315,111 @@ export class Work {
         throw new Denied();
     }
   }
-  async run(c: Command, role: string) {
+  private ready(
+    token: string | undefined,
+    right: "templates.manage" | "messages.write",
+  ) {
+    if (!token || !this.app.enabled || !this.app.messaging) return false;
+    const hash = digest(token);
+    return this.app.credentials.some(
+      (k) =>
+        k.sha256 === hash &&
+        k.apiVersion === 2 &&
+        k.scopes.length === 1 &&
+        k.scopes[0] === right &&
+        Date.parse(k.expiresAt) > Date.now(),
+    );
+  }
+  get designing() {
+    return (
+      !!this.app.messaging?.managed &&
+      this.ready(this.studio?.editor, "templates.manage")
+    );
+  }
+  get testing() {
+    return (
+      this.app.environment === "development" &&
+      this.app.route.type === "sink" &&
+      this.ready(this.studio?.trial, "messages.write")
+    );
+  }
+  private async v2(
+    c: Extract<
+      Command,
+      { action: "trial" | "trialSend" | "designWrite" | "designRead" }
+    >,
+  ) {
+    let endpoint: string, body: unknown, token: string;
+    if ("op" in c) {
+      if (!this.designing) throw new Denied();
+      endpoint = "template-library";
+      body = c.op;
+      token = this.studio!.editor!;
+    } else {
+      if (!this.testing) throw new Denied();
+      const check = request.safeParse(c.body);
+      if (
+        !check.success ||
+        [
+          ...check.data.to,
+          ...(check.data.cc ?? []),
+          ...(check.data.bcc ?? []),
+        ].some((x) => !/@example\.(org|net|com)$/i.test(x.address))
+      )
+        throw new Denied(422, "to");
+      body = c.body;
+      endpoint = c.action === "trial" ? "messages/validate" : "messages";
+      token = this.studio!.trial!;
+    }
+    const response = await this.call("/v2/" + endpoint, {
+      method: "POST",
+      signal: AbortSignal.timeout(5000),
+      redirect: "error",
+      headers: {
+        authorization: "Bearer " + token,
+        "x-hodeconnect-expected-scope": scope(this.app),
+        "content-type": "application/json",
+        ...(c.action === "trialSend" ? { "idempotency-key": c.intent } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok)
+      throw new Denied(
+        response.status === 401 ? 403 : response.status,
+        typeof result.field === "string" ? result.field : undefined,
+      );
+    return result;
+  }
+  async comparison(c: Extract<Command, { action: "usage" }>, role: string) {
     const s = scope(this.app);
+    if (role !== "admin" || !permitted(role, "usage", s)) throw new Denied();
+    const { total, asOf, partial } = await usage(this.data, s, c, role, true);
+    return { scope: s, total, asOf, partial };
+  }
+  async run(c: Command, role: string, actor?: string) {
+    const s = scope(this.app);
+    const member = staffRole.safeParse(role);
+    if (!member.success || !permitted(member.data, c.action, s))
+      throw new Denied();
+    if (c.action === "usage") {
+      return usage(this.data, s, c, role);
+    }
+    if (c.action === "quota" || c.action === "simulate") {
+      if (!this.app.messaging || role !== "admin") throw new Denied();
+      if (c.action === "simulate") return previewRules(this.data, s, c.rules);
+      if (!actor || c.confirm !== s) throw new Denied();
+      return applyRules(this.operator, s, actor, c.revision, c.rules);
+    }
+    if (
+      c.action === "designRead" ||
+      c.action === "designWrite" ||
+      c.action === "trial" ||
+      c.action === "trialSend"
+    ) {
+      if ("confirm" in c && (!actor || c.confirm !== s)) throw new Denied();
+      return this.v2(c);
+    }
     if (c.action === "report") {
       return read(
         this.data,

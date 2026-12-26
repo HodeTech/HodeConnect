@@ -52,7 +52,7 @@ export async function activate(t: Tx, app: App) {
   }
   if (t.catalog.catalog_generation === 0) {
     const waiting = await t.db.query(
-      "select 1 from hm_message where scope=$1 and state in ('queued','scheduled','retry_wait','dispatching') limit 1",
+      "select 1 from hm_message where scope=$1 and v2 is null and state in ('queued','scheduled','retry_wait','dispatching') limit 1",
       [t.s],
     );
     if (waiting.rowCount)
@@ -81,7 +81,7 @@ export async function activate(t: Tx, app: App) {
   for (;;) {
     const page = await t.db.query<{ last: string; n: number }>(
       `with page as (select id,state,content_revoked,coalesce(base_pin,content_pin) content_pin from hm_message
-        where scope=$1 and id>$3 order by id limit 500),
+        where scope=$1 and v2 is null and id>$3 order by id limit 500),
        withdrawn as (update hm_message m set content_revoked=true from page p
         where m.scope=$1 and m.id=p.id and p.state in ('scheduled','queued','retry_wait','dispatching')
         and not p.content_revoked and p.content_pin is not null and p.content_pin<>all($2::text[]))

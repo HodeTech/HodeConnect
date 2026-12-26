@@ -1,0 +1,84 @@
+import { Problem } from "../messages/model.js";
+import { scope, type App, type Caller } from "../access/registry.js";
+import { binding, specFor } from "../access/binding.js";
+import type { Tx } from "../storage/transaction.js";
+
+// Covers a full local calendar month, including clock changes.
+export const retentionDays = 32;
+
+export function access(c: Caller) {
+  const v = c.app.messaging;
+  if (!v || c.key.apiVersion !== 2) throw new Problem(403, "forbidden");
+  return v;
+}
+export function copies(app: App) {
+  return !!app.messaging?.copies && (!binding(app) || !!specFor(app)?.copies);
+}
+export function choose(
+  app: App,
+  sender?: { profile?: string | undefined; address?: string | undefined },
+) {
+  const v = app.messaging!;
+  const profile =
+    sender?.profile ??
+    (sender?.address === undefined ? v.defaultProfile : undefined);
+  const address = sender?.address;
+  const found = v.senders.filter(
+    (s) =>
+      (profile === undefined || s.profile === profile) &&
+      (address === undefined || s.address === address),
+  );
+  if (
+    address === undefined &&
+    v.defaultAddress &&
+    (!v.defaultProfile || profile === v.defaultProfile)
+  ) {
+    const preferred = found.find((s) => s.address === v.defaultAddress);
+    if (preferred) return preferred;
+  }
+  if (found.length !== 1)
+    throw new Problem(422, "sender_unavailable", "/sender");
+  return found[0]!;
+}
+export async function describeV2(t: Tx, c: Caller) {
+  const v = access(c);
+  const spec = specFor(c.app);
+  const write =
+    c.key.scopes.includes("messages.write") &&
+    (!binding(c.app) || spec?.keys.includes("messages.write"));
+  const r = (
+    await t.db.query(
+      "select revision,rules from hm_rules where scope=$1 order by revision desc limit 1",
+      [t.s],
+    )
+  ).rows[0];
+  return {
+    apiVersion: 2,
+    scope: scope(c.app),
+    rights: [...new Set(c.key.scopes)],
+    credentialExpiresAt: c.key.expiresAt,
+    policyRevision: v.revision,
+    content: write ? (v.managed ? ["direct", "template"] : ["direct"]) : [],
+    senders: write
+      ? v.senders.map(({ transport: _transport, reply, ...s }) => ({
+          ...s,
+          replyProfiles: Object.keys(reply ?? {}),
+        }))
+      : [],
+    ...(write && v.defaultProfile ? { defaultProfile: v.defaultProfile } : {}),
+    ...(write && v.defaultAddress ? { defaultAddress: v.defaultAddress } : {}),
+    validitySeconds: v.validitySeconds,
+    copies: !!write && copies(c.app),
+    assets: !!write && !!v.assets,
+    schedule: !!write && v.schedule,
+    retentionDays,
+    quota: {
+      revision: r?.revision ?? 0,
+      mode: r?.rules?.some((x: { mode: string }) => x.mode === "enforce")
+        ? "enforce"
+        : r?.rules?.length
+          ? "warn"
+          : "off",
+    },
+  };
+}

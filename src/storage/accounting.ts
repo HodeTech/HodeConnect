@@ -1,3 +1,4 @@
+import { rawAlert } from "../delivery/ses/copies.js";
 import { groups, capacity } from "../access/domains.js";
 import { syntheticCapacity } from "../access/capacity.js";
 import type { RenderedMail } from "../../contracts/provider.js";
@@ -26,6 +27,10 @@ export async function safety(t: Tx, tags: string[], deny = false) {
 // Bound the UTF-8 transfer for the current text + HTML port. Allow worst-case
 // quoted-printable expansion, folding and fixed MIME/transport headers.
 export function encodedBytes(mail: RenderedMail) {
+  if (mail.version2)
+    return (
+      1024 + rawAlert(mail, mail.visible ?? { to: mail.to, cc: [] }).length
+    );
   const n = Buffer.byteLength(JSON.stringify(mail));
   return 8192 + 3 * n + Math.ceil((3 * n) / 72) * 3;
 }

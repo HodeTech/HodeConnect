@@ -1,3 +1,25 @@
+export const deliveryState = (t, key) =>
+  ({
+    scheduled: t("Planlandı", "Scheduled"),
+    queued: t("Kuyrukta", "Queued"),
+    dispatching: t("Aktarılıyor", "Dispatching"),
+    retry_wait: t("Tekrar denenecek", "Retry pending"),
+    unknown: t("Sonuç belirsiz", "Outcome unknown"),
+    submitted: t("Sağlayıcı kabul etti", "Accepted by provider"),
+    delayed: t("Teslim gecikti", "Delayed"),
+    delivered: t("Teslim edildi", "Delivered"),
+    bounced: t("Geri döndü", "Bounced"),
+    complained: t("Şikâyet alındı", "Complaint"),
+    suppressed: t("Engellendi", "Suppressed"),
+    failed: t("Başarısız", "Failed"),
+    expired: t("Süresi doldu", "Expired"),
+    cancelled: t("İptal edildi", "Cancelled"),
+    hard_bounce: t("Kalıcı ret", "Hard bounce"),
+    soft_bounce: t("Geçici ret", "Soft bounce"),
+    complaint: t("Şikâyet", "Complaint"),
+    accepted: t("Sağlayıcı kabul etti", "Accepted by provider"),
+    rejected: t("Reddedildi", "Rejected"),
+  })[key] ?? key;
 function csvCell(value) {
   const cell = String(value ?? "");
   const safe =
@@ -18,28 +40,7 @@ export function tasks(ui, view, user, navigate) {
           Math.floor((s % 3600) / 60) +
           t(" dk", " min");
   }
-  const stateText = (key) =>
-    ({
-      scheduled: t("Planlandı", "Scheduled"),
-      queued: t("Kuyrukta", "Queued"),
-      dispatching: t("Aktarılıyor", "Dispatching"),
-      retry_wait: t("Tekrar denenecek", "Retry pending"),
-      unknown: t("Sonuç belirsiz", "Outcome unknown"),
-      submitted: t("Sağlayıcı kabul etti", "Accepted by provider"),
-      delayed: t("Teslim gecikti", "Delayed"),
-      delivered: t("Teslim edildi", "Delivered"),
-      bounced: t("Geri döndü", "Bounced"),
-      complained: t("Şikâyet alındı", "Complaint"),
-      suppressed: t("Engellendi", "Suppressed"),
-      failed: t("Başarısız", "Failed"),
-      expired: t("Süresi doldu", "Expired"),
-      cancelled: t("İptal edildi", "Cancelled"),
-      hard_bounce: t("Kalıcı ret", "Hard bounce"),
-      soft_bounce: t("Geçici ret", "Soft bounce"),
-      complaint: t("Şikâyet", "Complaint"),
-      accepted: t("Sağlayıcı kabul etti", "Accepted by provider"),
-      rejected: t("Reddedildi", "Rejected"),
-    })[key] ?? key;
+  const stateText = (key) => deliveryState(t, key);
   const utc = (value) =>
     value
       ? new Date(value).toISOString().slice(0, 19).replace("T", " ") + " UTC"

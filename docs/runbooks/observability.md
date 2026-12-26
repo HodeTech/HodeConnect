@@ -70,3 +70,7 @@ Yerel prova, yalnız [Compose laboratuvarındaki](../../observability/compose.ya
 [Kuralların açılma ve kapanma testleri](../../observability/prometheus/rules.test.yml) sentetiktir. Dış veri toplama, kayıp gözlemci bildirimi ve nöbetçi teslimi sahada kanıtlanmadan geçiş yapmayın.
 
 **M4d-12 · Sunucu sinyali.** `HodeConnectHostEvidenceMissing` örnek zamanı yoksa veya 90 saniyeyi aşarsa, `HodeConnectHostHold` son örnekte zorunlu sekiz ölçümden biri eksikse ya da sınırı geçerse yayını durdurur. Aynı kurulumun tüm ölçümlerinde aynı etiket kümesini kullan. Zamanı ve eksik seriyi bağımsız doğrulayıp iki alarmın da temizlenmesini bekle.
+
+## TemplateFailure
+
+Son 15 dakikada başarısız duruma geçen yönetilen bir v2 zarfı için kapsama özel gösterge açılır. Güncel işçi ölçümüyle 30 saniye sürerse teslimat ekibine uyarı üretir. Etiketler şablon adı, adres veya dil içermez. **Kullanım → Kabul edilen grup → Şablonlu** seçin. Zamanlanmış işlerde kabul tarihini önceki günlere genişletin. Başarısız sayısını aile, sözleşme, içerik ve dil satırlarıyla karşılaştırın. Bu sayı durdurulanların alt kümesidir. Adres, rota, izin veya süresi biten bir karar da etkili olabilir. Şablonu kendiliğinden kapatmayın. Yetkili mesaj takibinden doğrulayın, gerekirse yalnız ilgili yayını durdurun. İşçi ölçümü eskidiğinde bu uyarı çekilir. SnapshotStale veya ScopeMissing sürerken iyileşme kararı vermeyin.

@@ -1,0 +1,199 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import { createMailClient, MailError } from "../scripts/integration/email.js";
+import { server } from "../src/api/http.js";
+import { registry, digest } from "../src/access/registry.js";
+import { parse } from "../src/messaging/content.js";
+import { request } from "../src/messaging/submission.js";
+import type { Store } from "../src/storage/store.js";
+const scope = "example/test/service/development";
+const token = "a".repeat(43);
+const key = "k".repeat(16);
+const acceptedAt = "2027-01-01T00:00:00Z";
+const expiresAt = "2027-01-01T01:00:00Z";
+const selection = { mode: "direct", senderProfile: "mail", policyRevision: 1 };
+const input = {
+  to: [{ address: "reader@example.org" }],
+  content: { subject: "Hello", text: "Example" },
+};
+const message = {
+  id: "msg_" + "a".repeat(24),
+  revision: 1,
+  state: "queued",
+  acceptedAt,
+  updatedAt: acceptedAt,
+  expiresAt,
+};
+const receipt = {
+  id: "sub_" + "b".repeat(24),
+  acceptedAt,
+  expiresAt,
+  selection,
+  recipients: [
+    {
+      messageId: message.id,
+      role: "to",
+      index: 0,
+      state: "queued",
+      revision: 1,
+    },
+  ],
+};
+
+async function listen(t: TestContext, api: ReturnType<typeof createServer>) {
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  t.after(() => {
+    api.closeAllConnections();
+    api.close();
+  });
+  const address = api.address();
+  assert(address && typeof address !== "string");
+  return createMailClient({
+    scope,
+    token,
+    origin: "http://127.0.0.1:" + address.port,
+  }).v2;
+}
+test("M4e-08 | v2 contract describes both choices and shared-copy requirements", () => {
+  const { components } = JSON.parse(
+    readFileSync("contracts/v2.openapi.json", "utf8"),
+  );
+  const ajv = new Ajv2020({ strict: false, validateFormats: false });
+  const check = (name: string) =>
+    ajv.compile({ components, $ref: "#/components/schemas/" + name });
+  const req = check("Submission"),
+    reply = check("Receipt");
+  assert(req(input));
+  assert(!req({ ...input, cc: input.to }));
+  assert(
+    req({
+      ...input,
+      visibility: "shared",
+      cc: [{ address: "copy@example.org" }],
+    }),
+  );
+  assert(!req({ ...input, content: { subject: "Incomplete" } }));
+  const template = { key: "report", contractVersion: 1, variables: {} };
+  assert(req({ to: input.to, template }));
+  assert(!req({ ...input, template }));
+  assert(reply(receipt));
+  assert(!reply({ ...receipt, recipients: [] }));
+  assert(!reply({ ...receipt, selection: { ...selection, mode: "template" } }));
+  assert(check("TemplateCommand")({ action: "list" }));
+});
+test("M4e-08 | v2 client rejects inconsistent receipts, incomplete cancellations and malformed event pages", async (t) => {
+  let response: unknown;
+  let path = "";
+  const v2 = await listen(
+    t,
+    createServer((req, res) => {
+      path = req.url!;
+      req.resume();
+      res.statusCode = path === "/v2/messages" ? 202 : 200;
+      res.end(JSON.stringify(response));
+    }),
+  );
+  const body = JSON.stringify(input);
+  const invalid = { code: "unconfirmed" };
+  response = { valid: true, selection, recipientCount: 1 };
+  await v2.validate(body);
+  response = receipt;
+  assert.deepEqual(await v2.submit(key, body), receipt);
+  assert.deepEqual(await v2.lookup(key, body), receipt);
+  await assert.rejects(
+    v2.lookup(key, JSON.stringify({ ...input, bcc: input.to })),
+    invalid,
+  );
+  response = { ...receipt, selection: { mode: "direct" } };
+  await assert.rejects(v2.submit(key, body), invalid);
+  response = { id: receipt.id, recipientCount: 2, results: [message] };
+  await assert.rejects(v2.cancel(key), invalid);
+  response = { id: receipt.id, recipientCount: 1, results: [message] };
+  assert.deepEqual(await v2.cancel(key), response);
+  response = { ...message, state: "cancelled" };
+  await v2.cancelMessage(message.id);
+  assert.equal(path, "/v2/messages/" + message.id + "/cancel");
+  const event = {
+    message,
+    eventId: "evt_" + "b".repeat(24),
+    kind: "admission",
+    recordedAt: acceptedAt,
+  };
+  response = { nextCursor: key, items: [event] };
+  await v2.events(key, 1);
+  assert.equal(path, "/v2/events?limit=1&after=" + key);
+  for (const items of [
+    [event, event],
+    [{ message }],
+    [{ ...event, kind: "unrecognized" }],
+  ]) {
+    response = { nextCursor: key, items };
+    await assert.rejects(v2.events(key, 1), invalid);
+  }
+});
+test("M4e-08 | v2 field pointers preserve static paths and exclude caller-controlled map keys", async (t) => {
+  const apps = registry([
+    {
+      organization: "example",
+      project: "test",
+      app: "service",
+      environment: "development",
+      enabled: true,
+      from: { alerts: "mail@example.org" },
+      route: { type: "sink" },
+      credentials: [
+        {
+          sha256: digest(token),
+          apiVersion: 2,
+          scopes: ["messages.write"],
+          expiresAt: "2090-01-01T00:00:00Z",
+        },
+      ],
+      messaging: {
+        revision: 1,
+        managed: false,
+        schedule: false,
+        copies: false,
+        senders: [
+          {
+            profile: "mail",
+            address: "mail@example.org",
+            transport: "alerts",
+            class: "notification",
+          },
+        ],
+      },
+    },
+  ]);
+  const v2 = await listen(
+    t,
+    server(apps, {
+      clock: Date.now,
+      submitV2(_caller: unknown, raw: unknown) {
+        parse(request, raw);
+      },
+    } as unknown as Store),
+  );
+  await assert.rejects(
+    v2.validate(
+      JSON.stringify({ ...input, labels: { "private@example.org": "test" } }),
+    ),
+    { field: "/labels", code: "invalid_message" },
+  );
+  await assert.rejects(
+    v2.validate(JSON.stringify({ ...input, to: [{ address: "invalid" }] })),
+    { field: "/to/0/address" },
+  );
+  assert.equal(
+    new MailError(422, {
+      code: "invalid_asset",
+      field: "/labels/private@example.org",
+    }).field,
+    undefined,
+  );
+});

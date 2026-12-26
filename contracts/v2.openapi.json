@@ -1,0 +1,2088 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HodeConnect email",
+    "version": "2.0.0"
+  },
+  "security": [
+    {
+      "bearer": [],
+      "clientCertificate": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "clientCertificate": {
+        "type": "mutualTLS"
+      }
+    },
+    "schemas": {
+      "Submission": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "const": "email"
+          },
+          "sender": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "address": {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          "to": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^[\\x21-\\x3f\\x41-\\x7e]+@[\\p{L}\\p{M}\\p{N}.-]+$",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "cc": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^[\\x21-\\x3f\\x41-\\x7e]+@[\\p{L}\\p{M}\\p{N}.-]+$",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "bcc": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^[\\x21-\\x3f\\x41-\\x7e]+@[\\p{L}\\p{M}\\p{N}.-]+$",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "shared"
+            ]
+          },
+          "replyTo": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "sendAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,96}$"
+          },
+          "labels": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_.-]{1,96}$"
+            }
+          },
+          "content": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "minLength": 1
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "html": {
+                "type": "string",
+                "minLength": 1
+              },
+              "locale": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "subject"
+            ],
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "text"
+                ]
+              },
+              {
+                "required": [
+                  "html"
+                ]
+              }
+            ]
+          },
+          "template": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "contentVersion": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "locale": {
+                "type": "string"
+              },
+              "exactLocale": {
+                "type": "boolean"
+              },
+              "variables": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][a-zA-Z0-9_]{0,63}$"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "key",
+              "contractVersion",
+              "variables"
+            ],
+            "additionalProperties": false
+          },
+          "attachments": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "assetId": {
+                  "type": "string",
+                  "pattern": "^asset_[a-zA-Z0-9_-]{24}$"
+                },
+                "inline": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "assetId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "content"
+            ]
+          },
+          {
+            "required": [
+              "template"
+            ]
+          }
+        ],
+        "allOf": [
+          {
+            "if": {
+              "anyOf": [
+                {
+                  "required": [
+                    "cc"
+                  ]
+                },
+                {
+                  "required": [
+                    "bcc"
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "visibility": {
+                  "const": "shared"
+                }
+              },
+              "required": [
+                "visibility"
+              ]
+            }
+          }
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "required": [
+          "id",
+          "acceptedAt",
+          "expiresAt",
+          "selection",
+          "recipients"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^sub_[a-zA-Z0-9_-]{24}$"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$(?![\\s\\S])"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$(?![\\s\\S])"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Selection"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "role",
+                "index",
+                "messageId",
+                "state",
+                "revision"
+              ],
+              "properties": {
+                "role": {
+                  "enum": [
+                    "to",
+                    "cc",
+                    "bcc"
+                  ]
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "messageId": {
+                  "type": "string",
+                  "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+                },
+                "state": {
+                  "enum": [
+                    "scheduled",
+                    "queued",
+                    "suppressed"
+                  ]
+                },
+                "revision": {
+                  "const": 1
+                }
+              }
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "Selection": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "mode",
+              "senderProfile",
+              "policyRevision"
+            ],
+            "properties": {
+              "mode": {
+                "const": "direct"
+              },
+              "senderProfile": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "policyRevision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "resolvedLocale": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "mode",
+              "senderProfile",
+              "policyRevision",
+              "key",
+              "contractVersion",
+              "contentVersion",
+              "requestedLocale",
+              "resolvedLocale"
+            ],
+            "properties": {
+              "mode": {
+                "const": "template"
+              },
+              "senderProfile": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "policyRevision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "contentVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "requestedLocale": {
+                "type": "string"
+              },
+              "resolvedLocale": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "Catalog": {
+        "type": "object",
+        "required": [
+          "scope",
+          "templates",
+          "more"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "contractVersion",
+                "contentVersion",
+                "revision",
+                "action",
+                "name",
+                "class",
+                "variables",
+                "locales",
+                "defaultLocale"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                },
+                "contractVersion": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "contentVersion": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "action": {
+                  "const": "publish"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "class": {
+                  "type": "string"
+                },
+                "variables": {
+                  "type": "object"
+                },
+                "locales": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "defaultLocale": {
+                  "type": "string"
+                },
+                "profiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  }
+                },
+                "fallbacks": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9][0-9]{0,9}$"
+          }
+        }
+      },
+      "Intent": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{16,96}$(?![\\s\\S])"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "code",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          }
+        }
+      },
+      "TemplateCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "draft"
+              },
+              "revision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "number",
+                    "const": 0
+                  }
+                ]
+              },
+              "definition": {
+                "$ref": "#/components/schemas/Design"
+              }
+            },
+            "required": [
+              "action",
+              "revision",
+              "definition"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "publish",
+                  "disable",
+                  "archive"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "contentVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "key",
+              "contractVersion",
+              "action",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "action": {
+                "type": "string",
+                "const": "history"
+              },
+              "before": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "key",
+              "contractVersion",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "action": {
+                "type": "string",
+                "const": "version"
+              },
+              "contentVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "key",
+              "contractVersion",
+              "action",
+              "contentVersion"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "preview"
+              },
+              "definition": {
+                "$ref": "#/components/schemas/Design"
+              },
+              "variables": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][a-zA-Z0-9_]{0,63}$"
+                },
+                "additionalProperties": {}
+              },
+              "locale": {
+                "type": "string"
+              },
+              "exactLocale": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "action",
+              "definition",
+              "variables"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "after": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9][0-9]{0,9}$"
+              },
+              "q": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "action": {
+                "type": "string",
+                "const": "list"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 90,
+            "pattern": "^[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "application/pdf"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "data",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "Design": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "transactional",
+              "identity",
+              "notification"
+            ]
+          },
+          "contractVersion": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "profiles": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            }
+          },
+          "brand": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              "logo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "variables": {
+            "$ref": "#/components/schemas/Design/$defs/__schema0"
+          },
+          "defaultLocale": {
+            "type": "string"
+          },
+          "fallbacks": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "blocks": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "heading",
+                          "paragraph",
+                          "button",
+                          "image",
+                          "divider",
+                          "list",
+                          "table",
+                          "header",
+                          "footer"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "whenPresent": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$"
+                      },
+                      "repeat": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$"
+                      },
+                      "plural": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$"
+                      },
+                      "forms": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
+                      "when": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$"
+                          },
+                          "equals": {
+                            "type": [
+                              "string",
+                              "number",
+                              "boolean"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "equals"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "html": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "rtl",
+                    "ltr",
+                    "auto"
+                  ]
+                }
+              },
+              "required": [
+                "subject"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "class",
+          "contractVersion",
+          "variables",
+          "defaultLocale",
+          "translations"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "object"
+              },
+              "properties": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][a-zA-Z0-9_]{0,63}$"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/Design/$defs/__schema1"
+                }
+              },
+              "additionalProperties": {
+                "type": "boolean",
+                "const": false
+              },
+              "required": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][a-zA-Z0-9_]{0,63}$"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "properties",
+              "additionalProperties"
+            ],
+            "additionalProperties": false
+          },
+          "__schema1": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "type": "string",
+                        "const": "string"
+                      },
+                      "minLength": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "maxLength": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "enum": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "date",
+                          "date-time"
+                        ]
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "integer",
+                          "number"
+                        ]
+                      },
+                      "minimum": {
+                        "type": "number"
+                      },
+                      "maximum": {
+                        "type": "number"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$"
+                      },
+                      "scale": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "type": "string",
+                        "const": "boolean"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "$ref": "#/components/schemas/Design/$defs/__schema0"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "array"
+                  },
+                  "items": {
+                    "$ref": "#/components/schemas/Design/$defs/__schema1"
+                  },
+                  "maxItems": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000
+                  }
+                },
+                "required": [
+                  "type",
+                  "items",
+                  "maxItems"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/v2/capabilities": {
+      "get": {
+        "operationId": "capabilities",
+        "description": "Verify scope and effective rights",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-HodeConnect-Probe",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "apiVersion",
+                    "scope",
+                    "credentialExpiresAt",
+                    "policyRevision",
+                    "rights",
+                    "content",
+                    "senders",
+                    "copies",
+                    "assets",
+                    "schedule",
+                    "retentionDays",
+                    "quota"
+                  ],
+                  "properties": {
+                    "apiVersion": {
+                      "const": 2
+                    },
+                    "scope": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+                    },
+                    "credentialExpiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "policyRevision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "rights": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "direct",
+                          "template"
+                        ]
+                      }
+                    },
+                    "senders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "profile",
+                          "address",
+                          "class",
+                          "replyProfiles"
+                        ],
+                        "properties": {
+                          "profile": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "class": {
+                            "enum": [
+                              "identity",
+                              "notification",
+                              "transactional"
+                            ]
+                          },
+                          "replyProfiles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                            }
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "copies": {
+                      "type": "boolean"
+                    },
+                    "assets": {
+                      "type": "boolean"
+                    },
+                    "schedule": {
+                      "type": "boolean"
+                    },
+                    "retentionDays": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "quota": {
+                      "type": "object",
+                      "required": [
+                        "revision",
+                        "mode"
+                      ],
+                      "properties": {
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "mode": {
+                          "enum": [
+                            "off",
+                            "warn",
+                            "enforce"
+                          ]
+                        }
+                      }
+                    },
+                    "defaultProfile": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    },
+                    "defaultAddress": {
+                      "type": "string"
+                    },
+                    "validitySeconds": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/templates": {
+      "get": {
+        "operationId": "templates",
+        "description": "messages.write",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9][0-9]{0,9}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/templates/{key}/{contractVersion}": {
+      "get": {
+        "operationId": "template",
+        "description": "messages.write",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "in": "path",
+            "name": "contractVersion",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/template-library": {
+      "post": {
+        "operationId": "library",
+        "description": "templates.manage",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateCommand"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/assets": {
+      "post": {
+        "operationId": "upload",
+        "description": "messages.write, qualified asset handling",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "assetId",
+                    "state",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "assetId": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Asset"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/messages": {
+      "post": {
+        "operationId": "submit",
+        "description": "messages.write",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Opaque per-intent key. Reuse the original key and body only within the retentionDays window reported by capabilities.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{16,96}$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submission"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/messages/validate": {
+      "post": {
+        "operationId": "validate",
+        "description": "messages.write",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "valid",
+                    "selection",
+                    "recipientCount"
+                  ],
+                  "properties": {
+                    "valid": {
+                      "const": true
+                    },
+                    "selection": {
+                      "$ref": "#/components/schemas/Selection"
+                    },
+                    "recipientCount": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submission"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/submissions/lookup": {
+      "post": {
+        "operationId": "lookup",
+        "description": "messages.read",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Receipt"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "cancelled"
+                      ],
+                      "properties": {
+                        "cancelled": {
+                          "const": true
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Intent"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/submissions/cancel": {
+      "post": {
+        "operationId": "cancelSubmission",
+        "description": "messages.cancel",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "recipientCount",
+                        "results"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^sub_[a-zA-Z0-9_-]{24}$"
+                        },
+                        "recipientCount": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "./openapi.yaml#/components/schemas/Message"
+                          },
+                          "minItems": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "cancelled"
+                      ],
+                      "properties": {
+                        "cancelled": {
+                          "const": true
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Intent"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/messages/{id}": {
+      "get": {
+        "operationId": "status",
+        "description": "messages.read",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./openapi.yaml#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/messages/{id}/cancel": {
+      "post": {
+        "operationId": "cancel",
+        "description": "messages.cancel",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./openapi.yaml#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/events": {
+      "get": {
+        "operationId": "events",
+        "description": "events.read",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,512}$(?![\\s\\S])"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./openapi.yaml#/components/schemas/EventPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

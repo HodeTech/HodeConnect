@@ -18,6 +18,8 @@ import { evidenceRoute, binding } from "../messages/render.js";
 import { allowedDelivery } from "../delivery/routing.js";
 import { safety, safetyTags } from "./accounting.js";
 import { checkLimits } from "./limits.js";
+import { quota } from "../messaging/quota.js";
+import { maxCopiesPerList } from "../api/openapi.js";
 import {
   type Row,
   type Tx,
@@ -45,7 +47,7 @@ async function prepareJobs(
   vault: Vault,
 ) {
   const { db, s } = t;
-  if (list.length > app.limitPerMinute) invalid("to");
+  if (list.length > app.limitPerMinute!) invalid("to");
   const from = selectedSender(app, b)!;
   const jobs = list.map((destination) => ({
     destination,
@@ -108,9 +110,20 @@ async function checkCanary(
   }
 }
 
+// v1 predates grouped receipts. Its primary can age out while a secondary
+// remains unresolved. Never treat that outstanding copy as a new intent.
+export function legacyIntents(vault: Vault, s: string, key: string) {
+  return [
+    vault.tag(s, "intent", key),
+    ...Array.from({ length: maxCopiesPerList * 2 }, (_, i) =>
+      vault.tag(s, "copy-intent", [key, i + 1]),
+    ),
+  ];
+}
 async function originalReceipt(
   t: Tx,
   intents: string[],
+  count: number,
   fingerprint: string,
   cc: number,
 ) {
@@ -122,14 +135,18 @@ async function originalReceipt(
     [s, intents],
   );
   if (originals.length) {
+    const expected = intents.slice(0, count);
     if (
-      originals.length !== intents.length ||
-      originals.some((row) => row.fingerprint !== fingerprint)
+      originals.length !== count ||
+      originals.some(
+        (row) =>
+          row.fingerprint !== fingerprint || !expected.includes(row.intent),
+      )
     )
       throw new Problem(409, "conflict");
     t.replay = true;
     return receipt(
-      intents.map((intent) =>
+      expected.map((intent) =>
         view(originals.find((row) => row.intent === intent)!),
       ),
       cc,
@@ -170,7 +187,7 @@ async function approvedContent(
     throw new Problem(503, "unavailable", undefined, 30, "budget");
   return { content, spec, grant };
 }
-function verifyAccess(caller: Caller, now: Date) {
+export function verifyAccess(caller: Caller, now: Date) {
   const app = caller.app;
   if (
     accessBinding(app) &&
@@ -190,6 +207,7 @@ export async function admit(
   { key, parent }: { key: string; parent: string | undefined },
 ) {
   const { app } = caller;
+  if (caller.key.apiVersion) throw new Problem(403, "forbidden");
   const { db, s } = t;
   if (
     (app.route.type === "ses-production" &&
@@ -199,13 +217,24 @@ export async function admit(
     throw new Problem(403, "forbidden");
   const list = recipients(b);
   const cc = b.to.cc?.length ?? 0;
-  const intents = list.map((_, index) =>
-    index === 0
-      ? vault.tag(s, "intent", key)
-      : vault.tag(s, "copy-intent", [key, index]),
-  );
+  const intents = legacyIntents(vault, s, key);
+  if (
+    (
+      await db.query("select from hm_submission where scope=$1 and intent=$2", [
+        s,
+        intents[0],
+      ])
+    ).rowCount
+  )
+    throw new Problem(409, "conflict");
   const fingerprint = vault.tag(s, "request", b);
-  const replay = await originalReceipt(t, intents, fingerprint, cc);
+  const replay = await originalReceipt(
+    t,
+    intents,
+    list.length,
+    fingerprint,
+    cc,
+  );
   if (replay) return replay;
   ensureCurrent(t, app);
   if (t.catalog.payload_version !== vault.version)
@@ -230,14 +259,39 @@ export async function admit(
   verifyAccess(caller, now);
   const { due, end } = timing(b, +now);
   await checkCanary(t, app, b, content, end, jobs[0]!.recipient);
+  const recipientTags = jobs.map((job) => job.recipient);
   await checkLimits(
     db,
     s,
     now,
-    jobs.map((job) => job.recipient),
-    app.limitPerMinute,
-    app.recipientLimitPerHour,
+    recipientTags,
+    app.limitPerMinute!,
+    app.recipientLimitPerHour!,
   );
+  if (app.messaging) {
+    try {
+      await quota(
+        t,
+        {
+          mode: "legacy",
+          senderProfile: b.sender,
+          class: {
+            accounts: "identity",
+            billing: "transactional",
+            alerts: "notification",
+          }[b.sender],
+        },
+        recipientTags,
+      );
+    } catch (error) {
+      // The v1 wire contract has a closed set of codes and field names.
+      if (error instanceof Problem && error.status === 429)
+        throw new Problem(429, "throttled", undefined, error.retryAfter);
+      if (error instanceof Problem && error.code === "quota_request_too_large")
+        invalid("to");
+      throw error;
+    }
+  }
   const route = binding(app, b),
     evidence = evidenceRoute(app);
   const messages: Message[] = [];

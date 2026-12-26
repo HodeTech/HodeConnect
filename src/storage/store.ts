@@ -1,3 +1,4 @@
+import { describeV2, access } from "../messaging/policy.js";
 import { profileLimits } from "../access/domains.js";
 import { bound, specFor, binding } from "../access/binding.js";
 import { credentialId, certificateId, policy } from "../access/control.js";
@@ -19,32 +20,92 @@ import { findAttempt, safety } from "./accounting.js";
 import { verifyGate } from "./gate.js";
 import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
-import { claim, releaseUnsent, settle } from "./dispatch.js";
+import {
+  claim,
+  releaseUnsent,
+  settle,
+  type Position,
+  type Deferred,
+} from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
+import { edit, catalog, upload } from "../messaging/library.js";
+import { submitV2, lookup, routePin } from "../messaging/submission.js";
 export class Store extends Transactions {
+  submitV2(c: Caller, raw: unknown, key?: string, parent?: string) {
+    return this.authorized(c, "messages.write", (t, paused) =>
+      submitV2(t, c, this.vault, this.clock, paused, raw, key, parent),
+    );
+  }
+  lookupV2(c: Caller, key: string, cancel: boolean) {
+    return this.authorized(
+      c,
+      cancel ? "messages.cancel" : "messages.read",
+      (t) => lookup(t, c, this.vault, key, cancel),
+      // The lookup spans both intent tables. Serialize it with admissions
+      // and cancellation barriers to avoid inconsistent statement snapshots.
+      true,
+    );
+  }
+
+  templatesV2(
+    c: Caller,
+    query?: Parameters<typeof catalog>[2],
+    item?: Parameters<typeof catalog>[4],
+  ) {
+    return this.authorized(c, "messages.write", (t) =>
+      catalog(t, c, query, false, item),
+    );
+  }
+  editV2(c: Caller, op: unknown) {
+    return this.authorized(c, "templates.manage", (t) => edit(t, c, op));
+  }
+  uploadV2(c: Caller, op: unknown) {
+    return this.authorized(c, "messages.write", (t) =>
+      upload(t, c, this.vault, op),
+    );
+  }
+
+  describeV2(caller: Caller) {
+    return this.authorized(caller, null, async (t) => describeV2(t, caller));
+  }
   async probe(caller: Caller, ticket: string, templates: boolean) {
     return this.authorized(
       caller,
       null,
       async (t) => {
         const head = binding(caller.app);
+        const v2 = caller.key.apiVersion === 2;
+        if (v2) {
+          access(caller);
+          if (templates || !head?.policy.request)
+            throw new Problem(403, "forbidden");
+        }
         if (
           !head ||
           !caller.peer ||
-          (!templates &&
+          (!v2 &&
+            !templates &&
             ticket !== "pending" &&
             caller.key.scopes.includes("messages.write")) ||
           (templates && !caller.key.scopes.includes("messages.write"))
         )
           throw new Problem(403, "forbidden");
-        ensureCurrent(t, caller.app);
-        const response = templates
-          ? describeTemplates(caller, await publishedContent(t, caller.app))
-          : await this.capabilities(t, caller);
-        if (templates && (!head.policy.request || !response.templates.length))
+        if (!v2) ensureCurrent(t, caller.app);
+        const response = v2
+          ? await describeV2(t, caller)
+          : templates
+            ? describeTemplates(caller, await publishedContent(t, caller.app))
+            : await this.capabilities(t, caller);
+        if (
+          templates &&
+          (!head.policy.request ||
+            !("templates" in response) ||
+            !response.templates.length)
+        )
           throw new Problem(403, "forbidden");
         const opening = ticket === "pending";
         if (
+          !v2 &&
           opening &&
           caller.key.scopes.includes("messages.write") &&
           (!head.policy.request ||
@@ -184,7 +245,7 @@ export class Store extends Transactions {
   async sweep(app: App) {
     const resolved = await this.maintain(app, expire);
     this.obs?.sweep(app, "resolved", resolved);
-    const counts = await this.maintain(app, prune);
+    const counts = await this.maintain(app, (t) => prune(t, !!app.messaging));
     this.obs?.sweep(app, "events", counts.events);
     this.obs?.sweep(app, "messages", counts.messages);
     if (this.vault.version) {
@@ -209,8 +270,14 @@ export class Store extends Transactions {
         (!spec.keys.includes("messages.write") ||
           !(
             await t.db.query(
-              "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and grant_ref=any($3::text[]) and (not has_copies or $4)",
-              [t.s, attempt, spec.grants, spec.copies],
+              "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and ((v2 is null and grant_ref=any($3::text[])) or (v2 is not null and route=$5)) and (not has_copies or $4)",
+              [
+                t.s,
+                attempt,
+                spec.grants,
+                spec.copies,
+                app.messaging ? routePin(app, this.vault) : null,
+              ],
             )
           ).rowCount)
       )
@@ -223,7 +290,7 @@ export class Store extends Transactions {
       const result = await t.db.query(
         `select 1 from hm_message m where m.scope=$1 and m.attempt=$2
          and public.hm_policies($4)
-         and not m.content_revoked and m.deadline>coalesce($3::timestamptz,clock_timestamp())
+         and not m.content_revoked and (m.v2 is null or (m.route=$5 and not exists(select from jsonb_array_elements_text(m.v2->'assets') a where not exists(select from hm_asset f where f.scope=m.scope and f.id=a.value and f.state='ready' and f.expires>=m.deadline)))) and m.deadline>coalesce($3::timestamptz,clock_timestamp())
          and m.changed>coalesce($3::timestamptz,clock_timestamp())-interval '10 seconds'
          and not exists (select 1 from hm_ledger l join hm_review v using(scope,attempt)
            where l.scope=m.scope and l.message_id=m.id and v.reason='settlement')`,
@@ -232,6 +299,7 @@ export class Store extends Transactions {
           attempt,
           t.epoch === undefined ? t.now : null,
           profileLimits(app),
+          app.messaging ? routePin(app, this.vault) : null,
         ],
       );
       if (!result.rowCount) throw new Error("Stale dispatch");
@@ -282,13 +350,21 @@ export class Store extends Transactions {
     });
     if (fresh === "fresh") this.obs?.feedback(app, "delivered", 0);
   }
+  // Store only an ordering hint. Every new tick checks live policy and
+  // reservations again. A targeted claim always ignores the hint.
+  private readonly continuation = new WeakMap<App, Position>();
   async claim(app: App, maxBytes?: number, target?: string) {
     // Release shared locks before trying another sender to keep one lock order.
-    const skipped: string[] = [];
+    const skipped: Deferred[] = [];
+    const scanLimit = 16;
     let revoked = 0;
-    while (revoked < 16 && skipped.length < Object.keys(app.from).length) {
+    const after = target === undefined ? this.continuation.get(app) : undefined;
+    if (target === undefined) this.continuation.delete(app);
+    // A v2 rule can block one recipient or design while another message
+    // on the same transport is eligible. Keep work per worker tick bounded.
+    while (revoked < scanLimit && skipped.length < scanLimit) {
       const item = await this.run(app, (t) =>
-        claim(t, app, this.vault, this.clock, skipped, maxBytes, target),
+        claim(t, app, this.vault, this.clock, skipped, maxBytes, target, after),
       );
       if (item && "revoked" in item) {
         revoked++;
@@ -296,6 +372,8 @@ export class Store extends Transactions {
       }
       if (!item || !("deferred" in item)) return item;
       skipped.push(item.deferred);
+      if (target === undefined && item.position && skipped.length === scanLimit)
+        this.continuation.set(app, item.position);
     }
     return undefined;
   }

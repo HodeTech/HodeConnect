@@ -36,6 +36,8 @@ export async function snapshot(pool: Pool, app: App) {
     extract(epoch from statement_timestamp())::float8 observed,
     case when public.hm_policies($2::jsonb) then w.ledger end ledger,w.daily,w.opening::float8 opening,
     exists(select 1 from public.hm_review where scope=$1) reviews,
+    exists(select from public.hm_message where scope=$1 and state='failed' and v2->>'mode'='template'
+      and changed>=statement_timestamp()-interval '15 minutes' and changed<=statement_timestamp()) template_failure,
     exists(select 1 from public.hm_suppression where scope=$1) suppressed,
     (select count(*)::int from available) as ready,
     coalesce((select max(age) from available),0) as oldest,

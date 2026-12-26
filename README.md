@@ -1,6 +1,6 @@
 # HodeConnect
 
-**[Uygulamanızdan e-posta gönderin](docs/integrations/email.md)** · `pnpm test:integration` üç ürün akışını çevrimdışı doğrular. `pnpm demo:portal` ile [API konsolunda](http://127.0.0.1:3141/) örnek oluşturup [personel panelinde](https://127.0.0.1:3143/) takip edebilirsiniz. Port doluysa terminalde yazılan bağlantıları açın. [İstemci](scripts/integration/email.ts) ve `pnpm mail:check` uygulama entegrasyonu içindir.
+**[HodeConnect entegrasyon standardı](docs/integrations/README.md)** · [Özel ağ ve kimlik](docs/integrations/network.md) · [E-posta örnekleri](docs/integrations/email.md) · `pnpm test:integration` üç ürün akışını çevrimdışı doğrular. `pnpm demo:portal` ile [API konsolunda](http://127.0.0.1:3141/) örnek oluşturup [personel panelinde](https://127.0.0.1:3143/) takip edebilirsiniz. Port doluysa terminalde yazılan bağlantıları açın. [İstemci](scripts/integration/email.ts) ve `pnpm mail:check` uygulama entegrasyonu içindir.
 
 HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-postadır. [SMS için kapsam değerlendirmesi](docs/roadmap/phases/06-service-mail/README.md) daha sonraki bir aşamadadır. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeConnect’te kalır.
 
@@ -14,7 +14,9 @@ HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-p
 
 [PR #3](https://github.com/HodeTech/HodeConnect/pull/3) ile [kontrollü gönderim ve kurtarma provaları](docs/runbooks/rollout.md), [personel paneli ve şablon editörü](docs/runbooks/staff.md) ve [Amazon SES test konsolu](docs/runbooks/amazon.md) `main` dalına alındı. [Dokuz M4 ve M4b görevinin yerel geliştirmesi tamamlandı](docs/roadmap/acceptance.md#pr-3-merge). Gerçek ürün geçişi ve üretim personel erişimi saha kabulünü bekliyor.
 
-[PR #4](https://github.com/HodeTech/HodeConnect/pull/4) ile M4c ve M4d’deki [22 görevin geliştirmesi tamamlandı](docs/roadmap/acceptance.md#pr-4-merge). [Ana dalın kalite kontrolü ve saha kabulü](docs/roadmap/README.md#sıradaki-işler) açık. HodeConnect üretime kurulmadı.
+[PR #4](https://github.com/HodeTech/HodeConnect/pull/4) ile M4c ve M4d’deki [22 görevin geliştirmesi tamamlandı](docs/roadmap/acceptance.md#pr-4-merge). [PR #6 sonrasındaki imzalı kurulum](docs/roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını) yalnız yönetim panelini ve kapalı taslakları açtı. Ürün bağlantısı ve gönderim kapalı.
+
+**[M4e](docs/roadmap/phases/04e-messaging/README.md) · Yerel v2.** [Entegrasyon rehberi](docs/integrations/v2.md) şablonsuz metin ve HTML, uygulamaya özel şablonlar, farklı diller ve alıcı takibini kapsar. [Kullanım ve kota yönetimi](docs/roadmap/phases/04e-messaging/usage.md) paneldedir. v1 çalışmaya devam eder. Üretim için [kalan kanıtları](docs/roadmap/phases/04e-messaging/qualification.md#yerel-sonuçlar) inceleyin.
 
 **[M4c personel paneli](docs/roadmap/phases/04c-platform/README.md).** `pnpm demo:portal` ile [Türkçe ve İngilizce paneli](docs/runbooks/staff.md#yalıtılmış-panel-denemesi) sentetik hesaplarla deneyin. `admin` ile `sample / backend` seçin. [Kullanıcı ekleme ve davet](docs/runbooks/staff.md#kullanıcı-ve-davet-yönetimi), teslimat, destek, şablon ve finans aynı hesaptadır. Yönetici doğrudan atama yapar. Çalışanların kendi rol taleplerini `approver` veya `admin` inceler. [Hetzner planı ve yayın akışı](docs/roadmap/phases/04c-platform/delivery.md) yerelde sentetik verilerle sınandı. Gerçek ortam ve bağımsız kullanıcı kabulü bekleniyor.
 

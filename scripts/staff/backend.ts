@@ -15,14 +15,15 @@ import { Directory, Denied } from "./access.js";
 import { sesProfile } from "../../src/delivery/ses/profile.js";
 
 import { command, type Command, Work } from "../../src/staff/work.js";
+import { templateAction } from "../../src/platform/plan.js";
 function requiredRoles(action: Command["action"]) {
-  if (["stop", "probe", "certificate"].includes(action)) throw new Denied();
   if (action === "profile") return;
   if (action === "report") return ["operations", "finance"] as const;
   if (action === "find") return ["operations", "support"] as const;
   if (["pause", "revoke", "controls"].includes(action))
     return ["operations"] as const;
-  return ["editor"] as const;
+  if (templateAction(action)) return ["editor"] as const;
+  throw new Denied();
 }
 function appendAudit(file: string, entry: string) {
   const fd = openSync(
@@ -166,7 +167,8 @@ export class Backend {
       scope: user.scope,
       action: c.action,
       reason: c.reason,
-      target: "id" in c ? c.id : (c.key ?? user.scope),
+      target:
+        "id" in c ? c.id : "key" in c ? (c.key ?? user.scope) : user.scope,
       base: "base" in c ? c.base : null,
       expected: "revision" in c ? c.revision : null,
       version: "version" in c ? c.version : null,

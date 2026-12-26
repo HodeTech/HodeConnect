@@ -10,7 +10,8 @@ import { audit, Denied, reason, type DB } from "./common.js";
 import type { Actor } from "./session.js";
 import type { Boundary } from "./sync.js";
 
-import { proposal } from "../access/proposal.js";
+import { flexible, proposal } from "../access/proposal.js";
+import { technicalLimits } from "../access/provider.js";
 export { proposal };
 export const applications = z.discriminatedUnion("action", [
   z.strictObject({
@@ -38,18 +39,6 @@ type Access = Pick<
 export function inventory(app: App, access: Access) {
   const configured = !!app.capacity || app.route.type === "sink";
   const capacity = app.capacity ?? syntheticCapacity;
-  const limit = (k: "second" | "day" | "monthlyMicros") =>
-    !configured
-      ? 0
-      : Math.min(
-          ...[
-            capacity.organization,
-            capacity.provider,
-            capacity.project,
-            capacity.sender,
-            capacity.application,
-          ].map((c) => c[k]),
-        );
   const catalog = app.catalog;
   const grants =
     catalog?.grants.flatMap((g) => {
@@ -110,12 +99,14 @@ export function inventory(app: App, access: Access) {
           ].map((x) => x.concurrent),
         )
       : 0,
+    ...(flexible(app)
+      ? {
+          apiVersion: 2,
+          ...(access.rights.length && { messaging: app.messaging }),
+        }
+      : {}),
     recipientHour: app.recipientLimitPerHour,
-    limits: {
-      second: limit("second"),
-      day: limit("day"),
-      monthlyMicros: limit("monthlyMicros"),
-    },
+    limits: technicalLimits(app) ?? { second: 0, day: 0, monthlyMicros: 0 },
     tariff: configured ? capacity.tariff : null,
   };
 }
@@ -126,13 +117,20 @@ export function validatePolicy(
   access: Access,
 ) {
   const inv = inventory(app, access);
+  if (spec.apiVersion === 2 && installed && !flexible(app))
+    throw new Denied(422, "apiVersion");
   const selected = inv.grants.filter((x) => spec.grants.includes(x.id));
   if (
     (!installed && spec.grants.length) ||
     selected.length !== spec.grants.length
   )
     throw new Denied(422, "grants");
-  if (spec.copies && (!selected.length || !selected.every((x) => x.copies)))
+  if (
+    spec.copies &&
+    (!installed ||
+      (!app.messaging?.copies &&
+        (!selected.length || !selected.every((x) => x.copies))))
+  )
     throw new Denied(422, "copies");
   if (
     (!installed && spec.keys.length) ||
@@ -141,7 +139,7 @@ export function validatePolicy(
     throw new Denied(422, "keys");
   if (!inv.routes.includes(spec.route)) throw new Denied(422, "route");
   for (const field of ["second", "day", "monthlyMicros"] as const)
-    if (spec[field] > inv.limits[field]) throw new Denied(422, field);
+    if ((spec[field] ?? 0) > inv.limits[field]) throw new Denied(422, field);
 }
 type ApplicationCommand = z.infer<typeof applications>;
 const setupRoute: z.infer<typeof proposal>["route"] = "ses-production";
@@ -224,16 +222,20 @@ async function validateSave(
     installed &&
     c.submit &&
     (!c.spec.keys.length ||
-      (c.spec.keys.includes("messages.write") && !c.spec.grants.length))
+      (c.spec.keys.includes("messages.write") &&
+        !app.messaging &&
+        !c.spec.grants.length))
   )
     throw new Denied(422, c.spec.keys.length ? "grants" : "keys");
   if (installed && c.submit && app.route.type !== "sink") {
     const preview = work.preview();
+    const limits = technicalLimits(app, c.spec.apiVersion === 2);
     if (
       !preview ||
+      !limits ||
       preview.rows.some((x) => x.errors.length) ||
-      c.spec.day > preview.ceiling.day ||
-      c.spec.second > preview.ceiling.second
+      (c.spec.day ?? limits.day) > preview.ceiling.day ||
+      (c.spec.second ?? limits.second) > preview.ceiling.second
     )
       throw new Denied(422, "route");
   }
@@ -399,5 +401,5 @@ function validateDraft(
   if (spec.copies) throw new Denied(422, "copies");
   if (spec.route !== setupRoute) throw new Denied(422, "route");
   for (const field of ["second", "day", "monthlyMicros"] as const)
-    if (spec[field] > limits[field]) throw new Denied(422, field);
+    if ((spec[field] ?? 0) > limits[field]) throw new Denied(422, field);
 }

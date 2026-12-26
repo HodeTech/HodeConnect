@@ -44,3 +44,23 @@ Schema 008 stores complete, **plaintext** template definitions and actor identif
 **M4d-01, M4d-11.** [Staff 003](../../db/staff/003.sql) stores creation authorizations, application names, teams, backup contacts, purpose and immutable proposal versions with grant references, operation IDs and ceilings. Synchronization replaces creation grants. Expired access cannot authorize edits. Proposals and emergency decisions persist under scoped access and require owner review before erasure. Use team identifiers, never secrets or addresses in free text. Restrict the primary, archives and encrypted backups to their designated custodians. Pending actions survive restore and require an explicit [reconciliation](../runbooks/staff.md). Login throttles store a digest of the socket peer for the minute bucket. Subsequent login attempts prune old buckets and expired challenges. Message lookup audit records identify the actor, scope and opaque message ID without content.
 
 If [event cleanup](../../src/storage/retention.ts) reports a noncontiguous prefix, the transaction must roll back. Keep the cursor floor unchanged and reconcile the missing sequence against the recovery copy before resuming cleanup.
+
+## M4e-03 · Forward upgrade
+
+Stop all writers and verify a recoverable encrypted snapshot. Append [012](../../db/012.sql) after staff 004 as migration owner. Reapply service, operator, report and staff grants, check isolated logins and compare existing job counts and held balances. Old rows retain a null v2 marker. Deploy readers together before granting version 2 credentials. During rollback disable admissions and retain readers, cancellation barriers and the ledger. Never start an 011 worker on this schema. The signed management package remains management only.
+
+## M4e-06 · Assets and designs
+
+Keep only reusable, non-personal design text and synthetic examples in hm_design. Use encrypted, expiring hm_asset payloads with explicit scope. The API cannot promote a file. Require an independent content-type check and scan before promotion. If the scanner is unavailable leave assets disabled. Retain payload keys while unexpired assets depend on them. Never issue credentials to end-user browsers.
+
+## M4e-08 · Versioned admission
+
+Use the same stream lock for both API versions. Keep the v2 receipt or cancellation barrier for at least [32 days](../../src/messaging/policy.ts) and retain receipt evidence while any envelope remains. Backup restores must reconcile newer barriers before enabling dispatch. The encrypted envelope holds the frozen content. Report fields omit bodies, header text and user labels. See [recovery](../integrations/v2.md).
+
+For schema 012, `hm_binding.flexible` distinguishes a reviewed v2-only proposal from a legacy check row with no monthly approval. A null legacy balance alone never reopens a stopped identity. Calendar-month accounting retains resolved v2 and mixed-scope metadata for 32 days from the last transition and at least through v2 expiry, including delayed jobs. Remove receipts only when no child remains. The independent v1-only retention schedule remains unchanged. Obtain data-owner approval before live use.
+
+Use scoped report and control roles for usage. Report rows contain dimensions, counts and estimated µUSD. The aggregate-only function returns peak per-recipient occupancy without exposing recipient tags. Scope controls serialize new policy revisions with submission and dispatch. Store audit operations and policy history separately from the encrypted message payload. Keep production directories separate from development-only previews.
+
+**M4e-16 · Isolated recovery.** [The drill](../../scripts/restore.mjs) records v2 before the accounting digest and checks the restored scope under read-only API and worker roles. Compare the encrypted queue, version, draft, rule, receipt, fingerprint and cancellation barrier before reconciliation. Never replay a restored queue into a real adapter. [Reopening conditions](../roadmap/phases/04e-messaging/qualification.md#geri-dönüş-sırası).
+
+**M4e-17 · Delivery classes and recovery.** In v2, `hm_message.profile` selects the queue, retry and reporting class. The sealed envelope carries the sender address and transport. [Dispatch](../../src/messaging/submission.ts) checks their binding to the selected sender profile, class and capacity before sending. During [recovery](../roadmap/phases/04e-messaging/qualification.md#yerel-sonuçlar) verify that readers can still decrypt unexpired assets, including quarantined files. Keep quarantine in force after restore.

@@ -1,3 +1,4 @@
+import { settings, assertSettings } from "../messaging/settings.js";
 import { capacitySchema } from "./capacity.js";
 import { catalogSchema, checkCatalog, published } from "../messages/catalog.js";
 import { templates } from "../messages/templates.js";
@@ -68,8 +69,9 @@ const application = z.strictObject({
   app: slug,
   environment: z.enum(["development", "staging", "production"]),
   enabled: z.boolean(),
-  limitPerMinute: z.int().positive().max(10000),
-  recipientLimitPerHour: z.int().positive().max(1000),
+  messaging: settings.optional(),
+  limitPerMinute: z.int().positive().max(10000).optional(),
+  recipientLimitPerHour: z.int().positive().max(1000).optional(),
   route: channel,
   workload: z
     .string()
@@ -91,6 +93,7 @@ const application = z.strictObject({
   credentials: z
     .array(
       z.strictObject({
+        apiVersion: z.literal(2).optional(),
         sha256: z.string().regex(/^[a-f0-9]{64}$/),
         scopes: z.array(z.enum(rights)).min(1),
         expiresAt: z.iso
@@ -116,22 +119,30 @@ function checkProduction(a: App) {
     !a.workload ||
     !a.sharedSafety ||
     !a.capacity ||
-    !a.catalog ||
-    a.catalog.generation !== r.version ||
-    !a.catalog.grants.some((g) => g.state === "active") ||
+    (a.credentials.some((c) => !c.apiVersion) &&
+      (!a.catalog ||
+        a.catalog.generation !== r.version ||
+        !a.catalog.grants.some((g) => g.state === "active"))) ||
+    (a.messaging !== undefined && a.messaging.revision !== r.version) ||
     a.credentials.some((k) => k.scopes.length !== 1) ||
     (["alerts", "accounts", "billing"] as const).some(
       (k) => a.from[k] !== r.from[k],
     ) ||
     a.support !== r.support ||
-    (a.support && !a.from.billing)
+    (a.support && !a.from.billing && a.credentials.some((c) => !c.apiVersion))
   )
     throw new Error("Invalid continuous production isolation");
 }
 function validateAliases(app: App) {
   const route = app.route;
   if (!("aliases" in route) || !route.aliases) return;
-  if (!app.catalog || !Object.keys(route.aliases).length)
+  // Legacy writers can select any alias of a transport slot. Adding a
+  // separate v2 profile must not expand the v1 sender set.
+  const legacy = app.credentials.some((c) => c.apiVersion !== 2);
+  if (
+    (!app.catalog && (legacy || !app.messaging)) ||
+    !Object.keys(route.aliases).length
+  )
     throw new Error("Sender aliases require an approved catalog");
   for (const profile of ["alerts", "billing", "accounts"] as const) {
     const list = route.aliases[profile];
@@ -141,7 +152,7 @@ function validateAliases(app: App) {
     if (
       !primary ||
       !domain ||
-      !published(app.catalog, profile).length ||
+      (legacy && (!app.catalog || !published(app.catalog, profile).length)) ||
       list.some((v) => v.split("@")[1]?.toLowerCase() !== domain) ||
       new Set([primary, ...list].map((v) => v.toLowerCase())).size !==
         list.length + 1
@@ -150,7 +161,12 @@ function validateAliases(app: App) {
   }
 }
 function validateDelivery(a: App, unique: (value: string) => void) {
-  if (!Object.keys(a.from).length || (a.from.billing && !a.accountOrigin))
+  if (
+    !Object.keys(a.from).length ||
+    (a.from.billing &&
+      !a.accountOrigin &&
+      a.credentials.some((c) => !c.apiVersion))
+  )
     throw new Error("Incomplete sender profiles");
   if (a.catalog) checkCatalog(a.catalog, scope(a), a.from);
   validateAliases(a);
@@ -185,9 +201,24 @@ export function registry(input: unknown): App[] {
   };
   for (const a of apps) {
     unique(scope(a));
+    assertSettings(a);
+    if (
+      a.credentials.some((c) => !c.apiVersion) &&
+      (!a.limitPerMinute || !a.recipientLimitPerHour)
+    )
+      throw new Error("v1 needs explicit limits");
     if (a.workload) unique(a.workload);
     for (const c of a.credentials) {
       unique(c.sha256);
+      if (c.apiVersion === 2) {
+        if (
+          !a.messaging ||
+          (c.scopes.includes("templates.manage") &&
+            (!a.messaging.managed || c.scopes.length !== 1))
+        )
+          throw new Error("Invalid v2 credential");
+        continue;
+      }
       if (
         c.scopes.includes("templates.manage") &&
         (c.scopes.length !== 1 ||

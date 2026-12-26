@@ -1,3 +1,4 @@
+import { catalogQuery } from "../messaging/library.js";
 import { createServer as secureServer } from "node:https";
 import { binding, matchPeer } from "../access/binding.js";
 import { tlsConfig, workload } from "../access/tls.js";
@@ -96,9 +97,11 @@ function parseTarget(req: IncomingMessage) {
     ticket !== undefined &&
     (typeof ticket !== "string" ||
       req.method !== "GET" ||
-      !["/v1/capabilities", "/v1/templates"].includes(path ?? "") ||
+      !["/v1/capabilities", "/v1/templates", "/v2/capabilities"].includes(
+        path ?? "",
+      ) ||
       (ticket === "pending"
-        ? path !== "/v1/capabilities"
+        ? path !== "/v1/capabilities" && path !== "/v2/capabilities"
         : !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
             ticket,
           )))
@@ -132,7 +135,7 @@ function messageRoute(
 ) {
   const get = method === "GET",
     post = method === "POST";
-  const match = /^\/v1\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
+  const match = /^\/v[12]\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
   const id = match?.[1];
   if (validId(id)) {
     if (get && !match?.[2]) {
@@ -164,12 +167,32 @@ async function readRoute(
     res.setHeader("X-HodeConnect-Probe", id);
     return result;
   }
+  if (path === "/v2/capabilities") return store.describeV2(caller);
+  if (path === "/v2/templates") {
+    const params = new URLSearchParams(query);
+    for (const k of params.keys()) if (params.getAll(k).length !== 1) bad();
+    const filters = catalogQuery.safeParse(Object.fromEntries(params));
+    if (!filters.success) bad();
+    return store.templatesV2(caller, filters.data);
+  }
+  const detail =
+    /^\/v2\/templates\/([a-z][a-z0-9_-]{0,63})\/([1-9]\d{0,9})$/.exec(
+      path ?? "",
+    );
+  if (detail) {
+    const contractVersion = Number(detail[2]);
+    if (contractVersion > 2147483647) bad();
+    return store.templatesV2(caller, undefined, {
+      key: detail[1]!,
+      contractVersion,
+    });
+  }
   if (path === "/v1/capabilities") return store.describe(caller);
   if (path === "/v1/templates") {
     need("messages.write");
     return store.templates(caller);
   }
-  if (path === "/v1/events") {
+  if (path === "/v1/events" || path === "/v2/events") {
     need("events.read");
     return eventPage(query, store, caller);
   }
@@ -188,6 +211,9 @@ async function route(
     if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
   };
   const { path, query, ticket } = parseTarget(req);
+  const v2 = !!path?.startsWith("/v2/");
+  if (v2 !== (key.apiVersion === 2) || (v2 && !currentScope))
+    throw new Problem(403, "forbidden");
   if (
     path === "/v1/template-library" ||
     path?.startsWith("/v1/template-library/")
@@ -195,10 +221,53 @@ async function route(
     if (!currentScope) throw new Problem(403, "forbidden");
     return libraryRoute(req, res, caller, store, () => body(req));
   }
-  if (query !== undefined && path !== "/v1/events") bad();
+  if (
+    query !== undefined &&
+    path !== "/v1/events" &&
+    path !== "/v2/events" &&
+    !(path === "/v2/templates" && req.method === "GET")
+  )
+    bad();
   const post = req.method === "POST";
   const get = req.method === "GET";
   const intent = req.headers["idempotency-key"];
+  if (post && path === "/v2/messages") {
+    need("messages.write");
+    if (!validKey(intent)) bad();
+    const receipt = await store.submitV2(
+      caller,
+      await body(req),
+      intent,
+      parent,
+    );
+    res.statusCode = 202;
+    return receipt;
+  }
+  if (post && v2 && intent === undefined) {
+    if (path === "/v2/messages/validate") {
+      need("messages.write");
+      return store.submitV2(caller, await body(req));
+    }
+    if (
+      path === "/v2/submissions/lookup" ||
+      path === "/v2/submissions/cancel"
+    ) {
+      const raw = await body(req);
+      if (
+        !raw ||
+        typeof raw !== "object" ||
+        !("key" in raw) ||
+        Object.keys(raw).length !== 1 ||
+        !validKey(raw.key)
+      )
+        bad();
+      return store.lookupV2(caller, raw.key, path.endsWith("/cancel"));
+    }
+
+    if (path === "/v2/template-library")
+      return store.editV2(caller, await body(req));
+    if (path === "/v2/assets") return store.uploadV2(caller, await body(req));
+  }
   if (post && path === "/v1/messages") {
     need("messages.write");
     if (!validKey(intent)) bad();
@@ -216,6 +285,23 @@ async function route(
     bad();
   if (get) return readRoute(res, store, caller, need, { path, query, ticket });
   return messageRoute(path, req.method, store, caller, need);
+}
+// Object keys in record-shaped inputs belong to the caller. Return the
+// containing field, never user-provided label, variable or translation keys.
+function publicField(field: string | undefined) {
+  if (!field?.startsWith("/")) return field;
+  const parts = field.split("/");
+  const dynamic = parts.findIndex((part) =>
+    [
+      "labels",
+      "translations",
+      "fallbacks",
+      "properties",
+      "variables",
+      "forms",
+    ].includes(part),
+  );
+  return dynamic < 0 ? field : parts.slice(0, dynamic + 1).join("/");
 }
 function respondError(
   req: IncomingMessage,
@@ -237,7 +323,9 @@ function respondError(
   if (p.status === 503) reason = p.reason;
   if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
   res.statusCode = p.status;
-  res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
+  res.end(
+    JSON.stringify({ code: p.code, requestId, field: publicField(p.field) }),
+  );
   return reason;
 }
 export function server(

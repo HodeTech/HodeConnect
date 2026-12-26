@@ -49,6 +49,38 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 
 **M3-01, M3-05 · T11, T14 · 25 December 2026.** [New read-only Stockholm observation](phases/03-ses/qualification.md#production-access-granted) supersedes the earlier denied status. SES granted regional access. Sender alignment, independent account isolation, recipient sources and field approval remain open.
 
+## M4e plan
+
+**26 Aralık 2026 · [M4e-01…17](phases/04e-messaging/README.md) · Yerel kanıt.** T61–85, [v2 kararının](../decisions/0019-common-messaging.md) kabul ölçütleridir. [Senaryo bazında sonuçlar ve eksikler](phases/04e-messaging/qualification.md#yerel-sonuçlar). [Deney yöntemini](phases/04e-messaging/qualification.md) kullan. Her sonuç için tarih, görev, inceleyen, revizyon, ortam, veri kümesi, ölçüm, eksik kanıt ve geri dönüş bağlantısını ekle. Teknik kabul, sağlayıcı uygunluğu ve canlı yayın kararlarını ayrı kaydet.
+
+| Senaryo | Uygulanacak deney | Beklenen gözlem |
+| --- | --- | --- |
+| T61 | Aynı profilde birden çok şablon, aynı isimle iki uygulama, eksik varsayılan ve değişen izin | Keşif, önizleme, kabul ve işçi aynı yetkili seçimi yapar. Yabancı kayıt görünmez. Belirsiz seçim alan hatasıdır |
+| T62 | v1 verisiyle ileri geçiş, iki API’de aynı niyet, eski okuyucu ve geri alma | Eski cevap, kimlik ve çıktı değişmez. Aynı anahtardan ikinci kabul, ücret veya devir çıkmaz. Uyumlu okuyucu bekleyen v2 kayıtlarını korur |
+| T63 | Adres ve marka ekle, kimliği yenile, iki ortamda aynı adı kullan, bir yetkiyi geri çek | Yalnız eşleşen kapsam ve doğrulanmış gönderen kullanılabilir. Diğer uygulama çalışır. Eski bağlantı yeni hak edinmez |
+| T64 | Sözleşme ve içerik sürümünü ayrı değiştir, iki editör kaydetsin, işçi eski yayını görsün | Çakışma görünür. Sabit içerik yeniden üretilebilir. Yeni sürüm kendiliğinden eski işlere uygulanmaz. İptal edilmiş izin kullanılamaz |
+| T65 | Yeni anahtar ve parametrelerle kod değişmeden yayınla. Eksik, fazla, iç içe, sıfır ve hatalı türleri dene | Panel, yönetim API’si, istemci ve sunucu aynı şemayı kullanır. Dönüştürme veya alan düşürme yok. Sorun alan yolu ile gösterilir |
+| T66 | Tek dil, alternatif kapalı ve açık, farklı yazı sistemi, para, çoğul, sağdan sola ve yeni çeviri | Çözüm deterministik, seçilen dil kaydedilmiş. İçerikte diller karışmaz. Bekleyen işin özgün dili korunur |
+| T67 | Yönetilen şablonda çok satır, tekrarlı alan, dinamik konu, HTML aktarımı ve farklı bağlantı hedefleri | Yalnız seçilen şablonun kapsamı ve üretim kuralları uygulanır. Editör değişiklikleri görünür. Önizleme dış istek yapmaz |
+| T68 | Varlık aktarımı, tarama kesintisi, desteklenmeyen rota, büyük MIME ve devir öncesi iptal | Uygun içerik tam teslim edilir. Uygunsuz dosya, başka kapsama ait varlık veya sessiz eksiz gönderim yok. Maliyet boyuta uyar |
+| T69 | Portal ve otomasyondan ayrı yetkilerle taslak, önizleme, yayın, kapatma ve geri alma | Taslak canlıyı değiştirmez. Değişiklik izi var. Hedef ortam yetkileri yeniden incelenir. Yayın sürümü ve önizleme eşleşir |
+| T70 | Kabul yanıtını kaybet, sorgula, aynı anda iptal et, süresi geçen işi ve eski anahtarı dene | Salt okuma yeni iş yaratmaz. İptal önce gelirse geç kabul engellenir. Kabul önce gelirse tüm zarfların kesin veya belirsiz sonucu izlenir |
+| T71 | Ayrı ve ortak To, CC, BCC, yinelenen adres, zamanlama, iptal ve süresi dolan izin | Görünürlük doğru. Kör kopya açıklanmaz. Atomik kabul ve alıcı başına sonuç vardır. Süresi dolmuş zarf gönderilmez |
+| T72 | Bir uygulama yoğun, diğeri zaman duyarlı. Kesin ret, belirsiz devir, gecikmiş kanıt | Adil çalışma, kesin ret sonrası doğru rezervasyon, belirsiz işte ikinci devir yok. Alıcı ve maliyet defteri uzlaşır |
+| T73 | Sırasız olay, kayıp imleç, daha düşük revizyonlu geri yükleme, önceden okunmuş durum | Yeni nesil doğru görünümü kurar. Bekleyen eylem kaybolmaz, tamamlanan eylem tekrarlanmaz. Eski imleç yeniden açılmaz |
+| T74 | Üçüncü uygulamayı rehberden ekle. İlk örneği, tek dilli editörü ve rapor filtrelerini dar ekranda ve klavyeyle dene | İlk sentetik kabul, tekrar ve olay ≤15 dakika. İkinci turda her görevde ≥%90 yardımsız başarı. Yanlış kapsam ve kayıp taslak sıfır |
+| T75 | Aynı makinede iki kapsam, servis yenileme, ayrı durdurma ve kesilen kurulum | Aynı yazılım imajı kullanılır. Diğer uygulama ve panel erişilebilir. Kaynaklar çoğalmaz, kimlikler karışmaz |
+| T76 | Rapor geciksin, sağlayıcı kanıtı kesilsin, bir şablonun hata oranı artsın | Gerçek sıfır, eski ve eksik veri ayrıdır. Bağımsız alarm ve doğru kapsamda müdahale görülür. Özel veri sızmaz |
+| T77 | Karma sürümlerle yük, kesinti, eski yedek ve sonradan kaldırılmış izinler | Kaynak tüketimi, gecikme, veri kaybı ve dönüş süresi ölçülür. Sonraki kararlarla uzlaşmadan gönderim açılmaz |
+| T78 | Yönetim imzasını, eksik adaptör yeterliliğini ve yalnız yerel kanıtı üretim adayı olarak değerlendir | Hiçbiri canlı yetki oluşturmaz. İlgili özellik kapalı. Sağlayıcı, ürün geçişi ve geri dönüş kararları ayrıdır |
+| T79 | Uygulamayı rakam girmeden oluştur. Kural kapalı, yalnız uyarı, uygula ve yeniden kapalı durumlarını panelden sırayla dene | Kotasız kullanımda ölçüm sürer. Uyarı gönderimi engellemez. Yalnız etkin kural sınırlar. Kod, SQL müdahalesi veya yeniden dağıtım gerekmez |
+| T80 | Son bir yer için yarış, ortak havuz, şablon ailesi, sürüm değişimi, kural azaltma ve dönem devri | Çift rezervasyon ve aşım yok. Önceki kullanım kaybolmaz. Takvim ve kayan zaman ayrıdır. Diğer kapsamlar bağımsız kalır |
+| T81 | Özel tarih ve dilimde birden çok uygulamayı, iki sürümü, doğrudan içeriği, tekrar ve kopyaları karşılaştır | Uygulama ve şablon toplamı, grafik, tablo ve CSV özdeş. Niyet, kabul, gönderim, teslimat ve denemeler ayırt edilir |
+| T82 | Yaz saati, geç şikâyet, eski kaydın temizlenmesi, özetin yeniden üretimi ve rapor sırasında rol kaybı | Dönem doğru düzeltilir. Tekrar hesaplama sonucu değiştirmez. Kısıtlı veri gösterilmez, yetkisiz indirme engellenir, eksik geçmiş açıkça işaretlenir |
+| T83 | Sıfır şablonlu uygulama oluştur, varsayılan göndericiyle bağlantıyı doğrula. Katalog ve editör erişilemezken hazır ileti gönder, aynı anahtarla tekrarla, olayı ve raporu oku | Şablon, marka, dil, ayrı HTML izni, içerik onayı ve kota gerekmez. Tek kabul, alıcı başına tek devir ve doğru “Doğrudan içerik” toplamı. Eski v1 yetkisi v2 erişimi kazanmamış |
+| T84 | Tek başına metin, yalnız HTML ve iki parçalı iletiyle tek alıcı ve kopya yolunu dene. Çok dilli metin, satır sonu, bağlantı ve şablon işareti kullan. Önizleme ve yeniden denemeyi karşılaştır | Çözülmüş MIME parçaları özgün konu ve gövdeyi korur. Şablon çalışmaz, URL ziyaret edilmez, içerik değiştirilmez. Panel yalıtılmıştır. Konu ve gövde geçmişte, günlükte ve raporda görünmez |
+| T85 | Geçerli zarfta farklı iş içeriklerini dene. Ardından çakışan kaynaklar, gövdesiz istek, geçersiz başlık, yetkisiz gönderen ve son anda iptali sına. Sağlayıcının kabulünden sonra ret veya teslim kanıtı getir | İş değerleri ve metin anlamı kabul kararını değiştirmez. Teknik ret veya iptal yeni devir yaratmaz. Şablon hatası kendiliğinden doğrudan gönderime dönüşmez. Sağlayıcı kabulü, teslim ve ret ayrı izlenir |
+
 ## M4d plan
 
 25 December 2026 · M4d-02 · T49–51, T58–59 · [Applications browser rehearsal](phases/04d-application-access/portal.md) against the local portal after `7f3c0dd`. The synthetic directory, drafts, key rights, USD amounts, mobile sections and inventory outage are covered. Independent usability and field acceptance remain open.
@@ -433,3 +465,27 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 ## PR 6 field checks
 
 26 December 2026 · M4c-03, M4d-04, M4d-13 · T41, T42, T52, T60. The operator confirmed a Safari passkey sign-in to the personal Keycloak account. The application directory client read the enrolled account. A second manual PostgreSQL drill restored the first two of three synthetic records to a named recovery point using WAL retrieved with the encrypted backup. The [host check](../../checks/host.sh) passed for all four known interfaces and rejected an unknown peer. See [scope and remaining evidence](phases/04d-application-access/production.md#saha-geçişi). Automatic backups, production login through the application, failover and release approval remain open.
+
+## PR 6 merge and manual management
+
+26 December 2026 · M4d-13, M4c-03, M4c-08, M4c-09 · T41, T42, T46, T52, T60. [PR 6](https://github.com/HodeTech/HodeConnect/pull/6) merged as [f329aa7](https://github.com/HodeTech/HodeConnect/commit/f329aa76cd648fafe4fe419176f6ce5b57a6821d). [Development](https://github.com/HodeTech/HodeConnect/actions/runs/51860666940), [main](https://github.com/HodeTech/HodeConnect/actions/runs/51860842899) and [SonarCloud](https://github.com/HodeTech/HodeConnect/runs/160335603199) passed. The [hosted release](https://github.com/HodeTech/HodeConnect/actions/runs/51861814376) was skipped. The owner chose [a separate management-only signature](../decisions/0018-manual-management.md). [Field evidence](phases/04d-application-access/production.md#imzalı-yönetim-yayını) tracks the held first decision and the separate second decision. The second decision reached `observed` after 908 seconds of checks. Management writes were opened and archived. Both encrypted backup copies passed restore and manifest checks. The service restart and HTTPS checks passed. Browser confirmation after restart is tracked separately. The [publication tests](../../scripts/manual.test.mjs) cover trusted inputs, release authority, transfer integrity and failures. Independent review, product admission, real delivery, automated backups and region loss recovery remain outside this approval.
+
+## Product integration handoff
+
+26 December 2026 · M4d-10 · T09, T23, T58. The [backend guide](../integrations/product.md) and [private network checklist](../integrations/network.md) distinguish the local sink, signed connection check and active delivery. [Local evidence](phases/04d-application-access/qualification.md#ürün-deposuna-entegrasyon-teslimi) covers example discovery, synthetic delivery and exact replay. Product-side tests, a receipt from the deployed workload, live authorization and the T59–T60 stop and recovery exercises remain open.
+
+## Application integration standard
+
+26 December 2026 · M4d-10, M2c-09 · T03, T09, T23, T32–34, T58. [Local checks](phases/04d-application-access/qualification.md#uygulamadan-bağımsız-entegrasyon-standardı) cover scoped client examples and [template creation](phases/02c-catalog/library.md#şablon-oluşturma-rehberi) in the development sink. The [handoff](../integrations/template.md) requires each consuming application to supply its own workload, retry, monitoring and recovery evidence. No approval for a live product or recipient.
+
+**M4e-01 · 26 Aralık 2026.** Yerel Node 22 ve Docker PostgreSQL üzerinde iki kapsam, sürüm ve gönderici ayrımı ile T61, T62, T63 ve T83 için ilk kontroller geçti. [Kapsam ve açık kanıt](phases/04e-messaging/foundation.md).
+
+**M4e-04 · 26 Aralık 2026.** T64–69 ve T84 için yerel taslak, çeviri, kimlik, biçim ve MIME kontrolleri [içerik kaydında](phases/04e-messaging/content.md).
+
+**M4e-08 · 26 Aralık 2026.** T70–73 ve T79–80 için eşzamanlı kabul, iptal, teslimat ve tekrar [yerel doğrulaması](phases/04e-messaging/delivery.md).
+
+**M4e-12 · 26 Aralık 2026.** T74–76, T79–82 · [Kullanım merkezi](phases/04e-messaging/usage.md), [yerel stüdyo ve çoklu plan](phases/04e-messaging/experience.md). Sentetik kapsamda iki alıcı, tek gönderim, eşzamanlı karar ve yetki ayrımı doğrulandı. Gerçek ürün kabulü ve yük ölçümü ayrı tutulur.
+
+**M4e-16 · 26 Aralık 2026.** T61–85 yerel sonuçları [doğrulama kaydında](phases/04e-messaging/qualification.md#yerel-sonuçlar) ayrıldı. İki istemci ve iki ürün raporu geçti. Bağımsız deney ve saha kabulü açık.
+
+**M4e-17 · 26 Aralık 2026 · Codex · `fe92c1e` sonrası.** T68, T74–78 ve T81–85 için [son yerel inceleme](phases/04e-messaging/qualification.md#yerel-sonuçlar) gönderim sınıfı, karantinadaki ekin geri okunması, çoklu bağlantı ayarları ve karma kullanım raporunu kapsar. [Entegrasyon rehberi](../integrations/README.md) güncellendi. Bağımsız kullanıcı, ağ, sürekli yük ve imzalı saha kabulü açık.

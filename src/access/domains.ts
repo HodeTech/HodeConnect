@@ -18,10 +18,14 @@ export function trustDomains(app: App) {
   return ["org/" + organization, "provider/" + provider];
 }
 
+export const capacityKey = (sender: { address: string; class: string }) =>
+  "v2-" + sender.class + "-" + digest(sender.address.toLowerCase());
 export function profileLimits(app: App) {
   const profiles: Record<string, unknown> = {};
   for (const [profile, from] of Object.entries(app.from))
     if (from) profiles[profile] = capacity(app, from)?.limits;
+  for (const sender of app.messaging?.senders ?? [])
+    profiles[capacityKey(sender)] = capacity(app, sender.address)?.limits;
   return profiles;
 }
 export function capacity(app: App, from: string) {

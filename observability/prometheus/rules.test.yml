@@ -581,3 +581,21 @@ tests:
       - eval_time: 10s
         alertname: HodeConnectHostHold
         exp_alerts: []
+  - name: managed failure requires a fresh matching worker and resolves on stale data
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_snapshot_timestamp_seconds{job="hodeconnect",instance="one",service_id="alpha",environment="development",provider="sink"}'
+        values: '0+5x8 40+0x5'
+      - series: 'hodeconnect_template_failure_recent{job="hodeconnect",instance="one",service_id="alpha",environment="development",provider="sink"}'
+        values: '1+0x14'
+      - series: 'hodeconnect_template_failure_recent{job="hodeconnect",instance="two",service_id="beta",environment="development",provider="sink"}'
+        values: '1+0x14'
+    alert_rule_test:
+      - eval_time: 40s
+        alertname: HodeConnectTemplateFailure
+        exp_alerts:
+          - exp_labels: {service_id: alpha, environment: development, provider: sink, severity: warning, owner: delivery}
+            exp_annotations: {summary: "Check recent managed mail failures by scope and content version."}
+      - eval_time: 65s
+        alertname: HodeConnectTemplateFailure
+        exp_alerts: []

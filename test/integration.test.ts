@@ -1,7 +1,9 @@
 import { test } from "node:test";
+import { parse } from "yaml";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { request } from "node:https";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { randomUUID, X509Certificate } from "node:crypto";
@@ -27,12 +29,69 @@ import { Store } from "../src/storage/store.js";
 import { server } from "../src/api/http.js";
 import { submission, validAdmission, validKey } from "../src/api/openapi.js";
 import { dispatch } from "../src/delivery/worker.js";
+import { activeProduct } from "../src/messages/catalog.js";
 import { Sink } from "../src/delivery/sink.js";
 
 const fixture = (file: string) =>
   JSON.parse(readFileSync("contracts/" + file + ".json", "utf8"));
 const utc = (seconds: number) =>
   new Date(Date.now() + seconds * 1000).toISOString().slice(0, 19) + "Z";
+
+test("M4d-10 | public integration examples match the synthetic catalog and template contract", () => {
+  const guide = (file: string) =>
+    readFileSync("docs/integrations/" + file + ".md", "utf8");
+  const examples = Array.from(
+    guide("email").matchAll(/~~~http\n([\s\S]*?)\n~~~/g),
+    (m) => m[1]!,
+  );
+  assert.equal(examples.length, 2);
+  const [request, response] = examples as [string, string];
+  const body = JSON.parse(request.split("\n\n")[1]!);
+  submission(body);
+  assert(validKey(/^Idempotency-Key: (.+)$/m.exec(request)?.[1]));
+  assert(validAdmission(JSON.parse(response.split("\n\n")[1]!)));
+  const sample: App = fixture("catalog/console");
+  assert.equal(
+    /^X-HodeConnect-Expected-Scope: (.+)$/m.exec(request)?.[1],
+    scope(sample),
+  );
+  const product = activeProduct(
+    sample.catalog!,
+    "alerts",
+    body.template.locale,
+  );
+  assert(product);
+  assert.deepEqual(body.sender, {
+    organization: sample.organization,
+    project: sample.project,
+    application: sample.app,
+    environment: sample.environment,
+    profile: product.sender,
+  });
+  assert.equal(body.template.key, product.key);
+  assert.equal(body.template.version, product.version);
+  assert.deepEqual(body.template.content, { id: product.revision, version: 1 });
+  const json = (file: string) =>
+    Array.from(guide(file).matchAll(/```json\n([\s\S]*?)\n```/g), (m) =>
+      JSON.parse(m[1]!),
+    );
+  assert.deepEqual(json("product")[0], body);
+  const [draft, selected] = json("template-library");
+  const { schemas } = parse(
+    readFileSync("contracts/templates.openapi.yaml", "utf8"),
+  ).components;
+  assert.deepEqual(draft, schemas.Create.examples[0]);
+  assert.equal(draft.base, product.revision);
+  const preview = schemas.Preview.examples[0];
+  assert.deepEqual(selected, {
+    key: product.key,
+    version: product.version,
+    content: { id: draft.id, version: 2 },
+    locale: preview.locale,
+    variables: preview.variables,
+  });
+  submission({ ...body, template: selected });
+});
 
 test("M4c-08 | product backends discover, submit, replay and consume scoped email over mTLS", async (t) => {
   const pool = new Pool({ connectionString: process.env.HC_DB! });
@@ -148,24 +207,6 @@ test("M4c-08 | product backends discover, submit, replay and consume scoped emai
       address: "other@example.org",
     });
     assert(entry.content);
-    if (scenario === "incident") {
-      const guide = readFileSync("docs/integrations/email.md", "utf8");
-      const examples = Array.from(
-        guide.matchAll(/~~~http\n([\s\S]*?)\n~~~/g),
-        (m) => m[1]!,
-      );
-      assert.equal(examples.length, 2);
-      const [request, response] = examples as [string, string];
-      const body = JSON.parse(request.split("\n\n")[1]!);
-      submission(body);
-      assert.deepEqual(body.template.content, entry.content);
-      assert.deepEqual(body.sender, {
-        ...entry.sender,
-        organization: "hodetech",
-      });
-      assert(validKey(/^Idempotency-Key: (.+)$/m.exec(request)?.[1]));
-      assert(validAdmission(JSON.parse(response.split("\n\n")[1]!)));
-    }
     const tokenPath = join(dir, "writer");
     writeFileSync(tokenPath, token, { mode: 0o600 });
     const probe = (id: string) =>
@@ -324,4 +365,180 @@ test("M4c-08 | local client rejects unsafe configurations, never follows redirec
     code: "unconfirmed",
   });
   assert.equal(count, 3);
+});
+
+test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hc-v2-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  certificates(dir);
+  const file = (name: string) => readFileSync(join(dir, name));
+  const tls = {
+    ca: file("ca.pem"),
+    cert: file("client.pem"),
+    key: file("client-key.pem"),
+  };
+  const tokens = Object.fromEntries(
+    [
+      "messages.write",
+      "messages.read",
+      "messages.cancel",
+      "events.read",
+      "templates.manage",
+    ].map((k) => [k, randomToken()]),
+  );
+  const address = "notify@example.org";
+  const [app] = registry([
+    {
+      organization: "lab",
+      project: "guide",
+      app: "reports",
+      environment: "development",
+      enabled: true,
+      route: { type: "sink" },
+      from: { alerts: address },
+      messaging: {
+        revision: 1,
+        managed: true,
+        copies: true,
+        schedule: true,
+        validitySeconds: 3600,
+        senders: [
+          {
+            profile: "service",
+            class: "notification",
+            address,
+            transport: "alerts",
+          },
+        ],
+      },
+      workload: new X509Certificate(tls.cert).fingerprint256
+        .replaceAll(":", "")
+        .toLowerCase(),
+      credentials: Object.entries(tokens).map(([right, token]) => ({
+        apiVersion: 2,
+        sha256: digest(token),
+        scopes: [right],
+        expiresAt: utc(1800),
+      })),
+    },
+  ]);
+  assert.ok(app);
+  const pool = new Pool({ connectionString: process.env.HC_DB! });
+  t.after(() => pool.end());
+  const store = new Store(
+    pool,
+    new Vault(Buffer.from(process.env.HC_MASTER!, "base64url")),
+  );
+  await store.ready(app);
+  const api = server([app], store, undefined, dir);
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  t.after(() => {
+    api.closeAllConnections();
+    api.close();
+  });
+  const addr = api.address();
+  assert.ok(addr && typeof addr !== "string");
+  const config = {
+    origin: "https://127.0.0.1:" + addr.port,
+    scope: scope(app),
+    tls,
+  };
+  const client = (right: string) =>
+    createMailClient({ ...config, token: tokens[right]! }).v2;
+  const json = Array.from(
+    readFileSync("docs/integrations/v2.md", "utf8").matchAll(
+      /~~~json\n([\s\S]*?)\n~~~/g,
+    ),
+    (m) => JSON.parse(m[1]!),
+  );
+  const sample = json.find((x) => x.content?.text && x.to);
+  assert.ok(sample);
+  const lab = spawn("python3", ["-I", "scripts/integration/local-v2.py"], {
+    stdio: ["pipe", "ignore", "inherit"],
+    env: { PATH: process.env.PATH },
+    timeout: 15000,
+  });
+  const finished = once(lab, "close");
+  lab.stdin.end(
+    JSON.stringify({
+      dir,
+      port: addr.port,
+      scope: scope(app),
+      tokens: Object.fromEntries(
+        Object.entries(tokens).filter(([name]) => name !== "templates.manage"),
+      ),
+      body: sample,
+    }),
+  );
+  assert.equal((await finished)[0], 0);
+  const write = client("messages.write"),
+    read = client("messages.read"),
+    feed = client("events.read");
+  const before = await feed.events();
+  assert.equal((await write.capabilities()).scope, config.scope);
+  const send = async (body: unknown) => {
+    const original = JSON.stringify(body),
+      key = randomToken();
+    assert.equal((await write.validate(original)).recipientCount, 1);
+    const receipt = await write.submit(key, original);
+    assert.deepEqual(await write.submit(key, original), receipt);
+    assert.deepEqual(await read.lookup(key, original), receipt);
+    assert.equal(await dispatch(store, app, new Sink()), true);
+    assert.equal(
+      (await read.status(receipt.recipients[0]!.messageId)).state,
+      "delivered",
+    );
+    return receipt.recipients[0]!.messageId;
+  };
+  const first = await send(sample);
+  // Use the public mTLS route for the guide's editor operations too.
+  const edit = async (
+    op: unknown,
+    right = "templates.manage",
+    expected = 200,
+  ) => {
+    const req = request(config.origin + "/v2/template-library", {
+      ...tls,
+      agent: false,
+      method: "POST",
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        Authorization: "Bearer " + tokens[right],
+        "Content-Type": "application/json",
+        "X-HodeConnect-Expected-Scope": config.scope,
+      },
+    });
+    const response = once(req, "response");
+    req.end(JSON.stringify(op));
+    const [res] = await response;
+    assert.equal(res.statusCode, expected);
+    let content = "";
+    for await (const part of res.setEncoding("utf8")) content += part;
+    return JSON.parse(content);
+  };
+  const draft = json.find((x) => x.action === "draft"),
+    publish = json.find((x) => x.action === "publish"),
+    managed = json.find((x) => x.template?.key && x.to);
+  assert.ok(draft && publish && managed);
+  await edit(draft, "messages.write", 403);
+  assert.equal((await edit(draft)).revision, 1);
+  const preview = await edit({
+    action: "preview",
+    definition: draft.definition,
+    locale: managed.template.locale,
+    variables: managed.template.variables,
+  });
+  assert.equal(preview.locale, managed.template.locale);
+  assert.ok(preview.text.includes(managed.template.variables.title));
+  assert.equal((await edit(publish)).revision, 2);
+  const second = await send(managed);
+  assert.notEqual(first, second);
+  const page = await feed.events(before.nextCursor);
+  assert.deepEqual(
+    page.items
+      .filter((e) => e.message.state === "delivered")
+      .map((e) => e.message.id),
+    [first, second],
+  );
 });
