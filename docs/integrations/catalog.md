@@ -1,5 +1,7 @@
 # Şablon kataloğu ve izinleri
 
+**REST v1 kataloğu.** [v2 ile kendi şablonunuzu oluşturun](v2.md) veya uygulamanın hazırladığı içeriği gönderin. Bu katalog v2 için ön koşul oluşturmaz.
+
 [Entegrasyon standardı](README.md) · [Şablon oluşturma ve yayınlama](template-library.md) · [API ile gönderim](email.md)
 
 Katalog, belirli bir kuruluş, proje, uygulama ve ortamda hangi gönderen profili, marka, dil ve sözleşmenin kullanılabileceğini tanımlar. HodeConnect platform ekibi bunu yönetir. Uygulama sunucusu yalnızca kendisine açılan yayını seçer. Metin düzenleme işlemi katalog izni vermez.

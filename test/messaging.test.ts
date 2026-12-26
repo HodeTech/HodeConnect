@@ -659,3 +659,39 @@ test("v2 drops a new acceptance if a credential or deadline elapsed while acquir
     0,
   );
 });
+
+test("v2 normalizes only domain labels before duplicate, dispatch and hidden-copy checks", async (t) => {
+  const { store, app, call } = await setup(t);
+  const key = randomToken();
+  const body = {
+    ...msg,
+    to: [{ address: "Reader@bücher.example.org", name: "Örnek" }],
+  };
+  const duplicate = await call(path + "/validate", {
+    ...body,
+    visibility: "shared",
+    bcc: [{ address: "Reader@xn--bcher-kva.example.org" }],
+  });
+  assert.equal(duplicate.status, 422);
+  assert.equal((await duplicate.json()).field, "/bcc/0/address");
+  for (const address of [
+    "üser@example.org",
+    "a@bücher.example.org/path",
+    "a@bücher.example.org%20",
+    "a@@example.org",
+    "a@bücher.example.org\n",
+  ]) {
+    assert.equal(
+      (await call(path + "/validate", { ...msg, to: [{ address }] })).status,
+      422,
+    );
+  }
+  assert.equal((await call(path, body, key)).status, 202);
+  assert.equal((await call(path, { ...body, content: {} }, key)).status, 409);
+  const mail = await store.claim(app);
+  assert.deepEqual(mail?.to, {
+    address: "Reader@xn--bcher-kva.example.org",
+    displayName: "Örnek",
+  });
+  await store.settleSink(app, mail!, "synthetic");
+});

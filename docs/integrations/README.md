@@ -1,10 +1,16 @@
 # HodeConnect entegrasyon standardı
 
-**REST v1 · 0.7.0 · 26 Aralık 2026** · Bir uygulamanın arka ucunu HodeConnect’e bağlamak için **[uygulama rehberinden](product.md)** başlayın. Bu dizin tüm uygulamalara ortak kuralları tanımlar. Ürün kararlarını, adresleri ve dağıtım ayrıntılarını her uygulama kendi kayıtlarında tutar. Buradaki `sample / backend` değerleri yalnız yerel deneme içindir.
+**REST v1 ve v2 · 26 Aralık 2026** · Uygulama sunucusuna tanımlanmış bağlantı sürümünü ve kapsamı öğrenerek başlayın. Bu dizin tüm uygulamalara ortak kuralları tanımlar. Ürün kararlarını, adresleri ve dağıtım ayrıntılarını her uygulama kendi kayıtlarında tutar. Buradaki `sample / backend` değerleri yalnız yerel deneme içindir.
 
 **Sorumluluklar.** Uygulama kime, hangi gerekçeyle, hangi içerikle ve ne zaman gönderileceğini belirler. Alıcı izni, kişiselleştirme, tutarlar, bağlantıların doğruluğu, kodların geçerliliği ve iş akışı uygulamaya aittir. HodeConnect erişim ve gönderici yetkisini denetler, gönderimi takip eder ve kanıtlanan sonucu bildirir.
 
-**Sürüm sınırı.** Bugünkü v1 her gönderimde şablon ister. [M4e’de planlanan şablonsuz v2 gönderimi](../roadmap/phases/04e-messaging/delivery.md#şablonsuz-gönderim) hazır metin veya HTML taşıyacak. Bu örnekler henüz çalışmaz. Mevcut entegrasyonda aşağıdaki v1 sözleşmelerini ve yetkili keşfi esas alın.
+| Bağlantı | Başlangıç | İçerik |
+| --- | --- | --- |
+| Açıkça v2 olarak verilmiş kimlik | [v2 akışı](v2.md) ve [OpenAPI](../../contracts/v2.openapi.json) | Uygulamanın hazırladığı metin, HTML veya isteğe bağlı sürümlü şablon |
+| Mevcut v1 kimliği | [v1 ürün akışı](product.md) ve [e-posta API’si](email.md) | Yetkili katalogdan şablon zorunlu |
+| Bağlantı henüz yok | [Kayıt](onboarding.md) ve [özel ağ](network.md) | Sürüm ve kimlik doğrulanana kadar gönderim kapalı |
+
+İki sürüm yerel sentetik ortamda sınanır. Gerçek bağlantıda ilgili sürümün kurulu ve yetkili olduğunu keşiften doğrulayın. Hata üzerine API sürümü değiştirmeyin. Kalıcı iş kaydına bağlantı sürümünü, kapsamı, anahtarı ve özgün isteği ekleyin. Kendi uygulamanızda hassas alanları şifreleyin. v2 için doğrudan gönderimde aşağıdaki şablon aşamasını atlayın.
 
 ## Hangi aşamadasınız?
 
@@ -20,7 +26,7 @@
 
 Geliştirme ve testleri **sentetik** ortamda başlatın. Özel bağlantı kurulması, bir şablonun geliştirmede yayımlanması veya panelde kayıt açılması gerçek alıcıya gönderim izni sağlamaz. Hedef ortama özgü değerler eksikse ilgili özelliği kapalı tutun.
 
-## Uygulama sözleşmeleri
+## REST v1 uygulama sözleşmeleri
 
 | Amaç | Profil ve sözleşme | Koşullu kurallar |
 | --- | --- | --- |
@@ -32,6 +38,6 @@ Geliştirme ve testleri **sentetik** ortamda başlatın. Özel bağlantı kurulm
 
 ## Entegrasyonu başka bir depoda başlatmak için
 
-> HodeConnect deposundaki `docs/integrations/README.md` ve bağlantılı standardı incele. Bu uygulamadaki bildirim akışlarını çıkar ve uygun olanları mevcut arka uç mimarisine entegre et. Yetki sınırlarını, şablonları, tekilleştirmeyi, hata ve iptal davranışını, olay tüketimini, ölçümleri ve alarmları uygula. Yerel sentetik testlerle doğrula. Uygulama deposuna teslim formunu ekle. Eksik ortam girdilerini ve gerekli onayları raporla. Onay olmadan canlı gönderim veya dış altyapı değişikliği yapma.
+> HodeConnect deposundaki `docs/integrations/README.md` ve bağlantılı standardı incele. Bu uygulamadaki bildirim akışlarını çıkar ve uygun olanları kayıtlı API sürümüyle mevcut arka uç mimarisine entegre et. v2’de uygulama kendi içeriğini hazırlıyorsa doğrudan gönderim yolunu kullan. Yetki sınırlarını, şablonları, tekilleştirmeyi, hata ve iptal davranışını, olay tüketimini, ölçümleri ve alarmları uygula. Yerel sentetik testlerle doğrula. Uygulama deposuna teslim formunu ekle. Eksik ortam girdilerini ve gerekli onayları raporla. Onay olmadan canlı gönderim veya dış altyapı değişikliği yapma.
 
 [İstemci örneği](../../scripts/integration/email.ts) · [Entegrasyon testleri](../../test/integration.test.ts) · [HodeConnect belgeleri](../README.md)

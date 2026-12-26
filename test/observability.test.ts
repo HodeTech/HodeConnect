@@ -720,3 +720,22 @@ test("M2b-07 | HTTP metrics separate authenticated scopes, quota, throttle and p
   }
   await obs.close();
 });
+test("M4e-10 | bounded v2 transport operations redact dynamic catalog ids and queries", async () => {
+  const obs = new Observability("all", undefined, false);
+  obs.register(app);
+  for (const [method, url, label] of [
+    ["GET", "/v2/templates/private-example/13?q=private-example", "templates"],
+    ["POST", "/v2/messages/validate", "validate"],
+    ["POST", "/v2/assets", "asset"],
+    ["POST", "/v2/submissions/cancel", "cancel"],
+    ["POST", "/v2/submissions/lookup", "status"],
+    ["POST", "/v2/messages", "submit"],
+    ["GET", "/v2/events?after=private-example", "events"],
+  ] as const) {
+    obs.request(method, url, randomToken()).finish(200, app);
+    const data = await obs.registry.metrics();
+    assert.ok(data.includes('operation="' + label + '"'));
+    assert.ok(!data.includes("private-example"));
+  }
+  await obs.close();
+});

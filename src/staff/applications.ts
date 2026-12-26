@@ -11,6 +11,7 @@ import type { Actor } from "./session.js";
 import type { Boundary } from "./sync.js";
 
 import { flexible, proposal } from "../access/proposal.js";
+import { technicalLimits } from "../access/provider.js";
 export { proposal };
 export const applications = z.discriminatedUnion("action", [
   z.strictObject({
@@ -38,18 +39,6 @@ type Access = Pick<
 export function inventory(app: App, access: Access) {
   const configured = !!app.capacity || app.route.type === "sink";
   const capacity = app.capacity ?? syntheticCapacity;
-  const limit = (k: "second" | "day" | "monthlyMicros") =>
-    !configured
-      ? 0
-      : Math.min(
-          ...[
-            capacity.organization,
-            capacity.provider,
-            capacity.project,
-            capacity.sender,
-            capacity.application,
-          ].map((c) => c[k]),
-        );
   const catalog = app.catalog;
   const grants =
     catalog?.grants.flatMap((g) => {
@@ -110,13 +99,14 @@ export function inventory(app: App, access: Access) {
           ].map((x) => x.concurrent),
         )
       : 0,
-    ...(flexible(app) ? { apiVersion: 2, messaging: app.messaging } : {}),
+    ...(flexible(app)
+      ? {
+          apiVersion: 2,
+          ...(access.rights.length && { messaging: app.messaging }),
+        }
+      : {}),
     recipientHour: app.recipientLimitPerHour,
-    limits: {
-      second: limit("second"),
-      day: limit("day"),
-      monthlyMicros: limit("monthlyMicros"),
-    },
+    limits: technicalLimits(app) ?? { second: 0, day: 0, monthlyMicros: 0 },
     tariff: configured ? capacity.tariff : null,
   };
 }
@@ -238,13 +228,13 @@ async function validateSave(
     throw new Denied(422, c.spec.keys.length ? "grants" : "keys");
   if (installed && c.submit && app.route.type !== "sink") {
     const preview = work.preview();
+    const limits = technicalLimits(app, c.spec.apiVersion === 2);
     if (
       !preview ||
+      !limits ||
       preview.rows.some((x) => x.errors.length) ||
-      (c.spec.day ?? app.capacity?.application.day ?? Infinity) >
-        preview.ceiling.day ||
-      (c.spec.second ?? app.capacity?.application.second ?? Infinity) >
-        preview.ceiling.second
+      (c.spec.day ?? limits.day) > preview.ceiling.day ||
+      (c.spec.second ?? limits.second) > preview.ceiling.second
     )
       throw new Denied(422, "route");
   }

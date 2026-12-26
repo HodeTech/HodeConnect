@@ -1,5 +1,7 @@
 # Bağımsız olay tüketicisi
 
+**İki sürüm için ortak akış.** [v2](v2.md) kullanırken olaylar için `GET /v2/events`, durum için `GET /v2/messages/{id}` kullanın. Aynı kapsamın tek sıralı akışı her iki sürümün olaylarını da içerir. Aynı iş için iki tüketicinin birden yan etki oluşturmasına izin vermeyin. Niyetin tüm alıcılarını ilk makbuzdaki kimliklerle takip edin.
+
 **Sözleşme** [GET /v1/events](../../contracts/openapi.yaml), `events.read`. Bu anahtar tek başına mesaj durumunu okuyamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
 
 [Kopyalı bildirimde](../integration.md#uygulama-ve-kopyalar) aynı `reference` altında birden çok bağımsız mesaj olabilir. İlk yanıttaki asıl kimliği ve her kopyanın kimliğini ayrı sakla. Olayları `message.id` ile eşleştir. Bir kopyanın teslim edilmesi asıl mesajın teslim edildiğini göstermez. Alıcıya özel eylemlerde kalıcı ürün işlem kimliğine ürünün alıcıya ait işlem kimliğini dahil et. Tüm bildirim için tek seferlik eylemleri kopya başına tekrarlama.

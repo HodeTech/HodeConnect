@@ -46,7 +46,11 @@ export const proposal = z
   );
 
 export function flexible(app: App) {
-  return !!app.messaging && app.credentials.every((c) => c.apiVersion === 2);
+  return (
+    !!app.messaging &&
+    app.credentials.length > 0 &&
+    app.credentials.every((c) => c.apiVersion === 2)
+  );
 }
 
 import type { Locale } from "../messages/engine.js";

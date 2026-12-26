@@ -148,7 +148,25 @@ async function admissionWait(t: Tx, r: Rule, recipients: string[]) {
     .opens;
   if (!opens) return 0;
   const until = Math.min(+opens, r.end ? Date.parse(r.end) : Infinity);
-  return Math.max(1, Math.ceil((until - +t.now) / 1000));
+  let next = until;
+  if (r.hours) {
+    // Enumerate actual instants, not wall-clock labels. Both occurrences
+    // of a repeated hour count, and a skipped hour has no instants.
+    const { from, until: stop, zone } = r.hours;
+    const row = (
+      await t.db.query<{ instant: Date }>(
+        `
+       select instant from generate_series(
+         date_trunc('minute',$1::timestamptz)+interval '1 minute',
+         least($2::timestamptz,$1::timestamptz+interval '48 hours'),interval '1 minute') instant
+       where mod(extract(hour from instant at time zone $3)::int +24-$4::int,24) >= $5::int
+       order by instant limit 1`,
+        [t.now, new Date(until), zone, from, (stop + 24 - from) % 24],
+      )
+    ).rows[0];
+    if (row) next = +row.instant;
+  }
+  return Math.max(1, Math.ceil((next - +t.now) / 1000));
 }
 
 async function saturated(t: Tx, r: Rule, recipient: string, cost: number) {
@@ -161,7 +179,9 @@ async function saturated(t: Tx, r: Rule, recipient: string, cost: number) {
     where m.scope=$1 and (l.outcome is null or l.outcome='debit' and ${where("l.created")})
     and ${filter} ${r.recipient ? "and m.recipient=$" + params.push(recipient) : ""}`;
   const result = (await t.db.query(sql, params)).rows[0];
-  return Number(result?.used ?? 0) + (micros ? cost : 1) > r.limit;
+  const remaining = r.limit - Number(result?.used ?? 0);
+  if (remaining < (micros ? cost : 1))
+    return { rule: r, remaining: micros ? remaining : 0 };
 }
 
 export async function quota(
@@ -169,7 +189,8 @@ export async function quota(
   meta: Dimension,
   recipients: string[],
   cost?: number,
-): Promise<true | Rule> {
+  admission?: { maxCost: number; end: Date },
+): Promise<true | { rule: Rule; remaining: number }> {
   const row = (
     await t.db.query(
       "select rules from hm_rules where scope=$1 order by revision desc limit 1",
@@ -181,13 +202,19 @@ export async function quota(
   for (const r of parse(rules, row.rules)) {
     if (r.mode !== "enforce" || !match(r, meta, t.now)) continue;
     if (cost === undefined) {
+      if (
+        admission &&
+        r.measure === "micros" &&
+        !r.hours &&
+        (!r.end || Date.parse(r.end) >= +admission.end) &&
+        admission.maxCost > r.limit
+      )
+        throw new Problem(422, "quota_request_too_large");
       if (r.measure === "accepted")
         retry = Math.max(retry, await admissionWait(t, r, recipients));
-    } else if (
-      r.measure !== "accepted" &&
-      (await saturated(t, r, recipients[0]!, cost))
-    ) {
-      return r;
+    } else if (r.measure !== "accepted") {
+      const blocked = await saturated(t, r, recipients[0]!, cost);
+      if (blocked) return blocked;
     }
   }
   if (retry) throw new Problem(429, "quota_exceeded", undefined, retry);

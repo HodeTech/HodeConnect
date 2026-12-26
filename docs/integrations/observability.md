@@ -1,5 +1,7 @@
 # Entegrasyonu izleme ve alarm standardı
 
+**[v2](v2.md) ölçümleri.** Kabul sayısını alıcı sayısından ayırın. Kayıp yanıtta makbuz sorgusunu, bekleyen iptali ve her alıcının son durumunu izleyin. Sunucu tarafında doğrulama `validate`, dosya `asset`, makbuz sorgusu `status` ve niyet iptali `cancel` olarak gruplanır. Ham URL, içerik, alıcı, anahtar ve şablon değişkenlerini etiketlemeyin.
+
 [Başlangıç](README.md) · [Hata ve kesinti yönetimi](operations.md) · [Olay tüketimi](events.md) · [Platformun gözlemlenebilirlik sözleşmesi](../engineering/observability.md)
 
 Her entegrasyon iki soruya yanıt vermelidir. **Uygulama ne göndermeyi amaçladı ve HodeConnect neyi kabul etti?** **Kabul edilen her alıcı için en son doğrulanmış sonuç ne?** Uygulama kendi iş kuyruğunu, HTTP istemcisini ve olay tüketicisini ölçer. HodeConnect operasyonu kendi işçilerini ve sağlayıcı geri bildirimini izler. Uygulama anahtarı platformun tanılama uçlarına erişim sağlamaz.

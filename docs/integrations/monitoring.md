@@ -1,5 +1,7 @@
 # Durum değişikliği bildirimi · S03
 
+Bu örnek REST v1 içindir. [v2](v2.md) ile uygulamanın hazırladığı içerik kullanılabilir. Her alıcının iznini ve abonelik durumunu uygulamada doğrulayın.
+
 [Standart](README.md) · [Şablon hazırlama](template-library.md) · [Hata yönetimi](operations.md)
 
 **Ne zaman kullanılır?** Abonenin izlemeye yetkili olduğu bir kaynağın durumu değiştiğinde. Abonelik doğrulaması, bakım duyurusu, pazarlama ve kritik çağrı zinciri ayrı gereksinimlerdir. Kesinti alarmları için e-postadan bağımsız kanal bulundur.

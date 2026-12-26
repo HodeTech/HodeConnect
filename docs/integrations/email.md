@@ -1,5 +1,7 @@
 # Bir uygulamadan e-posta gönderme
 
+Bu rehber REST v1 içindir. Şablonsuz gönderim ve özel parametreli tasarımlar için [v2 rehberini](v2.md) izleyin.
+
 [Ürün deposu için başlangıç](product.md) · [Özel ağ ve güvenli erişim](network.md)
 
 **HodeConnect 0.7.0 · 26 Aralık 2026** · [OpenAPI 3.1](../../contracts/openapi.yaml) · [Node.js istemcisi](../../scripts/integration/email.ts) · [Çalışan entegrasyon testi](../../test/integration.test.ts) · [Ürün kaydı](onboarding.md)

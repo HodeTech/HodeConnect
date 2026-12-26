@@ -51,9 +51,8 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "maxLength": 254,
-                  "format": "email",
-                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  "pattern": "^[\\x21-\\x3f\\x41-\\x7e]+@[\\p{L}\\p{M}\\p{N}.-]+$",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
                   "type": "string",
@@ -74,9 +73,8 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "maxLength": 254,
-                  "format": "email",
-                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  "pattern": "^[\\x21-\\x3f\\x41-\\x7e]+@[\\p{L}\\p{M}\\p{N}.-]+$",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
                   "type": "string",
@@ -97,9 +95,8 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "maxLength": 254,
-                  "format": "email",
-                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  "pattern": "^[\\x21-\\x3f\\x41-\\x7e]+@[\\p{L}\\p{M}\\p{N}.-]+$",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
                   "type": "string",

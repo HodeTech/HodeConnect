@@ -86,3 +86,5 @@ M4e-07 · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](cont
 **M4e-08 · 26 Aralık 2026.** [Queue direct and managed email with durable intent recovery and optional quotas](delivery.md)
 
 M4e-09 · [İlk turda karma kapsam, aylık dönem ve istemci kurtarması düzeltildi](delivery.md)
+
+M4e-11 · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 gönderici uygunluğu düzeltildi](usage.md)

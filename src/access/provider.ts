@@ -93,6 +93,29 @@ export function dnsReview(d: Proof["identities"][number]) {
     errors.push("dkim");
   return errors;
 }
+// A v2-only scope has no business quota. Use the same effective technical
+// ceilings at proposal time and at installation, including shared pools.
+export function technicalLimits(app: App, allocation = false) {
+  const capacity =
+    app.capacity ?? (app.route.type === "sink" ? syntheticCapacity : null);
+  if (!capacity) return null;
+  const pools = [
+    capacity.application,
+    capacity.provider,
+    capacity.organization,
+    capacity.project,
+  ];
+  // Distinct mailboxes reserve distinct sender buckets. One sender's
+  // throughput cannot prove the aggregate provider allocation is sufficient.
+  if (!allocation) pools.push(capacity.sender);
+  const min = (k: "second" | "day" | "monthlyMicros") =>
+    Math.min(...pools.map((p) => p[k]));
+  return {
+    second: min("second"),
+    day: min("day"),
+    monthlyMicros: min("monthlyMicros"),
+  };
+}
 export function eligible(
   app: App,
   spec: z.infer<typeof proposal>,
@@ -101,23 +124,13 @@ export function eligible(
   end: number,
 ) {
   const route = app.route;
-  const capacity =
-    app.capacity ?? (route.type === "sink" ? syntheticCapacity : null);
+  const limits = technicalLimits(app, spec.apiVersion === 2);
   if (
-    !capacity ||
+    !limits ||
     (spec.apiVersion === 2 && !flexible(app)) ||
-    [
-      capacity.application,
-      capacity.provider,
-      capacity.sender,
-      capacity.organization,
-      capacity.project,
-    ].some(
-      (c) =>
-        (spec.day ?? capacity.application.day) > c.day ||
-        (spec.second ?? capacity.application.second) > c.second ||
-        (spec.monthlyMicros ?? 0) > c.monthlyMicros,
-    )
+    (spec.day ?? 0) > limits.day ||
+    (spec.second ?? 0) > limits.second ||
+    (spec.monthlyMicros ?? 0) > limits.monthlyMicros
   )
     return false;
   if (route.type === "sink")
@@ -133,8 +146,8 @@ export function eligible(
   return (
     !!preview &&
     preview.rows.every((x) => !x.errors.length) &&
-    preview.ceiling.day >= (spec.day ?? capacity.application.day) &&
-    preview.ceiling.second >= (spec.second ?? capacity.application.second) &&
+    preview.ceiling.day >= (spec.day ?? limits.day) &&
+    preview.ceiling.second >= (spec.second ?? limits.second) &&
     end <= preview.until
   );
 }

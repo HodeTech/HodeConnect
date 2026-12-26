@@ -1,5 +1,7 @@
 # Giriş kodu · S01
 
+Bu örnek REST v1 içindir. [v2](v2.md) ile kodun üretimi, anlamı, süresi ve iptali yine uygulamaya aittir. Kodu etiketlere, günlük kayıtlarına veya izlere eklemeyin.
+
 **Ne zaman kullanılır?** Kullanıcının başlattığı giriş için tek kullanımlık kod göndermek gerektiğinde. Parola sıfırlama, hesap kurtarma, cihaz eşleştirme ve davet farklı amaçlardır. [Yeni sözleşme iste](onboarding.md).
 
 | İşlev | Bağlantı |

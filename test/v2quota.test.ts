@@ -140,3 +140,59 @@ test("saturated recipient holds cannot starve other recipients sharing a transpo
   });
   assert.equal((await store.claim(app))?.to.address, "same@example.org");
 });
+test("enforcement hours end before the count window, even across a repeated hour", async (t) => {
+  const { clock, save, submit } = await fixture(t.name);
+  clock.now = Date.parse("2027-11-07T05:30:00Z");
+  await save({
+    ...initial,
+    period: { seconds: 86400 },
+    hours: { from: 23, until: 2, zone: "America/New_York" },
+  });
+  await submit("first");
+  await assert.rejects(submit("second"), { status: 429, retryAfter: 5400 });
+  clock.now += 5400_000;
+  await submit("second");
+});
+test("blocked recipients beyond one tick do not starve a later free recipient", async (t) => {
+  const { clock, app, store, save, submit } = await fixture(t.name);
+  await save({ ...initial, measure: "sent", recipient: true });
+  const names = Array.from({ length: 18 }, (_, n) => "blocked" + n);
+  await submit(...names);
+  for (const _ of names) assert.ok(await store.claim(app));
+  clock.now += 1000;
+  await submit(...names);
+  clock.now += 1000;
+  await submit("free");
+  assert.equal(await store.claim(app), undefined);
+  assert.equal((await store.claim(app))?.to.address, "free@example.org");
+});
+test("a large charge cannot starve a smaller envelope when the remaining budget fits only the latter", async (t) => {
+  const { clock, app, store, save, submit } = await fixture(t.name);
+
+  await store.submitV2(
+    { app, key: app.credentials[0]! },
+    {
+      to: [{ address: "large@example.org" }],
+      content: { subject: "Daily", text: "X".repeat(12000) },
+    },
+    randomToken(),
+  );
+  clock.now += 1000;
+  await save({ ...initial, measure: "micros", limit: 110 });
+  await submit("small");
+  const small = await store.claim(app);
+  assert.equal(small?.to.address, "small@example.org");
+  assert.equal(await store.claim(app), undefined);
+  await save();
+  assert.equal((await store.claim(app))?.to.address, "large@example.org");
+});
+test("a permanent budget too small for one message rejects before acceptance", async (t) => {
+  const { submit, save } = await fixture(t.name);
+  await save({ ...initial, measure: "micros", limit: 1 });
+  await assert.rejects(submit("large"), {
+    status: 422,
+    code: "quota_request_too_large",
+  });
+  await save();
+  await submit("large");
+});

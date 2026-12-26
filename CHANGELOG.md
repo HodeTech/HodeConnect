@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4e-11** · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 gönderici uygunluğu düzeltildi](docs/roadmap/phases/04e-messaging/usage.md)
+
 - **M4e-09** · [İlk turda karma kapsam, aylık dönem ve istemci kurtarması düzeltildi](docs/roadmap/phases/04e-messaging/delivery.md)
 
 - **M4e-08** · [Queue direct and managed email with durable intent recovery and optional quotas](docs/roadmap/phases/04e-messaging/delivery.md)

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { domainToASCII } from "node:url";
 import { isEmailValid } from "@hapi/address";
 import type { Mailbox, RenderedMail } from "../../contracts/provider.js";
 import { scope, type App, type Caller } from "../access/registry.js";
@@ -9,7 +10,7 @@ import { evidenceRoute, leaseRoute } from "../messages/render.js";
 import { waiting } from "../messages/transitions.js";
 import { allowedRecipient } from "../delivery/routing.js";
 import { features } from "../delivery/features.js";
-import { safetyTags, encodedBytes } from "../storage/accounting.js";
+import { estimate, safetyTags, encodedBytes } from "../storage/accounting.js";
 import { legacyIntents, verifyAccess } from "../storage/admission.js";
 import { checkLimits } from "../storage/limits.js";
 import {
@@ -26,12 +27,22 @@ import { header, slug } from "./settings.js";
 import { access, choose, copies } from "./policy.js";
 import { attachments, files, published } from "./library.js";
 import { quota } from "./quota.js";
-import { capacityKey } from "../access/domains.js";
+import { capacity, capacityKey } from "../access/domains.js";
+// Only the domain can use international labels. Restrict it to DNS input
+// before URL conversion so a URL delimiter cannot silently change a mailbox.
+const destination = z
+  .string()
+  .regex(/^[\x21-\x3f\x41-\x7e]+@[\p{L}\p{M}\p{N}.-]+$/u)
+  .describe(
+    "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion.",
+  )
+  .transform((value) => {
+    const split = value.indexOf("@") + 1;
+    return value.slice(0, split) + domainToASCII(value.slice(split));
+  })
+  .refine((x) => x.length <= 254 && isEmailValid(x, { allowUnicode: false }));
 const mailbox = z.strictObject({
-  address: z
-    .email()
-    .max(254)
-    .refine((x) => isEmailValid(x, { allowUnicode: false })),
+  address: destination,
   name: header.optional(),
 });
 const list = z.array(mailbox).nonempty();
@@ -87,13 +98,13 @@ function destinations(app: App, q: Request) {
   );
   if (all.length > 1 && !copies(app)) throw new Problem(403, "forbidden");
   const set = new Set<string>();
-  for (const { to } of all) {
+  for (const { to, role, index } of all) {
     const key = to.address.toLowerCase();
     if (
       set.has(key) ||
       (app.route.type !== "sink" && !allowedRecipient(app.route, to.address))
     )
-      throw new Problem(422, "invalid_message", "/to");
+      throw new Problem(422, "invalid_message", `/${role}/${index}/address`);
     set.add(key);
   }
   return all;
@@ -151,13 +162,14 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     },
   };
   const sample = { ...base, attemptId: opaque("att") };
-  if (
-    (shared ? all.slice(0, 1) : all).some(
-      (x) => encodedBytes({ ...sample, to: x.to }) > features.maxEncodedBytes,
-    )
-  )
-    throw new Problem(413, "oversized");
+  let bytes = 0;
+  for (const x of shared ? all.slice(0, 1) : all) {
+    bytes = Math.max(bytes, encodedBytes({ ...sample, to: x.to }));
+    if (bytes > features.maxEncodedBytes) throw new Problem(413, "oversized");
+  }
+  const plan = capacity(c.app, sender.address);
   return {
+    maxCost: plan ? estimate(plan.tariff, bytes) : 0,
     due,
     end,
     base,
@@ -207,7 +219,6 @@ export async function submitV2(
     (spec && !spec.keys.includes("messages.write"))
   )
     throw new Problem(403, "forbidden");
-  const q = parse(request, raw);
   const intent = vault.tag(t.s, "intent", key ?? "");
   const fingerprint = vault.tag(t.s, "v2-request", raw);
   if (key) {
@@ -219,10 +230,11 @@ export async function submitV2(
       return saved.receipt;
     }
   }
+  const q = parse(request, raw);
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
   if (paused) throw new Problem(503, "unavailable", undefined, 30, "paused");
-  const { base, due, end, sender, all, selection } = await prepare(
+  const { base, due, end, sender, all, selection, maxCost } = await prepare(
     t,
     c,
     vault,
@@ -269,7 +281,7 @@ export async function submitV2(
       app.recipientLimitPerHour!,
     );
   }
-  await quota(t, meta, recipientTags);
+  await quota(t, meta, recipientTags, undefined, { maxCost, end });
   const recipients = [];
   for (const [i, j] of jobs.entries()) {
     const messageId = opaque("msg");

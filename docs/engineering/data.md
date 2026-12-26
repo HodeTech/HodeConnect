@@ -68,3 +68,5 @@ Use the same stream lock for both API versions. Keep the v2 receipt or cancellat
 M4e-09 · [İlk turda karma kapsam, aylık dönem ve istemci kurtarması düzeltildi](../roadmap/phases/04e-messaging/delivery.md)
 
 For schema 012, `hm_binding.flexible` distinguishes a reviewed v2-only proposal from a legacy check row with no monthly approval. A null legacy balance alone never reopens a stopped identity. Calendar-month accounting retains resolved v2 and mixed-scope metadata for 32 days from the last transition and at least through v2 expiry, including delayed jobs. Remove receipts only when no child remains. The independent v1-only retention schedule remains unchanged. Obtain data-owner approval before live use.
+
+M4e-11 · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 gönderici uygunluğu düzeltildi](../roadmap/phases/04e-messaging/usage.md)

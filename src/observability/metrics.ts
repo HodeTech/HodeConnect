@@ -41,7 +41,16 @@ const elapsed = (start: number) => (performance.now() - start) / 1000;
 
 // Never pass an incoming URL, exception object, body or header to a recorder.
 function operation(method: string | undefined, path: string | undefined) {
-  const url = path?.split("?")[0] ?? "";
+  const endpoint = path?.split("?")[0] ?? "";
+  if (method === "GET" && endpoint.startsWith("/v2/templates/"))
+    return "templates";
+  if (method === "POST") {
+    if (endpoint === "/v2/submissions/lookup") return "status";
+    if (endpoint === "/v2/submissions/cancel") return "cancel";
+    if (endpoint === "/v2/messages/validate") return "validate";
+    if (endpoint === "/v2/assets") return "asset";
+  }
+  const url = endpoint.replace(/^\/v2\//, "/v1/");
   if (/^\/v1\/template-library(?:\/|$)/.test(url)) return "library";
   if (method === "GET") {
     if (url === "/v1/templates") return "templates";

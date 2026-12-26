@@ -129,7 +129,7 @@ function checkProduction(a: App) {
       (k) => a.from[k] !== r.from[k],
     ) ||
     a.support !== r.support ||
-    (a.support && !a.from.billing)
+    (a.support && !a.from.billing && a.credentials.some((c) => !c.apiVersion))
   )
     throw new Error("Invalid continuous production isolation");
 }

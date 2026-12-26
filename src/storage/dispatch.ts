@@ -39,13 +39,17 @@ import {
 import type { DispatchResult } from "../../contracts/provider.js";
 import { dimension, dimensionsSql, quota } from "../messaging/quota.js";
 import { verifiedMail } from "../messaging/submission.js";
+export type Position = { priority: number; due: string; id: string };
 export type Deferred = {
+  id?: string;
   dimension: Record<string, unknown>;
   recipient?: string;
 };
 
 type Job = Row &
   Binding & {
+    priority: number;
+    order_due: string;
     v2: (Parameters<typeof quota>[1] & { capacity: string }) | null;
     secondary: boolean;
     safety_tags: string[];
@@ -64,8 +68,9 @@ export async function claim(
   skipped: Deferred[],
   maxBytes = features.maxEncodedBytes,
   target?: string,
+  after?: Position,
 ) {
-  const r = await nextJob(t, app, vault, clock, skipped, target);
+  const r = await nextJob(t, app, vault, clock, skipped, target, after);
   if (!r) return;
   if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))) {
     await move(t, r, "suppressed", "policy");
@@ -98,6 +103,7 @@ async function nextJob(
   clock: () => number,
   skipped: Deferred[],
   target?: string,
+  after?: Position,
 ) {
   if (app.environment === "production" && t.epoch === undefined)
     throw new Problem(503, "unavailable");
@@ -125,12 +131,22 @@ async function nextJob(
       " and ((v2 is null and grant_ref=any($5::text[])) or v2 is not null) and (not has_copies or $6) and $7 and policy_revision is not null";
   }
   if (target !== undefined) filter += " and id=$" + params.push(target);
+  else if (after)
+    filter +=
+      " and (priority,due,id)>($" +
+      params.push(after.priority) +
+      ",$" +
+      params.push(after.due) +
+      "::timestamptz,$" +
+      params.push(after.id) +
+      ")";
   return (
     await db.query<Job>(
-      `select ${columns},v2,payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags,secondary from hm_message m where scope=$1 and state=any($2)
+      `select ${columns},priority,due::text as order_due,v2,payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags,secondary from hm_message m where scope=$1 and state=any($2)
    ${retryOnly} and due<=$3 and deadline>$3 and not exists (
       select from jsonb_array_elements($4::jsonb) d
       where ${dimensionsSql} @> (d->'dimension')
+      and (not (d ? 'id') or d->>'id'=m.id)
       and (not (d ? 'recipient') or d->>'recipient'=m.recipient)
    ) ${filter} order by priority,due,id limit 1 for update`,
       params,
@@ -252,8 +268,18 @@ async function reserveMail(
     if (Math.abs(+t.now - clock()) > 2000) throw new Error("Clock drift");
     if (!(await verifyGate(t, app, t.epoch))) return;
   }
+  const position: Position = {
+    priority: r.priority,
+    due: r.order_due,
+    id: r.id,
+  };
+  // A tiny message can fit a remaining balance even if this one cannot.
+  // Only skip the entire selector if every matching charge is too high.
   const capacityWait = {
+    position,
     deferred: {
+      ...(app.messaging &&
+        cost > estimate(limits.tariff, r.v2 ? 1025 : 8193) && { id: r.id }),
       dimension: r.v2
         ? { capacity: r.v2.capacity }
         : { mode: "legacy", senderProfile: r.profile },
@@ -279,9 +305,13 @@ async function reserveMail(
     const result = await quota(t, meta, [r.recipient], cost);
     if (result !== true)
       return {
+        position,
         deferred: {
-          dimension: dimension(result),
-          ...(result.recipient && { recipient: r.recipient }),
+          dimension: dimension(result.rule),
+          ...(result.rule.recipient && { recipient: r.recipient }),
+          ...(result.remaining >= estimate(limits.tariff, 1025) && {
+            id: r.id,
+          }),
         },
       };
   }

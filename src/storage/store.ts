@@ -20,7 +20,13 @@ import { findAttempt, safety } from "./accounting.js";
 import { verifyGate } from "./gate.js";
 import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
-import { claim, releaseUnsent, settle, type Deferred } from "./dispatch.js";
+import {
+  claim,
+  releaseUnsent,
+  settle,
+  type Position,
+  type Deferred,
+} from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 import { edit, catalog, upload } from "../messaging/library.js";
 import { submitV2, lookup, routePin } from "../messaging/submission.js";
@@ -344,15 +350,21 @@ export class Store extends Transactions {
     });
     if (fresh === "fresh") this.obs?.feedback(app, "delivered", 0);
   }
+  // Store only an ordering hint. Every new tick checks live policy and
+  // reservations again. A targeted claim always ignores the hint.
+  private readonly continuation = new WeakMap<App, Position>();
   async claim(app: App, maxBytes?: number, target?: string) {
     // Release shared locks before trying another sender to keep one lock order.
     const skipped: Deferred[] = [];
+    const scanLimit = 16;
     let revoked = 0;
+    const after = target === undefined ? this.continuation.get(app) : undefined;
+    if (target === undefined) this.continuation.delete(app);
     // A v2 rule can block one recipient or design while another message
     // on the same transport is eligible. Keep work per worker tick bounded.
-    while (revoked < 16 && skipped.length < 16) {
+    while (revoked < scanLimit && skipped.length < scanLimit) {
       const item = await this.run(app, (t) =>
-        claim(t, app, this.vault, this.clock, skipped, maxBytes, target),
+        claim(t, app, this.vault, this.clock, skipped, maxBytes, target, after),
       );
       if (item && "revoked" in item) {
         revoked++;
@@ -360,6 +372,8 @@ export class Store extends Transactions {
       }
       if (!item || !("deferred" in item)) return item;
       skipped.push(item.deferred);
+      if (target === undefined && item.position && skipped.length === scanLimit)
+        this.continuation.set(app, item.position);
     }
     return undefined;
   }
