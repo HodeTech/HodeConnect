@@ -60,3 +60,7 @@ Keep only reusable, non-personal design text and synthetic examples in hm_design
 M4e-06 · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayfalama düzeltildi](../roadmap/phases/04e-messaging/content.md)
 
 M4e-07 · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](../roadmap/phases/04e-messaging/content.md)
+
+## M4e-08 · Versioned admission
+
+Use the same stream lock for both API versions. Keep the v2 receipt or cancellation barrier for at least 30 days and retain receipt evidence while any envelope remains. Backup restores must reconcile newer barriers before enabling dispatch. The encrypted envelope holds the frozen content. Report fields omit bodies, header text and user labels. See [recovery](../integrations/v2.md).

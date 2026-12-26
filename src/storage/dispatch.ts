@@ -37,8 +37,11 @@ import {
   primaryTime,
 } from "./transaction.js";
 import type { DispatchResult } from "../../contracts/provider.js";
+import { quota } from "../messaging/quota.js";
+import { verifiedMail } from "../messaging/submission.js";
 type Job = Row &
   Binding & {
+    v2: (Parameters<typeof quota>[1] & { capacity: string }) | null;
     secondary: boolean;
     safety_tags: string[];
     content_revoked: boolean;
@@ -110,16 +113,16 @@ async function nextJob(
       : "";
   const spec = specFor(app);
   const params: unknown[] = [s, waiting, now, skipped];
-  let filter = "";
+  let filter = app.messaging ? "" : " and v2 is null";
   if (spec) {
     params.push(spec.grants, spec.copies, spec.keys.includes("messages.write"));
     filter +=
-      " and grant_ref=any($5::text[]) and (not has_copies or $6) and $7 and policy_revision is not null";
+      " and ((v2 is null and grant_ref=any($5::text[])) or v2 is not null) and (not has_copies or $6) and $7 and policy_revision is not null";
   }
   if (target !== undefined) filter += " and id=$" + params.push(target);
   return (
     await db.query<Job>(
-      `select ${columns},payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags,secondary from hm_message where scope=$1 and state=any($2)
+      `select ${columns},v2,payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags,secondary from hm_message where scope=$1 and state=any($2)
    ${retryOnly} and due<=$3 and deadline>$3 and profile<>all($4::text[]) ${filter} order by priority,due,id limit 1 for update`,
       params,
     )
@@ -135,6 +138,11 @@ async function prepareMail(
 ) {
   const { s } = t;
   const input = vault.open(s, r.id, payload, r.payload_version);
+  if (r.v2) {
+    const mail = await verifiedMail(t, app, vault, r, input, attempt);
+    if (!mail) await move(t, r, "failed", "policy");
+    return mail;
+  }
   let body;
   try {
     body = submission(input);
@@ -210,7 +218,7 @@ async function reserveMail(
     return;
   }
   // All addresses in this profile share its registered sender budget.
-  const limits = capacity(app, app.from[r.profile]!);
+  const limits = capacity(app, r.v2 ? mail.from.address : app.from[r.profile]!);
   if (!limits) return;
   const cost = estimate(limits.tariff, bytes);
   if (
@@ -243,7 +251,8 @@ async function reserveMail(
   }
   if (
     t.now < r.due ||
-    !(await reserve(t, limits, r.id, r.profile, mail, bytes))
+    (r.v2 && !(await quota(t, r.v2, [r.recipient], cost))) ||
+    !(await reserve(t, limits, r.id, r.v2?.capacity ?? r.profile, mail, bytes))
   )
     return { deferred: r.profile };
   await move(t, r, "dispatching", "dispatch", { attempt });

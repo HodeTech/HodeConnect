@@ -57,5 +57,9 @@ export async function prune({ db, s, now, floor }: Tx) {
  ) delete from hm_message m using purge p where m.scope=$1 and m.id=p.id`,
     [s, new Date(+now - 30 * day), batch],
   );
+  await db.query(
+    `delete from hm_submission where scope=$1 and intent in(select intent from hm_submission x where scope=$1 and created<=$2 and not exists(select from hm_message m where m.scope=x.scope and m.v2->>'submission'=x.receipt->>'id') limit $3)`,
+    [s, new Date(+now - 30 * day), batch],
+  );
   return { events: deleted.rows.length, messages: messages.rowCount ?? 0 };
 }

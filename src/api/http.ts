@@ -135,7 +135,7 @@ function messageRoute(
 ) {
   const get = method === "GET",
     post = method === "POST";
-  const match = /^\/v1\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
+  const match = /^\/v[12]\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
   const id = match?.[1];
   if (validId(id)) {
     if (get && !match?.[2]) {
@@ -192,7 +192,7 @@ async function readRoute(
     need("messages.write");
     return store.templates(caller);
   }
-  if (path === "/v1/events") {
+  if (path === "/v1/events" || path === "/v2/events") {
     need("events.read");
     return eventPage(query, store, caller);
   }
@@ -224,13 +224,46 @@ async function route(
   if (
     query !== undefined &&
     path !== "/v1/events" &&
+    path !== "/v2/events" &&
     !(path === "/v2/templates" && req.method === "GET")
   )
     bad();
   const post = req.method === "POST";
   const get = req.method === "GET";
   const intent = req.headers["idempotency-key"];
+  if (post && path === "/v2/messages") {
+    need("messages.write");
+    if (!validKey(intent)) bad();
+    const receipt = await store.submitV2(
+      caller,
+      await body(req),
+      intent,
+      parent,
+    );
+    res.statusCode = 202;
+    return receipt;
+  }
   if (post && v2 && intent === undefined) {
+    if (path === "/v2/messages/validate") {
+      need("messages.write");
+      return store.submitV2(caller, await body(req));
+    }
+    if (
+      path === "/v2/submissions/lookup" ||
+      path === "/v2/submissions/cancel"
+    ) {
+      const raw = await body(req);
+      if (
+        !raw ||
+        typeof raw !== "object" ||
+        !("key" in raw) ||
+        Object.keys(raw).length !== 1 ||
+        !validKey(raw.key)
+      )
+        bad();
+      return store.lookupV2(caller, raw.key, path.endsWith("/cancel"));
+    }
+
     if (path === "/v2/template-library")
       return store.editV2(caller, await body(req));
     if (path === "/v2/assets") return store.uploadV2(caller, await body(req));

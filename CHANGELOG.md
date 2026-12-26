@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4e-08** · [Queue direct and managed email with durable intent recovery and optional quotas](docs/roadmap/phases/04e-messaging/delivery.md)
+
 - **M4e-07** · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](docs/roadmap/phases/04e-messaging/content.md)
 
 - **M4e-06** · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayfalama düzeltildi](docs/roadmap/phases/04e-messaging/content.md)

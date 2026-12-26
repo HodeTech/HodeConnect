@@ -18,7 +18,7 @@ export const catalogQuery = z.strictObject({
   after: cursor.optional(),
   q: slug.optional(),
 });
-const actions = z.discriminatedUnion("action", [
+export const actions = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("draft"),
     revision: version.or(z.literal(0)),
@@ -235,7 +235,7 @@ export async function published(
     },
   };
 }
-const asset = z.strictObject({
+export const asset = z.strictObject({
   name: z
     .string()
     .regex(/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/)

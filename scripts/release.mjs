@@ -124,6 +124,7 @@ const metadata = [
   "db/reports.sql",
   "db/operator.sql",
   "contracts/openapi.yaml",
+  "contracts/v2.openapi.json",
   "contracts/staff.openapi.json",
   "db/staff/001.sql",
   "db/staff/002.sql",

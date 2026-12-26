@@ -23,7 +23,21 @@ import { expire, prune } from "./retention.js";
 import { claim, releaseUnsent, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 import { edit, catalog, upload } from "../messaging/library.js";
+import { submitV2, lookup, routePin } from "../messaging/submission.js";
 export class Store extends Transactions {
+  submitV2(c: Caller, raw: unknown, key?: string, parent?: string) {
+    return this.authorized(c, "messages.write", (t, paused) =>
+      submitV2(t, c, this.vault, paused, raw, key, parent),
+    );
+  }
+  lookupV2(c: Caller, key: string, cancel: boolean) {
+    return this.authorized(
+      c,
+      cancel ? "messages.cancel" : "messages.read",
+      (t) => lookup(t, c, this.vault, key, cancel),
+    );
+  }
+
   templatesV2(
     c: Caller,
     query?: Parameters<typeof catalog>[2],
@@ -247,8 +261,14 @@ export class Store extends Transactions {
         (!spec.keys.includes("messages.write") ||
           !(
             await t.db.query(
-              "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and grant_ref=any($3::text[]) and (not has_copies or $4)",
-              [t.s, attempt, spec.grants, spec.copies],
+              "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and ((v2 is null and grant_ref=any($3::text[])) or (v2 is not null and route=$5)) and (not has_copies or $4)",
+              [
+                t.s,
+                attempt,
+                spec.grants,
+                spec.copies,
+                app.messaging ? routePin(app, this.vault) : null,
+              ],
             )
           ).rowCount)
       )
@@ -261,7 +281,7 @@ export class Store extends Transactions {
       const result = await t.db.query(
         `select 1 from hm_message m where m.scope=$1 and m.attempt=$2
          and public.hm_policies($4)
-         and not m.content_revoked and m.deadline>coalesce($3::timestamptz,clock_timestamp())
+         and not m.content_revoked and (m.v2 is null or (m.route=$5 and not exists(select from jsonb_array_elements_text(m.v2->'assets') a where not exists(select from hm_asset f where f.scope=m.scope and f.id=a.value and f.state='ready' and f.expires>=m.deadline)))) and m.deadline>coalesce($3::timestamptz,clock_timestamp())
          and m.changed>coalesce($3::timestamptz,clock_timestamp())-interval '10 seconds'
          and not exists (select 1 from hm_ledger l join hm_review v using(scope,attempt)
            where l.scope=m.scope and l.message_id=m.id and v.reason='settlement')`,
@@ -270,6 +290,7 @@ export class Store extends Transactions {
           attempt,
           t.epoch === undefined ? t.now : null,
           profileLimits(app),
+          app.messaging ? routePin(app, this.vault) : null,
         ],
       );
       if (!result.rowCount) throw new Error("Stale dispatch");

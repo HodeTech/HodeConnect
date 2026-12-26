@@ -43,10 +43,10 @@
 | M4e-05 | active | İçerik ve UX. Dil seçimi, biçimlendirme, çeviri kapsamı, alternatif dil ve sağdan sola okuma | T33, T65, T66 | [Dil](content.md) |
 | M4e-06 | active | İçerik, veri ve teslimat. Metin, bileşen, HTML aktarımı, doğrudan içerik, hedef, görsel ve dosya | T03, T12, T19, T67, T68, T84 | [İçerik](content.md) |
 | M4e-07 | active | UX ve platform. Düzenleyici, yönetim API’si, önizleme, ortamlar arası yayın ve geri çekme | T37, T45, T64, T69, T74 | [Editör](content.md) |
-| M4e-08 | planned | API ve istemci. Zarf denetimi, şablonsuz kabul, tekilleştirme, yalnız okuyan kabul sorgusu, iptal ve kurtarma | T01, T02, T05, T06, T62, T70, T83, T85 | [Gönderim](delivery.md) |
-| M4e-09 | planned | Teslimat ve ürün. Çoklu alıcı, kopyalar, yanıt, zamanlama, sınırlı etiketler ve alıcı bazında sonuç | T07, T36, T68, T71 | [Alıcılar](delivery.md) |
-| M4e-10 | planned | İşçi, sağlayıcı ve finans. Adil işleme, kota, maliyet, sürüm kontrolü, kanıt ve olay tüketimi | T08, T11, T15, T57, T72, T73, T84, T85 | [Teslimat](delivery.md) |
-| M4e-11 | planned | Backend ve finans. Varsayılan kotasız kullanım, uygulama ve şablon kuralı, zaman pencereleri, uyarı, eşzamanlı uygulama | T11, T57, T79, T80 | [Kota motoru](usage.md) |
+| M4e-08 | active | API ve istemci. Zarf denetimi, şablonsuz kabul, tekilleştirme, yalnız okuyan kabul sorgusu, iptal ve kurtarma | T01, T02, T05, T06, T62, T70, T83, T85 | [Gönderim](delivery.md) |
+| M4e-09 | active | Teslimat ve ürün. Çoklu alıcı, kopyalar, yanıt, zamanlama, sınırlı etiketler ve alıcı bazında sonuç | T07, T36, T68, T71 | [Alıcılar](delivery.md) |
+| M4e-10 | active | İşçi, sağlayıcı ve finans. Adil işleme, kota, maliyet, sürüm kontrolü, kanıt ve olay tüketimi | T08, T11, T15, T57, T72, T73, T84, T85 | [Teslimat](delivery.md) |
+| M4e-11 | active | Backend ve finans. Varsayılan kotasız kullanım, uygulama ve şablon kuralı, zaman pencereleri, uyarı, eşzamanlı uygulama | T11, T57, T79, T80 | [Kota motoru](usage.md) |
 | M4e-12 | planned | Panel ve veri. Uygulama, şablon ve sürüm bazlı dönem analizi, detay, dışa aktarma ve kota yönetimi | T13, T45, T76, T79, T81, T82, T83 | [Kullanım merkezi](usage.md) |
 | M4e-13 | planned | UX ve entegrasyon. Kurulum sihirbazı, geliştirici konsolu, örnek istemciler ve sentetik posta kutusu | T50, T58, T69, T74, T83, T84 | [Deneyim](experience.md) |
 | M4e-14 | planned | Altyapı ve erişim. Tek kurulumdan çok uygulama işletimi, özel ağ, kimlik, bağımsız durdurma ve devir | T52, T54, T59, T63, T75 | [İşletim](experience.md) |
@@ -82,3 +82,5 @@ M4e-03 · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](fou
 M4e-06 · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayfalama düzeltildi](content.md)
 
 M4e-07 · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](content.md)
+
+**M4e-08 · 26 Aralık 2026.** [Queue direct and managed email with durable intent recovery and optional quotas](delivery.md)

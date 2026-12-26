@@ -481,3 +481,5 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 **M4e-01 · 26 Aralık 2026.** Yerel Node 22 ve Docker PostgreSQL üzerinde iki kapsam, sürüm ve gönderici ayrımı ile T61, T62, T63 ve T83 için ilk kontroller geçti. [Kapsam ve açık kanıt](phases/04e-messaging/foundation.md).
 
 **M4e-04 · 26 Aralık 2026.** T64–69 ve T84 için yerel taslak, çeviri, kimlik, biçim ve MIME kontrolleri [içerik kaydında](phases/04e-messaging/content.md).
+
+**M4e-08 · 26 Aralık 2026.** T70–73 ve T79–80 için eşzamanlı kabul, iptal, teslimat ve tekrar [yerel doğrulaması](phases/04e-messaging/delivery.md).

@@ -374,3 +374,158 @@ test("direct transport proof binds application and policy with no synthetic temp
     }),
   );
 });
+
+import { dispatch } from "../src/delivery/worker.js";
+import { Sink } from "../src/delivery/sink.js";
+const msg = {
+  to: [{ address: "reader@example.org" }],
+  content: { subject: "Raporunuz hazır", html: "<p>{{title}}</p>" },
+};
+const path = "/v2/messages";
+test("v2 direct intent, replay, atomic fanout, delivery, events and cancellation barrier", async (t) => {
+  const { app, store, call } = await setup(t);
+  const key = randomToken(),
+    job = {
+      ...msg,
+      visibility: "shared",
+      to: [...msg.to, { address: "reader2@example.org" }],
+      cc: [{ address: "cc@example.org" }],
+      bcc: [{ address: "hidden@example.org" }],
+    };
+  assert.equal((await call(path + "/validate", job)).status, 200);
+  assert.equal((await call("/v2/submissions/lookup", { key })).status, 404);
+  const [first, next] = await Promise.all([
+    call(path, job, key),
+    call(path, job, key),
+  ]);
+  assert.equal(first.status, 202);
+  const receipt = await first.json();
+  assert.equal(receipt.recipients.length, 4);
+  assert.deepEqual(await next.json(), receipt);
+  assert.deepEqual(
+    await (await call("/v2/submissions/lookup", { key })).json(),
+    receipt,
+  );
+  assert.equal((await call(path, msg, key)).status, 409);
+  const sink = new Sink();
+  assert(await dispatch(store, app, sink));
+  const result = await (await call("/v2/submissions/cancel", { key })).json();
+  assert.equal(
+    result.results.filter((x: { state: string }) => x.state === "cancelled")
+      .length,
+    3,
+  );
+  assert.equal(
+    result.results.filter((x: { state: string }) => x.state === "delivered")
+      .length,
+    1,
+  );
+  const events = await (await call("/v2/events")).json();
+  assert(events.items.length >= 9);
+  assert(!JSON.stringify(events).includes("hidden@example.org"));
+  const cancel = randomToken();
+  assert.deepEqual(
+    await (await call("/v2/submissions/cancel", { key: cancel })).json(),
+    { cancelled: true },
+  );
+  assert.equal((await call(path, msg, cancel)).status, 409);
+  assert.equal(
+    (
+      await call(
+        path,
+        { ...msg, content: { subject: "bad\nheader", text: "foo" } },
+        randomToken(),
+      )
+    ).status,
+    422,
+  );
+  assert.equal(
+    (await call(path, { ...msg, template: {} }, randomToken())).status,
+    422,
+  );
+  assert.equal(
+    (
+      await call(
+        path,
+        { ...msg, sender: { address: "x@example.org" } },
+        randomToken(),
+      )
+    ).status,
+    422,
+  );
+});
+test("v2 content is fixed at admission, withdrawal stops pending handoff", async (t) => {
+  const a = await setup(t);
+  const edit = (data: unknown) =>
+    a.call("/v2/template-library", data, undefined, a.editor);
+  const pub = { key: "report", contractVersion: 1 };
+  const draft = { action: "draft", revision: 0, definition: fixture };
+  const job = {
+    to: msg.to,
+    template: { ...pub, locale: "de-AT", variables: { title: "Title" } },
+  };
+  await edit(draft);
+  await edit({ ...pub, action: "publish", revision: 1 });
+  const key = randomToken();
+  const receipt = await (await a.call(path, job, key)).json();
+  assert.equal(receipt.selection.resolvedLocale, "de");
+  await edit({
+    ...draft,
+    revision: 2,
+    definition: { ...fixture, name: "Next" },
+  });
+  await edit({ ...pub, action: "publish", revision: 3 });
+  assert.deepEqual(await (await a.call(path, job, key)).json(), receipt);
+  assert.equal(
+    (await edit({ ...pub, action: "disable", revision: 4 })).status,
+    200,
+  );
+  assert.equal(await dispatch(a.store, a.app, new Sink()), false);
+  assert.equal(
+    (await (await a.call(path + "/" + receipt.recipients[0].messageId)).json())
+      .state,
+    "failed",
+  );
+});
+test("v2 optional recipient quota serializes competing admissions and never blocks replay", async (t) => {
+  const a = await setup(t);
+  const db = await pool.connect(),
+    s = scope(a.app);
+  try {
+    await db.query("begin");
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+    await db.query(
+      "insert into hm_rules(scope,revision,rules,actor) values($1,1,$2,'test')",
+      [
+        s,
+        JSON.stringify([
+          {
+            id: "rule",
+            period: { seconds: 60 },
+            measure: "accepted",
+            mode: "enforce",
+            limit: 1,
+          },
+        ]),
+      ],
+    );
+    await db.query("commit");
+  } finally {
+    db.release();
+  }
+  const keys = [randomToken(), randomToken()];
+  const res = await Promise.all(keys.map((k) => a.call(path, msg, k)));
+  assert.deepEqual(res.map((r) => r.status).sort(), [202, 429]);
+  const win = keys[res.findIndex((r) => r.status === 202)];
+  assert.equal((await a.call(path, msg, win)).status, 202);
+  assert.equal(
+    (
+      await a.call(
+        path,
+        { ...msg, to: [...msg.to, { address: "another@example.org" }] },
+        randomToken(),
+      )
+    ).status,
+    422,
+  );
+});

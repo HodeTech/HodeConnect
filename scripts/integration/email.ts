@@ -177,7 +177,7 @@ export class MailError extends Error {
   constructor(status = 0, problem?: Record<string, unknown>, wait?: string) {
     const code =
       typeof problem?.code === "string" &&
-      /^(bad_request|unauthenticated|forbidden|missing|cursor_expired|conflict|too_late|oversized|unsupported_media|invalid_message|throttled|unavailable)$/.test(
+      /^(bad_request|unauthenticated|forbidden|missing|cursor_expired|conflict|too_late|oversized|unsupported_media|invalid_message|quota_exceeded|quota_request_too_large|sender_unavailable|template_unavailable|asset_unavailable|locale_unavailable|contract_changed|cancelled|throttled|unavailable)$/.test(
         problem.code,
       )
         ? problem.code
@@ -253,8 +253,8 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
               ...(receipt && { "X-HodeConnect-Probe": receipt.ticket }),
               Authorization: "Bearer " + token,
               "X-HodeConnect-Expected-Scope": scope,
-              ...(key && {
-                "Idempotency-Key": key,
+              ...(body !== undefined && {
+                ...(key && { "Idempotency-Key": key }),
                 "Content-Type": "application/json",
                 "Content-Length": Buffer.byteLength(body!),
               }),
@@ -280,7 +280,7 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
                 const value = JSON.parse(
                   Buffer.concat(chunks).toString("utf8"),
                 );
-                if (status !== (body === undefined ? 200 : 202))
+                if (status !== (key ? 202 : 200))
                   reject(
                     new MailError(
                       status,
@@ -488,6 +488,54 @@ type Discovery = {
   content: string[];
   credentialExpiresAt: string;
 };
+type Receipt = {
+  id: string;
+  acceptedAt: string;
+  expiresAt: string;
+  selection: { mode: string };
+  recipients: {
+    messageId: string;
+    role: string;
+    index: number;
+    state: string;
+    revision: number;
+  }[];
+};
+function isReceipt(r: Receipt, expected?: Record<string, unknown[]>) {
+  if (
+    !/^sub_[\w-]{24}$/.test(r.id) ||
+    !utc(r.acceptedAt) ||
+    !utc(r.expiresAt) ||
+    !["template", "direct"].includes(r.selection.mode) ||
+    !Array.isArray(r.recipients) ||
+    !r.recipients.length
+  )
+    return false;
+  const ids = new Set<string>();
+  const roles = ["to", "cc", "bcc"];
+  const counts = [0, 0, 0];
+  let last = 0;
+  for (const x of r.recipients) {
+    const pos = roles.indexOf(x.role);
+    if (
+      pos < last ||
+      x.index !== counts[pos] ||
+      !messageId.test(x.messageId) ||
+      ids.has(x.messageId) ||
+      x.revision !== 1 ||
+      !["scheduled", "queued", "suppressed"].includes(x.state)
+    )
+      return false;
+    last = pos;
+    counts[pos] = x.index + 1;
+    ids.add(x.messageId);
+  }
+  return (
+    !!counts[0] &&
+    (!expected ||
+      roles.every((k, i) => (expected[k]?.length ?? 0) === counts[i]))
+  );
+}
 function v2Client(call: RequestV2, scope: string, secure: boolean) {
   const capabilities = (ticket?: { ticket: string }) =>
     call<Discovery>(
@@ -512,6 +560,78 @@ function v2Client(call: RequestV2, scope: string, secure: boolean) {
     );
   return {
     v2: {
+      submit(key: string, body: string) {
+        if (
+          !/^[\w-]{16,96}$/.test(key) ||
+          !body ||
+          Buffer.byteLength(body) > 32768
+        )
+          throw new Error("Invalid submission key or size");
+        return call<Receipt>(
+          "messages",
+          (r) => isReceipt(r, JSON.parse(body)),
+          "POST",
+          body,
+          key,
+          undefined,
+          2,
+        );
+      },
+      lookup(key: string, original: string) {
+        return call<Receipt | { cancelled: true }>(
+          "submissions/lookup",
+          (r) =>
+            "cancelled" in r
+              ? r.cancelled === true
+              : isReceipt(r, JSON.parse(original)),
+          "POST",
+          JSON.stringify({ key }),
+          undefined,
+          undefined,
+          2,
+        );
+      },
+      cancel(key: string) {
+        return call<{ cancelled?: true; results?: Message[] }>(
+          "submissions/cancel",
+          (r) =>
+            r.cancelled === true ||
+            (!!r.results?.length && r.results.every(isMessage)),
+          "POST",
+          JSON.stringify({ key }),
+          undefined,
+          undefined,
+          2,
+        );
+      },
+      status(id: string) {
+        if (!messageId.test(id)) throw new Error("Invalid message ID");
+        return call<Message>(
+          "messages/" + id,
+          (m) => isMessage(m) && m.id === id,
+          "GET",
+          undefined,
+          undefined,
+          undefined,
+          2,
+        );
+      },
+      events(after?: string) {
+        if (after !== undefined && !cursor.test(after))
+          throw new Error("Invalid cursor");
+        return call<Page>(
+          "events" + (after ? "?after=" + after : ""),
+          (x) =>
+            cursor.test(x.nextCursor) &&
+            Array.isArray(x.items) &&
+            x.items.every((i) => isMessage(i.message)),
+          "GET",
+          undefined,
+          undefined,
+          undefined,
+          2,
+        );
+      },
       capabilities: () => capabilities(),
       async probe() {
         if (!secure) throw new Error("Private mTLS required");

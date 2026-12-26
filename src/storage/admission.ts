@@ -205,6 +205,15 @@ export async function admit(
       ? vault.tag(s, "intent", key)
       : vault.tag(s, "copy-intent", [key, index]),
   );
+  if (
+    (
+      await db.query("select from hm_submission where scope=$1 and intent=$2", [
+        s,
+        intents[0],
+      ])
+    ).rowCount
+  )
+    throw new Problem(409, "conflict");
   const fingerprint = vault.tag(s, "request", b);
   const replay = await originalReceipt(t, intents, fingerprint, cc);
   if (replay) return replay;
