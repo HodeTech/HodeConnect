@@ -4,6 +4,8 @@
 
 The phase tracker owns live execution status. This page preserves the original decision IDs. A local pass never opens an external route.
 
+[Proposed decision 0019](decisions/0019-common-messaging.md) defines [M4e](roadmap/phases/04e-messaging/README.md) for application-owned message types, locales and content, multi-application operations, reporting and optional quotas. v1 remains the implemented contract.
+
 [Local implementation decision 0016](decisions/0016-application-access.md) covers [M4d](roadmap/phases/04d-application-access/README.md), the private application onboarding and provider policy work required before the first product connection.
 
 [Message channels](decisions/0012-message-channels.md) defines the current email contract and the conditions for assessing another channel.
@@ -24,4 +26,4 @@ The phase tracker owns live execution status. This page preserves the original d
 | D06 | Implemented locally | No automatic replay after an ambiguous handoff. Keep original bindings until evidence resolves. | A provider supplies an enforceable, independently tested guarantee covering the complete retry window. |
 | D07 | Proposed | Separate campaign, reply routing and mailbox responsibilities. | Consent, content and abuse controls are independently qualified. |
 | D08 | Confirmed service choice | All HodeTech projects use HodeConnect for product email integrations. [Product requirements](decisions/0002-product-templates.md) inform the M2c catalog. | The owner changes the service boundary or introduces external sending identities. |
-| D09 | Confirmed sequence, local implementation | [M2c](decisions/0005-catalog.md) and the [versioned library](decisions/0011-template-library.md) own brand profiles, template engine and product templates before M3 and M4. M6 expands later use cases. | A new product requires another schema, simultaneous API versions or independent publishing. |
+| D09 | Confirmed sequence, local implementation | [M2c](decisions/0005-catalog.md) and the [versioned library](decisions/0011-template-library.md) own brand profiles, template engine and product templates before M3 and M4. M6 expands later use cases. | A new product requires another schema, simultaneous API versions or independent publishing. Reopened in [M4e](roadmap/phases/04e-messaging/README.md) for a parallel v2. |

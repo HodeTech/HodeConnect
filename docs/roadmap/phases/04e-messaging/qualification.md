@@ -1,0 +1,60 @@
+# Doğrulama, geçiş ve geri alma
+
+**M4e-16 ve M4e-17 · 26 Aralık 2026 · Kanıt planı.** [Faz](README.md) · [T61–82](../../acceptance.md#m4e-plan). Aşağıdakiler yapılacak deneylerdir. Ölçüm, saha onayı veya uygulanmış v2 davranışı olarak kullanılmaz.
+
+## M4e-16 · Kabul için deney düzeni
+
+Her deneyde aday revizyon, ortam, veri kümesi, test saati ve saat dilimi, tekrar sayısı, beklenen ve gözlenen sonuç, hata halinde etkilenen kayıtlar ve sorumlu tutulur. Özel ad, gerçek alıcı, sır ve ham içerik kanıta girmez. [Geliştirme kaydı](../../../engineering/change-template.md) her teslim adımında güncellenir.
+
+| Deney | Yöntem ve başarı ölçütü |
+| --- | --- |
+| Sıfırdan entegrasyon | Bağımsız iki geliştirici iki farklı dilde istemciyle, hazır sentetik ağ ve kimlikten başlayarak genel rehberle keşif, ilk ileti, tekrar ve olay adımlarını kişi başı 15 dakika içinde tamamlar. Hazırlık süresini, yardım ve düzeltme sayısını ayrıca kaydet |
+| Ürün bağımsızlığı | A yalnız tek dilli yönetilen içerik, B kendi HTML’i ve izinli kopyaları, C aynı anahtarla bambaşka parametreler ve sağdan sola düzen kullanır. Aynı imajla kod, elle SQL veya yeni dağıtım olmadan yeni iş türü eklenir |
+| Eski istemci | Dondurulmuş v1 örnekleri, sırada bekleyen işler, eski anahtarlar, durum, iptal ve imleçler geçişten önce ve sonra aynı sonucu verir. v2 eklenince görünür davranış ve ücret farkı olmamalı |
+| Panel ve editör | İki tur bağımsız kullanıcı deneyi. İkinci turda her görevde en az %90 yardımsız tamamlama, yanlış kapsam, kayıp taslak ve istemsiz yayın sayısı sıfır. [M4c performans ve erişilebilirlik yöntemi](../04c-platform/experience.md) ile klavye, ekran okuyucu, dar görünüm, açık/koyu görünüş ve iki panel dilini ölç |
+| E-posta görünümü | Uzun metin, çok baytlı karakterler, tarih ve para, çoğullar, erişilebilir link, engelli görsel ve düz metin. [WCAG 2.2](https://www.w3.org/TR/WCAG22/) AA ölçütlerini portal için uygula. Posta okuyucusunda masaüstü, mobil, web ve yardımcı teknoloji kanıtı ayrıca tutulur |
+| Kotasız ve kurallı çalışma | Kural girmeden eski sentetik sınırların iki tarafında başarılı kabul ve gönderim göster. Yönetici yalnız bir şablona uyarı, sonra uygulama sınırı ekler. Aynı anda iki işçi, gecikmiş sonuç, dönem ve saat dilimi değişimiyle aşım ve çift sayım sıfır. Kapatıldığında aynı imaj üzerinde ilerle |
+| Rapor doğruluğu | Bilinen dağılımlı sentetik defterde uygulama → şablon → sürüm toplamı, zaman grafiği, dışa aktarma ve gerçek alıcı kayıtları bire bir eşleşir. Düzeltme, silinmiş şablon, doğrudan gönderim, eksik zaman ve eski kayıt ayrı görülebilir. [Örnek ekran verisini](usage.md#örnek-ekran-sonucu) sabit test yap. A için 225, B için 40 gönderim ve toplam 261 teslim kanıtı beklenir |
+| Süreklilik | Kimlik yenileme, bir kapsamı durdurma, süreç sonlandırma, bağlantı kaybı, eski işçi, rapor işçisi kesintisi ve yalıtılmış geri yüklemeyi sırayla dene. Açıklanamayan kabul, izinsiz yeniden açılma, yinelenen ücret veya devir yok |
+
+**Yük hedefleri.** [M2-07 protokolü](../../../engineering/performance.md) ile aynı makine ve veri kümesinde v1, v2 yönetilen, v2 doğrudan, görsel/ek, rapor açık/kapalı ve kota açık/kapalı varyantlarını karşılaştır. Bir, iki ve dört sentetik uygulamada soğuk başlangıç, ısınma, onaylı tepe hız, kısa süreli iki kat yük ve 24 saatlik dayanım deneyi uygula. Anlık ve planlı iletiler birlikte çalışsın. Tek bir uygulama yoğunken diğerinin süre hedeflerini ölç. Gerçek sağlayıcıya yük verme.
+
+- Önerilen ilk mühendislik hedefleri 10.000 şablonda ilk sayfa p95 ≤400 ms, 1 milyon sentetik alıcı kaydında 30 günlük önceden özetlenmiş kullanım sorgusu p95 ≤1 sn, normal koşulda rapor güncelliği ≤60 sn. Sayfa büyüklüğü, 20 eşzamanlı okuyucu, en az 1.000 ölçüm ve sorgu planı ile raporla. Büyük indirmeler çevrimiçi işlemleri bloke etmemeli.
+- Aynı karşılaştırılabilir iş yükünde portal raporu açıldığında kabul ve kuyruk p95 gecikmesinin raporsuz koşula göre %10’dan fazla artmasını inceleme nedeni say. Mutlak hizmet hedeflerini M0-02 ile karşılaştır. Bunlar işletme kotası veya verilmiş hizmet taahhüdü oluşturmaz.
+- p50/p95/p99, sorgu ve kilit bekleme, CPU, bellek, bağlantı havuzu, boşta tüketim, çıktı boyu, kalıcı disk büyümesi, yedek boyutu, saklama maliyeti ve kuyruk boşalma süresi ölçülür. Kapasite yetersizse indeks, sorgu, derlenmiş sürüm önbelleği, süreç ve havuz ayarlarından başla. Yeni kaynak ihtiyacını maliyet ve alternatiflerle sahibine sun.
+
+**Yerel doğrulama.** [Teslim kontrol listesi](../../../engineering/delivery.md#reproducible-checks) geçerlidir. Her adımda `pnpm verify`, `pnpm docs:change --base HEAD` ve etkilenen ek testler çalıştırılır. Commit sonrasında karşılaştırma için adımın başlangıç revizyonunu kullan.
+
+| Adım | Genişletilecek kontroller |
+| --- | --- |
+| 1 | `pnpm test:integration`, eski sözleşme ve [ileri geçiş](../../../../scripts/upgrade-check.mjs), rol ve eski kayıt örnekleri |
+| 2 | `pnpm catalog:preview`, `pnpm catalog:archive`, `pnpm test:portal`, yeni dil, doğrudan içerik, dosya ve kapatma örnekleri |
+| 3 | `pnpm test:integration`, `pnpm ses:drill`, `pnpm bench:quota`, tekrarlı olay, belirsiz kabul, kota yarışı ve iptal |
+| 4 | `pnpm test:console`, `pnpm test:staff`, `pnpm test:portal`, `pnpm observe:rules`, `pnpm bench:browser`, dönem ve sürüm raporları |
+| 5 | `pnpm bench:load`, `pnpm bench:portal`, `pnpm drill:restore`, `pnpm drill:pitr` ve `pnpm release:check`, bağımsız kullanıcı ve yalıtılmış kurulum provaları |
+
+Bu komutlar bugünkü testlerin başlangıç noktasıdır. Yeni davranışları, beklenen negatif sonuçları ve örneklerin otomatik çalıştırılmasını aynı değişikliklerde testlere ekle.
+
+## M4e-17 · Sürüm ve işletim kararı
+
+| Aşama | Açılabilen yetenek | Durdurma nedeni ve karar sahibi |
+| --- | --- | --- |
+| Yerel geliştirme | Sentetik posta kutusu, sahte sağlayıcı ve yalıtılmış veri | Uyumluluk, yanlış kapsam veya tutarsız rapor. Geliştirme ve test |
+| M4e teknik kabulü | Ayrı test ortamında iki istemci, geçiş ve geri dönüş kanıtı | Karşılanmayan T61–82, açık veri kaybı, ölçülmemiş kapasite veya kullanıcı hatası. Platform, UX ve operasyon |
+| Sağlayıcı uygunluğu | M0, M2, M2b ve M2c kararlarıyla [M3](../03-ses/README.md) kapsamında yalnız onaylanan yol ve özellikler | Eksik bölge, izin, gönderici, kota, içerik türü, geri bildirim veya maliyet kanıtı. Sağlayıcı ve veri sahibi |
+| Ürün kurulumu | M4d saha kabulü ve geçerli ürün yayın kararıyla kapalı kapsam, sonra gönderimsiz özel bağlantı | Ağ, kimlik, yeni sürüm, kurtarma ve bağımsız durdurma kanıtı eksik. Altyapı ve yayın sorumlusu |
+| Sınırlı deneme ve sürekli kullanım | [M4-01…04](../04-rollout/README.md) ile tek uygun sınıfta onaylı kullanıcılar. Devam kararı ayrı. Kimlik M4-05 ile değerlendirilir | İkinci gönderici, açıklanamayan deneme, hatalı alıcı, geri bildirim kaybı veya son tarih aşımı. Ürün ve operasyon |
+
+v2 için gerçek metnin yalnız yayınlanacak dilleri kontrol edilir. v1’in iki dilli testleri korunur. Mevcut [deneme rotası](../../../../src/delivery/canary.ts) belirli bir şablonla sınırlıdır. v2 için ayrı sürümlü deneme kaydı ve içerik kanıtı ekle. Deneme süresi, izinli hedef, adet ve harcama kararı yalnız bu geçişe aittir. Sürekli uygulama kotasına dönüştürme. Sağlayıcı hesabının fiilî sınırını devreye almadan yeniden doğrula. Tek bir özellik doğrulanmadıysa o özelliği kapalı ve açıklamalı tut.
+
+**Saha kararları açık.** [Yönetim imzası](../../../decisions/0018-manual-management.md) ürün kurulumuna taşınamaz. Ürün yayın yolu, imza ve mevcut GitHub tercihleriyle uyumu ayrıca karara bağlanır. Otomatik yedekleme kapalıyken veri kaybı hedefini ve geri yükleme kanıtını işletme sorumlusuyla değerlendir. Bu plan ayar değiştirmez. Gerçek veri için M0-03 saklama ve silme süreleri, M0-04 kurtarma ve alarm sorumluları, M0-02 kapasite ve maliyet risk kararı açıkça kaydedilir. Uygulama başına zorunlu bir işletme limiti gerekmez.
+
+### Geri dönüş sırası
+
+1. Hatalı sürüm, işlem veya kapsam için yeni kabulleri ve riskli devirleri durdur. Geri bildirim, durum okuma, iptal, denetim ve rezervasyon takibini koru.
+2. Son güvenilir kuralı veya içeriği güncel haklar altında yeni sürüm olarak yayımla. Eski anahtarı, kaldırılmış dili, geri çekilen dosyayı ve kapatılan hesabı otomatik açma.
+3. Eski ve yeni kayıtları okuyabilecek son uyumlu süreçleri kullan. Yeni veri biçimini kaybeden şema geri alma veya v1’e sessiz tekrar yapma. Uyum yoksa yeni gönderim kapalı kalır.
+4. [Geri yüklemede](../../../runbooks/recovery.md) onaylı yedeği yalıtılmış ortamda aç. Daha yeni iptalleri, bekleyen denemeleri, maliyeti, kotaları, içerik izinlerini ve rapor düzeltmelerini bağımsız kanıtla karşılaştır. Yeni akış nesliyle tüketicileri uzlaştır.
+5. Yalnız tutarlı hesap, ölçülmüş kayıp ve dönüş süresi, yetkili karar, çalışan alım ve gönderimsiz kontrol sonrasında kademeli aç. Tekrar üretilemeyen sonuçları açık vaka olarak bırak.
+
+**Teslim paketi.** Sürüm ve şema kimlikleri, kapsama göre özellik matrisi, geçiş raporu, kullanıcı ve kapasite kanıtı, kalan kararlar, [genel rehber](../../../integrations/README.md), personel işletim kılavuzu, OpenAPI örnekleri, değişiklik notları ve geri dönüş provası birlikte verilir.

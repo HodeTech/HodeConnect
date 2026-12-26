@@ -1,0 +1,50 @@
+# Mevcut kısıtlar, yetkiler ve geçiş modeli
+
+**M4e-01…03 · 26 Aralık 2026 · Tasarım incelemesi.** [Faz](README.md) · [Karar önerisi](../../../decisions/0019-common-messaging.md) · [Kabul senaryoları](../../acceptance.md#m4e-plan). İnceleme tabanı `cd65a7c`. Aşağıda hedef olarak yazılan davranışlar uygulamaya eklenmedi.
+
+## M4e-01 · Kısıtı hangi düzeye taşıyoruz?
+
+| Mevcut bağ ve kanıt | Neyi karşılıyor? | v2 kararı ve sahibi |
+| --- | --- | --- |
+| [Üç gönderici ve şablon](../../../../src/messages/templates.ts), [sabit veri tipleri](../../../../src/messages/model.ts), [OpenAPI üzerinden eşleme](../../../../src/api/openapi.ts) | İlk üç işlemin parametre doğruluğu | Anahtar ve parametreleri uygulama tanımlar. Platform ortak tipleri ve teslimat sınıflarını yönetir |
+| [İki zorunlu çeviri, sabit konu, tek satır ve her alanı tam bir kez kullanma](../../../../src/messages/engine.ts) | Çıktı üretimini kolaylaştırıyor | Tek dille yayın, isteğe bağlı dil zinciri, çok satır, değişken konu ve bloklar. Yalnız ilgili bağlamda kaçış ve boyut kontrolü |
+| [Her dil ve profilde tek etkin ürün, 16 marka, 32 ürün, 64 izin](../../../../src/messages/catalog.ts), [64 özel ad](../../../../src/storage/editor.ts) | Bellekte arama ve çakışmayı sınırlıyor | Sahipli dizin, anahtar ve sözleşme sürümüne göre seçim, indeksli sayfalama. Aynı göndericide birden fazla eşzamanlı şablon. [Keşif](../../../../src/api/templates.ts) ve uygulama teklifi için sabit liste sınırları yerine sürümlü, sayfalanmış yetki seçimi. Sayfa boyu toplam kayıt sınırı oluşturmaz |
+| [Düzenleme yalnız geliştirme ve sentetik hedefte](../../../../src/messages/library.ts), [personel yetkisi geliştirmeye bağlı](../../../../src/platform/plan.ts) | Doğrulanmamış taslağın canlıya çıkmasını önlüyor | Yetkili ortamda düzenleme, ayrı önizleme ve yayın, hedefe özgü izinler. Ürünün gönderim anahtarıyla yönetim yapılamaz |
+| [Adresler, alternatifler ve destek adresi](../../../../src/access/registry.ts) | Sahiplik ve alan adı uyumu | Yönetici doğrulanmış adres havuzları ve yanıt profilleri tanımlar. Uygulama izinli profili veya adresi seçer. Tek seçim varsa otomatik doldurulur |
+| [Tek asıl, yalnız bildirimlerde dört CC ve dört BCC](../../../../contracts/openapi.yaml), [rota kontrolü](../../../../src/delivery/routing.ts) | Kopya gizliliği ve maliyet hesabı | İzinli sınıfta çoklu To, CC, BCC. Hassas tek alıcı akışı ve tekil sağlayıcı kanıtı sürer. Görünür liste paylaşımı açık seçimdir |
+| [Yedi günlük ileri tarih, sabit süre ve iş etiketleri](../../../../src/messages/model.ts) | Bayat içeriği ve kişisel veri sızıntısını azaltıyor | Sınıfa göre ayarlanabilir süre, takvim, etiket şeması ve iptal. Uygulamanın verdiği iş bitişi uzatılamaz |
+| [32 KiB JSON](../../../../src/api/http.ts), [128 KiB kodlanmış içerik beyanı ve görsel desteği kapalı](../../../../src/delivery/features.ts) | Kaynak tüketimi ve adaptör yeterliliği | Ortama göre ölçülmüş giriş, çıktı ve kaynak güvenlik sınırları. Ayrı dosya yükleme. Sağlayıcıya ve adaptöre uyumsuz özellik önceden görünür |
+| [Zorunlu hız ve bütçe](../../../../src/access/capacity.ts), [sabit teklif alanları](../../../../src/access/proposal.ts) | Maliyet ve sağlayıcı hesabı korunuyor | İşletme kotası varsayılan kapalı. [Yönetici kuralı ve rapor](usage.md) ayrı. Sağlayıcının fiili sınırları görünür |
+| [Tek üretim kapsamı](../../../../src/platform/plan.ts), [imzalı izinler](../../../../src/access/binding.ts) | Her ürünün kimlik ve sağlayıcı erişimini ayırıyor | Aynı makinede birden çok yalıtılmış uygulama. Ortak panelden sürümlü kurulum. Ürün başına ayrı kod ve elle dosya düzenleme gerektirmez |
+| [Belirsiz kabulü POST ile arama](../../../integrations/operations.md) | Yanıt kaybında ikinci gönderimi önlüyor | Okuma amaçlı niyet sorgusu, yarışan iptal ve kalıcı tekrar engeli. v1 toparlanma aynen sürer |
+| [Tek kapsamlı rapor](../../../../src/staff/report.ts) | Kapsam ve finans ayrımı | Yetkili uygulamalar, zaman, şablon ve sürüm bazında eğilim, detay ve karşılaştırma. Gerçek gönderim ile deneme ayrılır |
+
+**Sözleşmenin kaynağı.** v2 OpenAPI dosyası ortak zarfı, statüleri, hata sözlüğünü, anahtarları ve sürüm yollarını tanımlar. Her mesaj tipi için bu dosyaya yeni `oneOf` eklenmez. Kapsamdan keşfedilen imzalı yayın kaydı değişken şemasını ve kullanılabilir içerikleri taşır. [OpenAPI 3.1 şema kuralları](https://spec.openapis.org/oas/v3.1.1.html#schema-object) ile uyumlu, tanımlı bir JSON Schema alt kümesi kullanılacak. Konsol, form, örnek üretici ve sunucu aynı sürümden beslenecek. [v1 sözleşmesi](../../../../contracts/openapi.yaml) ve [şablon sözleşmesi](../../../../contracts/templates.openapi.yaml) aynen korunacak.
+
+## M4e-02 · Yönetici neyi değiştirebilir?
+
+| Kontrol | Yönetim yeri | Uygulamanın seçimi |
+| --- | --- | --- |
+| Kimlik ve hak | Uygulama ve ortam, API anahtarı yetkileri, iş yükü, yenileme, iptal, durdurma | Beklediği kapsamı teyit eder. İstekle uygulama değiştiremez |
+| Teslimat | İşlemsel, bildirim veya kimlik sınıfı, izinli rota, uygunluk, öncelik ve saatler | Kendi iş adını tanımlar. Yüksek öncelik için izinli sınıf gerekir |
+| Gönderen | Doğrulanmış adres, görünen ad, marka, yanıt hedefleri, izinli adresler ve varsayılanlar | Profil veya izinli adres, yetkili yanıt seçimi. Farklı doğrulanmış alan adlarına ayrı profil açılabilir |
+| İçerik | Yönetilen şablon, doğrudan metin, doğrudan HTML, hedefler, görseller, dosyalar ve alan sınıfları | İzinli biçim, şablon ailesi, sürüm, dil ve iş verileri |
+| Teslim zamanı ve kopyalar | Sınıf ve şablona göre kopya, görünür grup, planlama, bekleme ve son geçerlilik | İzinli alıcılar ve gerçek iş zamanı. Ürün uygunluk ve iptal bilgisinin sahibidir |
+| Kullanım ve maliyet | Kotasız başlat, isteğe bağlı kural ve bildirim seç. Yetkili tarifeyi sürümle | Etkin durumu okur. Başka ürünün tutarını veya kuralını göremez |
+| Kaynak ve sağlayıcı | Yetkili platform yöneticisi ölçülmüş kapasiteyi, sağlayıcı kanıtını ve teknik ayarı yönetir | Uyumsuzluğun nedenini görür. Sağlayıcı rolü, özel anahtar veya ağ kuralı alamaz |
+
+**Çözümleme sırası.** Doğrulanmış kurum/proje/uygulama/ortam → aynı kapsamdaki süreli iş yükü ve hak → yayımlanmış uygulama politikası → gönderici ve içerik yetkisi → sınıf koşulları → rota yeterliliği → güncel durdurma ve engeller. Her açık izin bir üst yetki içinde kalır. Varsayılan dil gibi tercihlerde istekteki izinli seçim, şablon ve uygulama sırası uygulanır. Çelişen zorunlu koşulları yayın öncesinde bildir. İptal her zaman geçerlidir. Bir seçim verilmediğinde tek geçerli varsayılan varsa onu kullan. Birden fazla olası gönderici ve varsayılan yoksa alan hatası ver.
+
+**Üç katmanı ayır.** İş kuralı panelden değişir. Teknik kaynak ayarı yetkili işletim ekranında doğrulanmış aralık, sağlık denetimi ve geri dönüşle değişir. Protokolün zorunlu davranışı, platform izolasyonu ve dış sağlayıcı sözleşmesi arayüzde gerekçesiyle görünür. Gönderim yetkisi, kimlik eşleşmesi, engel, son geçerlilik, tekilleştirme ve gizli kopya koruması kota kapatma işleminden etkilenmez.
+
+**Değişiklik protokolü.** Kapsam, sürüm, kaynak, gerekçe, önce/sonra farkı, etkilenen bekleyen işler, uygulanma zamanı ve geri dönüş bilgisi kaydedilir. Güncel sürüm koşuluyla yaz, işlem kimliğiyle sonucu sorgula. Yetkili admin kendi kapsamındaki rutin ayarı doğrudan uygular. İmzalı üst yetkiyi genişleten bir değişiklik önce yeni kurulum kararı ister. İçeriği yeniden derlemek için dağıtım anahtarı verilmez. Yayınlanan politika özeti, kesintisiz artan revizyon ve çevrimiçi iptal kaydı birlikte denetlenir. Devre dışı kalmış ve süresi geçmiş izinler eski önbellekle açılamaz.
+
+## M4e-03 · Veritabanı ve uyumluluk
+
+- **Kimlikler** tam kapsam ve değişmez yerel kimlikle anahtarlanır. Görünen ad güncellenebilir. Şablon ailesi, sözleşme sürümü, içerik sürümü, marka ve dosya sürümleri, gönderici profili, rota, izin ve kota politikası ayrıdır. İzin anahtarını serbest adların dize birleşiminden üretme. Ortak anahtarlar ve dış anahtarlar kapsama bağlıdır.
+- **Kabulde** tek niyet ile sıralı zarf satırlarını, API sürümünü, kesinleşen seçimleri ve rapor boyutlarını aynı işlemde sakla. Doğrudan içerik ve kişiye özel değerler şifreli, sonlu ömürlüdür. Raporlama için konu veya gövde saklama. Daha yeni içerik yayınlandığında eski işin çıktısı değişmemeli.
+- **Geçişte** [008](../../../../db/008.sql) kütüphanesini, [009](../../../../db/009.sql) sınıfa bağlı fonksiyonları, [011](../../../../db/011.sql) bağlarını, [rapor](../../../../db/reports.sql) ve [rol izinlerini](../../../../db/roles.sql) incele. `accounts` adına bağlı kapasite ayrımını güvenilir teslimat sınıfına bağla. Adres ve profil başına ortak maliyet anahtarlarını gerçek seçilen adresle karşılaştır. Mevcut kaydın iş amacı, özeti ve sürümü yeniden yorumlanmaz.
+- **İleri geçiş** sahibi yeni tabloları, indeksleri, korumalı görünümleri ve izinleri önce ekler. Uygulama, işçi, yayıncı, operasyon ve rapor rolünü ayrı sınar. Satır izolasyonunu hem kapsam hem yetkili bağlantı ile doğrular. Eski kayıtların yalnız kanıtlanabilen eşlemelerini kesintiden sonra sürdürülebilir işlemle aktarır. Sayı, özet, hak ve bekleyen tutar farklıysa yeni yazımları açmaz.
+- **Yayın sırası** önce iki biçimi de okuyabilen süreçler, sonra v2 yeteneği kapalı karşılaştırma, ardından seçili sentetik kapsamlarda v2 yazımıdır. Geri dönüşte yalnız yeni girişleri kapat, v2 kayıtlarını anlayan okuyucuları koru. [Eski anlık görüntüye dönüş](qualification.md) güncel iptal ve harcama bilgisi olmadan gönderimi açmaz.
+
+**Başlangıç testleri.** [API](../../../../test/api.test.ts), [katalog](../../../../test/catalog.test.ts), [özel erişim](../../../../test/private.test.ts) ve [yükseltme](../../../../scripts/upgrade-check.mjs). Temiz ve yükseltilmiş kurulumda aynı şablon adını iki kapsamda kullan. İptal, eski önbellek, salt okuma, kapsam değişimi, boş kurallar ve kaybolan güncelleme yanıtını sınayarak T61–64 kanıtını ekle.

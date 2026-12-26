@@ -1,0 +1,109 @@
+# Önerilen uygulama API’si ve teslimat akışı
+
+**M4e-08…10 · Tasarım örnekleri.** Örnekler henüz çalışmaz. Bugün [v1 entegrasyon standardı](../../../integrations/README.md) kullanılır. [Şablon örneği](content.md) · [Kotalar ve kullanım](usage.md) · [Faz](README.md)
+
+## M4e-08 · Kısa yol
+
+Özel bağlantıda mTLS, tek işlem hakkıyla eşleşen Bearer ve `X-HodeConnect-Expected-Scope` kullanılır. Kimlik tam kapsamı belirler. İstek içinde organizasyon adını tekrar yazmak gerekmez. Bu örneklerin her biri ayrı bir iş niyetidir. Gönderimde `Content-Type: application/json` ve kalıcı `Idempotency-Key` kullanılır.
+
+**Yönetilen şablon.** Yalnız bir geçerli varsayılan gönderici bulunduğunda aşağıdaki alanlar yeterlidir. Örnek yayın, Avusturya Almancası için Almancayı açıkça eşlemiştir.
+
+~~~json
+{
+  "to": [{ "address": "reader@example.org" }],
+  "template": {
+    "key": "report-ready",
+    "contractVersion": 1,
+    "locale": "de-AT",
+    "variables": { "title": "Monatsbericht", "count": 12 }
+  }
+}
+~~~
+
+**Uygulamanın kendi ürettiği metin.** İzinli profil altında ikinci gönderen seçilmiş. Dosya veya şablon oluşturmak gerekmez.
+
+~~~json
+{
+  "sender": { "profile": "service", "address": "updates@example.org" },
+  "to": [{ "address": "reader@example.org", "name": "Örnek Kullanıcı" }],
+  "replyTo": "service-desk",
+  "content": {
+    "locale": "tr",
+    "subject": "Dışa aktarma tamamlandı",
+    "text": "Raporunuz hazır.\nHesabınızdaki Raporlar bölümünden açabilirsiniz."
+  },
+  "reference": "export_042"
+}
+~~~
+
+`template` ve `content` birbirini dışlar. `channel` atlanırsa e-posta seçilir. Sınıf, şablon yayını veya yönetici tarafından tanımlanmış doğrudan gönderim profilinden gelir. Kullanıcı önceliği bir metinle yükseltemez. İstenirse `template.contentVersion` belirtilir. Atlanırsa etkin sürüm ve dil bir kez çözülür. Bu örneklerde olağan işlem sınıfının varsayılan geçerlilik süresi tanımlıdır. Kişiye özgü son geçerliliği olan akışlarda uygulama `expiresAt` vermelidir.
+
+| Önerilen işlem | İşlev ve sınır |
+| --- | --- |
+| `GET /v2/capabilities` | Etkin kapsam, sınıflar, gönderici varsayılanı, içerik yolları, kopya ve zamanlama, isteğe bağlı kota modu, teknik yeterlilik, politika sürümü ve kullanım engelleri |
+| `GET /v2/templates` ve tek sürüm ayrıntısı | İzinli profil, şablon, dil, içerik sürümleri, alan şeması ve sentetik örnek. Arama, imleç, güncel sürüm denetimi. Gönderim anahtarı taslak metinleri okuyamaz |
+| `POST /v2/messages/validate` | Gövdeyi aynı çözümleyiciyle denetle. Gerçek gönderim, engel listesi açıklaması, kayıt, rezervasyon ve maliyet yok. İçerik önizlemesi ayrı haktır. Gerçek kabul koşulları tekrar değerlendirilir |
+| `POST /v2/messages` | Tek niyetin sıralı alıcılarını atomik kabul et. `202` ile kalıcı kimlikler ve verilen kararlar dön. İstemci aynı iş için sürüm veya API yolu değiştirmez |
+| `POST /v2/submissions/lookup` | `messages.read` ve gövdede özgün niyet anahtarıyla salt okuma. Anahtarı URL’ye taşıma. Henüz bulunamaması geç gelen ilk kabulü dışlamaz |
+| `POST /v2/submissions/cancel` | `messages.cancel` ile özgün anahtara göre iptal. Henüz kayıt yoksa aynı kapsam ve anahtarda kalıcı engel bırak. Önceden devredilenler için ayrı sonuç |
+| `GET /v2/messages/{id}` ve `POST /v2/messages/{id}/cancel` | Tek alıcı durumunu ve revizyonunu oku veya iptal edilebilir zarfı durdur. Geç iptali başarı diye gösterme |
+| `GET /v2/events` | Yetkili kapsam, kararlı imleç, sıralı ve tekrar okunabilir olaylar. Nesil değişiminde [kurtarma](../../../integrations/events.md) uygulanır |
+
+İlk örnek için kısaltılmış hedef makbuz aşağıdadır. `recipients` istek sırasına bağlanır. Adresler yanıt içinde tekrar edilmez.
+
+~~~json
+{
+  "id": "sub_example01",
+  "acceptedAt": "2027-02-01T10:00:00Z",
+  "expiresAt": "2027-02-01T12:00:00Z",
+  "selection": {
+    "key": "report-ready",
+    "contractVersion": 1,
+    "contentVersion": 3,
+    "requestedLocale": "de-AT",
+    "resolvedLocale": "de",
+    "senderProfile": "service",
+    "policyRevision": 8
+  },
+  "recipients": [
+    { "role": "to", "index": 0, "messageId": "msg_example01", "state": "queued", "revision": 1 }
+  ]
+}
+~~~
+
+### Tekilleştirme, hata ve iptal
+
+Ürün iş kaydıyla birlikte özgün gövdeyi, API sürümünü, anahtarı, alıcı sırasını ve son zamanı güvenli çıkış kuyruğuna yazar. Tüm işlemler kapsam ve güncel hakla doğrulanır. Aynı anahtarla sorgu, kabul ve niyet iptali aynı kapsam kilidi altında işlemsel olarak sıralanır. Aynı gövdeye ilk makbuzu dön. Değişmiş gövde veya diğer API sürümü aynı anahtarla gelirse `409` ver. Anahtar değişimi erişimi yeniler, niyeti yenilemez. İçerik, zaman ve varsayılanlar tekrar hesaplanmaz.
+
+v2 saklama penceresi keşifte açıklanır. İki sürüm çalışırken v1’in gönderim yolunda da v2 niyeti veya iptal engeli öncelikle denetlenir. Sürüm bilgisi bulunmayan eski niyetler v1’e aittir. Eşleşme ve iptal engeli azami iş ömrü, desteklenen tekrar süresi ve ilgili açık denemeleri kapsar. Saklama sonrasında eski işi otomatik tekrar etme. İstemcinin ilk iş anahtarı ürün kaydında yaşamaya devam eder. v1’in [30 günlük mevcut tekrar protokolünü](../../../integrations/operations.md) koru.
+
+| Gözlem | Karar |
+| --- | --- |
+| `400/413/415/422` | Kararlı neden, alan yolu ve düzeltme yardımını göster. `422 locale_unavailable` için yalnız keşifteki izinli seçimleri sun. Kesin ret doğrulanırsa düzeltilmiş işi ayrı takip et |
+| `401/403/404` | İlgili erişimi ve kapsamı kontrol et. Başka uygulamaya ait kayıtları doğrulama. Kayıp kabul aramasındaki boş sonuçta iptal talebi varsa niyet engelini yaz |
+| `409` | Anahtar çakışması, geç iptal veya eski sürüm için farklı kod. Güncel durumu oku, otomatik yeni anahtar oluşturma |
+| `429/503` | Kaynağı ayır. Tanımlı geçici ret için `Retry-After` ve rastgele gecikme kullan. Duraklatma, iptal, son zaman ve işlem bütçesini gözet. Ağ geçidinin kesinlik taşımayan yanıtını belirsiz işle |
+| Yanıt kaybı, yarım makbuz, zaman aşımı | Salt okuma ile sorgula. Hâlâ izinli, süresi geçmemiş aynı niyet için aynı gövde ve anahtarı kullan. Hak geri çekilmişse gönderimi tekrarlama. İptal ve uzlaştırma yoluna geç |
+| Sağlayıcı sonucu `unknown` | Yeni devir yok. Rezervasyonu tut, geri bildirimi işle, bağımsız kanıtla uzlaştır. Yalnız kesin ve geçici reddedilmiş deneme tekrar edilebilir |
+| Olayda `410` veya geri yükleme | İlgili tüketiciyi durdur. İzlenen her mesajı uzlaştır. Geri yüklemede daha düşük revizyonu da kabul eden yeni nesil başlat. Tamamlanmış yan etkilerin iş anahtarları nesilden bağımsız kalır |
+
+Önerilen hata zarfı `{"code":"locale_unavailable","field":"/template/locale","requestId":"req_example01","retryable":false}` biçimindedir. Sunucu, alıcı veya gönderilen değeri yansıtmaz. [Mevcut istemci](../../../../scripts/integration/email.ts) korunur. Ayrı v2 istemcisi zaman aşımı, iptal, gövde doğrulama, giriş, ret, izleme ve olay örneklerini çalıştırır.
+
+## M4e-09 · Alıcı ve zaman seçimi
+
+- Tek To en kısa yoldur. Çoklu To için varsayılan `individual` her alıcıya yalnız kendi adresini gösterir. Farklı kişiselleştirme veya diller ayrı niyetlerdir. Ortak görünür grup için `visibility: "shared"` açıkça istenir. CC ve BCC bu modda yetkiye bağlıdır. Tekilleştirme tüm listelere uygulanır. Beklenmeyen görünürlükte doğrulama hatası dön.
+- Ortak modda To ve CC tüm zarflarda görünür. BCC içerik, başlık, başka alıcının saklanan verisi ve genel olaylarda yer almaz. Her kopya kendi dış zarfına sahiptir. Adres paylaşımı uygun değilse ayrı mod kullanılmalıdır. Engellenen veya iptal edilen alıcının ortak görünür başlıktaki adresinin kalabileceğini önizlemede göster.
+- Kimlik kodu ve kişisel belge gibi sınıflarda veri sahibinin tekil alıcı koşulunu uygula. Başka sınıflarda kopya ve yanıt yetkisini uygulama ve şablon düzeyinde yönet. Dönen yanıtı hedefleyecek profil ve gerçek posta kutusu doğrulanmış olmalıdır. Yanıt adresi gelen posta servisi kurmaz.
+- Adresin görünen adı Unicode olabilir. Alan adını desteklenen uluslararası biçimde değerlendir. [SES adres kuralları](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Destination.html) nedeniyle bu yolda ASCII dışı yerel kısmı dönüştürüp başka adrese gönderme. Dil, gösterim adı ve posta kutusu uyumluluğunu ayrı açıkla.
+- `sendAt` verilmezse ilk uygun anı, `expiresAt` verilmezse yalnız izinli sınıfın tanımlı varsayılanını kullan. Uygulama saat dilimini ve tatil kararını belirler. İletişim için kesin UTC anları saklanır. İzinli gönderim aralığı, gerçek son zaman, içerik ve dosya geçerliliği kesişmiyorsa kabul öncesi bildir. Bekleme veya tekrar son zamanı uzatmaz.
+- Ürün kendi şemasındaki işlem etiketlerini ve kişisel bilgi taşımayan referansını kullanabilir. Bunlar yetki, başlık, sınıf veya serbest metrik etiketi üretemez. Birden çok alıcının farklı içeriklerle ayrı sonuç aldığı toplu iş [M6-03](../06-service-mail/README.md) kapsamındadır.
+
+## M4e-10 · Kalıcı teslimat ve gözlem
+
+1. Şema ve kesin çıktı boyutunu kabul öncesi denetle. Son işlemde yetki, içerik ve hesaplama sürümü değiştiyse yeniden çöz veya çakışma bildir. Uzun derlemeyi kapsam kilidi altında yürütme.
+2. İşçi hazır zarfları uygulamalar ve sınıflar arasında adil seçer. Beklemede olan iş diğer kapsamları kilitlemez. Sağlayıcı hesabı için ortak hız ve paralellik, kullanıcı seçerse [kota](usage.md) uygulanır. Fiyat, gövde, başlık ve eklerin kodlanmış boyutu hesaba girer.
+3. Devirden hemen önce güncel durdurma, iptal, alıcı engeli, süre, dosya, izin ve rota denetlenir. Kesin gönderilmemiş girişimin rezervasyonunu bırak. Belirsizliği kesin ret olarak değerlendirme. Kapatılan şablonu başka içerikle veya farklı sağlayıcıyla değiştirme.
+4. Geri bildirim özgün rota, zarf, deneme ve sağlayıcı kimliğiyle eşleşir. Tekrarlı veya geç olaylar eski sonucu iki kez işleyemez. Alıcı kısıtlaması politika düzeyinde yayılır. Diğer uygulamalara engelin kaynağı açıklanmaz.
+5. Tüketici olayları dayanıklı yazar, bekleyen yan etkileri güncel durum revizyonundan bağımsız değerlendirir, sonra imleci ilerletir. Ortak akışta eski okuyucuyu bozabilecek alanlar ayrı v2 görünümünde kalır. Sürüm geçişinde itiraz ve kurtarma kayıtları kaybolmaz.
+
+**Test ve geri alma.** [Kabul](../../../../src/storage/admission.ts), [işçi](../../../../src/storage/dispatch.ts), [adaptör](../../../../src/delivery/ses/send.ts), [kopyalar](../../../../test/scoped-submission.test.ts), [çökme](../../../../test/crash.test.ts), [sağlayıcı](../../../../test/provider.test.ts) ve [geçiş](../../../../test/rollout.test.ts) için T62, T68 ve T70–73. Tutarsızlıkta ilgili v2 kabulünü durdur. Kimliği belirsiz işleri uzlaştır. Eski v1 yoluna otomatik tekrar gönderme.

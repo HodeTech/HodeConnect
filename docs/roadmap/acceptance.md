@@ -49,6 +49,35 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 
 **M3-01, M3-05 · T11, T14 · 25 December 2026.** [New read-only Stockholm observation](phases/03-ses/qualification.md#production-access-granted) supersedes the earlier denied status. SES granted regional access. Sender alignment, independent account isolation, recipient sources and field approval remain open.
 
+## M4e plan
+
+**26 Aralık 2026 · [M4e-01…17](phases/04e-messaging/README.md) · Planlandı.** T61–82, [önerilen v2 tasarımının](../decisions/0019-common-messaging.md) kabul ölçütleridir. Sonuç kaydı yoktur. [Deney yöntemini](phases/04e-messaging/qualification.md) kullan. Her sonuç için tarih, görev, inceleyen, revizyon, ortam, veri kümesi, ölçüm, eksik kanıt ve geri dönüş bağlantısını ekle. Teknik kabul, sağlayıcı uygunluğu ve canlı yayın kararlarını ayrı kaydet.
+
+| Senaryo | Uygulanacak deney | Beklenen gözlem |
+| --- | --- | --- |
+| T61 | Aynı profilde birden çok şablon, aynı isimle iki uygulama, eksik varsayılan ve değişen izin | Keşif, önizleme, kabul ve işçi aynı yetkili seçimi yapar. Yabancı kayıt görünmez. Belirsiz seçim alan hatasıdır |
+| T62 | v1 verisiyle ileri geçiş, iki API’de aynı niyet, eski okuyucu ve geri alma | Eski cevap, kimlik ve çıktı değişmez. Aynı anahtardan ikinci kabul, ücret veya devir çıkmaz. Uyumlu okuyucu bekleyen v2 kayıtlarını korur |
+| T63 | Adres ve marka ekle, kimliği yenile, iki ortamda aynı adı kullan, bir yetkiyi geri çek | Yalnız eşleşen kapsam ve doğrulanmış gönderen kullanılabilir. Diğer uygulama çalışır. Eski bağlantı yeni hak edinmez |
+| T64 | Sözleşme ve içerik sürümünü ayrı değiştir, iki editör kaydetsin, işçi eski yayını görsün | Çakışma görünür. Sabit içerik yeniden üretilebilir. Yeni sürüm kendiliğinden eski işlere uygulanmaz. İptal edilmiş izin kullanılamaz |
+| T65 | Yeni anahtar ve parametrelerle kod değişmeden yayınla. Eksik, fazla, iç içe, sıfır ve hatalı türleri dene | Panel, yönetim API’si, istemci ve sunucu aynı şemayı kullanır. Dönüştürme veya alan düşürme yok. Sorun alan yolu ile gösterilir |
+| T66 | Tek dil, alternatif kapalı ve açık, farklı yazı sistemi, para, çoğul, sağdan sola ve yeni çeviri | Çözüm deterministik, seçilen dil kaydedilmiş. İçerikte diller karışmaz. Bekleyen işin özgün dili korunur |
+| T67 | Çok satır, tekrarlı alan, dinamik konu, doğrudan içerik, HTML aktarımı ve izin dışı hedef | Geçerli metin korunur. İçerik izni ve hedef denetlenir. Önizleme dış istek yapmaz. Değişiklik açıkça görünür |
+| T68 | Varlık aktarımı, tarama kesintisi, desteklenmeyen rota, büyük MIME ve devir öncesi iptal | Uygun içerik tam teslim edilir. Uygunsuz dosya, başka kapsama ait varlık veya sessiz eksiz gönderim yok. Maliyet boyuta uyar |
+| T69 | Portal ve otomasyondan ayrı yetkilerle taslak, önizleme, yayın, kapatma ve geri alma | Taslak canlıyı değiştirmez. Değişiklik izi var. Hedef ortam yetkileri yeniden incelenir. Yayın sürümü ve önizleme eşleşir |
+| T70 | Kabul yanıtını kaybet, sorgula, aynı anda iptal et, süresi geçen işi ve eski anahtarı dene | Salt okuma yeni iş yaratmaz. İptal önce gelirse geç kabul engellenir. Kabul önce gelirse tüm zarfların kesin veya belirsiz sonucu izlenir |
+| T71 | Ayrı ve ortak To, CC, BCC, yinelenen adres, zamanlama, iptal ve süresi dolan izin | Görünürlük doğru. Kör kopya açıklanmaz. Atomik kabul ve alıcı başına sonuç vardır. Süresi dolmuş zarf gönderilmez |
+| T72 | Bir uygulama yoğun, diğeri zaman duyarlı. Kesin ret, belirsiz devir, gecikmiş kanıt | Adil çalışma, kesin ret sonrası doğru rezervasyon, belirsiz işte ikinci devir yok. Alıcı ve maliyet defteri uzlaşır |
+| T73 | Sırasız olay, kayıp imleç, daha düşük revizyonlu geri yükleme, önceden okunmuş durum | Yeni nesil doğru görünümü kurar. Bekleyen eylem kaybolmaz, tamamlanan eylem tekrarlanmaz. Eski imleç yeniden açılmaz |
+| T74 | Üçüncü uygulamayı rehberden ekle. İlk örneği, tek dilli editörü ve rapor filtrelerini dar ekranda ve klavyeyle dene | İlk sentetik kabul, tekrar ve olay ≤15 dakika. İkinci turda her görevde ≥%90 yardımsız başarı. Yanlış kapsam ve kayıp taslak sıfır |
+| T75 | Aynı makinede iki kapsam, servis yenileme, ayrı durdurma ve kesilen kurulum | Aynı yazılım imajı kullanılır. Diğer uygulama ve panel erişilebilir. Kaynaklar çoğalmaz, kimlikler karışmaz |
+| T76 | Rapor geciksin, sağlayıcı kanıtı kesilsin, bir şablonun hata oranı artsın | Gerçek sıfır, eski ve eksik veri ayrıdır. Bağımsız alarm ve doğru kapsamda müdahale görülür. Özel veri sızmaz |
+| T77 | Karma sürümlerle yük, kesinti, eski yedek ve sonradan kaldırılmış izinler | Kaynak tüketimi, gecikme, veri kaybı ve dönüş süresi ölçülür. Sonraki kararlarla uzlaşmadan gönderim açılmaz |
+| T78 | Yönetim imzasını, eksik adaptör yeterliliğini ve yalnız yerel kanıtı üretim adayı olarak değerlendir | Hiçbiri canlı yetki oluşturmaz. İlgili özellik kapalı. Sağlayıcı, ürün geçişi ve geri dönüş kararları ayrıdır |
+| T79 | Uygulamayı rakam girmeden oluştur. Kural kapalı, yalnız uyarı, uygula ve yeniden kapalı durumlarını panelden sırayla dene | Kotasız kullanımda ölçüm sürer. Uyarı gönderimi engellemez. Yalnız etkin kural sınırlar. Kod, SQL müdahalesi veya yeniden dağıtım gerekmez |
+| T80 | Son bir yer için yarış, ortak havuz, şablon ailesi, sürüm değişimi, kural azaltma ve dönem devri | Çift rezervasyon ve aşım yok. Önceki kullanım kaybolmaz. Takvim ve kayan zaman ayrıdır. Diğer kapsamlar bağımsız kalır |
+| T81 | Özel tarih ve dilimde birden çok uygulamayı, iki sürümü, doğrudan içeriği, tekrar ve kopyaları karşılaştır | Uygulama ve şablon toplamı, grafik, tablo ve CSV özdeş. Niyet, kabul, gönderim, teslimat ve denemeler ayırt edilir |
+| T82 | Yaz saati, geç şikâyet, eski kaydın temizlenmesi, özetin yeniden üretimi ve rapor sırasında rol kaybı | Dönem doğru düzeltilir. Tekrar hesaplama sonucu değiştirmez. Kısıtlı veri gösterilmez, yetkisiz indirme engellenir, eksik geçmiş açıkça işaretlenir |
+
 ## M4d plan
 
 25 December 2026 · M4d-02 · T49–51, T58–59 · [Applications browser rehearsal](phases/04d-application-access/portal.md) against the local portal after `7f3c0dd`. The synthetic directory, drafts, key rights, USD amounts, mobile sections and inventory outage are covered. Independent usability and field acceptance remain open.

@@ -1,0 +1,92 @@
+# İçerik, çoklu dil ve şablon yönetimi
+
+**M4e-04…07 · Tasarım.** [Faz](README.md) · [Gönderim örnekleri](delivery.md) · [Mevcut v1 editörü](../../../integrations/template-library.md). Hedef, tasarımcı ve sunucu geliştiricisinin aynı çıktıyı üretebilmesidir.
+
+## M4e-04 · Uygulama kendi şablonunu tanımlar
+
+Bir uygulama **Şablonlar → Yeni şablon** yolundan veya yetkili yönetim API’sinden başlar. Boş taslak, hazır bileşenler, içeriksiz kopya ve HTML içe aktarma seçenekleri bulunur. Şablon sahibi ekranda sabitlenir. Kullanıcı tanımı ve sürümleri başka ortama aktarabilir. Kaynak ortamdaki erişim izni, bağlantı, gerçek örnek değerler ve gizli bilgi taşınmaz.
+
+Örnek, bir ekibin yalnız Almanca başlattığı bildirimdir. İkinci bir ekip aynı adı farklı değişkenlerle kullanabilir. Aşağıdaki taslak şema örneği henüz servis tarafından kabul edilmez.
+
+~~~json
+{
+  "key": "report-ready",
+  "name": "Rapor hazır",
+  "class": "transactional",
+  "contractVersion": 1,
+  "variables": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["title", "count"],
+    "properties": {
+      "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+      "count": { "type": "integer", "minimum": 0 },
+      "note": { "type": "string", "maxLength": 800 }
+    }
+  },
+  "defaultLocale": "de",
+  "fallbacks": { "de-AT": ["de"] },
+  "translations": {
+    "de": {
+      "subject": "Bericht fertig · {{title}}",
+      "blocks": [
+        { "type": "heading", "text": "{{title}}" },
+        { "type": "paragraph", "text": "Anzahl der Einträge · {{count}}" },
+        { "type": "paragraph", "whenPresent": "note", "text": "{{note}}" }
+      ]
+    }
+  }
+}
+~~~
+
+- Şablon ailesi iş adıdır. **Sözleşme sürümü** parametre biçimi ve anlamını belirler. **İçerik sürümü** metin, dil, düzen ve sabit kaynakları bağlar. Kimlik ve anlam değişikliği, zorunlu alan ekleme, alan silme, tip veya sınır daraltma yeni sözleşme sürümü gerektirir. Değişken şeması değiştiğinde mevcut istemcinin sabitlediği sözleşme olduğu gibi kalır. Küçük düzenlemelerde yeni içerik sürümü yeterlidir.
+- Parametre editöründe ad, tür, açıklama, zorunluluk, izinli değer, örnek, biçim, hassasiyet, kullanılabileceği bağlamlar ve sınırlar bulunur. Metin, sayı, tamsayı, mantıksal değer, enum, yerel tarih, zaman, para, nesne ve sınırlı liste desteklenir. Para birimini ve küçük birimi ürün belirler. Hesaplama, vergi, kullanıcı izni ve kimlik doğrulama uygulamadadır.
+- Şema yayımlanırken desteklenen türler, derinlik, veri boyu, dizi ve çıktı büyümesi ölçülür. Döngüsel veya dış referans, serbest çalıştırılabilir ifade ve tanınmayan kural reddedilir. Bilinmeyen alan atılmaz, tipler sessizce dönüştürülmez. Hata değişkenin yolunu ve beklenen türü gösterir. Gerçek değeri taşımaz.
+- Alanlar konu, ön başlık ve içerikte yeniden kullanılabilir. İsteğe bağlı bir alan yoksa tanımlanmış varsayılan veya koşullu blok kullanılır. `0`, `false` ve eksik veri ayrıdır. Kullanılmayan isteğe bağlı parametre uyarıdır. Zorunlu gösterim, örneğin bir son tarih, tüm geçerli dallarda doğrulanır. Özet ekranında kod ve hassas alan kullanımı engellenir.
+- Yeni sözleşme eskisiyle birlikte seçilebilir. Her sözleşme için bir etkin varsayılan içerik, ayrıca seçilebilir sabit sürümler bulunabilir. Keşif dökümü onaylı örneği ve şema özetini verir. İstemci seçtiği sürüm artık kabul edilmiyorsa kendiliğinden diğerine geçmez.
+
+## M4e-05 · Dil ve yerelleştirme
+
+Dil etiketleri [BCP 47](https://www.rfc-editor.org/rfc/rfc5646.html) biçiminde doğrulanır. Tek bir çeviriyle yayın mümkündür. `de`, `fr-CA`, `ar` ve `zh-Hant` gibi değerler kaynak kodda bir listeye eklenmez. Aynı etiketin eşdeğer yazımları tek anahtara dönüştürülür. Yalnız harf büyüklüğü farklı iki çeviri sessizce birbirinin üzerine yazılamaz. Panel dili posta dilini belirlemez.
+
+| Girdi | Sonuç |
+| --- | --- |
+| İzinli ve yayımlanmış tam etiket var | Onu seç. İstek, çıktı ve etkin sürümü makbuza bağla |
+| `de-AT` istendi, yalnız `de` var | Şablonun onaylı eşlemesi açıksa `de` kullan ve bunu göster. Kesin eşleşme istenmişse `422 locale_unavailable` |
+| Dil verilmedi | Şablon, sonra uygulama varsayılanı. Varsayılan yok ve yalnız bir uygun dil varsa onu kullan. Belirsizse seçimi iste |
+| `zh-Hant` yok, `zh-Hans` var | Yazı sistemi veya ülke farkını kendiliğinden değiştirme. Açıkça izinli yol yoksa dur |
+| İstenen çeviri taslak, geri çekilmiş veya izin dışı | Yetki çekilmesini alternatif dil ile aşma. Mevcut işte dil değiştirme. Yetkisiz içeriğin varlığını açıklama |
+| Doğrudan içerik | Uygulama dili ve metni verir. HodeConnect çeviri yapmaz. Eşleme yalnız yönetilen şablonda uygulanır |
+
+Eşlemede [RFC 4647](https://www.rfc-editor.org/rfc/rfc4647.html) terminolojisini kullan. **Tam eşleşme** varsayılandır. Yönetici izinli alternatifleri sıralayabilir. Döngüyü, bulunmayan hedefi ve yetkisiz dil zincirini yayında durdur. Kimlik ve hukuki anlam taşıyan metinlerde alternatif dil kararı ayrıca görünür. Çözüm, kuyruğa girmeden sonlanır. Bir çeviri sonradan eklense de bekleyen işin dili değişmez.
+
+Aynı sürümdeki her dil konu, düz metin ve HTML bakımından tam olmalı. Eksik taslak diğer dillerin mevcut yayınını durdurmaz. İzinli alternatif bütün iletiye uygulanır. Paragraf bazında sessiz dil karıştırma yoktur. Dil, yazı yönü, çoğul biçimleri, uzun sözcükler, Latin olmayan adlar, karışık sayılar, yerel para ve tarih için örnekler üret. Yerel tarih alanı saat dilimi dönüşümüyle gün değiştirmez. Anlık zaman için ürünün bildirdiği IANA bölgesini kullan. Dil verisi ve biçimleyici sürümünü çıktıyla birlikte sabitle.
+
+## M4e-06 · İçerik seçenekleri
+
+| Ekip ihtiyacı | Desteklenecek yol | Kalıcı bağ |
+| --- | --- | --- |
+| Tasarım bilgisi olmadan marka uyumlu posta | Başlık, paragraf, liste, tablo, ayırıcı, düğme, görsel, üst ve alt bilgi blokları | Düzen, bileşen, marka ve çeviri sürümleri |
+| Var olan tasarımı getirme | HTML kaynağı veya dosya aktarımı, uyumluluk farkı, yan yana görünüm, düz metin düzenleme | Kabul edilmiş kaynak, temiz çıktı ve motor sürümü |
+| Uygulama kendi motorunda içerik üretiyor | Ayrı izinli doğrudan konu, metin ve isteğe bağlı HTML. Metin tek başına yeterli. HTML için erişilebilir metin eşdeğeri doğrulanır | Şablon zorunluluğu yok. Kesin çıktı şifreli ve süreli. Raporda “Doğrudan içerik” |
+| Marka görseli veya işlem belgesi | Kapsamlı varlık kitaplığı, logo ve satır içi resim. İsteğe bağlı dosya eki veya ürünün yetkili belge sayfası | Sabit dosya sürümü, özet, sahip, görünürlük ve son kullanım |
+
+**Üretim kuralları.** Ortak öğeleri sürümle. Tekrar ve koşulları sınırlı liste, alan varlığı, enum seçimi ve çoğul kurallarıyla ifade et. Betik, ağ çağrısı, dosya erişimi ve isteğe bağlı kod çalıştırma ekleme. Bağlama göre kaçış, izinli HTML ve CSS alt kümesi, kaynak denetimi ve görünür değişiklik raporu uygula. Önizlemeyi ağ ve etkileşim kapalı yalıtılmış bir belgede üret. Metindeki normal noktalama, e-posta adresi ve satır sonu tümden yasaklanmaz. Başlıkta satır sınırı ve hassas alan kuralı ayrıca uygulanır. [Bağlama uygun çıktı işleme](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html) editör ve önizleme için de geçerlidir.
+
+**Bağlantılar.** Yönetici uygulama ve ortam bazında doğrulanmış HTTPS köklerini, izinli yolları ve değişebilen parametreleri belirtir. Hem adlandırılmış hedef hem bu kuralları karşılayan doğrudan URL seçilebilir. Doğrulanan nihai hedef düğme, HTML ve düz metinde aynı olmalıdır. Serbest metindeki URL benzeri içerik için uyarı ver. Hedef politikası gereken yerde görünür bağlantı ve düz metin birlikte denetlenir. İstemcinin otomatik bağlantı oluşturmasını tamamen kontrol edemeyiz. Önizleme bağlantıyı açmaz. Tek kullanımlık kod, oturum belirteci veya özel link loga, konuya, örnek veriye ve rapora girmez. Hesap işlemi ürün tarafında geçerlilik ve kullanıcı eylemi denetimi gerektirir.
+
+**Dosyalar.** Gönderim isteğinde yerel yol veya rastgele ağ adresi yerine yetkili yükleme sonrası verilen `assetId` ve sürüm kullanılır. Karantina → gerçek tür, boyut, tarama ve sahiplik → kullanılabilir → süresi dolmuş veya geri çekilmiş. Görsel için boyut ve alternatif metin, belge için erişim, veri sınıfı ve gerekirse tek alıcı denetlenir. Boyut, tarama kapasitesi ve saklama ortamdan yönetilir. Tam kodlanmış MIME boyu hesaplanır. Kapasite, tarama veya sağlayıcı desteği yoksa dosya ile kabul edilmez. Sessizce eksiz gönderilmez. [SES satır içi ve ek biçimleri](https://docs.aws.amazon.com/ses/latest/dg/header-fields.html) için adaptör ve kopya yolunu ayrı kanıtla. Mevcut [sağlayıcı portu](../../../../contracts/provider.ts) bunu henüz taşımaz.
+
+Gönderilmiş ek geri çağrılamaz. Sonradan erişimi kesilmesi gereken belge için ürünün kimlik doğrulamalı sayfasını kullan. Geri çekilen dosya bekleyen işin devrini engeller. Süresi biten veri ile önizleme, tarama, geçici çıktı, yedek ve arşiv ömürlerini [veri planına](../../../engineering/data.md) ekle.
+
+## M4e-07 · Portal ve otomasyon
+
+1. **Liste** sahip uygulama ve ortamı, adı, amacı, mevcut sözleşmeyi, etkin içeriği, dil kapsamını, son değişikliği ve [kullanımı](usage.md) gösterir. Arama, filtreler, arşiv görünümü, kopyalama ve boş durumdan ilk taslak tek akıştadır.
+2. **Düzenle** sol tarafta yapı ve değişkenleri, ortada içeriği, sağda örnekli çıktıyı gösterir. Dar ekranda aynı işlevler sekmelere geçer. Değişken ekleme menüsü, tür ve örnek bilgisi, eksik alan bağlantısı, klavye ile sıralama, geri al, güvenli otomatik taslak kaydı ve son kaydedilme anı bulunur.
+3. **Önizle** masaüstü, mobil, sağdan sola, karanlık zemin, kapalı görseller ve düz metin görünüşleri sunar. Sentetik uzun, boş ve sınır değerleriyle konu, ön başlık, gönderen, yanıt, tüm dallar, hedefler ve boyut görünür. Bu görünümler gerçek posta istemcisi kabulünün yerini tutmaz.
+4. **Yayımla** hedef ortam, değişiklik farkı, çeviri durumu, etkilenen uygulamalar, eski işleri tüketme, yayını geri alma ve veri sınıfını gösterir. Taslağı kaydetmek yayını değiştirmez. Hedefte izin ve rota yeniden doğrulanır. Sürüm farkında çakışmayı göster, kullanıcının metnini koru ve yeniden birleştirmeye izin ver.
+5. **Yönet** taslak, yayın, yeni kabule kapalı, geri çekilmiş ve arşivlenmiş durumlarını ayırır. Geri dönüş yalnız uygun eski içeriği yeni yayın kararıyla seçer. Silme geçmişi veya iptal kaydını yok etmez. Bekleyen mesaj etkisi işlemden önce gösterilir.
+
+Panel ve otomasyon aynı işlemleri kullanır. Planlanan yönetim API’si aile oluşturma, şema ve sürüm okuma, taslak kaydetme, doğrulama, önizleme, içe/dışa aktarma, yayın, devre dışı bırakma, geri alma, arşivleme ve geçmişi kapsar. Yönetim otomasyonuna kapsamlı taslak hakkı ve gerekirse ayrı yayın hakkı verilir. Editörün yetki alanı uygulama ve ortamla sınırlıdır. Admin mevcut yetkisi içinde doğrudan yönetir. Gerçek test gönderimi önizlemeden ayrıdır ve normal kabul, maliyet ve denetimden geçer.
+
+**Kanıt ve geri alma.** [Kütüphane](../../../../test/library.test.ts), [katalog](../../../../test/catalog.test.ts), [editör](../../../../staff/editor.js) ve [personel](../../../../test/staff.test.ts) testlerine T64–69 ve T74 ekle. Aynı girişte önizleme, işçi ve arşivden üretilen içeriği karşılaştır. Uyumsuzlukta etkilenen yayını durdur, uygun sabit işleri tüket veya açıkça geri çek. Eski motoru, ilgili son iş ve geri yükleme dönemi bitmeden kaldırma.
