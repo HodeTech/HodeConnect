@@ -6,7 +6,7 @@
 
 **[M4d yerel uygulama ve saha kabulü](roadmap/phases/04d-application-access/README.md)** · [Uygulama ve Erişim Yönetimi](roadmap/phases/04d-application-access/portal.md) · [Hetzner ve kimlik](roadmap/phases/04d-application-access/infrastructure.md) · [DNS ve sağlayıcı seçimi](roadmap/phases/04d-application-access/providers.md) · [Kabul](roadmap/phases/04d-application-access/qualification.md)
 
-**[E-posta entegrasyonu](integrations/email.md)** · Kapsam, mTLS, çalışan istemci, örnek istekler, izinler, iptal, tekrar, olay tüketimi ve canlı geçiş.
+**[v1 pilotu](integrations/email.md) · [v2 e-posta API’si](integrations/v2.md)** · Kapsam, mTLS, çalışan istemci, örnek istekler, izinler, iptal, tekrar, olay tüketimi ve canlı geçiş.
 
 [**Güncel fazlar ve işler**](roadmap/README.md) · [**API’ye bağlan**](integration.md) · [**Operasyon müdahalesi**](runbooks/access.md)
 
@@ -27,7 +27,7 @@
 | Kontrollü geçiş | [M4 yerel uygulaması](roadmap/phases/04-rollout/implementation.md) · [Gönderim ve durdurma koşulları](runbooks/rollout.md) | Ürün ve alıcı izni, ayrı altyapı, maliyet ve doğrulanmış kurtarma |
 | Personel deneyimi | [Paneli çalıştır](runbooks/staff.md) · [Şablonları düzenle](integrations/template-library.md) · [M4b provaları](roadmap/phases/04b-console/implementation.md) | Bağımsız çok faktörlü giriş, kayıt saklama, gerçek fatura ve kullanıcı kabulü |
 | Teknik inceleme | [Temizlik, okuma ve işçi deneyleri](roadmap/phases/02-hardening/review.md) · [PR #4 incelemesi](roadmap/phases/04d-application-access/pr4-review.md) | [Ana dalın SonarCloud sonucu ve bağımsız yayın kontrolleri](roadmap/phases/02-hardening/operations.md#pr-4-merge) |
-| Uygulama sözleşmesi | [Altı uygulama işlemi](../contracts/openapi.yaml), [on şablon yönetim işlemi](../contracts/templates.openapi.yaml) ve [Türkçe konsol rehberi](integration.md#api-konsolu) | Gerçek ürünün çıkış kuyruğu, şablon onayı ve sürüm uyumu |
+| Uygulama sözleşmesi | [v2 OpenAPI](../contracts/v2.openapi.json) · [v1 için altı uygulama işlemi](../contracts/openapi.yaml), [on şablon yönetim işlemi](../contracts/templates.openapi.yaml) ve [Türkçe konsol rehberi](integration.md#api-konsolu) | Gerçek ürünün çıkış kuyruğu, kullanılıyorsa şablon onayı ve sürüm uyumu |
 | Servis ayrımı | [Ayrı roller, mTLS](runbooks/private.md), anahtar kapsamı ve satır politikaları | [Hedef ağ ve kimlik yönetimi](engineering/security.md) |
 | İş akışı | Tekilleştirme, planlama, iptal, olay günlüğü ve [süreç kesintileri](roadmap/phases/01-rest/implementation.md) | [Ürün tüketicisinde uzlaştırma](integrations/events.md) |
 | Operasyon | [Anahtar iptali ve durdurma](runbooks/access.md), [yalıtılmış kurtarma](runbooks/recovery.md) | [Bağımsız nöbet ve şifreli yedekten kurtarma onayı](runbooks/recovery.md) |

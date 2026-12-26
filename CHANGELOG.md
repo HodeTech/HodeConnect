@@ -4,6 +4,8 @@
 
 ### 27 December 2026 · M4e · PR 7 verification
 
+- **M4e-16 · [Integration review](docs/roadmap/phases/04e-messaging/qualification.md#entegrasyon-rehberlerinin-doğrulanması).** Exercise the published multilingual template and shared-recipient examples against OpenAPI and local mTLS. Clarify probe, retention, cancellation and recovery behavior.
+
 - **M4e-08, M4e-17 · [PR 7 quality review](docs/roadmap/phases/04e-messaging/review-7.md#sonar-91).** Make the [v2 expiry requirement](docs/integrations/v2.md) explicit in validation and admission. Simplify rendering, routing, quota checks and staff reports. No new default lifetime, migration or role grant.
 
 ### 26 December 2026 · M4e · Shared email delivery

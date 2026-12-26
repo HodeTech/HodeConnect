@@ -2,7 +2,7 @@
 
 **Sözleşme seçimi.** Ürün mimarisi, kalıcı işlem kaydı ve olay işleme kuralları iki sürüm için ortaktır. Bu sayfadaki HTTP örnekleri v1 içindir. [v2](v2.md) yetkisi verilen ürünlerde API yollarını, istek ve makbuz biçimini, iptal ve sorgu akışını v2 rehberinden alın. Şablonsuz kullanımda şablon, çeviri ve katalog adımlarını atlayın. Uygulama içerikten ve alıcı seçiminden sorumludur.
 
-**Ürün geliştiricisi ve kodlama ajanı için başlangıç noktası** · 26 Aralık 2026 · REST v1 ve v2
+**Ürün geliştiricisi ve kodlama ajanı için başlangıç noktası** · 27 Aralık 2026 · REST v1 ve v2
 
 Bu rehber bir ürünün arka ucuna işlemsel e-posta eklemek içindir. Örnek akış bir izleme durumunun değişmesiyle başlar. Kayıt, ödeme veya giriş kodu gibi akışlarda aynı bağlantıyı kullan, iş kurallarını ürününe göre belirle.
 
@@ -14,7 +14,7 @@ Bu rehber bir ürünün arka ucuna işlemsel e-posta eklemek içindir. Örnek ak
 
 | Hedef | Önce oku | Elinde olması gereken sonuç |
 | --- | --- | --- |
-| Ürün deposuna kod yazmak | Bu belge ve [e-posta protokolü](email.md) | Mevcut mimariye uyan adaptör, kalıcı kayıtlar, testler ve kontrollü açılış |
+| Ürün deposuna kod yazmak | Bu belge ve [v1](email.md) veya [v2](v2.md) protokolü | Mevcut mimariye uyan adaptör, kalıcı kayıtlar, testler ve kontrollü açılış |
 | Ağ ve kimliği kurmak | [Özel ağ, mTLS ve bağlantı kabulü](network.md) | Onaylı hedef, eş, kapsam, tek amaçlı kimlikler ve makbuzlar |
 | Mesajları takip etmek | [Olay sayfaları ve kurtarma](events.md) | Kesintiden devam eden ve bir işi ikinci kez uygulamayan tüketici |
 | Bir uygulama veya şablon kaydettirmek | [Ürün kaydı](onboarding.md) ve [teslim formu](template.md) | İş akışı, yetki, gönderici, içerik, bütçe ve sorumlular |
@@ -22,7 +22,7 @@ Bu rehber bir ürünün arka ucuna işlemsel e-posta eklemek içindir. Örnek ak
 | Sağlığı izlemek | [Gözlemlenebilirlik](observability.md) | Ölçümler, alarm koşulları, güvenli tanı ve kabul kanıtı |
 | Şablon oluşturmak | [Şablon oluşturma ve yayın](template-library.md) | Kaynaktan taslak, önizleme, doğru sürüm ve hedef ortam onayı |
 
-**Sözleşme kaynağı** · v1 için [contracts/openapi.yaml](../../contracts/openapi.yaml), v2 için [contracts/v2.openapi.json](../../contracts/v2.openapi.json). İstek ve yanıtları bu dosyadan üret veya doğrula. HodeConnect deposundaki `git rev-parse HEAD` değerini, kullandığın sözleşme sürümünü ve varsa kopyaladığın istemci revizyonunu ürün deposuna kaydet. Bir örnek ile sözleşme veya çalışan servis çelişirse otomatik olarak daha geniş yetkiye geçme. Farkı kaydet ve uyumlu sürümle çöz.
+**Sözleşme kaynağı** · v1 için [contracts/openapi.yaml](../../contracts/openapi.yaml), v1 şablon yönetimi için [templates.openapi.yaml](../../contracts/templates.openapi.yaml), v2 için [contracts/v2.openapi.json](../../contracts/v2.openapi.json). İstek ve yanıtları bu dosyadan üret veya doğrula. HodeConnect deposundaki `git rev-parse HEAD` değerini, kullandığın sözleşme sürümünü ve varsa kopyaladığın istemci revizyonunu ürün deposuna kaydet. Bir örnek ile sözleşme veya çalışan servis çelişirse otomatik olarak daha geniş yetkiye geçme. Farkı kaydet ve uyumlu sürümle çöz.
 
 ### Diğer depoya verilecek görev
 
@@ -38,13 +38,13 @@ Aşağıdaki metni ürün deposundaki geliştiriciye veya ajana ilet. HodeConnec
 4. Her kullanım için [teslim formunu](template.md) doldur. Ürün, platform ve içerik sorumlularının eksik kararlarını ayrı kaydet. Gerçek adres, gizli değer veya üretim makinesi ayrıntılarını herkese açık depoya koyma.
 5. Var olan sağlayıcı varsa geçişi iş akışı bazında yap. **Hangi sistemin göndereceğini ilk niyetle birlikte kaydet.** Yeni sürümün bayrağı değişse de başlamış işleri ilk seçilen sisteme göre uzlaştır.
 
-| Ürün olayı | Geliştirme örneği | Uygulamaya ait karar |
+| Ürün olayı | v1 geliştirme örneği | Uygulamaya ait karar |
 | --- | --- | --- |
 | İzleme durumu değişti | [Durum bildirimi](monitoring.md) · `alerts / monitor-change / 1` | Durum geçişi, abonelik, sıra ve bildirim süresi |
 | Kullanıcı giriş kodu istedi | [Kimlik](identity.md) · `accounts / sign-in-code / 1` | Kodu üretme, istek sınırı, kodu doğrulama ve önceki kodu geçersizleştirme |
 | Abonelik yenileme uyarısı | [Örnek faturalama](billing.md) · `billing / renewal-reminder / 2` | Abonelik durumu, tarih, hatırlatma kuralı ve iptal |
 
-Bunlar geliştirme ortamı örnekleridir. Aday şemaları çalışan API’ye yollama. Parola sıfırlama, fatura, davet gibi başka bir anlamı benzer gördüğün şablona sıkıştırma. [Yeni sözleşme sürecine](onboarding.md) taşı. HodeConnect teslimat sonucu giriş, ödeme veya kullanıcı doğrulaması yerine geçmez.
+Bu tablo v1 geliştirme ortamına aittir. v2 için isteğe göre doğrudan içerik veya [yönetilen şablon](template-library.md#v2-şablon-yönetimi) kullan. Aday şemaları çalışan API’ye yollama. Parola sıfırlama, fatura, davet gibi başka bir anlamı benzer gördüğün şablona sıkıştırma. [Yeni sözleşme sürecine](onboarding.md) taşı. HodeConnect teslimat sonucu giriş, ödeme veya kullanıcı doğrulaması yerine geçmez.
 
 ## 3. Ürün deposunda kurulacak yapı
 
@@ -105,7 +105,7 @@ node scripts/example.mjs incident
 
 ## 5. Özel bağlantıdan ilk mesaja
 
-[Ağ rehberindeki](network.md) teslim paketi gelmeden canlı uç çağırma. Aşağıdaki sıra farklı dil ve çatılar için aynıdır.
+[Ağ rehberindeki](network.md) teslim paketi gelmeden canlı uç çağırma. Bu bölümdeki altı işlem ve gövde kuralları v1 mesaj API’sine aittir. v2 kullanıyorsan [v2 işlem ve yetki tablosunu](v2.md#işlem-ve-yetki) uygula ve 6. bölümde ortak işçi akışıyla devam et.
 
 | İşlem | Tek amaçlı hak | Başarı ve kullanım |
 | --- | --- | --- |
@@ -118,7 +118,7 @@ node scripts/example.mjs incident
 
 **Her çağrıda** `Authorization: Bearer <ürün-anahtarı>` ve `X-HodeConnect-Expected-Scope: <kuruluş>/<proje>/<uygulama>/<ortam>` başlıklarını birer kez gönder. Açılı ayraçlı ifadeler yer tutucudur. Kapsamı dağıtım ayarından al. `X-Tenant-Id`, `X-Provider` gibi yönlendirme başlıkları ekleme. Özel erişimde mTLS ayrıca zorunludur. [İki adımlı denetim](network.md) için ayrılmış `X-HodeConnect-Probe` başlığını normal isteklerde gönderme.
 
-**Yalnız mesaj gönderiminde** `Content-Type: application/json` ve `Idempotency-Key` ekle. UTF-8 gövde en fazla 32.768 bayt. Sıkıştırma, tekrarlanan JSON anahtarı veya bilinmeyen alan kullanma. İptal dahil kalan beş işlemde gövde, `Transfer-Encoding` ve tekilleştirme başlığı gönderme. Bazı istemciler boş POST için otomatik `{}` üretir. Bunu kapat.
+**Bu altı v1 işleminden yalnız mesaj gönderiminde** `Content-Type: application/json` ve `Idempotency-Key` ekle. UTF-8 gövde en fazla 32.768 bayt. Sıkıştırma, tekrarlanan JSON anahtarı veya bilinmeyen alan kullanma. İptal dahil kalan beş işlemde gövde, `Transfer-Encoding` ve tekilleştirme başlığı gönderme. Bazı istemciler boş POST için otomatik `{}` üretir. Bunu kapat.
 
 ### Şablon ve gönderen seçimi
 
@@ -166,7 +166,7 @@ node scripts/example.mjs incident
 
 `Idempotency-Key` için örneğin 24 rastgele baytı dolgusuz base64url ile kodla. Anahtar 16–96 karakter olmalı ve yalnız `A-Z a-z 0-9 _ -` içermeli. E-posta, iş numarası veya kod kullanma. `reference` bir ilişkilendirme alanıdır. Tekilleştirme veya erişim kontrolü için kullanma. Şifreli gövdeyi sadece yetkili işçi okuyabilsin. Yeniden deneme ihtiyacı bitince kişisel veriyi ürünün saklama kararına göre temizle. Anahtar ve sonuç eşleşmesini tekrarları engelleyecek süre boyunca koru.
 
-**v2 eşlemesi.** Ayrıca niyet için `sub_` kimliğini ve `selection` kararını sakla. Her `recipients` satırındaki `role` ve `index` çiftini istek dizisiyle, `messageId` değerini alıcı kaydıyla eşleştir. Sonraki tekrar ve sorgular ilk makbuzu döndürür. Yeni mesaj durumunu daha eski bir makbuzla ezme.
+**v2 eşlemesi.** Ayrıca niyet için `sub_` kimliğini ve `selection` kararını sakla. Makbuz gönderici profilini verir. Belirli bir adres gerekiyorsa keşiften seçip hem `sender.profile` hem `sender.address` alanını özgün istekte sakla. Varsayılanlar teknik doğrulama ile kabul arasında değişebilir. Her `recipients` satırındaki `role` ve `index` çiftini istek dizisiyle, `messageId` değerini alıcı kaydıyla eşleştir. Sonraki tekrar ve sorgular ilk makbuzu döndürür. Yeni mesaj durumunu daha eski bir makbuzla ezme.
 
 ### Başarılı akış ve çökmeden dönüş
 

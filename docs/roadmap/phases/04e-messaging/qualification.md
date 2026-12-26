@@ -110,3 +110,9 @@ Bu komutlar bugünkü testlerin başlangıç noktasıdır. Yeni davranışları,
 Veri kümesinin tamamında bir milyon zarf vardı. Bu deney tek uygulamanın bir milyon kaydını, tam teslimat ve geri bildirim defterini veya 24 saatlik yükü ölçmez. Bağımsız geliştirici ve kullanıcı deneyi, hedef kapasite, saha yedeği, sağlayıcı ve ürün onayı bekleniyor.
 
 **Geri dönüş.** [Geçiş sırasını](../../../engineering/delivery.md#m4e-17--upgrade-from-service-011-and-staff-004) izleyin. Tutarsızlıkta ilgili kabul ve gönderimi durdurun. Şema 012 okuyucularını, taslakları, anahtarları, makbuzları ve iptal kayıtlarını koruyun. Yalıtılmış kopyada geri okuyup daha yeni olay ve kararlarla uzlaştırmadan teslimatı açmayın. Yönetim yayını onayı ürün yetkisi sağlamaz.
+
+### Entegrasyon rehberlerinin doğrulanması
+
+27 Aralık 2026 · Codex · M4e-16 · `0a22647` sonrası. [Ortak rehber](../../../integrations/README.md) ve doğrudan başvuruları [kimlik bağlama](../../../../src/access/binding.ts), [içerik](../../../../src/messaging/content.ts), [makbuz ve iptal](../../../../src/messaging/submission.ts), [temizlik](../../../../src/storage/retention.ts) ve [ölçümler](../../../../src/observability/metrics.ts) ile karşılaştırıldı. Örneklerin [OpenAPI denetimi](../../../../checks/contract.py) ve [yerel mTLS testi](../../../../test/integration.test.ts) çok dilli yayın, alternatif dil, kapatma, görünür kopyalar ve kabul öncesi iptal engelini kapsar.
+
+macOS, Node 22, PostgreSQL 16, sentetik sağlayıcı. `pnpm verify`, `pnpm test:integration` (7 test), `pnpm test:portal` ve `pnpm test:staff` geçti. Yerel eski katalog örneği de iki dilde ikinci sürümü keşfetti. Servis ve şema değişmedi. Geri dönüş bu belge ve kontrol değişikliğini geri almaktır. Ürün ortamı, yük, uzun süreli çalışma ve canlı teslimat kanıtları ayrı kalır.

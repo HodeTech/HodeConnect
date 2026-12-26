@@ -86,7 +86,7 @@ The response records durable responsibility. Only an authenticated delivery even
 
 Strict JSON, UTF-8, 32 KiB maximum before parsing. Reject duplicates, unknown fields, malformed numbers and invalid dates. Ignore no optional field silently. Apply a 128 KiB rendered UTF-8 budget and the tighter provider-encoded limit. Use contextual escaping, a plain-text alternative and header-safe display names. Reject unsupported character sets before dispatch.
 
-[Relavium draft fields](roadmap/relavium.md) are reviewed offline. They are absent from the v1 pilot. Keep v2 renewal unchanged, including its refusal of an extra USD field.
+[Relavium draft fields](roadmap/relavium.md) are reviewed offline. They are absent from the v1 pilot. Keep version 2 of the v1 `renewal-reminder` template unchanged, including its refusal of an extra USD field.
 
 ### Alert copies
 
@@ -132,10 +132,12 @@ Application errors use a stable envelope such as `{"code":"invalid_message","req
 
 ## Planned extensions
 
-Each requires a separate versioned proposal and tests. A batch endpoint expands to independent intents with per-item keys, validation and partial results. A file API issues scoped, single-purpose asset IDs after size, type and malware checks. A campaign endpoint requires consent evidence, audience snapshots, scheduled waves, opt-out links and a rate ceiling. An inbound API accepts verified provider events and resolves conversation aliases. An SMTP submission gateway, if justified for legacy applications, maps per-app credentials to a restricted template profile. None may bypass the admission ledger.
+Each requires a separate versioned proposal and tests. A batch endpoint expands to independent intents with per-item keys, validation and partial results. A campaign endpoint requires consent evidence, audience snapshots, scheduled waves, opt-out links and a rate ceiling. An inbound API accepts verified provider events and resolves conversation aliases. An SMTP submission gateway, if justified for legacy applications, maps per-app credentials to a restricted template profile. None may bypass the admission ledger.
 
-### Connection check without sending
+The [v2 asset upload](integrations/v2.md) already returns a scoped identifier at quarantine time in combined development mode. Only independently approved, unexpired assets can be attached. Production attachments remain disabled.
 
-Use the product backend, mTLS, its bearer credential and the independent scope assertion. Send `X-HodeConnect-Probe: pending` on `GET /v1/capabilities` only. Record the returned check UUID. Echo it in the same header on `GET /v1/templates` for a writer or `GET /v1/capabilities` for a reader. No message is created. A `409` means no matching usable check or a stale or consumed step. Inspect the [portal result](runbooks/staff.md) before opening a new check. Log only the receipt, sanitized status and request ID. Keep raw tokens and private keys out of logs.
+## v1 connection check without sending
+
+After the operator starts the check, use the product backend, mTLS, its bearer credential and the independent scope assertion. Send `X-HodeConnect-Probe: pending` on `GET /v1/capabilities` only. Record the returned check UUID. Echo it in the same header on `GET /v1/templates` for a writer or `GET /v1/capabilities` for a reader. No message is created. A `409` means no matching usable check or a stale or consumed step. Inspect the [portal result](runbooks/staff.md) before opening a new check. Log only the receipt, sanitized status and request ID. Keep raw tokens and private keys out of logs.
 
 M4d-13 · [Selecting a registered sender address](integrations/email.md#aynı-profilden-birden-çok-adres) extends the structured sender. If the template advertises `senderAddresses`, choose one exact entry in `sender.address`. Keep the address in every replay. Single-address profiles retain the existing request shape.

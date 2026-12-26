@@ -1,6 +1,8 @@
 # Katalog dağıtımı, izin iptali ve geri dönüş
 
-**M2c · Yerel geliştirme.** Bu prosedürü yalnız yalıtılmış geliştirme ortamında uygulayın. Platform mühendisi dağıtımı yürütür. Ürün ve içerik sahipleri metni ve hedefi, güvenlik sorumlusu izin ve veri kapsamını inceler. M2c-05, 07 ve 08 kanıtları tamamlanmadan üretime çıkılmaz.
+**M2c · REST v1 · Yerel geliştirme.** Bu prosedürü yalnız yalıtılmış geliştirme ortamında uygulayın. Platform mühendisi dağıtımı yürütür. Ürün ve içerik sahipleri metni ve hedefi, güvenlik sorumlusu izin ve veri kapsamını inceler. M2c-05, 07 ve 08 kanıtları tamamlanmadan üretime çıkılmaz.
+
+[v2 yönetilen şablonları](../integrations/template-library.md#v2-şablon-yönetimi) kendi kapsamlarında yayımlanır. v2 doğrudan içerik yolunda bu katalog kurulumu gerekmez.
 
 ## 0.7.0 · Kapsam geçişi
 

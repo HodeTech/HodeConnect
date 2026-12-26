@@ -37,6 +37,7 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Ürün işlemi ve kalıcı kayıt yeri, aynı anahtarın korunması, saklama ve silme | … |
 | Zaman aşımı, deneme sınırı, belirsiz sonuç, iptal ve süre sonrası sorgu | … |
 | v2 için özgün niyet anahtarıyla arama, iptal ve her alıcıya ait sonuçların eşlemesi | … |
+| v2 için kabul öncesi iptal engeli, kabul sonrası ilk makbuz ile güncel durum ayrımı, geç gelen yanıt testi | … |
 | Olay tüketicisi, imleç ve nesil kaydı, tekil eylem anahtarı, kurtarma sahibi | … |
 | Takip göstergeleri, durdurma koşulu, mevcut mesajları uzlaştırma ve geri alma | … |
 

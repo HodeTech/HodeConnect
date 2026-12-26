@@ -1,6 +1,6 @@
 # Ürün sunucusundan özel API’ye güvenli bağlantı
 
-**Sürümü önce seçin.** Bu rehberdeki ağ ayrımı, mTLS ve anahtar saklama kuralları her iki API için geçerlidir. Bağlantı denetiminde yazıcı v1 için şablonları, [v2](v2.md) için iki kez yetenekleri sorgular. Şablonsuz kullanım v2’de desteklenir.
+**Sürümü önce seçin.** Bu rehberdeki ağ ayrımı, mTLS ve anahtar saklama kuralları her iki API için geçerlidir. Bağlantı denetiminde yazıcı v1 için önce yetenekleri sonra şablonları, [v2](v2.md) için iki kez yetenekleri sorgular. Şablonsuz kullanım v2’de desteklenir.
 
 [Ürün entegrasyonuna dön](product.md) · [Teslim formu](template.md) · [Platform kurulum kılavuzu](../runbooks/private.md) · [Bağlantı kabulü](../roadmap/phases/04d-application-access/qualification.md)
 
@@ -50,7 +50,7 @@
 4. Ürün DNS’i verilen tam API adını yalnız ilgili özel girişe çözer. TLS bağlantısında aynı adı kullan. Dış WireGuard uç noktasını, özel IP’yi, paneli veya kimlik sağlayıcısını REST kökeni olarak yazma. Personel DNS çözümleyicisinin ürüne açık olduğunu varsayma. Gönderenin MX, SPF ve DKIM kayıtları [ayrı bir platform sürecidir](../roadmap/phases/04d-application-access/providers.md).
 5. Sonucu işçinin çalışacağı ağ alanı ve hizmet kullanıcısı ile doğrula. Ağ sorumlusu eşin el sıkışmasını ve onaylı rotayı, uygulama ekibi özel DNS sonucunu, TLS ve aşağıdaki iki çağrıyı kontrol eder. Operatör bilgisayarından panelin açılması ürün yolunu doğrulamaz. ICMP yanıtı kabul koşulu değildir.
 
-**Birden fazla ürün.** Tam sunucu şablonunda bir ürün eşi, [üretim planında](../../src/platform/plan.ts) dağıtım başına tek kapsam vardır. İkinci uygulamaya ilk ürünün eşini, sertifikasını veya anahtarını dağıtma. Platform önce ayrı kapsam, giriş ve yayın düzenini doğrulamalıdır. Birden çok kapsam için [yerel kurulum planı](../roadmap/phases/04e-messaging/experience.md#ayrı-ürün-süreçlerinin-ana-makine-planı) her ürünü ayrı sürece ve ayrı dinleme portlarına eşler. Genel şablondaki 3100 yalnız örnektir. Özel girişte kaynak adresi ve SNI birlikte doğrulanır. Plan üretmek tünel, DNS, HAProxy kuralı veya ürün erişimi açmaz.
+**Birden fazla ürün.** Tam sunucu şablonunda bir ürün eşi, [üretim planında](../../src/platform/plan.ts) dağıtım başına tek kapsam vardır. İkinci uygulamaya ilk ürünün eşini, sertifikasını veya anahtarını dağıtma. Platform önce ayrı kapsam, giriş ve yayın düzenini doğrulamalıdır. Birden çok kapsam için [yerel kurulum planı](../roadmap/phases/04e-messaging/experience.md#ayrı-ürün-süreçlerinin-ana-makine-planı) her ürünü ayrı sürece ve ayrı dinleme portlarına eşler. Genel şablondaki 3100 yalnız örnektir. Üretilen çok ürünlü girişte kaynak adresi ve SNI birlikte doğrulanır. [Tek ürünlü HAProxy şablonu](../../infra/host/haproxy.cfg) sabit TCP hedefine iletir, ürünler arasında SNI ile seçim yapmaz. Plan üretmek tünel, DNS, HAProxy kuralı veya ürün erişimi açmaz.
 
 ## 3. Özel HTTPS ve uygulama kimliği
 

@@ -52,9 +52,85 @@ Göndericinin `GET /v2/capabilities` yanıtında `content` listesinde `template`
 
 `templates.manage` ayrı bir hizmet kimliğidir. Gönderici listesini bu anahtarla alamazsınız. İzinli sınıfı yazma kimliğinin keşfinden veya uygulama yöneticisinden öğrenin. Tasarım kaynağı ve önceki sürümler veritabanında açık metindir. Kişisel bilgiyi, parolayı veya gerçek örnek veriyi kaynakta, varsayılanlarda ya da koşul sabitlerinde tutmayın. Her dilde koşulsuz içerik bırakın. Önizleme değişkenleri ve metni sınar. Seçilen başlıklar, dosyalar ve tüm alıcılarla ayrıca gönderim doğrulaması yapın.
 
-Değişiklikte `operation` olarak yeni bir UUID verebilirsiniz. Ağ kesilirse aynı kimlik, işlem numarası ve gövdeyle tekrar edin. Değişen istek için `409` beklenir. Yazma yanıtı `key`, `contractVersion`, `contentVersion`, `revision` ve `action` alanlarını içerir. `list` ile son taslak ve `publishedVersion` ayrımını izleyin. `history` için `key` ve `contractVersion` gönderin. Yanıtta `history` ve `more` vardır. Sonraki sayfa için son `revision` değerini `before` olarak verin. Aktör hizmet kimliğidir. Panelde insan aktörünü işlem kaydıyla eşleştirin.
+`draft`, `publish`, `disable` ve `archive` işlemlerinde `operation` olarak yeni bir UUID verebilirsiniz. Ağ kesilirse aynı kimlik, işlem numarası ve gövdeyle tekrar edin. Değişen istek için `409` beklenir. Yazma yanıtı `key`, `contractVersion`, `contentVersion`, `revision` ve `action` alanlarını içerir. `list` ile son taslak ve `publishedVersion` ayrımını izleyin. `history` için `key` ve `contractVersion` gönderin. Yanıtta `history` ve `more` vardır. Sonraki sayfa için son `revision` değerini `before` olarak verin. Aktör hizmet kimliğidir. Panelde insan aktörünü işlem kaydıyla eşleştirin.
 
 `disable` ve `archive` bekleyen sürümleri geri çeker. Sonraki işçi taramasında veya devir kontrolünde durumun değiştiğini doğrulayın. Sağlayıcıya devredilmiş ileti geri çağrılamaz. Arşiv sonrasında aynı sözleşme sürümünü yeniden kullanmayın.
+
+### Çok dilli örnek
+
+Bu örnekte yazıcı keşfinde `notification` sınıfında `service` profili, yönetilen içerik ve varsayılan geçerlilik süresi var. Kendi kapsamınızda izinli profili kullanın. Varsayılan süre yoksa aşağıdaki gönderime `expiresAt` ekleyin. Önce düzenleyici kimliğiyle `POST /v2/template-library` için şu taslağı hazırlayın.
+
+~~~json
+{
+  "action": "draft",
+  "revision": 0,
+  "definition": {
+    "key": "summary",
+    "name": "Özet",
+    "contractVersion": 1,
+    "class": "notification",
+    "profiles": ["service"],
+    "defaultLocale": "tr",
+    "fallbacks": {"en-GB": ["en"]},
+    "variables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "amount", "lines"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1},
+        "amount": {"type": "integer", "currency": "TRY", "scale": 2},
+        "lines": {
+          "type": "array", "maxItems": 5,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["name"], "properties": {"name": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "translations": {
+      "tr": {"subject": "Özetiniz", "blocks": [
+        {"type": "heading", "text": "{{title}}"},
+        {"type": "list", "repeat": "lines", "text": "{{item.name}}"},
+        {"type": "paragraph", "text": "Toplam {{amount}}"}
+      ]},
+      "en": {"subject": "Your summary", "blocks": [
+        {"type": "heading", "text": "{{title}}"},
+        {"type": "list", "repeat": "lines", "text": "{{item.name}}"},
+        {"type": "paragraph", "text": "Total {{amount}}"}
+      ]}
+    }
+  }
+}
+~~~
+
+1. Önce `action=preview` ile yalnız `definition`, aşağıdaki `template.variables` değerini `variables` olarak ve `locale` alanını üst düzeyde gönderin. Her iki dilde başlığı, listeyi ve tutarı kontrol edin. `scale: 2` ile `1234` kuruş, seçilen dile göre 12,34 TL olarak biçimlenir.
+2. Taslağı kaydedin. İlk yanıtta iki sürüm de 1 ise aynı yönetim yoluna şu yayın isteğini gönderin.
+
+~~~json
+{"action":"publish","key":"summary","contractVersion":1,"revision":1,"contentVersion":1}
+~~~
+
+3. Yazıcıyla `GET /v2/templates/summary/1` sonucunda etkin sürümü kontrol edin. Şu gövdeyi önce `POST /v2/messages/validate` ile sınayın. Ardından [kabul adımlarını](v2.md#işlem-ve-yetki) izleyin.
+
+~~~json
+{
+  "sender": {"profile": "service"},
+  "to": [{"address": "reader@example.org"}],
+  "template": {
+    "key": "summary", "contractVersion": 1, "contentVersion": 1, "locale": "en-GB",
+    "variables": {"title": "Q1", "amount": 1234, "lines": [{"name": "A & B"}]}
+  }
+}
+~~~
+
+Dil belirtilmezse `tr` seçilir. `en-GB` için açık geçiş kuralı `en` çevirisini seçer. `template.exactLocale: true` bu geçişi kapatır ve örnekte `422 locale_unavailable` döner. Diğer diller için de geçişleri ayrı tanımlayın.
+
+**Yeni alan ve görsel ekleme**
+
+- Nesneleri `additionalProperties: false` ile tanımlayın. Alan adları `[A-Za-z][A-Za-z0-9_]{0,63}` biçimindedir. `Object.prototype` üzerindeki adlar ayrılmıştır. Yer tutucuda boşluk bırakmayın. Listelerde `maxItems` için 1–1000 arasında bir değer verin. `repeat` içindeki `item.name` her satırın kendi alanıdır. İsteğe bağlı bir alanı gösteren bloğa `whenPresent` ile alan yolunu verin. `sensitive: true` olarak tanımlanmış alanı konu satırında veya `when` koşulunda kullanmayın. Bu işaret, uygulama günlüklerini maskelemez.
+- Bloklarda `text` zorunludur. Düğme ve görsel için ayrıca `url` verin. Örneğin `{"type":"image","text":"Logo","url":"https://example.org/logo.png"}`. Marka genelinde `brand` için `name`, `color` (`#336699` gibi) ve isteğe bağlı `logo` tanımlayabilirsiniz. Dış bağlantı ve görsellerin güveni, mahremiyeti ve erişilebilirliği uygulamanın sorumluluğundadır. Yerleşik görseller için [dosya koşullarını](v2.md#ekler-ve-satır-içi-dosyalar) kontrol edin.
+- Değişkenler yönetilen HTML çıktısında kaçışlanır. Yönetilen `html` alanında özniteliksiz `p`, `br`, `strong`, `em`, `h1`–`h6`, `ul`, `ol`, `li`, `table`, `tr`, `td`, `th`, `div`, `span`, `b` ve `i` kullanılabilir. `blocks` ile `html` birlikte verilirse bloklar önce gelir. Açık `text` değeri otomatik düz metnin yerini alır. Kendi HTML tasarımını doğrudan göndermek isteyen uygulama, keşifte izinliyse `content.html` kullanabilir.
 
 ## v1 kütüphanesi
 

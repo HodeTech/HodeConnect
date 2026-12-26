@@ -6,6 +6,8 @@
 
 [Kopyalı bildirimde](../integration.md#uygulama-ve-kopyalar) aynı `reference` altında birden çok bağımsız mesaj olabilir. v1 yanıtında asıl `id` ve her kopyanın kimliğini, v2 makbuzunda `recipients[]` içindeki her `messageId` değerini `role` ve `index` ile ayrı sakla. `sub_` ile başlayan niyet kimliğini mesaj kimliği gibi kullanma. Olayları `message.id` ile eşleştir. Bir kopyanın teslim edilmesi asıl mesajın teslim edildiğini göstermez. Alıcıya özel eylemlerde kalıcı ürün işlem kimliğine ürünün alıcıya ait işlem kimliğini dahil et. Tüm bildirim için tek seferlik eylemleri kopya başına tekrarlama.
 
+**Olay geçmişi ile makbuz süresi ayrıdır.** [Temizlik](../../src/storage/retention.ts) ortak akışın başından itibaren en az yedi günlük kesintisiz eski kayıtları silebilir. v2 `retentionDays` değerini olay okuma aralığı olarak kullanma. Kesinti bütçeni bu pencereden kısa tut. İmleç silinen bölümde kaldıysa aşağıdaki `410` uzlaştırmasını uygula.
+
 ## Ne zaman ve nasıl oku?
 
 Kalıcı teslimat takibi ve dış eylemler için aynı uygulama kapsamında düzenli okuma yapan bir arka plan işçisi çalıştır. Gönderim yanıtını bekleyen kullanıcı isteğini olay döngüsüne bağlama. Olaylar uygulama ve ortam düzeyindedir. Bir son kullanıcı tüm akışı görmemeli.

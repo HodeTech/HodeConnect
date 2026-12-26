@@ -51,7 +51,7 @@
 | M4e-13 | local | UX ve entegrasyon. Kurulum sihirbazı, geliştirici konsolu, örnek istemciler ve sentetik posta kutusu | T50, T58, T69, T74, T83, T84 | [Deneyim](experience.md) |
 | M4e-14 | blocked | Altyapı ve erişim. Tek kurulumdan çok uygulama işletimi, özel ağ, kimlik, bağımsız durdurma ve devir | T52, T54, T59, T63, T75 | [İşletim](experience.md) |
 | M4e-15 | local | Destek, finans ve operasyon. Teslimat geçmişi, ölçümler, uyarılar ve gider uzlaştırması | T13, T23, T27, T28, T72, T73, T76 | [Tanı](experience.md) |
-| M4e-16 | blocked | Test, UX ve operasyon. Bağımsız entegrasyon, yük, sürüm birlikte çalışması ve yalıtılmış kurtarma | T16, T17, T60, T62, T74, T77, T80, T82, T83, T84, T85 | [Doğrulama](qualification.md) |
+| M4e-16 | blocked | Test, UX ve operasyon. Bağımsız entegrasyon, çalıştırılan rehber örnekleri, yük, sürüm birlikte çalışması ve yalıtılmış kurtarma | T16, T17, T60, T62, T74, T77, T80, T82, T83, T84, T85 | [Doğrulama](qualification.md) |
 | M4e-17 | blocked | Yayın ve ürün. Geçiş paketi, tanımlı yetenekler, kontrollü açılış, geri alma ve kanıt teslimi | T14, T19, T35, T75, T77, T78 | [PR 7, Sonar ve saha ayrımı](review-7.md) |
 
 ## Sıra ve sorumluluk sınırları

@@ -90,7 +90,7 @@ Release controller · hm_platform oturumunda tek işlemde `select set_config('hc
 
 ## M4d-10…12
 
-**Bağlantı.** Uygulamalar içinde Bağlantı bölümünde kayıtlı kimliği seç. Kapsamı ve iş kaydını doğrula. Ürünün mTLS ortamında `pnpm mail:check --probe` çalıştır. İki dakika içinde aynı nesille alınan makbuzu yenilenmiş ekranda karşılaştır. İşlem okuma ve yazma kimliklerini ayırır. Kontrol kimliği ve UTC zamanı tek başına teslimat yetkisi vermez. Otomatik ürün yardımcısı kurulmadığında komutu ürün sunucusundan çalıştırmak gerekir.
+**Bağlantı.** Uygulamalar içinde Bağlantı bölümünde kayıtlı kimliği seç. Kapsamı ve iş kaydını doğrula. Denetimi başlat. Ürünün mTLS ortamında [kayıtlı API sürümüne göre](../integrations/network.md) v1 için `pnpm mail:check --probe`, v2 için `pnpm mail:check --probe-v2` çalıştır. İki dakika içinde aynı nesille alınan makbuzu yenilenmiş ekranda karşılaştır. İşlem okuma ve yazma kimliklerini ayırır. Kontrol kimliği ve UTC zamanı tek başına teslimat yetkisi vermez. Otomatik ürün yardımcısı kurulmadığında komutu ürün sunucusundan çalıştırmak gerekir.
 
 **Müdahale.** Ayrı operatör rolüyle `pnpm control status <kapsam>` çalıştır. Aynı kapsam, sıra ve kayıtla `pnpm control stop <kapsam> <sıra> <iş-kaydı>` erişimi kapatır. Sadece sertifika için `pnpm control certificate <kapsam> <sıra> <iş-kaydı> <sertifika-kimliği>` kullan. Anahtar iptali için revoke, geçici gönderim duraklatması için pause geçerlidir. Özet kimlikler doğrulayıcı değildir. Personel dizini kaybında aynı bağımsız operatör yolu gereklidir. İptali ayrıca kasaya, CA ve VPN'e uygula. Yeni devirleri ve sürmekte olanları ayır, gecikmiş kanıtları almaya devam et. Arşive ve dış alarma durumu ilet.
 

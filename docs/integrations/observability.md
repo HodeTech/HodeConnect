@@ -64,6 +64,8 @@ Bir deneme tekrarlandığında HTTP sayacı artar. Aynı `202` ikinci kez geldi�
 
 ## 3. Alarm koşulları ve ilk müdahale
 
+Boş akışta imleç sabit kalabilir. Her başarılı sayfa işleminde son kayıt zamanını da güncelle. Alarmı bu zamanın yaşına bağla. Okuma gecikmesini, sayfa işleme hatalarını ve bekleyen ürün eylemlerini ayrı izle.
+
 Devreye almadan önce her iş sınıfı için geçerlilik süresi, kabul hedefi, okuma sıklığı, izin verilen gecikme, deneme bütçesi, kimlik yenileme payı ve alarm sahibini [teslim formuna](template.md) yaz. Aşağıdaki göreli koşulları bu değerlerle yapılandır. Verilen örnek eşikler hizmet garantisi oluşturmaz.
 
 | Koşul | Öncelik ve sahibi | İlk işlem ve kapanış kanıtı |
@@ -72,7 +74,7 @@ Devreye almadan önce her iş sınıfı için geçerlilik süresi, kabul hedefi,
 | Kabul belirsizliği veya `unknown` | Her olayda inceleme · ürün operasyonu | Etkilenen niyeti tut. Kimlik ve geri bildirimle sonucu çöz. İnceleme süresi aşılırsa nöbetçiye yükselt |
 | En eski bekleme kabul hedefini geçti veya son tarihe kalan süre bir denemeyi karşılamıyor | Acil · ürün işçisi sahibi | Kuyruğu, yeniden denemeleri ve kapasiteyi incele. Süresi geçenleri ayır. Kuyruk yaşı hedefe dönmeli |
 | Tekrarlanan `429` veya `503` ve büyüyen kuyruk | Yükselen · çağıran ekip, gerekirse platform | Eşzamanlılığı düşür, `Retry-After` uygula. Kapasite ve duraklatma kararını doğrula |
-| Okuyucu hiç başlamadı, son kayıt örneğin üç okuma aralığıdır ilerlemiyor veya `410` alındı | Acil · olay tüketicisi sahibi | Konumu koru, [kurtarmayı](events.md) çalıştır. Yeni kayıt, kapanan boşluklar ve tekil eylemler kanıtlanmalı |
+| Okuyucu hiç başlamadı, örneğin üç okuma aralığı boyunca başarılı sayfa kaydı yok veya `410` alındı | Acil · olay tüketicisi sahibi | Konumu koru, [kurtarmayı](events.md) çalıştır. Yeni kayıt, kapanan boşluklar ve tekil eylemler kanıtlanmalı |
 | Geri dönüş, şikâyet veya engel sayısı olağan seviyeyi geçti | Ürün ve teslimat sorumlusu | Etkilenen akışı sınırla. Alıcı kaynağını ve izni kontrol et. Engeli aşma |
 | Bitiş zamanına kalan süre, yenileme ve geri dönüş için ayrılan süreden az | Platform ve ürün altyapısı | [Kimlik yenileme](network.md) başlat. Yeni bağlantı doğrulanmalı ve eski erişim kapanmalı |
 | Ölçüm kaynağı kayboldu veya işçi beklenirken hiç veri yok | İzleme sorumlusu | Son ölçüm zamanını ve işçi yaşam sinyalini kontrol et. Eksik seriyi sıfır hata olarak yorumlama |

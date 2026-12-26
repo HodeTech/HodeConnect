@@ -446,12 +446,14 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
   };
   const client = (right: string) =>
     createMailClient({ ...config, token: tokens[right]! }).v2;
-  const json = Array.from(
-    readFileSync("docs/integrations/v2.md", "utf8").matchAll(
-      /~~~json\n([\s\S]*?)\n~~~/g,
-    ),
-    (m) => JSON.parse(m[1]!),
-  );
+  const examples = (guide: string) =>
+    Array.from(
+      readFileSync("docs/integrations/" + guide + ".md", "utf8").matchAll(
+        /~~~json\n([\s\S]*?)\n~~~/g,
+      ),
+      (m) => JSON.parse(m[1]!),
+    );
+  const json = examples("v2");
   const sample = json.find((x) => x.content?.text && x.to);
   assert.ok(sample);
   const lab = spawn("python3", ["-I", "scripts/integration/local-v2.py"], {
@@ -540,6 +542,90 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
       .filter((e) => e.message.state === "delivered")
       .map((e) => e.message.id),
     [first, second],
+  );
+
+  await t.test(
+    "multilingual library example, exact locale and withdrawal",
+    async () => {
+      const library = examples("template-library");
+      const draft = library.find((x) => x.definition?.key === "summary"),
+        publish = library.find(
+          (x) => x.action === "publish" && x.key === "summary",
+        ),
+        message = library.find((x) => x.template?.key === "summary");
+      assert.ok(draft && publish && message);
+      const { template } = message;
+      for (const [locale, chosen, subject] of [
+        ["tr", "tr", "Özetiniz"],
+        [template.locale, "en", "Your summary"],
+      ]) {
+        const view = await edit({
+          action: "preview",
+          definition: draft.definition,
+          locale,
+          variables: template.variables,
+        });
+        assert.equal(view.locale, chosen);
+        assert.equal(view.subject, subject);
+        assert.match(view.html, /A &amp; B/);
+        assert.match(view.text, /12[,.]34/);
+      }
+      const op = { ...draft, operation: randomUUID() };
+      const saved = await edit(op);
+      assert.equal(saved.revision, 1);
+      assert.deepEqual(await edit(op), saved);
+      const published = await edit(publish);
+      assert.equal(published.revision, 2);
+      await assert.rejects(
+        write.validate(
+          JSON.stringify({
+            ...message,
+            template: { ...template, exactLocale: true },
+          }),
+        ),
+        { status: 422, code: "locale_unavailable" },
+      );
+      await send(message);
+      await edit({
+        action: "disable",
+        key: template.key,
+        contractVersion: template.contractVersion,
+        revision: published.revision,
+      });
+      await assert.rejects(write.validate(JSON.stringify(message)), {
+        status: 422,
+        code: "template_unavailable",
+      });
+    },
+  );
+
+  await t.test(
+    "shared recipients, immutable receipt and pre-admission cancellation",
+    async () => {
+      const shared = json.find((x) => x.visibility === "shared");
+      assert.ok(shared);
+      const cancel = client("messages.cancel");
+      const body = JSON.stringify(shared),
+        key = randomToken();
+      assert.equal((await write.validate(body)).recipientCount, 3);
+      const receipt = await write.submit(key, body);
+      const result = await cancel.cancel(key);
+      assert.ok("results" in result);
+      assert.equal(result.id, receipt.id);
+      assert.deepEqual(
+        new Set(result.results.map((m) => m.id)),
+        new Set(receipt.recipients.map((r) => r.messageId)),
+      );
+      assert.ok(result.results.every((m) => m.state === "cancelled"));
+      assert.deepEqual(await read.lookup(key, body), receipt);
+      const blocked = randomToken();
+      assert.deepEqual(await cancel.cancel(blocked), { cancelled: true });
+      assert.deepEqual(await read.lookup(blocked, body), { cancelled: true });
+      await assert.rejects(write.submit(blocked, body), {
+        status: 409,
+        code: "cancelled",
+      });
+    },
   );
 });
 

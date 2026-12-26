@@ -495,3 +495,5 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 **26 Aralık 2026 · Codex · M4e-07, M4e-15…17 · `1676baf` sonrası.** T28, T74 ve T78 için [ek denetimler](phases/04e-messaging/review-7.md#ikinci-doğrulama) ilk hata sayacını, büyük tasarım listesini ve birden çok sayfada yayın kanıtını kapsar. Yerel sonuçlar canlı kullanım izni vermez.
 
 **27 Aralık 2026 · Codex · M4e-08, M4e-17 · `0b13a70` sonrası.** T71 için varsayılan geçerlilik süresiyle zamanlama, açık bitiş zamanı ve iki alanın da olmadığı durumda ret [REST düzeyinde sınandı](../../test/messaging.test.ts). T61–65, T71–72, T74, T79–82 ve T84 için [Sonar incelemesi ve yerel kapsam](phases/04e-messaging/review-7.md#sonar-91) saha kabulünü değiştirmez.
+
+**27 Aralık 2026 · Codex · M4e-16 · `0a22647` sonrası.** T64–66, T70–71, T74, T83–84 için [rehber ve örnek doğrulaması](phases/04e-messaging/qualification.md#entegrasyon-rehberlerinin-doğrulanması) yerel kanıt ekler. T73 için olay saklama, eski imleç ve yeni nesil prosedürü incelendi. Hedef ortam kararı değişmedi.

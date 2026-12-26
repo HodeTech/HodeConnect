@@ -34,9 +34,23 @@ def address_pattern(validator, pattern, value, schema):
         return
     yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, value, schema)
 v2_validator = validators.extend(Draft202012Validator, {"pattern": address_pattern})
+def check_v2_example(schema, value):
+    v2_validator({"components": v2["components"], "$ref": "#/components/schemas/" + schema},
+                 format_checker=FormatChecker()).validate(value)
+
 for value in v2["components"]["schemas"]["Submission"]["examples"]:
-    v2_validator({"components": v2["components"], "$ref": "#/components/schemas/Submission"},
-                           format_checker=FormatChecker()).validate(value)
+    check_v2_example("Submission", value)
+
+for guide in ("v2", "template-library"):
+    content = (root / "docs/integrations" / (guide + ".md")).read_text().split("## v1 kütüphanesi")[0]
+    for block in MarkdownIt().parse(content):
+        if block.type != "fence":
+            continue
+        if block.info == "json":
+            value = json.loads(block.content)
+            check_v2_example("TemplateCommand" if "action" in value else "Submission", value)
+        elif block.info == "http" and block.content.startswith("HTTP/1.1 202 "):
+            check_v2_example("Receipt", json.loads(block.content.split("\n\n", 1)[1]))
 
 # Python's re does not implement the ECMA Unicode character classes in
 # staff labels. Preserve the three accepted categories for this one rule.
