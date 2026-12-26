@@ -135,6 +135,33 @@ function priorRevision(c: Request["command"]) {
 function recoverableAction(action: string) {
   return ["quota", "trialSend", "designWrite"].includes(action);
 }
+async function requireTrialAccess(work: Work | undefined) {
+  if (!(await work?.studioAccess())?.testing) throw new Denied(403, "testing");
+}
+async function operationResult(
+  db: DB,
+  id: string,
+  person: string,
+  scope: string | null,
+  hash: string,
+  action: string,
+): Promise<Response | { retry: true } | undefined> {
+  const prev = (await db.query("select * from operation where id=$1", [id]))
+    .rows[0];
+  if (prev) {
+    if (
+      prev.actor !== person ||
+      prev.scope !== scope ||
+      prev.fingerprint !== hash
+    )
+      throw new Denied(409);
+    // A new attempt must carry the same authenticated actor, scope, body
+    // and operation ID. Only commands with downstream deduplication replay.
+    if (prev.state === "pending" && recoverableAction(action))
+      return { retry: true };
+    return { body: prev.result ?? { state: prev.state } };
+  }
+}
 export class Service {
   constructor(
     private readonly pool: Pool,
@@ -472,32 +499,23 @@ export class Service {
     const c = r.command,
       id = r.operation!,
       hash = fingerprint(r);
-    const prev = (await db.query("select * from operation where id=$1", [id]))
-      .rows[0];
-    if (prev) {
-      if (
-        prev.actor !== a.person ||
-        prev.scope !== scope ||
-        prev.fingerprint !== hash
-      )
-        throw new Denied(409);
-      // A new attempt must carry the same authenticated actor, scope, body
-      // and operation ID. Only commands with downstream deduplication replay.
-      if (prev.state === "pending" && recoverableAction(c.action))
-        return { retry: true };
-      return { body: prev.result ?? { state: prev.state } };
-    }
+    const priorOperation = await operationResult(
+      db,
+      id,
+      a.person,
+      scope,
+      hash,
+      c.action,
+    );
+    if (priorOperation) return priorOperation;
     const actor = { ...logActor(a), scope };
     const target = auditTarget(c, scope ?? a.person);
     const ticket = "reason" in c ? c.reason : "self";
     const prior = priorRevision(c);
     if (!["extend", "close", "switch"].includes(c.action))
       await ensureSettled(db, scope, c.action === "stop");
-    if (
-      c.action === "trialSend" &&
-      (!scope || !(await this.work.get(scope)?.studioAccess())?.testing)
-    )
-      throw new Denied(403, "testing");
+    if (c.action === "trialSend")
+      await requireTrialAccess(scope ? this.work.get(scope) : undefined);
     if ("confirm" in c) {
       if (c.confirm !== scope) throw new Denied();
       await db.query(
@@ -562,8 +580,7 @@ export class Service {
           !permitted(a.role, c.action, scope)
         )
           throw new Denied();
-        if (c.action === "trialSend" && !(await work.studioAccess()).testing)
-          throw new Denied(403, "testing");
+        if (c.action === "trialSend") await requireTrialAccess(work);
         sent = true;
         body = await work.run(c, a.role, a.person, id);
       } catch (e) {

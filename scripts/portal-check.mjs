@@ -1166,6 +1166,27 @@ async function run() {
         await page.locator("#menu").click();
       await click(page, "Message tracking");
     }
+    async function checkReportRole(page, name) {
+      if (name === "finance")
+        await page.getByText("Period costs", { exact: true }).waitFor();
+      else {
+        await page.locator("details.breakdown").waitFor();
+        assert.equal(await page.locator(".invoice").count(), 0);
+        assert.equal(
+          await page.getByText("Open finance", { exact: true }).count(),
+          0,
+        );
+      }
+      assert.equal(
+        (await page.locator("details.breakdown").count()) > 0,
+        name === "operations",
+      );
+      assert.equal(
+        await page.locator('nav [data-name="controls"]').count(),
+        Number(name === "operations"),
+      );
+      if (name === "operations") await checkOperations(page);
+    }
     async function checkRoles() {
       for (const name of ["operations", "finance", "editor", "support"]) {
         const page = await visit(name, 390);
@@ -1175,25 +1196,7 @@ async function run() {
         );
         await click(page, "English");
         if (name === "operations" || name === "finance") {
-          if (name === "finance")
-            await page.getByText("Period costs", { exact: true }).waitFor();
-          else {
-            await page.locator("details.breakdown").waitFor();
-            assert.equal(await page.locator(".invoice").count(), 0);
-            assert.equal(
-              await page.getByText("Open finance", { exact: true }).count(),
-              0,
-            );
-          }
-          assert.equal(
-            (await page.locator("details.breakdown").count()) > 0,
-            name === "operations",
-          );
-          assert.equal(
-            await page.locator('nav [data-name="controls"]').count(),
-            Number(name === "operations"),
-          );
-          if (name === "operations") await checkOperations(page);
+          await checkReportRole(page, name);
         }
         if (name === "support" || name === "operations")
           await page.getByLabel("Message ID", { exact: true }).waitFor();

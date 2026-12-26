@@ -12,8 +12,7 @@ const [app] = registry(
 );
 if (
   !process.send ||
-  !app ||
-  app.route.type !== "sink" ||
+  app?.route.type !== "sink" ||
   scope(app) !== "hodetech/sample/backend/development" ||
   new URL(process.env.HC_DB!).hostname !== "127.0.0.1"
 )

@@ -264,10 +264,8 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
   const actor = credentialId(c.key.sha256);
   const operation = "operation" in op ? op.operation : undefined;
   const hash = operation ? digest(canonicalize(op)) : undefined;
-  if (operation) {
-    const receipt = await previousEdit(t, operation, actor, hash!);
-    if (receipt) return receipt;
-  }
+  const receipt = operation && (await previousEdit(t, operation, actor, hash!));
+  if (receipt) return receipt;
   const draft = op.action === "draft" ? design(op.definition) : null;
   const { key, contractVersion } = op.action === "draft" ? draft! : op;
   parse(version, contractVersion);

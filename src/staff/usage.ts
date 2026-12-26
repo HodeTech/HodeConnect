@@ -348,12 +348,11 @@ export async function usage(
     } = await db.query("select history_from from hm_stream where scope=$1", [
       s,
     ]);
+    const historyOffset = q.basis === "admitted" ? 30 * 86400000 : 0;
     const earliest = new Date(
       Math.max(
         +asOf - 30 * 86400000,
-        stream?.history_from
-          ? +stream.history_from - (q.basis === "admitted" ? 30 * 86400000 : 0)
-          : -Infinity,
+        stream?.history_from ? +stream.history_from - historyOffset : -Infinity,
       ),
     );
     const report = await series(db, s, q, role, totalsOnly);

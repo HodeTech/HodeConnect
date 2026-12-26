@@ -49,8 +49,9 @@ def address_pattern(validator, pattern, value, schema):
         return
     yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, value, schema)
 v2_validator = validators.extend(Draft202012Validator, {"pattern": address_pattern})
+SCHEMA_REF = "#/components/schemas/"
 def check_v2_example(schema, value):
-    v2_validator({"components": v2["components"], "$ref": "#/components/schemas/" + schema},
+    v2_validator({"components": v2["components"], "$ref": SCHEMA_REF + schema},
                  format_checker=FormatChecker()).validate(value)
 
 for value in v2["components"]["schemas"]["Submission"]["examples"]:
@@ -113,7 +114,7 @@ for response in command["responses"].values():
 if library["info"]["version"] != spec["info"]["version"]:
     raise ValueError("Template library release metadata disagree")
 for name, schema in library["components"]["schemas"].items():
-    shape = {"components": library["components"], "$ref": "#/components/schemas/" + name}
+    shape = {"components": library["components"], "$ref": SCHEMA_REF + name}
     for example in schema.get("examples", []):
         Draft202012Validator(shape, format_checker=FormatChecker()).validate(example)
 for path, item in library["paths"].items():
@@ -148,7 +149,7 @@ checker = FormatChecker()
 
 
 def accepts(name, item, expected=True):
-    schema = {"components": spec["components"], "$ref": "#/components/schemas/" + name}
+    schema = {"components": spec["components"], "$ref": SCHEMA_REF + name}
     errors = list(Draft202012Validator(schema, format_checker=checker).iter_errors(item))
     if (not errors) != expected:
         raise ValueError(f"{name} expected valid={expected}, got {len(errors)} errors")

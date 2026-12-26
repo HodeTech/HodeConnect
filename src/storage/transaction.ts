@@ -174,6 +174,25 @@ async function beginScopedTransaction(
     [s],
   );
 }
+async function readStream(
+  db: PoolClient,
+  s: string,
+  app: App,
+  check: string,
+  read: boolean | "snapshot",
+) {
+  const { rows } = await db.query<
+    CatalogState & { floor: string; key_check: string; safety: boolean }
+  >(
+    "select safety,floor,key_check,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,history_from from hm_stream where scope=$1" +
+      (read ? "" : " for update"),
+    [s],
+  );
+  if (rows[0]?.key_check !== check) throw new Error("Master key mismatch");
+  if (rows[0].safety !== (app.sharedSafety ?? false))
+    throw new Error("Safety domain mismatch");
+  return rows[0];
+}
 export class Transactions {
   constructor(
     private readonly pool: Pool,
@@ -272,19 +291,10 @@ export class Transactions {
       const check = this.vault.tag(s, "key-check", "v1");
       if (!read && (!this.deployment || this.deployment.role === "api"))
         await this.initializeStream(db, app, s, check, initializeOnly);
-      const { rows } = await db.query<
-        CatalogState & { floor: string; key_check: string; safety: boolean }
-      >(
-        "select safety,floor,key_check,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,history_from from hm_stream where scope=$1" +
-          (read ? "" : " for update"),
-        [s],
-      );
-      if (rows[0]?.key_check !== check) throw new Error("Master key mismatch");
-      if (rows[0].safety !== (app.sharedSafety ?? false))
-        throw new Error("Safety domain mismatch");
+      const catalog = await readStream(db, s, app, check, read);
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
-        catalog: rows[0]!,
+        catalog,
         committed: [],
         replay: false,
         db,
@@ -292,7 +302,7 @@ export class Transactions {
         now: this.deployment
           ? await primaryTime(db, this.clock)
           : new Date(this.clock()),
-        floor: rows[0]!.floor,
+        floor: catalog.floor,
       };
       const result = await action(tx);
       await db.query("commit");

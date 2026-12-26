@@ -210,6 +210,18 @@ async function ruleWait(
     throw new Problem(422, "quota_request_too_large");
   return r.measure === "accepted" ? admissionWait(t, r, recipients) : 0;
 }
+async function requireHistory(t: Tx, r: Rule) {
+  if (!t.catalog.history_from || r.direct || r.key) return;
+  const { params, start } = windowOf(t, r);
+  const { rows } = await t.db.query(
+    "select " + start + " as boundary, $1::text as scope",
+    params.slice(0, -1),
+  );
+  const coverage =
+    +t.catalog.history_from - (r.measure === "accepted" ? 30 * 86400000 : 0);
+  if (+rows[0].boundary < coverage)
+    throw new Problem(503, "unavailable", undefined, 60);
+}
 export async function quota(
   t: Tx,
   meta: Dimension,
@@ -227,18 +239,7 @@ export async function quota(
   let retry = 0;
   for (const r of parse(rules, row.rules)) {
     if (r.mode !== "enforce" || !match(r, meta, t.now)) continue;
-    if (t.catalog.history_from && !r.direct && !r.key) {
-      const { params, start } = windowOf(t, r);
-      const { rows } = await t.db.query(
-        "select " + start + " as boundary, $1::text as scope",
-        params.slice(0, -1),
-      );
-      const coverage =
-        +t.catalog.history_from -
-        (r.measure === "accepted" ? 30 * 86400000 : 0);
-      if (+rows[0].boundary < coverage)
-        throw new Problem(503, "unavailable", undefined, 60);
-    }
+    await requireHistory(t, r);
     if (cost === undefined) {
       retry = Math.max(retry, await ruleWait(t, r, recipients, admission));
     } else if (r.measure !== "accepted") {

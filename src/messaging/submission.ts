@@ -36,11 +36,13 @@ import { quota } from "./quota.js";
 import { capacity, capacityKey } from "../access/domains.js";
 // Only the domain can use international labels. Restrict it to DNS input
 // before URL conversion so a URL delimiter cannot silently change a mailbox.
+const localPart =
+  /^(?=.{1,64}@)[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@/u;
+const domain =
+  /(?!-)(?!.*(?:\.-|-\.)|.*-$)[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+$/u;
 const destination = z
   .string()
-  .regex(
-    /^(?=.{1,64}@)[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@(?!-)(?!.*(?:\.-|-\.)|.*-$)[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+$/u,
-  )
+  .regex(new RegExp(localPart.source + domain.source, "u"))
   .describe(
     "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion.",
   )
@@ -300,6 +302,23 @@ async function recheck(
   }
   return { due, end };
 }
+async function heldTags(
+  t: Tx,
+  jobs: { tags: string[]; previousTags: string[]; previous: string }[],
+  recipientTags: string[],
+) {
+  const holds = await t.db.query<{ tag: string; held: boolean }>(
+    `with ordered as materialized (select distinct unnest($1::text[]) tag order by 1)
+    select tag,public.hm_check(array[tag]) held from ordered
+    union all select recipient,true from hm_suppression where scope=$2 and recipient=any($3::text[])`,
+    [
+      jobs.flatMap((j) => [...j.tags, ...j.previousTags]),
+      t.s,
+      [...recipientTags, ...jobs.map((j) => j.previous)],
+    ],
+  );
+  return new Set(holds.rows.filter((x) => x.held).map((x) => x.tag));
+}
 export async function submitV2(
   t: Tx,
   c: Caller,
@@ -345,17 +364,7 @@ export async function submitV2(
     tags: safetyTags(app, sender.address, x.to.address, vault),
   }));
   const recipientTags = jobs.map((j) => j.recipient);
-  const holds = await t.db.query<{ tag: string; held: boolean }>(
-    `with ordered as materialized (select distinct unnest($1::text[]) tag order by 1)
-    select tag,public.hm_check(array[tag]) held from ordered
-    union all select recipient,true from hm_suppression where scope=$2 and recipient=any($3::text[])`,
-    [
-      jobs.flatMap((j) => [...j.tags, ...j.previousTags]),
-      t.s,
-      [...recipientTags, ...jobs.map((j) => j.previous)],
-    ],
-  );
-  const denied = new Set(holds.rows.filter((x) => x.held).map((x) => x.tag));
+  const denied = await heldTags(t, jobs, recipientTags);
   const { due, end } = await recheck(
     t,
     c,
@@ -367,6 +376,7 @@ export async function submitV2(
   );
   await quota(t, meta, recipientTags, undefined, { maxCost, end });
   const recipients = [];
+  const readyState = due > t.now ? "scheduled" : "queued";
   for (const [i, j] of jobs.entries()) {
     const messageId = opaque("msg");
     const suppressed = [
@@ -383,7 +393,6 @@ export async function submitV2(
           to: j.to,
           ...(q.labels && { labels: q.labels }),
         });
-    const readyState = due > t.now ? "scheduled" : "queued";
     const state = suppressed ? "suppressed" : readyState;
     const data = await t.db.query<Row>(
       `insert into hm_message

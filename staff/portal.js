@@ -230,6 +230,34 @@ const stopWarning = () =>
     "Durdurma doğrulanamadı. Bağımsız operatörle kontrol edin ve gerekirse VPN ile sağlayıcı erişimini kesin.",
     "Stop unconfirmed. Use the independent operator and isolate VPN and provider access if needed.",
   );
+function offerResume(out, id, draft) {
+  if (out.querySelector("[data-recover]")) return;
+  const recover = button(
+    t("Aynı işlemi tamamla", "Resume original operation"),
+    async () => {
+      if (
+        uncertain.get(id)?.draft !== draft ||
+        draft.actor !== user.person ||
+        draft.scope !== user.scope
+      )
+        return;
+      await post(draft.replay, id);
+      uncertain.delete(id);
+      pendingNotice();
+      await refresh();
+      notice(
+        t(
+          "İşlem kaydedildi. Görünümü yenileyin.",
+          "Operation saved. Refresh this view.",
+        ) +
+          " · " +
+          id,
+      );
+    },
+  );
+  recover.dataset.recover = id;
+  out.append(recover);
+}
 function pendingNotice(item, stop = false, draft = undefined) {
   if (item && !uncertain.has(item)) uncertain.set(item, { stop, draft });
   pending = uncertain.keys().next().value;
@@ -267,33 +295,7 @@ function pendingNotice(item, stop = false, draft = undefined) {
           draft.actor === user.person &&
           draft.scope === user.scope
         ) {
-          if (!out.querySelector("[data-recover]")) {
-            const recover = button(
-              t("Aynı işlemi tamamla", "Resume original operation"),
-              async () => {
-                if (
-                  uncertain.get(id)?.draft !== draft ||
-                  draft.actor !== user.person ||
-                  draft.scope !== user.scope
-                )
-                  return;
-                await post(draft.replay, id);
-                uncertain.delete(id);
-                pendingNotice();
-                await refresh();
-                notice(
-                  t(
-                    "İşlem kaydedildi. Görünümü yenileyin.",
-                    "Operation saved. Refresh this view.",
-                  ) +
-                    " · " +
-                    id,
-                );
-              },
-            );
-            recover.dataset.recover = id;
-            out.append(recover);
-          }
+          offerResume(out, id, draft);
           return;
         }
         if (res.state !== "pending") {
@@ -557,6 +559,16 @@ function checkPending(action, fields) {
       operation: pending,
     });
 }
+function rememberDraft(error, action, fields) {
+  if (["trialSend", "designWrite", "quota"].includes(action))
+    error.draft = {
+      replay: structuredClone({ action, ...fields }),
+      actor: user.person,
+      scope: user.scope,
+    };
+  if (action === "applicationSave")
+    error.draft = { version: editVersion, subject: fields.subject };
+}
 async function command(action, fields = {}) {
   const write = [
     "applicationSave",
@@ -597,14 +609,7 @@ async function command(action, fields = {}) {
   } catch (error) {
     if (write && (!error.status || error.status >= 500)) {
       error.operation = operation;
-      if (["trialSend", "designWrite", "quota"].includes(action))
-        error.draft = {
-          replay: structuredClone({ action, ...fields }),
-          actor: user.person,
-          scope: user.scope,
-        };
-      if (action === "applicationSave")
-        error.draft = { version: editVersion, subject: fields.subject };
+      rememberDraft(error, action, fields);
     }
     throw error;
   } finally {

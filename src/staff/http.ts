@@ -34,6 +34,33 @@ async function input(req: IncomingMessage) {
     throw new Denied(400);
   }
 }
+async function commandBody(
+  req: IncomingMessage,
+  token: string,
+  origin: string,
+) {
+  if (
+    req.method !== "POST" ||
+    req.url !== "/staff/v1/command" ||
+    req.headers.origin !== origin ||
+    req.headers["x-staff"] !== "1" ||
+    req.headers["content-type"] !== "application/json" ||
+    req.headers["content-encoding"]
+  )
+    throw new Denied();
+  if (!token) throw new Denied(401);
+  const raw = await input(req);
+  const command = (
+    raw as {
+      command?: { action?: string; spec?: { apiVersion?: number } };
+    }
+  )?.command;
+  if (command?.action !== "profile" && req.headers["x-csrf"] !== csrf(token))
+    throw new Denied();
+  if (command?.action === "applicationSave" && command.spec?.apiVersion !== 2)
+    throw new Denied(422, "apiVersion");
+  return raw;
+}
 export function panel(
   tls: ServerOptions,
   origin: string,
@@ -114,32 +141,7 @@ export function panel(
           token = cookie(req, session);
         if (url.origin !== origin) throw new Denied();
         if (req.method === "GET") return await servePage(req, res, url, token);
-        if (
-          req.method !== "POST" ||
-          req.url !== "/staff/v1/command" ||
-          req.headers.origin !== origin ||
-          req.headers["x-staff"] !== "1" ||
-          req.headers["content-type"] !== "application/json" ||
-          req.headers["content-encoding"]
-        )
-          throw new Denied();
-        if (!token) throw new Denied(401);
-        const raw = await input(req);
-        if (
-          (raw as any)?.command?.action !== "profile" &&
-          req.headers["x-csrf"] !== csrf(token)
-        )
-          throw new Denied();
-        const command = (
-          raw as {
-            command?: { action?: string; spec?: { apiVersion?: number } };
-          }
-        )?.command;
-        if (
-          command?.action === "applicationSave" &&
-          command.spec?.apiVersion !== 2
-        )
-          throw new Denied(422, "apiVersion");
+        const raw = await commandBody(req, token, origin);
         const result = await service.execute(token, raw);
         if (result.token !== undefined)
           res.setHeader("set-cookie", set(session, result.token, 28800));

@@ -99,12 +99,7 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
     ...auxiliary(role, api, worker),
     submission: [read, create, "", worker],
     design: [read, create],
-    asset: [
-      worker && !all ? "scope id state expires version created" : read,
-      all ? "*" : upload,
-      all ? "state" : "",
-      worker,
-    ],
+    asset: assetPermissions(all, worker, read, upload),
     rules: [read, all ? "*" : ""],
     probe: api ? ["*", "", "opened completed"] : [],
     template_change: catalog,
@@ -119,6 +114,19 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
   };
 }
 
+function assetPermissions(
+  all: boolean,
+  worker: boolean,
+  read: string,
+  upload: string,
+): Permissions {
+  return [
+    worker && !all ? "scope id state expires version created" : read,
+    all ? "*" : upload,
+    all ? "state" : "",
+    worker,
+  ];
+}
 function messagePermissions(
   api: boolean,
   worker: boolean,

@@ -127,6 +127,13 @@ export function tasks(ui, view, user, navigate) {
       );
     return root;
   }
+  function providerTag(d) {
+    if (d.simulator)
+      return t("Amazon SES · Simülatör · ", "Amazon SES · Simulator · ");
+    if (["ses-sandbox", "ses-test"].includes(user.provider))
+      return t("Amazon SES · ", "Amazon SES · ");
+    return "";
+  }
   function appendSummary(root, d) {
     const s = d.summary;
     const feeds = {
@@ -135,14 +142,7 @@ export function tasks(ui, view, user, navigate) {
       missing: t("Eksik", "Missing"),
       stale: t("Güncel değil", "Stale"),
     };
-    const tag =
-      d.simulator ||
-      user.provider === "ses-sandbox" ||
-      user.provider === "ses-test"
-        ? d.simulator
-          ? t("Amazon SES · Simülatör · ", "Amazon SES · Simulator · ")
-          : t("Amazon SES · ", "Amazon SES · ")
-        : "";
+    const tag = providerTag(d);
     root.append(
       el("p", tag + t("Olay akışı · ", "Feed · ") + feeds[d.feed], "tag"),
     );

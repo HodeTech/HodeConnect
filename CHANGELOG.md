@@ -9,6 +9,7 @@
 
 ### 27 December 2026 · M4e · PR 7 verification
 
+- **M4e-17 · [Follow-up quality review](docs/roadmap/phases/04e-messaging/review-7.md#sonar-ab09902).** Simplified message checks, role checks, quota previews and operation recovery. The v2 contract and database schema are unchanged by this follow-up.
 - **M4e-17 · [Review of the single API](docs/roadmap/phases/04e-messaging/review-7.md#review-67f8de0).** Revised the unreleased 012 migration, reporting privileges, queue compatibility checks and retention. Stop writers and follow the [upgrade procedure](docs/engineering/delivery.md). Reconcile old admissions before cutover. Private clients require new v2 identities. No automatic conversion or redirect.
 - Scoped asset status is available for the combined development sink. Portal changes protect invoice reconciliation, check live trial access, preserve drafts during conflicts and distinguish synthetic usage. The console and [contract](contracts/v2.openapi.json) identify the message used for tracking and document retry delays.
 

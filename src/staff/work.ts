@@ -271,8 +271,8 @@ export class Work {
       db.release();
     }
   }
-  protected async library(_cmd: Command): Promise<unknown> {
-    throw new Denied();
+  protected library(_cmd: Command): Promise<unknown> {
+    return Promise.reject(new Denied());
   }
   private ready(
     token: string | undefined,
@@ -398,6 +398,16 @@ export class Work {
     }
     return this.runLegacy(c, role, s);
   }
+  private readReport(c: Extract<Command, { action: "report" }>, role: string) {
+    if (c.finance && role !== "finance" && role !== "admin") throw new Denied();
+    const finance = role === "finance" || !!c.finance;
+    return read(
+      this.data,
+      this.app,
+      { days: c.days, finance },
+      finance ? this.invoices() : [],
+    );
+  }
   private async runLegacy(
     c: Exclude<
       Command,
@@ -416,14 +426,7 @@ export class Work {
     s: string,
   ) {
     if (c.action === "report") {
-      if (c.finance && role !== "finance" && role !== "admin")
-        throw new Denied();
-      return read(
-        this.data,
-        this.app,
-        { days: c.days, finance: role === "finance" || !!c.finance },
-        role === "finance" || c.finance ? this.invoices() : [],
-      );
+      return this.readReport(c, role);
     }
     if (c.action === "find")
       return read(this.data, this.app, { days: 1, id: c.id });

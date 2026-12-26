@@ -253,6 +253,12 @@ function resetResponse() {
   el("status").textContent = busy ? "Bekleniyor" : "İstek bekleniyor";
   tab("outputTabs", "body");
 }
+function markCurrentOperation(id) {
+  for (const item of el("operations").children) {
+    if (item.dataset.op === id) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  }
+}
 function select(id) {
   if (busy) return;
   if (hasBody())
@@ -266,10 +272,7 @@ function select(id) {
   forms.select(active);
   el("title").textContent = active.summary;
   el("description").textContent = active["x-hodeconnect-console"].hint;
-  for (const item of el("operations").children) {
-    if (item.dataset.op === id) item.setAttribute("aria-current", "page");
-    else item.removeAttribute("aria-current");
-  }
+  markCurrentOperation(id);
   el("method").className = method(active).className;
   el("method").textContent = active.method;
   el("paramTab").textContent = hasBody() ? "Gövde" : "Parametreler";

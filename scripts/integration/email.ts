@@ -294,10 +294,6 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
             ].includes(item.kind) &&
             isMessage(item.message),
         ),
-      "GET",
-      undefined,
-      undefined,
-      undefined,
     );
   }
   return v2Client(call, scope, secure, events);

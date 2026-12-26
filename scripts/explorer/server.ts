@@ -101,8 +101,7 @@ export function createExplorer(
     scope(app) !== "hodetech/sample/backend/development" ||
     app.route.type !== "sink" ||
     !app.enabled ||
-    !writer ||
-    writer.apiVersion !== 2 ||
+    writer?.apiVersion !== 2 ||
     writer.scopes.includes("templates.manage") ||
     writer.sha256 !== digest(token) ||
     app.credentials.length !== (editor ? 2 : 1) ||

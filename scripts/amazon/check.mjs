@@ -138,7 +138,7 @@ try {
     JSON.stringify({ id: "change", result: "applied" }) + "\n",
   );
   recoverLocalState(root);
-  const verified = await verifyPreflight(application, bindings);
+  await verifyPreflight(application, bindings);
   // Startup and subsequent AWS calls consume the same interval.
   assert.deepEqual(reviewWindow(1000, 26000), { delay: 35000, fresh: true });
   assert.deepEqual(reviewWindow(61000, 121000), { delay: 0, fresh: true });
@@ -183,12 +183,7 @@ try {
   }
   const db = await database(root, pin, name);
   const until = Date.now() + 3600000;
-  const { app, token, profile, tls, env } = runtime(
-    root,
-    application,
-    db,
-    until,
-  );
+  const { app, token, profile, env } = runtime(root, application, db, until);
   gate = await controller(db, app, until);
   await assert.rejects(controller(db, app, until), /already running/);
   const { epoch } = gate;

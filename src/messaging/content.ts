@@ -467,26 +467,23 @@ function requireSlots(
     else requirePath(root, field!, guards, at);
   }
 }
+function checkBlockSlots(variables: Spec, b: Block, at: string) {
+  const guards = [b.whenPresent, b.when?.field].filter((x): x is string => !!x);
+  const repeat = b.repeat
+    ? requirePath(variables, b.repeat, guards, at + "/repeat")
+    : undefined;
+  const item = repeat?.type === "array" ? repeat.items : undefined;
+  if (b.plural) requirePath(variables, b.plural, guards, at + "/plural");
+  for (const source of [b.text, b.url ?? "", ...Object.values(b.forms ?? {})])
+    requireSlots(variables, source, at, guards, item);
+}
 export function publishable(d: Design) {
   for (const [locale, t] of Object.entries(d.translations)) {
     const base = "/translations/" + locale + "/";
     for (const key of ["subject", "text", "html"] as const)
       requireSlots(d.variables, t[key] ?? "", base + key);
     for (const [i, b] of (t.blocks ?? []).entries()) {
-      const guards = [b.whenPresent, b.when?.field].filter(
-        (x): x is string => !!x,
-      );
-      const at = base + "blocks/" + i;
-      const repeat =
-        b.repeat && requirePath(d.variables, b.repeat, guards, at + "/repeat");
-      const item = repeat && repeat.type === "array" ? repeat.items : undefined;
-      if (b.plural) requirePath(d.variables, b.plural, guards, at + "/plural");
-      for (const source of [
-        b.text,
-        b.url ?? "",
-        ...Object.values(b.forms ?? {}),
-      ])
-        requireSlots(d.variables, source, at, guards, item);
+      checkBlockSlots(d.variables, b, base + "blocks/" + i);
     }
     if (
       !t.html &&

@@ -249,6 +249,30 @@ export async function usage(ui, user) {
   }
 
   const direct = t("Şablonsuz", "Direct");
+  function validFilters() {
+    for (const [field, re] of [
+      [key, /^[a-z][a-z0-9_.-]{0,95}$/],
+      [sender, /^[a-z][a-z0-9_-]{0,63}$/],
+    ])
+      if (field.value.trim() && !re.test(field.value.trim())) {
+        ui.invalidField(
+          field,
+          t("Geçerli bir anahtar girin.", "Enter a valid key."),
+        );
+        return false;
+      }
+    if (locale.value.trim())
+      try {
+        locale.value = Intl.getCanonicalLocales(locale.value.trim())[0];
+      } catch {
+        ui.invalidField(
+          locale,
+          t("Dil etiketi geçersiz.", "Invalid language tag."),
+        );
+        return false;
+      }
+    return true;
+  }
   async function load() {
     changed.hidden = false;
     const l = +new Date(start.value + "Z"),
@@ -261,24 +285,7 @@ export async function usage(ui, user) {
         ),
         true,
       );
-    for (const [field, re] of [
-      [key, /^[a-z][a-z0-9_.-]{0,95}$/],
-      [sender, /^[a-z][a-z0-9_-]{0,63}$/],
-    ])
-      if (field.value.trim() && !re.test(field.value.trim()))
-        return ui.invalidField(
-          field,
-          t("Geçerli bir anahtar girin.", "Enter a valid key."),
-        );
-    if (locale.value.trim())
-      try {
-        locale.value = Intl.getCanonicalLocales(locale.value.trim())[0];
-      } catch {
-        return ui.invalidField(
-          locale,
-          t("Dil etiketi geçersiz.", "Invalid language tag."),
-        );
-      }
+    if (!validFilters()) return;
     const q = {
       start: new Date(l).toISOString(),
       end: new Date(r).toISOString(),
@@ -752,6 +759,54 @@ function quotaForm(ui, data, load, zone) {
     sync();
   };
   sync();
+  function readRule() {
+    let extra;
+    try {
+      extra = JSON.parse(advanced.value);
+      if (
+        !extra ||
+        Array.isArray(extra) ||
+        typeof extra !== "object" ||
+        Object.keys(extra).some(
+          (k) =>
+            ![
+              "start",
+              "end",
+              "class",
+              "recipient",
+              "hours",
+              "contractVersion",
+              "contentVersion",
+            ].includes(k),
+        )
+      )
+        throw new Error("Unsupported rule conditions");
+    } catch {
+      notice(t("Ek koşullar geçersiz.", "Invalid conditions."), true);
+      return;
+    }
+    const modeFilter = scope.value === "direct" ? { direct: true } : {};
+    return {
+      ...extra,
+      id: id.value,
+      limit: Number(limit.value),
+      mode: mode.value,
+      measure: measure.value,
+      period:
+        period.value === "rolling"
+          ? { seconds: Number(seconds.value) }
+          : { calendar: period.value, zone: ruleZone.value.trim() },
+      ...(scope.value === "template" ? { key: key.value } : modeFilter),
+      ...(profile.value && { senderProfile: profile.value }),
+    };
+  }
+  function usageState(found) {
+    if (found.incomplete) return t("Eksik geçmiş", "Incomplete history");
+    if (!found.active) return t("Etkin değil", "Inactive");
+    return found.reached
+      ? t("Eşiğe ulaşıldı", "Threshold reached")
+      : t("Eşik altında", "Below threshold");
+  }
   const create = el("details");
   create.append(
     el("summary", t("Kural ekle veya düzenle", "Add or edit rule")),
@@ -769,44 +824,8 @@ function quotaForm(ui, data, load, zone) {
         );
       }
       const submitted = generation;
-      let extra;
-      try {
-        extra = JSON.parse(advanced.value);
-        if (
-          !extra ||
-          Array.isArray(extra) ||
-          typeof extra !== "object" ||
-          Object.keys(extra).some(
-            (k) =>
-              ![
-                "start",
-                "end",
-                "class",
-                "recipient",
-                "hours",
-                "contractVersion",
-                "contentVersion",
-              ].includes(k),
-          )
-        )
-          throw new Error("Unsupported rule conditions");
-      } catch {
-        return notice(t("Ek koşullar geçersiz.", "Invalid conditions."), true);
-      }
-      const modeFilter = scope.value === "direct" ? { direct: true } : {};
-      const rule = {
-        ...extra,
-        id: id.value,
-        limit: Number(limit.value),
-        mode: mode.value,
-        measure: measure.value,
-        period:
-          period.value === "rolling"
-            ? { seconds: Number(seconds.value) }
-            : { calendar: period.value, zone: ruleZone.value.trim() },
-        ...(scope.value === "template" ? { key: key.value } : modeFilter),
-        ...(profile.value && { senderProfile: profile.value }),
-      };
+      const rule = readRule();
+      if (!rule) return;
       const index = rules.findIndex((r) => r.id === rule.id);
       const next =
         index < 0
@@ -841,13 +860,7 @@ function quotaForm(ui, data, load, zone) {
         " / " +
         rule.limit +
         " · " +
-        (found.incomplete
-          ? t("Eksik geçmiş", "Incomplete history")
-          : !found.active
-            ? t("Etkin değil", "Inactive")
-            : found.reached
-              ? t("Eşiğe ulaşıldı", "Threshold reached")
-              : t("Eşik altında", "Below threshold")) +
+        usageState(found) +
         " · " +
         lookup(modes, rule.mode) +
         " · " +

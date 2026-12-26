@@ -74,6 +74,17 @@ async function archived(
     return result;
   }
 
+  return readOrCancel(req, res, caller, store, need, { path, query, ticket });
+}
+
+async function readOrCancel(
+  req: IncomingMessage,
+  res: ServerResponse,
+  caller: Caller,
+  store: Store,
+  need: (right: Right) => void,
+  { path, query, ticket }: ReturnType<typeof parseTarget>,
+) {
   requireEmpty(req);
   if (req.method === "GET") {
     if (typeof ticket === "string") {
