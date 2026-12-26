@@ -6,9 +6,9 @@
 
 **24 December 2026.** M4-01…05 · [Retry and recovery review](implementation.md#pr-3-recovery-review) covers a throttled canary, uncertain admissions and evidence validation. The live gate stays closed.
 
-**Planned v2 path.** A v2 product additionally needs [M4e technical acceptance](../04e-messaging/qualification.md) and qualification for the selected features. Existing v1 rehearsals and the management publication grant no v2 authority. Keep the approved canary window distinct from ongoing, optional application quotas.
+**Planned v2 path.** A v2 product additionally needs [M4e technical acceptance](../04e-messaging/qualification.md) and qualification for the selected features. Existing v1 rehearsals and the management publication grant no v2 authority. Keep the approved canary window distinct from ongoing, optional application quotas. For [direct v2 messages](../04e-messaging/delivery.md#şablonsuz-gönderim), the application owns content review. For this path, use sender, transport format and delivery evidence in place of the M2c catalog prerequisite and the M4-04 template artifact check. No template, brand package or approved translations are required. Keep the remaining rollout checks.
 
-**Entry.** [M2c](../02c-catalog/README.md), M3 and [M4d](../04d-application-access/README.md) accepted before the first real product connection. The historical local rehearsal remains synthetic. Verify the selected scope, production candidate brand, product copy, approved locales and rollback evidence before any product integration. Named release owner, criticality and opt-in list approved. After two reviews the [local implementation](implementation.md) remains unapproved for live use.
+**Entry.** [M2c](../02c-catalog/README.md), M3 and [M4d](../04d-application-access/README.md) accepted before the first real product connection. The historical local rehearsal remains synthetic. Verify scope and rollback evidence before any product integration. For v1 verify the production candidate brand, product copy and approved locales as well. Named release owner, criticality and opt-in list approved. After two reviews the [local implementation](implementation.md) remains unapproved for live use.
 
 | ID | Field acceptance | Deliverable and proof | Cases | Development |
 | --- | --- | --- | --- | --- |

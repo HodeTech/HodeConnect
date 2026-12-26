@@ -51,7 +51,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 
 ## M4e plan
 
-**26 Aralık 2026 · [M4e-01…17](phases/04e-messaging/README.md) · Planlandı.** T61–82, [önerilen v2 tasarımının](../decisions/0019-common-messaging.md) kabul ölçütleridir. Sonuç kaydı yoktur. [Deney yöntemini](phases/04e-messaging/qualification.md) kullan. Her sonuç için tarih, görev, inceleyen, revizyon, ortam, veri kümesi, ölçüm, eksik kanıt ve geri dönüş bağlantısını ekle. Teknik kabul, sağlayıcı uygunluğu ve canlı yayın kararlarını ayrı kaydet.
+**26 Aralık 2026 · [M4e-01…17](phases/04e-messaging/README.md) · Planlandı.** T61–85, [önerilen v2 tasarımının](../decisions/0019-common-messaging.md) kabul ölçütleridir. Sonuç kaydı yoktur. [Deney yöntemini](phases/04e-messaging/qualification.md) kullan. Her sonuç için tarih, görev, inceleyen, revizyon, ortam, veri kümesi, ölçüm, eksik kanıt ve geri dönüş bağlantısını ekle. Teknik kabul, sağlayıcı uygunluğu ve canlı yayın kararlarını ayrı kaydet.
 
 | Senaryo | Uygulanacak deney | Beklenen gözlem |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T64 | Sözleşme ve içerik sürümünü ayrı değiştir, iki editör kaydetsin, işçi eski yayını görsün | Çakışma görünür. Sabit içerik yeniden üretilebilir. Yeni sürüm kendiliğinden eski işlere uygulanmaz. İptal edilmiş izin kullanılamaz |
 | T65 | Yeni anahtar ve parametrelerle kod değişmeden yayınla. Eksik, fazla, iç içe, sıfır ve hatalı türleri dene | Panel, yönetim API’si, istemci ve sunucu aynı şemayı kullanır. Dönüştürme veya alan düşürme yok. Sorun alan yolu ile gösterilir |
 | T66 | Tek dil, alternatif kapalı ve açık, farklı yazı sistemi, para, çoğul, sağdan sola ve yeni çeviri | Çözüm deterministik, seçilen dil kaydedilmiş. İçerikte diller karışmaz. Bekleyen işin özgün dili korunur |
-| T67 | Çok satır, tekrarlı alan, dinamik konu, doğrudan içerik, HTML aktarımı ve izin dışı hedef | Geçerli metin korunur. İçerik izni ve hedef denetlenir. Önizleme dış istek yapmaz. Değişiklik açıkça görünür |
+| T67 | Yönetilen şablonda çok satır, tekrarlı alan, dinamik konu, HTML aktarımı ve farklı bağlantı hedefleri | Yalnız seçilen şablonun kapsamı ve üretim kuralları uygulanır. Editör değişiklikleri görünür. Önizleme dış istek yapmaz |
 | T68 | Varlık aktarımı, tarama kesintisi, desteklenmeyen rota, büyük MIME ve devir öncesi iptal | Uygun içerik tam teslim edilir. Uygunsuz dosya, başka kapsama ait varlık veya sessiz eksiz gönderim yok. Maliyet boyuta uyar |
 | T69 | Portal ve otomasyondan ayrı yetkilerle taslak, önizleme, yayın, kapatma ve geri alma | Taslak canlıyı değiştirmez. Değişiklik izi var. Hedef ortam yetkileri yeniden incelenir. Yayın sürümü ve önizleme eşleşir |
 | T70 | Kabul yanıtını kaybet, sorgula, aynı anda iptal et, süresi geçen işi ve eski anahtarı dene | Salt okuma yeni iş yaratmaz. İptal önce gelirse geç kabul engellenir. Kabul önce gelirse tüm zarfların kesin veya belirsiz sonucu izlenir |
@@ -77,6 +77,9 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | T80 | Son bir yer için yarış, ortak havuz, şablon ailesi, sürüm değişimi, kural azaltma ve dönem devri | Çift rezervasyon ve aşım yok. Önceki kullanım kaybolmaz. Takvim ve kayan zaman ayrıdır. Diğer kapsamlar bağımsız kalır |
 | T81 | Özel tarih ve dilimde birden çok uygulamayı, iki sürümü, doğrudan içeriği, tekrar ve kopyaları karşılaştır | Uygulama ve şablon toplamı, grafik, tablo ve CSV özdeş. Niyet, kabul, gönderim, teslimat ve denemeler ayırt edilir |
 | T82 | Yaz saati, geç şikâyet, eski kaydın temizlenmesi, özetin yeniden üretimi ve rapor sırasında rol kaybı | Dönem doğru düzeltilir. Tekrar hesaplama sonucu değiştirmez. Kısıtlı veri gösterilmez, yetkisiz indirme engellenir, eksik geçmiş açıkça işaretlenir |
+| T83 | Sıfır şablonlu uygulama oluştur, varsayılan göndericiyle bağlantıyı doğrula. Katalog ve editör erişilemezken hazır ileti gönder, aynı anahtarla tekrarla, olayı ve raporu oku | Şablon, marka, dil, ayrı HTML izni, içerik onayı ve kota gerekmez. Tek kabul, alıcı başına tek devir ve doğru “Doğrudan içerik” toplamı. Eski v1 yetkisi v2 erişimi kazanmamış |
+| T84 | Tek başına metin, yalnız HTML ve iki parçalı iletiyle tek alıcı ve kopya yolunu dene. Çok dilli metin, satır sonu, bağlantı ve şablon işareti kullan. Önizleme ve yeniden denemeyi karşılaştır | Çözülmüş MIME parçaları özgün konu ve gövdeyi korur. Şablon çalışmaz, URL ziyaret edilmez, içerik değiştirilmez. Panel yalıtılmıştır. Konu ve gövde geçmişte, günlükte ve raporda görünmez |
+| T85 | Geçerli zarfta farklı iş içeriklerini dene. Ardından çakışan kaynaklar, gövdesiz istek, geçersiz başlık, yetkisiz gönderen ve son anda iptali sına. Sağlayıcının kabulünden sonra ret veya teslim kanıtı getir | İş değerleri ve metin anlamı kabul kararını değiştirmez. Teknik ret veya iptal yeni devir yaratmaz. Şablon hatası kendiliğinden doğrudan gönderime dönüşmez. Sağlayıcı kabulü, teslim ve ret ayrı izlenir |
 
 ## M4d plan
 

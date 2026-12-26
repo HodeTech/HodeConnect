@@ -1,6 +1,6 @@
 # Doğrulama, geçiş ve geri alma
 
-**M4e-16 ve M4e-17 · 26 Aralık 2026 · Kanıt planı.** [Faz](README.md) · [T61–82](../../acceptance.md#m4e-plan). Aşağıdakiler yapılacak deneylerdir. Ölçüm, saha onayı veya uygulanmış v2 davranışı olarak kullanılmaz.
+**M4e-16 ve M4e-17 · 26 Aralık 2026 · Kanıt planı.** [Faz](README.md) · [T61–85](../../acceptance.md#m4e-plan). Aşağıdakiler yapılacak deneylerdir. Ölçüm, saha onayı veya uygulanmış v2 davranışı olarak kullanılmaz.
 
 ## M4e-16 · Kabul için deney düzeni
 
@@ -9,7 +9,8 @@ Her deneyde aday revizyon, ortam, veri kümesi, test saati ve saat dilimi, tekra
 | Deney | Yöntem ve başarı ölçütü |
 | --- | --- |
 | Sıfırdan entegrasyon | Bağımsız iki geliştirici iki farklı dilde istemciyle, hazır sentetik ağ ve kimlikten başlayarak genel rehberle keşif, ilk ileti, tekrar ve olay adımlarını kişi başı 15 dakika içinde tamamlar. Hazırlık süresini, yardım ve düzeltme sayısını ayrıca kaydet |
-| Ürün bağımsızlığı | A yalnız tek dilli yönetilen içerik, B kendi HTML’i ve izinli kopyaları, C aynı anahtarla bambaşka parametreler ve sağdan sola düzen kullanır. Aynı imajla kod, elle SQL veya yeni dağıtım olmadan yeni iş türü eklenir |
+| Ürün bağımsızlığı | A yalnız tek dilli yönetilen içerik, B katalog ve editör olmadan kendi HTML’i ve izinli kopyaları, C aynı anahtarla bambaşka parametreler ve sağdan sola düzen kullanır. Aynı imajla kod, elle SQL veya yeni dağıtım olmadan yeni iş türü eklenir |
+| Şablonsuz iletim | T83–85 için [üç hazır gövde örneğini](delivery.md#şablonsuz-gönderim) çalıştır. Şablon deposuna ve motora hiç çağrı yapılmadığını ölç. Sağlayıcıya hazırlanan tekil ve kopyalı iletilerde kodlamayı çöz. Yalnız iletim kaynaklı satır sonu farklarını eşitleyerek özgün parçalarla karşılaştır. Boş veri, tekrar, kaynak çakışması ve iptal de sınanır |
 | Eski istemci | Dondurulmuş v1 örnekleri, sırada bekleyen işler, eski anahtarlar, durum, iptal ve imleçler geçişten önce ve sonra aynı sonucu verir. v2 eklenince görünür davranış ve ücret farkı olmamalı |
 | Panel ve editör | İki tur bağımsız kullanıcı deneyi. İkinci turda her görevde en az %90 yardımsız tamamlama, yanlış kapsam, kayıp taslak ve istemsiz yayın sayısı sıfır. [M4c performans ve erişilebilirlik yöntemi](../04c-platform/experience.md) ile klavye, ekran okuyucu, dar görünüm, açık/koyu görünüş ve iki panel dilini ölç |
 | E-posta görünümü | Uzun metin, çok baytlı karakterler, tarih ve para, çoğullar, erişilebilir link, engelli görsel ve düz metin. [WCAG 2.2](https://www.w3.org/TR/WCAG22/) AA ölçütlerini portal için uygula. Posta okuyucusunda masaüstü, mobil, web ve yardımcı teknoloji kanıtı ayrıca tutulur |
@@ -40,12 +41,12 @@ Bu komutlar bugünkü testlerin başlangıç noktasıdır. Yeni davranışları,
 | Aşama | Açılabilen yetenek | Durdurma nedeni ve karar sahibi |
 | --- | --- | --- |
 | Yerel geliştirme | Sentetik posta kutusu, sahte sağlayıcı ve yalıtılmış veri | Uyumluluk, yanlış kapsam veya tutarsız rapor. Geliştirme ve test |
-| M4e teknik kabulü | Ayrı test ortamında iki istemci, geçiş ve geri dönüş kanıtı | Karşılanmayan T61–82, açık veri kaybı, ölçülmemiş kapasite veya kullanıcı hatası. Platform, UX ve operasyon |
+| M4e teknik kabulü | Ayrı test ortamında iki istemci, geçiş ve geri dönüş kanıtı | Karşılanmayan T61–85, açık veri kaybı, ölçülmemiş kapasite veya kullanıcı hatası. Platform, UX ve operasyon |
 | Sağlayıcı uygunluğu | M0, M2, M2b ve M2c kararlarıyla [M3](../03-ses/README.md) kapsamında yalnız onaylanan yol ve özellikler | Eksik bölge, izin, gönderici, kota, içerik türü, geri bildirim veya maliyet kanıtı. Sağlayıcı ve veri sahibi |
 | Ürün kurulumu | M4d saha kabulü ve geçerli ürün yayın kararıyla kapalı kapsam, sonra gönderimsiz özel bağlantı | Ağ, kimlik, yeni sürüm, kurtarma ve bağımsız durdurma kanıtı eksik. Altyapı ve yayın sorumlusu |
 | Sınırlı deneme ve sürekli kullanım | [M4-01…04](../04-rollout/README.md) ile tek uygun sınıfta onaylı kullanıcılar. Devam kararı ayrı. Kimlik M4-05 ile değerlendirilir | İkinci gönderici, açıklanamayan deneme, hatalı alıcı, geri bildirim kaybı veya son tarih aşımı. Ürün ve operasyon |
 
-v2 için gerçek metnin yalnız yayınlanacak dilleri kontrol edilir. v1’in iki dilli testleri korunur. Mevcut [deneme rotası](../../../../src/delivery/canary.ts) belirli bir şablonla sınırlıdır. v2 için ayrı sürümlü deneme kaydı ve içerik kanıtı ekle. Deneme süresi, izinli hedef, adet ve harcama kararı yalnız bu geçişe aittir. Sürekli uygulama kotasına dönüştürme. Sağlayıcı hesabının fiilî sınırını devreye almadan yeniden doğrula. Tek bir özellik doğrulanmadıysa o özelliği kapalı ve açıklamalı tut.
+Şablonsuz v2 uygulaması için kendi içeriğinin uygunluğunu ürün ekibi doğrular. Platform, gönderici, rota, desteklenen gövde biçimleri ve teslimat kanıtını sentetik örneklerle sınar. Uygulama başına şablon, çeviri, marka paketi veya gerçek metin onayı aranmaz. Yönetilen şablon seçilirse yalnız yayımlanacak sürüm ve diller için motor uyumluluğu sınanır. v1’in iki dilli testleri korunur. Mevcut [deneme rotası](../../../../src/delivery/canary.ts) belirli bir şablonla sınırlıdır. v2 için ayrı sürümlü deneme kaydı ve taşıma kanıtı ekle. Şablonsuz yolun deneme kaydı katalog özeti istemez. Deneme süresi, izinli hedef, adet ve harcama kararı yalnız bu geçişe aittir. Sürekli uygulama kotasına dönüştürme. Sağlayıcı hesabının fiilî sınırını devreye almadan yeniden doğrula. Tek bir özellik doğrulanmadıysa o özelliği kapalı ve açıklamalı tut.
 
 **Saha kararları açık.** [Yönetim imzası](../../../decisions/0018-manual-management.md) ürün kurulumuna taşınamaz. Ürün yayın yolu, imza ve mevcut GitHub tercihleriyle uyumu ayrıca karara bağlanır. Otomatik yedekleme kapalıyken veri kaybı hedefini ve geri yükleme kanıtını işletme sorumlusuyla değerlendir. Bu plan ayar değiştirmez. Gerçek veri için M0-03 saklama ve silme süreleri, M0-04 kurtarma ve alarm sorumluları, M0-02 kapasite ve maliyet risk kararı açıkça kaydedilir. Uygulama başına zorunlu bir işletme limiti gerekmez.
 

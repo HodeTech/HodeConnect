@@ -22,7 +22,7 @@
 
 ## M4e ile ilişki
 
-Bu fazdaki iki dilli v1 kanıtı korunur. [M4e-04…07 önerisi](../04e-messaging/content.md) v2 için bağımsız şablon sözleşmesi, doğrudan içerik ve tek dille yayın getirir. Bu yol seçilirse içerik, yetki ve geri alma incelemesi hedefte yayımlanan dillerin tümüne uygulanır. v1 örnekleri yeni bir v2 içeriğini onaylamaz.
+Bu fazdaki iki dilli v1 kanıtı korunur. [M4e-04…07 önerisi](../04e-messaging/content.md) v2 için bağımsız şablon sözleşmesi, doğrudan içerik ve tek dille yayın getirir. Yönetilen şablonda yetki, üretim ve geri alma incelemesi yayımlanan dilleri kapsar. [Hazır içerik](../04e-messaging/delivery.md#şablonsuz-gönderim) kullanan uygulamada ürünün kendi metnini doğrulama sorumluluğu uygulamadadır. HodeConnect katalog ve şablon kaydı istemez. v1 örnekleri yeni bir v2 içeriğini onaylamaz.
 
 ## Çıkış
 M2c-01 ve 02 ardından 03 ve 04, sonra 05 ve 06, son olarak 07 ve 08. M2c-09 yerel yönetim servisini ekler. Editör ekranı [M4b-04](../04b-console/README.md) kapsamındadır. Ürün ve güvenlik sorumluları gerçek hedefler, iki dilde görüntü, iş kuralı sahipliği, izin iptali, kayıt koruma, sürüm düşürme engeli, kurtarma ve farklı projelerin izolasyonu için kanıt bırakır. M2c müşteriye veya sağlayıcıya veri göndermeden doğrulanır. M3 DNS ve sağlayıcı doğrulamasını yapar. M4 aynı onaylı sürümle başlar.

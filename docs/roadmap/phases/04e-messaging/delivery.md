@@ -6,6 +6,40 @@
 
 Özel bağlantıda mTLS, tek işlem hakkıyla eşleşen Bearer ve `X-HodeConnect-Expected-Scope` kullanılır. Kimlik tam kapsamı belirler. İstek içinde organizasyon adını tekrar yazmak gerekmez. Bu örneklerin her biri ayrı bir iş niyetidir. Gönderimde `Content-Type: application/json` ve kalıcı `Idempotency-Key` kullanılır.
 
+### Şablonsuz gönderim
+
+`POST /v2/messages` çağrısında tek varsayılan gönderici ve olağan geçerlilik ayarı varsa aşağıdaki istek yeterlidir. Şablon, dil, marka, şablon değişkenleri ve içerik yayın adımı gerekmez. Öncesinde keşif, doğrulama veya önizleme çağrısı yapmak zorunlu değildir.
+
+~~~json
+{
+  "to": [{ "address": "reader@example.org" }],
+  "content": {
+    "subject": "Raporunuz hazır",
+    "text": "Raporunuzu hesabınızdaki Raporlar bölümünden açabilirsiniz."
+  }
+}
+~~~
+
+Aynı hizmet yalnız HTML ile de çalışır. Uygulama her iki sürümü hazırladıysa aynı `content` içinde `text` ve `html` birlikte verilir.
+
+~~~json
+{
+  "to": [{ "address": "reader@example.org" }],
+  "content": {
+    "subject": "Raporunuz hazır",
+    "html": "<p><a href=\"https://reports.example.org/archive\">Raporu aç</a></p>"
+  }
+}
+~~~
+
+- `content.subject` bir başlık değeridir. `text` ve `html` alanlarından en az biri bulunur. Biçimlerden birinin eksik olması diğerini üretme veya reddetme nedeni oluşturmaz. [SES ileti biçimi](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Message.html) bu üç gövde seçimini destekler. Gövdeyi yalnızca sağlanan parçalarla hazırla.
+- `content.locale` isteğe bağlı rapor bilgisidir. Gövdenin dilini saptama, çevirmeye çalışma veya katalogla karşılaştırma. Parametre, şablon işareti, URL, renk, marka, kod, isim, tutar veya bağlantı hedefi arama. İçerikteki `{{title}}` metni aynen kalır.
+- `messages.write` hakkı v2 için tanımlanmış uygulamada doğrudan gönderimi kapsar. Metin ve HTML aynı hakkı kullanır. `templates.manage`, katalog okuma ve ek bir içerik onayı istenmez. Mevcut v1 kimliklerine geçiş sırasında kendiliğinden v2 hakkı verilmez.
+- [Posta başlıklarını](https://www.rfc-editor.org/rfc/rfc5322.html#section-2.2) HodeConnect üretir. Başlık değerinde satır sonu gibi yeni bir başlık oluşturabilecek girdiyi reddet. Gövdedeki satır sonlarını koru. İletim için gereken karakter kodlaması ve MIME düzeni dışında konu ve gövdeyi değiştirme. HTML temizleme, bağlantı değiştirme, izleme ekleme, imza veya alt bilgi ekleme yoktur.
+- Adreslerin uygunluğu ve gövdenin alıcıya güvenle gösterilebilmesi uygulamaya aittir. HodeConnect yalnız adres biçimini, yetkili göndericiyi, kopya görünürlüğünü, teknik boyut ve sağlayıcı uyumunu, zamanlamayı, açık kuralları ve teslimat engellerini denetler. İletiye gömülü kaynakları indirme. [Önizleme](content.md#önizleme-ve-gönderim) özgün içerikten ayrı kalır.
+
+### Yönetilen şablonla gönderim
+
 **Yönetilen şablon.** Yalnız bir geçerli varsayılan gönderici bulunduğunda aşağıdaki alanlar yeterlidir. Örnek yayın, Avusturya Almancası için Almancayı açıkça eşlemiştir.
 
 ~~~json
@@ -20,7 +54,9 @@
 }
 ~~~
 
-**Uygulamanın kendi ürettiği metin.** İzinli profil altında ikinci gönderen seçilmiş. Dosya veya şablon oluşturmak gerekmez.
+### İsteğe bağlı alanlar
+
+Şablonsuz bir çağrıda farklı bir gönderici, yanıt profili ve iş referansı seçilebilir. Aşağıdaki örnek aynı iletinin iki biçimini de içerir.
 
 ~~~json
 {
@@ -30,26 +66,29 @@
   "content": {
     "locale": "tr",
     "subject": "Dışa aktarma tamamlandı",
-    "text": "Raporunuz hazır.\nHesabınızdaki Raporlar bölümünden açabilirsiniz."
+    "text": "Raporunuz hazır.\nHesabınızdaki Raporlar bölümünden açabilirsiniz.",
+    "html": "<p>Raporunuz hazır.</p><p>Hesabınızdaki <strong>Raporlar</strong> bölümünden açabilirsiniz.</p>"
   },
   "reference": "export_042"
 }
 ~~~
 
-`template` ve `content` birbirini dışlar. `channel` atlanırsa e-posta seçilir. Sınıf, şablon yayını veya yönetici tarafından tanımlanmış doğrudan gönderim profilinden gelir. Kullanıcı önceliği bir metinle yükseltemez. İstenirse `template.contentVersion` belirtilir. Atlanırsa etkin sürüm ve dil bir kez çözülür. Bu örneklerde olağan işlem sınıfının varsayılan geçerlilik süresi tanımlıdır. Kişiye özgü son geçerliliği olan akışlarda uygulama `expiresAt` vermelidir.
+### Ortak işlem kuralları
+
+Her çağrıda `template` veya `content` alanlarından tam biri seçilir. İkisi de eksikse veya ikisi birden verilirse `422` döner. `channel` atlanırsa e-posta seçilir. Sınıf, uygulamanın yetkili ayarlarından veya seçilen şablon yayınından gelir. Hazır gövde için ayrı bir içerik profili gerekmez. Kullanıcı önceliği bir metinle yükseltemez. Yalnız şablon yolunda `template.contentVersion` belirtilebilir. Atlanırsa etkin sürüm ve dil bir kez çözülür. Bu örneklerde olağan işlem sınıfının varsayılan geçerlilik süresi tanımlıdır. Kişiye özgü son geçerliliği olan akışlarda uygulama `expiresAt` vermelidir.
 
 | Önerilen işlem | İşlev ve sınır |
 | --- | --- |
 | `GET /v2/capabilities` | Etkin kapsam, sınıflar, gönderici varsayılanı, içerik yolları, kopya ve zamanlama, isteğe bağlı kota modu, teknik yeterlilik, politika sürümü ve kullanım engelleri |
 | `GET /v2/templates` ve tek sürüm ayrıntısı | İzinli profil, şablon, dil, içerik sürümleri, alan şeması ve sentetik örnek. Arama, imleç, güncel sürüm denetimi. Gönderim anahtarı taslak metinleri okuyamaz |
-| `POST /v2/messages/validate` | Gövdeyi aynı çözümleyiciyle denetle. Gerçek gönderim, engel listesi açıklaması, kayıt, rezervasyon ve maliyet yok. İçerik önizlemesi ayrı haktır. Gerçek kabul koşulları tekrar değerlendirilir |
+| `POST /v2/messages/validate` | İsteğe bağlı teknik denetim. Zarf, erişim ve taşıma uygunluğunu, yalnız yönetilen şablonda parametre biçimini denetle. Gerçek gönderim, engel listesi açıklaması, kayıt, rezervasyon ve maliyet yok. İçerik önizlemesi ayrı haktır. Gerçek kabul koşulları tekrar değerlendirilir |
 | `POST /v2/messages` | Tek niyetin sıralı alıcılarını atomik kabul et. `202` ile kalıcı kimlikler ve verilen kararlar dön. İstemci aynı iş için sürüm veya API yolu değiştirmez |
 | `POST /v2/submissions/lookup` | `messages.read` ve gövdede özgün niyet anahtarıyla salt okuma. Anahtarı URL’ye taşıma. Henüz bulunamaması geç gelen ilk kabulü dışlamaz |
 | `POST /v2/submissions/cancel` | `messages.cancel` ile özgün anahtara göre iptal. Henüz kayıt yoksa aynı kapsam ve anahtarda kalıcı engel bırak. Önceden devredilenler için ayrı sonuç |
 | `GET /v2/messages/{id}` ve `POST /v2/messages/{id}/cancel` | Tek alıcı durumunu ve revizyonunu oku veya iptal edilebilir zarfı durdur. Geç iptali başarı diye gösterme |
 | `GET /v2/events` | Yetkili kapsam, kararlı imleç, sıralı ve tekrar okunabilir olaylar. Nesil değişiminde [kurtarma](../../../integrations/events.md) uygulanır |
 
-İlk örnek için kısaltılmış hedef makbuz aşağıdadır. `recipients` istek sırasına bağlanır. Adresler yanıt içinde tekrar edilmez.
+Şablonsuz çağrıda `selection`, `mode: "direct"`, seçilen gönderici ve politika sürümünü taşır. Şablon kimliği ve üretilmiş dil bilgisi eklenmez. Yönetilen şablon örneğinin kısaltılmış hedef makbuzu aşağıdadır. `recipients` istek sırasına bağlanır. Adresler yanıt içinde tekrar edilmez.
 
 ~~~json
 {
@@ -57,6 +96,7 @@
   "acceptedAt": "2027-02-01T10:00:00Z",
   "expiresAt": "2027-02-01T12:00:00Z",
   "selection": {
+    "mode": "template",
     "key": "report-ready",
     "contractVersion": 1,
     "contentVersion": 3,
@@ -79,7 +119,7 @@ v2 saklama penceresi keşifte açıklanır. İki sürüm çalışırken v1’in 
 
 | Gözlem | Karar |
 | --- | --- |
-| `400/413/415/422` | Kararlı neden, alan yolu ve düzeltme yardımını göster. `422 locale_unavailable` için yalnız keşifteki izinli seçimleri sun. Kesin ret doğrulanırsa düzeltilmiş işi ayrı takip et |
+| `400/413/415/422` | Kararlı neden, alan yolu ve düzeltme yardımını göster. Yönetilen şablonda `422 locale_unavailable` için keşifteki izinli seçimleri sun. Kesin ret doğrulanırsa düzeltilmiş işi ayrı takip et |
 | `401/403/404` | İlgili erişimi ve kapsamı kontrol et. Başka uygulamaya ait kayıtları doğrulama. Kayıp kabul aramasındaki boş sonuçta iptal talebi varsa niyet engelini yaz |
 | `409` | Anahtar çakışması, geç iptal veya eski sürüm için farklı kod. Güncel durumu oku, otomatik yeni anahtar oluşturma |
 | `429/503` | Kaynağı ayır. Tanımlı geçici ret için `Retry-After` ve rastgele gecikme kullan. Duraklatma, iptal, son zaman ve işlem bütçesini gözet. Ağ geçidinin kesinlik taşımayan yanıtını belirsiz işle |
@@ -92,18 +132,20 @@ v2 saklama penceresi keşifte açıklanır. İki sürüm çalışırken v1’in 
 ## M4e-09 · Alıcı ve zaman seçimi
 
 - Tek To en kısa yoldur. Çoklu To için varsayılan `individual` her alıcıya yalnız kendi adresini gösterir. Farklı kişiselleştirme veya diller ayrı niyetlerdir. Ortak görünür grup için `visibility: "shared"` açıkça istenir. CC ve BCC bu modda yetkiye bağlıdır. Tekilleştirme tüm listelere uygulanır. Beklenmeyen görünürlükte doğrulama hatası dön.
-- Ortak modda To ve CC tüm zarflarda görünür. BCC içerik, başlık, başka alıcının saklanan verisi ve genel olaylarda yer almaz. Her kopya kendi dış zarfına sahiptir. Adres paylaşımı uygun değilse ayrı mod kullanılmalıdır. Engellenen veya iptal edilen alıcının ortak görünür başlıktaki adresinin kalabileceğini önizlemede göster.
-- Kimlik kodu ve kişisel belge gibi sınıflarda veri sahibinin tekil alıcı koşulunu uygula. Başka sınıflarda kopya ve yanıt yetkisini uygulama ve şablon düzeyinde yönet. Dönen yanıtı hedefleyecek profil ve gerçek posta kutusu doğrulanmış olmalıdır. Yanıt adresi gelen posta servisi kurmaz.
+- Ortak modda To ve CC tüm zarflarda görünür. HodeConnect BCC listesini başlığa, gövdeye, başka alıcının kaydına veya genel olaylara eklemez. Uygulama hazırladığı içerikte gizli alıcıları açıklamamaktan sorumludur. Her kopya kendi dış zarfına sahiptir. Adres paylaşımı uygun değilse ayrı mod kullanılmalıdır. Engellenen veya iptal edilen alıcının ortak görünür başlıktaki adresinin kalabileceğini önizlemede göster.
+- Alıcı ve kopya uygunluğunu uygulama belirler. Kayıtlı tek alıcı veya kopya kuralını gönderici ve teslimat ayarlarından uygula. Metne bakarak sınıf atama. Dönen yanıtı hedefleyecek profil ve gerçek posta kutusu doğrulanmış olmalıdır. Yanıt adresi gelen posta servisi kurmaz.
 - Adresin görünen adı Unicode olabilir. Alan adını desteklenen uluslararası biçimde değerlendir. [SES adres kuralları](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Destination.html) nedeniyle bu yolda ASCII dışı yerel kısmı dönüştürüp başka adrese gönderme. Dil, gösterim adı ve posta kutusu uyumluluğunu ayrı açıkla.
 - `sendAt` verilmezse ilk uygun anı, `expiresAt` verilmezse yalnız izinli sınıfın tanımlı varsayılanını kullan. Uygulama saat dilimini ve tatil kararını belirler. İletişim için kesin UTC anları saklanır. İzinli gönderim aralığı, gerçek son zaman, içerik ve dosya geçerliliği kesişmiyorsa kabul öncesi bildir. Bekleme veya tekrar son zamanı uzatmaz.
 - Ürün kendi şemasındaki işlem etiketlerini ve kişisel bilgi taşımayan referansını kullanabilir. Bunlar yetki, başlık, sınıf veya serbest metrik etiketi üretemez. Birden çok alıcının farklı içeriklerle ayrı sonuç aldığı toplu iş [M6-03](../06-service-mail/README.md) kapsamındadır.
 
 ## M4e-10 · Kalıcı teslimat ve gözlem
 
-1. Şema ve kesin çıktı boyutunu kabul öncesi denetle. Son işlemde yetki, içerik ve hesaplama sürümü değiştiyse yeniden çöz veya çakışma bildir. Uzun derlemeyi kapsam kilidi altında yürütme.
+1. Ortak zarfı ve kodlanmış boyutu denetle. Hazır içerikte şablon çözümleyicisine girme. Yalnız şablon isteğinde sürüm ve parametre biçimini kontrol et. Son işlemde yetki veya ilgili sürüm değiştiyse yeniden çöz veya çakışma bildir. Uzun derlemeyi kapsam kilidi altında yürütme.
 2. İşçi hazır zarfları uygulamalar ve sınıflar arasında adil seçer. Beklemede olan iş diğer kapsamları kilitlemez. Sağlayıcı hesabı için ortak hız ve paralellik, kullanıcı seçerse [kota](usage.md) uygulanır. Fiyat, gövde, başlık ve eklerin kodlanmış boyutu hesaba girer.
 3. Devirden hemen önce güncel durdurma, iptal, alıcı engeli, süre, dosya, izin ve rota denetlenir. Kesin gönderilmemiş girişimin rezervasyonunu bırak. Belirsizliği kesin ret olarak değerlendirme. Kapatılan şablonu başka içerikle veya farklı sağlayıcıyla değiştirme.
 4. Geri bildirim özgün rota, zarf, deneme ve sağlayıcı kimliğiyle eşleşir. Tekrarlı veya geç olaylar eski sonucu iki kez işleyemez. Alıcı kısıtlaması politika düzeyinde yayılır. Diğer uygulamalara engelin kaynağı açıklanmaz.
 5. Tüketici olayları dayanıklı yazar, bekleyen yan etkileri güncel durum revizyonundan bağımsız değerlendirir, sonra imleci ilerletir. Ortak akışta eski okuyucuyu bozabilecek alanlar ayrı v2 görünümünde kalır. Sürüm geçişinde itiraz ve kurtarma kayıtları kaybolmaz.
 
-**Test ve geri alma.** [Kabul](../../../../src/storage/admission.ts), [işçi](../../../../src/storage/dispatch.ts), [adaptör](../../../../src/delivery/ses/send.ts), [kopyalar](../../../../test/scoped-submission.test.ts), [çökme](../../../../test/crash.test.ts), [sağlayıcı](../../../../test/provider.test.ts) ve [geçiş](../../../../test/rollout.test.ts) için T62, T68 ve T70–73. Tutarsızlıkta ilgili v2 kabulünü durdur. Kimliği belirsiz işleri uzlaştır. Eski v1 yoluna otomatik tekrar gönderme.
+**Teslimatın anlamı.** `202` HodeConnect’in kalıcı kabulüdür. Sağlayıcı kabulü dış sisteme devri gösterir. [Teslimat olayı](https://docs.aws.amazon.com/ses/latest/dg/monitor-sending-activity.html) alıcının posta sunucusunun kabulünü bildirir. Gelen kutusuna yerleşim, iletiyi okuma veya doğru kişinin işlemi yapması bu olayla kanıtlanmaz. Sağlayıcının sonradan bildirdiği ret, gecikme veya geri dönüş ilgili zarfın geçmişinde görünür.
+
+**Test ve geri alma.** [Kabul](../../../../src/storage/admission.ts), [işçi](../../../../src/storage/dispatch.ts), [adaptör](../../../../src/delivery/ses/send.ts), [kopyalar](../../../../test/scoped-submission.test.ts), [çökme](../../../../test/crash.test.ts), [sağlayıcı](../../../../test/provider.test.ts) ve [geçiş](../../../../test/rollout.test.ts) için T62, T68, T70–73 ve T83–85. Tutarsızlıkta ilgili v2 kabulünü durdur. Kimliği belirsiz işleri uzlaştır. Eski v1 yoluna otomatik tekrar gönderme.

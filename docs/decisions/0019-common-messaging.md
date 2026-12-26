@@ -2,6 +2,20 @@
 
 **26 Aralık 2026 · Öneri · [M4e-01…17](../roadmap/phases/04e-messaging/README.md)**. Ürün, platform, UX, güvenlik, veri, finans ve operasyon sorumlularının uygulama ve ortam incelemesine sunulacak. [0005](0005-catalog.md), [0010](0010-scoped-submission.md), [0011](0011-template-library.md), [0012](0012-message-channels.md), [0016](0016-application-access.md) ve [0017](0017-production-onboarding.md) kapsamındaki v1 davranışı sürer. [0018](0018-manual-management.md) yalnız yönetim kurulumuna yetki verir.
 
+## Sorumluluk sınırı
+
+**M4e-01, M4e-06 ve M4e-08 · 26 Aralık 2026.** v2 için temel işlem, uygulamanın hazırladığı e-postayı yetkili gönderici üzerinden taşımaktır. Şablon oluşturma ve metin üretme, uygulamanın isterse kullanacağı ek hizmetlerdir. Bir uygulama bütün ömrü boyunca sıfır şablonla çalışabilir.
+
+| Karar | Entegre uygulama | HodeConnect |
+| --- | --- | --- |
+| Kime, neden ve ne zaman? | İş olayını, alıcının doğru kişi olduğunu, iznini, tercihlerini, kopyaların uygunluğunu ve iptal ihtiyacını belirler | Adres biçimini, gönderici yetkisini ve teslimat engellerini denetler. Bildirilen zaman ve iptali uygular |
+| Ne yazılacak? | Konu, metin, HTML, dil, tasarım, bağlantılar ve verilerin doğruluğunu ve güvenliğini üstlenir. Kullanıcı girdilerini hazırlar ve doğrular | Hazır gövdeyi yorumlamadan taşır. İçeriğin anlamından iş türü, öncelik, alıcı veya yetki çıkarmaz |
+| Şablon kullanılıyor mu? | Kendi motorunu veya isteğe bağlı HodeConnect şablonunu seçer. İş değerlerini doğrular | Yalnız yönetilen şablonda sahiplik, sürüm, parametre biçimi ve üretilebilirliği denetler. Tutarın doğru olup olmadığına, kodun geçerliliğine veya çevirinin doğruluğuna karar vermez |
+| Nasıl iletilecek? | İstek anahtarını ve iş kaydını korur, iş açısından son geçerliliği ve gerekirse iptali bildirir | Bağlantı ve kimliği doğrular, kuyruğu, tekilleştirmeyi, posta başlıklarını, sağlayıcıya aktarımı, tekrarları, iptali ve alıcı bazlı kanıtı yönetir |
+| Sonuç ne anlama geliyor? | Başarısızlıkta kullanıcı deneyimini ve iş akışını yönetir. Ödeme, oturum veya hak tanıma kararını kendisi verir | Kabulü, sağlayıcı sonucunu, teslimatı, gecikmeyi, geri dönüşü ve şikâyeti ayırır. Bilinmeyen sonucu başarı saymaz |
+
+**Örnek.** Uygulama giriş kodunu oluşturur, doğru oturuma bağlar ve süresini doğrular. Kendi hazırladığı iletiyi şablonsuz gönderebilir. HodeConnect iletide kod aramaz, basamak sayısını yorumlamaz ve geçerlilik süresini metinden çıkarmaz. İletilen `expiresAt` sonrasında gönderimi durdurur. Gönderilmiş kodu geçersiz kılmak uygulamanın görevidir.
+
 ## Sorun ve karar
 
 Bugün bir ekip göndericiye bağlanmış üç sözleşmeden birini seçip onun metnini değiştirebiliyor. Yeni bir iş olayı, alan veya dil için platform sürümü gerekiyor. İçerik yayımlama, gönderici kimliği, API izni ve maliyet sınıfı birlikte değiştiğinde basit bir çevirinin dahi etkisini tahmin etmek zorlaşıyor. [İnceleme ve etki haritası](../roadmap/phases/04e-messaging/foundation.md) ayrıntıları listeler.
@@ -27,10 +41,10 @@ flowchart TB
   Draft --> Publish
   Publish --> Versions[(Değişmez sürümler ve izinler)]
   App[Uygulama iş kuyruğu] --> V2[v2 keşif, doğrulama ve kabul]
-  Versions --> V2
+  Versions --> Managed
   V2 --> Mode{İçerik}
   Mode --> Managed[Yayımlanmış şablon]
-  Mode --> Direct[İzinli doğrudan metin veya HTML]
+  Mode --> Direct[Uygulamanın hazır metni veya HTML]
   Managed --> Resolve[Kesin içerik ve teslimat bağı]
   Direct --> Resolve
   Resolve --> Core[(Kapsamlı iş, alıcı ve maliyet defteri)]
@@ -48,7 +62,7 @@ flowchart TB
 | Konu | Seçim | Sonuç |
 | --- | --- | --- |
 | İş olayı | Her uygulama kendi anahtarlarını, değişkenlerini, dil ve içerik sürümlerini tanımlar | Şablon eklemek için merkezi sürüm çıkmaz. Yeni veri türü veya kanal platform kararıdır |
-| İçerik kaynağı | Yönetilen şablon veya ayrı yetkiyle uygulamanın hazırladığı doğrudan metin ve temizlenmiş HTML | Basit işlem maili için katalog kurmak gerekmez. Kimlik sırları gibi hassas akışlar ayrıca incelenen şablonda kalır |
+| İçerik kaynağı | v2 gönderim yetkisiyle hazır metin, HTML veya ikisi birlikte. İstenirse yönetilen şablon | [Şablonsuz gönderim](../roadmap/phases/04e-messaging/delivery.md#şablonsuz-gönderim) için katalog, dil kaydı, içerik onayı veya ek HTML yetkisi aranmaz |
 | Sınırlar | Yeni uygulamada işletme kotası kapalıdır. [Ölçüm, uyarı ve kota](../roadmap/phases/04e-messaging/usage.md) birbirinden bağımsızdır. Yönetici dilerse kural tanımlar. Sağlayıcı yeterliliği ve ölçülmüş altyapı kapasitesi üst sınırdır | Arayüz ve keşif etkin değeri, kaynağını ve değiştirme yolunu belirtir. Sayısal pilot sabitleri evrensel kural olmaz |
 | Sözleşme | Sabit v2 zarfı ve uygulama kapsamındaki değişken şeması. v1 ayrı doğrulayıcı ve motorla sürer | Eski istemciler yeni alanları yorumlamak zorunda kalmaz. Ortak niyet ve maliyet kaydı iki sürümün aynı işi yeniden kabul etmesini önler |
 | Yayın | Yetki sahibi içerik ekibi tanımlanmış sınırlar içinde sürüm çıkarır. Yeni hak, veri sınıfı, alan adı ve canlı rota için yetki sahibi ayrıca karar verir | Yazım düzeltmesi, dil veya yeni şablon için ikili dosya dağıtımı gerekmez. Her yayın denetlenir ve geri alınabilir |
@@ -64,6 +78,6 @@ flowchart TB
 
 ## Etki ve yeniden değerlendirme
 
-Ürün ekibi alıcı iznini, iş zamanını, para tutarını, kod geçerliliğini ve kullanıcı dilini belirler. İçerik ekibi doğruluğu, erişilebilirliği ve çeviriyi inceler. Platform ekibi koşulları tek çözümleyicide tutar. Operasyon işçileri ve geri bildirimi izler. Finans ortak sağlayıcı sınırlarını ve maliyeti doğrular. Kimlik, yetki değişikliği ve hassas veri için inceleme ayrı kaydedilir. Yetkilendirilmiş doğrudan içeriğin anlamını otomatik doğrulamak mümkün değildir. Kaynak uygulamanın alıcı ve içerik denetimi, hız takibi ve bağımsız durdurma bu nedenle gereklidir.
+Ürün ekibi alıcı iznini, iş zamanını, para tutarını, kod geçerliliğini ve kullanıcı dilini belirler. Uygulamanın içerik ekibi doğruluğu, erişilebilirliği ve çeviriyi inceler. Platform ekibi koşulları tek çözümleyicide tutar. Operasyon işçileri ve geri bildirimi izler. Finans ortak sağlayıcı sınırlarını ve maliyeti doğrular. Kimlik, yetki değişikliği ve hassas veri için inceleme ayrı kaydedilir. Uygulamanın içerik hataları da alıcıya taşınabilir. Ürün ekibi gönderim öncesi kendi testlerini yapar. Platform teslimat hataları ve şikâyetleri bildirir, gerektiğinde uygulama erişimini durdurur.
 
 Süreç başına maliyet kabulü aşarsa paylaşılan işçi seçeneğini ölç. Yeni sağlayıcı, gönderici güven modeli, çalıştırılabilir içerik, dış müşteri veya kanal gereksinimi oluşursa karar yeniden açılır. Değişikliğe göre [geçiş ve geri alma](../roadmap/phases/04e-messaging/qualification.md) provasını tekrarla. Bu öneri herhangi bir ortamda yeni hak, genel ağ erişimi, sağlayıcı kullanımı veya yayın izni oluşturmaz.

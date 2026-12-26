@@ -9,12 +9,14 @@
 | Adım | Kullanıcıya ilk gösterilen | İhtiyaç halinde |
 | --- | --- | --- |
 | Uygulama | Ad, proje, ortam, sahip, amaç. Yeni uygulama veya var olan ayarlardan kopyalama | Teknik kimlik, yedek sorumlu, veri sınıfı. Kopyalamada tüm canlı haklar, adres izinleri ve sırlar temizlenir |
-| Gönderim | Doğrulanmış gönderen ve varsayılan yanıt, yönetilen şablon veya uygulama içeriği | Alternatif adres, dil, görünür grup, HTML, dosya, planlama ve teslimat sınıfı |
+| Gönderim | Doğrulanmış gönderen, hazır metin veya HTML ile ilk gönderim | Yönetilen şablon, yanıt profili, alternatif adres, görünür grup, dosya, planlama ve teslimat sınıfı |
 | Kullanım | “Kota yok · Kullanım izleniyor” ve varsa ortak kurallar | Yalnız uyar, sınır uygula, etkisini geçmiş dönemle karşılaştır, etkin saatler, bildirim hedefi |
 | Bağlantı | Yetkili işlemler, kapsam, bağlantı profili, eksik ön koşullar, gönderimsiz test | Sertifika yenileme, anahtar değişimi, sağlayıcı uygunluğu ve rota geçmişi |
 | İnceleme | Değişiklik özeti, etkilenecek işler ve bir sonraki işlem | Kimin yapabileceği, engelin nedeni, düzeltme bağlantısı, geri dönüş. Taslak kaydı ile gönderim açılışı ayrı |
 
 İlk kez kurulumda gereksiz alanları gizle. Var olan yapılandırmayı kopyalarken kaynak adını ve taşınmayan hakları göster. Taslağı kesintiden sonra devam ettir. Ekran okuyucular ve yalnız klavye ile işlem, mobil tablo alternatifi, odak dönüşü, düzenlenen alan yanında hata ve sayfa başında hata özeti gerekir. Ortam geçişinde önceki sorguyu iptal et ve geç gelen yanıtı at. Başarısız kayıtta kullanıcı verisini kaybetme. Yükleniyor, henüz kullanım yok, erişim dışı, bağlantı kesildi ve eski veri ayrı görünür.
+
+**Şablonsuz başlangıç.** Şablon sayısının sıfır olması eksik kurulum uyarısı üretmez. Konsolda “Kendi içeriğimi gönder” seçimi alıcı, konu ve gövdeyle açılır. Metin, HTML ve ikisi birlikte seçenekleri aynı gönderim hakkını kullanır. Hazır iletinin isteğe bağlı rapor dili gelişmiş ayarlardadır. Şablon seçici, çeviri dili ve parametreler yalnız “Şablon kullan” ile açılır. Gönderim öncesinde şablon listesi yüklenmesi veya önizleme onayı gerekmez.
 
 **Geliştirici deneyimi.** Bir uygulama için tek kurulum paketi üret. Özel URL, ortam, beklenen kapsam, güven kökü referansı, kimlik edinme yöntemi, gerekli haklar, örnek ortam değişkeni adları, destek bağlantısı ve ilk gönderim adımlarını içerir. Parola, erişim anahtarı, özel sertifika anahtarı ve gerçek alıcı içermez. Bir paketle keşif, gönderimsiz kontrol, önizleme, sentetik gönderim, tekrar, durum ve iptal örnekleri çalışır. Başka ürünün ekibine aktarılacak başlangıç sayfası [genel standart](../../../integrations/README.md) olarak kalır.
 
@@ -63,4 +65,4 @@ flowchart LR
 
 Alarm hedefleri, önem, takvim, tekrar bastırma, eşik ve iyileşme bildirimi yönetilebilir. Kritik uyarı yalnız HodeConnect’e bağlı kalmaz. [Mesaj takibinde](../../../../src/staff/report.ts) rol bazında maskeli durum, deneme, iptal, teslimat ve sonradan düzeltilen kayıt gösterilir. Çözüm ekibi olayın kaynağını içerik açmadan bulabilmeli.
 
-**Kanıt ve geri dönüş.** [Portal](../04c-platform/experience.md), [erişim testleri](../../../../test/private.test.ts), [personel HTTP](../../../../test/staff-http.test.ts) ve [gözlemlenebilirlik](../../../../test/observability.test.ts) T63, T69 ve T74–76 ile genişletilir. Hatalı kapsamın kurulumunu durdur. Sağlıklı ürünlerin dinleyicilerini, mevcut paneli ve geri bildirim yolunu koru. Kayıtlı son güvenilir kararı yeni sürümle doğrula.
+**Kanıt ve geri dönüş.** [Portal](../04c-platform/experience.md), [erişim testleri](../../../../test/private.test.ts), [personel HTTP](../../../../test/staff-http.test.ts) ve [gözlemlenebilirlik](../../../../test/observability.test.ts) T63, T69, T74–76 ve T83–85 ile genişletilir. Hatalı kapsamın kurulumunu durdur. Sağlıklı ürünlerin dinleyicilerini, mevcut paneli ve geri bildirim yolunu koru. Kayıtlı son güvenilir kararı yeni sürümle doğrula.

@@ -1,6 +1,6 @@
 # HodeConnect · Geliştirme ve entegrasyon planı
 
-**26 Aralık 2026 · [M4e planı](phases/04e-messaging/README.md) hazır.** Sıradaki geliştirme ortak iletişim altyapısı ve esnek e-posta. Beş adım, 17 görev ve [22 yeni kabul senaryosu](acceptance.md#m4e-plan) planlandı. [Uygulama ve şablon kullanım raporları](phases/04e-messaging/usage.md) sürekli ölçüm ve isteğe bağlı kota yönetimini kapsar. Bugün çalışan uygulama sözleşmesi v1’dir.
+**26 Aralık 2026 · [M4e planı](phases/04e-messaging/README.md) hazır.** Sıradaki geliştirme ortak iletişim altyapısı ve esnek e-posta. [Şablonsuz gönderim](phases/04e-messaging/delivery.md#şablonsuz-gönderim) v2’nin temel yoludur. Beş adım, 17 görev ve [25 yeni kabul senaryosu](acceptance.md#m4e-plan) planlandı. [Uygulama ve şablon kullanım raporları](phases/04e-messaging/usage.md) sürekli ölçüm ve isteğe bağlı kota yönetimini kapsar. Bugün çalışan uygulama sözleşmesi v1’dir.
 
 **25 Aralık 2026 · [PR #4](https://github.com/HodeTech/HodeConnect/pull/4) birleşti.** 44 commit ve 191 dosyalık çalışma [094b3a2](https://github.com/HodeTech/HodeConnect/commit/094b3a2cd4569c64f7c72c7d8594d40497aaa1c9) ile `main` dalına alındı. M4c ve M4d’nin 22 görevi için geliştirme ve yerel testler tamamlandı. [PR, development ve main için sentetik doğrulama geçti](acceptance.md#pr-4-merge). Ürün bağlantısı ve üretim gönderimi kapalı.
 

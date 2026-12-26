@@ -2,7 +2,9 @@
 
 **REST v1 · 0.7.0 · 26 Aralık 2026** · Bir uygulamanın arka ucunu HodeConnect’e bağlamak için **[uygulama rehberinden](product.md)** başlayın. Bu dizin tüm uygulamalara ortak kuralları tanımlar. Ürün kararlarını, adresleri ve dağıtım ayrıntılarını her uygulama kendi kayıtlarında tutar. Buradaki `sample / backend` değerleri yalnız yerel deneme içindir.
 
-**Sürüm sınırı.** [M4e tasarımı](../roadmap/phases/04e-messaging/README.md) esnek şablon, doğrudan içerik ve isteğe bağlı kullanım kotaları için önerilen v2’yi anlatır. Bu özellikler henüz kullanılamaz. Bugünkü entegrasyonda aşağıdaki v1 sözleşmelerini ve yetkili keşfi esas alın.
+**Sorumluluklar.** Uygulama kime, hangi gerekçeyle, hangi içerikle ve ne zaman gönderileceğini belirler. Alıcı izni, kişiselleştirme, tutarlar, bağlantıların doğruluğu, kodların geçerliliği ve iş akışı uygulamaya aittir. HodeConnect erişim ve gönderici yetkisini denetler, gönderimi takip eder ve kanıtlanan sonucu bildirir.
+
+**Sürüm sınırı.** Bugünkü v1 her gönderimde şablon ister. [M4e’de planlanan şablonsuz v2 gönderimi](../roadmap/phases/04e-messaging/delivery.md#şablonsuz-gönderim) hazır metin veya HTML taşıyacak. Bu örnekler henüz çalışmaz. Mevcut entegrasyonda aşağıdaki v1 sözleşmelerini ve yetkili keşfi esas alın.
 
 ## Hangi aşamadasınız?
 
