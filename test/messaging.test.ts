@@ -14,7 +14,7 @@ import { server } from "../src/api/http.js";
 const pool = new Pool({ connectionString: process.env.HC_DB! });
 after(() => pool.end());
 const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
-async function setup(t: TestContext, suffix = "a") {
+async function setup(t: TestContext, suffix = "a", mixed = false) {
   const token = randomToken(),
     old = randomToken(),
     editor = randomToken();
@@ -34,6 +34,7 @@ async function setup(t: TestContext, suffix = "a") {
     app: suffix,
     environment: "development",
     enabled: true,
+    ...(mixed && { limitPerMinute: 3, recipientLimitPerHour: 1 }),
     from: { alerts: address },
     route: { type: "sink" },
     messaging: {
@@ -54,6 +55,7 @@ async function setup(t: TestContext, suffix = "a") {
     credentials: [
       { ...cred(token), apiVersion: 2 },
       { ...cred(editor, ["templates.manage"]), apiVersion: 2 },
+      ...(mixed ? [cred(old)] : []),
     ],
   };
   const app = registry([base])[0]!;
@@ -410,6 +412,11 @@ test("v2 direct intent, replay, atomic fanout, delivery, events and cancellation
   const sink = new Sink();
   assert(await dispatch(store, app, sink));
   const result = await (await call("/v2/submissions/cancel", { key })).json();
+  assert.equal(result.recipientCount, 4);
+  assert.deepEqual(
+    result.results.map((r: { id: string }) => r.id),
+    receipt.recipients.map((r: { messageId: string }) => r.messageId),
+  );
   assert.equal(
     result.results.filter((x: { state: string }) => x.state === "cancelled")
       .length,
@@ -487,10 +494,8 @@ test("v2 content is fixed at admission, withdrawal stops pending handoff", async
     "failed",
   );
 });
-test("v2 optional recipient quota serializes competing admissions and never blocks replay", async (t) => {
-  const a = await setup(t);
-  const db = await pool.connect(),
-    s = scope(a.app);
+async function enforce(s: string, limit: number) {
+  const db = await pool.connect();
   try {
     await db.query("begin");
     await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
@@ -504,7 +509,7 @@ test("v2 optional recipient quota serializes competing admissions and never bloc
             period: { seconds: 60 },
             measure: "accepted",
             mode: "enforce",
-            limit: 1,
+            limit,
           },
         ]),
       ],
@@ -513,6 +518,10 @@ test("v2 optional recipient quota serializes competing admissions and never bloc
   } finally {
     db.release();
   }
+}
+test("v2 optional recipient quota serializes competing admissions and never blocks replay", async (t) => {
+  const a = await setup(t);
+  await enforce(scope(a.app), 1);
   const keys = [randomToken(), randomToken()];
   const res = await Promise.all(keys.map((k) => a.call(path, msg, k)));
   assert.deepEqual(res.map((r) => r.status).sort(), [202, 429]);
@@ -527,5 +536,126 @@ test("v2 optional recipient quota serializes competing admissions and never bloc
       )
     ).status,
     422,
+  );
+});
+
+test("mixed v1/v2 retain one intent namespace, legacy limits and a shared quota", async (t) => {
+  const { app, call, old } = await setup(t, "both", true);
+  const one = randomToken(),
+    two = randomToken(),
+    cancelled = randomToken();
+  const legacy = (key: string, address: string) =>
+    call(
+      "/v1/messages",
+      {
+        sender: "alerts",
+        to: { address },
+        template: {
+          key: "monitor-change",
+          version: 1,
+          locale: "en-US",
+          variables: { monitor: "Test", state: "down", incidentId: "demo" },
+        },
+        expiresAt: new Date(Date.now() + 300000)
+          .toISOString()
+          .replace(/\.\d+Z$/, "Z"),
+      },
+      key,
+      old,
+    );
+  const first = msg.to[0]!.address;
+  assert.equal((await legacy(one, first)).status, 202);
+  assert.equal((await call(path, msg, one)).status, 409);
+  assert.equal(
+    (await call("/v2/submissions/cancel", { key: one })).status,
+    409,
+  );
+  assert.equal((await call(path, msg, two)).status, 429);
+  const second = { ...msg, to: [{ address: "second@example.org" }] };
+  assert.equal((await call(path, second, two)).status, 202);
+  assert.equal((await legacy(two, first)).status, 409);
+  assert.equal(
+    (await call("/v2/submissions/cancel", { key: cancelled })).status,
+    200,
+  );
+  assert.equal((await legacy(cancelled, first)).status, 409);
+  await enforce(scope(app), 2);
+  const rejected = await legacy(randomToken(), "third@example.org");
+  assert.equal(rejected.status, 429);
+  assert.equal((await rejected.json()).code, "throttled");
+  assert.equal((await call(path, second, two)).status, 202);
+  // Model a pre-migration fanout whose primary aged out before the last
+  // unresolved copy. The remainder still owns the original key.
+  const s = scope(app),
+    db = await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+    const changed = await db.query(
+      "update hm_message set intent=$3 where scope=$1 and intent=$2",
+      [s, vault.tag(s, "intent", one), vault.tag(s, "copy-intent", [one, 8])],
+    );
+    assert.equal(changed.rowCount, 1);
+    await db.query("commit");
+  } finally {
+    db.release();
+  }
+  assert.equal((await call(path, msg, one)).status, 409);
+  assert.equal((await legacy(one, first)).status, 409);
+});
+
+test("v2 long scheduling keeps a cancelled sibling, original receipt and expiry barrier", async (t) => {
+  const { app } = await setup(t);
+  const caller = { app, key: app.credentials[0]! };
+  const day = 86400000;
+  let now = Date.parse("2027-01-01T00:00:00Z");
+  const store = new Store(pool, vault, () => now);
+  const key = randomToken();
+  const job = {
+    ...msg,
+    to: [...msg.to, { address: "later@example.org" }],
+    sendAt: "2027-02-15T00:00:00Z",
+  };
+  const receipt = await store.submitV2(caller, job, key);
+  const [first, second] = receipt.recipients;
+  await store.cancel(caller, first.messageId);
+  now += 34 * day;
+  await store.sweep(app);
+  assert.deepEqual(await store.lookupV2(caller, key, false), receipt);
+  await store.lookupV2(caller, key, true);
+  assert.equal((await store.get(caller, second.messageId)).state, "cancelled");
+  now += 14 * day;
+  await store.sweep(app);
+  assert.deepEqual(await store.lookupV2(caller, key, false), receipt);
+  now += 32 * day;
+  await store.sweep(app);
+  await assert.rejects(store.lookupV2(caller, key, false), { status: 404 });
+});
+
+test("v2 drops a new acceptance if a credential or deadline elapsed while acquiring shared locks", async (t) => {
+  const { app } = await setup(t);
+  const key = app.credentials[0]!;
+  const caller = { app, key };
+  const now = Date.parse("2027-01-01T00:00:00Z");
+  for (const expiry of ["envelope", "credential"]) {
+    let reads = 0;
+    const store = new Store(pool, vault, () =>
+      ++reads <= 2 ? now : now + 2000,
+    );
+    const deadline = "2027-01-01T00:00:01Z";
+    if (expiry === "credential") key.expiresAt = deadline;
+    await assert.rejects(
+      store.submitV2(
+        caller,
+        expiry === "credential" ? msg : { ...msg, expiresAt: deadline },
+        randomToken(),
+      ),
+      { status: expiry === "credential" ? 401 : 422 },
+    );
+  }
+  assert.equal(
+    (await new Store(pool, vault, () => now).events(caller, undefined, 10))
+      .items.length,
+    0,
   );
 });

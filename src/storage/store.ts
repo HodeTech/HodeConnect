@@ -20,14 +20,14 @@ import { findAttempt, safety } from "./accounting.js";
 import { verifyGate } from "./gate.js";
 import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
-import { claim, releaseUnsent, settle } from "./dispatch.js";
+import { claim, releaseUnsent, settle, type Deferred } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 import { edit, catalog, upload } from "../messaging/library.js";
 import { submitV2, lookup, routePin } from "../messaging/submission.js";
 export class Store extends Transactions {
   submitV2(c: Caller, raw: unknown, key?: string, parent?: string) {
     return this.authorized(c, "messages.write", (t, paused) =>
-      submitV2(t, c, this.vault, paused, raw, key, parent),
+      submitV2(t, c, this.vault, this.clock, paused, raw, key, parent),
     );
   }
   lookupV2(c: Caller, key: string, cancel: boolean) {
@@ -35,6 +35,9 @@ export class Store extends Transactions {
       c,
       cancel ? "messages.cancel" : "messages.read",
       (t) => lookup(t, c, this.vault, key, cancel),
+      // The lookup spans both intent tables. Serialize it with admissions
+      // and cancellation barriers to avoid inconsistent statement snapshots.
+      true,
     );
   }
 
@@ -236,7 +239,7 @@ export class Store extends Transactions {
   async sweep(app: App) {
     const resolved = await this.maintain(app, expire);
     this.obs?.sweep(app, "resolved", resolved);
-    const counts = await this.maintain(app, prune);
+    const counts = await this.maintain(app, (t) => prune(t, !!app.messaging));
     this.obs?.sweep(app, "events", counts.events);
     this.obs?.sweep(app, "messages", counts.messages);
     if (this.vault.version) {
@@ -343,9 +346,11 @@ export class Store extends Transactions {
   }
   async claim(app: App, maxBytes?: number, target?: string) {
     // Release shared locks before trying another sender to keep one lock order.
-    const skipped: string[] = [];
+    const skipped: Deferred[] = [];
     let revoked = 0;
-    while (revoked < 16 && skipped.length < Object.keys(app.from).length) {
+    // A v2 rule can block one recipient or design while another message
+    // on the same transport is eligible. Keep work per worker tick bounded.
+    while (revoked < 16 && skipped.length < 16) {
       const item = await this.run(app, (t) =>
         claim(t, app, this.vault, this.clock, skipped, maxBytes, target),
       );

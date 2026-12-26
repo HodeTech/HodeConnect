@@ -3,6 +3,9 @@ import { scope, type App, type Caller } from "../access/registry.js";
 import { binding, specFor } from "../access/binding.js";
 import type { Tx } from "../storage/transaction.js";
 
+// Covers a full local calendar month, including clock changes.
+export const retentionDays = 32;
+
 export function access(c: Caller) {
   const v = c.app.messaging;
   if (!v || c.key.apiVersion !== 2) throw new Problem(403, "forbidden");
@@ -68,7 +71,7 @@ export async function describeV2(t: Tx, c: Caller) {
     copies: !!write && copies(c.app),
     assets: !!write && !!v.assets,
     schedule: !!write && v.schedule,
-    retentionDays: 30,
+    retentionDays,
     quota: {
       revision: r?.revision ?? 0,
       mode: r?.rules?.some((x: { mode: string }) => x.mode === "enforce")

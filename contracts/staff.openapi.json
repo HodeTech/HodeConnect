@@ -1366,6 +1366,10 @@
                                       "ses-sandbox"
                                     ]
                                   },
+                                  "apiVersion": {
+                                    "type": "number",
+                                    "const": 2
+                                  },
                                   "second": {
                                     "type": "integer",
                                     "exclusiveMinimum": 0,
@@ -1390,10 +1394,7 @@
                                   "grants",
                                   "keys",
                                   "copies",
-                                  "route",
-                                  "second",
-                                  "day",
-                                  "monthlyMicros"
+                                  "route"
                                 ],
                                 "additionalProperties": false
                               },

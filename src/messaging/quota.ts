@@ -7,7 +7,7 @@ import { parse } from "./content.js";
 const zone = z.string().refine((x) => {
   try {
     new Intl.DateTimeFormat("en", { timeZone: x });
-    return /^[a-zA-Z_+/0-9-]+$/.test(x);
+    return /^[a-zA-Z_][a-zA-Z_+/0-9-]*$/.test(x);
   } catch {
     return false;
   }
@@ -100,12 +100,76 @@ export function dimension(r: Rule) {
     ...(r.direct && { mode: "direct" }),
   };
 }
+// Scoped queries use m as the message alias. Project old rows without
+// copying v1 credentials, template values or recipient addresses into v2.
+export const dimensionsSql = `coalesce(m.v2, jsonb_build_object(
+ 'mode','legacy','senderProfile',m.profile,'class',
+ case m.profile when 'accounts' then 'identity' when 'billing' then 'transactional' else 'notification' end))`;
+
+function windowOf(t: Tx, r: Rule) {
+  const p = r.period;
+  const rolling = "seconds" in p;
+  const params: unknown[] = [
+    t.s,
+    t.now,
+    ...(rolling ? [p.seconds] : [p.calendar, p.zone]),
+  ];
+  const start = rolling
+    ? "$2::timestamptz-make_interval(secs=>$3::int)"
+    : "date_trunc($3,$2::timestamptz,$4)";
+  const where = (time: string) => time + (rolling ? ">" : ">=") + start;
+  const filter =
+    dimensionsSql + " @> $" + params.push(dimension(r)) + "::jsonb";
+  return { params, where, filter };
+}
+
+// The newest occupied slots decide when *all* recipients fit, even after
+// lowering a limit or turning enforcement on after past usage.
+async function admissionWait(t: Tx, r: Rule, recipients: string[]) {
+  const n = r.recipient ? 1 : recipients.length;
+  if (n > r.limit) throw new Problem(422, "quota_request_too_large", "/to");
+  const { params, where, filter } = windowOf(t, r);
+  const p = r.period;
+  const reset =
+    "seconds" in p
+      ? "m.admitted+make_interval(secs=>$3::int)"
+      : `(date_trunc($3,$2::timestamptz at time zone $4) +
+       (case $3 when 'day' then interval '1 day' when 'week' then interval '1 week' else interval '1 month' end))
+       at time zone $4`;
+  const ordinal = "$" + params.push(r.limit - n);
+  const slot = `select ${reset} from hm_message m
+    where m.scope=$1 and ${where("m.admitted")} and ${filter}
+    ${r.recipient ? "and m.recipient=x.tag" : ""}
+    order by m.admitted desc offset ${ordinal} limit 1`;
+  const sql = r.recipient
+    ? `select max((${slot})) as opens from unnest($${params.push(recipients)}::text[]) as x(tag)`
+    : `select (${slot}) as opens`;
+  const opens = (await t.db.query<{ opens: Date | null }>(sql, params)).rows[0]!
+    .opens;
+  if (!opens) return 0;
+  const until = Math.min(+opens, r.end ? Date.parse(r.end) : Infinity);
+  return Math.max(1, Math.ceil((until - +t.now) / 1000));
+}
+
+async function saturated(t: Tx, r: Rule, recipient: string, cost: number) {
+  const { params, where, filter } = windowOf(t, r);
+  const micros = r.measure === "micros";
+  // Prior holds remain reserved across windows. Debit uses the original
+  // attempt timestamp. A definitive release never counts.
+  const sql = `select ${micros ? "sum(l.micros)" : "count(*)"} as used
+    from hm_ledger l join hm_message m on l.scope=m.scope and m.id=l.message_id
+    where m.scope=$1 and (l.outcome is null or l.outcome='debit' and ${where("l.created")})
+    and ${filter} ${r.recipient ? "and m.recipient=$" + params.push(recipient) : ""}`;
+  const result = (await t.db.query(sql, params)).rows[0];
+  return Number(result?.used ?? 0) + (micros ? cost : 1) > r.limit;
+}
+
 export async function quota(
   t: Tx,
   meta: Dimension,
   recipients: string[],
   cost?: number,
-) {
+): Promise<true | Rule> {
   const row = (
     await t.db.query(
       "select rules from hm_rules where scope=$1 order by revision desc limit 1",
@@ -113,50 +177,19 @@ export async function quota(
     )
   ).rows[0];
   if (!row) return true;
-  const admission = cost === undefined;
+  let retry = 0;
   for (const r of parse(rules, row.rules)) {
-    if (
-      r.mode !== "enforce" ||
-      !match(r, meta, t.now) ||
-      admission !== (r.measure === "accepted")
-    )
-      continue;
-    const n =
-      r.measure === "micros" ? cost! : r.recipient ? 1 : recipients.length;
-    const p = r.period;
-    const window =
-      "seconds" in p
-        ? "$2::timestamptz-make_interval(secs=>$3::int)"
-        : "date_trunc($3,$2::timestamptz,$4)";
-    const params: unknown[] = [
-      t.s,
-      t.now,
-      ...("seconds" in p ? [p.seconds] : [p.calendar, p.zone]),
-    ];
-    const filter =
-      "coalesce(m.v2,'{}') @> $" +
-      params.push(dimension(r)) +
-      "::jsonb" +
-      (r.recipient
-        ? " and m.recipient=any($" + params.push(recipients) + "::text[])"
-        : "");
-    const ledger = admission
-      ? ""
-      : "join hm_ledger l on l.scope=m.scope and m.id=l.message_id";
-    const time = admission ? "m.admitted" : "l.created";
-    const where = admission
-      ? time + ">start"
-      : "(l.outcome is null or l.outcome='debit' and l.created>=start)";
-    const sql = `with w as (select ${window} as start) select ${r.measure === "micros" ? "sum(l.micros)" : "count(*)"} used,min(${time}) oldest from hm_message m ${ledger}, w where m.scope=$1 and ${where} and ${filter} ${r.recipient ? "group by m.recipient" : ""} order by used desc limit 1`;
-    const result = (await t.db.query(sql, params)).rows[0];
-    if (Number(result?.used ?? 0) + n <= r.limit) continue;
-    if (!admission) return false;
-    if (n > r.limit) throw new Problem(422, "quota_request_too_large", "/to");
-    const retry =
-      "seconds" in p
-        ? Math.ceil((+result.oldest - +t.now) / 1000) + p.seconds
-        : 60;
-    throw new Problem(429, "quota_exceeded", undefined, Math.max(1, retry));
+    if (r.mode !== "enforce" || !match(r, meta, t.now)) continue;
+    if (cost === undefined) {
+      if (r.measure === "accepted")
+        retry = Math.max(retry, await admissionWait(t, r, recipients));
+    } else if (
+      r.measure !== "accepted" &&
+      (await saturated(t, r, recipients[0]!, cost))
+    ) {
+      return r;
+    }
   }
+  if (retry) throw new Problem(429, "quota_exceeded", undefined, retry);
   return true;
 }

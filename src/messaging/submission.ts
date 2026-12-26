@@ -10,13 +10,15 @@ import { waiting } from "../messages/transitions.js";
 import { allowedRecipient } from "../delivery/routing.js";
 import { features } from "../delivery/features.js";
 import { safetyTags, encodedBytes } from "../storage/accounting.js";
+import { legacyIntents, verifyAccess } from "../storage/admission.js";
+import { checkLimits } from "../storage/limits.js";
 import {
   type Tx,
   type Row,
   columns,
   emit,
   move,
-  blocked,
+  primaryTime,
   view,
 } from "../storage/transaction.js";
 import { direct, ref, parse } from "./content.js";
@@ -69,7 +71,7 @@ function timing(t: Tx, c: Caller, q: Request) {
   const due = q.sendAt ? new Date(q.sendAt) : t.now;
   const end = q.expiresAt
     ? new Date(q.expiresAt)
-    : new Date(+due + (v.validitySeconds ?? 0) * 1000);
+    : new Date((Math.floor(+due / 1000) + (v.validitySeconds ?? 0)) * 1000);
   if (q.sendAt && (!v.schedule || due < t.now))
     throw new Problem(422, "invalid_message", "/sendAt");
   if (!(+end > +due) || end.getUTCFullYear() > 9999)
@@ -150,7 +152,7 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   };
   const sample = { ...base, attemptId: opaque("att") };
   if (
-    all.some(
+    (shared ? all.slice(0, 1) : all).some(
       (x) => encodedBytes({ ...sample, to: x.to }) > features.maxEncodedBytes,
     )
   )
@@ -168,7 +170,7 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     },
   };
 }
-async function existing(t: Tx, intent: string) {
+async function existing(t: Tx, intent: string, vault: Vault, key: string) {
   const row = (
     await t.db.query(
       "select fingerprint,receipt from hm_submission where scope=$1 and intent=$2",
@@ -178,10 +180,10 @@ async function existing(t: Tx, intent: string) {
   if (
     !row &&
     (
-      await t.db.query("select from hm_message where scope=$1 and intent=$2", [
-        t.s,
-        intent,
-      ])
+      await t.db.query(
+        "select from hm_message where scope=$1 and intent=any($2::text[]) limit 1",
+        [t.s, legacyIntents(vault, t.s, key)],
+      )
     ).rowCount
   )
     throw new Problem(409, "conflict");
@@ -191,6 +193,7 @@ export async function submitV2(
   t: Tx,
   c: Caller,
   vault: Vault,
+  clock: () => number,
   paused: boolean,
   raw: unknown,
   key?: string,
@@ -208,7 +211,7 @@ export async function submitV2(
   const intent = vault.tag(t.s, "intent", key ?? "");
   const fingerprint = vault.tag(t.s, "v2-request", raw);
   if (key) {
-    const saved = await existing(t, intent);
+    const saved = await existing(t, intent, vault, key);
     if (saved) {
       if (saved.fingerprint !== fingerprint)
         throw new Problem(409, saved.receipt ? "conflict" : "cancelled");
@@ -240,21 +243,38 @@ export async function submitV2(
     recipient: vault.recipient(t.s, x.to.address),
     tags: safetyTags(app, sender.address, x.to.address, vault),
   }));
-  await quota(
-    t,
-    meta,
-    jobs.map((j) => j.recipient),
-  );
+  const recipientTags = jobs.map((j) => j.recipient);
   const holds = await t.db.query<{ tag: string; held: boolean }>(
-    `with ordered as materialized (select distinct unnest($1::text[]) tag order by 1) select tag,public.hm_check(array[tag]) held from ordered`,
-    [jobs.flatMap((j) => j.tags)],
+    `with ordered as materialized (select distinct unnest($1::text[]) tag order by 1)
+    select tag,public.hm_check(array[tag]) held from ordered
+    union all select recipient,true from hm_suppression where scope=$2 and recipient=any($3::text[])`,
+    [jobs.flatMap((j) => j.tags), t.s, recipientTags],
   );
   const denied = new Set(holds.rows.filter((x) => x.held).map((x) => x.tag));
+  // A shared restriction can hold the transaction past a credential or
+  // envelope deadline. Charge this admission to the period after that wait.
+  t.now =
+    t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
+  verifyAccess(c, t.now);
+  if (t.now >= end) throw new Problem(422, "invalid_message", "/expiresAt");
+  if (app.credentials.some((k) => !k.apiVersion)) {
+    if (jobs.length > app.limitPerMinute!)
+      throw new Problem(422, "quota_request_too_large", "/to");
+    await checkLimits(
+      t.db,
+      t.s,
+      t.now,
+      recipientTags,
+      app.limitPerMinute!,
+      app.recipientLimitPerHour!,
+    );
+  }
+  await quota(t, meta, recipientTags);
   const recipients = [];
   for (const [i, j] of jobs.entries()) {
     const messageId = opaque("msg");
     const suppressed =
-      j.tags.some((x) => denied.has(x)) || (await blocked(t, j.recipient));
+      denied.has(j.recipient) || j.tags.some((x) => denied.has(x));
     const payload = suppressed
       ? null
       : vault.seal(t.s, messageId, {
@@ -327,7 +347,7 @@ export async function lookup(
 ) {
   access(c);
   const intent = vault.tag(t.s, "intent", key);
-  const old = await existing(t, intent);
+  const old = await existing(t, intent, vault, key);
   if (!old && !cancel) throw new Problem(404, "missing");
   if (!old)
     await t.db.query(
@@ -338,7 +358,8 @@ export async function lookup(
   if (!cancel) return old.receipt;
   const results = [];
   const rows = await t.db.query<Row>(
-    `select ${columns} from hm_message where scope=$1 and v2->>'submission'=$2 order by id`,
+    `select ${columns} from hm_message where scope=$1 and v2 is not null and v2->>'submission'=$2
+     order by case v2->>'role' when 'to' then 1 when 'cc' then 2 else 3 end, (v2->>'index')::integer`,
     [t.s, old.receipt.id],
   );
   if (rows.rows.length !== old.receipt.recipients.length)
@@ -349,7 +370,11 @@ export async function lookup(
         ? await move(t, row, "cancelled", "cancellation")
         : view(row),
     );
-  return { id: old.receipt.id, results };
+  return {
+    id: old.receipt.id,
+    recipientCount: old.receipt.recipients.length,
+    results,
+  };
 }
 export async function verifiedMail(
   t: Tx,

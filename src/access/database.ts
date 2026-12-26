@@ -39,7 +39,7 @@ function permissions(role: Role): Record<string, Permissions> {
     return {
       binding: [
         "*",
-        "scope generation digest authority pair epoch revision proposal expires mode monthly identities route identity_context after_stop registry",
+        "scope generation digest authority pair epoch revision proposal expires mode monthly identities route identity_context after_stop registry flexible",
       ],
       gate: ["*"],
       control: ["scope action revision credential_id"],
@@ -65,7 +65,7 @@ function permissions(role: Role): Record<string, Permissions> {
       stream: ["scope"],
       probe: ["*", "scope generation credential certificate"],
       binding: [
-        "scope generation revision proposal identities mode route after_stop expires recorded monthly registry epoch identity_context pair digest",
+        "scope generation revision proposal identities mode route after_stop expires recorded monthly registry epoch identity_context pair digest flexible",
       ],
       control: ["*", "scope revision action ticket credential_id"],
     };

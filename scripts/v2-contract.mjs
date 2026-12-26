@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { parse } from "yaml";
 import { request } from "../dist/src/messaging/submission.js";
-import { actions, asset } from "../dist/src/messaging/library.js";
+import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
 import { definition } from "../dist/src/messaging/content.js";
 const v1 = parse(readFileSync("contracts/openapi.yaml", "utf8")).components;
 const schema = (s) => {
@@ -11,10 +11,10 @@ const schema = (s) => {
   return out;
 };
 const ref = (name) => ({ $ref: "#/components/schemas/" + name });
-const object = (properties) => ({
+const object = (properties, optional = {}) => ({
   type: "object",
   required: Object.keys(properties),
-  properties,
+  properties: { ...properties, ...optional },
 });
 const str = { type: "string" },
   number = { type: "integer", minimum: 1 },
@@ -26,32 +26,101 @@ submission.properties.content.anyOf = [
   { required: ["text"] },
   { required: ["html"] },
 ];
-const key = v1.parameters.IdempotencyKey;
+submission.allOf = [
+  {
+    if: { anyOf: [{ required: ["cc"] }, { required: ["bcc"] }] },
+    then: {
+      properties: { visibility: { const: "shared" } },
+      required: ["visibility"],
+    },
+  },
+];
+const key = {
+  ...v1.parameters.IdempotencyKey,
+  description:
+    "Opaque per-intent key. Reuse the original key and body only within the retentionDays window reported by capabilities.",
+};
 const scope = {
   name: "X-HodeConnect-Expected-Scope",
   in: "header",
   required: true,
-  schema: str,
+  schema: v1.schemas.Scope,
+};
+const slug = submission.properties.template.properties.key;
+const subId = { type: "string", pattern: "^sub_[a-zA-Z0-9_-]{24}$" };
+const selection = {
+  oneOf: [
+    object(
+      {
+        mode: { const: "direct" },
+        senderProfile: slug,
+        policyRevision: number,
+      },
+      { resolvedLocale: str },
+    ),
+    object({
+      mode: { const: "template" },
+      senderProfile: slug,
+      policyRevision: number,
+      key: slug,
+      contractVersion: number,
+      contentVersion: number,
+      requestedLocale: str,
+      resolvedLocale: str,
+    }),
+  ],
 };
 const receipt = object({
-  id: str,
-  acceptedAt: str,
-  expiresAt: str,
-  selection: object({
-    mode: { enum: ["direct", "template"] },
-    senderProfile: str,
-    policyRevision: number,
-  }),
-  recipients: array(
-    object({
-      role: { enum: ["to", "cc", "bcc"] },
-      index: { type: "integer", minimum: 0 },
-      messageId: str,
-      state: str,
-      revision: number,
-    }),
-  ),
+  id: subId,
+  acceptedAt: v1.schemas.Time,
+  expiresAt: v1.schemas.Time,
+  selection: ref("Selection"),
+  recipients: {
+    ...array(
+      object({
+        role: { enum: ["to", "cc", "bcc"] },
+        index: { type: "integer", minimum: 0 },
+        messageId: v1.schemas.MessageId,
+        state: { enum: ["scheduled", "queued", "suppressed"] },
+        revision: { const: 1 },
+      }),
+    ),
+    minItems: 1,
+  },
 });
+const cancellation = {
+  ...object({ cancelled: { const: true } }),
+  additionalProperties: false,
+};
+const boolean = { type: "boolean" };
+const queryFields = schema(catalogQuery).properties;
+const catalog = object(
+  {
+    scope: v1.schemas.Scope,
+    templates: array(
+      object(
+        {
+          key: slug,
+          contractVersion: number,
+          contentVersion: number,
+          revision: number,
+          action: { const: "publish" },
+          name: str,
+          class: str,
+          variables: { type: "object" },
+          locales: array(str),
+          defaultLocale: str,
+        },
+        {
+          profiles: array(slug),
+          fallbacks: { type: "object", additionalProperties: array(str) },
+        },
+      ),
+    ),
+    more: boolean,
+  },
+  { nextCursor: queryFields.after },
+);
 const common = (name) => ({
   $ref: "./openapi.yaml#/components/schemas/" + name,
 });
@@ -67,8 +136,10 @@ const data = {
     schemas: {
       Submission: submission,
       Receipt: receipt,
-      Intent: object({ key: key.schema }),
-      Problem: object({ code: str, requestId: str }),
+      Selection: selection,
+      Catalog: catalog,
+      Intent: { ...object({ key: key.schema }), additionalProperties: false },
+      Problem: object({ code: str, requestId: str }, { field: str }),
       TemplateCommand: schema(actions),
       Asset: schema(asset),
       Design: schema(definition),
@@ -93,13 +164,22 @@ function add(path, id, right, res = {}, body, params = []) {
         description: status === 202 ? "Accepted" : "OK",
         ...json(res),
       },
-      default: { description: "Request error", ...json(ref("Problem")) },
+      default: {
+        description: "Request error",
+        headers: {
+          "Retry-After": {
+            description: "Minimum delay in seconds, when supplied",
+            schema: number,
+          },
+        },
+        ...json(ref("Problem")),
+      },
     },
   };
   if (body) entry.requestBody = { required: true, ...json(ref(body)) };
   data.paths["/v2/" + path] = { [method]: entry };
 }
-const query = (name) => ({ in: "query", name, schema: str });
+const query = (name, schema) => ({ in: "query", name, schema });
 const param = (name, schema = str) => ({
   in: "path",
   name,
@@ -110,32 +190,53 @@ add(
   "capabilities",
   "capabilities",
   "Verify scope and effective rights",
-  object({
-    apiVersion: { const: 2 },
-    scope: str,
-    rights: array(str),
-    content: array(str),
-    senders: array({ type: "object" }),
-    quota: { type: "object" },
-  }),
+  object(
+    {
+      apiVersion: { const: 2 },
+      scope: v1.schemas.Scope,
+      credentialExpiresAt: { type: "string", format: "date-time" },
+      policyRevision: number,
+      rights: array(str),
+      content: array({ enum: ["direct", "template"] }),
+      senders: array(
+        object(
+          {
+            profile: slug,
+            address: str,
+            class: { enum: ["identity", "notification", "transactional"] },
+            replyProfiles: array(slug),
+          },
+          { name: str },
+        ),
+      ),
+      copies: boolean,
+      assets: boolean,
+      schedule: boolean,
+      retentionDays: number,
+      quota: object({
+        revision: { type: "integer", minimum: 0 },
+        mode: { enum: ["off", "warn", "enforce"] },
+      }),
+    },
+    { defaultProfile: slug, defaultAddress: str, validitySeconds: number },
+  ),
   undefined,
   [{ in: "header", name: "X-HodeConnect-Probe", schema: str }],
 );
-add(
-  "templates",
-  "templates",
-  "messages.write",
-  object({ templates: array({ type: "object" }) }),
-  undefined,
-  [query("q"), query("after")],
-);
+add("templates", "templates", "messages.write", ref("Catalog"), undefined, [
+  query("q", queryFields.q),
+  query("after", queryFields.after),
+]);
 add(
   "templates/{key}/{contractVersion}",
   "template",
   "messages.write",
-  object({ templates: array({ type: "object" }) }),
+  ref("Catalog"),
   undefined,
-  [param("key"), param("contractVersion", number)],
+  [
+    param("key", slug),
+    param("contractVersion", { ...number, maximum: 2147483647 }),
+  ],
 );
 add(
   "template-library",
@@ -160,7 +261,7 @@ add(
   "messages.write",
   object({
     valid: { const: true },
-    selection: { type: "object" },
+    selection: ref("Selection"),
     recipientCount: number,
   }),
   "Submission",
@@ -169,7 +270,7 @@ add(
   "submissions/lookup",
   "lookup",
   "messages.read",
-  { oneOf: [ref("Receipt"), object({ cancelled: { const: true } })] },
+  { oneOf: [ref("Receipt"), cancellation] },
   "Intent",
 );
 add(
@@ -178,14 +279,18 @@ add(
   "messages.cancel",
   {
     oneOf: [
-      object({ id: str, results: array(common("Message")) }),
-      object({ cancelled: { const: true } }),
+      object({
+        id: subId,
+        recipientCount: number,
+        results: { ...array(common("Message")), minItems: 1 },
+      }),
+      cancellation,
     ],
   },
   "Intent",
 );
 add("messages/{id}", "status", "messages.read", common("Message"), undefined, [
-  param("id"),
+  param("id", v1.schemas.MessageId),
 ]);
 add(
   "messages/{id}/cancel",
@@ -193,10 +298,10 @@ add(
   "messages.cancel",
   common("Message"),
   undefined,
-  [param("id")],
+  [param("id", v1.schemas.MessageId)],
 );
 add("events", "events", "events.read", common("EventPage"), undefined, [
-  query("after"),
+  query("after", v1.schemas.Cursor),
   { name: "limit", in: "query", schema: { ...number, maximum: 100 } },
 ]);
 const file = "contracts/v2.openapi.json";

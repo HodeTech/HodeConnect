@@ -114,7 +114,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         proposal: string;
         identities: Identity[];
       }>(
-        "select epoch,identity_context,pair,after_stop,digest,generation,revision,route,mode,expires,recorded,proposal,identities,monthly is not null as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
+        "select epoch,identity_context,pair,after_stop,digest,generation,revision,route,mode,expires,recorded,proposal,identities,(monthly is not null or flexible) as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
         [s, fingerprint(app)],
       )
     ).rows[0];

@@ -1,4 +1,4 @@
-// Server-side v1 example. The product owns durable intent storage and retry decisions.
+// Server-side v1 and v2 example. The product owns durable intent storage and retry decisions.
 import { request as http } from "node:http";
 import { request as https } from "node:https";
 
@@ -167,6 +167,68 @@ const isMessage = (m: Message) =>
   ) &&
   [m.acceptedAt, m.updatedAt, m.expiresAt].every(utc);
 
+const staticFields = new Set([
+  "channel",
+  "sender",
+  "replyTo",
+  "to",
+  "cc",
+  "bcc",
+  "visibility",
+  "template",
+  "content",
+  "sendAt",
+  "expiresAt",
+  "reference",
+  "labels",
+  "attachments",
+  "action",
+  "definition",
+  "variables",
+  "defaultLocale",
+  "fallbacks",
+  "translations",
+  "url",
+  "repeat",
+  "key",
+  "contractVersion",
+  "contentVersion",
+  "revision",
+  "name",
+  "type",
+  "data",
+  "before",
+  "locale",
+  "exactLocale",
+  "after",
+  "q",
+  "address",
+  "profile",
+  "subject",
+  "html",
+  "text",
+  "assetId",
+  "inline",
+  "brand",
+  "class",
+  "profiles",
+  "color",
+  "logo",
+  "plural",
+  "forms",
+]);
+function safeField(field: string) {
+  if (!field.startsWith("/"))
+    return /^(channel|sender|replyTo|to|template|sendAt|expiresAt|reference|labels|after)$/.test(
+      field,
+    );
+  if (field.length > 160) return false;
+  const parts = field.slice(1).split("/");
+  return (
+    staticFields.has(parts[0]!) &&
+    parts.every((part) => staticFields.has(part) || /^\d{1,5}$/.test(part))
+  );
+}
 export class MailError extends Error {
   receipt?: string;
   status: number;
@@ -177,7 +239,7 @@ export class MailError extends Error {
   constructor(status = 0, problem?: Record<string, unknown>, wait?: string) {
     const code =
       typeof problem?.code === "string" &&
-      /^(bad_request|unauthenticated|forbidden|missing|cursor_expired|conflict|too_late|oversized|unsupported_media|invalid_message|quota_exceeded|quota_request_too_large|sender_unavailable|template_unavailable|asset_unavailable|locale_unavailable|contract_changed|cancelled|throttled|unavailable)$/.test(
+      /^(bad_request|unauthenticated|forbidden|missing|cursor_expired|conflict|too_late|oversized|unsupported_media|invalid_message|quota_exceeded|quota_request_too_large|sender_unavailable|template_unavailable|invalid_asset|asset_unavailable|locale_unavailable|contract_changed|cancelled|throttled|unavailable)$/.test(
         problem.code,
       )
         ? problem.code
@@ -190,12 +252,7 @@ export class MailError extends Error {
       /^req_[\w-]{1,92}$/.test(problem.requestId)
     )
       this.requestId = problem.requestId;
-    if (
-      typeof problem?.field === "string" &&
-      /^(channel|sender|replyTo|to|template|sendAt|expiresAt|reference|labels|after)$/.test(
-        problem.field,
-      )
-    )
+    if (typeof problem?.field === "string" && safeField(problem.field))
       this.field = problem.field;
     if (wait && /^[1-9]\d{0,9}$/.test(wait)) this.retryAfter = Number(wait);
   }
@@ -324,8 +381,46 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
     if (!messageId.test(id)) throw new Error("Invalid message ID");
     return "messages/" + id;
   }
+  function events(after: string | undefined, limit: number, version: 1 | 2) {
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      (after !== undefined && !cursor.test(after))
+    )
+      throw new Error("Invalid event page");
+    return call<Page>(
+      "events?limit=" + limit + (after ? "&after=" + after : ""),
+      (x) =>
+        typeof x.nextCursor === "string" &&
+        cursor.test(x.nextCursor) &&
+        Array.isArray(x.items) &&
+        x.items.length <= limit &&
+        x.items.every(
+          (item) =>
+            typeof item.eventId === "string" &&
+            /^evt_[\w-]{16,64}$/.test(item.eventId) &&
+            utc(item.recordedAt) &&
+            [
+              "admission",
+              "dispatch",
+              "feedback",
+              "cancellation",
+              "expiry",
+              "policy",
+              "reconciliation",
+            ].includes(item.kind) &&
+            isMessage(item.message),
+        ),
+      "GET",
+      undefined,
+      undefined,
+      undefined,
+      version,
+    );
+  }
   return {
-    ...v2Client(call, scope, secure),
+    ...v2Client(call, scope, secure, events),
     async probe() {
       if (!secure) throw new Error("Private mTLS required");
       const ticket = { ticket: "pending" };
@@ -425,37 +520,7 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
         "POST",
       ),
     events(after?: string, limit = 50) {
-      if (
-        !Number.isInteger(limit) ||
-        limit < 1 ||
-        limit > 100 ||
-        (after !== undefined && !cursor.test(after))
-      )
-        throw new Error("Invalid event page");
-      return call<Page>(
-        "events?limit=" + limit + (after ? "&after=" + after : ""),
-        (x) =>
-          typeof x.nextCursor === "string" &&
-          cursor.test(x.nextCursor) &&
-          Array.isArray(x.items) &&
-          x.items.length <= limit &&
-          x.items.every(
-            (item) =>
-              typeof item.eventId === "string" &&
-              /^evt_[\w-]{16,64}$/.test(item.eventId) &&
-              utc(item.recordedAt) &&
-              [
-                "admission",
-                "dispatch",
-                "feedback",
-                "cancellation",
-                "expiry",
-                "policy",
-                "reconciliation",
-              ].includes(item.kind) &&
-              isMessage(item.message),
-          ),
-      );
+      return events(after, limit, 1);
     },
   };
 }
@@ -487,12 +552,42 @@ type Discovery = {
   policyRevision: number;
   content: string[];
   credentialExpiresAt: string;
+  senders: {
+    profile: string;
+    address: string;
+    class: string;
+    name?: string;
+    replyProfiles: string[];
+  }[];
+  defaultProfile?: string;
+  defaultAddress?: string;
+  validitySeconds?: number;
+  copies: boolean;
+  assets: boolean;
+  schedule: boolean;
+  retentionDays: number;
+  quota: { mode: "off" | "warn" | "enforce"; revision: number };
 };
+type Selection = {
+  senderProfile: string;
+  policyRevision: number;
+  resolvedLocale?: string;
+} & (
+  | { mode: "direct" }
+  | {
+      mode: "template";
+      key: string;
+      contractVersion: number;
+      contentVersion: number;
+      requestedLocale: string;
+      resolvedLocale: string;
+    }
+);
 type Receipt = {
   id: string;
   acceptedAt: string;
   expiresAt: string;
-  selection: { mode: string };
+  selection: Selection;
   recipients: {
     messageId: string;
     role: string;
@@ -501,25 +596,72 @@ type Receipt = {
     revision: number;
   }[];
 };
-function isReceipt(r: Receipt, expected?: Record<string, unknown[]>) {
+const slug = (s: string) =>
+  typeof s === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(s);
+const isSubmissionId = (id: string) =>
+  typeof id === "string" && /^sub_[\w-]{24}$/.test(id);
+type Expected = {
+  to: unknown[];
+  cc?: unknown[];
+  bcc?: unknown[];
+  content?: { locale?: string };
+  template?: { key: string; contractVersion: number; contentVersion?: number };
+  sender?: { profile?: string };
+  expiresAt?: string;
+};
+function selected(s: Selection, expected: Expected) {
   if (
-    !/^sub_[\w-]{24}$/.test(r.id) ||
+    !slug(s.senderProfile) ||
+    !positive(s.policyRevision) ||
+    (expected.sender?.profile && s.senderProfile !== expected.sender.profile)
+  )
+    return false;
+  if (s.mode === "direct")
+    return (
+      !!expected.content &&
+      !expected.template &&
+      (!expected.content.locale ||
+        (typeof s.resolvedLocale === "string" && !!s.resolvedLocale))
+    );
+  const t = expected.template;
+  return (
+    s.mode === "template" &&
+    !expected.content &&
+    !!t &&
+    slug(s.key) &&
+    s.key === t.key &&
+    positive(s.contractVersion) &&
+    s.contractVersion === t.contractVersion &&
+    positive(s.contentVersion) &&
+    (t.contentVersion === undefined || t.contentVersion === s.contentVersion) &&
+    typeof s.requestedLocale === "string" &&
+    !!s.requestedLocale &&
+    typeof s.resolvedLocale === "string" &&
+    !!s.resolvedLocale
+  );
+}
+function isReceipt(r: Receipt, expected: Expected) {
+  if (
+    !isSubmissionId(r.id) ||
     !utc(r.acceptedAt) ||
     !utc(r.expiresAt) ||
-    !["template", "direct"].includes(r.selection.mode) ||
+    r.acceptedAt >= r.expiresAt ||
+    (expected.expiresAt !== undefined && expected.expiresAt !== r.expiresAt) ||
+    !selected(r.selection, expected) ||
     !Array.isArray(r.recipients) ||
     !r.recipients.length
   )
     return false;
   const ids = new Set<string>();
-  const roles = ["to", "cc", "bcc"];
+  const roles: ("to" | "cc" | "bcc")[] = ["to", "cc", "bcc"];
   const counts = [0, 0, 0];
   let last = 0;
   for (const x of r.recipients) {
-    const pos = roles.indexOf(x.role);
+    const pos = roles.findIndex((role) => role === x.role);
     if (
       pos < last ||
       x.index !== counts[pos] ||
+      typeof x.messageId !== "string" ||
       !messageId.test(x.messageId) ||
       ids.has(x.messageId) ||
       x.revision !== 1 ||
@@ -532,11 +674,19 @@ function isReceipt(r: Receipt, expected?: Record<string, unknown[]>) {
   }
   return (
     !!counts[0] &&
-    (!expected ||
-      roles.every((k, i) => (expected[k]?.length ?? 0) === counts[i]))
+    roles.every((k, i) => (expected[k]?.length ?? 0) === counts[i])
   );
 }
-function v2Client(call: RequestV2, scope: string, secure: boolean) {
+function v2Client(
+  call: RequestV2,
+  scope: string,
+  secure: boolean,
+  events: (
+    after: string | undefined,
+    limit: number,
+    version: 2,
+  ) => Promise<Page>,
+) {
   const capabilities = (ticket?: { ticket: string }) =>
     call<Discovery>(
       "capabilities",
@@ -550,6 +700,19 @@ function v2Client(call: RequestV2, scope: string, secure: boolean) {
         new Set(v.rights).size === v.rights.length &&
         typeof v.credentialExpiresAt === "string" &&
         Number.isFinite(Date.parse(v.credentialExpiresAt)) &&
+        Array.isArray(v.senders) &&
+        v.senders.every(
+          (s) =>
+            slug(s.profile) &&
+            typeof s.address === "string" &&
+            ["identity", "notification", "transactional"].includes(s.class) &&
+            Array.isArray(s.replyProfiles) &&
+            s.replyProfiles.every(slug),
+        ) &&
+        [v.copies, v.assets, v.schedule].every((x) => typeof x === "boolean") &&
+        positive(v.retentionDays) &&
+        ["off", "warn", "enforce"].includes(v.quota.mode) &&
+        (v.quota.revision === 0 || positive(v.quota.revision)) &&
         Array.isArray(v.content) &&
         (!v.rights.includes("messages.write") || v.content.includes("direct")),
       "GET",
@@ -560,9 +723,41 @@ function v2Client(call: RequestV2, scope: string, secure: boolean) {
     );
   return {
     v2: {
+      validate(body: string) {
+        if (
+          typeof body !== "string" ||
+          !body ||
+          Buffer.byteLength(body) > 32768
+        )
+          throw new Error("Invalid submission size");
+        return call<{
+          valid: true;
+          selection: Selection;
+          recipientCount: number;
+        }>(
+          "messages/validate",
+          (r) => {
+            const expected: Expected = JSON.parse(body);
+            return (
+              r.valid === true &&
+              selected(r.selection, expected) &&
+              r.recipientCount ===
+                expected.to.length +
+                  (expected.cc?.length ?? 0) +
+                  (expected.bcc?.length ?? 0)
+            );
+          },
+          "POST",
+          body,
+          undefined,
+          undefined,
+          2,
+        );
+      },
       submit(key: string, body: string) {
         if (
           !/^[\w-]{16,96}$/.test(key) ||
+          typeof body !== "string" ||
           !body ||
           Buffer.byteLength(body) > 32768
         )
@@ -582,7 +777,7 @@ function v2Client(call: RequestV2, scope: string, secure: boolean) {
           "submissions/lookup",
           (r) =>
             "cancelled" in r
-              ? r.cancelled === true
+              ? r.cancelled === true && Object.keys(r).length === 1
               : isReceipt(r, JSON.parse(original)),
           "POST",
           JSON.stringify({ key }),
@@ -592,11 +787,20 @@ function v2Client(call: RequestV2, scope: string, secure: boolean) {
         );
       },
       cancel(key: string) {
-        return call<{ cancelled?: true; results?: Message[] }>(
+        return call<
+          | { cancelled: true }
+          | { id: string; recipientCount: number; results: Message[] }
+        >(
           "submissions/cancel",
           (r) =>
-            r.cancelled === true ||
-            (!!r.results?.length && r.results.every(isMessage)),
+            "cancelled" in r
+              ? r.cancelled === true && Object.keys(r).length === 1
+              : isSubmissionId(r.id) &&
+                positive(r.recipientCount) &&
+                Array.isArray(r.results) &&
+                r.results.length === r.recipientCount &&
+                r.results.every(isMessage) &&
+                new Set(r.results.map((m) => m.id)).size === r.recipientCount,
           "POST",
           JSON.stringify({ key }),
           undefined,
@@ -616,21 +820,20 @@ function v2Client(call: RequestV2, scope: string, secure: boolean) {
           2,
         );
       },
-      events(after?: string) {
-        if (after !== undefined && !cursor.test(after))
-          throw new Error("Invalid cursor");
-        return call<Page>(
-          "events" + (after ? "?after=" + after : ""),
-          (x) =>
-            cursor.test(x.nextCursor) &&
-            Array.isArray(x.items) &&
-            x.items.every((i) => isMessage(i.message)),
-          "GET",
+      cancelMessage(id: string) {
+        if (!messageId.test(id)) throw new Error("Invalid message ID");
+        return call<Message>(
+          "messages/" + id + "/cancel",
+          (m) => isMessage(m) && m.id === id && m.state === "cancelled",
+          "POST",
           undefined,
           undefined,
           undefined,
           2,
         );
+      },
+      events(after?: string, limit = 50) {
+        return events(after, limit, 2);
       },
       capabilities: () => capabilities(),
       async probe() {

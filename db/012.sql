@@ -138,4 +138,44 @@ begin
  return true;
 end $$;
 
+-- Explicit v2-only approval. Legacy unsigned/check-only rows must not
+-- be mistaken for a reviewed decision when re-opening a stopped identity.
+alter table public.hm_binding add column flexible boolean not null default false,
+ add constraint hm_binding_limits check(not flexible or monthly is null);
+create or replace function public.hm_order_binding() returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
+declare checking constant text:='check'; active_mode constant text:='active';
+ prior public.hm_binding%rowtype; stopped bigint;
+begin
+ perform pg_advisory_xact_lock(hashtextextended(new.scope,0));
+ select * into prior from public.hm_binding where scope=new.scope order by generation desc limit 1;
+ select coalesce(max(revision),0) into stopped from public.hm_control where scope=new.scope and action='stop';
+ if new.after_stop<>stopped then raise exception 'Stale stop decision';end if;
+ if new.after_stop>0 and new.mode=active_mode and prior.mode=checking and (
+    prior.expires<=clock_timestamp() or prior.proposal<>new.proposal or prior.epoch<>new.epoch or prior.identity_context<>new.identity_context
+    or prior.pair<>new.pair or exists(select from jsonb_array_elements(new.identities) i
+       where not exists(select from public.hm_probe p where p.scope=new.scope and p.generation=prior.generation
+       and p.credential=i->>'key' and p.certificate=i->>'certificate' and p.completed between clock_timestamp()-interval '10 minutes' and clock_timestamp()))) then
+   raise exception 'Unverified recovery';
+ end if;
+ if (new.after_stop>coalesce(prior.after_stop,0) and
+       (new.epoch<=coalesce(prior.epoch,0) or new.mode<>checking or (new.monthly is null and not new.flexible)))
+    or exists(select from jsonb_array_elements(new.identities) i
+       join public.hm_control c on c.scope=new.scope and c.credential_id in (i->>'key',i->>'certificate'))
+    or (new.after_stop>0 and exists(
+      select from public.hm_binding b cross join lateral jsonb_array_elements(b.identities) x
+      cross join lateral jsonb_array_elements(new.identities) y
+      where b.scope=new.scope and b.after_stop<new.after_stop
+      and (x->>'key'=y->>'key' or x->>'certificate'=y->>'certificate'))) then
+   raise exception 'Stopped identity';
+ end if;
+ if new.generation<>coalesce(prior.generation,0)+1
+    or new.epoch<prior.epoch or new.revision<prior.revision
+    or (new.revision=prior.revision and new.proposal<>prior.proposal)
+    or (new.pair is distinct from prior.pair and exists(select from public.hm_binding where scope=new.scope and pair=new.pair))
+    or new.expires<=clock_timestamp() or new.expires>clock_timestamp()+interval '24 hours' then
+  raise exception 'Stale access generation';
+ end if;
+ return new;
+end $$;
+
 commit;

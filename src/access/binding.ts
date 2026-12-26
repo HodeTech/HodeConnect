@@ -6,7 +6,7 @@ import { z } from "zod";
 import { fingerprint, fullScope } from "../platform/plan.js";
 import { scope, type App, type Caller } from "./registry.js";
 import { Problem } from "../messages/model.js";
-import { proposal } from "./proposal.js";
+import { flexible, proposal } from "./proposal.js";
 import { eligible, evidence } from "./provider.js";
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const counter = z.int().positive().max(2147483647);
@@ -107,6 +107,7 @@ function verifyRequest(
         revision: p.revision,
         ...request,
       }) !== p.proposal ||
+      (request.spec.apiVersion === 2 && !flexible(app)) ||
       (p.mode === "active" &&
         !eligible(app, request.spec, p.provider, now, end))
     )
@@ -359,7 +360,7 @@ export async function publishBinding(pool: Pool, app: App) {
       )
         throw new Error("Unapproved overlap");
       await db.query(
-        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry,flexible) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
         [
           s,
           b.leaf.generation,
@@ -391,6 +392,7 @@ export async function publishBinding(pool: Pool, app: App) {
           }),
           b.policy.afterStop ?? "0",
           b.policy.registry,
+          request?.spec.apiVersion === 2,
         ],
       );
     } else if (+old.observed >= +old.expires)

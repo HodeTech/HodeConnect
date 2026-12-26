@@ -2,7 +2,7 @@ import { leaseRoute } from "../messages/render.js";
 import { z } from "zod";
 import { scope, type App } from "./registry.js";
 import { syntheticCapacity } from "./capacity.js";
-import type { proposal } from "./proposal.js";
+import { flexible, type proposal } from "./proposal.js";
 const amount = z.int().nonnegative().max(1000000000);
 const dnsName = z
   .string()
@@ -105,6 +105,7 @@ export function eligible(
     app.capacity ?? (route.type === "sink" ? syntheticCapacity : null);
   if (
     !capacity ||
+    (spec.apiVersion === 2 && !flexible(app)) ||
     [
       capacity.application,
       capacity.provider,
@@ -113,9 +114,9 @@ export function eligible(
       capacity.project,
     ].some(
       (c) =>
-        spec.day > c.day ||
-        spec.second > c.second ||
-        spec.monthlyMicros > c.monthlyMicros,
+        (spec.day ?? capacity.application.day) > c.day ||
+        (spec.second ?? capacity.application.second) > c.second ||
+        (spec.monthlyMicros ?? 0) > c.monthlyMicros,
     )
   )
     return false;
@@ -132,8 +133,8 @@ export function eligible(
   return (
     !!preview &&
     preview.rows.every((x) => !x.errors.length) &&
-    preview.ceiling.day >= spec.day &&
-    preview.ceiling.second >= spec.second &&
+    preview.ceiling.day >= (spec.day ?? capacity.application.day) &&
+    preview.ceiling.second >= (spec.second ?? capacity.application.second) &&
     end <= preview.until
   );
 }

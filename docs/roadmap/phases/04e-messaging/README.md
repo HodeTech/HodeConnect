@@ -84,3 +84,5 @@ M4e-06 · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayf
 M4e-07 · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](content.md)
 
 **M4e-08 · 26 Aralık 2026.** [Queue direct and managed email with durable intent recovery and optional quotas](delivery.md)
+
+M4e-09 · [İlk turda karma kapsam, aylık dönem ve istemci kurtarması düzeltildi](delivery.md)

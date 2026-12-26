@@ -286,6 +286,23 @@ async function route(
   if (get) return readRoute(res, store, caller, need, { path, query, ticket });
   return messageRoute(path, req.method, store, caller, need);
 }
+// Object keys in record-shaped inputs belong to the caller. Return the
+// containing field, never user-provided label, variable or translation keys.
+function publicField(field: string | undefined) {
+  if (!field?.startsWith("/")) return field;
+  const parts = field.split("/");
+  const dynamic = parts.findIndex((part) =>
+    [
+      "labels",
+      "translations",
+      "fallbacks",
+      "properties",
+      "variables",
+      "forms",
+    ].includes(part),
+  );
+  return dynamic < 0 ? field : parts.slice(0, dynamic + 1).join("/");
+}
 function respondError(
   req: IncomingMessage,
   res: ServerResponse,
@@ -306,7 +323,9 @@ function respondError(
   if (p.status === 503) reason = p.reason;
   if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
   res.statusCode = p.status;
-  res.end(JSON.stringify({ code: p.code, requestId, field: p.field }));
+  res.end(
+    JSON.stringify({ code: p.code, requestId, field: publicField(p.field) }),
+  );
   return reason;
 }
 export function server(

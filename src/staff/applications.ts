@@ -10,7 +10,7 @@ import { audit, Denied, reason, type DB } from "./common.js";
 import type { Actor } from "./session.js";
 import type { Boundary } from "./sync.js";
 
-import { proposal } from "../access/proposal.js";
+import { flexible, proposal } from "../access/proposal.js";
 export { proposal };
 export const applications = z.discriminatedUnion("action", [
   z.strictObject({
@@ -110,6 +110,7 @@ export function inventory(app: App, access: Access) {
           ].map((x) => x.concurrent),
         )
       : 0,
+    ...(flexible(app) ? { apiVersion: 2, messaging: app.messaging } : {}),
     recipientHour: app.recipientLimitPerHour,
     limits: {
       second: limit("second"),
@@ -126,6 +127,8 @@ export function validatePolicy(
   access: Access,
 ) {
   const inv = inventory(app, access);
+  if (spec.apiVersion === 2 && !flexible(app))
+    throw new Denied(422, "apiVersion");
   const selected = inv.grants.filter((x) => spec.grants.includes(x.id));
   if (
     (!installed && spec.grants.length) ||
@@ -145,7 +148,7 @@ export function validatePolicy(
     throw new Denied(422, "keys");
   if (!inv.routes.includes(spec.route)) throw new Denied(422, "route");
   for (const field of ["second", "day", "monthlyMicros"] as const)
-    if (spec[field] > inv.limits[field]) throw new Denied(422, field);
+    if ((spec[field] ?? 0) > inv.limits[field]) throw new Denied(422, field);
 }
 type ApplicationCommand = z.infer<typeof applications>;
 const setupRoute: z.infer<typeof proposal>["route"] = "ses-production";
@@ -238,8 +241,10 @@ async function validateSave(
     if (
       !preview ||
       preview.rows.some((x) => x.errors.length) ||
-      c.spec.day > preview.ceiling.day ||
-      c.spec.second > preview.ceiling.second
+      (c.spec.day ?? app.capacity?.application.day ?? Infinity) >
+        preview.ceiling.day ||
+      (c.spec.second ?? app.capacity?.application.second ?? Infinity) >
+        preview.ceiling.second
     )
       throw new Denied(422, "route");
   }
@@ -405,5 +410,5 @@ function validateDraft(
   if (spec.copies) throw new Denied(422, "copies");
   if (spec.route !== setupRoute) throw new Denied(422, "route");
   for (const field of ["second", "day", "monthlyMicros"] as const)
-    if (spec[field] > limits[field]) throw new Denied(422, field);
+    if ((spec[field] ?? 0) > limits[field]) throw new Denied(422, field);
 }
