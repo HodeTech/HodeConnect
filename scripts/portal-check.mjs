@@ -740,6 +740,19 @@ async function run() {
       }
       await confirmLocal();
       await admin.getByRole("heading", { name: "Kabul makbuzu" }).waitFor();
+      const mailbox = admin.locator("details[data-submission]");
+      await mailbox
+        .getByText("TO · reader@example.org", { exact: true })
+        .waitFor();
+      for (let step = 0; step < 10; step++) {
+        await click(admin, "Durumu yenile");
+        if (
+          await mailbox.getByText("Teslim edildi", { exact: true }).isVisible()
+        )
+          break;
+        await admin.waitForTimeout(150);
+      }
+      await mailbox.getByText("Teslim edildi", { exact: true }).waitFor();
       await click(admin, "Yeni şablon");
       await click(admin, "Önizle");
       await admin.getByRole("heading", { name: "Yeni rapor" }).waitFor();

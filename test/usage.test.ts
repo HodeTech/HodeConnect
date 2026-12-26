@@ -1,4 +1,5 @@
 import { after, test } from "node:test";
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import assert from "node:assert/strict";
 import { services, gate, intake, scoped } from "./private-fixture.js";
@@ -127,6 +128,23 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   assert.equal(report.series.length, 1);
   assert.equal(report.rules[0].used, "1");
   assert.equal(report.rules[0].reached, true);
+  const comparison = command.parse({ ...q, compare: true });
+  assert.ok(comparison.action === "usage");
+  const card = await work.comparison(comparison, "admin");
+  assert.equal(card.scope, scope(app));
+  assert.equal(card.total.sent, report.total.sent);
+  assert.equal(card.total.debit, report.total.debit);
+  assert.equal(card.partial, false);
+  assert.deepEqual(Object.keys(card).sort(), [
+    "asOf",
+    "partial",
+    "scope",
+    "total",
+  ]);
+  for (const role of ["finance", "operations", "editor", "support"]) {
+    await assert.rejects(work.comparison(comparison, role), { status: 403 });
+    await assert.rejects(run(comparison, role), { status: 403 });
+  }
   assert.doesNotMatch(
     JSON.stringify(report),
     /example.org|Secret test|Private/,
@@ -262,4 +280,94 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     await assert.rejects(run({ ...q, ...denied }, "editor"), { status: 403 });
   await run({ ...change, revision: 1, rules: [] });
   assert.equal((await run(q)).revision, 2);
+});
+
+test("M4e-12 | legacy template filters match the displayed version in a mixed application", async () => {
+  const data = JSON.parse(
+    readFileSync("contracts/catalog/console.json", "utf8"),
+  );
+  data.organization = "usage-mixed";
+  data.catalog.scope = data.organization + "/sample/backend/development";
+  for (const product of data.catalog.products)
+    product.owner = data.catalog.scope;
+  const key = () => ({
+    sha256: digest(randomToken()),
+    scopes: ["messages.write"],
+    expiresAt: "2090-01-01T00:00:00Z",
+  });
+  const app = registry([
+    {
+      ...data,
+      messaging: {
+        revision: 1,
+        managed: false,
+        copies: false,
+        schedule: false,
+        validitySeconds: 3600,
+        senders: [
+          {
+            profile: "status",
+            address: data.from.alerts,
+            transport: "alerts",
+            class: "notification",
+          },
+        ],
+      },
+      credentials: [key(), { ...key(), apiVersion: 2 }],
+    },
+  ])[0]!;
+  const { write, post } = services(app);
+  await write.ready(app);
+  await gate(app);
+  await post();
+  await write.submitV2(
+    { app, key: app.credentials[1]! },
+    {
+      to: [{ address: "two@example.org" }],
+      content: { subject: "Hi", text: "Ready" },
+    },
+    randomToken(),
+  );
+  const work = new Work(
+    app,
+    "",
+    reader,
+    operator,
+    () => [],
+    async () => {
+      throw new Error("unexpected");
+    },
+  );
+  const report = (filters: object = {}) =>
+    work.run(
+      command.parse({
+        action: "usage",
+        interval: "day",
+        basis: "admitted",
+        zone: "UTC",
+        start: new Date(Date.now() - 86400000).toISOString(),
+        end: new Date(Date.now() + 60000).toISOString(),
+        ...filters,
+      }),
+      "admin",
+    );
+  const all = await report();
+  assert.equal(all.total.admitted, 2);
+  const old = all.items.find((x: { mode: string }) => x.mode === "legacy");
+  assert.ok(old.family && old.content);
+  const filters = {
+    mode: "legacy",
+    key: old.family,
+    contentVersion: Number(old.content),
+  };
+  assert.equal((await report(filters)).total.admitted, 1);
+  assert.equal(
+    (await report({ contentVersion: Number(old.content) })).total.admitted,
+    1,
+  );
+  assert.equal(
+    (await report({ ...filters, contentVersion: Number(old.content) + 1 }))
+      .total.admitted,
+    0,
+  );
 });

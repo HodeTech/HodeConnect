@@ -3,7 +3,7 @@ import { shell } from "./shell.js";
 import { library } from "./editor.js";
 import { usage } from "./usage.js";
 import { studio } from "./studio.js";
-import { tasks } from "./tasks.js";
+import { tasks, deliveryState } from "./tasks.js";
 const $ = (s) => document.querySelector(s),
   view = $("#view"),
   dialog = $("#confirm").parentElement,
@@ -132,6 +132,7 @@ function confirmChange(title, info, targetScope = user.scope) {
 }
 const ui = {
   t,
+  stateText: (key) => deliveryState(t, key),
   box,
   button,
   el,

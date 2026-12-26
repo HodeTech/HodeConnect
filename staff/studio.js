@@ -235,14 +235,54 @@ export function studio(ui, user) {
       if (send) {
         if (intent === submitted) setDirty(false);
         const row = el("details", undefined, "card");
+        row.dataset.submission = answer.id;
+        row.open = true;
         row.append(
           el("summary", body.content?.subject ?? body.template?.key),
-          el("p", answer.acceptedAt),
-          el("pre", json(body)),
-          el("pre", json(answer.recipients)),
+          el("small", answer.acceptedAt + " · " + answer.id),
         );
+        if (body.content?.text) row.append(el("pre", body.content.text));
+        if (body.content?.html) {
+          const source = el("details");
+          source.append(
+            el("summary", t("HTML kaynağı", "HTML source")),
+            el("pre", body.content.html),
+          );
+          row.append(source);
+        }
+        row.append(
+          el(
+            "p",
+            t(
+              "İlk durum kabul anına aittir. BCC adresleri diğer alıcılara gösterilmez.",
+              "Initial state at admission. Other recipients do not see BCC addresses.",
+            ),
+          ),
+        );
+        for (const { messageId: id, role, index, state } of answer.recipients) {
+          const current = el("strong", ui.stateText(state), "pill");
+          current.setAttribute("aria-live", "polite");
+          const item = box(
+            "row",
+            el("span", role.toUpperCase() + " · " + body[role][index].address),
+            el("code", id),
+            current,
+          );
+          if (user.role === "admin")
+            item.append(
+              button(t("Durumu yenile", "Refresh status"), async () => {
+                const { message } = await command("find", { id });
+                if (message?.id === id)
+                  current.textContent = ui.stateText(message.state);
+              }),
+            );
+          row.append(item);
+        }
+        for (const old of inbox.children)
+          if (old.dataset.submission === answer.id) old.remove();
         inbox.prepend(row);
-        setTimeout(() => row.remove(), 300000);
+        const ref = new WeakRef(row);
+        setTimeout(() => ref.deref()?.remove(), 300000);
       }
     }
     panel.replaceChildren(
@@ -284,7 +324,7 @@ export function studio(ui, user) {
       ),
       el(
         "h2",
-        t("Sentetik istekler · 5 dakika", "Synthetic requests · 5 minutes"),
+        t("Sentetik posta kutusu · 5 dakika", "Synthetic mailbox · 5 minutes"),
       ),
       inbox,
     );

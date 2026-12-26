@@ -74,3 +74,5 @@ M4e-11 · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 g
 Use scoped report and control roles for usage. Report rows contain dimensions, counts and estimated µUSD. The aggregate-only function returns peak per-recipient occupancy without exposing recipient tags. Scope controls serialize new policy revisions with submission and dispatch. Store audit operations and policy history separately from the encrypted message payload. Keep production directories separate from development-only previews.
 
 M4e-13 · [İlk inceleme sonrasında çeviri düzenleme, rol denetimi ve saat dilimi ayrımı güçlendirildi](../roadmap/phases/04e-messaging/experience.md)
+
+M4e-15 · [İkinci inceleme sonucunda ürün bağlantısı, alıcı takibi ve dönem raporu düzeltildi](../roadmap/phases/04e-messaging/experience.md)

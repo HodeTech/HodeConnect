@@ -78,6 +78,13 @@ export async function usage(ui, user) {
     edition = input("number"),
     sender = input("search");
   contract.min = edition.min = "1";
+  const syncMode = () => {
+    key.disabled = mode.value === "direct";
+    edition.disabled = key.disabled;
+    contract.disabled = key.disabled || mode.value === "legacy";
+    for (const x of [key, contract, edition]) if (x.disabled) x.value = "";
+  };
+  mode.onchange = syncMode;
   const setDays = (n) => {
     const right = Math.ceil(Date.now() / 60000) * 60000;
     start.value = new Date(right - n * 86400000).toISOString().slice(0, 16);
@@ -108,16 +115,30 @@ export async function usage(ui, user) {
     button(t("Uygula", "Apply"), () => load(), "primary"),
     button(t("Filtreleri temizle", "Clear filters"), () => {
       mode.value = editor ? "template" : "";
+      syncMode();
       key.value = sender.value = contract.value = edition.value = "";
       return load();
     }),
   );
+  const changed = el(
+    "p",
+    t(
+      "Filtreler değişti. Tabloyu ve CSV verisini güncellemek için Uygula’yı seçin.",
+      "Filters changed. Select Apply to update the table and CSV.",
+    ),
+    "attention",
+  );
+  changed.setAttribute("role", "status");
+  changed.hidden = true;
+  filters.oninput = () => {
+    changed.hidden = false;
+  };
   const body = box("stack");
   const root = box(
     "stack",
     el("h1", t("Kullanım", "Usage")),
     el("p", user.scope, "mono"),
-    box("card stack", controls, filters),
+    box("card stack", controls, filters, changed),
     body,
   );
   const names = {
@@ -135,7 +156,8 @@ export async function usage(ui, user) {
     debit: t("Tutar · µUSD", "Debit · µUSD"),
     held: t("Ayrılan · µUSD", "Held · µUSD"),
   };
-  const number = (n) => BigInt(n ?? 0).toLocaleString(t("tr", "en"));
+  const fmt = new Intl.NumberFormat(t("tr", "en"));
+  const number = (n) => fmt.format(BigInt(n ?? 0));
   function table(label, rows, columns) {
     const node = el("table");
     node.append(el("caption", label));
@@ -146,21 +168,55 @@ export async function usage(ui, user) {
       head.append(h);
     }
     const grid = node.createTBody();
-    for (const row of rows) {
-      const line = grid.insertRow();
-      row.forEach((v, i) => {
-        const cell = i ? el("td") : el("th");
-        if (!i) cell.scope = "row";
-        cell.append(v);
-        cell.dataset.label = columns[i];
-        line.append(cell);
-      });
+    const table = box("hc-table", node);
+    const pageSize = 40;
+    let offset = 0;
+    const status = el("span");
+    status.setAttribute("role", "status");
+    const back = button(t("Önceki sayfa", "Previous page"), () =>
+      page(offset - pageSize),
+    );
+    const next = button(t("Sonraki sayfa", "Next page"), () =>
+      page(offset + pageSize),
+    );
+    if (rows.length > pageSize) {
+      const nav = box("row", back, status, next);
+      nav.setAttribute("role", "group");
+      nav.setAttribute("aria-label", label);
+      node.caption.tabIndex = -1;
+      table.append(nav);
     }
-    return box("hc-table", node);
+    function page(start) {
+      offset = start;
+      back.disabled = offset === 0;
+      next.disabled = offset + pageSize >= rows.length;
+      status.textContent =
+        offset +
+        1 +
+        "–" +
+        Math.min(offset + pageSize, rows.length) +
+        " / " +
+        rows.length;
+      grid.replaceChildren();
+      for (const row of rows.slice(offset, offset + pageSize)) {
+        const line = grid.insertRow();
+        row.forEach((v, i) => {
+          const cell = i ? el("td") : el("th");
+          if (!i) cell.scope = "row";
+          cell.append(typeof v === "function" ? v() : v);
+          cell.dataset.label = columns[i];
+          line.append(cell);
+        });
+      }
+      if (table.isConnected) node.caption.focus();
+    }
+    page(0);
+    return table;
   }
 
   const direct = t("Şablonsuz", "Direct");
   async function load() {
+    changed.hidden = false;
     const l = +new Date(start.value + "Z"),
       r = +new Date(end.value + "Z");
     if (!(r > l && r - l <= 32 * 86400000))
@@ -186,7 +242,16 @@ export async function usage(ui, user) {
     };
     if (!contract.reportValidity() || !edition.reportValidity() || !ui.leave())
       return;
-    const data = await command("usage", q);
+    const previous = document.activeElement;
+    root.inert = true;
+    let data;
+    try {
+      data = await command("usage", q);
+    } finally {
+      root.inert = false;
+      if (root.contains(previous)) previous.focus({ preventScroll: true });
+    }
+    changed.hidden = true;
     ui.setDirty(false);
 
     const money = data.total.debit !== undefined;
@@ -198,7 +263,12 @@ export async function usage(ui, user) {
     );
     const breakdown = el("details", undefined, "card");
     breakdown.append(
-      el("summary", t("Diğer ölçüler ve tutarlar", "More metrics and cost")),
+      el(
+        "summary",
+        money
+          ? t("Diğer ölçüler ve tutarlar", "More metrics and cost")
+          : t("Diğer ölçüler", "More metrics"),
+      ),
       box(
         "hc-stats",
         ...metrics
@@ -249,20 +319,31 @@ export async function usage(ui, user) {
       el(
         "p",
         t(
-          "Gönderilen, sağlayıcı kabulüdür. Teslim, alıcı sunucusunun kanıtıdır. 1.000.000 µUSD, 1 ABD dolarıdır.",
-          "Sent counts provider acceptances. Delivered counts receiving-server evidence. Amounts are millionths of a US dollar.",
-        ),
+          "Gönderilen, sağlayıcı kabulüdür. Teslim, alıcı sunucusunun kanıtıdır.",
+          "Sent counts provider acceptances. Delivered counts receiving-server evidence.",
+        ) +
+          (money
+            ? t(
+                " 1.000.000 µUSD, 1 ABD dolarıdır.",
+                " Amounts are millionths of a US dollar.",
+              )
+            : ""),
         "hint",
       ),
     );
-    if (+new Date(data.earliest) > l + 60000 || data.partial)
+    if (data.partial)
       body.append(
         el(
           "p",
-          t(
-            "Kısmi rapor. Aralığı veya filtreleri daraltın.",
-            "Partial report. Narrow the dates or filters.",
-          ),
+          +new Date(data.earliest) > l
+            ? t(
+                "Kısmi rapor. Ayrıntıların korunduğu ilk an (UTC) · ",
+                "Partial report. Detail retained from (UTC) · ",
+              ) + data.earliest
+            : t(
+                "Kısmi rapor. Aralığı veya filtreleri daraltın.",
+                "Partial report. Narrow the dates or filters.",
+              ),
           "attention",
         ),
       );
@@ -286,7 +367,13 @@ export async function usage(ui, user) {
       body.append(
         table(
           t("Uygulamalar", "Applications"),
-          [data, ...data.comparison].map((x) => [x.scope, ...row(x.total)]),
+          [data, ...data.comparison].map((x) => [
+            x.scope +
+              " · " +
+              date(x.asOf) +
+              (x.partial ? t(" · Kısmi", " · Partial") : ""),
+            ...row(x.total),
+          ]),
           [t("Kapsam", "Scope"), ...headers],
         ),
       );
@@ -304,14 +391,16 @@ export async function usage(ui, user) {
         .filter(Boolean)
         .join(" · ");
       return [
-        button(title, () => {
-          key.value = x.family ?? "";
-          mode.value = x.mode;
-          sender.value = x.sender ?? "";
-          contract.value = x.contract ?? "";
-          edition.value = x.mode === "legacy" ? "" : (x.content ?? "");
-          return load();
-        }),
+        () =>
+          button(title, () => {
+            mode.value = x.mode;
+            syncMode();
+            key.value = x.family ?? "";
+            sender.value = x.sender ?? "";
+            contract.value = x.contract ?? "";
+            edition.value = x.content ?? "";
+            return load();
+          }),
         ...row(x),
       ];
     });
@@ -346,7 +435,12 @@ export async function usage(ui, user) {
       );
       const chart = box(
         "card stack",
-        el("h2", t("Gönderim dağılımı", "Sends by period")),
+        el(
+          "h2",
+          q.basis === "admitted"
+            ? t("Kabul dönemine göre gönderim", "Sends by admission period")
+            : t("Gönderim dağılımı", "Sends by period"),
+        ),
         el(
           "small",
           t("Hareket bulunan dönemler", "Periods with activity") +
@@ -407,7 +501,13 @@ export async function usage(ui, user) {
                 end: q.end,
                 basis: q.basis,
                 zone: q.zone,
-                ...x,
+                mode: x.mode,
+                family: x.family,
+                contract: x.contract,
+                content: x.content,
+                sender: x.sender,
+                locale: x.locale,
+                ...Object.fromEntries(metrics.map((m) => [m, x[m]])),
               })),
             );
           }),
@@ -428,7 +528,7 @@ function quotaForm(ui, data, load, zone) {
     el(
       "p",
       rules.length
-        ? t("Etkin kurallar · sürüm ", "Rules · revision ") + data.revision
+        ? t("Kayıtlı kurallar · sürüm ", "Rules · revision ") + data.revision
         : t("Kota yok · Kullanım izleniyor", "No quota · Usage monitored"),
     ),
     el(
@@ -465,6 +565,7 @@ function quotaForm(ui, data, load, zone) {
   ];
   const lookup = (x, id) => x.find(([k]) => k === id)?.[1];
   const preview = box("stack");
+  preview.setAttribute("aria-live", "polite");
   function fields(name, node) {
     const l = el("label", name);
     l.append(node);
@@ -510,6 +611,11 @@ function quotaForm(ui, data, load, zone) {
   id.required = true;
   id.pattern = "[a-z][a-z0-9_\\-]{0,63}";
   id.placeholder = "daily";
+  key.pattern = profile.pattern = id.pattern;
+  seconds.max = "2592000";
+  limit.max = String(Number.MAX_SAFE_INTEGER);
+  let editing;
+  let generation = 0;
   const advanced = el("textarea");
   advanced.rows = 3;
   advanced.value = "{}";
@@ -529,6 +635,10 @@ function quotaForm(ui, data, load, zone) {
   function sync() {
     key.closest("label").hidden = scope.value !== "template";
     key.required = scope.value === "template";
+    key.disabled = !key.required;
+    ruleZone.required = period.value !== "rolling";
+    ruleZone.disabled = !ruleZone.required;
+    ++generation;
     seconds.closest("label").hidden = period.value !== "rolling";
     seconds.disabled = period.value !== "rolling";
     ruleZone.closest("label").hidden = period.value === "rolling";
@@ -562,6 +672,16 @@ function quotaForm(ui, data, load, zone) {
     advancedPanel,
     button(t("Etkisini hesapla", "Simulate"), async () => {
       if (!form.reportValidity()) return;
+      if (!editing && rules.some((r) => r.id === id.value)) {
+        return notice(
+          t(
+            "Kural adı kullanımda. Mevcut kural için Düzenle’yi seçin.",
+            "This rule ID is in use. Select Edit on the existing rule.",
+          ),
+          true,
+        );
+      }
+      const submitted = generation;
       let extra;
       try {
         extra = JSON.parse(advanced.value);
@@ -609,6 +729,7 @@ function quotaForm(ui, data, load, zone) {
           ? [...rules, rule]
           : rules.map((r, i) => (i === index ? rule : r));
       const trial = await command("simulate", { rules: next });
+      if (submitted !== generation) return;
       if (trial.revision !== data.revision)
         return notice(
           t(
@@ -649,6 +770,19 @@ function quotaForm(ui, data, load, zone) {
       );
     }),
     preview,
+    button(t("Formu temizle", "Reset form"), () => {
+      if (!ui.leave()) return;
+      ui.setDirty(false);
+      editing = false;
+      id.readOnly = false;
+      form.reset();
+      ruleZone.value = zone;
+      seconds.value = 3600;
+      advanced.value = "{}";
+      advancedPanel.open = false;
+      sync();
+      id.focus();
+    }),
   );
   for (const r of data.rules) {
     const line = box(
@@ -658,6 +792,36 @@ function quotaForm(ui, data, load, zone) {
       el(
         "span",
         r.key ?? (r.direct ? t("Şablonsuz", "Direct") : t("Tümü", "All")),
+      ),
+    );
+    line.append(
+      el(
+        "small",
+        [
+          r.period.calendar
+            ? [
+                Array.from(period.options).find(
+                  (x) => x.value === r.period.calendar,
+                )?.text,
+                r.period.zone,
+              ].join(" · ")
+            : r.period.seconds + t(" saniye", " seconds"),
+          r.senderProfile,
+          r.recipient ? t("Alıcı başına", "Per recipient") : null,
+          r.start,
+          r.end,
+          r.hours
+            ? r.hours.from + "–" + r.hours.until + " · " + r.hours.zone
+            : null,
+          r.class,
+          r.contractVersion
+            ? "v" +
+              r.contractVersion +
+              (r.contentVersion ? "/" + r.contentVersion : "")
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
       ),
     );
     if (r.reached)
@@ -682,6 +846,8 @@ function quotaForm(ui, data, load, zone) {
           } = r;
           if (!ui.leave()) return;
           ui.setDirty(false);
+          editing = true;
+          id.readOnly = true;
           id.value = i;
           measure.value = m;
           limit.value = l;

@@ -1455,11 +1455,12 @@ summary {
   width: 100%;
 }
 .hc-stats {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
   gap: 10px;
 }
 .hc-stat,
 .hc-table {
+  overflow-wrap: anywhere;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -1478,6 +1479,10 @@ summary {
 .hc-stat:nth-child(2) {
   background: #e2f6ee;
   color: #075f50;
+}
+.hc-table > .row {
+  justify-content: center;
+  margin-top: 16px;
 }
 .hc-table table {
   border-collapse: collapse;
@@ -1544,9 +1549,6 @@ details pre {
 }
 #notice:not([hidden]) {
   display: block;
-}
-.hc-stats {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
 }
 .hc-table + .card meter {
   flex: 1 1 120px;

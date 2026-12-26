@@ -1063,8 +1063,8 @@ export async function applications(ui, user, controls, navigate, appView) {
           el(
             "p",
             t(
-              "Henüz bir ürün bağlı değil. Uygulama adını, sorumlu ekibi ve bütçe önerisini kaydedin. Gönderici, şablon ve bağlantı izinleri ürün kurulurken doğrulanacak.",
-              "No product is connected yet. Save the application name, owner and proposed budget. Sender, template and connection permissions will be verified during setup.",
+              "Henüz bir ürün bağlı değil. Uygulama adını ve sorumlu ekibi kaydedin. Gönderici ve bağlantı izinleri kurulumda doğrulanır. v2 için şablon ve işletme kotası isteğe bağlıdır.",
+              "No product is connected yet. Save the name and owner. Setup verifies senders and connection permissions. Templates and business quotas are optional in v2.",
             ),
           ),
           environment(),
@@ -1459,8 +1459,8 @@ export async function applications(ui, user, controls, navigate, appView) {
     root.replaceChildren(formHead, context, progress, form);
     let fields;
     const examples = {
-      name: t("Örn. UptimeFinch Bildirimleri", "e.g. UptimeFinch Alerts"),
-      slug: "uptimefinch-alerts",
+      name: t("Örn. Sipariş Bildirimleri", "e.g. Order Updates"),
+      slug: "order-updates",
       team: t("Örn. Platform ekibi", "e.g. Platform team"),
       backup: t("Örn. Nöbetçi ekip", "e.g. On-call team"),
       purpose: t(
@@ -1858,6 +1858,21 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     }
     function deliveryFields() {
+      if (!installed && s.apiVersion !== 2) {
+        form.append(
+          button(
+            t("v2 kullan · isteğe bağlı kota", "Use v2 · optional quotas"),
+            () => {
+              s.apiVersion = 2;
+              delete s.second;
+              delete s.day;
+              delete s.monthlyMicros;
+              setDirty(true);
+              step(2);
+            },
+          ),
+        );
+      }
       if (!installed && s.apiVersion === 2) {
         form.append(
           button(
@@ -1945,10 +1960,13 @@ export async function applications(ui, user, controls, navigate, appView) {
           "app-grid",
           ...["purpose", "team", "backup"].map((k) => fact(labels[k], s[k])),
         ),
+        fact(labels.apiVersion, "v" + (s.apiVersion ?? 1)),
         budget(s),
       );
       if (installed) {
-        for (const key of ["keys", "grants", "copies"])
+        for (const key of s.apiVersion === 2
+          ? ["keys", "copies"]
+          : ["keys", "grants", "copies"])
           form.append(fact(labels[key], describe(key, s[key])));
       }
       form.append(fact(t("Hedef ortam", "Target environment"), subject()));
@@ -1988,9 +2006,9 @@ export async function applications(ui, user, controls, navigate, appView) {
       }
       const compare = baseline ?? item?.spec;
       if (compare) {
-        const changes = Object.keys(s).filter(
-          (k) => JSON.stringify(s[k]) !== JSON.stringify(compare[k]),
-        );
+        const changes = [
+          ...new Set([...Object.keys(s), ...Object.keys(compare)]),
+        ].filter((k) => JSON.stringify(s[k]) !== JSON.stringify(compare[k]));
         form.append(
           el(
             "strong",
@@ -2033,10 +2051,15 @@ export async function applications(ui, user, controls, navigate, appView) {
         form.append(
           el(
             "p",
-            t(
-              "En az bir API yetkisi seçin. Gönderim için bir şablon da seçmeniz gerekir.",
-              "Select an API right. Sending requires a template as well.",
-            ),
+            s.apiVersion === 2
+              ? t(
+                  "En az bir API yetkisi seçin.",
+                  "Select at least one API right.",
+                )
+              : t(
+                  "En az bir API yetkisi seçin. Gönderim için bir şablon da seçmeniz gerekir.",
+                  "Select an API right. Sending requires a template as well.",
+                ),
             "attention",
           ),
         );

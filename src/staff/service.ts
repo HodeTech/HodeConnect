@@ -323,14 +323,11 @@ export class Service {
       if (response.read.action === "usage" && response.comparison.length) {
         body.comparison = [];
         for (const other of response.comparison) {
-          const result = await this.work
-            .get(other)!
-            .run({ ...response.read, compare: false }, response.role);
-          body.comparison.push({
-            scope: other,
-            total: result.total,
-            asOf: result.asOf,
-          });
+          body.comparison.push(
+            await this.work
+              .get(other)!
+              .comparison(response.read, response.role),
+          );
         }
       }
       await tx(this.pool, async (db) => {

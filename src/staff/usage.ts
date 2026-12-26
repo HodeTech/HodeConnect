@@ -150,7 +150,13 @@ export async function previewRules(pool: Pool, s: string, next: Rule[]) {
 }
 // Aggregate the ledger by envelope before joining feedback. A retry or
 // duplicate evidence must never multiply recipients, debits or attempts.
-async function series(db: PoolClient, s: string, q: Query, role: string) {
+async function series(
+  db: PoolClient,
+  s: string,
+  q: Query,
+  role: string,
+  totalsOnly: boolean,
+) {
   const finance = role === "admin" || role === "finance";
   const range = (col: string) => col + ">=$2 and " + col + "<$3";
   const activity = q.basis === "activity";
@@ -170,6 +176,11 @@ async function series(db: PoolClient, s: string, q: Query, role: string) {
      }
     ) events) recent on recent.message_id=m.id`;
   const bucket = (x: string) => "date_trunc($4," + x + ",$5)";
+  // Other application cards need a single aggregate. Avoid their full
+  // time-series and dimension sorts, and never read their rule histories.
+  const grouping = totalsOnly
+    ? ""
+    : "group by grouping sets((),(bucket),(mode,family,contract,content,sender,locale)) order by level desc,bucket,mode,family,contract,content,sender,locale limit 2501";
   const sql = `with facts as (
  select m.id, m.v2->>'submission' intent,m.state,m.admitted,${dimensionsSql} d,m.template_id,m.template_version,
  l.sent, l.attempts,l.debit,l.held,e.delivered,e.bounced,e.complained,
@@ -193,6 +204,7 @@ async function series(db: PoolClient, s: string, q: Query, role: string) {
  where scope=m.scope and message_id=m.id
  )e where m.scope=$1 ${filter} and ${dimensionsSql} @> $6::jsonb
  and ($7::text is null or coalesce(m.v2->>'key',m.template_id)=$7)
+ and ($8::text is null or coalesce(m.v2->>'contentVersion',m.template_version::text)=$8)
  ), points as (
  select intent,d->>'mode' mode,coalesce(d->>'key',template_id) family,d->>'contractVersion' contract,
  coalesce(d->>'contentVersion',template_version::text) content,${role === "editor" ? "null::text" : "d->>'senderProfile'"} sender,d->>'resolvedLocale' locale,
@@ -211,7 +223,7 @@ async function series(db: PoolClient, s: string, q: Query, role: string) {
      : ""
  }
  )
- select grouping(mode,bucket) as level,mode,family,contract,content,sender,locale,bucket,
+ select ${totalsOnly ? "3 as level" : "grouping(mode,bucket) as level,mode,family,contract,content,sender,locale,bucket"},
  count(distinct intent) filter(where kind in ('all','admitted'))::int intents,
  count(*) filter(where kind in ('all','admitted'))::int admitted,
  count(*) filter(where kind='sent' or kind='all' and sent is not null)::int sent,
@@ -224,8 +236,7 @@ async function series(db: PoolClient, s: string, q: Query, role: string) {
  count(*) filter(where kind='all' and state in ('failed','expired','cancelled'))::int stopped,
  coalesce(sum(attempts),0)::int attempts
  ${finance ? ",coalesce(sum(debit),0)::text debit,coalesce(sum(held),0)::text held" : ""}
- from points group by grouping sets((),(bucket),(mode,family,contract,content,sender,locale))
- order by level desc,bucket,mode,family,contract,content,sender,locale limit 2501`;
+ from points ${grouping}`;
   const { rows } = await db.query(sql, [
     s,
     q.start,
@@ -236,9 +247,9 @@ async function series(db: PoolClient, s: string, q: Query, role: string) {
       mode: q.mode,
       senderProfile: q.senderProfile,
       contractVersion: q.contractVersion,
-      contentVersion: q.contentVersion,
     },
     q.key ?? null,
+    q.contentVersion ?? null,
   ]);
   return {
     total: rows[0],
@@ -247,14 +258,16 @@ async function series(db: PoolClient, s: string, q: Query, role: string) {
     partial: rows.length > 2500,
   };
 }
-export async function usage(pool: Pool, s: string, q: Query, role: string) {
+export async function usage(
+  pool: Pool,
+  s: string,
+  q: Query,
+  role: string,
+  totalsOnly = false,
+) {
+  if ((totalsOnly || q.compare) && role !== "admin") throw new Denied();
   if (role === "editor") {
-    if (
-      (q.mode && q.mode !== "template") ||
-      q.senderProfile ||
-      q.export ||
-      q.compare
-    )
+    if ((q.mode && q.mode !== "template") || q.senderProfile || q.export)
       throw new Denied();
     q = { ...q, mode: "template" };
   }
@@ -270,15 +283,16 @@ export async function usage(pool: Pool, s: string, q: Query, role: string) {
     if (!asOf) throw new Denied(422, "zone");
     const admin = role === "admin";
     const earliest = new Date(+asOf - 30 * 86400000);
-    const report = await series(db, s, q, role);
-    const history = admin
-      ? (
-          await db.query(
-            "select revision,actor,recorded,rules from hm_rules where scope=$1 order by revision desc limit 10",
-            [s],
-          )
-        ).rows
-      : [];
+    const report = await series(db, s, q, role, totalsOnly);
+    const history =
+      admin && !totalsOnly
+        ? (
+            await db.query(
+              "select revision,actor,recorded,rules from hm_rules where scope=$1 order by revision desc limit 10",
+              [s],
+            )
+          ).rows
+        : [];
     const head = history[0];
     return {
       scope: s,

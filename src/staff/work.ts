@@ -391,6 +391,12 @@ export class Work {
       );
     return result;
   }
+  async comparison(c: Extract<Command, { action: "usage" }>, role: string) {
+    const s = scope(this.app);
+    if (role !== "admin" || !permitted(role, "usage", s)) throw new Denied();
+    const { total, asOf, partial } = await usage(this.data, s, c, role, true);
+    return { scope: s, total, asOf, partial };
+  }
   async run(c: Command, role: string, actor?: string) {
     const s = scope(this.app);
     const member = staffRole.safeParse(role);

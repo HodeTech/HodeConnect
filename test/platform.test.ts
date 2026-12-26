@@ -538,32 +538,113 @@ test("M4e-14 | independent product plans compile to stable private TLS passthrou
       generation: randomUUID(),
       client: "app-" + i,
     };
-    return { plan, registry: [app], peer: "10.238.20." + i, port: 3100 + i };
+    return {
+      plan,
+      registry: [app],
+      peer: "10.238.20." + i,
+      port: 3100 + i,
+      metrics: { api: 9500 + 2 * i, worker: 9501 + 2 * i },
+    };
   });
-  const observed = items.map(({ plan }) => ({
-    environment: p.environment,
-    project: p.project,
-    database: p.database,
-    plan: fingerprint(plan),
-    image: p.image,
-    secretsVersion: 1,
-    trustRoot: p.trustRoot,
+  const observed = items.map(({ plan, peer, port, metrics }) => ({
+    peer,
+    port,
+    metrics,
+    identity: {
+      environment: p.environment,
+      project: p.project,
+      database: p.database,
+      plan: fingerprint(plan),
+      image: p.image,
+      secretsVersion: 1,
+      trustRoot: p.trustRoot,
+    },
   }));
   const result = fleet(items, observed);
   assert.equal(result.entries.length, 3);
+  const { revision, ...config } = result;
+  assert.equal(revision, fingerprint(config));
+  // A third product must leave the existing assignments intact.
+  assert.deepEqual(
+    fleet(items.slice(0, 2), observed.slice(0, 2)).entries,
+    result.entries.slice(0, 2),
+  );
+  for (const { peer, host, id, port } of result.entries) {
+    assert(result.tcp.includes("acl " + id + "_peer src " + peer + "\n"));
+    assert(
+      result.tcp.includes("acl " + id + "_host req.ssl_sni -i " + host + "\n"),
+    );
+    assert(
+      result.tcp.includes(
+        "use_backend " + id + " if " + id + "_peer " + id + "_host\n",
+      ),
+    );
+    assert(
+      result.tcp.includes(
+        "backend " +
+          id +
+          "\n  mode tcp\n  server local-api 127.0.0.1:" +
+          port +
+          " check",
+      ),
+    );
+  }
   assert.match(result.tcp, /tcp-request content reject/);
   assert.equal(
     result.revision,
     fleet([...items].reverse(), [...observed].reverse()).revision,
   );
   assert.throws(() => fleet(items, [...observed].reverse()));
+  assert.throws(() =>
+    fleet(
+      items,
+      observed.map(({ identity }) => identity),
+    ),
+  );
+  // Even free addresses or ports require an independent, matching observation.
+  for (const patch of [
+    { peer: "10.238.20.250" },
+    { port: 3199 },
+    { metrics: { api: 9900, worker: 9901 } },
+  ]) {
+    const changed = [{ ...items[0], ...patch }, ...items.slice(1)];
+    assert.throws(() => fleet(changed, observed), /Invalid product boundary/);
+    assert.notEqual(
+      fleet(changed, [{ ...observed[0], ...patch }, ...observed.slice(1)])
+        .revision,
+      revision,
+    );
+  }
   for (const patch of [
     { peer: items[1]!.peer },
     { port: items[1]!.port },
+    { port: items[1]!.metrics.worker },
+    { metrics: { api: 3102, worker: 9505 } },
+    { metrics: { api: 9560, worker: 9560 } },
+    { metrics: { api: 9560, worker: 9561, intake: 9562 } },
     { port: 8443 },
     { peer: "10.238.10.2" },
   ])
     assert.throws(() =>
-      fleet([{ ...items[0], ...patch }, ...items.slice(1)], observed),
+      fleet(
+        [{ ...items[0], ...patch }, ...items.slice(1)],
+        [{ ...observed[0], ...patch }, ...observed.slice(1)],
+      ),
     );
+  const conflict = { ...items[1]!.plan, monitor: result.entries[0]!.host };
+  assert.throws(
+    () =>
+      fleet(
+        [items[0], { ...items[1], plan: conflict }, items[2]],
+        [
+          observed[0],
+          {
+            ...observed[1],
+            identity: { ...observed[1]!.identity, plan: fingerprint(conflict) },
+          },
+          observed[2],
+        ],
+      ),
+    /control hostname/,
+  );
 });

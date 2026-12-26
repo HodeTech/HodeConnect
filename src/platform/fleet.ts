@@ -3,34 +3,46 @@ import { bind, fingerprint } from "./plan.js";
 import { registry } from "../access/registry.js";
 import { profileLimits } from "../access/domains.js";
 
-// The deployer supplies observed identities separately, outside the candidate.
-const product = z.strictObject({
-  plan: z.unknown(),
-  registry: z.unknown(),
-  port: z.int().min(1024).max(65535),
+const port = z.int().min(1024).max(65535);
+const wiring = {
+  port,
+  metrics: z.strictObject({ api: port, worker: port, intake: port.optional() }),
   peer: z
     .string()
     .regex(
       /^10\.238\.20\.(?:[2-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])$/,
     ),
+};
+const product = z.strictObject({
+  plan: z.unknown(),
+  registry: z.unknown(),
+  ...wiring,
 });
+// The deployment authority pins the network assignment to a bound plan.
+// Neither the product registry nor its plan covers listener ports or VPN peers.
+const observation = z.strictObject({ identity: z.unknown(), ...wiring });
 export function fleet(raw: unknown, observations: unknown) {
   const inputs = z.array(product).nonempty().parse(raw);
-  const actual = z.array(z.unknown()).length(inputs.length).parse(observations);
+  const actual = z.array(observation).length(inputs.length).parse(observations);
   const used = new Set<string>();
+  const reserved = new Set<string>();
   const capacity = new Map<string, string>();
   const unique = (k: string, x: string | number) => {
     const id = k + "/" + x;
     if (used.has(id)) throw new Error("Installation collision: " + k);
     used.add(id);
   };
+  for (const n of [8443, 18443, 18444, 18445, 5432]) unique("port", n);
   const entries = inputs
-    .map(({ plan, registry: input, port, peer }, i) => {
-      const planData = bind(plan, actual[i], input);
+    .map(({ plan, registry: input, ...assignment }, i) => {
+      const { identity, ...approved } = actual[i]!;
+      const planData = bind(plan, identity, input);
+      const { port, peer, metrics } = assignment;
       if (
         planData.route === "management" ||
         planData.scopes.length !== 1 ||
-        [8443, 18443, 18444, 18445, 5432].includes(port)
+        fingerprint(assignment) !== fingerprint(approved) ||
+        (planData.route === "sink") !== (metrics.intake === undefined)
       )
         throw new Error("Invalid product boundary");
       const [app] = registry(input);
@@ -39,6 +51,12 @@ export function fleet(raw: unknown, observations: unknown) {
       const scope = planData.scopes[0]!;
       const host = "api." + planData.domain;
       if (host.length > 253) throw new Error("Invalid product hostname");
+      reserved.add(planData.domain);
+      reserved.add(planData.monitor);
+      reserved.add(new URL(planData.issuer).hostname);
+      for (const d of planData.destinations ?? []) reserved.add(d.domain);
+      for (const n of Object.values(metrics))
+        if (n !== undefined) unique("port", n);
       for (const [key, value] of Object.entries({
         scope,
         port,
@@ -68,6 +86,7 @@ export function fleet(raw: unknown, observations: unknown) {
         scope,
         peer,
         port,
+        metrics,
         host,
         id: "hc_" + fingerprint(scope).slice(0, 20),
         plan: fingerprint(planData),
@@ -83,7 +102,9 @@ export function fleet(raw: unknown, observations: unknown) {
         ],
       };
     })
-    .sort((a, b) => a.scope.localeCompare(b.scope, "en"));
+    .sort((a, b) => (a.scope < b.scope ? -1 : a.scope > b.scope ? 1 : 0));
+  if (entries.some(({ host }) => reserved.has(host)))
+    throw new Error("Installation collision: control hostname");
   for (const k of [
     "project",
     "environment",
@@ -122,8 +143,7 @@ export function fleet(raw: unknown, observations: unknown) {
     ...routes,
     ...servers,
   ].join("\n");
-  return {
-    revision: fingerprint(entries),
+  const config = {
     entries,
     tcp,
     dns: entries.map((x) => ({
@@ -132,4 +152,5 @@ export function fleet(raw: unknown, observations: unknown) {
       peer: x.peer,
     })),
   };
+  return { revision: fingerprint(config), ...config };
 }
