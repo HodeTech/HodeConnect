@@ -55,7 +55,7 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?!-)(?!.*(?:\\.-|-\\.)|.*-$)[\\p{L}\\p{M}\\p{N}-]+(?:\\.[\\p{L}\\p{M}\\p{N}-]+)+$",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*(?:\\.[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*)+$",
                   "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
@@ -80,7 +80,7 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?!-)(?!.*(?:\\.-|-\\.)|.*-$)[\\p{L}\\p{M}\\p{N}-]+(?:\\.[\\p{L}\\p{M}\\p{N}-]+)+$",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*(?:\\.[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*)+$",
                   "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
@@ -105,7 +105,7 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?!-)(?!.*(?:\\.-|-\\.)|.*-$)[\\p{L}\\p{M}\\p{N}-]+(?:\\.[\\p{L}\\p{M}\\p{N}-]+)+$",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*(?:\\.[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*)+$",
                   "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {

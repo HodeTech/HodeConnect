@@ -273,20 +273,8 @@ export async function usage(ui, user) {
       }
     return true;
   }
-  async function load() {
-    changed.hidden = false;
-    const l = +new Date(start.value + "Z"),
-      r = +new Date(end.value + "Z");
-    if (!(r > l && r - l <= 32 * 86400000))
-      return notice(
-        t(
-          "Geçerli, en fazla 32 günlük bir aralık seçin.",
-          "Choose a valid range of up to 32 days.",
-        ),
-        true,
-      );
-    if (!validFilters()) return;
-    const q = {
+  function reportQuery(l, r) {
+    return {
       start: new Date(l).toISOString(),
       end: new Date(r).toISOString(),
       zone: zone.value,
@@ -301,6 +289,21 @@ export async function usage(ui, user) {
       ...(edition.value && { contentVersion: Number(edition.value) }),
       ...(sender.value.trim() && { senderProfile: sender.value.trim() }),
     };
+  }
+  async function load() {
+    changed.hidden = false;
+    const l = +new Date(start.value + "Z"),
+      r = +new Date(end.value + "Z");
+    if (!(r > l && r - l <= 32 * 86400000))
+      return notice(
+        t(
+          "Geçerli, en fazla 32 günlük bir aralık seçin.",
+          "Choose a valid range of up to 32 days.",
+        ),
+        true,
+      );
+    if (!validFilters()) return;
+    const q = reportQuery(l, r);
     if (!contract.reportValidity() || !edition.reportValidity() || !ui.leave())
       return;
     const previous = document.activeElement;

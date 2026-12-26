@@ -793,6 +793,10 @@ test("v2 normalizes only domain labels before duplicate, dispatch and hidden-cop
     "a@bücher.example.org/path",
     "a@bücher.example.org%20",
     "a@@example.org",
+    "a@bücher.-example.org",
+    "a@bücher-.example.org",
+    "a@a..example.org",
+    "a@a.example.org-",
     "a@bücher.example.org\n",
   ]) {
     assert.equal(

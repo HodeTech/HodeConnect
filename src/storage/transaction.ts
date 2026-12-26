@@ -193,6 +193,17 @@ async function readStream(
     throw new Error("Safety domain mismatch");
   return rows[0];
 }
+async function releaseSnapshotLock(db: PoolClient, s: string) {
+  try {
+    const { rows } = await db.query<{ released: boolean }>(
+      "select pg_advisory_unlock_shared(hashtextextended($1,0)) released",
+      [s],
+    );
+    return rows[0]?.released === true;
+  } catch {
+    return false;
+  }
+}
 export class Transactions {
   constructor(
     private readonly pool: Pool,
@@ -320,18 +331,7 @@ export class Transactions {
       );
       throw error;
     } finally {
-      if (locked && !discard) {
-        try {
-          discard = !(
-            await db.query(
-              "select pg_advisory_unlock_shared(hashtextextended($1,0)) released",
-              [s],
-            )
-          ).rows[0]?.released;
-        } catch {
-          discard = true;
-        }
-      }
+      if (locked && !discard) discard = !(await releaseSnapshotLock(db, s));
       db.release(discard);
     }
   }

@@ -258,6 +258,24 @@ function offerResume(out, id, draft) {
   recover.dataset.recover = id;
   out.append(recover);
 }
+async function settleOperation(id, state, draft) {
+  if (drawer.open) drawer.close();
+  uncertain.delete(id);
+  pendingNotice();
+  if (
+    state === "applied" &&
+    editVersion === draft?.version &&
+    current === "controls"
+  ) {
+    dirty = false;
+    await navigate(
+      "controls",
+      false,
+      false,
+      draft.subject === user.scope ? "overview" : "list",
+    );
+  } else if (state === "applied" && !dirty && current) await navigate(current);
+}
 function pendingNotice(item, stop = false, draft = undefined) {
   if (item && !uncertain.has(item)) uncertain.set(item, { stop, draft });
   pending = uncertain.keys().next().value;
@@ -298,25 +316,8 @@ function pendingNotice(item, stop = false, draft = undefined) {
           offerResume(out, id, draft);
           return;
         }
-        if (res.state !== "pending") {
-          if (drawer.open) drawer.close();
-          uncertain.delete(id);
-          pendingNotice();
-          if (
-            res.state === "applied" &&
-            editVersion === draft?.version &&
-            current === "controls"
-          ) {
-            dirty = false;
-            await navigate(
-              "controls",
-              false,
-              false,
-              draft.subject === user.scope ? "overview" : "list",
-            );
-          } else if (res.state === "applied" && !dirty && current)
-            await navigate(current);
-        }
+        if (res.state !== "pending")
+          await settleOperation(id, res.state, draft);
         notice(
           (res.state === "pending"
             ? t("İşlem bekliyor", "Operation pending")

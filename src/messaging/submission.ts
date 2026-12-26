@@ -38,11 +38,16 @@ import { capacity, capacityKey } from "../access/domains.js";
 // before URL conversion so a URL delimiter cannot silently change a mailbox.
 const localPart =
   /^(?=.{1,64}@)[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@/u;
-const domain =
-  /(?!-)(?!.*(?:\.-|-\.)|.*-$)[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+$/u;
+// Runs of hyphens are valid only between non-hyphen characters in a label.
+const dnsLabel = /[\p{L}\p{M}\p{N}]+(?:-+[\p{L}\p{M}\p{N}]+)*/u;
 const destination = z
   .string()
-  .regex(new RegExp(localPart.source + domain.source, "u"))
+  .regex(
+    new RegExp(
+      localPart.source + dnsLabel.source + "(?:\\." + dnsLabel.source + ")+$",
+      "u",
+    ),
+  )
   .describe(
     "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion.",
   )
