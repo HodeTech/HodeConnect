@@ -993,3 +993,36 @@ test("studio pages stay within the client budget without skipping a large draft"
   } while (after);
   assert.deepEqual(found, keys);
 });
+
+test("v2 requires an explicit expiry only when the scope has no default", async (t) => {
+  const { app, call } = await setup(t);
+  const discovery = async () => (await call("/v2/capabilities")).json();
+  assert.equal((await discovery()).validitySeconds, 3600);
+  const sendAt = new Date(Date.now() + 600000).toISOString().slice(0, 19) + "Z";
+  const planned = await call(path, { ...msg, sendAt }, randomToken());
+  assert.equal(planned.status, 202);
+  assert.equal(
+    Date.parse((await planned.json()).expiresAt),
+    Date.parse(sendAt) + 3600000,
+  );
+  delete app.messaging!.validitySeconds;
+  assert.equal(Object.hasOwn(await discovery(), "validitySeconds"), false);
+  const key = randomToken();
+  for (const [url, intent] of [
+    [path + "/validate", undefined],
+    [path, key],
+  ] as const) {
+    const denied = await call(url, msg, intent);
+    assert.equal(denied.status, 422);
+    const error = await denied.json();
+    assert.equal(error.code, "invalid_message");
+    assert.equal(error.field, "/expiresAt");
+  }
+  const expiresAt =
+    new Date(Date.now() + 3600000).toISOString().slice(0, 19) + "Z";
+  const explicit = { ...msg, expiresAt };
+  assert.equal((await call(path + "/validate", explicit)).status, 200);
+  const accepted = await call(path, explicit, key);
+  assert.equal(accepted.status, 202);
+  assert.equal((await accepted.json()).expiresAt, expiresAt);
+});

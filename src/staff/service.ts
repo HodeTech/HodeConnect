@@ -127,6 +127,13 @@ async function closeMissing(db: DB, a: Actor, id: string) {
       outcome: "denied",
     });
 }
+function priorRevision(c: Request["command"]) {
+  if (c.action === "designWrite") return c.op.revision;
+  return "revision" in c ? c.revision : undefined;
+}
+function recoverableAction(action: string) {
+  return ["quota", "trialSend", "designWrite"].includes(action);
+}
 export class Service {
   constructor(
     private readonly pool: Pool,
@@ -295,6 +302,23 @@ export class Service {
     }
     return this.scopedCommand(db, a, r, mutating);
   }
+  private async compareUsage(
+    query: Extract<Command, { action: "usage" }>,
+    role: string,
+    scopes: string[],
+  ) {
+    const comparison = [];
+    for (let i = 0; i < scopes.length; i += 3) {
+      comparison.push(
+        ...(await Promise.all(
+          scopes
+            .slice(i, i + 3)
+            .map((other) => this.work.get(other)!.comparison(query, role)),
+        )),
+      );
+    }
+    return comparison;
+  }
   async execute(token: string, raw: unknown): Promise<Response> {
     const result = envelope.safeParse(raw);
     if (!result.success) throw new Denied(422);
@@ -326,20 +350,11 @@ export class Service {
     if (response && "work" in response) {
       const body = await response.work.run(response.read, response.role);
       if (response.read.action === "usage" && response.comparison.length) {
-        const query = response.read;
-        const comparison = [];
-        for (let i = 0; i < response.comparison.length; i += 3) {
-          comparison.push(
-            ...(await Promise.all(
-              response.comparison
-                .slice(i, i + 3)
-                .map((other) =>
-                  this.work.get(other)!.comparison(query, response.role),
-                ),
-            )),
-          );
-        }
-        body.comparison = comparison;
+        body.comparison = await this.compareUsage(
+          response.read,
+          response.role,
+          response.comparison,
+        );
       }
       await tx(this.pool, async (db) => {
         await lock(db);
@@ -347,10 +362,12 @@ export class Service {
         if (current.scope !== r.scope || current.role !== response.role)
           throw new Denied();
         if (response.comparison.length) {
-          const visible = (await choices(db, this.b, current.person))
-            .filter((g) => g.role === "admin")
-            .map((g) => g.scope);
-          if (response.comparison.some((s) => !visible.includes(s)))
+          const visible = new Set(
+            (await choices(db, this.b, current.person))
+              .filter((g) => g.role === "admin")
+              .map((g) => g.scope),
+          );
+          if (response.comparison.some((s) => !visible.has(s)))
             throw new Denied();
         }
         if (response.read.action === "usage" && response.read.export)
@@ -460,24 +477,14 @@ export class Service {
         throw new Denied(409);
       // A new attempt must carry the same authenticated actor, scope, body
       // and operation ID. Only commands with downstream deduplication replay.
-      if (
-        prev.state === "pending" &&
-        (c.action === "designWrite" ||
-          c.action === "trialSend" ||
-          c.action === "quota")
-      )
+      if (prev.state === "pending" && recoverableAction(c.action))
         return { retry: true };
       return { body: prev.result ?? { state: prev.state } };
     }
     const actor = { ...logActor(a), scope };
     const target = auditTarget(c, scope ?? a.person);
     const ticket = "reason" in c ? c.reason : "self";
-    const prior =
-      c.action === "designWrite"
-        ? c.op.revision
-        : "revision" in c
-          ? c.revision
-          : undefined;
+    const prior = priorRevision(c);
     if (!["extend", "close", "switch"].includes(c.action))
       await ensureSettled(db, scope, c.action === "stop");
     if ("confirm" in c) {
@@ -527,9 +534,7 @@ export class Service {
         )
       ).rows[0];
       if (!pending) throw new Denied(409);
-      const recoverable = ["quota", "trialSend", "designWrite"].includes(
-        c.action,
-      );
+      const recoverable = recoverableAction(c.action);
       let body, denial;
       let sent = false;
       try {
@@ -556,17 +561,17 @@ export class Service {
       }
       const state = denial ? "denied" : "applied";
       // Retain only opaque message IDs and revisions, never a trial body.
-      const receipt =
-        !denial && recoverable
-          ? c.action === "trialSend"
+      let receipt = null;
+      if (!denial && recoverable)
+        receipt =
+          c.action === "trialSend"
             ? {
                 id: body.id,
                 recipients: body.recipients.map((x: { messageId: string }) => ({
                   messageId: x.messageId,
                 })),
               }
-            : { revision: body.revision }
-          : null;
+            : { revision: body.revision };
       await db.query("update operation set state=$1,result=$3 where id=$2", [
         state,
         id,

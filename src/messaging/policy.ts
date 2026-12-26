@@ -56,13 +56,15 @@ export async function describeV2(t: Tx, c: Caller) {
   const active = rules
     .parse(r?.rules ?? [])
     .filter((rule) => activeAt(rule, t.now));
+  const availableContent = v.managed ? ["direct", "template"] : ["direct"];
+  const passive = active.length ? "warn" : "off";
   return {
     apiVersion: 2,
     scope: scope(c.app),
     rights: [...new Set(c.key.scopes)],
     credentialExpiresAt: c.key.expiresAt,
     policyRevision: v.revision,
-    content: write ? (v.managed ? ["direct", "template"] : ["direct"]) : [],
+    content: write ? availableContent : [],
     senders: write
       ? v.senders.map(({ transport: _transport, reply, ...s }) => ({
           ...s,
@@ -78,11 +80,7 @@ export async function describeV2(t: Tx, c: Caller) {
     retentionDays,
     quota: {
       revision: r?.revision ?? 0,
-      mode: active.some((x) => x.mode === "enforce")
-        ? "enforce"
-        : active.length
-          ? "warn"
-          : "off",
+      mode: active.some((x) => x.mode === "enforce") ? "enforce" : passive,
     },
   };
 }

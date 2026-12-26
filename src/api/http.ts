@@ -149,6 +149,13 @@ function messageRoute(
   }
   throw new Problem(404, "missing");
 }
+function templateFilters(query: string | undefined) {
+  const params = new URLSearchParams(query);
+  for (const k of params.keys()) if (params.getAll(k).length !== 1) bad();
+  const filters = catalogQuery.safeParse(Object.fromEntries(params));
+  if (!filters.success) bad();
+  return filters.data;
+}
 async function readRoute(
   res: ServerResponse,
   store: Store,
@@ -169,11 +176,7 @@ async function readRoute(
   }
   if (path === "/v2/capabilities") return store.describeV2(caller);
   if (path === "/v2/templates") {
-    const params = new URLSearchParams(query);
-    for (const k of params.keys()) if (params.getAll(k).length !== 1) bad();
-    const filters = catalogQuery.safeParse(Object.fromEntries(params));
-    if (!filters.success) bad();
-    return store.templatesV2(caller, filters.data);
+    return store.templatesV2(caller, templateFilters(query));
   }
   const detail =
     /^\/v2\/templates\/([a-z][a-z0-9_-]{0,63})\/([1-9]\d{0,9})$/.exec(
@@ -210,7 +213,8 @@ async function route(
   const need = (right: Right) => {
     if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
   };
-  const { path, query, ticket } = parseTarget(req);
+  const target = parseTarget(req);
+  const { path, query } = target;
   const v2 = !!path?.startsWith("/v2/");
   if (v2 !== (key.apiVersion === 2) || (v2 && !currentScope))
     throw new Problem(403, "forbidden");
@@ -228,63 +232,80 @@ async function route(
     !(path === "/v2/templates" && req.method === "GET")
   )
     bad();
+  return handleMessageRequest(req, res, caller, store, need, target, parent);
+}
+function requireEmpty(req: IncomingMessage) {
+  if (
+    req.headers["idempotency-key"] !== undefined ||
+    req.headers["transfer-encoding"] ||
+    Number(req.headers["content-length"] ?? 0) > 0
+  )
+    bad();
+}
+async function handleMessageRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  caller: ReturnType<typeof authenticate>,
+  store: Store,
+  need: (right: Right) => void,
+  target: ReturnType<typeof parseTarget>,
+  parent?: string,
+) {
+  const { path } = target;
   const post = req.method === "POST";
   const get = req.method === "GET";
   const intent = req.headers["idempotency-key"];
-  if (post && path === "/v2/messages") {
+  if (post && (path === "/v1/messages" || path === "/v2/messages")) {
     need("messages.write");
     if (!validKey(intent)) bad();
-    const receipt = await store.submitV2(
-      caller,
-      await body(req),
-      intent,
-      parent,
-    );
-    res.statusCode = 202;
-    return receipt;
-  }
-  if (post && v2 && intent === undefined) {
-    if (path === "/v2/messages/validate") {
-      need("messages.write");
-      return store.submitV2(caller, await body(req));
+    if (path === "/v2/messages") {
+      const receipt = await store.submitV2(
+        caller,
+        await body(req),
+        intent,
+        parent,
+      );
+      res.statusCode = 202;
+      return receipt;
     }
-    if (
-      path === "/v2/submissions/lookup" ||
-      path === "/v2/submissions/cancel"
-    ) {
-      const raw = await body(req);
-      if (
-        !raw ||
-        typeof raw !== "object" ||
-        !("key" in raw) ||
-        Object.keys(raw).length !== 1 ||
-        !validKey(raw.key)
-      )
-        bad();
-      return store.lookupV2(caller, raw.key, path.endsWith("/cancel"));
-    }
-
-    if (path === "/v2/template-library")
-      return store.editV2(caller, await body(req));
-    if (path === "/v2/assets") return store.uploadV2(caller, await body(req));
-  }
-  if (post && path === "/v1/messages") {
-    need("messages.write");
-    if (!validKey(intent)) bad();
     const payload = submission(await body(req));
     const result = await store.submit(caller, payload, intent, parent);
     res.statusCode = 202;
     res.setHeader("Location", "/v1/messages/" + result.id);
     return result;
   }
+  if (post && intent === undefined) {
+    switch (path) {
+      case "/v2/messages/validate":
+        need("messages.write");
+        return store.submitV2(caller, await body(req));
+      case "/v2/submissions/lookup":
+      case "/v2/submissions/cancel":
+        return store.lookupV2(
+          caller,
+          lookupKey(await body(req)),
+          path.endsWith("/cancel"),
+        );
+      case "/v2/template-library":
+        return store.editV2(caller, await body(req));
+      case "/v2/assets":
+        return store.uploadV2(caller, await body(req));
+    }
+  }
+  requireEmpty(req);
+  if (get) return readRoute(res, store, caller, need, target);
+  return messageRoute(path, req.method, store, caller, need);
+}
+function lookupKey(raw: unknown) {
   if (
-    intent !== undefined ||
-    req.headers["transfer-encoding"] ||
-    Number(req.headers["content-length"] ?? 0) > 0
+    !raw ||
+    typeof raw !== "object" ||
+    !("key" in raw) ||
+    Object.keys(raw).length !== 1 ||
+    !validKey(raw.key)
   )
     bad();
-  if (get) return readRoute(res, store, caller, need, { path, query, ticket });
-  return messageRoute(path, req.method, store, caller, need);
+  return raw.key;
 }
 // Object keys in record-shaped inputs belong to the caller. Return the
 // containing field, never user-provided label, variable or translation keys.

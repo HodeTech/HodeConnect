@@ -155,6 +155,30 @@ export async function find(t: Tx, id: string) {
   if (!r) throw new Problem(404, "missing");
   return r;
 }
+async function beginScopedTransaction(
+  db: PoolClient,
+  s: string,
+  read: boolean | "snapshot",
+) {
+  const mode = read
+    ? "begin isolation level read committed read only"
+    : "begin isolation level read committed";
+  await db.query(
+    read === "snapshot"
+      ? "begin isolation level repeatable read read only"
+      : mode,
+  );
+  // A repeatable-read snapshot starts before a lock wait. Never serve a
+  // pre-change view after an exclusive policy writer releases its lock.
+  const gate = await db.query(
+    read === "snapshot"
+      ? "select set_config('hodeconnect.scope',$1,true),pg_try_advisory_xact_lock_shared(hashtextextended($1,0)) as acquired"
+      : "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
+    [s],
+  );
+  if (read === "snapshot" && !gate.rows[0]?.acquired)
+    throw new Problem(503, "unavailable", undefined, 1);
+}
 export class Transactions {
   constructor(
     private readonly pool: Pool,
@@ -236,23 +260,7 @@ export class Transactions {
     const s = scope(app);
     let discard = false;
     try {
-      await db.query(
-        read === "snapshot"
-          ? "begin isolation level repeatable read read only"
-          : read
-            ? "begin isolation level read committed read only"
-            : "begin isolation level read committed",
-      );
-      // A repeatable-read snapshot starts before a lock wait. Never serve a
-      // pre-change view after an exclusive policy writer releases its lock.
-      const gate = await db.query(
-        read === "snapshot"
-          ? "select set_config('hodeconnect.scope',$1,true),pg_try_advisory_xact_lock_shared(hashtextextended($1,0)) as acquired"
-          : "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
-        [s],
-      );
-      if (read === "snapshot" && !gate.rows[0]?.acquired)
-        throw new Problem(503, "unavailable", undefined, 1);
+      await beginScopedTransaction(db, s, read);
       await this.confirmConnection(db, app, s);
       const check = this.vault.tag(s, "key-check", "v1");
       if (!read && (!this.deployment || this.deployment.role === "api"))

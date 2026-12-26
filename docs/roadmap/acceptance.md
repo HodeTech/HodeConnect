@@ -493,3 +493,5 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 **26 Aralık 2026 · Codex · M4e-01…17 · PR 7, `ee5fd1c` sonrası.** T61–85 için [yeniden doğrulama ve kararlar](phases/04e-messaging/review-7.md). T80 ortak sağlayıcı kapasitesi ile tek kapsamlı işletme kotalarını ayrı ölçer. Kapsamlar arası ortak işletme kotası kanıtlanmadı. T68 gerçek tarayıcı, T77 uzun yük ve T78 canlı yayın kabulü açık. Bu kayıt saha durumunu değiştirmez.
 
 **26 Aralık 2026 · Codex · M4e-07, M4e-15…17 · `1676baf` sonrası.** T28, T74 ve T78 için [ek denetimler](phases/04e-messaging/review-7.md#ikinci-doğrulama) ilk hata sayacını, büyük tasarım listesini ve birden çok sayfada yayın kanıtını kapsar. Yerel sonuçlar canlı kullanım izni vermez.
+
+**27 Aralık 2026 · Codex · M4e-08, M4e-17 · `0b13a70` sonrası.** T71 için varsayılan geçerlilik süresiyle zamanlama, açık bitiş zamanı ve iki alanın da olmadığı durumda ret [REST düzeyinde sınandı](../../test/messaging.test.ts). T61–65, T71–72, T74, T79–82 ve T84 için [Sonar incelemesi ve yerel kapsam](phases/04e-messaging/review-7.md#sonar-91) saha kabulünü değiştirmez.

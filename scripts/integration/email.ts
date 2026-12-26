@@ -674,8 +674,9 @@ function isReceipt(r: Receipt, expected: Expected) {
   const roles: ("to" | "cc" | "bcc")[] = ["to", "cc", "bcc"];
   const counts = [0, 0, 0];
   let last = 0;
+  const roleNames: readonly string[] = roles;
   for (const x of r.recipients) {
-    const pos = roles.findIndex((role) => role === x.role);
+    const pos = roleNames.indexOf(x.role);
     if (
       pos < last ||
       x.index !== counts[pos] ||

@@ -55,6 +55,8 @@ Keep only reusable, non-personal design text and synthetic examples in hm_design
 
 ## M4e-08 · Versioned admission
 
+For new v2 submissions, the [timing check](../../src/messaging/submission.ts) runs again after shared restrictions. Store the accepted expiry in the receipt. A replay returns that receipt without extending the deadline. When the application has no default, require an explicit expiry. A missing expiry does not consume the intent or create queued work. See the [REST regression](../../test/messaging.test.ts).
+
 Use the same stream lock for both API versions. Keep the v2 receipt or cancellation barrier for at least [32 days](../../src/messaging/policy.ts) and retain receipt evidence while any envelope remains. Backup restores must reconcile newer barriers before enabling dispatch. The encrypted envelope holds the frozen content. Report fields omit bodies, header text and user labels. See [recovery](../integrations/v2.md).
 
 For schema 012, `hm_binding.flexible` distinguishes a reviewed v2-only proposal from a legacy check row with no monthly approval. A null legacy balance alone never reopens a stopped identity. V1 resolved messages keep the 30-day admission rule even in mixed scopes. V2 resolved messages and their receipt remain together until every sibling is terminal, past expiry and at least 32 days past admission and last change. An unresolved outcome, dispute, hold or backup may still require retention. Report completeness uses a conservative 30-day horizon. V2 message and asset expiry cannot exceed 90 days from acceptance. This is a scheduling horizon, not a guaranteed deletion date.

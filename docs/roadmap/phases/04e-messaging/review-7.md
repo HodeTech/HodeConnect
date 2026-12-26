@@ -33,3 +33,20 @@ Geri dönüşte yeni kabul ve teslimatı durdurun. [012 yükseltme koşullarına
 ### İkinci doğrulama
 
 **26 Aralık 2026 · Codex · M4e-07, M4e-15…17 · `1676baf` sonrası.** SonarCloud’un kalite kapısını durduran üç bulgu için imaj yolu kümesini sırasız karşılaştırma, stüdyo niyetinde açık anahtar sıralaması ve [derleme aracını](../../../engineering/delivery.md) doğrulanmış mutlak yoldan çalıştırma uygulandı. Büyük tasarım sayfaları, ilk `503` sayaçları ve ikinci sayfadaki kalite sonucu için regresyon denetimleri eklendi. Son koşuda `pnpm verify` ile 262 hizmet ve 7 araç testi geçti. Kalite kuralları ve üretim onay koşulları değişmedi. Geri almada önceki kanıtla imaj yayımlamayın. Yeni adayın doğrulamasını ve bağımsız imzayı bekleyin.
+
+<a id="sonar-91"></a>
+
+### PR Lens ve SonarCloud incelemesi
+
+**27 Aralık 2026 · Codex · M4e-08, M4e-17 · `0b13a70`.** PR Lens, `ee5fd1c` üzerinde varsayılan sürenin yokluğunda tüm isteklerin reddedildiğini bildirdi. [V2 sözleşmesi](../../../integrations/v2.md) açık bitiş süresine izin verir. [Kabul](../../../../src/messaging/submission.ts) artık iki alanın da eksik olmasını açıkça denetliyor. [REST testi](../../../../test/messaging.test.ts) keşif, planlanan andan hesaplanan süre, doğrulama, kabul ve reddedilen isteğin anahtarıyla düzeltilmiş gönderimi kapsıyor. Servise kendiliğinden süre eklenmedi.
+
+Kalite kapısı geçtikten sonra PR üzerinde açık kalan 91 kaydın tamamı incelendi. Aşağıdaki sayılar ilk analizdeki bulgulara aittir.
+
+| Kayıt | Karar |
+| --- | --- |
+| 32 karmaşıklık, 21 iç içe koşul | [Şablon biçimleme](../../../../src/messaging/content.ts), [sürüm seçimi](../../../../src/messaging/library.ts), [API yönlendirme](../../../../src/api/http.ts), [teslimat](../../../../src/storage/dispatch.ts), [yetkiler](../../../../src/access/database.ts), [kullanım](../../../../staff/usage.js) ve [stüdyo](../../../../staff/studio.js) adımlarını ayırdık. Kilit, yetki ve tekrar denetimlerinin sırasını koruduk. |
+| 28 diğer kod bulgusu | Argüman grupları, biçim şablonları, tür denetimi, hata açıklamaları, tekrarlanan kod ve [ikinci istemci](../../../../scripts/integration/local-v2.py) sadeleştirildi. [Kota](../../../../src/staff/usage.ts) tekrar karşılaştırması aynı JSON kaydını kullanır. V2 ve personel OpenAPI desenleri güncellendi. |
+| 9 SQL sabiti · S1192 | [012](../../../../db/012.sql) içinde `template`, `quarantine`, `hodeconnect.scope`, `accounts`, `certificate`, `application/`, `tariff`, `second` ve `concurrent` farklı kısıtlarda veya fonksiyonlarda kullanılan şema değerleridir. Bunları ortak bir değişkene taşımak için uygulanmış [geçişin özetini](../../../../scripts/migrations.mjs) değiştirmiyoruz. |
+| 1 özel ağ adresi · S1313 | [Ağ planında](../../../../src/platform/fleet.ts) DNS ve HAProxy aynı sabiti kullanır. Adres [WireGuard](../../../../infra/host/hc-product.conf.example), [giriş kuralı](../../../../infra/host/hc.nft) ve [dinleyici](../../../../infra/host/haproxy.cfg) ile eşleşir. Ürün girdisiyle değiştirilemez. |
+
+**Yerel kanıt.** macOS arm64, Node 22, Docker PostgreSQL 16 ve Chromium ile `pnpm verify`, `pnpm test:integration`, [portal](../../../../scripts/portal-check.mjs), personel ve Prometheus kural testleri. Teslimat sentetiktir. Sağlayıcı, saha ve yayın koşulları açık kalır. Geri dönüşte önceki adayı aynı 012 şemasıyla doğrulayın. Yeni kayıtları veya kabul makbuzlarını silmeyin.

@@ -573,6 +573,29 @@ async function command(action, fields = {}) {
   await refreshAfterCommand(action, old, operation);
   return data;
 }
+function highlightIssue(e, text) {
+  const inputs = [
+    ...(drawer.open ? drawer : view).querySelectorAll("[data-field]"),
+  ];
+  const path = String(e.field ?? "")
+    .split("/")
+    .filter(Boolean);
+  const editor = inputs.some((x) => x.dataset.field === "studio-definition")
+    ? "studio-definition"
+    : "studio-body";
+  const fallback = path.includes("variables") ? "studio-sample" : editor;
+  const field =
+    e.field &&
+    e.field !== "reauth" &&
+    [e.field, path[0], path.at(-1), fallback]
+      .map((k) => inputs.find((x) => !x.disabled && x.dataset.field === k))
+      .find(Boolean);
+  if (field) {
+    const detail = field.closest("details");
+    if (detail) detail.open = true;
+    invalidField(field, field.dataset.hint ?? text + " · " + e.field);
+  }
+}
 function issue(e) {
   if (!e.stop && e.status === 401) {
     signIn(
@@ -634,28 +657,7 @@ function issue(e) {
   notice(text, true);
   if (e.field === "reauth") note.append(" ", loginLink());
   if (e.operation) pendingNotice(e.operation, e.stop, e.draft);
-  const inputs = [
-    ...(drawer.open ? drawer : view).querySelectorAll("[data-field]"),
-  ];
-  const path = String(e.field ?? "")
-    .split("/")
-    .filter(Boolean);
-  const fallback = path.includes("variables")
-    ? "studio-sample"
-    : inputs.some((x) => x.dataset.field === "studio-definition")
-      ? "studio-definition"
-      : "studio-body";
-  const field =
-    e.field &&
-    e.field !== "reauth" &&
-    [e.field, path[0], path.at(-1), fallback]
-      .map((k) => inputs.find((x) => !x.disabled && x.dataset.field === k))
-      .find(Boolean);
-  if (field) {
-    const detail = field.closest("details");
-    if (detail) detail.open = true;
-    invalidField(field, field.dataset.hint ?? text + " · " + e.field);
-  }
+  highlightIssue(e, text);
   if (e.status === 412) $("#view [data-conflict] button")?.focus();
 }
 async function run(fn) {

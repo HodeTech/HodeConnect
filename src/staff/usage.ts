@@ -96,6 +96,8 @@ export async function applyRules(
 ) {
   return scoped(pool, s, false, async (db) => {
     await verifyZones(db, next);
+    // Match the JSON representation stored in PostgreSQL on operation replay.
+    const serialized = JSON.stringify(next);
     await db.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [s]);
     if (operation) {
       const done = (
@@ -108,7 +110,7 @@ export async function applyRules(
         if (
           done.actor !== actor ||
           done.revision !== revision + 1 ||
-          !isDeepStrictEqual(done.rules, JSON.parse(JSON.stringify(next)))
+          !isDeepStrictEqual(done.rules, JSON.parse(serialized))
         )
           throw new Denied(409);
         return { revision: done.revision as number };
@@ -118,7 +120,7 @@ export async function applyRules(
     if (head.revision !== revision) throw new Denied(409, "revision");
     await db.query(
       "insert into hm_rules(scope,revision,rules,actor,operation) values($1,$2,$3,$4,$5)",
-      [s, revision + 1, JSON.stringify(next), actor, operation],
+      [s, revision + 1, serialized, actor, operation],
     );
     return { revision: revision + 1 };
   });
@@ -189,17 +191,16 @@ async function series(
   const filter = activity ? "" : "and " + range(first);
   // Only inspect full histories of envelopes with an event in range.
   // A late or repeated event is still bucketed by the first occurrence.
+  const candidateFilter = activity
+    ? `union all select id from hm_message where scope=$1 and ${range("admitted")}
+     union all select message_id from hm_evidence where scope=$1 and ${range("occurred_at")}
+     union all select message_id from hm_evidence where scope=$1 and occurred_at is null and ${range("received_at")}`
+    : "and outcome='debit'";
   const candidates =
     q.basis === "admitted"
       ? ""
       : `join (select distinct message_id from (select message_id from hm_ledger where scope=$1 and ${range("created")}
-     ${
-       activity
-         ? `union all select id from hm_message where scope=$1 and ${range("admitted")}
-     union all select message_id from hm_evidence where scope=$1 and ${range("occurred_at")}
-     union all select message_id from hm_evidence where scope=$1 and occurred_at is null and ${range("received_at")}`
-         : "and outcome='debit'"
-     }
+     ${candidateFilter}
     ) events) recent on recent.message_id=m.id`;
   const bucket = (x: string) => "date_trunc($4," + x + ",$5)";
   // Other application cards need a single aggregate. Avoid their full

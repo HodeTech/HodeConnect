@@ -66,9 +66,15 @@ export async function claim(
   vault: Vault,
   clock: () => number,
   skipped: Deferred[],
-  maxBytes = features.maxEncodedBytes,
-  target?: string,
-  after?: Position,
+  {
+    maxBytes = features.maxEncodedBytes,
+    target,
+    after,
+  }: {
+    maxBytes?: number | undefined;
+    target?: string | undefined;
+    after?: Position | undefined;
+  } = {},
 ) {
   const r = await nextJob(t, app, vault, clock, skipped, target, after);
   if (!r) return;
@@ -230,6 +236,80 @@ async function withinSignedLimits(t: Tx, app: App, cost: number) {
   }
   return true;
 }
+type Capacity = NonNullable<ReturnType<typeof capacity>>;
+async function lockCapacity(
+  t: Tx,
+  app: App,
+  limits: Capacity,
+  clock: () => number,
+) {
+  const { db } = t;
+  // The offline combined harness also supports lazy initialization.
+  if (t.epoch === undefined)
+    await db.query("select public.hm_publish($1,true)", [profileLimits(app)]);
+  await db.query("select public.hm_lock_limits($1)", [limits.limits]);
+  // In the running service every replica uses the primary's time for budget
+  // windows and the last deadline check. Offline tests inject a virtual clock.
+  t.now =
+    clock === Date.now || t.epoch !== undefined
+      ? (await db.query<{ instant: Date }>("select clock_timestamp() instant"))
+          .rows[0]!.instant
+      : new Date(clock());
+  if (t.epoch !== undefined) {
+    if (Math.abs(+t.now - clock()) > 2000) throw new Error("Clock drift");
+    if (!(await verifyGate(t, app, t.epoch))) return false;
+  }
+  return true;
+}
+async function quotaDelay(
+  t: Tx,
+  r: Job,
+  cost: number,
+  limits: Capacity,
+  position: Position,
+) {
+  const meta = r.v2 ?? {
+    mode: "legacy",
+    senderProfile: r.profile,
+    class: {
+      accounts: "identity",
+      billing: "transactional",
+      alerts: "notification",
+    }[r.profile],
+  };
+  const result = await quota(t, meta, [r.recipient], cost);
+  if (result !== true)
+    return {
+      position,
+      deferred: {
+        dimension: dimension(result.rule),
+        ...(result.rule.recipient && { recipient: r.recipient }),
+        ...(result.remaining >= estimate(limits.tariff, 1025) && {
+          id: r.id,
+        }),
+      },
+    };
+}
+function capacityDelay(
+  app: App,
+  r: Job,
+  position: Position,
+  limits: Capacity,
+  cost: number,
+) {
+  // A tiny message can fit a remaining balance even if this one cannot.
+  // Only skip the entire selector if every matching charge is too high.
+  return {
+    position,
+    deferred: {
+      ...(app.messaging &&
+        cost > estimate(limits.tariff, r.v2 ? 1025 : 8193) && { id: r.id }),
+      dimension: r.v2
+        ? { capacity: r.v2.capacity }
+        : { mode: "legacy", senderProfile: r.profile },
+    },
+  };
+}
 async function reserveMail(
   t: Tx,
   app: App,
@@ -239,7 +319,6 @@ async function reserveMail(
   clock: () => number,
   attempt: string,
 ) {
-  const { db } = t;
   const bytes = encodedBytes(mail);
   if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
     await move(t, r, "failed", "policy");
@@ -256,38 +335,13 @@ async function reserveMail(
     await move(t, r, "failed", "policy");
     return;
   }
-  // The offline combined harness also supports lazy initialization.
-  if (t.epoch === undefined)
-    await db.query("select public.hm_publish($1,true)", [profileLimits(app)]);
-  await db.query("select public.hm_lock_limits($1)", [limits.limits]);
-  // In the running service every replica uses the primary's time for budget
-  // windows and the last deadline check. Offline tests inject a virtual clock.
-  t.now =
-    clock === Date.now || t.epoch !== undefined
-      ? (await db.query<{ instant: Date }>("select clock_timestamp() instant"))
-          .rows[0]!.instant
-      : new Date(clock());
-  if (t.epoch !== undefined) {
-    if (Math.abs(+t.now - clock()) > 2000) throw new Error("Clock drift");
-    if (!(await verifyGate(t, app, t.epoch))) return;
-  }
+  if (!(await lockCapacity(t, app, limits, clock))) return;
   const position: Position = {
     priority: r.priority,
     due: r.order_due,
     id: r.id,
   };
-  // A tiny message can fit a remaining balance even if this one cannot.
-  // Only skip the entire selector if every matching charge is too high.
-  const capacityWait = {
-    position,
-    deferred: {
-      ...(app.messaging &&
-        cost > estimate(limits.tariff, r.v2 ? 1025 : 8193) && { id: r.id }),
-      dimension: r.v2
-        ? { capacity: r.v2.capacity }
-        : { mode: "legacy", senderProfile: r.profile },
-    },
-  };
+  const capacityWait = capacityDelay(app, r, position, limits, cost);
   if (t.now < r.deadline && !(await withinSignedLimits(t, app, cost)))
     return capacityWait;
   if (t.now >= r.deadline) {
@@ -296,27 +350,8 @@ async function reserveMail(
   }
   if (t.now < r.due) return capacityWait;
   if (app.messaging) {
-    const meta = r.v2 ?? {
-      mode: "legacy",
-      senderProfile: r.profile,
-      class: {
-        accounts: "identity",
-        billing: "transactional",
-        alerts: "notification",
-      }[r.profile],
-    };
-    const result = await quota(t, meta, [r.recipient], cost);
-    if (result !== true)
-      return {
-        position,
-        deferred: {
-          dimension: dimension(result.rule),
-          ...(result.rule.recipient && { recipient: r.recipient }),
-          ...(result.remaining >= estimate(limits.tariff, 1025) && {
-            id: r.id,
-          }),
-        },
-      };
+    const wait = await quotaDelay(t, r, cost, limits, position);
+    if (wait) return wait;
   }
   if (
     !(await reserve(t, limits, r.id, r.v2?.capacity ?? r.profile, mail, bytes))

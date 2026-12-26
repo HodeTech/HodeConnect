@@ -211,6 +211,41 @@ export function verifyAccess(caller: Caller, now: Date) {
   if (Date.parse(caller.key.expiresAt) <= +now)
     throw new Problem(401, "unauthenticated");
 }
+function checkLegacyScope(t: Tx, caller: Caller, b: Submission) {
+  const { app } = caller;
+  if (caller.key.apiVersion) throw new Problem(403, "forbidden");
+  const { s } = t;
+  if (
+    (app.route.type === "ses-production" &&
+      (!t.epoch || b.expectedScope !== s)) ||
+    (b.expectedScope !== undefined && b.expectedScope !== s)
+  )
+    throw new Problem(403, "forbidden");
+}
+async function legacyQuota(t: Tx, b: Submission, recipientTags: string[]) {
+  try {
+    await quota(
+      t,
+      {
+        mode: "legacy",
+        senderProfile: b.sender,
+        class: {
+          accounts: "identity",
+          billing: "transactional",
+          alerts: "notification",
+        }[b.sender],
+      },
+      recipientTags,
+    );
+  } catch (error) {
+    // The v1 wire contract has a closed set of codes and field names.
+    if (error instanceof Problem && error.status === 429)
+      throw new Problem(429, "throttled", undefined, error.retryAfter);
+    if (error instanceof Problem && error.code === "quota_request_too_large")
+      invalid("to");
+    throw error;
+  }
+}
 export async function admit(
   t: Tx,
   paused: boolean,
@@ -221,14 +256,8 @@ export async function admit(
   { key, parent }: { key: string; parent: string | undefined },
 ) {
   const { app } = caller;
-  if (caller.key.apiVersion) throw new Problem(403, "forbidden");
   const { db, s } = t;
-  if (
-    (app.route.type === "ses-production" &&
-      (!t.epoch || b.expectedScope !== s)) ||
-    (b.expectedScope !== undefined && b.expectedScope !== s)
-  )
-    throw new Problem(403, "forbidden");
+  checkLegacyScope(t, caller, b);
   const list = recipients(b);
   const cc = b.to.cc?.length ?? 0;
   const intents = legacyIntents(vault, s, key);
@@ -282,30 +311,7 @@ export async function admit(
     app.limitPerMinute!,
     app.recipientLimitPerHour!,
   );
-  if (app.messaging) {
-    try {
-      await quota(
-        t,
-        {
-          mode: "legacy",
-          senderProfile: b.sender,
-          class: {
-            accounts: "identity",
-            billing: "transactional",
-            alerts: "notification",
-          }[b.sender],
-        },
-        recipientTags,
-      );
-    } catch (error) {
-      // The v1 wire contract has a closed set of codes and field names.
-      if (error instanceof Problem && error.status === 429)
-        throw new Problem(429, "throttled", undefined, error.retryAfter);
-      if (error instanceof Problem && error.code === "quota_request_too_large")
-        invalid("to");
-      throw error;
-    }
-  }
+  if (app.messaging) await legacyQuota(t, b, recipientTags);
   const route = binding(app, b),
     evidence = evidenceRoute(app);
   const messages: Message[] = [];

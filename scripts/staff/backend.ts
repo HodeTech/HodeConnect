@@ -160,6 +160,7 @@ export class Backend {
   ) {
     this.busy = true;
     const id = randomToken();
+    const targetScope = "key" in c ? (c.key ?? user.scope) : user.scope;
     const record = {
       id,
       actor: user.actor,
@@ -167,8 +168,7 @@ export class Backend {
       scope: user.scope,
       action: c.action,
       reason: c.reason,
-      target:
-        "id" in c ? c.id : "key" in c ? (c.key ?? user.scope) : user.scope,
+      target: "id" in c ? c.id : targetScope,
       base: "base" in c ? c.base : null,
       expected: "revision" in c ? c.revision : null,
       version: "version" in c ? c.version : null,

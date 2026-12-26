@@ -22,7 +22,7 @@ import {
   primaryTime,
   view,
 } from "../storage/transaction.js";
-import { direct, ref, parse } from "./content.js";
+import { direct, ref, parse, bodyParts } from "./content.js";
 import {
   header,
   slug,
@@ -86,13 +86,22 @@ const box = (r: z.output<typeof mailbox>): Mailbox => ({
 function timing(t: Tx, c: Caller, q: Request) {
   const v = access(c);
   const due = q.sendAt ? new Date(q.sendAt) : t.now;
-  const end = q.expiresAt
-    ? new Date(q.expiresAt)
-    : new Date((Math.floor(+due / 1000) + (v.validitySeconds ?? 0)) * 1000);
   const latest = +t.now + horizonSeconds * 1000;
   if (q.sendAt && (!v.schedule || due < t.now || +due >= latest))
     throw new Problem(422, "invalid_message", "/sendAt");
-  if (!(+end > +due) || +end > latest || end.getUTCFullYear() > 9999)
+  let end: Date;
+  if (q.expiresAt) end = new Date(q.expiresAt);
+  else {
+    if (v.validitySeconds === undefined)
+      throw new Problem(422, "invalid_message", "/expiresAt");
+    end = new Date((Math.floor(+due / 1000) + v.validitySeconds) * 1000);
+  }
+  if (
+    !Number.isFinite(+end) ||
+    +end <= +due ||
+    +end > latest ||
+    end.getUTCFullYear() > 9999
+  )
     throw new Problem(422, "invalid_message", "/expiresAt");
   return { due, end };
 }
@@ -128,6 +137,30 @@ const deliveryClass = {
   transactional: { lane: "billing", priority: 3, purpose: "transactional" },
   notification: { lane: "alerts", priority: 2, purpose: "alert" },
 } as const;
+function measureBatch(
+  base: Omit<RenderedMail, "to" | "attemptId">,
+  all: ReturnType<typeof destinations>,
+  q: Request,
+) {
+  const shared = q.visibility === "shared";
+  const sample = { ...base, attemptId: opaque("att") };
+  let bytes = 0;
+  for (const x of shared ? all.slice(0, 1) : all) {
+    bytes = Math.max(bytes, encodedBytes({ ...sample, to: x.to }));
+    if (bytes > features.maxEncodedBytes) throw new Problem(413, "oversized");
+  }
+  // Limit total sealed writes, including duplicated headers, files and labels.
+  const fixed =
+    Buffer.byteLength(JSON.stringify({ ...base, labels: q.labels })) + 64;
+  if (
+    all.reduce(
+      (n, x) => n + fixed + Buffer.byteLength(JSON.stringify(x.to)),
+      0,
+    ) > batchBytes
+  )
+    throw new Problem(413, "oversized", "/to");
+  return bytes;
+}
 async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const v = access(c),
     sender = choose(c.app, q.sender);
@@ -167,26 +200,11 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     version2: {
       files: attached,
       transport: sender.transport,
-      parts: body.html ? (body.text ? "both" : "html") : "text",
+      parts: bodyParts(body),
       extraTo: shared ? q.to.slice(1).map(box) : [],
     },
   };
-  const sample = { ...base, attemptId: opaque("att") };
-  let bytes = 0;
-  for (const x of shared ? all.slice(0, 1) : all) {
-    bytes = Math.max(bytes, encodedBytes({ ...sample, to: x.to }));
-    if (bytes > features.maxEncodedBytes) throw new Problem(413, "oversized");
-  }
-  // Limit total sealed writes, including duplicated headers, files and labels.
-  const fixed =
-    Buffer.byteLength(JSON.stringify({ ...base, labels: q.labels })) + 64;
-  if (
-    all.reduce(
-      (n, x) => n + fixed + Buffer.byteLength(JSON.stringify(x.to)),
-      0,
-    ) > batchBytes
-  )
-    throw new Problem(413, "oversized", "/to");
+  const bytes = measureBatch(base, all, q);
   const plan = capacity(c.app, sender.address);
   return {
     maxCost: plan ? estimate(plan.tariff, bytes) : 0,
@@ -221,16 +239,7 @@ async function existing(t: Tx, intent: string, vault: Vault, key: string) {
     throw new Problem(409, "conflict");
   return row;
 }
-export async function submitV2(
-  t: Tx,
-  c: Caller,
-  vault: Vault,
-  clock: () => number,
-  paused: boolean,
-  raw: unknown,
-  key?: string,
-  parent?: string,
-) {
+function writer(t: Tx, c: Caller) {
   access(c);
   const app = c.app,
     spec = specFor(app);
@@ -239,17 +248,70 @@ export async function submitV2(
     (spec && !spec.keys.includes("messages.write"))
   )
     throw new Problem(403, "forbidden");
+  return { app, spec };
+}
+async function replay(
+  t: Tx,
+  vault: Vault,
+  intent: string,
+  key: string,
+  fingerprint: string,
+) {
+  const saved = await existing(t, intent, vault, key);
+  if (saved) {
+    if (saved.fingerprint !== fingerprint)
+      throw new Problem(409, saved.receipt ? "conflict" : "cancelled");
+    t.replay = true;
+  }
+  return saved;
+}
+async function recheck(
+  t: Tx,
+  c: Caller,
+  vault: Vault,
+  clock: () => number,
+  q: Request,
+  preparedEnd: Date,
+  recipientTags: string[],
+) {
+  const app = c.app;
+  // A shared restriction can hold the transaction past a credential or
+  // envelope deadline. Charge this admission to the period after that wait.
+  t.now =
+    t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
+  verifyAccess(c, t.now);
+  const { due, end } = timing(t, c, q);
+  if (+end !== +preparedEnd) {
+    if (q.attachments) await files(t, c, vault, q.attachments, end);
+  }
+  if (app.credentials.some((k) => !k.apiVersion)) {
+    if (recipientTags.length > app.limitPerMinute!)
+      throw new Problem(422, "quota_request_too_large", "/to");
+    await checkLimits(
+      t.db,
+      t.s,
+      t.now,
+      recipientTags,
+      app.limitPerMinute!,
+      app.recipientLimitPerHour!,
+    );
+  }
+  return { due, end };
+}
+export async function submitV2(
+  t: Tx,
+  c: Caller,
+  vault: Vault,
+  clock: () => number,
+  paused: boolean,
+  raw: unknown,
+  { key, parent }: { key: string | undefined; parent: string | undefined },
+) {
+  const { app, spec } = writer(t, c);
   const intent = vault.tag(t.s, "intent", key ?? "");
   const fingerprint = vault.tag(t.s, "v2-request", raw);
-  if (key) {
-    const saved = await existing(t, intent, vault, key);
-    if (saved) {
-      if (saved.fingerprint !== fingerprint)
-        throw new Problem(409, saved.receipt ? "conflict" : "cancelled");
-      t.replay = true;
-      return saved.receipt;
-    }
-  }
+  const saved = key && (await replay(t, vault, intent, key, fingerprint));
+  if (saved) return saved.receipt;
   const q = parse(request, raw);
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
@@ -291,35 +353,25 @@ export async function submitV2(
     ],
   );
   const denied = new Set(holds.rows.filter((x) => x.held).map((x) => x.tag));
-  // A shared restriction can hold the transaction past a credential or
-  // envelope deadline. Charge this admission to the period after that wait.
-  t.now =
-    t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
-  verifyAccess(c, t.now);
-  const { due, end } = timing(t, c, q);
-  if (+end !== +preparedEnd) {
-    if (q.attachments) await files(t, c, vault, q.attachments, end);
-  }
-  if (app.credentials.some((k) => !k.apiVersion)) {
-    if (jobs.length > app.limitPerMinute!)
-      throw new Problem(422, "quota_request_too_large", "/to");
-    await checkLimits(
-      t.db,
-      t.s,
-      t.now,
-      recipientTags,
-      app.limitPerMinute!,
-      app.recipientLimitPerHour!,
-    );
-  }
+  const { due, end } = await recheck(
+    t,
+    c,
+    vault,
+    clock,
+    q,
+    preparedEnd,
+    recipientTags,
+  );
   await quota(t, meta, recipientTags, undefined, { maxCost, end });
   const recipients = [];
   for (const [i, j] of jobs.entries()) {
     const messageId = opaque("msg");
-    const suppressed =
-      denied.has(j.recipient) ||
-      denied.has(j.previous) ||
-      [...j.tags, ...j.previousTags].some((x) => denied.has(x));
+    const suppressed = [
+      j.recipient,
+      j.previous,
+      ...j.tags,
+      ...j.previousTags,
+    ].some((tag) => denied.has(tag));
     const payload = suppressed
       ? null
       : vault.seal(t.s, messageId, {
@@ -328,11 +380,8 @@ export async function submitV2(
           to: j.to,
           ...(q.labels && { labels: q.labels }),
         });
-    const state = suppressed
-      ? "suppressed"
-      : due > t.now
-        ? "scheduled"
-        : "queued";
+    const readyState = due > t.now ? "scheduled" : "queued";
+    const state = suppressed ? "suppressed" : readyState;
     const data = await t.db.query<Row>(
       `insert into hm_message
  (scope,id,intent,fingerprint,recipient,route,profile,priority,payload,reference,state,revision,admitted,changed,due,deadline,trace_parent,evidence_route,safety_tags,payload_version,initial_due,secondary,policy_revision,has_copies,v2)

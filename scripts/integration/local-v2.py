@@ -7,12 +7,14 @@ import ssl
 import sys
 
 
-def exercise(lab):
+WRITE = "messages.write"
+
+
+def connection(lab):
     directory = Path(lab["dir"])
     context = ssl.create_default_context(cafile=directory / "ca.pem")
     context.load_cert_chain(directory / "client.pem", directory / "client-key.pem")
     scope = lab["scope"]
-    key = secrets.token_urlsafe(24)
 
     def call(right, path, body=None, intent=None):
         headers = {"Authorization": "Bearer " + lab["tokens"][right],
@@ -32,16 +34,23 @@ def exercise(lab):
         finally:
             client.close()
 
-    policy = call("messages.write", "capabilities")
+    return call
+
+
+def exercise(lab):
+    call = connection(lab)
+    scope = lab["scope"]
+    key = secrets.token_urlsafe(24)
+    policy = call(WRITE, "capabilities")
     if (policy["apiVersion"] != 2 or policy["scope"] != scope
-            or policy["rights"] != ["messages.write"] or "direct" not in policy["content"]):
+            or policy["rights"] != [WRITE] or "direct" not in policy["content"]):
         raise ValueError("scope or capability")
     request = lab["body"]
-    validation = call("messages.write", "messages/validate", request)
+    validation = call(WRITE, "messages/validate", request)
     if not validation["valid"] or validation["recipientCount"] != 1:
         raise ValueError("validation")
-    result = call("messages.write", "messages", request, key)
-    if result != call("messages.write", "messages", request, key):
+    result = call(WRITE, "messages", request, key)
+    if result != call(WRITE, "messages", request, key):
         raise ValueError("replay")
     if result != call("messages.read", "submissions/lookup", {"key": key}):
         raise ValueError("lookup")

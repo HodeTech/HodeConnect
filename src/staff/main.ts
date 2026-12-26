@@ -106,26 +106,30 @@ async function main() {
     if (name.startsWith("hc_")) await verifyStaff(pool, name);
     return pool;
   }
+  function editorBindings(app: (typeof apps)[number], s: string) {
+    const editors = app.credentials.filter((c) =>
+      c.scopes.includes("templates.manage"),
+    );
+    const lib = editors.length
+      ? library(join(dir, "editor", s), plan.domain)
+      : null;
+    const trialDir = join(dir, "trial", s);
+    const trial = existsSync(trialDir)
+      ? library(trialDir, plan.domain)
+      : undefined;
+    if (trial && !trialAllowed(app, trial))
+      throw new Error("Invalid trial binding");
+    const installed = lib && digest(lib.token);
+    const editor = editors.find((c) => c.sha256 === installed);
+    if (lib && (!editor || lib.workload !== app.workload))
+      throw new Error("Invalid main state");
+    return { editor, lib, trial };
+  }
   function createWork(reports: Pool, operator: Pool) {
     const work = new Map<string, Work>();
     for (const app of apps) {
       const s = scope(app);
-      const editors = app.credentials.filter((c) =>
-        c.scopes.includes("templates.manage"),
-      );
-      const lib = editors.length
-        ? library(join(dir, "editor", s), plan.domain)
-        : null;
-      const trialDir = join(dir, "trial", s);
-      const trial = existsSync(trialDir)
-        ? library(trialDir, plan.domain)
-        : undefined;
-      if (trial && !trialAllowed(app, trial))
-        throw new Error("Invalid trial binding");
-      const installed = lib && digest(lib.token);
-      const editor = editors.find((c) => c.sha256 === installed);
-      if (lib && (!editor || lib.workload !== app.workload))
-        throw new Error("Invalid main state");
+      const { editor, lib, trial } = editorBindings(app, s);
       work.set(
         s,
         new Work(

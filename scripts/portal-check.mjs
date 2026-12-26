@@ -803,7 +803,7 @@ async function run() {
         .click();
       await confirmLocal();
       await admin
-        .getByText(/daily · [0-9]+ \/ 3/)
+        .getByText(/daily · \d+ \/ 3/)
         .first()
         .waitFor();
       await admin.screenshot({ path: ".local/hc-usage.png", fullPage: true });
@@ -1161,6 +1161,27 @@ async function run() {
       }
     }
     await checkWidths();
+    async function checkOperations(page) {
+      if (await page.locator("#menu[aria-expanded=false]").isVisible())
+        await page.locator("#menu").click();
+      await click(page, "Applications");
+      await page.getByText("Sender profiles", { exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole("option", { name: "Template grants" }).count(),
+        0,
+      );
+      assert.equal(
+        await page.getByRole("button", { name: "+ New application" }).count(),
+        0,
+      );
+      await page
+        .getByLabel("Application section", { exact: true })
+        .selectOption({ label: "Quota and budget" });
+      await page.getByRole("heading", { name: "Quota and budget" }).waitFor();
+      if (await page.locator("#menu[aria-expanded=false]").isVisible())
+        await page.locator("#menu").click();
+      await click(page, "Message tracking");
+    }
     async function checkRoles() {
       for (const name of ["operations", "finance", "editor", "support"]) {
         const page = await visit(name, 390);
@@ -1179,33 +1200,7 @@ async function run() {
             await page.locator('nav [data-name="controls"]').count(),
             Number(name === "operations"),
           );
-          if (name === "operations") {
-            if (await page.locator("#menu[aria-expanded=false]").isVisible())
-              await page.locator("#menu").click();
-            await click(page, "Applications");
-            await page.getByText("Sender profiles", { exact: true }).waitFor();
-            assert.equal(
-              await page
-                .getByRole("option", { name: "Template grants" })
-                .count(),
-              0,
-            );
-            assert.equal(
-              await page
-                .getByRole("button", { name: "+ New application" })
-                .count(),
-              0,
-            );
-            await page
-              .getByLabel("Application section", { exact: true })
-              .selectOption({ label: "Quota and budget" });
-            await page
-              .getByRole("heading", { name: "Quota and budget" })
-              .waitFor();
-            if (await page.locator("#menu[aria-expanded=false]").isVisible())
-              await page.locator("#menu").click();
-            await click(page, "Message tracking");
-          }
+          if (name === "operations") await checkOperations(page);
         }
         if (name === "support" || name === "operations")
           await page.getByLabel("Message ID", { exact: true }).waitFor();

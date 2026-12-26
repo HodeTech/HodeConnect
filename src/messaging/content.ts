@@ -45,7 +45,7 @@ export const direct = z
 export type Body = z.output<typeof direct>;
 const field = z
   .string()
-  .regex(/^[A-Za-z][a-zA-Z0-9_]{0,63}$/)
+  .regex(/^[A-Za-z]\w{0,63}$/)
   .refine((x) => !Object.hasOwn(Object.prototype, x));
 const path = z.string().regex(/^[A-Za-z]\w*(?:\.[a-zA-Z]\w*)*$/);
 const common = {
@@ -174,6 +174,63 @@ export const ref = z.strictObject({
 function bad(at: string): never {
   throw new Problem(422, "invalid_message", at);
 }
+function formatString(
+  spec: Extract<Spec, { type: "string" }>,
+  v: unknown,
+  lang: string,
+  at: string,
+) {
+  if (typeof v !== "string" || (spec.enum && !spec.enum.includes(v))) bad(at);
+  const length = Array.from(v).length;
+  if (length < (spec.minLength ?? 0) || length > (spec.maxLength ?? Infinity))
+    bad(at);
+  if (!spec.format) return v;
+  if (
+    !(spec.format === "date" ? z.iso.date() : z.iso.datetime()).safeParse(v)
+      .success
+  )
+    bad(at);
+  return new Intl.DateTimeFormat(lang, {
+    dateStyle: "medium",
+    ...(spec.format === "date-time" && { timeStyle: "short" }),
+    timeZone: spec.format === "date-time" ? (spec.timeZone ?? "UTC") : "UTC",
+  }).format(new Date(v));
+}
+function formatNumber(
+  spec: Extract<Spec, { type: "number" | "integer" }>,
+  v: unknown,
+  lang: string,
+  at: string,
+) {
+  if (
+    typeof v !== "number" ||
+    !Number.isFinite(v) ||
+    (spec.type === "integer" && !Number.isSafeInteger(v)) ||
+    v < (spec.minimum ?? -Infinity) ||
+    v > (spec.maximum ?? Infinity)
+  )
+    bad(at);
+  // Convert minor units with decimal exponent notation to avoid rounding
+  // a large integer during binary division before Intl sees it.
+  const scale = spec.scale;
+  if (scale !== undefined && !Number.isSafeInteger(v)) bad(at);
+
+  const options: Intl.NumberFormatOptions = {};
+  if (spec.currency) {
+    options.style = "currency";
+    options.currency = spec.currency;
+  }
+  if (scale !== undefined) {
+    options.maximumFractionDigits = scale;
+    options.minimumFractionDigits = scale;
+  } else if (!spec.currency) options.maximumSignificantDigits = 17;
+  const formatter = new Intl.NumberFormat(lang, options);
+  return formatter.format(
+    scale === undefined
+      ? v
+      : ((String(v) + "e-" + scale) as Intl.StringNumericLiteral),
+  );
+}
 function value(spec: Spec, v: unknown, lang: string, at: string): unknown {
   switch (spec.type) {
     case "object": {
@@ -193,56 +250,10 @@ function value(spec: Spec, v: unknown, lang: string, at: string): unknown {
     case "boolean":
       if (typeof v !== "boolean") bad(at);
       return v;
-    case "string": {
-      if (typeof v !== "string" || (spec.enum && !spec.enum.includes(v)))
-        bad(at);
-      const length = Array.from(v).length;
-      if (
-        length < (spec.minLength ?? 0) ||
-        length > (spec.maxLength ?? Infinity)
-      )
-        bad(at);
-      if (!spec.format) return v;
-      if (
-        !(spec.format === "date" ? z.iso.date() : z.iso.datetime()).safeParse(v)
-          .success
-      )
-        bad(at);
-      return new Intl.DateTimeFormat(lang, {
-        dateStyle: "medium",
-        ...(spec.format === "date-time" && { timeStyle: "short" }),
-        timeZone:
-          spec.format === "date-time" ? (spec.timeZone ?? "UTC") : "UTC",
-      }).format(new Date(v));
-    }
+    case "string":
+      return formatString(spec, v, lang, at);
     default:
-      if (
-        typeof v !== "number" ||
-        !Number.isFinite(v) ||
-        (spec.type === "integer" && !Number.isSafeInteger(v)) ||
-        v < (spec.minimum ?? -Infinity) ||
-        v > (spec.maximum ?? Infinity)
-      )
-        bad(at);
-      // Convert minor units with decimal exponent notation to avoid rounding
-      // a large integer during binary division before Intl sees it.
-      const scale = spec.scale;
-      if (scale !== undefined && !Number.isSafeInteger(v)) bad(at);
-      const formatter = new Intl.NumberFormat(lang, {
-        ...(spec.currency
-          ? { style: "currency", currency: spec.currency }
-          : {}),
-        ...(scale !== undefined
-          ? { maximumFractionDigits: scale, minimumFractionDigits: scale }
-          : !spec.currency
-            ? { maximumSignificantDigits: 17 }
-            : {}),
-      });
-      return formatter.format(
-        scale === undefined
-          ? v
-          : ((String(v) + "e-" + scale) as Intl.StringNumericLiteral),
-      );
+      return formatNumber(spec, v, lang, at);
   }
 }
 function get(input: unknown, key: string) {
@@ -314,14 +325,14 @@ function lookup(root: Spec, key: string): Spec {
   }
   return current;
 }
+function slot(root: Spec, key: string, item?: Spec) {
+  if (item && key === "item") return item;
+  if (item && key.startsWith("item.")) return lookup(item, key.slice(5));
+  return lookup(root, key);
+}
 function checkSlots(root: Spec, source: string, item?: Spec, header = false) {
   for (const [, key] of source.matchAll(tag)) {
-    const field =
-      item && key === "item"
-        ? item
-        : item && key!.startsWith("item.")
-          ? lookup(item, key!.slice(5))
-          : lookup(root, key!);
+    const field = slot(root, key!, item);
     if (
       field.type === "object" ||
       field.type === "array" ||
@@ -331,13 +342,16 @@ function checkSlots(root: Spec, source: string, item?: Spec, header = false) {
   }
   if (/\{\{|\}\}/.test(source.replace(tag, ""))) bad("/translations");
 }
-function checkBlock(root: Spec, b: z.output<typeof block>) {
+function checkConditions(root: Spec, b: z.output<typeof block>) {
   if (b.whenPresent) lookup(root, b.whenPresent);
   if (b.when) {
     const spec = lookup(root, b.when.field);
     if ("sensitive" in spec && spec.sensitive) bad("/translations/when");
     value(spec, b.when.equals, "en", "/translations/when");
   }
+}
+function checkBlock(root: Spec, b: z.output<typeof block>) {
+  checkConditions(root, b);
   const repeat = b.repeat ? lookup(root, b.repeat) : undefined;
   if (repeat && repeat.type !== "array") bad("/translations/repeat");
   if (b.plural && !["number", "integer"].includes(lookup(root, b.plural).type))
@@ -421,6 +435,134 @@ export function publishable(d: Design) {
       bad("/translations/" + locale + "/blocks");
   }
 }
+export function bodyParts(body: Pick<Body, "text" | "html">) {
+  if (!body.html) return "text";
+  return body.text ? "both" : "html";
+}
+type Block = z.output<typeof block>;
+function blockMarkup(kind: Block["type"], safe: string, href: string) {
+  const simple = {
+    heading: "h2",
+    paragraph: "p",
+    header: "header",
+    footer: "footer",
+  };
+  switch (kind) {
+    case "divider":
+      return "<hr>";
+    case "list":
+      return "<li>" + safe + "</li>";
+    case "table":
+      return "<tr><td>" + safe + "</td></tr>";
+    case "button":
+      return '<a href="' + url(href) + '">' + safe + "</a>";
+    case "image":
+      return '<img src="' + url(href) + '" alt="' + safe + '">';
+    default:
+      return "<" + simple[kind] + ">" + safe + "</" + simple[kind] + ">";
+  }
+}
+function substitutions(vars: unknown) {
+  const subst = (s: string, html = false, item?: unknown) => {
+    let fieldBytes = 0;
+    return s.replace(tag, (_, k: string) => {
+      const x = get(
+        item !== undefined && (k === "item" || k.startsWith("item."))
+          ? { item }
+          : vars,
+        k,
+      );
+      if (
+        typeof x !== "string" &&
+        typeof x !== "number" &&
+        typeof x !== "boolean"
+      )
+        bad("/template/variables");
+      const result = html ? escape(String(x)) : String(x);
+      if ((fieldBytes += Buffer.byteLength(result)) > 131072) bad("/template");
+      return result;
+    });
+  };
+
+  return subst;
+}
+function blockSource(b: Block, raw: unknown, lang: string) {
+  const n = b.plural ? get(raw, b.plural) : null;
+  return typeof n === "number"
+    ? (b.forms?.[new Intl.PluralRules(lang).select(n)] ?? b.text)
+    : b.text;
+}
+function renderBlocks(
+  tr: z.output<typeof translation>,
+  vars: unknown,
+  raw: unknown,
+  lang: string,
+  subst: ReturnType<typeof substitutions>,
+) {
+  let size = 0;
+  function account(bytes: number) {
+    size += bytes;
+    if (size > 131072) bad("/template");
+  }
+  const lines: string[] = [],
+    blocks: string[] = [];
+  function appendBlock(b: Block, items: unknown[]) {
+    const source = blockSource(b, raw, lang);
+    const group = b.type === "list" ? "ul" : undefined;
+    const wrapper = b.type === "table" ? "table" : group;
+    if (wrapper && items.length) blocks.push("<" + wrapper + ">");
+    for (const item of items) {
+      const str = subst(source, false, item),
+        safe = escape(str);
+      const href = b.url ? subst(b.url, false, item) : "";
+      lines.push(str + (href ? " " + href : ""));
+
+      blocks.push(blockMarkup(b.type, safe, href));
+      account(
+        Buffer.byteLength(lines.at(-1)!) +
+          1 +
+          Buffer.byteLength(blocks.at(-1)!),
+      );
+    }
+    if (wrapper && items.length) blocks.push("</" + wrapper + ">");
+  }
+  for (const b of tr.blocks ?? []) {
+    if (
+      (b.whenPresent && get(vars, b.whenPresent) === undefined) ||
+      (b.when && get(raw, b.when.field) !== b.when.equals)
+    )
+      continue;
+    const items = b.repeat ? get(vars, b.repeat) : [undefined];
+    if (!Array.isArray(items)) bad("/repeat");
+    appendBlock(b, items);
+  }
+
+  return { lines, blocks };
+}
+function checkPreviewSize(result: Body) {
+  // Use the same transport encoder as admission. Address headers and files
+  // supplied only at send time are checked again against the actual envelope.
+  if (
+    encodedBytes({
+      subject: result.subject,
+      html: result.html ?? "",
+      text: result.text ?? "",
+      from: { address: "a@example.org" },
+      to: { address: "b@example.org" },
+      attemptId: "preview",
+      purpose: "alert",
+      tracking: "disabled",
+      expiresAt: "2000-01-01T00:00:00Z",
+      version2: {
+        transport: "alerts",
+        parts: bodyParts(result),
+        files: [],
+        extraTo: [],
+      },
+    }) > features.maxEncodedBytes
+  )
+    throw new Problem(413, "oversized", "/template");
+}
 export function compose(d: Design, request: z.output<typeof ref>) {
   const requested = request.locale ?? d.defaultLocale;
   const lang = [
@@ -435,32 +577,19 @@ export function compose(d: Design, request: z.output<typeof ref>) {
     lang,
     "/template/variables",
   );
-  let size = 0;
-  function account(bytes: number) {
-    size += bytes;
-    if (size > 131072) bad("/template");
-  }
-  const subst = (s: string, html = false, item?: unknown) => {
-    let fieldBytes = 0;
-    return s.replace(tag, (_, k: string) => {
-      const x = get(
-        item !== undefined && (k === "item" || k.startsWith("item."))
-          ? { item }
-          : vars,
-        k,
-      );
-      if (x === undefined || typeof x === "object") bad("/template/variables");
-      const result = html ? escape(String(x)) : String(x);
-      if ((fieldBytes += Buffer.byteLength(result)) > 131072) bad("/template");
-      return result;
-    });
-  };
+
+  const subst = substitutions(vars);
   const subject = subst(tr.subject);
-  const lines: string[] = [],
-    blocks: string[] = [];
+  const { lines, blocks } = renderBlocks(
+    tr,
+    vars,
+    request.variables,
+    lang,
+    subst,
+  );
   const brand = d.brand;
   if (brand && (tr.blocks || tr.html))
-    blocks.push(
+    blocks.unshift(
       '<header style="color:' +
         brand.color +
         '">' +
@@ -468,53 +597,6 @@ export function compose(d: Design, request: z.output<typeof ref>) {
         escape(brand.name) +
         "</header>",
     );
-  for (const b of tr.blocks ?? []) {
-    if (
-      (b.whenPresent && get(vars, b.whenPresent) === undefined) ||
-      (b.when && get(request.variables, b.when.field) !== b.when.equals)
-    )
-      continue;
-    const items = b.repeat ? get(vars, b.repeat) : [undefined];
-    if (!Array.isArray(items)) bad("/repeat");
-    const n = b.plural ? get(request.variables, b.plural) : null;
-    const source =
-      typeof n === "number"
-        ? (b.forms?.[new Intl.PluralRules(lang).select(n)] ?? b.text)
-        : b.text;
-    const group =
-      b.type === "list" ? "ul" : b.type === "table" ? "table" : null;
-    if (group && items.length) blocks.push("<" + group + ">");
-    for (const item of items) {
-      const str = subst(source, false, item),
-        safe = escape(str);
-      const href = b.url ? subst(b.url, false, item) : "";
-      lines.push(str + (href ? " " + href : ""));
-      const simple = {
-        heading: "h2",
-        paragraph: "p",
-        header: "header",
-        footer: "footer",
-      };
-      const kind = b.type;
-      if (kind === "divider") blocks.push("<hr>");
-      else if (kind === "list") blocks.push("<li>" + safe + "</li>");
-      else if (kind === "table") blocks.push("<tr><td>" + safe + "</td></tr>");
-      else if (kind === "button")
-        blocks.push('<a href="' + url(href) + '">' + safe + "</a>");
-      else if (kind === "image")
-        blocks.push('<img src="' + url(href) + '" alt="' + safe + '">');
-      else
-        blocks.push(
-          "<" + simple[kind] + ">" + safe + "</" + simple[kind] + ">",
-        );
-      account(
-        Buffer.byteLength(lines.at(-1)!) +
-          1 +
-          Buffer.byteLength(blocks.at(-1)!),
-      );
-    }
-    if (group && items.length) blocks.push("</" + group + ">");
-  }
   const plain = tr.text ? subst(tr.text) : lines.join("\n");
   const markup = blocks.join("") + (tr.html ? subst(tr.html, true) : "");
   if (!markup && !plain) bad("/translations");
@@ -535,27 +617,7 @@ export function compose(d: Design, request: z.output<typeof ref>) {
         }
       : {}),
   });
-  // Use the same transport encoder as admission. Address headers and files
-  // supplied only at send time are checked again against the actual envelope.
-  if (
-    encodedBytes({
-      subject: result.subject,
-      html: result.html ?? "",
-      text: result.text ?? "",
-      from: { address: "a@example.org" },
-      to: { address: "b@example.org" },
-      attemptId: "preview",
-      purpose: "alert",
-      tracking: "disabled",
-      expiresAt: "2000-01-01T00:00:00Z",
-      version2: {
-        transport: "alerts",
-        parts: result.html ? (result.text ? "both" : "html") : "text",
-        files: [],
-        extraTo: [],
-      },
-    }) > features.maxEncodedBytes
-  )
-    throw new Problem(413, "oversized", "/template");
+
+  checkPreviewSize(result);
   return result;
 }

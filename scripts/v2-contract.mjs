@@ -226,7 +226,7 @@ for (const operation of data.components.schemas.TemplateCommand.anyOf ??
   if (operation.properties.definition)
     operation.properties.definition = ref("Design");
 }
-function add(path, id, right, res = {}, body, params = []) {
+function add(path, id, right, res, body, params = []) {
   const status = id === "submit" ? 202 : 200;
   const method = body || id === "cancel" ? "post" : "get";
   const entry = {

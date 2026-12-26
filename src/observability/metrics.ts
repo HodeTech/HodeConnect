@@ -40,24 +40,31 @@ const buckets = [
 const elapsed = (start: number) => (performance.now() - start) / 1000;
 
 // Never pass an incoming URL, exception object, body or header to a recorder.
+function readOperation(url: string) {
+  if (url === "/v1/templates") return "templates";
+  if (url === "/v1/capabilities") return "capabilities";
+  if (url === "/v1/events") return "events";
+  if (/^\/v1\/messages\/[^/]+$/.test(url)) return "status";
+  return "other";
+}
+function postOperation(endpoint: string) {
+  if (endpoint === "/v2/submissions/lookup") return "status";
+  if (endpoint === "/v2/submissions/cancel") return "cancel";
+  if (endpoint === "/v2/messages/validate") return "validate";
+  if (endpoint === "/v2/assets") return "asset";
+  return undefined;
+}
 function operation(method: string | undefined, path: string | undefined) {
   const endpoint = path?.split("?")[0] ?? "";
   if (method === "GET" && endpoint.startsWith("/v2/templates/"))
     return "templates";
   if (method === "POST") {
-    if (endpoint === "/v2/submissions/lookup") return "status";
-    if (endpoint === "/v2/submissions/cancel") return "cancel";
-    if (endpoint === "/v2/messages/validate") return "validate";
-    if (endpoint === "/v2/assets") return "asset";
+    const action = postOperation(endpoint);
+    if (action) return action;
   }
   const url = endpoint.replace(/^\/v2\//, "/v1/");
   if (/^\/v1\/template-library(?:\/|$)/.test(url)) return "library";
-  if (method === "GET") {
-    if (url === "/v1/templates") return "templates";
-    if (url === "/v1/capabilities") return "capabilities";
-    if (url === "/v1/events") return "events";
-    if (/^\/v1\/messages\/[^/]+$/.test(url)) return "status";
-  }
+  if (method === "GET") return readOperation(url);
   if (method === "POST") {
     if (url === "/v1/messages") return "submit";
     if (/^\/v1\/messages\/[^/]+\/cancel$/.test(url)) return "cancel";

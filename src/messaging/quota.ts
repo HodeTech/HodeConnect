@@ -189,6 +189,27 @@ async function saturated(t: Tx, r: Rule, recipient: string, cost: number) {
     return { rule: r, remaining: micros ? remaining : 0 };
 }
 
+function exceedsSingleEnvelope(
+  r: Rule,
+  admission: { maxCost: number; end: Date },
+) {
+  return (
+    r.measure === "micros" &&
+    !r.hours &&
+    (!r.end || Date.parse(r.end) >= +admission.end) &&
+    admission.maxCost > r.limit
+  );
+}
+async function ruleWait(
+  t: Tx,
+  r: Rule,
+  recipients: string[],
+  admission?: { maxCost: number; end: Date },
+) {
+  if (admission && exceedsSingleEnvelope(r, admission))
+    throw new Problem(422, "quota_request_too_large");
+  return r.measure === "accepted" ? admissionWait(t, r, recipients) : 0;
+}
 export async function quota(
   t: Tx,
   meta: Dimension,
@@ -207,16 +228,7 @@ export async function quota(
   for (const r of parse(rules, row.rules)) {
     if (r.mode !== "enforce" || !match(r, meta, t.now)) continue;
     if (cost === undefined) {
-      if (
-        admission &&
-        r.measure === "micros" &&
-        !r.hours &&
-        (!r.end || Date.parse(r.end) >= +admission.end) &&
-        admission.maxCost > r.limit
-      )
-        throw new Problem(422, "quota_request_too_large");
-      if (r.measure === "accepted")
-        retry = Math.max(retry, await admissionWait(t, r, recipients));
+      retry = Math.max(retry, await ruleWait(t, r, recipients, admission));
     } else if (r.measure !== "accepted") {
       const blocked = await saturated(t, r, recipients[0]!, cost);
       if (blocked) return blocked;

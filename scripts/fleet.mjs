@@ -4,7 +4,8 @@ import { fleet } from "../dist/src/platform/fleet.js";
 let hint = "Usage: node scripts/fleet.mjs <products.json> <assignments.json>";
 try {
   const args = process.argv.slice(2);
-  if (args.length !== 2) throw Error();
+  if (args.length !== 2)
+    throw new Error("Expected product and assignment files");
   hint = "Check permissions and JSON in the protected product list.";
   const input = decode(protectedFile(args[0], 1048576));
   hint = "Check permissions and JSON in the protected assignment list.";

@@ -17,14 +17,17 @@ function csv(rows) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-export async function usage(ui, user) {
-  const { t, box, el, select, button, command, notice } = ui;
-  const input = (type, value = "") => {
+function makeInput(el) {
+  return (type, value = "") => {
     const x = el("input");
     x.type = type;
     x.value = value;
     return x;
   };
+}
+export async function usage(ui, user) {
+  const { t, box, el, select, button, command, notice } = ui;
+  const input = makeInput(el);
   const field = (name, x) => {
     const l = el("label", name);
     l.append(x);
@@ -276,6 +279,12 @@ export async function usage(ui, user) {
     changed.hidden = true;
     ui.setDirty(false);
 
+    const { actions, money, date, metrics } = summary(data, q, l, r);
+    renderBreakdown(data, q, money, date, actions, metrics);
+    if (user.role === "admin" && user.messaging)
+      body.append(quotaForm(ui, data, load, zone.value));
+  }
+  function summary(data, q, l, r) {
     const money = data.total.debit !== undefined;
     const metrics = Object.keys(names).filter(
       (k) =>
@@ -376,6 +385,9 @@ export async function usage(ui, user) {
           t("Son dönem devam ediyor.", "The last period is still open."),
         ),
       );
+    return { actions, money, date, metrics };
+  }
+  function renderBreakdown(data, q, money, date, actions, metrics) {
     const cols = [
       "admitted",
       "sent",
@@ -457,93 +469,91 @@ export async function usage(ui, user) {
           ],
         ),
       );
-      const chart = box(
-        "card stack",
-        el(
-          "h2",
-          q.basis === "admitted"
-            ? t("Kabul dönemine göre gönderim", "Sends by admission period")
-            : t("Gönderim dağılımı", "Sends by period"),
-        ),
-        el(
-          "small",
-          t("Hareket bulunan dönemler", "Periods with activity") +
-            " · " +
-            q.zone,
-        ),
-      );
-      const peak = Math.max(1, ...data.series.map((s) => s.sent));
-      if (data.series.length > 0 && data.series.length <= 32) {
-        for (const s of data.series) {
-          const bar = el("meter");
-          bar.max = peak;
-          bar.value = s.sent;
-          bar.setAttribute("aria-label", date(s.bucket) + " · " + names.sent);
-          chart.append(
-            box(
-              "row",
-              el("small", date(s.bucket)),
-              bar,
-              el("strong", number(s.sent)),
-            ),
-          );
-        }
-        body.append(chart);
-      }
-      const timeline = el("details", undefined, "card");
-      timeline.append(
-        el("summary", t("Dönemlere göre dağılım", "Time series")),
-        table(
-          q.zone,
-          data.series.map((x) => [
-            date(x.bucket) + " · " + x.bucket,
-            ...row(x),
-          ]),
-          [t("Dönem başlangıcı", "Bucket start"), ...headers],
-        ),
-      );
-      body.append(timeline);
-      if (!editor && !data.partial)
-        actions.append(
-          button(t("CSV indir", "Download CSV"), async () => {
-            const current = await command("usage", { ...q, export: true });
-            if (
-              current.partial ||
-              JSON.stringify(current.items) !== JSON.stringify(data.items)
-            )
-              return notice(
-                t(
-                  "Veri değişti. Önce raporu yenileyin.",
-                  "Data changed. Refresh the report first.",
-                ),
-                true,
-              );
-            csv(
-              current.items.map((x) => ({
-                scope: current.scope,
-                start: q.start,
-                end: q.end,
-                basis: q.basis,
-                interval: q.interval,
-                asOf: current.asOf,
-                revision: current.revision,
-                filters: JSON.stringify(q),
-                totals: JSON.stringify(current.total),
-                zone: q.zone,
-                mode: x.mode,
-                family: x.family,
-                contract: x.contract,
-                content: x.content,
-                sender: x.sender,
-                locale: x.locale,
-                ...Object.fromEntries(metrics.map((m) => [m, x[m]])),
-              })),
-            );
-          }),
-        );
+      appendTimeline(data, q, date, row, headers);
+      if (!editor && !data.partial) appendExport(data, q, metrics, actions);
     }
-    if (user.role === "admin" && user.messaging)
-      body.append(quotaForm(ui, data, load, zone.value));
+  }
+  function appendTimeline(data, q, date, row, headers) {
+    const chart = box(
+      "card stack",
+      el(
+        "h2",
+        q.basis === "admitted"
+          ? t("Kabul dönemine göre gönderim", "Sends by admission period")
+          : t("Gönderim dağılımı", "Sends by period"),
+      ),
+      el(
+        "small",
+        t("Hareket bulunan dönemler", "Periods with activity") + " · " + q.zone,
+      ),
+    );
+    const peak = Math.max(1, ...data.series.map((s) => s.sent));
+    if (data.series.length > 0 && data.series.length <= 32) {
+      for (const s of data.series) {
+        const bar = el("meter");
+        bar.max = peak;
+        bar.value = s.sent;
+        bar.setAttribute("aria-label", date(s.bucket) + " · " + names.sent);
+        chart.append(
+          box(
+            "row",
+            el("small", date(s.bucket)),
+            bar,
+            el("strong", number(s.sent)),
+          ),
+        );
+      }
+      body.append(chart);
+    }
+    const timeline = el("details", undefined, "card");
+    timeline.append(
+      el("summary", t("Dönemlere göre dağılım", "Time series")),
+      table(
+        q.zone,
+        data.series.map((x) => [date(x.bucket) + " · " + x.bucket, ...row(x)]),
+        [t("Dönem başlangıcı", "Bucket start"), ...headers],
+      ),
+    );
+    body.append(timeline);
+  }
+  function appendExport(data, q, metrics, actions) {
+    actions.append(
+      button(t("CSV indir", "Download CSV"), async () => {
+        const current = await command("usage", { ...q, export: true });
+        if (
+          current.partial ||
+          JSON.stringify(current.items) !== JSON.stringify(data.items)
+        )
+          return notice(
+            t(
+              "Veri değişti. Önce raporu yenileyin.",
+              "Data changed. Refresh the report first.",
+            ),
+            true,
+          );
+        csv(
+          current.items.map((x) => ({
+            scope: current.scope,
+            start: q.start,
+            end: q.end,
+            basis: q.basis,
+            interval: q.interval,
+            asOf: current.asOf,
+            revision: current.revision,
+            filters: JSON.stringify(q),
+            totals: JSON.stringify(current.total),
+            zone: q.zone,
+            mode: x.mode,
+            family: x.family,
+            contract: x.contract,
+            content: x.content,
+            sender: x.sender,
+            locale: x.locale,
+            ...Object.fromEntries(metrics.map((m) => [m, x[m]])),
+          })),
+        );
+      }),
+    );
   }
   await load();
   return root;
@@ -600,12 +610,7 @@ function quotaForm(ui, data, load, zone) {
     l.append(node);
     return l;
   }
-  function input(type, value) {
-    const x = el("input");
-    x.type = type;
-    x.value = value;
-    return x;
-  }
+  const input = makeInput(el);
   const form = el("form", undefined, "hc-fields"),
     id = input("text", ""),
     limit = input("number", ""),
@@ -638,7 +643,7 @@ function quotaForm(ui, data, load, zone) {
     x.step = "1";
   }
   id.required = true;
-  id.pattern = "[a-z][a-z0-9_\\-]{0,63}";
+  id.pattern = String.raw`[a-z][a-z0-9_\-]{0,63}`;
   id.placeholder = "daily";
   key.pattern = profile.pattern = id.pattern;
   seconds.max = "2592000";
@@ -734,10 +739,11 @@ function quotaForm(ui, data, load, zone) {
               ].includes(k),
           )
         )
-          throw Error();
+          throw new Error("Unsupported rule conditions");
       } catch {
         return notice(t("Ek koşullar geçersiz.", "Invalid conditions."), true);
       }
+      const modeFilter = scope.value === "direct" ? { direct: true } : {};
       const rule = {
         ...extra,
         id: id.value,
@@ -748,11 +754,7 @@ function quotaForm(ui, data, load, zone) {
           period.value === "rolling"
             ? { seconds: Number(seconds.value) }
             : { calendar: period.value, zone: ruleZone.value.trim() },
-        ...(scope.value === "template"
-          ? { key: key.value }
-          : scope.value === "direct"
-            ? { direct: true }
-            : {}),
+        ...(scope.value === "template" ? { key: key.value } : modeFilter),
         ...(profile.value && { senderProfile: profile.value }),
       };
       const index = rules.findIndex((r) => r.id === rule.id);
@@ -822,7 +824,9 @@ function quotaForm(ui, data, load, zone) {
     (x) => x.tagName === "BUTTON",
   );
   if (simulateButton) simulateButton.dataset.simulate = "";
-  for (const r of data.rules) {
+  for (const rule of data.rules) appendRule(rule);
+  function appendRule(r) {
+    const edition = r.contentVersion ? "/" + r.contentVersion : "";
     const line = box(
       "row",
       el("strong", r.id + " · " + r.used + " / " + r.limit),
@@ -852,11 +856,7 @@ function quotaForm(ui, data, load, zone) {
             ? r.hours.from + "–" + r.hours.until + " · " + r.hours.zone
             : null,
           r.class,
-          r.contractVersion
-            ? "v" +
-              r.contractVersion +
-              (r.contentVersion ? "/" + r.contentVersion : "")
-            : null,
+          r.contractVersion ? "v" + r.contractVersion + edition : null,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -895,7 +895,8 @@ function quotaForm(ui, data, load, zone) {
           seconds.value = p.seconds ?? 3600;
           mode.value = u;
           profile.value = s ?? "";
-          scope.value = k ? "template" : d ? "direct" : "all";
+          const fallbackScope = d ? "direct" : "all";
+          scope.value = k ? "template" : fallbackScope;
           key.value = k ?? "";
           advanced.value = JSON.stringify(extra);
           advancedPanel.open = Object.keys(extra).length > 0;

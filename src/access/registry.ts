@@ -189,6 +189,27 @@ function validateDelivery(a: App, unique: (value: string) => void) {
   }
 }
 
+function validateCredential(a: App, c: App["credentials"][number]) {
+  if (c.apiVersion === 2) {
+    if (
+      !a.messaging ||
+      (c.scopes.includes("templates.manage") &&
+        (!a.messaging.managed || c.scopes.length !== 1))
+    )
+      throw new Error("Invalid v2 credential");
+    return;
+  }
+  if (
+    c.scopes.includes("templates.manage") &&
+    (c.scopes.length !== 1 ||
+      !a.catalog ||
+      a.route.type !== "sink" ||
+      a.environment !== "development")
+  )
+    throw new Error(
+      "Template editor requires a separate development catalog credential",
+    );
+}
 export function registry(input: unknown): App[] {
   const apps = z.array(application).min(1).parse(input);
   if (apps.length !== 1 && apps.some((a) => a.environment === "production"))
@@ -210,25 +231,7 @@ export function registry(input: unknown): App[] {
     if (a.workload) unique(a.workload);
     for (const c of a.credentials) {
       unique(c.sha256);
-      if (c.apiVersion === 2) {
-        if (
-          !a.messaging ||
-          (c.scopes.includes("templates.manage") &&
-            (!a.messaging.managed || c.scopes.length !== 1))
-        )
-          throw new Error("Invalid v2 credential");
-        continue;
-      }
-      if (
-        c.scopes.includes("templates.manage") &&
-        (c.scopes.length !== 1 ||
-          !a.catalog ||
-          a.route.type !== "sink" ||
-          a.environment !== "development")
-      )
-        throw new Error(
-          "Template editor requires a separate development catalog credential",
-        );
+      validateCredential(a, c);
     }
     validateDelivery(a, unique);
   }

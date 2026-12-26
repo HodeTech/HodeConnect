@@ -137,29 +137,30 @@ function refusal(
   if (status === 403 && name === "AccessDeniedException")
     return { outcome: "not_accepted", reason: "permission" };
 }
+function permittedV2(route: SesRoute, mail: RenderedMail, now: number) {
+  const v = mail.version2!;
+  return (
+    route.type === "ses-production" &&
+    // Local asset support does not grant provider qualification. Never
+    // silently discard a file or expose another recipient by guessing To.
+    v.files.length === 0 &&
+    (mail.visible !== undefined || v.extraTo.length === 0) &&
+    (v.parts === "text" || v.parts === "html" || v.parts === "both") &&
+    (v.parts === "html" || mail.text.length > 0) &&
+    (v.parts === "text" || mail.html.length > 0) &&
+    Date.parse(mail.expiresAt) > now &&
+    (mail.from.address === route.from[v.transport] ||
+      !!route.aliases?.[v.transport]?.includes(mail.from.address)) &&
+    (!mail.replyTo || mail.replyTo.address === route.support) &&
+    [
+      ...v.extraTo,
+      ...(mail.visible ? [mail.visible.to, ...mail.visible.cc] : []),
+    ].every((x) => allowedRecipient(route, x.address))
+  );
+}
 function permitted(route: SesRoute, mail: RenderedMail, now: number) {
   if (!allowedRecipient(route, mail.to.address)) return false;
-  if (mail.version2) {
-    const v = mail.version2;
-    return (
-      route.type === "ses-production" &&
-      // Local asset support does not grant provider qualification. Never
-      // silently discard a file or expose another recipient by guessing To.
-      v.files.length === 0 &&
-      (mail.visible !== undefined || v.extraTo.length === 0) &&
-      (v.parts === "text" || v.parts === "html" || v.parts === "both") &&
-      (v.parts === "html" || mail.text.length > 0) &&
-      (v.parts === "text" || mail.html.length > 0) &&
-      Date.parse(mail.expiresAt) > now &&
-      (mail.from.address === route.from[v.transport] ||
-        !!route.aliases?.[v.transport]?.includes(mail.from.address)) &&
-      (!mail.replyTo || mail.replyTo.address === route.support) &&
-      [
-        ...v.extraTo,
-        ...(mail.visible ? [mail.visible.to, ...mail.visible.cc] : []),
-      ].every((x) => allowedRecipient(route, x.address))
-    );
-  }
+  if (mail.version2) return permittedV2(route, mail, now);
   if (route.type === "ses-canary")
     return (
       !mail.visible &&

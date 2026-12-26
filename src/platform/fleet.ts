@@ -9,9 +9,7 @@ const wiring = {
   metrics: z.strictObject({ api: port, worker: port, intake: port.optional() }),
   peer: z
     .string()
-    .regex(
-      /^10\.238\.20\.(?:[2-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])$/,
-    ),
+    .regex(/^10\.238\.20\.(?:[2-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/),
 };
 const product = z.strictObject({
   plan: z.unknown(),
@@ -38,6 +36,17 @@ export function fleet(raw: unknown, observations: unknown) {
     used.add(id);
   };
   for (const n of [8443, 18443, 18444, 18445, 5432]) unique("port", n);
+  function registerCapacity(limits: ReturnType<typeof profileLimits>) {
+    for (const policy of Object.values(limits))
+      for (const [bucket, values] of Object.entries(
+        policy as Record<string, unknown>,
+      )) {
+        const digest = fingerprint(values);
+        if (capacity.has(bucket) && capacity.get(bucket) !== digest)
+          throw new Error("Conflicting shared capacity");
+        capacity.set(bucket, digest);
+      }
+  }
   const entries = inputs
     .map(({ plan, registry: input, ...assignment }, i) => {
       const { identity, ...approved } = actual[i]!;
@@ -78,15 +87,7 @@ export function fleet(raw: unknown, observations: unknown) {
         for (const key of ["queue", "topic", "configurationSet"] as const)
           unique(key, app.route[key]);
       }
-      for (const policy of Object.values(profileLimits(app)))
-        for (const [bucket, values] of Object.entries(
-          policy as Record<string, unknown>,
-        )) {
-          const digest = fingerprint(values);
-          if (capacity.has(bucket) && capacity.get(bucket) !== digest)
-            throw new Error("Conflicting shared capacity");
-          capacity.set(bucket, digest);
-        }
+      registerCapacity(profileLimits(app));
       return {
         scope,
         peer,
@@ -107,7 +108,10 @@ export function fleet(raw: unknown, observations: unknown) {
         ],
       };
     })
-    .sort((a, b) => (a.scope < b.scope ? -1 : a.scope > b.scope ? 1 : 0));
+    .sort((a, b) => {
+      if (a.scope === b.scope) return 0;
+      return a.scope < b.scope ? -1 : 1;
+    });
   if (entries.some(({ host }) => reserved.has(host)))
     throw new Error("Installation collision: control hostname");
   for (const k of [
@@ -136,9 +140,11 @@ export function fleet(raw: unknown, observations: unknown) {
     "  mode tcp",
     "  server local-api 127.0.0.1:" + port + " check",
   ]);
+  // Shared by the fixed hc-product WireGuard address and the HAProxy listener.
+  const productGateway = "10.238.20.1";
   const tcp = [
     "frontend hc_products",
-    "  bind 10.238.20.1:443",
+    "  bind " + productGateway + ":443",
     "  mode tcp",
     "  maxconn 128",
     "  rate-limit sessions 64",
@@ -153,7 +159,7 @@ export function fleet(raw: unknown, observations: unknown) {
     tcp,
     dns: entries.map((x) => ({
       name: x.host,
-      address: "10.238.20.1",
+      address: productGateway,
       peer: x.peer,
     })),
   };

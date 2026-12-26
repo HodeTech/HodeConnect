@@ -1434,7 +1434,7 @@
                                         "type": "object",
                                         "propertyNames": {
                                           "type": "string",
-                                          "pattern": "^[A-Za-z][a-zA-Z0-9_]{0,63}$"
+                                          "pattern": "^[A-Za-z]\\w{0,63}$"
                                         },
                                         "additionalProperties": {}
                                       },
@@ -1458,7 +1458,7 @@
                                     "properties": {
                                       "after": {
                                         "type": "string",
-                                        "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9][0-9]{0,9}$"
+                                        "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9]\\d{0,9}$"
                                       },
                                       "q": {
                                         "type": "string",

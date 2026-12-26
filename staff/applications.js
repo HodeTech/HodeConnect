@@ -1981,6 +1981,40 @@ export async function applications(ui, user, controls, navigate, appView) {
       field("day", labels.day, inv.limits.day);
       field("monthlyMicros", labels.monthlyMicros, inv.limits.monthlyMicros);
     }
+    function reviewRights() {
+      const additions = ["keys", "grants"].flatMap((k) =>
+        s[k]
+          .filter((v) => !baseline?.[k].includes(v))
+          .map((v) => describe(k, [v])),
+      );
+      if (s.copies && !baseline?.copies) additions.push("CC / BCC");
+      form.append(
+        fact(
+          t("Eklenen haklar", "Additional rights"),
+          additions.join(" · ") || "—",
+        ),
+      );
+      if (!baseline)
+        form.append(
+          hint(
+            t(
+              "İmzalı talep yok. Tüm seçimler yeni hak sayılır.",
+              "No signed request. All selections count as new rights.",
+            ),
+          ),
+        );
+      if (status.stopped || status.paused)
+        form.append(
+          el(
+            "strong",
+            t(
+              "Erişim veya gönderim durdurulmuş. Bu kayıt durdurmayı kaldırmaz.",
+              "Access or sending is on hold. Saving will not lift it.",
+            ),
+            "attention",
+          ),
+        );
+    }
     function reviewFields() {
       form.append(
         box("row", h(s.name), el("span", routeName(s.route), "tag")),
@@ -1998,40 +2032,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           form.append(fact(labels[key], describe(key, s[key])));
       }
       form.append(fact(t("Hedef ortam", "Target environment"), subject()));
-      if (installed) {
-        const additions = ["keys", "grants"].flatMap((k) =>
-          s[k]
-            .filter((v) => !baseline?.[k].includes(v))
-            .map((v) => describe(k, [v])),
-        );
-        if (s.copies && !baseline?.copies) additions.push("CC / BCC");
-        form.append(
-          fact(
-            t("Eklenen haklar", "Additional rights"),
-            additions.join(" · ") || "—",
-          ),
-        );
-        if (!baseline)
-          form.append(
-            hint(
-              t(
-                "İmzalı talep yok. Tüm seçimler yeni hak sayılır.",
-                "No signed request. All selections count as new rights.",
-              ),
-            ),
-          );
-        if (status.stopped || status.paused)
-          form.append(
-            el(
-              "strong",
-              t(
-                "Erişim veya gönderim durdurulmuş. Bu kayıt durdurmayı kaldırmaz.",
-                "Access or sending is on hold. Saving will not lift it.",
-              ),
-              "attention",
-            ),
-          );
-      }
+      if (installed) reviewRights();
       const compare = baseline ?? item?.spec;
       if (compare) {
         const changes = [

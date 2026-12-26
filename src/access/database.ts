@@ -76,10 +76,16 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
     api = all || role === "api",
     worker = all || role === "worker",
     inbox = all || role === "intake";
+  const read = api || worker ? "*" : "",
+    create = api ? "*" : "",
+    upload = api ? "scope id expires payload version created" : "",
+    settlement = worker || inbox;
+  const catalog: Permissions = api ? ["*", "*"] : [],
+    evidence: Permissions = settlement ? ["*", "*"] : [];
   return {
     stream: [
       "*",
-      api ? "*" : "",
+      create,
       [
         "sequence",
         api ? "catalog_generation catalog_digest payload_version" : "",
@@ -87,25 +93,20 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
       ].join(" "),
     ],
     ...auxiliary(role, api, worker),
-    submission: [api || worker ? "*" : "", api ? "*" : "", "", worker],
-    design: [api || worker ? "*" : "", api ? "*" : ""],
-    asset: [
-      api || worker ? "*" : "",
-      all ? "*" : api ? "scope id expires payload version created" : "",
-      all ? "state" : "",
-      worker,
-    ],
-    rules: [api || worker ? "*" : "", all ? "*" : ""],
+    submission: [read, create, "", worker],
+    design: [read, create],
+    asset: [read, all ? "*" : upload, all ? "state" : "", worker],
+    rules: [read, all ? "*" : ""],
     probe: api ? ["*", "", "opened completed"] : [],
-    template_change: api ? ["*", "*"] : [],
-    catalog_revision: api ? ["*", "*"] : [],
+    template_change: catalog,
+    catalog_revision: catalog,
     gate: worker ? ["*"] : [],
-    event: [api || worker ? "*" : "", "*", "", worker],
+    event: [read, "*", "", worker],
     message: messagePermissions(api, worker, all),
-    suppression: [api || worker ? "*" : "", inbox ? "*" : ""],
-    ledger: worker || inbox ? ["*"] : [],
-    attempt_receipt: worker || inbox ? ["*", "*"] : [],
-    review: worker || inbox ? ["*", "*"] : [],
+    suppression: [read, inbox ? "*" : ""],
+    ledger: settlement ? ["*"] : [],
+    attempt_receipt: evidence,
+    review: evidence,
   };
 }
 

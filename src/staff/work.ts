@@ -172,6 +172,18 @@ export function trialAllowed(
     )
   );
 }
+function verifyTrialRecipients(body: unknown) {
+  const check = request.safeParse(body);
+  if (
+    !check.success ||
+    [
+      ...check.data.to,
+      ...(check.data.cc ?? []),
+      ...(check.data.bcc ?? []),
+    ].some((x) => !/@example\.(org|net|com)$/i.test(x.address))
+  )
+    throw new Denied(422, "to");
+}
 export class Work {
   get editing() {
     return (
@@ -411,7 +423,7 @@ export class Work {
       this.ready(this.studio?.trial, "messages.write")
     );
   }
-  private async v2(
+  private studioRequest(
     c: Extract<
       Command,
       { action: "trial" | "trialSend" | "designWrite" | "designRead" }
@@ -427,21 +439,26 @@ export class Work {
       token = this.studio!.editor!;
     } else {
       if (!this.testing) throw new Denied();
-      const check = request.safeParse(c.body);
-      if (
-        !check.success ||
-        [
-          ...check.data.to,
-          ...(check.data.cc ?? []),
-          ...(check.data.bcc ?? []),
-        ].some((x) => !/@example\.(org|net|com)$/i.test(x.address))
-      )
-        throw new Denied(422, "to");
+      verifyTrialRecipients(c.body);
       body = c.body;
       endpoint = c.action === "trial" ? "messages/validate" : "messages";
       token = this.studio!.trial!;
     }
-    const call = "op" in c ? this.call : (this.studio?.trialCall ?? this.call);
+    return {
+      endpoint,
+      body,
+      token,
+      call: "op" in c ? this.call : (this.studio?.trialCall ?? this.call),
+    };
+  }
+  private async v2(
+    c: Extract<
+      Command,
+      { action: "trial" | "trialSend" | "designWrite" | "designRead" }
+    >,
+    operation?: string,
+  ) {
+    const { endpoint, body, token, call } = this.studioRequest(c, operation);
     const response = await call("/v2/" + endpoint, {
       method: "POST",
       signal: AbortSignal.timeout(5000),
@@ -468,6 +485,18 @@ export class Work {
     const { total, asOf, partial } = await usage(this.data, s, c, role, true);
     return { scope: s, total, asOf, partial };
   }
+  private async runRules(
+    c: Extract<Command, { action: "quota" | "simulate" }>,
+    s: string,
+    role: string,
+    actor?: string,
+    operation?: string,
+  ) {
+    if (!this.app.messaging || role !== "admin") throw new Denied();
+    if (c.action === "simulate") return previewRules(this.data, s, c.rules);
+    if (!actor || c.confirm !== s) throw new Denied();
+    return applyRules(this.operator, s, actor, c.revision, c.rules, operation);
+  }
   async run(c: Command, role: string, actor?: string, operation?: string) {
     const s = scope(this.app);
     const member = staffRole.safeParse(role);
@@ -477,17 +506,7 @@ export class Work {
       return usage(this.data, s, c, role);
     }
     if (c.action === "quota" || c.action === "simulate") {
-      if (!this.app.messaging || role !== "admin") throw new Denied();
-      if (c.action === "simulate") return previewRules(this.data, s, c.rules);
-      if (!actor || c.confirm !== s) throw new Denied();
-      return applyRules(
-        this.operator,
-        s,
-        actor,
-        c.revision,
-        c.rules,
-        operation,
-      );
+      return this.runRules(c, s, role, actor, operation);
     }
     if (
       c.action === "designRead" ||
@@ -498,6 +517,25 @@ export class Work {
       if ("confirm" in c && (!actor || c.confirm !== s)) throw new Denied();
       return this.v2(c, operation);
     }
+    return this.runLegacy(c, role, s);
+  }
+  private async runLegacy(
+    c: Exclude<
+      Command,
+      {
+        action:
+          | "usage"
+          | "quota"
+          | "simulate"
+          | "designRead"
+          | "designWrite"
+          | "trial"
+          | "trialSend";
+      }
+    >,
+    role: string,
+    s: string,
+  ) {
     if (c.action === "report") {
       if (c.finance && role !== "finance" && role !== "admin")
         throw new Denied();

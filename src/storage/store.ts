@@ -36,7 +36,7 @@ export class Store extends Transactions {
       c,
       "messages.write",
       (t, paused) =>
-        submitV2(t, c, this.vault, this.clock, paused, raw, key, parent),
+        submitV2(t, c, this.vault, this.clock, paused, raw, { key, parent }),
       false,
       !key,
     );
@@ -87,6 +87,17 @@ export class Store extends Transactions {
   describeV2(caller: Caller) {
     return this.authorized(caller, null, async (t) => describeV2(t, caller));
   }
+  private async probeResponse(
+    t: import("./transaction.js").Tx,
+    caller: Caller,
+    templates: boolean,
+  ) {
+    if (caller.key.apiVersion === 2) return describeV2(t, caller);
+    ensureCurrent(t, caller.app);
+    if (templates)
+      return describeTemplates(caller, await publishedContent(t, caller.app));
+    return this.capabilities(t, caller);
+  }
   async probe(caller: Caller, ticket: string, templates: boolean) {
     return this.authorized(
       caller,
@@ -109,12 +120,7 @@ export class Store extends Transactions {
           (templates && !caller.key.scopes.includes("messages.write"))
         )
           throw new Problem(403, "forbidden");
-        if (!v2) ensureCurrent(t, caller.app);
-        const response = v2
-          ? await describeV2(t, caller)
-          : templates
-            ? describeTemplates(caller, await publishedContent(t, caller.app))
-            : await this.capabilities(t, caller);
+        const response = await this.probeResponse(t, caller, templates);
         if (
           templates &&
           (!head.policy.request ||
@@ -383,7 +389,11 @@ export class Store extends Transactions {
     // on the same transport is eligible. Keep work per worker tick bounded.
     while (revoked < scanLimit && skipped.length < scanLimit) {
       const item = await this.run(app, (t) =>
-        claim(t, app, this.vault, this.clock, skipped, maxBytes, target, after),
+        claim(t, app, this.vault, this.clock, skipped, {
+          maxBytes,
+          target,
+          after,
+        }),
       );
       if (item && "revoked" in item) {
         revoked++;

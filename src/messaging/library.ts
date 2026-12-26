@@ -22,7 +22,7 @@ const version = z.int().min(1).max(2147483647);
 const edition = z.strictObject({ key: slug, contractVersion: version });
 const cursor = z
   .string()
-  .regex(/^[a-z][a-z0-9_-]{0,63}\.[1-9][0-9]{0,9}$/)
+  .regex(/^[a-z][a-z0-9_-]{0,63}\.[1-9]\d{0,9}$/)
   .refine((s) => version.safeParse(Number(s.split(".")[1])).success);
 export const catalogQuery = z.strictObject({
   after: cursor.optional(),
@@ -116,6 +116,14 @@ export async function catalog(
         ],
       )
     : null;
+  return catalogPage(t.s, result.rows, active?.rows, editing);
+}
+function catalogPage(
+  scope: string,
+  rows: Row[],
+  active: Pick<Row, "name" | "contract" | "content" | "action">[] | undefined,
+  editing: boolean,
+) {
   const templates = [];
   let bytes = 0;
   for (const {
@@ -125,8 +133,8 @@ export async function catalog(
     content,
     definition: d,
     action,
-  } of result.rows.slice(0, 50)) {
-    const live = active?.rows.find(
+  } of rows.slice(0, 50)) {
+    const live = active?.find(
       (x) => x.name === name && x.contract === contract,
     );
     const entry = {
@@ -150,15 +158,92 @@ export async function catalog(
     if (bytes > 768 * 1024 && templates.length) break;
     templates.push(entry);
   }
-  const last = result.rows[templates.length - 1];
+  const last = rows[templates.length - 1];
   return {
-    scope: t.s,
+    scope,
     templates,
-    more: result.rows.length > templates.length,
-    ...(last && result.rows.length > templates.length
+    more: rows.length > templates.length,
+    ...(last && rows.length > templates.length
       ? { nextCursor: last.name + "." + last.contract }
       : {}),
   };
+}
+async function previousEdit(
+  t: Tx,
+  operation: string,
+  actor: string,
+  hash: string,
+) {
+  const previous = (
+    await t.db.query(
+      "select actor,request_hash,name,contract,content,revision,action from hm_design where scope=$1 and operation=$2",
+      [t.s, operation],
+    )
+  ).rows[0];
+  if (previous) {
+    if (previous.actor !== actor || previous.request_hash !== hash)
+      throw new Problem(409, "conflict");
+    return {
+      key: previous.name,
+      contractVersion: previous.contract,
+      contentVersion: previous.content,
+      revision: previous.revision,
+      action: previous.action,
+    };
+  }
+}
+function checkPublication(
+  c: Caller,
+  action: string,
+  head: Row | undefined,
+  def: Design,
+) {
+  if (
+    head &&
+    (!isDeepStrictEqual(head.definition.variables, def.variables) ||
+      head.definition.class !== def.class)
+  )
+    throw new Problem(409, "contract_changed");
+  if (
+    (action === "publish" || action === "draft") &&
+    ((action === "publish" &&
+      !access(c).senders.some((s) => s.class === def.class)) ||
+      def.profiles?.some(
+        (p) =>
+          !access(c).senders.some(
+            (s) => s.profile === p && s.class === def.class,
+          ),
+      ))
+  )
+    throw new Problem(403, "forbidden");
+  if (action === "publish") publishable(def);
+}
+async function selectEdition(
+  t: Tx,
+  args: (string | number)[],
+  op: Exclude<
+    z.output<typeof actions>,
+    { action: "list" | "preview" | "history" }
+  >,
+) {
+  const head = (
+    await t.db.query<Row>(latest + " order by revision desc limit 1", args)
+  ).rows[0];
+  if (
+    op.action !== "version" &&
+    (op.revision !== (head?.revision ?? 0) || head?.action === "archive")
+  )
+    throw new Problem(409, "conflict");
+  const chosen =
+    op.action !== "draft" && op.contentVersion
+      ? (
+          await t.db.query<Row>(latest + " and content=$4 and action='draft'", [
+            ...args,
+            op.contentVersion,
+          ])
+        ).rows[0]
+      : head;
+  return { head, chosen };
 }
 export async function edit(t: Tx, c: Caller, raw: unknown) {
   if (!access(c).managed) throw new Problem(403, "forbidden");
@@ -178,23 +263,8 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
   const operation = "operation" in op ? op.operation : undefined;
   const hash = operation ? digest(canonicalize(op)) : undefined;
   if (operation) {
-    const previous = (
-      await t.db.query(
-        "select actor,request_hash,name,contract,content,revision,action from hm_design where scope=$1 and operation=$2",
-        [t.s, operation],
-      )
-    ).rows[0];
-    if (previous) {
-      if (previous.actor !== actor || previous.request_hash !== hash)
-        throw new Problem(409, "conflict");
-      return {
-        key: previous.name,
-        contractVersion: previous.contract,
-        contentVersion: previous.content,
-        revision: previous.revision,
-        action: previous.action,
-      };
-    }
+    const receipt = await previousEdit(t, operation, actor, hash!);
+    if (receipt) return receipt;
   }
   const draft = op.action === "draft" ? design(op.definition) : null;
   const { key, contractVersion } = op.action === "draft" ? draft! : op;
@@ -209,45 +279,11 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
     ).rows;
     return { history: rows.slice(0, 50), more: rows.length > 50 };
   }
-  const head = (
-    await t.db.query<Row>(latest + " order by revision desc limit 1", args)
-  ).rows[0];
-  if (
-    op.action !== "version" &&
-    (op.revision !== (head?.revision ?? 0) || head?.action === "archive")
-  )
-    throw new Problem(409, "conflict");
-  const chosen =
-    op.action !== "draft" && op.contentVersion
-      ? (
-          await t.db.query<Row>(latest + " and content=$4 and action='draft'", [
-            ...args,
-            op.contentVersion,
-          ])
-        ).rows[0]
-      : head;
+  const { head, chosen } = await selectEdition(t, args, op);
   const def = draft ?? chosen?.definition;
   if (!def) throw new Problem(404, "missing");
   if (op.action === "version") return { definition: def };
-  if (
-    head &&
-    (!isDeepStrictEqual(head.definition.variables, def.variables) ||
-      head.definition.class !== def.class)
-  )
-    throw new Problem(409, "contract_changed");
-  if (
-    (op.action === "publish" || op.action === "draft") &&
-    ((op.action === "publish" &&
-      !access(c).senders.some((s) => s.class === def.class)) ||
-      def.profiles?.some(
-        (p) =>
-          !access(c).senders.some(
-            (s) => s.profile === p && s.class === def.class,
-          ),
-      ))
-  )
-    throw new Problem(403, "forbidden");
-  if (op.action === "publish") publishable(def);
+  checkPublication(c, op.action, head, def);
   const revision = parse(version, op.revision + 1);
   const content = op.action === "draft" ? revision : chosen!.content;
   await t.db.query(

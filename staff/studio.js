@@ -262,6 +262,57 @@ export function studio(ui, user) {
       html.value = editable ? (v.content.html ?? "") : "";
       plain.value = editable ? (v.content.text ?? "") : "";
     };
+    function appendReceipt(body, answer) {
+      const row = el("details", undefined, "card");
+      row.dataset.submission = answer.id;
+      row.open = true;
+      row.append(
+        el("summary", body.content?.subject ?? body.template?.key),
+        el("small", answer.acceptedAt + " · " + answer.id),
+      );
+      if (body.content?.text) row.append(el("pre", body.content.text));
+      if (body.content?.html) {
+        const source = el("details");
+        source.append(
+          el("summary", t("HTML kaynağı", "HTML source")),
+          el("pre", body.content.html),
+        );
+        row.append(source);
+      }
+      row.append(
+        el(
+          "p",
+          t(
+            "İlk durum kabul anına aittir. BCC adresleri diğer alıcılara gösterilmez.",
+            "Initial state at admission. Other recipients do not see BCC addresses.",
+          ),
+        ),
+      );
+      for (const { messageId: id, role, index, state } of answer.recipients) {
+        const current = el("strong", ui.stateText(state), "pill");
+        current.setAttribute("aria-live", "polite");
+        const item = box(
+          "row",
+          el("span", role.toUpperCase() + " · " + body[role][index].address),
+          el("code", id),
+          current,
+        );
+        if (user.role === "admin")
+          item.append(
+            button(t("Durumu yenile", "Refresh status"), async () => {
+              const { message } = await command("find", { id });
+              if (message?.id === id)
+                current.textContent = ui.stateText(message.state);
+            }),
+          );
+        row.append(item);
+      }
+      for (const old of inbox.children)
+        if (old.dataset.submission === answer.id) old.remove();
+      inbox.prepend(row);
+      const ref = new WeakRef(row);
+      setTimeout(() => ref.deref()?.remove(), 300000);
+    }
     async function test(send) {
       const body = parse(payload);
       if (!body) return;
@@ -296,55 +347,7 @@ export function studio(ui, user) {
         );
       if (send) {
         if (editVersion === submitted) setDirty(false);
-        const row = el("details", undefined, "card");
-        row.dataset.submission = answer.id;
-        row.open = true;
-        row.append(
-          el("summary", body.content?.subject ?? body.template?.key),
-          el("small", answer.acceptedAt + " · " + answer.id),
-        );
-        if (body.content?.text) row.append(el("pre", body.content.text));
-        if (body.content?.html) {
-          const source = el("details");
-          source.append(
-            el("summary", t("HTML kaynağı", "HTML source")),
-            el("pre", body.content.html),
-          );
-          row.append(source);
-        }
-        row.append(
-          el(
-            "p",
-            t(
-              "İlk durum kabul anına aittir. BCC adresleri diğer alıcılara gösterilmez.",
-              "Initial state at admission. Other recipients do not see BCC addresses.",
-            ),
-          ),
-        );
-        for (const { messageId: id, role, index, state } of answer.recipients) {
-          const current = el("strong", ui.stateText(state), "pill");
-          current.setAttribute("aria-live", "polite");
-          const item = box(
-            "row",
-            el("span", role.toUpperCase() + " · " + body[role][index].address),
-            el("code", id),
-            current,
-          );
-          if (user.role === "admin")
-            item.append(
-              button(t("Durumu yenile", "Refresh status"), async () => {
-                const { message } = await command("find", { id });
-                if (message?.id === id)
-                  current.textContent = ui.stateText(message.state);
-              }),
-            );
-          row.append(item);
-        }
-        for (const old of inbox.children)
-          if (old.dataset.submission === answer.id) old.remove();
-        inbox.prepend(row);
-        const ref = new WeakRef(row);
-        setTimeout(() => ref.deref()?.remove(), 300000);
+        appendReceipt(body, answer);
       }
     }
     panel.replaceChildren(
@@ -391,6 +394,116 @@ export function studio(ui, user) {
       inbox,
     );
   }
+  function appendTemplate(group, x) {
+    const id = { key: x.key, contractVersion: x.contractVersion };
+    const label = x.key + " · " + x.contractVersion + " / " + x.contentVersion;
+    const choices = box("tools");
+    const history = box("stack");
+    const load = async (n) =>
+      edit(
+        (await read({ action: "version", ...id, contentVersion: n }))
+          .definition,
+        x.revision,
+      );
+    const decision = (action, n) =>
+      change(
+        {
+          action,
+          ...id,
+          revision: x.revision,
+          ...(n && { contentVersion: n }),
+        },
+        x.key +
+          " · " +
+          t("Sözleşme ", "Contract ") +
+          x.contractVersion +
+          " · " +
+          t("Sürüm ", "Version ") +
+          (n ?? x.publishedVersion ?? x.contentVersion),
+      );
+    if (x.action !== "archive") {
+      choices.append(
+        button(t("Düzenle", "Edit"), () => load(x.contentVersion)),
+      );
+      if (!ui.readonly) {
+        if (x.action !== "publish")
+          choices.append(
+            button(
+              t("Yayımla", "Publish"),
+              () => decision("publish", x.contentVersion),
+              "primary",
+            ),
+          );
+        if (x.publishedVersion != null)
+          choices.append(
+            button(t("Kapat", "Disable"), () => decision("disable")),
+          );
+        choices.append(
+          button(t("Arşivle", "Archive"), () => decision("archive"), "danger"),
+        );
+      }
+    }
+    let moreHistory;
+    async function past(before) {
+      const page = await read({ action: "history", ...id, before });
+      moreHistory?.remove();
+      if (!before) history.replaceChildren();
+      for (const h of page.history) {
+        const row = box(
+          "row",
+          el(
+            "span",
+            h.revision +
+              " · " +
+              designState(h.action) +
+              " · " +
+              h.recorded +
+              " · " +
+              h.actor,
+          ),
+        );
+        if (h.action === "draft" && x.action !== "archive") {
+          row.append(
+            button(t("Aç", "Open") + " v" + h.content, () => load(h.content)),
+          );
+          if (!ui.readonly)
+            row.append(
+              button(t("Bu sürümü yayımla", "Publish version"), () =>
+                decision("publish", h.content),
+              ),
+            );
+        }
+        history.append(row);
+      }
+      if (page.more) {
+        moreHistory = button(t("Önceki kayıtlar", "Earlier entries"), () =>
+          past(page.history.at(-1).revision),
+        );
+        history.append(moreHistory);
+      }
+    }
+    choices.append(button(t("Geçmiş", "History"), () => past()));
+    group.append(
+      box(
+        "card stack",
+        box(
+          "row",
+          el("h2", x.name),
+          el("strong", designState(x.action), "tag"),
+        ),
+        el("p", label + " · " + x.locales.join(", ") + " · " + x.class, "mono"),
+        el(
+          "p",
+          x.publishedVersion != null
+            ? t("Etkin sürüm · ", "Live version · ") + x.publishedVersion
+            : t("Etkin yayın yok", "No live version"),
+        ),
+        choices,
+        history,
+      ),
+    );
+  }
+
   async function list(after, q) {
     if (!leave()) return;
     panel.inert = true;
@@ -430,124 +543,7 @@ export function studio(ui, user) {
           : []),
       ),
     );
-    for (const x of data.templates) {
-      const id = { key: x.key, contractVersion: x.contractVersion };
-      const label =
-        x.key + " · " + x.contractVersion + " / " + x.contentVersion;
-      const choices = box("tools");
-      const history = box("stack");
-      const load = async (n) =>
-        edit(
-          (await read({ action: "version", ...id, contentVersion: n }))
-            .definition,
-          x.revision,
-        );
-      const decision = (action, n) =>
-        change(
-          {
-            action,
-            ...id,
-            revision: x.revision,
-            ...(n && { contentVersion: n }),
-          },
-          x.key +
-            " · " +
-            t("Sözleşme ", "Contract ") +
-            x.contractVersion +
-            " · " +
-            t("Sürüm ", "Version ") +
-            (n ?? x.publishedVersion ?? x.contentVersion),
-        );
-      if (x.action !== "archive") {
-        choices.append(
-          button(t("Düzenle", "Edit"), () => load(x.contentVersion)),
-        );
-        if (!ui.readonly) {
-          if (x.action !== "publish")
-            choices.append(
-              button(
-                t("Yayımla", "Publish"),
-                () => decision("publish", x.contentVersion),
-                "primary",
-              ),
-            );
-          if (x.publishedVersion != null)
-            choices.append(
-              button(t("Kapat", "Disable"), () => decision("disable")),
-            );
-          choices.append(
-            button(
-              t("Arşivle", "Archive"),
-              () => decision("archive"),
-              "danger",
-            ),
-          );
-        }
-      }
-      let moreHistory;
-      async function past(before) {
-        const page = await read({ action: "history", ...id, before });
-        moreHistory?.remove();
-        if (!before) history.replaceChildren();
-        for (const h of page.history) {
-          const row = box(
-            "row",
-            el(
-              "span",
-              h.revision +
-                " · " +
-                designState(h.action) +
-                " · " +
-                h.recorded +
-                " · " +
-                h.actor,
-            ),
-          );
-          if (h.action === "draft" && x.action !== "archive") {
-            row.append(
-              button(t("Aç", "Open") + " v" + h.content, () => load(h.content)),
-            );
-            if (!ui.readonly)
-              row.append(
-                button(t("Bu sürümü yayımla", "Publish version"), () =>
-                  decision("publish", h.content),
-                ),
-              );
-          }
-          history.append(row);
-        }
-        if (page.more)
-          history.append(
-            (moreHistory = button(t("Önceki kayıtlar", "Earlier entries"), () =>
-              past(page.history.at(-1).revision),
-            )),
-          );
-      }
-      choices.append(button(t("Geçmiş", "History"), () => past()));
-      group.append(
-        box(
-          "card stack",
-          box(
-            "row",
-            el("h2", x.name),
-            el("strong", designState(x.action), "tag"),
-          ),
-          el(
-            "p",
-            label + " · " + x.locales.join(", ") + " · " + x.class,
-            "mono",
-          ),
-          el(
-            "p",
-            x.publishedVersion != null
-              ? t("Etkin sürüm · ", "Live version · ") + x.publishedVersion
-              : t("Etkin yayın yok", "No live version"),
-          ),
-          choices,
-          history,
-        ),
-      );
-    }
+    for (const x of data.templates) appendTemplate(group, x);
     if (!data.templates.length)
       group.append(
         el(
@@ -773,7 +769,7 @@ export function studio(ui, user) {
       if (!value || !vars) return;
       const field = variable.value.trim();
       if (
-        !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(field) ||
+        !/^[A-Za-z]\w{0,63}$/.test(field) ||
         Object.hasOwn(Object.prototype, field) ||
         Object.hasOwn(value.variables.properties, field)
       )
@@ -795,14 +791,12 @@ export function studio(ui, user) {
         );
       }
       value.variables.properties[field] = { type: kind.value };
-      (value.variables.required ??= []).push(field);
-      if (!Object.hasOwn(vars, field))
-        vars[field] =
-          kind.value === "string"
-            ? t("Örnek", "Sample")
-            : kind.value === "boolean"
-              ? true
-              : 1;
+      value.variables.required ??= [];
+      value.variables.required.push(field);
+      if (!Object.hasOwn(vars, field)) {
+        const scalar = kind.value === "boolean" ? true : 1;
+        vars[field] = kind.value === "string" ? t("Örnek", "Sample") : scalar;
+      }
       sample.value = json(vars);
       variable.value = "";
       store(value);

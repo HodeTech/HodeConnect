@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 27 December 2026 · M4e · PR 7 verification
+
+- **M4e-08, M4e-17 · [PR 7 quality review](docs/roadmap/phases/04e-messaging/review-7.md#sonar-91).** Make the [v2 expiry requirement](docs/integrations/v2.md) explicit in validation and admission. Simplify rendering, routing, quota checks and staff reports. No new default lifetime, migration or role grant.
+
 ### 26 December 2026 · M4e · Shared email delivery
 
 - **M4e-01–17 · [PR 7 follow-up](docs/roadmap/phases/04e-messaging/review-7.md).** Enforce a 90-day v2 scheduling horizon, 128 envelopes and 2 MiB aggregate input per admission. Recheck timing after locks, normalize new recipient accounting, keep v1 retention and prune v2 groups together. Distinguish published content from drafts, audit template history, isolate synthetic trial, retain operation receipts and restrict finance access. Compare the exact portal asset set, keep trial intents stable across JSON formatting and use a verified absolute pnpm executable for the release build. Refresh [integration guidance](docs/integrations/v2.md), schemas, image checks, monitoring, [012 upgrade and manual signing](docs/engineering/delivery.md). Review mixed-scope tag reconciliation and changed pre-release 012 checksum before upgrading.
