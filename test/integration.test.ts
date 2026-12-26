@@ -365,3 +365,144 @@ test("M4c-08 | local client rejects unsafe configurations, never follows redirec
   });
   assert.equal(count, 3);
 });
+
+import { spawn } from "node:child_process";
+test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hc-v2-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  certificates(dir);
+  const file = (name: string) => readFileSync(join(dir, name));
+  const tls = {
+    ca: file("ca.pem"),
+    cert: file("client.pem"),
+    key: file("client-key.pem"),
+  };
+  const tokens = Object.fromEntries(
+    [
+      "messages.write",
+      "messages.read",
+      "messages.cancel",
+      "events.read",
+      "templates.manage",
+    ].map((k) => [k, randomToken()]),
+  );
+  const address = "notify@example.org";
+  const [app] = registry([
+    {
+      organization: "lab",
+      project: "guide",
+      app: "reports",
+      environment: "development",
+      enabled: true,
+      route: { type: "sink" },
+      from: { alerts: address },
+      messaging: {
+        revision: 1,
+        managed: true,
+        copies: true,
+        schedule: true,
+        validitySeconds: 3600,
+        senders: [
+          {
+            profile: "service",
+            class: "notification",
+            address,
+            transport: "alerts",
+          },
+        ],
+      },
+      workload: new X509Certificate(tls.cert).fingerprint256
+        .replaceAll(":", "")
+        .toLowerCase(),
+      credentials: Object.entries(tokens).map(([right, token]) => ({
+        apiVersion: 2,
+        sha256: digest(token),
+        scopes: [right],
+        expiresAt: utc(1800),
+      })),
+    },
+  ]);
+  assert.ok(app);
+  const pool = new Pool({ connectionString: process.env.HC_DB! });
+  t.after(() => pool.end());
+  const store = new Store(
+    pool,
+    new Vault(Buffer.from(process.env.HC_MASTER!, "base64url")),
+  );
+  await store.ready(app);
+  const api = server([app], store, undefined, dir);
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  t.after(() => {
+    api.closeAllConnections();
+    api.close();
+  });
+  const addr = api.address();
+  assert.ok(addr && typeof addr !== "string");
+  const config = {
+    origin: "https://127.0.0.1:" + addr.port,
+    scope: scope(app),
+    tls,
+  };
+  const client = (right: string) =>
+    createMailClient({ ...config, token: tokens[right]! }).v2;
+  const json = Array.from(
+    readFileSync("docs/integrations/v2.md", "utf8").matchAll(
+      /~~~json\n([\s\S]*?)\n~~~/g,
+    ),
+    (m) => JSON.parse(m[1]!),
+  );
+  const sample = json.find((x) => x.content?.text && x.to);
+  assert.ok(sample);
+  const token = tokens["templates.manage"];
+  const lab = spawn("python3", ["-I", "scripts/integration/local-v2.py"], {
+    stdio: ["pipe", "ignore", "inherit"],
+    timeout: 15000,
+  });
+  const finished = once(lab, "close");
+  lab.stdin.end(
+    JSON.stringify({
+      dir,
+      port: addr.port,
+      scope: scope(app),
+      tokens: Object.fromEntries(
+        Object.entries(tokens).filter(([name]) => name !== "templates.manage"),
+      ),
+      body: sample,
+    }),
+  );
+  assert.equal((await finished)[0], 0);
+  const write = client("messages.write"),
+    read = client("messages.read"),
+    feed = client("events.read");
+  const before = await feed.events();
+  assert.equal((await write.capabilities()).scope, config.scope);
+  const send = async (body: unknown) => {
+    const original = JSON.stringify(body),
+      key = randomToken();
+    assert.equal((await write.validate(original)).recipientCount, 1);
+    const receipt = await write.submit(key, original);
+    assert.deepEqual(await write.submit(key, original), receipt);
+    assert.deepEqual(await read.lookup(key, original), receipt);
+    assert.equal(await dispatch(store, app, new Sink()), true);
+    assert.equal(
+      (await read.status(receipt.recipients[0]!.messageId)).state,
+      "delivered",
+    );
+  };
+  await send(sample);
+  for (const action of ["draft", "publish"]) {
+    const operation = json.find((x) => x.action === action);
+    assert.ok(operation);
+    await store.editV2(
+      { app, key: app.credentials.find((c) => c.sha256 === digest(token!))! },
+      operation,
+    );
+  }
+  await send(json.find((x) => x.template?.key && x.to));
+  const page = await feed.events(before.nextCursor);
+  assert.equal(
+    page.items.filter((e) => e.message.state === "delivered").length,
+    2,
+  );
+});

@@ -695,3 +695,140 @@ test("v2 normalizes only domain labels before duplicate, dispatch and hidden-cop
   });
   await store.settleSink(app, mail!, "synthetic");
 });
+
+import { usage, applyRules } from "../src/staff/usage.js";
+test("M4e-16 | two products reconcile 265 sent, 261 delivered across periods, editions and retries", async (t) => {
+  const start = new Date(Date.now() - 60000).toISOString();
+  const a = await setup(t, "first"),
+    b = await setup(t, "second");
+  const reports = new Pool({ connectionString: process.env.HC_REPORTS_DB! }),
+    control = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(async () => {
+    await Promise.all([reports.end(), control.end()]);
+  });
+  await applyRules(control, scope(b.app), "review", 0, [
+    {
+      id: "warning",
+      mode: "warn",
+      measure: "accepted",
+      limit: 10,
+      period: { seconds: 86400 },
+    },
+  ]);
+  async function populate(
+    x: typeof a,
+    editions: number,
+    batches: [number, number, number][],
+  ) {
+    const editor = { app: x.app, key: x.app.credentials[1]! },
+      caller = { app: x.app, key: x.app.credentials[0]! };
+    const ref = { key: fixture.key, contractVersion: 1 };
+    let revision = 0;
+    while (revision < editions) {
+      await x.store.editV2(editor, {
+        action: "draft",
+        revision,
+        definition: {
+          ...fixture,
+          name: "Report " + revision,
+          translations: {
+            de: { subject: "Report " + (revision + 1), text: "{{title}}" },
+          },
+        },
+      });
+      revision++;
+    }
+    for (const [contentVersion, count, missing] of batches) {
+      if (contentVersion) {
+        await x.store.editV2(editor, {
+          ...ref,
+          action: "publish",
+          contentVersion,
+          revision,
+        });
+        revision++;
+      }
+      const intent = randomToken(),
+        title = "متن · <raw> {{marker}}";
+      const request = {
+        to: Array.from({ length: count }, (_, i) => ({
+          address: "viewer" + i + "@example.org",
+        })),
+        ...(contentVersion
+          ? { template: { ...ref, contentVersion, variables: { title } } }
+          : { content: { subject: "Report 0", text: title } }),
+      };
+      const receipt = await x.store.submitV2(caller, request, intent);
+      assert.equal(receipt.recipients.length, count);
+      assert.deepEqual(
+        await x.store.submitV2(caller, request, intent),
+        receipt,
+      );
+      for (let i = 0; i < count; i++) {
+        const job = await x.store.claim(x.app);
+        assert.ok(job);
+        assert.equal(job.subject, "Report " + contentVersion);
+        assert.equal(job.text, title);
+        const receiptId = randomToken();
+        if (i < missing)
+          await x.store.settle(x.app, job, { outcome: "accepted", receiptId });
+        else await x.store.settleSink(x.app, job, receiptId);
+      }
+      assert.equal(await x.store.claim(x.app), undefined);
+    }
+  }
+  await Promise.all([
+    populate(a, 3, [
+      [2, 120, 2],
+      [3, 80, 0],
+      [0, 25, 1],
+    ]),
+    populate(b, 1, [[1, 40, 1]]),
+  ]);
+  const query = {
+    action: "usage",
+    basis: "sent",
+    start,
+    end: new Date(Date.now() + 1000).toISOString(),
+    zone: "Europe/Istanbul",
+    interval: "day",
+  } as const;
+  const [left, right] = await Promise.all(
+    [a, b].map((x) => usage(reports, scope(x.app), query, "admin")),
+  );
+  assert.ok(left && right);
+  assert.deepEqual([left.total.sent, right.total.sent], [225, 40]);
+  assert.equal(left.total.delivered + right.total.delivered, 261);
+  assert.equal(left.total.pending + right.total.pending, 4);
+  assert.equal(left.rules.length, 0);
+  assert.equal(right.rules[0]!.reached, true);
+  for (const report of [left, right]) {
+    assert.equal(report.partial, false);
+    for (const rows of [report.series, report.items]) {
+      for (const k of ["sent", "attempts", "delivered", "pending"])
+        assert.equal(
+          rows.reduce((n, r) => n + r[k], 0),
+          report.total[k],
+        );
+    }
+    assert.equal(report.total.sent, report.total.attempts);
+    assert.doesNotMatch(JSON.stringify(report), /example\.org|marker/);
+  }
+  for (const [contentVersion, expected] of [
+    [2, 120],
+    [3, 80],
+  ] as const) {
+    const slice = await usage(
+      reports,
+      scope(a.app),
+      { ...query, key: "report", contractVersion: 1, contentVersion },
+      "finance",
+    );
+    assert.equal(slice.total.sent, expected);
+  }
+  assert.equal(
+    (await usage(reports, scope(a.app), { ...query, mode: "direct" }, "admin"))
+      .total.sent,
+    25,
+  );
+});

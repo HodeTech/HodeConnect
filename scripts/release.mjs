@@ -388,6 +388,8 @@ function rehearse(allowDirty) {
     "staff/applications.js",
     "dist/src/staff/main.js",
     "contracts/staff.openapi.json",
+    "contracts/v2.openapi.json",
+    "dist/src/messaging/submission.js",
     "db/010.sql",
     "db/011.sql",
     "db/012.sql",

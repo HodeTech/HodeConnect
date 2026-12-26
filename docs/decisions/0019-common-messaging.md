@@ -31,7 +31,7 @@ flowchart LR
   M[Kurulu yönetim paneli] --> R[Kapalı uygulama taslağı]
 ~~~
 
-**Öneri.** Dış sözleşmeyi paralel v2 olarak aç. Ürün ekibi iş olayını, alıcı uygunluğunu ve içeriği yönetir. Platform doğrulanmış uygulama kimliğini, teslimat sınıfını, izin sınırlarını, tekilleştirmeyi, ücreti ve kanıtı yönetir. Güvenlik ve maliyet kararlarını uygulamanın verdiği iş adına veya şablon anahtarına bağlama.
+**Karar.** [v2 sözleşmesi](../../contracts/v2.openapi.json) ayrı yetkiyle v1 ile birlikte çalışır. Ürün ekibi iş olayını, alıcı uygunluğunu ve içeriği yönetir. Platform doğrulanmış uygulama kimliğini, teslimat sınıfını, izin sınırlarını, tekilleştirmeyi, ücreti ve kanıtı yönetir. Güvenlik ve maliyet kararlarını uygulamanın verdiği iş adına veya şablon anahtarına bağlama.
 
 ~~~mermaid
 flowchart TB

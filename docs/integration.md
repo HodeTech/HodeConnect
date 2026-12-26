@@ -1,5 +1,7 @@
 # Bir ürünü HodeConnect’e bağlamak
 
+**API sürümünü önce belirleyin.** [v2 ile gönderim ve şablon yönetimi](integrations/v2.md) yalnız o sürüme tanımlı anahtarlarla açılır. Şablonsuz yol için katalog gerekmez. Aşağıdaki pilot, konsol ve katalog örnekleri v1 içindir.
+
 **Yeni ürünler için başlangıç** · [Ortak entegrasyon standardı](integrations/README.md), [Ürün deposunda yapılacak işler](integrations/product.md) ve [özel ağ kurulumu](integrations/network.md). Bu sayfa yerel pilotun ayrıntılarını içerir.
 
 [Uçtan uca e-posta rehberi](integrations/email.md) ürün sunucusunu ve olay tüketicisini bağlar. Birlikte denemek için `pnpm demo:portal` ile [konsolu](http://127.0.0.1:3141/) ve [yeni paneli](https://127.0.0.1:3143/) açın. Port doluysa terminaldeki adresleri kullanın. Bu oturumda yalnız sentetik alıcı kullanın. Uygulama ayarlarında çakışma olursa yerel değerleri sunucudakilerle karşılaştırın ve kaydetmeden önce güncel kaydı açın. Ürün API’sinin mesaj biçimi değişmedi. Davet ve rol kararları personel oturumuyla verilir, ürün API anahtarı bu işlemlere yetki vermez.

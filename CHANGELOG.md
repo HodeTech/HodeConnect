@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4e-16** · [Exercise two application clients, reporting and versioned restore](docs/roadmap/phases/04e-messaging/qualification.md)
+
 - **M4e-15** · [İkinci inceleme sonucunda ürün bağlantısı, alıcı takibi ve dönem raporu düzeltildi](docs/roadmap/phases/04e-messaging/experience.md)
 
 - **M4e-13** · [İlk inceleme sonrasında çeviri düzenleme, rol denetimi ve saat dilimi ayrımı güçlendirildi](docs/roadmap/phases/04e-messaging/experience.md)

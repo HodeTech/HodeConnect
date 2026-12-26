@@ -59,3 +59,32 @@ Bu komutlar bugünkü testlerin başlangıç noktasıdır. Yeni davranışları,
 5. Yalnız tutarlı hesap, ölçülmüş kayıp ve dönüş süresi, yetkili karar, çalışan alım ve gönderimsiz kontrol sonrasında kademeli aç. Tekrar üretilemeyen sonuçları açık vaka olarak bırak.
 
 **Teslim paketi.** Sürüm ve şema kimlikleri, kapsama göre özellik matrisi, geçiş raporu, kullanıcı ve kapasite kanıtı, kalan kararlar, [genel rehber](../../../integrations/README.md), personel işletim kılavuzu, OpenAPI örnekleri, değişiklik notları ve geri dönüş provası birlikte verilir.
+
+## Yerel sonuçlar
+
+**26 Aralık 2026 · M4e-16 ve M4e-17 · `development` · `5f8220b` sonrası.** İnceleyen Codex. Yerel macOS arm64, Node 22.23.1, Python 3, geçici PostgreSQL 16.15, Docker ve Chromium. Her komut ayrı yalıtılmış ortamda, sentetik veri ve kapalı dış gönderimle çalıştırılır. Sonuçları aynı imajla ikinci bağımsız ortamda doğrulama ve insan kabulü ayrıca gerekir. Aşağıdaki satırlar [kabul sorularını](../../acceptance.md#m4e-plan) hangi testin ne ölçüde karşıladığını gösterir.
+
+| Senaryo | İş | Yerel kanıt | Yayın öncesinde ayrıca |
+| --- | --- | --- | --- |
+| T61–63 | M4e-01…03 | [Kapsam ve gönderici](../../../../test/v2access.test.ts), [karma anahtar ve iptal](../../../../test/messaging.test.ts), [ayrık roller](../../../../test/messaging-roles.test.ts), [geçiş](../../../../scripts/upgrade-check.mjs) | Hedef veriyle ileri yükseltme ve uyumlu dönüş paketi |
+| T64–67 | M4e-04…07 | [Parametre, dil, görünüm ve çıktı sınırları](../../../../test/v2engine.test.ts), [taslak ve sürüm](../../../../test/messaging.test.ts) | İstemci görünümü ve yardımcı teknoloji testi |
+| T68 | M4e-06 | [Dosya ve karantina](../../../../test/v2asset.test.ts), [MIME](../../../../test/v2mime.test.ts) | Gerçek tarayıcı ve dosyalı sağlayıcı yolu onaylanmadı. SES için ekler kapalı |
+| T69 | M4e-07, 13 | [Düzenleyici yetkisi](../../../../test/studio.test.ts) ve [tarayıcıda çeviri, önizleme ve yayın](../../../../scripts/portal-check.mjs) | Hedef ortamda yetkili tekrar yayın ve iptal |
+| T70–71 | M4e-08…09 | [Makbuz, zaman, kopyalar ve iptal](../../../../test/messaging.test.ts), [istemci sözleşmesi](../../../../test/v2contract.test.ts) | Gerçek gönderici ve alıcı sınıfları |
+| T72–73 | M4e-10, 15 | [İşçi sırası ve bütçe](../../../../test/v2quota.test.ts), [kanıt ve maliyet](../../../../test/accounting.test.ts), [tüketici kurtarması](../../../../test/rollout.test.ts) | Gerçek uygulamada bağımsız olay ve etki uzlaştırması |
+| T74 | M4e-13, 16 | [İki istemci ve ortak rehber](../../../../test/integration.test.ts), portalın altı rolü ve iki dili | Bağımsız geliştiricilerin 15 dakika, kullanıcıların %90 başarı deneyi |
+| T75 | M4e-14 | [Üç planın doğrulanması](../../../../test/platform.test.ts), [yetki kesme](../../../../test/private.test.ts) | Aynı sunucuda gerçek eş, sertifika, port ve yeniden başlatma |
+| T76 | M4e-12, 15 | [Gözlemlenebilirlik](../../../../test/observability.test.ts), [zamanı eksik veri](../../../../test/usage.test.ts), `pnpm observe:rules` | Şablon bazında bozulma ve bağımsız alarm teslimi |
+| T77 | M4e-16 | [Kurtarma](../../../../scripts/restore.mjs), `pnpm drill:pitr` ve dört kapsamlı `pnpm bench:load` kısa koşusu | 24 saatlik karma yük, milyon satır, 20 okuyucu ve gerçek kayıp hedefleri |
+| T78 | M4e-17 | [İmza ve tekrar kullanma sınırları](../../../../scripts/manual.test.mjs), [paket](../../../../scripts/release.mjs) | Ürün yayını ve sağlayıcı kararı |
+| T79–80 | M4e-11…12 | [Eşzamanlı kural değişimi](../../../../test/usage.test.ts), kota yarışları ve panelde uyarı | İşletmeci ile uyarı ve geri dönüş senaryosu |
+| T81–82 | M4e-12, 16 | [İki kapsam dağılımı](../../../../test/messaging.test.ts), dönem, yaz saati, eksik geçmiş ve maliyet | Uzun tarih aralığı ve büyük dışa aktarma yükü |
+| T83–85 | M4e-06, 08…10, 16 | [İki gövde yolu](../../../../test/integration.test.ts), [MIME ayrıştırma](../../../../test/v2mime.test.ts), şablonsuz değişmez içerik ve tekrar | Sağlayıcıya özgü aktarım ve geri bildirim |
+
+### Tekrarlama ve karar
+
+1. [Geliştirme ortamını](../../../engineering/delivery.md) kurun. `pnpm verify`, `pnpm test:integration` ve `pnpm test:portal` çalıştırın. Python örneği yalnız geçici döngü adresinde, ayrı haklarla çalışır. TypeScript ve Python aynı sürümü kullanır. Hatalı kapsamı düzeltmeden tekrar açmayın.
+2. [Örnek dağılım](usage.md#örnek-ekran-sonucu) testinde gerçek saat etrafındaki bir aralıkta iki bağımsız uygulama, dört tekrar edilen niyet ve 265 sentetik zarf kullanıldı. A’da 120 + 80 + 25, B’de 40 sağlayıcı kabulü, toplam 261 teslim ve dört bekleyen sonuç doğrulandı. Gündelik kullanım için [panel adımları](../../../runbooks/staff.md#m4e) ve [istemci](../../../integrations/v2.md) birlikte izlenir.
+3. `pnpm drill:restore` ile v2 taslağı, kota revizyonu, şifreli kuyruk, anahtar engeli ve makbuz geri okundu. İkinci ürünün muhasebe girdileri imzalanan özetten önce yazılmalıdır. Bir koşuda güvenli okuma 470 ms, örnek fark penceresi 191 ms oldu. Testte eski bekleyen kayıt ve iki eksik karar bulundu. Gönderim kapalı kaldı. Bunlar üretim kurtarma hedefi değildir.
+4. `pnpm bench:quota`, `pnpm bench:browser`, `pnpm bench:portal`, `pnpm catalog:preview`, `pnpm catalog:archive` ve `pnpm ses:drill` yerel kontrollerdir. Tarayıcı ve personel ölçümlerini [deneyim kaydında](experience.md) saklayın. Uzun dönem ve gerçek kullanıcı ölçümlerini bunlardan türetmeyin.
+5. Temiz commit üzerinde `pnpm release:check` ile paket ve bozulma kontrollerini çalıştırın. [Şema sırası](../../../engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade) servis 012 ve personel 004 gerektirir. Uygulama ve e-posta rotası için ayrı onay, geçerli yedek, izole kurtarma ve [saha koşulları](#m4e-17--sürüm-ve-işletim-kararı) olmadan ürünü açmayın. Aksilikte [geri dönüş sırasını](#geri-dönüş-sırası) uygulayın. Otomatik yedekleme, GitHub ayarları, DNS ve canlı erişimler bu doğrulamanın dışındadır.

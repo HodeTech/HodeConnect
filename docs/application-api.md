@@ -1,5 +1,7 @@
 # Sending from an application
 
+**Choosing a version.** Use the [v2 integration guide](integrations/v2.md) and [v2 OpenAPI](../contracts/v2.openapi.json) for application-provided bodies, scoped templates, scheduling and per-recipient receipts. The following pilot uses v1. Select the version provisioned for the credential and keep it stable for the lifetime of each intent.
+
 See the [product integration guide](integrations/email.md) for a working Node.js backend client, the mTLS discovery check, receiver recovery and a local portal walkthrough.
 
 `POST /v1/messages` accepts an optional `channel` of `email`. It is the sole supported channel in 0.7.0. An omitted channel and explicit email describe the same intent, so retries across an upgrade retain the existing IDs. Unknown channels, including `sms`, fail with 422 before admission. Applications cannot select the provider. See the [upgrade guide](engineering/delivery.md#hodeconnect-07).

@@ -1,6 +1,6 @@
-# Önerilen uygulama API’si ve teslimat akışı
+# Uygulama API’si ve teslimat akışı
 
-**M4e-08…10 · Tasarım örnekleri.** Örnekler henüz çalışmaz. Bugün [v1 entegrasyon standardı](../../../integrations/README.md) kullanılır. [Şablon örneği](content.md) · [Kotalar ve kullanım](usage.md) · [Faz](README.md)
+**M4e-08…10 · Yerel v2.** Kurulumda [entegrasyon standardını](../../../integrations/README.md) ve [OpenAPI sözleşmesini](../../../../contracts/v2.openapi.json) izleyin. [Şablon örneği](content.md) · [Kotalar ve kullanım](usage.md) · [Kabul](qualification.md).
 
 ## M4e-08 · Kısa yol
 
@@ -77,14 +77,14 @@ Aynı hizmet yalnız HTML ile de çalışır. Uygulama her iki sürümü hazırl
 
 Her çağrıda `template` veya `content` alanlarından tam biri seçilir. İkisi de eksikse veya ikisi birden verilirse `422` döner. `channel` atlanırsa e-posta seçilir. Sınıf, uygulamanın yetkili ayarlarından veya seçilen şablon yayınından gelir. Hazır gövde için ayrı bir içerik profili gerekmez. Kullanıcı önceliği bir metinle yükseltemez. Yalnız şablon yolunda `template.contentVersion` belirtilebilir. Atlanırsa etkin sürüm ve dil bir kez çözülür. Bu örneklerde olağan işlem sınıfının varsayılan geçerlilik süresi tanımlıdır. Kişiye özgü son geçerliliği olan akışlarda uygulama `expiresAt` vermelidir.
 
-| Önerilen işlem | İşlev ve sınır |
+| İşlem | İşlev ve sınır |
 | --- | --- |
-| `GET /v2/capabilities` | Etkin kapsam, sınıflar, gönderici varsayılanı, içerik yolları, kopya ve zamanlama, isteğe bağlı kota modu, teknik yeterlilik, politika sürümü ve kullanım engelleri |
-| `GET /v2/templates` ve tek sürüm ayrıntısı | İzinli profil, şablon, dil, içerik sürümleri, alan şeması ve sentetik örnek. Arama, imleç, güncel sürüm denetimi. Gönderim anahtarı taslak metinleri okuyamaz |
+| `GET /v2/capabilities` | Etkin kapsam, sınıflar, gönderici varsayılanı, içerik yolları, kopya ve zamanlama, isteğe bağlı kota modu, saklama süresi ve politika sürümü |
+| `GET /v2/templates` ve tek sürüm ayrıntısı | İzinli profil, şablon, dil, içerik sürümleri, alan şeması ve dil alternatifleri. Arama, imleç, güncel sürüm denetimi. Gönderim anahtarı taslak metinleri okuyamaz |
 | `POST /v2/messages/validate` | İsteğe bağlı teknik denetim. Zarf, erişim ve taşıma uygunluğunu, yalnız yönetilen şablonda parametre biçimini denetle. Gerçek gönderim, engel listesi açıklaması, kayıt, rezervasyon ve maliyet yok. İçerik önizlemesi ayrı haktır. Gerçek kabul koşulları tekrar değerlendirilir |
 | `POST /v2/messages` | Tek niyetin sıralı alıcılarını atomik kabul et. `202` ile kalıcı kimlikler ve verilen kararlar dön. İstemci aynı iş için sürüm veya API yolu değiştirmez |
 | `POST /v2/submissions/lookup` | `messages.read` ve gövdede özgün niyet anahtarıyla salt okuma. Anahtarı URL’ye taşıma. Henüz bulunamaması geç gelen ilk kabulü dışlamaz |
-| `POST /v2/submissions/cancel` | `messages.cancel` ile özgün anahtara göre iptal. Henüz kayıt yoksa aynı kapsam ve anahtarda kalıcı engel bırak. Önceden devredilenler için ayrı sonuç |
+| `POST /v2/submissions/cancel` | `messages.cancel` ile özgün anahtara göre iptal. Henüz kayıt yoksa aynı kapsam ve anahtarda saklama süresi boyunca engel bırak. Önceden devredilenler için ayrı sonuç |
 | `GET /v2/messages/{id}` ve `POST /v2/messages/{id}/cancel` | Tek alıcı durumunu ve revizyonunu oku veya iptal edilebilir zarfı durdur. Geç iptali başarı diye gösterme |
 | `GET /v2/events` | Yetkili kapsam, kararlı imleç, sıralı ve tekrar okunabilir olaylar. Nesil değişiminde [kurtarma](../../../integrations/events.md) uygulanır |
 
@@ -92,7 +92,7 @@ Her çağrıda `template` veya `content` alanlarından tam biri seçilir. İkisi
 
 ~~~json
 {
-  "id": "sub_example01",
+  "id": "sub_example00000000000000001",
   "acceptedAt": "2027-02-01T10:00:00Z",
   "expiresAt": "2027-02-01T12:00:00Z",
   "selection": {
@@ -106,7 +106,7 @@ Her çağrıda `template` veya `content` alanlarından tam biri seçilir. İkisi
     "policyRevision": 8
   },
   "recipients": [
-    { "role": "to", "index": 0, "messageId": "msg_example01", "state": "queued", "revision": 1 }
+    { "role": "to", "index": 0, "messageId": "msg_example00000000000000001", "state": "queued", "revision": 1 }
   ]
 }
 ~~~
@@ -127,7 +127,7 @@ v2 saklama penceresi keşifte açıklanır. İki sürüm çalışırken v1’in 
 | Sağlayıcı sonucu `unknown` | Yeni devir yok. Rezervasyonu tut, geri bildirimi işle, bağımsız kanıtla uzlaştır. Yalnız kesin ve geçici reddedilmiş deneme tekrar edilebilir |
 | Olayda `410` veya geri yükleme | İlgili tüketiciyi durdur. İzlenen her mesajı uzlaştır. Geri yüklemede daha düşük revizyonu da kabul eden yeni nesil başlat. Tamamlanmış yan etkilerin iş anahtarları nesilden bağımsız kalır |
 
-Önerilen hata zarfı `{"code":"locale_unavailable","field":"/template/locale","requestId":"req_example01","retryable":false}` biçimindedir. Sunucu, alıcı veya gönderilen değeri yansıtmaz. [Mevcut istemci](../../../../scripts/integration/email.ts) korunur. Ayrı v2 istemcisi zaman aşımı, iptal, gövde doğrulama, giriş, ret, izleme ve olay örneklerini çalıştırır.
+Hata zarfı `{"code":"locale_unavailable","field":"/template/locale","requestId":"req_example00000000000000001"}` biçimindedir. Sunucu, alıcı veya gönderilen değeri yansıtmaz. [Mevcut istemci](../../../../scripts/integration/email.ts) korunur. Ayrı v2 istemcisi zaman aşımı, iptal, gövde doğrulama, giriş, ret, izleme ve olay örneklerini çalıştırır.
 
 ## M4e-09 · Alıcı ve zaman seçimi
 

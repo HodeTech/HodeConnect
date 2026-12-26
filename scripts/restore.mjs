@@ -24,6 +24,7 @@ import { Vault } from "../dist/src/access/vault.js";
 import { submission } from "../dist/src/api/openapi.js";
 import { iso } from "../dist/src/messages/model.js";
 import { safetyTags } from "../dist/src/storage/accounting.js";
+import { applyRules } from "../dist/src/staff/usage.js";
 import { Store } from "../dist/src/storage/store.js";
 import { labURL, verifyLab } from "./upgrade-check.mjs";
 
@@ -309,6 +310,120 @@ function checkDiagnostics() {
     );
   }
 }
+// A separate synthetic product keeps the v1 loss ledger and its expected gap unchanged.
+async function seedMessaging(store, operator) {
+  const address = "notices@example.org",
+    expiresAt = iso(Date.now() + 3600000);
+  const [app] = registry([
+    {
+      organization: "recovery",
+      project: "shared",
+      app: "notices",
+      environment: "development",
+      enabled: true,
+      from: { alerts: address },
+      route: { type: "sink" },
+      messaging: {
+        revision: 1,
+        managed: true,
+        schedule: true,
+        copies: false,
+        validitySeconds: 3600,
+        senders: [
+          {
+            profile: "service",
+            address,
+            transport: "alerts",
+            class: "notification",
+          },
+        ],
+      },
+      credentials: [["messages.write"], ["templates.manage"]].map((scopes) => ({
+        sha256: digest(randomToken()),
+        apiVersion: 2,
+        expiresAt,
+        scopes,
+      })),
+    },
+  ]);
+  const s = scope(app);
+  await store.ready(app);
+  const rules = [
+    {
+      id: "daily",
+      mode: "warn",
+      measure: "accepted",
+      limit: 10,
+      period: { calendar: "day", zone: "UTC" },
+    },
+  ];
+  await applyRules(operator, s, "restore-drill", 0, rules);
+  const definition = {
+    key: "report",
+    name: "Recovery",
+    class: "notification",
+    contractVersion: 1,
+    variables: { type: "object", properties: {}, additionalProperties: false },
+    defaultLocale: "fr",
+    translations: { fr: { subject: "Rapport", text: "Terminé" } },
+  };
+  await store.editV2(
+    { app, key: app.credentials[1] },
+    { action: "draft", revision: 0, definition },
+  );
+  const body = {
+    to: [{ address: "reader@example.org" }],
+    content: { subject: "Studio", text: "{{literal}} · تقرير" },
+  };
+  const key = randomToken(),
+    caller = { app, key: app.credentials[0] };
+  const receipt = await store.submitV2(caller, body, key);
+  assert.deepEqual(await store.submitV2(caller, body, key), receipt);
+  return async (pool, vault) => {
+    const db = await pool.connect();
+    try {
+      await db.query("begin read only;set local role hm_api");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+      const one = async (sql) => {
+        const result = await db.query(sql, [s]);
+        assert.equal(result.rowCount, 1);
+        return result.rows[0];
+      };
+      const stored = await one(
+        "select intent,receipt,fingerprint from hm_submission where scope=$1",
+      );
+      assert.equal(stored.intent, vault.tag(s, "intent", key));
+      assert.equal(stored.fingerprint, vault.tag(s, "v2-request", body));
+      assert.deepEqual(stored.receipt, receipt);
+      assert.deepEqual(
+        (await one("select rules from hm_rules where scope=$1 and revision=1"))
+          .rules,
+        rules,
+      );
+      assert.deepEqual(
+        (
+          await one(
+            "select definition from hm_design where scope=$1 and action='draft'",
+          )
+        ).definition,
+        definition,
+      );
+      await db.query("reset role;set local role hm_worker");
+      const job = await one(
+        "select id,v2,payload,payload_version from hm_message where scope=$1 and state='queued'",
+      );
+      assert.equal(job.id, receipt.recipients[0].messageId);
+      assert.equal(job.v2.submission, receipt.id);
+      const opened = vault.open(s, job.id, job.payload, job.payload_version);
+      assert.equal(opened.text, body.content.text);
+      assert.equal(opened.subject, body.content.subject);
+      assert.equal(opened.to.address, body.to[0].address);
+      await db.query("rollback");
+    } finally {
+      db.release(true);
+    }
+  };
+}
 async function checkRestoredRoles(restoredAdmin) {
   // Exercise the restored ACLs without enabling service connections.
   const acl = await restoredAdmin.connect();
@@ -488,6 +603,10 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.equal(await store.claim(app), undefined);
     assert.equal((await store.get(caller, first.id)).state, "queued");
     await control(operator, [app], ["resume", s, "1", "DRILL-2"]);
+    phase = "v2 snapshot preflight";
+    const verifyMessaging = await seedMessaging(store, operator);
+    await verifyMessaging(admin, vault);
+    phase = "snapshot accounting";
     const before = await observe(runtime, s, vault, id, tags);
     await inspect(admin, s, vault, pinned, before, seedMonth);
     assert(
@@ -882,6 +1001,9 @@ export async function restoreDrill({ container, admin, env, signal }) {
         from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
     assert(Object.values(target).every((value) => value === true));
     await checkRestoredRoles(restoredAdmin);
+    phase = "v2 receipt and encrypted queue";
+    await verifyMessaging(restoredAdmin, vault);
+    phase = "restored scope";
     assert.equal(
       (
         await restoredAdmin.query(

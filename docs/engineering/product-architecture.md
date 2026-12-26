@@ -2,7 +2,7 @@
 
 **Karar · M0-05.** Öneriyi altı mantıksal sorumluluk alanı olarak benimsiyoruz. HodeConnect tek kod tabanında çalışıyor. API ve işçi ayrı süreçler olabilir. Ürün uygulaması kendi veritabanı, kullanıcıları ve işlem kaydıyla HodeConnect’in dışında kalır. [Modül kararı](../decisions/0004-module-boundaries.md) bugünkü kod sınırlarını, [yol haritası](../roadmap/README.md) açık işleri gösterir.
 
-## M4e için önerilen ayrım
+## M4e ile sorumluluk ayrımı
 
 [Karar 0019](../decisions/0019-common-messaging.md#sorumluluk-sınırı) v2’de iki bağımsız yol tanımlar. Uygulama kendi doğruladığı konu ve gövdeyi doğrudan gönderebilir. İsterse HodeConnect’in şablon motorundan yararlanır. Her iki yol aynı kimlik, zarf, kuyruk ve teslimat hizmetini kullanır. Aşağıdaki tabloda yer alan katalog ve marka yayın koşulları bugünkü v1’i anlatır.
 

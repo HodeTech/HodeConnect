@@ -1,8 +1,8 @@
 # M4e · Ortak iletişim altyapısı ve esnek e-posta
 
-**26 Aralık 2026 · Geliştirme başladı.** İlk hedef, HodeConnect’in hiç tanımadığı bir uygulamanın kendi dilinde ve kendi verileriyle ilk işlemsel e-postasını gönderebilmesidir. Yeni uygulama, yeni bildirim türü, profil, alan, dil veya tasarım için HodeConnect kaynak kodunda değişiklik, SQL ile elle kayıt ya da yeni imaj derleme gerekmemeli. Bugünkü [v1 standardı](../../../integrations/README.md) geçerli. Bu sayfadaki v2 örnekleri tasarımdır.
+**26 Aralık 2026 · Yerel uygulama ve doğrulama.** İlk hedef, HodeConnect’in hiç tanımadığı bir uygulamanın kendi dilinde ve kendi verileriyle ilk işlemsel e-postasını gönderebilmesidir. Yeni uygulama, yeni bildirim türü, profil, alan, dil veya tasarım için HodeConnect kaynak kodunda değişiklik, SQL ile elle kayıt ya da yeni imaj derleme gerekmemeli. [Entegrasyon standardı](../../../integrations/README.md) iki sürümü ayırır. Aşağıdaki hedefleri [yerel kapsam ve açık kabul koşullarıyla](qualification.md#yerel-sonuçlar) birlikte okuyun.
 
-[Karar önerisi 0019](../../../decisions/0019-common-messaging.md) · [Kısıtların incelemesi](foundation.md) · [İçerik ve editör](content.md) · [API örnekleri ve teslimat](delivery.md) · [Kurulum ve işletim](experience.md) · [Kullanım raporları ve isteğe bağlı kotalar](usage.md) · [Geçiş ve doğrulama](qualification.md) · [T61–85](../../acceptance.md#m4e-plan)
+[Karar 0019](../../../decisions/0019-common-messaging.md) · [Kısıtların incelemesi](foundation.md) · [İçerik ve editör](content.md) · [API örnekleri ve teslimat](delivery.md) · [Kurulum ve işletim](experience.md) · [Kullanım raporları ve isteğe bağlı kotalar](usage.md) · [Geçiş ve doğrulama](qualification.md) · [T61–85](../../acceptance.md#m4e-plan)
 
 ## Temel hizmet
 
@@ -36,23 +36,23 @@
 
 | ID | Durum | Teslimat ve sorumlu | Senaryolar | Plan ve kanıt yeri |
 | --- | --- | --- | --- | --- |
-| M4e-01 | active | API ve ürün. Sınırlama envanteri, v1 uyumluluk tabanı, v2 zarfı, çözülen yetenekler ve hata sözlüğü | T03, T29, T38, T61, T62, T83, T85 | [Sözleşme](foundation.md) |
-| M4e-02 | active | Platform ve erişim. Kapsam, uygulama ilkeleri, gönderici, marka, yanıt hedefi ve devredilen yetki | T09, T49, T51, T61, T63, T83 | [Politikalar](foundation.md) |
-| M4e-03 | active | Veri ve platform. Sürümlü model, kalıcı izinler, eski veri geçişi, sınıf ve profil ayrımı | T17, T34, T37, T62, T64, T83 | [Veri geçişi](foundation.md) |
-| M4e-04 | active | Şablon ve API. Uygulamanın tanımladığı sözleşme, değişken şeması, uyumluluk ve bağımsız içerik sürümleri | T29, T33, T64, T65 | [Şablon](content.md) |
-| M4e-05 | active | İçerik ve UX. Dil seçimi, biçimlendirme, çeviri kapsamı, alternatif dil ve sağdan sola okuma | T33, T65, T66 | [Dil](content.md) |
-| M4e-06 | active | İçerik, veri ve teslimat. Metin, bileşen, HTML aktarımı, doğrudan içerik, hedef, görsel ve dosya | T03, T12, T19, T67, T68, T84 | [İçerik](content.md) |
-| M4e-07 | active | UX ve platform. Düzenleyici, yönetim API’si, önizleme, ortamlar arası yayın ve geri çekme | T37, T45, T64, T69, T74 | [Editör](content.md) |
-| M4e-08 | active | API ve istemci. Zarf denetimi, şablonsuz kabul, tekilleştirme, yalnız okuyan kabul sorgusu, iptal ve kurtarma | T01, T02, T05, T06, T62, T70, T83, T85 | [Gönderim](delivery.md) |
-| M4e-09 | active | Teslimat ve ürün. Çoklu alıcı, kopyalar, yanıt, zamanlama, sınırlı etiketler ve alıcı bazında sonuç | T07, T36, T68, T71 | [Alıcılar](delivery.md) |
-| M4e-10 | active | İşçi, sağlayıcı ve finans. Adil işleme, kota, maliyet, sürüm kontrolü, kanıt ve olay tüketimi | T08, T11, T15, T57, T72, T73, T84, T85 | [Teslimat](delivery.md) |
-| M4e-11 | active | Backend ve finans. Varsayılan kotasız kullanım, uygulama ve şablon kuralı, zaman pencereleri, uyarı, eşzamanlı uygulama | T11, T57, T79, T80 | [Kota motoru](usage.md) |
-| M4e-12 | active | Panel ve veri. Uygulama, şablon ve sürüm bazlı dönem analizi, detay, dışa aktarma ve kota yönetimi | T13, T45, T76, T79, T81, T82, T83 | [Kullanım merkezi](usage.md) |
-| M4e-13 | active | UX ve entegrasyon. Kurulum sihirbazı, geliştirici konsolu, örnek istemciler ve sentetik posta kutusu | T50, T58, T69, T74, T83, T84 | [Deneyim](experience.md) |
-| M4e-14 | active | Altyapı ve erişim. Tek kurulumdan çok uygulama işletimi, özel ağ, kimlik, bağımsız durdurma ve devir | T52, T54, T59, T63, T75 | [İşletim](experience.md) |
+| M4e-01 | local | API ve ürün. Sınırlama envanteri, v1 uyumluluk tabanı, v2 zarfı, çözülen yetenekler ve hata sözlüğü | T03, T29, T38, T61, T62, T83, T85 | [Sözleşme](foundation.md) |
+| M4e-02 | local | Platform ve erişim. Kapsam, uygulama ilkeleri, gönderici, marka, yanıt hedefi ve devredilen yetki | T09, T49, T51, T61, T63, T83 | [Politikalar](foundation.md) |
+| M4e-03 | local | Veri ve platform. Sürümlü model, kalıcı izinler, eski veri geçişi, sınıf ve profil ayrımı | T17, T34, T37, T62, T64, T83 | [Veri geçişi](foundation.md) |
+| M4e-04 | local | Şablon ve API. Uygulamanın tanımladığı sözleşme, değişken şeması, uyumluluk ve bağımsız içerik sürümleri | T29, T33, T64, T65 | [Şablon](content.md) |
+| M4e-05 | local | İçerik ve UX. Dil seçimi, biçimlendirme, çeviri kapsamı, alternatif dil ve sağdan sola okuma | T33, T65, T66 | [Dil](content.md) |
+| M4e-06 | local | İçerik, veri ve teslimat. Metin, bileşen, HTML aktarımı, doğrudan içerik, hedef, görsel ve dosya | T03, T12, T19, T67, T68, T84 | [İçerik](content.md) |
+| M4e-07 | local | UX ve platform. Düzenleyici, yönetim API’si, önizleme, ortamlar arası yayın ve geri çekme | T37, T45, T64, T69, T74 | [Editör](content.md) |
+| M4e-08 | local | API ve istemci. Zarf denetimi, şablonsuz kabul, tekilleştirme, yalnız okuyan kabul sorgusu, iptal ve kurtarma | T01, T02, T05, T06, T62, T70, T83, T85 | [Gönderim](delivery.md) |
+| M4e-09 | local | Teslimat ve ürün. Çoklu alıcı, kopyalar, yanıt, zamanlama, sınırlı etiketler ve alıcı bazında sonuç | T07, T36, T68, T71 | [Alıcılar](delivery.md) |
+| M4e-10 | local | İşçi, sağlayıcı ve finans. Adil işleme, kota, maliyet, sürüm kontrolü, kanıt ve olay tüketimi | T08, T11, T15, T57, T72, T73, T84, T85 | [Teslimat](delivery.md) |
+| M4e-11 | local | Backend ve finans. Varsayılan kotasız kullanım, uygulama ve şablon kuralı, zaman pencereleri, uyarı, eşzamanlı uygulama | T11, T57, T79, T80 | [Kota motoru](usage.md) |
+| M4e-12 | local | Panel ve veri. Uygulama, şablon ve sürüm bazlı dönem analizi, detay, dışa aktarma ve kota yönetimi | T13, T45, T76, T79, T81, T82, T83 | [Kullanım merkezi](usage.md) |
+| M4e-13 | local | UX ve entegrasyon. Kurulum sihirbazı, geliştirici konsolu, örnek istemciler ve sentetik posta kutusu | T50, T58, T69, T74, T83, T84 | [Deneyim](experience.md) |
+| M4e-14 | blocked | Altyapı ve erişim. Tek kurulumdan çok uygulama işletimi, özel ağ, kimlik, bağımsız durdurma ve devir | T52, T54, T59, T63, T75 | [İşletim](experience.md) |
 | M4e-15 | active | Destek, finans ve operasyon. Teslimat geçmişi, ölçümler, uyarılar ve gider uzlaştırması | T13, T23, T27, T28, T72, T73, T76 | [Tanı](experience.md) |
-| M4e-16 | planned | Test, UX ve operasyon. Bağımsız entegrasyon, yük, sürüm birlikte çalışması ve yalıtılmış kurtarma | T16, T17, T60, T62, T74, T77, T80, T82, T83, T84, T85 | [Doğrulama](qualification.md) |
-| M4e-17 | planned | Yayın ve ürün. Geçiş paketi, tanımlı yetenekler, kontrollü açılış, geri alma ve kanıt teslimi | T14, T19, T35, T75, T77, T78 | [Saha ayrımı](qualification.md) |
+| M4e-16 | blocked | Test, UX ve operasyon. Bağımsız entegrasyon, yük, sürüm birlikte çalışması ve yalıtılmış kurtarma | T16, T17, T60, T62, T74, T77, T80, T82, T83, T84, T85 | [Doğrulama](qualification.md) |
+| M4e-17 | blocked | Yayın ve ürün. Geçiş paketi, tanımlı yetenekler, kontrollü açılış, geri alma ve kanıt teslimi | T14, T19, T35, T75, T77, T78 | [Saha ayrımı](qualification.md) |
 
 ## Sıra ve sorumluluk sınırları
 
@@ -94,3 +94,5 @@ M4e-11 · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 g
 M4e-13 · [İlk inceleme sonrasında çeviri düzenleme, rol denetimi ve saat dilimi ayrımı güçlendirildi](experience.md)
 
 M4e-15 · [İkinci inceleme sonucunda ürün bağlantısı, alıcı takibi ve dönem raporu düzeltildi](experience.md)
+
+**M4e-16 · 26 Aralık 2026.** [Exercise two application clients, reporting and versioned restore](qualification.md)

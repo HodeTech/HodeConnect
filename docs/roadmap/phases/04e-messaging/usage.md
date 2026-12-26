@@ -2,6 +2,8 @@
 
 **M4e-11 ve M4e-12 · 26 Aralık 2026 · Plan.** [Faz](README.md) · [T79–82](../../acceptance.md#m4e-plan) · [Kabul ve teslimat](delivery.md) · [Operasyon](experience.md)
 
+Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar. Kullanım için [güncel sözleşme](../../../integrations/v2.md) ve [yerel kanıtlar](qualification.md#yerel-sonuçlar) esas alınır.
+
 **Yönetici ilk gün hiçbir kota girmeden kullanım görebilir.** Her yeni uygulama ve şablonda işletme kotası kapalı başlar. Sayaç toplama, alarm verme ve gönderimi sınırlama ayrı işlevlerdir. Uygulamayı devreye almak için zorunlu saniyelik, günlük, aylık, kişi başı veya maliyet kotası yoktur. Kuralın kapalı olması gönderme izni vermez.
 
 **Tasarım kuralı.** Hacim, bütçe, alıcı sıklığı, dönem veya uyarı yüzdesi için üretim kodu, SQL, form ve başlangıç verisine sabit iş limiti eklenmez. Yönetici kota açmadan taslağı kaydedebilir ve diğer koşulları karşılayan ürünü etkinleştirebilir. Kural tanımlamak, değiştirmek ve kaldırmak için dosya, komut satırı, yeniden başlatma veya uygulama yayını gerekmez. Kimlik ve teslimat kontrollerini geçen gönderim sırf kural tanımlı olmadığı için bekletilemez.

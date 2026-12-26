@@ -2,13 +2,15 @@
 
 **M4e-04…07 · Tasarım.** [Faz](README.md) · [Gönderim örnekleri](delivery.md) · [Mevcut v1 editörü](../../../integrations/template-library.md). Hedef, tasarımcı ve sunucu geliştiricisinin aynı çıktıyı üretebilmesidir.
 
+Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar. Kullanım için [güncel sözleşme](../../../integrations/v2.md) ve [yerel kanıtlar](qualification.md#yerel-sonuçlar) esas alınır.
+
 **Şablonsuz başlayabilirsiniz.** [Hazır içerikle gönderim](delivery.md#şablonsuz-gönderim) için aşağıdaki editör, parametre tanımı, dil eşleme ve yayın adımlarını atlayın. Uygulama konu ve gövdeyi kendi iş kurallarına göre hazırlar ve denetler. M4e-04, 05 ve 07 isteğe bağlı şablon hizmetini anlatır.
 
 ## M4e-04 · Uygulama kendi şablonunu tanımlar
 
-Bir uygulama **Şablonlar → Yeni şablon** yolundan veya yetkili yönetim API’sinden başlar. Boş taslak, hazır bileşenler, içeriksiz kopya ve HTML içe aktarma seçenekleri bulunur. Şablon sahibi ekranda sabitlenir. Kullanıcı tanımı ve sürümleri başka ortama aktarabilir. Kaynak ortamdaki erişim izni, bağlantı, gerçek örnek değerler ve gizli bilgi taşınmaz.
+**E-posta stüdyosu → Yeni şablon** veya [yönetim API’si](../../../integrations/v2.md#isteğe-bağlı-şablonlar) ile başlayın. Dil, konu, metin, HTML ve parametreleri düzenleyin. Bileşenler ve marka için tam tanım alanını kullanın. Başka ortama taşırken yalnız tasarım tanımını aktarın, hedefin ayrı kimliğiyle taslak açıp yeniden önizleyin ve yayımlayın. Erişim izni, bağlantı, gerçek örnekler ve sırlar kaynakta kalır.
 
-Örnek, bir ekibin yalnız Almanca başlattığı bildirimdir. İkinci bir ekip aynı adı farklı değişkenlerle kullanabilir. Aşağıdaki taslak şema örneği henüz servis tarafından kabul edilmez.
+Örnek, bir ekibin yalnız Almanca başlattığı bildirimdir. İkinci bir ekip aynı adı farklı değişkenlerle kullanabilir. Aşağıdaki nesneyi taslak isteğinin `definition` alanına koyun.
 
 ~~~json
 {
@@ -45,7 +47,7 @@ Bir uygulama **Şablonlar → Yeni şablon** yolundan veya yetkili yönetim API�
 - Parametre editöründe ad, tür, açıklama, zorunluluk, izinli değer, örnek, biçim, hassasiyet, kullanılabileceği bağlamlar ve sınırlar bulunur. Metin, sayı, tamsayı, mantıksal değer, enum, yerel tarih, zaman, para, nesne ve sınırlı liste desteklenir. Para birimini ve küçük birimi ürün belirler. Hesaplama, vergi, kullanıcı izni ve kimlik doğrulama uygulamadadır.
 - Şema yayımlanırken desteklenen türler, derinlik, veri boyu, dizi ve çıktı büyümesi ölçülür. Döngüsel veya dış referans, serbest çalıştırılabilir ifade ve tanınmayan kural reddedilir. Bilinmeyen alan atılmaz, tipler sessizce dönüştürülmez. Hata değişkenin yolunu ve beklenen türü gösterir. Gerçek değeri taşımaz.
 - Alanlar konu, ön başlık ve içerikte yeniden kullanılabilir. İsteğe bağlı bir alan yoksa tanımlanmış varsayılan veya koşullu blok kullanılır. `0`, `false` ve eksik veri ayrıdır. Kullanılmayan isteğe bağlı parametre uyarıdır. Zorunlu gösterim, örneğin bir son tarih, tüm geçerli dallarda doğrulanır. Özet ekranında uygulamanın hassas olarak işaretlediği alanları gizle. Metni inceleyerek kod veya kişisel veri arama.
-- Yeni sözleşme eskisiyle birlikte seçilebilir. Her sözleşme için bir etkin varsayılan içerik, ayrıca seçilebilir sabit sürümler bulunabilir. Keşif dökümü onaylı örneği ve şema özetini verir. İstemci seçtiği sürüm artık kabul edilmiyorsa kendiliğinden diğerine geçmez.
+- Yeni sözleşme eskisiyle birlikte seçilebilir. Her sözleşme için bir etkin içerik vardır. `contentVersion` gönderildiğinde etkin içerikle eşleşmelidir. Keşif dökümü onaylı örneği ve şema özetini verir. İstemci seçtiği sürüm artık kabul edilmiyorsa kendiliğinden diğerine geçmez.
 
 ## M4e-05 · Dil ve yerelleştirme
 

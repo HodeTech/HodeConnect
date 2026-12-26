@@ -135,3 +135,12 @@ Each example has a distinct synthetic operation ID. A second decision requires a
 Staff commands require an operation ID exactly when they change state. Profile, result and list queries omit it. A login may return 429 or 503 before redirecting.
 
 [Private panel image verification](../engineering/delivery.md#reproducible-checks) includes the Keycloak reader. Host build permissions do not change the client API or the access requirements for runtime credentials.
+
+## M4e
+
+`pnpm demo:portal` ile yalıtılmış oturum açın. Başlıktaki kapsamı kontrol edin. **Uygulamalar** bölümünde kapalı bir v2 taslağı açmak gönderim yetkisi vermez. Şablon ve işletme kotası isteğe bağlıdır. Ürünlere yönetim anahtarı vermeyin.
+
+- **E-posta stüdyosu** yerel geliştirmede kendi içeriğiniz veya yönetilen şablonunuz için [çalışan örnekleri](../integrations/v2.md) kullanır. Örnek adres ve veriyle deneyin. Kaydetmeden önce dili ve önizlemeyi, yayımlamadan önce sürümü kontrol edin. Gelişmiş tanımda değişken tipleri ve bileşenler bulunur. Çakışmada yaptığınız değişikliği güvenli yerde tutup son revizyonu okuyun. Deneme kutusunda yönetici alıcı durumunu yenileyebilir.
+- **Kullanım** ekranında başlangıç dahil, bitiş hariç UTC aralığını ve gruplama saat dilimini seçin. Kabul edilmiş grup, gönderilmiş grup veya dönem içindeki hareket sorularını ayırın. Uygulama karşılaştırması yetkili yöneticide görünür. Şablon satırından sözleşme ve içerik sürümüne inin. Etkinlik olmayan dönemleri grafikten saymayın. Eksik geçmişi sıfır kabul etmeyin. Dışa aktarmadan önce filtreleri uygulayın. CSV kapsamı seçili uygulamadır.
+- **Kural ekle veya düzenle** ile önce uyarının etkisini hesaplayın. Kuralın geçerli penceresi ve saat dilimini ayrıca inceleyin. Yalnız uygulanacak kural için engelleme seçin. Yetkili kapsam, gerekçe ve değişiklik özetini doğrulayın. Başka bir yönetici güncellediyse yeniden okuyun. Kuralı kaldırmak geçmiş kullanımı silmez. Sağlayıcının kapasitesi ve teknik korumalar devam eder.
+- **Mesaj takibi** için makbuzdaki ilgili alıcının kimliğini kullanın. Sağlayıcı kabulü ile son teslimi ayırın. Belirsiz işlemde yeni ileti üretmeden önce [durumu uzlaştırın](../integrations/events.md). Üretimde menü görünürlüğü rol, kurulum ve etkin kimliklere bağlıdır.

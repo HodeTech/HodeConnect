@@ -51,7 +51,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 
 ## M4e plan
 
-**26 Aralık 2026 · [M4e-01…17](phases/04e-messaging/README.md) · Planlandı.** T61–85, [önerilen v2 tasarımının](../decisions/0019-common-messaging.md) kabul ölçütleridir. Sonuç kaydı yoktur. [Deney yöntemini](phases/04e-messaging/qualification.md) kullan. Her sonuç için tarih, görev, inceleyen, revizyon, ortam, veri kümesi, ölçüm, eksik kanıt ve geri dönüş bağlantısını ekle. Teknik kabul, sağlayıcı uygunluğu ve canlı yayın kararlarını ayrı kaydet.
+**26 Aralık 2026 · [M4e-01…17](phases/04e-messaging/README.md) · Yerel kanıt.** T61–85, [v2 kararının](../decisions/0019-common-messaging.md) kabul ölçütleridir. [Senaryo bazında sonuçlar ve eksikler](phases/04e-messaging/qualification.md#yerel-sonuçlar). [Deney yöntemini](phases/04e-messaging/qualification.md) kullan. Her sonuç için tarih, görev, inceleyen, revizyon, ortam, veri kümesi, ölçüm, eksik kanıt ve geri dönüş bağlantısını ekle. Teknik kabul, sağlayıcı uygunluğu ve canlı yayın kararlarını ayrı kaydet.
 
 | Senaryo | Uygulanacak deney | Beklenen gözlem |
 | --- | --- | --- |
@@ -485,3 +485,5 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 **M4e-08 · 26 Aralık 2026.** T70–73 ve T79–80 için eşzamanlı kabul, iptal, teslimat ve tekrar [yerel doğrulaması](phases/04e-messaging/delivery.md).
 
 **M4e-12 · 26 Aralık 2026.** T74–76, T79–82 · [Kullanım merkezi](phases/04e-messaging/usage.md), [yerel stüdyo ve çoklu plan](phases/04e-messaging/experience.md). Sentetik kapsamda iki alıcı, tek gönderim, eşzamanlı karar ve yetki ayrımı doğrulandı. Gerçek ürün kabulü ve yük ölçümü ayrı tutulur.
+
+**M4e-16 · 26 Aralık 2026.** T61–85 yerel sonuçları [doğrulama kaydında](phases/04e-messaging/qualification.md#yerel-sonuçlar) ayrıldı. İki istemci ve iki ürün raporu geçti. Bağımsız deney ve saha kabulü açık.

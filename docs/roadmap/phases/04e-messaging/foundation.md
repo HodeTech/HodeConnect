@@ -1,6 +1,8 @@
 # Mevcut kısıtlar, yetkiler ve geçiş modeli
 
-**M4e-01…03 · 26 Aralık 2026 · Tasarım incelemesi.** [Faz](README.md) · [Karar önerisi](../../../decisions/0019-common-messaging.md) · [Kabul senaryoları](../../acceptance.md#m4e-plan). İnceleme tabanı `cd65a7c`. Aşağıda hedef olarak yazılan davranışlar uygulamaya eklenmedi.
+**M4e-01…03 · 26 Aralık 2026 · Tasarım incelemesi.** [Faz](README.md) · [Yerel karar](../../../decisions/0019-common-messaging.md) · [Kabul senaryoları](../../acceptance.md#m4e-plan). İnceleme tabanı `cd65a7c`. Aşağıda hedef olarak yazılan davranışlar uygulamaya eklenmedi.
+
+Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar. Kullanım için [güncel sözleşme](../../../integrations/v2.md) ve [yerel kanıtlar](qualification.md#yerel-sonuçlar) esas alınır.
 
 ## M4e-01 · Kısıtı hangi düzeye taşıyoruz?
 

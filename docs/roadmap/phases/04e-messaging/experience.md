@@ -2,6 +2,8 @@
 
 **M4e-13…15 · Tasarım.** [Faz](README.md) · [Yönetici kullanım ve kota ekranları](usage.md) · [Şablon yönetimi](content.md) · [Saha sınırı](qualification.md)
 
+Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar. Kullanım için [güncel sözleşme](../../../integrations/v2.md) ve [yerel kanıtlar](qualification.md#yerel-sonuçlar) esas alınır.
+
 ## M4e-13 · Aynı panelde kurulum
 
 [Mevcut Uygulamalar bölümünü](../../../../staff/applications.js) genişlet. Kapsam, ortam, erişim durumu ve son veri zamanı her ekranda görünür. Ana menüdeki **Kullanım** karşılaştırmayı açar. Uygulama ayrıntısında **Genel bakış, Bağlantı, Göndericiler, İçerik, Teslimat, Kullanım, Kotalar, Geçmiş** bulunur. Özet ve düzenleme aynı kural kaynağını okur.
