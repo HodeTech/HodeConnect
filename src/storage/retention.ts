@@ -6,9 +6,9 @@ const batch = 100;
 
 export async function expire(t: Tx) {
   const { db, s, now } = t;
-  const { rows } = await db.query<Row>(
-    `select ${columns} from hm_message where scope=$1 and
-  ((state in ('scheduled','queued','retry_wait') and deadline<=$2)
+  const { rows } = await db.query<Row & { content_revoked: boolean }>(
+    `select ${columns},content_revoked from hm_message where scope=$1 and
+  ((state in ('scheduled','queued','retry_wait') and (deadline<=$2 or content_revoked))
    or (state='dispatching' and (changed<=$3 or deadline<=$2)))
    order by deadline,id limit $4`,
     [s, now, new Date(+now - 60000), batch],
@@ -16,6 +16,7 @@ export async function expire(t: Tx) {
   for (const r of rows) {
     if (r.state === "dispatching")
       await move(t, r, "unknown", "reconciliation");
+    else if (r.content_revoked) await move(t, r, "failed", "policy");
     else await move(t, r, "expired", "expiry");
   }
   return rows.length;
@@ -23,7 +24,7 @@ export async function expire(t: Tx) {
 
 // An older event may follow a newer one when the wall clock moves backwards.
 // Only delete the contiguous eligible prefix, never skip over a retained row.
-export async function prune({ db, s, now, floor }: Tx, mixed = false) {
+export async function prune({ db, s, now, floor }: Tx) {
   await db.query(
     `delete from hm_asset where scope=$1 and id in (
     select id from hm_asset where scope=$1 and expires<=$2 order by expires,id limit $3
@@ -55,20 +56,27 @@ export async function prune({ db, s, now, floor }: Tx, mixed = false) {
   // Keep the entire v2 group cancellable while a sibling can still dispatch.
   const cutoff = new Date(+now - retentionDays * day);
   const messages = await db.query(
-    `with purge as (
-   select id from hm_message where scope=$1 and admitted<=$2
-   and (($4::boolean is false and v2 is null) or
-        (admitted<=$5 and changed<=$5 and (v2 is null or deadline<=$6)))
-   and state in ('delivered','bounced','complained','suppressed','failed','expired','cancelled')
-   order by admitted,id limit $3
- ) delete from hm_message m using purge p where m.scope=$1 and m.id=p.id`,
-    [s, new Date(+now - 30 * day), batch, mixed, cutoff, now],
+    `with candidates as (
+       select id, v2->>'submission' as grp from hm_message where scope=$1
+       and state in ('delivered','bounced','complained','suppressed','failed','expired','cancelled')
+       and ((v2 is null and admitted<=$2) or (v2 is not null and admitted<=$4 and changed<=$4 and deadline<=$5
+         and not exists (select from hm_message x where x.scope=$1 and x.v2 is not null
+           and x.v2->>'submission'=hm_message.v2->>'submission'
+           and (x.changed>$4 or x.deadline>$5 or x.admitted>$4 or x.state not in
+              ('delivered','bounced','complained','suppressed','failed','expired','cancelled')))))
+       order by admitted,id limit $3
+     ), removed as (
+       delete from hm_submission where scope=$1 and created<=$4 and receipt->>'id' in (select grp from candidates)
+       returning receipt->>'id' as grp
+     )
+     delete from hm_message where scope=$1 and
+       ((v2 is null and id in(select id from candidates where grp is null))
+       or (v2 is not null and v2->>'submission' in(select grp from removed)))`,
+    [s, new Date(+now - 30 * day), batch, cutoff, now],
   );
   await db.query(
     `delete from hm_submission where scope=$1 and intent in(
-      select intent from hm_submission x where scope=$1 and created<=$2
-      and not exists(select from hm_message m where m.scope=x.scope and m.v2 is not null
-                     and m.v2->>'submission'=x.receipt->>'id')
+      select intent from hm_submission where scope=$1 and created<=$2 and receipt is null
       order by created,intent limit $3)`,
     [s, cutoff, batch],
   );

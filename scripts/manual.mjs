@@ -63,7 +63,19 @@ function privateDir(path) {
 function run(tool, args, extra = {}) {
   return execFileSync(tool, args, {
     env: {
-      ...process.env,
+      HOME: process.env.HOME,
+      ...(tool === "gh"
+        ? {
+            GH_CONFIG_DIR: process.env.GH_CONFIG_DIR,
+            GH_TOKEN: process.env.GH_TOKEN,
+          }
+        : {}),
+      ...(tool === "docker"
+        ? {
+            DOCKER_HOST: process.env.DOCKER_HOST,
+            DOCKER_CONFIG: process.env.DOCKER_CONFIG,
+          }
+        : {}),
       PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -307,7 +319,9 @@ function verified(root, work) {
   authorize(evidence.plan, evidence.d, trust);
   return { ...evidence, signature, trust };
 }
-async function approve(root, work) {
+async function approve(root, work, signing) {
+  privateDir(signing);
+  requireProof(![root, work].includes(signing));
   requireProof(process.stdin.isTTY && process.stdout.isTTY);
   requireProof(!existsSync(join(work, "owner.signature")));
   const { d, plan, proof } = review(root, work);
@@ -329,7 +343,7 @@ async function approve(root, work) {
   }
   requireProof(fingerprint(review(root, work).d) === fingerprint(d));
   const key = run("age", ["--decrypt"], {
-    input: protectedFile(join(root, "owner.age")),
+    input: protectedFile(join(signing, "owner.age")),
     stdio: ["pipe", "pipe", "inherit"],
     timeout: 120000,
     maxBuffer: 8192,
@@ -349,6 +363,10 @@ async function approve(root, work) {
 // The host checks this again against its own pins before handing the same
 // decision and trust to deploy(). Only the PostgreSQL ledger consumes it.
 export function verifyManual(root, work) {
+  requireProof(
+    !existsSync(join(root, "owner.age")) &&
+      !existsSync(join(work, "owner.age")),
+  );
   const evidence = verified(root, work);
   requireProof(text(work, "ready") === fingerprint(evidence.d));
   return evidence;
@@ -376,13 +394,16 @@ export async function publish(root, work, out, api = github) {
 }
 async function main([mode, root, work, out, ...extra]) {
   process.umask(0o077);
-  requireProof(!extra.length && (mode === "publish") === (out !== undefined));
+  requireProof(
+    !extra.length &&
+      ["publish", "approve"].includes(mode) === (out !== undefined),
+  );
   switch (mode) {
     case "prepare":
       console.log("İmza bekleniyor", (await prepare(root, work)).operation);
       break;
     case "approve":
-      await approve(root, work);
+      await approve(root, work, out);
       console.log("Karar imzalandı. Henüz yayımlanmadı.");
       break;
     case "publish":

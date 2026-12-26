@@ -6,11 +6,17 @@ import { digest, type App } from "../access/registry.js";
 import type { Vault } from "../access/vault.js";
 import { type Tx, type Row, columns, move } from "./transaction.js";
 
-export function safetyTags(app: App, from: string, to: string, vault: Vault) {
+export function safetyTags(
+  app: App,
+  from: string,
+  to: string,
+  vault: Vault,
+  legacy = false,
+) {
   if (!app.sharedSafety) return [];
   const { project, sender, provider } = groups(app, from);
   return ["project/" + project, "sender/" + sender, "provider/" + provider].map(
-    (k) => vault.recipient("safety/" + k, to),
+    (k) => vault.recipient("safety/" + k, legacy ? to : to.toLowerCase()),
   );
 }
 export async function safety(t: Tx, tags: string[], deny = false) {

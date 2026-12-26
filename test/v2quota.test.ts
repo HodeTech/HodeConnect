@@ -96,7 +96,7 @@ test("calendar quotas include local midnight and end on the next local day acros
     period: { calendar: "day", zone: "America/New_York" },
   });
   await submit("first");
-  await assert.rejects(submit("other", "first"), {
+  await assert.rejects(submit("other", "FIRST"), {
     status: 429,
     retryAfter: 23 * 3600,
   });

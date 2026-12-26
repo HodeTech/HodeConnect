@@ -489,3 +489,5 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 **M4e-16 · 26 Aralık 2026.** T61–85 yerel sonuçları [doğrulama kaydında](phases/04e-messaging/qualification.md#yerel-sonuçlar) ayrıldı. İki istemci ve iki ürün raporu geçti. Bağımsız deney ve saha kabulü açık.
 
 **M4e-17 · 26 Aralık 2026 · Codex · `fe92c1e` sonrası.** T68, T74–78 ve T81–85 için [son yerel inceleme](phases/04e-messaging/qualification.md#yerel-sonuçlar) gönderim sınıfı, karantinadaki ekin geri okunması, çoklu bağlantı ayarları ve karma kullanım raporunu kapsar. [Entegrasyon rehberi](../integrations/README.md) güncellendi. Bağımsız kullanıcı, ağ, sürekli yük ve imzalı saha kabulü açık.
+
+**26 Aralık 2026 · Codex · M4e-01…17 · PR 7, `ee5fd1c` sonrası.** T61–85 için [yeniden doğrulama ve kararlar](phases/04e-messaging/review-7.md). T80 ortak sağlayıcı kapasitesi ile tek kapsamlı işletme kotalarını ayrı ölçer. Kapsamlar arası ortak işletme kotası kanıtlanmadı. T68 gerçek tarayıcı, T77 uzun yük ve T78 canlı yayın kabulü açık. Bu kayıt saha durumunu değiştirmez.

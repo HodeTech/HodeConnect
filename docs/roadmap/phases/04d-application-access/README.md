@@ -94,3 +94,5 @@ Aynı adımın görevleri birlikte teslim edilir. Her adımda sözleşme, kod, g
 **26 Aralık 2026 · M4d-04, M4d-05 ve M4d-13.** [Saha geçişi](production.md#saha-geçişi) üç tüneli, kimlik girişini ve belirli bir ana dönüş provasını izler. [PR 6 saha doğrulaması](../../acceptance.md#pr-6-field-checks) kapsamında otomatik yedekleme kapalı kaldı. Yayın onayı açık.
 
 **26 Aralık 2026 · M4d-13.** [İmzalı yönetim yayını](production.md#imzalı-yönetim-yayını) sahibin açık kararını, yerel paket doğrulamasını ve saha kaydını ayırır. Ürün kabulü açık.
+
+**26 Aralık 2026 · [PR 7 takibi](../04e-messaging/review-7.md).** [İmzalı yönetim yayını](production.md#imzalı-yönetim-yayını) için [güncel imzalama ve denetleyici adımlarını](../../../engineering/delivery.md) kullanın.

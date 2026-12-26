@@ -330,7 +330,10 @@ test("v2 catalog cursor includes contract and never leaks another scope or a dra
   const next = await (
     await edit({ action: "list", after: managed.nextCursor })
   ).json();
-  assert.deepEqual(next.templates, last.templates);
+  assert.deepEqual(
+    next.templates,
+    last.templates.map((x: object) => ({ ...x, publishedVersion: 1 })),
+  );
 });
 import { inspect } from "../src/messaging/scan.js";
 test("attachments stay quarantined across scanner outages", async (t) => {
@@ -339,8 +342,8 @@ test("attachments stay quarantined across scanner outages", async (t) => {
   const f = {
     name: "demo.pdf",
     type: "application/pdf",
-    data: Buffer.from("%PDF-synthetic").toString("base64"),
-    expiresAt: "2030-01-01T00:00:00Z",
+    data: Buffer.from("%PDF-synthetic\n%%EOF").toString("base64"),
+    expiresAt: new Date(Date.now() + 7200000).toISOString(),
   };
   const post = async () => a.call("/v2/assets", f);
   assert.equal((await (await post()).json()).state, "quarantine");
@@ -353,18 +356,31 @@ test("attachments stay quarantined across scanner outages", async (t) => {
     (await inspect(pool, a.app, vault, async () => false)).state,
     "revoked",
   );
-  await post();
+  const { assetId } = await (await post()).json();
+  const mail = { ...msg, attachments: [{ assetId }] };
+  assert.equal((await a.call(path, mail, randomToken())).status, 422);
   assert.equal(
     (
       await inspect(
         pool,
         a.app,
         vault,
-        async (b) => b.toString() === "%PDF-synthetic",
+        async (b) => b.toString() === "%PDF-synthetic\n%%EOF",
       )
     ).state,
     "ready",
   );
+  assert.equal(
+    (
+      await a.call(
+        path,
+        { ...mail, attachments: [{ assetId, inline: true }] },
+        randomToken(),
+      )
+    ).status,
+    422,
+  );
+  assert.equal((await a.call(path, mail, randomToken())).status, 202);
 });
 import { releaseArtifacts } from "../src/delivery/canary.js";
 test("direct transport proof binds application and policy with no synthetic template", async (t) => {
@@ -628,6 +644,7 @@ test("v2 long scheduling keeps a cancelled sibling, original receipt and expiry 
   now += 14 * day;
   await store.sweep(app);
   assert.deepEqual(await store.lookupV2(caller, key, false), receipt);
+  assert.equal((await store.lookupV2(caller, key, true)).results.length, 2);
   now += 32 * day;
   await store.sweep(app);
   await assert.rejects(store.lookupV2(caller, key, false), { status: 404 });
@@ -836,4 +853,103 @@ test("M4e-16 | two products reconcile 265 sent, 261 delivered across editions an
       .total.sent,
     25,
   );
+});
+
+test("new v2 intents use the admission clock after waiting and bound the entire batch", async (t) => {
+  const { app, call } = await setup(t);
+  const caller = { app, key: app.credentials[0]! };
+  const now = Date.parse("2027-01-01T00:00:00Z");
+  function delayed() {
+    let reads = 0;
+    return new Store(pool, vault, () => (++reads <= 2 ? now : now + 10000));
+  }
+  await assert.rejects(
+    delayed().submitV2(
+      caller,
+      { ...msg, sendAt: "2027-01-01T00:00:05Z" },
+      randomToken(),
+    ),
+    { status: 422 },
+  );
+  const receipt = await delayed().submitV2(caller, msg, randomToken());
+  assert.equal(receipt.expiresAt, "2027-01-01T01:00:10Z");
+  for (const field of ["sendAt", "expiresAt"])
+    assert.equal(
+      (
+        await call(
+          path,
+          { ...msg, [field]: "9999-01-01T00:00:00Z" },
+          randomToken(),
+        )
+      ).status,
+      422,
+    );
+  const to = Array.from({ length: 129 }, (_, i) => ({
+    address: "copy" + i + "@example.org",
+  }));
+  assert.equal((await call(path, { ...msg, to }, randomToken())).status, 422);
+  assert.equal(
+    (
+      await call(
+        path,
+        {
+          to: to.slice(1),
+          content: { subject: "Hello", text: "x".repeat(18000) },
+        },
+        randomToken(),
+      )
+    ).status,
+    413,
+  );
+});
+test("template writes replay by operation and expose the credential actor in history", async (t) => {
+  const { app, store } = await setup(t);
+  const c = { app, key: app.credentials[1]! };
+  const save = {
+    operation: crypto.randomUUID(),
+    action: "draft",
+    revision: 0,
+    definition: fixture,
+  };
+  const first = await store.editV2(c, save);
+  assert.deepEqual(await store.editV2(c, save), first);
+  await assert.rejects(store.editV2(c, { ...save, revision: 1 }), {
+    status: 409,
+  });
+  const history = await store.editV2(c, {
+    action: "history",
+    key: fixture.key,
+    contractVersion: fixture.contractVersion,
+  });
+  assert.ok(
+    "history" in history &&
+      history.history?.length === 1 &&
+      history.history[0].actor,
+  );
+});
+
+test("v2 validation reads through a stream row lock but refuses a pending policy change", async (t) => {
+  const { app, call } = await setup(t);
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
+    const row = await db.query(
+      "select scope from hm_stream where scope=$1 for update",
+      [scope(app)],
+    );
+    assert.equal(row.rowCount, 1);
+    // Bound a regression to the database timeout, including on slower runners.
+    await db.query("set local idle_in_transaction_session_timeout='10s'");
+    assert.equal((await call(path + "/validate", msg)).status, 200);
+    await db.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
+      scope(app),
+    ]);
+    assert.equal((await call(path + "/validate", msg)).status, 503);
+  } finally {
+    await db.query("rollback");
+    db.release();
+  }
 });

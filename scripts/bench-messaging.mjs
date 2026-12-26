@@ -19,6 +19,7 @@ const reports = new Pool({
   max: readers,
 });
 async function measure(name, goal, run) {
+  await Promise.all(Array.from({ length: readers }, (_, i) => run(i)));
   const times = [];
   const started = performance.now();
   await Promise.all(
@@ -45,6 +46,8 @@ async function measure(name, goal, run) {
       met: percentile(0.95) <= goal,
     }),
   );
+  if (process.env.HC_BENCH_ENFORCE === "1")
+    assert(percentile(0.95) <= goal, "Benchmark target missed");
 }
 try {
   for (const [pool, role] of [
@@ -98,8 +101,8 @@ try {
       scope(app),
     ]);
     await session.query(
-      `insert into hm_design(scope,name,contract,revision,content,action,definition)
-    select $1,'mail-'||n,1,r,1,case r when 1 then 'draft' else 'publish' end,
+      `insert into hm_design(scope,name,contract,revision,content,action,actor,definition)
+    select $1,'mail-'||n,1,r,1,case r when 1 then 'draft' else 'publish' end,'benchmark',
     jsonb_build_object('name','Report','key','mail-'||n,'contractVersion',1,'class','notification','defaultLocale','en','translations','{"en":{"subject":"Report","text":"Body"}}'::jsonb,'variables','{"type":"object","properties":{},"additionalProperties":false}'::jsonb)
     from generate_series(1,10000) n,generate_series(1,2) r`,
       [scope(app)],
@@ -108,6 +111,7 @@ try {
   } finally {
     session.release(true);
   }
+
   await measure("first page of 10000 published designs", 400, async () => {
     const page = await store.templatesV2({ app, key: app.credentials[0] });
     assert.equal(page.templates.length, 50);

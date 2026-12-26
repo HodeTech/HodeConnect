@@ -32,8 +32,13 @@ import { edit, catalog, upload } from "../messaging/library.js";
 import { submitV2, lookup, routePin } from "../messaging/submission.js";
 export class Store extends Transactions {
   submitV2(c: Caller, raw: unknown, key?: string, parent?: string) {
-    return this.authorized(c, "messages.write", (t, paused) =>
-      submitV2(t, c, this.vault, this.clock, paused, raw, key, parent),
+    return this.authorized(
+      c,
+      "messages.write",
+      (t, paused) =>
+        submitV2(t, c, this.vault, this.clock, paused, raw, key, parent),
+      false,
+      !key,
     );
   }
   lookupV2(c: Caller, key: string, cancel: boolean) {
@@ -41,9 +46,8 @@ export class Store extends Transactions {
       c,
       cancel ? "messages.cancel" : "messages.read",
       (t) => lookup(t, c, this.vault, key, cancel),
-      // The lookup spans both intent tables. Serialize it with admissions
-      // and cancellation barriers to avoid inconsistent statement snapshots.
-      true,
+      false,
+      !cancel,
     );
   }
 
@@ -52,12 +56,27 @@ export class Store extends Transactions {
     query?: Parameters<typeof catalog>[2],
     item?: Parameters<typeof catalog>[4],
   ) {
-    return this.authorized(c, "messages.write", (t) =>
-      catalog(t, c, query, false, item),
+    return this.authorized(
+      c,
+      "messages.write",
+      (t) => catalog(t, c, query, false, item),
+      false,
+      true,
     );
   }
   editV2(c: Caller, op: unknown) {
-    return this.authorized(c, "templates.manage", (t) => edit(t, c, op));
+    const read =
+      op &&
+      typeof op === "object" &&
+      "action" in op &&
+      ["list", "history", "version", "preview"].includes(String(op.action));
+    return this.authorized(
+      c,
+      "templates.manage",
+      (t) => edit(t, c, op),
+      false,
+      !!read,
+    );
   }
   uploadV2(c: Caller, op: unknown) {
     return this.authorized(c, "messages.write", (t) =>
@@ -245,7 +264,7 @@ export class Store extends Transactions {
   async sweep(app: App) {
     const resolved = await this.maintain(app, expire);
     this.obs?.sweep(app, "resolved", resolved);
-    const counts = await this.maintain(app, (t) => prune(t, !!app.messaging));
+    const counts = await this.maintain(app, (t) => prune(t));
     this.obs?.sweep(app, "events", counts.events);
     this.obs?.sweep(app, "messages", counts.messages);
     if (this.vault.version) {

@@ -41,7 +41,18 @@ const server = panel({ cert, key }, "https://localhost", null, null, pages);
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 try {
-  assert.equal(pages.size, 8);
+  assert.deepEqual([...pages.keys()].sort(), [
+    "/",
+    "/applications.js",
+    "/editor.js",
+    "/portal.css",
+    "/portal.js",
+    "/shell.js",
+    "/studio.js",
+    "/style.css",
+    "/tasks.js",
+    "/usage.js",
+  ]);
   assert.ok(
     !pages.has("/app.js") &&
       !pages.get("/").bytes.toString().includes('type="password"'),

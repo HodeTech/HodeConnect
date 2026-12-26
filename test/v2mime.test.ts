@@ -53,7 +53,7 @@ test("M4e-06 | one SES envelope, explicit visible To/Cc and unchanged decoded MI
   const transport = new SesTransport(route, async (cmd) => {
     sent++;
     assert.deepEqual(cmd.input.Destination, { ToAddresses: [mail.to.address] });
-    assert.deepEqual(cmd.input.ReplyToAddresses, [route.support]);
+    assert.equal(cmd.input.ReplyToAddresses, undefined);
     const raw = Buffer.from(cmd.input.Content!.Raw!.Data!).toString("ascii");
     assert(!raw.includes(mail.to.address));
     assert(!/^Bcc:/im.test(raw));

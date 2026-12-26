@@ -1,5 +1,10 @@
 import { z } from "zod";
 import type { App } from "../access/registry.js";
+// Bounds one admission and the lifetime of encrypted material, independently
+// of operator-configured usage quotas.
+export const horizonSeconds = 90 * 86400;
+export const envelopeLimit = 128;
+export const batchBytes = 2 * 1024 * 1024;
 export const slug = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 export const header = z
   .string()
@@ -9,7 +14,7 @@ export const settings = z.strictObject({
   revision: z.int().positive(),
   defaultProfile: slug.optional(),
   defaultAddress: z.email().optional(),
-  validitySeconds: z.int().positive().optional(),
+  validitySeconds: z.int().positive().max(horizonSeconds).optional(),
   copies: z.boolean(),
   schedule: z.boolean(),
   managed: z.boolean(),
@@ -30,13 +35,13 @@ export const settings = z.strictObject({
 export function assertSettings(a: App) {
   const v = a.messaging;
   if (!v) return;
-  if (v.assets && a.route.type !== "sink")
+  if (v.assets && (a.route.type !== "sink" || a.environment !== "development"))
     throw new Error("Attachments require qualified transport");
   const seen = new Set<string>();
   for (const x of v.senders) {
     const aliases =
       "aliases" in a.route ? a.route.aliases?.[x.transport] : undefined;
-    const id = JSON.stringify([x.profile, x.address]);
+    const id = JSON.stringify([x.profile, x.address.toLowerCase()]);
     if (
       seen.has(id) ||
       !(x.address === a.from[x.transport] || aliases?.includes(x.address)) ||

@@ -61,6 +61,22 @@ const examples = Object.fromEntries(
       rules: [],
     },
     { action: "designRead", op: { action: "list" } },
+    {
+      action: "designWrite",
+      confirm: scope,
+      reason: "OPS-35",
+      op: { action: "publish", key: "report", contractVersion: 1, revision: 1 },
+    },
+    {
+      action: "trialSend",
+      confirm: scope,
+      reason: "OPS-36",
+      intent: target,
+      body: {
+        to: [{ address: "reader@example.org" }],
+        content: { subject: "Report", text: "Ready" },
+      },
+    },
     { action: "profile" },
     { action: "members", status: "all", search: "" },
     { action: "approvals" },

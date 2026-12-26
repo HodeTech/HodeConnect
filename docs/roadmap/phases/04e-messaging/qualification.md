@@ -1,6 +1,6 @@
 # Doğrulama, geçiş ve geri alma
 
-**M4e-16 ve M4e-17 · 26 Aralık 2026 · Kanıt planı.** [Faz](README.md) · [T61–85](../../acceptance.md#m4e-plan). Aşağıdakiler yapılacak deneylerdir. Ölçüm, saha onayı veya uygulanmış v2 davranışı olarak kullanılmaz.
+**M4e-16 ve M4e-17 · 26 Aralık 2026 · Kanıt planı.** [Faz](README.md) · [T61–85](../../acceptance.md#m4e-plan). İlk iki bölüm hedef senaryoları tanımlar. [Yerel sonuçlar](#yerel-sonuçlar) ve [PR 7 incelemesi](review-7.md) uygulama kanıtıdır. Canlı kullanım için kalan şartlar ayrıca izlenir.
 
 ## M4e-16 · Kabul için deney düzeni
 

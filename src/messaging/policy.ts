@@ -1,3 +1,4 @@
+import { activeAt, rules } from "./quota.js";
 import { Problem } from "../messages/model.js";
 import { scope, type App, type Caller } from "../access/registry.js";
 import { binding, specFor } from "../access/binding.js";
@@ -52,6 +53,9 @@ export async function describeV2(t: Tx, c: Caller) {
       [t.s],
     )
   ).rows[0];
+  const active = rules
+    .parse(r?.rules ?? [])
+    .filter((rule) => activeAt(rule, t.now));
   return {
     apiVersion: 2,
     scope: scope(c.app),
@@ -74,9 +78,9 @@ export async function describeV2(t: Tx, c: Caller) {
     retentionDays,
     quota: {
       revision: r?.revision ?? 0,
-      mode: r?.rules?.some((x: { mode: string }) => x.mode === "enforce")
+      mode: active.some((x) => x.mode === "enforce")
         ? "enforce"
-        : r?.rules?.length
+        : active.length
           ? "warn"
           : "off",
     },

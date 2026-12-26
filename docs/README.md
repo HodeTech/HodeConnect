@@ -2,7 +2,7 @@
 
 **[Uygulama entegrasyon standardı](integrations/README.md)** · [Şablon oluşturma](integrations/template-library.md) · [Hata yönetimi](integrations/operations.md) · [Gözlemlenebilirlik](integrations/observability.md) · [Özel ağ ve mTLS](integrations/network.md) · [Ürün teslim formu](integrations/template.md) · [Olaylar ve kurtarma](integrations/events.md)
 
-**[M4e planı](roadmap/phases/04e-messaging/README.md)** · [Kullanım raporları ve yönetilebilir kotalar](roadmap/phases/04e-messaging/usage.md) · [İçerik ve diller](roadmap/phases/04e-messaging/content.md) · [Önerilen v2 API](roadmap/phases/04e-messaging/delivery.md) · [Kabul ölçütleri](roadmap/acceptance.md#m4e-plan)
+**[M4e yerel uygulaması](roadmap/phases/04e-messaging/README.md)** · [Kullanım raporları ve yönetilebilir kotalar](roadmap/phases/04e-messaging/usage.md) · [İçerik ve diller](roadmap/phases/04e-messaging/content.md) · [V2 entegrasyon rehberi](integrations/v2.md) · [Kabul ölçütleri](roadmap/acceptance.md#m4e-plan)
 
 **[M4d yerel uygulama ve saha kabulü](roadmap/phases/04d-application-access/README.md)** · [Uygulama ve Erişim Yönetimi](roadmap/phases/04d-application-access/portal.md) · [Hetzner ve kimlik](roadmap/phases/04d-application-access/infrastructure.md) · [DNS ve sağlayıcı seçimi](roadmap/phases/04d-application-access/providers.md) · [Kabul](roadmap/phases/04d-application-access/qualification.md)
 

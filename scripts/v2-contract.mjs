@@ -3,7 +3,7 @@ import { z } from "zod";
 import { parse } from "yaml";
 import { request } from "../dist/src/messaging/submission.js";
 import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
-import { definition } from "../dist/src/messaging/content.js";
+import { definition, direct } from "../dist/src/messaging/content.js";
 const v1 = parse(readFileSync("contracts/openapi.yaml", "utf8")).components;
 const schema = (s) => {
   const out = z.toJSONSchema(s, { io: "input", unrepresentable: "any" });
@@ -21,6 +21,15 @@ const str = { type: "string" },
   array = (items) => ({ type: "array", items });
 const json = (s) => ({ content: { "application/json": { schema: s } } });
 const submission = schema(request);
+submission.description =
+  "At most 128 recipients across all lists and 2 MiB aggregate sealed input. Timestamps use UTC seconds within 90 days of admission. Supply expiresAt unless discovery reports validitySeconds.";
+submission.examples = [
+  {
+    to: [{ address: "reader@example.org" }],
+    content: { subject: "Report", text: "Ready" },
+    expiresAt: "2027-01-01T01:00:00Z",
+  },
+];
 submission.oneOf = [{ required: ["content"] }, { required: ["template"] }];
 submission.properties.content.anyOf = [
   { required: ["text"] },
@@ -121,9 +130,48 @@ const catalog = object(
   },
   { nextCursor: queryFields.after },
 );
-const common = (name) => ({
-  $ref: "./openapi.yaml#/components/schemas/" + name,
-});
+const common = ref;
+const managed = structuredClone(catalog);
+const summary = managed.properties.templates.items;
+summary.properties.action = {
+  enum: ["draft", "publish", "disable", "archive"],
+};
+summary.properties.publishedVersion = { oneOf: [number, { type: "null" }] };
+summary.required.push("publishedVersion");
+const stamp = { type: "string", format: "date-time" };
+const preview = schema(direct);
+preview.required.push("locale");
+preview.anyOf = [{ required: ["text"] }, { required: ["html"] }];
+const library = {
+  oneOf: [
+    managed,
+    preview,
+    object({
+      history: array(
+        object({
+          revision: number,
+          content: number,
+          actor: str,
+          action: summary.properties.action,
+          recorded: stamp,
+        }),
+      ),
+      more: boolean,
+    }),
+    object({ definition: ref("Design") }),
+    object({
+      key: slug,
+      contractVersion: number,
+      contentVersion: number,
+      revision: number,
+      action: summary.properties.action,
+    }),
+  ],
+};
+const errors =
+  "bad_request unauthenticated forbidden missing cursor_expired conflict too_late oversized unsupported_media invalid_message quota_exceeded quota_request_too_large sender_unavailable template_unavailable invalid_asset asset_unavailable locale_unavailable contract_changed cancelled throttled unavailable".split(
+    " ",
+  );
 const data = {
   openapi: "3.1.0",
   info: { title: "HodeConnect email", version: "2.0.0" },
@@ -139,14 +187,40 @@ const data = {
       Selection: selection,
       Catalog: catalog,
       Intent: { ...object({ key: key.schema }), additionalProperties: false },
-      Problem: object({ code: str, requestId: str }, { field: str }),
+      Problem: {
+        ...object({ code: { enum: errors }, requestId: str }, { field: str }),
+        additionalProperties: false,
+      },
+      TemplateResult: library,
       TemplateCommand: schema(actions),
-      Asset: schema(asset),
+      Asset: {
+        ...schema(asset),
+        description:
+          "Development sink only. The full base64 JSON body must fit 32 KiB. Match filename extension and signature to the media type. Expiry must be in the future and at most 90 days away.",
+      },
       Design: schema(definition),
     },
   },
   paths: {},
 };
+// Bundle the reachable v1 response components for offline consumers.
+function bundle(name) {
+  if (Object.hasOwn(data.components.schemas, name)) return;
+  const entry = v1.schemas[name];
+  if (!entry) throw new Error("Missing response " + name);
+  data.components.schemas[name] = entry;
+  for (const [, child] of JSON.stringify(entry).matchAll(
+    /#\/components\/schemas\/(\w+)/g,
+  ))
+    bundle(child);
+}
+bundle("Message");
+bundle("EventPage");
+const translations = data.components.schemas.Design.properties.translations;
+translations.minProperties = 1;
+translations.additionalProperties.anyOf = ["blocks", "text", "html"].map(
+  (k) => ({ required: [k] }),
+);
 for (const operation of data.components.schemas.TemplateCommand.anyOf ??
   data.components.schemas.TemplateCommand.oneOf) {
   if (operation.properties.definition)
@@ -176,6 +250,16 @@ function add(path, id, right, res = {}, body, params = []) {
       },
     },
   };
+  for (const status of [400, 401, 403, 404, 409, 410, 413, 415, 422, 429, 503])
+    entry.responses[status] = { $ref: "#/components/responses/Error" };
+  if (id === "capabilities")
+    entry.responses[200].headers = {
+      "X-HodeConnect-Probe": {
+        description: "UUID issued for pending and echoed on completion",
+        schema: v1.parameters.Probe.schema.oneOf[1],
+      },
+    };
+  data.components.responses = { Error: entry.responses.default };
   if (body) entry.requestBody = { required: true, ...json(ref(body)) };
   data.paths["/v2/" + path] = { [method]: entry };
 }
@@ -196,7 +280,19 @@ add(
       scope: v1.schemas.Scope,
       credentialExpiresAt: { type: "string", format: "date-time" },
       policyRevision: number,
-      rights: array(str),
+      rights: {
+        ...array({
+          enum: [
+            "messages.write",
+            "messages.read",
+            "messages.cancel",
+            "events.read",
+            "templates.manage",
+          ],
+        }),
+        minItems: 1,
+        uniqueItems: true,
+      },
       content: array({ enum: ["direct", "template"] }),
       senders: array(
         object(
@@ -218,10 +314,20 @@ add(
         mode: { enum: ["off", "warn", "enforce"] },
       }),
     },
-    { defaultProfile: slug, defaultAddress: str, validitySeconds: number },
+    {
+      defaultProfile: slug,
+      defaultAddress: str,
+      validitySeconds: { ...number, maximum: 7776000 },
+    },
   ),
   undefined,
-  [{ in: "header", name: "X-HodeConnect-Probe", schema: str }],
+  [
+    {
+      ...v1.parameters.Probe,
+      description:
+        "Start with pending, then repeat capabilities with the returned UUID using the same credential.",
+    },
+  ],
 );
 add("templates", "templates", "messages.write", ref("Catalog"), undefined, [
   query("q", queryFields.q),
@@ -242,14 +348,18 @@ add(
   "template-library",
   "library",
   "templates.manage",
-  { type: "object" },
+  ref("TemplateResult"),
   "TemplateCommand",
 );
 add(
   "assets",
   "upload",
   "messages.write, qualified asset handling",
-  object({ assetId: str, state: str, expiresAt: str }),
+  object({
+    assetId: { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" },
+    state: { const: "quarantine" },
+    expiresAt: stamp,
+  }),
   "Asset",
 );
 add("messages", "submit", "messages.write", ref("Receipt"), "Submission", [

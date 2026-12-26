@@ -25,7 +25,12 @@ export function fleet(raw: unknown, observations: unknown) {
   const inputs = z.array(product).nonempty().parse(raw);
   const actual = z.array(observation).length(inputs.length).parse(observations);
   const used = new Set<string>();
-  const reserved = new Set<string>();
+  const reserved = new Map<string, string>();
+  const reserve = (host: string, role: string) => {
+    if (reserved.has(host) && reserved.get(host) !== role)
+      throw new Error("Installation collision: control hostname");
+    reserved.set(host, role);
+  };
   const capacity = new Map<string, string>();
   const unique = (k: string, x: string | number) => {
     const id = k + "/" + x;
@@ -51,10 +56,10 @@ export function fleet(raw: unknown, observations: unknown) {
       const scope = planData.scopes[0]!;
       const host = "api." + planData.domain;
       if (host.length > 253) throw new Error("Invalid product hostname");
-      reserved.add(planData.domain);
-      reserved.add(planData.monitor);
-      reserved.add(new URL(planData.issuer).hostname);
-      for (const d of planData.destinations ?? []) reserved.add(d.domain);
+      reserve(planData.domain, "domain");
+      reserve(planData.monitor, "monitor");
+      reserve(new URL(planData.issuer).hostname, "issuer");
+      for (const d of planData.destinations ?? []) reserve(d.domain, "domain");
       for (const n of Object.values(metrics))
         if (n !== undefined) unique("port", n);
       for (const [key, value] of Object.entries({

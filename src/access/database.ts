@@ -61,7 +61,7 @@ function permissions(role: Role): Record<string, Permissions> {
   if (role === "operator")
     return {
       rules: ["*", "*"],
-      asset: ["scope id state expires", "", "state"],
+      asset: [],
       stream: ["scope"],
       probe: ["*", "scope generation credential certificate"],
       binding: [
@@ -91,7 +91,7 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
     design: [api || worker ? "*" : "", api ? "*" : ""],
     asset: [
       api || worker ? "*" : "",
-      all ? "*" : api ? "scope id expires payload version" : "",
+      all ? "*" : api ? "scope id expires payload version created" : "",
       all ? "state" : "",
       worker,
     ],

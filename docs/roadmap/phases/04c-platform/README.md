@@ -78,3 +78,5 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 **25 Aralık 2026 · M4c-02…10.** [PR 4 takip çalışması](../04d-application-access/pr4-review.md) personel yetkilerini, denetim arşivini, panel oturumlarını ve imaj kontrolünü güncelledi. [Sahada uygulanacak prosedür](delivery.md) bağımsız doğrulama gerektirir.
 
 **M4c-03, M4c-08, M4c-09 · 25 Aralık 2026.** [Tek yetkili işletim seçeneği](../04d-application-access/production.md#tek-yetkili-işletim) ayrı bir imzalı planla etkinleştirilebilir. Varsayılan iki imza koşulu korunur.
+
+**26 Aralık 2026 · [PR 7 takibi](../04e-messaging/review-7.md).** [İmaj provası](delivery.md) M4e ile birlikte on portal dosyasını içerik ve türleriyle karşılaştırır.

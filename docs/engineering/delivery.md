@@ -27,6 +27,7 @@ Pin the [required checks](https://docs.github.com/en/rest/branches/branch-protec
 | Directory | Contents |
 | --- | --- |
 | `PINS` | Read-only `machine` for [bind](../../src/platform/plan.ts), `owner.key` (public Ed25519 PEM), `before.snapshot` (64 lowercase hex characters) from a verified off-host restore and `position.json` with positive `sequence` and `previous` (last observed image hex or JSON null on first install). Reconcile any unresolved attempt before assigning the next sequence. Only the owner's signing device holds `owner.age`, the passphrase-encrypted release key. Store recovery material independently. |
+| `SIGNING` | Separate private directory on the owner device, mode `0700`. Contains only the encrypted `owner.age` signing key, mode `0600`. Keep it outside controller pins, package, host and transfer trees. |
 | `WORK` | Fresh package directory containing `plan`, `registry` equal to `[]`, `stage.json` and `checks.json`. The last file has four positive integers. `pullRequest` identifies the merged PR, `run` the development push verification, `verification` the main push verification and `attempt` the latter's run attempt. |
 | `OUT` | Private transfer area. Each published sequence gets an exclusive directory. Only a complete directory containing a matching `ready` marker can be checked on the host. |
 
@@ -36,11 +37,23 @@ Pin the [required checks](https://docs.github.com/en/rest/branches/branch-protec
 umask 077
 ulimit -c 0
 pnpm release:publish prepare "$PINS" "$WORK"
-pnpm release:publish approve "$PINS" "$WORK"
+pnpm release:publish approve "$PINS" "$WORK" "$SIGNING"
 pnpm release:publish publish "$PINS" "$WORK" "$OUT"
 ```
 
 4. Transfer only the resulting numbered directory over the administrative VPN. Keep it read-only to the receiver after transfer. Use the trusted controller on the host to run `node scripts/manual.mjs verify "$HOST_PINS" "$INCOMING"`. The destination needs no private signing key or GitHub access. Reload the same directory through `verifyManual` immediately before handing its `plan`, `d` and `trust` to [deploy](../../scripts/deploy.mjs) with a verified migration-owner connection and the host supervisor. Only the database ledger consumes a decision. A valid package alone cannot unlock panel writes. Never feed the transfer directory to the hosted workflow's activation watcher.
+   **Supervisor contract.** Management verification checks the transfer. The site supplies a trusted supervisor to `deploy`. Do not run without this integration. For each phase require independent, fresh evidence bound to the signed decision. Use [receipt](../../scripts/pull.mjs) to check each proof before returning from the supervisor. Never accept a proof supplied by the incoming application. Use unique per-operation files, written atomically by the trusted host. Reject missing, stale, repeated, mismatched or incomplete results. The hosted watcher uses a different authorization path.
+
+   | Phase in [deployment order](../../scripts/deploy.mjs) | Required host evidence |
+   | --- | --- |
+   | Every phase | Match `operation`, `phase`, `image`, `plan` and numeric `sequence`. Require `result="passed"`, `send=false` and `writable=false`. Keep delivery off. |
+   | `preflight` before recording pending | Match `backup`, `preflight`, `stage`, `previous` (including null), `sql`, `build.sql` and `build.revision` to the decision and installed clean build. Require `build.clean=true`. Verify restored snapshot, verified archive and stage against independent records. |
+   | `freeze` after pending | Confirm stopped writers and a read-only directory with no unresolved operations before migration. |
+   | `verify`, `paused`, `directory`, `panel`, `readonly` | Confirm installed ledger and grants, paused service, current identity sync and independent audit, then HTTPS over staff VPN and read-only behavior. A production management release omits API, feedback and synthetic phases. |
+   | `observe` | Measure a complete independent observation window, require integer `seconds >= 900` and `windowComplete=true`. Recheck directory health. Record success before any separate write decision. |
+
+   Failure keeps the service frozen. Reconcile an unresolved sequence against the ledger and host evidence before signing another decision. A local rehearsal does not qualify the external supervisor.
+
 5. Freeze writers before changes. Install only the verified archive into a fresh isolated subdirectory owned by the unprivileged unpacking account. Avoid unpacking at the root of a shared volume. Compare the installed build record with the approved artifact, image revision and SQL bundle. Keep executables read-only and runtime credentials external. Verify migrations, role separation, disabled product logins, empty streams, identity sync, archive lag and the panel. Observe for at least 900 seconds **from the staff VPN**. A missing sample, stale directory or failed supervisor stops the rollout. Preserve the held ledger entry. Reconcile under the controller lock and require a new signed sequence for another attempt.
 6. After an observed decision, check the exact ledger entry, a fresh staff directory, archive and outstanding operations under the installation and staff locks. Enable only management writes and record the opening. Confirm staff sign-in and take a second encrypted off-host backup with a verified restore. Follow the [private runbook](../runbooks/private.md#management-network) on failure. Hold writes, preserve evidence and use a fresh signed compatible repair. Never reuse a failed approval or use the manual forward command to roll back.
 
@@ -194,3 +207,6 @@ For a new private database or an upgrade from service 010, follow the [ledger](.
 ## M4e-17 · Upgrade from service 011 and staff 004
 
 With writers and transport stopped, verify the backup, all 15 existing ledger checksums and the approved candidate package. Append only [service 012](../../db/012.sql) at position 16 as migration owner. Apply the four grant files above and verify the full ledger, signed plan and bundle. Hold on any mismatch. Rehearse [private activation](../runbooks/private.md#m4e-17--product-activation) separately from management-only publication. Never roll back to a build that ignores v2 receipt, cancellation, template or policy history. Leave transport blocked while preparing a compatible forward repair.
+
+
+The pre-merge PR 7 revision of 012 adds design actors, operation IDs, expiry checks and indexes. If an earlier candidate checksum is already recorded, halt. Recreate only disposable labs. Preserve other data and require a separately reviewed forward migration for that exact ledger. The staff panel needs column-level `UPDATE(state,result)` on `staff.operation` for operation receipts. Recheck with the restricted roles including a negative asset-promotion control for `hm_operator`. The clean release compiler uses a fresh copy of the frozen offline dependency graph. Prime the matching pnpm store with the locked install before running the rehearsal. An incomplete offline store must fail the build.

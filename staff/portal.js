@@ -26,6 +26,7 @@ let english = locale(),
   busy = false,
   flows,
   warning,
+  freshWarning,
   timer,
   current,
   controller = new AbortController();
@@ -179,8 +180,8 @@ const powers = (key) =>
       "Views aggregate costs and invoice differences. Cannot read messages.",
     ),
     editor: t(
-      "Geliştirmede şablon düzenler, yayımlar ve kapatır.",
-      "Edits, publishes and disables development templates.",
+      "Geliştirmede şablonları yönetir, şablon kullanımını görür ve izin varsa sentetik deneme yapar.",
+      "Manages development templates, checks template usage and can run authorized synthetic tests.",
     ),
   })[key];
 const status = (key) =>
@@ -285,7 +286,10 @@ function pendingNotice(item, stop = false, draft = undefined) {
             ? t("İşlem bekliyor", "Operation pending")
             : status(res.state)) +
             " · " +
-            id,
+            id +
+            (res.result?.recipients
+              ? " · " + res.result.recipients.map((r) => r.messageId).join(", ")
+              : ""),
         );
       }),
     );
@@ -304,6 +308,7 @@ function reset() {
   user = flows = current = undefined;
   busy = dirty = false;
   clearTimeout(warning);
+  clearTimeout(freshWarning);
   clearTimeout(timer);
   document.body.removeAttribute("aria-busy");
   $("#expiry").hidden = true;
@@ -358,14 +363,31 @@ function signIn(problem) {
   if (problem) notice(problem, true);
 }
 function schedule() {
-  const key = user.expires + english;
+  const key = user.expires + user.freshUntil + english;
   if ($("#expiry").dataset.key === key) return;
   $("#expiry").dataset.key = key;
   clearTimeout(warning);
+  clearTimeout(freshWarning);
   clearTimeout(timer);
   const left = Date.parse(user.expires) - Date.now();
   const banner = $("#expiry");
   banner.hidden = true;
+  const fresh = Date.parse(user.freshUntil) - Date.now();
+  if (Number.isFinite(fresh) && fresh < left)
+    freshWarning = setTimeout(
+      () => {
+        if (!banner.hidden) return;
+        banner.hidden = false;
+        banner.replaceChildren(
+          t(
+            "Hassas işlemler için beş dakikalık doğrulama geçerlidir. Taslağınızı kaydedin. Süre dolduğunda yeniden giriş gerekir. ",
+            "Sensitive actions require a sign-in within five minutes. Save your draft before signing in again. ",
+          ),
+          loginLink(),
+        );
+      },
+      Math.max(0, fresh - 60000),
+    );
   warning = setTimeout(
     () => {
       banner.hidden = false;
@@ -595,6 +617,10 @@ function issue(e) {
           "This record changed. Compare the latest version.",
         ),
         422: t("Girdi ve süreyi kontrol edin.", "Check the input and expiry."),
+        413: t(
+          "İstek veya kodlanmış ileti çok büyük. İçeriği ve alıcı sayısını kontrol edin.",
+          "Request or encoded email too large. Check the content and recipient count.",
+        ),
         423: t(
           "Değişiklikler kilitli. Operasyon ekibine başvurun.",
           "Changes locked. Contact operations.",
@@ -608,10 +634,28 @@ function issue(e) {
   notice(text, true);
   if (e.field === "reauth") note.append(" ", loginLink());
   if (e.operation) pendingNotice(e.operation, e.stop, e.draft);
-  const field = [
+  const inputs = [
     ...(drawer.open ? drawer : view).querySelectorAll("[data-field]"),
-  ].find((x) => x.dataset.field === e.field);
-  if (field) invalidField(field, field.dataset.hint ?? text);
+  ];
+  const path = String(e.field ?? "")
+    .split("/")
+    .filter(Boolean);
+  const fallback = path.includes("variables")
+    ? "studio-sample"
+    : inputs.some((x) => x.dataset.field === "studio-definition")
+      ? "studio-definition"
+      : "studio-body";
+  const field =
+    e.field &&
+    e.field !== "reauth" &&
+    [e.field, path[0], path.at(-1), fallback]
+      .map((k) => inputs.find((x) => !x.disabled && x.dataset.field === k))
+      .find(Boolean);
+  if (field) {
+    const detail = field.closest("details");
+    if (detail) detail.open = true;
+    invalidField(field, field.dataset.hint ?? text + " · " + e.field);
+  }
   if (e.status === 412) $("#view [data-conflict] button")?.focus();
 }
 async function run(fn) {
@@ -718,7 +762,9 @@ function detail(item) {
       "support",
       "finance",
       "operations",
-      ...(user.editing || user.designs ? ["editor"] : []),
+      ...(user.environment === "development" && (user.editing || user.designs)
+        ? ["editor"]
+        : []),
       "admin",
       "approver",
     ].map((k) => [k, role(k)]),
@@ -1060,6 +1106,10 @@ function decide(item) {
 function eventName(key) {
   return (
     {
+      trialSend: t("Sentetik gönderim", "Synthetic delivery"),
+      designWrite: t("Şablon yönetimi", "Template management"),
+      quota: t("Kota değişikliği", "Quota change"),
+      usageExport: t("Kullanım dışa aktarımı", "Usage export"),
       applicationSave: t("Uygulama kaydı", "Application saved"),
       find: t("Mesaj sorgusu", "Message lookup"),
       request: t("Davet", "Invitation"),
@@ -1301,6 +1351,19 @@ async function directory(name) {
                   : status(x.details?.state ?? x.outcome),
               ),
               ...(x.details?.role ? [el("small", role(x.details.role))] : []),
+              ...(x.details?.action
+                ? [
+                    el(
+                      "small",
+                      eventName(x.details.action) +
+                        " · " +
+                        t("Sözleşme ", "Contract ") +
+                        x.details.contractVersion +
+                        " · v" +
+                        (x.details.contentVersion ?? "—"),
+                    ),
+                  ]
+                : []),
               el("small", x.reason),
             ),
             box(
@@ -1588,7 +1651,10 @@ function roleRequests(root) {
               "support",
               "finance",
               "operations",
-              ...(user.editing || user.designs ? ["editor"] : []),
+              ...(user.environment === "development" &&
+              (user.editing || user.designs)
+                ? ["editor"]
+                : []),
             ].filter((k) => k !== user.role);
             const choice = select(
               options.map((k) => [k, role(k)]),

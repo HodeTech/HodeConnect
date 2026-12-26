@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import {
+  readFileSync,
+  existsSync,
+  writeFileSync,
+  chmodSync,
+  rmSync,
+} from "node:fs";
 import { execFileSync, fork } from "node:child_process";
 import { dirname, join } from "node:path";
 import { once } from "node:events";
@@ -374,10 +380,12 @@ async function run() {
     ],
     { stdio: "ignore", env: { PATH: "/usr/bin:/bin" } },
   );
+  chmodSync(join(dir, "tls.key"), 0o600);
   const tls = {
     key: readFileSync(join(dir, "tls.key")),
     cert: readFileSync(join(dir, "tls.crt")),
   };
+  rmSync(join(dir, "tls.key"));
   const codes = new Map();
   const config = provider(issuer, "portal", "synthetic");
   config[customFetch] = async (url, options) => {
@@ -770,8 +778,8 @@ async function run() {
       await confirmLocal();
       await admin
         .locator(".hc-studio .tag")
-        .getByText("publish")
-        .or(admin.getByText("publish", { exact: true }))
+        .getByText("Yayında")
+        .or(admin.getByText("Yayında", { exact: true }))
         .first()
         .waitFor();
       for (const width of [320, 390, 1024]) {
@@ -1427,6 +1435,7 @@ async function run() {
 try {
   await run();
 } finally {
+  rmSync(join(dir, "tls.key"), { force: true });
   clearInterval(interval);
   await browser?.close();
   for (const s of [portal, idp, explorer]) {

@@ -52,7 +52,7 @@
 | M4e-14 | blocked | Altyapı ve erişim. Tek kurulumdan çok uygulama işletimi, özel ağ, kimlik, bağımsız durdurma ve devir | T52, T54, T59, T63, T75 | [İşletim](experience.md) |
 | M4e-15 | local | Destek, finans ve operasyon. Teslimat geçmişi, ölçümler, uyarılar ve gider uzlaştırması | T13, T23, T27, T28, T72, T73, T76 | [Tanı](experience.md) |
 | M4e-16 | blocked | Test, UX ve operasyon. Bağımsız entegrasyon, yük, sürüm birlikte çalışması ve yalıtılmış kurtarma | T16, T17, T60, T62, T74, T77, T80, T82, T83, T84, T85 | [Doğrulama](qualification.md) |
-| M4e-17 | blocked | Yayın ve ürün. Geçiş paketi, tanımlı yetenekler, kontrollü açılış, geri alma ve kanıt teslimi | T14, T19, T35, T75, T77, T78 | [Saha ayrımı](qualification.md) |
+| M4e-17 | blocked | Yayın ve ürün. Geçiş paketi, tanımlı yetenekler, kontrollü açılış, geri alma ve kanıt teslimi | T14, T19, T35, T75, T77, T78 | [PR 7 ve saha ayrımı](review-7.md) |
 
 ## Sıra ve sorumluluk sınırları
 
@@ -81,6 +81,6 @@ Her adımın uygulama commit’inden sonra iki ayrı inceleme turu yapılır. İ
 | 2 · [İçerik](content.md) | `6679cea` | `64eca31` | `50ac3e8` |
 | 3 · [Teslimat](delivery.md) ve [kotalar](usage.md) | `cfa3d59` | `621c617` | `1a157dd` |
 | 4 · [Portal ve bağlantı](experience.md) | `98fec7d` | `e5511d9` | `5f8220b` |
-| 5 · [Doğrulama ve yayın](qualification.md#yerel-sonuçlar) | `0910900` | `fe92c1e` | M4e-17 teslim kaydı |
+| 5 · [Doğrulama ve yayın](qualification.md#yerel-sonuçlar) | `0910900` | `fe92c1e` | `ee5fd1c` · [PR 7 incelemesi](review-7.md) |
 
 14 görev yerel doğrulama düzeyinde. M4e-14 için gerçek özel ağda bağımsız uygulama bağlantıları, M4e-16 için bağımsız kullanıcı ve uzun yük deneyleri, M4e-17 için hedef yedeği, sağlayıcı uygunluğu ve imzalı ürün yayını gerekiyor. [15 entegrasyon belgesi](../../../integrations/README.md) son adımda iki kez incelendi. Bu kayıt canlı kullanım onayı vermez.

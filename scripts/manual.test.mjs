@@ -253,6 +253,8 @@ test("the approval interface refuses piped confirmation and the receiver rejects
   assert.throws(() => verifyManual(f.root, dir));
   f.put(dir, "ready", fingerprint(d));
   assert.equal(verifyManual(f.root, dir).d.sequence, d.sequence);
+  f.put(f.root, "owner.age", "synthetic");
+  assert.throws(() => verifyManual(f.root, dir), /Manual publication held/);
   f.put(dir, "app.tar.gz", "wrong bytes after transfer");
   assert.throws(() => verifyManual(f.root, dir));
 });

@@ -5,14 +5,17 @@ import { scope, registry } from "../access/registry.js";
 
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
 export const environment = z.enum(["development", "staging", "production"]);
-export const fullScope = z.string().refine((value) => {
-  const parts = value.split("/");
-  return (
-    parts.length === 4 &&
-    parts.slice(0, 3).every((p) => slug.safeParse(p).success) &&
-    environment.safeParse(parts[3]).success
-  );
-});
+export const fullScope = z
+  .string()
+  .regex(/^(?:[a-z][a-z0-9-]{0,47}\/){3}(?:development|staging|production)$/)
+  .refine((value) => {
+    const parts = value.split("/");
+    return (
+      parts.length === 4 &&
+      parts.slice(0, 3).every((p) => slug.safeParse(p).success) &&
+      environment.safeParse(parts[3]).success
+    );
+  });
 export const staffRole = z.enum([
   "admin",
   "approver",

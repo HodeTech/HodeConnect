@@ -6,33 +6,47 @@ create table public.hm_submission (
  fingerprint text, receipt jsonb, created timestamptz not null,
  primary key(scope,intent), check ((fingerprint is null)=(receipt is null))
 );
+create index hm_submission_group on public.hm_submission(scope,(receipt->>'id'));
 create index hm_submission_created on public.hm_submission(scope,created);
 -- Only bounded reporting dimensions. No addresses, content or template values.
-alter table public.hm_message add column v2 jsonb;
+alter table public.hm_message add column v2 jsonb check (v2 is null or (
+   jsonb_typeof(v2)='object' and octet_length(v2::text)<=8192
+   and coalesce(v2->>'mode' in ('direct','template'),false)
+   and coalesce(v2->>'submission' ~ '^sub_[a-zA-Z0-9_-]{24}$',false)
+   and deadline<=admitted+interval '2160 hours'));
+create index hm_message_v2_edition on public.hm_message(scope,(v2->>'key'),((v2->>'contractVersion')::int))
+ where state in ('scheduled','queued','retry_wait','dispatching');
 create index hm_message_v2 on public.hm_message(scope,(v2->>'submission')) where v2 is not null;
 -- Keep the frequent worker snapshot independent of total message history.
 create index hm_recent_design_failure on public.hm_message(scope,changed)
  where state='failed' and v2->>'mode'='template';
+create index hm_recent_delivery_failure on public.hm_message(scope,changed)
+ where state='failed' and v2->>'mode' is distinct from 'template';
+create index hm_evidence_undated on public.hm_evidence(scope,received_at) where occurred_at is null;
 create index hm_evidence_occurred on public.hm_evidence(scope,occurred_at);
 create table public.hm_design (
  scope text references public.hm_stream(scope), name text not null, contract integer not null check(contract>0),
  revision integer not null check(revision>0), content integer not null check(content>0),
  action text not null check(action in ('draft','publish','disable','archive')),
- definition jsonb not null, recorded timestamptz not null default clock_timestamp(),
+ operation uuid, request_hash text, unique(scope,operation),
+ actor text not null, definition jsonb not null, recorded timestamptz not null default clock_timestamp(),
  primary key(scope,name,contract,revision)
 );
 create index hm_design_active on public.hm_design(scope,name,contract,revision desc) where action<>'draft';
 create table public.hm_rules (
  scope text references public.hm_stream(scope), revision integer not null check(revision>0),
- rules jsonb not null, recorded timestamptz not null default clock_timestamp(), actor text not null,
+ rules jsonb not null check(jsonb_typeof(rules)='array' and jsonb_array_length(rules)<=32), recorded timestamptz not null default clock_timestamp(), actor text not null,operation uuid, unique(scope,operation),
  primary key(scope,revision)
 );
 create table public.hm_asset (
  scope text references public.hm_stream(scope), id text not null, expires timestamptz not null,
  state text not null default 'quarantine' check(state in ('quarantine','ready','revoked')),
- payload bytea not null, version integer not null,
+ payload bytea not null, version integer not null check(version>=0),
+ created timestamptz not null, check(expires>created and expires<=created+interval '2160 hours'),
  primary key(scope,id)
 );
+create index hm_asset_expiry on public.hm_asset(scope,expires,id);
+create index hm_asset_scan on public.hm_asset(scope,expires,id) where state='quarantine';
 do $$
 declare n text;
 begin

@@ -106,6 +106,7 @@ export function inventory(app: App, access: Access) {
         }
       : {}),
     recipientHour: app.recipientLimitPerHour,
+    allocation: technicalLimits(app, true),
     limits: technicalLimits(app) ?? { second: 0, day: 0, monthlyMicros: 0 },
     tariff: configured ? capacity.tariff : null,
   };
@@ -117,7 +118,7 @@ export function validatePolicy(
   access: Access,
 ) {
   const inv = inventory(app, access);
-  if (spec.apiVersion === 2 && installed && !flexible(app))
+  if (installed && (spec.apiVersion === 2) !== flexible(app))
     throw new Denied(422, "apiVersion");
   const selected = inv.grants.filter((x) => spec.grants.includes(x.id));
   if (
@@ -128,8 +129,9 @@ export function validatePolicy(
   if (
     spec.copies &&
     (!installed ||
-      (!app.messaging?.copies &&
-        (!selected.length || !selected.every((x) => x.copies))))
+      (spec.apiVersion === 2
+        ? !app.messaging?.copies
+        : !selected.length || !selected.every((x) => x.copies)))
   )
     throw new Denied(422, "copies");
   if (
@@ -223,7 +225,7 @@ async function validateSave(
     c.submit &&
     (!c.spec.keys.length ||
       (c.spec.keys.includes("messages.write") &&
-        !app.messaging &&
+        c.spec.apiVersion !== 2 &&
         !c.spec.grants.length))
   )
     throw new Denied(422, c.spec.keys.length ? "grants" : "keys");

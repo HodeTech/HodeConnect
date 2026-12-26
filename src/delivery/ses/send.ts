@@ -210,7 +210,9 @@ function emailCommand(mail: RenderedMail, route: SesRoute) {
         ClickTrackingEnabled: "DISABLED",
       },
     },
-    ...(mail.replyTo ? { ReplyToAddresses: [mail.replyTo.address] } : {}),
+    ...(mail.replyTo && !mail.visible && !mail.version2
+      ? { ReplyToAddresses: [mail.replyTo.address] }
+      : {}),
     Content:
       mail.visible || mail.version2
         ? {

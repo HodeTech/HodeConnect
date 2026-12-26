@@ -90,3 +90,7 @@ Devreye almadan önce her iş sınıfı için geçerlilik süresi, kabul hedefi,
 3. Olay işçisini durdur, boş sayfalı sağlıklı akıştan farklı alarm ürettiğini gör. Çalıştırınca kayıtlı konumdan sürdür ve tekil eylemi doğrula.
 4. İzleme kaynağını yalıtılmış testte durdur. Bağımsız alarm ve düzelme bildirimini doğrula. Sentetik verilerin günlük, iz, etiket ve alarm metnine taşınmadığını denetle.
 5. Test tarihi, ortam, sürüm, ekran ve müdahale bağlantıları, sorumlu ve kalan eksikleri kaydet. [Platform izleme provası](../runbooks/observability.md) ürünün kendi ölçümlerinin yerini tutmaz.
+
+### V2 tanı sinyalleri
+
+`HodeConnectDeliveryFailure` doğrudan ve v1 başarısızlıkları, `HodeConnectTemplateFailure` yönetilen v2 başarısızlıkları içindir. `HodeConnectAssetQuarantine` beş dakikayı aşan tarama bekleyişini bildirir. [İşletim adımları](../runbooks/observability.md#templatefailure) ile önce ölçümün güncelliğine bakın. Tarayıcı geri gelmeden karantinayı elle geçmeyin. Alarm bir yeniden gönderim talimatı değildir.

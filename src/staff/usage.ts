@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -24,6 +25,7 @@ export const period = z.strictObject({
     .regex(/^[a-z][a-z0-9_.-]{0,95}$/)
     .optional(),
   senderProfile: slug.optional(),
+  locale: z.string().min(1).max(255).optional(),
   contractVersion: z.int().positive().optional(),
   contentVersion: z.int().positive().optional(),
   compare: z.boolean().optional(),
@@ -90,15 +92,33 @@ export async function applyRules(
   actor: string,
   revision: number,
   next: Rule[],
+  operation?: string,
 ) {
   return scoped(pool, s, false, async (db) => {
     await verifyZones(db, next);
     await db.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [s]);
+    if (operation) {
+      const done = (
+        await db.query(
+          "select revision,actor,rules from hm_rules where scope=$1 and operation=$2",
+          [s, operation],
+        )
+      ).rows[0];
+      if (done) {
+        if (
+          done.actor !== actor ||
+          done.revision !== revision + 1 ||
+          !isDeepStrictEqual(done.rules, JSON.parse(JSON.stringify(next)))
+        )
+          throw new Denied(409);
+        return { revision: done.revision as number };
+      }
+    }
     const head = await latest(db, s);
     if (head.revision !== revision) throw new Denied(409, "revision");
     await db.query(
-      "insert into hm_rules(scope,revision,rules,actor) values($1,$2,$3,$4)",
-      [s, revision + 1, JSON.stringify(next), actor],
+      "insert into hm_rules(scope,revision,rules,actor,operation) values($1,$2,$3,$4,$5)",
+      [s, revision + 1, JSON.stringify(next), actor, operation],
     );
     return { revision: revision + 1 };
   });
@@ -134,7 +154,12 @@ async function counters(db: PoolClient, list: Rule[]) {
       },
       at_time,
     );
-    return { ...r, used, reached: active && BigInt(used) >= BigInt(r.limit) };
+    return {
+      ...r,
+      used,
+      active,
+      reached: active && BigInt(used) >= BigInt(r.limit),
+    };
   });
 }
 export async function previewRules(pool: Pool, s: string, next: Rule[]) {
@@ -171,7 +196,8 @@ async function series(
      ${
        activity
          ? `union all select id from hm_message where scope=$1 and ${range("admitted")}
-     union all select message_id from hm_evidence where scope=$1 and ${range("occurred_at")}`
+     union all select message_id from hm_evidence where scope=$1 and ${range("occurred_at")}
+     union all select message_id from hm_evidence where scope=$1 and occurred_at is null and ${range("received_at")}`
          : "and outcome='debit'"
      }
     ) events) recent on recent.message_id=m.id`;
@@ -180,7 +206,7 @@ async function series(
   // time-series and dimension sorts, and never read their rule histories.
   const grouping = totalsOnly
     ? ""
-    : "group by grouping sets((),(bucket),(mode,family,contract,content,sender,locale)) order by level desc,bucket,mode,family,contract,content,sender,locale limit 2501";
+    : "group by grouping sets((),(bucket),(mode,family,contract,content,sender,locale)) order by level desc,bucket,mode,family,contract,content,sender,locale limit 3300";
   const sql = `with facts as (
  select m.id, m.v2->>'submission' intent,m.state,m.admitted,${dimensionsSql} d,m.template_id,m.template_version,
  l.sent, l.attempts,l.debit,l.held,e.delivered,e.bounced,e.complained,
@@ -206,7 +232,7 @@ async function series(
  and ($7::text is null or coalesce(m.v2->>'key',m.template_id)=$7)
  and ($8::text is null or coalesce(m.v2->>'contentVersion',m.template_version::text)=$8)
  ), points as (
- select intent,d->>'mode' mode,coalesce(d->>'key',template_id) family,d->>'contractVersion' contract,
+ select id,intent,d->>'mode' mode,coalesce(d->>'key',template_id) family,d->>'contractVersion' contract,
  coalesce(d->>'contentVersion',template_version::text) content,${role === "editor" ? "null::text" : "d->>'senderProfile'"} sender,d->>'resolvedLocale' locale,
  ${activity ? `p.kind,${bucket("p.at")} bucket,p.attempts,p.debit,p.held` : `'all' kind,${bucket("anchor")} bucket,attempts,debit,held`},
  sent,has_delivery,has_bounce,has_complaint,has_suppression,uncertain,state
@@ -219,6 +245,8 @@ async function series(
  where ${range("instant")}
  union all select 'ledger',a.created,1,case when outcome='debit' then micros else 0 end,case when outcome is null then micros else 0 end
  from hm_ledger a where a.scope=$1 and a.message_id=f.id and ${range("a.created")}
+ union all select 'undated',e.received_at,0,0,0 from hm_evidence e
+ where e.scope=$1 and e.message_id=f.id and e.occurred_at is null and ${range("e.received_at")}
  )p`
      : ""
  }
@@ -231,11 +259,11 @@ async function series(
  count(*) filter(where kind='bounced' or kind='all' and (has_bounce or state='bounced'))::int bounced,
  count(*) filter(where kind='complained' or kind='all' and (has_complaint or state='complained'))::int complained,
  count(*) filter(where kind='all' and (has_suppression or state='suppressed'))::int suppressed,
- count(*) filter(where kind='all' and (uncertain or state in ('unknown','delayed')))::int uncertain,
+ count(distinct id) filter(where uncertain or (kind='all' and state in ('unknown','delayed')))::int uncertain,
  count(*) filter(where kind='all' and state in ('queued','retry_wait','scheduled','dispatching','submitted'))::int pending,
  count(*) filter(where kind='all' and state='failed')::int failed,
  count(*) filter(where kind='all' and state in ('failed','expired','cancelled'))::int stopped,
- coalesce(sum(attempts),0)::int attempts
+ coalesce(bool_or(kind='undated'),false) undated, coalesce(sum(attempts),0)::int attempts
  ${finance ? ",coalesce(sum(debit),0)::text debit,coalesce(sum(held),0)::text held" : ""}
  from points ${grouping}`;
   const { rows } = await db.query(sql, [
@@ -247,6 +275,7 @@ async function series(
     {
       mode: q.mode,
       senderProfile: q.senderProfile,
+      resolvedLocale: q.locale,
       contractVersion: q.contractVersion,
     },
     q.key ?? null,
@@ -256,7 +285,8 @@ async function series(
     total: rows[0],
     series: rows.filter((r) => r.level === 2),
     items: rows.filter((r) => r.level === 1).slice(0, 2500),
-    partial: rows.length > 2500,
+    partial:
+      rows[0]?.undated || rows.filter((r) => r.level === 1).length > 2500,
   };
 }
 export async function usage(

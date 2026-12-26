@@ -3,6 +3,8 @@ import type { Pool } from "pg";
 import { scope, type App } from "../access/registry.js";
 import type { Vault } from "../access/vault.js";
 
+// Move a failed file to the back of the queue on the next pass.
+const delayed = new Map<string, string>();
 // Local qualification. Only the synthetic combined login has read + state
 // update privileges. Never grant the API the ability to approve its uploads.
 export function scan(bytes: Buffer) {
@@ -52,10 +54,14 @@ export async function inspect(
     }
   }
   const row = await scoped(
-    "select id,payload,version from hm_asset where scope=$1 and state='quarantine' and expires>clock_timestamp() order by expires,id limit 1",
-    [],
+    "select id,payload,version from hm_asset where scope=$1 and state='quarantine' and expires>clock_timestamp() order by (id<=$2),id limit 1",
+    [delayed.get(s) ?? ""],
   );
-  if (!row) return;
+  if (!row) {
+    delayed.delete(s);
+    return;
+  }
+  delayed.set(s, row.id);
   const f = vault.open(s, row.id, row.payload, row.version) as { data: string };
   const clean = await check(Buffer.from(f.data, "base64"));
   return scoped(

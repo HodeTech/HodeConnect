@@ -19,3 +19,7 @@ dist/
 *.tfvars*
 *.tfplan
 *.tfbackend
+*.age
+*.snapshot
+*.dump
+*.tar.gz

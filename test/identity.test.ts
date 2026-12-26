@@ -182,6 +182,11 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     [
       scope,
       {
+        studioAccess: async () => ({
+          editing: false,
+          designs: false,
+          testing: false,
+        }),
         entitlements: async () => ({ live: [], rights: [] }),
         app: {
           ...JSON.parse(readFileSync("contracts/catalog/console.json", "utf8")),

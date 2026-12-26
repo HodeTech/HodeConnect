@@ -87,7 +87,7 @@ export HC_MAIL_TLS_DIR=/run/hc/write/tls
 | `HC_MAIL_TLS_DIR/client.pem` | Ürün iş yükünün istemci sertifikası ve gerekiyorsa ara sertifikalar |
 | `HC_MAIL_TLS_DIR/client-key.pem` | Bu istemci sertifikasının özel anahtarı. WireGuard, personel veya sunucu anahtarı kullanma |
 
-[Dosya okuyucu](../../src/access/tls.ts) hizmet kullanıcısı veya root sahipliği, güvenilir üst dizin ve normal dosya bekler. Grup ve diğerleri dizine veya dosyalara yazamamalı. Örnek yerleşimde dizinler `0700`, gizli dosyalar `0400` veya `0600` olsun. Dosyaları sürecin gerçekten okuyabildiğini kontrol et. Sembolik bağlantı kullanan sır dağıtımlarında kısıtlı bir çalışma dizinine tutarlı bir sürüm olarak teslim et. Uygulama imajına gömme.
+[Dosya okuyucu](../../src/access/tls.ts) hizmet kullanıcısı veya root sahipliği, güvenilir üst dizin ve normal dosya bekler. Grup ve diğerleri dizine veya dosyalara yazamamalı. Gizli dosyalarda grup ve diğerleri için okuma ve çalıştırma bitleri de sıfır olmalı. Örnek yerleşimde dizinler `0700`, gizli dosyalar `0400` veya `0600` olsun. Dosyaları sürecin gerçekten okuyabildiğini kontrol et. Sembolik bağlantı kullanan sır dağıtımlarında kısıtlı bir çalışma dizinine tutarlı bir sürüm olarak teslim et. Uygulama imajına gömme.
 
 ### Node.js kullanıyorsan
 

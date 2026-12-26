@@ -51,11 +51,19 @@ async function prepareJobs(
   const from = selectedSender(app, b)!;
   const jobs = list.map((destination) => ({
     destination,
-    recipient: vault.recipient(s, destination.address),
+    recipient: vault.recipient(
+      s,
+      app.messaging ? destination.address.toLowerCase() : destination.address,
+    ),
+    previous: vault.recipient(s, destination.address),
+    previousTags: safetyTags(app, from, destination.address, vault, true),
     tags: safetyTags(app, from, destination.address, vault),
     suppressed: false,
   }));
-  if (jobs.length === 1) {
+  if (
+    jobs.length === 1 &&
+    jobs[0]!.destination.address === jobs[0]!.destination.address.toLowerCase()
+  ) {
     const job = jobs[0]!;
     job.suppressed =
       (await blocked(t, job.recipient)) || (await safety(t, job.tags));
@@ -67,14 +75,20 @@ async function prepareJobs(
       (select distinct unnest($1::text[]) tag order by 1)
       select tag,public.hm_check(array[tag]) held from ordered
       union all select recipient,true from hm_suppression where scope=$2 and recipient=any($3::text[])`,
-      [jobs.flatMap((job) => job.tags), s, jobs.map((job) => job.recipient)],
+      [
+        jobs.flatMap((job) => [...job.tags, ...job.previousTags]),
+        s,
+        jobs.flatMap((job) => [job.recipient, job.previous]),
+      ],
     );
     const denied = new Set(
       rows.filter((row) => row.held).map((row) => row.tag),
     );
     for (const job of jobs)
       job.suppressed =
-        denied.has(job.recipient) || job.tags.some((tag) => denied.has(tag));
+        denied.has(job.recipient) ||
+        denied.has(job.previous) ||
+        [...job.tags, ...job.previousTags].some((tag) => denied.has(tag));
   }
   return jobs;
 }

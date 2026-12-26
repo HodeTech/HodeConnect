@@ -2,7 +2,12 @@ import { providerPreview } from "../access/provider.js";
 import { z } from "zod";
 import type { Pool } from "pg";
 import { X509Certificate } from "node:crypto";
-import { control, ControlConflict, certificateId } from "../access/control.js";
+import {
+  credentialId,
+  control,
+  ControlConflict,
+  certificateId,
+} from "../access/control.js";
 import { digest, scope, type App } from "../access/registry.js";
 import { Denied } from "./common.js";
 import {
@@ -33,13 +38,13 @@ const designRead = z.discriminatedUnion("action", [
   list,
 ]);
 const designWrite = z.discriminatedUnion("action", [
-  draft.extend({
+  draft.omit({ operation: true }).extend({
     definition: z.looseObject({
       key: definition.shape.key,
       contractVersion: version,
     }),
   }),
-  transition,
+  transition.omit({ operation: true }),
 ]);
 export const command = z.discriminatedUnion("action", [
   period,
@@ -146,10 +151,40 @@ export function certificateStatus(copy: Buffer | undefined, id: string) {
     return null;
   }
 }
+export function trialAllowed(
+  app: App,
+  lib: { token: string; workload: string },
+) {
+  return (
+    !!app.messaging &&
+    app.environment === "development" &&
+    app.enabled &&
+    app.route.type === "sink" &&
+    !!app.workload &&
+    lib.workload === app.workload &&
+    app.credentials.some(
+      (c) =>
+        c.apiVersion === 2 &&
+        c.scopes.length === 1 &&
+        c.scopes[0] === "messages.write" &&
+        c.sha256 === digest(lib.token) &&
+        Date.parse(c.expiresAt) > Date.now(),
+    )
+  );
+}
 export class Work {
   get editing() {
     return (
       !!this.token &&
+      this.app.enabled &&
+      this.app.credentials.some(
+        (k) =>
+          !k.apiVersion &&
+          k.sha256 === digest(this.token) &&
+          k.scopes.length === 1 &&
+          k.scopes[0] === "templates.manage" &&
+          Date.parse(k.expiresAt) > Date.now(),
+      ) &&
       this.app.environment === "development" &&
       this.app.route.type === "sink"
     );
@@ -166,8 +201,41 @@ export class Work {
     ) => Promise<Response>,
     private readonly proof?: () => unknown,
     private readonly publicLeaf?: (id: string) => Buffer | undefined,
-    private readonly studio?: { editor?: string; trial?: string },
+    private readonly studio?: {
+      editor?: string;
+      trial?: string;
+      trialCall?: (path: string, init: RequestInit) => Promise<Response>;
+    },
   ) {}
+  async studioAccess() {
+    const closed = { editing: false, designs: false, testing: false };
+    if (!this.editing && !this.designing && !this.testing) return closed;
+    const state = await control(
+      this.operator,
+      [this.app],
+      ["status", scope(this.app)],
+    );
+    if (state.stopped) return closed;
+    const live = (token: string | undefined) => {
+      const id = token && credentialId(digest(token));
+      return (
+        !!id &&
+        state.keys.some((x) => x.id === id && !x.revoked) &&
+        (!state.head ||
+          state.peers.some(
+            (p) =>
+              p.key === id &&
+              !p.revoked &&
+              (!p.until || Date.parse(p.until) > Date.now()),
+          ))
+      );
+    };
+    return {
+      editing: this.editing && live(this.token),
+      designs: this.designing && live(this.studio?.editor),
+      testing: this.testing && live(this.studio?.trial),
+    };
+  }
   preview() {
     return providerPreview(this.app, this.proof?.());
   }
@@ -348,12 +416,14 @@ export class Work {
       Command,
       { action: "trial" | "trialSend" | "designWrite" | "designRead" }
     >,
+    operation?: string,
   ) {
     let endpoint: string, body: unknown, token: string;
     if ("op" in c) {
       if (!this.designing) throw new Denied();
       endpoint = "template-library";
-      body = c.op;
+      body =
+        c.action === "designWrite" && operation ? { ...c.op, operation } : c.op;
       token = this.studio!.editor!;
     } else {
       if (!this.testing) throw new Denied();
@@ -371,7 +441,8 @@ export class Work {
       endpoint = c.action === "trial" ? "messages/validate" : "messages";
       token = this.studio!.trial!;
     }
-    const response = await this.call("/v2/" + endpoint, {
+    const call = "op" in c ? this.call : (this.studio?.trialCall ?? this.call);
+    const response = await call("/v2/" + endpoint, {
       method: "POST",
       signal: AbortSignal.timeout(5000),
       redirect: "error",
@@ -397,7 +468,7 @@ export class Work {
     const { total, asOf, partial } = await usage(this.data, s, c, role, true);
     return { scope: s, total, asOf, partial };
   }
-  async run(c: Command, role: string, actor?: string) {
+  async run(c: Command, role: string, actor?: string, operation?: string) {
     const s = scope(this.app);
     const member = staffRole.safeParse(role);
     if (!member.success || !permitted(member.data, c.action, s))
@@ -409,7 +480,14 @@ export class Work {
       if (!this.app.messaging || role !== "admin") throw new Denied();
       if (c.action === "simulate") return previewRules(this.data, s, c.rules);
       if (!actor || c.confirm !== s) throw new Denied();
-      return applyRules(this.operator, s, actor, c.revision, c.rules);
+      return applyRules(
+        this.operator,
+        s,
+        actor,
+        c.revision,
+        c.rules,
+        operation,
+      );
     }
     if (
       c.action === "designRead" ||
@@ -418,9 +496,11 @@ export class Work {
       c.action === "trialSend"
     ) {
       if ("confirm" in c && (!actor || c.confirm !== s)) throw new Denied();
-      return this.v2(c);
+      return this.v2(c, operation);
     }
     if (c.action === "report") {
+      if (c.finance && role !== "finance" && role !== "admin")
+        throw new Denied();
       return read(
         this.data,
         this.app,

@@ -271,7 +271,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
   ${readFileSync("db/operator.sql", "utf8")}`);
-  if (staff || test || messaging) {
+  if (staff || test || messaging || restore) {
     await admin.query(
       `create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;
 ` + readFileSync("db/reports.sql", "utf8"),

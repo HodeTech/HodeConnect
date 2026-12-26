@@ -129,6 +129,8 @@ macOS, Node 22, Docker PostgreSQL 16, yalıtılmış Keycloak ve Chromium tabanl
 
 26 Aralık 2026 · M4d-13, M4-01, M2-09 · T09, T15, T42, T46, T60. `130524b` için PR kalite kapısı geçti. 15 bakım bulgusu ayrıca ele alındı. [İşçi döngüsü](../../../../src/main.ts) ve [örnek istemci](../../../../scripts/example.mjs) için gecikme, bağdaştırıcı, tanı kodu ve işlem adı kararları ayrıldı. [Yönetim şablonu](../../../../infra/host/management.sh) adlandırılmış parametre, [kontrol](../../../../checks/host.sh) Bash koşulları, [prototip](../../../../prototype/index.html) adlandırılmış bölüm kullanıyor. Kural istisnası eklenmedi. [Oturum testi](../../../../scripts/machine.test.mjs) bir saati aşan süreyi, [panel testi](../../../../test/identity.test.ts) süresi dolan yetkiyle taslak ve kapalı kaydın okunmasını kapsar. Kurulum ekibi kapsam, sürüm ve özeti kayıt sahibiyle karşılaştırır. Otomatik yayına yalnız imzalı akış girebilir. Geri dönüş için aynı şema ve erişim kontrolleri gerekir.
 
+<a id="ilk-kurulumda-bütçe-ve-ağ"></a>
+
 ### İlk kurulumda bütçe ve ağ
 
 26 Aralık 2026 · M4d-13, M4d-02, M4d-04 · T50, T52, T57. [Sihirbazda](../../../../staff/applications.js) sabit rota gösterilirken üç bütçe alanı atlanıyordu. [Yerel tarayıcı provası](../../../../scripts/portal-check.mjs) 320 pikselde Türkçe taslağa girilen değerleri 1280 pikselde İngilizce yeniden açar. [Tam ağ şablonu](../../../../infra/host/hc.nft) `product_peer` gerektirir. [Yönetim çıktısı](../../../../infra/host/management.sh) bu açıklamayı da dışarıda bırakır. `4b998a1` ile yerel karşılaştırmada kurallar ve üretilen dosyalar aynı kaldı. [Sunucu kontrolü](../../../../checks/host.sh) yalıtılmış ortamda çalışır. Canlı ağ ve gönderim yetkisi değişmez. Geri dönüşte şablon ve üreticiyi birlikte geri alın, paneli önceki uyumlu paketine döndürün.
@@ -144,6 +146,8 @@ macOS, Node 22, Docker PostgreSQL 16, yalıtılmış Keycloak ve Chromium tabanl
 - PostgreSQL 16 yerel TCP, TLS 1.3, sunucu adı ve sayfa sağlama toplamları doğrulandı. Sentetik verinin fiziksel taban yedeği ve sonraki WAL bölümü ikinci makinedeki şifreli arşivden geri okundu. İki manifest denetimi ve ağ dinleyicisi olmayan ayrı PostgreSQL örneğinde iki satırın karşılaştırması geçti. İkinci provada üç kayıt içeren kaynaktan adlandırılmış geri dönüş noktasına gelindi. Yalnız ilk iki kayıt geri döndü. Deneme örnekleri kaldırıldı. Otomatik yedekleme ve WAL arşivleme işletmeci kararıyla kapalı. Makine kaybı ve üretim kurtarma süreleri henüz sınanmadı.
 - Yerel macOS, Node 22 ve Docker ile `pnpm verify` 205 uygulama ve 3 ek testi geçti. `pnpm test:keycloak` sanal WebAuthn ve oturum iptalini doğruladı. OpenTofu 1.13 ile 13 örnek plan testi geçti. `295bc72` için temiz yerel yayın provası ve imaj testi başarılı. [PR 6](https://github.com/HodeTech/HodeConnect/pull/6) incelemesinde S131 için tanımsız tünel adı açıkça reddedildi ve ek bir geçersiz eşle olumsuz deneme yapıldı. Linux ağ denetimi yalıtılmış konteynerde çalıştırıldı.
 - [İşletim ve geri alma](../../../runbooks/private.md#management-network) sırasında konsolu koru. Mevcut IPv6 ve etiketler, silme koruması, çıkış rölesi ve özel zaman sunucusu doğrulanmadan tam şablonu uygulama. Disk üzerindeki makine anahtarı tam disk şifrelemesi sağlamaz. Bölge kaybı, bağımsız geri yükleme, imzalı yayın ve ürün geçişi açık.
+
+<a id="imzalı-yönetim-yayını"></a>
 
 ## İmzalı yönetim yayını
 

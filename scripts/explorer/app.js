@@ -678,7 +678,9 @@ async function sendRequest(followup) {
   const controls = document.querySelectorAll(
     "nav button,select,#scripts button,#run,#fresh,input,textarea,#newKey,#format",
   );
-  controls.forEach((c) => (c.disabled = true));
+  const focus = document.activeElement;
+  const enabled = Array.from(controls).filter((c) => !c.disabled);
+  enabled.forEach((c) => (c.disabled = true));
   const start = performance.now();
   try {
     const response = await request(route(), options);
@@ -726,8 +728,10 @@ async function sendRequest(followup) {
     );
   } finally {
     busy = false;
-    controls.forEach((c) => (c.disabled = false));
+    enabled.forEach((c) => (c.disabled = false));
     el("run").disabled = !connected;
+    if (document.activeElement === document.body && enabled.includes(focus))
+      focus.focus({ preventScroll: true });
   }
 }
 async function copy(text) {

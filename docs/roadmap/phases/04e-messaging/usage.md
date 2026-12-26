@@ -1,12 +1,16 @@
 # Kullanım raporları ve isteğe bağlı kotalar
 
-**M4e-11 ve M4e-12 · 26 Aralık 2026 · Plan.** [Faz](README.md) · [T79–82](../../acceptance.md#m4e-plan) · [Kabul ve teslimat](delivery.md) · [Operasyon](experience.md)
+**M4e-11 ve M4e-12 · 26 Aralık 2026 · Tasarım ve yerel uygulama.** [Faz](README.md) · [T79–82](../../acceptance.md#m4e-plan) · [Kabul ve teslimat](delivery.md) · [Operasyon](experience.md)
 
 Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar. Kullanım için [güncel sözleşme](../../../integrations/v2.md) ve [yerel kanıtlar](qualification.md#yerel-sonuçlar) esas alınır.
 
 **Yönetici ilk gün hiçbir kota girmeden kullanım görebilir.** Her yeni uygulama ve şablonda işletme kotası kapalı başlar. Sayaç toplama, alarm verme ve gönderimi sınırlama ayrı işlevlerdir. Uygulamayı devreye almak için zorunlu saniyelik, günlük, aylık, kişi başı veya maliyet kotası yoktur. Kuralın kapalı olması gönderme izni vermez.
 
 **Tasarım kuralı.** Hacim, bütçe, alıcı sıklığı, dönem veya uyarı yüzdesi için üretim kodu, SQL, form ve başlangıç verisine sabit iş limiti eklenmez. Yönetici kota açmadan taslağı kaydedebilir ve diğer koşulları karşılayan ürünü etkinleştirebilir. Kural tanımlamak, değiştirmek ve kaldırmak için dosya, komut satırı, yeniden başlatma veya uygulama yayını gerekmez. Kimlik ve teslimat kontrollerini geçen gönderim sırf kural tanımlı olmadığı için bekletilemez.
+
+## Mevcut sürümün sınırları
+
+[Çalışan rapor](../../../integrations/v2.md#raporu-yorumlama) saat, gün, hafta ve ay sunar. Önceki dönemi ayrı sorgulayın. Dakika gruplaması, otomatik dönem karşılaştırması, önceden özetlenmiş uzun dönemler ve birden çok uygulamaya yayılan işletme kotası tasarım hedefidir. Ortak sağlayıcı kapasitesi bağımsız bir güvenlik kontrolüdür. Aşağıdaki hedefleri mevcut işlev saymayın. Aynı kapsamdaki kuralları yönetici seçer. Zaman ve eşik anlamı için [uygulama kaydını](#m4e-11--uygulama-kaydı) izleyin.
 
 ## Bugünkü bağımlılıkları kaldırma
 
@@ -85,7 +89,7 @@ A uygulamasında aile toplamı 200, tüm gönderimler 225 olmalı. B uygulaması
 - Sorgu aralığı başlangıç dahil, bitiş hariçtir. İstemci IANA saat dilimini seçer, API UTC sınırlarını ve dilimi döner. Yaz saati geçişinde aynı görünen saatleri UTC farkıyla ayır. Tamamlanmamış son aralığı ve verinin son güncellenme anını işaretle. Sentetik veriyi gerçek trafikten ayrı tut.
 - Değişmez kapsam, gönderici, şablon ve sürüm kimliklerini kabulde sakla. Dönem özetini kalıcı olaylardan tekilleştirerek üret. Geç gelen olay ilk dönemi düzeltir. Günü yeniden hesaplamak sonucu değiştirmez. Olay ve mesaj temizlenmeden önce gerekli sayısal geçmişi ayır. Geri yükleme sonrasında tekilleştirme ve düzeltme konumunu uzlaştır. Geçmişi eksik bir sürümü güncel şablona yazma.
 - İzinli zaman aralığını veri saklama politikası belirler. Kullanıcıya en eski mevcut tarihi, eksik aralığı ve yükleme hatasını göster. Tam doğrulukta olmayan saatleri günü bölerek tahmin etme. Ayrıntılı verinin süresi dolmuşsa uygun çözünürlüğü sun. Dönem özeti, düzeltme kayıtları ve dışa aktarımlar için ayrı imha takvimi M0-03’e kaydedilir.
-- Önerilen personel işlemleri `usage.summary`, `usage.series`, `usage.breakdown`, `usage.export`, `quota.simulate` ve `quota.apply`. Aynı filtre ve anlık görüntüyle sayfalanmış sonuç, indirilebilir CSV ve grafik aynı toplamı vermeli. Filtreleme ve yetki kontrolü sunucudadır. Büyük raporu arka planda üret, indirirken yetkiyi tekrar doğrula, özel alanları ve hesap tablosunda komut olarak yorumlanabilecek hücreleri güvenli işle. İndirme süresi, erişim ve silme kayda girer.
+- [Personel API’sinde](../../../../contracts/staff.openapi.json) `usage` toplamı, zaman serisini ve kırılımı birlikte döndürür. Dışa aktarma aynı işlemde `export: true` gerektirir. `simulate` ve `quota` sırasıyla etki hesaplar ve yeni sürüm yazar.
 - Admin kendi yetkili uygulamalarının tamamını karşılaştırabilir ve değiştirebilir. Finans maliyetleri, operasyon kuyruk ve teslimatı, editör kendi şablon kullanımını, destek yetkili olduğu mesajı görür. Rapor izni ileti gövdesini veya yetki dışındaki kapsamların toplamını açmaz. Yöneticiye rutin kural değişikliği için ek çalışan onayı gerekmez. Değişiklikte kapsam, sürüm, etki, kim, ne zaman ve gerekçe görünür. Eşzamanlı değişiklikte farkı getir.
 
 **Doğrulama.** [Personel](../../../../test/staff.test.ts), [HTTP](../../../../test/staff-http.test.ts), [maliyet](../../../../test/accounting.test.ts), [erişim](../../../../test/private.test.ts) ve [portal](../../../engineering/experience.md) deneylerine T79–82 eklenir. Politika hizmeti, rapor işçisi, panel ve veri geçişi ayrı kesilir. Karar doğru kalmalı. Hatalı kuralı denetlenmiş yeni sürümle geri al, hatalı raporu veri tazeliği uyarısıyla sınırla ve kalıcı kayıttan yeniden oluştur. Gönderim ve geri bildirim geçmişini silme.

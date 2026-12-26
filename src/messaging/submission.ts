@@ -23,7 +23,13 @@ import {
   view,
 } from "../storage/transaction.js";
 import { direct, ref, parse } from "./content.js";
-import { header, slug } from "./settings.js";
+import {
+  header,
+  slug,
+  horizonSeconds,
+  envelopeLimit,
+  batchBytes,
+} from "./settings.js";
 import { access, choose, copies } from "./policy.js";
 import { attachments, files, published } from "./library.js";
 import { quota } from "./quota.js";
@@ -45,7 +51,7 @@ const mailbox = z.strictObject({
   address: destination,
   name: header.optional(),
 });
-const list = z.array(mailbox).nonempty();
+const list = z.array(mailbox).nonempty().max(envelopeLimit);
 const stamp = z.iso.datetime({ precision: 0 });
 export const request = z
   .strictObject({
@@ -83,9 +89,10 @@ function timing(t: Tx, c: Caller, q: Request) {
   const end = q.expiresAt
     ? new Date(q.expiresAt)
     : new Date((Math.floor(+due / 1000) + (v.validitySeconds ?? 0)) * 1000);
-  if (q.sendAt && (!v.schedule || due < t.now))
+  const latest = +t.now + horizonSeconds * 1000;
+  if (q.sendAt && (!v.schedule || due < t.now || +due >= latest))
     throw new Problem(422, "invalid_message", "/sendAt");
-  if (!(+end > +due) || end.getUTCFullYear() > 9999)
+  if (!(+end > +due) || +end > latest || end.getUTCFullYear() > 9999)
     throw new Problem(422, "invalid_message", "/expiresAt");
   return { due, end };
 }
@@ -96,6 +103,8 @@ function destinations(app: App, q: Request) {
   const all = (["to", "cc", "bcc"] as const).flatMap((role) =>
     (q[role] ?? []).map((r, index) => ({ role, index, to: box(r) })),
   );
+  if (all.length > envelopeLimit)
+    throw new Problem(422, "invalid_message", "/to");
   if (all.length > 1 && !copies(app)) throw new Problem(403, "forbidden");
   const set = new Set<string>();
   for (const { to, role, index } of all) {
@@ -116,8 +125,8 @@ export function routePin(app: App, vault: Vault) {
 // queue and operator reports. The address slot stays in the sealed envelope.
 const deliveryClass = {
   identity: { lane: "accounts", priority: 1, purpose: "authentication" },
-  transactional: { lane: "billing", priority: 2, purpose: "transactional" },
-  notification: { lane: "alerts", priority: 3, purpose: "alert" },
+  transactional: { lane: "billing", priority: 3, purpose: "transactional" },
+  notification: { lane: "alerts", priority: 2, purpose: "alert" },
 } as const;
 async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const v = access(c),
@@ -168,6 +177,16 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     bytes = Math.max(bytes, encodedBytes({ ...sample, to: x.to }));
     if (bytes > features.maxEncodedBytes) throw new Problem(413, "oversized");
   }
+  // Limit total sealed writes, including duplicated headers, files and labels.
+  const fixed =
+    Buffer.byteLength(JSON.stringify({ ...base, labels: q.labels })) + 64;
+  if (
+    all.reduce(
+      (n, x) => n + fixed + Buffer.byteLength(JSON.stringify(x.to)),
+      0,
+    ) > batchBytes
+  )
+    throw new Problem(413, "oversized", "/to");
   const plan = capacity(c.app, sender.address);
   return {
     maxCost: plan ? estimate(plan.tariff, bytes) : 0,
@@ -235,12 +254,14 @@ export async function submitV2(
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
   if (paused) throw new Problem(503, "unavailable", undefined, 30, "paused");
-  const { base, due, end, sender, all, selection, maxCost } = await prepare(
-    t,
-    c,
-    vault,
-    q,
-  );
+  const {
+    base,
+    end: preparedEnd,
+    sender,
+    all,
+    selection,
+    maxCost,
+  } = await prepare(t, c, vault, q);
   if (!key) return { valid: true, selection, recipientCount: all.length };
   const id = opaque("sub"),
     route = routePin(app, vault);
@@ -253,7 +274,9 @@ export async function submitV2(
   };
   const jobs = all.map((x) => ({
     ...x,
-    recipient: vault.recipient(t.s, x.to.address),
+    recipient: vault.recipient(t.s, x.to.address.toLowerCase()),
+    previous: vault.recipient(t.s, x.to.address),
+    previousTags: safetyTags(app, sender.address, x.to.address, vault, true),
     tags: safetyTags(app, sender.address, x.to.address, vault),
   }));
   const recipientTags = jobs.map((j) => j.recipient);
@@ -261,7 +284,11 @@ export async function submitV2(
     `with ordered as materialized (select distinct unnest($1::text[]) tag order by 1)
     select tag,public.hm_check(array[tag]) held from ordered
     union all select recipient,true from hm_suppression where scope=$2 and recipient=any($3::text[])`,
-    [jobs.flatMap((j) => j.tags), t.s, recipientTags],
+    [
+      jobs.flatMap((j) => [...j.tags, ...j.previousTags]),
+      t.s,
+      [...recipientTags, ...jobs.map((j) => j.previous)],
+    ],
   );
   const denied = new Set(holds.rows.filter((x) => x.held).map((x) => x.tag));
   // A shared restriction can hold the transaction past a credential or
@@ -269,7 +296,10 @@ export async function submitV2(
   t.now =
     t.epoch !== undefined ? await primaryTime(t.db, clock) : new Date(clock());
   verifyAccess(c, t.now);
-  if (t.now >= end) throw new Problem(422, "invalid_message", "/expiresAt");
+  const { due, end } = timing(t, c, q);
+  if (+end !== +preparedEnd) {
+    if (q.attachments) await files(t, c, vault, q.attachments, end);
+  }
   if (app.credentials.some((k) => !k.apiVersion)) {
     if (jobs.length > app.limitPerMinute!)
       throw new Problem(422, "quota_request_too_large", "/to");
@@ -287,11 +317,14 @@ export async function submitV2(
   for (const [i, j] of jobs.entries()) {
     const messageId = opaque("msg");
     const suppressed =
-      denied.has(j.recipient) || j.tags.some((x) => denied.has(x));
+      denied.has(j.recipient) ||
+      denied.has(j.previous) ||
+      [...j.tags, ...j.previousTags].some((x) => denied.has(x));
     const payload = suppressed
       ? null
       : vault.seal(t.s, messageId, {
           ...base,
+          expiresAt: iso(+end),
           to: j.to,
           ...(q.labels && { labels: q.labels }),
         });
@@ -419,7 +452,7 @@ export async function verifiedMail(
         sender.address === mail.from.address &&
         sender.transport === mail.version2?.transport,
     ) ||
-    vault.recipient(t.s, mail.to.address) !== r.recipient ||
+    vault.recipient(t.s, mail.to.address.toLowerCase()) !== r.recipient ||
     (app.route.type !== "sink" && !allowedRecipient(app.route, mail.to.address))
   )
     return;

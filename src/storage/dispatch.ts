@@ -178,7 +178,10 @@ async function prepareMail(
   }
   const list = recipients(body);
   const destination = list.find(
-    (item) => vault.recipient(s, item.address) === r.recipient,
+    (item) =>
+      vault.recipient(s, item.address) === r.recipient ||
+      (app.messaging &&
+        vault.recipient(s, item.address.toLowerCase()) === r.recipient),
   );
   const expected =
     r.evidence_route === null ? legacyBinding(app) : binding(app, body);

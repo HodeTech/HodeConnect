@@ -224,7 +224,7 @@ export class Transactions {
   protected async run<T>(
     app: App,
     action: (tx: Tx) => Promise<T>,
-    read = false,
+    read: boolean | "snapshot" = false,
     initializeOnly = false,
   ) {
     const start = performance.now();
@@ -237,14 +237,22 @@ export class Transactions {
     let discard = false;
     try {
       await db.query(
-        read
-          ? "begin isolation level read committed read only"
-          : "begin isolation level read committed",
+        read === "snapshot"
+          ? "begin isolation level repeatable read read only"
+          : read
+            ? "begin isolation level read committed read only"
+            : "begin isolation level read committed",
       );
-      await db.query(
-        "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
+      // A repeatable-read snapshot starts before a lock wait. Never serve a
+      // pre-change view after an exclusive policy writer releases its lock.
+      const gate = await db.query(
+        read === "snapshot"
+          ? "select set_config('hodeconnect.scope',$1,true),pg_try_advisory_xact_lock_shared(hashtextextended($1,0)) as acquired"
+          : "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
         [s],
       );
+      if (read === "snapshot" && !gate.rows[0]?.acquired)
+        throw new Problem(503, "unavailable", undefined, 1);
       await this.confirmConnection(db, app, s);
       const check = this.vault.tag(s, "key-check", "v1");
       if (!read && (!this.deployment || this.deployment.role === "api"))
@@ -336,6 +344,7 @@ export class Transactions {
     right: Right | null,
     action: (t: Tx, paused: boolean) => Promise<T>,
     receipt = false,
+    snapshot = false,
   ) {
     const { app, key } = caller;
     return this.run(
@@ -362,10 +371,12 @@ export class Transactions {
           throw new Problem(403, "forbidden");
         return action(t, state.paused);
       },
-      !receipt &&
-        (right === null ||
-          right === "messages.read" ||
-          right === "events.read"),
+      snapshot
+        ? "snapshot"
+        : !receipt &&
+            (right === null ||
+              right === "messages.read" ||
+              right === "events.read"),
     );
   }
 }

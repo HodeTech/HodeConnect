@@ -6,8 +6,18 @@ import { opaque, type Vault } from "../access/vault.js";
 import type { Caller } from "../access/registry.js";
 import type { Tx } from "../storage/transaction.js";
 import { access } from "./policy.js";
-import { slug } from "./settings.js";
-import { parse, compose, design, ref, type Design } from "./content.js";
+import { canonicalize } from "json-canonicalize";
+import { digest } from "../access/registry.js";
+import { credentialId } from "../access/control.js";
+import { slug, horizonSeconds } from "./settings.js";
+import {
+  parse,
+  compose,
+  design,
+  publishable,
+  ref,
+  type Design,
+} from "./content.js";
 const version = z.int().min(1).max(2147483647);
 const edition = z.strictObject({ key: slug, contractVersion: version });
 const cursor = z
@@ -21,11 +31,13 @@ export const catalogQuery = z.strictObject({
 export const actions = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("draft"),
+    operation: z.uuid().optional(),
     revision: version.or(z.literal(0)),
     definition: z.unknown(),
   }),
   edition.extend({
     action: z.enum(["publish", "disable", "archive"]),
+    operation: z.uuid().optional(),
     revision: version,
     contentVersion: version.optional(),
   }),
@@ -88,27 +100,62 @@ export async function catalog(
     ],
   );
   if (item && !result.rowCount) throw new Problem(404, "missing");
-  const last = result.rows[49];
+  const active = editing
+    ? await t.db.query<{
+        name: string;
+        contract: number;
+        content: number;
+        action: string;
+      }>(
+        `select k.*,a.action,a.content from unnest($2::text[],$3::int[]) k(name,contract)
+    join lateral (select action,content from hm_design where scope=$1 and name=k.name and contract=k.contract and action<>'draft' order by revision desc limit 1) a on true`,
+        [
+          t.s,
+          result.rows.map((x) => x.name),
+          result.rows.map((x) => x.contract),
+        ],
+      )
+    : null;
+  const templates = [];
+  let bytes = 0;
+  for (const {
+    name,
+    contract,
+    revision,
+    content,
+    definition: d,
+    action,
+  } of result.rows.slice(0, 50)) {
+    const live = active?.rows.find(
+      (x) => x.name === name && x.contract === contract,
+    );
+    const entry = {
+      key: name,
+      contractVersion: contract,
+      contentVersion: content,
+      revision,
+      action,
+      ...(editing
+        ? { publishedVersion: live?.action === "publish" ? live.content : null }
+        : {}),
+      name: d.name,
+      profiles: d.profiles,
+      variables: d.variables,
+      locales: Object.keys(d.translations),
+      fallbacks: d.fallbacks,
+      defaultLocale: d.defaultLocale,
+      class: d.class,
+    };
+    bytes += Buffer.byteLength(JSON.stringify(entry)) + 1;
+    if (bytes > 768 * 1024 && templates.length) break;
+    templates.push(entry);
+  }
+  const last = result.rows[templates.length - 1];
   return {
     scope: t.s,
-    templates: result.rows
-      .slice(0, 50)
-      .map(({ name, contract, revision, content, definition: d, action }) => ({
-        key: name,
-        contractVersion: contract,
-        contentVersion: content,
-        revision,
-        action,
-        name: d.name,
-        profiles: d.profiles,
-        variables: d.variables,
-        locales: Object.keys(d.translations),
-        fallbacks: d.fallbacks,
-        defaultLocale: d.defaultLocale,
-        class: d.class,
-      })),
-    more: result.rows.length > 50,
-    ...(last && result.rows.length > 50
+    templates,
+    more: result.rows.length > templates.length,
+    ...(last && result.rows.length > templates.length
       ? { nextCursor: last.name + "." + last.contract }
       : {}),
   };
@@ -127,19 +174,41 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
       exactLocale: op.exactLocale,
     });
   }
+  const actor = credentialId(c.key.sha256);
+  const operation = "operation" in op ? op.operation : undefined;
+  const hash = operation ? digest(canonicalize(op)) : undefined;
+  if (operation) {
+    const previous = (
+      await t.db.query(
+        "select actor,request_hash,name,contract,content,revision,action from hm_design where scope=$1 and operation=$2",
+        [t.s, operation],
+      )
+    ).rows[0];
+    if (previous) {
+      if (previous.actor !== actor || previous.request_hash !== hash)
+        throw new Problem(409, "conflict");
+      return {
+        key: previous.name,
+        contractVersion: previous.contract,
+        contentVersion: previous.content,
+        revision: previous.revision,
+        action: previous.action,
+      };
+    }
+  }
   const draft = op.action === "draft" ? design(op.definition) : null;
   const { key, contractVersion } = op.action === "draft" ? draft! : op;
   parse(version, contractVersion);
   const args = [t.s, key, contractVersion];
-  if (op.action === "history")
-    return {
-      history: (
-        await t.db.query(
-          "select revision,content,action,recorded from hm_design where scope=$1 and name=$2 and contract=$3 and ($4::int is null or revision<$4) order by revision desc limit 50",
-          [...args, op.before ?? null],
-        )
-      ).rows,
-    };
+  if (op.action === "history") {
+    const rows = (
+      await t.db.query(
+        "select revision,content,action,actor,recorded from hm_design where scope=$1 and name=$2 and contract=$3 and ($4::int is null or revision<$4) order by revision desc limit 51",
+        [...args, op.before ?? null],
+      )
+    ).rows;
+    return { history: rows.slice(0, 50), more: rows.length > 50 };
+  }
   const head = (
     await t.db.query<Row>(latest + " order by revision desc limit 1", args)
   ).rows[0];
@@ -178,11 +247,12 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
       ))
   )
     throw new Problem(403, "forbidden");
+  if (op.action === "publish") publishable(def);
   const revision = parse(version, op.revision + 1);
   const content = op.action === "draft" ? revision : chosen!.content;
   await t.db.query(
-    "insert into hm_design(scope,name,contract,revision,content,action,definition) values($1,$2,$3,$4,$5,$6,$7)",
-    [...args, revision, content, op.action, def],
+    "insert into hm_design(scope,name,contract,revision,content,action,definition,actor,operation,request_hash) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+    [...args, revision, content, op.action, def, actor, operation, hash],
   );
   if (op.action === "disable" || op.action === "archive")
     await t.db.query(
@@ -241,14 +311,26 @@ export const asset = z.strictObject({
     .regex(/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/)
     .max(90),
   type: z.enum(["image/png", "image/jpeg", "application/pdf"]),
-  data: z.base64(),
+  data: z.base64().max(32768),
   expiresAt: z.iso.datetime(),
 });
 export async function upload(t: Tx, c: Caller, vault: Vault, raw: unknown) {
   if (!access(c).assets) throw new Problem(403, "forbidden");
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
-  const f = parse(asset, raw);
+  const parsed = asset.safeParse(raw);
+  if (!parsed.success)
+    throw new Problem(
+      422,
+      "invalid_asset",
+      "/" + String(parsed.error.issues[0]?.path[0] ?? ""),
+    );
+  const f = parsed.data;
+  if (
+    Date.parse(f.expiresAt) <= +t.now ||
+    Date.parse(f.expiresAt) > +t.now + horizonSeconds * 1000
+  )
+    throw new Problem(422, "invalid_asset", "/expiresAt");
   const bytes = Buffer.from(f.data, "base64");
   const magic = {
     "image/png": "89504e470d0a1a0a",
@@ -260,16 +342,32 @@ export async function upload(t: Tx, c: Caller, vault: Vault, raw: unknown) {
     "image/jpeg": /\.jpe?g$/i,
     "application/pdf": /\.pdf$/i,
   };
+  if (!suffix[f.type].test(f.name))
+    throw new Problem(422, "invalid_asset", "/name");
+  const ends = {
+    "image/png": "49454e44ae426082",
+    "image/jpeg": "ffd9",
+    "application/pdf": "2525454f46",
+  };
+  const tail = bytes.subarray(-32).toString("latin1").trimEnd();
   if (
-    !suffix[f.type].test(f.name) ||
     !bytes.subarray(0, 8).toString("hex").startsWith(magic[f.type]) ||
-    Date.parse(f.expiresAt) <= +t.now
+    !(f.type === "application/pdf"
+      ? tail.endsWith("%%EOF")
+      : bytes.subarray(-8).toString("hex").endsWith(ends[f.type]))
   )
-    throw new Problem(422, "invalid_asset");
+    throw new Problem(422, "invalid_asset", "/data");
   const id = opaque("asset");
   await t.db.query(
-    "insert into hm_asset(scope,id,expires,payload,version) values($1,$2,$3,$4,$5)",
-    [t.s, id, f.expiresAt, vault.seal(t.s, id, f), vault.version],
+    "insert into hm_asset(scope,id,expires,payload,version,created) values($1,$2,$3,$4,$5,$6)",
+    [
+      t.s,
+      id,
+      new Date(f.expiresAt),
+      vault.seal(t.s, id, f),
+      vault.version,
+      t.now,
+    ],
   );
   return { assetId: id, state: "quarantine", expiresAt: f.expiresAt };
 }
@@ -281,6 +379,7 @@ export const attachments = z
     }),
   )
   .nonempty()
+  .max(32)
   .refine((a) => new Set(a.map((x) => x.assetId)).size === a.length);
 export async function files(
   t: Tx,
@@ -301,13 +400,17 @@ export async function files(
     )
   ).rows;
   const byId = new Map(rows.map((row) => [row.id, row]));
-  return refs.map((r) => {
+  return refs.map((r, index) => {
     const row = byId.get(r.assetId);
     if (!row) throw new Problem(422, "asset_unavailable", "/attachments");
     if (!row.payload) throw new Problem(413, "oversized", "/attachments");
     const f = parse(asset, vault.open(t.s, row.id, row.payload, row.version));
     if (r.inline && !f.type.startsWith("image/"))
-      throw new Problem(422, "invalid_asset");
+      throw new Problem(
+        422,
+        "invalid_asset",
+        "/attachments/" + index + "/inline",
+      );
     return {
       name: f.name,
       type: f.type,

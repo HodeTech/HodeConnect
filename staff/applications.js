@@ -371,7 +371,13 @@ export async function applications(ui, user, controls, navigate, appView) {
           "After opening a check, run this command on the product server with the selected identity within two minutes. Refresh to see the result. No email is sent.",
         ),
       ),
-      el("code", "pnpm mail:check --probe", "app-command"),
+      ...[...new Set(status.keys.map((k) => k.apiVersion ?? 1))].map((v) =>
+        el(
+          "code",
+          v === 2 ? "pnpm mail:check --probe-v2" : "pnpm mail:check --probe",
+          "app-command",
+        ),
+      ),
     );
     const checks = box(
       "card",
@@ -507,6 +513,9 @@ export async function applications(ui, user, controls, navigate, appView) {
             act(
               "probe",
               t("Bağlantıyı denetle", "Check connection") +
+                " · " +
+                "v" +
+                (key.apiVersion ?? 1) +
                 " · " +
                 key.scopes.join(", ") +
                 " · " +
@@ -702,7 +711,7 @@ export async function applications(ui, user, controls, navigate, appView) {
             ),
           ),
         );
-        if (user.designs)
+        if (user.designs && ["admin", "editor"].includes(user.role))
           about.append(
             button(t("Stüdyoyu aç", "Open studio"), () =>
               navigate("studio", true),
@@ -734,7 +743,7 @@ export async function applications(ui, user, controls, navigate, appView) {
             (inv.tariff?.revision ??
               t("Kapasite tanımsız", "Capacity missing")),
         ),
-        budget(inv.limits),
+        budget({ ...inv.limits, apiVersion: inv.apiVersion }),
         hint(
           t("Eşzamanlı devir", "Concurrent handoffs") +
             " · " +
@@ -1344,11 +1353,12 @@ export async function applications(ui, user, controls, navigate, appView) {
         },
     );
     if (
-      !item &&
-      !baseline &&
-      (user.management || !installed || inv.apiVersion === 2)
+      (!item && !baseline && (user.management || !installed)) ||
+      (installed && inv.apiVersion === 2 && s.apiVersion !== 2)
     ) {
       s.apiVersion = 2;
+      s.grants = [];
+      s.copies = false;
       delete s.day;
       delete s.second;
       delete s.monthlyMicros;
@@ -1628,8 +1638,8 @@ export async function applications(ui, user, controls, navigate, appView) {
         !p?.fresh ||
         Date.now() >= p.until ||
         p.rows.some((x) => x.errors.length) ||
-        s.day > p.ceiling.day ||
-        s.second > p.ceiling.second
+        (s.day ?? inv.allocation?.day ?? Infinity) > p.ceiling.day ||
+        (s.second ?? inv.allocation?.second ?? Infinity) > p.ceiling.second
       );
     }
     async function saveFailed(error) {
@@ -1666,6 +1676,10 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (!form.reportValidity()) return;
       if (invalid()) {
         notice(stale, true);
+        return;
+      }
+      if (submit && unready()) {
+        step(3);
         return;
       }
       const published = installed
@@ -1858,6 +1872,20 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     }
     function deliveryFields() {
+      if (installed && s.apiVersion === 2 && !inv.routes.includes("sink")) {
+        const capacity = (v) =>
+          v ? v.second + " / s · " + v.day + " / " + t("gün", "day") : "—";
+        form.append(
+          fact(
+            t("Gerekli kapasite", "Required capacity"),
+            capacity(inv.allocation),
+          ),
+          fact(
+            t("Sağlayıcı tahsisi", "Provider allocation"),
+            capacity(data.preview?.ceiling),
+          ),
+        );
+      }
       if (!installed && s.apiVersion !== 2) {
         form.append(
           button(

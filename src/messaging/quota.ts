@@ -49,6 +49,7 @@ export const rule = z
   );
 export const rules = z
   .array(rule)
+  .max(32)
   .refine((rs) => new Set(rs.map((x) => x.id)).size === rs.length);
 type Dimension = {
   mode: string;
@@ -59,7 +60,7 @@ type Dimension = {
   class: string;
 };
 export type Rule = z.output<typeof rule>;
-export function match(r: Rule, m: Dimension, now: Date) {
+export function activeAt(r: Rule, now: Date) {
   if (
     (r.start && Date.parse(r.start) > +now) ||
     (r.end && Date.parse(r.end) <= +now)
@@ -77,7 +78,11 @@ export function match(r: Rule, m: Dimension, now: Date) {
     if (!(from < until ? h >= from && h < until : h >= from || h < until))
       return false;
   }
+  return true;
+}
+export function match(r: Rule, m: Dimension, now: Date) {
   return (
+    activeAt(r, now) &&
     (!r.direct || m.mode === "direct") &&
     (
       [
@@ -156,11 +161,11 @@ async function admissionWait(t: Tx, r: Rule, recipients: string[]) {
     const row = (
       await t.db.query<{ instant: Date }>(
         `
-       select instant from generate_series(
+       select instant from (select generate_series(
          date_trunc('minute',$1::timestamptz)+interval '1 minute',
-         least($2::timestamptz,$1::timestamptz+interval '48 hours'),interval '1 minute') instant
+         $2::timestamptz,interval '1 minute') instant) candidates
        where mod(extract(hour from instant at time zone $3)::int +24-$4::int,24) >= $5::int
-       order by instant limit 1`,
+       limit 1`,
         [t.now, new Date(until), zone, from, (stop + 24 - from) % 24],
       )
     ).rows[0];

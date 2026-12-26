@@ -542,3 +542,68 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
     [first, second],
   );
 });
+
+import { createServer as probeServer } from "node:https";
+import { tlsConfig as probeTLS } from "../src/access/tls.js";
+test("v2 mTLS probe keeps the ticket on second-step drift and rejects unrelated trust roots", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hc-probe-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  certificates(dir);
+  const file = (name: string) => readFileSync(join(dir, name));
+  const tls = {
+    ca: file("ca.pem"),
+    cert: file("client.pem"),
+    key: file("client-key.pem"),
+  };
+  const ticket = randomUUID(),
+    scope = "lab/guide/reports/development";
+  let revision = 1;
+  const api = probeServer(probeTLS(dir), (req, res) => {
+    const start = req.headers["x-hodeconnect-probe"] === "pending";
+    assert.equal(req.url, "/v2/capabilities");
+    if (!start) assert.equal(req.headers["x-hodeconnect-probe"], ticket);
+    res.setHeader("X-HodeConnect-Probe", ticket);
+    res.end(
+      JSON.stringify({
+        apiVersion: 2,
+        scope,
+        rights: ["messages.read"],
+        credentialExpiresAt: utc(1800),
+        policyRevision: start ? 1 : revision,
+        content: [],
+        senders: [],
+        copies: false,
+        assets: false,
+        schedule: false,
+        retentionDays: 32,
+        quota: { revision: 0, mode: "off" },
+      }),
+    );
+  });
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  t.after(() => {
+    api.closeAllConnections();
+    api.close();
+  });
+  const addr = api.address();
+  assert.ok(addr && typeof addr !== "string");
+  const config = {
+    origin: "https://127.0.0.1:" + addr.port,
+    scope,
+    tls,
+    token: randomToken(),
+  };
+  const client = createMailClient(config).v2;
+  assert.deepEqual(await client.probe(), {
+    scope,
+    right: "messages.read",
+    receipt: ticket,
+  });
+  revision = 2;
+  await assert.rejects(client.probe(), { receipt: ticket });
+  await assert.rejects(
+    createMailClient({ ...config, tls: { ...tls, ca: tls.cert } }).v2.probe(),
+    { code: "unconfirmed" },
+  );
+});

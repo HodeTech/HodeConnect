@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { X509Certificate } from "node:crypto";
 import { Pool } from "pg";
 import { join } from "node:path";
@@ -22,7 +23,7 @@ import { Identity, provider } from "./oidc.js";
 import { assets } from "./assets.js";
 import { StaffGateway } from "./proxy.js";
 import { panel } from "./http.js";
-import { Work } from "./work.js";
+import { Work, trialAllowed } from "./work.js";
 import { ready } from "./session.js";
 
 function library(dir: string, app: string) {
@@ -115,6 +116,12 @@ async function main() {
       const lib = editors.length
         ? library(join(dir, "editor", s), plan.domain)
         : null;
+      const trialDir = join(dir, "trial", s);
+      const trial = existsSync(trialDir)
+        ? library(trialDir, plan.domain)
+        : undefined;
+      if (trial && !trialAllowed(app, trial))
+        throw new Error("Invalid trial binding");
       const installed = lib && digest(lib.token);
       const editor = editors.find((c) => c.sha256 === installed);
       if (lib && (!editor || lib.workload !== app.workload))
@@ -134,6 +141,7 @@ async function main() {
             }
           },
           lib?.call ??
+            trial?.call ??
             (async () => {
               throw new Error("Invalid main state");
             }),
@@ -156,7 +164,10 @@ async function main() {
               return;
             }
           },
-          editor?.apiVersion === 2 && lib ? { editor: lib.token } : undefined,
+          {
+            ...(editor?.apiVersion === 2 && lib ? { editor: lib.token } : {}),
+            ...(trial ? { trial: trial.token, trialCall: trial.call } : {}),
+          },
         ),
       );
     }

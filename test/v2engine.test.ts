@@ -144,3 +144,12 @@ test("M4e-06 · brand survives HTML import and a plain message has no artificial
   assert.throws(() => render({ text: "unsavable\0" }), { status: 422 });
   assert.equal(render({ text: "literal\\u0000" }).text, "literal\\u0000");
 });
+
+import { publishable } from "../src/messaging/content.js";
+test("publication needs a body even with no repeating items", () => {
+  const d = design({ ...fixture, translations: translations(b) });
+  assert.throws(() => publishable(d));
+  assert.throws(() =>
+    design({ ...fixture, translations: { "en-US": { subject: "Empty" } } }),
+  );
+});

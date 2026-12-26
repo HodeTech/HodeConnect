@@ -605,10 +605,24 @@ type Expected = {
   cc?: unknown[];
   bcc?: unknown[];
   content?: { locale?: string };
-  template?: { key: string; contractVersion: number; contentVersion?: number };
+  template?: {
+    key: string;
+    contractVersion: number;
+    contentVersion?: number;
+    locale?: string;
+    exactLocale?: boolean;
+  };
   sender?: { profile?: string };
   expiresAt?: string;
 };
+function language(x: string | undefined) {
+  if (typeof x !== "string") return undefined;
+  try {
+    return Intl.getCanonicalLocales(x)[0];
+  } catch {
+    return undefined;
+  }
+}
 function selected(s: Selection, expected: Expected) {
   if (
     !slug(s.senderProfile) ||
@@ -620,8 +634,10 @@ function selected(s: Selection, expected: Expected) {
     return (
       !!expected.content &&
       !expected.template &&
-      (!expected.content.locale ||
-        (typeof s.resolvedLocale === "string" && !!s.resolvedLocale))
+      (expected.content.locale === undefined
+        ? s.resolvedLocale === undefined
+        : !!s.resolvedLocale &&
+          s.resolvedLocale === language(expected.content.locale))
     );
   const t = expected.template;
   return (
@@ -634,10 +650,12 @@ function selected(s: Selection, expected: Expected) {
     s.contractVersion === t.contractVersion &&
     positive(s.contentVersion) &&
     (t.contentVersion === undefined || t.contentVersion === s.contentVersion) &&
-    typeof s.requestedLocale === "string" &&
     !!s.requestedLocale &&
-    typeof s.resolvedLocale === "string" &&
-    !!s.resolvedLocale
+    language(s.requestedLocale) === s.requestedLocale &&
+    !!s.resolvedLocale &&
+    language(s.resolvedLocale) === s.resolvedLocale &&
+    (t.locale === undefined || language(t.locale) === s.requestedLocale) &&
+    (!t.exactLocale || s.resolvedLocale === s.requestedLocale)
   );
 }
 function isReceipt(r: Receipt, expected: Expected) {
@@ -699,12 +717,15 @@ function v2Client(
         v.rights.every((r) => rights.has(r)) &&
         new Set(v.rights).size === v.rights.length &&
         typeof v.credentialExpiresAt === "string" &&
-        Number.isFinite(Date.parse(v.credentialExpiresAt)) &&
+        utc(v.credentialExpiresAt.replace(/\.\d+Z$/, "Z")) &&
+        (v.validitySeconds === undefined || positive(v.validitySeconds)) &&
         Array.isArray(v.senders) &&
         v.senders.every(
           (s) =>
             slug(s.profile) &&
             typeof s.address === "string" &&
+            /^[^\s@]+@[^\s@]+$/.test(s.address) &&
+            (s.name === undefined || typeof s.name === "string") &&
             ["identity", "notification", "transactional"].includes(s.class) &&
             Array.isArray(s.replyProfiles) &&
             s.replyProfiles.every(slug),
@@ -713,7 +734,20 @@ function v2Client(
         positive(v.retentionDays) &&
         ["off", "warn", "enforce"].includes(v.quota.mode) &&
         (v.quota.revision === 0 || positive(v.quota.revision)) &&
+        (v.defaultProfile === undefined || slug(v.defaultProfile)) &&
+        (v.defaultAddress === undefined ||
+          typeof v.defaultAddress === "string") &&
+        ((v.defaultProfile === undefined && v.defaultAddress === undefined) ||
+          v.senders.filter(
+            (s) =>
+              (v.defaultProfile === undefined ||
+                s.profile === v.defaultProfile) &&
+              (v.defaultAddress === undefined ||
+                s.address === v.defaultAddress),
+          ).length === 1) &&
         Array.isArray(v.content) &&
+        v.content.every((k) => k === "direct" || k === "template") &&
+        new Set(v.content).size === v.content.length &&
         (!v.rights.includes("messages.write") || v.content.includes("direct")),
       "GET",
       undefined,
@@ -773,6 +807,8 @@ function v2Client(
         );
       },
       lookup(key: string, original: string) {
+        if (!/^[\w-]{16,96}$/.test(key))
+          throw new Error("Invalid submission key");
         return call<Receipt | { cancelled: true }>(
           "submissions/lookup",
           (r) =>
@@ -787,6 +823,8 @@ function v2Client(
         );
       },
       cancel(key: string) {
+        if (!/^[\w-]{16,96}$/.test(key))
+          throw new Error("Invalid submission key");
         return call<
           | { cancelled: true }
           | { id: string; recipientCount: number; results: Message[] }
@@ -840,14 +878,19 @@ function v2Client(
         if (!secure) throw new Error("Private mTLS required");
         const ticket = { ticket: "pending" };
         const a = await capabilities(ticket);
-        if (a.rights.length !== 1) throw new MailError();
+        const unconfirmed = () => {
+          const e = new MailError();
+          e.receipt = ticket.ticket;
+          return e;
+        };
+        if (a.rights.length !== 1) throw unconfirmed();
         const b = await capabilities(ticket);
         if (
           b.rights.length !== 1 ||
           b.rights[0] !== a.rights[0] ||
           a.policyRevision !== b.policyRevision
         )
-          throw new MailError();
+          throw unconfirmed();
         return { scope, right: a.rights[0], receipt: ticket.ticket };
       },
     },

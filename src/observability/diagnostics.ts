@@ -38,6 +38,10 @@ export async function snapshot(pool: Pool, app: App) {
     exists(select 1 from public.hm_review where scope=$1) reviews,
     exists(select from public.hm_message where scope=$1 and state='failed' and v2->>'mode'='template'
       and changed>=statement_timestamp()-interval '15 minutes' and changed<=statement_timestamp()) template_failure,
+    exists(select from public.hm_message where scope=$1 and state='failed' and v2->>'mode' is distinct from 'template'
+      and changed>=statement_timestamp()-interval '15 minutes' and changed<=statement_timestamp()) delivery_failure,
+    (select count(*)::int from public.hm_asset where scope=$1 and state='quarantine' and expires>statement_timestamp()) quarantined,
+    (select greatest(0,extract(epoch from statement_timestamp()-min(created)))::int from public.hm_asset where scope=$1 and state='quarantine' and expires>statement_timestamp()) quarantine_age,
     exists(select 1 from public.hm_suppression where scope=$1) suppressed,
     (select count(*)::int from available) as ready,
     coalesce((select max(age) from available),0) as oldest,

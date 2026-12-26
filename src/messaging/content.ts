@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { Problem } from "../messages/model.js";
+import { encodedBytes } from "../storage/accounting.js";
+import { features } from "../delivery/features.js";
 import { header, slug } from "./settings.js";
 
 export function parse<S extends z.ZodType>(
@@ -22,6 +24,7 @@ export function parse<S extends z.ZodType>(
 }
 export const locale = z
   .string()
+  .max(255)
   .refine((v) => {
     try {
       return !!Intl.getCanonicalLocales(v)[0];
@@ -258,8 +261,8 @@ const escape = (v: string) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 const tag = /\{\{([a-zA-Z][\w.]*)\}\}/g;
-function url(s: string) {
-  if (!/^https:\/\/[^\s]+$|^cid:[a-zA-Z0-9_-]+$/.test(s)) bad("/url");
+function url(s: string, at = "/translations/url") {
+  if (!/^https:\/\/[^\s]+$|^cid:[a-zA-Z0-9_-]+$/.test(s)) bad(at);
   return escape(s);
 }
 function checkSpec(s: Spec, depth = 0) {
@@ -332,13 +335,21 @@ function checkBlock(root: Spec, b: z.output<typeof block>) {
   if (b.whenPresent) lookup(root, b.whenPresent);
   if (b.when) {
     const spec = lookup(root, b.when.field);
+    if ("sensitive" in spec && spec.sensitive) bad("/translations/when");
     value(spec, b.when.equals, "en", "/translations/when");
   }
   const repeat = b.repeat ? lookup(root, b.repeat) : undefined;
   if (repeat && repeat.type !== "array") bad("/translations/repeat");
   if (b.plural && !["number", "integer"].includes(lookup(root, b.plural).type))
     bad("/translations/plural");
-  if (b.forms && !b.plural) bad("/translations/forms");
+  if (
+    b.forms &&
+    (!b.plural ||
+      Object.keys(b.forms).some(
+        (k) => !["zero", "one", "two", "few", "many", "other"].includes(k),
+      ))
+  )
+    bad("/translations/forms");
   if ((b.type === "button" || b.type === "image") !== (b.url !== undefined))
     bad("/translations/url");
   if (b.url !== undefined && !b.url.includes("{{")) url(b.url);
@@ -371,7 +382,7 @@ export function design(raw: unknown) {
   checkSpec(d.variables);
   d.translations = canonical(d.translations);
   if (d.fallbacks) d.fallbacks = canonical(d.fallbacks);
-  if (d.brand?.logo) url(d.brand.logo);
+  if (d.brand?.logo) url(d.brand.logo, "/brand/logo");
   const has = (l: string) => Object.hasOwn(d.translations, l);
   if (!has(d.defaultLocale)) bad("/defaultLocale");
   for (const t of Object.values(d.translations)) {
@@ -382,9 +393,33 @@ export function design(raw: unknown) {
     for (const b of t.blocks ?? []) checkBlock(d.variables, b);
   }
   for (const [l, choices] of Object.entries(d.fallbacks ?? {})) {
-    if (has(l) || choices.some((x) => !has(x))) bad("/fallbacks");
+    if (
+      has(l) ||
+      new Set(choices).size !== choices.length ||
+      choices.some((x) => !has(x))
+    )
+      bad("/fallbacks");
   }
+  // With no variables every language is completely determined.
+  if (!Object.keys(d.variables.properties).length)
+    for (const locale of Object.keys(d.translations))
+      compose(d, {
+        key: d.key,
+        contractVersion: d.contractVersion,
+        locale,
+        variables: {},
+      });
   return d;
+}
+export function publishable(d: Design) {
+  for (const [locale, t] of Object.entries(d.translations)) {
+    if (
+      !t.html &&
+      !t.text &&
+      !t.blocks?.some((b) => !b.when && !b.whenPresent && !b.repeat)
+    )
+      bad("/translations/" + locale + "/blocks");
+  }
 }
 export function compose(d: Design, request: z.output<typeof ref>) {
   const requested = request.locale ?? d.defaultLocale;
@@ -446,6 +481,9 @@ export function compose(d: Design, request: z.output<typeof ref>) {
       typeof n === "number"
         ? (b.forms?.[new Intl.PluralRules(lang).select(n)] ?? b.text)
         : b.text;
+    const group =
+      b.type === "list" ? "ul" : b.type === "table" ? "table" : null;
+    if (group && items.length) blocks.push("<" + group + ">");
     for (const item of items) {
       const str = subst(source, false, item),
         safe = escape(str);
@@ -459,9 +497,8 @@ export function compose(d: Design, request: z.output<typeof ref>) {
       };
       const kind = b.type;
       if (kind === "divider") blocks.push("<hr>");
-      else if (kind === "list") blocks.push("<ul><li>" + safe + "</li></ul>");
-      else if (kind === "table")
-        blocks.push("<table><tr><td>" + safe + "</td></tr></table>");
+      else if (kind === "list") blocks.push("<li>" + safe + "</li>");
+      else if (kind === "table") blocks.push("<tr><td>" + safe + "</td></tr>");
       else if (kind === "button")
         blocks.push('<a href="' + url(href) + '">' + safe + "</a>");
       else if (kind === "image")
@@ -476,27 +513,49 @@ export function compose(d: Design, request: z.output<typeof ref>) {
           Buffer.byteLength(blocks.at(-1)!),
       );
     }
+    if (group && items.length) blocks.push("</" + group + ">");
   }
+  const plain = tr.text ? subst(tr.text) : lines.join("\n");
   const markup = blocks.join("") + (tr.html ? subst(tr.html, true) : "");
+  if (!markup && !plain) bad("/translations");
   const result = parse(direct, {
     subject,
     locale: lang,
-    ...(tr.text || lines.length
-      ? { text: tr.text ? subst(tr.text) : lines.join("\n") }
-      : {}),
+    ...(plain ? { text: plain } : {}),
     ...(markup
       ? {
           html:
-            '<div dir="' + (tr.direction ?? "auto") + '">' + markup + "</div>",
+            '<div lang="' +
+            lang +
+            '" dir="' +
+            (tr.direction ?? "auto") +
+            '">' +
+            markup +
+            "</div>",
         }
       : {}),
   });
+  // Use the same transport encoder as admission. Address headers and files
+  // supplied only at send time are checked again against the actual envelope.
   if (
-    Buffer.byteLength(result.subject) +
-      Buffer.byteLength(result.html ?? "") +
-      Buffer.byteLength(result.text ?? "") >
-    131072
+    encodedBytes({
+      subject: result.subject,
+      html: result.html ?? "",
+      text: result.text ?? "",
+      from: { address: "a@example.org" },
+      to: { address: "b@example.org" },
+      attemptId: "preview",
+      purpose: "alert",
+      tracking: "disabled",
+      expiresAt: "2000-01-01T00:00:00Z",
+      version2: {
+        transport: "alerts",
+        parts: result.html ? (result.text ? "both" : "html") : "text",
+        files: [],
+        extraTo: [],
+      },
+    }) > features.maxEncodedBytes
   )
-    bad("/template");
+    throw new Problem(413, "oversized", "/template");
   return result;
 }

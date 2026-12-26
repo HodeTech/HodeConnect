@@ -4,6 +4,8 @@
 
 ### 26 December 2026 · M4e · Shared email delivery
 
+- **M4e-01–17 · [PR 7 follow-up](docs/roadmap/phases/04e-messaging/review-7.md).** Enforce a 90-day v2 scheduling horizon, 128 envelopes and 2 MiB aggregate input per admission. Recheck timing after locks, normalize new recipient accounting, keep v1 retention and prune v2 groups together. Distinguish published content from drafts, audit template history, isolate synthetic trial, retain operation receipts and restrict finance access. Refresh [integration guidance](docs/integrations/v2.md), schemas, image checks, monitoring, [012 upgrade and manual signing](docs/engineering/delivery.md). Review mixed-scope tag reconciliation and changed pre-release 012 checksum before upgrading.
+
 - **M4e-01–03, M4e-08–11.** Applications can discover their [v2 capabilities](docs/integrations/v2.md), submit their own text or HTML, select an authorized sender, schedule delivery and reconcile each recipient after a lost response. Existing v1 clients keep their contract.
 - **M4e-04–07.** The optional [template library](docs/integrations/template-library.md) supports scoped versions, language variants, parameters, preview, publication and withdrawal. Uploaded files require independent scanning. SES file delivery remains disabled.
 - **M4e-12–15.** [Staff](docs/runbooks/staff.md#m4e) can compare application and template usage over time, distinguish direct mail and configure optional warnings and quotas. Each product has its own private connection plan.

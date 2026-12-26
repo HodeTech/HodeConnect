@@ -23,6 +23,20 @@ spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
 library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text())
 validate(library)
+v2 = json.loads((root / "contracts/v2.openapi.json").read_text())
+validate(v2)
+# Use the same Unicode category semantics as the JS validator for IDNs.
+def address_pattern(validator, pattern, value, schema):
+    if r"\p{L}" in pattern and isinstance(value,str):
+        local, _, host = value.partition("@")
+        if not re.fullmatch(r"[\x21-\x3f\x41-\x7e]+", local) or not host or any(unicodedata.category(c)[0] not in "LMN" and c not in ".-" for c in host):
+            yield ValidationError("Invalid address")
+        return
+    yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, value, schema)
+v2_validator = validators.extend(Draft202012Validator, {"pattern": address_pattern})
+for value in v2["components"]["schemas"]["Submission"]["examples"]:
+    v2_validator({"components": v2["components"], "$ref": "#/components/schemas/Submission"},
+                           format_checker=FormatChecker()).validate(value)
 
 # Python's re does not implement the ECMA Unicode character classes in
 # staff labels. Preserve the three accepted categories for this one rule.

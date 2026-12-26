@@ -1,6 +1,6 @@
 # Durum değişikliği bildirimi · S03
 
-**v2 bağlantısı.** Her alıcının iznini ve aboneliğini uygulamada doğrulayın. [Hazır içerik](v2.md#şablonsuz-gönderim-ve-takip) veya [yönetilen şablon](template-library.md#v2-şablon-yönetimi) kullanılabilir. Kişiselleştirme ve bağımsız iptal için abone başına ayrı niyet oluşturun. Aynı işte çoklu alıcı varsa `visibility: "individual"` ile adresleri ayırın. `cc` veya `bcc` gerektiğinde `shared` kullanılır. Tüm alıcıların To ve CC listesini görmeye izinli olması gerekir.
+**v2 bağlantısı.** Her alıcının iznini ve aboneliğini uygulamada doğrulayın. [Hazır içerik](v2.md#şablonsuz-gönderim-ve-takip) veya [yönetilen şablon](template-library.md#v2-şablon-yönetimi) kullanılabilir. Kişiselleştirme ve bağımsız iptal için abone başına ayrı niyet oluşturun. Tek istekte birden çok alıcı için `copies: true` gerekir. Aynı işte çoklu alıcı varsa `visibility: "individual"` ile adresleri ayırın. `cc` veya `bcc` gerektiğinde `shared` kullanılır. Tüm alıcıların To ve CC listesini görmeye izinli olması gerekir.
 
 [Standart](README.md) · [Şablon hazırlama](template-library.md) · [Hata yönetimi](operations.md)
 

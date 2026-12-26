@@ -71,7 +71,11 @@ function settings() {
         : readFileSync(HC_REGISTRY),
     ),
   );
-  for (const app of apps) sealCatalogProfile(app);
+  for (const app of apps) {
+    if (app.messaging?.assets && (isolated || HC_MODE !== "all"))
+      throw new Error("Asset scanning requires combined local sink mode");
+    sealCatalogProfile(app);
+  }
   const epoch = Number(process.env.HC_EPOCH);
   if (isolated) {
     if (
@@ -345,7 +349,11 @@ function startWorkers(
         await store.sweep(app);
         if (app === apps[0]) await pool.query("select public.hm_prune_usage()");
         if (HC_MODE === "all" && app.messaging?.assets)
-          await inspect(pool, app, runtime.vault);
+          await inspect(pool, app, runtime.vault).catch(() =>
+            console.error(
+              "Asset scanner unavailable. Files remain quarantined.",
+            ),
+          );
       },
       5000,
     );

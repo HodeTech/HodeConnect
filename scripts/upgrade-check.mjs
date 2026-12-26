@@ -415,6 +415,10 @@ export async function verifyGrants(admin) {
       );
       assert.equal(await verifyPrivileges(db, "operator"), false);
     }
+    await db.query(
+      "rollback; begin; grant update(state) on hm_asset to hm_operator; set local role hm_operator",
+    );
+    assert.equal(await verifyPrivileges(db, "operator"), false);
     for (const drift of [
       "grant truncate on hm_message to hm_api",
       "grant trigger on hm_event to hm_api",

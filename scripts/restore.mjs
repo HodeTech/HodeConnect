@@ -19,7 +19,10 @@ import {
   credentialId,
   policy,
 } from "../dist/src/access/control.js";
-import { verifyRuntime } from "../dist/src/access/database.js";
+import {
+  verifyRuntime,
+  verifyPrivileges,
+} from "../dist/src/access/database.js";
 import { Vault } from "../dist/src/access/vault.js";
 import { submission } from "../dist/src/api/openapi.js";
 import { iso } from "../dist/src/messages/model.js";
@@ -411,7 +414,7 @@ async function seedMessaging(store, operator) {
       );
       assert.deepEqual(policy, { revision: 1, rules });
       const draft = await one(
-        "select name,contract,revision,content,action,definition from hm_design where scope=$1",
+        "select name,contract,revision,content,action,actor,definition from hm_design where scope=$1",
       );
       assert.deepEqual(draft, {
         name: definition.key,
@@ -419,6 +422,7 @@ async function seedMessaging(store, operator) {
         revision: 1,
         content: 1,
         action: "draft",
+        actor: credentialId(app.credentials[1].sha256),
         definition,
       });
       await db.query("reset role;set local role hm_worker");
@@ -476,10 +480,15 @@ async function checkRestoredRoles(restoredAdmin) {
       ["hm_api", "api"],
       ["hm_worker", "worker"],
       ["hm_inbox", "intake"],
+      ["hm_operator", "operator"],
+      ["hm_platform", "platform"],
+      ["hm_reports", "reports"],
       ["hodeconnect", "combined"],
     ]) {
       await acl.query(`begin read only; set local role ${login}`);
-      await verifyRuntime(acl, role);
+      if (role === "operator" || role === "platform")
+        assert(await verifyPrivileges(acl, role));
+      else await verifyRuntime(acl, role);
       await acl.query("rollback");
     }
   } finally {
@@ -1043,7 +1052,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
         (has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES') or has_table_privilege(oid,'DELETE,TRUNCATE,TRIGGER'))) as no_writes,
       not has_any_column_privilege('hm_message','UPDATE,INSERT') and not has_table_privilege('hm_message','DELETE,TRUNCATE') as read_only,
       (select bool_and(not has_database_privilege(login,current_database(),'CONNECT'))
-        from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
+        from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform','hm_reports']) login) as services_blocked`);
     assert(Object.values(target).every((value) => value === true));
     await checkRestoredRoles(restoredAdmin);
     phase = "v2 receipt and encrypted queue";

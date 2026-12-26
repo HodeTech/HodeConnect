@@ -107,11 +107,44 @@ export function studio(ui, user) {
     }
     return null;
   };
+  const designState = (action) =>
+    ({
+      draft: t("Taslak", "Draft"),
+      publish: t("Yayında", "Published"),
+      disable: t("Kapalı", "Disabled"),
+      archive: t("Arşivlendi", "Archived"),
+    })[action];
   async function change(op, info) {
     if (ui.readonly) return;
     const decision = await confirmChange(
-      t("Şablon kararı", "Template decision"),
-      info,
+      {
+        draft: t("Taslağı kaydet", "Save draft"),
+        publish: t("Sürümü yayımla", "Publish version"),
+        disable: t("Gönderimi kapat", "Disable delivery"),
+        archive: t("Şablonu arşivle", "Archive template"),
+      }[op.action],
+      user.scope +
+        " · " +
+        info +
+        " · " +
+        {
+          draft: t(
+            "Etkin yayın değişmez.",
+            "The current publication stays active.",
+          ),
+          publish: t(
+            "Yeni iletiler seçtiğiniz sürümü kullanır.",
+            "New messages use the selected version.",
+          ),
+          disable: t(
+            "Bekleyen gönderimler durur. Yeniden yayımlayabilirsiniz.",
+            "Pending deliveries stop. You can publish again.",
+          ),
+          archive: t(
+            "Bekleyen gönderimler durur. Bu sözleşme geri açılamaz.",
+            "Pending deliveries stop. This contract cannot be reopened.",
+          ),
+        }[op.action],
     );
     if (!decision) return;
     panel.inert = true;
@@ -136,7 +169,23 @@ export function studio(ui, user) {
       inbox = box("stack");
     payload.dataset.field = "studio-body";
     out.setAttribute("aria-live", "polite");
-    let intent = crypto.randomUUID();
+    let intent = crypto.randomUUID(),
+      previousBody,
+      editVersion = 0;
+    const canonical = (value) =>
+      Array.isArray(value)
+        ? value.map(canonical)
+        : value && typeof value === "object"
+          ? Object.fromEntries(
+              Object.keys(value)
+                .sort()
+                .map((k) => [k, canonical(value[k])]),
+            )
+          : value;
+    address.dataset.field = "to";
+    subject.dataset.field = "subject";
+    plain.dataset.field = "text";
+    html.dataset.field = "html";
     const source = el("details");
     source.append(
       el(
@@ -146,8 +195,8 @@ export function studio(ui, user) {
       field(t("İstek gövdesi", "Body"), payload),
     );
     function reset() {
+      editVersion++;
       out.replaceChildren();
-      intent = crypto.randomUUID();
     }
     function sync() {
       reset();
@@ -208,7 +257,12 @@ export function studio(ui, user) {
     async function test(send) {
       const body = parse(payload);
       if (!body) return;
-      const submitted = intent;
+      const fingerprint = JSON.stringify(canonical(body));
+      if (previousBody !== fingerprint) {
+        intent = crypto.randomUUID();
+        previousBody = fingerprint;
+      }
+      const submitted = editVersion;
       const confirm = send
         ? await confirmChange(
             t("Sentetik gönderim", "Synthetic send"),
@@ -218,11 +272,11 @@ export function studio(ui, user) {
             ),
           )
         : null;
-      if (send && !confirm) return;
+      if (editVersion !== submitted || (send && !confirm)) return;
       const answer = send
         ? await command("trialSend", { ...confirm, body, intent })
         : await command("trial", { body });
-      if (intent === submitted)
+      if (editVersion === submitted)
         out.replaceChildren(
           el(
             "h2",
@@ -233,7 +287,7 @@ export function studio(ui, user) {
           el("pre", json(answer)),
         );
       if (send) {
-        if (intent === submitted) setDirty(false);
+        if (editVersion === submitted) setDirty(false);
         const row = el("details", undefined, "card");
         row.dataset.submission = answer.id;
         row.open = true;
@@ -388,7 +442,13 @@ export function studio(ui, user) {
             revision: x.revision,
             ...(n && { contentVersion: n }),
           },
-          label + " · " + action + " · " + (n ?? ""),
+          x.key +
+            " · " +
+            t("Sözleşme ", "Contract ") +
+            x.contractVersion +
+            " · " +
+            t("Sürüm ", "Version ") +
+            (n ?? x.publishedVersion ?? x.contentVersion),
         );
       if (x.action !== "archive") {
         choices.append(
@@ -403,7 +463,7 @@ export function studio(ui, user) {
                 "primary",
               ),
             );
-          if (x.action !== "disable")
+          if (x.publishedVersion != null)
             choices.append(
               button(t("Kapat", "Disable"), () => decision("disable")),
             );
@@ -424,7 +484,16 @@ export function studio(ui, user) {
         for (const h of page.history) {
           const row = box(
             "row",
-            el("span", h.revision + " · " + h.action + " · " + h.recorded),
+            el(
+              "span",
+              h.revision +
+                " · " +
+                designState(h.action) +
+                " · " +
+                h.recorded +
+                " · " +
+                h.actor,
+            ),
           );
           if (h.action === "draft" && x.action !== "archive") {
             row.append(
@@ -439,7 +508,7 @@ export function studio(ui, user) {
           }
           history.append(row);
         }
-        if (page.history.length === 50)
+        if (page.more)
           history.append(
             (moreHistory = button(t("Önceki kayıtlar", "Earlier entries"), () =>
               past(page.history.at(-1).revision),
@@ -450,11 +519,21 @@ export function studio(ui, user) {
       group.append(
         box(
           "card stack",
-          box("row", el("h2", x.name), el("strong", x.action, "tag")),
+          box(
+            "row",
+            el("h2", x.name),
+            el("strong", designState(x.action), "tag"),
+          ),
           el(
             "p",
             label + " · " + x.locales.join(", ") + " · " + x.class,
             "mono",
+          ),
+          el(
+            "p",
+            x.publishedVersion != null
+              ? t("Etkin sürüm · ", "Live version · ") + x.publishedVersion
+              : t("Etkin yayın yok", "No live version"),
           ),
           choices,
           history,
@@ -477,6 +556,8 @@ export function studio(ui, user) {
         button(t("Sonraki sayfa", "Next page"), () => list(data.nextCursor, q)),
       );
     panel.replaceChildren(group);
+    if (after || q || document.activeElement === document.body)
+      search.focus({ preventScroll: true });
   }
   function edit(d, revision = 0) {
     if (!leave()) return;
@@ -518,6 +599,17 @@ export function studio(ui, user) {
     language.dataset.field = "studio-language";
     language.placeholder = "de, fr-CA, ar, zh-Hant";
     version.min = "1";
+    key.readOnly = version.readOnly = !!revision;
+    cls.disabled = !!revision;
+    for (const [field, node] of Object.entries({
+      name,
+      key,
+      contractVersion: version,
+      subject,
+      text: plain,
+      html,
+    }))
+      node.dataset.field = field;
     out.setAttribute("aria-live", "polite");
     const advanced = el("details");
     const fields = box(
@@ -822,15 +914,23 @@ export function studio(ui, user) {
     const save = async () => {
       const definition = parse(source);
       if (!definition) return;
+      if (
+        revision &&
+        (definition.key !== d.key ||
+          definition.contractVersion !== d.contractVersion)
+      )
+        return ui.invalidField(
+          source,
+          t(
+            "Anahtar ve sözleşme sabittir. Yeni şablon açın.",
+            "Key and contract are fixed. Create a new template.",
+          ),
+        );
       return change(
         {
           action: "draft",
           definition,
-          revision:
-            definition.key === d.key &&
-            definition.contractVersion === d.contractVersion
-              ? revision
-              : 0,
+          revision,
         },
         definition.key + " · " + definition.contractVersion,
       );

@@ -17,6 +17,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { canonicalize } from "json-canonicalize";
 import { parseAllDocuments } from "yaml";
@@ -168,7 +169,7 @@ function manifest(files) {
 function build(source) {
   phase = "source snapshot";
   mkdirSync(".local", { recursive: true, mode: 0o700 });
-  const dir = mkdtempSync(".local/build-");
+  const dir = mkdtempSync(join(tmpdir(), "hc-build-"));
   const output = join(dir, "compile");
   const root = source.clean ? join(dir, "checkout") : ".";
   try {
@@ -200,11 +201,27 @@ function build(source) {
         input: archive,
       });
     }
+    if (source.clean) {
+      phase = "offline compiler installation";
+      // Recreate the compiler and declaration tree from locked inputs. Never
+      // execute the working checkout's compiler for a release candidate.
+      execFileSync(
+        "pnpm",
+        [
+          "install",
+          "--offline",
+          "--ignore-scripts",
+          "--frozen-lockfile",
+          "--package-import-method=copy",
+        ],
+        { cwd: root, stdio: "pipe", timeout: 120000 },
+      );
+    }
     phase = "TypeScript compilation";
     execFileSync(
       process.execPath,
       [
-        "node_modules/typescript/bin/tsc",
+        join(root, "node_modules/typescript/bin/tsc"),
         "-p",
         root,
         "--outDir",

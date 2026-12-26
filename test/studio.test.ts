@@ -76,7 +76,7 @@ function studio() {
     undefined,
     { editor, trial },
   );
-  return { app, calls, work };
+  return { app, calls, work, trial };
 }
 
 test("M4e-07 | studio writes and synthetic tests require distinct scoped capabilities", async () => {
@@ -170,4 +170,29 @@ test("M4e-13 | a new application cannot inherit the anchor's copy permission", (
     field: "copies",
   });
   validatePolicy(app, { ...spec, copies: false }, false, access);
+});
+
+import { trialAllowed } from "../src/staff/work.js";
+test("trial requires a dedicated message writer on the same synthetic workload", async () => {
+  const { app, trial, work } = studio();
+  const workload = "b".repeat(64);
+  const binding = { token: trial, workload };
+  const enabled = { ...app, workload };
+  assert.equal(trialAllowed(enabled, binding), true);
+  assert.equal(
+    trialAllowed({ ...enabled, environment: "staging" }, binding),
+    false,
+  );
+  assert.equal(
+    trialAllowed(enabled, { ...binding, token: randomToken() }),
+    false,
+  );
+  assert.equal(
+    trialAllowed(enabled, { ...binding, workload: "c".repeat(64) }),
+    false,
+  );
+  await assert.rejects(
+    work.run({ action: "report", finance: true, days: 1 }, "operations"),
+    { status: 403 },
+  );
 });

@@ -48,13 +48,21 @@ Göndericinin `GET /v2/capabilities` yanıtında `content` listesinde `template`
 - Kapatma ve arşiv, sözleşmenin bekleyen iletilerini geri çeker. Yeniden yayın bunları canlandırmaz. Son gönderim kontrolünden geçmiş bir ileti yine ulaşabilir. Aktarılmış veya belirsiz bir işi tekrar üretmeyin.
 - Ortam değiştirirken yalnız incelenmiş `definition` nesnesini hedef kapsamın kendi kimliğiyle taslak olarak kaydedin. Gönderici, profil, dil, örnek veri ve önizlemeyi hedefte doğrulayıp ayrıca yayımlayın. Kaynak ortamın erişim kararları, işlem sırası ve içerik numarası taşınmaz.
 
+### V2 sürüm takibi ve geri çekme
+
+`templates.manage` ayrı bir hizmet kimliğidir. Gönderici listesini bu anahtarla alamazsınız. İzinli sınıfı yazma kimliğinin keşfinden veya uygulama yöneticisinden öğrenin. Tasarım kaynağı ve önceki sürümler veritabanında açık metindir. Kişisel bilgiyi, parolayı veya gerçek örnek veriyi kaynakta, varsayılanlarda ya da koşul sabitlerinde tutmayın. Her dilde koşulsuz içerik bırakın. Önizleme değişkenleri ve metni sınar. Seçilen başlıklar, dosyalar ve tüm alıcılarla ayrıca gönderim doğrulaması yapın.
+
+Değişiklikte `operation` olarak yeni bir UUID verebilirsiniz. Ağ kesilirse aynı kimlik, işlem numarası ve gövdeyle tekrar edin. Değişen istek için `409` beklenir. Yazma yanıtı `key`, `contractVersion`, `contentVersion`, `revision` ve `action` alanlarını içerir. `list` ile son taslak ve `publishedVersion` ayrımını izleyin. `history` için `key` ve `contractVersion` gönderin. Yanıtta `history` ve `more` vardır. Sonraki sayfa için son `revision` değerini `before` olarak verin. Aktör hizmet kimliğidir. Panelde insan aktörünü işlem kaydıyla eşleştirin.
+
+`disable` ve `archive` bekleyen sürümleri geri çeker. Sonraki işçi taramasında veya devir kontrolünde durumun değiştiğini doğrulayın. Sağlayıcıya devredilmiş ileti geri çağrılamaz. Arşiv sonrasında aynı sözleşme sürümünü yeniden kullanmayın.
+
 ## v1 kütüphanesi
 
 **REST v1 · 26 Aralık 2026** · Aşağıda `sample / backend` uygulaması için Türkçe ve İngilizce bir hizmet uyarısı hazırlayıp önizleyecek, yayımlayacak ve gönderim isteğinde seçeceksin. Panel ve API aynı işi yapmanın iki yoludur. Örnekler geçici geliştirme ortamındadır.
 
 Bu bölümden itibaren tüm örnekler ve kısıtlar yalnız REST v1 içindir.
 
-## Hangi yolu seçmeliyim?
+### Hangi yolu seçmeliyim?
 
 | İhtiyaç | İzlenecek yol |
 | --- | --- |

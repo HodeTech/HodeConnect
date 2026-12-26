@@ -44,6 +44,8 @@ M2 kapsamında ortak bütçe, duraklatma, [ayrı API ve işçi](docs/runbooks/pr
 
 **Yalnız sandbox hesabında** [kurulum ve kullanım](docs/runbooks/amazon.md) için özel test profili, hesap sahibinin gönderim izni, AWS CLI ve yerel Docker gerekir. İlk oturumda `pnpm sandbox:login` ve `pnpm sandbox:check` çalıştırın. Sonraki açılışlarda `pnpm sandbox` ile API, gönderim işçisi, SQS okuyucusu, API konsolu ve personel panelini birlikte başlatın. Terminaldeki 3201 bağlantısını açın, `to.address` alanına SES’te doğrulanmış bir adres veya doğrulanmış alan adındaki bir alıcıyı yazın ve gönderimi onaylayın. Gerçek e-posta gidebilir. Oturum veya yetki eksikse açılış durur.
 
+<a id="ilk-gönderim"></a>
+
 ## İlk gönderim
 
 Node.js 22.18+, pnpm 12.18, TLS testleri için OpenSSL ve çalışan bir yerel Docker ortamı gerekiyor. İlk çalıştırmada Docker, PostgreSQL 16 imajını indirebilir.

@@ -2,6 +2,7 @@
 # Parse only. No interfaces, firewall, services or cloud connections are modified.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[[ -f dist/test/platform.test.js ]] || pnpm build
 haproxy -c -f infra/host/haproxy.cfg
 grep -Fx '  server local-panel 127.0.0.1:8443 send-proxy-v2' infra/host/haproxy.cfg
 grep -Fx '  server local-api 127.0.0.1:3100' infra/host/haproxy.cfg

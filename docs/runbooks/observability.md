@@ -39,6 +39,8 @@ Yerel prova, yalnız [Compose laboratuvarındaki](../../observability/compose.ya
 
 | Alarm | Eşik ve ilk eylem | Düzelme kanıtı |
 | --- | --- | --- |
+| HodeConnectTemplateFailure, HodeConnectDeliveryFailure | Güncel işçi ölçümünde son 15 dk içinde başarısızlık 30 sn sürüyor. Teslimat ekibi yönetilen v2 veya doğrudan/v1 yolunu, sürümü ve durumu karşılaştırır. | Güncel ölçümde son 15 dk değeri sıfır. |
+| HodeConnectAssetQuarantine | En eski süresi geçmemiş ek 300 sn üstünde 30 sn bekliyor. Teslimat ekibi tarama hizmetini ve `hodeconnect_asset_quarantine_count` değerini kontrol eder. | Tarama çalışıyor ve bekleme düşmüş. Yalnız süre aşımı düzelme kanıtı sayılmaz. |
 | TargetDown, InventoryMissing | Tarama 15 sn başarısız veya HodeConnect, Collector, Alertmanager veya backends işi 1 dk eksik. Platform hedef envanterini, bağlantıyı ve çalışma durumunu denetler. | Beklenen her rolün taraması başarılı. Eksik tek kopyayı envanterle ayrıca karşılaştırın. |
 | NotReady, PoolPressure | 30 sn hazır değil veya 1 dk DB havuzunda bekleyen var. Başlangıç, şema, rol, paylaşılmış DB, kilit ve görev saatlerine bakın. | Hazır sinyali, bağımsız DB kontrolü ve bekleme sayısı normale döner. |
 | MissingApi | İşçi varken 30 sn boyunca API veya birleşik hedef bulunamadı. API hedeflerini ve rol etiketlerini doğrulayın. | API hedefi keşfedilir ve up değeri 1 olur. |

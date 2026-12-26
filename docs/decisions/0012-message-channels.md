@@ -2,6 +2,8 @@
 
 23 Aralık 2026 · M1-05 · Ürün ve platform ekipleri. [Uygulama sözleşmesi](../../contracts/openapi.yaml) ve [şablon kararı](0011-template-library.md) ile birlikte uygulanır.
 
+**26 Aralık 2026.** [0019](0019-common-messaging.md) v2 kimlikleri için tek gönderim yolu kararının yerini alır. Aşağıdaki kurallar mevcut v1 sözleşmesi için geçerlidir.
+
 ## Bugünkü karar
 
 Tek gönderim yolu `POST /v1/messages` olarak kalır. `channel` yalnız `email` kabul eder. Alanı atlayan eski istekle aynı içeriği açıkça e-posta olarak belirten istek aynı niyettir. Desteklenmeyen bir kanal, kayıt ve tekilleştirme aramasından önce reddedilir. E-posta seçimi taşıyıcı veya gönderen adresi seçme yetkisi vermez.

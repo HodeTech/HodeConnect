@@ -235,6 +235,46 @@
                     }
                   }
                 },
+                "designWrite": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01009",
+                    "command": {
+                      "action": "designWrite",
+                      "op": {
+                        "key": "report",
+                        "contractVersion": 1,
+                        "action": "publish",
+                        "revision": 1
+                      },
+                      "reason": "OPS-35",
+                      "confirm": "hodetech/sample/backend/development"
+                    }
+                  }
+                },
+                "trialSend": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100a",
+                    "command": {
+                      "action": "trialSend",
+                      "body": {
+                        "to": [
+                          {
+                            "address": "reader@example.org"
+                          }
+                        ],
+                        "content": {
+                          "subject": "Report",
+                          "text": "Ready"
+                        }
+                      },
+                      "intent": "664700d4-ef1a-411e-9883-dd98fbd01088",
+                      "reason": "OPS-36",
+                      "confirm": "hodetech/sample/backend/development"
+                    }
+                  }
+                },
                 "profile": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
@@ -272,7 +312,7 @@
                 "request": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100d",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100f",
                     "command": {
                       "action": "request",
                       "reason": "OPS-12",
@@ -286,7 +326,7 @@
                 "decide": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100e",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01010",
                     "command": {
                       "action": "decide",
                       "reason": "OPS-12",
@@ -299,7 +339,7 @@
                 "accept": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100f",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01011",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -311,7 +351,7 @@
                 "assign": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01010",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01012",
                     "command": {
                       "action": "assign",
                       "reason": "OPS-18",
@@ -325,7 +365,7 @@
                 "requestRole": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01011",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01013",
                     "command": {
                       "action": "requestRole",
                       "reason": "OPS-19",
@@ -338,7 +378,7 @@
                 "withdraw": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01012",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01014",
                     "command": {
                       "action": "withdraw",
                       "reason": "OPS-20",
@@ -350,7 +390,7 @@
                 "decline": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01013",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01015",
                     "command": {
                       "action": "decline",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -362,7 +402,7 @@
                 "cancel": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01014",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01016",
                     "command": {
                       "action": "cancel",
                       "reason": "OPS-21",
@@ -374,7 +414,7 @@
                 "suspend": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01015",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01017",
                     "command": {
                       "action": "suspend",
                       "reason": "OPS-22",
@@ -386,7 +426,7 @@
                 "remove": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01016",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01018",
                     "command": {
                       "action": "remove",
                       "reason": "OPS-23",
@@ -408,7 +448,7 @@
                 "switch": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01018",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101a",
                     "command": {
                       "action": "switch",
                       "scope": "hodetech/sample/backend/development"
@@ -418,7 +458,7 @@
                 "close": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01019",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101b",
                     "command": {
                       "action": "close",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088"
@@ -437,7 +477,7 @@
                 "acceptWithoutMembership": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100f",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01011",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -449,7 +489,7 @@
                 "declineWithoutMembership": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01013",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01015",
                     "command": {
                       "action": "decline",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -464,9 +504,14 @@
                 "type": "object",
                 "properties": {
                   "scope": {
-                    "type": [
-                      "string",
-                      "null"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "operation": {
@@ -522,7 +567,8 @@
                                 "const": "switch"
                               },
                               "scope": {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
                               }
                             },
                             "required": [
@@ -880,7 +926,8 @@
                                 "maximum": 9007199254740991
                               },
                               "scope": {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
                               }
                             },
                             "required": [
@@ -948,6 +995,11 @@
                                 "type": "string",
                                 "pattern": "^[a-z][a-z0-9_-]{0,63}$"
                               },
+                              "locale": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 255
+                              },
                               "contractVersion": {
                                 "type": "integer",
                                 "exclusiveMinimum": 0,
@@ -983,6 +1035,7 @@
                                 "const": "simulate"
                               },
                               "rules": {
+                                "maxItems": 32,
                                 "type": "array",
                                 "items": {
                                   "type": "object",
@@ -1138,6 +1191,7 @@
                                 "const": "quota"
                               },
                               "rules": {
+                                "maxItems": 32,
                                 "type": "array",
                                 "items": {
                                   "type": "object",
@@ -1385,7 +1439,8 @@
                                         "additionalProperties": {}
                                       },
                                       "locale": {
-                                        "type": "string"
+                                        "type": "string",
+                                        "maxLength": 255
                                       },
                                       "exactLocale": {
                                         "type": "boolean"
@@ -1984,7 +2039,8 @@
                                 "type": "boolean"
                               },
                               "after": {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
                               },
                               "search": {
                                 "default": "",
@@ -2025,10 +2081,12 @@
                                 "const": "applicationSave"
                               },
                               "confirm": {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
                               },
                               "subject": {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
                               },
                               "revision": {
                                 "type": "integer",

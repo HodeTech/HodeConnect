@@ -80,6 +80,9 @@ export interface Snapshot {
   opening: number;
   reviews: boolean;
   template_failure: boolean;
+  delivery_failure: boolean;
+  quarantined: number;
+  quarantine_age: number;
   suppressed: boolean;
   ready: number;
   oldest: number;
@@ -292,6 +295,21 @@ export class Observability {
     "Estimated application use relative to configured cap",
     [...identity, "window"],
   );
+  private readonly deliveryFailure = this.gauge(
+    "delivery_failure_recent",
+    "A direct or v1 envelope failed in the last 15 minutes",
+    identity,
+  );
+  private readonly quarantineAge = this.gauge(
+    "asset_quarantine_oldest_seconds",
+    "Oldest unexpired asset waiting for inspection in seconds",
+    identity,
+  );
+  private readonly quarantineCount = this.gauge(
+    "asset_quarantine_count",
+    "Unexpired assets waiting for inspection",
+    identity,
+  );
   private readonly templateFailure = this.gauge(
     "template_failure_recent",
     "A managed v2 envelope failed in the last 15 minutes",
@@ -346,6 +364,8 @@ export class Observability {
     // Include the first server error in a low-volume observation window.
     for (const operation of [
       "submit",
+      "asset",
+      "validate",
       "status",
       "capabilities",
       "templates",
@@ -598,6 +618,9 @@ export class Observability {
         tag,
         Number(Boolean(limit && app.enabled && !s.paused && s.ledger)),
       );
+      this.deliveryFailure.set(tag, Number(s.delivery_failure));
+      this.quarantineAge.set(tag, s.quarantine_age);
+      this.quarantineCount.set(tag, s.quarantined);
       this.templateFailure.set(tag, Number(s.template_failure));
       this.restriction.set({ ...tag, reason: "review" }, Number(s.reviews));
       this.restriction.set(

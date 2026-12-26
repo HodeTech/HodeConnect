@@ -73,10 +73,22 @@ export async function usage(ui, user) {
   }
   const start = input("datetime-local"),
     end = input("datetime-local"),
+    locale = input("search"),
     key = input("search"),
     contract = input("number"),
     edition = input("number"),
     sender = input("search");
+  for (const [field, node] of Object.entries({
+    start,
+    end,
+    zone,
+    key,
+    locale,
+    contractVersion: contract,
+    contentVersion: edition,
+    senderProfile: sender,
+  }))
+    node.dataset.field = field;
   contract.min = edition.min = "1";
   const syncMode = () => {
     key.disabled = mode.value === "direct";
@@ -100,6 +112,7 @@ export async function usage(ui, user) {
     field(t("Zaman temeli", "Time basis"), basis),
     field(t("İçerik", "Content"), mode),
     field(t("Şablon anahtarı", "Template key"), key),
+    field(t("Dil", "Locale"), locale),
     ...(editor ? [] : [field(t("Gönderen profili", "Sender profile"), sender)]),
     field(t("Sözleşme sürümü", "Contract version"), contract),
     field(t("İçerik sürümü", "Content version"), edition),
@@ -116,7 +129,12 @@ export async function usage(ui, user) {
     button(t("Filtreleri temizle", "Clear filters"), () => {
       mode.value = editor ? "template" : "";
       syncMode();
-      key.value = sender.value = contract.value = edition.value = "";
+      locale.value =
+        key.value =
+        sender.value =
+        contract.value =
+        edition.value =
+          "";
       return load();
     }),
   );
@@ -185,9 +203,10 @@ export async function usage(ui, user) {
       nav.setAttribute("role", "group");
       nav.setAttribute("aria-label", label);
       node.caption.tabIndex = -1;
-      table.append(nav);
+      table.prepend(nav);
     }
     function page(start) {
+      const forward = start > offset;
       offset = start;
       back.disabled = offset === 0;
       next.disabled = offset + pageSize >= rows.length;
@@ -209,7 +228,8 @@ export async function usage(ui, user) {
           line.append(cell);
         });
       }
-      if (table.isConnected) node.caption.focus();
+      if (table.isConnected)
+        ((forward && !next.disabled) || back.disabled ? next : back).focus();
     }
     page(0);
     return table;
@@ -235,6 +255,7 @@ export async function usage(ui, user) {
       interval: unit.value,
       basis: basis.value,
       compare: user.role === "admin",
+      ...(locale.value.trim() && { locale: locale.value.trim() }),
       ...(key.value.trim() && { key: key.value.trim() }),
       ...(mode.value && { mode: mode.value }),
       ...(contract.value && { contractVersion: Number(contract.value) }),
@@ -260,9 +281,7 @@ export async function usage(ui, user) {
       (k) =>
         (money || !["debit", "held"].includes(k)) &&
         (q.basis !== "activity" ||
-          !["pending", "stopped", "failed", "uncertain", "suppressed"].includes(
-            k,
-          )),
+          !["pending", "stopped", "failed", "suppressed"].includes(k)),
     );
     const breakdown = el("details", undefined, "card");
     breakdown.append(
@@ -399,6 +418,7 @@ export async function usage(ui, user) {
           button(title, () => {
             mode.value = x.mode;
             syncMode();
+            locale.value = x.locale ?? "";
             key.value = x.family ?? "";
             sender.value = x.sender ?? "";
             contract.value = x.contract ?? "";
@@ -504,6 +524,11 @@ export async function usage(ui, user) {
                 start: q.start,
                 end: q.end,
                 basis: q.basis,
+                interval: q.interval,
+                asOf: current.asOf,
+                revision: current.revision,
+                filters: JSON.stringify(q),
+                totals: JSON.stringify(current.total),
                 zone: q.zone,
                 mode: x.mode,
                 family: x.family,
@@ -525,7 +550,7 @@ export async function usage(ui, user) {
 }
 function quotaForm(ui, data, load, zone) {
   const { t, box, button, el, select, command, notice, confirmChange } = ui;
-  const rules = data.rules.map(({ used, reached, ...rule }) => rule);
+  const rules = data.rules.map(({ used, reached, active, ...rule }) => rule);
   const root = box(
     "card stack",
     el("h2", t("Kullanım kuralları", "Usage rules")),
@@ -648,7 +673,10 @@ function quotaForm(ui, data, load, zone) {
     ruleZone.closest("label").hidden = period.value === "rolling";
     preview.replaceChildren();
   }
-  form.onsubmit = (e) => e.preventDefault();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    create.querySelector("button[data-simulate]")?.click();
+  };
   form.append(
     fields(t("Kural adı", "Rule ID"), id),
     fields(t("Kapsam", "Scope"), scope),
@@ -743,6 +771,8 @@ function quotaForm(ui, data, load, zone) {
           true,
         );
       const found = trial.rules.find((r) => r.id === rule.id);
+      if (!found)
+        return notice(t("Kural doğrulanamadı.", "Rule unavailable."), true);
       const info =
         rule.id +
         " · " +
@@ -788,6 +818,10 @@ function quotaForm(ui, data, load, zone) {
       id.focus();
     }),
   );
+  const simulateButton = [...create.children].find(
+    (x) => x.tagName === "BUTTON",
+  );
+  if (simulateButton) simulateButton.dataset.simulate = "";
   for (const r of data.rules) {
     const line = box(
       "row",
@@ -846,6 +880,7 @@ function quotaForm(ui, data, load, zone) {
             direct: d,
             used,
             reached,
+            active,
             ...extra
           } = r;
           if (!ui.leave()) return;

@@ -166,10 +166,15 @@ export class Service {
             provider: "ses-production",
           }
         : {}),
-      designs: !!a.scope && !!this.work.get(a.scope)?.designing,
-      testing: !!a.scope && !!this.work.get(a.scope)?.testing,
+      ...((a.scope &&
+        (a.role === "admin" || a.role === "editor") &&
+        (await this.work.get(a.scope)?.studioAccess())) || {
+        testing: false,
+        designs: false,
+        editing: false,
+      }),
+      freshUntil: new Date(+a.authenticated + 300000),
       messaging: !!app?.messaging,
-      editing: !!a.scope && !!this.work.get(a.scope)?.editing,
       csrf: csrf(token),
       offers,
       roleRequest: a.scope
@@ -321,14 +326,20 @@ export class Service {
     if (response && "work" in response) {
       const body = await response.work.run(response.read, response.role);
       if (response.read.action === "usage" && response.comparison.length) {
-        body.comparison = [];
-        for (const other of response.comparison) {
-          body.comparison.push(
-            await this.work
-              .get(other)!
-              .comparison(response.read, response.role),
+        const query = response.read;
+        const comparison = [];
+        for (let i = 0; i < response.comparison.length; i += 3) {
+          comparison.push(
+            ...(await Promise.all(
+              response.comparison
+                .slice(i, i + 3)
+                .map((other) =>
+                  this.work.get(other)!.comparison(query, response.role),
+                ),
+            )),
           );
         }
+        body.comparison = comparison;
       }
       await tx(this.pool, async (db) => {
         await lock(db);
@@ -349,6 +360,13 @@ export class Service {
             reason: "export",
             operation: crypto.randomUUID(),
             outcome: "read",
+            details: {
+              ...response.read,
+              rows: body.items.length,
+              asOf: body.asOf,
+              partial: body.partial,
+              revision: body.revision,
+            },
           });
         if (response.read.action === "find")
           await audit(db, logActor(current), {
@@ -360,6 +378,10 @@ export class Service {
           });
       });
       return { body };
+    }
+    if (response && "retry" in response) {
+      if (!write) throw new Denied();
+      return this.dispatch(token, r.operation!, c, r.scope!, true);
     }
     if (!response && write)
       return this.dispatch(token, r.operation!, c, r.scope!);
@@ -418,7 +440,7 @@ export class Service {
     a: Actor,
     r: Request,
     scope: string | null,
-  ): Promise<Response | undefined> {
+  ): Promise<Response | { retry: true } | undefined> {
     if (
       r.command.action === "applicationSave" ||
       r.command.action === "applicationStatus"
@@ -430,8 +452,21 @@ export class Service {
     const prev = (await db.query("select * from operation where id=$1", [id]))
       .rows[0];
     if (prev) {
-      if (prev.actor !== a.person || prev.fingerprint !== hash)
+      if (
+        prev.actor !== a.person ||
+        prev.scope !== scope ||
+        prev.fingerprint !== hash
+      )
         throw new Denied(409);
+      // A new attempt must carry the same authenticated actor, scope, body
+      // and operation ID. Only commands with downstream deduplication replay.
+      if (
+        prev.state === "pending" &&
+        (c.action === "designWrite" ||
+          c.action === "trialSend" ||
+          c.action === "quota")
+      )
+        return { retry: true };
       return { body: prev.result ?? { state: prev.state } };
     }
     const actor = { ...logActor(a), scope };
@@ -480,6 +515,7 @@ export class Service {
     id: string,
     c: Write,
     scope: string,
+    retry = false,
   ): Promise<Response> {
     const out = await tx(this.pool, async (db) => {
       await lock(db);
@@ -491,6 +527,9 @@ export class Service {
         )
       ).rows[0];
       if (!pending) throw new Denied(409);
+      const recoverable = ["quota", "trialSend", "designWrite"].includes(
+        c.action,
+      );
       let body, denial;
       let sent = false;
       try {
@@ -508,13 +547,31 @@ export class Service {
         )
           throw new Denied();
         sent = true;
-        body = await work.run(c, a.role, a.person);
+        body = await work.run(c, a.role, a.person, id);
       } catch (e) {
-        if (!(e instanceof Denied) || (sent && e.status >= 500)) throw e;
+        // A new denial cannot prove a prior downstream attempt did not commit.
+        if (retry || !(e instanceof Denied) || (sent && e.status >= 500))
+          throw e;
         denial = e;
       }
       const state = denial ? "denied" : "applied";
-      await db.query("update operation set state=$1 where id=$2", [state, id]);
+      // Retain only opaque message IDs and revisions, never a trial body.
+      const receipt =
+        !denial && recoverable
+          ? c.action === "trialSend"
+            ? {
+                id: body.id,
+                recipients: body.recipients.map((x: { messageId: string }) => ({
+                  messageId: x.messageId,
+                })),
+              }
+            : { revision: body.revision }
+          : null;
+      await db.query("update operation set state=$1,result=$3 where id=$2", [
+        state,
+        id,
+        receipt,
+      ]);
       await audit(
         db,
         { person: pending.actor, scope, role: pending.role },
@@ -525,7 +582,12 @@ export class Service {
           operation: id,
           outcome: state,
           revision: body?.revision ?? undefined,
-          details: pending.details,
+          details: {
+            ...pending.details,
+            ...(c.action === "designWrite" && body?.contentVersion
+              ? { contentVersion: body.contentVersion }
+              : {}),
+          },
         },
       );
       return { body, denial };

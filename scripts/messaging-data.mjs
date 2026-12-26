@@ -12,7 +12,7 @@ export async function seed(db, nonce) {
       `insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline,v2)
   select 'bench/group/app'||k||'/development','m'||n,'i'||n,'fixture','r'||n,'fixture','alerts',3,'cancelled',2,
   now()- interval '250 seconds'*n,now(),now(),now(),
-  jsonb_build_object('submission','s'||n,'senderProfile','sender-'||k,'class','notification')
+  jsonb_build_object('submission','sub_'||lpad(n::text,24,'0'),'senderProfile','sender-'||k,'class','notification')
     || case when k%2=1 and n%2=0 then jsonb_build_object('mode','template','key','report-'||((n/2)%10),
       'contractVersion',1,'contentVersion',1+2*((n/20)%2),'resolvedLocale',case when (n/40)%2=0 then 'en' else 'tr' end)
     else '{"mode":"direct"}'::jsonb end

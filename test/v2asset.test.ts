@@ -67,7 +67,9 @@ test("M4e-06 | asset key, type, availability and combined transport size", async
     const file = {
       name: "sample.pdf",
       type: "application/pdf",
-      data: Buffer.from("%PDF-" + "a".repeat(18000)).toString("base64"),
+      data: Buffer.from("%PDF-" + "a".repeat(18000) + "%%EOF").toString(
+        "base64",
+      ),
       expiresAt: new Date(+t.now + 3600000).toISOString(),
     };
     await assert.rejects(upload(t, c, vault, { ...file, name: "sample.txt" }), {

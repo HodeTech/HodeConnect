@@ -68,6 +68,8 @@ test("M4e-08 | v2 contract describes both choices and shared-copy requirements",
     ajv.compile({ components, $ref: "#/components/schemas/" + name });
   const req = check("Submission"),
     reply = check("Receipt");
+  assert(!check("TemplateResult")({}));
+  assert(!check("Design")({ subject: "missing body" }));
   assert(req(input));
   assert(!req({ ...input, cc: input.to }));
   assert(
@@ -109,6 +111,41 @@ test("M4e-08 | v2 client rejects inconsistent receipts, incomplete cancellations
     v2.lookup(key, JSON.stringify({ ...input, bcc: input.to })),
     invalid,
   );
+  const localized = JSON.stringify({
+    to: input.to,
+    template: {
+      key: "report",
+      contractVersion: 1,
+      locale: "TR",
+      exactLocale: true,
+      variables: {},
+    },
+  });
+  const chosen = {
+    ...selection,
+    mode: "template",
+    key: "report",
+    contractVersion: 1,
+    contentVersion: 1,
+    requestedLocale: "en",
+    resolvedLocale: "en",
+  };
+  response = { ...receipt, selection: chosen };
+  await assert.rejects(v2.submit(key, localized), invalid);
+  await assert.rejects(v2.lookup(key, localized), invalid);
+  response = {
+    valid: true,
+    selection: { ...chosen, requestedLocale: "tr" },
+    recipientCount: 1,
+  };
+  await assert.rejects(v2.validate(localized), invalid);
+  response = {
+    ...receipt,
+    selection: { ...chosen, requestedLocale: "tr", resolvedLocale: "tr" },
+  };
+  await v2.submit(key, localized);
+  assert.throws(() => v2.lookup("bad", localized));
+  assert.throws(() => v2.cancel("bad"));
   response = { ...receipt, selection: { mode: "direct" } };
   await assert.rejects(v2.submit(key, body), invalid);
   response = { id: receipt.id, recipientCount: 2, results: [message] };

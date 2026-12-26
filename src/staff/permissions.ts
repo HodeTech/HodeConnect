@@ -8,7 +8,7 @@ const grants: Record<string, Record<string, string>> = {
     eligible: "s",
     member: "siu",
     invitation: "siu",
-    operation: "si u:state",
+    operation: "si u:state,result",
     sessions: "siud",
     challenge: "siud",
     throttle: "siud",
