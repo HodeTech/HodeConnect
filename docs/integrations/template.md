@@ -1,8 +1,8 @@
-# Entegrasyon teslim formu ve rehber şablonu
+# Uygulama entegrasyonu teslim formu
 
-## Ürün deposuna kopyalanacak teslim formu
+## Uygulama deposuna kopyalanacak form
 
-[Başlangıç rehberi](product.md) · [Ağ ve kimlik](network.md) · [İşletim kararı](onboarding.md)
+[Başlangıç rehberi](product.md) · [E-posta şablonu oluşturma](template-library.md) · [Ağ ve kimlik](network.md) · [İşletim kararı](onboarding.md)
 
 Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı doldur. Eksik bilgileri **bekliyor** olarak bırak ve sorumluyu yaz. Bir testin yanına yalnız gerçekten çalıştırılmış komutu, sonucu ve tarihini koy. Özel ağ değerleri ve canlı kimlikler için erişimi kısıtlı kaydın referansını kullan. IP, kişisel adres, anahtar, parola, üretim isteği veya ham tanı çıktısı ekleme.
 
@@ -34,6 +34,28 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Olay tüketicisi, imleç ve nesil kaydı, tekil eylem anahtarı, kurtarma sahibi | … |
 | Takip göstergeleri, durdurma koşulu, mevcut mesajları uzlaştırma ve geri alma | … |
 
+### Her yeni şablon için çoğalt
+
+| Karar | Uygulamanın yanıtı |
+| --- | --- |
+| Mevcut yayın, yeni metin veya yeni sözleşme ihtiyacı ve gerekçesi | … |
+| Profil, temel kayıt, sözleşme, dil izinleri ve hedef ortam | … |
+| Parametre adı, veri tipi, doğrulama, kaynak ve saklama kararı | … |
+| Türetilen alanlar, güvenilir hedefler ve zorunlu gövde belirteçleri | … |
+| İki dilde sentetik örnekler, önizleme ve içerik sahibi onayı | … |
+| Hedef ortamın keşifte doğrulanmış içerik kimliği, sürümü ve geri dönüş kararı | … |
+
+### İşletim ve gözlemlenebilirlik
+
+| Karar | Uygulamanın yanıtı |
+| --- | --- |
+| [İzleme](observability.md) ekranı, alarm hedefi, ana ve yedek sorumlular | … |
+| İş sınıfı başına kabul hedefi, kuyruk yaşı, azami deneme ve toplam bekleme | … |
+| Olay okuma aralığı, gecikme sınırı, boş sayfa ve veri kaybı alarmı | … |
+| Belirsiz sonuçların sahibi, yükseltme süresi ve [müdahale adımları](operations.md) | … |
+| Kimlik yenileme payı, durdurma ve yeniden açma ölçütleri | … |
+| Günlük ve iz izin listesi, erişim, saklama ve silme doğrulaması | … |
+
 ### Kanıt ve açılış kararı
 
 | Aşama | Durum, tarih, sorumlu ve kanıt |
@@ -44,17 +66,7 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Ürünün çalışma ağından DNS, mTLS, keşif ve hak başına panel denetimi | Bekliyor |
 | Kimlik yenileme, iptal, durdurma ve geri dönüş provası | Bekliyor |
 | Platformun sağlayıcı, izin, teslimat geri bildirimi ve kurtarma kabulü | Bekliyor |
+| Kaybolan ölçüm, bağımsız alarm ve bildirim kanalının geri dönüş testi | Bekliyor |
 | Kontrollü ilk akış, karar veren, açılış zamanı, izleme süresi ve geri alma sorumlusu | Kapalı |
 
 **Teslim özeti** · Değişen dosyalar ve komutlar, doğrulanmış akışlar, kalan dış girdiler ve sorumluları, sonraki adım. Üretim kararı kaydedilene kadar gerçek gönderimi kapalı tut.
-
-## Integration guide template
-
-Create a sibling document named for the service, use case or provider. Remove these instructions in the completed guide.
-
-1. **Ownership and state.** Give the phase and task ID, product owner role, environment, supported versions, data class, current evidence level and missing decisions.
-2. **Provisioning.** Describe exact scope, origins, profile, verified sender, rights, secret distribution, allowlists and rotation. Include the least-privilege consumer separately.
-3. **Wire mapping.** Map business trigger to template key, immutable version, variable types, locale, reference, time zone, maximum deadline and recipient restrictions. Link to a sanitized fixture and executable example. Document success, partial results and error envelopes.
-4. **State and failure.** Document transaction ownership, stable key creation, timeout and retry policy, pause, cancellation, unknown handoff, recipient restrictions, cursor retention and replay. Specify who owns each side effect.
-5. **Acceptance and rollout.** Give setup commands, synthetic verification, negative and isolation checks, capacity, operator metrics, known limits and expected output. Identify canary, independent rollback, compatibility window and release owner.
-6. **Traceability.** Link implementation record, responsible phase, acceptance cases, contract, tests, operational procedure and subsequent change history. Update the [index](README.md).

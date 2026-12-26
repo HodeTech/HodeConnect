@@ -125,3 +125,13 @@ Geri yüklemeden sonra önceki bekleyen işlemleri yeniden göndermeyin. `hc_syn
 **Kurtarma ve işlem sonucu.** Yeni nesilde [sahip işlemini](recovery.md) kullan. İşlem kimliği sunucuda bulunamadığında panel onayla `result.closeMissing` gönderir. Kaydı olmayan kimlik için kalıcı ret kaydı açılır. Aynı kimlikle gecikmiş işlem artık uygulanamaz. Var olan kayıt güncellenmez. Bekleyen, başka kapsamda olan veya sonucu doğrulanamayan işlemi yeniden gönderme.
 
 **Salt okunur kurulum kaydı.** Oluşturma yetkisi sona erdiğinde kayıt sahibi yönetici Uygulamalar listesinden kendi taslaklarını ve kapalı isteklerini inceleyebilir. Kapalı istekte kurulum ekibiyle kapsam, sürüm ve kayıt özetini korumalı kanalda karşılaştır. İstek başka yöneticilere veya yayın denetleyicisine otomatik yetki vermez. Eski nesildeki bir isteği kurulum kanıtı olarak kullanma.
+
+## Staff integration · M4c-04
+
+[Private OpenAPI](../../contracts/staff.openapi.json) is reserved to the staff BFF. No change to product credentials or `/v1`. Use HTTPS same-origin JSON, the session cookie, `X-Staff: 1` and the profile CSRF proof. Read the current scope before each command. Supply a fresh UUID for mutations and the target revision. Read `result` after an interrupted write. Never retry an unknown external effect automatically. Regenerate with `pnpm build && node scripts/staff-contract.mjs write`. In staff 1.2, `profile` bootstraps the CSRF value. Every other action requires `X-CSRF`. `applicationStatus` and `applicationSave` manage proposals. `controls`, `probe`, `certificate` and `stop` handle access. The command `assign` grants access immediately. `request` creates an invitation for `accept` or `decline` by its subject. Only `requestRole` starts a new independent review. A reviewer uses `decide`, the applicant can `withdraw`. Use the membership revision to start an action, then the invitation ID and its own revision for a decision. See [staff procedures](../runbooks/staff.md).
+
+Each example has a distinct synthetic operation ID. A second decision requires a fresh ID. A read-only panel returns 423 for invitation acceptance. For 403 with the reauth hint, sign in again and review before confirming.
+
+Staff commands require an operation ID exactly when they change state. Profile, result and list queries omit it. A login may return 429 or 503 before redirecting.
+
+[Private panel image verification](../engineering/delivery.md#reproducible-checks) includes the Keycloak reader. Host build permissions do not change the client API or the access requirements for runtime credentials.

@@ -1,6 +1,6 @@
 # HodeConnect
 
-**[Uygulamanızı HodeConnect’e bağlayın](docs/integrations/product.md)** · [Özel ağ ve kimlik](docs/integrations/network.md) · [E-posta örnekleri](docs/integrations/email.md) · `pnpm test:integration` üç ürün akışını çevrimdışı doğrular. `pnpm demo:portal` ile [API konsolunda](http://127.0.0.1:3141/) örnek oluşturup [personel panelinde](https://127.0.0.1:3143/) takip edebilirsiniz. Port doluysa terminalde yazılan bağlantıları açın. [İstemci](scripts/integration/email.ts) ve `pnpm mail:check` uygulama entegrasyonu içindir.
+**[HodeConnect entegrasyon standardı](docs/integrations/README.md)** · [Özel ağ ve kimlik](docs/integrations/network.md) · [E-posta örnekleri](docs/integrations/email.md) · `pnpm test:integration` üç ürün akışını çevrimdışı doğrular. `pnpm demo:portal` ile [API konsolunda](http://127.0.0.1:3141/) örnek oluşturup [personel panelinde](https://127.0.0.1:3143/) takip edebilirsiniz. Port doluysa terminalde yazılan bağlantıları açın. [İstemci](scripts/integration/email.ts) ve `pnpm mail:check` uygulama entegrasyonu içindir.
 
 HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-postadır. [SMS için kapsam değerlendirmesi](docs/roadmap/phases/06-service-mail/README.md) daha sonraki bir aşamadadır. Her ürünün sunucusu kendi anahtarıyla çalışır. Sağlayıcı seçimi ve gönderici adresleri HodeConnect’te kalır.
 

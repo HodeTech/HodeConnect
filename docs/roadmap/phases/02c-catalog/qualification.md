@@ -4,7 +4,7 @@
 
 ## Değişiklik
 
-`2de3f3e` tabanı üzerinde `362f33b` ile başlayan tarihsel prova. Platform derlemeyi, ürün ekibi [UptimeFinch adayını](../../../integrations/monitoring.md), operasyon kurtarma provasını yürütür. [İlk katalog uygulamasındaki](implementation.md) markalar ve beş REST işlemi korunur. Logo alanı için istemci değişikliği veya ek çalışma bağımlılığı gerekmedi. Güncel kurulum [005–009 geçişlerini ve rol yetkilerini](../../../runbooks/catalog.md) gerektirir.
+`2de3f3e` tabanı üzerinde `362f33b` ile başlayan tarihsel prova. Platform derlemeyi, ürün ekibi [UptimeFinch adayını](../../uptimefinch.md), operasyon kurtarma provasını yürütür. [İlk katalog uygulamasındaki](implementation.md) markalar ve beş REST işlemi korunur. Logo alanı için istemci değişikliği veya ek çalışma bağımlılığı gerekmedi. Güncel kurulum [005–009 geçişlerini ve rol yetkilerini](../../../runbooks/catalog.md) gerektirir.
 
 | İş | Yerel davranış ve sınırı |
 | --- | --- |

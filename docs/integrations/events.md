@@ -1,8 +1,17 @@
 # Bağımsız olay tüketicisi
 
-**Sözleşme** [GET /v1/events](../integration.md), `events.read`. Bu anahtar tek başına mesaj durumunu okuyamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
+**Sözleşme** [GET /v1/events](../../contracts/openapi.yaml), `events.read`. Bu anahtar tek başına mesaj durumunu okuyamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
 
 [Kopyalı bildirimde](../integration.md#uygulama-ve-kopyalar) aynı `reference` altında birden çok bağımsız mesaj olabilir. İlk yanıttaki asıl kimliği ve her kopyanın kimliğini ayrı sakla. Olayları `message.id` ile eşleştir. Bir kopyanın teslim edilmesi asıl mesajın teslim edildiğini göstermez. Alıcıya özel eylemlerde kalıcı ürün işlem kimliğine ürünün alıcıya ait işlem kimliğini dahil et. Tüm bildirim için tek seferlik eylemleri kopya başına tekrarlama.
+
+## Ne zaman ve nasıl oku?
+
+Kalıcı teslimat takibi ve dış eylemler için aynı uygulama kapsamında düzenli okuma yapan bir arka plan işçisi çalıştır. Gönderim yanıtını bekleyen kullanıcı isteğini olay döngüsüne bağlama. Olaylar uygulama ve ortam düzeyindedir. Bir son kullanıcı tüm akışı görmemeli.
+
+- İlk çağrı `GET /v1/events?limit=50`. `limit` 1–100, varsayılan 50. Sonraki çağrı `GET /v1/events?after=<nextCursor>&limit=50`. İmleci opak değer olarak URL parametresine kodla. Kendin üretme, çözmeye çalışma veya başka kapsama taşıma.
+- Yanıtta `items[]` ve `nextCursor` bulunur. Her kayıt `eventId`, `kind`, `recordedAt` ve o sürümdeki `message` görünümünü taşır. `kind` olayın nedenini, `message.state` teslimat durumunu belirtir. Örneğin `feedback` tek başına teslimat anlamına gelmez. [Durum tablosunu](email.md) uygula.
+- Sayfa doluysa işledikten sonra devam et. Boş sayfada da imleci kaydet, bekle ve aynı okuyucuyla sürdür. Bekleme aralığını gecikme hedefine göre belirle. Olayların saklama süresi 7 gündür. [En son başarılı kayıt zamanını izle](observability.md).
+- **Olay kabul yanıtından önce geldiyse** henüz eşleşmemiş olayı aynı işlemde kapsam ve mesaj kimliğiyle kalıcı beklemeye al. İmleci ancak güvenli kayıt gerçekleşince ilerlet. Ürün niyeti ve alıcı doğrulanınca olayı yeniden değerlendir. Önceden kaydettiğin `eventId` bu değerlendirmeyi engellememeli. Eşleşme yoksa dış eylem üretme. Bekleme uzarsa operasyon incelemesi aç.
 
 ## Ürün veritabanındaki kayıtlar
 
@@ -27,6 +36,8 @@ transaction:
     for each event in page.items:
         if eventId already recorded for scope and not reconciling: continue
         record eventId for scope if absent
+        if recipient mapping missing:
+            persist pending event and continue without external action
         if event.message.revision > current revision for this message:
             update projection
         for each pending effect for this operation permitted by current rules and evidence:
@@ -51,6 +62,6 @@ commit
 
 Teslimat ve şikâyet aynı deneme için iki sırada da gelebilir. En yüksek sürümdeki `complained` durumunu koru. Daha sonra gelen eski teslimat kanıtı alıcı engelini kaldıramaz.
 
-**Kabul.** Aynı sayfayı iki kez uygula, işlem ortasında kesinti oluştur, iki okuyucuyu yarıştır ve anahtarı değiştir. Her iki kurtarma yolunda da önce durum sorgusuyla 5. sürümü kaydet. Ardından eylem için gereken kanıtı taşıyan 5. sürümdeki olayı iki kez işle. Tek çıkış kaydı oluştuğunu doğrula. Aynı işlemi yeni nesilde farklı bir `eventId` ile tekrar oku. Tamamlanan eylem yeniden kuyruğa girmemeli. Bu taslak ürün tarafında uygulanacaktır. Yerel örnekler sunucunun sayfalamasını gösterir.
+**Kabul.** Aynı sayfayı iki kez uygula, işlem ortasında kesinti oluştur, iki okuyucuyu yarıştır ve anahtarı değiştir. Her iki kurtarma yolunda da önce durum sorgusuyla 5. sürümü kaydet. Ardından eylem için gereken kanıtı taşıyan 5. sürümdeki olayı iki kez işle. Tek çıkış kaydı oluştuğunu doğrula. Aynı işlemi yeni nesilde farklı bir `eventId` ile tekrar oku. Tamamlanan eylem yeniden kuyruğa girmemeli. Olayı kabul yanıtından önce işleyip daha sonra eşlemeyi oluştur. Bekleyen işin kaybolmadığını ve eylemin bir kez oluştuğunu kanıtla. Yerel örnekler sunucunun sayfalamasını gösterir. Uygulama kendi kalıcı tüketicisini ayrıca sınar.
 
 [Ürün entegrasyon rehberi](product.md) · [Entegrasyonlar](README.md)

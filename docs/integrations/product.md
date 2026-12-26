@@ -1,12 +1,14 @@
-# Başka bir uygulamayı HodeConnect’e bağlama
+# HodeConnect uygulama entegrasyon standardı
 
 **Ürün geliştiricisi ve kodlama ajanı için başlangıç noktası** · 26 Aralık 2026 · REST v1 · HodeConnect 0.7.0
 
 Bu rehber bir ürünün arka ucuna işlemsel e-posta eklemek içindir. Örnek akış bir izleme durumunun değişmesiyle başlar. Kayıt, ödeme veya giriş kodu gibi akışlarda aynı bağlantıyı kullan, iş kurallarını ürününe göre belirle.
 
-> **Bugünkü sınır** · [Üretimde yönetim paneli ve kapalı taslaklar açıldı](../roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını). Ürün tüneli, özel ürün API adresi ve gerçek gönderim henüz açılmadı. Şimdi üründeki adaptörü, kalıcı kuyruğu, olay tüketicisini ve testleri sentetik ortamda tamamlayabilirsin. Canlı adresi tahmin etme. Özel bağlantı beklerken gönderimi kapalı bırak.
+> **Uygulama kapsamı** · Bu kurallar her ürün, servis ve ortam için geçerlidir. Anahtarlar, özel hedef, izinler ve şablonlar kurulumdan alınır. Aşağıdaki `sample / backend` yalnız depoda çalışan sentetik örnektir. Gerçek bağlantı ve gönderim, hedef ortamda ayrı ayrı doğrulanıp onaylanana kadar kapalı kalır.
 
 ## 1. Nereden başlamalı?
+
+**Zorunlu** şartlar tüm entegrasyonlara uygulanır. **Koşullu** şartlar belirtilen özellik kullanılıyorsa zorunludur. **Örnek** değerler platform ayarı veya üretim onayı sağlamaz. Uygulama bu belgedeki ortak kuralları kendi teknoloji yığınına uyarlar.
 
 | Hedef | Önce oku | Elinde olması gereken sonuç |
 | --- | --- | --- |
@@ -14,6 +16,9 @@ Bu rehber bir ürünün arka ucuna işlemsel e-posta eklemek içindir. Örnek ak
 | Ağ ve kimliği kurmak | [Özel ağ, mTLS ve bağlantı kabulü](network.md) | Onaylı hedef, eş, kapsam, tek amaçlı kimlikler ve makbuzlar |
 | Mesajları takip etmek | [Olay sayfaları ve kurtarma](events.md) | Kesintiden devam eden ve bir işi ikinci kez uygulamayan tüketici |
 | Bir uygulama veya şablon kaydettirmek | [Ürün kaydı](onboarding.md) ve [teslim formu](template.md) | İş akışı, yetki, gönderici, içerik, bütçe ve sorumlular |
+| Entegrasyonu işletmek | [Hata ve kesinti kuralları](operations.md) | İşleme göre tekrar kararı, bekleme, durdurma ve kurtarma |
+| Sağlığı izlemek | [Gözlemlenebilirlik](observability.md) | Ölçümler, alarm koşulları, güvenli tanı ve kabul kanıtı |
+| Şablon oluşturmak | [Şablon oluşturma ve yayın](template-library.md) | Kaynaktan taslak, önizleme, doğru sürüm ve hedef ortam onayı |
 
 **Sözleşme kaynağı** [contracts/openapi.yaml](../../contracts/openapi.yaml). İstek ve yanıtları bu dosyadan üret veya doğrula. HodeConnect deposundaki `git rev-parse HEAD` değerini, kullandığın sözleşme sürümünü ve varsa kopyaladığın istemci revizyonunu ürün deposuna kaydet. Bir örnek ile sözleşme veya çalışan servis çelişirse otomatik olarak daha geniş yetkiye geçme. Farkı kaydet ve uyumlu sürümle çöz.
 
@@ -21,7 +26,7 @@ Bu rehber bir ürünün arka ucuna işlemsel e-posta eklemek içindir. Örnek ak
 
 Aşağıdaki metni ürün deposundaki geliştiriciye veya ajana ilet. HodeConnect ayrı bir çalışma alanındaysa rehbere ve bağlantılı dosyalara okuma erişimi sağla.
 
-> HodeConnect deposundaki `docs/integrations/product.md` ile başla. Bu ürünün mevcut e-posta çağrılarını, iş olaylarını, alıcı izinlerini, veritabanı işlemlerini, görev kuyruğunu, sır yönetimini ve testlerini incele. Her akışı onaylı şablon ve kapsamla eşleştir. Uygun akışları bu ürünün arka ucunda, mevcut teknoloji yığınıyla ve varsayılan kapalı bir özellik anahtarıyla uygula. Kalıcı tekilleştirme, olay ve durum takibi, kesintiden dönüş, gerekiyorsa iptal, sentetik testler ve geri alma planını ekle. Kod değişikliklerini yalnız entegrasyon yapılan ürün deposunda tut. Canlı altyapı değişikliği, gerçek alıcı veya yeni sağlayıcı yetkisi bu göreve dahil değil. Eksik özel ayarlar için yer tutucu ve teslim listesi bırak. Hangi akışların çalıştığını, neyi sınadığını ve hangi dış girdilerin eksik olduğunu raporla.
+> HodeConnect deposundaki `docs/integrations/README.md` ve `product.md` standardını izle. `operations.md` ve `observability.md` içindeki hata, tekrar, ölçüm ve alarm kurallarını uygula. Bu ürünün mevcut e-posta çağrılarını, iş olaylarını, alıcı izinlerini, veritabanı işlemlerini, görev kuyruğunu, sır yönetimini ve testlerini incele. Her akışı onaylı şablon ve kapsamla eşleştir. Uygun akışları bu ürünün arka ucunda, mevcut teknoloji yığınıyla ve varsayılan kapalı bir özellik anahtarıyla uygula. Kalıcı tekilleştirme, olay ve durum takibi, kesintiden dönüş, gerekiyorsa iptal, sentetik testler ve geri alma planını ekle. Kod değişikliklerini yalnız entegrasyon yapılan ürün deposunda tut. Canlı altyapı değişikliği, gerçek alıcı veya yeni sağlayıcı yetkisi bu göreve dahil değil. Eksik özel ayarlar için yer tutucu ve teslim listesi bırak. Hangi akışların çalıştığını, neyi sınadığını ve hangi dış girdilerin eksik olduğunu raporla.
 
 ## 2. Ürünü incele ve sınırları belirle
 
@@ -33,11 +38,11 @@ Aşağıdaki metni ürün deposundaki geliştiriciye veya ajana ilet. HodeConnec
 
 | Ürün olayı | Geliştirme örneği | Uygulamaya ait karar |
 | --- | --- | --- |
-| İzleme durumu değişti | [UptimeFinch](monitoring.md) · `alerts / monitor-change / 1` | Durum geçişi, abonelik, sıra ve bildirim süresi |
+| İzleme durumu değişti | [Durum bildirimi](monitoring.md) · `alerts / monitor-change / 1` | Durum geçişi, abonelik, sıra ve bildirim süresi |
 | Kullanıcı giriş kodu istedi | [Kimlik](identity.md) · `accounts / sign-in-code / 1` | Kodu üretme, istek sınırı, kodu doğrulama ve önceki kodu geçersizleştirme |
 | Abonelik yenileme uyarısı | [Örnek faturalama](billing.md) · `billing / renewal-reminder / 2` | Abonelik durumu, tarih, hatırlatma kuralı ve iptal |
 
-Bunlar geliştirme ortamı örnekleridir. Relavium için [Portal ihtiyaç envanterini](relavium.md), UptimeFinch için [bildirim akışını](monitoring.md) incele. Aday şemaları çalışan API’ye yollama. Parola sıfırlama, fatura, davet gibi başka bir anlamı benzer gördüğün şablona sıkıştırma. [Yeni sözleşme sürecine](onboarding.md) taşı. HodeConnect teslimat sonucu giriş, ödeme veya kullanıcı doğrulaması yerine geçmez.
+Bunlar geliştirme ortamı örnekleridir. Aday şemaları çalışan API’ye yollama. Parola sıfırlama, fatura, davet gibi başka bir anlamı benzer gördüğün şablona sıkıştırma. [Yeni sözleşme sürecine](onboarding.md) taşı. HodeConnect teslimat sonucu giriş, ödeme veya kullanıcı doğrulaması yerine geçmez.
 
 ## 3. Ürün deposunda kurulacak yapı
 
@@ -78,19 +83,19 @@ Komutlar **HodeConnect deposunun kökünde** çalışır. Node.js 22.18+, pnpm 1
 ```sh
 pnpm install --frozen-lockfile
 pnpm test:integration
-pnpm demo:catalog uptimefinch
+pnpm demo:ui
 ```
 
-**Terminal B** · Terminal A’nın yazdığı `HC_EXPECTED_SCOPE` ve `HC_TOKEN_FILE` içeren tek `export` satırını aynı Mac’teki bu terminale aktar. Token dosyasının içeriğini yazdırma. `HC_TEMPLATE_TOKEN_FILE` editör içindir. Servisin dinlemeye başlamasını bekle.
+**Terminal B** · Terminal A’nın yazdığı `HC_EXPECTED_SCOPE` ve `HC_TOKEN_FILE` içeren tek `export` satırını aynı makinedeki bu terminale aktar. Token dosyasının içeriğini yazdırma. `HC_TEMPLATE_TOKEN_FILE` editör içindir. Servisin dinlemeye başlamasını bekle.
 
 ```sh
 unset HC_MAIL_TLS_DIR
 export HC_MAIL_ORIGIN=http://127.0.0.1:3100
-pnpm mail:check alerts monitor-change 1 en-US uptimefinch-copy-2
+pnpm mail:check alerts monitor-change 1 en-US sample-alerts-1
 node scripts/example.mjs incident
 ```
 
-İlk komutlar yalnız bu kabuktaki yerel bağlantıyı hazırlar. `mail:check`, `hodetech/uptimefinch/notifier/development` kapsamını ve doğru yayını bulmalı. `incident` sentetik mesajı aynı anahtarla iki kez gönderip tek kimliği ve teslimat olayını doğrular. [Diğer iki profilin komutları](email.md) ayrı demo oturumu gerektirir.
+İlk komutlar yalnız bu kabuktaki yerel bağlantıyı hazırlar. `mail:check`, `hodetech/sample/backend/development` kapsamını ve doğru yayını bulmalı. `incident` sentetik mesajı aynı anahtarla iki kez gönderip tek kimliği ve teslimat olayını doğrular. [Diğer iki örneği](email.md) aynı sentetik katalogda farklı niyetlerle çalıştırabilirsin.
 
 **Ürünü gerçekten sınamak için** aynı kabuktan ürün deposuna geç. Yukarıdaki üç ayarı doğrudan veya kendi ayar isimlerine eşleyerek ürün testini çalıştır. Test kendi adaptörü üzerinden yeni bir sentetik iş olayı üretmeli, tekrarı ve olay tüketimini ürün veritabanında doğrulamalı. Sadece HodeConnect örneğinin geçmesi ürün entegrasyonunun bittiği anlamına gelmez. Ayrı bir konteynerin `127.0.0.1` adresi kendi ağ alanıdır. Bu demo için istemciyi aynı makinede ve ağ alanında çalıştır. Yerel portu dış ağa açma. Terminal A’da Ctrl+C ile ortamı kapat, Terminal B’deki geçici değişkenleri temizle. Sonraki oturumda yeni değerleri al.
 
@@ -119,15 +124,15 @@ node scripts/example.mjs incident
 4. `to.address` tek ana adrestir. `maxCopiesPerList` sıfırsa kopya ekleme. İzin varsa [CC ve BCC biçimini](../../contracts/examples/alert-copies.json) kullan ve her adresin yetkisini doğrula. CC görünür. Bildirim abonelerini tek bir görünür listeye toplama. `replyTo` yalnız izinli profil olabilir.
 5. `expiresAt` mutlak UTC tam saniyedir. İlk niyet oluşturulurken belirle. Ürünün son geçerlilik zamanını aşma. `sendAt` yalnız zamanlama izni varsa ve bitişten önce kullanılabilir. [Tam HTTP örneği, değişkenler ve her profilin süre sınırları](email.md) için örnekteki sabit zamanı test saatine uyarla.
 
-**İstek örneği** · Aşağıdaki sentetik örnekte yazıcı UptimeFinch geliştirme kaydını seçmiştir. `expiresAt` burada yalnız 1 Şubat 2027 saat 10.00 UTC test saati için geçerlidir. Gerçek kodda önce yeni işin zamanını hesapla, ardından gövdeyi bir kez serileştir.
+**İstek örneği** · Aşağıdaki örnekte yazıcı sentetik geliştirme kaydını seçmiştir. `expiresAt` burada yalnız 1 Şubat 2027 saat 10.00 UTC test saati için geçerlidir. Gerçek kodda önce yeni işin zamanını hesapla, ardından gövdeyi bir kez serileştir.
 
 ```json
 {
   "channel": "email",
   "sender": {
     "organization": "hodetech",
-    "project": "uptimefinch",
-    "application": "notifier",
+    "project": "sample",
+    "application": "backend",
     "environment": "development",
     "profile": "alerts"
   },
@@ -136,7 +141,7 @@ node scripts/example.mjs incident
     "key": "monitor-change",
     "version": 1,
     "locale": "en-US",
-    "content": { "id": "uptimefinch-copy-2", "version": 1 },
+    "content": { "id": "sample-alerts-1", "version": 1 },
     "variables": { "monitor": "Public API", "state": "degraded", "incidentId": "inc_01ABC" }
   },
   "reference": "incident_01ABC",
@@ -183,19 +188,7 @@ işçi
 
 ### Hata davranışı
 
-| Durum | İşçinin kararı |
-| --- | --- |
-| Ağ kesildi, zaman aşımı veya okunamayan yanıt | Kabul olasılığını koru. Yazmada önceki anahtar ve gövdeyi, okumada aynı konumu kullan. TLS güveni veya kimlik sorunu varsa düzeltilene kadar dur |
-| `400 / 413 / 415 / 422` | Biçim, boyut, medya türü, süre ve değişkenleri incele. Aynı hatayı döngüde tekrarlama |
-| `401 / 403` | İlgili kimliği durdur. [Bağlantı adımlarıyla](network.md) hak, süre, sertifika, kapsam ve yayını doğrula |
-| `404` | Kapsam ve saklama durumunu araştır. Erişilemeyen mesajı kendiliğinden yeniden oluşturma |
-| `409 conflict` | Aynı anahtarla değişen istek varsa iş kuralını incele. İptal ve bağlantı kontrolü için kendi `409` yollarını kullan |
-| `410` | Olay imleci için aşağıdaki uzlaştırmayı başlat |
-| `429 / 503` | `429` için zorunlu, `503` için varsa `Retry-After` saniyesini alt sınır al. Artan bekleme ve rastgele ek süre uygula. Deneme sayısını, eşzamanlılığı ve son zamanı sınırla |
-
-**Sıralı bildirimler** için önceki kabul veya iptal çözülmeden aynı sıradaki işi ilerletme. [İzleme pilotu](monitoring.md) belirsiz kabulde diğer işleri de bekletir. Durum ve olay okumalarıyla uzlaştırmayı sürdür.
-
-Kütüphane, ara sunucu ve iş kuyruğunun birbirinden habersiz POST tekrarı yapmasını önle. Yeniden denemeyi kalıcı kaydı tutan tek katman yönetsin. Duraklatma sırasında keşif ve mevcut kabulü okuma çalışabilir. Kuyruğu yalnız `capabilities` başarılı oldu diye açma. [Tam hata ve durum tablosu](email.md) ile [protokol kuralları](../application-api.md) geçerlidir.
+[İşlem ve sonuca göre karar tablosunu](operations.md) uygula. Zaman aşımı, `429`, `503` ve hatalı yanıtları tek katmanda yönet. `GET` çağrısının tekrarı, kabulü belirsiz bir `POST` ve şablon yönetimi yazması farklı kararlar gerektirir. Deneme ve durdurma gerekçelerini [izleme sözleşmesine](observability.md) göre kaydet.
 
 ## 7. Olayları tüket ve kesintiden dön
 
@@ -204,7 +197,7 @@ Kütüphane, ara sunucu ve iş kuyruğunun birbirinden habersiz POST tekrarı ya
 1. İlk `GET /v1/events?limit=50` çağrısında `after` kullanma. Sonraki sayfada `after` değerini önceki `nextCursor` ile URL parametresi olarak kodla. `limit` 1–100 aralığındadır. Boş sayfanın imlecini de kaydet ve tekrar okumadan önce bekle.
 2. `items` içindeki `eventId`, `kind`, `recordedAt` ve `message` alanlarını doğrula. Mesaj eşlemesi henüz kaydedilmediyse olayı güvenli biçimde beklet ve eşleme geldiğinde uzlaştır. Kayıtsız bir olayı sessizce atlayıp imleci ilerletme.
 3. Aynı akış neslinde yalnız daha yüksek `revision` görünümü değiştirir. Durum sorgusu önce gelmiş olabilir. Olayın gerektirdiği bekleyen ürün eylemini ayrıca değerlendir. Eylemi kalıcı iş kimliğiyle tekilleştir. `eventId`, anahtar veya akış nesli değişince tamamlanmış eylem tekrarlanmamalı.
-4. Olaylar 7 gün tutulur. `410` sonrasında izlenen tüm kimlikleri ayrı `messages.read` ile sorgula, sonra `after` olmadan örtüşen olayları işle. Eksik kanıtı kayda al. **Veritabanı geri yüklemesinde** `410` bekleme. Yeni nesle geç, geri yüklenen daha düşük sürümü de başlangıç kabul et. Bütün aboneler uzlaştırılana dek gönderimi ve dış eylemleri kapalı tut.
+4. Olaylar 7 gün tutulur. `410` sonrasında izlenen tüm kimlikleri ayrı `messages.read` ile sorgula, sonra `after` olmadan örtüşen olayları işle. Eksik kanıtı kayda al. **Veritabanı geri yüklemesinde** `410` bekleme. Eski sıra korunamadıysa yeni nesle geç, geri yüklenen daha düşük sürümü de başlangıç kabul et. Bütün aboneler uzlaştırılana dek gönderimi ve dış eylemleri kapalı tut.
 
 ## 8. Entegrasyon hangi koşullarda hazır?
 
@@ -219,6 +212,6 @@ Kütüphane, ara sunucu ve iş kuyruğunun birbirinden habersiz POST tekrarı ya
 
 **İzleme.** İş akışı ve ortam bazında bekleyen iş sayısı, en yaşlı işin yaşı, kabul gecikmesi, hata sınıfı, belirsiz sonuç sayısı, olay okuyucunun son başarılı okuma zamanı ve sertifika bitişini izle. İş hacmine ve son tarihlere göre alarm eşiği belirle. Tanı kaydında işlem adı, HTTP durumu, bilinen hata kodu ve `requestId` yeterlidir. Ham istek, yanıt, adres, kod, token, anahtar, sertifika veya değişkenleri günlük, iz veya metriklere koyma.
 
-**Açılış.** [Teslim formuna](template.md) ürünün değişen dosyalarını, test komutlarını, temizlenmiş kanıtları ve eksikleri yaz. Yerel başarı, [özel bağlantı kabulü](network.md) ve [canlı gönderim onayı](../runbooks/rollout.md) üç ayrı sonuçtur. Platform ilgili rotayı ve geri bildirimleri doğrulayıp onay verdikten sonra kararlaştırılan tek akışla başla. Kabul, olay, alıcı sonucu ve maliyet kaydını uzlaştırmadan kapsamı genişletme.
+**Açılış.** [Teslim formuna](template.md) ürünün değişen dosyalarını, test komutlarını, temizlenmiş kanıtları ve eksikleri yaz. Yerel başarı, [özel bağlantı kabulü](network.md) ve [canlı gönderim onayı](onboarding.md) üç ayrı sonuçtur. Platform ilgili rotayı ve geri bildirimleri doğrulayıp onay verdikten sonra kararlaştırılan tek akışla başla. Kabul, olay, alıcı sonucu ve maliyet kaydını uzlaştırmadan kapsamı genişletme.
 
 **Geri dönüş.** Ürün bayrağıyla yeni niyetleri durdur. Gerekirse platformdan kapsamı duraklatmasını iste. Alınmış kimlikleri okumaya, uygunları iptal etmeye ve olayları uzlaştırmaya devam et. Belirsiz işleri eski kanala toplu aktarma. Geçişten önceki ve sonraki işleri kaydedilmiş kanal kararına göre ayır. Düzeltmeden sonra sentetik testi ve gerekli özel kontrolleri tekrarla.

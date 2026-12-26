@@ -54,7 +54,7 @@ sequenceDiagram
     A-->>P: Redacted snapshots and next cursor
 ```
 
-A scheduled or retrying record can go directly to dispatching. Suppressed admissions contain no payload and never become jobs. The diagram shows the provider path. The local sink commits acceptance, debit and delivery together in the worker. See [state definitions](../integration.md) and [provider qualification](../integrations/ses.md).
+A scheduled or retrying record can go directly to dispatching. Suppressed admissions contain no payload and never become jobs. The diagram shows the provider path. The local sink commits acceptance, debit and delivery together in the worker. See [state definitions](../integration.md) and [provider qualification](../runbooks/ses-qualification.md).
 
 ## Races and recovery
 

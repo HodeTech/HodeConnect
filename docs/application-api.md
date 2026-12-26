@@ -84,7 +84,7 @@ The response records durable responsibility. Only an authenticated delivery even
 
 Strict JSON, UTF-8, 32 KiB maximum before parsing. Reject duplicates, unknown fields, malformed numbers and invalid dates. Ignore no optional field silently. Apply a 128 KiB rendered UTF-8 budget and the tighter provider-encoded limit. Use contextual escaping, a plain-text alternative and header-safe display names. Reject unsupported character sets before dispatch.
 
-[Relavium draft fields](integrations/relavium.md) are reviewed offline. They are absent from the v1 pilot. Keep v2 renewal unchanged, including its refusal of an extra USD field.
+[Relavium draft fields](roadmap/relavium.md) are reviewed offline. They are absent from the v1 pilot. Keep v2 renewal unchanged, including its refusal of an extra USD field.
 
 ### Alert copies
 

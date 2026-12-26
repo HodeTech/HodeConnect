@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **26 December 2026 · M4d-10, M2c-09** · The [application integration standard](docs/integrations/README.md) uses a shared synthetic catalog. [Template creation](docs/integrations/template-library.md), [failure handling](docs/integrations/operations.md) and [observability](docs/integrations/observability.md) cover selection, recovery, alerts and handoff. Product inventories moved to the roadmap and provider qualification to [operations](docs/runbooks/ses-qualification.md). The [contract test](test/integration.test.ts) checks the guide examples. No protocol or deployment changes.
+
 - **26 December 2026 · M4d-10** · [Product onboarding](docs/integrations/product.md) and [private connectivity](docs/integrations/network.md) document the backend workflow, signed access, synthetic checks and recovery. The [handoff form](docs/integrations/template.md) separates local verification from product activation. No API, infrastructure or delivery changes.
 
 - **26 December 2026 · M4d-13** · [Owner-signed management publication](docs/engineering/delivery.md#manual-management-publication) checks the merge, CI, SonarCloud, tested image, machine, backup and release signature without changing hosted settings. [Field evidence](docs/roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını) covers the separate private installation. Product activation remains closed.
@@ -28,7 +30,7 @@
 
 - **25 December 2026 · M4d-13, M2-09** · [PR 5 maintenance review](docs/roadmap/phases/04d-application-access/production.md#pr-5-kalite-incelemesi) separates panel startup from staff jobs and covers invalid SES deadlines. No deployment or schema changes.
 
-- **25 December 2026 · M4d-13, M4-01** · [Production session renewal](docs/runbooks/rollout.md#continuous-production) runs before handoff. Failed refresh leaves unsent work retryable. Validate existing [sender addresses](docs/integrations/ses.md#registered-alternate-senders) before updating.
+- **25 December 2026 · M4d-13, M4-01** · [Production session renewal](docs/runbooks/rollout.md#continuous-production) runs before handoff. Failed refresh leaves unsent work retryable. Validate existing [sender addresses](docs/runbooks/ses-qualification.md#registered-alternate-senders) before updating.
 
 - **25 December 2026 · M4d-13, M4c-03** · An optional [Keycloak directory reader](docs/runbooks/staff.md#keycloak-dizin-bağlantısı) checks approved staff identities and enrolled authenticators before updating the panel. It requires a separate read-only client. Run `pnpm test:keycloak` for an isolated WebAuthn login and revocation rehearsal. No schema or product API change.
 
@@ -122,7 +124,7 @@
 
 - **M1-01, M1-02, M1-03** · `pnpm demo:ui` serves a [local API console](docs/integration.md#api-konsolu) for the six sample sink operations, with [OpenAPI-managed guides and presets](contracts/openapi.console.overlay.yaml), editable requests and optional [JSON checks](docs/integration.md#api-konsolu). The service contract and delivery routes are unchanged.
 
-- **M3-03** · [SES handoffs](docs/integrations/ses.md) fail and release the reservation on a confirmed single-attempt permission denial. Uncertain responses still hold their reservations.
+- **M3-03** · [SES handoffs](docs/runbooks/ses-qualification.md) fail and release the reservation on a confirmed single-attempt permission denial. Uncertain responses still hold their reservations.
 
 - **M2c-08** · The [offline archive rehearsal](docs/roadmap/phases/02c-catalog/qualification.md) uses one test clock for admission and immediate dispatch across host and container clock differences. Runtime checks are unchanged.
 

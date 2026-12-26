@@ -73,4 +73,4 @@ Başlık, açıklama ve örnek gibi şema açıklamaları değişebilir. Değiş
 
 Onaylı taban tanımı uyuşmuyorsa başlatma başarısız olur. Çalışırken uyumsuz bir sürüm görülürse erişimi durdurup kimliği ve sürümü karşılaştırın. Böyle bir işe farklı içerik seçilmez, gönderim politika gerekçesiyle kapanır. Aynı sözleşmeyi kullanan sonraki işler için de uyumluluğu doğrulayın. Trafiği ancak yedek ve sürüm geçmişi mutabakatı tamamlandıktan sonra açın.
 
-25 Aralık 2026 · M4d-13 · `sender.address` ve `senderAddresses` için örnek kilidin yalnız OpenAPI ve şema özetleri değişti. Profil, içerik ve izinler aynı. Eski arşivleri yeni sözleşmeyle otomatik açmayın. [Geçiş](../integrations/ses.md#registered-alternate-senders) sırasında yeni nesil ve izinleri doğrulayın.
+25 Aralık 2026 · M4d-13 · `sender.address` ve `senderAddresses` için örnek kilidin yalnız OpenAPI ve şema özetleri değişti. Profil, içerik ve izinler aynı. Eski arşivleri yeni sözleşmeyle otomatik açmayın. [Geçiş](ses-qualification.md#registered-alternate-senders) sırasında yeni nesil ve izinleri doğrulayın.

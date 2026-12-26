@@ -2,7 +2,7 @@
 
 [Ürün entegrasyonuna dön](product.md) · [Teslim formu](template.md) · [Platform kurulum kılavuzu](../runbooks/private.md) · [Bağlantı kabulü](../roadmap/phases/04d-application-access/qualification.md)
 
-**26 Aralık 2026 · Ürün arka ucu ve platform ekibi**. [Mevcut saha kaydı](../roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını) yalnız yönetim kurulumunu kapsıyor. [Yönetim yapılandırması](../../infra/host/management.sh) ürün kurallarını ve dinleyicisini dışarıda bırakıyor. Aşağıdaki IP’ler [depo şablonundaki](../../infra/host/hc-product.conf.example) örneklerdir. DNS adı ve dosya yolları da örnektir. Gerçek bağlantı değerlerini ilgili ortamın sorumlusundan al.
+**26 Aralık 2026 · Ürün arka ucu ve platform ekibi**. Bu bölüm [deponun özel bağlantı profiline](../runbooks/private.md) göre yazılmıştır. Üretime ait uç noktaları ve anahtarları içermez. Yalnız yönetim kurulumu bulunan ortamlarda [yönetim yapılandırması](../../infra/host/management.sh) ürün kurallarını ve dinleyicisini dışarıda bırakır. IP ve portlar [referans WireGuard şablonuna](../../infra/host/hc-product.conf.example), uygulama örnekleri sentetik kataloğa aittir. Tahsis edilen değerleri ortam sorumlusundan al.
 
 ## 1. Bağlantıyı kim hazırlar?
 
@@ -14,7 +14,7 @@
 | Ürün geliştiricisi | Yalnız tanımlı hedefe bağlanan istemci, kapsam doğrulama, rol ayrımı, gönderimsiz test, kuyruk, hata ve kesinti davranışı |
 | HodeConnect operatörü ve yayın sorumlusu | Uygulama ve ortamı seçip denetimi açmak, sonucu eşleştirmek, gerçek rota ve sağlayıcı kanıtını incelemek, açma veya durdurma kararı vermek |
 
-Ürün ekibi [Uygulamalar](../roadmap/phases/04d-application-access/portal.md) bölümündeki taslağın hangi ortama ait olduğunu operatörle teyit eder. Taslağın kaydı kendi başına tünel, sertifika, API anahtarı veya canlı yayın oluşturmaz. Ürün deposunu değiştiren ajan eksik altyapıyı [teslim formunda](template.md) belirtir. Personel VPN’i, SSH erişimi, Keycloak hesabı, sağlayıcı parolası veya HodeConnect veritabanı bağlantısı talep etmez.
+Ürün ekibi [Uygulamalar](../roadmap/phases/04d-application-access/portal.md) bölümündeki taslağın hangi ortama ait olduğunu operatörle teyit eder. Taslağın kaydı kendi başına tünel, sertifika, API anahtarı veya canlı yayın oluşturmaz. Ürün deposunu değiştiren ajan eksik altyapıyı [teslim formunda](template.md) belirtir. Personel VPN’i, SSH erişimi, personel hesabı, sağlayıcı parolası veya HodeConnect veritabanı bağlantısı talep etmez.
 
 ## 2. Ağ yolu ve kurallar
 
@@ -71,7 +71,7 @@ Bu örnek **yalıtılmış bir özel geliştirme ağı** içindir. Önce platfor
 
 ```sh
 export HC_MAIL_ORIGIN=https://api.dev.example.org
-export HC_EXPECTED_SCOPE=hodetech/uptimefinch/notifier/development
+export HC_EXPECTED_SCOPE=hodetech/sample/backend/development
 export HC_TOKEN_FILE=/run/hc/write/token
 export HC_MAIL_TLS_DIR=/run/hc/write/tls
 ```
@@ -114,7 +114,7 @@ if (caps.scopes.length !== 1 || caps.scopes[0] !== expectedRight ||
 Platform kayıtlı ürün kapsamına güncel, imzalı `check` bağını kurar. Bu kayıt uygulama kimliğini, geçerli sertifika ve anahtar eşleşmelerini ve izin verilen işlemleri tek sürümde toplar. Ürün sürecinin gerçekten kullanacağı cihazı, ağ alanını ve dosyaları kullan. Araç çalıştırılacaksa denetimden **önce** HodeConnect deposunda bağımlılıkları ve derlemeyi hazırla. Üretim imajına geliştirme araçları kurma. Aynı işlemleri ürünün kendi istemcisi de gerçekleştirebilir.
 
 - `GET /v1/capabilities` sonucunda beklenen kimliği, tek hakkı, `credentialExpiresAt`, `limitPerMinute` ve `recipientLimitPerHour` değerlerini denetle. Uyuşmazlıkta dur.
-- Yazıcı için `GET /v1/templates` yanıtından beklenen yayın, sözleşme, dil ve göndereni doğrula. Örnek komut `pnpm mail:check alerts monitor-change 1 en-US uptimefinch-copy-2`. Uygulamana ait değerlerle değiştir. Özel bir içerik sürümü gerekiyorsa dönen `content.version` değerini de karşılaştır.
+- Yazıcı için `GET /v1/templates` yanıtından beklenen yayın, sözleşme, dil ve göndereni doğrula. Örnek komut `pnpm mail:check alerts monitor-change 1 en-US sample-alerts-1`. Uygulamana ait değerlerle değiştir. Özel bir içerik sürümü gerekiyorsa dönen `content.version` değerini de karşılaştır.
 - Bu okumalar uygun kayıtta `check` kipinde de yapılır. Normal keşif, paneldeki denetimi tamamlamaz. Diğer üç hak için standart şablon komutunu çalıştırma.
 
 ### B · Panelden başlatılan kontrol
@@ -130,11 +130,11 @@ Platform kayıtlı ürün kapsamına güncel, imzalı `check` bağını kurar. B
 | Yazıcıysa `GET /v1/templates` | `X-HodeConnect-Probe: <alınan UUID>` | `200`, aynı UUID ve en az bir izinli yayın. Yazıcı için onaylı politika talebi ve etkin yayın ilk adımda da aranır |
 | Diğer tek haklarda ikinci çağrı `GET /v1/capabilities` | `X-HodeConnect-Probe: <alınan UUID>` | `200`, aynı UUID, aynı kapsam ve aynı tek hak |
 
-Her iki çağrıda aynı sertifika, belirteç, beklenen kapsam ve bağ nesli kullanılır. Normal `Authorization` ve `X-HodeConnect-Expected-Scope` başlıkları korunur. İkinci adım hakka göre **bir** çağrıdır. [Sunucu uygulaması](../../src/storage/store.ts) ve [istemci testi](../../test/provider-fixture.ts) bu eşleşmeyi denetler. Kontrol mesaj, alıcı, rezervasyon veya SES gönderimi oluşturmaz.
+Her iki çağrıda aynı sertifika, belirteç, beklenen kapsam ve bağ nesli kullanılır. Normal `Authorization` ve `X-HodeConnect-Expected-Scope` başlıkları korunur. İkinci adım hakka göre **bir** çağrıdır. [Sunucu uygulaması](../../src/storage/store.ts) ve [istemci testi](../../test/provider-fixture.ts) bu eşleşmeyi denetler. Kontrol mesaj, alıcı, rezervasyon veya sağlayıcı gönderimi oluşturmaz.
 
 ### C · Etkinleştirme
 
-Mesaj kabulü, durum, iptal ve olay akışı için platformun ayrı bir `active` bağı kurması ve ilgili işlemin yetkisini vermesi gerekir. Etkin kurulumun nesli, kapsamı, kimliği ve yayınını yeniden doğrula. Sağlayıcı izni, operasyon kabulü ve [ürün açılış kararı](../runbooks/rollout.md) ayrıca gerekir. Kanıt eksikse ürünün gönderim bayrağı kapalı kalır.
+Mesaj kabulü, durum, iptal ve olay akışı için platformun ayrı bir `active` bağı kurması ve ilgili işlemin yetkisini vermesi gerekir. Etkin kurulumun nesli, kapsamı, kimliği ve yayınını yeniden doğrula. Sağlayıcı izni, operasyon kabulü ve [ürün açılış kararı](onboarding.md) ayrıca gerekir. Kanıt eksikse ürünün gönderim bayrağı kapalı kalır.
 
 ## 6. Yenileme, iptal ve tanı
 

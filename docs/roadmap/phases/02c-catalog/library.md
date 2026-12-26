@@ -25,3 +25,9 @@ Darwin arm64, Node 22.23.1, pnpm 12.18, geçici PostgreSQL 16, yerel HTTP ve sen
 ## M2c-09 · 23 Aralık 2026 · T37
 
 [Editör](../../../../src/storage/editor.ts) geçmişi okuma, sürüm doğrulama, önizleme ve durum değişimlerini ayrı işlevlerde yürütüyor. Yetki, kapsam kilidi ve revizyon kontrolü aynı işlemde kaldı. [Katalog](../../../../src/messages/catalog.ts) gönderici iznini ve istenen içerik sürümünü ayrı adımlarda doğruluyor. [Yaşam döngüsü testleri](../../../../test/library.test.ts) geçti. [Doğrulama ve geri dönüş](../02-hardening/operations.md#sonarcloud-review-of-439d995).
+
+## Şablon oluşturma rehberi
+
+26 Aralık 2026 · M2c-09 · T03, T09, T32–34. [İstemci rehberi](../../../integrations/template-library.md) personel portalını, geliştirme API’sini, iki dilde kaynak denetimini ve hedef ortam kataloğunu ayırır. [Metin motoru](../../../../src/messages/engine.ts), [sürüm denetimi](../../../../src/messages/library.ts), [editör](../../../../src/storage/editor.ts), [şablon sözleşmesi](../../../../contracts/templates.openapi.yaml) ve [erişim testleri](../../../../test/library.test.ts) temel alındı.
+
+macOS, Node 22.23.1, pnpm 12.18.0, Docker PostgreSQL 16 üzerinde `pnpm test:portal` geçti. `pnpm catalog:preview` ile 12 HTML ve 12 metin çıktısı alındı. Yerel konsol örneğinde taslak, iki dilde önizleme, sürüm 2, yayın ve ayrı yazıcıyla keşif çalıştı. [Örnek testi](../../../../test/integration.test.ts) taslak ve gönderim parametrelerini karşılaştırır. Üretim içeriği ve bağımsız marka kabulü açık. Geri alma yalnız doküman ve örnek testi içindir. Katalog veya veritabanı değişikliği gerekmez.

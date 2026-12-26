@@ -441,3 +441,7 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 ## Product integration handoff
 
 26 December 2026 · M4d-10 · T09, T23, T58. The [backend guide](../integrations/product.md) and [private network checklist](../integrations/network.md) distinguish the local sink, signed connection check and active delivery. [Local evidence](phases/04d-application-access/qualification.md#ürün-deposuna-entegrasyon-teslimi) covers example discovery, synthetic delivery and exact replay. Product-side tests, a receipt from the deployed workload, live authorization and the T59–T60 stop and recovery exercises remain open.
+
+## Application integration standard
+
+26 December 2026 · M4d-10, M2c-09 · T03, T09, T23, T32–34, T58. [Local checks](phases/04d-application-access/qualification.md#uygulamadan-bağımsız-entegrasyon-standardı) cover scoped client examples and [template creation](phases/02c-catalog/library.md#şablon-oluşturma-rehberi) in the development sink. The [handoff](../integrations/template.md) requires each consuming application to supply its own workload, retry, monitoring and recovery evidence. No approval for a live product or recipient.

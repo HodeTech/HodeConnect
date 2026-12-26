@@ -1,6 +1,6 @@
 # Bir ürünü HodeConnect’e bağlamak
 
-**Yeni ürünler için başlangıç** · [Ürün deposunda yapılacak işler](integrations/product.md) ve [özel ağ kurulumu](integrations/network.md). Bu sayfa yerel pilotun ayrıntılarını içerir.
+**Yeni ürünler için başlangıç** · [Ortak entegrasyon standardı](integrations/README.md), [Ürün deposunda yapılacak işler](integrations/product.md) ve [özel ağ kurulumu](integrations/network.md). Bu sayfa yerel pilotun ayrıntılarını içerir.
 
 [Uçtan uca e-posta rehberi](integrations/email.md) ürün sunucusunu ve olay tüketicisini bağlar. Birlikte denemek için `pnpm demo:portal` ile [konsolu](http://127.0.0.1:3141/) ve [yeni paneli](https://127.0.0.1:3143/) açın. Port doluysa terminaldeki adresleri kullanın. Bu oturumda yalnız sentetik alıcı kullanın. Uygulama ayarlarında çakışma olursa yerel değerleri sunucudakilerle karşılaştırın ve kaydetmeden önce güncel kaydı açın. Ürün API’sinin mesaj biçimi değişmedi. Davet ve rol kararları personel oturumuyla verilir, ürün API anahtarı bu işlemlere yetki vermez.
 
@@ -71,7 +71,7 @@ Her kayıt tek bir `organization / project / app / environment` birleşimidir. B
 | Kuruluş | Ürün | Servis | Ortam | Profil ve şablon |
 | --- | --- | --- | --- | --- |
 | hodetech | relavium | identity | development | accounts · sign-in-code v1 |
-| hodetech | relavium | billing | development | billing · renewal-reminder v2 yalnızca örnek. [Relavium tutar şartı](integrations/relavium.md) için v3 gerekiyor. |
+| hodetech | relavium | billing | development | billing · renewal-reminder v2 yalnızca örnek. [Relavium tutar şartı](roadmap/relavium.md) için v3 gerekiyor. |
 | hodetech | uptimefinch | notifier | development | alerts · monitor-change v1 |
 
 Bir servisin gönderim sürecine `messages.write`, durum sorgusuna `messages.read`, zamanlayıcısına gerekirse `messages.cancel` ver. Aynı servisin teslimat dinleyicisine ayrı bir `events.read` anahtarı tanımla. `410` sonrası uzlaştırma için aynı kapsamda `messages.read` yetkili bir durum okuyucusu hazırla. Bu anahtarlar aynı mesajları, kotaları ve tekrar önleme kayıtlarını paylaşır. Başka bir uygulama aynı projede olsa bile o olayları göremez. Birden fazla ürün izleyen dahili bir süreç, yetkili olduğu her servis için ayrı anahtar ve ayrı okuma konumu kullanır. Genel yetkili bir ürün anahtarı yoktur.

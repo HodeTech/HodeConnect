@@ -1,6 +1,6 @@
 # M6 · Service mail and integration breadth
 
-**Entry.** M4 exit and approved additional use cases. [M2c](../02c-catalog/README.md) already owns the template engine, brand profiles and product templates, including the first product. Former M6-05 and M6-07 work moved there. M6 only expands supported workflows and contracts. Build each family behind its own template and data review. [Relavium requirements](../../../integrations/relavium.md) are inputs to this phase. The [offline inventory](../00-scope/relavium.md) does not activate a template.
+**Entry.** M4 exit and approved additional use cases. [M2c](../02c-catalog/README.md) already owns the template engine, brand profiles and product templates, including the first product. Former M6-05 and M6-07 work moved there. M6 only expands supported workflows and contracts. Build each family behind its own template and data review. [Relavium requirements](../../../roadmap/relavium.md) are inputs to this phase. The [offline inventory](../00-scope/relavium.md) does not activate a template.
 
 | ID | State | Deliverable and proof | Cases | Record or dependency |
 | --- | --- | --- | --- | --- |
