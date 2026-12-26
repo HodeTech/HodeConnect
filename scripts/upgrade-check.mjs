@@ -345,6 +345,10 @@ export async function verifyGrants(admin) {
       "drop index hm_evidence_received",
       "alter table hm_binding disable trigger order_binding",
       "grant select(payload) on hm_message to hm_reports",
+      "grant select(payload) on hm_asset to hm_reports",
+      "grant select(receipt) on hm_submission to hm_reports",
+      "grant select(definition) on hm_design to hm_reports",
+      "revoke select(v2) on hm_message from hm_reports",
       "grant select(scope) on hm_message to hm_reports with grant option",
       "grant create on database postgres to hm_reports",
     ]) {
@@ -391,6 +395,9 @@ export async function verifyGrants(admin) {
       assert.equal(await platform(), false);
     }
     for (const table of [
+      "hm_design",
+      "hm_asset",
+      "hm_submission",
       "hm_template_version",
       "hm_template_change",
       "hm_ledger",
@@ -413,6 +420,10 @@ export async function verifyGrants(admin) {
       "grant trigger on hm_event to hm_api",
       "grant references(route) on hm_intake to hm_api",
       "grant update(safety) on hm_stream to hm_api",
+      "grant update(state) on hm_asset to hm_api",
+      "grant insert on hm_rules to hm_api",
+      "grant delete on hm_submission to hm_api",
+      "alter table hm_design no force row level security",
       "create function public.unexpected() returns int language sql security definer as 'select 1'",
       "grant update(definition) on hm_template_version to hm_api",
       "grant delete on hm_template_change to hm_api",

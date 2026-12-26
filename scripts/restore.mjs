@@ -432,6 +432,13 @@ export async function restoreDrill({ container, admin, env, signal }) {
       ["application/" + s],
     );
     await store.ready(app);
+    // A cancellation barrier has no corresponding message. It must survive
+    // a restore even when the product uses only the legacy delivery format.
+    const barrier = vault.tag(s, "intent", randomToken());
+    await admin.query(
+      "insert into hm_submission(scope,intent,created) values ($1,$2,clock_timestamp())",
+      [s, barrier],
+    );
     const editor = { app, key: app.credentials[1] };
     const template = "custom.recovery";
     const source = app.catalog.products.find(
@@ -857,9 +864,14 @@ export async function restoreDrill({ container, admin, env, signal }) {
       rows: [target],
     } = await reader.query(`select
       current_setting('transaction_read_only')='on' as frozen,
-      (select count(*)=16 and bool_and(row_security_active(oid) and relforcerowsecurity)
+      (select count(*)=20 and bool_and(row_security_active(oid) and relforcerowsecurity)
           from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'hm_%') as scoped,
       not has_column_privilege('hm_message','payload','SELECT')
+      and not has_any_column_privilege('hm_design','SELECT')
+      and not has_any_column_privilege('hm_rules','SELECT')
+      and not has_any_column_privilege('hm_submission','SELECT')
+      and not has_any_column_privilege('hm_asset','SELECT')
+      and not has_column_privilege('hm_message','v2','SELECT')
       and not has_column_privilege('hm_template_version','definition','SELECT')
       and not has_column_privilege('hm_template_version','actor','SELECT')
       and not has_column_privilege('hm_template_change','actor','SELECT') as redacted,
@@ -870,6 +882,15 @@ export async function restoreDrill({ container, admin, env, signal }) {
         from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
     assert(Object.values(target).every((value) => value === true));
     await checkRestoredRoles(restoredAdmin);
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "select 1 from hm_submission where scope=$1 and intent=$2 and fingerprint is null and receipt is null",
+          [s, barrier],
+        )
+      ).rowCount,
+      1,
+    );
     await assert.rejects(
       reader.query("update hm_message set state='queued' where false"),
       { code: "25006" },

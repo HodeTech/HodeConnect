@@ -232,12 +232,13 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
     body?: string,
     key?: string,
     receipt?: { ticket: string },
+    version = 1,
   ): Promise<T> {
     try {
       return await new Promise<T>((resolve, reject) => {
         const fail = () => reject(new MailError());
         const request = (secure ? https : http)(
-          new URL("/v1/" + path, url),
+          new URL("/v" + version + "/" + path, url),
           {
             method,
             signal: AbortSignal.timeout(5000),
@@ -324,6 +325,7 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
     return "messages/" + id;
   }
   return {
+    ...v2Client(call, scope, secure),
     async probe() {
       if (!secure) throw new Error("Private mTLS required");
       const ticket = { ticket: "pending" };
@@ -397,14 +399,10 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
         Buffer.byteLength(serialized) > 32768
       )
         throw new Error("Invalid submission key or size");
+      const to = JSON.parse(serialized)?.to;
       return call<Admission>(
         "messages",
-        (x) =>
-          isMessage(x) &&
-          (x.copies === undefined ||
-            [x.copies.cc, x.copies.bcc].every(
-              (list) => Array.isArray(list) && list.every(isMessage),
-            )),
+        (x) => completeAdmission(x, to?.cc?.length ?? 0, to?.bcc?.length ?? 0),
         "POST",
         serialized,
         key,
@@ -450,6 +448,72 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
               isMessage(item.message),
           ),
       );
+    },
+  };
+}
+
+export function completeAdmission(x: Admission, cc: number, bcc: number) {
+  if (!isMessage(x)) return false;
+  if (!x.copies) return x.copies === undefined && cc + bcc === 0;
+  const lists = [x.copies.cc, x.copies.bcc];
+  return (
+    lists.every(
+      (l, i) =>
+        Array.isArray(l) && l.length === (i ? bcc : cc) && l.every(isMessage),
+    ) && new Set([x, ...lists.flat()].map((m) => m.id)).size === 1 + cc + bcc
+  );
+}
+type RequestV2 = <T>(
+  path: string,
+  valid: (value: T) => boolean,
+  method: string,
+  body: string | undefined,
+  key: string | undefined,
+  ticket: { ticket: string } | undefined,
+  version: 2,
+) => Promise<T>;
+type Discovery = {
+  apiVersion: number;
+  scope: string;
+  rights: string[];
+  policyRevision: number;
+  content: string[];
+};
+function v2Client(call: RequestV2, scope: string, secure: boolean) {
+  const capabilities = (ticket?: { ticket: string }) =>
+    call<Discovery>(
+      "capabilities",
+      (v) =>
+        v.apiVersion === 2 &&
+        v.scope === scope &&
+        positive(v.policyRevision) &&
+        Array.isArray(v.rights) &&
+        v.rights.length > 0 &&
+        Array.isArray(v.content) &&
+        (!v.rights.includes("messages.write") || v.content.includes("direct")),
+      "GET",
+      undefined,
+      undefined,
+      ticket,
+      2,
+    );
+  return {
+    v2: {
+      capabilities: () => capabilities(),
+      async probe() {
+        if (!secure) throw new Error("Private mTLS required");
+        const ticket = { ticket: "pending" };
+        const a = await capabilities(ticket);
+        if (a.rights.length !== 1) throw new MailError();
+        const b = await capabilities(ticket);
+        if (
+          b.rights.length !== 1 ||
+          b.rights[0] !== a.rights[0] ||
+          a.policyRevision !== b.policyRevision
+        )
+          throw new MailError();
+        return { scope, right: a.rights[0], receipt: ticket.ticket };
+      },
     },
   };
 }

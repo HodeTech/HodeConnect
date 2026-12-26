@@ -196,7 +196,7 @@ async function submitSaved(saved) {
 }
 ~~~
 
-Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id)` kullanın. Ürün iş kuralı iptal gerektiriyorsa iptal yetkili istemci ile `await mail.cancel(id)` çağırın. Olaylar için aynı kapsama bağlı `events.read` anahtarı ve onunla eşleşen sertifikayla ayrı istemci oluşturun, `await feed.events(after, 50)` kullanın. İlk çağrıda `after` değerini `undefined` geçin. [Tam test](../../test/integration.test.ts) bu akışı üç gerçek HTTP sunucusu ve geçici bir veritabanı üzerinde çalıştırır.
+İstemci özgün istekteki CC ve BCC sayılarını, dönen her kimliği ve kimliklerin benzersizliğini denetler. Eksik veya çelişkili bir makbuzda kabul belirsizdir. Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id)` kullanın. Ürün iş kuralı iptal gerektiriyorsa iptal yetkili istemci ile `await mail.cancel(id)` çağırın. Olaylar için aynı kapsama bağlı `events.read` anahtarı ve onunla eşleşen sertifikayla ayrı istemci oluşturun, `await feed.events(after, 50)` kullanın. İlk çağrıda `after` değerini `undefined` geçin. [Tam test](../../test/integration.test.ts) bu akışı üç gerçek HTTP sunucusu ve geçici bir veritabanı üzerinde çalıştırır.
 
 ## 6. Çift gönderimi önleyin
 

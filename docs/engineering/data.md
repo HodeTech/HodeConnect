@@ -48,3 +48,5 @@ If [event cleanup](../../src/storage/retention.ts) reports a noncontiguous prefi
 ## M4e-03 · Forward upgrade
 
 Stop all writers and verify a recoverable encrypted snapshot. Append [012](../../db/012.sql) after staff 004 as migration owner. Reapply service, operator and report grants, check isolated logins and compare existing job counts and held balances. Old rows retain a null v2 marker. Deploy readers together before granting version 2 credentials. During rollback disable admissions and retain readers, cancellation barriers and the ledger. Never start an 011 worker on this schema. The signed management package remains management only.
+
+M4e-02 · [İlk inceleme turunda kapsam, varsayılan adres ve geri yükleme düzeltmeleri uygulandı](../roadmap/phases/04e-messaging/foundation.md)

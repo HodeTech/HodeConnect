@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4e-02** · [İlk inceleme turunda kapsam, varsayılan adres ve geri yükleme düzeltmeleri uygulandı](docs/roadmap/phases/04e-messaging/foundation.md)
+
 - **M4e-01** · [Versioned credentials, scope discovery and migration 012](docs/roadmap/phases/04e-messaging/foundation.md)
 
 - **26 December 2026 · M4e-01…17** · Planned [shared messaging and flexible email](docs/roadmap/phases/04e-messaging/README.md), including [template-free sending](docs/roadmap/phases/04e-messaging/delivery.md#şablonsuz-gönderim) with application-owned content, optional managed templates, [usage analytics and optional quotas](docs/roadmap/phases/04e-messaging/usage.md). [Proposed decision 0019](docs/decisions/0019-common-messaging.md) and [T61–85](docs/roadmap/acceptance.md#m4e-plan) describe the design. No runtime, API, deployment or quota changes.

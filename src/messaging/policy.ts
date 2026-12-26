@@ -16,12 +16,15 @@ export function choose(
   sender?: { profile?: string | undefined; address?: string | undefined },
 ) {
   const v = app.messaging!;
-  const profile =
-    sender?.profile ?? (sender?.address ? undefined : v.defaultProfile);
+  const useDefault =
+    sender?.address === undefined &&
+    (sender?.profile === undefined || sender.profile === v.defaultProfile);
+  const profile = useDefault ? v.defaultProfile : sender?.profile;
+  const address = useDefault ? v.defaultAddress : sender?.address;
   const found = v.senders.filter(
     (s) =>
-      (!profile || s.profile === profile) &&
-      (!sender?.address || s.address === sender.address),
+      (profile === undefined || s.profile === profile) &&
+      (address === undefined || s.address === address),
   );
   if (found.length !== 1)
     throw new Problem(422, "sender_unavailable", "/sender");
@@ -53,6 +56,7 @@ export async function describeV2(t: Tx, c: Caller) {
         }))
       : [],
     ...(write && v.defaultProfile ? { defaultProfile: v.defaultProfile } : {}),
+    ...(write && v.defaultAddress ? { defaultAddress: v.defaultAddress } : {}),
     validitySeconds: v.validitySeconds,
     copies: !!write && copies(c.app),
     schedule: !!write && v.schedule,

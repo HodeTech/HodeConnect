@@ -12,7 +12,9 @@ async function check() {
   } = process.env;
   const [profile, key, version, locale, contentId, ...extra] =
     process.argv.slice(2);
-  const probe = profile === "--probe" && process.argv.length === 3;
+  const probe =
+    (profile === "--probe" || profile === "--probe-v2") &&
+    process.argv.length === 3;
   if (
     !origin ||
     !scope ||
@@ -39,7 +41,11 @@ async function check() {
     }),
   });
   if (probe) {
-    console.log(JSON.stringify(await mail.probe()));
+    console.log(
+      JSON.stringify(
+        await (profile === "--probe-v2" ? mail.v2.probe() : mail.probe()),
+      ),
+    );
     return;
   }
   const { scopes, credentialExpiresAt, limitPerMinute, recipientLimitPerHour } =

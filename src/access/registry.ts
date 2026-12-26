@@ -136,7 +136,13 @@ function checkProduction(a: App) {
 function validateAliases(app: App) {
   const route = app.route;
   if (!("aliases" in route) || !route.aliases) return;
-  if ((!app.catalog && !app.messaging) || !Object.keys(route.aliases).length)
+  // Legacy writers can select any alias of a transport slot. Adding a
+  // separate v2 profile must not expand the v1 sender set.
+  const legacy = app.credentials.some((c) => c.apiVersion !== 2);
+  if (
+    (!app.catalog && (legacy || !app.messaging)) ||
+    !Object.keys(route.aliases).length
+  )
     throw new Error("Sender aliases require an approved catalog");
   for (const profile of ["alerts", "billing", "accounts"] as const) {
     const list = route.aliases[profile];
@@ -146,8 +152,7 @@ function validateAliases(app: App) {
     if (
       !primary ||
       !domain ||
-      (!app.messaging &&
-        (!app.catalog || !published(app.catalog, profile).length)) ||
+      (legacy && (!app.catalog || !published(app.catalog, profile).length)) ||
       list.some((v) => v.split("@")[1]?.toLowerCase() !== domain) ||
       new Set([primary, ...list].map((v) => v.toLowerCase())).size !==
         list.length + 1

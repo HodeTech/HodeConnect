@@ -114,3 +114,35 @@ test("v2 opt-in and scoped discovery work with no catalog or quota", async (t) =
   );
   assert.throws(() => registry([{ ...a.base, messaging: undefined }]));
 });
+import {
+  completeAdmission,
+  createMailClient,
+} from "../scripts/integration/email.js";
+test("client keeps partial copy receipts uncertain and negotiates v2 explicitly", async (t) => {
+  const a = await setup(t);
+  const api = await a.call("/v2/capabilities");
+  const client = createMailClient({
+    origin: new URL(api.url).origin,
+    scope: scope(a.app),
+    token: a.token,
+  });
+  assert.deepEqual(await client.v2.capabilities(), await api.json());
+  const now = "2027-01-01T00:00:00Z",
+    m = {
+      id: "msg_abcdef0123456789",
+      acceptedAt: now,
+      updatedAt: now,
+      expiresAt: now,
+      revision: 1,
+      state: "queued",
+    };
+  assert(!completeAdmission(m, 1, 0));
+  assert(!completeAdmission({ ...m, copies: { cc: [m], bcc: [] } }, 1, 0));
+  assert(
+    completeAdmission(
+      { ...m, copies: { cc: [{ ...m, id: m.id + "2" }], bcc: [] } },
+      1,
+      0,
+    ),
+  );
+});

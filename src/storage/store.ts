@@ -48,7 +48,7 @@ export class Store extends Transactions {
           (templates && !caller.key.scopes.includes("messages.write"))
         )
           throw new Problem(403, "forbidden");
-        ensureCurrent(t, caller.app);
+        if (!v2) ensureCurrent(t, caller.app);
         const response = v2
           ? await describeV2(t, caller)
           : templates

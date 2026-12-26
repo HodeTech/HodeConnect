@@ -8,6 +8,7 @@ export const header = z
 export const settings = z.strictObject({
   revision: z.int().positive(),
   defaultProfile: slug.optional(),
+  defaultAddress: z.email().optional(),
   validitySeconds: z.int().positive().optional(),
   copies: z.boolean(),
   schedule: z.boolean(),
@@ -41,11 +42,15 @@ export function assertSettings(a: App) {
       throw new Error("Unapproved sender or reply target");
     seen.add(id);
   }
-  if (
-    v.defaultProfile &&
-    !v.senders.some((x) => x.profile === v.defaultProfile)
-  )
-    throw new Error("Missing default sender");
+  if (v.defaultProfile || v.defaultAddress) {
+    const defaults = v.senders.filter(
+      (s) =>
+        (!v.defaultProfile || s.profile === v.defaultProfile) &&
+        (!v.defaultAddress || s.address === v.defaultAddress),
+    );
+    if (defaults.length !== 1)
+      throw new Error("Missing or ambiguous default sender");
+  }
   if (!["sink", "ses-production"].includes(a.route.type))
     throw new Error("Unqualified v2 route");
 }
