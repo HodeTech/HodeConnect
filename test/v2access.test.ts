@@ -92,10 +92,10 @@ test("M4e-02 | explicit profile retains the single address default", () => {
   );
 });
 
-test("M4e-01 | client rejects unknown discovery rights and keeps malformed v1 errors redacted", async (t) => {
+test("M4e-01 | client rejects unknown discovery rights and keeps malformed v2 errors redacted", async (t) => {
   const scope = "example/sample/orders/development";
   const api = createServer((req, res) => {
-    if (req.url === "/v1/messages") {
+    if (req.url === "/v2/messages") {
       res.statusCode = 400;
       res.end(JSON.stringify({ code: "bad_request" }));
       return;
@@ -125,7 +125,7 @@ test("M4e-01 | client rejects unknown discovery rights and keeps malformed v1 er
     token: "x".repeat(43),
   });
   await assert.rejects(client.v2.capabilities(), { code: "unconfirmed" });
-  await assert.rejects(client.submit("key".repeat(6), "private@example.org"), {
+  await assert.rejects(client.v2.submit("key".repeat(6), "{}"), {
     message: "HodeConnect 400 bad_request",
   });
 });

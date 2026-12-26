@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { request } from "node:https";
 import { once } from "node:events";
 import { certificates } from "./tls-fixture.js";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import assert from "node:assert/strict";
 import {
   SESv2ServiceException,

@@ -37,7 +37,7 @@ const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
 const messaging = process.argv[2] === "messaging";
 const bench = process.argv[2] === "quota" || messaging;
-const staff = process.argv[2] === "staff";
+const staff = process.argv[2] === "staff-regression" && !!process.send;
 const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
 function childArguments() {
@@ -53,6 +53,7 @@ function childArguments() {
   if (platform)
     return ["--test", "--test-timeout=90000", "dist/test/identity.test.js"];
   if (load) return ["scripts/load.mjs", ...process.argv.slice(3)];
+  if (staff) return ["dist/test/retired/staff-api.js"];
   if (demo) return ["dist/src/main.js"];
   if (review) return ["scripts/review.mjs"];
   if (messaging) return ["scripts/bench-messaging.mjs"];
@@ -64,7 +65,7 @@ function childArguments() {
   ];
 }
 const usage =
-  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|messaging|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|messaging|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
 if (
   (process.argv[2] === "--help" && !args.length) ||
@@ -399,12 +400,45 @@ try {
         const selected = preview
           ? { ...preview, credentials: entry.credentials }
           : entry;
+        if (!staff) {
+          const classes = {
+            alerts: "notification",
+            accounts: "identity",
+            billing: "transactional",
+          };
+          const transport = Object.keys(classes).find(
+            (name) => selected.from[name],
+          );
+          if (!transport) throw new Error("Synthetic sender missing");
+          selected.messaging = {
+            revision: 1,
+            managed: true,
+            copies: true,
+            schedule: true,
+            validitySeconds: 3600,
+            defaultProfile: "service",
+            senders: [
+              {
+                profile: "service",
+                address: selected.from[transport],
+                transport,
+                class: classes[transport],
+              },
+            ],
+          };
+          selected.credentials[0].apiVersion = 2;
+          delete selected.catalog;
+          delete selected.limitPerMinute;
+          delete selected.recipientLimitPerHour;
+        }
         const credentials = [...selected.credentials];
-        if (selected.catalog) {
-          const editor = randomToken();
+        let editor;
+        if (selected.catalog || selected.messaging) {
+          editor = randomToken();
           const file = join(dir, "template-token");
           writeFileSync(file, editor, { mode: 0o600 });
           credentials.push({
+            ...(!staff && { apiVersion: 2 }),
             sha256: digest(editor),
             scopes: ["templates.manage"],
             expiresAt: entry.credentials[0].expiresAt,
@@ -423,12 +457,18 @@ try {
         if (consoleDemo) {
           const { createExplorer } =
             await import("../dist/scripts/explorer/server.js");
-          explorer = createExplorer({ ...selected, credentials }, token);
+          if (!staff)
+            explorer = createExplorer(
+              { ...selected, credentials },
+              token,
+              3100,
+              editor,
+            );
           expiry = setTimeout(() => stop("SIGTERM"), 3600000);
         }
         console.log(
           "Local sink only. In another terminal run",
-          `export HC_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HC_TOKEN_FILE='${join(dir, "token")}'`,
+          `export HC_MAIL_ORIGIN='http://127.0.0.1:3100' HC_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HC_TOKEN_FILE='${join(dir, "token")}'`,
         );
       }
       if (stopping) throw new Error("Startup cancelled");
@@ -447,7 +487,7 @@ try {
       });
       // events.once rejects on a spawn error, before any exit event.
       const exited = once(child, "exit");
-      if (explorer) {
+      if (explorer || staff) {
         // Publish the console only once this child owns the API port.
         try {
           const [ready] = await Promise.race([
@@ -459,9 +499,11 @@ try {
             ready?.event === "listening" &&
             ready.port === 3100
           ) {
-            explorer.listen(3101, "127.0.0.1");
-            await once(explorer, "listening");
-            console.log("HodeConnect API console · http://127.0.0.1:3101");
+            if (explorer) {
+              explorer.listen(3101, "127.0.0.1");
+              await once(explorer, "listening");
+              console.log("HodeConnect API console · http://127.0.0.1:3101");
+            }
             if (staff) {
               panel = spawn(process.execPath, ["dist/scripts/staff/main.js"], {
                 env: { PATH: process.env.PATH },

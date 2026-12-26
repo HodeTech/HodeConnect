@@ -5,8 +5,7 @@
 | Başlatma | Personel | API konsolu | Kimlik ve veri |
 | --- | --- | --- | --- |
 | `pnpm dev` veya `pnpm demo:portal` | [3143](https://127.0.0.1:3143/) | [3141](http://127.0.0.1:3141/) | Sentetik kurumsal giriş, altı rol, geçici PostgreSQL, yalnız `sink` |
-| `pnpm demo:staff` | [3102](http://127.0.0.1:3102/) | [3101](http://127.0.0.1:3101/) | Geçici parola ve tek kullanımlık kod, dört rol, yalnız `sink` |
-| `pnpm sandbox` | [3202](http://127.0.0.1:3202/) | Terminalde verilen tek kullanımlık 3201 bağlantısı | Amazon deneme rolleri, kalıcı staging verisi ve onaylı gerçek gönderim riski |
+| `pnpm demo:staff` | [3143](https://127.0.0.1:3143/) | [3141](http://127.0.0.1:3141/) | `demo:portal` ile aynı yalıtılmış ortam |
 | Özel kurulum | Yönetilen HTTPS adresi | Paket dışında | Gerçek kurumsal OIDC, kalıcı üyelik, kapsam yetkileri ve çalışan taleplerinin incelenmesi |
 
 **Yalnız yönetim kurulumu.** Personel VPN’ine bağlanın. Onaylanmış panel adresini Safari’de açın ve kimlik sağlayıcısında parolanızla geçiş anahtarınızı kullanın. Sertifika uyarısında durun. Kişisel hesap sayfası ile panel ayrı uygulamalardır. İlk kurulumda **Uygulamalar** bölümünde taslak oluşturmak için yönetici üyeliğine ek olarak süreli oluşturma izni gerekir. Süre bittiğinde kalıcı üyelik devam eder. Önceki taslaklar salt okunur görünebilir. Yeni bir izin için kapsamı ve bitişi [dizin denetiminde](../roadmap/phases/04d-application-access/production.md#personel-dizini) yeniden onaylatın. Taslaklardaki kota önerileri sağlayıcı harcaması başlatmaz. Ürün API’si, gerçek gönderim ve ürün raporları ayrı kurulum gerektirir.
@@ -17,7 +16,7 @@
 
 **M4c personel paneli.** `pnpm demo:portal` [yalıtılmış denemeyi](#yalıtılmış-panel-denemesi) açar. [Özel kurulum](#m4c-özel-kurulum) kurumsal giriş ve kalıcı üyelik kullanır. Aşağıdaki eski demo hesaplarını ve Amazon deneme kodlarını bu ortama taşımayın.
 
-**Amazon SES denemesi.** [`pnpm sandbox` ile başlatılan ortamda](amazon.md) panel 3202 portunu kullanır. Terminaldeki `operations` giriş komutuyla aynı kalıcı test defterini görüntüleyin. `support` ve `finance` da kullanılabilir. Düzenleme ve yayınlama bu profilde kapalıdır. Gönderim API konsolunda ayrıca onaylanır. Aşağıdaki 3102 kurulumu çevrimdışı demo içindir.
+**Gerçek gönderim.** Yerel konsol sentetiktir. [Özel ürün kurulumu](private.md#m4e-17--product-activation) ayrıca doğrulanır.
 
 ## Kullanıcı ve davet yönetimi
 
@@ -39,8 +38,8 @@
 **Uygulamalar** menüsü seçili ürün ve ortamı açar. İşlem öncesi üstteki dört parçalı kimliği kontrol edin. Dar ekranda özetin hemen altındaki bölüm listesini kullanın.
 
 1. **Uygulama listesi** ile yetkiniz olan kurulumları ürün, uygulama veya ortama göre arayın. **Geçiş yap** ile hedefi kontrol edip onaylayın. Hedefteki rolünüz menüye erişebiliyorsa Uygulamalar açılır. Alttaki **Taslaklar ve kurulum talepleri** seçili kapsamı ve oluşturma izniniz varsa bu kapsamdan başlattığınız, henüz kurulmamış diğer kapsamların kayıtlarını gösterir. Burada filtreleme veya inceleme oturumunuzu başka uygulamaya taşımaz.
-2. **Yeni uygulama** için oluşturma izni gerekir. Teknik adı, amacı, ekibi ve yedek sorumluyu girin. **Rota ve bütçe** adımında saniyelik alıcı sayısını, 24 saatlik alıcı sınırını ve aylık USD bütçesini girin. Yönetim kurulumunda önerilen Amazon SES rotası sabittir. Diğer kurulumlarda izinli rotalardan birini seçin. **Taslak kaydet** ile daha sonra devam edebilir veya son adımda **Kapalı oluştur** seçebilirsiniz. Dizin ve altyapı kurulumu ayrı yürütülür.
-3. **Ayarları düzenle** kurulu uygulamanın ayar teklifini açar. Tek arama alanında marka, dil veya gönderici metniyle şablonları süzün. Seçili şablonlar görünür kalır. Her seçili içerik kopyaları desteklemiyorsa CC/BCC kapanır. Yalnız bu uygulamanın seçilebilir API yetkileri görünür. Aylık bütçeyi USD cinsinden, binlik ayırıcı olmadan yazın. `0,125` ile `0.125` aynı tutardır. Tutar sıfırdan büyük, en çok altı ondalık basamaklı ve ekrandaki uygulama üst sınırına eşit veya ondan küçük olmalıdır. Değişiklikleri inceleyip tam kapsamı ve iş kaydını girin. **Yayın talebi kaydet** doğrudan erişim sağlamaz.
+2. **Yeni uygulama** için oluşturma izni gerekir. Teknik kimliği, amacı ve sorumluları girin. Yönetim kurulumunda önerilen rota sabittir. Taslak gönderim yetkisi sağlamaz. İşletme kotası isteğe bağlıdır ve **Kullanım** ekranından yönetilir.
+3. **Ayarları düzenle** ile kurulu uygulamanın erişimini ve kopya yetkisini teklif edin. Doğrudan içerik için yayın gerekmez. Yönetilen içerikler için [E-posta stüdyosunu](../integrations/template-library.md) kullanın.
 4. **Bağlantı** bölümünde uygun kimlikle denetimi açın ve [ürün sunucusu adımlarını](../integrations/email.md) izleyin. **İşlem geçmişi** uygulama olaylarını, ana menüdeki **Erişim geçmişi** personel işlemlerini gösterir.
 5. **Gönderimi duraklat** yeni kabul ve gönderimi durdurur. **API anahtarları** bölümündeki iptal tek anahtarı etkiler. **Tüm erişimi durdur** tüm ürün erişimini sonlandırır. [Yeniden açma](private.md) için yeni kimlikler ve bağımsız inceleme gerekir.
 
@@ -53,18 +52,7 @@
 
 ## Başlatma
 
-[Kurulumdan](../engineering/delivery.md) sonra `pnpm demo:staff` çalıştırın. Bu komut `demo:ui` yerine aynı API’yi, API konsolunu ve ek olarak [personel panelini](http://127.0.0.1:3102/) başlatır. Üç port da yalnız `127.0.0.1` üzerindedir. Güvenilir, tek kullanıcılı bir makine kullanın. Port yönlendirmesi yapmayın.
-
-Terminaldeki `node scripts/staff-code.mjs … editor` komutunu ikinci terminalde çalıştırın. Kullanıcı, geçici parola ve altı haneli kodu girin. Yeni kod için sonraki 30 saniyelik dönemi bekleyin. Son sözcüğü aşağıdaki rollerden biriyle değiştirebilirsiniz. Parolayı, kodu ve dosya içeriğini paylaşmayın. Sekmeyi yenilemek oturumu tarayıcıdan kaldırır. Sunucuda oturum 15 dakika geçerlidir. Çıkış yapınca veya aynı rolle yeniden girince önceki oturum kapanır.
-
-| Kullanıcı | Deneme |
-| --- | --- |
-| `operations` | **Teslimat** ekranında UTC dönemini seçin. API konsolundan örnek gönderin, mesaj kimliğiyle arayın. Uygulama sekmesinde kapsamı, göndericileri, rota türünü ve sınırları doğrulayın. Duraklatma veya anahtar iptalini en son deneyin. |
-| `support` | Yalnız `msg_…` kimliğiyle durum ve olay zamanlarını okuyun. Adres ve içerik aranamaz. Son 50 olay alınma zamanına göre listelenir. Eksik zamanlar en sondadır. Daha eski kayıtlar varsa uyarı çıkar. |
-| `finance` | Yalnız deneme ve maliyet toplamlarını inceleyin. Fatura yoksa fark boş kalır. |
-| `editor` | İki dilde [şablon geliştirin](../integrations/template-library.md). Yönetim anahtarı sunucuda kalır. |
-
-Değişikliklerde üstte gösterilen kapsamı tam olarak girin. Gerekçeyi temsil eden iş kaydı biçimi `OPS-123`. Yeni kabul ve aktarımı durdurma ya da kimlik bilgisi iptali mevcut [operatör komutlarını](access.md) kullanır. Yeniden açma panelden yapılamaz. Denetim sürümü çakışırsa (409) durumu yenileyin ve işlemin hâlâ gerekli olduğunu doğrulayın. Şablon çakışmasında (412) yerel değişiklikleri güncel sürümle karşılaştırın. Taslak kaydı için verdiğiniz onay yayınlama, kapatma veya silme izni vermez. Yanıt kaybolursa tekrar göndermeyin. Panel yazmalarını durdurun. Geçici dizindeki `staff-audit` içinde başlangıç ve sonucu işlem kimliğiyle eşleştirin. Servis geçmişiyle kapsamı, hedefi, işlemi ve sürümü, `hm_control` kaydıyla ayrıca gerekçe kodunu karşılaştırın. Panel işlem kimliği servis kayıtlarına yazılmaz. Sonuçsuz `pending` kaydını incelemeden devam etmeyin.
+[Kurulumdan](../engineering/delivery.md) sonra `pnpm demo:portal` çalıştırın. Terminaldeki yerel hesap yönergelerini ve [yalıtılmış panel adımlarını](#yalıtılmış-panel-denemesi) izleyin. Bu ortam gerçek posta göndermez.
 
 ## Raporlar
 
@@ -80,7 +68,7 @@ Fatura deneyi için yalnız sentetik kayıtları giriş dosyasının yanındaki 
 
 Rapor dönemi UTC takvim günlerini kapsar. Bitiş sınırı hariçtir. `asOf` raporun okuma zamanıdır. Zamanı eksik kayıtlar ve henüz kesinleşmeyen teslimatlar sıfır gecikme veya başarı sayılmaz. Geçici retler ile bastırılan iletileri kalıcı retlerden ayrı inceleyin.
 
-[SES staging panelinde](amazon.md) yalnız seçilen anahtar iptal edilir. Yeniden başlatmada oluşturulan yeni anahtar bu iptalden etkilenmez. Kalıcı durdurma için kapsamı duraklatın. `pnpm demo:staff` ve `pnpm demo:portal` için `Ctrl+C` veya bir saat sonunda geçici veritabanı silinir. `pnpm demo:staff` geçici hesap dosyalarını da kaldırır. Panel hatasında servis bağımsız çalışabilir. Komut satırı ve API kontrolünü ayrıca doğrulayın. `pnpm demo:staff` tek makinede parola ve TOTP üretir. İki faktörün bağımsız teslimi, gerçek personel kimliği ve ayrıcalık artışı onayı, korumalı denetim arşivi, kişisel veriler, gerçek faturalar ve erişilebilirlik kullanıcı çalışması [M4b](../roadmap/phases/04b-console/README.md) kabulünde ayrıca doğrulanır. Bu sunucuyu yayınlamayın.
+Anahtar iptali yalnız seçilen anahtarı etkiler. Kapsamı durdurmak için **Gönderimi duraklat** kullanın.
 
 ## M4c özel kurulum
 
@@ -128,7 +116,7 @@ Geri yüklemeden sonra önceki bekleyen işlemleri yeniden göndermeyin. `hc_syn
 
 ## Staff integration · M4c-04
 
-[Private OpenAPI](../../contracts/staff.openapi.json) is reserved to the staff BFF. The v1 examples below cover staff access only. See [M4e](#m4e) for v2 studio and reporting commands. Use HTTPS same-origin JSON, the session cookie, `X-Staff: 1` and the profile CSRF proof. Read the current scope before each command. Supply a fresh UUID for mutations and the target revision. Read `result` after an interrupted write. Never retry an unknown external effect automatically. Regenerate with `pnpm build && node scripts/staff-contract.mjs write`. In staff 1.2, `profile` bootstraps the CSRF value. Every other action requires `X-CSRF`. `applicationStatus` and `applicationSave` manage proposals. `controls`, `probe`, `certificate` and `stop` handle access. The command `assign` grants access immediately. `request` creates an invitation for `accept` or `decline` by its subject. Only `requestRole` starts a new independent review. A reviewer uses `decide`, the applicant can `withdraw`. Use the membership revision to start an action, then the invitation ID and its own revision for a decision. See [staff procedures](../runbooks/staff.md).
+[Private OpenAPI](../../contracts/staff.openapi.json) is reserved to the staff BFF. The staff examples below cover staff access only. See [M4e](#m4e) for v2 studio and reporting commands. Use HTTPS same-origin JSON, the session cookie, `X-Staff: 1` and the profile CSRF proof. Read the current scope before each command. Supply a fresh UUID for mutations and the target revision. Read `result` after an interrupted write. Never retry an unknown external effect automatically. Regenerate with `pnpm build && node scripts/staff-contract.mjs write`. In staff 1.2, `profile` bootstraps the CSRF value. Every other action requires `X-CSRF`. `applicationStatus` and `applicationSave` manage proposals. `controls`, `probe`, `certificate` and `stop` handle access. The command `assign` grants access immediately. `request` creates an invitation for `accept` or `decline` by its subject. Only `requestRole` starts a new independent review. A reviewer uses `decide`, the applicant can `withdraw`. Use the membership revision to start an action, then the invitation ID and its own revision for a decision. See [staff procedures](../runbooks/staff.md).
 
 Each example has a distinct synthetic operation ID. A second decision requires a fresh ID. A read-only panel returns 423 for invitation acceptance. For 403 with the reauth hint, sign in again and review before confirming.
 

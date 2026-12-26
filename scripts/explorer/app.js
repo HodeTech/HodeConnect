@@ -25,19 +25,15 @@ let disconnectedReason = "",
   initial,
   originalKey,
   originalExample,
-  chosen,
-  applicationContext,
   sent,
   timer;
 const history = [];
-let consoleSession;
-const requestHint = () =>
-  model?.amazon
-    ? "JSON · to.address alanına SES’te doğrulanmış bir alıcı gir"
-    : "JSON · Yalnızca örnek veri kullan";
-const submission = () => active.id === "submitMessage";
-const events = () => active.id === "listEvents";
-const hasId = () => active.path.includes("{messageId}");
+const drafts = new Map();
+const requestHint = () => "JSON · Yalnızca örnek veri kullan";
+const submission = () => active.id === "submit";
+const hasBody = () => !!active?.requestBody;
+const events = () => active.id === "events";
+const hasId = () => active.path.includes("{id}");
 const method = (op) =>
   node("span", op.method, "method " + op.method.toLowerCase());
 function notice(message) {
@@ -102,7 +98,8 @@ function tab(group, id) {
     if (group === "inputTabs") el(btn.dataset.view).hidden = !selected;
   }
   if (group === "inputTabs") {
-    el("format").hidden = id !== "params" || !submission();
+    el("format").hidden = id !== "params" || !hasBody();
+    syncSender();
     lines();
   } else if (last) showResponse(id);
 }
@@ -110,13 +107,26 @@ function route() {
   let path = active.path;
   if (hasId() && el("messageId").value.trim())
     path = path.replace(
-      "{messageId}",
+      "{id}",
       encodeURIComponent(el("messageId").value.trim()),
     );
   if (events()) {
     const query = new URLSearchParams({ limit: el("limit").value });
     if (el("after").value.trim()) query.set("after", el("after").value.trim());
     path += "?" + query;
+  }
+  if (active.id === "template")
+    path = path
+      .replace("{key}", encodeURIComponent(el("templateKey").value))
+      .replace(
+        "{contractVersion}",
+        encodeURIComponent(el("contractVersion").value),
+      );
+  if (active.id === "templates") {
+    const q = new URLSearchParams();
+    if (el("prefix").value) q.set("q", el("prefix").value);
+    if (el("nextTemplate").value) q.set("after", el("nextTemplate").value);
+    if (q.size) path += "?" + q;
   }
   el("path").textContent = path;
   return path;
@@ -126,25 +136,9 @@ function example() {
   const body = structuredClone(
     active.requestBody.content["application/json"].examples[name].value,
   );
-  body.channel = "email";
-  if (typeof body.sender === "string") {
-    body.sender = { ...applicationContext, profile: body.sender };
-  }
-  const primary = model.senderDefaults?.[body.sender.profile];
-  if (primary) body.sender.address = primary;
-  if (chosen) {
-    body.sender = chosen.sender;
-    body.template.locale = chosen.locale;
-    if (chosen.content) body.template.content = chosen.content;
-  }
-  const now = Date.now();
-  if (body.template.key === "renewal-reminder") {
-    body.sendAt = stamp(now + 300000);
-    body.template.variables.renewalDate = stamp(now + 86400000).slice(0, 10);
-  }
-  body.expiresAt = stamp(
-    now + (body.template.key === "sign-in-code" ? 240000 : 600000),
-  );
+  if (active.id === "lookup" || active.id === "cancelSubmission")
+    body.key = el("intent").value || body.key;
+  if (body.to) body.expiresAt = stamp(Date.now() + 600000);
   return json(body);
 }
 function mayReplace() {
@@ -152,7 +146,7 @@ function mayReplace() {
     !(
       sent ||
       el("json").value !== initial ||
-      el("intent").value !== originalKey ||
+      (submission() && el("intent").value !== originalKey) ||
       el("media").selectedIndex !== 0
     ) ||
     confirm(
@@ -160,16 +154,28 @@ function mayReplace() {
     )
   );
 }
-function newRequest(template) {
+function syncSender() {
+  if (el("sender").hidden) return;
+  try {
+    const value = JSON.parse(el("json").value).sender;
+    el("sender").value = value
+      ? JSON.stringify({ profile: value.profile, address: value.address })
+      : "";
+  } catch {
+    el("sender").selectedIndex = -1;
+  }
+}
+function newRequest() {
   originalExample = el("example").value;
-  chosen = template;
+
   el("media").selectedIndex = 0;
   el("media").dispatchEvent(new Event("input"));
   initial = example();
   sent = false;
   el("json").value = initial;
+  syncSender();
   el("json").scrollTop = el("json").scrollLeft = 0;
-  originalKey = el("intent").value = crypto.randomUUID();
+  if (submission()) originalKey = el("intent").value = crypto.randomUUID();
   el("requestNote").textContent = requestHint();
   tab("inputTabs", "params");
   resetResponse();
@@ -196,12 +202,12 @@ function schema() {
       active.requestBody.content["application/json"].schema,
     );
     area.append(node("strong", "İstek alanları"));
-    for (const [k, field] of Object.entries(shape.properties)) {
+    for (const [k, field] of Object.entries(shape.properties ?? {})) {
       const kind = field.$ref?.split("/").at(-1) ?? field.type ?? "object";
       area.append(
         node(
           "p",
-          k + " · " + kind + (shape.required.includes(k) ? " · zorunlu" : ""),
+          k + " · " + kind + (shape.required?.includes(k) ? " · zorunlu" : ""),
         ),
       );
     }
@@ -229,9 +235,9 @@ function resetResponse() {
   el("result").replaceChildren();
   el("metrics").replaceChildren();
   el("actions").replaceChildren();
-  if (active?.id === "listTemplates")
+  if (active?.id === "templates")
     el("forTemplates").replaceChildren(
-      node("strong", "Parametre gerekmiyor"),
+      node("strong", "Yayımlanmış şablonlar"),
       node("p", active.description),
     );
   el("checksTab").disabled = true;
@@ -249,6 +255,13 @@ function resetResponse() {
 }
 function select(id) {
   if (busy) return;
+  if (hasBody())
+    drafts.set(active.id, {
+      value: el("json").value,
+      initial,
+      sent,
+      originalExample,
+    });
   active = ops.get(id);
   forms.select(active);
   el("title").textContent = active.summary;
@@ -259,23 +272,44 @@ function select(id) {
   }
   el("method").className = method(active).className;
   el("method").textContent = active.method;
-  el("paramTab").textContent = submission() ? "Gövde" : "Parametreler";
+  el("paramTab").textContent = hasBody() ? "Gövde" : "Parametreler";
   el("example").hidden =
     el("editor").hidden =
     el("fresh").hidden =
     el("postHeaders").hidden =
-      !submission();
-  el("fields").hidden = submission();
+      !hasBody();
+  el("fields").hidden = hasBody();
+  el("sender").hidden = !["submit", "validate"].includes(id);
+  el("intentFields").hidden = !submission();
+  el("templateDetail").hidden = id !== "template";
+  el("templateFilters").hidden = id !== "templates";
+  if (hasBody()) {
+    el("example").replaceChildren();
+    for (const [name, label] of Object.entries(
+      active["x-hodeconnect-console"].examples,
+    ))
+      el("example").add(new Option(label, name));
+    const saved = drafts.get(id);
+    if (
+      saved &&
+      ((id !== "lookup" && id !== "cancelSubmission") ||
+        saved.value !== saved.initial)
+    ) {
+      ({ initial, sent, originalExample } = saved);
+      el("example").value = originalExample;
+      el("json").value = saved.value;
+      syncSender();
+      lines();
+    } else newRequest();
+  }
   el("forId").hidden = !hasId();
-  el("forCaps").hidden = id !== "getCapabilities";
-  el("forTemplates").hidden = id !== "listTemplates";
+  el("forCaps").hidden = id !== "capabilities";
+  el("forTemplates").hidden = id !== "templates";
   el("forEvents").hidden = !events();
   const submissionHint = sent
     ? "Aynı istek aynı mesajı döndürür"
     : requestHint();
-  el("requestNote").textContent = submission()
-    ? submissionHint
-    : "Gövdesiz istek";
+  el("requestNote").textContent = hasBody() ? submissionHint : "Gövdesiz istek";
   route();
   tab("inputTabs", "params");
   schema();
@@ -288,117 +322,41 @@ function action(label, work) {
   el("actions").append(button);
   return button;
 }
-function variableLimit(rule) {
-  if (rule.minimum !== undefined) return rule.minimum + "–" + rule.maximum;
-  return rule.maxLength ? "en çok " + rule.maxLength + " karakter" : null;
-}
-function addVariables(card, item) {
-  for (const [name, rule] of Object.entries(item.variables.properties)) {
-    const line = node("div", "");
-    const constraints =
-      rule.enum?.join(" / ") ??
-      rule.const ??
-      rule.format ??
-      variableLimit(rule);
-    line.append(
-      node("code", name),
-      node(
-        "span",
-        [
-          active["x-hodeconnect-console"].variables?.[item.key + "." + name],
-          { string: "metin", integer: "tam sayı" }[rule.type] ?? rule.type,
-          constraints,
-          item.variables.required.includes(name) ? "zorunlu" : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      ),
-    );
-    card.append(line);
-  }
-}
-function chooseSender(card, item) {
-  if (!item.senderAddresses) return;
-  const label = node("label", "Gönderen adresi");
-  const input = node("select");
-  input.add(new Option("Bir adres seçin", ""));
-  for (const address of item.senderAddresses)
-    input.add(new Option(address, address));
-  input.required = true;
-  label.append(input);
-  card.append(label);
-  return input;
-}
-function addExamples(card, item, examples) {
-  const choice = chooseSender(card, item);
-  for (const [name, { value }] of Object.entries(examples)) {
-    const copies = value.to.cc || value.to.bcc;
-    if (
-      value.template.key !== item.key ||
-      value.template.version !== item.version ||
-      (copies && !item.maxCopiesPerList)
-    )
-      continue;
-    const prepare = node(
-      "button",
-      copies ? "CC/BCC ile hazırla" : "İstek hazırla",
-      "text",
-    );
-    prepare.onclick = () => {
-      if (busy || !connected || !mayReplace()) return;
-      if (choice && !choice.reportValidity()) return;
-      el("example").value = name;
-      select("submitMessage");
-      newRequest(
-        choice
-          ? { ...item, sender: { ...item.sender, address: choice.value } }
-          : item,
-      );
-      el("json").focus();
-    };
-    card.append(prepare);
-  }
-}
-function showTemplates(templates) {
+function showTemplates(items) {
   const target = el("forTemplates");
-  target.replaceChildren(
-    node(
-      "strong",
-      templates.length ? "Etkin şablonlar" : "Etkin şablon bulunamadı",
-    ),
-  );
-  const examples =
-    ops.get("submitMessage").requestBody.content["application/json"].examples;
-  for (const item of templates) {
-    const card = node("section", "", "template-card");
-    card.append(
-      node("strong", item.key + " · v" + item.version + " · " + item.locale),
-      node("small", item.owner),
+  target.replaceChildren();
+  if (!items?.length)
+    target.append(
       node(
         "p",
-        item.sender.profile +
-          " · " +
-          (item.content
-            ? item.content.id + " · içerik v" + item.content.version
-            : item.revision) +
-          (item.maxCopiesPerList
-            ? " · CC ve BCC başına en çok " + item.maxCopiesPerList
-            : " · Tek alıcı"),
+        "Henüz etkin yayın yok. Şablonları yönet bölümünden taslağı önizleyip yayımlayın.",
       ),
     );
-    addVariables(card, item);
-    addExamples(card, item, examples);
+  for (const item of items ?? []) {
+    const card = node("div", "", "template-card");
+    card.append(
+      node("strong", item.key + " · " + item.contractVersion),
+      node("p", "İçerik " + item.contentVersion),
+      node("pre", json(item.variables)),
+    );
+    const button = node("button", "Ayrıntılar", "text");
+    button.onclick = () => {
+      el("templateKey").value = item.key;
+      el("contractVersion").value = item.contractVersion;
+      select("template");
+      execute(true);
+    };
+    card.append(button);
     target.append(card);
   }
 }
 function messageActions(data) {
-  let selected = data;
-  if (data.copies) {
-    const choices = [["Asıl", data]];
-    for (const role of ["cc", "bcc"])
-      data.copies[role].forEach((item, i) =>
-        choices.push([role.toUpperCase() + " " + (i + 1), item]),
-      );
+  const choices = data.recipients?.map((r) => [
+    r.role.toUpperCase() + " " + (r.index + 1),
+    { id: r.messageId, state: r.state },
+  ]) ?? [["Mesaj", data]];
+  let selected = choices[0][1];
+  if (choices.length > 1) {
     const picker = node("select", "");
     picker.setAttribute("aria-label", "İzlenecek alıcı");
     for (const [name, item] of choices) picker.add(new Option(name, item.id));
@@ -418,20 +376,12 @@ function messageActions(data) {
   };
   const canCancel = () =>
     ["scheduled", "queued", "retry_wait"].includes(selected.state);
-  const cancel = action("İptale geç", () => next("cancelMessage", false));
+  const cancel = action("İptale geç", () => next("cancel", false));
   cancel.hidden = !canCancel();
-  action("Durumu sorgula", () => next("getMessage", true));
+  action("Durumu sorgula", () => next("status", true));
 }
 function showError(status, data, headers) {
   let help = active.responses[status]?.description;
-  if (data.code === "recipient_not_allowed")
-    help =
-      "Üretimden ayrı SES sandbox hesabında doğrulanmış bir adres veya alan adı kullan. Yeni adresleri SES → Identities → Create identity ile doğruladıktan sonra pnpm sandbox komutunu yeniden çalıştır.";
-  if (data.code === "ses_busy")
-    help = "Bir gönderim zaten işleniyor. Önce o işlemin sonucunu kontrol et.";
-  if (data.code === "ses_not_ready")
-    help =
-      "Gönderim kapalı. Terminaldeki AWS oturumunu, bekleyen işlemi ve kuyruk bağlantısını kontrol et.";
   if (status === 502) {
     help = submission()
       ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
@@ -469,14 +419,14 @@ function show(entry) {
   el("status").textContent =
     data.state ??
     data.code ??
-    (events() ? data.items.length + " olay" : "Başarılı");
+    (events() ? data.items?.length + " olay" : "Başarılı");
   el("actions").replaceChildren();
-  if (status === 200 && active.id === "listTemplates") {
+  if (status === 200 && active.id === "templates") {
     showTemplates(data.templates);
     el("params").scrollTop = 0;
     tab("inputTabs", "params");
   }
-  if (status === 202 || (status === 200 && hasId())) {
+  if (status === 202 || (status === 200 && (hasId() || data.recipients))) {
     messageActions(data);
   }
   if (events() && data.items?.length && data.nextCursor) {
@@ -507,7 +457,6 @@ function displayHistory() {
 }
 async function request(path, options = {}) {
   const headers = { "X-HodeConnect-Demo": "1", ...options.headers };
-  if (consoleSession) headers["X-HodeConnect-Session"] = consoleSession;
   return fetch(path, {
     ...options,
     headers,
@@ -552,39 +501,6 @@ function applyRules(followup) {
   }
   return applied;
 }
-function confirmSandbox(body) {
-  const message = JSON.parse(body);
-  if (message?.sendAt !== undefined || message?.replyTo !== undefined) {
-    tab("inputTabs", "params");
-    el("json").focus();
-    return warn(
-      "SES testinde sendAt ve replyTo kullanılamaz. Bu alanları kaldırın.",
-    );
-  }
-  const target = message?.to;
-  if (
-    typeof target?.address !== "string" ||
-    !target.address.trim() ||
-    target.cc !== undefined ||
-    target.bcc !== undefined
-  ) {
-    tab("inputTabs", "params");
-    return warn(
-      "to.address alanına test adresini gir. CC ve BCC kullanılamaz.",
-    );
-  }
-  if (
-    !confirm(
-      "Amazon SES gerçek bir test e-postası gönderebilir.\n\n" +
-        model.amazon.sender +
-        " → " +
-        target.address +
-        "\n\nGönderimi onaylıyor musun?",
-    )
-  )
-    return;
-  return true;
-}
 function requestOptions() {
   const options = {
     method: active.method,
@@ -609,7 +525,7 @@ function requestOptions() {
       "Sayfa boyutu 1 ile 100 arasında olmalı. İmleç için önceki yanıttaki nextCursor değerini kullan.",
     );
   }
-  if (submission()) {
+  if (hasBody()) {
     if (new Blob([el("json").value]).size > 32768)
       return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
     try {
@@ -623,14 +539,12 @@ function requestOptions() {
     options.headers = {
       ...options.headers,
       "Content-Type": el("media").value,
-      "Idempotency-Key": el("intent").value,
+      ...(submission() && { "Idempotency-Key": el("intent").value }),
     };
-    if (model.amazon) {
-      if (!confirmSandbox(options.body)) return;
-      options.headers["X-HodeConnect-Confirm"] = "ses-sandbox";
+    if (submission()) {
+      sent = true;
+      el("requestNote").textContent = "Aynı istek aynı makbuzu döndürür";
     }
-    sent = true;
-    el("requestNote").textContent = "Aynı istek aynı mesajı döndürür";
   }
   return options;
 }
@@ -642,7 +556,7 @@ function execute(followup = false) {
 function prepareSend(followup) {
   const prior = el("json").value;
   const original = initial;
-  if (submission()) {
+  if (hasBody()) {
     try {
       JSON.parse(prior);
     } catch {
@@ -655,7 +569,7 @@ function prepareSend(followup) {
   if (!applied) return;
   const options = requestOptions();
   if (!options) {
-    if (submission()) {
+    if (hasBody()) {
       applied.undo();
       el("json").value = prior;
       initial = original;
@@ -713,7 +627,7 @@ async function sendRequest(followup) {
     if (response.status === 401) disconnect();
     else if (connected) signalConnection(response.status !== 502);
     if (response.ok && matchMedia("(max-width:760px)").matches)
-      el(active.id === "listTemplates" ? "forTemplates" : "result")
+      el(active.id === "templates" ? "forTemplates" : "result")
         .closest(".panel")
         .scrollIntoView({ block: "start" });
   } catch {
@@ -752,7 +666,7 @@ function connect() {
     openGuide({
       op: active,
       common: model.spec["x-hodeconnect-console"],
-      example: submission() ? JSON.parse(example()) : undefined,
+      example: hasBody() ? JSON.parse(example()) : undefined,
       node,
     });
   el("closeGuide").onclick = () => el("guide").close();
@@ -765,7 +679,7 @@ function connect() {
     newRequest();
   };
   el("fresh").onclick = () => {
-    if (mayReplace()) newRequest(chosen);
+    if (mayReplace()) newRequest();
   };
   el("newKey").onclick = () => {
     if (
@@ -786,7 +700,15 @@ function connect() {
     if (last) resetResponse();
   };
   el("json").onscroll = () => (el("numbers").scrollTop = el("json").scrollTop);
-  for (const name of ["messageId", "limit", "after"])
+  for (const name of [
+    "messageId",
+    "limit",
+    "after",
+    "templateKey",
+    "contractVersion",
+    "prefix",
+    "nextTemplate",
+  ])
     el(name).oninput = () => {
       resetResponse();
       route();
@@ -844,12 +766,6 @@ function buildOperations() {
     }
   }
   for (const [id, op] of ops) {
-    if (op.requestBody) {
-      for (const [name, label] of Object.entries(
-        op["x-hodeconnect-console"].examples,
-      ))
-        el("example").add(new Option(label, name));
-    }
     const button = node("button", "");
     button.dataset.op = id;
     button.title = op.method + " " + op.path;
@@ -861,8 +777,6 @@ function buildOperations() {
   }
 }
 async function start() {
-  const access = location.hash.slice(1);
-  if (location.hash) window.history.replaceState(null, "", "/");
   const configuration = await fetch("/model.json", {
     credentials: "omit",
     redirect: "error",
@@ -870,36 +784,8 @@ async function start() {
   model = await configuration.json();
   if (model.code === "demo_contract_invalid")
     return disconnect(
-      "OpenAPI konsol dosyası geçersiz. contracts/openapi.console.overlay.yaml dosyasını kontrol edip sayfayı yenile.",
+      "OpenAPI konsol dosyası geçersiz. contracts/v2.console.json dosyasını kontrol edip sayfayı yenile.",
     );
-  if (model.amazon) {
-    const { sender, region, daily, scope } = model.amazon;
-    document.body.classList.add("amazon-mode");
-    el("amazon").hidden = false;
-    el("amazon").textContent =
-      "Amazon SES · Gerçek test gönderimi · Sandbox · " +
-      sender +
-      " · " +
-      region +
-      " · " +
-      daily +
-      " deneme / 24 saat";
-    const identities = node("a", "SES’te adres doğrula ↗");
-    identities.href =
-      "https://eu-north-1.console.aws.amazon.com/ses/home?region=eu-north-1#/identities";
-    identities.target = "_blank";
-    identities.rel = "noopener noreferrer";
-    el("amazon").append(" · ", identities);
-    el("boundScope").textContent = scope;
-    document.querySelector(".session strong").textContent =
-      "Amazon SES · Staging";
-    document.querySelector(".session p").textContent =
-      "SES sandbox · Doğrulanmış adresler ve alan adları. 202 sonrası Durumu sorgula ile teslimatı izle.";
-
-    consoleSession = access || prompt("Terminaldeki geçici konsol kodunu gir.");
-    if (!/^[a-zA-Z0-9_-]{43}$/.test(consoleSession ?? ""))
-      return disconnect("Terminaldeki güncel SES konsolu bağlantısını aç.");
-  }
   const common = model.spec["x-hodeconnect-console"];
   el("scriptHelp").replaceChildren(
     ...common.help.map((line) => node("p", line)),
@@ -907,9 +793,7 @@ async function start() {
   el("base").textContent = model.api;
   el("version").textContent = "v" + model.spec.info.version;
   buildOperations();
-  const response = await request(ops.get("getCapabilities").path);
-  if (response.status === 401 && model.amazon)
-    return disconnect("Terminaldeki güncel SES konsolu bağlantısını aç.");
+  const response = await request(ops.get("capabilities").path);
   if (response.status === 401) return disconnect();
   if (!response.ok) {
     const retry = response.headers.get("retry-after");
@@ -922,21 +806,32 @@ async function start() {
   }
   const data = await response.json();
   if (
-    [data.organization, data.project, data.application, data.environment].join(
-      "/",
-    ) !== (model.amazon?.scope ?? "hodetech/sample/backend/development") ||
-    data.environment !== (model.amazon ? "staging" : "development")
+    data.scope !== "hodetech/sample/backend/development" ||
+    data.apiVersion !== 2
   )
     throw new Error("Beklenmeyen uygulama kapsamı.");
-  applicationContext = {
-    organization: data.organization,
-    project: data.project,
-    application: data.application,
-    environment: data.environment,
-  };
   connect();
-  select("submitMessage");
-  newRequest();
+  select("submit");
+  const sender = el("sender");
+  sender.add(new Option("Varsayılan gönderici", ""));
+  for (const item of data.senders)
+    sender.add(
+      new Option(
+        item.profile + " · " + item.address,
+        JSON.stringify({ profile: item.profile, address: item.address }),
+      ),
+    );
+  sender.onchange = () => {
+    try {
+      const value = JSON.parse(el("json").value);
+      if (sender.value) value.sender = JSON.parse(sender.value);
+      else delete value.sender;
+      el("json").value = json(value);
+      el("json").dispatchEvent(new Event("input"));
+    } catch {
+      warn("Önce JSON biçimini düzeltin.");
+    }
+  };
   connected = true;
   el("run").disabled = false;
   signalConnection(true);
@@ -951,9 +846,8 @@ function signalConnection(ok) {
   el("connection").className = "connection " + (ok ? "ok" : "bad");
 }
 function disconnect(message) {
-  message ??= model?.amazon
-    ? "Oturum sona erdi. pnpm sandbox ile yeniden başlatıp yeni konsol bağlantısını aç."
-    : "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.";
+  message ??=
+    "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.";
   disconnectedReason = message;
   connected = false;
   el("run").disabled = true;

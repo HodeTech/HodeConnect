@@ -10,6 +10,7 @@ x-node: &node
   security_opt: [no-new-privileges:true]
   volumes:
     - ../dist/src:/work/dist/src:ro
+    - ../dist/scripts/integration:/work/dist/scripts/integration:ro
     - ../node_modules:/work/node_modules:ro
     - ../package.json:/work/package.json:ro
     - ../contracts:/work/contracts:ro

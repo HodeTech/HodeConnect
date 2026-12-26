@@ -33,7 +33,7 @@
     "mail:check": "pnpm build && node dist/scripts/integration/check.js",
     "mail:status": "pnpm build && node scripts/amazon/status.mjs",
     "sandbox:check": "pnpm build && node scripts/amazon/start.mjs --check",
-    "demo:staff": "pnpm build && node scripts/local.mjs staff",
+    "demo:staff": "pnpm demo:portal",
     "test:amazon": "pnpm build && node scripts/amazon/check.mjs",
     "test:keycloak": "pnpm build && node scripts/local.mjs keycloak",
     "test:portal": "pnpm build && node scripts/local.mjs portal-check",

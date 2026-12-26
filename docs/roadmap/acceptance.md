@@ -56,7 +56,7 @@ These are release criteria. [Current checks](../pilot.md) exercise a subset loca
 | Senaryo | Uygulanacak deney | Beklenen gözlem |
 | --- | --- | --- |
 | T61 | Aynı profilde birden çok şablon, aynı isimle iki uygulama, eksik varsayılan ve değişen izin | Keşif, önizleme, kabul ve işçi aynı yetkili seçimi yapar. Yabancı kayıt görünmez. Belirsiz seçim alan hatasıdır |
-| T62 | v1 verisiyle ileri geçiş, iki API’de aynı niyet, eski okuyucu ve geri alma | Eski cevap, kimlik ve çıktı değişmez. Aynı anahtardan ikinci kabul, ücret veya devir çıkmaz. Uyumlu okuyucu bekleyen v2 kayıtlarını korur |
+| T62 | Önceki kayıtlarla ileri geçiş, kaldırılmış yollar, aynı niyet ve geri alma | Eski yollarda işlem yapılamaz. Eski kimlik yeni sözleşmeye taşınmaz. Mevcut niyetten ikinci kabul, ücret veya devir çıkmaz. Uyumlu veri ve imleçler korunur |
 | T63 | Adres ve marka ekle, kimliği yenile, iki ortamda aynı adı kullan, bir yetkiyi geri çek | Yalnız eşleşen kapsam ve doğrulanmış gönderen kullanılabilir. Diğer uygulama çalışır. Eski bağlantı yeni hak edinmez |
 | T64 | Sözleşme ve içerik sürümünü ayrı değiştir, iki editör kaydetsin, işçi eski yayını görsün | Çakışma görünür. Sabit içerik yeniden üretilebilir. Yeni sürüm kendiliğinden eski işlere uygulanmaz. İptal edilmiş izin kullanılamaz |
 | T65 | Yeni anahtar ve parametrelerle kod değişmeden yayınla. Eksik, fazla, iç içe, sıfır ve hatalı türleri dene | Panel, yönetim API’si, istemci ve sunucu aynı şemayı kullanır. Dönüştürme veya alan düşürme yok. Sorun alan yolu ile gösterilir |
@@ -497,3 +497,7 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 **27 Aralık 2026 · Codex · M4e-08, M4e-17 · `0b13a70` sonrası.** T71 için varsayılan geçerlilik süresiyle zamanlama, açık bitiş zamanı ve iki alanın da olmadığı durumda ret [REST düzeyinde sınandı](../../test/messaging.test.ts). T61–65, T71–72, T74, T79–82 ve T84 için [Sonar incelemesi ve yerel kapsam](phases/04e-messaging/review-7.md#sonar-91) saha kabulünü değiştirmez.
 
 **27 Aralık 2026 · Codex · M4e-16 · `0a22647` sonrası.** T64–66, T70–71, T74, T83–84 için [rehber ve örnek doğrulaması](phases/04e-messaging/qualification.md#entegrasyon-rehberlerinin-doğrulanması) yerel kanıt ekler. T73 için olay saklama, eski imleç ve yeni nesil prosedürü incelendi. Hedef ortam kararı değişmedi.
+
+## M4e tek sözleşme doğrulaması
+
+27 Aralık 2026 · Codex · M4e-01, 08, 13, 16, 17 · T62, T74, T83, T85 · [Yerel sonuçlar ve açık saha koşulları](phases/04e-messaging/qualification.md#tek-ürün-apisi). Önceki paralel yayın kabulü yerine kapalı yollar, yetki ayrımı, mevcut niyetlerin korunması ve tek ürün sözleşmesi denetlenir.

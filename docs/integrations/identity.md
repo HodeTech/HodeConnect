@@ -1,24 +1,27 @@
-# Giriş kodu · S01
+# Giriş kodu
 
-**v2 bağlantısı.** Uygulama [kendi metnini](v2.md#şablonsuz-gönderim-ve-takip) veya [yönetilen şablonu](template-library.md#v2-şablon-yönetimi) seçebilir. Kimlik iletileri için `identity` sınıfına izinli profili seçin. Yalnız hedefe gönderin. Kopya eklemeyin. `expiresAt` değerini ürünün doğrulama süresini aşmayacak kesin UTC zamanı olarak belirtin. Kodun üretimi, doğrulanması, süresi ve iptali uygulamaya aittir. Kodu etiketlere, referansa, günlük kayıtlarına veya izlere eklemeyin.
+Ürün doğrulanmış bir kullanıcı isteği için tek kullanımlık kod üretir. Geçerlilik ve kullanım sayısı ürünün kimlik sistemine aittir.
 
-## REST v1 örneği
+## Doğrudan gönderim
 
-**Ne zaman kullanılır?** Kullanıcının başlattığı giriş için tek kullanımlık kod göndermek gerektiğinde. Parola sıfırlama, hesap kurtarma, cihaz eşleştirme ve davet farklı amaçlardır. [Yeni sözleşme iste](onboarding.md).
+Aşağıdaki sentetik örnek varsayılan gönderen ve `validitySeconds` tanımlı bir bağlantı içindir. Gerekirse [göndereni ve son geçerliliği](v2.md) açıkça ekleyin. `POST /v2/messages/validate` ile denetleyin. Gönderimde `POST /v2/messages` ve [kalıcı iş anahtarı](product.md) kullanın.
 
-| İşlev | Bağlantı |
-| --- | --- |
-| Üretici | Kimlik servisinin kendi kapsamı, `messages.write`. Sadece `accounts` profili. |
-| Şablon | [sign-in-code v1](../../contracts/examples/sign-in.json), `tr-TR` veya `en-US`. `code` altı rakamdan oluşan metin, `validMinutes` 1–10. |
-| Okuyucu | Ayrı `events.read` yetkisi. `410` sonrası uzlaştırma için aynı kapsamda `messages.read` yetkili ayrı durum okuyucusu. |
+~~~json
+{
+  "to": [
+    {
+      "address": "reader@example.org"
+    }
+  ],
+  "content": {
+    "subject": "Giriş kodunuz",
+    "text": "Örnek kod 012345. İşlemi siz başlatmadıysanız kodu paylaşmayın."
+  }
+}
+~~~
 
-1. Ürün kimlik isteğini yetkilendirir, kötüye kullanım sınırlarını uygular ve tek kullanımlık bir doğrulama kaydı açar. Gerçek kodun üretimi ve doğrulaması ürüne aittir. HodeConnect hiçbir kullanıcıya oturum açma yetkisi vermez.
-2. Aynı işlemde korumalı bir çıkış kaydı ve rastgele tekrar anahtarı sakla. `expiresAt` ürünün ilk oluşturma anına bağlıdır. Tekrar denemede süreyi uzatma. `reference` yalnız opak bir korelasyon kimliği taşır. Zamanlama, `labels`, kopya, yanıt profili ve özel konu gönderme. `expiresAt` kodun ürün tarafındaki bitişini veya kabulden itibaren `validMinutes` süresini aşamaz. Kayıp yanıtta [sonuç arama kurallarını](operations.md) uygula.
-3. Başarılı 202 sonucunu kimlik kaydıyla ilişkilendir. Ürünün herkese açık yanıtı hesap varlığını ve engelleri açıklamamalı. Teslim edilmiş veya okunmuş bir e-posta kodun doğrulandığı anlamına gelmez.
-4. Süre bitmeden güvenli bir tekrar için yeterli zaman kalmadıysa işlemi sonlandır. `unknown` halinde aynı işi ikinci bir sağlayıcıya verme. Kullanıcı yeni bir kod istediğinde eski kodu üründe geçersiz kıl ve yeni iş kimliği üret.
+## Ürün kuralları
 
-**Doğrulama.** [Sentetik katalogda](email.md) `node scripts/example.mjs sign-in` ile aynı kimliği ve `delivered` olayını doğrula. Ek olarak geçersiz süre, eksik yetki, sayısal kod, eski anahtar, kesinti ve yoğunluk testleri gerekir. Üretimden dönüşte önce eski doğrulama kayıtlarını güvenli şekilde kapat. Uyumlu HodeConnect sürümü yoksa yeni talepleri beklet ve bağımsız kanaldan operasyon ekibine bildir. Süresi geçmiş kodu tekrar gönderme.
+Kodun başındaki sıfırı korumak için metin kullanın. Tek alıcı seçin. Gönderimin son geçerliliğini kodun ömrüyle sınırlandırın. Yenilemede önceki kodu üründe geçersiz kılın ve bekleyen niyeti iptal edin. Teslimat giriş onayı sayılmaz. Kodu izlere, etiketlere veya referansa yazmayın.
 
-[Şablon gövdesi](template-library.md) yalnız `{{code}}` belirtecini kullanır. Başında sıfır olan kodla her iki dili doğrula. Kodun süre sınırı ve tek kullanımlık olması ürünün sorumluluğundadır. Kodları önizlemeye, günlüklere, etiketlere veya destek ekranına taşıma. Ürün kabulünde eski kodun reddini, geç teslimi, bağımsız alarmı ve hedef yükü ayrıca sına.
-
-[Bağlantı adımları](README.md) · [Olaylar](events.md)
+İçeriği ortak yönetmek isterseniz [şablon oluşturun](template-library.md), yayını keşfedin ve `content` yerine `template` kullanın. Kabul yanıtı kaybolursa [niyet sorgusu](operations.md) yapın. Alıcı sonucunu [olaylardan](events.md) izleyin.

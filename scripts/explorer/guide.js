@@ -3,7 +3,7 @@ export function openGuide({ op, common, example, node }) {
   const dialog = document.getElementById("guide");
   const content = document.getElementById("guideBody");
   const success = op.responses[202] ? 202 : 200;
-  const response = op.responses[success].content["application/json"].example;
+  const response = op.responses[success].content?.["application/json"]?.example;
   document.getElementById("guideTitle").textContent = op.summary;
   content.replaceChildren(
     node("code", op.method + " " + op.path),
@@ -31,7 +31,7 @@ export function openGuide({ op, common, example, node }) {
       op.requestBody ? "Şablonlar" : "Kullanım",
       Object.entries(guide.usage),
     );
-  if (op.requestBody) sample("Seçili şablonun örnek gövdesi", example);
+  if (op.requestBody) sample("Örnek gövde", example);
   content.append(
     node("h3", "Yanıt · HTTP " + success),
     node("p", op.responses[success].description),

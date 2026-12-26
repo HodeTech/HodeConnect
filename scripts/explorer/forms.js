@@ -75,10 +75,10 @@ export function setupForms(el, json, reset) {
       el("media").value = draft?.media ?? formats[0];
     }
     for (const param of op.parameters) {
-      if (param.in === "query") targets["params." + param.name] = param.name;
+      if (param.in === "query" && op.id === "events")
+        targets["params." + param.name] = param.name;
     }
-    if (op.path.includes("{messageId}"))
-      targets["params.messageId"] = "messageId";
+    if (op.path.includes("{id}")) targets["params.messageId"] = "messageId";
     el("beforeNote").textContent =
       "Alanlar · " +
       (op.requestBody ? "body.* · " : "") +
@@ -103,7 +103,7 @@ export function setupForms(el, json, reset) {
     const { body, fields: edited } = prepare(
       el("before").value,
       fields,
-      submitting ? el("json").value : undefined,
+      targets["headers.Content-Type"] ? el("json").value : undefined,
       snapshot.vars,
       snapshot,
       pin,
@@ -113,9 +113,10 @@ export function setupForms(el, json, reset) {
       (name) =>
         name === "params.messageId" &&
         edited[name] !== fields[name] &&
-        (active === "cancelMessage" || !!fields[name]),
+        (active === "cancel" || !!fields[name]),
     );
-    if (submitting && el("json").value !== body) el("json").value = body;
+    if (targets["headers.Content-Type"] && el("json").value !== body)
+      el("json").value = body;
     for (const [name, id] of Object.entries(targets))
       el(id).value = edited[name];
     return {

@@ -1,18 +1,18 @@
 # HodeConnect mühendislik el kitabı
 
-**Sürüm 0.7.0 · Yerel doğrulama.** Ürün API’si `/v1`. [Şablon kütüphanesi](../decisions/0011-template-library.md) ve [mesaj kanalları](../decisions/0012-message-channels.md) ayrı kararlarda tanımlanır. Canlı ortam tanımlı değil. Sağlayıcı kimlik bilgisi, kullanıcı verisi veya kurum adına harcama gerektirmeden [yerel deneme](../../README.md) yapılabilir.
+**Ürün API’si `/v2`.** [Entegrasyon standardı](../integrations/README.md) · [Şablon kütüphanesi](../integrations/template-library.md) · [Konsol](../integration.md)
 
 | Başlangıç noktası | Okuma sırası |
 | --- | --- |
 | Ürün sınırlarını tanımlayacağım | [Altı sorumluluk](product-architecture.md) → [Modül kararı](../decisions/0004-module-boundaries.md) → [Ürün ekleme](../integrations/onboarding.md) |
-| Marka ve ürün şablonları | [Karar](../decisions/0005-catalog.md) → [Katalog](catalog.md) → [Değişiklik ve geri dönüş](../runbooks/catalog.md) |
+| Şablonlar ve içerik | [Şablon stüdyosu](../integrations/template-library.md) → [Keşif](../integrations/catalog.md) → [Yayın ve geri alma](../integrations/v2.md) |
 | Mesaj nasıl işleniyor? | [Kuyruk ve işçi](queue-worker.md) → [İş akışları](workflows.md) → [Kurtarma](../runbooks/recovery.md) |
 | Gözlem ve müdahale | [Sinyaller](observability.md) → [Yerel panel ve alarm](../runbooks/observability.md) → [M2b](../roadmap/phases/02b-observability/README.md) |
 | İlk geçişi inceleyeceğim | [Karar 0013](../decisions/0013-controlled-release.md) → [Kapalı gönderim adayı](../runbooks/rollout.md) → [M4](../roadmap/phases/04-rollout/implementation.md) |
 | Kalıcı personel erişimini ve dağıtımı doğrulayacağım | [M4c görevleri](../roadmap/phases/04c-platform/README.md) → [Kimlik kararı](../decisions/0015-staff-platform.md) → [Hetzner ve yayın](../roadmap/phases/04c-platform/delivery.md) |
 | Personel panelini deneyeceğim | [Yerel giriş ve roller](../runbooks/staff.md) → [Şablonlar](../integrations/template-library.md) → [M4b](../roadmap/phases/04b-console/implementation.md) |
 | Bir ürünü bağlayacağım | [Entegrasyon sözleşmesi](../integration.md) → [Ürün rehberleri](../integrations/README.md) → [İstemci deneyimi](experience.md) |
-| Bir API değişikliği yapacağım | [Fazlar](../roadmap/README.md) → [OpenAPI](../../contracts/openapi.yaml) → [İş akışları](workflows.md) → [Değişiklik kaydı](change-template.md) |
+| Bir API değişikliği yapacağım | [Fazlar](../roadmap/README.md) → [OpenAPI](../../contracts/v2.openapi.json) → [İş akışları](workflows.md) → [Değişiklik kaydı](change-template.md) |
 | Üretim tasarımını inceleyeceğim | [Hedef mimari](../architecture.md) → [Güvenlik](security.md) → [Veri](data.md) → [Performans](performance.md) |
 | Özel çalışma modu | [Rol ayrımı, mTLS ve anahtar değişimi](../runbooks/private.md) → [Erişim](../runbooks/access.md) |
 | Gönderimi durduracağım | [Canlı yetki kontrolü](../runbooks/access.md) → [Kurtarma](../runbooks/recovery.md) → [Kilit kararı](../decisions/0001-online-controls.md) |

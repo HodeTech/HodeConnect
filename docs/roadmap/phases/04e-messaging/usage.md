@@ -21,7 +21,7 @@ Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar
 | [Kapasite](../../../../src/access/capacity.ts), [devir](../../../../src/storage/dispatch.ts), [009](../../../../db/009.sql) ve [011](../../../../db/011.sql) etkin rolü, yeniden açmayı ve harcamayı sayısal değerlere bağlıyor | Yetki geçerliliğini aylık rakamdan ayır. Sağlayıcı kapasitesini, işletme kuralını ve denetlenebilir maliyet defterini bağımsız değerlendir. SQL işlevlerini ileri geçişle güncelle |
 | [Bugünkü rapor](../../../../src/staff/report.ts) tek kapsamda UTC 1, 7 veya 30 günlük kabul grubunu ve ayrı maliyet penceresini hesaplıyor. [Rapor rolü](../../../../db/reports.sql) mesajın şablon bağlarını okuyamıyor | İzinli özet görünümü, yeni personel sözleşmesi ve zaman serisi ekle. Alan izinlerini açıkça geçir. Gövde, serbest metin ve alıcı bilgisi rapor rolüne açılmaz |
 
-Eski v1 uygulamalarının açık limitlerini kayıtlı kaynağıyla göster. Kullanıcı kararı olmadan eski kısıtları kaldırma. v1 keşfi sayısal alanları zorunlu tuttuğu için sınırsız bir değeri büyük bir sayıyla taklit etme. Geçiş ekranında v1 uyumluluk koşulunu ve v2’ye taşınacak istemcileri göster. v2 kullanan yeni kapsam v1 alanlarını doldurmaz. Geçişte iki API’nin ortak maliyeti, kısıtları ve sayaçları tek kapsamda tutulur. Son v1 yazıcısı kapatıldığında admin eski sayısal kuralları da kaldırabilir. Eski kayıtların okunması ve özgün kabulün sorgulanması sürer.
+Geçmiş satırları uygun saklama süresi boyunca raporda koruyun. Yeni uygulamalarda yalnız açıkça etkinleştirilen kuralları ve teknik kapasite sınırlarını uygulayın.
 
 ## M4e-11 · Kural ne zaman devreye girer?
 

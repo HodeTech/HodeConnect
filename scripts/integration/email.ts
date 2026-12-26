@@ -1,28 +1,7 @@
-// Server-side v1 and v2 example. The product owns durable intent storage and retry decisions.
+// Server-side email client. Persist the intent and body in your application.
 import { request as http } from "node:http";
 import { request as https } from "node:https";
 
-type Identity = {
-  organization: string;
-  project: string;
-  application: string;
-  environment: string;
-};
-type Template = {
-  owner: string;
-  sender: Identity & { profile: string };
-  senderAddresses?: string[];
-  key: string;
-  version: number;
-  locale: string;
-  revision: string;
-  content?: { id: string; version: number };
-  schedule: boolean;
-  replyProfiles: string[];
-  maxCopiesPerList: number;
-  variables: Record<string, unknown>;
-  placeholders: unknown[];
-};
 type Message = {
   id: string;
   state: string;
@@ -32,7 +11,6 @@ type Message = {
   expiresAt: string;
   reference?: string;
 };
-type Admission = Message & { copies?: { cc: Message[]; bcc: Message[] } };
 type Page = {
   items: {
     eventId: string;
@@ -48,8 +26,6 @@ type Config = {
   token: string;
   tls?: { ca: Buffer; cert: Buffer; key: Buffer };
 };
-const identity = (x: Identity) =>
-  [x.organization, x.project, x.application, x.environment].join("/");
 const messageId = /^msg_[\w-]{16,64}$/;
 const cursor = /^[\w-]{16,512}$/;
 const utc = (v: string) =>
@@ -58,13 +34,6 @@ const utc = (v: string) =>
   Number.isFinite(Date.parse(v)) &&
   new Date(v).toISOString() === v.replace("Z", ".000Z");
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
-type Capabilities = Identity & {
-  scopes: string[];
-  credentialExpiresAt: string;
-  limitPerMinute: number;
-  recipientLimitPerHour: number;
-  templates: unknown[];
-};
 const rights = new Set([
   "messages.write",
   "messages.read",
@@ -72,89 +41,6 @@ const rights = new Set([
   "events.read",
   "templates.manage",
 ]);
-function validCapabilities(x: Capabilities, scope: string) {
-  return (
-    identity(x) === scope &&
-    Array.isArray(x.scopes) &&
-    x.scopes.length > 0 &&
-    x.scopes.every((r) => rights.has(r)) &&
-    new Set(x.scopes).size === x.scopes.length &&
-    utc(x.credentialExpiresAt) &&
-    positive(x.limitPerMinute) &&
-    positive(x.recipientLimitPerHour) &&
-    Array.isArray(x.templates)
-  );
-}
-function validChoices(values: unknown) {
-  if (values === undefined) return true;
-  if (!Array.isArray(values) || values.length < 2 || values.length > 16)
-    return false;
-  const seen = new Set<string>();
-  for (const address of values) {
-    if (
-      typeof address !== "string" ||
-      address.length > 254 ||
-      /\s/.test(address)
-    )
-      return false;
-    const [local, domain, ...extra] = address.split("@");
-    if (
-      !local ||
-      local.length > 64 ||
-      !domain ||
-      extra.length ||
-      seen.has(address.toLowerCase())
-    )
-      return false;
-    const labels = domain.split(".");
-    if (
-      labels.length < 2 ||
-      !/^[a-z]/i.test(labels.at(-1)!) ||
-      labels.some((label) => !validLabel(label)) ||
-      local.split(".").some((atom) => !validAtom(atom))
-    )
-      return false;
-    seen.add(address.toLowerCase());
-  }
-  return true;
-}
-const validLabel = (value: string) =>
-  value.length <= 63 &&
-  /^[a-z0-9][a-z0-9-]*$/i.test(value) &&
-  !value.endsWith("-");
-const validAtom = (value: string) =>
-  /^[a-z0-9!#$%&'*+/=?^_\x60{|}~-]+$/i.test(value);
-export function selectSender(template: Template, address?: string) {
-  if (!validChoices(template.senderAddresses))
-    throw new Error("Invalid sender address list");
-  if (!template.senderAddresses && address === undefined)
-    return template.sender;
-  if (!address || !template.senderAddresses?.includes(address))
-    throw new Error("Choose a registered sender address");
-  return { ...template.sender, address };
-}
-function validTemplate(t: Template, scope: string) {
-  if (
-    t.owner !== scope ||
-    !validChoices(t.senderAddresses) ||
-    identity(t.sender) !== scope ||
-    !positive(t.version) ||
-    typeof t.schedule !== "boolean" ||
-    !Array.isArray(t.replyProfiles) ||
-    ![0, 4].includes(t.maxCopiesPerList) ||
-    !t.variables ||
-    typeof t.variables !== "object" ||
-    !Array.isArray(t.placeholders)
-  )
-    return false;
-  return (
-    [t.sender.profile, t.key, t.locale, t.revision].every(
-      (x) => typeof x === "string" && x.length > 0,
-    ) &&
-    (t.content === undefined ||
-      (typeof t.content.id === "string" && positive(t.content.version)))
-  );
-}
 const isMessage = (m: Message) =>
   !!m &&
   typeof m.id === "string" &&
@@ -289,13 +175,12 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
     body?: string,
     key?: string,
     receipt?: { ticket: string },
-    version = 1,
   ): Promise<T> {
     try {
       return await new Promise<T>((resolve, reject) => {
         const fail = () => reject(new MailError());
         const request = (secure ? https : http)(
-          new URL("/v" + version + "/" + path, url),
+          new URL("/v2/" + path, url),
           {
             method,
             signal: AbortSignal.timeout(5000),
@@ -377,11 +262,7 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
       throw safe;
     }
   }
-  function path(id: string) {
-    if (!messageId.test(id)) throw new Error("Invalid message ID");
-    return "messages/" + id;
-  }
-  function events(after: string | undefined, limit: number, version: 1 | 2) {
+  function events(after: string | undefined, limit: number) {
     if (
       !Number.isInteger(limit) ||
       limit < 1 ||
@@ -416,125 +297,9 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
       undefined,
       undefined,
       undefined,
-      version,
     );
   }
-  return {
-    ...v2Client(call, scope, secure, events),
-    async probe() {
-      if (!secure) throw new Error("Private mTLS required");
-      const ticket = { ticket: "pending" };
-      const verify = (x: Capabilities) =>
-        validCapabilities(x, scope) && x.scopes.length === 1;
-      const c = await call(
-        "capabilities",
-        verify,
-        "GET",
-        undefined,
-        undefined,
-        ticket,
-      );
-      if (c.scopes[0] === "messages.write") {
-        await call<{ templates: Template[] }>(
-          "templates",
-          (x) =>
-            Array.isArray(x.templates) &&
-            x.templates.length > 0 &&
-            x.templates.every((t) => validTemplate(t, scope)),
-          "GET",
-          undefined,
-          undefined,
-          ticket,
-        );
-      } else
-        await call<Capabilities>(
-          "capabilities",
-          (x) => verify(x) && x.scopes[0] === c.scopes[0],
-          "GET",
-          undefined,
-          undefined,
-          ticket,
-        );
-      return { scope, right: c.scopes[0], receipt: ticket.ticket };
-    },
-    capabilities: () =>
-      call<Capabilities>("capabilities", (x) => validCapabilities(x, scope)),
-    async template(
-      profile: string,
-      key: string,
-      version: number,
-      locale: string,
-      contentId?: string,
-    ) {
-      const { templates } = await call<{ templates: Template[] }>(
-        "templates",
-        (x) =>
-          Array.isArray(x.templates) &&
-          x.templates.every((t) => validTemplate(t, scope)),
-      );
-      const matches = templates.filter(
-        (t) =>
-          t.sender.profile === profile &&
-          t.key === key &&
-          t.version === version &&
-          t.locale === locale &&
-          (contentId !== undefined
-            ? t.content?.id === contentId
-            : !t.content || t.content.id === t.revision),
-      );
-      if (matches.length !== 1)
-        throw new Error("Expected one active HodeConnect template");
-      return matches[0]!;
-    },
-    submit(key: string, serialized: string) {
-      if (
-        !/^[\w-]{16,96}$/.test(key) ||
-        typeof serialized !== "string" ||
-        !serialized ||
-        Buffer.byteLength(serialized) > 32768
-      )
-        throw new Error("Invalid submission key or size");
-      return call<Admission>(
-        "messages",
-        (x) => {
-          // Validate inside the response boundary. JSON.parse errors can quote
-          // private data and must never escape the client's redacted errors.
-          const to = JSON.parse(serialized)?.to;
-          return completeAdmission(
-            x,
-            to?.cc?.length ?? 0,
-            to?.bcc?.length ?? 0,
-          );
-        },
-        "POST",
-        serialized,
-        key,
-      );
-    },
-    status: (id: string) =>
-      call<Message>(path(id), (x) => isMessage(x) && x.id === id),
-    cancel: (id: string) =>
-      call<Message>(
-        path(id) + "/cancel",
-        (x) => isMessage(x) && x.id === id && x.state === "cancelled",
-        "POST",
-      ),
-    events(after?: string, limit = 50) {
-      return events(after, limit, 1);
-    },
-  };
-}
-
-export function completeAdmission(x: Admission, cc: number, bcc: number) {
-  if (!isMessage(x)) return false;
-  if (!x.copies) return x.copies === undefined && cc + bcc === 0;
-  const lists = [x.copies.cc, x.copies.bcc];
-  return (
-    lists.every(
-      (l, i) =>
-        Array.isArray(l) && l.length === (i ? bcc : cc) && l.every(isMessage),
-    ) && new Set([x, ...lists.flat()].map((m) => m.id)).size === 1 + cc + bcc
-  );
+  return v2Client(call, scope, secure, events);
 }
 type RequestV2 = <T>(
   path: string,
@@ -543,7 +308,6 @@ type RequestV2 = <T>(
   body: string | undefined,
   key: string | undefined,
   ticket: { ticket: string } | undefined,
-  version: 2,
 ) => Promise<T>;
 type Discovery = {
   apiVersion: number;
@@ -700,11 +464,7 @@ function v2Client(
   call: RequestV2,
   scope: string,
   secure: boolean,
-  events: (
-    after: string | undefined,
-    limit: number,
-    version: 2,
-  ) => Promise<Page>,
+  events: (after: string | undefined, limit: number) => Promise<Page>,
 ) {
   const capabilities = (ticket?: { ticket: string }) =>
     call<Discovery>(
@@ -754,7 +514,6 @@ function v2Client(
       undefined,
       undefined,
       ticket,
-      2,
     );
   return {
     v2: {
@@ -786,7 +545,6 @@ function v2Client(
           body,
           undefined,
           undefined,
-          2,
         );
       },
       submit(key: string, body: string) {
@@ -804,7 +562,6 @@ function v2Client(
           body,
           key,
           undefined,
-          2,
         );
       },
       lookup(key: string, original: string) {
@@ -820,7 +577,6 @@ function v2Client(
           JSON.stringify({ key }),
           undefined,
           undefined,
-          2,
         );
       },
       cancel(key: string) {
@@ -844,7 +600,6 @@ function v2Client(
           JSON.stringify({ key }),
           undefined,
           undefined,
-          2,
         );
       },
       status(id: string) {
@@ -856,7 +611,6 @@ function v2Client(
           undefined,
           undefined,
           undefined,
-          2,
         );
       },
       cancelMessage(id: string) {
@@ -868,11 +622,10 @@ function v2Client(
           undefined,
           undefined,
           undefined,
-          2,
         );
       },
       events(after?: string, limit = 50) {
-        return events(after, limit, 2);
+        return events(after, limit);
       },
       capabilities: () => capabilities(),
       async probe() {

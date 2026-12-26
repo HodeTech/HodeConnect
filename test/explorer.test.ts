@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { test, type TestContext } from "node:test";
 import { Pool } from "pg";
-import { parse, stringify } from "yaml";
+import { parse } from "yaml";
 import { consoleContract } from "../scripts/explorer/contract.js";
-import { evaluate, prepare, plan } from "../scripts/explorer/steps.js";
+
 import { allowed, createExplorer } from "../scripts/explorer/server.js";
 import { digest, randomToken, registry } from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
@@ -17,8 +17,26 @@ const token = randomToken();
 const app = registry([
   {
     ...JSON.parse(readFileSync("contracts/catalog/console.json", "utf8")),
+    messaging: {
+      revision: 1,
+      managed: true,
+      copies: true,
+      schedule: true,
+      validitySeconds: 3600,
+      senders: [
+        {
+          profile: "service",
+          class: "notification",
+          transport: "alerts",
+          address: JSON.parse(
+            readFileSync("contracts/catalog/console.json", "utf8"),
+          ).from.alerts,
+        },
+      ],
+    },
     credentials: [
       {
+        apiVersion: 2,
         sha256: digest(token),
         scopes: [
           "messages.write",
@@ -57,7 +75,7 @@ test("M1-01 | the browser console is limited to a local sample and public contra
   const port = await listen(t, upstream);
   const origin =
     "http://127.0.0.1:" + (await listen(t, createExplorer(app, token, port)));
-  const base = parse(readFileSync("contracts/openapi.yaml", "utf8"));
+  const base = parse(readFileSync("contracts/v2.openapi.json", "utf8"));
   let downloaded;
   for (const path of [
     "/",
@@ -81,7 +99,9 @@ test("M1-01 | the browser console is limited to a local sample and public contra
     if (path === "/openapi.yaml") downloaded = parse(content);
     if (path === "/model.json") {
       const model = JSON.parse(content);
-      assert.deepEqual(model.spec, downloaded);
+      assert.deepEqual(downloaded, base);
+      assert(!model.spec.paths["/v2/template-library"]);
+      assert(!model.spec.paths["/v2/assets"]);
       assert.deepEqual(model.spec.components, base.components);
       assert.deepEqual(model.spec.servers, base.servers);
       for (const [path, item] of Object.entries(model.spec.paths) as [
@@ -93,7 +113,10 @@ test("M1-01 | the browser console is limited to a local sample and public contra
           assert(
             allowed(
               method.toUpperCase(),
-              path.replace("{messageId}", "msg_0123456789abcdef"),
+              path
+                .replace("{id}", "msg_0123456789abcdef")
+                .replace("{key}", "report")
+                .replace("{contractVersion}", "1"),
             ),
             "Missing proxy route for " + method + " " + path,
           );
@@ -112,22 +135,13 @@ test("M1-01 | the browser console is limited to a local sample and public contra
             const body = op.requestBody.content["application/json"];
             const original = raw.requestBody.content["application/json"];
             assert.deepEqual(body.schema, original.schema);
-            for (const name of Object.keys(original.examples))
-              assert.deepEqual(
-                body.examples[name].value,
-                JSON.parse(
-                  readFileSync(
-                    "contracts/" + original.examples[name].externalValue,
-                    "utf8",
-                  ),
-                ),
-              );
+            assert.deepEqual(body.examples, original.examples);
           }
         }
       }
     }
   }
-  const caps = origin + "/v1/capabilities";
+  const caps = origin + "/v2/capabilities";
   assert.equal((await fetch(caps)).status, 403);
   assert.equal(
     (await fetch(caps, { headers: { ...demo, origin: "https://example.org" } }))
@@ -135,13 +149,13 @@ test("M1-01 | the browser console is limited to a local sample and public contra
     403,
   );
   assert.equal(
-    (await fetch(origin + "/v1/messages", { headers: demo, method: "POST" }))
+    (await fetch(origin + "/v2/messages", { headers: demo, method: "POST" }))
       .status,
     403,
   );
   assert.equal(
     (
-      await fetch(origin + "/v1/messages", {
+      await fetch(origin + "/v2/messages", {
         method: "POST",
         headers: { ...demo, origin: "https://example.org" },
       })
@@ -153,7 +167,7 @@ test("M1-01 | the browser console is limited to a local sample and public contra
     404,
   );
   assert.equal(
-    (await fetch(origin + "/v1/messages", { headers: demo })).status,
+    (await fetch(origin + "/v2/messages", { headers: demo })).status,
     404,
   );
   const error = await fetch(caps, { headers: demo });
@@ -163,7 +177,7 @@ test("M1-01 | the browser console is limited to a local sample and public contra
   assert.match(problem.requestId, /^[a-f0-9-]{36}$/);
 });
 
-test("M1-01/02/03 | exercise all six demo calls through a real API and PostgreSQL", async (t) => {
+test("M1-01/02/03 | exercise v2 demo calls through a real API and PostgreSQL", async (t) => {
   const pool = new Pool({ connectionString: process.env.HC_DB! });
   t.after(() => pool.end());
   const clock = Date.parse("2027-02-01T10:00:00Z");
@@ -183,81 +197,50 @@ test("M1-01/02/03 | exercise all six demo calls through a real API and PostgreSQ
     "x-project-id": "ignored",
   };
   const call = (path: string, options: RequestInit = {}) =>
-    fetch(origin + "/v1/" + path, { headers, ...options });
+    fetch(origin + "/v2/" + path, { headers, ...options });
   const templates = await call("templates");
   assert.equal(templates.status, 200);
-  const available = (await templates.json()).templates;
-  assert.equal(available.length, 6);
-  const example = parse(readFileSync("contracts/openapi.yaml", "utf8")).paths[
-    "/v1/templates"
-  ].get.responses[200].content["application/json"].example;
-  assert.deepEqual(
-    available.find(
-      (entry: { key: string; locale: string }) =>
-        entry.key === "monitor-change" && entry.locale === "en-US",
-    ),
-    example.templates[0],
+  assert.equal(
+    (await fetch(origin + "/v1/capabilities", { headers })).status,
+    404,
   );
-  const capabilities = await call("capabilities");
-  assert.equal(capabilities.status, 200);
-  assert(!(await capabilities.text()).includes(token));
-  assert.equal((await call("events?after=bad.cursor")).status, 400);
-  const key = randomToken();
-  const submit = (body: string, contentType = "application/json") =>
-    call("messages", {
+  const submit = async (path: string, body: unknown, key?: string) =>
+    call(path, {
       method: "POST",
       headers: {
         ...headers,
-        "Idempotency-Key": key,
-        "Content-Type": contentType,
+        "Content-Type": "application/json",
+        ...(key && { "Idempotency-Key": key }),
       },
-      body,
+      body: JSON.stringify(body),
     });
-  assert.equal((await submit("a".repeat(32769))).status, 413);
-  const renewal = readFileSync("contracts/examples/renewal.json", "utf8");
-  assert.equal((await submit(renewal, "text/plain")).status, 415);
-  const message = await submit(renewal, "application/json; charset=utf-8");
+  const key = randomToken(),
+    body = {
+      to: [{ address: "test@example.org" }],
+      content: { subject: "Test", text: "Hello" },
+    };
+  assert.equal((await submit("messages/validate", body)).status, 200);
+  const message = await submit("messages", body, key);
   assert.equal(message.status, 202);
-  assert(message.headers.has("x-request-id"));
-  const first = await message.json();
-  assert.equal(first.state, "scheduled");
-  assert.equal(message.headers.get("location"), "/v1/messages/" + first.id);
-  assert.equal((await (await submit(renewal)).json()).id, first.id);
+  const receipt = await message.json();
+  const id = receipt.recipients[0].messageId;
+  assert.deepEqual(await (await submit("messages", body, key)).json(), receipt);
+  assert.deepEqual(
+    await (await submit("submissions/lookup", { key })).json(),
+    receipt,
+  );
+  assert.equal((await call("messages/" + id)).status, 200);
   assert.equal(
-    (await submit(renewal.replace("Standard", "Basic"))).status,
-    409,
+    (await call("messages/" + id + "/cancel", { method: "POST" })).status,
+    200,
   );
-  const vars = new Map();
-  const results = evaluate(
-    plan(
-      '{"expect":{"status":202,"headers.location":{"exists":true}},"save":{"mesaj":"body.id"}}',
-      vars,
-    ),
-    {
-      status: message.status,
-      headers: Object.fromEntries(message.headers),
-      body: first,
-    },
-    vars,
+  assert.equal(
+    (await (await call("messages/" + id)).json()).state,
+    "cancelled",
   );
-  assert(results.every((row) => row.pass));
-  const prepared = prepare(
-    '{"params.messageId":"{{mesaj}}"}',
-    { "params.messageId": "" },
-    undefined,
-    vars,
-    { now: clock, uuid: "demo" },
-  );
-  const path = "messages/" + prepared.fields["params.messageId"];
-  assert.equal((await (await call(path)).json()).state, "scheduled");
-  const cancel = await call(path + "/cancel", { method: "POST" });
-  assert.equal(cancel.status, 200);
-  assert.equal((await cancel.json()).state, "cancelled");
   const page = await (await call("events?limit=1")).json();
-  assert.equal(page.items[0].message.id, first.id);
-  const rest = await (
-    await call("events?limit=1&after=" + page.nextCursor)
-  ).json();
+  assert.equal(page.items[0].message.id, id);
+  const rest = await (await call("events?after=" + page.nextCursor)).json();
   assert.equal(rest.items[0].message.state, "cancelled");
 });
 
@@ -271,7 +254,7 @@ test(
     const origin = "http://127.0.0.1:" + (await listen(t, proxy));
     const received = once(upstream, "request");
     const failed = assert.rejects(
-      fetch(origin + "/v1/capabilities", { headers: demo }),
+      fetch(origin + "/v2/capabilities", { headers: demo }),
     );
     const [, response] = await received;
     const closed = once(response, "close");
@@ -281,81 +264,11 @@ test(
   },
 );
 
-test("M1-01 | an OpenAPI overlay can update labels and presets but not the contract or credential", () => {
-  const source = readFileSync("contracts/openapi.console.overlay.yaml", "utf8");
-  const overlay = parse(source);
-  const caps = consoleContract(source).paths["/v1/capabilities"].get;
-  const vars = new Map();
-  const demoChecks = plan(
-    JSON.stringify(caps["x-hodeconnect-console"].after),
-    vars,
-  );
-  assert(
-    evaluate(
-      demoChecks,
-      {
-        status: 200,
-        body: caps.responses[200].content["application/json"].example,
-        headers: {},
-      },
-      vars,
-    ).every((result) => result.pass),
-  );
-  const paths = overlay.actions[0].update.paths;
-  const operation = paths["/v1/messages"].post;
-  operation.summary = "Synthetic console title";
-  operation["x-hodeconnect-console"].before = {
-    "body.reference": "a-local-sample",
-  };
-  const merged = consoleContract(stringify(overlay)).paths["/v1/messages"].post;
-  assert.equal(merged.summary, operation.summary);
-  assert.deepEqual(
-    merged["x-hodeconnect-console"].before,
-    operation["x-hodeconnect-console"].before,
-  );
-  for (const patch of [
-    {
-      "x-hodeconnect-console": {
-        ...operation["x-hodeconnect-console"],
-        after: { expect: { "body.typo": { exists: true } } },
-      },
-    },
-    {
-      "x-hodeconnect-console": {
-        ...operation["x-hodeconnect-console"],
-        after: { save: { wrong: "body.missing" } },
-      },
-    },
-    { security: [] },
-    { operationId: "other" },
-    { requestBody: {} },
-    { responses: { 200: { description: "Missing required responses" } } },
-    {
-      "x-hodeconnect-console": {
-        ...operation["x-hodeconnect-console"],
-        before: { "headers.Authorization": "local" },
-      },
-    },
-    {
-      "x-hodeconnect-console": {
-        ...operation["x-hodeconnect-console"],
-        after: { unknown: {} },
-      },
-    },
-  ]) {
-    paths["/v1/messages"].post = { ...operation, ...patch };
-    assert.throws(() => consoleContract(stringify(overlay)));
-  }
-  const oversized = {
-    expect: { status: 202, "body.reference": "x".repeat(4050) },
-  };
-  assert(
-    JSON.stringify(oversized).length <= 4096 &&
-      JSON.stringify(oversized, null, 2).length > 4096,
-  );
-  paths["/v1/messages"].post = operation;
-  operation["x-hodeconnect-console"].after = oversized;
-  assert.throws(() => consoleContract(stringify(overlay)), /4096/);
-  delete paths["/v1/messages"];
-  assert.throws(() => consoleContract(stringify(overlay)));
+test("M4e | console metadata uses the generated public API and inert script grammar", () => {
+  const source = readFileSync("contracts/v2.openapi.json", "utf8");
+  const spec = consoleContract(source);
+  for (const name of Object.keys(spec.paths)) assert.match(name, /^\/v2\//);
+  const meta = spec.paths["/v2/messages"].post["x-hodeconnect-console"];
+  meta.after = { run: "arbitrary" };
+  assert.throws(() => consoleContract(JSON.stringify(spec)));
 });

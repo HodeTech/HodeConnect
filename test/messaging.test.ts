@@ -12,6 +12,7 @@ import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
 import { usage, applyRules } from "../src/staff/usage.js";
 import { server } from "../src/api/http.js";
+import { server as historicalServer } from "./retired/http.js";
 const pool = new Pool({ connectionString: process.env.HC_DB! });
 after(() => pool.end());
 const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
@@ -62,7 +63,7 @@ async function setup(t: TestContext, suffix = "a", mixed = false) {
   const app = registry([base])[0]!;
   const store = new Store(pool, vault);
   await store.ready(app);
-  const api = server([app], store);
+  const api = (mixed ? historicalServer : server)([app], store);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
   t.after(() => {
@@ -98,6 +99,61 @@ async function setup(t: TestContext, suffix = "a", mixed = false) {
     });
   return { store, app, editor, token, old, base, cred, call };
 }
+test("only v2 is routable, including for credentials from a prior deployment", async (t) => {
+  const { base, old, cred, store, token } = await setup(t);
+  const app = registry([
+    {
+      ...base,
+      limitPerMinute: 10,
+      recipientLimitPerHour: 10,
+      credentials: [...base.credentials, cred(old)],
+    },
+  ])[0]!;
+  const http = server([app], store);
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  t.after(() => {
+    http.closeAllConnections();
+    http.close();
+  });
+  const origin =
+    "http://127.0.0.1:" + (http.address() as { port: number }).port;
+  const headers = (key: string) => ({
+    Authorization: "Bearer " + key,
+    "X-HodeConnect-Expected-Scope": scope(app),
+  });
+  for (const key of [token, old]) {
+    for (const path of [
+      "capabilities",
+      "templates",
+      "events",
+      "messages",
+      "messages/msg_0123456789abcdefghijklmn",
+      "messages/msg_0123456789abcdefghijklmn/cancel",
+      "template-library",
+      "template-library/custom.alert/publish",
+    ]) {
+      for (const method of ["GET", "POST", "DELETE"]) {
+        const response = await fetch(origin + "/v1/" + path, {
+          method,
+          headers: headers(key),
+        });
+        assert.equal(response.status, 404);
+        assert.equal((await response.json()).code, "missing");
+      }
+    }
+  }
+  assert.equal(
+    (await fetch(origin + "/v2/capabilities", { headers: headers(old) }))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await fetch(origin + "/v2/capabilities", { headers: headers(token) }))
+      .status,
+    200,
+  );
+});
 test("v2 opt-in and scoped discovery work with no catalog or quota", async (t) => {
   const a = await setup(t),
     b = await setup(t, "b");
@@ -110,17 +166,15 @@ test("v2 opt-in and scoped discovery work with no catalog or quota", async (t) =
     (await a.call(path, undefined, undefined, a.token, scope(b.app))).status,
     403,
   );
-  assert.equal((await a.call("/v1/capabilities")).status, 403);
+  assert.equal((await a.call("/v1/capabilities")).status, 404);
   assert.throws(() => registry([{ ...a.base, credentials: [a.cred(a.old)] }]));
   assert.throws(() =>
     registry([{ ...a.base, from: { alerts: "other@example.org" } }]),
   );
   assert.throws(() => registry([{ ...a.base, messaging: undefined }]));
 });
-import {
-  completeAdmission,
-  createMailClient,
-} from "../scripts/integration/email.js";
+import { completeAdmission } from "./retired/email.js";
+import { createMailClient } from "../scripts/integration/email.js";
 test("client keeps partial copy receipts uncertain and negotiates v2 explicitly", async (t) => {
   const a = await setup(t);
   const api = await a.call("/v2/capabilities");

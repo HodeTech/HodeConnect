@@ -1,5 +1,7 @@
 # Sürümlü marka ve ürün şablonu kataloğu
 
+**Arşiv.** Önceki katalog verilerinin okunması içindir. Yeni içerikler için [şablon yönetimini](../integrations/template-library.md) kullanın.
+
 **M2c · yerel doğrulama.** [Örnek profiller](../../contracts/catalog/examples.json) kimlik bilgisi içermez. [Ürün rehberi](../integrations/catalog.md) önizleme ve REST denemesini, [işletim adımları](../runbooks/catalog.md) dağıtımı ve geri dönüşü anlatır. [Karar 0005](../decisions/0005-catalog.md) kapsamı, [0007](../decisions/0007-qualification.md) yayın kanıtını açıklar.
 
 ## Kayıt biçimi ve yetki sınırı
@@ -17,7 +19,7 @@ Katalog, her uygulamanın güvenilir `HC_REGISTRY` kaydındaki isteğe bağlı `
 | `draining` | Keşifte ve yeni kabulde görünmez. Yalnızca önceden sabitlenmiş tam eşleşmeyi gönderebilir. |
 | İznin kaldırılması | Güncel işçi ilgili bekleyen işi `failed / policy` ile kapatır. Önceden kesinleşmiş dış deneme geri çekilemez. Eşleşen geç geri bildirim ayrıca işlenebilir. |
 
-Bir içerik sürümü, ürün API’sindeki şablon sürümünden bağımsızdır. Örneğin `sign-in-code` v1 sözleşmesini koruyup Türkçe metni değiştirmek için [kütüphanede](../integrations/template-library.md) yeni bir içerik sürümü yayımlanır. Dosyadan izin değişikliği için yeni nesil gerekir. Tutar, farklı amaç veya yeni anahtar gerektiğinde API sözleşmesi ayrıca incelenir. Başvuru şemasını yalnızca metin değişikliğiyle genişletemezsiniz.
+Bir içerik sürümü, ürün API’sindeki şablon sürümünden bağımsızdır. Örneğin `sign-in-code` ilk sözleşmesini koruyup Türkçe metni değiştirmek için [kütüphanede](../integrations/template-library.md) yeni bir içerik sürümü yayımlanır. Dosyadan izin değişikliği için yeni nesil gerekir. Tutar, farklı amaç veya yeni anahtar gerektiğinde API sözleşmesi ayrıca incelenir. Başvuru şemasını yalnızca metin değişikliğiyle genişletemezsiniz.
 
 [Karar 0010](../decisions/0010-scoped-submission.md) kapsamında sahiplik kullanılmayan metinler dahil başlangıçta ve sürüm çözümlendiğinde doğrulanır. Sahiplik doğrulaması, içerik bağına zaten giren kapsamı tekrarlar. Eski işlerin içerik özetini korumak için `owner` ikinci kez özetlenmez. Kopya izni özete dahildir. Katalog kullanmayan pilotta yalnız sabit genel metinler bulunur. Bu metinler de istekte bulunan uygulamanın kapsamı ve izinli profilleriyle sunulur. Kopya izni yoktur.
 
@@ -70,4 +72,4 @@ flowchart TD
 4. [İşçi](../../src/storage/dispatch.ts) eski nesille iş seçemez. İzinli önceki sürüm korunuyorsa ilk içeriği üretir. Kaldırılan, değişen veya başka kapsama ait sürümle yeni bir deneme başlatmaz. [Son kontrolde](../../src/storage/store.ts) birleşik işçi de iptal kaydına bakar. Kontrolün tamamlanmasıyla dış çağrı arasında yapılan iptalin gönderimi durduracağı garanti edilemez. [Sağlayıcı kanıtı](../../src/storage/feedback.ts) yalnız taşıyıcı rotası, alıcı, deneme ve makbuzla ilişkilendirilir. Marka değişikliği eski kanıtı geçersiz kılmaz.
 5. Yeniden başlatma ve geri dönüş için eski onaylı dosyaları ayrıca tutun. Özetlerden içerik üretilemez. Katalog izni için geri alma daha yüksek nesille eski onaylı içeriğin tekrar seçilmesidir. Kütüphanede önceki metin sürümü güncel işlem sırası ile yeniden yayımlanır. Her uygulamanın etkinleştirme işlemi ayrı tamamlanır. Birden çok uygulamanın topluca atomik yayını henüz desteklenmez.
 
-**Kalan sınırlar.** `/v1` hâlâ her gönderen için tek açık anahtar ve sözleşme sürümü destekler. Aynı anda eski ve yeni metin sürümleri çalışabilir. Aynı sözleşmede birden çok adlandırılmış şablon olabilir. Özel parametre türü, görsel dosyası ve çoklu API sürümü desteklenmez. M2c kapanmadan önce [M2c-05, 07 ve 08](../roadmap/phases/02c-catalog/README.md) kanıtları gerekir.
+Arşiv biçiminin dil ve izin kuralları güncel ürün isteğine uygulanmaz.

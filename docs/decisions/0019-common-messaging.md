@@ -1,6 +1,8 @@
 # 0019 · Uygulamanın tanımladığı işlemsel e-posta
 
-**26 Aralık 2026 · Yerel uygulama kararı · [M4e-01…17](../roadmap/phases/04e-messaging/README.md)**. Ürün, platform, UX, güvenlik, veri, finans ve operasyon sorumlularının uygulama ve ortam incelemesine sunulacak. [0005](0005-catalog.md), [0010](0010-scoped-submission.md), [0011](0011-template-library.md), [0012](0012-message-channels.md), [0016](0016-application-access.md) ve [0017](0017-production-onboarding.md) kapsamındaki v1 davranışı sürer. [0018](0018-manual-management.md) yalnız yönetim kurulumuna yetki verir.
+**26 Aralık 2026 · Yerel uygulama kararı · [M4e-01…17](../roadmap/phases/04e-messaging/README.md)**. Ürün, platform, UX, güvenlik, veri, finans ve operasyon sorumlularının uygulama ve ortam incelemesine sunulacak. [0005](0005-catalog.md), [0010](0010-scoped-submission.md), [0011](0011-template-library.md), [0012](0012-message-channels.md), [0016](0016-application-access.md) ve [0017](0017-production-onboarding.md) geçmiş kayıtların bağlamıdır. [0018](0018-manual-management.md) yalnız yönetim kurulumuna yetki verir.
+
+**27 Aralık 2026 · Tek uygulama API’si.** Ürün entegrasyonları henüz canlıda bağımlılık oluşturmadığı için paralel yayın kararını kaldırdık. Tüm ürünler [REST v2](../integrations/README.md) kullanır. Eski yollar yönlendirilmez. Önceki anahtarlara yeni yetki verilmez. Depolanmış niyet, yük, maliyet, anahtar türetme ve kurtarma biçimleri korunur. Önceki şemalar geçmiş veri ve regresyon doğrulaması içindir. Personel oturumu ve sağlayıcı protokolleri ayrı sözleşmelerdir.
 
 ## Sorumluluk sınırı
 
@@ -31,7 +33,7 @@ flowchart LR
   M[Kurulu yönetim paneli] --> R[Kapalı uygulama taslağı]
 ~~~
 
-**Karar.** [v2 sözleşmesi](../../contracts/v2.openapi.json) ayrı yetkiyle v1 ile birlikte çalışır. Ürün ekibi iş olayını, alıcı uygunluğunu ve içeriği yönetir. Platform doğrulanmış uygulama kimliğini, teslimat sınıfını, izin sınırlarını, tekilleştirmeyi, ücreti ve kanıtı yönetir. Güvenlik ve maliyet kararlarını uygulamanın verdiği iş adına veya şablon anahtarına bağlama.
+**Karar.** [v2 sözleşmesi](../../contracts/v2.openapi.json) uygulamalar için tek etkin sözleşmedir. Ürün ekibi iş olayını, alıcı uygunluğunu ve içeriği yönetir. Platform doğrulanmış uygulama kimliğini, teslimat sınıfını, izin sınırlarını, tekilleştirmeyi, ücreti ve kanıtı yönetir. Güvenlik ve maliyet kararlarını uygulamanın verdiği iş adına veya şablon anahtarına bağlama.
 
 ~~~mermaid
 flowchart TB
@@ -48,7 +50,7 @@ flowchart TB
   Managed --> Resolve[Kesin içerik ve teslimat bağı]
   Direct --> Resolve
   Resolve --> Core[(Kapsamlı iş, alıcı ve maliyet defteri)]
-  Existing[v1 istemcisi ve eski motor] --> Core
+  Existing[Korunan geçmiş kayıtlar] --> Core
   Core --> Gate[Güncel yetki ve rezervasyon]
   Gate --> Port[Sağlayıcı adaptörü]
   Port --> Feedback[Doğrulanmış olay ve engeller]
@@ -64,7 +66,7 @@ flowchart TB
 | İş olayı | Her uygulama kendi anahtarlarını, değişkenlerini, dil ve içerik sürümlerini tanımlar | Şablon eklemek için merkezi sürüm çıkmaz. Yeni veri türü veya kanal platform kararıdır |
 | İçerik kaynağı | v2 gönderim yetkisiyle hazır metin, HTML veya ikisi birlikte. İstenirse yönetilen şablon | [Şablonsuz gönderim](../roadmap/phases/04e-messaging/delivery.md#şablonsuz-gönderim) için katalog, dil kaydı, içerik onayı veya ek HTML yetkisi aranmaz |
 | Sınırlar | Yeni uygulamada işletme kotası kapalıdır. [Ölçüm, uyarı ve kota](../roadmap/phases/04e-messaging/usage.md) birbirinden bağımsızdır. Yönetici dilerse kural tanımlar. Sağlayıcı yeterliliği ve ölçülmüş altyapı kapasitesi üst sınırdır | Arayüz ve keşif etkin değeri, kaynağını ve değiştirme yolunu belirtir. Sayısal pilot sabitleri evrensel kural olmaz |
-| Sözleşme | Sabit v2 zarfı ve uygulama kapsamındaki değişken şeması. v1 ayrı doğrulayıcı ve motorla sürer | Eski istemciler yeni alanları yorumlamak zorunda kalmaz. Ortak niyet ve maliyet kaydı iki sürümün aynı işi yeniden kabul etmesini önler |
+| Sözleşme | REST v2 zarfı ve uygulama kapsamındaki değişken şeması | Bir iş için tek kabul yolu. Önceki niyetler tekrar gönderilemez. Eski kaydı yeni anahtar oluşturarak aşmayın |
 | Yayın | Yetki sahibi içerik ekibi tanımlanmış sınırlar içinde sürüm çıkarır. Yeni hak, veri sınıfı, alan adı ve canlı rota için yetki sahibi ayrıca karar verir | Yazım düzeltmesi, dil veya yeni şablon için ikili dosya dağıtımı gerekmez. Her yayın denetlenir ve geri alınabilir |
 | Çalışma şekli | Aynı ürün, panel, yazılım imajı ve ortak veritabanı. Başlangıçta her üretim kapsamına ayrı süreç kimliği ve sağlayıcı oturumu | Tek sunucuda birden çok uygulama çalışabilir. Bellek ve bağlantı maliyeti uygulama sayısıyla artar. Kapasite deneyle belirlenir |
 

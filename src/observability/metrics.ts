@@ -41,10 +41,10 @@ const elapsed = (start: number) => (performance.now() - start) / 1000;
 
 // Never pass an incoming URL, exception object, body or header to a recorder.
 function readOperation(url: string) {
-  if (url === "/v1/templates") return "templates";
-  if (url === "/v1/capabilities") return "capabilities";
-  if (url === "/v1/events") return "events";
-  if (/^\/v1\/messages\/[^/]+$/.test(url)) return "status";
+  if (url === "/v2/templates") return "templates";
+  if (url === "/v2/capabilities") return "capabilities";
+  if (url === "/v2/events") return "events";
+  if (/^\/v2\/messages\/[^/]+$/.test(url)) return "status";
   return "other";
 }
 function postOperation(endpoint: string) {
@@ -62,12 +62,11 @@ function operation(method: string | undefined, path: string | undefined) {
     const action = postOperation(endpoint);
     if (action) return action;
   }
-  const url = endpoint.replace(/^\/v2\//, "/v1/");
-  if (/^\/v1\/template-library(?:\/|$)/.test(url)) return "library";
-  if (method === "GET") return readOperation(url);
+  if (method === "GET") return readOperation(endpoint);
   if (method === "POST") {
-    if (url === "/v1/messages") return "submit";
-    if (/^\/v1\/messages\/[^/]+\/cancel$/.test(url)) return "cancel";
+    if (endpoint === "/v2/template-library") return "library";
+    if (endpoint === "/v2/messages") return "submit";
+    if (/^\/v2\/messages\/[^/]+\/cancel$/.test(endpoint)) return "cancel";
   }
   return "other";
 }
@@ -304,7 +303,7 @@ export class Observability {
   );
   private readonly deliveryFailure = this.gauge(
     "delivery_failure_recent",
-    "A direct or v1 envelope failed in the last 15 minutes",
+    "A non-template or archived envelope failed in the last 15 minutes",
     identity,
   );
   private readonly quarantineAge = this.gauge(

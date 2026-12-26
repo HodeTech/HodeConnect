@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 27 December 2026 · M4e · Breaking product API change
+
+- [M4e-01, 08, 13, 16, 17](docs/roadmap/phases/04e-messaging/qualification.md#tek-ürün-apisi) retire the first product API. Use [REST v2](docs/integrations/README.md) throughout. Provision scoped credentials explicitly. No redirects, implicit retries or automatic conversion of previous work.
+- The console, portal proposals, integration client and local delivery exercises use [one contract](contracts/v2.openapi.json). The old interactive SES sandbox launcher is disabled. Production activation still requires separate approval.
+
 ### 27 December 2026 · M4e · PR 7 verification
 
 - **M4e-16 · [Integration review](docs/roadmap/phases/04e-messaging/qualification.md#entegrasyon-rehberlerinin-doğrulanması).** Exercise the published multilingual template and shared-recipient examples against OpenAPI and local mTLS. Clarify probe, retention, cancellation and recovery behavior.

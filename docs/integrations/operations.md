@@ -1,6 +1,6 @@
 # Hata yönetimi, tekrar ve kesintiden dönüş
 
-**İki sürümde de** ilk isteğin API sürümünü, kapsamı, değişmez gövdeyi ve tekilleştirme anahtarını birlikte koruyun. Bir işin API sürümünü tekrar sırasında değiştirmeyin. Aşağıda [v2](v2.md) ve [v1](email.md) ayrımları belirtilmiştir.
+İlk [gönderimin](v2.md) kapsamını, tekilleştirme anahtarını ve serileştirilmiş gövdesini birlikte koruyun.
 
 [Entegrasyon standardı](product.md) · [HTTP ve durumlar](email.md) · [Olaylar](events.md) · [Alarm ve tanı](observability.md)
 
@@ -16,13 +16,13 @@ Bu kurallar uygulama işçisine aittir. Kararı önce **işlem türüne**, sonra
 | Kimlik var ve durum `unknown` | Sağlayıcı sonucu belirsizdir. Olayları izleyip operasyon kaydı aç. İlişkili sonraki işlemleri beklet | Otomatik tekrar, yeni anahtar, farklı adres veya ikinci sağlayıcı kullanma |
 | Kimlik var ve son kullanıcı iptal istedi | Ürün iznini hemen güncelle. İptali kalıcı kayda al. İptal edilebilir her mesajı ayrı işle | İptal tamamlanmadan üründe “iptal edildi” gösterme. Bağlantı ve kod geçerliliğini ürün sunucusunda bağımsız kaldır |
 
-**v2’de yanıt kaybı.** `messages.read` ile `POST /v2/submissions/lookup` kullan. Gövde yalnız `{"key":"<özgün-tekilleştirme-anahtarı>"}` içerir. Aynı anahtarı başlığa ekleme. Bu sorgu ilk kabul makbuzunu veya iptal engelini döndürür. Güncel durumu her `messageId` için ayrıca oku. 404 geç gelen ilk kabulü dışlamaz. Yalnız iş hâlâ yetkili, geçerli ve iptal edilmemişse özgün gönderimi aynı anahtarla tekrarla. Süre bitince gönderim yerine yalnız sorgu ve uzlaştırma yap. Keşifteki `retentionDays` dolmadan incelemeyi tamamla.
+**Yanıt kaybı.** `messages.read` ile `POST /v2/submissions/lookup` kullan. Gövde yalnız `{"key":"<özgün-tekilleştirme-anahtarı>"}` içerir. Aynı anahtarı başlığa ekleme. Bu sorgu ilk kabul makbuzunu veya iptal engelini döndürür. Güncel durumu her `messageId` için ayrıca oku. 404 geç gelen ilk kabulü dışlamaz. Yalnız iş hâlâ yetkili, geçerli ve iptal edilmemişse özgün gönderimi aynı anahtarla tekrarla. Süre bitince gönderim yerine yalnız sorgu ve uzlaştırma yap. Keşifteki `retentionDays` dolmadan incelemeyi tamamla.
 
-**v2’de iptal.** Tek alıcı için gövdesiz `POST /v2/messages/{id}/cancel` kullan. Tüm niyeti durdurmak veya belirsiz kabulü önlemek için `messages.cancel` ile `POST /v2/submissions/cancel` çağır. Gövde sorguyla aynıdır. Henüz kabul yoksa `{"cancelled":true}` döner ve aynı anahtar için engel oluşur. Kabul varsa her alıcının sonucunu kontrol et. Bir kısmı aktarılmış olabilir. İptal yanıtı kaybolduysa durumları uzlaştır ve gerekiyorsa aynı iptali tekrarla. Yeni anahtar üretme.
+**İptal.** Tek alıcı için gövdesiz `POST /v2/messages/{id}/cancel` kullan. Tüm niyeti durdurmak veya belirsiz kabulü önlemek için `messages.cancel` ile `POST /v2/submissions/cancel` çağır. Gövde sorguyla aynıdır. Henüz kabul yoksa `{"cancelled":true}` döner ve aynı anahtar için engel oluşur. Kabul varsa her alıcının sonucunu kontrol et. Bir kısmı aktarılmış olabilir. İptal yanıtı kaybolduysa durumları uzlaştır ve gerekiyorsa aynı iptali tekrarla. Yeni anahtar üretme.
 
-**Eski işleri yeniden başlatmadan önce.** [Yerel saklama uygulamasında](../../src/storage/retention.ts) v1 son durumdaki mesajlar kabulden en erken 30 gün sonra temizlenir. v2’de keşifteki `retentionDays` şu anda 32 gündür. Kabul ve son değişiklik üzerinden bu süre tüm alıcılarda geçmeden, her mesaj son duruma ulaşmadan ve geçerlilik bitmeden grup ile makbuzu temizlenmez. Kabul öncesi iptal engelinin süresi oluşturulmasından itibaren hesaplanır. Bu eşikler kalıcı tekilleştirme garantisi vermez. Süreyi aşmış bir işte `404` görürsen gönderimi durdur ve ürün kayıtlarıyla uzlaştır. Aynı anahtarı yeni bir iş için kullanma.
+**Eski işleri yeniden başlatmadan önce.** [Saklama süresi](../../src/storage/retention.ts) keşifteki `retentionDays` ile belirtilir ve şu anda 32 gündür. Kabul ve son değişiklik üzerinden bu süre tüm alıcılarda geçmeden, her mesaj son duruma ulaşmadan ve geçerlilik bitmeden grup ile makbuzu temizlenmez. Kabul öncesi iptal engelinin süresi oluşturulmasından itibaren hesaplanır. Bu eşikler kalıcı tekilleştirme garantisi vermez. Süreyi aşmış bir işte `404` görürsen gönderimi durdur ve ürün kayıtlarıyla uzlaştır. Aynı anahtarı yeni bir iş için kullanma.
 
-**v1 örneği** · İşçi 10.00’da isteği yolladı ve yanıt kayboldu. Son geçerlilik 10.10. 10.01’de izin geçerliyse aynı istekle tekrar yapılabilir. 10.02’de izin geri çekilmişse tekrar ilk kabulü yaratabilir. Yeni gönderimi kes, olayları ve operasyon kayıtlarını uzlaştır. Kimlik hâlâ bilinmiyorsa ilk denemenin 30 günlük eşleşme süresi içinde, son geçerlilik geçtikten sonra aynı istekle **yalnız bir kez** kayıt ara. Arama için özgün `POST /v1/messages` kullanılır. Hiç denenmemiş, kesin reddedilmiş veya zaten kimliği bilinen işlerde bu sorguyu yapma. Sorgu hakkını çağrıdan önce kalıcı işaretle. Sonuç kesinleşmezse inceleme açık kalır.
+**Örnek** · 10.00’da gönderilen isteğin yanıtı kayboldu. 10.01’de aynı anahtarla sorgula. 10.02’de izin geri çekilirse kabul kimliğini beklemeden niyeti iptal et. Aktarılmış alıcıları ayrı izle. Son geçerlilik 10.10 ise bu saatten sonra yalnız sorgula ve uzlaştır.
 
 ## 2. İşleme göre güvenli tekrar
 
@@ -37,7 +37,7 @@ Bu kurallar uygulama işçisine aittir. Kararı önce **işlem türüne**, sonra
 
 ## 3. HTTP karar tablosu
 
-HodeConnect’in [v1](../../contracts/openapi.yaml) ve [v2](../../contracts/v2.openapi.json) hata zarflarında `code`, `requestId` ve bazen `field` bulunur. Örnek bir geçici ret için sunucu `429` ve `Retry-After: 30` başlığı ile `{"code":"throttled","requestId":"req_01ABC"}` dönebilir. Ağ geçidi hatasında veya zaman aşımında zarf gelmeyebilir. Ham hatayı son kullanıcıya aktarma.
+HodeConnect’in [v2](../../contracts/v2.openapi.json) hata zarflarında `code`, `requestId` ve bazen `field` bulunur. Örnek bir geçici ret için sunucu `429` ve `Retry-After: 30` başlığı ile `{"code":"throttled","requestId":"req_01ABC"}` dönebilir. Ağ geçidi hatasında veya zaman aşımında zarf gelmeyebilir. Ham hatayı son kullanıcıya aktarma.
 
 | Sonuç | Uygulama kararı | Sorumlu ve yeniden başlama koşulu |
 | --- | --- | --- |
@@ -48,13 +48,13 @@ HodeConnect’in [v1](../../contracts/openapi.yaml) ve [v2](../../contracts/v2.o
 | `404` | Kaynak bulunamıyor veya bu kapsamda görülemiyor. Başka bir uygulamanın anahtarını deneme | Ürün ekibi kendi eşlemesini ve saklama dönemini araştırır. Yeni mesaj oluşturma |
 | `409 conflict` | Gönderimde aynı anahtarla değişen içeriği ayır. Yönetimde ad çakışması, kapasite veya geçersiz geçişi incele. Denetimde makbuzu kontrol et | İlgili işlem sahibi kalıcı kayıtla karşılaştırır. İptal için `too_late` davranışı geçerli |
 | `410 cursor_expired` | Normal tüketimi durdur. İzlenen tüm kimlikleri ayrı durum okuyucusuyla sorgula, tutulan olayları örtüşerek oku | [Olay kurtarması](events.md) sonrası boşlukları ve bekleyen eylemleri karşılaştır |
-| v2 `409 cancelled`, `too_late` | Engellenmiş bir niyeti açma. Geç iptalde sonucu durum ve olaylarla uzlaştır | Ürün ve operasyon, aktarılmış alıcıları ayrı izler |
-| v2 `409 contract_changed` | Taslakta mevcut sözleşmenin sınıfı veya değişken şeması değiştirilmiş. Yalnız revizyonu güncellemek sorunu çözmez | Editör mevcut sözleşmeyi korur veya kullanılmamış bir `contractVersion` ile yeni taslağı `revision: 0` üzerinden başlatır |
-| v2 `422 locale_unavailable`, `template_unavailable`, `sender_unavailable` | Dil, etkin yayın ve gönderici eşleşmesini incele. Şablon hatasında otomatik şablonsuz gönderime geçme | Ürün uygun kayıt ve sürümü doğrular |
-| v2 `422 invalid_asset`, `asset_unavailable` | Tür, süre, kapsam ve tarama durumunu incele | Uygunluk doğrulanmadan ekli veya eksik ileti gönderme |
-| v2 `422 quota_request_too_large` | İstek etkin sınıra sığmıyor. Otomatik bölme veya tekrar yapma | Yönetici etkin kabul ve maliyet kurallarını, karma geçişte v1 sınırını da inceler |
-| v2 `429 quota_exceeded` | Kural penceresi dolu. `Retry-After` süresini bekle | İşçi yalnız hâlâ izinli ve geçerli işi aynı anahtarla tekrarlar |
-| `412`, `428` | v1 şablon yönetiminde eski veya eksik `If-Match`. Taslağı kaybetmeden güncel revizyonu oku | Editör farkı inceler, birleştirir ve bilinçli olarak tekrar kaydeder |
+| `409 cancelled`, `too_late` | Engellenmiş bir niyeti açma. Geç iptalde sonucu durum ve olaylarla uzlaştır | Ürün ve operasyon, aktarılmış alıcıları ayrı izler |
+| `409 contract_changed` | Taslakta mevcut sözleşmenin sınıfı veya değişken şeması değiştirilmiş. Yalnız revizyonu güncellemek sorunu çözmez | Editör mevcut sözleşmeyi korur veya kullanılmamış bir `contractVersion` ile yeni taslağı `revision: 0` üzerinden başlatır |
+| `422 locale_unavailable`, `template_unavailable`, `sender_unavailable` | Dil, etkin yayın ve gönderici eşleşmesini incele. Şablon hatasında otomatik şablonsuz gönderime geçme | Ürün uygun kayıt ve sürümü doğrular |
+| `422 invalid_asset`, `asset_unavailable` | Tür, süre, kapsam ve tarama durumunu incele | Uygunluk doğrulanmadan ekli veya eksik ileti gönderme |
+| `422 quota_request_too_large` | İstek etkin sınıra sığmıyor. Otomatik bölme veya tekrar yapma | Yönetici etkin kabul ve maliyet kurallarını inceler |
+| `429 quota_exceeded` | Kural penceresi dolu. `Retry-After` süresini bekle | İşçi yalnız hâlâ izinli ve geçerli işi aynı anahtarla tekrarlar |
+| `409` şablon revizyon çakışması | Yerel taslağı koruyup güncel revizyonu oku | Editör farkı inceler ve bilinçli olarak tekrar kaydeder |
 | `429 throttled` | Zorunlu `Retry-After` saniyesini bekle. Eksik veya bozuksa protokol hatası kaydet, hızlı döngüye girme | Ürün işçisi aynı kapsamda hızı düşürür, izin ve süre devam ediyorsa yeniden dener |
 | `503 unavailable` | Varsa `Retry-After` alt sınırına uy. Duraklatma, kapasite veya bağımlılık sorunu olabilir. Yalnız durum kodundan neden çıkarma | Sürekli tekrarda platforma bildir. Sınırlı okuma ve kontrollü açılış kullan |
 | Diğer 5xx, yönlendirme, beklenmeyen veya eksik yanıt | Hedefi otomatik değiştirme. Tekrarı işlem tablosuna göre yönet. Başarı varsayma | Uyuşmazlık sürüyorsa entegrasyonu durdur ve son kesin kaydı incele |

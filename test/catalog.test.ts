@@ -32,7 +32,7 @@ import {
   validCapabilities,
   validMessage,
 } from "../src/api/openapi.js";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import { render, binding } from "../src/messages/render.js";
 import { catalogDigest, edition } from "../src/messages/catalog.js";
 import { compose, translations } from "../src/messages/engine.js";

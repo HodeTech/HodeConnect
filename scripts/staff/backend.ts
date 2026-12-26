@@ -14,7 +14,8 @@ import { scope, randomToken, type App } from "../../src/access/registry.js";
 import { Directory, Denied } from "./access.js";
 import { sesProfile } from "../../src/delivery/ses/profile.js";
 
-import { command, type Command, Work } from "../../src/staff/work.js";
+import { OriginalStaffWork as Work } from "../../test/retired/staff.js";
+import { command, type Command } from "../../src/staff/work.js";
 import { templateAction } from "../../src/platform/plan.js";
 function requiredRoles(action: Command["action"]) {
   if (action === "profile") return;

@@ -6,7 +6,8 @@ import { randomToken } from "../../src/access/registry.js";
 import type { Message, Event, Submission } from "../../src/messages/model.js";
 import { canonicalize } from "json-canonicalize";
 
-// Synthetic producer reference. One database per application and subscriber.
+// Frozen pre-cutover rollout fixture, only for the isolated regression suite.
+// For product code see scripts/integration/email.ts and docs/integrations/product.md.
 // No provider access. Only a product-side delivery acknowledgement is queued.
 export class DefinitiveRejection extends Error {}
 export interface Client {

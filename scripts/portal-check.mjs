@@ -44,6 +44,8 @@ const scope = full(fixture),
       managed: true,
       schedule: true,
       validitySeconds: 3600,
+      defaultProfile: "service",
+      defaultAddress: fixture.from.alerts,
       senders: [
         {
           profile: "service",
@@ -51,6 +53,16 @@ const scope = full(fixture),
           address: fixture.from.alerts,
           transport: "alerts",
         },
+        ...(["portal", "portal-check"].includes(process.argv[2])
+          ? [
+              {
+                profile: "service",
+                class: "notification",
+                address: "notify@example.org",
+                transport: "alerts",
+              },
+            ]
+          : []),
       ],
     },
     ...(["portal", "portal-check"].includes(process.argv[2]) && {
@@ -58,6 +70,7 @@ const scope = full(fixture),
     }),
     credentials: [
       {
+        apiVersion: 2,
         sha256: digest(writer),
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
         scopes: [
@@ -68,6 +81,7 @@ const scope = full(fixture),
         ],
       },
       {
+        apiVersion: 2,
         sha256: digest(token),
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
         scopes: ["templates.manage"],
@@ -87,6 +101,7 @@ const scope = full(fixture),
         "messages.cancel",
         "events.read",
       ].map((right) => ({
+        apiVersion: 2,
         sha256: digest(randomToken()),
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
         scopes: [right],
@@ -105,7 +120,25 @@ const products =
           const secret = randomToken();
           const credential = { ...app.credentials[1], sha256: digest(secret) };
           return {
-            app: { ...product, credentials: [credential] },
+            app: {
+              ...product,
+              messaging: {
+                revision: 1,
+                managed: true,
+                schedule: true,
+                copies: false,
+                validitySeconds: 3600,
+                senders: Object.entries(product.from).map(
+                  ([transport, address]) => ({
+                    profile: transport,
+                    transport,
+                    address,
+                    class: "notification",
+                  }),
+                ),
+              },
+              credentials: [credential],
+            },
             token: secret,
           };
         })
@@ -337,9 +370,10 @@ async function run() {
   const ready = await Promise.race([once(api, "message"), once(api, "exit")]);
   assert.ok(ready[0]?.port);
   explorer = createExplorer(
-    { ...app, credentials: app.credentials.slice(0, 1) },
+    { ...app, credentials: app.credentials.slice(0, 2) },
     writer,
     ready[0].port,
+    token,
   );
   const consoleOrigin = await listen(explorer, demo ? 3141 : 0, "http");
   const services = new Map(
@@ -347,7 +381,7 @@ async function run() {
       full(app),
       new Work(
         app,
-        token,
+        "",
         reports,
         operator,
         () => [],
@@ -355,7 +389,7 @@ async function run() {
           fetch("http://127.0.0.1:" + ready[0].port + path, options),
         undefined,
         undefined,
-        app.messaging ? { editor: studioToken, trial: trialToken } : undefined,
+        { editor: token, ...(full(app) === scope && { trial: trialToken }) },
       ),
     ]),
   );
@@ -652,6 +686,13 @@ async function run() {
           await route.fulfill({ status: 503, json: { error: 503 } });
         } else if (action === "applicationSave" && dropSave) {
           dropSave = false;
+          const envelope = route.request().postDataJSON();
+          assert.equal(envelope.command.spec.apiVersion, 2);
+          const previous = structuredClone(envelope);
+          delete previous.command.spec.apiVersion;
+          const closed = await route.fetch({ data: previous });
+          assert.equal(closed.status(), 422);
+          assert.equal((await closed.json()).field, "apiVersion");
           const answer = await route.fetch();
           assert.equal(answer.status(), 200);
           await route.fulfill({ status: 503, json: {} });
@@ -659,7 +700,7 @@ async function run() {
           invalidSave = false;
           await route.fulfill({
             status: 422,
-            json: { error: 422, field: "monthlyMicros" },
+            json: { error: 422, field: "team" },
           });
         } else if (action === "applicationSave" && conflictSave) {
           conflictSave = false;
@@ -692,44 +733,43 @@ async function run() {
     const consolePage = await browser.newPage();
     consolePage.setDefaultTimeout(6000);
     await consolePage.goto(consoleOrigin);
-    await consolePage.click('[data-op="submitMessage"]');
+    await consolePage.click('[data-op="submit"]');
     const accepted = consolePage.waitForResponse(
-      consoleOrigin + "/v1/messages",
+      consoleOrigin + "/v2/messages",
     );
     await consolePage.click("#run");
     const response = await accepted;
     assert.equal(response.status(), 202);
-    const { id } = await response.json();
+    const id = (await response.json()).recipients[0].messageId;
     await consolePage.close();
     const explorerPage = await browser.newPage({
       viewport: { width: 390, height: 900 },
     });
     explorerPage.setDefaultTimeout(6000);
     await explorerPage.goto(consoleOrigin);
-    await explorerPage.click('[data-op="listTemplates"]');
-    await explorerPage.click("#run");
-    const card = explorerPage
-      .locator(".template-card")
-      .filter({ hasText: "monitor-change" })
-      .first();
-    const senderChoice = card.getByLabel("Gönderen adresi");
+    await explorerPage.waitForSelector("#run:enabled");
+    const senderChoice = explorerPage.getByLabel("Gönderen adresi");
+    const sender = JSON.stringify({
+      profile: "service",
+      address: "notify@example.org",
+    });
     for (const width of [320, 390, 1280]) {
       await explorerPage.setViewportSize({ width, height: 900 });
-      await senderChoice.selectOption("notify@example.org");
-      assert.equal(await senderChoice.inputValue(), "notify@example.org");
+      await senderChoice.selectOption(sender);
+      assert.equal(await senderChoice.inputValue(), sender);
       assert(
         await explorerPage.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
     }
-    await card.getByText("İstek hazırla", { exact: true }).click();
+
     assert.equal(
       JSON.parse(await explorerPage.inputValue("#json")).sender.address,
       "notify@example.org",
     );
     const aliasResponse = explorerPage.waitForResponse(
-      consoleOrigin + "/v1/messages",
+      consoleOrigin + "/v2/messages",
     );
     await explorerPage.click("#run");
     assert.equal((await aliasResponse).status(), 202);
@@ -821,7 +861,7 @@ async function run() {
         approvals: "#view h1",
         report: "details.breakdown",
         controls: "#view h1",
-        library: ".studio-info",
+        studio: ".hc-studio",
         finance: ".invoice",
         find: "#view input",
       })) {
@@ -852,39 +892,12 @@ async function run() {
       for (const { app: product } of products) {
         await click(admin, "Ürün değiştir");
         await choose(product.project);
-        await admin.locator('nav [data-name="library"]').click();
-        await admin.locator(".studio-info").waitFor();
-        assert.ok(
-          (await admin.innerText(".studio-info")).includes(full(product)),
-        );
-        const template = JSON.parse(
-          await admin.locator(".template-example").textContent(),
-        );
-        assert.equal(template.locale, "tr-TR");
-        assert.equal(template.key, product.catalog.products[0].key);
+        await admin.locator('nav [data-name="studio"]').click();
+        await admin.locator(".hc-studio").waitFor();
         assert.equal(
-          template.content.id,
-          await admin.innerText(".studio-info h2"),
+          await admin.locator('nav [data-name="library"]').count(),
+          0,
         );
-        await click(admin, "Önizle");
-        await admin.locator(".studio-work iframe").waitFor();
-        await admin.getByText("Marka ve logo", { exact: true }).click();
-        await admin
-          .locator(".brand-details")
-          .getByText(product.catalog.brands[0].name, { exact: true })
-          .first()
-          .waitFor();
-        const cards = await admin
-          .locator("#list button .choice-product")
-          .allInnerTexts();
-        assert.ok(
-          cards.length > 0 &&
-            cards.every((c) => c.startsWith(product.project + " · ")),
-        );
-        if (process.platform === "darwin")
-          await admin.screenshot({
-            path: ".local/portal-" + product.project + ".png",
-          });
       }
     }
     await checkProducts();
@@ -894,14 +907,6 @@ async function run() {
       await click(admin, "Onayla");
     };
     async function checkApplications() {
-      await click(admin, "Bu kaynaktan yeni şablon");
-      await admin.fill("[data-field=id]", "custom.admin-preview");
-      assert.equal(await admin.locator(".template-example").count(), 0);
-      await admin.getByRole("button", { name: "Taslak oluştur" }).click();
-      await confirmAdmin();
-      await admin
-        .getByRole("heading", { name: "custom.admin-preview" })
-        .waitFor();
       await admin.locator('nav [data-name="controls"]').click();
       await click(admin, "Uygulama listesi");
       assert.equal(
@@ -957,46 +962,22 @@ async function run() {
         await admin.locator("#view [name=monthlyMicros]").count(),
         0,
       );
-      await click(admin, "v1 uyumluluk sınırlarını kullan");
-      const amount = admin.locator("#view [name=monthlyMicros]");
-      await amount.fill("0.123");
-      assert.equal(
-        await admin.locator(".app-form select[aria-label=Rota]").count(),
-        1,
-      );
-      assert(await amount.evaluate((x) => x.validity.valid));
-      for (const invalid of ["-1", "99999999999", "0,1234567"]) {
-        await amount.fill(invalid);
-        await click(admin, "İleri");
-        assert.equal(await amount.evaluate((x) => x.validity.valid), false);
-      }
-      await amount.fill("0,1234567");
-      await click(admin, "İleri");
-      assert.equal(
-        await amount.evaluate((input) => input.validity.customError),
-        true,
-      );
-      await amount.fill("0,123456");
-      await click(admin, "İleri");
-      await admin.getByText("0,123456 USD", { exact: true }).waitFor();
-      await click(admin, "Geri");
-      assert.equal(await amount.inputValue(), "0,123456");
+      assert.equal(await admin.getByText(/v1 uyumluluk/).count(), 0);
       await click(admin, "İleri");
       await admin
         .getByRole("button", { name: "Kapalı oluştur", exact: true })
         .click();
       await confirmApp();
-      await admin
-        .locator("#view [name=monthlyMicros][aria-invalid=true]")
-        .waitFor();
-      assert.equal(await amount.inputValue(), "0,123456");
-      await amount.fill("0,123456");
+      const ownerField = admin.locator("#view [name=team]");
+      await admin.locator("#view [name=team][aria-invalid=true]").waitFor();
+      await ownerField.fill("Operations");
       profileFailure = true;
       await admin.evaluate(() =>
         document.dispatchEvent(new Event("visibilitychange")),
       );
       await admin.locator("#connectivity").waitFor();
-      assert.equal(await amount.inputValue(), "0,123456");
+      assert.equal(await ownerField.inputValue(), "Operations");
+      await click(admin, "İleri");
       await click(admin, "İleri");
       await admin
         .getByRole("button", { name: "Kapalı oluştur", exact: true })
@@ -1007,7 +988,7 @@ async function run() {
         .filter({ hasText: "Kayıt değişti" });
       await conflict.waitFor();
       assert(await conflict.evaluate((x) => document.activeElement === x));
-      assert.match(await conflict.innerText(), /0,123456 USD → /);
+      assert.match(await conflict.innerText(), /Operations/);
       assert.ok(
         await admin
           .getByRole("button", { name: "Kapalı oluştur", exact: true })
@@ -1020,8 +1001,7 @@ async function run() {
         "İncele · " + full({ ...products.at(-1).app, app: "demo" }),
       );
       await click(admin, "İleri");
-      await click(admin, "v1 uyumluluk sınırlarını kullan");
-      await amount.fill("0,123456");
+
       await click(admin, "İleri");
       await admin
         .getByRole("button", { name: "Kapalı oluştur", exact: true })
@@ -1060,7 +1040,7 @@ async function run() {
       await admin
         .getByText("Kurulum ayrıntıları", { exact: true })
         .press("Enter");
-      await admin.getByText("0,123456 USD", { exact: true }).waitFor();
+
       await click(admin, "Seçili uygulamaya dön");
       await click(admin, "Ayarları düzenle");
       for (const name of ["purpose", "team", "backup"])
@@ -1071,19 +1051,10 @@ async function run() {
           path: ".local/apps-content.png",
           fullPage: true,
         });
-      const templateFilter = admin.getByRole("searchbox", {
-        name: "Şablon, marka, dil veya gönderici ara",
-      });
-      await templateFilter.fill("nonexistent");
-      await admin.getByText("Eşleşen şablon yok.").waitFor();
-      await templateFilter.fill("tr-TR");
-      await admin.locator("#view .permission:visible input").first().check();
-      assert.equal(await templateFilter.inputValue(), "tr-TR");
-      await templateFilter.clear();
-      assert.equal(
-        await admin.locator("#view .permission input:checked").count(),
-        1,
-      );
+      await admin
+        .getByText(/Şablon isteğe bağlıdır/)
+        .first()
+        .waitFor();
       await click(admin, "İleri");
       if (process.platform === "darwin")
         await admin.screenshot({
@@ -1137,7 +1108,7 @@ async function run() {
           "members",
           "report",
           "controls",
-          "library",
+          "studio",
         ]) {
           if (width <= 660) await click(admin, "Menü ▾");
           await admin.locator('nav [data-name="' + screen + '"]').click();
@@ -1212,8 +1183,7 @@ async function run() {
           assert.equal(await page.innerText("#view h2"), "Delivered");
         }
         if (name === "editor") {
-          await page.getByRole("searchbox").fill("absent-template-id");
-          assert.equal(await page.locator("#list button").count(), 0);
+          await page.locator(".hc-studio").waitFor();
         }
         assert.equal(
           await page.evaluate(
@@ -1281,21 +1251,14 @@ async function run() {
       for (const name of ["purpose", "team", "backup"])
         await admin.fill("#view [name=" + name + "]", "Team");
       await click(admin, "Next");
-      await admin.locator("#view .permission input").first().check();
+
       await click(admin, "Next");
       await admin
         .locator("label.permission")
         .filter({ hasText: "messages.write" })
         .click();
-      await admin.locator("[name=monthlyMicros]").fill("0,01");
-      assert(
-        await admin
-          .locator("[name=monthlyMicros]")
-          .evaluate((x) => x.validity.valid),
-      );
-      await admin.locator("[name=monthlyMicros]").fill("0.000001");
+      assert.equal(await admin.locator("[name=monthlyMicros]").count(), 0);
       await click(admin, "Next");
-      await admin.getByText("0.000001 USD", { exact: true }).waitFor();
       assert.equal(
         await admin
           .getByRole("button", { name: "Request publication" })
@@ -1332,7 +1295,7 @@ async function run() {
       await admin.fill("#confirm [name=reason]", "LAB-413");
       await click(admin, "Confirm");
       const blocked = await fetch(
-        "http://127.0.0.1:" + ready[0].port + "/v1/capabilities",
+        "http://127.0.0.1:" + ready[0].port + "/v2/capabilities",
         {
           headers: {
             authorization: "Bearer " + writer,
@@ -1385,10 +1348,7 @@ async function run() {
         .waitFor();
       assert.equal(await owner.locator(".app-form select").count(), 0);
       assert.equal(await owner.locator(".app-form [name=second]").count(), 0);
-      await click(owner, "v1 uyumluluk sınırlarını kullan");
-      await owner.fill(".app-form [name=second]", "2");
-      await owner.fill(".app-form [name=day]", "75");
-      await owner.fill(".app-form [name=monthlyMicros]", "0,25");
+      assert.equal(await owner.locator("[name=monthlyMicros]").count(), 0);
       await owner
         .getByRole("button", { name: "Taslak kaydet", exact: true })
         .click();
@@ -1412,12 +1372,7 @@ async function run() {
       await owner.setViewportSize({ width: 1280, height: 920 });
       await click(owner, "Review · sample/owner/notify/production");
       await click(owner, "Next");
-      assert.equal(await owner.inputValue(".app-form [name=second]"), "2");
-      assert.equal(await owner.inputValue(".app-form [name=day]"), "75");
-      assert.equal(
-        await owner.inputValue(".app-form [name=monthlyMicros]"),
-        "0.25",
-      );
+      assert.equal(await owner.locator(".app-form [name=second]").count(), 0);
       await owner.close();
     }
     assert.deepEqual(errors, []);

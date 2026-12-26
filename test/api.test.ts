@@ -8,7 +8,7 @@ import { Agent, get, request } from "node:http";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { z } from "zod";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import { Traffic } from "../src/api/traffic.js";
 import { Store } from "../src/storage/store.js";
 import { Vault, opaque } from "../src/access/vault.js";

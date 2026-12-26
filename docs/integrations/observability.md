@@ -95,4 +95,4 @@ Devreye almadan önce her iş sınıfı için geçerlilik süresi, kabul hedefi,
 
 ### V2 tanı sinyalleri
 
-`HodeConnectDeliveryFailure` doğrudan ve v1 başarısızlıkları, `HodeConnectTemplateFailure` yönetilen v2 başarısızlıkları içindir. `HodeConnectAssetQuarantine` beş dakikayı aşan tarama bekleyişini bildirir. [İşletim adımları](../runbooks/observability.md#templatefailure) ile önce ölçümün güncelliğine bakın. Tarayıcı geri gelmeden karantinayı elle geçmeyin. Alarm bir yeniden gönderim talimatı değildir.
+`HodeConnectDeliveryFailure` doğrudan gönderim hataları, `HodeConnectTemplateFailure` yönetilen v2 başarısızlıkları içindir. `HodeConnectAssetQuarantine` beş dakikayı aşan tarama bekleyişini bildirir. [İşletim adımları](../runbooks/observability.md#templatefailure) ile önce ölçümün güncelliğine bakın. Tarayıcı geri gelmeden karantinayı elle geçmeyin. Alarm bir yeniden gönderim talimatı değildir.

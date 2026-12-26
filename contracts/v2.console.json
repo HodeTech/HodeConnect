@@ -1,0 +1,419 @@
+{
+  "common": {
+    "authorization": "Sunucu kapsam ve yetki başlıklarını ekler. Ürün bağlantısında kendi kapsamınız ve mTLS zorunludur.",
+    "trace": "Sorunları X-Request-Id ile izleyin. Alıcıları veya içeriği günlüğe yazmayın.",
+    "help": [
+      "Önce ve sonra alanları JSON kurallarıdır. JavaScript çalıştırılmaz.",
+      "İstekten önce body.reference gibi var olan bir alanı {{uuid}} ile değiştirin.",
+      "Yanıtta expect ile durum kontrolü yapın. save ile saklanan değerler sekme kapandığında silinir."
+    ]
+  },
+  "operations": {
+    "capabilities": {
+      "summary": "Bağlantıyı kontrol et",
+      "description": "Kapsamı, yetkileri ve izinli göndericileri gönderim yapmadan okuyun.",
+      "x-hodeconnect-console": {
+        "hint": "Kapsamı, yetkileri ve izinli göndericileri gönderim yapmadan okuyun.",
+        "permission": "Geçerli kimlik",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
+    },
+    "templates": {
+      "summary": "Şablonları listele",
+      "description": "Yayındaki sözleşmeleri, dilleri ve değişkenleri inceleyin.",
+      "x-hodeconnect-console": {
+        "hint": "Yayındaki sözleşmeleri, dilleri ve değişkenleri inceleyin.",
+        "permission": "messages.write",
+        "fields": {
+          "q": "q",
+          "after": "after"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
+    },
+    "template": {
+      "summary": "Şablonu incele",
+      "description": "Anahtar ve sözleşme sürümü ile etkin yayını okuyun.",
+      "x-hodeconnect-console": {
+        "hint": "Anahtar ve sözleşme sürümü ile etkin yayını okuyun.",
+        "permission": "messages.write",
+        "fields": {
+          "key": "key",
+          "contractVersion": "contractVersion"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
+    },
+    "library": {
+      "summary": "Şablonları yönet",
+      "description": "Taslağı önizleyin, kaydedin ve son revizyonla yayımlayın. Bu işlem ileti göndermez.",
+      "x-hodeconnect-console": {
+        "hint": "Taslağı önizleyin, kaydedin ve son revizyonla yayımlayın. Bu işlem ileti göndermez.",
+        "permission": "templates.manage",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      },
+      "examples": {
+        "list": {
+          "summary": "Listele",
+          "value": {
+            "action": "list"
+          }
+        },
+        "preview": {
+          "summary": "Önizle",
+          "value": {
+            "action": "preview",
+            "definition": {
+              "key": "report",
+              "name": "Rapor",
+              "contractVersion": 1,
+              "class": "notification",
+              "variables": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "title"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                }
+              },
+              "defaultLocale": "tr",
+              "translations": {
+                "tr": {
+                  "subject": "Raporunuz",
+                  "blocks": [
+                    {
+                      "type": "heading",
+                      "text": "{{title}}"
+                    }
+                  ]
+                }
+              }
+            },
+            "variables": {
+              "title": "Ocak"
+            }
+          }
+        },
+        "draft": {
+          "summary": "Taslak kaydet",
+          "value": {
+            "action": "draft",
+            "revision": 0,
+            "definition": {
+              "key": "report",
+              "name": "Rapor",
+              "contractVersion": 1,
+              "class": "notification",
+              "variables": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "title"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                }
+              },
+              "defaultLocale": "tr",
+              "translations": {
+                "tr": {
+                  "subject": "Raporunuz",
+                  "blocks": [
+                    {
+                      "type": "heading",
+                      "text": "{{title}}"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "publish": {
+          "summary": "İlk sürümü yayımla",
+          "value": {
+            "action": "publish",
+            "key": "report",
+            "contractVersion": 1,
+            "revision": 1,
+            "contentVersion": 1
+          }
+        }
+      }
+    },
+    "upload": {
+      "summary": "Ek yükle",
+      "description": "Karantinaya alır. Yalnız dosya yetkisi açıkken kullanılabilir.",
+      "x-hodeconnect-console": {
+        "hint": "Karantinaya alır. Yalnız dosya yetkisi açıkken kullanılabilir.",
+        "permission": "messages.write",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
+    },
+    "submit": {
+      "summary": "Mesaj gönder",
+      "description": "Tek bir iş için aynı anahtarı ve gövdeyi koruyun. 202 kabulü bildirir. Her alıcıyı kendi mesaj kimliğiyle izleyin.",
+      "x-hodeconnect-console": {
+        "hint": "Tek bir iş için aynı anahtarı ve gövdeyi koruyun. 202 kabulü bildirir. Her alıcıyı kendi mesaj kimliğiyle izleyin.",
+        "permission": "messages.write",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {
+          "body.reference": "{{uuid}}"
+        },
+        "after": {
+          "expect": {
+            "status": 202,
+            "body.recipients.0.messageId": {
+              "exists": true
+            }
+          },
+          "save": {
+            "niyet": "body.id",
+            "mesaj": "body.recipients.0.messageId"
+          }
+        }
+      },
+      "examples": {
+        "direct": {
+          "summary": "Metin",
+          "value": {
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Rapor hazır",
+              "text": "Raporunuzu hesabınızda inceleyebilirsiniz."
+            },
+            "reference": "sample_report"
+          }
+        },
+        "copies": {
+          "summary": "CC ve BCC",
+          "value": {
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Rapor hazır",
+              "text": "Raporunuzu hesabınızda inceleyebilirsiniz."
+            },
+            "reference": "sample_report",
+            "cc": [
+              {
+                "address": "copy@example.org"
+              }
+            ],
+            "bcc": [
+              {
+                "address": "blind@example.org"
+              }
+            ],
+            "visibility": "shared"
+          }
+        },
+        "html": {
+          "summary": "HTML ve metin",
+          "value": {
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Rapor hazır",
+              "text": "Raporunuzu hesabınızda inceleyebilirsiniz.",
+              "html": "<p>Raporunuz <strong>hazır</strong>.</p>"
+            },
+            "reference": "sample_report"
+          }
+        },
+        "report": {
+          "summary": "Yayımlanmış rapor",
+          "value": {
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "template": {
+              "key": "report",
+              "contractVersion": 1,
+              "locale": "tr",
+              "variables": {
+                "title": "Ocak"
+              }
+            }
+          }
+        }
+      }
+    },
+    "validate": {
+      "summary": "Göndermeden doğrula",
+      "description": "Gönderici ve içerik seçimini sınayın. Kabul veya kota rezervasyonu yapılmaz.",
+      "x-hodeconnect-console": {
+        "hint": "Gönderici ve içerik seçimini sınayın. Kabul veya kota rezervasyonu yapılmaz.",
+        "permission": "messages.write",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {
+          "body.reference": "{{uuid}}"
+        },
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      },
+      "examples": "submit"
+    },
+    "lookup": {
+      "summary": "Makbuzu bul",
+      "description": "Kaybolan yanıtı özgün tekilleştirme anahtarıyla arayın. 404 geç gelen bir kabulü dışlamaz.",
+      "x-hodeconnect-console": {
+        "hint": "Kaybolan yanıtı özgün tekilleştirme anahtarıyla arayın. 404 geç gelen bir kabulü dışlamaz.",
+        "permission": "messages.read",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      },
+      "examples": {
+        "key": {
+          "summary": "İstek anahtarı",
+          "value": {
+            "key": "34172c01-bcc4-4fd6-b608-04c714fa44a3"
+          }
+        }
+      }
+    },
+    "cancelSubmission": {
+      "summary": "Gönderimi iptal et",
+      "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa bu anahtarla ileride gönderimi de önler.",
+      "x-hodeconnect-console": {
+        "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa bu anahtarla ileride gönderimi de önler.",
+        "permission": "messages.cancel",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      },
+      "examples": {
+        "key": {
+          "summary": "İstek anahtarı",
+          "value": {
+            "key": "34172c01-bcc4-4fd6-b608-04c714fa44a3"
+          }
+        }
+      }
+    },
+    "status": {
+      "summary": "Mesaj durumu",
+      "description": "Alıcıya ait msg_ kimliğiyle güncel sonucu alın.",
+      "x-hodeconnect-console": {
+        "hint": "Alıcıya ait msg_ kimliğiyle güncel sonucu alın.",
+        "permission": "messages.read",
+        "fields": {
+          "id": "id"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
+    },
+    "cancel": {
+      "summary": "Alıcıyı iptal et",
+      "description": "Yalnız seçili mesajın bekleyen teslimatını durdurur. Aktarılmış ileti geri çağrılamaz.",
+      "x-hodeconnect-console": {
+        "hint": "Yalnız seçili mesajın bekleyen teslimatını durdurur. Aktarılmış ileti geri çağrılamaz.",
+        "permission": "messages.cancel",
+        "fields": {
+          "id": "id"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
+    },
+    "events": {
+      "summary": "Olayları oku",
+      "description": "İmleçle ilerleyin. 410 sonrasında izlenen mesajları uzlaştırın.",
+      "x-hodeconnect-console": {
+        "hint": "İmleçle ilerleyin. 410 sonrasında izlenen mesajları uzlaştırın.",
+        "permission": "events.read",
+        "fields": {
+          "after": "after",
+          "limit": "limit"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
+    }
+  }
+}

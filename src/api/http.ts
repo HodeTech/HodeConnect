@@ -3,7 +3,6 @@ import { createServer as secureServer } from "node:https";
 import { binding, matchPeer } from "../access/binding.js";
 import { tlsConfig, workload } from "../access/tls.js";
 import { scopeHeader, previousScopeHeader } from "../shared/protocol.js";
-import { libraryRoute } from "./library.js";
 import { Traffic } from "./traffic.js";
 import { encodeParent } from "../observability/signals.js";
 import {
@@ -11,7 +10,7 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import { submission, validKey, validId, validCursor } from "./openapi.js";
+import { validKey, validId, validCursor } from "./openapi.js";
 import { Problem } from "../messages/model.js";
 import { decode } from "../shared/json.js";
 import type { Observability } from "../observability/metrics.js";
@@ -28,7 +27,7 @@ const max = 32768;
 function bad(): never {
   throw new Problem(400, "bad_request");
 }
-async function body(req: IncomingMessage) {
+export async function body(req: IncomingMessage) {
   if (
     !/^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/i.test(
       req.headers["content-type"] ?? "",
@@ -48,7 +47,7 @@ async function body(req: IncomingMessage) {
   }
   return decode(Buffer.concat(chunks));
 }
-function checkHeaders(
+export function checkHeaders(
   req: IncomingMessage,
   caller: ReturnType<typeof authenticate>,
 ) {
@@ -97,19 +96,16 @@ function parseTarget(req: IncomingMessage) {
     ticket !== undefined &&
     (typeof ticket !== "string" ||
       req.method !== "GET" ||
-      !["/v1/capabilities", "/v1/templates", "/v2/capabilities"].includes(
-        path ?? "",
-      ) ||
-      (ticket === "pending"
-        ? path !== "/v1/capabilities" && path !== "/v2/capabilities"
-        : !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
-            ticket,
-          )))
+      path !== "/v2/capabilities" ||
+      (ticket !== "pending" &&
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+          ticket,
+        )))
   )
     bad();
   return { path, query, ticket };
 }
-function eventPage(
+export function eventPage(
   query: string | undefined,
   store: Store,
   caller: ReturnType<typeof authenticate>,
@@ -126,7 +122,7 @@ function eventPage(
     bad();
   return store.events(caller, after, Number(limit));
 }
-function messageRoute(
+export function messageRoute(
   path: string | undefined,
   method: string | undefined,
   store: Store,
@@ -135,7 +131,7 @@ function messageRoute(
 ) {
   const get = method === "GET",
     post = method === "POST";
-  const match = /^\/v[12]\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
+  const match = /^\/v2\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
   const id = match?.[1];
   if (validId(id)) {
     if (get && !match?.[2]) {
@@ -165,12 +161,7 @@ async function readRoute(
 ) {
   const { path, query, ticket } = target;
   if (typeof ticket === "string") {
-    const templates = path === "/v1/templates";
-    const { id, response: result } = await store.probe(
-      caller,
-      ticket,
-      templates,
-    );
+    const { id, response: result } = await store.probe(caller, ticket, false);
     res.setHeader("X-HodeConnect-Probe", id);
     return result;
   }
@@ -190,51 +181,37 @@ async function readRoute(
       contractVersion,
     });
   }
-  if (path === "/v1/capabilities") return store.describe(caller);
-  if (path === "/v1/templates") {
-    need("messages.write");
-    return store.templates(caller);
-  }
-  if (path === "/v1/events" || path === "/v2/events") {
+  if (path === "/v2/events") {
     need("events.read");
     return eventPage(query, store, caller);
   }
   return messageRoute(path, "GET", store, caller, need);
 }
-async function route(
+export async function route(
   req: IncomingMessage,
   res: ServerResponse,
   caller: ReturnType<typeof authenticate>,
   store: Store,
   parent?: string,
 ) {
-  const currentScope = checkHeaders(req, caller);
+  if (!req.url?.startsWith("/v2/")) throw new Problem(404, "missing");
+  if (caller.key.apiVersion !== 2 || !checkHeaders(req, caller))
+    throw new Problem(403, "forbidden");
   const { key } = caller;
   const need = (right: Right) => {
     if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
   };
   const target = parseTarget(req);
   const { path, query } = target;
-  const v2 = !!path?.startsWith("/v2/");
-  if (v2 !== (key.apiVersion === 2) || (v2 && !currentScope))
-    throw new Problem(403, "forbidden");
-  if (
-    path === "/v1/template-library" ||
-    path?.startsWith("/v1/template-library/")
-  ) {
-    if (!currentScope) throw new Problem(403, "forbidden");
-    return libraryRoute(req, res, caller, store, () => body(req));
-  }
   if (
     query !== undefined &&
-    path !== "/v1/events" &&
     path !== "/v2/events" &&
     !(path === "/v2/templates" && req.method === "GET")
   )
     bad();
   return handleMessageRequest(req, res, caller, store, need, target, parent);
 }
-function requireEmpty(req: IncomingMessage) {
+export function requireEmpty(req: IncomingMessage) {
   if (
     req.headers["idempotency-key"] !== undefined ||
     req.headers["transfer-encoding"] ||
@@ -255,24 +232,18 @@ async function handleMessageRequest(
   const post = req.method === "POST";
   const get = req.method === "GET";
   const intent = req.headers["idempotency-key"];
-  if (post && (path === "/v1/messages" || path === "/v2/messages")) {
+  if (post && path === "/v2/messages") {
     need("messages.write");
     if (!validKey(intent)) bad();
-    if (path === "/v2/messages") {
-      const receipt = await store.submitV2(
-        caller,
-        await body(req),
-        intent,
-        parent,
-      );
-      res.statusCode = 202;
-      return receipt;
-    }
-    const payload = submission(await body(req));
-    const result = await store.submit(caller, payload, intent, parent);
+
+    const receipt = await store.submitV2(
+      caller,
+      await body(req),
+      intent,
+      parent,
+    );
     res.statusCode = 202;
-    res.setHeader("Location", "/v1/messages/" + result.id);
-    return result;
+    return receipt;
   }
   if (post && intent === undefined) {
     switch (path) {
@@ -349,62 +320,71 @@ function respondError(
   );
   return reason;
 }
-export function server(
-  apps: App[],
-  store: Store,
-  obs?: Pick<Observability, "request">,
-  tlsDir?: string,
-  sources = new Traffic(256, 500, 64),
-  keys = new Traffic(1024, 250, 32),
-) {
-  const handle = async (req: IncomingMessage, res: ServerResponse) => {
-    let releaseSource: (() => void) | undefined,
-      releaseKey: (() => void) | undefined;
-    let authenticatedApp: App | undefined;
-    let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
-    const requestId = opaque("req");
-    const observed = obs?.request(req.method, req.url, requestId);
-    res.setHeader("X-Request-Id", requestId);
-    res.setHeader("Content-Type", "application/json");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      releaseSource = sources.acquire(req.socket.remoteAddress ?? "unknown");
-      const caller: import("../access/registry.js").Caller = authenticate(
-        apps,
-        req.headers.authorization,
-        store.clock(),
-      );
-      if (tlsDir) {
-        caller.peer = workload(req);
-        if (!matchPeer(caller, caller.peer, store.clock()))
-          throw new Problem(403, "forbidden");
+export function transport(dispatch: typeof route) {
+  return function serve(
+    apps: App[],
+    store: Store,
+    obs?: Pick<Observability, "request">,
+    tlsDir?: string,
+    sources = new Traffic(256, 500, 64),
+    keys = new Traffic(1024, 250, 32),
+  ) {
+    const handle = async (req: IncomingMessage, res: ServerResponse) => {
+      let releaseSource: (() => void) | undefined,
+        releaseKey: (() => void) | undefined;
+      let authenticatedApp: App | undefined;
+      let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
+      const requestId = opaque("req");
+      const observed = obs?.request(req.method, req.url, requestId);
+      res.setHeader("X-Request-Id", requestId);
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "no-store");
+      try {
+        releaseSource = sources.acquire(req.socket.remoteAddress ?? "unknown");
+        const caller: import("../access/registry.js").Caller = authenticate(
+          apps,
+          req.headers.authorization,
+          store.clock(),
+        );
+        if (tlsDir) {
+          caller.peer = workload(req);
+          if (!matchPeer(caller, caller.peer, store.clock()))
+            throw new Problem(403, "forbidden");
+        }
+        authenticatedApp = caller.app;
+        releaseKey = keys.acquire(caller.key.sha256);
+        res.end(
+          JSON.stringify(
+            await dispatch(
+              req,
+              res,
+              caller,
+              store,
+              encodeParent(observed?.span),
+            ),
+          ),
+        );
+      } catch (error) {
+        reason = respondError(req, res, requestId, error, !!releaseKey);
+      } finally {
+        releaseKey?.();
+        releaseSource?.();
+        observed?.finish(res.statusCode, authenticatedApp, reason);
       }
-      authenticatedApp = caller.app;
-      releaseKey = keys.acquire(caller.key.sha256);
-      res.end(
-        JSON.stringify(
-          await route(req, res, caller, store, encodeParent(observed?.span)),
-        ),
-      );
-    } catch (error) {
-      reason = respondError(req, res, requestId, error, !!releaseKey);
-    } finally {
-      releaseKey?.();
-      releaseSource?.();
-      observed?.finish(res.statusCode, authenticatedApp, reason);
-    }
+    };
+    const options = {
+      requestTimeout: 15000,
+      headersTimeout: 10000,
+      maxHeaderSize: 8192,
+      connectionsCheckingInterval: 1000,
+    };
+    const api = tlsDir
+      ? secureServer({ ...options, ...tlsConfig(tlsDir) }, handle)
+      : createServer(options, handle);
+    api.maxConnections = 256;
+    api.keepAliveTimeout = 5000;
+    return api;
   };
-  const options = {
-    requestTimeout: 15000,
-    headersTimeout: 10000,
-    maxHeaderSize: 8192,
-    connectionsCheckingInterval: 1000,
-  };
-  const api = tlsDir
-    ? secureServer({ ...options, ...tlsConfig(tlsDir) }, handle)
-    : createServer(options, handle);
-  api.maxConnections = 256;
-  api.keepAliveTimeout = 5000;
-  return api;
 }
+export const server = transport(route);

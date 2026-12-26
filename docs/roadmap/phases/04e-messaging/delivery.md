@@ -34,7 +34,7 @@ Aynı hizmet yalnız HTML ile de çalışır. Uygulama her iki sürümü hazırl
 
 - `content.subject` bir başlık değeridir. `text` ve `html` alanlarından en az biri bulunur. Biçimlerden birinin eksik olması diğerini üretme veya reddetme nedeni oluşturmaz. [SES ileti biçimi](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_Message.html) bu üç gövde seçimini destekler. Gövdeyi yalnızca sağlanan parçalarla hazırla.
 - `content.locale` isteğe bağlı rapor bilgisidir. Gövdenin dilini saptama, çevirmeye çalışma veya katalogla karşılaştırma. Parametre, şablon işareti, URL, renk, marka, kod, isim, tutar veya bağlantı hedefi arama. İçerikteki `{{title}}` metni aynen kalır.
-- `messages.write` hakkı v2 için tanımlanmış uygulamada doğrudan gönderimi kapsar. Metin ve HTML aynı hakkı kullanır. `templates.manage`, katalog okuma ve ek bir içerik onayı istenmez. Mevcut v1 kimliklerine geçiş sırasında kendiliğinden v2 hakkı verilmez.
+- `messages.write` hakkı v2 için tanımlanmış uygulamada doğrudan gönderimi kapsar. Metin ve HTML aynı hakkı kullanır. `templates.manage`, katalog okuma ve ek bir içerik onayı istenmez. Yalnız bu sözleşme için verilmiş anahtarı kullanın.
 - [Posta başlıklarını](https://www.rfc-editor.org/rfc/rfc5322.html#section-2.2) HodeConnect üretir. Başlık değerinde satır sonu gibi yeni bir başlık oluşturabilecek girdiyi reddet. Gövdedeki satır sonlarını koru. İletim için gereken karakter kodlaması ve MIME düzeni dışında konu ve gövdeyi değiştirme. HTML temizleme, bağlantı değiştirme, izleme ekleme, imza veya alt bilgi ekleme yoktur.
 - Adreslerin uygunluğu ve gövdenin alıcıya güvenle gösterilebilmesi uygulamaya aittir. HodeConnect yalnız adres biçimini, yetkili göndericiyi, kopya görünürlüğünü, teknik boyut ve sağlayıcı uyumunu, zamanlamayı, açık kuralları ve teslimat engellerini denetler. İletiye gömülü kaynakları indirme. [Önizleme](content.md#önizleme-ve-gönderim) özgün içerikten ayrı kalır.
 
@@ -115,7 +115,7 @@ Her çağrıda `template` veya `content` alanlarından tam biri seçilir. İkisi
 
 Ürün iş kaydıyla birlikte özgün gövdeyi, API sürümünü, anahtarı, alıcı sırasını ve son zamanı güvenli çıkış kuyruğuna yazar. Tüm işlemler kapsam ve güncel hakla doğrulanır. Aynı anahtarla sorgu, kabul ve niyet iptali aynı kapsam kilidi altında işlemsel olarak sıralanır. Aynı gövdeye ilk makbuzu dön. Değişmiş gövde veya diğer API sürümü aynı anahtarla gelirse `409` ver. Anahtar değişimi erişimi yeniler, niyeti yenilemez. İçerik, zaman ve varsayılanlar tekrar hesaplanmaz.
 
-v2 saklama penceresi keşifte açıklanır. İki sürüm çalışırken v1’in gönderim yolunda da v2 niyeti veya iptal engeli öncelikle denetlenir. Sürüm bilgisi bulunmayan eski niyetler v1’e aittir. Eşleşme ve iptal engeli azami iş ömrü, desteklenen tekrar süresi ve ilgili açık denemeleri kapsar. Saklama sonrasında eski işi otomatik tekrar etme. İstemcinin ilk iş anahtarı ürün kaydında yaşamaya devam eder. v1’in [30 günlük mevcut tekrar protokolünü](../../../integrations/operations.md) koru.
+Saklama penceresi keşifte açıklanır. Geçmiş işlerin niyetleri ve iptal engelleri korunur. Saklama sonrasında eski işi otomatik tekrar etme. İstemcinin ilk iş anahtarı ürün kaydında yaşamaya devam eder. [Kurtarma kurallarını](../../../integrations/operations.md) izle.
 
 | Gözlem | Karar |
 | --- | --- |

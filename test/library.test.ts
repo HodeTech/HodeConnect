@@ -12,7 +12,7 @@ import {
   scope,
   type App,
 } from "../src/access/registry.js";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import { submission, validTemplateList } from "../src/api/openapi.js";
 import { Store } from "../src/storage/store.js";
 import {

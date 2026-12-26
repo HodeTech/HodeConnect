@@ -1,6 +1,5 @@
 import { applications } from "./applications.js";
 import { shell } from "./shell.js";
-import { library } from "./editor.js";
 import { usage } from "./usage.js";
 import { studio } from "./studio.js";
 import { tasks, deliveryState } from "./tasks.js";
@@ -764,9 +763,7 @@ function detail(item) {
       "support",
       "finance",
       "operations",
-      ...(user.environment === "development" && (user.editing || user.designs)
-        ? ["editor"]
-        : []),
+      ...(user.environment === "development" && user.designs ? ["editor"] : []),
       "admin",
       "approver",
     ].map((k) => [k, role(k)]),
@@ -1653,8 +1650,7 @@ function roleRequests(root) {
               "support",
               "finance",
               "operations",
-              ...(user.environment === "development" &&
-              (user.editing || user.designs)
+              ...(user.environment === "development" && user.designs
                 ? ["editor"]
                 : []),
             ].filter((k) => k !== user.role);
@@ -1845,7 +1841,6 @@ function renderView(name, appView) {
   if (name === "account") return account();
   if (name === "usage") return usage(ui, user);
   if (name === "studio") return studio(ui, user);
-  if (name === "library") return library(ui, user);
   return flows[name] ? flows[name]() : directory(name);
 }
 async function navigate(
@@ -1909,14 +1904,12 @@ function screens() {
         ...(user.designs || user.testing ? ["studio"] : []),
         "find",
         "controls",
-        ...(user.editing ? ["library"] : []),
         "finance",
       ],
       approver: ["approvals", "audit"],
       operations: ["report", "usage", "find", "controls"],
       support: ["find"],
       editor: [
-        ...(user.editing ? ["library"] : []),
         ...(user.designs || user.testing ? ["studio"] : []),
         ...(user.messaging ? ["usage"] : []),
       ],

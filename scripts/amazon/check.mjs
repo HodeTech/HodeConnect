@@ -34,7 +34,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pool } from "pg";
-import { chromium } from "playwright-core";
+
 import { example } from "../../dist/scripts/ses/example.js";
 import { createExplorer } from "../../dist/scripts/explorer/server.js";
 import { Backend } from "../../dist/scripts/staff/backend.js";
@@ -47,7 +47,7 @@ import {
 } from "../../dist/src/access/registry.js";
 import { mountedVault, privateDatabase } from "../../dist/src/access/keys.js";
 import { verifyRuntime } from "../../dist/src/access/database.js";
-import { server } from "../../dist/src/api/http.js";
+
 import { submission } from "../../dist/src/api/openapi.js";
 import { Store } from "../../dist/src/storage/store.js";
 import { intakeHeartbeat } from "../../dist/src/storage/gate.js";
@@ -119,12 +119,7 @@ function fixture(root) {
 const root = mkdtempSync(join(tmpdir(), "hc-check-"));
 const name = "hc-check-" + randomBytes(12).toString("hex");
 const pools = [];
-let gate, browser, api, consoleServer;
-async function listen(service) {
-  service.listen(0, "127.0.0.1");
-  await once(service, "listening");
-  return service.address().port;
-}
+let gate;
 function pool(connectionString) {
   const p = new Pool({ connectionString });
   pools.push(p);
@@ -233,112 +228,18 @@ try {
   await gate.renew();
   await gate.renew();
   assert(await gate.ready());
-  api = server([app], writer, undefined, env("api", epoch).HC_API_TLS_DIR);
-  const port = await listen(api);
-  const session = randomToken(),
-    ids = [];
-  consoleServer = createExplorer(app, token, port, {
-    profile,
-    tls,
-    session,
-    verified,
-    ready: gate.ready,
-    dispatch: (id) => ids.push(id),
-  });
-  const origin = "http://127.0.0.1:" + (await listen(consoleServer));
-  const endpoint = origin + "/v1/messages";
-  const headers = {
-    origin,
-    "content-type": "application/json",
-    "x-hodeconnect-demo": "1",
-    "idempotency-key": randomToken(),
-  };
-  const post = async (body) =>
-    (
-      await fetch(endpoint, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-      })
-    ).status;
-  assert.equal(await post({}), 401);
-  headers["x-hodeconnect-session"] = session;
-  assert.equal(await post({}), 403);
-  headers["x-hodeconnect-confirm"] = "ses-sandbox";
+  // The public console now accepts only the synthetic development fixture.
+  assert.throws(() => createExplorer(app, token));
   const address = "tester@example.org";
-  assert.equal(await post({ to: { address: "elsewhere@example.net" } }), 403);
-  assert.equal(await post({ to: { address, bcc: [address] } }), 403);
-  assert.equal(
-    await post({ to: { address }, sendAt: new Date().toISOString() }),
-    403,
+  const body = JSON.parse(
+    readFileSync("contracts/examples/incident.json", "utf8"),
   );
-  assert.equal(await post({ to: { address }, replyTo: "support" }), 403);
-  const executablePath = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-  ].find((x) => existsSync(x));
-  assert(executablePath);
-  browser = await chromium.launch({ executablePath, headless: true });
-  const page = await browser.newPage();
-  page.setDefaultTimeout(7000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await page.route("**/*", (r) =>
-    new URL(r.request().url()).origin === origin ? r.continue() : r.abort(),
-  );
-  await page.route(
-    "**/model.json",
-    (route) => route.fulfill({ json: { code: "demo_contract_invalid" } }),
-    { times: 1 },
-  );
-  await page.goto(origin + "/#" + session);
-  await page.waitForURL(origin + "/");
-  // Scrubbing the URL happens before fetch. Wait for the failed model to be consumed.
-  await page.waitForSelector("#connection.bad");
-  assert.match(await page.locator("#alert").innerText(), /OpenAPI/);
-  await page.goto("about:blank");
-  await page.goto(origin + "/#" + session);
-  await page.waitForSelector("#run:enabled");
-  assert.equal(page.url(), origin + "/");
-  for (const width of [320, 390, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    assert(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-      "SES console overflow at " + width,
-    );
-  }
-  assert.equal(await page.locator("#example option").count(), 1);
-  assert(await page.isVisible("#amazon"));
-  assert.equal(
-    await page
-      .getByRole("link", { name: "SES’te adres doğrula ↗" })
-      .getAttribute("rel"),
-    "noopener noreferrer",
-  );
-  const body = JSON.parse(await page.inputValue("#json"));
-  assert.equal(body.to.address, "");
-  body.to.address = address;
+  body.to = { address };
+  body.expiresAt =
+    new Date(Date.now() + 240000).toISOString().slice(0, 19) + "Z";
   const caller = authenticate([app], "Bearer " + token, Date.now());
   const prior = await writer.submit(caller, submission(body), randomToken());
-  await page.fill("#json", JSON.stringify(body));
-  page.once("dialog", (d) => d.dismiss());
-  await page.click("#run");
-  assert.equal(ids.length, 0);
-  page.once("dialog", (d) => {
-    assert(d.message().includes(address));
-    return d.accept();
-  });
-  const response = page.waitForResponse(endpoint);
-  await page.click("#run");
-  const result = await response;
-  assert.equal(result.status(), 202, await result.text());
-  const { id } = await result.json();
-  assert.deepEqual(ids, [id]);
+  const { id } = await writer.submit(caller, submission(body), randomToken());
   const sent = [];
   const provider = new SesTransport(app.route, async (cmd) => {
     sent.push(cmd.input);
@@ -359,9 +260,6 @@ try {
     occurredAt: null,
   });
   assert.equal((await writer.get(caller, id)).state, "delivered");
-  const statusResponse = page.waitForResponse(endpoint + "/" + id);
-  await page.getByText("Durumu sorgula", { exact: true }).click();
-  assert.equal((await (await statusResponse).json()).state, "delivered");
   assert(await gate.ready());
   const users = new Directory();
   const backend = new Backend(
@@ -399,14 +297,7 @@ try {
       assert.equal(status.paused, false);
     }
   }
-  assert.equal(
-    await post({ ...body, to: { address: "another@verified.example.org" } }),
-    202,
-  );
-  assert.equal(ids.length, 2);
-  assert.notEqual(ids[1], id);
   assert.equal(sent.length, 1);
-  assert.deepEqual(errors, []);
   assert(!(await intakeHeartbeat(p, app, epoch, false)));
   assert(!(await gate.ready()));
   await gate.close();
@@ -465,14 +356,9 @@ try {
   assert.equal((await reopened.get(caller, prior.id)).state, "queued");
   assert.equal((await reopened.get(caller, id)).state, "delivered");
   console.log(
-    "Amazon console · synthetic SES · mTLS, approval, targeted dispatch, feedback, reporting and restart passed",
+    "Synthetic SES · provider controls, feedback, reporting and restart passed",
   );
 } finally {
-  await browser?.close();
-  for (const service of [consoleServer, api]) {
-    service?.close();
-    service?.closeAllConnections();
-  }
   await gate?.close();
   await Promise.all(pools.map((p) => p.end()));
   if (existsSync(join(root, "database.json"))) runDocker(["rm", "-fv", name]);

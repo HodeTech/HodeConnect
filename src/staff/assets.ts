@@ -10,7 +10,6 @@ export function assets() {
     "usage.js",
     "studio.js",
     "applications.js",
-    "editor.js",
     "style.css",
     "portal.css",
   ]) {

@@ -130,6 +130,16 @@ export function panel(
           req.headers["x-csrf"] !== csrf(token)
         )
           throw new Denied();
+        const command = (
+          raw as {
+            command?: { action?: string; spec?: { apiVersion?: number } };
+          }
+        )?.command;
+        if (
+          command?.action === "applicationSave" &&
+          command.spec?.apiVersion !== 2
+        )
+          throw new Denied(422, "apiVersion");
         const result = await service.execute(token, raw);
         if (result.token !== undefined)
           res.setHeader("set-cookie", set(session, result.token, 28800));

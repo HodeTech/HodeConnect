@@ -4,7 +4,7 @@
 
 ## M4e ile sorumluluk ayrımı
 
-[Karar 0019](../decisions/0019-common-messaging.md#sorumluluk-sınırı) v2’de iki bağımsız yol tanımlar. Uygulama kendi doğruladığı konu ve gövdeyi doğrudan gönderebilir. İsterse HodeConnect’in şablon motorundan yararlanır. Her iki yol aynı kimlik, zarf, kuyruk ve teslimat hizmetini kullanır. Aşağıdaki tabloda yer alan katalog ve marka yayın koşulları bugünkü v1’i anlatır.
+[Karar 0019](../decisions/0019-common-messaging.md#sorumluluk-sınırı) v2’de iki bağımsız yol tanımlar. Uygulama kendi doğruladığı konu ve gövdeyi doğrudan gönderebilir. İsterse HodeConnect’in şablon motorundan yararlanır. Her iki yol aynı kimlik, zarf, kuyruk ve teslimat hizmetini kullanır. Eski katalog ve marka kayıtları yalnız geçmiş işlerin takibi içindir. Güncel yayınlar [uygulama sözleşmesine](../integrations/template-library.md) bağlıdır.
 
 ## Sahiplik ve değişim
 
@@ -23,7 +23,7 @@ Aynı markayı kullanan iki servis farklı izin ve kotaya sahip olabilir. Bir pr
 
 ```mermaid
 flowchart LR
-  A[Ürün işlem kaydı] -->|v1 ve sabit işlem anahtarı| B[API ve erişim kontrolü]
+  A[Ürün işlem kaydı] -->|v2 ve sabit işlem anahtarı| B[API ve erişim kontrolü]
   B --> C[Uygulama kaydı ve gönderici]
   C --> D[İstek doğrulama ve tekilleştirme]
   D --> E[(Şifreli iş ve olay)]

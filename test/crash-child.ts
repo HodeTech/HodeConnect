@@ -4,7 +4,7 @@ import { Pool } from "pg";
 import type { Feedback, RenderedMail } from "../contracts/provider.js";
 import { registry, type App } from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import { dispatch } from "../src/delivery/worker.js";
 import { features } from "../src/delivery/features.js";
 import { Store } from "../src/storage/store.js";

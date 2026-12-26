@@ -43,7 +43,7 @@ See [product mail and versioned brand profiles](decisions/0002-product-templates
 
 ## Message channels
 
-[Decision 0012](decisions/0012-message-channels.md) reserves `channel` at admission. Today only email reaches the email-specific schema, renderer, queue and provider port. The former v1 request remains valid. New channels require separate contract and lifecycle decisions.
+[Decision 0012](decisions/0012-message-channels.md) reserves `channel` at admission. Today only email reaches the email-specific schema, renderer, queue and provider port. Use the [REST v2 product contract](integrations/v2.md) for every integration. New channels require separate contract and lifecycle decisions.
 
 ## Records and invariants
 

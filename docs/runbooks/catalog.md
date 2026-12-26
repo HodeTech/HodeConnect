@@ -1,6 +1,6 @@
 # Katalog dağıtımı, izin iptali ve geri dönüş
 
-**M2c · REST v1 · Yerel geliştirme.** Bu prosedürü yalnız yalıtılmış geliştirme ortamında uygulayın. Platform mühendisi dağıtımı yürütür. Ürün ve içerik sahipleri metni ve hedefi, güvenlik sorumlusu izin ve veri kapsamını inceler. M2c-05, 07 ve 08 kanıtları tamamlanmadan üretime çıkılmaz.
+**M2c · Arşiv ve veri uyumluluğu.** Yalnız geçmiş katalog kayıtlarını yalıtılmış ortamda incelemek içindir. Güncel entegrasyonda bu adımları uygulamayın.
 
 [v2 yönetilen şablonları](../integrations/template-library.md#v2-şablon-yönetimi) kendi kapsamlarında yayımlanır. v2 doğrudan içerik yolunda bu katalog kurulumu gerekmez.
 
@@ -21,7 +21,7 @@
 1. Tüm kapsamların onaylı kaynak dosyalarını ve her metin sürümünün gerçek sahibini karşılaştırın. Kullanılmayan ve `draining` sürümler dahil her `catalog.products[]` kaydına doğrulanmış tam `owner` değerini yazın. Kapsamı bilinmeyen bir kayda üst dizinin adını otomatik eklemeyin. Başka üründen kopyalanmış bir metni incelemeden yeniden etiketlemeyin.
 2. Önceki dosya yeni süreçte sahiplik olmadan açılmaz. Yalnız sahiplik beyanı eklemek mevcut nesil, sürüm ve kuyruk özetlerini korur. SQL veya yetki değişikliği gerekmez. Profil dosyasının ve OpenAPI'nin arşiv özetleri değişir. Eski paketi ve doğrulayıcısını saklayın. Güncel [katalog kilidini](../../contracts/catalog/uptimefinch.lock.json) karşılaştırın. Eski SES profili onayını taşımayın. Dosyayı, planı ve izinleri tekrar inceleyin.
 3. Kopyaları varsayılan olarak kapalı tutun. Yetki gerekiyorsa yeni bir `alerts` metin sürümü, `allowCopies: true`, açık dil izni ve daha yüksek nesil kullanın. Hesabı her alıcı için ayrı yapın. İzinli gerçek posta kutusu testlerinde bu seçenek yasaktır. İptal için bekleyen sürümü `draining` bırakırsanız gönderebilir. Engellemek için izni kaldırın.
-4. Eski ve yeni süreçleri karıştırmayın. Gönderimler kapalıyken API, ardından aynı dosyayla işçi ve geri bildirim süreçlerini başlatın. Yazma yetkili anahtarla `GET /v1/templates` sahiplik, dil, parametre ve kopya sınırlarını doğrulayın. Sorunda kabul ve taşımayı durdurun. Bekleyen her kimliği uzlaştırın. Onaylı dosya ve uyumlu derleme ile daha yüksek nesilde düzeltin. Eski işçiyi kopyalı işlerle çalıştırmayın.
+4. Arşivlenen sahiplik, dil, parametre ve kopya sınırlarını yalıtılmış kayıtlarla doğrulayın. Bu katalogdan ürün erişimi açmayın.
 
 ## Başlangıç ve şema önkoşulları
 
@@ -30,7 +30,7 @@
 3. Önceki sürümün tüm yazıcılarını, API ve işçilerini durdurun. [Dağıtım sırasına](../engineering/delivery.md) göre eksik geçişleri tamamlayın. [005](../../db/005.sql) katalog kayıtlarını, [006](../../db/006.sql) kalıcı `content_revoked` işaretini, [007](../../db/007.sql) rol ve anahtar durumunu, [008](../../db/008.sql) sürüm ve yayın kayıtlarını, [009](../../db/009.sql) yeni kapsam ayarını, [010](../../db/010.sql) rapor zamanlarını sağlar. Kurulumu [birleşik pilot](../pilot.md) veya [özel rol yetkileriyle](../../db/roles.sql) doğrulayın. Özel modda yalnız API `hm_catalog_revision` tablosuna ekleme yapabilir ve `content_revoked` alanını günceller. Eski ikili dosya katalog neslini kontrol edemez. Yeniden başlatmayın.
 4. Katalog hazırlanmamış uygulamalar güncel şemada 0 neslinde pilot kurallarıyla çalışabilir. İlk katalog neslini en az 1 seçin. [Örneklerden](../../contracts/catalog/examples.json) yararlanın. Kapsamı, izinli gönderici alan adını, hesap kökünü, destek adresini, renk ve iki dilde metni doğrulayın. Kimlik bilgilerini ayrı koruyun.
 5. Korunan `HC_REGISTRY` dosyasını tüm süreçler için hazırlayın. Dosya doğrulamasında ve başlangıçta hata olursa trafiği açmayın. [Özel modda](private.md) nesli yalnız API yayımlar. Birleşik geliştirme yetkilerinde API veya işçiden ilk başlayan süreç etkinleştirir. Her uygulama ayrı bir işlem kullanır. Bir sonraki uygulamanın hatası önceki uygulamanın işlemini geri almaz. Bu nedenle her kapsamın etkin neslini ve özetini ayrı karşılaştırın.
-6. Önce üretici kapalıyken API’yi, ardından aynı paketle işçiyi başlatın. Her kapsamda `GET /v1/capabilities` görünümünü izin listesiyle karşılaştırın. [Sentetik denemede](../integrations/catalog.md) tek kayıt, beklenen marka, son olay ve iz sürekliliğini doğrulayın. [Ölçümlerde](observability.md) bekleyen iş yaşı, döngü hataları, `503` ve politika sonuçlarını izleyin. Yeni kabulü yalnız uyumlu kapsamda açın.
+6. Veri incelemesi bitince yalıtılmış süreçleri durdurun. Yeni ürün için [açılış kontrollerini](../integrations/onboarding.md) ayrıca yapın.
 
 ## İçerik değişikliği örneği
 

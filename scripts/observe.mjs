@@ -79,7 +79,7 @@ const probe = (...args) =>
   inside("scripts/observe-proof.mjs", ...args) === "ok";
 const checkpoint = () => inside("scripts/observe-proof.mjs", "baseline");
 try {
-  write("token", token);
+  write("token", token, 0o400);
   const catalogToken = random();
   write("catalog-token", catalogToken);
   const profile = JSON.parse(
@@ -92,8 +92,23 @@ try {
   );
   const catalogApp = {
     ...profile,
+    messaging: {
+      revision: 1,
+      managed: false,
+      copies: false,
+      schedule: false,
+      senders: [
+        {
+          profile: "accounts",
+          transport: "accounts",
+          class: "identity",
+          address: profile.from.accounts,
+        },
+      ],
+    },
     credentials: [
       {
+        apiVersion: 2,
         sha256: createHash("sha256").update(catalogToken).digest("hex"),
         scopes: ["messages.write"],
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
@@ -126,8 +141,25 @@ try {
         },
         support: "support@example.org",
         accountOrigin: "https://app.example.org",
+        messaging: {
+          revision: 1,
+          managed: false,
+          copies: true,
+          schedule: true,
+          senders: [
+            ["alerts", "notification"],
+            ["accounts", "identity"],
+            ["billing", "transactional"],
+          ].map(([profile, type]) => ({
+            profile,
+            transport: profile,
+            class: type,
+            address: profile + "@example.org",
+          })),
+        },
         credentials: [
           {
+            apiVersion: 2,
             sha256: createHash("sha256").update(token).digest("hex"),
             scopes: [
               "messages.write",

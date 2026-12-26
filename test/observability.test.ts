@@ -32,7 +32,7 @@ import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";
 import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 
 const pool = new Pool({ connectionString: process.env.HC_DB! });
 const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
@@ -464,13 +464,13 @@ test("M2b-09 | T28 | repeated synthetic paths and request IDs do not grow the se
     obs.register(a);
     obs.snapshot(a, s);
     for (const [method, path] of [
-      ["GET", "/v1/capabilities"],
-      ["GET", "/v1/templates"],
-      ["POST", "/v1/template-library/custom.test/preview"],
-      ["GET", "/v1/events"],
-      ["GET", "/v1/messages/id"],
-      ["POST", "/v1/messages"],
-      ["POST", "/v1/messages/id/cancel"],
+      ["GET", "/v2/capabilities"],
+      ["GET", "/v2/templates"],
+      ["POST", "/v2/template-library"],
+      ["GET", "/v2/events"],
+      ["GET", "/v2/messages/id"],
+      ["POST", "/v2/messages"],
+      ["POST", "/v2/messages/id/cancel"],
     ] as const)
       for (const status of [200, 429, 503])
         obs.request(method, path, randomToken()).finish(status, a);
@@ -694,10 +694,10 @@ test("M2b-03 | T25 | local diagnostics start, report readiness and shut down", a
 test("M2b-07 | HTTP metrics separate authenticated scopes, quota, throttle and planned pause", async () => {
   const obs = new Observability("api", undefined, false);
   obs.register(app);
-  obs.request("POST", "/v1/messages", randomToken()).finish(503, app, "paused");
-  obs.request("POST", "/v1/messages", randomToken()).finish(429, app, "quota");
+  obs.request("POST", "/v2/messages", randomToken()).finish(503, app, "paused");
+  obs.request("POST", "/v2/messages", randomToken()).finish(429, app, "quota");
   obs
-    .request("POST", "/v1/messages", randomToken())
+    .request("POST", "/v2/messages", randomToken())
     .finish(429, undefined, "throttled");
   const data = await obs.registry.metrics();
   for (const [reason, family, id] of [

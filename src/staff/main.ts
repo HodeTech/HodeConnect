@@ -121,7 +121,7 @@ async function main() {
       throw new Error("Invalid trial binding");
     const installed = lib && digest(lib.token);
     const editor = editors.find((c) => c.sha256 === installed);
-    if (lib && (!editor || lib.workload !== app.workload))
+    if (lib && (editor?.apiVersion !== 2 || lib.workload !== app.workload))
       throw new Error("Invalid main state");
     return { editor, lib, trial };
   }
@@ -134,7 +134,7 @@ async function main() {
         s,
         new Work(
           app,
-          editor?.apiVersion === 2 ? "" : (lib?.token ?? ""),
+          "",
           reports,
           operator,
           () => {

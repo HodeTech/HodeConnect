@@ -33,7 +33,7 @@ try {
   writeFileSync(file, Buffer.alloc(blocks * bsize));
   // Synchronous burst larger than the two 512-record in-process queues.
   for (let i = 0; i < 1200; i++)
-    obs.request("GET", "/v1/capabilities", "req_offline").finish(200);
+    obs.request("GET", "/v2/capabilities", "req_offline").finish(200);
   await assert.rejects(signals.flush());
   assert(exhausted > 0 && accepted === 0);
   assert(signals.failures.traces > 0 && signals.failures.logs > 0);
@@ -51,7 +51,7 @@ try {
     );
   }
   unlinkSync(file);
-  obs.request("GET", "/v1/capabilities", "req_recovered").finish(200);
+  obs.request("GET", "/v2/capabilities", "req_recovered").finish(200);
   await signals.flush();
   assert.equal(accepted, 2);
 } finally {

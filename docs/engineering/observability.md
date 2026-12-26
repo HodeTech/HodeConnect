@@ -2,7 +2,7 @@
 
 **M2b · Yerel uygulama.** [Tasarım kararı](../decisions/0003-observability.md), [faz ve çıkış ölçütleri](../roadmap/phases/02b-observability/README.md), [çalıştırma ve müdahale](../runbooks/observability.md). Varsayılan olarak ağ çıkışı ve tanılama portu kapalıdır. Aşağıdaki kurulum sentetik veriye özeldir.
 
-**API sürümlerini birlikte okuma.** [HTTP ölçümlerinde](../../src/observability/metrics.ts) v1 ve v2 ortak işlem adları kullanır. v2 niyet sorgusu ile tek mesaj okuması `status`, iki iptal yolu `cancel`, teknik doğrulama `validate`, yükleme `asset` olarak sayılır. Şablon keşfi sayaçta `templates`, süre histogramında `capabilities` altında yer alır. Yönetim işlemleri `library` ve ayrı `template_library_duration_seconds` histogramını kullanır. Bu toplamlardan sürüm veya ürün başına adet çıkarılamaz. [Ürün ölçümlerini](../integrations/observability.md) ayrıca tutun.
+**REST v2 işlemleri.** [HTTP ölçümlerinde](../../src/observability/metrics.ts) niyet sorgusu ile tek mesaj okuması `status`, iki iptal yolu `cancel`, teknik doğrulama `validate`, yükleme `asset` olarak sayılır. Şablon keşfi sayaçta `templates`, süre histogramında `capabilities` altında yer alır. Yönetim işlemleri `library` ve ayrı `template_library_duration_seconds` histogramını kullanır. Bu toplamlardan sürüm veya ürün başına adet çıkarılamaz. [Ürün ölçümlerini](../integrations/observability.md) ayrıca tutun.
 
 [Dosya karantinası uyarısı](../../observability/prometheus/rules.yml) yalnız güncel ölçümde süresi dolmamış en eski bekleyen dosyanın yaşı 30 saniye boyunca 300 saniyenin üzerinde kalırsa tetiklenir. Ölçüm güncelliğini ayrıca izleyin.
 

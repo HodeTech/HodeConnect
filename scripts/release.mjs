@@ -157,7 +157,6 @@ const panelAssets = [
   "staff/usage.js",
   "staff/studio.js",
   "staff/applications.js",
-  "staff/editor.js",
   "staff/style.css",
 ];
 const metadata = [
@@ -177,8 +176,6 @@ const metadata = [
   "db/staff/roles.sql",
   "db/staff/recover.sql",
   "db/staff/reinstate.sql",
-  "contracts/templates.openapi.yaml",
-  "contracts/openapi.console.overlay.yaml",
   "contracts/catalog/console.json",
   "contracts/examples/ses-test-route.json",
   "contracts/examples/ses-sandbox-route.json",
@@ -187,6 +184,16 @@ const metadata = [
   "contracts/catalog/uptimefinch.lock.json",
 ];
 function manifest(files) {
+  check(
+    !Object.keys(files).some(
+      (name) =>
+        name.startsWith("dist/test/") || name === "dist/src/api/library.js",
+    ),
+  );
+  check(
+    typeof files["dist/src/api/http.js"] === "string" &&
+      typeof files["dist/src/runtime.js"] === "string",
+  );
   for (const key of [
     "dist/src/main.js",
     "dist/src/staff/main.js",
@@ -348,6 +355,11 @@ function validate(bytes, proof, expected, now, reference) {
   phase = "comparison with revision build";
   check(bytes.equals(reference));
   phase = "fixture and inventory checks";
+  const paths = JSON.parse(artifact.files["contracts/v2.openapi.json"]).paths;
+  check(
+    paths["/v2/messages"]?.post &&
+      Object.keys(paths).every((path) => path.startsWith("/v2/")),
+  );
   for (const file of examples(artifact.files))
     check(JSON.parse(artifact.files[file])?.template?.key);
   check(
@@ -446,7 +458,7 @@ function rehearse(allowDirty) {
     "db/012.sql",
     "db/reports.sql",
     "dist/src/main.js",
-    "contracts/openapi.console.overlay.yaml",
+    "dist/src/api/http.js",
     "contracts/catalog/console.json",
     "contracts/examples/ses-test-route.json",
     "contracts/examples/ses-sandbox-route.json",

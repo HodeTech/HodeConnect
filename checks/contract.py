@@ -41,8 +41,23 @@ def check_v2_example(schema, value):
 for value in v2["components"]["schemas"]["Submission"]["examples"]:
     check_v2_example("Submission", value)
 
-for guide in ("v2", "template-library"):
-    content = (root / "docs/integrations" / (guide + ".md")).read_text().split("## v1 kütüphanesi")[0]
+for path, endpoint in v2["paths"].items():
+    if not path.startswith("/v2/"):
+        raise ValueError("Unexpected product API path " + path)
+    body = endpoint.get("post", {}).get("requestBody")
+    if body:
+        media = body["content"][JSON_MEDIA]
+        for example in media.get("examples", {}).values():
+            check_v2_example(media["schema"]["$ref"].split("/")[-1], example["value"])
+
+guides = root / "docs/integrations"
+for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.md",
+             root / "docs/application-api.md", root / "docs/README.md"]:
+    content = path.read_text()
+    if re.search(r"\bv1\b|contracts/(?:templates\.)?openapi\.yaml|--probe-v2", content, re.I):
+        raise ValueError(f"Retired product API in {path}")
+    if path.stem not in ("v2", "template-library", "identity", "billing", "monitoring"):
+        continue
     for block in MarkdownIt().parse(content):
         if block.type != "fence":
             continue
@@ -186,30 +201,18 @@ for field in ("sender", "to", "template", "expiresAt"):
     del changed[field]
     accepts("Submission", changed, False)
 
-guide = (root / "docs/application-api.md").read_text()
-request, response = [block.split("\n\n", 1)[1] for block in re.findall(r"```http\n(.*?)\n```", guide, re.S)]
-if json.loads(request) != fixtures["renewal"]:
-    raise ValueError("The guide and the renewal example disagree")
-receipt = json.loads(response)
-accepts("Message", receipt)
-accepts("Message", dict(receipt, to=fixtures["login"]["to"]), False)
-accepts("Event", {"eventId": "evt_0123456789abcdef", "kind": "admission",
-                  "recordedAt": receipt["acceptedAt"], "message": receipt})
-
-
-# Keep the onboarding guide, endpoint responses and schema in step.
-onboarding = (root / "docs/integration.md").read_text()
-cap, login, queued, page = [json.loads(block) for block in re.findall(r"```json\n(.*?)\n```", onboarding, re.S)]
-if login != fixtures["login"]:
-    raise ValueError("Integration guide disagrees with the sign-in fixture")
+# Archived examples remain independently checked for persisted records.
 responses = {}
 for path, method, operation in operations:
     result = operation["responses"]
     payload = (result.get("202") or result["200"])["content"][JSON_MEDIA]
     accepts(payload["schema"]["$ref"].split("/")[-1], payload["example"])
     responses[operation["operationId"]] = payload["example"]
-if [responses[key] for key in ["getCapabilities", "submitMessage", "listEvents"]] != [cap, queued, page]:
-    raise ValueError("Integration guide disagrees with OpenAPI responses")
+queued = responses["submitMessage"]
+page = responses["listEvents"]
+accepts("Message", dict(queued, to=fixtures["login"]["to"]), False)
+accepts("Event", {"eventId": "evt_0123456789abcdef", "kind": "admission",
+                  "recordedAt": queued["acceptedAt"], "message": queued})
 alert = responses["listTemplates"]["templates"][0]
 visible = fixtures["copies"]
 if alert["sender"] != visible["sender"] or alert["owner"] != "/".join(
@@ -239,4 +242,4 @@ for path in [*sorted(root.glob("*.md")), *sorted((root / "docs").rglob("*.md"))]
             if root not in target.parents or not target.is_file():
                 raise ValueError(f"Missing or external file in {path.name}: {url}")
             links += 1
-print(f"OpenAPI, {len(fixtures)} fixtures, {len(invalid)+6} invalid cases, {len(responses)} responses, both guides and {links} local links passed")
+print(f"OpenAPI, {len(fixtures)} fixtures, {len(invalid)+6} invalid cases, {len(responses)} responses, REST v2 guides, console requests and {links} local links passed")

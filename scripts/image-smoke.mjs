@@ -9,9 +9,13 @@ import "./dist/src/staff/oidc.js";
 import "./dist/src/staff/keycloak.js";
 import "./dist/src/staff/work.js";
 import "./dist/src/api/openapi.js";
-import "./dist/src/api/library.js";
+import "./dist/src/api/http.js";
 assert.ok(
-  process.getuid() > 0 && !existsSync("scripts") && !existsSync("test"),
+  process.getuid() > 0 &&
+    !existsSync("dist/test") &&
+    !existsSync("dist/src/api/library.js") &&
+    !existsSync("scripts") &&
+    !existsSync("test"),
 );
 function checkAsset(path) {
   const entry = lstatSync(path);
@@ -46,7 +50,6 @@ try {
     new Set([
       "/",
       "/applications.js",
-      "/editor.js",
       "/portal.css",
       "/portal.js",
       "/shell.js",

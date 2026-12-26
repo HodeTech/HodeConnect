@@ -4,7 +4,7 @@ import { parse } from "yaml";
 import { request } from "../dist/src/messaging/submission.js";
 import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
 import { definition, direct } from "../dist/src/messaging/content.js";
-const v1 = parse(readFileSync("contracts/openapi.yaml", "utf8")).components;
+const shared = parse(readFileSync("contracts/openapi.yaml", "utf8")).components;
 const schema = (s) => {
   const out = z.toJSONSchema(s, { io: "input", unrepresentable: "any" });
   delete out.$schema;
@@ -45,7 +45,7 @@ submission.allOf = [
   },
 ];
 const key = {
-  ...v1.parameters.IdempotencyKey,
+  ...shared.parameters.IdempotencyKey,
   description:
     "Opaque per-intent key. Reuse the original key and body only within the retentionDays window reported by capabilities.",
 };
@@ -53,7 +53,7 @@ const scope = {
   name: "X-HodeConnect-Expected-Scope",
   in: "header",
   required: true,
-  schema: v1.schemas.Scope,
+  schema: shared.schemas.Scope,
 };
 const slug = submission.properties.template.properties.key;
 const subId = { type: "string", pattern: "^sub_[a-zA-Z0-9_-]{24}$" };
@@ -81,15 +81,15 @@ const selection = {
 };
 const receipt = object({
   id: subId,
-  acceptedAt: v1.schemas.Time,
-  expiresAt: v1.schemas.Time,
+  acceptedAt: shared.schemas.Time,
+  expiresAt: shared.schemas.Time,
   selection: ref("Selection"),
   recipients: {
     ...array(
       object({
         role: { enum: ["to", "cc", "bcc"] },
         index: { type: "integer", minimum: 0 },
-        messageId: v1.schemas.MessageId,
+        messageId: shared.schemas.MessageId,
         state: { enum: ["scheduled", "queued", "suppressed"] },
         revision: { const: 1 },
       }),
@@ -105,7 +105,7 @@ const boolean = { type: "boolean" };
 const queryFields = schema(catalogQuery).properties;
 const catalog = object(
   {
-    scope: v1.schemas.Scope,
+    scope: shared.schemas.Scope,
     templates: array(
       object(
         {
@@ -203,10 +203,10 @@ const data = {
   },
   paths: {},
 };
-// Bundle the reachable v1 response components for offline consumers.
+// Inline the shared response components for offline consumers.
 function bundle(name) {
   if (Object.hasOwn(data.components.schemas, name)) return;
-  const entry = v1.schemas[name];
+  const entry = shared.schemas[name];
   if (!entry) throw new Error("Missing response " + name);
   data.components.schemas[name] = entry;
   for (const [, child] of JSON.stringify(entry).matchAll(
@@ -256,7 +256,7 @@ function add(path, id, right, res, body, params = []) {
     entry.responses[200].headers = {
       "X-HodeConnect-Probe": {
         description: "UUID issued for pending and echoed on completion",
-        schema: v1.parameters.Probe.schema.oneOf[1],
+        schema: shared.parameters.Probe.schema.oneOf[1],
       },
     };
   data.components.responses = { Error: entry.responses.default };
@@ -277,7 +277,7 @@ add(
   object(
     {
       apiVersion: { const: 2 },
-      scope: v1.schemas.Scope,
+      scope: shared.schemas.Scope,
       credentialExpiresAt: { type: "string", format: "date-time" },
       policyRevision: number,
       rights: {
@@ -323,7 +323,7 @@ add(
   undefined,
   [
     {
-      ...v1.parameters.Probe,
+      ...shared.parameters.Probe,
       description:
         "Start with pending, then repeat capabilities with the returned UUID using the same credential.",
     },
@@ -400,7 +400,7 @@ add(
   "Intent",
 );
 add("messages/{id}", "status", "messages.read", common("Message"), undefined, [
-  param("id", v1.schemas.MessageId),
+  param("id", shared.schemas.MessageId),
 ]);
 add(
   "messages/{id}/cancel",
@@ -408,12 +408,31 @@ add(
   "messages.cancel",
   common("Message"),
   undefined,
-  [param("id", v1.schemas.MessageId)],
+  [param("id", shared.schemas.MessageId)],
 );
 add("events", "events", "events.read", common("EventPage"), undefined, [
-  query("after", v1.schemas.Cursor),
+  query("after", shared.schemas.Cursor),
   { name: "limit", in: "query", schema: { ...number, maximum: 100 } },
 ]);
+const meta = JSON.parse(readFileSync("contracts/v2.console.json", "utf8"));
+data["x-hodeconnect-console"] = meta.common;
+for (const methods of Object.values(data.paths))
+  for (const op of Object.values(methods)) {
+    const { summary, description, examples, ...docs } =
+      meta.operations[op.operationId];
+    const guide = docs["x-hodeconnect-console"];
+    Object.assign(op, { summary, description, "x-hodeconnect-console": guide });
+    if (examples) {
+      const values =
+        typeof examples === "string"
+          ? meta.operations[examples].examples
+          : examples;
+      op.requestBody.content["application/json"].examples = values;
+      guide.examples = Object.fromEntries(
+        Object.entries(values).map(([id, item]) => [id, item.summary]),
+      );
+    }
+  }
 const file = "contracts/v2.openapi.json";
 const output =
   JSON.stringify(data, null, 2).replaceAll(

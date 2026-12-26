@@ -36,7 +36,7 @@ import {
   type App,
 } from "../src/access/registry.js";
 import { iso } from "../src/messages/model.js";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import { Traffic } from "../src/api/traffic.js";
 import { Store } from "../src/storage/store.js";
 import { intakeHeartbeat } from "../src/storage/gate.js";
@@ -571,27 +571,31 @@ test(
       { HC_MODE: "intake" },
       { HC_MASTER: "unexpected" },
     ]) {
-      const failed = spawnSync(process.execPath, ["dist/src/main.js"], {
-        env: {
-          HC_PRIVATE: "yes",
-          HC_REGISTRY: join(dir, "registry"),
-          HC_MODE: "api",
-          HC_SECRETS_DIR: join(dir, "api"),
-          HC_API_TLS_DIR: dir,
-          HC_PORT: "0",
-          HC_EPOCH: "1",
-          ...override,
+      const failed = spawnSync(
+        process.execPath,
+        ["dist/test/retired/main.js"],
+        {
+          env: {
+            HC_PRIVATE: "yes",
+            HC_REGISTRY: join(dir, "registry"),
+            HC_MODE: "api",
+            HC_SECRETS_DIR: join(dir, "api"),
+            HC_API_TLS_DIR: dir,
+            HC_PORT: "0",
+            HC_EPOCH: "1",
+            ...override,
+          },
+          encoding: "utf8",
+          timeout: 10000,
         },
-        encoding: "utf8",
-        timeout: 10000,
-      });
+      );
       assert.equal(failed.status, 1);
       assert.match(failed.stderr, /startup failed/);
       assert(!failed.stderr.includes("unexpected"));
     }
     assert.deepEqual(await scoped(api, app, "select scope from hm_stream"), []);
     const run = (role: "api" | "worker") => {
-      const proc = spawn(process.execPath, ["dist/src/main.js"], {
+      const proc = spawn(process.execPath, ["dist/test/retired/main.js"], {
         env: {
           HC_PRIVATE: "yes",
           HC_REGISTRY: join(dir, "registry"),

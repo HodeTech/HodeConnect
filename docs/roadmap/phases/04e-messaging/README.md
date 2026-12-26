@@ -1,5 +1,7 @@
 # M4e · Ortak iletişim altyapısı ve esnek e-posta
 
+**27 Aralık 2026 · M4e-01, 08, 13, 16, 17.** [Tek etkin ürün API’si](qualification.md#tek-ürün-apisi) REST v2 oldu. [Entegrasyon standardı](../../../integrations/README.md) ve [API konsolu](../../../integration.md) aynı sözleşmeyi kullanır. Önceki incelemelerdeki birlikte çalışma hedefi kapatıldı. Üretim ve bağımsız saha kanıtları açık.
+
 **26 Aralık 2026 · Yerel uygulama ve doğrulama.** İlk hedef, HodeConnect’in hiç tanımadığı bir uygulamanın kendi dilinde ve kendi verileriyle ilk işlemsel e-postasını gönderebilmesidir. Yeni uygulama, yeni bildirim türü, profil, alan, dil veya tasarım için HodeConnect kaynak kodunda değişiklik, SQL ile elle kayıt ya da yeni imaj derleme gerekmemeli. [Entegrasyon standardı](../../../integrations/README.md) iki sürümü ayırır. Aşağıdaki hedefleri [yerel kapsam ve açık kabul koşullarıyla](qualification.md#yerel-sonuçlar) birlikte okuyun.
 
 [Karar 0019](../../../decisions/0019-common-messaging.md) · [Kısıtların incelemesi](foundation.md) · [İçerik ve editör](content.md) · [API örnekleri ve teslimat](delivery.md) · [Kurulum ve işletim](experience.md) · [Kullanım raporları ve isteğe bağlı kotalar](usage.md) · [Geçiş ve doğrulama](qualification.md) · [T61–85](../../acceptance.md#m4e-plan)
@@ -26,7 +28,7 @@
 
 | Sıra | Görevler | Birlikte teslim edilecek sonuç | Sonraki adımdan önce |
 | --- | --- | --- | --- |
-| 1 | 01–03 | İki kapsamda çalışan v1, hiç şablonu olmayan v2 uygulama kaydı, yetki keşfi ve geri alınabilir veri geçişi | Aynı adları paylaşan uygulamalar birbirinin kaydını göremez. Eski iş ve makbuzlar korunur |
+| 1 | 01–03 | İki bağımsız kapsam, şablonsuz uygulama kaydı, yetki keşfi ve geri alınabilir veri geçişi | Aynı adları paylaşan uygulamalar birbirinin kaydını göremez. Eski iş ve makbuzlar korunur |
 | 2 | 04–07 | Önce hazır metin ve HTML taşıma. Ardından isteğe bağlı tipler, diller, marka, editör ve sürümlü yayın | Taslak, önizleme ve yayımlanan çıktı uyumlu. İptal edilmiş içerik kullanılamaz |
 | 3 | 08–11 | v2 kabul, kayıp yanıt sorgusu, alıcılar, zamanlama, kuyruk, olay, maliyet ve isteğe bağlı kota | Eşzamanlı denemede bir niyet, alıcı başına bir kayıt. Karışık sonuçlar uzlaşır |
 | 4 | 12–15 | Kullanım raporları, yönetilebilir kurallar, mevcut portal ve konsolda kurulum, aynı altyapıda bağımsız uygulamalar, izleme ve müdahale | İki kapsam birlikte çalışır, biri durduğunda diğeri ilerler. Üçüncü uygulama rehberle eklenir |
@@ -36,7 +38,7 @@
 
 | ID | Durum | Teslimat ve sorumlu | Senaryolar | Plan ve kanıt yeri |
 | --- | --- | --- | --- | --- |
-| M4e-01 | local | API ve ürün. Sınırlama envanteri, v1 uyumluluk tabanı, v2 zarfı, çözülen yetenekler ve hata sözlüğü | T03, T29, T38, T61, T62, T83, T85 | [Sözleşme](foundation.md) |
+| M4e-01 | local | API ve ürün. Sınırlama envanteri, eski yolların kapatılması, v2 zarfı, çözülen yetenekler ve hata sözlüğü | T03, T29, T38, T61, T62, T83, T85 | [Sözleşme](foundation.md) |
 | M4e-02 | local | Platform ve erişim. Kapsam, uygulama ilkeleri, gönderici, marka, yanıt hedefi ve devredilen yetki | T09, T49, T51, T61, T63, T83 | [Politikalar](foundation.md) |
 | M4e-03 | local | Veri ve platform. Sürümlü model, kalıcı izinler, eski veri geçişi, sınıf ve profil ayrımı | T17, T34, T37, T62, T64, T83 | [Veri geçişi](foundation.md) |
 | M4e-04 | local | Şablon ve API. Uygulamanın tanımladığı sözleşme, değişken şeması, uyumluluk ve bağımsız içerik sürümleri | T29, T33, T64, T65 | [Şablon](content.md) |
@@ -51,14 +53,14 @@
 | M4e-13 | local | UX ve entegrasyon. Kurulum sihirbazı, geliştirici konsolu, örnek istemciler ve sentetik posta kutusu | T50, T58, T69, T74, T83, T84 | [Deneyim](experience.md) |
 | M4e-14 | blocked | Altyapı ve erişim. Tek kurulumdan çok uygulama işletimi, özel ağ, kimlik, bağımsız durdurma ve devir | T52, T54, T59, T63, T75 | [İşletim](experience.md) |
 | M4e-15 | local | Destek, finans ve operasyon. Teslimat geçmişi, ölçümler, uyarılar ve gider uzlaştırması | T13, T23, T27, T28, T72, T73, T76 | [Tanı](experience.md) |
-| M4e-16 | blocked | Test, UX ve operasyon. Bağımsız entegrasyon, çalıştırılan rehber örnekleri, yük, sürüm birlikte çalışması ve yalıtılmış kurtarma | T16, T17, T60, T62, T74, T77, T80, T82, T83, T84, T85 | [Doğrulama](qualification.md) |
+| M4e-16 | blocked | Test, UX ve operasyon. Bağımsız entegrasyon, çalıştırılan rehber örnekleri, yük, tek etkin sözleşme ve yalıtılmış kurtarma | T16, T17, T60, T62, T74, T77, T80, T82, T83, T84, T85 | [Doğrulama](qualification.md) |
 | M4e-17 | blocked | Yayın ve ürün. Geçiş paketi, tanımlı yetenekler, kontrollü açılış, geri alma ve kanıt teslimi | T14, T19, T35, T75, T77, T78 | [PR 7, Sonar ve saha ayrımı](review-7.md) |
 
 ## Sıra ve sorumluluk sınırları
 
 - **Giriş** için [M1](../01-rest/README.md), [M2](../02-hardening/README.md), [M2b](../02b-observability/README.md) ve [M2c](../02c-catalog/README.md) yerel kanıtlarını, M4c panelini ve M4d özel bağlantı provasını esas al. M4e geliştirmesi dış koşullar beklenirken sentetik olarak ilerleyebilir.
 - **Faz çıkışı** için iki yalıtılmış test ortamında aynı sürüm, bağımsız ekip deneyi, T61–85 kanıtları ve sahiplerin incelemesi gerekir. [M4d](../04d-application-access/README.md) ile ortak testleri aynı sürüm ve ortam eşleşiyorsa yeniden kullan. Teknik kabul gerçek trafik izni vermez.
-- **Canlı kullanım** için v2 adayı ayrıca M0, M2, M2b, M2c, [M3](../03-ses/README.md) ve M4d saha kontrollerinden geçer. [M4](../04-rollout/README.md) gerçek ürün geçişini yürütür. v1 saha planı bağımsız kalır. M4e’nin çıkışı M4’ün gerçek gönderimine bağlı tutulmaz.
+- **Canlı kullanım** için v2 adayı ayrıca M0, M2, M2b, M2c, [M3](../03-ses/README.md) ve M4d saha kontrollerinden geçer. [M4](../04-rollout/README.md) gerçek ürün geçişini yürütür. M4e’nin çıkışı M4’ün gerçek gönderimine bağlı tutulmaz.
 - **Sonraki işler** için [M5](../05-portability/README.md) ikinci gerçek sağlayıcıyı, [M6](../06-service-mail/README.md) iş alanına özel geçişleri, toplu öğeleri, webhook’ları ve SMS değerlendirmesini, [M7](../07-campaigns/README.md) kampanyaları, [M8](../08-conversations/README.md) gelen postayı, [M9](../09-external/README.md) dış müşteri kararını izler. İzinli işlem e-postasının yeni bir adı veya dili olması tek başına yeni bir faz gerektirmez.
 
 Her adımın uygulama commit’inden sonra iki ayrı inceleme turu yapılır. İlk tur sözleşme, veri, sınır ve hataları, ikinci tur yeni gözlerle kullanıcı akışını, regresyonu ve geri dönüşü de inceler. Doğrulanan düzeltmeler ve yeniden denemeler aynı [geliştirme kaydına](../../../engineering/change-template.md) eklenir. Bir ihlalde yeni kabulü ve etkilenen devirleri durdur, geri bildirim ve incelemeyi sürdür, [geri dönüş sırasını](qualification.md) uygula.

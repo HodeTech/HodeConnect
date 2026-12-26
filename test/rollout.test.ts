@@ -15,7 +15,7 @@ import {
   digest,
 } from "../src/access/registry.js";
 import { submission, validTemplateList } from "../src/api/openapi.js";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import { iso, type Message, type Event } from "../src/messages/model.js";
 import { dispatch } from "../src/delivery/worker.js";
 import { Sink } from "../src/delivery/sink.js";

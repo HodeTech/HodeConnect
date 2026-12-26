@@ -10,22 +10,13 @@ async function check() {
     HC_TOKEN_FILE: file,
     HC_MAIL_TLS_DIR: dir,
   } = process.env;
-  const [profile, key, version, locale, contentId, ...extra] =
-    process.argv.slice(2);
-  const probe =
-    (profile === "--probe" || profile === "--probe-v2") &&
-    process.argv.length === 3;
+  const [action, ...extra] = process.argv.slice(2);
   if (
     !origin ||
     !scope ||
     !file ||
-    (!probe &&
-      (!profile ||
-        !key ||
-        !version ||
-        !/^[1-9]\d*$/.test(version) ||
-        !locale ||
-        extra.length))
+    extra.length ||
+    (action && action !== "--probe")
   )
     throw new Error("Invalid connection check");
   const mail = createMailClient({
@@ -40,45 +31,39 @@ async function check() {
       },
     }),
   });
-  if (probe) {
-    console.log(
-      JSON.stringify(
-        await (profile === "--probe-v2" ? mail.v2.probe() : mail.probe()),
-      ),
-    );
+  if (action) {
+    console.log(JSON.stringify(await mail.v2.probe()));
     return;
   }
-  const { scopes, credentialExpiresAt, limitPerMinute, recipientLimitPerHour } =
-    await mail.capabilities();
-  const expiration = Date.parse(credentialExpiresAt);
-  if (
-    !scopes.includes("messages.write") ||
-    !Number.isFinite(expiration) ||
-    expiration <= Date.now()
-  )
-    throw new Error("Invalid connection check");
-  const entry = await mail.template(
-    profile!,
-    key!,
-    Number(version),
-    locale!,
-    contentId,
-  );
+  const {
+    apiVersion,
+    scope: confirmed,
+    rights,
+    policyRevision,
+    content,
+    credentialExpiresAt,
+    copies,
+    schedule,
+    assets,
+    validitySeconds,
+    quota,
+  } = await mail.v2.capabilities();
+  if (Date.parse(credentialExpiresAt) <= Date.now())
+    throw new Error("Expired credential");
   console.log(
     JSON.stringify(
       {
-        scope,
-        profile,
-        key,
-        version: Number(version),
-        locale,
-        content: entry.content,
-        schedule: entry.schedule,
-        maxCopiesPerList: entry.maxCopiesPerList,
-        required: entry.variables.required,
-        limitPerMinute,
-        recipientLimitPerHour,
+        apiVersion,
+        scope: confirmed,
+        rights,
+        policyRevision,
+        content,
         credentialExpiresAt,
+        copies,
+        schedule,
+        assets,
+        validitySeconds,
+        quota,
       },
       null,
       2,
@@ -98,7 +83,7 @@ try {
           retryAfter: error.retryAfter,
           receipt: error.receipt,
         })
-      : "Erişim veya şablon doğrulanamadı. Bağlantı ayarlarını ve etkin yayını denetleyin. Kullanım · pnpm mail:check profil anahtar sürüm dil [içerik-kimliği]",
+      : "Bağlantı doğrulanamadı. Keşif için pnpm mail:check, panelden başlatılan denetim için pnpm mail:check --probe çalıştırın.",
   );
   process.exitCode = 1;
 }

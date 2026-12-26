@@ -5,7 +5,7 @@
 ## Etki
 
 - [008](../../../../db/008.sql) ve [roller](../../../../db/roles.sql) kapsamlı, eklemeli içerik ve işlem geçmişini, kuyruk bağlarını ve bekleyen iş indeksini getirir. [Başlangıç](../../../../src/storage/library.ts) ürünleri değişmez ilk sürüm olarak yükler. Katalog kullanmayan pilot aynı şekilde çalışır.
-- [Yönetim sözleşmesi](../../../../contracts/templates.openapi.yaml), [HTTP](../../../../src/api/library.ts) ve [işlem kuralları](../../../../src/storage/editor.ts) ayrı geliştirme yetkisiyle çalışır. [Kaynak kontrolü](../../../../src/messages/library.ts) iki dili ve [gönderim şemasını](../../../../contracts/openapi.yaml) bağlar. Yeni sürüm her iki metni aynı satırda tutar. [İstemci etkisi ve örnek](../../../integrations/template-library.md) seçim ve çakışma adımlarını gösterir.
+- [Yönetim sözleşmesi](../../../../contracts/templates.openapi.yaml), [HTTP](../../../../test/retired/library.ts) ve [işlem kuralları](../../../../src/storage/editor.ts) ayrı geliştirme yetkisiyle çalışır. [Kaynak kontrolü](../../../../src/messages/library.ts) iki dili ve [gönderim şemasını](../../../../contracts/openapi.yaml) bağlar. Yeni sürüm her iki metni aynı satırda tutar. [İstemci etkisi ve örnek](../../../integrations/template-library.md) seçim ve çakışma adımlarını gösterir.
 - [Kabul](../../../../src/storage/admission.ts) tekilleştirmeden sonra etkin sürümü bir sorguyla bulur. [İşçi](../../../../src/storage/dispatch.ts) sabit sürümü birincil anahtarla yükler. Kapatma, iptal ve son teslimat kontrolü aynı kapsam kilidini kullanır. Arayüzdeki şablon kartı seçili yayını isteğe ekler. [Saklama](../../../engineering/data.md) ve [kurtarma](../../../runbooks/recovery.md) sürüm ve kapatma kayıtlarını da kapsar.
 
 ## Kanıt ve sınırlar

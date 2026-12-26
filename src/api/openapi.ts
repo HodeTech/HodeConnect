@@ -15,7 +15,7 @@ import {
 } from "../messages/model.js";
 import { parse } from "yaml";
 
-// Compile the same OpenAPI schemas that clients use. No coercion or property stripping.
+// Frozen record and catalog schemas. Product endpoints use the messaging module.
 const spec = parse(
   readFileSync(
     new URL("../../../contracts/openapi.yaml", import.meta.url),

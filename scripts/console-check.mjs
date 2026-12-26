@@ -46,29 +46,30 @@ try {
     );
     await page.goto(origin);
     await page.waitForSelector("#run:enabled");
-    assert.equal(await page.locator("nav button").count(), 6);
+    assert.equal(await page.locator("nav button").count(), 11);
     await page.click("#openGuide");
     await page.waitForSelector("#closeGuide:focus");
     await page.keyboard.press("Tab");
     assert.equal(await page.locator("#guideBody:focus").count(), 1);
     await page.keyboard.press("Escape");
     await page.waitForSelector("#guide", { state: "hidden" });
-    await page.click('[data-op="listTemplates"]');
+    await page.click('[data-op="validate"]');
     await page.click("#run");
-    const card = page
-      .locator(".template-card")
-      .filter({ hasText: "monitor-change" })
-      .filter({ hasText: "tr-TR" });
-    await card.getByText("CC/BCC ile hazırla").click();
+    await page.waitForSelector("#metrics .success");
+    assert.equal(JSON.parse(await page.textContent("#result")).valid, true);
+    await page.click('[data-op="submit"]');
+    await page.selectOption("#example", "copies");
     const payload = JSON.parse(await page.inputValue("#json"));
-    assert.equal(payload.template.content.id, "sample-alerts-1");
-    assert.equal(payload.channel, "email");
-    assert(payload.to.cc && payload.to.bcc);
+    assert(
+      payload.to.length === 1 &&
+        payload.cc.length === 1 &&
+        payload.bcc.length === 1,
+    );
     // A validation failure must stop before transport and leave the draft editable.
     const intent = await page.inputValue("#intent");
     let sent = 0;
     page.on("request", (req) => {
-      if (req.url() === origin + "/v1/messages") sent++;
+      if (req.url() === origin + "/v2/messages") sent++;
     });
     await page.click('[data-view="headers"]');
     await page.fill("#intent", "short");
@@ -82,7 +83,7 @@ try {
     await page.click("#beforeExample");
     await page.click("#paramTab");
     await page.route(
-      origin + "/v1/messages",
+      origin + "/v2/messages",
       (route) =>
         route.fulfill({ status: 502, json: { code: "demo_unavailable" } }),
       { times: 1 },
@@ -99,14 +100,14 @@ try {
       asked = true;
       return d.dismiss();
     });
-    await page.selectOption("#example", "login");
+    await page.selectOption("#example", "html");
     assert(asked);
     assert.deepEqual(await fields(), original);
     await page.click("#run");
     await page.waitForSelector("#actions select");
     assert.deepEqual(await fields(), original);
     const result = JSON.parse(await page.textContent("#result"));
-    assert.equal(result.copies.bcc.length, 1);
+    assert.equal(result.recipients.filter((r) => r.role === "bcc").length, 1);
     assert.equal(sent, 2, "One simulated 502 followed by one sink submission");
     assert(!JSON.stringify(result).includes("@"));
     assert.match(await page.textContent("#variables"), new RegExp(result.id));
@@ -116,12 +117,15 @@ try {
       ),
       "Overflow at " + width,
     );
-    await page.selectOption("#actions select", result.copies.bcc[0].id);
+    await page.selectOption(
+      "#actions select",
+      result.recipients.find((r) => r.role === "bcc").messageId,
+    );
     await page.getByText("Durumu sorgula", { exact: true }).click();
     await page.waitForSelector("#metrics .success");
     assert.equal(
       JSON.parse(await page.textContent("#result")).id,
-      result.copies.bcc[0].id,
+      result.recipients.find((r) => r.role === "bcc").messageId,
     );
     assert.equal(await page.locator("output#metrics").count(), 1);
     await page.click('[data-view="meta"]');
@@ -129,7 +133,7 @@ try {
     await page.click('[data-view="body"]');
     assert.equal(
       JSON.parse(await page.textContent("#result")).id,
-      result.copies.bcc[0].id,
+      result.recipients.find((r) => r.role === "bcc").messageId,
     );
     assert.equal(
       await page.getByRole("region", { name: "Sunucu yanıtı" }).count(),
