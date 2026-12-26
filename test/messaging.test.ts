@@ -363,3 +363,14 @@ test("attachments stay quarantined across scanner outages", async (t) => {
     "ready",
   );
 });
+import { releaseArtifacts } from "../src/delivery/canary.js";
+test("direct transport proof binds application and policy with no synthetic template", async (t) => {
+  const { app } = await setup(t);
+  assert.notEqual(
+    releaseArtifacts(app),
+    releaseArtifacts({
+      ...app,
+      messaging: { ...app.messaging!, copies: false },
+    }),
+  );
+});

@@ -10,6 +10,9 @@ export function scan(bytes: Buffer) {
     const child = spawn("/usr/bin/clamscan", ["--no-summary", "-"], {
       stdio: ["pipe", "ignore", "ignore"],
       timeout: 15000,
+      killSignal: "SIGKILL",
+      // A file scanner never needs service credentials or database settings.
+      env: { LANG: "C" },
     });
     child.once("error", reject);
     child.once("close", (code) => {
@@ -30,6 +33,7 @@ export async function inspect(
   const s = scope(app);
   async function scoped(sql: string, args: unknown[]) {
     const db = await pool.connect();
+    let discard = false;
     try {
       await db.query("begin");
       await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
@@ -37,10 +41,14 @@ export async function inspect(
       await db.query("commit");
       return result.rows[0];
     } catch (err) {
-      await db.query("rollback");
+      try {
+        await db.query("rollback");
+      } catch {
+        discard = true;
+      }
       throw err;
     } finally {
-      db.release();
+      db.release(discard);
     }
   }
   const row = await scoped(

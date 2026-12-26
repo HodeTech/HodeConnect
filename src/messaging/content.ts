@@ -165,6 +165,7 @@ export const ref = z.strictObject({
   contractVersion: z.int().positive().max(2147483647),
   contentVersion: z.int().positive().max(2147483647).optional(),
   locale: locale.optional(),
+  exactLocale: z.boolean().optional(),
   variables: z.record(field, z.unknown()),
 });
 function bad(at: string): never {
@@ -220,10 +221,25 @@ function value(spec: Spec, v: unknown, lang: string, at: string): unknown {
         v > (spec.maximum ?? Infinity)
       )
         bad(at);
-      return new Intl.NumberFormat(
-        lang,
-        spec.currency ? { style: "currency", currency: spec.currency } : {},
-      ).format(v / 10 ** (spec.scale ?? 0));
+      // Convert minor units with decimal exponent notation to avoid rounding
+      // a large integer during binary division before Intl sees it.
+      const scale = spec.scale;
+      if (scale !== undefined && !Number.isSafeInteger(v)) bad(at);
+      const formatter = new Intl.NumberFormat(lang, {
+        ...(spec.currency
+          ? { style: "currency", currency: spec.currency }
+          : {}),
+        ...(scale !== undefined
+          ? { maximumFractionDigits: scale, minimumFractionDigits: scale }
+          : !spec.currency
+            ? { maximumSignificantDigits: 17 }
+            : {}),
+      });
+      return formatter.format(
+        scale === undefined
+          ? v
+          : ((String(v) + "e-" + scale) as Intl.StringNumericLiteral),
+      );
   }
 }
 function get(input: unknown, key: string) {
@@ -338,8 +354,20 @@ function canonical<T>(map: Record<string, T>) {
   }
   return result;
 }
+function containsNul(v: unknown): boolean {
+  if (typeof v === "string") return v.includes("\0");
+  return (
+    v !== null &&
+    typeof v === "object" &&
+    Object.entries(v).some(
+      ([key, item]) => key.includes("\0") || containsNul(item),
+    )
+  );
+}
 export function design(raw: unknown) {
   const d = parse(definition, raw);
+  // PostgreSQL jsonb cannot persist NUL. Do not accept an unsavable preview.
+  if (containsNul(d)) bad("/definition");
   checkSpec(d.variables);
   d.translations = canonical(d.translations);
   if (d.fallbacks) d.fallbacks = canonical(d.fallbacks);
@@ -360,9 +388,10 @@ export function design(raw: unknown) {
 }
 export function compose(d: Design, request: z.output<typeof ref>) {
   const requested = request.locale ?? d.defaultLocale;
-  const lang = [requested, ...(d.fallbacks?.[requested] ?? [])].find((l) =>
-    Object.hasOwn(d.translations, l),
-  );
+  const lang = [
+    requested,
+    ...(request.exactLocale ? [] : (d.fallbacks?.[requested] ?? [])),
+  ].find((l) => Object.hasOwn(d.translations, l));
   if (!lang) throw new Problem(422, "locale_unavailable", "/template/locale");
   const tr = d.translations[lang]!;
   const vars = value(
@@ -395,7 +424,7 @@ export function compose(d: Design, request: z.output<typeof ref>) {
   const lines: string[] = [],
     blocks: string[] = [];
   const brand = d.brand;
-  if (brand)
+  if (brand && (tr.blocks || tr.html))
     blocks.push(
       '<header style="color:' +
         brand.color +
@@ -448,7 +477,7 @@ export function compose(d: Design, request: z.output<typeof ref>) {
       );
     }
   }
-  const markup = tr.html ? subst(tr.html, true) : blocks.join("");
+  const markup = blocks.join("") + (tr.html ? subst(tr.html, true) : "");
   const result = parse(direct, {
     subject,
     locale: lang,

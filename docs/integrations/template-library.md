@@ -4,6 +4,8 @@
 
 **0.7.0 · 26 Aralık 2026** · Bu rehberde `sample / backend` uygulaması için Türkçe ve İngilizce bir hizmet uyarısı hazırlayıp önizleyecek, yayımlayacak ve gönderim isteğinde seçeceksin. Panel ve API aynı işi yapmanın iki yoludur. Örnekler geçici geliştirme ortamındadır.
 
+**API sürümü.** Bu örnekler REST v1 içindir. Kendi parametrelerinizi, dillerinizi ve bağımsız sözleşmelerinizi tanımlamak için [v2 şablon akışını](v2.md#isteğe-bağlı-şablonlar) inceleyin. v2 doğrudan içerik yolunda katalog gerekmez.
+
 ## Hangi yolu seçmeliyim?
 
 | İhtiyaç | İzlenecek yol |

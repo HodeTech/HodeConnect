@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { Problem } from "../messages/model.js";
+import { features } from "../delivery/features.js";
 import { opaque, type Vault } from "../access/vault.js";
 import type { Caller } from "../access/registry.js";
 import type { Tx } from "../storage/transaction.js";
@@ -35,6 +36,7 @@ const actions = z.discriminatedUnion("action", [
     definition: z.unknown(),
     variables: ref.shape.variables,
     locale: ref.shape.locale,
+    exactLocale: ref.shape.exactLocale,
   }),
   catalogQuery.extend({ action: z.literal("list") }),
 ]);
@@ -122,6 +124,7 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
       contractVersion: d.contractVersion,
       variables: op.variables,
       locale: op.locale,
+      exactLocale: op.exactLocale,
     });
   }
   const draft = op.action === "draft" ? design(op.definition) : null;
@@ -243,6 +246,8 @@ const asset = z.strictObject({
 });
 export async function upload(t: Tx, c: Caller, vault: Vault, raw: unknown) {
   if (!access(c).assets) throw new Problem(403, "forbidden");
+  if (t.catalog.payload_version !== vault.version)
+    throw new Problem(503, "unavailable");
   const f = parse(asset, raw);
   const bytes = Buffer.from(f.data, "base64");
   const magic = {
@@ -250,7 +255,13 @@ export async function upload(t: Tx, c: Caller, vault: Vault, raw: unknown) {
     "image/jpeg": "ffd8ff",
     "application/pdf": "255044462d",
   };
+  const suffix = {
+    "image/png": /\.png$/i,
+    "image/jpeg": /\.jpe?g$/i,
+    "application/pdf": /\.pdf$/i,
+  };
   if (
+    !suffix[f.type].test(f.name) ||
     !bytes.subarray(0, 8).toString("hex").startsWith(magic[f.type]) ||
     Date.parse(f.expiresAt) <= +t.now
   )
@@ -281,13 +292,19 @@ export async function files(
   if (!access(c).assets) throw new Problem(403, "forbidden");
   const rows = (
     await t.db.query(
-      "select id,payload,version from hm_asset where scope=$1 and id=any($2) and state='ready' and expires>=$3",
-      [t.s, refs.map((r) => r.assetId), expires],
+      // Do not move an oversized batch of encrypted assets into the API.
+      // The encrypted JSON includes base64 and a small metadata envelope.
+      `select id,version,case when sum(octet_length(payload)) over() <= $4
+       then payload end as payload from hm_asset where scope=$1
+       and id=any($2) and state='ready' and expires>=$3`,
+      [t.s, refs.map((r) => r.assetId), expires, features.maxEncodedBytes],
     )
   ).rows;
+  const byId = new Map(rows.map((row) => [row.id, row]));
   return refs.map((r) => {
-    const row = rows.find((x) => x.id === r.assetId);
+    const row = byId.get(r.assetId);
     if (!row) throw new Problem(422, "asset_unavailable", "/attachments");
+    if (!row.payload) throw new Problem(413, "oversized", "/attachments");
     const f = parse(asset, vault.open(t.s, row.id, row.payload, row.version));
     if (r.inline && !f.type.startsWith("image/"))
       throw new Problem(422, "invalid_asset");

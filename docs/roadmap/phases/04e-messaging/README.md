@@ -80,3 +80,5 @@ M4e-03 · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](fou
 **M4e-04 · 26 Aralık 2026.** [Add optional localized designs, encrypted assets and MIME transport](content.md)
 
 M4e-06 · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayfalama düzeltildi](content.md)
+
+M4e-07 · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](content.md)

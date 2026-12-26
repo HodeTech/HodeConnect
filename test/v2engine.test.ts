@@ -105,3 +105,42 @@ test("M4e-06 · repeated static links count against output growth", () => {
     { status: 422 },
   );
 });
+
+test("M4e-05 · scaled amounts preserve precision and exact locale skips the fallback", () => {
+  const amount = design({
+    ...fixture,
+    variables: {
+      ...fixture.variables,
+      properties: { amount: { type: "integer", currency: "USD", scale: 3 } },
+    },
+    fallbacks: { "en-GB": ["en-US"] },
+    translations: { "en-US": { subject: "Receipt", text: "{{amount}}" } },
+  });
+  const request = {
+    ...vars,
+    locale: "en-GB",
+    variables: { amount: Number.MAX_SAFE_INTEGER },
+  };
+  assert.equal(compose(amount, request).text, "$9,007,199,254,740.991");
+  assert.throws(() => compose(amount, { ...request, exactLocale: true }), {
+    status: 422,
+    code: "locale_unavailable",
+  });
+});
+test("M4e-06 · brand survives HTML import and a plain message has no artificial HTML alternative", () => {
+  const brand = { name: "Example", color: "#003300" };
+  const render = (body: object) =>
+    compose(
+      design({
+        ...fixture,
+        brand,
+        translations: { "en-US": { subject: "Hello", ...body } },
+      }),
+      vars,
+    );
+  assert.equal(render({ text: "Plain" }).html, undefined);
+  const html = render({ html: "<p>Body</p>" }).html!;
+  assert.match(html, /Example<\/header><p>Body<\/p>/);
+  assert.throws(() => render({ text: "unsavable\0" }), { status: 422 });
+  assert.equal(render({ text: "literal\\u0000" }).text, "literal\\u0000");
+});
