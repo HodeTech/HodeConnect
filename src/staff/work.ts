@@ -5,6 +5,17 @@ import { X509Certificate } from "node:crypto";
 import { control, ControlConflict, certificateId } from "../access/control.js";
 import { scope, type App } from "../access/registry.js";
 import { Denied } from "./common.js";
+import {
+  period,
+  simulation,
+  usage,
+  applyRules,
+  previewRules,
+} from "./usage.js";
+import { rules } from "../messaging/quota.js";
+import { actions } from "../messaging/library.js";
+import { request } from "../messaging/submission.js";
+import { digest } from "../access/registry.js";
 import { read } from "./report.js";
 const reason = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9]\d{0,11}$/);
 const name = z.string().regex(/^(?:custom\.)?[a-z][a-z0-9-]{0,47}$/);
@@ -12,6 +23,23 @@ const version = z.int().positive().max(2147483647);
 const change = { reason, confirm: z.string() };
 const revision = { ...change, id: name, revision: version };
 export const command = z.discriminatedUnion("action", [
+  period,
+  simulation,
+  z.strictObject({
+    action: z.literal("quota"),
+    rules,
+    revision: z.int().nonnegative(),
+    ...change,
+  }),
+  z.strictObject({ action: z.literal("designRead"), op: actions }),
+  z.strictObject({ action: z.literal("designWrite"), op: actions, ...change }),
+  z.strictObject({ action: z.literal("trial"), body: z.unknown() }),
+  z.strictObject({
+    action: z.literal("trialSend"),
+    body: z.unknown(),
+    intent: z.uuid(),
+    ...change,
+  }),
   z.strictObject({ action: z.literal("profile") }),
   z.strictObject({
     action: z.literal("report"),
@@ -115,6 +143,7 @@ export class Work {
     ) => Promise<Response>,
     private readonly proof?: () => unknown,
     private readonly publicLeaf?: (id: string) => Buffer | undefined,
+    private readonly studio?: { editor?: string; trial?: string },
   ) {}
   preview() {
     return providerPreview(this.app, this.proof?.());
@@ -263,8 +292,100 @@ export class Work {
         throw new Denied();
     }
   }
-  async run(c: Command, role: string) {
+  get designing() {
+    return (
+      !!this.studio?.editor &&
+      !!this.app.messaging?.managed &&
+      this.app.credentials.some(
+        (k) =>
+          k.sha256 === digest(this.studio!.editor!) &&
+          k.apiVersion === 2 &&
+          k.scopes.includes("templates.manage"),
+      )
+    );
+  }
+  get testing() {
+    return (
+      !!this.studio?.trial &&
+      this.app.environment === "development" &&
+      this.app.route.type === "sink" &&
+      !!this.app.messaging
+    );
+  }
+  private async v2(
+    c: Extract<
+      Command,
+      { action: "trial" | "trialSend" | "designWrite" | "designRead" }
+    >,
+  ) {
+    let endpoint: string, body: unknown, token: string;
+    if ("op" in c) {
+      const write = ["draft", "publish", "archive", "disable"].includes(
+        c.op.action,
+      );
+      if (!this.designing || write !== (c.action === "designWrite"))
+        throw new Denied();
+      endpoint = "template-library";
+      body = c.op;
+      token = this.studio!.editor!;
+    } else {
+      if (!this.testing) throw new Denied();
+      const check = request.safeParse(c.body);
+      if (
+        !check.success ||
+        [
+          ...check.data.to,
+          ...(check.data.cc ?? []),
+          ...(check.data.bcc ?? []),
+        ].some((x) => !/@example\.(org|net|com)$/i.test(x.address))
+      )
+        throw new Denied(422, "to");
+      body = c.body;
+      endpoint = c.action === "trial" ? "messages/validate" : "messages";
+      token = this.studio!.trial!;
+    }
+    const response = await this.call("/v2/" + endpoint, {
+      method: "POST",
+      signal: AbortSignal.timeout(5000),
+      redirect: "error",
+      headers: {
+        authorization: "Bearer " + token,
+        "x-hodeconnect-expected-scope": scope(this.app),
+        "content-type": "application/json",
+        ...(c.action === "trialSend" ? { "idempotency-key": c.intent } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok)
+      throw new Denied(
+        response.status === 401 ? 403 : response.status,
+        typeof result.field === "string" ? result.field : undefined,
+      );
+    return result;
+  }
+  async run(c: Command, role: string, actor?: string) {
     const s = scope(this.app);
+    if (c.action === "usage") {
+      if (!["finance", "operations", "admin", "editor"].includes(role))
+        throw new Denied();
+      return usage(this.data, s, c, role);
+    }
+    if (c.action === "quota" || c.action === "simulate") {
+      if (!this.app.messaging || role !== "admin") throw new Denied();
+      if (c.action === "simulate") return previewRules(this.data, s, c.rules);
+      if (!actor || c.confirm !== s) throw new Denied();
+      return applyRules(this.operator, s, actor, c.revision, c.rules);
+    }
+    if (
+      c.action === "designRead" ||
+      c.action === "designWrite" ||
+      c.action === "trial" ||
+      c.action === "trialSend"
+    ) {
+      if (!["admin", "editor"].includes(role)) throw new Denied();
+      return this.v2(c);
+    }
     if (c.action === "report") {
       return read(
         this.data,

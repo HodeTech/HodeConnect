@@ -117,7 +117,7 @@ export function validatePolicy(
   access: Access,
 ) {
   const inv = inventory(app, access);
-  if (spec.apiVersion === 2 && !flexible(app))
+  if (spec.apiVersion === 2 && installed && !flexible(app))
     throw new Denied(422, "apiVersion");
   const selected = inv.grants.filter((x) => spec.grants.includes(x.id));
   if (

@@ -166,7 +166,8 @@ export class Backend {
       scope: user.scope,
       action: c.action,
       reason: c.reason,
-      target: "id" in c ? c.id : (c.key ?? user.scope),
+      target:
+        "id" in c ? c.id : "key" in c ? (c.key ?? user.scope) : user.scope,
       base: "base" in c ? c.base : null,
       expected: "revision" in c ? c.revision : null,
       version: "version" in c ? c.version : null,

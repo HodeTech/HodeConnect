@@ -1,0 +1,135 @@
+import { z } from "zod";
+import { bind, fingerprint } from "./plan.js";
+import { registry } from "../access/registry.js";
+import { profileLimits } from "../access/domains.js";
+
+// The deployer supplies observed identities separately, outside the candidate.
+const product = z.strictObject({
+  plan: z.unknown(),
+  registry: z.unknown(),
+  port: z.int().min(1024).max(65535),
+  peer: z
+    .string()
+    .regex(
+      /^10\.238\.20\.(?:[2-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])$/,
+    ),
+});
+export function fleet(raw: unknown, observations: unknown) {
+  const inputs = z.array(product).nonempty().parse(raw);
+  const actual = z.array(z.unknown()).length(inputs.length).parse(observations);
+  const used = new Set<string>();
+  const capacity = new Map<string, string>();
+  const unique = (k: string, x: string | number) => {
+    const id = k + "/" + x;
+    if (used.has(id)) throw new Error("Installation collision: " + k);
+    used.add(id);
+  };
+  const entries = inputs
+    .map(({ plan, registry: input, port, peer }, i) => {
+      const planData = bind(plan, actual[i], input);
+      if (
+        planData.route === "management" ||
+        planData.scopes.length !== 1 ||
+        [8443, 18443, 18444, 18445, 5432].includes(port)
+      )
+        throw new Error("Invalid product boundary");
+      const [app] = registry(input);
+      if (!app?.messaging || !app.workload)
+        throw new Error("Missing product identity");
+      const scope = planData.scopes[0]!;
+      const host = "api." + planData.domain;
+      if (host.length > 253) throw new Error("Invalid product hostname");
+      for (const [key, value] of Object.entries({
+        scope,
+        port,
+        host,
+        client: planData.client,
+        peer,
+        generation: planData.generation,
+        workload: app.workload,
+        registry: planData.registry,
+      }))
+        unique(key, value);
+      for (const k of app.credentials) unique("credential", k.sha256);
+      if (app.route.type !== "sink") {
+        for (const key of ["queue", "topic", "configurationSet"] as const)
+          unique(key, app.route[key]);
+      }
+      for (const policy of Object.values(profileLimits(app)))
+        for (const [bucket, values] of Object.entries(
+          policy as Record<string, unknown>,
+        )) {
+          const digest = fingerprint(values);
+          if (capacity.has(bucket) && capacity.get(bucket) !== digest)
+            throw new Error("Conflicting shared capacity");
+          capacity.set(bucket, digest);
+        }
+      return {
+        scope,
+        peer,
+        port,
+        host,
+        id: "hc_" + fingerprint(scope).slice(0, 20),
+        plan: fingerprint(planData),
+        environment: planData.environment,
+        project: planData.project,
+        region: planData.region,
+        database: planData.database,
+        image: planData.image,
+        roles: [
+          "api",
+          "worker",
+          ...(app.route.type === "sink" ? [] : ["intake"]),
+        ],
+      };
+    })
+    .sort((a, b) => a.scope.localeCompare(b.scope, "en"));
+  for (const k of [
+    "project",
+    "environment",
+    "region",
+    "database",
+    "image",
+  ] as const)
+    if (new Set(entries.map((x) => x[k])).size !== 1)
+      throw new Error("Independent installations required");
+  const acl = entries.flatMap(({ id, peer, host }) => [
+    "  acl " + id + "_peer src " + peer,
+    "  acl " + id + "_host req.ssl_sni -i " + host,
+    "  tcp-request content accept if { req.ssl_hello_type 1 } " +
+      id +
+      "_peer " +
+      id +
+      "_host",
+  ]);
+  const routes = entries.map(
+    ({ id }) => "  use_backend " + id + " if " + id + "_peer " + id + "_host",
+  );
+  const servers = entries.flatMap(({ id, port }) => [
+    "backend " + id,
+    "  mode tcp",
+    "  server local-api 127.0.0.1:" + port + " check",
+  ]);
+  const tcp = [
+    "frontend hc_products",
+    "  bind 10.238.20.1:443",
+    "  mode tcp",
+    "  maxconn 128",
+    "  rate-limit sessions 64",
+    "  tcp-request inspect-delay 3s",
+    ...acl,
+    "  tcp-request content reject",
+    ...routes,
+    ...servers,
+  ].join("\n");
+  return {
+    revision: fingerprint(entries),
+    entries,
+    tcp,
+    dns: entries.map((x) => ({
+      name: x.host,
+      address: "10.238.20.1",
+      peer: x.peer,
+    })),
+  };
+}

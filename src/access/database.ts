@@ -165,6 +165,7 @@ const routines: Record<string, Role[]> = {
   "hm_policies(jsonb)": ["worker"],
   "hm_lease(integer,text,timestamptz,boolean)": ["platform"],
   "hm_budget()": ["api"],
+  "hm_rule_usage(jsonb,text,boolean,integer,text,text)": ["reports"],
   "hm_window()": ["worker"],
   "hm_prune_usage()": ["worker"],
   "hm_safety(text[],boolean)": ["intake"],
@@ -183,7 +184,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
     name: "public." + name,
     allowed:
       role === "combined"
-        ? roles.some((r) => r !== "platform")
+        ? roles.some((r) => r !== "platform" && r !== "reports")
         : roles.includes(role),
   }));
   const result = await pool.query<{ safe: boolean }>(

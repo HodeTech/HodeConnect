@@ -494,3 +494,76 @@ test("M4c-03/08 | single owner requires a pinned subject and separate recovery a
   );
   assert.throws(() => validatePlan({ ...p, solo }));
 });
+import { fleet } from "../src/platform/fleet.js";
+test("M4e-14 | independent product plans compile to stable private TLS passthrough with strict peer ownership", () => {
+  const items = [2, 3, 4].map((i) => {
+    const address = "sender@example.org";
+    const app = {
+      organization: "org",
+      project: "demo",
+      app: "app-" + i,
+      environment: "development",
+      enabled: true,
+      workload: fingerprint("node" + i),
+      from: { alerts: address },
+      route: { type: "sink" },
+      messaging: {
+        revision: 1,
+        managed: false,
+        copies: false,
+        schedule: false,
+        senders: [
+          {
+            profile: "default",
+            address,
+            class: "notification",
+            transport: "alerts",
+          },
+        ],
+      },
+      credentials: [
+        {
+          sha256: fingerprint("key" + i),
+          apiVersion: 2,
+          scopes: ["messages.write"],
+          expiresAt: "2090-01-01T00:00:00Z",
+        },
+      ],
+    };
+    const plan = {
+      ...p,
+      domain: "api-" + i + ".test.internal",
+      scopes: ["org/demo/app-" + i + "/development"],
+      registry: fingerprint([app]),
+      generation: randomUUID(),
+      client: "app-" + i,
+    };
+    return { plan, registry: [app], peer: "10.238.20." + i, port: 3100 + i };
+  });
+  const observed = items.map(({ plan }) => ({
+    environment: p.environment,
+    project: p.project,
+    database: p.database,
+    plan: fingerprint(plan),
+    image: p.image,
+    secretsVersion: 1,
+    trustRoot: p.trustRoot,
+  }));
+  const result = fleet(items, observed);
+  assert.equal(result.entries.length, 3);
+  assert.match(result.tcp, /tcp-request content reject/);
+  assert.equal(
+    result.revision,
+    fleet([...items].reverse(), [...observed].reverse()).revision,
+  );
+  assert.throws(() => fleet(items, [...observed].reverse()));
+  for (const patch of [
+    { peer: items[1]!.peer },
+    { port: items[1]!.port },
+    { port: 8443 },
+    { peer: "10.238.10.2" },
+  ])
+    assert.throws(() =>
+      fleet([{ ...items[0], ...patch }, ...items.slice(1)], observed),
+    );
+});

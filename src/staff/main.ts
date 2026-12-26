@@ -124,7 +124,7 @@ async function main() {
         s,
         new Work(
           app,
-          lib?.token ?? "",
+          editor?.apiVersion === 2 ? "" : (lib?.token ?? ""),
           reports,
           operator,
           () => {
@@ -157,6 +157,7 @@ async function main() {
               return;
             }
           },
+          editor?.apiVersion === 2 && lib ? { editor: lib.token } : undefined,
         ),
       );
     }

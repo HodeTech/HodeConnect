@@ -38,6 +38,7 @@ export const templateAction = (action: string) =>
   (editing as readonly string[]).includes(action);
 const operations = [
   "report",
+  "usage",
   "find",
   "controls",
   "pause",
@@ -51,6 +52,12 @@ const review = ["decide", "approvals", "audit"] as const;
 export const capabilities = {
   admin: [
     "members",
+    "simulate",
+    "quota",
+    "designRead",
+    "designWrite",
+    "trial",
+    "trialSend",
     "request",
     "assign",
     "cancel",
@@ -63,8 +70,15 @@ export const capabilities = {
   approver: review,
   operations: [...operations, ...requests],
   support: ["find", ...requests],
-  finance: ["report", ...requests],
-  editor: [...editing, ...requests],
+  finance: ["report", "usage", ...requests],
+  editor: [
+    "designRead",
+    "designWrite",
+    "trial",
+    "trialSend",
+    ...editing,
+    ...requests,
+  ],
 } as const satisfies Record<StaffRole, readonly string[]>;
 export function permitted(role: StaffRole, action: string, target: string) {
   return (

@@ -9,4 +9,5 @@ grant select(scope,attempt,message_id,created,tariff,micros,outcome) on hm_ledge
 grant select(scope,route,epoch,checked,healthy) on hm_intake to hm_reports;
 grant select(scope,id,base,version) on hm_template_version to hm_reports;
 grant select(scope,id,revision,active) on hm_template_change to hm_reports;
+grant execute on function public.hm_rule_usage to hm_reports;
 commit;

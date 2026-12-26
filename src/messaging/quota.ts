@@ -4,7 +4,7 @@ import type { Tx } from "../storage/transaction.js";
 import { slug } from "./settings.js";
 import { parse } from "./content.js";
 
-const zone = z.string().refine((x) => {
+export const zone = z.string().refine((x) => {
   try {
     new Intl.DateTimeFormat("en", { timeZone: x });
     return /^[a-zA-Z_][a-zA-Z_+/0-9-]*$/.test(x);

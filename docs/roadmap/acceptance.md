@@ -483,3 +483,5 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 **M4e-04 · 26 Aralık 2026.** T64–69 ve T84 için yerel taslak, çeviri, kimlik, biçim ve MIME kontrolleri [içerik kaydında](phases/04e-messaging/content.md).
 
 **M4e-08 · 26 Aralık 2026.** T70–73 ve T79–80 için eşzamanlı kabul, iptal, teslimat ve tekrar [yerel doğrulaması](phases/04e-messaging/delivery.md).
+
+**M4e-12 · 26 Aralık 2026.** T74–76, T79–82 · [Kullanım merkezi](phases/04e-messaging/usage.md), [yerel stüdyo ve çoklu plan](phases/04e-messaging/experience.md). Sentetik kapsamda iki alıcı, tek gönderim, eşzamanlı karar ve yetki ayrımı doğrulandı. Gerçek ürün kabulü ve yük ölçümü ayrı tutulur.

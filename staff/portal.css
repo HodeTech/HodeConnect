@@ -1417,3 +1417,131 @@ summary {
   min-height: 44px;
   align-content: center;
 }
+.hc-fields,
+.hc-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.hc-fields label,
+.hc-studio label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.hc-fields :is(input, select),
+.hc-studio :is(input, select, textarea) {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+}
+.hc-studio textarea,
+.hc-fields textarea,
+.hc-table {
+  font-size: 14px;
+}
+.hc-studio textarea {
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+}
+.hc-studio iframe {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-height: 260px;
+  background: #fff;
+  width: 100%;
+}
+.hc-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+}
+.hc-stat,
+.hc-table {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  min-width: 0;
+}
+.hc-stat span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.hc-stat strong {
+  display: block;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.hc-stat:nth-child(2) {
+  background: #e2f6ee;
+  color: #075f50;
+}
+.hc-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.hc-table caption {
+  font-size: 18px;
+  text-align: start;
+  font-weight: 650;
+  padding-bottom: 14px;
+}
+.hc-table th,
+.hc-table td {
+  text-align: end;
+  padding: 12px 8px;
+  border-top: 1px solid var(--line);
+}
+.hc-table th:first-child {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.hc-table th button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+.hc-table thead th {
+  color: var(--muted);
+  font-size: 13px;
+  background: #f5f8f8;
+}
+.hc-studio pre,
+details pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-width: 100%;
+}
+@media (max-width: 1040px) {
+  .hc-table :is(table, tbody, tr, th, td, caption) {
+    display: block;
+  }
+  .hc-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hc-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 6px;
+    border: 0;
+  }
+  .hc-table td:before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+  .hc-table tr + tr {
+    margin-top: 16px;
+  }
+}
+#notice:not([hidden]) {
+  display: block;
+}

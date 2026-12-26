@@ -47,10 +47,10 @@
 | M4e-09 | active | Teslimat ve ürün. Çoklu alıcı, kopyalar, yanıt, zamanlama, sınırlı etiketler ve alıcı bazında sonuç | T07, T36, T68, T71 | [Alıcılar](delivery.md) |
 | M4e-10 | active | İşçi, sağlayıcı ve finans. Adil işleme, kota, maliyet, sürüm kontrolü, kanıt ve olay tüketimi | T08, T11, T15, T57, T72, T73, T84, T85 | [Teslimat](delivery.md) |
 | M4e-11 | active | Backend ve finans. Varsayılan kotasız kullanım, uygulama ve şablon kuralı, zaman pencereleri, uyarı, eşzamanlı uygulama | T11, T57, T79, T80 | [Kota motoru](usage.md) |
-| M4e-12 | planned | Panel ve veri. Uygulama, şablon ve sürüm bazlı dönem analizi, detay, dışa aktarma ve kota yönetimi | T13, T45, T76, T79, T81, T82, T83 | [Kullanım merkezi](usage.md) |
-| M4e-13 | planned | UX ve entegrasyon. Kurulum sihirbazı, geliştirici konsolu, örnek istemciler ve sentetik posta kutusu | T50, T58, T69, T74, T83, T84 | [Deneyim](experience.md) |
-| M4e-14 | planned | Altyapı ve erişim. Tek kurulumdan çok uygulama işletimi, özel ağ, kimlik, bağımsız durdurma ve devir | T52, T54, T59, T63, T75 | [İşletim](experience.md) |
-| M4e-15 | planned | Destek, finans ve operasyon. Teslimat geçmişi, ölçümler, uyarılar ve gider uzlaştırması | T13, T23, T27, T28, T72, T73, T76 | [Tanı](experience.md) |
+| M4e-12 | active | Panel ve veri. Uygulama, şablon ve sürüm bazlı dönem analizi, detay, dışa aktarma ve kota yönetimi | T13, T45, T76, T79, T81, T82, T83 | [Kullanım merkezi](usage.md) |
+| M4e-13 | active | UX ve entegrasyon. Kurulum sihirbazı, geliştirici konsolu, örnek istemciler ve sentetik posta kutusu | T50, T58, T69, T74, T83, T84 | [Deneyim](experience.md) |
+| M4e-14 | active | Altyapı ve erişim. Tek kurulumdan çok uygulama işletimi, özel ağ, kimlik, bağımsız durdurma ve devir | T52, T54, T59, T63, T75 | [İşletim](experience.md) |
+| M4e-15 | active | Destek, finans ve operasyon. Teslimat geçmişi, ölçümler, uyarılar ve gider uzlaştırması | T13, T23, T27, T28, T72, T73, T76 | [Tanı](experience.md) |
 | M4e-16 | planned | Test, UX ve operasyon. Bağımsız entegrasyon, yük, sürüm birlikte çalışması ve yalıtılmış kurtarma | T16, T17, T60, T62, T74, T77, T80, T82, T83, T84, T85 | [Doğrulama](qualification.md) |
 | M4e-17 | planned | Yayın ve ürün. Geçiş paketi, tanımlı yetenekler, kontrollü açılış, geri alma ve kanıt teslimi | T14, T19, T35, T75, T77, T78 | [Saha ayrımı](qualification.md) |
 
@@ -88,3 +88,5 @@ M4e-07 · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](cont
 M4e-09 · [İlk turda karma kapsam, aylık dönem ve istemci kurtarması düzeltildi](delivery.md)
 
 M4e-11 · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 gönderici uygunluğu düzeltildi](usage.md)
+
+**M4e-12 · 26 Aralık 2026.** [Add staff usage reports, rule previews, versioned editor and per-product deployment planning](usage.md)

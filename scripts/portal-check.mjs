@@ -28,8 +28,25 @@ const fixture = JSON.parse(
 const scope = full(fixture),
   token = randomToken(),
   writer = randomToken(),
+  studioToken = randomToken(),
+  trialToken = randomToken(),
   app = {
     ...fixture,
+    messaging: {
+      revision: 1,
+      copies: true,
+      managed: true,
+      schedule: true,
+      validitySeconds: 3600,
+      senders: [
+        {
+          profile: "service",
+          class: "notification",
+          address: fixture.from.alerts,
+          transport: "alerts",
+        },
+      ],
+    },
     ...(["portal", "portal-check"].includes(process.argv[2]) && {
       route: { type: "sink", aliases: { alerts: ["notify@example.org"] } },
     }),
@@ -49,6 +66,15 @@ const scope = full(fixture),
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
         scopes: ["templates.manage"],
       },
+      ...[
+        [studioToken, "templates.manage"],
+        [trialToken, "messages.write"],
+      ].map(([value, right]) => ({
+        apiVersion: 2,
+        sha256: digest(value),
+        scopes: [right],
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      })),
       ...[
         "messages.write",
         "messages.read",
@@ -321,6 +347,9 @@ async function run() {
         () => [],
         (path, options) =>
           fetch("http://127.0.0.1:" + ready[0].port + path, options),
+        undefined,
+        undefined,
+        app.messaging ? { editor: studioToken, trial: trialToken } : undefined,
       ),
     ]),
   );
@@ -698,6 +727,69 @@ async function run() {
     assert.equal((await aliasResponse).status(), 202);
     await explorerPage.close();
     async function checkProducts() {
+      await admin.locator("nav [data-name=studio]").click();
+      await click(admin, "Göndermeden doğrula");
+      await admin.getByRole("heading", { name: "Doğrulama geçti" }).waitFor();
+      await admin
+        .getByRole("button", { name: "Kutuda dene", exact: true })
+        .click();
+      async function confirmLocal() {
+        await admin.fill("#confirm [name=scope]", scope);
+        await admin.fill("#confirm [name=reason]", "LAB-392");
+        await click(admin, "Onayla");
+      }
+      await confirmLocal();
+      await admin.getByRole("heading", { name: "Kabul makbuzu" }).waitFor();
+      await click(admin, "Yeni şablon");
+      await click(admin, "Önizle");
+      await admin.getByRole("heading", { name: "Yeni rapor" }).waitFor();
+      await admin
+        .getByRole("button", { name: "Taslağı kaydet", exact: true })
+        .click();
+      await confirmLocal();
+      await admin.getByRole("button", { name: "Yayımla", exact: true }).click();
+      await confirmLocal();
+      await admin
+        .locator(".hc-studio .tag")
+        .getByText("publish")
+        .or(admin.getByText("publish", { exact: true }))
+        .first()
+        .waitFor();
+      for (const width of [320, 390, 1024]) {
+        await admin.setViewportSize({ width, height: 900 });
+        assert(
+          await admin.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          "studio " + width,
+        );
+      }
+      await admin.setViewportSize({ width: 1440, height: 920 });
+      await admin.locator("nav [data-name=usage]").click();
+      await admin.locator(".hc-stats").waitFor();
+      await admin.getByText("Kural ekle veya düzenle", { exact: true }).click();
+      await admin.getByLabel("Kural adı", { exact: true }).fill("daily");
+      await admin.getByLabel("Eşik", { exact: true }).fill("3");
+      await click(admin, "Etkisini hesapla");
+      await admin
+        .getByRole("button", { name: "Kuralı ekle", exact: true })
+        .click();
+      await confirmLocal();
+      await admin
+        .getByText(/daily · [0-9]+ \/ 3/)
+        .first()
+        .waitFor();
+      await admin.screenshot({ path: ".local/hc-usage.png", fullPage: true });
+      for (const width of [320, 390, 1024]) {
+        await admin.setViewportSize({ width, height: 900 });
+        assert(
+          await admin.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          "usage " + width,
+        );
+      }
+      await admin.setViewportSize({ width: 1440, height: 920 });
       for (const [name, selector] of Object.entries({
         approvals: "#view h1",
         report: "details.breakdown",
@@ -834,6 +926,11 @@ async function run() {
         "İncele · " + full({ ...products.at(-1).app, app: "demo" }),
       );
       await click(admin, "İleri");
+      assert.equal(
+        await admin.locator("#view [name=monthlyMicros]").count(),
+        0,
+      );
+      await click(admin, "v1 uyumluluk sınırlarını kullan");
       const amount = admin.locator("#view [name=monthlyMicros]");
       await amount.fill("0.123");
       assert.equal(
@@ -896,6 +993,7 @@ async function run() {
         "İncele · " + full({ ...products.at(-1).app, app: "demo" }),
       );
       await click(admin, "İleri");
+      await click(admin, "v1 uyumluluk sınırlarını kullan");
       await amount.fill("0,123456");
       await click(admin, "İleri");
       await admin
@@ -1055,6 +1153,8 @@ async function run() {
             Number(name === "operations"),
           );
           if (name === "operations") {
+            if (await page.locator("#menu[aria-expanded=false]").isVisible())
+              await page.locator("#menu").click();
             await click(page, "Applications");
             await page.getByText("Sender profiles", { exact: true }).waitFor();
             assert.equal(
@@ -1075,6 +1175,8 @@ async function run() {
             await page
               .getByRole("heading", { name: "Quota and budget" })
               .waitFor();
+            if (await page.locator("#menu[aria-expanded=false]").isVisible())
+              await page.locator("#menu").click();
             await click(page, "Message tracking");
           }
         }
@@ -1097,6 +1199,8 @@ async function run() {
           ),
           false,
         );
+        if (await page.locator("#menu[aria-expanded=false]").isVisible())
+          await page.locator("#menu").click();
         await click(page, "My account");
       }
     }
@@ -1258,6 +1362,8 @@ async function run() {
         .getByText("Önerilen rota · Amazon SES · üretim", { exact: true })
         .waitFor();
       assert.equal(await owner.locator(".app-form select").count(), 0);
+      assert.equal(await owner.locator(".app-form [name=second]").count(), 0);
+      await click(owner, "v1 uyumluluk sınırlarını kullan");
       await owner.fill(".app-form [name=second]", "2");
       await owner.fill(".app-form [name=day]", "75");
       await owner.fill(".app-form [name=monthlyMicros]", "0,25");

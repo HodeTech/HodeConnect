@@ -178,4 +178,23 @@ begin
  return new;
 end $$;
 
+-- Aggregate only. Report readers never receive a destination tag.
+create function public.hm_rule_usage(filters jsonb, measure text, by_recipient boolean, seconds int, period text, zone text)
+returns numeric language sql stable security definer set search_path=pg_catalog as $$
+ with w as (select case when seconds is not null then now()-make_interval(secs=>seconds)
+ else date_trunc(period,now(),zone) end boundary),
+ amounts as (
+ select case when by_recipient then m.recipient end recipient_group,
+ sum(case when measure='micros' then a.micros else 1 end) used
+ from public.hm_message m left join public.hm_ledger a on measure<>'accepted' and a.scope=m.scope and a.message_id=m.id cross join w
+ where m.scope=current_setting('hodeconnect.scope',true)
+ and coalesce(m.v2,jsonb_build_object('mode','legacy','senderProfile',m.profile,'class',
+ case m.profile when 'accounts' then 'identity' when 'billing' then 'transactional' else 'notification' end)) @> filters
+ and (measure='accepted' and (m.admitted>boundary or seconds is null and m.admitted=boundary)
+ or measure in ('sent','micros') and a.attempt is not null and (a.outcome is null or a.outcome='debit' and (a.created>boundary or seconds is null and a.created=boundary)))
+ group by 1)
+ select coalesce(max(used),0) from amounts
+$$;
+revoke all on function public.hm_rule_usage from public;
+
 commit;
