@@ -146,3 +146,122 @@ test("client keeps partial copy receipts uncertain and negotiates v2 explicitly"
     ),
   );
 });
+
+import { design, compose, direct } from "../src/messaging/content.js";
+import { rawAlert } from "../src/delivery/ses/copies.js";
+const fixture = {
+  key: "report",
+  class: "notification",
+  contractVersion: 1,
+  name: "First",
+  variables: {
+    type: "object",
+    additionalProperties: false,
+    required: ["title"],
+    properties: { title: { type: "string" } },
+  },
+  defaultLocale: "de",
+  fallbacks: { "de-AT": ["de"] },
+  translations: {
+    de: { subject: "Bereit", blocks: [{ type: "heading", text: "{{title}}" }] },
+  },
+};
+test("scoped immutable designs, stale writes and optional content", async (t) => {
+  const a = await setup(t),
+    b = await setup(t, "b");
+  const save = { action: "draft", revision: 0, definition: fixture };
+  const edit = (data: unknown) =>
+    a.call("/v2/template-library", data, undefined, a.editor);
+  assert.equal((await a.call("/v2/template-library", save)).status, 403);
+  assert.equal((await edit(save)).status, 200);
+  assert.equal((await edit(save)).status, 409);
+  const list = async (x: typeof a) =>
+    (await (await x.call("/v2/templates")).json()).templates;
+  assert.deepEqual(await list(a), []);
+  const pub = {
+    action: "publish",
+    revision: 1,
+    key: "report",
+    contractVersion: 1,
+  };
+  assert.equal((await edit(pub)).status, 200);
+  assert.deepEqual(await list(b), []);
+  assert.equal((await list(a))[0].contentVersion, 1);
+  assert.equal(
+    (
+      await edit({
+        ...save,
+        revision: 2,
+        definition: { ...fixture, name: "Second" },
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await list(a))[0].name, "First");
+  assert.equal(
+    (
+      await edit({
+        ...save,
+        revision: 3,
+        definition: {
+          ...fixture,
+          variables: { ...fixture.variables, required: [] },
+        },
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (await edit({ ...pub, action: "disable", revision: 3 })).status,
+    200,
+  );
+  assert.deepEqual(await list(a), []);
+});
+test("managed variables are escaped and locales are explicit, direct parts are literal", () => {
+  const d = design(fixture),
+    req = {
+      key: "report",
+      contractVersion: 1,
+      locale: "de-AT",
+      variables: { title: "<p>" },
+    };
+  assert.equal(compose(d, req).locale, "de");
+  assert.match(compose(d, req).html!, /&lt;p&gt;/);
+  assert.throws(() => compose(d, { ...req, variables: { title: false } }));
+  assert.throws(() => compose(d, { ...req, locale: "tr" }));
+  assert.throws(() =>
+    design({
+      ...fixture,
+      translations: { de: { subject: "ok", html: "<script>run()</script>" } },
+    }),
+  );
+  assert.throws(() => direct.parse({ subject: "a\r\nb", text: "hello" }));
+  for (const parts of ["html", "text", "both"] as const) {
+    const to = { address: "user@example.org" },
+      text = "{{title}}\n中文",
+      html = "<p>{{title}}</p>";
+    const raw = rawAlert(
+      {
+        to,
+        from: to,
+        attemptId: "test",
+        purpose: "alert",
+        subject: "hi",
+        expiresAt: "",
+        tracking: "disabled",
+        text,
+        html,
+        version2: { transport: "alerts", parts, extraTo: [], files: [] },
+      },
+      { to, cc: [] },
+    ).toString();
+    assert.equal(
+      raw.includes(Buffer.from(text).toString("base64")),
+      parts !== "html",
+    );
+    assert.equal(
+      raw.includes(Buffer.from(html).toString("base64")),
+      parts !== "text",
+    );
+  }
+});

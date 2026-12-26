@@ -66,6 +66,7 @@ export async function describeV2(t: Tx, c: Caller) {
     ...(write && v.defaultAddress ? { defaultAddress: v.defaultAddress } : {}),
     validitySeconds: v.validitySeconds,
     copies: !!write && copies(c.app),
+    assets: !!write && !!v.assets,
     schedule: !!write && v.schedule,
     retentionDays: 30,
     quota: {

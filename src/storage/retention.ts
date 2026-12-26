@@ -23,6 +23,10 @@ export async function expire(t: Tx) {
 // An older event may follow a newer one when the wall clock moves backwards.
 // Only delete the contiguous eligible prefix, never skip over a retained row.
 export async function prune({ db, s, now, floor }: Tx) {
+  await db.query("delete from hm_asset where scope=$1 and expires<=$2", [
+    s,
+    now,
+  ]);
   const deleted = await db.query<{ sequence: string }>(
     `with page as (
    select sequence, recorded from hm_event where scope=$1 and sequence>$2 order by sequence limit $3

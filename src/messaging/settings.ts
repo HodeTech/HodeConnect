@@ -13,6 +13,7 @@ export const settings = z.strictObject({
   copies: z.boolean(),
   schedule: z.boolean(),
   managed: z.boolean(),
+  assets: z.boolean().optional(),
   senders: z
     .array(
       z.strictObject({

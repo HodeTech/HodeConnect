@@ -167,6 +167,7 @@ async function readRoute(
     return result;
   }
   if (path === "/v2/capabilities") return store.describeV2(caller);
+  if (path === "/v2/templates") return store.templatesV2(caller);
   if (path === "/v1/capabilities") return store.describe(caller);
   if (path === "/v1/templates") {
     need("messages.write");
@@ -201,10 +202,30 @@ async function route(
     if (!currentScope) throw new Problem(403, "forbidden");
     return libraryRoute(req, res, caller, store, () => body(req));
   }
+  if (
+    v2 &&
+    req.method === "GET" &&
+    path === "/v2/templates" &&
+    query !== undefined
+  ) {
+    if (
+      !/^after=[a-z][a-z0-9_-]{0,63}$/.test(query) ||
+      req.headers["idempotency-key"] ||
+      req.headers["transfer-encoding"] ||
+      Number(req.headers["content-length"] ?? 0) > 0
+    )
+      bad();
+    return store.templatesV2(caller, query.slice(6));
+  }
   if (query !== undefined && path !== "/v1/events") bad();
   const post = req.method === "POST";
   const get = req.method === "GET";
   const intent = req.headers["idempotency-key"];
+  if (post && v2 && intent === undefined) {
+    if (path === "/v2/template-library")
+      return store.editV2(caller, await body(req));
+    if (path === "/v2/assets") return store.uploadV2(caller, await body(req));
+  }
   if (post && path === "/v1/messages") {
     need("messages.write");
     if (!validKey(intent)) bad();

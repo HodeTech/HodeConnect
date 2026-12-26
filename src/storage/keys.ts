@@ -18,7 +18,7 @@ export async function authorizeKeys(t: Tx, vault: Vault, publish: boolean) {
   }>(
     `select v.version,k.verifier from (
    select $2::int version union select distinct payload_version from hm_message where scope=$1
-   and state in ('queued','scheduled','dispatching','retry_wait')) v
+   and state in ('queued','scheduled','dispatching','retry_wait') union select version from hm_asset where scope=$1 and expires>clock_timestamp()) v
    left join hm_key k on k.scope=$1 and k.version=v.version`,
     [t.s, vault.version],
   );

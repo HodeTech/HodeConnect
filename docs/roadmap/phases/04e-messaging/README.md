@@ -39,10 +39,10 @@
 | M4e-01 | active | API ve ürün. Sınırlama envanteri, v1 uyumluluk tabanı, v2 zarfı, çözülen yetenekler ve hata sözlüğü | T03, T29, T38, T61, T62, T83, T85 | [Sözleşme](foundation.md) |
 | M4e-02 | active | Platform ve erişim. Kapsam, uygulama ilkeleri, gönderici, marka, yanıt hedefi ve devredilen yetki | T09, T49, T51, T61, T63, T83 | [Politikalar](foundation.md) |
 | M4e-03 | active | Veri ve platform. Sürümlü model, kalıcı izinler, eski veri geçişi, sınıf ve profil ayrımı | T17, T34, T37, T62, T64, T83 | [Veri geçişi](foundation.md) |
-| M4e-04 | planned | Şablon ve API. Uygulamanın tanımladığı sözleşme, değişken şeması, uyumluluk ve bağımsız içerik sürümleri | T29, T33, T64, T65 | [Şablon](content.md) |
-| M4e-05 | planned | İçerik ve UX. Dil seçimi, biçimlendirme, çeviri kapsamı, alternatif dil ve sağdan sola okuma | T33, T65, T66 | [Dil](content.md) |
-| M4e-06 | planned | İçerik, veri ve teslimat. Metin, bileşen, HTML aktarımı, doğrudan içerik, hedef, görsel ve dosya | T03, T12, T19, T67, T68, T84 | [İçerik](content.md) |
-| M4e-07 | planned | UX ve platform. Düzenleyici, yönetim API’si, önizleme, ortamlar arası yayın ve geri çekme | T37, T45, T64, T69, T74 | [Editör](content.md) |
+| M4e-04 | active | Şablon ve API. Uygulamanın tanımladığı sözleşme, değişken şeması, uyumluluk ve bağımsız içerik sürümleri | T29, T33, T64, T65 | [Şablon](content.md) |
+| M4e-05 | active | İçerik ve UX. Dil seçimi, biçimlendirme, çeviri kapsamı, alternatif dil ve sağdan sola okuma | T33, T65, T66 | [Dil](content.md) |
+| M4e-06 | active | İçerik, veri ve teslimat. Metin, bileşen, HTML aktarımı, doğrudan içerik, hedef, görsel ve dosya | T03, T12, T19, T67, T68, T84 | [İçerik](content.md) |
+| M4e-07 | active | UX ve platform. Düzenleyici, yönetim API’si, önizleme, ortamlar arası yayın ve geri çekme | T37, T45, T64, T69, T74 | [Editör](content.md) |
 | M4e-08 | planned | API ve istemci. Zarf denetimi, şablonsuz kabul, tekilleştirme, yalnız okuyan kabul sorgusu, iptal ve kurtarma | T01, T02, T05, T06, T62, T70, T83, T85 | [Gönderim](delivery.md) |
 | M4e-09 | planned | Teslimat ve ürün. Çoklu alıcı, kopyalar, yanıt, zamanlama, sınırlı etiketler ve alıcı bazında sonuç | T07, T36, T68, T71 | [Alıcılar](delivery.md) |
 | M4e-10 | planned | İşçi, sağlayıcı ve finans. Adil işleme, kota, maliyet, sürüm kontrolü, kanıt ve olay tüketimi | T08, T11, T15, T57, T72, T73, T84, T85 | [Teslimat](delivery.md) |
@@ -76,3 +76,5 @@ Her adımın uygulama commit’inden sonra iki ayrı inceleme turu yapılır. İ
 M4e-02 · [İlk inceleme turunda kapsam, varsayılan adres ve geri yükleme düzeltmeleri uygulandı](foundation.md)
 
 M4e-03 · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](foundation.md)
+
+**M4e-04 · 26 Aralık 2026.** [Add optional localized designs, encrypted assets and MIME transport](content.md)

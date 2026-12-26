@@ -22,7 +22,20 @@ import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
 import { claim, releaseUnsent, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
+import { edit, catalog, upload } from "../messaging/library.js";
 export class Store extends Transactions {
+  templatesV2(c: Caller, after?: string) {
+    return this.authorized(c, "messages.write", (t) => catalog(t, c, after));
+  }
+  editV2(c: Caller, op: unknown) {
+    return this.authorized(c, "templates.manage", (t) => edit(t, c, op));
+  }
+  uploadV2(c: Caller, op: unknown) {
+    return this.authorized(c, "messages.write", (t) =>
+      upload(t, c, this.vault, op),
+    );
+  }
+
   describeV2(caller: Caller) {
     return this.authorized(caller, null, async (t) => describeV2(t, caller));
   }
