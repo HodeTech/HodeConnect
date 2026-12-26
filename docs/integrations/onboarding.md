@@ -1,6 +1,8 @@
 # Yeni bir HodeTech ürününü bağlama
 
-**İlk ürün bağlantısı** [M4d kabulünü](../roadmap/phases/04d-application-access/qualification.md) bekler. [Uygulama ve Erişim Yönetimi](../roadmap/phases/04d-application-access/portal.md) mevcut personel panelinde yerelde sınandı. Yeni kapsam kapalı başlar. [İmzalı bağ kurulumu](../runbooks/private.md) tamamlandıktan sonra panelden denetim açın ve ürün sunucusunda [`pnpm mail:check --probe`](email.md) çalıştırın. Bu denetim gönderim yetkisi vermez.
+Önce [ürün deposunda yapılacak işleri](product.md) ve [özel bağlantı adımlarını](network.md) inceleyin. Kararları [teslim formunda](template.md) kaydedin.
+
+**İlk ürün bağlantısı** [M4d kabulünü](../roadmap/phases/04d-application-access/qualification.md) bekler. [Uygulama ve Erişim Yönetimi](../roadmap/phases/04d-application-access/portal.md) yerelde sınandı. [Üretim yayını](../roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını) yönetim ve kapalı taslakları kapsar. Yeni kapsam kapalı başlar. [İmzalı bağ kurulumu](../runbooks/private.md) tamamlandıktan sonra panelden denetim açın ve ürün sunucusunda [`pnpm mail:check --probe`](email.md) çalıştırın. Bu denetim gönderim yetkisi vermez.
 
 [E-posta entegrasyonundaki](email.md) `pnpm mail:check` ile ilk gönderimden önce kapsam ve yayın seçimini doğrulayın. Test ve canlı anahtarları ayrı tutun.
 

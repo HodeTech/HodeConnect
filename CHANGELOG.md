@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **26 December 2026 · M4d-10** · [Product onboarding](docs/integrations/product.md) and [private connectivity](docs/integrations/network.md) document the backend workflow, signed access, synthetic checks and recovery. The [handoff form](docs/integrations/template.md) separates local verification from product activation. No API, infrastructure or delivery changes.
+
 - **26 December 2026 · M4d-13** · [Owner-signed management publication](docs/engineering/delivery.md#manual-management-publication) checks the merge, CI, SonarCloud, tested image, machine, backup and release signature without changing hosted settings. [Field evidence](docs/roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını) covers the separate private installation. Product activation remains closed.
 
 - **26 December 2026 · M2-09** · [Main quality gate](docs/roadmap/phases/02-hardening/operations.md#pr-5-quality-gate) passed after the isolated HTTP lab finding was accepted. Production TLS requirements are unchanged.

@@ -1,0 +1,155 @@
+# Ürün sunucusundan özel API’ye güvenli bağlantı
+
+[Ürün entegrasyonuna dön](product.md) · [Teslim formu](template.md) · [Platform kurulum kılavuzu](../runbooks/private.md) · [Bağlantı kabulü](../roadmap/phases/04d-application-access/qualification.md)
+
+**26 Aralık 2026 · Ürün arka ucu ve platform ekibi**. [Mevcut saha kaydı](../roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını) yalnız yönetim kurulumunu kapsıyor. [Yönetim yapılandırması](../../infra/host/management.sh) ürün kurallarını ve dinleyicisini dışarıda bırakıyor. Aşağıdaki IP’ler [depo şablonundaki](../../infra/host/hc-product.conf.example) örneklerdir. DNS adı ve dosya yolları da örnektir. Gerçek bağlantı değerlerini ilgili ortamın sorumlusundan al.
+
+## 1. Bağlantıyı kim hazırlar?
+
+| Sorumlu | Kuracağı veya teslim edeceği bölüm |
+| --- | --- |
+| Ürün sahibi | Ürün, uygulama, ortam, iş olayı, alıcı politikası, onaylı profil, dil, içerik sürümü, trafik ve operasyon sorumlusu |
+| Ürünün altyapı ekibi | İşçinin çalıştığı ağ, çakışmayan özel rota, sabit çıkış, WireGuard eşinin açık anahtarı, özel isim çözümlemesi, güvenli dosya alanı ve saatin eşitlenmesi |
+| HodeConnect platform ekibi | Kapalı kayıt ve politika, ürün eşi ve güvenlik duvarları, özel API adı ve sunucu sertifikası, güven paketi, imzalı erişim bağı, gerekli roller, iptal ve yenileme düzeni |
+| Ürün geliştiricisi | Yalnız tanımlı hedefe bağlanan istemci, kapsam doğrulama, rol ayrımı, gönderimsiz test, kuyruk, hata ve kesinti davranışı |
+| HodeConnect operatörü ve yayın sorumlusu | Uygulama ve ortamı seçip denetimi açmak, sonucu eşleştirmek, gerçek rota ve sağlayıcı kanıtını incelemek, açma veya durdurma kararı vermek |
+
+Ürün ekibi [Uygulamalar](../roadmap/phases/04d-application-access/portal.md) bölümündeki taslağın hangi ortama ait olduğunu operatörle teyit eder. Taslağın kaydı kendi başına tünel, sertifika, API anahtarı veya canlı yayın oluşturmaz. Ürün deposunu değiştiren ajan eksik altyapıyı [teslim formunda](template.md) belirtir. Personel VPN’i, SSH erişimi, Keycloak hesabı, sağlayıcı parolası veya HodeConnect veritabanı bağlantısı talep etmez.
+
+## 2. Ağ yolu ve kurallar
+
+```text
+Ürün sunucusu / ürün işçisi
+    │ HTTPS • onaylı DNS adı • mTLS + Bearer + beklenen kapsam
+    │ özel rota, örnek kaynak 10.238.20.2
+    ╞══════════ ürün WireGuard tüneli • dış taşıma UDP 51821 ══════════╗
+                                                                    ↓
+                                    HodeConnect özel giriş 10.238.20.1:443
+                                             HAProxy • TCP aktarımı
+                                                       ↓
+                                  127.0.0.1:3100 • API TLS doğrulaması
+                                                       ↓
+                                kayıt ve kuyruk → işçi → onaylı sağlayıcı
+```
+
+| Akış | Kaynak → hedef | İzin ve sınır |
+| --- | --- | --- |
+| Dış taşıma | Onaylı ürün eşinin sabit genel IPv4’ü → HodeConnect WireGuard uç noktası | Tam şablonda UDP 51821. HodeConnect bulut ve sunucu kurallarında yalnız onaylı kaynağı tanımla. Karşı yön ve varsa NAT port eşlemesini iki uçta birlikte doğrula |
+| Tünel içi | Ürün `10.238.20.2/32` → API `10.238.20.1/32` | Yalnız TCP 443 ve bu bağlantının yanıtları. Diğer özel ağlara geçiş yok |
+| Makine içi | HodeConnect HAProxy → kendi `127.0.0.1:3100` dinleyicisi | TCP geçişi. TLS, API sürecinde sonlanır. Ürün istemcisi doğrudan 3100’e bağlanmaz |
+| Ürün yardımcı hizmetleri | Ürün işçisi → kendi onaylı DNS, zaman ve kimlik teslim hizmetleri | Yerel altyapı politikasındaki hedeflerle sınırla. Bunlar HodeConnect personel ve yönetim yollarını gerektirmez |
+| Olaylar | Ürün olay okuyucusu → aynı özel HTTPS girişi | `GET /v1/events` ile çekilir. Üründe webhook veya yeni bir genel giriş portu gerekmez |
+
+**Kurulum sırası**
+
+1. Ürün ekibi ağ aralıklarını mevcut ağlarıyla karşılaştırır. Örnekte ürünün tünel arayüzü `10.238.20.2/32`, karşı eş için `AllowedIPs = 10.238.20.1/32` olur. HodeConnect tarafında yön tersidir. Depodaki `hc-product.conf.example` sunucu tarafına aittir. Ürüne aynen kopyalama. Eşler yalnız açık anahtarlarını onaylı kanaldan değişir. Özel anahtar üretildiği uçta kalır.
+2. Ürünün ağ sorumlusu yalnız gereken hedefe rota verir. Varsayılan rotayı ve personel, bakım, sunucular arası tünelleri kullanma. Ağ geçidi ayrıysa işçiden eşe olan yolu da sınırla. HodeConnect tarafında görülecek gerçek iç kaynağı önceden doğrula. Konteyner veya ayrı alt ağ için ek yönlendirme kendiliğinden oluşmaz.
+3. Platform, [güvenlik duvarı](../../infra/host/hc.nft) ve [HAProxy](../../infra/host/haproxy.cfg) **ürün** bölümlerini onaylı kurulumla birlikte hazırlar. Genel HTTP/HTTPS açılmaz. Ürün geçidinde TLS sonlandırma, HTTP yönlendirmesi veya personel bölümündeki `send-proxy-v2` kullanılmaz. Ürün, sunucu sertifikasını doğrudan doğrular. Sunucu da ürün sertifikasını görmelidir.
+4. Ürün DNS’i verilen tam API adını yalnız ilgili özel girişe çözer. TLS bağlantısında aynı adı kullan. Dış WireGuard uç noktasını, özel IP’yi, paneli veya kimlik sağlayıcısını REST kökeni olarak yazma. Personel DNS çözümleyicisinin ürüne açık olduğunu varsayma. Gönderenin MX, SPF ve DKIM kayıtları [ayrı bir platform sürecidir](../roadmap/phases/04d-application-access/providers.md).
+5. Sonucu işçinin çalışacağı ağ alanı ve hizmet kullanıcısı ile doğrula. Ağ sorumlusu eşin el sıkışmasını ve onaylı rotayı, uygulama ekibi özel DNS sonucunu, TLS ve aşağıdaki iki çağrıyı kontrol eder. Operatör bilgisayarından panelin açılması ürün yolunu doğrulamaz. ICMP yanıtı kabul koşulu değildir.
+
+**Birden fazla ürün.** Tam sunucu şablonunda bir ürün eşi, [üretim planında](../../src/platform/plan.ts) dağıtım başına tek kapsam vardır. İkinci uygulamaya ilk ürünün eşini, sertifikasını veya anahtarını dağıtma. Platform önce ayrı kapsam, giriş ve yayın düzenini doğrulamalıdır. Aynı üretim sürecine ikinci kapsam eklenebildiğini varsayma.
+
+## 3. Özel HTTPS ve uygulama kimliği
+
+| Katman | İstemci ne yapar? | HodeConnect neyi denetler? |
+| --- | --- | --- |
+| Özel ağ | Yalnız belirlenen ad ve özel rota üzerinden çıkar | Eş, kaynak ve izinli port |
+| TLS 1.3 ve mTLS | API zincirini verilen CA ile, sertifika adını istenen DNS adıyla doğrular. İstemci sertifikasını ve gerekli ara zinciri sunar | Güvenilir istemci zinciri, geçerlilik, en çok 24 saat ömürlü uç sertifika ve kayıtlı SHA-256 parmak izi |
+| Uygulama anahtarı | `Authorization: Bearer <token>` gönderir. İşleme göre doğru kimliği seçer | Anahtar özeti, süre, çevrimiçi iptal ve sertifika ile **aynı imzalı eşleşme** |
+| Kapsam ve yetki | Sabit `X-HodeConnect-Expected-Scope` gönderir. Dönen kimliği bağımsız ayarıyla karşılaştırır | Kuruluş, proje, uygulama, ortam, geçerli nesil, izin verilen işlem ve politika |
+
+[OpenAPI](../../contracts/openapi.yaml) özel sunucunun iki kimlik koşulunu `x-required-security` altında gösterir. Kod üreticinin uzantıyı işlediğini varsayma. [Referans istemcideki](../../scripts/integration/email.ts) gibi sertifika ve anahtarı HTTPS taşımasına, belirteci HTTP başlığına bağla. SNI için kökenin DNS adını koru. TLS doğrulamasını kapatma, beklenmeyen yönlendirmeleri izleme. Ürünün son kullanıcısından URL veya hedef ağı alma.
+
+**Her imzalı uygulama anahtarı tek hak taşır.** Aynı kapsamda yazıcı `messages.write`, durum okuyucusu `messages.read`, olay tüketicisi `events.read`, gerekirse iptal işçisi `messages.cancel` alır. Her süreç için yalnız gereken dosyaları bağla. `messages.write` ile normal durum sorgulanamaz. `events.read` ile eksik mesaj görünümü onarılamaz. Bu durumda yetkili durum okuyucusuna iş ver. Yerel demodaki birleşik yetkileri canlıya taşıma.
+
+[Bağlama kodu](../../src/access/binding.ts) her işlem anahtarı için hangi sertifikanın kullanılacağını belirler. `sink` dışındaki rotalarda bu sertifikanın parmak izi incelenmiş `app.workload` ile eşleşmelidir. Tek kapsamda farklı haklara ait anahtarların aynı onaylı iş yükü sertifikasına bağlanması mümkündür. Rastgele başka bir sertifika ve anahtarı birleştirme. Kimlikleri ürünler veya ortamlar arasında paylaşma.
+
+## 4. Ürün ortamında yapılandırma
+
+Bu örnek **yalıtılmış bir özel geliştirme ağı** içindir. Önce platformdan ilgili ortam için gerçek değerleri güvenli kanaldan al. Ürün deposunda yalnız ayar isimlerini ve örnekleri sakla. Aşağıdaki dört isim [bağlantı aracının](../../scripts/integration/check.ts) okuduğu ayarlardır. Ürün kendi eşdeğer ayarlarına dönüştürebilir.
+
+```sh
+export HC_MAIL_ORIGIN=https://api.dev.example.org
+export HC_EXPECTED_SCOPE=hodetech/uptimefinch/notifier/development
+export HC_TOKEN_FILE=/run/hc/write/token
+export HC_MAIL_TLS_DIR=/run/hc/write/tls
+```
+
+| Girdi | Biçim ve kontrol |
+| --- | --- |
+| `HC_MAIL_ORIGIN` | Yalnız HTTPS kökeni. Yol, `/v1`, kullanıcı bilgisi, sorgu ve parça yok. İstemci `/v1/...` yolunu bir kez ekler. Tek HTTP istisnası [yerel geliştirme demosu](product.md) için `127.0.0.1` |
+| `HC_EXPECTED_SCOPE` | `organization/project/application/environment`. İlk üç bileşenin her biri `[a-z][a-z0-9-]{0,47}`. Son bileşen `development`, `staging` veya `production`. Değeri dağıtım ayarından al |
+| `HC_TOKEN_FILE` | Yalnız 43 karakterlik dolgusuz base64url belirteci içeren normal dosyanın yolu. `Bearer ` öneki istemcide eklenir. Dosya içeriğini ortam değişkenine, komut satırına veya yapı loguna kopyalama |
+| `HC_MAIL_TLS_DIR/ca.pem` | Özel API sunucusunun güven zincirini doğrulamak için platformun verdiği CA paketi |
+| `HC_MAIL_TLS_DIR/client.pem` | Ürün iş yükünün istemci sertifikası ve gerekiyorsa ara sertifikalar |
+| `HC_MAIL_TLS_DIR/client-key.pem` | Bu istemci sertifikasının özel anahtarı. WireGuard, personel veya sunucu anahtarı kullanma |
+
+[Dosya okuyucu](../../src/access/tls.ts) hizmet kullanıcısı veya root sahipliği, güvenilir üst dizin ve normal dosya bekler. Grup ve diğerleri dizine veya dosyalara yazamamalı. Örnek yerleşimde dizinler `0700`, gizli dosyalar `0400` veya `0600` olsun. Dosyaları sürecin gerçekten okuyabildiğini kontrol et. Sembolik bağlantı kullanan sır dağıtımlarında kısıtlı bir çalışma dizinine tutarlı bir sürüm olarak teslim et. Uygulama imajına gömme.
+
+### Node.js kullanıyorsan
+
+[İstemci kaynağını](../../scripts/integration/email.ts) ve [dosya okuma örneğini](../../scripts/integration/check.ts) incele. Aşağıdaki parça ürünün kendi güvenli yükleyicisinin döndürdüğü değerleri kullanır. `bundle` tek hak için güvenilir ayar ve dosyaları, `expectedRight` o işçinin beklediği hakkı temsil eder. `ca`, `cert` ve `key` PEM içerikli `Buffer` değerleridir. Kimlik başına ayrı istemci oluştur.
+
+```ts
+const client = createMailClient({
+  origin: bundle.origin,
+  scope: bundle.scope,
+  token: bundle.token.trim(),
+  tls: { ca: bundle.ca, cert: bundle.cert, key: bundle.key },
+})
+const caps = await client.capabilities()
+if (caps.scopes.length !== 1 || caps.scopes[0] !== expectedRight ||
+    Date.parse(caps.credentialExpiresAt) <= Date.now()) {
+  throw new Error("HodeConnect erişimi doğrulanamadı")
+}
+```
+
+İstemci kapsamı içeride karşılaştırır. Başka dilde `organization`, `project`, `application` ve `environment` değerlerini tek tek karşılaştır. Örnekte toplam zaman aşımı 5 saniye, yanıt üst sınırı 1 MiB’dir. Başarısız TLS, geçersiz gövde ve yanıtı eksik kalan gönderim için [belirsiz kabul akışını](product.md) incele. İstek ve yanıtları otomatik kaydeden HTTP izleme araçlarında bu istemci için hassas alanları kapat.
+
+## 5. İleti göndermeden doğrula
+
+### A · Keşif
+
+Platform kayıtlı ürün kapsamına güncel, imzalı `check` bağını kurar. Bu kayıt uygulama kimliğini, geçerli sertifika ve anahtar eşleşmelerini ve izin verilen işlemleri tek sürümde toplar. Ürün sürecinin gerçekten kullanacağı cihazı, ağ alanını ve dosyaları kullan. Araç çalıştırılacaksa denetimden **önce** HodeConnect deposunda bağımlılıkları ve derlemeyi hazırla. Üretim imajına geliştirme araçları kurma. Aynı işlemleri ürünün kendi istemcisi de gerçekleştirebilir.
+
+- `GET /v1/capabilities` sonucunda beklenen kimliği, tek hakkı, `credentialExpiresAt`, `limitPerMinute` ve `recipientLimitPerHour` değerlerini denetle. Uyuşmazlıkta dur.
+- Yazıcı için `GET /v1/templates` yanıtından beklenen yayın, sözleşme, dil ve göndereni doğrula. Örnek komut `pnpm mail:check alerts monitor-change 1 en-US uptimefinch-copy-2`. Uygulamana ait değerlerle değiştir. Özel bir içerik sürümü gerekiyorsa dönen `content.version` değerini de karşılaştır.
+- Bu okumalar uygun kayıtta `check` kipinde de yapılır. Normal keşif, paneldeki denetimi tamamlamaz. Diğer üç hak için standart şablon komutunu çalıştırma.
+
+### B · Panelden başlatılan kontrol
+
+1. Operatör **Uygulamalar** içinde kurulu ürün ve ortamı, sonra doğrulanacak kimliği seçer ve bağlantı denetimini başlatır. Kapsamda aynı anda tek denetim yürüt. İki dakikalık süre operatörün kaydı oluşturmasıyla başlar.
+2. Aynı kimlikle ürün işçisinin ortamında `pnpm mail:check --probe` çalıştır veya aşağıdaki protokolü uygula. Bu komutun çalışma dizini HodeConnect deposudur. Araç için özel mTLS gerekir. Yerel düz HTTP demosunda çalışmaz.
+3. Çıktıdaki `scope`, `right` ve `receipt` değerlerini paneldeki tamamlanan işlemle karşılaştır. `receipt` denetim kimliğidir. Hata zarfındaki `requestId` tek bir HTTP isteğine aittir. Sonucu ve zamanı yetkili kayıt alanında tut.
+4. Gereken her kimliği kendi dosyaları ve ayrı denetimiyle doğrula. Ağ koparsa yenisini başlatmadan önce operatör mevcut sonucu kontrol etsin. Kullanılmış veya süresi dolmuş makbuzu tekrar sunma.
+
+| Çağrı | Eklenecek başlık | Başarı |
+| --- | --- | --- |
+| Önce `GET /v1/capabilities` | `X-HodeConnect-Probe: pending` | `200`, beklenen kapsam ve tek hak. Yanıtın `X-HodeConnect-Probe` başlığından UUIDv4 değerini al |
+| Yazıcıysa `GET /v1/templates` | `X-HodeConnect-Probe: <alınan UUID>` | `200`, aynı UUID ve en az bir izinli yayın. Yazıcı için onaylı politika talebi ve etkin yayın ilk adımda da aranır |
+| Diğer tek haklarda ikinci çağrı `GET /v1/capabilities` | `X-HodeConnect-Probe: <alınan UUID>` | `200`, aynı UUID, aynı kapsam ve aynı tek hak |
+
+Her iki çağrıda aynı sertifika, belirteç, beklenen kapsam ve bağ nesli kullanılır. Normal `Authorization` ve `X-HodeConnect-Expected-Scope` başlıkları korunur. İkinci adım hakka göre **bir** çağrıdır. [Sunucu uygulaması](../../src/storage/store.ts) ve [istemci testi](../../test/provider-fixture.ts) bu eşleşmeyi denetler. Kontrol mesaj, alıcı, rezervasyon veya SES gönderimi oluşturmaz.
+
+### C · Etkinleştirme
+
+Mesaj kabulü, durum, iptal ve olay akışı için platformun ayrı bir `active` bağı kurması ve ilgili işlemin yetkisini vermesi gerekir. Etkin kurulumun nesli, kapsamı, kimliği ve yayınını yeniden doğrula. Sağlayıcı izni, operasyon kabulü ve [ürün açılış kararı](../runbooks/rollout.md) ayrıca gerekir. Kanıt eksikse ürünün gönderim bayrağı kapalı kalır.
+
+## 6. Yenileme, iptal ve tanı
+
+- **Yenileme öncesi** istemci sertifikasının, bağın ve belirtecin en erken sona erme zamanını izle. Yenileme sorumlusu ve alarm süresi üzerinde anlaş. Yönetim paneli HTTPS sertifikalarının yenilenmesi ürün mTLS kimliğini yenilemez.
+- **Geçişte** platform yeni kayıt ve parmak izini doğrular. Ürün yeni paketi ayrı bir dizinde hazırlar. Yeni bağlantılarda bütün paketi birlikte kullan, önceki bağlantı havuzunu kapat. Sertifika değişen gerçek sağlayıcı yolunda kontrollü durdurma ve eşgüdümlü yeniden yayın planla. `sink` için ayrıca onaylı önceki eşleşme en çok 15 dakika geçerli olabilir. Bu süreyi canlı rota için varsayma.
+- **Geçişten sonra** keşif ve gereken denetimleri tekrar et. Operatör iptali ve önceki kimliğin artık kabul edilmediğini doğrulasın. Kimlik değişiminde ürün niyetleri, tekilleştirme anahtarları ve olay imleci aynı kapsamda devam eder.
+- **Şüpheli kullanımda** ürünün yeni gönderimlerini durdur. Operatör [erişim müdahalesi](../runbooks/access.md) ile etkilenen kimliği iptal eder veya kapsamı durdurur. Tam erişim durdurulursa ürünün durum ve olay okumaları da kesilebilir. İşlem kayıtlarını koru, erişim yeniden doğrulanınca önce uzlaştır. Gönderim duraklatma ile erişimin tümden kapatılmasını ayırt et.
+
+| Belirti | Güvenli ilk kontrol |
+| --- | --- |
+| DNS adı bulunamadı veya kamuya açık bir adrese çözüldü | İsteği durdur. Ürün ortamındaki özel DNS kaydı ve beklenen hedefi ağ ekibiyle karşılaştır |
+| Zaman aşımı, ağ veya bağlantı reddi | Kurulumda ürün dinleyicisinin açıldığını, doğru eş, kaynak, rota ve izinli portu platforma doğrulat |
+| HTTP yanıtından önce TLS hatası | DNS adı, sunucu adı eşleşmesi, CA, ara zincir, saat, istemci dosyalarının uyumu ve erişimini kontrol et |
+| `401` veya `403` | Anahtarın süresi ve iptali, sertifika ömrü, kayıtlı eşleşme, bağ nesli, beklenen kapsam, izin ve yayın durumunu incele |
+| Denetimde `409` | İşlem kimliği, adım sırası, zaman aşımı ve paneldeki mevcut sonucu doğrula. Gerekirse yeni denetim aç |
+| Keşif başarılı, gönderim kapalı | `check` veya `active` kipini, duraklatma kaydını, rota ve bütçe onayını, ürün bayrağını kontrol et. Canlı test gönderimiyle tanı yapma |
+
+Destek talebine ortam, UTC zaman, işlem, hata sınıfı ve varsa `requestId` ekle. Özel anahtar, belirteç, ağ yapılandırma dosyası veya ileti gövdesi ekleme. [Ürün rehberindeki kabul listesine](product.md) dön.

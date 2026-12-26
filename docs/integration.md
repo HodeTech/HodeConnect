@@ -1,5 +1,7 @@
 # Bir ürünü HodeConnect’e bağlamak
 
+**Yeni ürünler için başlangıç** · [Ürün deposunda yapılacak işler](integrations/product.md) ve [özel ağ kurulumu](integrations/network.md). Bu sayfa yerel pilotun ayrıntılarını içerir.
+
 [Uçtan uca e-posta rehberi](integrations/email.md) ürün sunucusunu ve olay tüketicisini bağlar. Birlikte denemek için `pnpm demo:portal` ile [konsolu](http://127.0.0.1:3141/) ve [yeni paneli](https://127.0.0.1:3143/) açın. Port doluysa terminaldeki adresleri kullanın. Bu oturumda yalnız sentetik alıcı kullanın. Uygulama ayarlarında çakışma olursa yerel değerleri sunucudakilerle karşılaştırın ve kaydetmeden önce güncel kaydı açın. Ürün API’sinin mesaj biçimi değişmedi. Davet ve rol kararları personel oturumuyla verilir, ürün API anahtarı bu işlemlere yetki vermez.
 
 [Şablon kütüphanesi](integrations/template-library.md) ayrı bir yetkiyle veritabanında taslak kaydetmeyi, önizlemeyi ve yayınlamayı sağlar. Ürününüze özel metin ve marka için [katalog denemesini](integrations/catalog.md) izleyin. Tek alıcılı eski istekler geçerlidir. Keşif yalnız etkin izinleri gösterir. Şablon seçerken dönen dil listesini kullanın. Bir dilin desteklenmesi tek başına ilgili ürün sürümüne izin vermez. [İşçi](engineering/queue-worker.md) kuyruktaki mesajı kabul edildiği içerikle işler.

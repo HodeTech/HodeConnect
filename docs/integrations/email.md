@@ -1,12 +1,14 @@
 # Bir uygulamadan e-posta gönderme
 
-**HodeConnect 0.7.0 · 25 Aralık 2026** · [OpenAPI 3.1](../../contracts/openapi.yaml) · [Node.js istemcisi](../../scripts/integration/email.ts) · [Çalışan entegrasyon testi](../../test/integration.test.ts) · [Ürün kaydı](onboarding.md)
+[Ürün deposu için başlangıç](product.md) · [Özel ağ ve güvenli erişim](network.md)
+
+**HodeConnect 0.7.0 · 26 Aralık 2026** · [OpenAPI 3.1](../../contracts/openapi.yaml) · [Node.js istemcisi](../../scripts/integration/email.ts) · [Çalışan entegrasyon testi](../../test/integration.test.ts) · [Ürün kaydı](onboarding.md)
 
 Ürün sunucusu bildirimin amacını, alıcısını, dilini ve son geçerlilik zamanını belirler. HodeConnect gönderici adresini, içerik sürümünü, kotayı, sağlayıcıya teslimi ve geri bildirimi yönetir. Ürün yalnız özel HTTP API’sine bağlanır. AWS hesabı, personel oturumu, doğrudan veritabanı bağlantısı veya sağlayıcı kuyruk erişimi almaz.
 
 **Bugün başlayabileceğiniz kapsam** geliştirme ortamında sentetik teslimat ve ayrı bir özel ağda doğrulama provasıdır. Aşağıdaki alan adları, şablonlar ve roller örnektir. Her ürün için [canlı geçiş kararı](../runbooks/rollout.md) ayrıca verilir. [Stockholm SES üretim erişimi](../roadmap/phases/03-ses/qualification.md#production-access-granted) açıldı. HodeConnect’te gerçek ürün bağlantısı [M4d kabulünü](../roadmap/phases/04d-application-access/qualification.md) bekliyor. Hesap onayı tek başına gönderimi açmaz.
 
-**Planlanan ilk üretim ortamı** [tek CX23](../roadmap/phases/04d-application-access/infrastructure.md) üzerinde çalışacak. Bakım veya sunucu arızası sırasında API ve durum sorguları birlikte kesilebilir. Ürün kendi çıkış kuyruğunda aynı istek gövdesini, son geçerlilik zamanını ve tekrar anahtarını korumalı. Sonuç belirsizken yeni anahtarla veya doğrudan sağlayıcı üzerinden tekrar göndermeyin. [Kurtarma sırasını](events.md) izleyin. API sözleşmesi değişmedi.
+**İlk yönetim yayını** [tek CX23](../roadmap/phases/04d-application-access/infrastructure.md) üzerinde [kapalı ürün taslaklarıyla açıldı](../roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını). Özel ürün girişi ve gerçek gönderim ayrı kabul bekliyor. Bakım veya sunucu arızası sırasında API ve durum sorguları birlikte kesilebilir. Ürün kendi çıkış kuyruğunda aynı istek gövdesini, son geçerlilik zamanını ve tekrar anahtarını korumalı. Sonuç belirsizken yeni anahtarla veya doğrudan sağlayıcı üzerinden tekrar göndermeyin. [Kurtarma sırasını](events.md) izleyin. API sözleşmesi değişmedi.
 
 ## 1. İlk mesajı izleyin
 
@@ -64,7 +66,7 @@ Yazıcıya gereksindiği hakları, olay tüketicisine ayrı `events.read` anahta
 
 ## 3. Şablonu doğru seçin
 
-İlk bağlantıda kapsamı, hakları, bitiş tarihini ve ürün limitlerini kontrol edin. `GET /v1/templates` sonucunda `owner` ile `sender` içindeki dört kimlik alanı beklenen kapsamla aynı olmalı. Profil, anahtar, sözleşme sürümü, dil ve varsa onaylı `content.id` birlikte **tek** kaydı seçmeli. Liste boşsa, birden fazla seçim kalıyorsa veya beklenen dil yoksa gönderimi durdurun. Başka markaya ya da dile otomatik geçmeyin.
+İlk bağlantıda kapsamı, hakları, bitiş tarihini ve ürün limitlerini kontrol edin. `GET /v1/templates` sonucunda `owner` metni beklenen kapsamla, `sender` içindeki dört kimlik alanı bu kapsamın bileşenleriyle aynı olmalı. Profil, anahtar, sözleşme sürümü, dil ve varsa onaylı `content.id` birlikte **tek** kaydı seçmeli. Liste boşsa, birden fazla seçim kalıyorsa veya beklenen dil yoksa gönderimi durdurun. Başka markaya ya da dile otomatik geçmeyin.
 
 - `template.version` parametre sözleşmesidir. `template.content.version` yayınlanan metin sürümüdür. Seçilen yayının `content` nesnesini değiştirmeden ekleyin. Özel sürüm onayı gerekiyorsa `content.version` değerini de ürünün onay kaydıyla karşılaştırın. Yeni bir yayında eski isteğin içeriğini yenilemeyin.
 - `variables` keşifte bir JSON Schema’dır. Göndermeden önce şemayı destekleyen bir doğrulayıcı ile tipleri, zorunlu ve ek alanları denetleyin. `placeholders` gösterim içindir. Türetilen bağlantıları, `revision` veya `owner` alanını değişkenlere eklemeyin.
@@ -145,7 +147,7 @@ Aşağıdaki örnek derlenmiş depodaki `protectedFile` yardımcısıyla anahtar
 import { protectedFile } from "./dist/src/access/tls.js"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
-import { createMailClient } from "./dist/scripts/integration/email.js"
+import { createMailClient, selectSender } from "./dist/scripts/integration/email.js"
 
 const dir = process.env.HC_MAIL_TLS_DIR
 const connection = {
@@ -171,7 +173,7 @@ const intent = {
   key: randomUUID(),
   body: JSON.stringify({
     channel: "email",
-    sender: t.sender,
+    sender: selectSender(t),
     to: { address: "oncall@example.org" },
     template: {
       key: t.key, version: t.version, locale: t.locale, content: t.content,
@@ -184,6 +186,8 @@ const intent = {
 }
 ~~~
 
+Bu örnek tek adresli katalog içindir. `senderAddresses` dönen profillerde `selectSender(t, selectedAddress)` kullanın. `selectedAddress` ürünün doğruladığı iş kuralından gelmelidir.
+
 Ürün işlemi tamamlandıktan sonra ayrı çalışan gönderici depodaki kaydı okur. Aşağıdaki `saved` kalıcı kayıttan çözülen özgün anahtar ve gövdedir. İstemci kendiliğinden tekrar denemez ve yönlendirme takip etmez. Toplam istek süresi beş saniye ve yanıt üst sınırı 1 MiB olarak seçildi. Bunlar örnek istemci ayarlarıdır.
 
 ~~~js
@@ -193,7 +197,7 @@ async function submitSaved(saved) {
 }
 ~~~
 
-Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id)` kullanın. Ürün iş kuralı iptal gerektiriyorsa iptal yetkili istemci ile `await mail.cancel(id)` çağırın. Olaylar için aynı bağlantı ayarları ve ayrı token ile ikinci istemci oluşturun, `await feed.events(after, 50)` kullanın. İlk çağrıda `after` değerini `undefined` geçin. [Tam test](../../test/integration.test.ts) bu akışı üç gerçek HTTP sunucusu ve geçici bir veritabanı üzerinde çalıştırır.
+Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id)` kullanın. Ürün iş kuralı iptal gerektiriyorsa iptal yetkili istemci ile `await mail.cancel(id)` çağırın. Olaylar için aynı kapsama bağlı `events.read` anahtarı ve onunla eşleşen sertifikayla ayrı istemci oluşturun, `await feed.events(after, 50)` kullanın. İlk çağrıda `after` değerini `undefined` geçin. [Tam test](../../test/integration.test.ts) bu akışı üç gerçek HTTP sunucusu ve geçici bir veritabanı üzerinde çalıştırır.
 
 ## 6. Çift gönderimi önleyin
 
@@ -201,7 +205,7 @@ Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id
 2. Gövdeyi şifreli tutun. Geçerlilik, son deneme, sonraki deneme, belirsizlik, iptal talebi ve alıcı başına mesaj kimliğini kaydedin. Çalışanlar aynı satırı birlikte alamamalı. İlk ağ çağrısından **önce** denemeyi kaydedin. Ağ boyunca veritabanı kilidi tutmayın.
 3. Yanıt kaybolursa aynı kapsam, anahtar ve serileştirilmiş gövdeyi kullanın. Zamanı, şablonu ve alıcı sırasını yeniden üretmeyin. Kesin kabul bulunursa aynı kimliğin güncel durumu döner. İçerik değişmişse `409` gelir. Anahtar bağı 30 gün tutulur. Sürenin dolması aynı işi yeniden göndermek için gerekçe oluşturmaz.
 4. Son geçerlilikten sonra hiç denenmemiş işi kapatın. Yanıtı kayıp ilk denemeyi bulmak için özgün istekle **bir kez** sorgulayın. Sonuç hâlâ belirsizse manuel uzlaştırmaya alın. Gerekli doğrulama tamamlanınca hassas gövdeyi saklama politikasına göre silin. Mesaj kimliği, iş anahtarı ve tamamlanan eylemlerin kayıtlarını koruyun.
-5. İptal talebi sırasında kabul belirsizse önce aynı anahtarla kimliği bulun. `scheduled`, `queued` ve `retry_wait` iptal edilebilir. Daha önce iptal edilen aynı kimlik yeniden `200` verir. `409 too_late` halinde son durumu okuyun. Sağlayıcıya geçen e-posta geri çağrılamaz. Bağlantı açıldığında ürün yetkiyi yeniden kontrol etmeli.
+5. İptal talebi sırasında kabul belirsizse yeni gönderimi durdurun. Geçerlilik sürerken aynı istek ilk gönderimi oluşturabilir. Kimliği olaylar ve operasyon kaydıyla uzlaştırın, gerekirse yukarıdaki süre sonrası sorguyu kullanın. `scheduled`, `queued` ve `retry_wait` iptal edilebilir. Daha önce iptal edilen aynı kimlik yeniden `200` verir. `409 too_late` halinde son durumu okuyun. Sağlayıcıya geçen e-posta geri çağrılamaz. Bağlantı açıldığında ürün yetkiyi yeniden kontrol etmeli.
 
 ## 7. Durumları ve hataları yorumlayın
 
@@ -249,7 +253,7 @@ Yönetici Uygulamalar ekranında kendi ortamı için taslak kaydedebilir. Yeni k
 
 ## M4d-04…06
 
-Yeni özel profilde her isteğe X-HodeConnect-Expected-Scope ekleyin. Denetim modunda yalnız keşif çağrısı yapılabilir. API anahtarı ve istemci sertifikasını aynı sürümden birlikte yükleyin. Önce yeni bağlantıyı doğrulayın. Eski dosyaları geri getirerek iptali geri alamazsınız. [Geçiş koşulları](../roadmap/phases/04d-application-access/infrastructure.md).
+Yeni özel profilde her isteğe X-HodeConnect-Expected-Scope ekleyin. `check` kipinde normal yetenek ve izinli şablon keşfi yapılabilir. Panel makbuzu için [iki adımlı denetimi](network.md) kullanın. Mesaj, durum, iptal ve olay işlemleri `active` gerektirir. API anahtarı ve istemci sertifikasını aynı sürümden birlikte yükleyin. Önce yeni bağlantıyı doğrulayın. Eski dosyaları geri getirerek iptali geri alamazsınız. [Geçiş koşulları](../roadmap/phases/04d-application-access/infrastructure.md).
 
 ## M4d-07…09
 

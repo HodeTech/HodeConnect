@@ -4,7 +4,7 @@ M4d-10, M4d-11, M4d-12 · T05, T09, T12, T16–17, T23, T46–48, T58–60 · 25
 
 ## M4d-10 · Ürünün kendi sunucusundan doğrulama
 
-Kurulum çıktısı özel API kökeni, sabit beklenen kapsam, güven paketinin sürümü, iş yükü adı, kimlik dosyalarının yolları, izinli gönderici profilleri, içerik ve dil sürümleri, gerekli haklar ve destek yolunu içerir. Portalda anahtar, yetki belirteci, özel sertifika anahtarı veya gizli bağlantı dizesi gösterme. [İstemci kılavuzu](../../../integrations/email.md) geçerli sözleşmedir.
+Kurulum çıktısı özel API kökeni, sabit beklenen kapsam, güven paketinin sürümü, iş yükü adı, kimlik dosyalarının yolları, izinli gönderici profilleri, içerik ve dil sürümleri, gerekli haklar ve destek yolunu içerir. Portalda anahtar, yetki belirteci, özel sertifika anahtarı veya gizli bağlantı dizesi gösterme. [Ürün rehberi](../../../integrations/product.md) ve [özel ağ adımları](../../../integrations/network.md) bu girdilerin kullanımını açıklar. İstekler için [OpenAPI sözleşmesini](../../../../contracts/openapi.yaml) izleyin.
 
 **Örnek · yalıtılmış sentetik istemci.** Dosyalar güvenilir aracı tarafından sağlandıktan sonra ürünün kendi ağında ve kendi hizmet kullanıcısıyla çalıştırılacak. Bu örnek ortam sağlanmadan bağlantı kurulmaz.
 
@@ -94,3 +94,11 @@ M4d-01…12 · T49–60 · [İnceleme kaydı](README.md) · `development`, `34f5
 **Karar · beklet.** [Mevcut CX23 envanteri](infrastructure.md) ve yerel provalar kaydedildi. Gerçek tünel, bağımsız kimlik ve sır hizmetleri, otomatik sertifika devri, [hesap ve gönderici kabulü](providers.md), dış alarm ve arşiv, bağımsız geri yükleme, uzun yük ve kullanıcı denemeleri açık. Yalnız onaylı test ortamında iki sentetik ürünle doğrula. Üretim ve gerçek ürün bağlantısı için ayrı kayıt gerekir.
 
 **M4d-12 · PR 4.** Yukarıdaki tarihsel örneklerin aralığı `39c208a` ile biter. `2d9c567` sonrası ölçüm, düzeltilen varsayımlar ve eksik kanıtlar için [inceleme kaydına](pr4-review.md) bakın.
+
+## Ürün deposuna entegrasyon teslimi
+
+26 Aralık 2026 · M4d-10 · T09, T23, T58 · Ürün ve platform. [Başlangıç rehberi](../../../integrations/product.md), [özel ağ adımları](../../../integrations/network.md) ve [teslim formu](../../../integrations/template.md) ürünün kendi arka ucunda tamamlanacak işleri ve platformdan beklenen girdileri ayırır. [Olay tüketicisi](../../../integrations/events.md) boş sayfa ve geri yükleme davranışını açıklar. Durdurma ve kurtarma için M4d-11 ve M4d-12 kapsamındaki T59 ve T60 geçerlidir.
+
+- **Dayanak** · [İstemci](../../../../scripts/integration/email.ts), [TLS](../../../../src/access/tls.ts), [imzalı bağ](../../../../src/access/binding.ts), [iki aşamalı denetim](../../../../src/storage/store.ts) ve [ürün girişini dışarıda bırakan yönetim şablonu](../../../../infra/host/management.sh). Protokol, servisler, ağ ve sağlayıcı yetkileri değişmedi.
+- **Yerel kanıt** · macOS, Node.js 22.23.1, pnpm 12.18.0, Docker PostgreSQL 16. `pnpm verify` kapsamında 205 hizmet testi ve 7 ek test geçti. `pnpm test:integration` ile [iki test](../../../../test/integration.test.ts) geçti. UptimeFinch geliştirme kataloğunda `mail:check` doğru yayını buldu, `incident` sentetik teslimatı doğruladı. Rehberdeki JSON güncel son zamanla aynı anahtar üzerinden iki kez gönderildi ve tek kimlik döndü. [Özel erişim](../../../../test/private.test.ts) ve [denetim düzeneği](../../../../test/provider-fixture.ts) gerçek ürün ortamından ayrı çalışır.
+- **Açık kabul ve geri alma** · Gerçek ürün deposundaki işçi, özel eş, gönderimsiz panel makbuzları, kurum kararı, kesinti provası ve sağlayıcı geri bildirimi için saha kanıtı gerekir. [Yönetim yayını](production.md#imzalı-yönetim-yayını) ürün erişimi açmaz. Doküman düzeltmesi için rehber ve dizin bağlantılarını birlikte geri al. Ürün tarafında geçişi durdurursan mevcut kimlikleri ve olay konumunu koruyarak uzlaştır.

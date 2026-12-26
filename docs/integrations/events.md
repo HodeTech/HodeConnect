@@ -8,9 +8,9 @@
 
 | Kayıt | Benzersiz anahtar | Amaç |
 | --- | --- | --- |
-| Okuma konumu | kuruluş, proje, uygulama, ortam, tüketici | Son tamamlanan sayfanın `nextCursor` değeri ve yerel kilit sürümü |
-| İşlenmiş olay | aynı kapsam ve tüketici, `eventId` | Tekrar gelen olayın aynı etkiyi yaratmasını önler |
-| Mesaj görünümü | kapsam, tüketici, `message.id` | En büyük `revision`, durum, son güncelleme ve opak ürün referansı |
+| Okuma konumu | kuruluş, proje, uygulama, ortam, tüketici, akış nesli | Son tamamlanan sayfanın `nextCursor` değeri ve yerel kilit sürümü |
+| İşlenmiş olay | kapsam, tüketici, akış nesli, `eventId` | Tekrar gelen olayın aynı etkiyi yaratmasını önler |
+| Mesaj görünümü | kapsam, tüketici, akış nesli, `message.id` | En büyük `revision`, durum, son güncelleme ve opak ürün referansı |
 | İkincil iş | kapsam, tüketici, kalıcı ürün işlem kimliği, eylem türü | Dış eylem için benzersiz çıkış kaydı |
 
 Okuma konumunu, işlenmiş olayları ve mesaj görünümünü akış nesline göre ayır. Geri yükleme sonrasında aynı işlem için farklı bir `eventId` üretilebilir. Dış eylem kaydını nesilden ve `eventId` değerinden bağımsız tut. Yeniden işlerken kalıcı ürün işlem kimliği ve eylem türüyle mevcut kaydı kontrol et.
@@ -37,7 +37,7 @@ commit
 
 İlk çalıştırmada tek bir konum kaydını benzersiz kısıtla oluştur. HTTP isteği boyunca veritabanı kilidini açık tutma. Kilit yarışını kaybeden tüketici aldığı sayfayı atar. Uygulama işlem tamamlandıktan sonra çökerse yeni konum zaten kayıtlıdır. Daha önce çökerse aynı sayfa tekrar okunur. Dış eylemi yapan işçi de aynı anahtarla tekrarları güvenle karşılamalı.
 
-**Hata kuralları.** Boş sayfada son konumu koru ve bekle. 400 durumunda konumu ve kapsamı doğrula. 401 veya 403 durumunda kimlik bilgilerini ve izni düzelt. `429` yanıtında zorunlu, `503` yanıtında varsa `Retry-After` süresini bekle. Sınırlı tekrarlar arasında rastgele ek bekleme uygula. Aynı `after` ve `limit` ile tekrar oku, ilk sayfada yine `after` gönderme. Sayfa kaydedilmeden konumu ilerletme.
+**Hata kuralları.** Boş sayfada da dönen `nextCursor` değerini kaydet, bekle ve sonraki istekte `after` olarak kullan. 400 durumunda konumu ve kapsamı doğrula. 401 veya 403 durumunda kimlik bilgilerini ve izni düzelt. `429` yanıtında zorunlu, `503` yanıtında varsa `Retry-After` süresini bekle. Sınırlı tekrarlar arasında rastgele ek bekleme uygula. Aynı `after` ve `limit` ile tekrar oku, ilk sayfada yine `after` gönderme. Sayfa kaydedilmeden konumu ilerletme.
 
 **Eylemleri uzlaştırma.** Hem `410` sonrasında hem geri yüklemede sürüm karşılaştırmasını yalnız mesaj görünümüne uygula. Her durum sorgusunda ve daha önce kaydedilmiş olanlar dahil her örtüşen olayda, ürün kayıtlarını ve mevcut kanıtları çıkış kuyruğu ve tamamlanma kayıtlarıyla karşılaştır. Hâlâ gerekli ve izinli bir eylem eksikse aynı işlemde yukarıdaki kalıcı anahtarla kuyruğa ekle. Kuyruktaki veya tamamlanmış işi tekrarlama. Kanıt yetersizse eylemi incelemeye ayır.
 
@@ -53,4 +53,4 @@ Teslimat ve şikâyet aynı deneme için iki sırada da gelebilir. En yüksek s�
 
 **Kabul.** Aynı sayfayı iki kez uygula, işlem ortasında kesinti oluştur, iki okuyucuyu yarıştır ve anahtarı değiştir. Her iki kurtarma yolunda da önce durum sorgusuyla 5. sürümü kaydet. Ardından eylem için gereken kanıtı taşıyan 5. sürümdeki olayı iki kez işle. Tek çıkış kaydı oluştuğunu doğrula. Aynı işlemi yeni nesilde farklı bir `eventId` ile tekrar oku. Tamamlanan eylem yeniden kuyruğa girmemeli. Bu taslak ürün tarafında uygulanacaktır. Yerel örnekler sunucunun sayfalamasını gösterir.
 
-[Entegrasyonlar](README.md)
+[Ürün entegrasyon rehberi](product.md) · [Entegrasyonlar](README.md)

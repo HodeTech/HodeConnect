@@ -1,5 +1,7 @@
 # Ürün entegrasyonları
 
+**İlk defa bağlanıyorsanız [ürün entegrasyon rehberiyle](product.md) başlayın.** Başka bir depoya verilecek görev metni, arka uç uygulaması, yerel test ve canlı geçiş sırasını içerir. Altyapı için [özel ağ ve uygulama kimliği](network.md), ortak kararlar için [teslim formu](template.md) kullanın.
+
 **[Ürün ekibi için uçtan uca e-posta rehberi](email.md)** · [Sunucu istemcisi](../../scripts/integration/email.ts), üç uygulamalı deneme ve [entegrasyon testi](../../test/integration.test.ts).
 
 [Şablon yönetimi ve önizleme](template-library.md) için ayrı editör yetkisi ve [OpenAPI](../../contracts/templates.openapi.yaml) kullanılır.
