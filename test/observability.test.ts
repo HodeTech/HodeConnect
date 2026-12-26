@@ -739,3 +739,28 @@ test("M4e-10 | bounded v2 transport operations redact dynamic catalog ids and qu
   }
   await obs.close();
 });
+
+test("M4e-15 | the first upload and validation failure increment existing series", async (t) => {
+  const obs = new Observability("api", undefined, false);
+  t.after(() => obs.close());
+  for (const [op, path] of [
+    ["asset", "/v2/assets"],
+    ["validate", "/v2/messages/validate"],
+  ] as const) {
+    const samples = async () =>
+      (await obs.registry.metrics())
+        .split("\n")
+        .filter(
+          (l) =>
+            l.startsWith("hodeconnect_http_requests_total{") &&
+            l.includes('operation="' + op + '"') &&
+            l.includes('status="503"') &&
+            l.includes('reason="normal"'),
+        );
+    const baseline = await samples();
+    assert.equal(baseline.length, 1);
+    assert.ok(baseline[0]?.endsWith(" 0"));
+    obs.request("POST", path, randomToken()).finish(503);
+    assert.deepEqual(await samples(), [baseline[0]!.slice(0, -1) + "1"]);
+  }
+});

@@ -93,6 +93,24 @@ test("manual path requires a unique owner merge, exact CI, main tip and Sonar in
       6,
     );
   await check(evidence());
+  const path = "commits/" + revision + "/check-runs?filter=latest&per_page=100";
+  function paged() {
+    const data = evidence();
+    const page = data[path];
+    data[path + "&page=2"] = {
+      total_count: 101,
+      check_runs: [page.check_runs.pop()],
+    };
+    page.total_count = 101;
+    page.check_runs.push(
+      ...Array.from({ length: 99 }, (_, i) => ({ name: "other-" + i })),
+    );
+    return data;
+  }
+  await check(paged());
+  const drift = paged();
+  drift[path + "&page=2"].total_count = 102;
+  await assert.rejects(check(drift));
   for (const mutate of [
     (x) => (x["pulls/6"].merged_by = { type: "User", id: 8 }),
     (x) => x["commits/" + revision + "/pulls"].push(x["pulls/6"]),

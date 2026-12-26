@@ -179,7 +179,8 @@ export async function verificationEvidence(api, d) {
   const checks = await api(
     "commits/" + d.revision + "/check-runs?filter=latest&per_page=100",
   );
-  for (let page = 2; checks.check_runs.length < checks.total_count; page++) {
+  const pages = Math.ceil(checks.total_count / 100);
+  for (let page = 2; page <= pages; page++) {
     expect(page <= 100 && checks.check_runs.length === (page - 1) * 100);
     const next = await api(
       "commits/" +

@@ -1,6 +1,23 @@
 const json = (x) => JSON.stringify(x, null, 2);
 const record = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+
+// JSON member order and formatting do not create a new trial intent.
+// Keep distinct Unicode keys distinct even if a collator considers them equal.
+function compareKeys(a, b) {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+function canonicalTrial(value) {
+  if (Array.isArray(value)) return value.map(canonicalTrial);
+  if (!record(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort(compareKeys)
+      .map((k) => [k, canonicalTrial(value[k])]),
+  );
+}
+
 function canonical(value) {
   try {
     return Intl.getCanonicalLocales(value)[0];
@@ -172,16 +189,6 @@ export function studio(ui, user) {
     let intent = crypto.randomUUID(),
       previousBody,
       editVersion = 0;
-    const canonical = (value) =>
-      Array.isArray(value)
-        ? value.map(canonical)
-        : value && typeof value === "object"
-          ? Object.fromEntries(
-              Object.keys(value)
-                .sort()
-                .map((k) => [k, canonical(value[k])]),
-            )
-          : value;
     address.dataset.field = "to";
     subject.dataset.field = "subject";
     plain.dataset.field = "text";
@@ -211,7 +218,8 @@ export function studio(ui, user) {
         content: {
           ...previous.content,
           subject: subject.value,
-          ...{ text: plain.value || undefined, html: html.value || undefined },
+          text: plain.value || undefined,
+          html: html.value || undefined,
         },
       });
     }
@@ -257,7 +265,7 @@ export function studio(ui, user) {
     async function test(send) {
       const body = parse(payload);
       if (!body) return;
-      const fingerprint = JSON.stringify(canonical(body));
+      const fingerprint = JSON.stringify(canonicalTrial(body));
       if (previousBody !== fingerprint) {
         intent = crypto.randomUUID();
         previousBody = fingerprint;

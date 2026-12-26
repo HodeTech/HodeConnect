@@ -14,11 +14,12 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 import { canonicalize } from "json-canonicalize";
 import { parseAllDocuments } from "yaml";
 
@@ -43,6 +44,46 @@ function check(ok) {
 function compareIds(left, right) {
   if (left === right) return 0;
   return left < right ? -1 : 1;
+}
+
+// CI supplies the absolute binary from the verified archive. Locally use
+// the pnpm launcher of this script, never a PATH lookup inside the checkout.
+function offlineCompiler(root) {
+  const supplied = process.env.HC_RELEASE_PNPM || process.env.npm_execpath;
+  check(supplied && isAbsolute(supplied));
+  const binary = realpathSync(supplied);
+  check(
+    !binary.startsWith(realpathSync(".") + sep) && lstatSync(binary).isFile(),
+  );
+  for (const path of [binary, dirname(binary)]) {
+    const s = lstatSync(path);
+    check([0, process.getuid()].includes(s.uid) && !(s.mode & 0o022));
+  }
+  const options = {
+    cwd: root,
+    env: { ...process.env, PATH: "/usr/bin:/bin" },
+    stdio: "pipe",
+    timeout: 120000,
+  };
+  const version = execFileSync(binary, ["--version"], options)
+    .toString()
+    .trim();
+  check(
+    "pnpm@" + version ===
+      JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+        .packageManager,
+  );
+  execFileSync(
+    binary,
+    [
+      "install",
+      "--offline",
+      "--ignore-scripts",
+      "--frozen-lockfile",
+      "--package-import-method=copy",
+    ],
+    options,
+  );
 }
 
 // pnpm 12 records its own distribution and the application separately.
@@ -205,17 +246,7 @@ function build(source) {
       phase = "offline compiler installation";
       // Recreate the compiler and declaration tree from locked inputs. Never
       // execute the working checkout's compiler for a release candidate.
-      execFileSync(
-        "pnpm",
-        [
-          "install",
-          "--offline",
-          "--ignore-scripts",
-          "--frozen-lockfile",
-          "--package-import-method=copy",
-        ],
-        { cwd: root, stdio: "pipe", timeout: 120000 },
-      );
+      offlineCompiler(root);
     }
     phase = "TypeScript compilation";
     execFileSync(

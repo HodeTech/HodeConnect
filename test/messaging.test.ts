@@ -953,3 +953,43 @@ test("v2 validation reads through a stream row lock but refuses a pending policy
     db.release();
   }
 });
+
+test("studio pages stay within the client budget without skipping a large draft", async (t) => {
+  const { app, store } = await setup(t);
+  const c = { app, key: app.credentials[1]! };
+  const keys = Array.from(
+    { length: 50 },
+    (_, i) => "catalog-" + String(i).padStart(2, "0"),
+  );
+  const properties = Object.fromEntries(
+    Array.from({ length: 240 }, (_, i) => [
+      "field_" + i + "_" + "k".repeat(45),
+      { type: "string", sensitive: true },
+    ]),
+  );
+  for (const key of keys) {
+    const definition = {
+      ...fixture,
+      key,
+      variables: {
+        ...fixture.variables,
+        properties: { ...fixture.variables.properties, ...properties },
+      },
+    };
+    await store.editV2(c, { action: "draft", revision: 0, definition });
+  }
+  const found: string[] = [];
+  let after: string | undefined;
+  do {
+    const page = await store.editV2(c, { action: "list", after });
+    assert.ok("templates" in page && page.templates);
+    assert.ok(
+      page.templates.length < 50 &&
+        Buffer.byteLength(JSON.stringify(page)) < 1024 * 1024,
+    );
+    found.push(...page.templates.map((x) => x.key));
+    assert.ok(found.length <= keys.length);
+    after = page.nextCursor;
+  } while (after);
+  assert.deepEqual(found, keys);
+});

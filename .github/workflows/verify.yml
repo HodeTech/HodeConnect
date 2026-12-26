@@ -36,6 +36,7 @@ jobs:
           tar -xzf "$tools/$archive" -C "$tools" --strip-components=1 package/pnpm
           chmod +x "$tools/pnpm"
           echo "$tools" >> "$GITHUB_PATH"
+          echo "HC_RELEASE_PNPM=$tools/pnpm" >> "$GITHUB_ENV"
           export PATH="$tools:$PATH"
           test "$(pnpm --version)" = 12.18.0
           pnpm install --frozen-lockfile

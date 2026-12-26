@@ -27,3 +27,9 @@
 macOS arm64, Node 22, pnpm, Docker PostgreSQL 16, Chromium ve yerel sentetik teslimat. `pnpm verify` ile 260 hizmet testi ve 7 ek araç testi geçti. V2 doğrulama okuması satır kilidini beklemez. Eşzamanlı politika değişiminde eski görünümle ilerlemek yerine geçici hata verir. [Portal deneyi](../../../../scripts/portal-check.mjs), `pnpm test:console`, `pnpm test:staff`, `pnpm test:integration`, `pnpm observe:rules`, `pnpm observe:check` ve `pnpm drill:restore` geçti. Geri yüklemede güvenli okuma 491 ms, gözlenen fark 207 ms. Gönderim kapalı kaldı. `pnpm bench:messaging` ile 20 okuyucu, senaryo başına 1.000 çağrıda 10.000 tasarım için p95 39 ms ve 100 kapsam × 10.000 iptal kaydı için 186 ms ölçüldü. Bu kısa deney sürekli yük, kullanıcı kabulü veya tek ürün kapasitesi ölçmez.
 
 Geri dönüşte yeni kabul ve teslimatı durdurun. [012 yükseltme koşullarına](../../../engineering/delivery.md#m4e-17--upgrade-from-service-011-and-staff-004) göre önceki adayın sağlama toplamını kontrol edin. Eski 012’yi kayıtlı bir ortamda üzerine yazarak değiştirmeyin. Kayıtları, sürümleri, anahtarları ve iptal sınırlarını koruyarak uyumlu ileri düzeltme hazırlayın. [Kalan canlı deneyler](qualification.md) ve yayın onayı açıktır.
+
+<a id="ikinci-doğrulama"></a>
+
+### İkinci doğrulama
+
+**26 Aralık 2026 · Codex · M4e-07, M4e-15…17 · `1676baf` sonrası.** SonarCloud’un kalite kapısını durduran üç bulgu için imaj yolu kümesini sırasız karşılaştırma, stüdyo niyetinde açık anahtar sıralaması ve [derleme aracını](../../../engineering/delivery.md) doğrulanmış mutlak yoldan çalıştırma uygulandı. Büyük tasarım sayfaları, ilk `503` sayaçları ve ikinci sayfadaki kalite sonucu için regresyon denetimleri eklendi. Son koşuda `pnpm verify` ile 262 hizmet ve 7 araç testi geçti. Kalite kuralları ve üretim onay koşulları değişmedi. Geri almada önceki kanıtla imaj yayımlamayın. Yeni adayın doğrulamasını ve bağımsız imzayı bekleyin.
