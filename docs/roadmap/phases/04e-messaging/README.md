@@ -74,3 +74,5 @@ Her adımın uygulama commit’inden sonra iki ayrı inceleme turu yapılır. İ
 **M4e-01 · 26 Aralık 2026.** [Versioned credentials, scope discovery and migration 012](foundation.md)
 
 M4e-02 · [İlk inceleme turunda kapsam, varsayılan adres ve geri yükleme düzeltmeleri uygulandı](foundation.md)
+
+M4e-03 · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](foundation.md)

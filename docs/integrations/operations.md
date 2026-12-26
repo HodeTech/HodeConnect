@@ -1,5 +1,7 @@
 # Hata yönetimi, tekrar ve kesintiden dönüş
 
+**Aşağıdaki yeniden deneme kuralları v1 içindir.** [v2](v2.md) ile başlayan işi v1 üzerinden yeniden göndermeyin. İlk isteğin API sürümünü, değişmez gövdesini ve anahtarını birlikte koruyun.
+
 [Entegrasyon standardı](product.md) · [HTTP ve durumlar](email.md) · [Olaylar](events.md) · [Alarm ve tanı](observability.md)
 
 Bu kurallar uygulama işçisine aittir. Kararı önce **işlem türüne**, sonra **sonuç hakkında ne bilindiğine** göre ver. HTTP yanıtı, HodeConnect’in kalıcı kabulü ve alıcıya teslim üç ayrı aşamadır.

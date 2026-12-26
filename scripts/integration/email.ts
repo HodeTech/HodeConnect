@@ -399,10 +399,18 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
         Buffer.byteLength(serialized) > 32768
       )
         throw new Error("Invalid submission key or size");
-      const to = JSON.parse(serialized)?.to;
       return call<Admission>(
         "messages",
-        (x) => completeAdmission(x, to?.cc?.length ?? 0, to?.bcc?.length ?? 0),
+        (x) => {
+          // Validate inside the response boundary. JSON.parse errors can quote
+          // private data and must never escape the client's redacted errors.
+          const to = JSON.parse(serialized)?.to;
+          return completeAdmission(
+            x,
+            to?.cc?.length ?? 0,
+            to?.bcc?.length ?? 0,
+          );
+        },
         "POST",
         serialized,
         key,
@@ -478,6 +486,7 @@ type Discovery = {
   rights: string[];
   policyRevision: number;
   content: string[];
+  credentialExpiresAt: string;
 };
 function v2Client(call: RequestV2, scope: string, secure: boolean) {
   const capabilities = (ticket?: { ticket: string }) =>
@@ -489,6 +498,10 @@ function v2Client(call: RequestV2, scope: string, secure: boolean) {
         positive(v.policyRevision) &&
         Array.isArray(v.rights) &&
         v.rights.length > 0 &&
+        v.rights.every((r) => rights.has(r)) &&
+        new Set(v.rights).size === v.rights.length &&
+        typeof v.credentialExpiresAt === "string" &&
+        Number.isFinite(Date.parse(v.credentialExpiresAt)) &&
         Array.isArray(v.content) &&
         (!v.rights.includes("messages.write") || v.content.includes("direct")),
       "GET",

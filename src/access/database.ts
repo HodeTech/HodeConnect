@@ -91,7 +91,7 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
     design: [api || worker ? "*" : "", api ? "*" : ""],
     asset: [
       api || worker ? "*" : "",
-      api ? "*" : "",
+      all ? "*" : api ? "scope id expires payload version" : "",
       all ? "state" : "",
       worker,
     ],
@@ -194,6 +194,11 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
  select ` +
       isolatedRole +
       ` and ($3::text is null or current_user=$3)
+ and exists(select 1 from pg_attribute where attrelid='public.hm_message'::regclass
+   and attname='v2' and atttypid='jsonb'::regtype and not attisdropped)
+ and exists(select 1 from pg_attrdef d join pg_attribute a on a.attrelid=d.adrelid and a.attnum=d.adnum
+   where a.attrelid='public.hm_asset'::regclass and a.attname='state' and a.attnotnull
+    and pg_get_expr(d.adbin,d.adrelid)=$state$'quarantine'::text$state$)
  and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
  and (select count(*)=21 and bool_and(
    not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')

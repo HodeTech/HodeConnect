@@ -76,3 +76,56 @@ test("M4e-02 | choose only one configured default among approved aliases", () =>
     (e) => (e as { status: number }).status === 422,
   );
 });
+
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { createMailClient } from "../scripts/integration/email.js";
+
+test("M4e-02 | explicit profile retains the single address default", () => {
+  const a = registry([
+    { ...fixture, messaging: { ...fixture.messaging, defaultAddress: main } },
+  ])[0]!;
+  assert.equal(choose(a, { profile: "orders" }).address, main);
+  assert.equal(
+    choose(a, { profile: "orders", address: alternate }).address,
+    alternate,
+  );
+});
+
+test("M4e-01 | client rejects unknown discovery rights and keeps malformed v1 errors redacted", async (t) => {
+  const scope = "example/sample/orders/development";
+  const api = createServer((req, res) => {
+    if (req.url === "/v1/messages") {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ code: "bad_request" }));
+      return;
+    }
+    res.end(
+      JSON.stringify({
+        apiVersion: 2,
+        scope,
+        rights: ["unexpected"],
+        content: [],
+        credentialExpiresAt: key.expiresAt,
+        policyRevision: 1,
+      }),
+    );
+  });
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  t.after(() => {
+    api.closeAllConnections();
+    api.close();
+  });
+  const addr = api.address();
+  assert(addr && typeof addr !== "string");
+  const client = createMailClient({
+    scope,
+    origin: "http://127.0.0.1:" + addr.port,
+    token: "x".repeat(43),
+  });
+  await assert.rejects(client.v2.capabilities(), { code: "unconfirmed" });
+  await assert.rejects(client.submit("key".repeat(6), "private@example.org"), {
+    message: "HodeConnect 400 bad_request",
+  });
+});

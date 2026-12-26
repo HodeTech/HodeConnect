@@ -1,5 +1,7 @@
 # Uygulama kaydı, kabul ve canlı geçiş
 
+**[v2 için](v2.md)** şablon ve çeviri kontrolleri yalnız yönetilen içerik kullanılırsa geçerlidir. Şablonsuz yolu ayrı sınayın. Özel ağ, yetki, teslimat ve geri alma kanıtları iki sürümde de gereklidir.
+
 [Standart](README.md) · [Teknik uygulama](product.md) · [Teslim formu](template.md)
 
 Her uygulama ve ortam ayrı bir kapsamdır. HodeConnect’e birden fazla servis bağlanacaksa her servis için veri sahibi, işlem hakları, kimlik, durdurma yetkisi ve olay sorumlusu belirle. Ortak marka kullanılması kapsamların anahtarlarını veya alıcı verilerini paylaşma izni vermez.

@@ -1,5 +1,7 @@
 # HodeConnect uygulama entegrasyon standardı
 
+**Sözleşme seçimi.** Bu sayfa v1 yolunu anlatır. Açıkça [v2](v2.md) yetkisi verilen ürünlerde doğrudan içerik için şablon, çeviri ve şablon keşfi adımlarını atlayın. Uygulama içerikten ve alıcı seçiminden sorumludur.
+
 **Ürün geliştiricisi ve kodlama ajanı için başlangıç noktası** · 26 Aralık 2026 · REST v1 · HodeConnect 0.7.0
 
 Bu rehber bir ürünün arka ucuna işlemsel e-posta eklemek içindir. Örnek akış bir izleme durumunun değişmesiyle başlar. Kayıt, ödeme veya giriş kodu gibi akışlarda aynı bağlantıyı kullan, iş kurallarını ürününe göre belirle.

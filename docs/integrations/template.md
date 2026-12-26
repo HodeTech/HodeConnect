@@ -1,5 +1,7 @@
 # Uygulama entegrasyonu teslim formu
 
+**[v2](v2.md) seçiliyse** her iş akışına içerik kaynağını, kullanıcı girdilerinin nasıl doğrulandığını ve niyet anahtarıyla sorgu veya iptal sonucunu ekleyin. Doğrudan içerikte şablon ve çeviri satırlarına “uygulanmaz” yazın. Açık bir işletme kotası yoksa “kapalı” kaydedin.
+
 ## Uygulama deposuna kopyalanacak form
 
 [Başlangıç rehberi](product.md) · [E-posta şablonu oluşturma](template-library.md) · [Ağ ve kimlik](network.md) · [İşletim kararı](onboarding.md)

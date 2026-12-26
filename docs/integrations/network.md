@@ -1,5 +1,7 @@
 # Ürün sunucusundan özel API’ye güvenli bağlantı
 
+**Sürümü önce seçin.** Bu rehberdeki ağ ayrımı, mTLS ve anahtar saklama kuralları her iki API için geçerlidir. Aşağıdaki şablonlu bağlantı sınaması v1 içindir. [v2 denetiminde](v2.md) iki kez yetenekleri sorgulayın. Boş şablon listesi hata oluşturmaz.
+
 [Ürün entegrasyonuna dön](product.md) · [Teslim formu](template.md) · [Platform kurulum kılavuzu](../runbooks/private.md) · [Bağlantı kabulü](../roadmap/phases/04d-application-access/qualification.md)
 
 **26 Aralık 2026 · Ürün arka ucu ve platform ekibi**. Bu bölüm [deponun özel bağlantı profiline](../runbooks/private.md) göre yazılmıştır. Üretime ait uç noktaları ve anahtarları içermez. Yalnız yönetim kurulumu bulunan ortamlarda [yönetim yapılandırması](../../infra/host/management.sh) ürün kurallarını ve dinleyicisini dışarıda bırakır. IP ve portlar [referans WireGuard şablonuna](../../infra/host/hc-product.conf.example), uygulama örnekleri sentetik kataloğa aittir. Tahsis edilen değerleri ortam sorumlusundan al.

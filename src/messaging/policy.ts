@@ -16,16 +16,23 @@ export function choose(
   sender?: { profile?: string | undefined; address?: string | undefined },
 ) {
   const v = app.messaging!;
-  const useDefault =
-    sender?.address === undefined &&
-    (sender?.profile === undefined || sender.profile === v.defaultProfile);
-  const profile = useDefault ? v.defaultProfile : sender?.profile;
-  const address = useDefault ? v.defaultAddress : sender?.address;
+  const profile =
+    sender?.profile ??
+    (sender?.address === undefined ? v.defaultProfile : undefined);
+  const address = sender?.address;
   const found = v.senders.filter(
     (s) =>
       (profile === undefined || s.profile === profile) &&
       (address === undefined || s.address === address),
   );
+  if (
+    address === undefined &&
+    v.defaultAddress &&
+    (!v.defaultProfile || profile === v.defaultProfile)
+  ) {
+    const preferred = found.find((s) => s.address === v.defaultAddress);
+    if (preferred) return preferred;
+  }
   if (found.length !== 1)
     throw new Problem(422, "sender_unavailable", "/sender");
   return found[0]!;
@@ -45,7 +52,7 @@ export async function describeV2(t: Tx, c: Caller) {
   return {
     apiVersion: 2,
     scope: scope(c.app),
-    rights: c.key.scopes,
+    rights: [...new Set(c.key.scopes)],
     credentialExpiresAt: c.key.expiresAt,
     policyRevision: v.revision,
     content: write ? (v.managed ? ["direct", "template"] : ["direct"]) : [],

@@ -1,6 +1,7 @@
 -- Apply after 012 to separately provisioned non-owner logins of these names.
 begin;
-grant select,insert on hm_submission,hm_design,hm_asset to hm_api;
+grant select,insert on hm_submission,hm_design to hm_api;
+grant select,insert(scope,id,expires,payload,version) on hm_asset to hm_api;
 grant select on hm_rules to hm_api,hm_worker;
 grant select on hm_design,hm_asset to hm_worker;
 grant select,delete on hm_submission to hm_worker;

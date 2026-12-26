@@ -25,7 +25,7 @@ create table public.hm_rules (
 );
 create table public.hm_asset (
  scope text references public.hm_stream(scope), id text not null, expires timestamptz not null,
- state text not null check(state in ('quarantine','ready','revoked')),
+ state text not null default 'quarantine' check(state in ('quarantine','ready','revoked')),
  payload bytea not null, version integer not null,
  primary key(scope,id)
 );

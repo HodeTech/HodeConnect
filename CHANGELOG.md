@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4e-03** · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](docs/roadmap/phases/04e-messaging/foundation.md)
+
 - **M4e-02** · [İlk inceleme turunda kapsam, varsayılan adres ve geri yükleme düzeltmeleri uygulandı](docs/roadmap/phases/04e-messaging/foundation.md)
 
 - **M4e-01** · [Versioned credentials, scope discovery and migration 012](docs/roadmap/phases/04e-messaging/foundation.md)
