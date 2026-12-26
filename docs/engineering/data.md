@@ -78,3 +78,5 @@ M4e-13 · [İlk inceleme sonrasında çeviri düzenleme, rol denetimi ve saat di
 M4e-15 · [İkinci inceleme sonucunda ürün bağlantısı, alıcı takibi ve dönem raporu düzeltildi](../roadmap/phases/04e-messaging/experience.md)
 
 **M4e-16 · Isolated recovery.** [The drill](../../scripts/restore.mjs) records v2 before the accounting digest and checks the restored scope under read-only API and worker roles. Compare the encrypted queue, version, draft, rule, receipt, fingerprint and cancellation barrier before reconciliation. Never replay a restored queue into a real adapter. [Reopening conditions](../roadmap/phases/04e-messaging/qualification.md#geri-dönüş-sırası).
+
+M4e-16 · [İlk incelemede 15 entegrasyon belgesi güncellendi ve yayın, geri yükleme, alarm ile yük sınamaları güçlendirildi](../roadmap/phases/04e-messaging/qualification.md)

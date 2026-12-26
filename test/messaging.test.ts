@@ -10,6 +10,7 @@ import {
 } from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
+import { usage, applyRules } from "../src/staff/usage.js";
 import { server } from "../src/api/http.js";
 const pool = new Pool({ connectionString: process.env.HC_DB! });
 after(() => pool.end());
@@ -696,8 +697,7 @@ test("v2 normalizes only domain labels before duplicate, dispatch and hidden-cop
   await store.settleSink(app, mail!, "synthetic");
 });
 
-import { usage, applyRules } from "../src/staff/usage.js";
-test("M4e-16 | two products reconcile 265 sent, 261 delivered across periods, editions and retries", async (t) => {
+test("M4e-16 | two products reconcile 265 sent, 261 delivered across editions and retries", async (t) => {
   const start = new Date(Date.now() - 60000).toISOString();
   const a = await setup(t, "first"),
     b = await setup(t, "second");
@@ -798,6 +798,8 @@ test("M4e-16 | two products reconcile 265 sent, 261 delivered across periods, ed
   );
   assert.ok(left && right);
   assert.deepEqual([left.total.sent, right.total.sent], [225, 40]);
+  assert.deepEqual([left.total.intents, right.total.intents], [3, 1]);
+  assert.deepEqual([left.total.delivered, right.total.delivered], [222, 39]);
   assert.equal(left.total.delivered + right.total.delivered, 261);
   assert.equal(left.total.pending + right.total.pending, 4);
   assert.equal(left.rules.length, 0);
@@ -814,9 +816,9 @@ test("M4e-16 | two products reconcile 265 sent, 261 delivered across periods, ed
     assert.equal(report.total.sent, report.total.attempts);
     assert.doesNotMatch(JSON.stringify(report), /example\.org|marker/);
   }
-  for (const [contentVersion, expected] of [
-    [2, 120],
-    [3, 80],
+  for (const [contentVersion, sent, delivered] of [
+    [2, 120, 118],
+    [3, 80, 80],
   ] as const) {
     const slice = await usage(
       reports,
@@ -824,7 +826,10 @@ test("M4e-16 | two products reconcile 265 sent, 261 delivered across periods, ed
       { ...query, key: "report", contractVersion: 1, contentVersion },
       "finance",
     );
-    assert.equal(slice.total.sent, expected);
+    assert.deepEqual(
+      [slice.total.sent, slice.total.delivered],
+      [sent, delivered],
+    );
   }
   assert.equal(
     (await usage(reports, scope(a.app), { ...query, mode: "direct" }, "admin"))

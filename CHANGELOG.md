@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4e-16** · [İlk incelemede 15 entegrasyon belgesi güncellendi ve yayın, geri yükleme, alarm ile yük sınamaları güçlendirildi](docs/roadmap/phases/04e-messaging/qualification.md)
+
 - **M4e-16** · [Exercise two application clients, reporting and versioned restore](docs/roadmap/phases/04e-messaging/qualification.md)
 
 - **M4e-15** · [İkinci inceleme sonucunda ürün bağlantısı, alıcı takibi ve dönem raporu düzeltildi](docs/roadmap/phases/04e-messaging/experience.md)

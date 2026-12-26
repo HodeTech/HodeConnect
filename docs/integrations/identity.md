@@ -1,6 +1,8 @@
 # Giriş kodu · S01
 
-Bu örnek REST v1 içindir. [v2](v2.md) ile kodun üretimi, anlamı, süresi ve iptali yine uygulamaya aittir. Kodu etiketlere, günlük kayıtlarına veya izlere eklemeyin.
+**v2 bağlantısı.** Uygulama [kendi metnini](v2.md#şablonsuz-gönderim-ve-takip) veya [yönetilen şablonu](template-library.md#v2-şablon-yönetimi) seçebilir. Kimlik iletileri için `identity` sınıfına izinli profili seçin. Yalnız hedefe gönderin. Kopya eklemeyin. `expiresAt` değerini ürünün doğrulama süresini aşmayacak kesin UTC zamanı olarak belirtin. Kodun üretimi, doğrulanması, süresi ve iptali uygulamaya aittir. Kodu etiketlere, referansa, günlük kayıtlarına veya izlere eklemeyin.
+
+## REST v1 örneği
 
 **Ne zaman kullanılır?** Kullanıcının başlattığı giriş için tek kullanımlık kod göndermek gerektiğinde. Parola sıfırlama, hesap kurtarma, cihaz eşleştirme ve davet farklı amaçlardır. [Yeni sözleşme iste](onboarding.md).
 

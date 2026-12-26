@@ -395,23 +395,26 @@ async function seedMessaging(store, operator) {
       assert.equal(stored.intent, vault.tag(s, "intent", key));
       assert.equal(stored.fingerprint, vault.tag(s, "v2-request", body));
       assert.deepEqual(stored.receipt, receipt);
-      assert.deepEqual(
-        (await one("select rules from hm_rules where scope=$1 and revision=1"))
-          .rules,
-        rules,
+      const policy = await one(
+        "select revision,rules from hm_rules where scope=$1",
       );
-      assert.deepEqual(
-        (
-          await one(
-            "select definition from hm_design where scope=$1 and action='draft'",
-          )
-        ).definition,
+      assert.deepEqual(policy, { revision: 1, rules });
+      const draft = await one(
+        "select name,contract,revision,content,action,definition from hm_design where scope=$1",
+      );
+      assert.deepEqual(draft, {
+        name: definition.key,
+        contract: definition.contractVersion,
+        revision: 1,
+        content: 1,
+        action: "draft",
         definition,
-      );
+      });
       await db.query("reset role;set local role hm_worker");
       const job = await one(
-        "select id,v2,payload,payload_version from hm_message where scope=$1 and state='queued'",
+        "select id,state,v2,payload,payload_version from hm_message where scope=$1",
       );
+      assert.equal(job.state, "queued");
       assert.equal(job.id, receipt.recipients[0].messageId);
       assert.equal(job.v2.submission, receipt.id);
       const opened = vault.open(s, job.id, job.payload, job.payload_version);
@@ -419,6 +422,19 @@ async function seedMessaging(store, operator) {
       assert.equal(opened.subject, body.content.subject);
       assert.equal(opened.to.address, body.to[0].address);
       await db.query("rollback");
+      // Only a digest of the scoped projection enters the independent record.
+      return digest(
+        canonicalize({
+          stored,
+          policy,
+          draft,
+          id: job.id,
+          state: job.state,
+          version: job.payload_version,
+          v2: job.v2,
+          payload: digest(job.payload),
+        }),
+      );
     } finally {
       db.release(true);
     }
@@ -605,7 +621,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
     await control(operator, [app], ["resume", s, "1", "DRILL-2"]);
     phase = "v2 snapshot preflight";
     const verifyMessaging = await seedMessaging(store, operator);
-    await verifyMessaging(admin, vault);
+    const messagingDigest = await verifyMessaging(admin, vault);
     phase = "snapshot accounting";
     const before = await observe(runtime, s, vault, id, tags);
     await inspect(admin, s, vault, pinned, before, seedMonth);
@@ -863,6 +879,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       consentAtDump,
       consentAtReview: await consent(admin),
       backupDigest: digest(backup),
+      messagingDigest,
       observedAt: Date.now(),
       before,
       after,
@@ -1002,7 +1019,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert(Object.values(target).every((value) => value === true));
     await checkRestoredRoles(restoredAdmin);
     phase = "v2 receipt and encrypted queue";
-    await verifyMessaging(restoredAdmin, vault);
+    const recoveredMessaging = await verifyMessaging(restoredAdmin, vault);
     phase = "restored scope";
     assert.equal(
       (
@@ -1037,6 +1054,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
     await inspect(restoredAdmin, s, vault, pinned, restored, seedMonth);
     phase = "signed comparison";
     const reference = audit.load();
+    assert.equal(recoveredMessaging, reference.messagingDigest);
     assert.deepEqual(restored, reference.before);
     const fresh = reference.after;
     const gap = Object.fromEntries(
@@ -1175,6 +1193,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
         gap,
         missingControls: fresh.decisions.length - restored.decisions.length,
         staleQueued: restored.queued,
+        v2SnapshotVerified: true,
         dispatch:
           target.frozen && target.services_blocked ? "frozen" : "unsafe",
         audit: audit.dir,

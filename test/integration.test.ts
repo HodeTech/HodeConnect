@@ -2,7 +2,8 @@ import { test } from "node:test";
 import { parse } from "yaml";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { request } from "node:https";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { randomUUID, X509Certificate } from "node:crypto";
@@ -366,7 +367,6 @@ test("M4c-08 | local client rejects unsafe configurations, never follows redirec
   assert.equal(count, 3);
 });
 
-import { spawn } from "node:child_process";
 test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hc-v2-"));
   t.after(() => rmSync(dir, { force: true, recursive: true }));
@@ -454,9 +454,9 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
   );
   const sample = json.find((x) => x.content?.text && x.to);
   assert.ok(sample);
-  const token = tokens["templates.manage"];
   const lab = spawn("python3", ["-I", "scripts/integration/local-v2.py"], {
     stdio: ["pipe", "ignore", "inherit"],
+    env: { PATH: process.env.PATH },
     timeout: 15000,
   });
   const finished = once(lab, "close");
@@ -489,20 +489,56 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
       (await read.status(receipt.recipients[0]!.messageId)).state,
       "delivered",
     );
+    return receipt.recipients[0]!.messageId;
   };
-  await send(sample);
-  for (const action of ["draft", "publish"]) {
-    const operation = json.find((x) => x.action === action);
-    assert.ok(operation);
-    await store.editV2(
-      { app, key: app.credentials.find((c) => c.sha256 === digest(token!))! },
-      operation,
-    );
-  }
-  await send(json.find((x) => x.template?.key && x.to));
+  const first = await send(sample);
+  // Use the public mTLS route for the guide's editor operations too.
+  const edit = async (
+    op: unknown,
+    right = "templates.manage",
+    expected = 200,
+  ) => {
+    const req = request(config.origin + "/v2/template-library", {
+      ...tls,
+      agent: false,
+      method: "POST",
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        Authorization: "Bearer " + tokens[right],
+        "Content-Type": "application/json",
+        "X-HodeConnect-Expected-Scope": config.scope,
+      },
+    });
+    const response = once(req, "response");
+    req.end(JSON.stringify(op));
+    const [res] = await response;
+    assert.equal(res.statusCode, expected);
+    let content = "";
+    for await (const part of res.setEncoding("utf8")) content += part;
+    return JSON.parse(content);
+  };
+  const draft = json.find((x) => x.action === "draft"),
+    publish = json.find((x) => x.action === "publish"),
+    managed = json.find((x) => x.template?.key && x.to);
+  assert.ok(draft && publish && managed);
+  await edit(draft, "messages.write", 403);
+  assert.equal((await edit(draft)).revision, 1);
+  const preview = await edit({
+    action: "preview",
+    definition: draft.definition,
+    locale: managed.template.locale,
+    variables: managed.template.variables,
+  });
+  assert.equal(preview.locale, managed.template.locale);
+  assert.ok(preview.text.includes(managed.template.variables.title));
+  assert.equal((await edit(publish)).revision, 2);
+  const second = await send(managed);
+  assert.notEqual(first, second);
   const page = await feed.events(before.nextCursor);
-  assert.equal(
-    page.items.filter((e) => e.message.state === "delivered").length,
-    2,
+  assert.deepEqual(
+    page.items
+      .filter((e) => e.message.state === "delivered")
+      .map((e) => e.message.id),
+    [first, second],
   );
 });

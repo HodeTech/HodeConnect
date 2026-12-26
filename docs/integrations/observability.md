@@ -13,6 +13,7 @@ Her entegrasyon iki soruya yanıt vermelidir. **Uygulama ne göndermeyi amaçlad
 | Ürünün iş kimliği | Ürün veritabanında iş, niyet ve alıcı eşlemesi | Kullanıcıya ve destek personeline yalnız yetkili oldukları kaydı göster |
 | `Idempotency-Key` | Kalıcı gönderim kaydı ve özgün isteğin tekrarı | Gizli tut. Günlükte, URL’de, izde veya alarmda kullanma |
 | `X-Request-Id` | HodeConnect HTTP işleyicisinin ürettiği yanıtta. Hata JSON’unda ayrıca `requestId` | Deneme bazında korumalı tanı kaydına al. Her tekrarda değişebilir. Zaman aşımında bulunmayabilir |
+| v2 makbuzundaki `id`, `selection` ve `recipients` | Korumalı iş kaydında API sürümü, seçilen profil, varsa şablon ve içerik sürümü ile alıcı eşlemesi | Tek niyeti say. İptal ve son durumları her alıcının `messageId` değeriyle ayrıca izle. Sınırsız sayıda şablon adı veya sürümünü metrik etiketlerine taşıma |
 | `message.id` ve `revision` | Durum, iptal, olay ve kalıcı ürün görünümü | Her alıcı ayrı izlenir. Kısıtlı operasyon kaydında eşleştir. Boyutu sınırsız bir metrik etiketi oluşturma |
 | `eventId`, `nextCursor` ve akış nesli | Olay okuyucusunun kalıcı konumu ve tekrar kontrolü | Ham imleci günlük veya destek kaydına ekleme. Son başarılı kayıt zamanını ölç |
 | `receipt` | Panelden başlatılan bağlantı denetimi | Yalnız denetim sonucuyla karşılaştır. Mesaj veya HTTP isteği kimliği olarak kullanma |
@@ -77,6 +78,8 @@ Devreye almadan önce her iş sınıfı için geçerlilik süresi, kabul hedefi,
 | Ölçüm kaynağı kayboldu veya işçi beklenirken hiç veri yok | İzleme sorumlusu | Son ölçüm zamanını ve işçi yaşam sinyalini kontrol et. Eksik seriyi sıfır hata olarak yorumlama |
 
 **Düşük trafik** için oranla birlikte mutlak sayıyı ve pencereyi göster. Sıfır çağrıda başarı oranı tanımsızdır. Tek bir ciddi kapsam hatasını yüzde eşiğine bağlama. **Yüksek trafikte** kapsam başına bekleme süresini, işçi doygunluğunu ve alıcı sayısını birlikte izle. Prometheus kullanıyorsan sayaç sıfırlamasını her seri için toplama öncesinde işle. Örneğin `sum by (operation) (increase(mail_client_requests_total[5m]))`.
+
+**Şablon ve rapor tanısı.** [HodeConnectTemplateFailure](../runbooks/observability.md#templatefailure) platformda bir kapsamdaki yönetilen v2 iletilerinin yakın geçmişteki başarısızlığına işaret eder. Uygulama ekibi erişimi olan operatörle **Kullanım → Kabul edilen grup → Şablonlu** görünümünde aile, sözleşme sürümü, içerik sürümü ve dili karşılaştırır. Zamanlanmış işleri yakalamak için kabul aralığını geriye genişlet. Bildirimi doğrudan şablon hatası sayma. Göndereni, erişimi ve rotayı kontrol et. Şablonsuz gönderimleri ayrı ölç. Raporun ölçüm zamanını ve kısmi veri uyarısını izle. İşçi ölçümü eskimişse alarmın susması toparlanma kanıtı sağlamaz.
 
 **Bağımsız bildirim** kullan. HodeConnect kesintisinin tek alarmını aynı e-posta yolundan gönderme. Tekrarlanan alarmları aynı olayda grupla. Düzelme bildirimi için alarmın susmasına ek olarak işçi, veri kaynağı ve kuyruk toparlanmasını doğrula.
 

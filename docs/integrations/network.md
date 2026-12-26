@@ -1,6 +1,6 @@
 # Ürün sunucusundan özel API’ye güvenli bağlantı
 
-**Sürümü önce seçin.** Bu rehberdeki ağ ayrımı, mTLS ve anahtar saklama kuralları her iki API için geçerlidir. Aşağıdaki şablonlu bağlantı sınaması v1 içindir. [v2 denetiminde](v2.md) iki kez yetenekleri sorgulayın. Boş şablon listesi hata oluşturmaz.
+**Sürümü önce seçin.** Bu rehberdeki ağ ayrımı, mTLS ve anahtar saklama kuralları her iki API için geçerlidir. Bağlantı denetiminde yazıcı v1 için şablonları, [v2](v2.md) için iki kez yetenekleri sorgular. Şablonsuz kullanım v2’de desteklenir.
 
 [Ürün entegrasyonuna dön](product.md) · [Teslim formu](template.md) · [Platform kurulum kılavuzu](../runbooks/private.md) · [Bağlantı kabulü](../roadmap/phases/04d-application-access/qualification.md)
 
@@ -10,7 +10,7 @@
 
 | Sorumlu | Kuracağı veya teslim edeceği bölüm |
 | --- | --- |
-| Ürün sahibi | Ürün, uygulama, ortam, iş olayı, alıcı politikası, onaylı profil, dil, içerik sürümü, trafik ve operasyon sorumlusu |
+| Ürün sahibi | Ürün, uygulama, ortam, iş olayı, alıcı politikası, onaylı profil, içerik yolu, şablon kullanılıyorsa dil ve sürüm, trafik ve operasyon sorumlusu |
 | Ürünün altyapı ekibi | İşçinin çalıştığı ağ, çakışmayan özel rota, sabit çıkış, WireGuard eşinin açık anahtarı, özel isim çözümlemesi, güvenli dosya alanı ve saatin eşitlenmesi |
 | HodeConnect platform ekibi | Kapalı kayıt ve politika, ürün eşi ve güvenlik duvarları, özel API adı ve sunucu sertifikası, güven paketi, imzalı erişim bağı, gerekli roller, iptal ve yenileme düzeni |
 | Ürün geliştiricisi | Yalnız tanımlı hedefe bağlanan istemci, kapsam doğrulama, rol ayrımı, gönderimsiz test, kuyruk, hata ve kesinti davranışı |
@@ -40,7 +40,7 @@
 | Tünel içi | Ürün `10.238.20.2/32` → API `10.238.20.1/32` | Yalnız TCP 443 ve bu bağlantının yanıtları. Diğer özel ağlara geçiş yok |
 | Makine içi | HodeConnect HAProxy → kendi `127.0.0.1:3100` dinleyicisi | TCP geçişi. TLS, API sürecinde sonlanır. Ürün istemcisi doğrudan 3100’e bağlanmaz |
 | Ürün yardımcı hizmetleri | Ürün işçisi → kendi onaylı DNS, zaman ve kimlik teslim hizmetleri | Yerel altyapı politikasındaki hedeflerle sınırla. Bunlar HodeConnect personel ve yönetim yollarını gerektirmez |
-| Olaylar | Ürün olay okuyucusu → aynı özel HTTPS girişi | `GET /v1/events` ile çekilir. Üründe webhook veya yeni bir genel giriş portu gerekmez |
+| Olaylar | Ürün olay okuyucusu → aynı özel HTTPS girişi | `GET /v1/events` veya `GET /v2/events` ile çekilir. Üründe webhook veya yeni bir genel giriş portu gerekmez |
 
 **Kurulum sırası**
 
@@ -50,7 +50,7 @@
 4. Ürün DNS’i verilen tam API adını yalnız ilgili özel girişe çözer. TLS bağlantısında aynı adı kullan. Dış WireGuard uç noktasını, özel IP’yi, paneli veya kimlik sağlayıcısını REST kökeni olarak yazma. Personel DNS çözümleyicisinin ürüne açık olduğunu varsayma. Gönderenin MX, SPF ve DKIM kayıtları [ayrı bir platform sürecidir](../roadmap/phases/04d-application-access/providers.md).
 5. Sonucu işçinin çalışacağı ağ alanı ve hizmet kullanıcısı ile doğrula. Ağ sorumlusu eşin el sıkışmasını ve onaylı rotayı, uygulama ekibi özel DNS sonucunu, TLS ve aşağıdaki iki çağrıyı kontrol eder. Operatör bilgisayarından panelin açılması ürün yolunu doğrulamaz. ICMP yanıtı kabul koşulu değildir.
 
-**Birden fazla ürün.** Tam sunucu şablonunda bir ürün eşi, [üretim planında](../../src/platform/plan.ts) dağıtım başına tek kapsam vardır. İkinci uygulamaya ilk ürünün eşini, sertifikasını veya anahtarını dağıtma. Platform önce ayrı kapsam, giriş ve yayın düzenini doğrulamalıdır. Aynı üretim sürecine ikinci kapsam eklenebildiğini varsayma.
+**Birden fazla ürün.** Tam sunucu şablonunda bir ürün eşi, [üretim planında](../../src/platform/plan.ts) dağıtım başına tek kapsam vardır. İkinci uygulamaya ilk ürünün eşini, sertifikasını veya anahtarını dağıtma. Platform önce ayrı kapsam, giriş ve yayın düzenini doğrulamalıdır. Birden çok kapsam için [yerel kurulum planı](../roadmap/phases/04e-messaging/experience.md#ayrı-ürün-süreçlerinin-ana-makine-planı) her ürünü ayrı sürece ve ayrı dinleme portlarına eşler. Genel şablondaki 3100 yalnız örnektir. Özel girişte kaynak adresi ve SNI birlikte doğrulanır. Plan üretmek tünel, DNS, HAProxy kuralı veya ürün erişimi açmaz.
 
 ## 3. Özel HTTPS ve uygulama kimliği
 
@@ -61,9 +61,9 @@
 | Uygulama anahtarı | `Authorization: Bearer <token>` gönderir. İşleme göre doğru kimliği seçer | Anahtar özeti, süre, çevrimiçi iptal ve sertifika ile **aynı imzalı eşleşme** |
 | Kapsam ve yetki | Sabit `X-HodeConnect-Expected-Scope` gönderir. Dönen kimliği bağımsız ayarıyla karşılaştırır | Kuruluş, proje, uygulama, ortam, geçerli nesil, izin verilen işlem ve politika |
 
-[OpenAPI](../../contracts/openapi.yaml) özel sunucunun iki kimlik koşulunu `x-required-security` altında gösterir. Kod üreticinin uzantıyı işlediğini varsayma. [Referans istemcideki](../../scripts/integration/email.ts) gibi sertifika ve anahtarı HTTPS taşımasına, belirteci HTTP başlığına bağla. SNI için kökenin DNS adını koru. TLS doğrulamasını kapatma, beklenmeyen yönlendirmeleri izleme. Ürünün son kullanıcısından URL veya hedef ağı alma.
+[v1 OpenAPI](../../contracts/openapi.yaml) özel sunucunun iki kimlik koşulunu `x-required-security` altında, [v2 OpenAPI](../../contracts/v2.openapi.json) ise `security` içinde aynı nesnede `bearer` ve `clientCertificate` olarak gösterir. Kod üreticinin uzantıyı işlediğini varsayma. [Referans istemcideki](../../scripts/integration/email.ts) gibi sertifika ve anahtarı HTTPS taşımasına, belirteci HTTP başlığına bağla. SNI için kökenin DNS adını koru. TLS doğrulamasını kapatma, beklenmeyen yönlendirmeleri izleme. Ürünün son kullanıcısından URL veya hedef ağı alma.
 
-**Her imzalı uygulama anahtarı tek hak taşır.** Aynı kapsamda yazıcı `messages.write`, durum okuyucusu `messages.read`, olay tüketicisi `events.read`, gerekirse iptal işçisi `messages.cancel` alır. Her süreç için yalnız gereken dosyaları bağla. `messages.write` ile normal durum sorgulanamaz. `events.read` ile eksik mesaj görünümü onarılamaz. Bu durumda yetkili durum okuyucusuna iş ver. Yerel demodaki birleşik yetkileri canlıya taşıma.
+**Her imzalı uygulama anahtarı tek hak taşır.** Aynı kapsamda yazıcı `messages.write`, durum okuyucusu `messages.read`, olay tüketicisi `events.read`, gerekirse iptal işçisi `messages.cancel` alır. v2 şablon yönetimi etkinse bu iş için ayrıca `templates.manage` gerekir. Her süreç için yalnız gereken dosyaları bağla. `messages.write` ile normal durum sorgulanamaz. `events.read` ile eksik mesaj görünümü onarılamaz. Bu durumda yetkili durum okuyucusuna iş ver. Yerel demodaki birleşik yetkileri canlıya taşıma.
 
 [Bağlama kodu](../../src/access/binding.ts) her işlem anahtarı için hangi sertifikanın kullanılacağını belirler. `sink` dışındaki rotalarda bu sertifikanın parmak izi incelenmiş `app.workload` ile eşleşmelidir. Tek kapsamda farklı haklara ait anahtarların aynı onaylı iş yükü sertifikasına bağlanması mümkündür. Rastgele başka bir sertifika ve anahtarı birleştirme. Kimlikleri ürünler veya ortamlar arasında paylaşma.
 
@@ -80,7 +80,7 @@ export HC_MAIL_TLS_DIR=/run/hc/write/tls
 
 | Girdi | Biçim ve kontrol |
 | --- | --- |
-| `HC_MAIL_ORIGIN` | Yalnız HTTPS kökeni. Yol, `/v1`, kullanıcı bilgisi, sorgu ve parça yok. İstemci `/v1/...` yolunu bir kez ekler. Tek HTTP istisnası [yerel geliştirme demosu](product.md) için `127.0.0.1` |
+| `HC_MAIL_ORIGIN` | Yalnız HTTPS kökeni. Yol, sürüm, kullanıcı bilgisi, sorgu ve parça yok. İstemci seçilen sürümün yolunu bir kez ekler. Tek HTTP istisnası [yerel geliştirme demosu](product.md) için `127.0.0.1` |
 | `HC_EXPECTED_SCOPE` | `organization/project/application/environment`. İlk üç bileşenin her biri `[a-z][a-z0-9-]{0,47}`. Son bileşen `development`, `staging` veya `production`. Değeri dağıtım ayarından al |
 | `HC_TOKEN_FILE` | Yalnız 43 karakterlik dolgusuz base64url belirteci içeren normal dosyanın yolu. `Bearer ` öneki istemcide eklenir. Dosya içeriğini ortam değişkenine, komut satırına veya yapı loguna kopyalama |
 | `HC_MAIL_TLS_DIR/ca.pem` | Özel API sunucusunun güven zincirini doğrulamak için platformun verdiği CA paketi |
@@ -100,14 +100,17 @@ const client = createMailClient({
   token: bundle.token.trim(),
   tls: { ca: bundle.ca, cert: bundle.cert, key: bundle.key },
 })
-const caps = await client.capabilities()
-if (caps.scopes.length !== 1 || caps.scopes[0] !== expectedRight ||
+if (bundle.apiVersion !== 1 && bundle.apiVersion !== 2)
+  throw new Error("HodeConnect sürümü tanımsız")
+const caps = await (bundle.apiVersion === 2 ? client.v2 : client).capabilities()
+const rights = "rights" in caps ? caps.rights : caps.scopes
+if (rights.length !== 1 || rights[0] !== expectedRight ||
     Date.parse(caps.credentialExpiresAt) <= Date.now()) {
   throw new Error("HodeConnect erişimi doğrulanamadı")
 }
 ```
 
-İstemci kapsamı içeride karşılaştırır. Başka dilde `organization`, `project`, `application` ve `environment` değerlerini tek tek karşılaştır. Örnekte toplam zaman aşımı 5 saniye, yanıt üst sınırı 1 MiB’dir. Başarısız TLS, geçersiz gövde ve yanıtı eksik kalan gönderim için [belirsiz kabul akışını](product.md) incele. İstek ve yanıtları otomatik kaydeden HTTP izleme araçlarında bu istemci için hassas alanları kapat.
+İstemci kapsamı içeride karşılaştırır. Başka dilde v1 için `organization`, `project`, `application` ve `environment` değerlerini tek tek karşılaştır. v2 için `apiVersion: 2` ve dört parçalı tam `scope` değerini doğrula. Örnekte toplam zaman aşımı 5 saniye, yanıt üst sınırı 1 MiB’dir. Başarısız TLS, geçersiz gövde ve yanıtı eksik kalan gönderim için [belirsiz kabul akışını](product.md) incele. İstek ve yanıtları otomatik kaydeden HTTP izleme araçlarında bu istemci için hassas alanları kapat.
 
 ## 5. İleti göndermeden doğrula
 
@@ -117,20 +120,23 @@ Platform kayıtlı ürün kapsamına güncel, imzalı `check` bağını kurar. B
 
 - `GET /v1/capabilities` sonucunda beklenen kimliği, tek hakkı, `credentialExpiresAt`, `limitPerMinute` ve `recipientLimitPerHour` değerlerini denetle. Uyuşmazlıkta dur.
 - Yazıcı için `GET /v1/templates` yanıtından beklenen yayın, sözleşme, dil ve göndereni doğrula. Örnek komut `pnpm mail:check alerts monitor-change 1 en-US sample-alerts-1`. Uygulamana ait değerlerle değiştir. Özel bir içerik sürümü gerekiyorsa dönen `content.version` değerini de karşılaştır.
-- Bu okumalar uygun kayıtta `check` kipinde de yapılır. Normal keşif, paneldeki denetimi tamamlamaz. Diğer üç hak için standart şablon komutunu çalıştırma.
+- Bu v1 okumaları uygun kayıtta `check` kipinde de yapılır. Normal keşif paneldeki denetimi tamamlamaz. Yazıcı dışındaki haklar için standart şablon komutunu çalıştırma.
+- **v2** için `GET /v2/capabilities` ile başla. Tek hak `rights` içinde olmalıdır. Yazıcı `senders`, `content`, `policyRevision`, `copies` ve `schedule` alanlarını doğrular. Yazıcı dışındaki haklarda içerik ve gönderen listelerinin boş olması beklenir. `check` kipinde v2 şablon listesi, teknik ileti doğrulaması ve gönderim çağrısı yapma. Şablonlu kullanımda yayınları `active` bağından sonra ayrıca kontrol et.
 
 ### B · Panelden başlatılan kontrol
 
 1. Operatör **Uygulamalar** içinde kurulu ürün ve ortamı, sonra doğrulanacak kimliği seçer ve bağlantı denetimini başlatır. Kapsamda aynı anda tek denetim yürüt. İki dakikalık süre operatörün kaydı oluşturmasıyla başlar.
-2. Aynı kimlikle ürün işçisinin ortamında `pnpm mail:check --probe` çalıştır veya aşağıdaki protokolü uygula. Bu komutun çalışma dizini HodeConnect deposudur. Araç için özel mTLS gerekir. Yerel düz HTTP demosunda çalışmaz.
+2. Aynı kimlikle ürün işçisinin ortamında v1 için `pnpm mail:check --probe`, v2 için `pnpm mail:check --probe-v2` çalıştır veya aşağıdaki protokolü uygula. Bu komutun çalışma dizini HodeConnect deposudur. Araç için özel mTLS gerekir. Yerel düz HTTP demosunda çalışmaz.
 3. Çıktıdaki `scope`, `right` ve `receipt` değerlerini paneldeki tamamlanan işlemle karşılaştır. `receipt` denetim kimliğidir. Hata zarfındaki `requestId` tek bir HTTP isteğine aittir. Sonucu ve zamanı yetkili kayıt alanında tut.
 4. Gereken her kimliği kendi dosyaları ve ayrı denetimiyle doğrula. Ağ koparsa yenisini başlatmadan önce operatör mevcut sonucu kontrol etsin. Kullanılmış veya süresi dolmuş makbuzu tekrar sunma.
 
 | Çağrı | Eklenecek başlık | Başarı |
 | --- | --- | --- |
-| Önce `GET /v1/capabilities` | `X-HodeConnect-Probe: pending` | `200`, beklenen kapsam ve tek hak. Yanıtın `X-HodeConnect-Probe` başlığından UUIDv4 değerini al |
-| Yazıcıysa `GET /v1/templates` | `X-HodeConnect-Probe: <alınan UUID>` | `200`, aynı UUID ve en az bir izinli yayın. Yazıcı için onaylı politika talebi ve etkin yayın ilk adımda da aranır |
-| Diğer tek haklarda ikinci çağrı `GET /v1/capabilities` | `X-HodeConnect-Probe: <alınan UUID>` | `200`, aynı UUID, aynı kapsam ve aynı tek hak |
+| v1’de önce `GET /v1/capabilities` | `X-HodeConnect-Probe: pending` | `200`, beklenen kapsam ve tek hak. Yanıtın `X-HodeConnect-Probe` başlığından UUIDv4 değerini al |
+| v1 yazıcısında `GET /v1/templates` | `X-HodeConnect-Probe: <alınan UUID>` | `200`, aynı UUID ve en az bir izinli yayın. Yazıcı için onaylı politika talebi ve etkin yayın ilk adımda da aranır |
+| v1’de diğer tek haklarda ikinci çağrı `GET /v1/capabilities` | `X-HodeConnect-Probe: <alınan UUID>` | `200`, aynı UUID, aynı kapsam ve aynı tek hak |
+
+**v2 için** onaylı uygulama talebi gerekir. İlk çağrı `GET /v2/capabilities` ve `X-HodeConnect-Probe: pending` ile yapılır. İkinci çağrıda **tüm haklar** aynı yolu kullanır ve başlıkta ilk yanıttaki UUID değerini sunar. İki yanıtta 200, aynı makbuz, kapsam, tek hak ve politika revizyonu beklenir. Hiçbir adım şablon listesi gerektirmez.
 
 Her iki çağrıda aynı sertifika, belirteç, beklenen kapsam ve bağ nesli kullanılır. Normal `Authorization` ve `X-HodeConnect-Expected-Scope` başlıkları korunur. İkinci adım hakka göre **bir** çağrıdır. [Sunucu uygulaması](../../src/storage/store.ts) ve [istemci testi](../../test/provider-fixture.ts) bu eşleşmeyi denetler. Kontrol mesaj, alıcı, rezervasyon veya sağlayıcı gönderimi oluşturmaz.
 

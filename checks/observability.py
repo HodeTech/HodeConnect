@@ -41,7 +41,7 @@ require(sources == {"hc-prom", "hc-loki", "hc-tempo"}, "Missing data source")
 rules = [r for group in load("prometheus/rules.yml")["groups"] for r in group["rules"]]
 alerts = {r["alert"] for r in rules if "alert" in r}
 records = {r["record"] for r in rules if "record" in r}
-require(len(alerts) == 20 and len(records) == 22 and len(rules) == 42, "Unexpected rule inventory")
+require(len(alerts) == 21 and len(records) == 22 and len(rules) == 43, "Unexpected rule inventory")
 require(len(panels) == len({p["id"] for p in panels}) == 29, "Unexpected dashboard inventory")
 fixtures = load("prometheus/rules.test.yml")["tests"]
 readiness = next(p for p in panels if p["id"] == 1)["targets"][0]["expr"]

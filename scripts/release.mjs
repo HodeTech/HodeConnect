@@ -148,6 +148,8 @@ function manifest(files) {
   for (const key of [
     "dist/src/main.js",
     "dist/src/staff/main.js",
+    "dist/src/staff/usage.js",
+    "dist/src/messaging/submission.js",
     "dist/src/platform/plan.js",
     ...panelAssets,
     ...metadata,
@@ -390,6 +392,7 @@ function rehearse(allowDirty) {
     "contracts/staff.openapi.json",
     "contracts/v2.openapi.json",
     "dist/src/messaging/submission.js",
+    "dist/src/staff/usage.js",
     "db/010.sql",
     "db/011.sql",
     "db/012.sql",
@@ -402,7 +405,8 @@ function rehearse(allowDirty) {
     "contracts/examples/ses-observation.json",
   ]) {
     const changed = JSON.parse(stored);
-    if (key.startsWith("db/")) delete changed.files[key];
+    const remove = key.startsWith("db/") || key === "dist/src/staff/usage.js";
+    if (remove) delete changed.files[key];
     else changed.files[key] += "\n// changed";
     const altered = Buffer.from(canonicalize(changed));
     const artifact = sha(altered);
@@ -414,9 +418,7 @@ function rehearse(allowDirty) {
     );
     assert.equal(
       phase,
-      key.startsWith("db/")
-        ? "verified manifest"
-        : "comparison with revision build",
+      remove ? "verified manifest" : "comparison with revision build",
     );
   }
   console.log(

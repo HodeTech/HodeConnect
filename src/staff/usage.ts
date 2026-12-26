@@ -233,6 +233,7 @@ async function series(
  count(*) filter(where kind='all' and (has_suppression or state='suppressed'))::int suppressed,
  count(*) filter(where kind='all' and (uncertain or state in ('unknown','delayed')))::int uncertain,
  count(*) filter(where kind='all' and state in ('queued','retry_wait','scheduled','dispatching','submitted'))::int pending,
+ count(*) filter(where kind='all' and state='failed')::int failed,
  count(*) filter(where kind='all' and state in ('failed','expired','cancelled'))::int stopped,
  coalesce(sum(attempts),0)::int attempts
  ${finance ? ",coalesce(sum(debit),0)::text debit,coalesce(sum(held),0)::text held" : ""}

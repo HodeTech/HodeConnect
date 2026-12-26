@@ -15,6 +15,7 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Ürün, depo, iş kaydı, ürün sorumlusu ve operasyon kanalı | … |
 | Beklenen kapsam, ortam ve dağıtım birimi | … |
 | Ürün kodu, HodeConnect ve OpenAPI sürümleri, doğrulama tarihi | … |
+| REST sürümü, keşifteki haklar ve varsa politika revizyonu | … |
 | API kökeni ayarı, özel DNS ve ağ teslim kaydının referansı | … |
 | Ürün eşinin sahibi, tünel ve izinli rota teyidi | … |
 | Güven paketi sürümü, kimlik dosyası ayar isimleri, yenileme ve iptal sorumlusu | … |
@@ -28,15 +29,20 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Tetikleyici ve tekilleştirilen iş, mevcut gönderim yolu, yeni yolun bayrağı | … |
 | Alıcının kaynağı, yetki ve tercih kontrolü, vazgeçme veya iptal kuralı | … |
 | Gönderen profili, izinli adresi seçen kural, yanıt profili ve kopya izni | … |
-| Şablon anahtarı, sözleşme sürümü, içerik kimliği ve sürümü, diller | … |
+| İçerik kaynağı, doğrulama sahibi ve kullanıcı girdileri için denetim | … |
+| Şablon kullanılıyorsa anahtar, sözleşme sürümü, içerik sürümü, diller ve alternatif dil seçimi | … |
+| v2 için seçilen profil, dil ve sürüm bilgisini makbuzla karşılaştırma | … |
 | Değişken → ürün kaynağı, tipi, sınırı ve veri sınıfı. Sentetik örneğe bağlantı | … |
 | Son zamanın hesabı, varsa zamanlama, opak referans ve etiketler | … |
 | Ürün işlemi ve kalıcı kayıt yeri, aynı anahtarın korunması, saklama ve silme | … |
 | Zaman aşımı, deneme sınırı, belirsiz sonuç, iptal ve süre sonrası sorgu | … |
+| v2 için özgün niyet anahtarıyla arama, iptal ve her alıcıya ait sonuçların eşlemesi | … |
 | Olay tüketicisi, imleç ve nesil kaydı, tekil eylem anahtarı, kurtarma sahibi | … |
 | Takip göstergeleri, durdurma koşulu, mevcut mesajları uzlaştırma ve geri alma | … |
 
 ### Her yeni şablon için çoğalt
+
+Hazır konu ve gövdeyi v2 ile iletirken bu bölümü atlayın. Ürün kendi metinlerini ve sürümlerini kendi deposunda izler.
 
 | Karar | Uygulamanın yanıtı |
 | --- | --- |
@@ -44,7 +50,7 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Profil, temel kayıt, sözleşme, dil izinleri ve hedef ortam | … |
 | Parametre adı, veri tipi, doğrulama, kaynak ve saklama kararı | … |
 | Türetilen alanlar, güvenilir hedefler ve zorunlu gövde belirteçleri | … |
-| İki dilde sentetik örnekler, önizleme ve içerik sahibi onayı | … |
+| v1 için iki dilde, v2 için her tanımlı dilde sentetik örnek, önizleme ve içerik sahibi onayı | … |
 | Hedef ortamın keşifte doğrulanmış içerik kimliği, sürümü ve geri dönüş kararı | … |
 
 ### İşletim ve gözlemlenebilirlik
@@ -52,6 +58,8 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Karar | Uygulamanın yanıtı |
 | --- | --- |
 | [İzleme](observability.md) ekranı, alarm hedefi, ana ve yedek sorumlular | … |
+| İşletme kotası kapalı, yalnız uyarı veya uygulanan sınır. Etkinse kapsam, eşik, dönem ve saat dilimi | … |
+| Rapor zaman temeli, saat dilimi, alıcı sayısı, maliyet ve dönem sonu uzlaştırması | … |
 | İş sınıfı başına kabul hedefi, kuyruk yaşı, azami deneme ve toplam bekleme | … |
 | Olay okuma aralığı, gecikme sınırı, boş sayfa ve veri kaybı alarmı | … |
 | Belirsiz sonuçların sahibi, yükseltme süresi ve [müdahale adımları](operations.md) | … |

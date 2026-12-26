@@ -1,8 +1,8 @@
 # HodeConnect uygulama entegrasyon standardı
 
-**Sözleşme seçimi.** Bu sayfa v1 yolunu anlatır. Açıkça [v2](v2.md) yetkisi verilen ürünlerde doğrudan içerik için şablon, çeviri ve şablon keşfi adımlarını atlayın. Uygulama içerikten ve alıcı seçiminden sorumludur.
+**Sözleşme seçimi.** Ürün mimarisi, kalıcı işlem kaydı ve olay işleme kuralları iki sürüm için ortaktır. Bu sayfadaki HTTP örnekleri v1 içindir. [v2](v2.md) yetkisi verilen ürünlerde API yollarını, istek ve makbuz biçimini, iptal ve sorgu akışını v2 rehberinden alın. Şablonsuz kullanımda şablon, çeviri ve katalog adımlarını atlayın. Uygulama içerikten ve alıcı seçiminden sorumludur.
 
-**Ürün geliştiricisi ve kodlama ajanı için başlangıç noktası** · 26 Aralık 2026 · REST v1 · HodeConnect 0.7.0
+**Ürün geliştiricisi ve kodlama ajanı için başlangıç noktası** · 26 Aralık 2026 · REST v1 ve v2
 
 Bu rehber bir ürünün arka ucuna işlemsel e-posta eklemek içindir. Örnek akış bir izleme durumunun değişmesiyle başlar. Kayıt, ödeme veya giriş kodu gibi akışlarda aynı bağlantıyı kullan, iş kurallarını ürününe göre belirle.
 
@@ -22,13 +22,13 @@ Bu rehber bir ürünün arka ucuna işlemsel e-posta eklemek içindir. Örnek ak
 | Sağlığı izlemek | [Gözlemlenebilirlik](observability.md) | Ölçümler, alarm koşulları, güvenli tanı ve kabul kanıtı |
 | Şablon oluşturmak | [Şablon oluşturma ve yayın](template-library.md) | Kaynaktan taslak, önizleme, doğru sürüm ve hedef ortam onayı |
 
-**Sözleşme kaynağı** [contracts/openapi.yaml](../../contracts/openapi.yaml). İstek ve yanıtları bu dosyadan üret veya doğrula. HodeConnect deposundaki `git rev-parse HEAD` değerini, kullandığın sözleşme sürümünü ve varsa kopyaladığın istemci revizyonunu ürün deposuna kaydet. Bir örnek ile sözleşme veya çalışan servis çelişirse otomatik olarak daha geniş yetkiye geçme. Farkı kaydet ve uyumlu sürümle çöz.
+**Sözleşme kaynağı** · v1 için [contracts/openapi.yaml](../../contracts/openapi.yaml), v2 için [contracts/v2.openapi.json](../../contracts/v2.openapi.json). İstek ve yanıtları bu dosyadan üret veya doğrula. HodeConnect deposundaki `git rev-parse HEAD` değerini, kullandığın sözleşme sürümünü ve varsa kopyaladığın istemci revizyonunu ürün deposuna kaydet. Bir örnek ile sözleşme veya çalışan servis çelişirse otomatik olarak daha geniş yetkiye geçme. Farkı kaydet ve uyumlu sürümle çöz.
 
 ### Diğer depoya verilecek görev
 
 Aşağıdaki metni ürün deposundaki geliştiriciye veya ajana ilet. HodeConnect ayrı bir çalışma alanındaysa rehbere ve bağlantılı dosyalara okuma erişimi sağla.
 
-> HodeConnect deposundaki `docs/integrations/README.md` ve `product.md` standardını izle. `operations.md` ve `observability.md` içindeki hata, tekrar, ölçüm ve alarm kurallarını uygula. Bu ürünün mevcut e-posta çağrılarını, iş olaylarını, alıcı izinlerini, veritabanı işlemlerini, görev kuyruğunu, sır yönetimini ve testlerini incele. Her akışı onaylı şablon ve kapsamla eşleştir. Uygun akışları bu ürünün arka ucunda, mevcut teknoloji yığınıyla ve varsayılan kapalı bir özellik anahtarıyla uygula. Kalıcı tekilleştirme, olay ve durum takibi, kesintiden dönüş, gerekiyorsa iptal, sentetik testler ve geri alma planını ekle. Kod değişikliklerini yalnız entegrasyon yapılan ürün deposunda tut. Canlı altyapı değişikliği, gerçek alıcı veya yeni sağlayıcı yetkisi bu göreve dahil değil. Eksik özel ayarlar için yer tutucu ve teslim listesi bırak. Hangi akışların çalıştığını, neyi sınadığını ve hangi dış girdilerin eksik olduğunu raporla.
+> HodeConnect deposundaki `docs/integrations/README.md` ve `product.md` standardını izle. `operations.md` ve `observability.md` içindeki hata, tekrar, ölçüm ve alarm kurallarını uygula. Bu ürünün mevcut e-posta çağrılarını, iş olaylarını, alıcı izinlerini, veritabanı işlemlerini, görev kuyruğunu, sır yönetimini ve testlerini incele. Her akışı kendi kapsamı ve yetkili API sürümüyle eşleştir. v2 için `v2.md` rehberini kullan. İçeriği uygulama oluşturuyorsa şablonsuz yolu, ortak yönetim gerekiyorsa isteğe bağlı şablonları kullan. Uygun akışları bu ürünün arka ucunda, mevcut teknoloji yığınıyla ve varsayılan kapalı bir özellik anahtarıyla uygula. Kalıcı tekilleştirme, olay ve durum takibi, kesintiden dönüş, gerekiyorsa iptal, sentetik testler ve geri alma planını ekle. Kod değişikliklerini yalnız entegrasyon yapılan ürün deposunda tut. Canlı altyapı değişikliği, gerçek alıcı veya yeni sağlayıcı yetkisi bu göreve dahil değil. Eksik özel ayarlar için yer tutucu ve teslim listesi bırak. Hangi akışların çalıştığını, neyi sınadığını ve hangi dış girdilerin eksik olduğunu raporla.
 
 ## 2. Ürünü incele ve sınırları belirle
 
@@ -72,13 +72,15 @@ Mevcut modülleri kullan. Tablodaki isimler örnektir. Ayrı bir veritabanı ya 
 ### İlk kurulumda varsayılan davranış
 
 - Ürün bayrağı kapalıysa yeni işlerin mevcut güvenilir yolunu koru. İlk kez açılan bir akışta bu bayrak kapalıyken gerçek hedefler için iletilecek kuyruk biriktirme. Test verisini canlı kuyruğa taşıma.
-- Canlı yol seçiliyken eksik kimlik, hedef, kapsam veya şablon varsa ilgili gönderim işçisini durdur ve bir operasyon uyarısı üret. Otomatik olarak SMTP’ye, başka bir ürüne veya `sink` ortamına geçme.
-- HodeConnect’in [Node.js örneği](../../scripts/integration/email.ts) standart kütüphanelerle çalışır. Ürün deposunda bağımsız bir sunucu modülü olarak uyarlayabilirsin. Çalışma anında başka bir reponun `dist/` klasörüne bağlanma. Başka dilde aynı altı işlemi ürünün HTTPS istemcisiyle uygula. Üretilen istemciye mTLS ve tekrar davranışını ayrıca tanımla.
+- Canlı yol seçiliyken kimlik, hedef, kapsam veya seçilen yolun gerektirdiği şablon eksikse ilgili gönderim işçisini durdur ve bir operasyon uyarısı üret. Otomatik olarak SMTP’ye, başka bir ürüne veya `sink` ortamına geçme.
+- HodeConnect’in [Node.js örneği](../../scripts/integration/email.ts) standart kütüphanelerle çalışır. Ürün deposunda bağımsız bir sunucu modülü olarak uyarlayabilirsin. Çalışma anında başka bir reponun `dist/` klasörüne bağlanma. Başka dilde yetkili olduğun sürümün gerekli işlemlerini ürünün HTTPS istemcisiyle uygula. Üretilen istemciye mTLS ve tekrar davranışını ayrıca tanımla.
 - HodeConnect URL’sini, erişim anahtarını veya sertifikayı tarayıcı paketine, mobil uygulamaya, herkese açık ortam değişkenine ya da son kullanıcıya verme. Ürün yalnız kendi yetkili kullanıcısına kendi kayıtlarının maskelenmiş durumunu döndürsün.
 
 ## 4. Önce yerelde çalıştır
 
-Komutlar **HodeConnect deposunun kökünde** çalışır. Node.js 22.18+, pnpm 12.18, Docker ve OpenSSL kullan. Ürün deposundaki program kendi paket yöneticisini kullanmaya devam eder. Gerçek sağlayıcı ve bulut oturumu gerekmez.
+Komutlar **HodeConnect deposunun kökünde** çalışır. Node.js 22.18+, pnpm 12.18, Docker, Python 3 ve OpenSSL kullan. Ürün deposundaki program kendi paket yöneticisini kullanmaya devam eder. Gerçek sağlayıcı ve bulut oturumu gerekmez.
+
+`pnpm test:integration` iki sürümü de geçici sertifikalarla sınar. Aşağıdaki `demo:ui` örneği v1 içindir. v2 denemesi için [yerel prova](v2.md#tekrarlanabilir-yerel-prova) ve [e-posta stüdyosu](v2.md#panelde-kullanım-takibi-ve-kota) adımlarını kullan.
 
 **Terminal A** · Temiz bir çalışma alanında bağımlılıkları kur, otomatik testi ve sonra demoyu başlat.
 
@@ -158,11 +160,13 @@ node scripts/example.mjs incident
 
 | Kayıt | Kimlik ve alanlar | Ne zaman yazılır? |
 | --- | --- | --- |
-| Gönderim niyeti (outbox) | Benzersiz `(kapsam, iş_anahtarı)` ve `(kapsam, idempotency_key)`. Seçilen kanal, şifreli istek, son geçerlilik, ilk deneme, deneme sayısı, bir sonraki deneme, işçi kilidinin süresi ve sürümü, iptal isteği, sonuç | Ürün değişikliğiyle aynı işlemde, ağ çağrısından önce |
+| Gönderim niyeti (outbox) | Benzersiz `(kapsam, iş_anahtarı)` ve `(kapsam, idempotency_key)`. Seçilen kanal ve API sürümü, şifreli istek, son geçerlilik, ilk deneme, deneme sayısı, bir sonraki deneme, işçi kilidinin süresi ve sürümü, iptal isteği, sonuç | Ürün değişikliğiyle aynı işlemde, ağ çağrısından önce |
 | Alıcı ve mesaj eşlemesi | Benzersiz `(kapsam, message.id)`. Niyet, alıcının üründeki opak kimliği, `to/cc/bcc` ve sıra, durum, `revision` ve güncelleme zamanı | `202` yanıtındaki tüm kimlikler tek işlemde. Sonradan durum ve olay okumalarında güncellenir |
 | Olay tüketimi | [İmleç, işlenmiş olay, mesaj görünümü ve ürün eylemi](events.md) | Her tam sayfa, eylem kayıtları ve yeni imleç aynı işlemde |
 
 `Idempotency-Key` için örneğin 24 rastgele baytı dolgusuz base64url ile kodla. Anahtar 16–96 karakter olmalı ve yalnız `A-Z a-z 0-9 _ -` içermeli. E-posta, iş numarası veya kod kullanma. `reference` bir ilişkilendirme alanıdır. Tekilleştirme veya erişim kontrolü için kullanma. Şifreli gövdeyi sadece yetkili işçi okuyabilsin. Yeniden deneme ihtiyacı bitince kişisel veriyi ürünün saklama kararına göre temizle. Anahtar ve sonuç eşleşmesini tekrarları engelleyecek süre boyunca koru.
+
+**v2 eşlemesi.** Ayrıca niyet için `sub_` kimliğini ve `selection` kararını sakla. Her `recipients` satırındaki `role` ve `index` çiftini istek dizisiyle, `messageId` değerini alıcı kaydıyla eşleştir. Sonraki tekrar ve sorgular ilk makbuzu döndürür. Yeni mesaj durumunu daha eski bir makbuzla ezme.
 
 ### Başarılı akış ve çökmeden dönüş
 
@@ -183,6 +187,8 @@ işçi
 
 İşçi yanıtı almadan veya kaydetmeden çökerse kilit süresi dolunca başka işçi **aynı** kaydı devralır. Eşzamanlı işçilerden gelen eski yanıt, daha yeni durumu veya arada alınan iptal isteğini ezmemeli. Ağ çağrısı sırasında veritabanı işlemini açık tutma.
 
+**v2’de** [salt okuma ve niyet iptalini](operations.md#1-önce-kaydın-durumunu-belirle) kullan. Son geçerliliği aşan bir işi yeniden göndermeden yalnız sorgula. Aşağıdaki kabul ve iptal adımları **v1 içindir**.
+
 - **`202 Accepted`** kalıcı kabulü bildirir. Birincil `id` değerini doğrula. HTTP başlıklarına erişebiliyorsan `Location` değerini `/v1/messages/{id}` ile karşılaştır. Varsa `copies.cc` ve `copies.bcc` sayısını, sırasını ve kimliklerini doğrula. Aynı anahtarla tekrar güncel durumu döndürebilir. Hatalı veya yarım yanıtı kesin ret sayma. Kopyaların teslimatı, kotası ve iptali ayrı izlenir. [Örnek Node.js istemcisi](../../scripts/integration/email.ts) yalnız gövdeyi döndürür. Bu istemcide durum ve iptal için kaydedilen `id` değerini kullan.
 - **Yanıt kayıp, kabul belirsiz** ise geçerlilik ve ürün izni devam ettiği sürece özgün istekle sınırlı tekrar yap. Süre dolduğunda hiç denenmemiş işi yerelde bitir. İlk kabul belirsiz kaldıysa 30 günlük anahtar eşleşmesi içinde süre geçtikten sonra **bir kez** aynı anahtar ve aynı gövdeyle sonucu sorgula. Bu hakkın kullanıldığını çağrıdan önce kalıcılaştır. Sonuç hâlâ belirsizse incelemeye ayır. Yeni süre, yeni anahtar veya doğrudan sağlayıcı kullanma.
 - **Bilinen mesajın durumu `unknown`** ise HodeConnect’te sağlayıcıya aktarım belirsizdir. Yeniden POST yapma. Kimlik üzerinden durum, olay ve operasyon incelemesiyle ilerle. `submitted` sağlayıcı kabulüdür, `delivered` okundu bilgisi vermez. Sonraki şikâyet kaydı alıcı kararını değiştirebilir.
@@ -196,7 +202,7 @@ işçi
 
 Ürüne gelen bir webhook açman gerekmez. Ürünün işçisi özel API’yi okur. [Kayıt modeli, işlem sözde kodu ve kurtarma örneklerini](events.md) uygula.
 
-1. İlk `GET /v1/events?limit=50` çağrısında `after` kullanma. Sonraki sayfada `after` değerini önceki `nextCursor` ile URL parametresi olarak kodla. `limit` 1–100 aralığındadır. Boş sayfanın imlecini de kaydet ve tekrar okumadan önce bekle.
+1. İlk `GET /v1/events?limit=50` veya `GET /v2/events?limit=50` çağrısında `after` kullanma. Sonraki sayfada `after` değerini önceki `nextCursor` ile URL parametresi olarak kodla. `limit` 1–100 aralığındadır. Boş sayfanın imlecini de kaydet ve tekrar okumadan önce bekle.
 2. `items` içindeki `eventId`, `kind`, `recordedAt` ve `message` alanlarını doğrula. Mesaj eşlemesi henüz kaydedilmediyse olayı güvenli biçimde beklet ve eşleme geldiğinde uzlaştır. Kayıtsız bir olayı sessizce atlayıp imleci ilerletme.
 3. Aynı akış neslinde yalnız daha yüksek `revision` görünümü değiştirir. Durum sorgusu önce gelmiş olabilir. Olayın gerektirdiği bekleyen ürün eylemini ayrıca değerlendir. Eylemi kalıcı iş kimliğiyle tekilleştir. `eventId`, anahtar veya akış nesli değişince tamamlanmış eylem tekrarlanmamalı.
 4. Olaylar 7 gün tutulur. `410` sonrasında izlenen tüm kimlikleri ayrı `messages.read` ile sorgula, sonra `after` olmadan örtüşen olayları işle. Eksik kanıtı kayda al. **Veritabanı geri yüklemesinde** `410` bekleme. Eski sıra korunamadıysa yeni nesle geç, geri yüklenen daha düşük sürümü de başlangıç kabul et. Bütün aboneler uzlaştırılana dek gönderimi ve dış eylemleri kapalı tut.
@@ -208,7 +214,7 @@ işçi
 | Aynı iş iki kez, iki işçi, kabulden hemen sonra kesinti | Bir niyet, tek anahtar, aynı mesaj kimlikleri. Eski işçi son durumu ezmez |
 | Şablon, dil, içerik sürümü veya gönderici izni eksik | Gönderim durur. Başka ürün, dil veya sağlayıcıya otomatik yönelmez |
 | Yanlış kapsam, süresi geçmiş kimlik veya güvenilmeyen test sertifikası | Özel erişim kapalı kalır. Günlükte ileti veya anahtar yoktur |
-| Zaman aşımı, `429`, `503`, süre sonu ve iptal yarışı | Bekleme, tek süre sonrası sorgu, yeni gönderimin durması ve her kimliğin ayrı sonucu doğrulanır |
+| Zaman aşımı, `429`, `503`, süre sonu ve iptal yarışı | Bekleme, v1’de tek süre sonrası sorgu, v2’de salt okuma ve niyet iptali, yeni gönderimin durması ve her kimliğin ayrı sonucu doğrulanır |
 | Boş, yinelenen, eski ve eşleme öncesi olaylar, `410` ve geri yükleme | Konum kaybı ve çift eylem yoktur. Daha düşük geri yükleme sürümü kabul edilir |
 | Özellik kapatma, süreç yeniden başlatma ve kimlik yenileme | Mevcut işler özgün kanalı, anahtarı ve imleci korur. Yeni işlerin seçimi doğrulanır |
 

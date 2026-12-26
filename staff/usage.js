@@ -147,6 +147,7 @@ export async function usage(ui, user) {
     delivered: t("Teslim", "Delivered"),
     attempts: t("Deneme", "Attempts"),
     bounced: t("Ret", "Bounced"),
+    failed: t("Başarısız", "Failed"),
     complained: t("Şikâyet", "Complaints"),
     pending: t("Bekleyen", "Pending"),
     stopped: t("Durdu", "Stopped"),
@@ -259,7 +260,9 @@ export async function usage(ui, user) {
       (k) =>
         (money || !["debit", "held"].includes(k)) &&
         (q.basis !== "activity" ||
-          !["pending", "stopped", "uncertain", "suppressed"].includes(k)),
+          !["pending", "stopped", "failed", "uncertain", "suppressed"].includes(
+            k,
+          )),
     );
     const breakdown = el("details", undefined, "card");
     breakdown.append(
@@ -359,6 +362,7 @@ export async function usage(ui, user) {
       "sent",
       "delivered",
       "attempts",
+      ...(q.basis === "admitted" ? ["failed"] : []),
       ...(money ? ["debit"] : []),
     ];
     const row = (x) => cols.map((k) => number(x[k]));

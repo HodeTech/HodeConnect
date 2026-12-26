@@ -12,11 +12,11 @@ Uygulama sunucusu bildirimin amacını, alıcısını, dilini ve son geçerlilik
 
 ## 1. İlk mesajı izleyin
 
-[Kurulum](../../README.md#ilk-gönderim) için Node.js 22.18+, pnpm 12.18, Docker ve OpenSSL kullanın. Komutları depo kökünde çalıştırın. Üç denemede de dış sağlayıcı veya gerçek adres gerekmez.
+[Kurulum](../../README.md#ilk-gönderim) için Node.js 22.18+, pnpm 12.18, Docker, Python 3 ve OpenSSL kullanın. Komutları depo kökünde çalıştırın. Üç denemede de dış sağlayıcı veya gerçek adres gerekmez.
 
 | Amaç | Komut | Başarı ölçütü |
 | --- | --- | --- |
-| Protokolü otomatik sınama | `pnpm test:integration` | Üç uygulama, ayrı TLS sertifikaları, gönderim, tekrar, durum, iptal ve olay testleri geçer. İşlem bitince test verisi kaldırılır. |
+| Protokolü otomatik sınama | `pnpm test:integration` | v1 örnekleri, v2 istemcileri, ayrı TLS sertifikaları, gönderim, tekrar, durum, iptal ve olay testleri geçer. İşlem bitince test verisi kaldırılır. |
 | Konsol ve personel deneyimi | `pnpm demo:portal` | [Konsol](http://127.0.0.1:3141/) ve [portal](https://127.0.0.1:3143/) aynı geçici veritabanını kullanır. `admin` ile konsol mesajları için `sample / backend` seçin. |
 | Ürünün kendi sunucusunu bağlama | `pnpm demo:ui` | `http://127.0.0.1:3100` altında `sample / backend` kataloğu açılır. Bu örneği portal demosundan ayrı çalıştırın. |
 
@@ -63,7 +63,7 @@ node scripts/example.mjs incident
 | `POST /v1/messages/{id}/cancel` | `messages.cancel` | `200` iptal edildi veya önceden iptal edilmiş |
 | `GET /v1/events?limit=50` | `events.read` | `200` olay sayfası ve `nextCursor` |
 
-Yazıcıya gereksindiği hakları, olay tüketicisine ayrı `events.read` anahtarını verin. Kurtarma için aynı kapsamda `messages.read` gerekir. Yalnız gönderimde `Content-Type: application/json` ve `Idempotency-Key` gönderin. Diğer beş işlemin gövdesi yoktur. İptalde `{}` bile göndermeyin.
+Özel bağlantıda her anahtar yalnız bir hak taşır. Yazıcıya `messages.write`, olay tüketicisine `events.read`, iptal işçisine gerekiyorsa `messages.cancel` verin. Kurtarma için aynı kapsamda `messages.read` gerekir. Yalnız gönderimde `Content-Type: application/json` ve `Idempotency-Key` gönderin. Diğer beş işlemin gövdesi yoktur. İptalde `{}` bile göndermeyin.
 
 ## 3. Şablonu doğru seçin
 
@@ -198,13 +198,13 @@ async function submitSaved(saved) {
 }
 ~~~
 
-İstemci özgün istekteki CC ve BCC sayılarını, dönen her kimliği ve kimliklerin benzersizliğini denetler. Eksik veya çelişkili bir makbuzda kabul belirsizdir. Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id)` kullanın. Ürün iş kuralı iptal gerektiriyorsa iptal yetkili istemci ile `await mail.cancel(id)` çağırın. Olaylar için aynı kapsama bağlı `events.read` anahtarı ve onunla eşleşen sertifikayla ayrı istemci oluşturun, `await feed.events(after, 50)` kullanın. İlk çağrıda `after` değerini `undefined` geçin. [Tam test](../../test/integration.test.ts) bu akışı üç gerçek HTTP sunucusu ve geçici bir veritabanı üzerinde çalıştırır.
+İstemci özgün istekteki CC ve BCC sayılarını, dönen her kimliği ve kimliklerin benzersizliğini denetler. Eksik veya çelişkili bir makbuzda kabul belirsizdir. Her dönen kimliği kaydedin. Okuma yetkisi olan istemcide `await mail.status(id)` kullanın. Ürün iş kuralı iptal gerektiriyorsa iptal yetkili istemci ile `await mail.cancel(id)` çağırın. Olaylar için aynı kapsama bağlı `events.read` anahtarı ve onunla eşleşen sertifikayla ayrı istemci oluşturun, `await feed.events(after, 50)` kullanın. İlk çağrıda `after` değerini `undefined` geçin. [Tam test](../../test/integration.test.ts) bu akışı geçici yerel HTTPS sunucuları ve yalıtılmış bir veritabanı üzerinde çalıştırır.
 
 ## 6. Çift gönderimi önleyin
 
 1. Ürün olayını ve çıkış kuyruğu satırını **aynı veritabanı işlemiyle** oluşturun. Örneğin abonelik, olay ve durum geçişi başına tek bir ürün işlem kimliği ayırın. `(scope, businessId)` ve `(scope, idempotencyKey)` için ayrı benzersizlik kısıtları koyun. Çakışmada önceki kaydı kullanın. Gönderim anahtarı rastgele 16–96 ASCII harf, rakam, `_` veya `-` içersin. Adres ya da kod içermesin.
 2. Gövdeyi şifreli tutun. Geçerlilik, son deneme, sonraki deneme, belirsizlik, iptal talebi ve alıcı başına mesaj kimliğini kaydedin. Çalışanlar aynı satırı birlikte alamamalı. İlk ağ çağrısından **önce** denemeyi kaydedin. Ağ boyunca veritabanı kilidi tutmayın.
-3. Yanıt kaybolursa aynı kapsam, anahtar ve serileştirilmiş gövdeyi kullanın. Zamanı, şablonu ve alıcı sırasını yeniden üretmeyin. Kesin kabul bulunursa aynı kimliğin güncel durumu döner. İçerik değişmişse `409` gelir. Anahtar bağı 30 gün tutulur. Sürenin dolması aynı işi yeniden göndermek için gerekçe oluşturmaz.
+3. Yanıt kaybolursa aynı kapsam, anahtar ve serileştirilmiş gövdeyi kullanın. Zamanı, şablonu ve alıcı sırasını yeniden üretmeyin. Kesin kabul bulunursa aynı kimliğin güncel durumu döner. İçerik değişmişse `409` gelir. v1 tekrar planını en fazla 30 günlük eşleşme penceresine göre yapın. Sürenin dolması aynı işi yeniden göndermek için gerekçe oluşturmaz.
 4. Son geçerlilikten sonra hiç denenmemiş işi kapatın. Yanıtı kayıp ilk denemeyi bulmak için özgün istekle **bir kez** sorgulayın. Sonuç hâlâ belirsizse manuel uzlaştırmaya alın. Gerekli doğrulama tamamlanınca hassas gövdeyi saklama politikasına göre silin. Mesaj kimliği, iş anahtarı ve tamamlanan eylemlerin kayıtlarını koruyun.
 5. İptal talebi sırasında kabul belirsizse yeni gönderimi durdurun. Geçerlilik sürerken aynı istek ilk gönderimi oluşturabilir. Kimliği olaylar ve operasyon kaydıyla uzlaştırın, gerekirse yukarıdaki süre sonrası sorguyu kullanın. `scheduled`, `queued` ve `retry_wait` iptal edilebilir. Daha önce iptal edilen aynı kimlik yeniden `200` verir. `409 too_late` halinde son durumu okuyun. Sağlayıcıya geçen e-posta geri çağrılamaz. Bağlantı açıldığında ürün yetkiyi yeniden kontrol etmeli.
 

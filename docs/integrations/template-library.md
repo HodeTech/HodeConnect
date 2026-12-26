@@ -1,10 +1,56 @@
 # Bir uygulama için e-posta şablonu oluşturma
 
-[Ürün entegrasyonu](product.md) · [Şablon yönetimi OpenAPI](../../contracts/templates.openapi.yaml) · [Gönderim OpenAPI](../../contracts/openapi.yaml) · [Katalog](catalog.md)
+[Entegrasyon standardı](README.md) · [v2 OpenAPI](../../contracts/v2.openapi.json) · [v1 şablon yönetimi](../../contracts/templates.openapi.yaml) · [v1 gönderim](../../contracts/openapi.yaml)
 
-**0.7.0 · 26 Aralık 2026** · Bu rehberde `sample / backend` uygulaması için Türkçe ve İngilizce bir hizmet uyarısı hazırlayıp önizleyecek, yayımlayacak ve gönderim isteğinde seçeceksin. Panel ve API aynı işi yapmanın iki yoludur. Örnekler geçici geliştirme ortamındadır.
+Uygulamanızın bağlantı sürümünü ve tam kapsamını doğrulayın. Tek bir ileti için içerik kaynağını bir kez seçin. Bir sürümdeki hata üzerine diğerine geçmeyin.
 
-**API sürümü.** Bu örnekler REST v1 içindir. Kendi parametrelerinizi, dillerinizi ve bağımsız sözleşmelerinizi tanımlamak için [v2 şablon akışını](v2.md#isteğe-bağlı-şablonlar) inceleyin. v2 doğrudan içerik yolunda katalog gerekmez.
+| Kullanım | İlk adım |
+| --- | --- |
+| v2, uygulama konuyu ve gövdeyi hazırlıyor | [Şablonsuz gönderim](v2.md#şablonsuz-gönderim-ve-takip). `content.subject` ile `text`, `html` veya her ikisini gönderin. Bu sayfadaki kayıt ve yayın aşamalarını atlayın |
+| v2, ortak editör ve değişkenler | [v2 şablon yönetimi](#v2-şablon-yönetimi). Her kapsam kendi şemasını, dillerini ve sürümlerini yönetir |
+| v1, mevcut sözleşmeler | [v1 kütüphanesi](#v1-kütüphanesi). İzin verilen profil, dil ve hazır değişkenlerle çalışın |
+
+## v2 şablon yönetimi
+
+Göndericinin `GET /v2/capabilities` yanıtında `content` listesinde `template` arayın. İzinli bir `senders` kaydının `class` değerini alın. Şablonun sınıfı ve varsa `profiles` listesi seçilen göndericiyle uyuşmalı. Yönetim için aynı kapsamda ayrı bir `templates.manage` kimliği gerekir. Bir uygulamanın sahipliği kimliğin dört bileşenli kapsamından gelir. Gövdede sahip, başka ortam veya sağlayıcı seçilmez.
+
+### Panelden oluşturma
+
+1. Yerel deneme için `pnpm demo:portal` çalıştırıp [sentetik girişle](../runbooks/staff.md#yalıtılmış-panel-denemesi) **sample / backend** kapsamını açın. **E-posta stüdyosu → Yeni şablon** yolunu izleyin. Bu menü kurulumun yönetim kimliğine ve personel yetkisine bağlıdır. Yerel denemede **admin** hesabı kullanılabilir.
+2. Adı, anahtarı, sözleşme sürümünü ve sınıfı seçin. Anahtar küçük bir ASCII harfiyle başlar, küçük harf, rakam, tire ve alt çizgiden oluşur. En çok 64 karakterdir. Yeni sözleşme için `1` uygundur.
+3. **Parametre, çeviri, marka ve bileşenler → Tam tanım · JSON** alanında [ilk taslak örneğinin](v2.md#isteğe-bağlı-şablonlar) yalnız `definition` nesnesini kullanabilirsiniz. Örnekte zorunlu `title` değişkeni `string` tipindedir. Gövde bunu `{{title}}` ile kullanır. Başka bir değişken eklerken `variables.properties` içinde tipini, zorunluysa `variables.required` listesinde adını ve çevirilerde gösterimini tanımlayın.
+4. Tek dil yeterlidir. İkinci dil için **Çeviri ekle** seçili metni kopyalar. Konu ve gövdeyi çevirin, gerekirse yazı yönünü değiştirin. **Varsayılan yap** istekte dil verilmediğinde seçilen çeviriyi belirler. Otomatik çeviri yapılmaz.
+5. **Örnek değerler · JSON** alanına örneğin `{"title":"Ocak"}` yazın. Her dilde **Önizle** ile konu ve gövdeleri kontrol edin. Gerçek müşteri verisi kullanmayın. **Taslağı kaydet** sonrasında kapsamı ve işlem gerekçesini doğrulayın. Taslak mevcut yayını değiştirmez.
+6. **Şablonlarım** altında anahtarla arayın. **Yayımla** ile seçilen içeriği açın. **Geçmiş → Bu sürümü yayımla** ile önceki bir metni tekrar seçebilirsiniz. Yönetim listesi son işlemi gösterir. Gönderimde hangi içeriğin geçerli olduğunu yazıcı kimliğiyle ayrıca doğrulayın.
+
+### API ile aynı işlemler
+
+[Bağlantı başlıklarını](v2.md) ve `Content-Type: application/json` kullanın. Yönetim isteklerinin tamamı `POST /v2/template-library` yoluna gider. Yönetimde `Idempotency-Key` ve v1’e ait `If-Match` kullanılmaz. Aşağıdaki örnekte adım sırası ve numaralar yeni bir `report` ailesi içindir. Gerçekte her işlemden dönen `revision` ve `contentVersion` değerlerini kullanın.
+
+| Aşama | İstek ve kontrol |
+| --- | --- |
+| Önizleme | [İlk taslağın](v2.md#isteğe-bağlı-şablonlar) `definition` nesnesini koruyun. `revision` alanını kaldırın. `action` değerini `preview` yapın. Üst düzeyde `"variables":{"title":"Ocak"}`, `"locale":"tr"` ve `"exactLocale":true` ekleyin. Kayıt veya gönderim gerçekleşmez |
+| İlk kayıt | İlk taslak örneğini `action=draft`, `revision=0` ile gönderin. Dönen işlem sırası ve içerik sürümü `1` olur |
+| Yayın | `{"action":"publish","key":"report","contractVersion":1,"revision":1,"contentVersion":1}`. İşlem sırası `2` olur, etkin içerik sürümü `1` kalır |
+| Düzenleme | `{"action":"version","key":"report","contractVersion":1,"contentVersion":1}` ile tam tanımı alın. Metni değiştirip önizleyin. Tam tanımı yeni bir `draft` işleminde `revision=2` ile kaydedin. Yeni içerik `3` olur. Yayın için `revision=3` ve `contentVersion=3` kullanın |
+| Kapatma | Bu yayından sonra `{"action":"disable","key":"report","contractVersion":1,"revision":4}` yeni kabulleri kapatır. Eski metne dönmek için güncel `revision` ve önceki `contentVersion` ile `publish` yapın |
+| Kalıcı arşiv | Yeniden açılmaması gereken aile ve sözleşme için `disable` yerine `archive` ve güncel `revision` kullanın. Aynı anahtar ve sözleşme yeniden düzenlenemez. Geçmiş ve kaynak tanımları saklanır |
+
+İşlem sırası ile içerik numarası farklı amaçlara hizmet eder. `{"action":"list","q":"report"}` başlıkları getirir. Sonraki sayfa için aynı `q` ve yanıttaki `nextCursor` değerini `after` alanında kullanın. `{"action":"history","key":"report","contractVersion":1}` en yeni 50 işlemi döndürür. Daha eskileri okumak için son satırın `revision` değerini `before` alanına verin. Geçmiş satırındaki `content` sayısı, `version` ve `publish` isteklerinin `contentVersion` alanına karşılık gelir. Kaynaklar ve durum değişimleri [hm_design](../../db/012.sql) tablosunda tutulur. Uygulamalar veritabanına doğrudan bağlanmaz.
+
+### Seçim, hata ve geri dönüş
+
+- Yazıcı kimliğiyle `GET /v2/templates/report/1` çağırın. `scope` ve `templates` dizisindeki kaydı doğrulayın. `1` sözleşme numarasıdır. [Şablonlu gönderim örneğinde](v2.md#şablonsuz-gönderim-ve-takip) görüldüğü gibi yalnız `template` kullanın. `variables` tanımsız alan içermemeli. Parametre yoksa `{}` gönderin. `contentVersion` verilirse etkin yayınla eşleşmelidir. Belirtmezseniz kabul anındaki yayın seçilir. `POST /v2/messages/validate` ile sınayın. Gerçek kabulde seçilen sürüm ve dil makbuzun `selection` alanındadır.
+- Yeni bir dil veya metin için mevcut sözleşmeyle yeni taslak kaydedin. Değişken şeması veya sınıf değişirse kullanılmamış bir `contractVersion` ile ayrı bir sözleşme açın ve `revision=0` ile başlayın. Eski istemcileri yeni sözleşmeye ayrı geçirin.
+- `409` veya yanıt kaybında yerel taslağı koruyun. Son işlem ve geçmişi okuyup amaçlanan değişikliği kaydedilen sürümle karşılaştırın. `422` için tanımı, parametreleri, etkin sürümü ve izinli dil seçimini kontrol edin. Önizleme başarısı gönderici veya teslimat yetkisini garanti etmez.
+- Kapatma ve arşiv, sözleşmenin bekleyen iletilerini geri çeker. Yeniden yayın bunları canlandırmaz. Son gönderim kontrolünden geçmiş bir ileti yine ulaşabilir. Aktarılmış veya belirsiz bir işi tekrar üretmeyin.
+- Ortam değiştirirken yalnız incelenmiş `definition` nesnesini hedef kapsamın kendi kimliğiyle taslak olarak kaydedin. Gönderici, profil, dil, örnek veri ve önizlemeyi hedefte doğrulayıp ayrıca yayımlayın. Kaynak ortamın erişim kararları, işlem sırası ve içerik numarası taşınmaz.
+
+## v1 kütüphanesi
+
+**REST v1 · 26 Aralık 2026** · Aşağıda `sample / backend` uygulaması için Türkçe ve İngilizce bir hizmet uyarısı hazırlayıp önizleyecek, yayımlayacak ve gönderim isteğinde seçeceksin. Panel ve API aynı işi yapmanın iki yoludur. Örnekler geçici geliştirme ortamındadır.
+
+Bu bölümden itibaren tüm örnekler ve kısıtlar yalnız REST v1 içindir.
 
 ## Hangi yolu seçmeliyim?
 
@@ -205,7 +251,7 @@ Bu örnekte gövdenin yalnız `template` alanı aşağıdaki gibidir. Üst düze
 Geliştirme veritabanındaki `custom.outage` ve içerik sürümü `2` kendi ortamına aittir. [Kaynak denetimi](../../src/messages/library.ts) düzenlemeye kapalı ortamlarda yalnız katalogdan alınan `id = base` ve içerik sürümü `1` olan kaynağı kabul eder. Panelde **Yayınla** düğmesine basmak geliştirme metnini başka ortama kopyalamaz.
 
 1. Ürün ekibi [teslim formuna](template.md) amaç, alıcı, gönderici profili, iki dilde metin, değişkenlerin kaynağı ve sınırları, örnek değerler, son geçerlilik, kopya ve yanıt gereksinimini ekler. İki dil için onaylı sürümü `GET /v1/template-library/{id}/versions/{version}` ile okuyup `definition.copy` metnini incelemeye sunabilir. Kişisel veri veya anahtar paylaşma.
-2. Yeni bir iş amacı, dil veya değişken gerekiyorsa HodeConnect ekibi [sözleşme sürecini](onboarding.md) yürütür. Örneğin `renewal-reminder` v2’ye `expectedUsd` eklenemez. Yeni alan ancak yeni bir sözleşme tanımlanıp yayımlandıktan sonra kullanılabilir. Ürünün gerekli alanı serbest metne gömmemesi gerekir.
+2. Yeni bir iş amacı, dil veya değişken gerekiyorsa HodeConnect ekibi [sözleşme sürecini](onboarding.md) yürütür. Örneğin `renewal-reminder` şablonunun 2. sürümüne bir tutar alanı eklenemez. Yeni alan ancak yeni bir sözleşme tanımlanıp yayımlandıktan sonra kullanılabilir. Ürünün gerekli alanı serbest metne gömmemesi gerekir.
 3. Aynı sözleşmede yeni metin için platform hedef kapsamda yeni katalog revizyonunu, marka ve dil izinlerini, göndericileri ve onaylı sürümü hazırlar. [Katalog geçişinde](../runbooks/catalog.md) eski bekleyen işleri ve geri alma yolunu korur. Geliştirme veritabanını üretime taşıma. Üretimde aynı profil ve dil için eşzamanlı bağımsız `custom.*` seçenekleri varsayma.
 4. Ürün sunucusu [özel bağlantı kabulünden](network.md) sonra **hedef ortamın** `GET /v1/templates` çıktısından yeni kimlik ve içerik sürümünü doğrular. Örneğin değişken sözleşmesi `1` kalırken yeni katalog revizyonunun ilk içeriği de `1` olabilir. Beklenen yayın bulunmazsa gönderimi kapalı tut. Ürün onayı ve sağlayıcı kabulünü ayrıca kaydet.
 
@@ -214,7 +260,7 @@ Geliştirme veritabanındaki `custom.outage` ve içerik sürümü `2` kendi orta
 - `401/403` durumunda anahtarı, kapsamı, kaynak iznini ve sürümü karşılaştırın. Başka uygulamaya veya varsayılan metne geçmeyin.
 - `404` erişilebilir kayıt veya sürüm bulunmadığını gösterir. `409` ad çakışması, dolu kapasite veya geçersiz durum geçişidir.
 - `412` durumunda yerel metni koruyup güncel kaydı karşılaştırın. `428` için güncel `If-Match` gerekir. Bağlantı kesildiğinde sonucu geçmişten ve sürüm kaydından kontrol edin. Yazmayı yeni sıra numarası ile körlemesine tekrarlamayın.
-- `422` için alanları, iki dili ve belirteçleri düzeltin. `429` yanıtındaki `Retry-After` süresine uyun. `503` veya belirsiz sonuçta önce durumu okuyun. Gönderimin [tekilleştirme kuralları](../integration.md) ayrıca geçerlidir.
+- `422` için alanları, iki dili ve belirteçleri düzeltin. `429` yanıtındaki `Retry-After` süresine uyun. `503` veya belirsiz sonuçta önce durumu okuyun. Gönderimin [tekilleştirme kuralları](operations.md) ayrıca geçerlidir.
 
 ## Denetim ve saklama
 

@@ -2,15 +2,15 @@
 
 **İki sürüm için ortak akış.** [v2](v2.md) kullanırken olaylar için `GET /v2/events`, durum için `GET /v2/messages/{id}` kullanın. Aynı kapsamın tek sıralı akışı her iki sürümün olaylarını da içerir. Aynı iş için iki tüketicinin birden yan etki oluşturmasına izin vermeyin. Niyetin tüm alıcılarını ilk makbuzdaki kimliklerle takip edin.
 
-**Sözleşme** [GET /v1/events](../../contracts/openapi.yaml), `events.read`. Bu anahtar tek başına mesaj durumunu okuyamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
+**Sözleşme** · [GET /v1/events](../../contracts/openapi.yaml) veya [GET /v2/events](../../contracts/v2.openapi.json), `events.read`. Bu anahtar tek başına mesaj durumunu okuyamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
 
-[Kopyalı bildirimde](../integration.md#uygulama-ve-kopyalar) aynı `reference` altında birden çok bağımsız mesaj olabilir. İlk yanıttaki asıl kimliği ve her kopyanın kimliğini ayrı sakla. Olayları `message.id` ile eşleştir. Bir kopyanın teslim edilmesi asıl mesajın teslim edildiğini göstermez. Alıcıya özel eylemlerde kalıcı ürün işlem kimliğine ürünün alıcıya ait işlem kimliğini dahil et. Tüm bildirim için tek seferlik eylemleri kopya başına tekrarlama.
+[Kopyalı bildirimde](../integration.md#uygulama-ve-kopyalar) aynı `reference` altında birden çok bağımsız mesaj olabilir. v1 yanıtında asıl `id` ve her kopyanın kimliğini, v2 makbuzunda `recipients[]` içindeki her `messageId` değerini `role` ve `index` ile ayrı sakla. `sub_` ile başlayan niyet kimliğini mesaj kimliği gibi kullanma. Olayları `message.id` ile eşleştir. Bir kopyanın teslim edilmesi asıl mesajın teslim edildiğini göstermez. Alıcıya özel eylemlerde kalıcı ürün işlem kimliğine ürünün alıcıya ait işlem kimliğini dahil et. Tüm bildirim için tek seferlik eylemleri kopya başına tekrarlama.
 
 ## Ne zaman ve nasıl oku?
 
 Kalıcı teslimat takibi ve dış eylemler için aynı uygulama kapsamında düzenli okuma yapan bir arka plan işçisi çalıştır. Gönderim yanıtını bekleyen kullanıcı isteğini olay döngüsüne bağlama. Olaylar uygulama ve ortam düzeyindedir. Bir son kullanıcı tüm akışı görmemeli.
 
-- İlk çağrı `GET /v1/events?limit=50`. `limit` 1–100, varsayılan 50. Sonraki çağrı `GET /v1/events?after=<nextCursor>&limit=50`. İmleci opak değer olarak URL parametresine kodla. Kendin üretme, çözmeye çalışma veya başka kapsama taşıma.
+- İlk çağrı v1 için `GET /v1/events?limit=50`, v2 için `GET /v2/events?limit=50`. `limit` 1–100, varsayılan 50. Sonraki çağrıda aynı sürüm ve yola `?after=<nextCursor>&limit=50` ekle. İmleci opak değer olarak URL parametresine kodla. Kendin üretme, çözmeye çalışma veya başka kapsama taşıma.
 - Yanıtta `items[]` ve `nextCursor` bulunur. Her kayıt `eventId`, `kind`, `recordedAt` ve o sürümdeki `message` görünümünü taşır. `kind` olayın nedenini, `message.state` teslimat durumunu belirtir. Örneğin `feedback` tek başına teslimat anlamına gelmez. [Durum tablosunu](email.md) uygula.
 - Sayfa doluysa işledikten sonra devam et. Boş sayfada da imleci kaydet, bekle ve aynı okuyucuyla sürdür. Bekleme aralığını gecikme hedefine göre belirle. Olayların saklama süresi 7 gündür. [En son başarılı kayıt zamanını izle](observability.md).
 - **Olay kabul yanıtından önce geldiyse** henüz eşleşmemiş olayı aynı işlemde kapsam ve mesaj kimliğiyle kalıcı beklemeye al. İmleci ancak güvenli kayıt gerçekleşince ilerlet. Ürün niyeti ve alıcı doğrulanınca olayı yeniden değerlendir. Önceden kaydettiğin `eventId` bu değerlendirmeyi engellememeli. Eşleşme yoksa dış eylem üretme. Bekleme uzarsa operasyon incelemesi aç.
@@ -36,14 +36,15 @@ transaction:
     lock checkpoint for scope
     if generation changed or checkpoint.version differs from start.version: rollback and read again
     for each event in page.items:
-        if eventId already recorded for scope and not reconciling: continue
+        if eventId already recorded for scope and not reconciling and not pending: continue
         record eventId for scope if absent
         if recipient mapping missing:
-            persist pending event and continue without external action
+            upsert pending event and continue without external action
         if event.message.revision > current revision for this message:
             update projection
         for each pending effect for this operation permitted by current rules and evidence:
             enqueue once by application binding, consumer, product operation ID and action type
+        clear pending marker for this mapped event
     save nextCursor and advance checkpoint.version
 commit
 ```

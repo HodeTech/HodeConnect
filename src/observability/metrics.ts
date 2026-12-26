@@ -79,6 +79,7 @@ export interface Snapshot {
   daily: number;
   opening: number;
   reviews: boolean;
+  template_failure: boolean;
   suppressed: boolean;
   ready: number;
   oldest: number;
@@ -290,6 +291,11 @@ export class Observability {
     "application_utilization_ratio",
     "Estimated application use relative to configured cap",
     [...identity, "window"],
+  );
+  private readonly templateFailure = this.gauge(
+    "template_failure_recent",
+    "A managed v2 envelope failed in the last 15 minutes",
+    identity,
   );
   private readonly restriction = this.gauge(
     "scope_restricted",
@@ -589,6 +595,7 @@ export class Observability {
         tag,
         Number(Boolean(limit && app.enabled && !s.paused && s.ledger)),
       );
+      this.templateFailure.set(tag, Number(s.template_failure));
       this.restriction.set({ ...tag, reason: "review" }, Number(s.reviews));
       this.restriction.set(
         { ...tag, reason: "suppression" },

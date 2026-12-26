@@ -2,7 +2,8 @@ import { after, test } from "node:test";
 import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import assert from "node:assert/strict";
-import { services, gate, intake, scoped } from "./private-fixture.js";
+import { snapshot } from "../src/observability/diagnostics.js";
+import { services, gate, intake, scoped, worker } from "./private-fixture.js";
 import {
   digest,
   randomToken,
@@ -280,6 +281,25 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     await assert.rejects(run({ ...q, ...denied }, "editor"), { status: 403 });
   await run({ ...change, revision: 1, rules: [] });
   assert.equal((await run(q)).revision, 2);
+  // The initial direct job is still pending. Neither its failure nor a
+  // healthy managed admission should report a managed failure.
+  for (const template of [false, true]) {
+    const mail = await send.claim(app);
+    assert.ok(mail);
+    await send.settle(app, mail, {
+      outcome: "not_accepted",
+      reason: "invalid_content",
+    });
+    assert.equal((await snapshot(worker, app)).template_failure, template);
+  }
+  const failures = await run(q, "editor");
+  assert.equal(failures.total.failed, 1);
+  assert.equal(failures.items[0].failed, 1);
+  assert.equal((await run(q)).total.failed, 2);
+  assert.equal(
+    (await snapshot(worker, { ...app, app: "isolated" })).template_failure,
+    false,
+  );
 });
 
 test("M4e-12 | legacy template filters match the displayed version in a mixed application", async () => {

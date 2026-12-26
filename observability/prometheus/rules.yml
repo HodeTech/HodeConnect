@@ -165,3 +165,12 @@ groups:
         for: 1m
         labels: {severity: warning, owner: backend}
         annotations: {summary: "Check admission limits and caller retry behavior."}
+      - alert: HodeConnectTemplateFailure
+        expr: |
+          max by (service_id,environment,provider) (
+            hodeconnect_template_failure_recent
+            and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh
+          ) == 1
+        for: 30s
+        labels: {severity: warning, owner: delivery}
+        annotations: {summary: "Check recent managed mail failures by scope and content version."}

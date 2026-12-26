@@ -33,7 +33,8 @@ def exercise(lab):
             client.close()
 
     policy = call("messages.write", "capabilities")
-    if policy["scope"] != scope or "direct" not in policy["content"]:
+    if (policy["apiVersion"] != 2 or policy["scope"] != scope
+            or policy["rights"] != ["messages.write"] or "direct" not in policy["content"]):
         raise ValueError("scope or capability")
     request = lab["body"]
     validation = call("messages.write", "messages/validate", request)
@@ -48,12 +49,18 @@ def exercise(lab):
     events = call("events.read", "events")
     if not any(item["message"]["id"] == message for item in events["items"]):
         raise ValueError("event")
-    if call("messages.cancel", "submissions/cancel", {"key": key})["results"][0]["state"] != "cancelled":
+    cancellation = call("messages.cancel", "submissions/cancel", {"key": key})
+    if (cancellation["id"] != result["id"] or cancellation["recipientCount"] != 1
+            or len(cancellation["results"]) != 1 or cancellation["results"][0]["id"] != message
+            or cancellation["results"][0]["state"] != "cancelled"):
         raise ValueError("cancel")
+    if call("messages.read", "messages/" + message)["state"] != "cancelled":
+        raise ValueError("status")
 
 
 if __name__ == "__main__":
     try:
         exercise(json.load(sys.stdin))
-    except Exception:
-        sys.exit("Synthetic mTLS exercise failed")
+    except Exception as error:
+        # Keep response bodies, request data, credentials and file names private.
+        sys.exit("Synthetic mTLS exercise failed (" + type(error).__name__ + ")")

@@ -51,6 +51,7 @@
     "bench:load": "pnpm build && node scripts/local.mjs load",
     "bench:review": "pnpm build && node scripts/local.mjs review",
     "observe:rules": "docker run --rm --network none --entrypoint /bin/promtool -v \"$PWD/observability/prometheus:/etc/hc:ro\" -w /etc/hc prom/prometheus@sha256:565ee86501224ebbb98fc10b332fa54440b100469924003359edf49cbce374bd test rules rules.test.yml",
+    "bench:messaging": "pnpm build && node scripts/local.mjs messaging",
     "bench:quota": "pnpm build && node scripts/local.mjs quota",
     "test:prototype": "node scripts/prototype-check.mjs",
     "test:console": "pnpm build && node scripts/console-check.mjs",

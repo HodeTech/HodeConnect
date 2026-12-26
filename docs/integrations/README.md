@@ -10,15 +10,15 @@
 | Mevcut v1 kimliği | [v1 ürün akışı](product.md) ve [e-posta API’si](email.md) | Yetkili katalogdan şablon zorunlu |
 | Bağlantı henüz yok | [Kayıt](onboarding.md) ve [özel ağ](network.md) | Sürüm ve kimlik doğrulanana kadar gönderim kapalı |
 
-İki sürüm yerel sentetik ortamda sınanır. Gerçek bağlantıda ilgili sürümün kurulu ve yetkili olduğunu keşiften doğrulayın. Hata üzerine API sürümü değiştirmeyin. Kalıcı iş kaydına bağlantı sürümünü, kapsamı, anahtarı ve özgün isteği ekleyin. Kendi uygulamanızda hassas alanları şifreleyin. v2 için doğrudan gönderimde aşağıdaki şablon aşamasını atlayın.
+İki sürüm yerel sentetik ortamda sınanır. Gerçek bağlantıda ilgili sürümün kurulu ve yetkili olduğunu keşiften doğrulayın. Hata üzerine API sürümü değiştirmeyin. Kalıcı iş kaydına bağlantı sürümünü, kapsamı, tekilleştirme anahtarını ve özgün isteği ekleyin. Erişim belirtecini bu kayda koymayın. Kendi uygulamanızda hassas alanları şifreleyin. v2 için doğrudan gönderimde aşağıdaki şablon aşamasını atlayın.
 
 ## Hangi aşamadasınız?
 
 | Aşama | Okunacak rehber | Çıkış ölçütü |
 | --- | --- | --- |
 | 1. İhtiyaç ve sorumluluk | [Kayıt ve onay](onboarding.md) · [Teslim formu](template.md) | İş olayı, alıcı izni, kapsam, ortam, hacim, hedef süreler ve sahipler belirlendi |
-| 2. Uygulama geliştirme | [Arka uç ve kalıcı kuyruk](product.md) · [E-posta API’si](email.md) | Aynı iş iki kez işlendiğinde aynı mesaj kimlikleri korunuyor |
-| 3. Şablon seçimi | [Katalog ve yetkiler](catalog.md) · [Yeni şablon oluşturma](template-library.md) | Doğru profil, dil, içerik ve parametreler keşifte doğrulandı |
+| 2. Uygulama geliştirme | [Arka uç ve kalıcı kuyruk](product.md) · [v2 API](v2.md) · [v1 API](email.md) | Aynı iş iki kez işlendiğinde aynı mesaj kimlikleri korunuyor |
+| 3. Şablon seçimi | [v2 şablonları](template-library.md#v2-şablon-yönetimi) · [v1 kataloğu](catalog.md) · [v1 şablonları](template-library.md) | Doğru profil, dil, içerik ve parametreler keşifte doğrulandı |
 | 4. Durum takibi | [Olay tüketimi](events.md) · [Hatalar ve kesintiler](operations.md) | Tekrar, iptal, belirsizlik, eski imleç ve geri yükleme sınandı |
 | 5. İşletim | [Ölçümler, izler ve alarmlar](observability.md) | Uygulama sahibi sorunu saptayabiliyor, güvenli tanı ve geri dönüş yolu çalışıyor |
 | 6. Özel ortam | [Ağ ve uygulama kimliği](network.md) | Ürünün çalışma ortamında DNS, mTLS, kimlik yenileme ve gönderimsiz denetim doğrulandı |
@@ -34,7 +34,7 @@ Geliştirme ve testleri **sentetik** ortamda başlatın. Özel bağlantı kurulm
 | [Zamanlanabilir yenileme hatırlatması](billing.md) | `billing / renewal-reminder / 2` | Tarih, izin, çakışma, zamanlama, yanıt ve iptal kuralları |
 | [Durum değişikliği bildirimi](monitoring.md) | `alerts / monitor-change / 1` | Olay sırası, abonelik, kısa geçerlilik ve izinli alıcı kopyaları |
 
-[Uygulama OpenAPI](../../contracts/openapi.yaml) altı REST işleminin, [şablon OpenAPI](../../contracts/templates.openapi.yaml) on yönetim işleminin kaynak sözleşmesidir. Gerçekte kullanılabilir alt kümeyi hedef ortam ve yetkili keşif belirler. Desteklenmeyen bir amaç veya alan için yeni sözleşme sürecini izleyin. Serbest HTML, doğrudan sağlayıcı seçimi veya alıcıdan gelen özel başlıkları iletmeyin.
+[Uygulama OpenAPI](../../contracts/openapi.yaml) altı REST işleminin, [şablon OpenAPI](../../contracts/templates.openapi.yaml) on yönetim işleminin kaynak sözleşmesidir. Gerçekte kullanılabilir alt kümeyi hedef ortam ve yetkili keşif belirler. Desteklenmeyen bir amaç veya alan için yeni sözleşme sürecini izleyin. v1 şablonu serbest HTML kabul etmez. Kendi HTML içeriğiniz için yetkili [v2 yolunu](v2.md#şablonsuz-gönderim-ve-takip) kullanın. Her iki sürümde de doğrudan sağlayıcı seçimi veya alıcıdan gelen özel başlıkları iletmeyin.
 
 ## Entegrasyonu başka bir depoda başlatmak için
 

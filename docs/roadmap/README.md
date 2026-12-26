@@ -37,7 +37,7 @@
 
 ## Bugün nerede duruyoruz?
 
-**16 fazdaki 115 görevin** 49’u yerelde doğrulandı (`local`), yedisi sürüyor (`active`), 40’ı dış kanıt bekliyor (`blocked`) ve 19’u planlandı (`planned`). Üretim trafiği ve genel gönderim kapalı.
+**16 fazdaki 115 görevin** 50’si yerelde doğrulandı (`local`), altısı sürüyor (`active`), 40’ı dış kanıt bekliyor (`blocked`) ve 19’u planlandı (`planned`). Üretim trafiği ve genel gönderim kapalı.
 
 | Faz | Yerelde tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
@@ -46,9 +46,9 @@
 | [M2](phases/02-hardening/README.md) | 13 / 13 | [Rezervasyon ve maliyet](phases/02-hardening/handoff.md), rol ayrımı, anahtar değişimi, kesinti, geri yükleme ve [yayın provası](phases/02-hardening/operations.md) | Hedef altyapı, kapasite, kurtarma, bağımsız operatör ve yayın kanıtları |
 | [M2b](phases/02b-observability/README.md) | 10 / 10 | [29 panel, 20 alarm](phases/02b-observability/implementation.md), iki işçi, kesinti ve toparlanma deneyleri | M2-07 dayanım kabulü, bağımsız çağrı zinciri, erişim ve maliyet doğrulaması |
 | [M2c](phases/02c-catalog/README.md) | 7 / 9 | İki dilde üç sözleşme, [veritabanında şablon yönetimi](phases/02c-catalog/library.md), ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | M2c-05 marka, M2c-07 gerçek ürün içeriği ve M2c-08 bağımsız teslim onayı |
-| [M4e](phases/04e-messaging/README.md) | 13 / 17 | v2, içerik, teslimat, kota ve portal | M4e-14…17 kapsamındaki işletim ve bağımsız kabul |
+| [M4e](phases/04e-messaging/README.md) | 14 / 17 | v2, içerik, teslimat, kota, operasyon uyarıları ve portal | M4e-14 ve M4e-16…17 için saha ve bağımsız kabul |
 
-M4e öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
+Altı aktif görev ile M2c-08, [yedi açık kabul kararını](phases/00-scope/review.md) oluşturuyor. M2c-08’in teknik provası yerelde tamamlandı. Bağımsız teslim ve ortam onayı bekliyor.
 
 **40 görev dış kanıt bekliyor.** Üçü M4e için çok ürünlü kurulum, bağımsız yeterlilik ve yayın kanıtıdır. PR #4 ile teslim edilen 22 görev bu sayıya dahildir. [M3](phases/03-ses/README.md) için beş sağlayıcı doğrulaması, [M4](phases/04-rollout/README.md) için beş ürün ve operasyon kabulü, [M4b](phases/04b-console/README.md) için dört personel ve raporlama kabulü, [M4c](phases/04c-platform/README.md) için on kimlik, kullanıcı deneyimi, ortam ve yayın görevi ve [M4d](phases/04d-application-access/README.md) için [üretim hazırlığı](phases/04d-application-access/production.md) dahil on üç uygulama erişimi ve bağlantı görevi `blocked` olarak izleniyor. Her biri için yerel geliştirme ve kalan kanıt ilgili fazda ayrıldı.
 
@@ -58,7 +58,7 @@ M4e öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 
 ## Sıradaki işler
 
-**Sıradaki iş · [M4e-14…17](phases/04e-messaging/qualification.md).** Çok uygulamalı kurulum, operasyon alarmları, uzun süreli yük ölçümleri, bağımsız entegrasyon ve yayın kanıtlarını tamamlayın. v2 için iki istemcinin yerel prova sonuçlarını üretim kanıtından ayrı tutun.
+**Sıradaki iş · [M4e-14…17](phases/04e-messaging/qualification.md).** Çok uygulamalı kurulum, operasyon alarmlarının saha deneyi, uzun süreli yük ölçümleri, bağımsız entegrasyon ve yayın kanıtlarını tamamlayın. v2 için iki istemcinin yerel prova sonuçlarını üretim kanıtından ayrı tutun.
 
 **Paralel saha işleri.** Mevcut v1 ve yönetim kurulumunun açık kanıtları aşağıda izlenir. M4e yerel testleri saha onayı sağlamaz.
 

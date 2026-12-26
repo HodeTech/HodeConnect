@@ -1,8 +1,10 @@
 # Durum değişikliği bildirimi · S03
 
-Bu örnek REST v1 içindir. [v2](v2.md) ile uygulamanın hazırladığı içerik kullanılabilir. Her alıcının iznini ve abonelik durumunu uygulamada doğrulayın.
+**v2 bağlantısı.** Her alıcının iznini ve aboneliğini uygulamada doğrulayın. [Hazır içerik](v2.md#şablonsuz-gönderim-ve-takip) veya [yönetilen şablon](template-library.md#v2-şablon-yönetimi) kullanılabilir. Kişiselleştirme ve bağımsız iptal için abone başına ayrı niyet oluşturun. Aynı işte çoklu alıcı varsa `visibility: "individual"` ile adresleri ayırın. `cc` veya `bcc` gerektiğinde `shared` kullanılır. Tüm alıcıların To ve CC listesini görmeye izinli olması gerekir.
 
 [Standart](README.md) · [Şablon hazırlama](template-library.md) · [Hata yönetimi](operations.md)
+
+## REST v1 örneği
 
 **Ne zaman kullanılır?** Abonenin izlemeye yetkili olduğu bir kaynağın durumu değiştiğinde. Abonelik doğrulaması, bakım duyurusu, pazarlama ve kritik çağrı zinciri ayrı gereksinimlerdir. Kesinti alarmları için e-postadan bağımsız kanal bulundur.
 

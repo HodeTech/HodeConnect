@@ -1,5 +1,9 @@
 # Abonelik yenileme · S02
 
+**v2 bağlantısı.** Tutar ve para birimi dahil iş verisini uygulama doğrular. [Hazır metin veya HTML](v2.md#şablonsuz-gönderim-ve-takip) kullanabilir veya [kendi şablonunuzu](template-library.md#v2-şablon-yönetimi) oluşturabilirsiniz. Ödeme bilgisini doğrulanmış ücret kaydından alın. Sınıfı, göndereni, yanıt profilini ve zamanlamayı keşiften kontrol edin. İş tutarını platformun gönderim maliyetiyle karıştırmayın. Plan değiştiğinde işlem anahtarıyla iptal sonucunu her alıcı için kontrol edin.
+
+## REST v1 örneği
+
 **Ne zaman kullanılır?** Bir abonelik yenilenmeden önce planı ve takvim tarihini hatırlatmak için. REST v1 içindeki şablon sürümü 2 tutar, makbuz, ek veya fatura alanı içermez. Tutar zorunluysa [yeni sözleşme iste](onboarding.md). Ödeme sisteminin aynı bildirimi göndermediğini teyit et.
 
 - `billing` profili için gönderim işçisine `messages.write` ve planlayıcıya `messages.cancel` tanımla. Sonuçları `events.read` yetkili [ayrı tüketici](events.md) okusun. `410` sonrası uzlaştırma için aynı kapsamda `messages.read` yetkili durum okuyucusunu kullan.

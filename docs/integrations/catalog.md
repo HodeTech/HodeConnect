@@ -1,6 +1,6 @@
 # Şablon kataloğu ve izinleri
 
-**REST v1 kataloğu.** [v2 ile kendi şablonunuzu oluşturun](v2.md) veya uygulamanın hazırladığı içeriği gönderin. Bu katalog v2 için ön koşul oluşturmaz.
+**REST v1 kataloğu.** [v2 ile kendi şablonunuzu oluşturun](template-library.md#v2-şablon-yönetimi) veya uygulamanın hazırladığı içeriği gönderin. Bu katalog v2 için ön koşul oluşturmaz. v1’deki `template.content` bir içerik sürümünü seçer. v2’deki üst düzey [`content`](v2.md#şablonsuz-gönderim-ve-takip) konu ve gövdeyi taşır. v2 yönetilen şablonlarda `template.contractVersion` ve isteğe bağlı `template.contentVersion` kullanılır.
 
 [Entegrasyon standardı](README.md) · [Şablon oluşturma ve yayınlama](template-library.md) · [API ile gönderim](email.md)
 
