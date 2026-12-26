@@ -169,6 +169,8 @@ async function readRoute(
   if (path === "/v2/templates") {
     return store.templatesV2(caller, templateFilters(query));
   }
+  const file = /^\/v2\/assets\/(asset_[a-zA-Z0-9_-]{24})$/.exec(path ?? "");
+  if (file) return store.assetStatusV2(caller, file[1]!);
   const detail =
     /^\/v2\/templates\/([a-z][a-z0-9_-]{0,63})\/([1-9]\d{0,9})$/.exec(
       path ?? "",
@@ -300,7 +302,6 @@ function respondError(
   res: ServerResponse,
   requestId: string,
   error: unknown,
-  keyAcquired: boolean,
 ) {
   let reason: "budget" | "paused" | "quota" | "throttled" | undefined;
   const p = error instanceof Problem ? error : new Problem(503, "unavailable");
@@ -311,9 +312,10 @@ function respondError(
   if (p.status === 503 && !(error instanceof Problem))
     console.error("HodeConnect request failed", requestId);
   if (p.status === 401) res.setHeader("WWW-Authenticate", "Bearer");
-  if (p.status === 429) reason = keyAcquired ? "quota" : "throttled";
+  if (p.status === 429) reason = p.code === "throttled" ? "throttled" : "quota";
   if (p.status === 503) reason = p.reason;
-  if (p.retryAfter) res.setHeader("Retry-After", p.retryAfter);
+  if (p.retryAfter || p.status === 429)
+    res.setHeader("Retry-After", p.retryAfter ?? 1);
   res.statusCode = p.status;
   res.end(
     JSON.stringify({ code: p.code, requestId, field: publicField(p.field) }),
@@ -366,7 +368,7 @@ export function transport(dispatch: typeof route) {
           ),
         );
       } catch (error) {
-        reason = respondError(req, res, requestId, error, !!releaseKey);
+        reason = respondError(req, res, requestId, error);
       } finally {
         releaseKey?.();
         releaseSource?.();

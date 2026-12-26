@@ -1,5 +1,7 @@
 # Kullanım raporları ve isteğe bağlı kotalar
 
+> **27 Aralık 2026 · Tasarım ve uygulama geçmişi.** Bağlantı için [güncel REST v2 rehberini](../../../integrations/v2.md) kullanın. Önceki uyumluluk hedefleri ve deneyler etkin ürün yolları değildir.
+
 **M4e-11 ve M4e-12 · 26 Aralık 2026 · Tasarım ve yerel uygulama.** [Faz](README.md) · [T79–82](../../acceptance.md#m4e-plan) · [Kabul ve teslimat](delivery.md) · [Operasyon](experience.md)
 
 Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar. Kullanım için [güncel sözleşme](../../../integrations/v2.md) ve [yerel kanıtlar](qualification.md#yerel-sonuçlar) esas alınır.
@@ -28,7 +30,7 @@ Geçmiş satırları uygun saklama süresi boyunca raporda koruyun. Yeni uygulam
 | Mod | Panel | Etki |
 | --- | --- | --- |
 | Kapalı | “Kota yok” ve gerçekleşen kullanım. İlerleme yüzdesi ve geri sayım yok | Hacim veya tutar nedeniyle ret ya da bekletme üretilmez |
-| Yalnız uyar | Ölçü, eşik, dönem, bildirim hedefi, alındı ve tekrar durumu | Eşik geçişinde bildirim. Gönderim sürer. Alarm servisi kesintisi gönderimi engellemez |
+| Yalnız uyar | Ölçü, eşik, dönem ve panelde güncel durum | Gönderim sürer. Harici bildirim yoktur. |
 | Uygula | Aynı alanlara ek olarak sınır, geçerlilik, etki ve bir sonraki açılış | Yalnız seçilen ölçüde ve kapsamda uygulanır. İstenirse eşik uyarılarıyla birlikte çalışır |
 
 - **Kapsam** uygulama ve ortamdır. Yönetici dilerse proje veya kurum ortak havuzu, şablon ailesi, belirli sürüm, doğrudan içerik, gönderici, teslimat sınıfı veya alıcı sıklığı seçer. Aile limiti her yeni sürümü kapsar. Aynı isimli diğer uygulama etkilenmez. Paylaşılan kural yalnız onu yönetme yetkisi olan kişinin açık seçimiyle eklenir. Etkin kuralların her birini ve hangi düzeyden geldiğini göster. Yerel kapatma ortak kuralı silemez.
@@ -48,9 +50,9 @@ Geçmiş satırları uygun saklama süresi boyunca raporda koruyun. Yeni uygulam
 ### Panelden kural oluşturma
 
 1. İlgili uygulama ve ortamda **Kotalar → Kural ekle** seçilir. Kapsamı, ölçüyü, süreyi ve modu yönetici belirler. Yalnız uyarı seçildiğinde durdurma ayarı gösterilmez. Kota tanımı olmayan uygulamada sayısal alan doldurmak gerekmez.
-2. **Geçmişte dene** seçilen dönemde kaç zarfın hangi saatte etkileneceğini ve ilk aşım anını gösterir. Tahmini sonuç, tarihsel verinin kapsadığı aralık ve modelin varsayımları ayrıca gösterilir. Daha önce reddedilmiş bir isteğin teslim edileceği varsayılmaz. Prova bildirim, rezervasyon veya gerçek durdurma oluşturmaz.
+2. **Güncel kullanımı hesapla** geçerli penceredeki sayımı, etkinliği ve eşiği gösterir. Geçmişte ilk aşım anını kestirme ve saatlik etki benzetimi açık ürün hedefleridir. Prova bildirim, rezervasyon veya gerçek durdurma oluşturmaz.
 3. **Uygula** önce bekleyenler ve etkilenmeyecek diğer uygulamalarla birlikte değişiklik özetini gösterir. Kaydetme sonrası yönetici yeni sürümün hangi süreçlerde etkin olduğunu görür. Yarım kalmış bir değişiklik başarılı gösterilmez.
-4. Yönetici kuralı durdurabilir, düzenleyebilir, ileri tarihli bitirebilir veya kaldırabilir. Önceki kullanım ve karar geçmişi korunur. Uyarı eşiği, hedefi, aynı dönem için tekrar davranışı ve iyileşme bildirimi değiştirilebilir. Bir kuralın süresi dolunca diğer kurallar bağımsız çalışır.
+4. Yönetici kuralı durdurabilir, düzenleyebilir, ileri tarihli bitirebilir veya kaldırabilir. Önceki kullanım ve karar geçmişi korunur. Yalnız uyarı panelde değerlendirilir. Harici bildirim hedefi, tekrar ve iyileşme bildirimi açık tasarım hedefleridir. Bir kuralın süresi dolunca diğer kurallar bağımsız çalışır.
 
 **Yönetici örneği.** Bir uygulamanın tüm iletilerini izle. Tek bir şablonda son bir saatte 500 gönderimi aşınca uyar. Sonra yalnız o şablon için takvim gününde 2.000 sağlayıcı kabulü sınırı seç. Gönderim sayacı 1.999 iken iki işçi aynı anda gelirse yalnız bir yer ayrılır. Diğer zarfın bekleme nedeni görünür. Kabulü doğrulanan zarf üst sınırı doldurur. Kesin ret olursa boşalan yer tekrar kullanılabilir. Kural kapatılınca geçerliliği sürenler tekrar değerlendirilir. Bu sayılar test verisidir, uygulama varsayılanı değildir.
 
@@ -60,7 +62,7 @@ Geçmiş satırları uygun saklama süresi boyunca raporda koruyun. Yeni uygulam
 
 | Görünüm | Kullanıcının cevaplayacağı soru | İşlem |
 | --- | --- | --- |
-| Özet ve eğilim | Hangi saatte hangi uygulama kaç e-posta gönderdi? | Bugün, son 24 saat, hafta, ay veya özel başlangıç ve bitiş. Saat dilimi, dakika, saat, gün, hafta, ay kırılımı ve önceki eş dönemle karşılaştırma |
+| Özet ve eğilim | Hangi saatte hangi uygulama kaç e-posta gönderdi? | Bugün, son 24 saat, hafta, ay veya özel başlangıç ve bitiş. Saat dilimi, saat, gün, hafta ve ay kırılımı. Önceki dönem için ayrı sorgu |
 | Uygulama tablosu | Hacim ve hatalar nereden geliyor? | Organizasyon, proje, uygulama ve ortam. Niyet, alıcı, gönderilen, teslim, geri dönüş, belirsiz, geciken, iptal, bekleyen ve maliyet. Sıralama ve alt detaya geçiş |
 | Şablon tablosu | Hangi şablonun hangi sürümü kullanılmış? | Aile → sözleşme → içerik sürümü → gerçekleşen dil. Gönderici, sınıf, rota ve alıcı rolü filtresi. Doğrudan içerik, arşivlenmiş şablon ve eksik geçmiş ayrı. Hazır postada dil belirtilmediyse “Belirtilmedi” göster. Gövdeyi inceleyerek şablon veya dil tahmin etme |
 | Zaman çizelgesi | Seçilen aralıkta ne oldu? | Grafikten aralığı seç, alttaki erişilebilir tabloyu güncelle. Yetkiliyse maskeli mesaj takibine git. Geri dönünce filtreler korunsun |

@@ -737,7 +737,8 @@ export async function applications(ui, user, controls, navigate, appView) {
             (inv.tariff?.revision ??
               t("Kapasite tanımsız", "Capacity missing")),
         ),
-        budget({ ...inv.limits, apiVersion: inv.apiVersion }),
+        budget(inv.limits),
+        ...(inv.apiVersion === 2 ? [budget({ apiVersion: 2 })] : []),
         hint(
           t("Eşzamanlı devir", "Concurrent handoffs") +
             " · " +
@@ -1319,6 +1320,14 @@ export async function applications(ui, user, controls, navigate, appView) {
     rows(data);
   }
   function wizard(item, installed) {
+    if (installed && !user.management && inv.apiVersion !== 2)
+      return notice(
+        t(
+          "Bu uygulamanın tüm kimliklerini REST v2 ile yenileyin, ardından ayarları açın.",
+          "Reissue all credentials for REST v2 before editing this application.",
+        ),
+        true,
+      );
     const pages = [
       t("Uygulama ve ortam", "Application and environment"),
       t("İçerik ve gönderici", "Content and sender"),

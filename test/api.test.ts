@@ -624,6 +624,9 @@ test("cursor retention and status reconciliation", async (t) => {
   assert.equal((await store.get(principal(a), m.id)).state, "delivered");
   clock.now = start + 31 * 86400000;
   await store.sweep(a);
+  assert.equal((await store.get(principal(a), m.id)).state, "delivered");
+  clock.now += 86400000;
+  await store.sweep(a);
   await assert.rejects(store.get(principal(a), m.id), { status: 404 });
 });
 test("SES adapter offline send, event binding and recipient checks", async (t) => {

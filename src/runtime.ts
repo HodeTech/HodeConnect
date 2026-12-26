@@ -42,6 +42,10 @@ function operationError(task: Loop, error: unknown) {
 type Mode = "api" | "worker" | "intake" | "all";
 type Monitoring = Awaited<ReturnType<typeof startDiagnostics>>;
 
+export function checkAssetMode(app: App, isolated: boolean, mode: Mode) {
+  if (app.messaging?.assets && (isolated || mode !== "all"))
+    throw new Error("Asset scanning requires combined local sink mode");
+}
 function settings() {
   const {
     HC_MASTER,
@@ -72,8 +76,7 @@ function settings() {
     ),
   );
   for (const app of apps) {
-    if (app.messaging?.assets && (isolated || HC_MODE !== "all"))
-      throw new Error("Asset scanning requires combined local sink mode");
+    checkAssetMode(app, isolated, HC_MODE);
     sealCatalogProfile(app);
   }
   const epoch = Number(process.env.HC_EPOCH);
@@ -349,11 +352,8 @@ function startWorkers(
         await store.sweep(app);
         if (app === apps[0]) await pool.query("select public.hm_prune_usage()");
         if (HC_MODE === "all" && app.messaging?.assets)
-          await inspect(pool, app, runtime.vault).catch(() =>
-            console.error(
-              "Asset scanner unavailable. Files remain quarantined.",
-            ),
-          );
+          for (let i = 0; i < 4; i++)
+            if (!(await inspect(pool, app, runtime.vault))) break;
       },
       5000,
     );

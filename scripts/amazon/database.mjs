@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
+  realpathSync,
   readFileSync,
   writeFileSync,
   linkSync,
@@ -67,6 +68,10 @@ export async function database(
   name = "hc-amazon-staging",
   manage = docker,
 ) {
+  const checkout = realpathSync(new URL("../../", import.meta.url));
+  root = realpathSync(root);
+  if (root === checkout || root.startsWith(checkout + sep))
+    throw new Error("Database state must be outside the checkout");
   const path = join(root, "database.json");
   const endpoint = docker([
     "context",
@@ -225,7 +230,15 @@ async function install(root, path, profilePin, name, manage) {
 async function reopen(path, profilePin, name) {
   const saved = JSON.parse(protectedFile(path));
   if (
-    saved.profilePin !== profilePin ||
+    saved?.profilePin !== profilePin ||
+    !roles.every(
+      (role) =>
+        typeof saved.passwords?.[role] === "string" &&
+        /^[a-f0-9]{64}$/.test(saved.passwords[role]),
+    ) ||
+    ![saved.lookup, saved.payload].every(
+      (key) => typeof key === "string" && /^[a-zA-Z0-9_-]{43}$/.test(key),
+    ) ||
     !/^[a-f0-9]{64}$/.test(saved.container)
   )
     throw new Error("Database binding mismatch");

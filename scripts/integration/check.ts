@@ -48,6 +48,8 @@ async function check() {
     validitySeconds,
     quota,
   } = await mail.v2.capabilities();
+  if (dir && rights.length !== 1)
+    throw new Error("Expected a single workload right");
   if (Date.parse(credentialExpiresAt) <= Date.now())
     throw new Error("Expired credential");
   console.log(

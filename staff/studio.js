@@ -27,13 +27,13 @@ function canonical(value) {
 }
 // Generate synthetic values for existing definitions without retaining an operator's preview data.
 function example(spec) {
+  if (!record(spec)) return null;
   switch (spec.type) {
     case "object":
       return Object.fromEntries(
-        Object.entries(spec.properties).map(([key, value]) => [
-          key,
-          example(value),
-        ]),
+        Object.entries(record(spec.properties) ? spec.properties : {}).map(
+          ([key, value]) => [key, example(value)],
+        ),
       );
     case "array":
       return [example(spec.items)];
@@ -99,6 +99,11 @@ export function studio(ui, user) {
       tabs,
       panel,
     );
+  function markTab(label) {
+    for (const tab of tabs.children)
+      tab.setAttribute("aria-pressed", String(tab.textContent === label));
+  }
+  const newTitle = t("Yeni şablon", "New template");
   const field = (s, x) => {
     const l = el("label", s);
     l.append(x);
@@ -176,6 +181,7 @@ export function studio(ui, user) {
   }
   function trial() {
     if (!leave()) return;
+    markTab(title);
     setDirty(false);
     const address = input("reader@example.org"),
       subject = input(t("Bağlantı denemesi", "Connection test")),
@@ -317,21 +323,21 @@ export function studio(ui, user) {
       const body = parse(payload);
       if (!body) return;
       const fingerprint = JSON.stringify(canonicalTrial(body));
-      if (previousBody !== fingerprint) {
-        intent = crypto.randomUUID();
-        previousBody = fingerprint;
-      }
       const submitted = editVersion;
       const confirm = send
         ? await confirmChange(
             t("Sentetik gönderim", "Synthetic send"),
             t(
-              "Yalnız bu geliştirme kutusunda dene.",
-              "Test only in this development mailbox.",
+              "Bu deneme kullanım ve kota sayaçlarına dahil edilir.",
+              "This trial counts toward usage and quotas.",
             ),
           )
         : null;
       if (editVersion !== submitted || (send && !confirm)) return;
+      if (send && previousBody !== fingerprint) {
+        intent = crypto.randomUUID();
+        previousBody = fingerprint;
+      }
       const answer = send
         ? await command("trialSend", { ...confirm, body, intent })
         : await command("trial", { body });
@@ -357,8 +363,8 @@ export function studio(ui, user) {
         el(
           "p",
           t(
-            "Yerel test · Yalnız örnek veriler kullanın. İletiler dışarı çıkmaz. Aynı isteği tekrar göndermek aynı anahtarı kullanır.",
-            "Local test · Synthetic data only. No external delivery. Repeating the same request keeps the original key.",
+            "Yerel test · Yalnız örnek veriler kullanın. İletiler dışarı çıkmaz. Denemeler kullanım, kota ve tahmini maliyete dahil edilir. Aynı isteği tekrar göndermek aynı anahtarı kullanır.",
+            "Local test · Synthetic data only. No external delivery. Trials count toward usage, quotas and cost estimates. Repeating the same request keeps the original key.",
           ),
         ),
         box(
@@ -446,6 +452,7 @@ export function studio(ui, user) {
     let moreHistory;
     async function past(before) {
       const page = await read({ action: "history", ...id, before });
+      const first = before ? history.querySelectorAll(".row").length : 0;
       moreHistory?.remove();
       if (!before) history.replaceChildren();
       for (const h of page.history) {
@@ -474,6 +481,11 @@ export function studio(ui, user) {
             );
         }
         history.append(row);
+      }
+      const added = history.querySelectorAll(".row")[first];
+      if (added) {
+        added.tabIndex = -1;
+        added.focus();
       }
       if (page.more) {
         moreHistory = button(t("Önceki kayıtlar", "Earlier entries"), () =>
@@ -504,7 +516,7 @@ export function studio(ui, user) {
     );
   }
 
-  async function list(after, q) {
+  async function list(after, q, prior = []) {
     if (!leave()) return;
     panel.inert = true;
     let data;
@@ -514,6 +526,7 @@ export function studio(ui, user) {
       panel.inert = false;
     }
     setDirty(false);
+    markTab(listTitle);
     const search = input(q ?? "", "search");
     search.dataset.field = "studio-search";
     const filter = () => {
@@ -555,9 +568,18 @@ export function studio(ui, user) {
           "card",
         ),
       );
+    group.append(el("small", t("Sayfa ", "Page ") + (prior.length + 1)));
+    if (prior.length)
+      group.append(
+        button(t("Önceki sayfa", "Previous page"), () =>
+          list(prior.at(-1), q, prior.slice(0, -1)),
+        ),
+      );
     if (data.more)
       group.append(
-        button(t("Sonraki sayfa", "Next page"), () => list(data.nextCursor, q)),
+        button(t("Sonraki sayfa", "Next page"), () =>
+          list(data.nextCursor, q, [...prior, after]),
+        ),
       );
     panel.replaceChildren(group);
     if (after || q || document.activeElement === document.body)
@@ -565,6 +587,7 @@ export function studio(ui, user) {
   }
   function edit(d, revision = 0) {
     if (!leave()) return;
+    markTab(revision ? listTitle : newTitle);
     setDirty(false);
     const key = input(d.key),
       name = input(d.name),
@@ -705,7 +728,8 @@ export function studio(ui, user) {
         Object.values(translations).every(record) &&
         record(value.variables?.properties);
       invalidSource.hidden = !!valid;
-      for (const n of controls) n.disabled = !valid;
+      for (const n of controls)
+        n.disabled = !valid || (!!revision && [key, version, cls].includes(n));
       tokens.replaceChildren();
       if (!valid) return;
       if (!Object.hasOwn(translations, current)) current = value.defaultLocale;
@@ -913,43 +937,98 @@ export function studio(ui, user) {
         out.append(viewFrame(ui, mail), code);
       }
     };
+    function copyDraft() {
+      advanced.open = true;
+      source.focus();
+      source.select();
+      notice(
+        t(
+          "Taslak seçildi. Kopyalamak için ⌘C veya Ctrl+C kullanın.",
+          "Draft selected. Press ⌘C or Ctrl+C to copy.",
+        ),
+      );
+    }
     const save = async () => {
       const definition = parse(source);
       if (!definition) return;
       if (
         revision &&
         (definition.key !== d.key ||
+          definition.class !== d.class ||
           definition.contractVersion !== d.contractVersion)
       )
         return ui.invalidField(
           source,
           t(
-            "Anahtar ve sözleşme sabittir. Yeni şablon açın.",
-            "Key and contract are fixed. Create a new template.",
+            "Anahtar, sınıf ve sözleşme sabittir. Yeni şablon açın.",
+            "Key, class and contract are fixed. Create a new template.",
           ),
         );
-      return change(
-        {
-          action: "draft",
-          definition,
-          revision,
-        },
-        definition.key + " · " + definition.contractVersion,
-      );
+      try {
+        return await change(
+          {
+            action: "draft",
+            definition,
+            revision,
+          },
+          definition.key + " · " + definition.contractVersion,
+        );
+      } catch (e) {
+        if (![409, 412].includes(e.status)) throw e;
+        const alert = box(
+          "card stack",
+          el(
+            "strong",
+            t(
+              "Kayıt değişti. Taslağınız korunuyor.",
+              "Revision changed. Your draft is preserved.",
+            ),
+          ),
+          button(t("Son sürümle karşılaştır", "Compare latest"), async () => {
+            const id = {
+              key: definition.key,
+              contractVersion: definition.contractVersion,
+            };
+            const { history } = await read({ action: "history", ...id });
+            if (!history.length) return;
+            const current = await read({
+              action: "version",
+              ...id,
+              contentVersion: history[0].content,
+            });
+            out.replaceChildren(
+              alert,
+              el(
+                "h3",
+                t("Kayıtlı sürüm", "Saved version") +
+                  " · " +
+                  history[0].revision,
+              ),
+              el("pre", json(current.definition)),
+            );
+          }),
+          button(t("Listeyi yenile", "Reload list"), () => list()),
+        );
+        alert.setAttribute("role", "alert");
+        alert.tabIndex = -1;
+        out.replaceChildren(alert);
+        alert.focus();
+      }
     };
     form.append(
       advanced,
       el(
         "p",
         t(
-          "Yalnız sentetik değerler kullanın. Önizleme verileri taslağa kaydedilmez.",
-          "Use synthetic values only. Preview values are not saved in the draft.",
+          "Yalnız sentetik değerler kullanın. Önizleme verileri kaydedilmez. Alıcıları ve ekleri gönderimden önce doğrulayın.",
+          "Use synthetic values only. Preview values are not saved. Validate recipients and files before sending.",
         ),
       ),
       field(t("Örnek değerler · JSON", "Sample values · JSON"), sample),
       box(
         "tools",
         button(t("Önizle", "Preview"), preview),
+        button(t("Taslağı kopyala", "Copy draft"), copyDraft),
         ...(!ui.readonly
           ? [button(t("Taslağı kaydet", "Save draft"), save, "primary")]
           : []),

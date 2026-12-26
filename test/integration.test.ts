@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { request } from "node:https";
 import { createServer } from "node:http";
 import { randomUUID, X509Certificate } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pool } from "pg";
@@ -321,6 +321,25 @@ test("M4e-16 | v2 guide on a new scope, two mTLS clients and one right per token
         status: 422,
         code: "template_unavailable",
       });
+      const ref = {
+        key: template.key,
+        contractVersion: template.contractVersion,
+      };
+      const version = await edit({
+        action: "version",
+        ...ref,
+        contentVersion: 1,
+      });
+      assert.equal(version.definition.key, template.key);
+      await edit({ action: "publish", ...ref, revision: 3, contentVersion: 1 });
+      const job = await write.submit(randomToken(), JSON.stringify(message));
+      await edit({ action: "archive", ...ref, revision: 4 });
+      assert.equal(await dispatch(store, app, new Sink()), false);
+      assert.equal(
+        (await read.status(job.recipients[0]!.messageId)).state,
+        "failed",
+      );
+      await edit({ ...draft, revision: 5 }, "templates.manage", 409);
     },
   );
 
@@ -369,17 +388,20 @@ test("v2 mTLS probe keeps the ticket on second-step drift and rejects unrelated 
   const ticket = randomUUID(),
     scope = "lab/guide/reports/development";
   let revision = 1;
+  let multi = false,
+    expired = false;
   const api = probeServer(probeTLS(dir), (req, res) => {
     const start = req.headers["x-hodeconnect-probe"] === "pending";
     assert.equal(req.url, "/v2/capabilities");
-    if (!start) assert.equal(req.headers["x-hodeconnect-probe"], ticket);
+    if (!start && req.headers["x-hodeconnect-probe"])
+      assert.equal(req.headers["x-hodeconnect-probe"], ticket);
     res.setHeader("X-HodeConnect-Probe", ticket);
     res.end(
       JSON.stringify({
         apiVersion: 2,
         scope,
-        rights: ["messages.read"],
-        credentialExpiresAt: utc(1800),
+        rights: multi ? ["messages.read", "messages.write"] : ["messages.read"],
+        credentialExpiresAt: utc(expired ? -60 : 1800),
         policyRevision: start ? 1 : revision,
         content: [],
         senders: [],
@@ -406,6 +428,37 @@ test("v2 mTLS probe keeps the ticket on second-step drift and rejects unrelated 
     token: randomToken(),
   };
   const client = createMailClient(config).v2;
+  const filePath = join(dir, "test-token");
+  writeFileSync(filePath, config.token, { mode: 0o600 });
+  async function cli(expected: number, ...args: string[]) {
+    const child = spawn(
+      process.execPath,
+      ["dist/scripts/integration/check.js", ...args],
+      {
+        env: {
+          HC_TOKEN_FILE: filePath,
+          HC_MAIL_TLS_DIR: dir,
+          HC_EXPECTED_SCOPE: scope,
+          HC_MAIL_ORIGIN: config.origin,
+        },
+      },
+    );
+    let output = "";
+    for (const ch of [child.stdout, child.stderr])
+      ch.on("data", (d) => (output += d));
+    const [code] = await once(child, "close");
+    assert(!output.includes(config.token));
+    assert.equal(code, expected, output);
+    if (!code) assert.equal(JSON.parse(output).scope, scope);
+  }
+  await cli(0);
+  await cli(0, "--probe");
+  multi = true;
+  await cli(1);
+  multi = false;
+  expired = true;
+  await cli(1);
+  expired = false;
   assert.deepEqual(await client.probe(), {
     scope,
     right: "messages.read",

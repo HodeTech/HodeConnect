@@ -2,7 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect email",
-    "version": "2.0.0"
+    "version": "2.0.0",
+    "description": "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB."
   },
   "security": [
     {
@@ -26,7 +27,8 @@
         "properties": {
           "channel": {
             "type": "string",
-            "const": "email"
+            "const": "email",
+            "description": "Email is the only active channel."
           },
           "sender": {
             "type": "object",
@@ -41,7 +43,8 @@
                 "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Choose an authorized profile and, when needed, an address from capabilities."
           },
           "to": {
             "minItems": 1,
@@ -52,19 +55,21 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "pattern": "^[\\x21-\\x3f\\x41-\\x7e]+@[\\p{L}\\p{M}\\p{N}.-]+$",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?!-)(?!.*(?:\\.-|-\\.)|.*-$)[\\p{L}\\p{M}\\p{N}-]+(?:\\.[\\p{L}\\p{M}\\p{N}-]+)+$",
                   "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM."
                 }
               },
               "required": [
                 "address"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "Required destinations. Each receives an independently tracked envelope."
           },
           "cc": {
             "minItems": 1,
@@ -75,19 +80,21 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "pattern": "^[\\x21-\\x3f\\x41-\\x7e]+@[\\p{L}\\p{M}\\p{N}.-]+$",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?!-)(?!.*(?:\\.-|-\\.)|.*-$)[\\p{L}\\p{M}\\p{N}-]+(?:\\.[\\p{L}\\p{M}\\p{N}-]+)+$",
                   "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM."
                 }
               },
               "required": [
                 "address"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "Visible copies require shared visibility and copy permission."
           },
           "bcc": {
             "minItems": 1,
@@ -98,44 +105,51 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "pattern": "^[\\x21-\\x3f\\x41-\\x7e]+@[\\p{L}\\p{M}\\p{N}.-]+$",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?!-)(?!.*(?:\\.-|-\\.)|.*-$)[\\p{L}\\p{M}\\p{N}-]+(?:\\.[\\p{L}\\p{M}\\p{N}-]+)+$",
                   "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM."
                 }
               },
               "required": [
                 "address"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "Blind copies require shared visibility and copy permission."
           },
           "visibility": {
             "type": "string",
             "enum": [
               "individual",
               "shared"
-            ]
+            ],
+            "description": "Individual by default. Shared exposes To and CC to recipients."
           },
           "replyTo": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "description": "Reply profile configured for the selected sender."
           },
           "sendAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$",
+            "description": "UTC second. Requires scheduling permission."
           },
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$",
+            "description": "Exclusive UTC deadline. No retries extend it."
           },
           "reference": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,96}$"
+            "pattern": "^[a-zA-Z0-9_-]{1,96}$",
+            "description": "Opaque application reference. Keep addresses and content out of this field."
           },
           "labels": {
             "type": "object",
@@ -146,14 +160,16 @@
             "additionalProperties": {
               "type": "string",
               "pattern": "^[a-zA-Z0-9_.-]{1,96}$"
-            }
+            },
+            "description": "Non-sensitive short dimensions."
           },
           "content": {
             "type": "object",
             "properties": {
               "subject": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM."
               },
               "text": {
                 "type": "string",
@@ -165,13 +181,15 @@
               },
               "locale": {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
               }
             },
             "required": [
               "subject"
             ],
             "additionalProperties": false,
+            "description": "Application-supplied subject with text, HTML or both.",
             "anyOf": [
               {
                 "required": [
@@ -204,7 +222,8 @@
               },
               "locale": {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
               },
               "exactLocale": {
                 "type": "boolean"
@@ -223,7 +242,8 @@
               "contractVersion",
               "variables"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Published contract with matching variables. Mutually exclusive with content."
           },
           "attachments": {
             "minItems": 1,
@@ -244,7 +264,8 @@
                 "assetId"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "Scoped ready files. Only the qualified development sink accepts these."
           }
         },
         "required": [
@@ -715,7 +736,8 @@
             "properties": {
               "subject": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM."
               },
               "text": {
                 "type": "string",
@@ -727,7 +749,8 @@
               },
               "locale": {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
               }
             },
             "required": [
@@ -1008,7 +1031,8 @@
               },
               "locale": {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
               },
               "exactLocale": {
                 "type": "boolean"
@@ -1091,7 +1115,8 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Single line. No control characters, bidi controls, zero width space or BOM."
           },
           "class": {
             "type": "string",
@@ -1119,11 +1144,12 @@
             "properties": {
               "name": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM."
               },
               "color": {
                 "type": "string",
-                "pattern": "^#[0-9a-f]{6}$"
+                "pattern": "^#[0-9a-fA-F]{6}$"
               },
               "logo": {
                 "type": "string"
@@ -1140,7 +1166,8 @@
           },
           "defaultLocale": {
             "type": "string",
-            "maxLength": 255
+            "maxLength": 255,
+            "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
           },
           "fallbacks": {
             "type": "object",
@@ -1151,7 +1178,8 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "maxLength": 255
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
               }
             }
           },
@@ -1165,7 +1193,8 @@
               "properties": {
                 "subject": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM."
                 },
                 "blocks": {
                   "minItems": 1,
@@ -1468,7 +1497,8 @@
               }
             ]
           }
-        }
+        },
+        "description": "Maximum variable depth 5. Require unconditional fields, guard optional paths, use existing translations for fallback targets and static attribute-free markup for managed HTML. Preview excludes recipients and attachments."
       },
       "Message": {
         "type": "object",
@@ -1595,17 +1625,128 @@
       }
     },
     "responses": {
-      "Error": {
-        "description": "Request error",
+      "Error400": {
+        "description": "JSON, başlık ve sorgu parametrelerini kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Kimliğin süresini ve iptal durumunu kontrol edin. Anahtarı günlüklerde paylaşmayın.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Kapsam, bağlantı modu ve işlem yetkisini kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Yolu, kapsamı ve aranan kaydın kimliğini kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "Retry-After süresini bekleyin. Aynı gönderimi özgün anahtar ve gövdeyle deneyin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
         "headers": {
           "Retry-After": {
-            "description": "Minimum delay in seconds, when supplied",
+            "description": "Minimum delay in seconds",
+            "required": true,
             "schema": {
               "type": "integer",
               "minimum": 1
             }
           }
+        }
+      },
+      "Error503": {
+        "description": "Bekleyin. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
         },
+        "headers": {
+          "Retry-After": {
+            "description": "Minimum delay in seconds",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Gönderimde özgün anahtarla makbuzu sorgulayın. İptalde güncel durumu, şablonda son sürümü kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error413": {
+        "description": "İstek, kodlanmış ileti veya alıcı grubunun boyutunu küçültün.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error415": {
+        "description": "Gövdeyi UTF-8 ve application/json ile gönderin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error422": {
+        "description": "İşaretli alanı, gönderici seçimini, dosya veya şablonun hazır olduğunu doğrulayın.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error410": {
+        "description": "Olay imlecinin süresi doldu. İzlenen iletileri ve bekleyen işlemleri uzlaştırın.",
         "content": {
           "application/json": {
             "schema": {
@@ -1812,37 +1953,25 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
-          },
-          "413": {
-            "$ref": "#/components/responses/Error"
-          },
-          "415": {
-            "$ref": "#/components/responses/Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error409"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -1923,37 +2052,22 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
-          },
-          "413": {
-            "$ref": "#/components/responses/Error"
-          },
-          "415": {
-            "$ref": "#/components/responses/Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -2038,37 +2152,22 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
-          },
-          "413": {
-            "$ref": "#/components/responses/Error"
-          },
-          "415": {
-            "$ref": "#/components/responses/Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -2134,37 +2233,34 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error409"
           },
           "413": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error413"
           },
           "415": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error415"
           },
           "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error422"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -2357,37 +2453,31 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "413": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error413"
           },
           "415": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error415"
           },
           "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error422"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -2422,6 +2512,118 @@
         "summary": "Ek yükle",
         "x-hodeconnect-console": {
           "hint": "Karantinaya alır. Yalnız dosya yetkisi açıkken kullanılabilir.",
+          "permission": "messages.write",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/assets/{assetId}": {
+      "get": {
+        "operationId": "assetStatus",
+        "description": "Dosya içeriğini döndürmez. Yalnız ready durumunda kullanılabilir.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^asset_[a-zA-Z0-9_-]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "assetId",
+                    "state",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "assetId": {
+                      "type": "string",
+                      "pattern": "^asset_[a-zA-Z0-9_-]{24}$"
+                    },
+                    "state": {
+                      "enum": [
+                        "quarantine",
+                        "ready",
+                        "revoked",
+                        "expired"
+                      ]
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ek durumunu sorgula",
+        "x-hodeconnect-console": {
+          "hint": "Dosya içeriğini döndürmez. Yalnız ready durumunda kullanılabilir.",
           "permission": "messages.write",
           "fields": {
             "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
@@ -2472,37 +2674,34 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error409"
           },
           "413": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error413"
           },
           "415": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error415"
           },
           "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error422"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -2686,37 +2885,34 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error409"
           },
           "413": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error413"
           },
           "415": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error415"
           },
           "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error422"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -2892,37 +3088,34 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error409"
           },
           "413": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error413"
           },
           "415": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error415"
           },
           "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error422"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -3046,37 +3239,34 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error409"
           },
           "413": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error413"
           },
           "415": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error415"
           },
           "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error422"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -3171,37 +3361,22 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
-          },
-          "413": {
-            "$ref": "#/components/responses/Error"
-          },
-          "415": {
-            "$ref": "#/components/responses/Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -3275,37 +3450,25 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error"
-          },
-          "410": {
-            "$ref": "#/components/responses/Error"
-          },
-          "413": {
-            "$ref": "#/components/responses/Error"
-          },
-          "415": {
-            "$ref": "#/components/responses/Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error409"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -3387,37 +3550,25 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "$ref": "#/components/responses/Error"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error404"
           },
           "410": {
-            "$ref": "#/components/responses/Error"
-          },
-          "413": {
-            "$ref": "#/components/responses/Error"
-          },
-          "415": {
-            "$ref": "#/components/responses/Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error410"
           },
           "429": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
+            "$ref": "#/components/responses/Error503"
           },
           "default": {
             "description": "Request error",
@@ -3458,6 +3609,19 @@
     }
   },
   "x-hodeconnect-console": {
+    "errors": {
+      "400": "JSON, başlık ve sorgu parametrelerini kontrol edin.",
+      "401": "Kimliğin süresini ve iptal durumunu kontrol edin. Anahtarı günlüklerde paylaşmayın.",
+      "403": "Kapsam, bağlantı modu ve işlem yetkisini kontrol edin.",
+      "404": "Yolu, kapsamı ve aranan kaydın kimliğini kontrol edin.",
+      "409": "Gönderimde özgün anahtarla makbuzu sorgulayın. İptalde güncel durumu, şablonda son sürümü kontrol edin.",
+      "410": "Olay imlecinin süresi doldu. İzlenen iletileri ve bekleyen işlemleri uzlaştırın.",
+      "413": "İstek, kodlanmış ileti veya alıcı grubunun boyutunu küçültün.",
+      "415": "Gövdeyi UTF-8 ve application/json ile gönderin.",
+      "422": "İşaretli alanı, gönderici seçimini, dosya veya şablonun hazır olduğunu doğrulayın.",
+      "429": "Retry-After süresini bekleyin. Aynı gönderimi özgün anahtar ve gövdeyle deneyin.",
+      "503": "Bekleyin. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin."
+    },
     "authorization": "Sunucu kapsam ve yetki başlıklarını ekler. Ürün bağlantısında kendi kapsamınız ve mTLS zorunludur.",
     "trace": "Sorunları X-Request-Id ile izleyin. Alıcıları veya içeriği günlüğe yazmayın.",
     "help": [

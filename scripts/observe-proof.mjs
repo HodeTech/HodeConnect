@@ -138,7 +138,7 @@ if (mode === "db-down") {
   const panels = JSON.parse(
     readFileSync("/work/dashboard.json", "utf8"),
   ).panels;
-  assert.equal(panels.length, 29);
+  assert.equal(panels.length, 33);
   for (const p of panels) {
     for (const { expr } of p.targets) {
       if (p.datasource.uid === "hc-loki") {

@@ -1,9 +1,19 @@
 -- M4e-03. Stop writers, verify restore, append after staff 004. Regrant all roles.
 begin;
 set local lock_timeout='5s';
+-- The prior cleanup could discard admissions older than 30 days and
+-- dimensions of more recent debits. Fresh streams have full history.
+alter table public.hm_stream
+ add column messaging_revision bigint not null default 0 check(messaging_revision>=0),
+ add column messaging_pin text,
+ add column history_from timestamptz default statement_timestamp();
+alter table public.hm_stream alter column history_from drop default;
 create table public.hm_submission (
  scope text references public.hm_stream(scope), intent text not null,
  fingerprint text, receipt jsonb, created timestamptz not null,
+ constraint hm_receipt_shape check(receipt is null or
+ (jsonb_typeof(receipt)='object' and coalesce(receipt->>'id' ~ '^sub_[a-zA-Z0-9_-]{24}$',false)
+ and octet_length(receipt::text)<=131072)),
  primary key(scope,intent), check ((fingerprint is null)=(receipt is null))
 );
 create index hm_submission_group on public.hm_submission(scope,(receipt->>'id'));
@@ -29,17 +39,22 @@ create table public.hm_design (
  revision integer not null check(revision>0), content integer not null check(content>0),
  action text not null check(action in ('draft','publish','disable','archive')),
  operation uuid, request_hash text, unique(scope,operation),
- actor text not null, definition jsonb not null, recorded timestamptz not null default clock_timestamp(),
+ actor text not null, definition jsonb not null constraint hm_definition_shape check (
+   jsonb_typeof(definition)='object' and definition ?& array['key','translations','variables']
+   and octet_length(definition::text)<=524288), recorded timestamptz not null default clock_timestamp(),
  primary key(scope,name,contract,revision)
 );
 create index hm_design_active on public.hm_design(scope,name,contract,revision desc) where action<>'draft';
 create table public.hm_rules (
  scope text references public.hm_stream(scope), revision integer not null check(revision>0),
- rules jsonb not null check(jsonb_typeof(rules)='array' and jsonb_array_length(rules)<=32), recorded timestamptz not null default clock_timestamp(), actor text not null,operation uuid, unique(scope,operation),
+ rules jsonb not null constraint hm_rule_shape check(case when jsonb_typeof(rules)='array'
+ then jsonb_array_length(rules)<=32 and jsonb_path_match(rules,
+ '!(exists($[*] ? (@.type() != "object" || !exists(@.id) || !exists(@.period) || !exists(@.limit) || !exists(@.measure) || !exists(@.mode))))')
+ else false end), recorded timestamptz not null default clock_timestamp(), actor text not null,operation uuid, unique(scope,operation),
  primary key(scope,revision)
 );
 create table public.hm_asset (
- scope text references public.hm_stream(scope), id text not null, expires timestamptz not null,
+ scope text references public.hm_stream(scope), id text not null constraint hm_asset_key check(id ~ '^asset_[a-zA-Z0-9_-]{24}$'), expires timestamptz not null,
  state text not null default 'quarantine' check(state in ('quarantine','ready','revoked')),
  payload bytea not null, version integer not null check(version>=0),
  created timestamptz not null, check(expires>created and expires<=created+interval '2160 hours'),
@@ -47,6 +62,50 @@ create table public.hm_asset (
 );
 create index hm_asset_expiry on public.hm_asset(scope,expires,id);
 create index hm_asset_scan on public.hm_asset(scope,expires,id) where state='quarantine';
+alter table public.hm_message add column sink_delivery timestamptz;
+-- Exclude capacity and attachment identifiers from reporting grants.
+create view public.hm_usage_message with (security_barrier=true) as
+ select scope,id,state,admitted,profile,template_id,template_version,sink_delivery,
+ v2 - array['capacity','assets'] as v2 from public.hm_message
+ where scope=current_setting('hodeconnect.scope',true);
+
+-- Compatibility fence, not a credential. Older processes cannot transition
+-- new envelopes. A split sink has no permission to create provider evidence.
+create function hm_private.guard_delivery() returns trigger language plpgsql
+ security invoker set search_path=pg_catalog as $$
+begin
+ if old.v2 is not null and current_user in ('hm_api','hm_worker','hm_inbox','hodeconnect') and current_setting('hodeconnect.schema',true) is distinct from '12'
+ then raise exception 'Incompatible delivery runtime'; end if;
+ if tg_op='DELETE' then
+   if current_user='hm_worker' and (greatest(old.admitted,old.changed)>clock_timestamp()-interval '768 hours'
+      or old.deadline>clock_timestamp()) then raise exception 'Message retention still active'; end if;
+   return old;
+ end if;
+ if current_user='hm_worker' and old.state='submitted' and new.state='delivered'
+ then new.sink_delivery:=new.changed; end if;
+ return new;
+end $$;
+revoke all on function hm_private.guard_delivery from public;
+create trigger guard_delivery before update of state,payload or delete on public.hm_message
+ for each row execute function hm_private.guard_delivery();
+
+create function hm_private.guard_cleanup() returns trigger language plpgsql
+ security invoker set search_path=pg_catalog as $$
+begin
+ if current_user='hm_worker' then
+  if tg_table_name='hm_asset' then
+    if old.expires>clock_timestamp() then raise exception 'Asset retention still active'; end if;
+  elsif old.created>clock_timestamp()-interval '768 hours' or exists(
+    select from public.hm_message where scope=old.scope and v2->>'submission'=old.receipt->>'id'
+    and (greatest(admitted,changed)>clock_timestamp()-interval '768 hours' or deadline>clock_timestamp()
+      or state not in ('delivered','bounced','complained','suppressed','failed','expired','cancelled')))
+  then raise exception 'Receipt retention still active'; end if;
+ end if;
+ return old;
+end $$;
+revoke all on function hm_private.guard_cleanup from public;
+create trigger guard_cleanup before delete on public.hm_asset for each row execute function hm_private.guard_cleanup();
+create trigger guard_cleanup before delete on public.hm_submission for each row execute function hm_private.guard_cleanup();
 do $$
 declare n text;
 begin
@@ -206,7 +265,7 @@ returns numeric language sql stable security definer set search_path=pg_catalog 
  sum(case when measure='micros' then a.micros else 1 end) used
  from public.hm_message m left join public.hm_ledger a on measure<>'accepted' and a.scope=m.scope and a.message_id=m.id cross join w
  where m.scope=current_setting('hodeconnect.scope',true)
- and coalesce(m.v2,jsonb_build_object('mode','legacy','senderProfile',m.profile,'class',
+ and coalesce(m.v2 - array['capacity','assets'],jsonb_build_object('mode','legacy','senderProfile',m.profile,'class',
  case m.profile when 'accounts' then 'identity' when 'billing' then 'transactional' else 'notification' end)) @> filters
  and (measure='accepted' and (m.admitted>boundary or seconds is null and m.admitted=boundary)
  or measure in ('sent','micros') and a.attempt is not null and (a.outcome is null or a.outcome='debit' and (a.created>boundary or seconds is null and a.created=boundary)))

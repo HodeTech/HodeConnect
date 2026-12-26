@@ -425,7 +425,6 @@ async function seedMessaging(store, operator) {
         actor: credentialId(app.credentials[1].sha256),
         definition,
       });
-      await db.query("reset role;set local role hm_worker");
       const file = await one(
         "select id,state,version,payload,expires from hm_asset where scope=$1",
       );
@@ -435,6 +434,15 @@ async function seedMessaging(store, operator) {
       assert.equal(
         canonicalize(vault.open(s, file.id, file.payload, file.version)),
         canonicalize(upload),
+      );
+      await db.query("reset role;set local role hm_worker");
+      assert.equal(
+        (
+          await db.query(
+            "select has_column_privilege('hm_asset','payload','select') permitted",
+          )
+        ).rows[0].permitted,
+        false,
       );
       const job = await one(
         "select id,state,v2,payload,payload_version from hm_message where scope=$1",

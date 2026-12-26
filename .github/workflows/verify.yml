@@ -39,7 +39,7 @@ jobs:
           echo "HC_RELEASE_PNPM=$tools/pnpm" >> "$GITHUB_ENV"
           export PATH="$tools:$PATH"
           test "$(pnpm --version)" = 12.18.0
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --ignore-scripts
           python -m venv .venv
           .venv/bin/python -m pip install --require-hashes -r checks/requirements.txt
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
@@ -60,7 +60,8 @@ jobs:
           tofu -chdir=infra/single validate
           tofu -chdir=infra/single test
           node scripts/staff-contract.mjs
-          pnpm test:portal
+          pnpm test:staff
+          pnpm test:integration
           node scripts/local.mjs keycloak
           pnpm bench:portal
           node scripts/local.mjs portal-perf --smoke
@@ -75,9 +76,9 @@ jobs:
         run: |
           pnpm test:prototype
           pnpm test:console
-      - name: Exercise scoped staff views and template editing with Chrome
-        run: pnpm test:staff
-      - name: Exercise the isolated Amazon console with synthetic transport
+      - name: Check archived staff fixtures in isolation
+        run: pnpm test:staff:retired
+      - name: Exercise historical Amazon helpers with synthetic transport
         run: pnpm test:amazon
       - name: Check evidence against the comparison commit
         env:

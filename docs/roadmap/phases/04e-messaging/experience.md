@@ -1,5 +1,7 @@
 # Kurulum, geliştirme ve günlük işletim
 
+> **27 Aralık 2026 · Tasarım ve uygulama geçmişi.** Bağlantı için [güncel REST v2 rehberini](../../../integrations/v2.md) kullanın. Önceki uyumluluk hedefleri ve deneyler etkin ürün yolları değildir.
+
 **M4e-13…15 · Tasarım.** [Faz](README.md) · [Yönetici kullanım ve kota ekranları](usage.md) · [Şablon yönetimi](content.md) · [Saha sınırı](qualification.md)
 
 Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar. Kullanım için [güncel sözleşme](../../../integrations/v2.md) ve [yerel kanıtlar](qualification.md#yerel-sonuçlar) esas alınır.
@@ -12,7 +14,7 @@ Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar
 | --- | --- | --- |
 | Uygulama | Ad, proje, ortam, sahip, amaç. Yeni uygulama veya var olan ayarlardan kopyalama | Teknik kimlik, yedek sorumlu, veri sınıfı. Kopyalamada tüm canlı haklar, adres izinleri ve sırlar temizlenir |
 | Gönderim | Doğrulanmış gönderen, hazır metin veya HTML ile ilk gönderim | Yönetilen şablon, yanıt profili, alternatif adres, görünür grup, dosya, planlama ve teslimat sınıfı |
-| Kullanım | “Kota yok · Kullanım izleniyor” ve varsa ortak kurallar | Yalnız uyar, sınır uygula, etkisini geçmiş dönemle karşılaştır, etkin saatler, bildirim hedefi |
+| Kullanım | “Kota yok · Kullanım izleniyor” ve varsa ortak kurallar | Yalnız uyar, sınır uygula, geçerli kural penceresini kontrol et, etkin saatler, bildirim hedefi |
 | Bağlantı | Yetkili işlemler, kapsam, bağlantı profili, eksik ön koşullar, gönderimsiz test | Sertifika yenileme, anahtar değişimi, sağlayıcı uygunluğu ve rota geçmişi |
 | İnceleme | Değişiklik özeti, etkilenecek işler ve bir sonraki işlem | Kimin yapabileceği, engelin nedeni, düzeltme bağlantısı, geri dönüş. Taslak kaydı ile gönderim açılışı ayrı |
 
@@ -22,7 +24,7 @@ Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar
 
 **Geliştirici deneyimi.** Bir uygulama için tek kurulum paketi üret. Özel URL, ortam, beklenen kapsam, güven kökü referansı, kimlik edinme yöntemi, gerekli haklar, örnek ortam değişkeni adları, destek bağlantısı ve ilk gönderim adımlarını içerir. Parola, erişim anahtarı, özel sertifika anahtarı ve gerçek alıcı içermez. Bir paketle keşif, gönderimsiz kontrol, önizleme, sentetik gönderim, tekrar, durum ve iptal örnekleri çalışır. Başka ürünün ekibine aktarılacak başlangıç sayfası [genel standart](../../../integrations/README.md) olarak kalır.
 
-[API konsolu](../../../../contracts/openapi.console.overlay.yaml) API sürümüne ve yetkili keşfe göre örnek oluşturur. Form ve JSON aynı veriyi korur. Şablon, parametre, dil, gönderen, zamanlama ve etkin kural değiştikçe örneği güncellemeden önce değişikliği göster. Gizli başlıklar sunucuda tutulur. İstek ve hata örnekleri güvenli değerlerle kopyalanabilir. Geliştirme kutusunda yalnız o kapsamın sentetik postaları sınırlı süreyle tutulur. Gerçek alıcı verisiyle deneme kapalıdır.
+[API konsolu](../../../../contracts/v2.console.json) API sürümüne ve yetkili keşfe göre örnek oluşturur. Form ve JSON aynı veriyi korur. Şablon, parametre, dil, gönderen, zamanlama ve etkin kural değiştikçe örneği güncellemeden önce değişikliği göster. Gizli başlıklar sunucuda tutulur. İstek ve hata örnekleri güvenli değerlerle kopyalanabilir. Geliştirme kutusunda yalnız o kapsamın sentetik postaları sınırlı süreyle tutulur. Gerçek alıcı verisiyle deneme kapalıdır.
 
 ## M4e-14 · Bir kurulumda birden çok ürün
 
@@ -71,7 +73,7 @@ Alarm hedefleri, önem, takvim, tekrar bastırma, eşik ve iyileşme bildirimi y
 
 ## M4e-13, M4e-14 ve M4e-15 · Uygulama kaydı
 
-26 Aralık 2026 · Portal ve platform · `1a157dd` sonrası. [Stüdyo](../../../../staff/studio.js), [uygulama sihirbazı](../../../../staff/applications.js), [yetkili komutlar](../../../../src/staff/work.ts) ve [tarayıcı senaryoları](../../../../scripts/portal-check.mjs). `pnpm demo:portal` ile yerel yönetici bağlamında **E-posta stüdyosu** seçilir. Örnek adresler ve geçici anahtarlar kullanılır. Kaydedilmiş kural, deneme makbuzu ve yayın geçmişi farklı kaynaklardır. İstek kutusu geçici olarak tarayıcı belleğindedir. Gerçek teslim kanıtı için mesaj takibini kullanın. v1 konsolu eski istemci örneklerini korur. [İşletim standardı](../../../integrations/v2.md).
+26 Aralık 2026 · Portal ve platform · `1a157dd` sonrası. [Stüdyo](../../../../staff/studio.js), [uygulama sihirbazı](../../../../staff/applications.js), [yetkili komutlar](../../../../src/staff/work.ts) ve [tarayıcı senaryoları](../../../../scripts/portal-check.mjs). `pnpm demo:portal` ile yerel yönetici bağlamında **E-posta stüdyosu** seçilir. Örnek adresler ve geçici anahtarlar kullanılır. Kaydedilmiş kural, deneme makbuzu ve yayın geçmişi farklı kaynaklardır. İstek kutusu geçici olarak tarayıcı belleğindedir. Gerçek teslim kanıtı için mesaj takibini kullanın. Konsol yalnız v2 ürün işlemlerini sunar. [İşletim standardı](../../../integrations/v2.md).
 
 ### Ayrı ürün süreçlerinin ana makine planı
 

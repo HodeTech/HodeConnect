@@ -181,9 +181,7 @@
                         "keys": [],
                         "copies": false,
                         "route": "sink",
-                        "second": 1,
-                        "day": 100,
-                        "monthlyMicros": 1000000
+                        "apiVersion": 2
                       },
                       "submit": false
                     }
@@ -275,6 +273,67 @@
                     }
                   }
                 },
+                "controls": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "controls"
+                    }
+                  }
+                },
+                "pause": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100c",
+                    "command": {
+                      "action": "pause",
+                      "reason": "OPS-104",
+                      "confirm": "hodetech/sample/backend/development",
+                      "revision": "0"
+                    }
+                  }
+                },
+                "revoke": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100d",
+                    "command": {
+                      "action": "revoke",
+                      "reason": "OPS-105",
+                      "confirm": "hodetech/sample/backend/development",
+                      "revision": "0",
+                      "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                    }
+                  }
+                },
+                "find": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "find",
+                      "id": "msg_aaaaaaaaaaaaaaaaaaaaaaaa"
+                    }
+                  }
+                },
+                "trial": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "trial",
+                      "body": {
+                        "to": [
+                          {
+                            "address": "reader@example.org"
+                          }
+                        ],
+                        "content": {
+                          "subject": "Report",
+                          "text": "Ready"
+                        }
+                      }
+                    }
+                  }
+                },
                 "profile": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
@@ -312,7 +371,7 @@
                 "request": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0100f",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01014",
                     "command": {
                       "action": "request",
                       "reason": "OPS-12",
@@ -326,7 +385,7 @@
                 "decide": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01010",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01015",
                     "command": {
                       "action": "decide",
                       "reason": "OPS-12",
@@ -339,7 +398,7 @@
                 "accept": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01011",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01016",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -351,7 +410,7 @@
                 "assign": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01012",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01017",
                     "command": {
                       "action": "assign",
                       "reason": "OPS-18",
@@ -365,7 +424,7 @@
                 "requestRole": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01013",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01018",
                     "command": {
                       "action": "requestRole",
                       "reason": "OPS-19",
@@ -378,7 +437,7 @@
                 "withdraw": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01014",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01019",
                     "command": {
                       "action": "withdraw",
                       "reason": "OPS-20",
@@ -390,7 +449,7 @@
                 "decline": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01015",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101a",
                     "command": {
                       "action": "decline",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -402,7 +461,7 @@
                 "cancel": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01016",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101b",
                     "command": {
                       "action": "cancel",
                       "reason": "OPS-21",
@@ -414,7 +473,7 @@
                 "suspend": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01017",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101c",
                     "command": {
                       "action": "suspend",
                       "reason": "OPS-22",
@@ -426,7 +485,7 @@
                 "remove": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01018",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101d",
                     "command": {
                       "action": "remove",
                       "reason": "OPS-23",
@@ -448,7 +507,7 @@
                 "switch": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101a",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101f",
                     "command": {
                       "action": "switch",
                       "scope": "hodetech/sample/backend/development"
@@ -458,7 +517,7 @@
                 "close": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101b",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01020",
                     "command": {
                       "action": "close",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088"
@@ -477,7 +536,7 @@
                 "acceptWithoutMembership": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01011",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01016",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -489,7 +548,7 @@
                 "declineWithoutMembership": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01015",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101a",
                     "command": {
                       "action": "decline",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -979,6 +1038,13 @@
                                   "month"
                                 ]
                               },
+                              "delivery": {
+                                "type": "string",
+                                "enum": [
+                                  "synthetic",
+                                  "provider"
+                                ]
+                              },
                               "mode": {
                                 "type": "string",
                                 "enum": [
@@ -1440,7 +1506,8 @@
                                       },
                                       "locale": {
                                         "type": "string",
-                                        "maxLength": 255
+                                        "maxLength": 255,
+                                        "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
                                       },
                                       "exactLocale": {
                                         "type": "boolean"
@@ -1755,274 +1822,6 @@
                               "revision"
                             ],
                             "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "action": {
-                                "type": "string",
-                                "const": "list"
-                              }
-                            },
-                            "required": [
-                              "action"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "action": {
-                                "type": "string",
-                                "const": "head"
-                              },
-                              "id": {
-                                "type": "string",
-                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
-                              }
-                            },
-                            "required": [
-                              "action",
-                              "id"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "action": {
-                                "type": "string",
-                                "const": "history"
-                              },
-                              "id": {
-                                "type": "string",
-                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
-                              },
-                              "before": {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 2147483647
-                              }
-                            },
-                            "required": [
-                              "action",
-                              "id"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "action": {
-                                "type": "string",
-                                "const": "version"
-                              },
-                              "id": {
-                                "type": "string",
-                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
-                              },
-                              "version": {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 2147483647
-                              }
-                            },
-                            "required": [
-                              "action",
-                              "id",
-                              "version"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "action": {
-                                "type": "string",
-                                "const": "preview"
-                              },
-                              "id": {
-                                "type": "string",
-                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
-                              },
-                              "version": {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 2147483647
-                              },
-                              "locale": {
-                                "type": "string",
-                                "enum": [
-                                  "tr-TR",
-                                  "en-US"
-                                ]
-                              },
-                              "copy": {
-                                "type": "object",
-                                "properties": {},
-                                "additionalProperties": {}
-                              }
-                            },
-                            "required": [
-                              "action",
-                              "id",
-                              "version",
-                              "locale",
-                              "copy"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "action": {
-                                "type": "string",
-                                "const": "create"
-                              },
-                              "id": {
-                                "type": "string",
-                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
-                              },
-                              "base": {
-                                "type": "string",
-                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
-                              },
-                              "copy": {
-                                "type": "object",
-                                "properties": {},
-                                "additionalProperties": {}
-                              },
-                              "reason": {
-                                "type": "string",
-                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
-                              },
-                              "confirm": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "action",
-                              "id",
-                              "base",
-                              "copy",
-                              "reason",
-                              "confirm"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "action": {
-                                "type": "string",
-                                "const": "save"
-                              },
-                              "reason": {
-                                "type": "string",
-                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
-                              },
-                              "confirm": {
-                                "type": "string"
-                              },
-                              "id": {
-                                "type": "string",
-                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
-                              },
-                              "revision": {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 2147483647
-                              },
-                              "copy": {
-                                "type": "object",
-                                "properties": {},
-                                "additionalProperties": {}
-                              }
-                            },
-                            "required": [
-                              "action",
-                              "reason",
-                              "confirm",
-                              "id",
-                              "revision",
-                              "copy"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "action": {
-                                "type": "string",
-                                "const": "publish"
-                              },
-                              "reason": {
-                                "type": "string",
-                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
-                              },
-                              "confirm": {
-                                "type": "string"
-                              },
-                              "id": {
-                                "type": "string",
-                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
-                              },
-                              "revision": {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 2147483647
-                              },
-                              "version": {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 2147483647
-                              }
-                            },
-                            "required": [
-                              "action",
-                              "reason",
-                              "confirm",
-                              "id",
-                              "revision",
-                              "version"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "action": {
-                                "type": "string",
-                                "enum": [
-                                  "disable",
-                                  "delete"
-                                ]
-                              },
-                              "reason": {
-                                "type": "string",
-                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
-                              },
-                              "confirm": {
-                                "type": "string"
-                              },
-                              "id": {
-                                "type": "string",
-                                "pattern": "^(?:custom\\.)?[a-z][a-z0-9-]{0,47}$"
-                              },
-                              "revision": {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 2147483647
-                              }
-                            },
-                            "required": [
-                              "action",
-                              "reason",
-                              "confirm",
-                              "id",
-                              "revision"
-                            ],
-                            "additionalProperties": false
                           }
                         ]
                       },
@@ -2125,7 +1924,7 @@
                                     "pattern": "^[\\p{L}\\p{M}\\p{N} ._()-]+$"
                                   },
                                   "grants": {
-                                    "maxItems": 32,
+                                    "maxItems": 0,
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -2164,21 +1963,6 @@
                                   "apiVersion": {
                                     "type": "number",
                                     "const": 2
-                                  },
-                                  "second": {
-                                    "type": "integer",
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "day": {
-                                    "type": "integer",
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "monthlyMicros": {
-                                    "type": "integer",
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991
                                   }
                                 },
                                 "required": [
@@ -2189,7 +1973,8 @@
                                   "grants",
                                   "keys",
                                   "copies",
-                                  "route"
+                                  "route",
+                                  "apiVersion"
                                 ],
                                 "additionalProperties": false
                               },
@@ -2245,12 +2030,7 @@
                             "revoke",
                             "stop",
                             "certificate",
-                            "probe",
-                            "create",
-                            "save",
-                            "publish",
-                            "disable",
-                            "delete"
+                            "probe"
                           ]
                         }
                       }

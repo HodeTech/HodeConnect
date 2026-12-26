@@ -1,4 +1,5 @@
 // Sent via node -e to the non-root process inside the networkless image.
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, lstatSync, readdirSync } from "node:fs";
 import { get } from "node:https";
@@ -39,7 +40,13 @@ for (const file of [
 ])
   assert.ok(readFileSync(file).length);
 assert.equal(JSON.parse(readFileSync("build.json")).artifact, process.argv[1]);
-const { cert, key } = JSON.parse(readFileSync(0, "utf8"));
+const { cert, key, hashes } = JSON.parse(readFileSync(0, "utf8"));
+for (const [path, expected] of Object.entries(hashes))
+  assert.equal(
+    createHash("sha256").update(readFileSync(path)).digest("hex"),
+    expected,
+    path,
+  );
 const pages = assets();
 const server = panel({ cert, key }, "https://localhost", null, null, pages);
 server.listen(0, "127.0.0.1");

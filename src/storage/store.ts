@@ -78,6 +78,29 @@ export class Store extends Transactions {
       !!read,
     );
   }
+  assetStatusV2(c: Caller, id: string) {
+    return this.authorized(
+      c,
+      "messages.write",
+      async (t) => {
+        if (!access(c).assets) throw new Problem(403, "forbidden");
+        const {
+          rows: [file],
+        } = await t.db.query(
+          "select state,expires from hm_asset where scope=$1 and id=$2",
+          [t.s, id],
+        );
+        if (!file) throw new Problem(404, "missing");
+        return {
+          assetId: id,
+          state: +file.expires <= +t.now ? "expired" : file.state,
+          expiresAt: file.expires,
+        };
+      },
+      false,
+      true,
+    );
+  }
   uploadV2(c: Caller, op: unknown) {
     return this.authorized(c, "messages.write", (t) =>
       upload(t, c, this.vault, op),
@@ -277,7 +300,8 @@ export class Store extends Transactions {
       const rotated = await this.maintain(app, (t) => rotate(t, this.vault));
       if (rotated.corrupt) throw new Error("Incomplete payload rotation");
     }
-    return { resolved, ...counts };
+    this.obs?.sweep(app, "assets", counts.assets);
+    return { resolved, events: counts.events, messages: counts.messages };
   }
   async fence(app: App, attempt: string) {
     // Serialize with same-scope evidence and acquire the shared recipient

@@ -122,6 +122,27 @@ test("only v2 is routable, including for credentials from a prior deployment", a
     Authorization: "Bearer " + key,
     "X-HodeConnect-Expected-Scope": scope(app),
   });
+  assert.equal(
+    (
+      await fetch(origin + "/v2/capabilities", {
+        headers: { Authorization: "Bearer " + token },
+      })
+    ).status,
+    403,
+  );
+  for (const [type, body, expected] of [
+    ["text/plain", "{}", 415],
+    ["application/json", " ".repeat(32769), 413],
+    ["application/json", "{", 400],
+  ] as const) {
+    const response = await fetch(origin + "/v2/messages/validate", {
+      method: "POST",
+      headers: { ...headers(token), "Content-Type": type },
+      body,
+    });
+    assert.equal(response.status, expected);
+    assert.match((await response.json()).requestId, /^req_/);
+  }
   for (const key of [token, old]) {
     for (const path of [
       "capabilities",
@@ -393,6 +414,8 @@ import { inspect } from "../src/messaging/scan.js";
 test("attachments stay quarantined across scanner outages", async (t) => {
   const a = await setup(t);
   a.app.messaging!.assets = true;
+  a.app.messaging!.revision++;
+  await a.store.ready(a.app);
   const f = {
     name: "demo.pdf",
     type: "application/pdf",
@@ -400,7 +423,16 @@ test("attachments stay quarantined across scanner outages", async (t) => {
     expiresAt: new Date(Date.now() + 7200000).toISOString(),
   };
   const post = async () => a.call("/v2/assets", f);
-  assert.equal((await (await post()).json()).state, "quarantine");
+  const first = await (await post()).json();
+  const status = (id: string, token = a.token) =>
+    a.call("/v2/assets/" + id, undefined, undefined, token);
+  assert.equal(first.state, "quarantine");
+  assert.equal(
+    (await (await status(first.assetId)).json()).state,
+    "quarantine",
+  );
+  assert.equal((await status(first.assetId, a.editor)).status, 403);
+  assert.equal((await status("asset_" + "x".repeat(24))).status, 404);
   await assert.rejects(
     inspect(pool, a.app, vault, async () => {
       throw new Error("offline");
@@ -410,6 +442,7 @@ test("attachments stay quarantined across scanner outages", async (t) => {
     (await inspect(pool, a.app, vault, async () => false)).state,
     "revoked",
   );
+  assert.equal((await (await status(first.assetId)).json()).state, "revoked");
   const { assetId } = await (await post()).json();
   const mail = { ...msg, attachments: [{ assetId }] };
   assert.equal((await a.call(path, mail, randomToken())).status, 422);
@@ -434,6 +467,11 @@ test("attachments stay quarantined across scanner outages", async (t) => {
     ).status,
     422,
   );
+  assert.deepEqual(await (await status(assetId)).json(), {
+    assetId,
+    state: "ready",
+    expiresAt: f.expiresAt,
+  });
   assert.equal((await a.call(path, mail, randomToken())).status, 202);
 });
 import { releaseArtifacts } from "../src/delivery/canary.js";
@@ -565,7 +603,11 @@ test("v2 content is fixed at admission, withdrawal stops pending handoff", async
     "failed",
   );
 });
-async function enforce(s: string, limit: number) {
+async function enforce(
+  s: string,
+  limit: number,
+  period: object = { seconds: 60 },
+) {
   const db = await pool.connect();
   try {
     await db.query("begin");
@@ -577,7 +619,7 @@ async function enforce(s: string, limit: number) {
         JSON.stringify([
           {
             id: "rule",
-            period: { seconds: 60 },
+            period,
             measure: "accepted",
             mode: "enforce",
             limit,
@@ -1060,6 +1102,8 @@ test("v2 requires an explicit expiry only when the scope has no default", async 
     Date.parse(sendAt) + 3600000,
   );
   delete app.messaging!.validitySeconds;
+  app.messaging!.revision++;
+  await new Store(pool, vault).ready(app);
   assert.equal(Object.hasOwn(await discovery(), "validitySeconds"), false);
   const key = randomToken();
   for (const [url, intent] of [
@@ -1079,4 +1123,53 @@ test("v2 requires an explicit expiry only when the scope has no default", async 
   const accepted = await call(path, explicit, key);
   assert.equal(accepted.status, 202);
   assert.equal((await accepted.json()).expiresAt, expiresAt);
+});
+
+test("M4e-17 | stale workers cannot mutate a later policy's jobs", async (t) => {
+  const { app, store } = await setup(t);
+  const next = structuredClone(app);
+  next.messaging!.revision++;
+  await store.ready(next);
+  const c = { app: next, key: next.credentials[0]! };
+  const receipt = await store.submitV2(c, msg, randomToken());
+  await assert.rejects(store.claim(app), { status: 503 });
+  await assert.rejects(store.ready(app), /Stale messaging/);
+  assert.equal(
+    (await store.get(c, receipt.recipients[0].messageId)).state,
+    "queued",
+  );
+  assert.ok(await store.claim(next));
+});
+
+test("M4e-17 | cleanup preserves a prior admission for the whole 31-day quota window", async (t) => {
+  const { app } = await setup(t, "month", true);
+  let now = Date.parse("2027-01-01T00:05:00Z");
+  const store = new Store(pool, vault, () => now);
+  const old = { app, key: app.credentials[2]! },
+    current = { app, key: app.credentials[0]! };
+  const result = await store.submit(
+    old,
+    {
+      sender: "alerts",
+      to: { address: "test@example.org" },
+      template: {
+        key: "monitor-change",
+        version: 1,
+        locale: "en-US",
+        variables: { monitor: "Test", state: "down", incidentId: "demo" },
+      },
+      expiresAt: "2027-01-01T00:10:00Z",
+    },
+    randomToken(),
+  );
+  await store.cancel(old, result.id);
+  await enforce(scope(app), 1, { calendar: "month", zone: "UTC" });
+  now = Date.parse("2027-01-31T01:00:00Z");
+  const key = randomToken();
+  const submit = () => store.submitV2(current, msg, key);
+  await assert.rejects(submit(), { status: 429 });
+  assert.equal((await store.sweep(app)).messages, 0);
+  await assert.rejects(submit(), { status: 429 });
+  now = Date.parse("2027-02-01T00:00:01Z");
+  assert.equal((await submit()).recipients.length, 1);
 });

@@ -13,10 +13,10 @@ export HC_MAIL_ORIGIN=https://api.dev.example.org
 export HC_EXPECTED_SCOPE=hodetech/uptimefinch/notifier/development
 export HC_TOKEN_FILE=/run/hc/write/token
 export HC_MAIL_TLS_DIR=/run/hc/write/tls
-pnpm mail:check alerts monitor-change 1 en-US uptimefinch-copy-2
+pnpm mail:check
 ~~~
 
-[Mevcut kontrol](../../../../scripts/integration/check.ts) yazıcı için `GET /v1/capabilities` ve `GET /v1/templates` kullanır. Okuyucu veya olay tüketicisine sırf kontrol için `messages.write` verme. Salt okur kimliğiyle izinli keşif ve rol doğrulaması yeterlidir.
+[Mevcut kontrol](../../../../scripts/integration/check.ts) her hak için `GET /v2/capabilities` kullanır. Şablonları yalnız etkin yazar `GET /v2/templates` ile ayrıca doğrular. Okuyucu veya olay tüketicisine sırf kontrol için `messages.write` verme. Salt okur kimliğiyle izinli keşif ve rol doğrulaması yeterlidir.
 
 | Denetim | Kaynak ve kanıt | Olumsuz sonuçta gösterilecek eylem |
 | --- | --- | --- |

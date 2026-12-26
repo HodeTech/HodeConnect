@@ -51,6 +51,11 @@ try {
     await page.waitForSelector("#closeGuide:focus");
     await page.keyboard.press("Tab");
     assert.equal(await page.locator("#guideBody:focus").count(), 1);
+    const descriptions = await page
+      .locator("#guideBody dl:last-of-type dd")
+      .allTextContents();
+    assert(descriptions.every((text) => text.trim().length > 0));
+    assert(descriptions.some((text) => text.includes("Retry-After")));
     await page.keyboard.press("Escape");
     await page.waitForSelector("#guide", { state: "hidden" });
     await page.click('[data-op="validate"]');
@@ -107,6 +112,10 @@ try {
     await page.waitForSelector("#actions select");
     assert.deepEqual(await fields(), original);
     const result = JSON.parse(await page.textContent("#result"));
+    assert.equal(
+      await page.inputValue("#messageId"),
+      result.recipients[0].messageId,
+    );
     assert.equal(result.recipients.filter((r) => r.role === "bcc").length, 1);
     assert.equal(sent, 2, "One simulated 502 followed by one sink submission");
     assert(!JSON.stringify(result).includes("@"));

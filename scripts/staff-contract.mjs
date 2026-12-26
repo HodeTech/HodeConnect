@@ -1,6 +1,7 @@
 import { writeFileSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { z } from "zod";
+import { templateAction } from "../dist/src/platform/plan.js";
 import { envelope } from "../dist/src/staff/service.js";
 const scope = "hodetech/sample/backend/development";
 const operation = "664700d4-ef1a-411e-9883-dd98fbd01083",
@@ -39,9 +40,7 @@ const examples = Object.fromEntries(
         grants: [],
         keys: [],
         copies: false,
-        day: 100,
-        second: 1,
-        monthlyMicros: 1000000,
+        apiVersion: 2,
       },
     },
     {
@@ -72,6 +71,23 @@ const examples = Object.fromEntries(
       confirm: scope,
       reason: "OPS-36",
       intent: target,
+      body: {
+        to: [{ address: "reader@example.org" }],
+        content: { subject: "Report", text: "Ready" },
+      },
+    },
+    { action: "controls" },
+    { action: "pause", revision: "0", confirm: scope, reason: "OPS-104" },
+    {
+      action: "revoke",
+      revision: "0",
+      key: "b".repeat(64),
+      confirm: scope,
+      reason: "OPS-105",
+    },
+    { action: "find", id: "msg_" + "a".repeat(24) },
+    {
+      action: "trial",
       body: {
         to: [{ address: "reader@example.org" }],
         content: { subject: "Report", text: "Ready" },
@@ -235,6 +251,25 @@ const schema = {
   then: { required: ["operation"] },
   else: { not: { required: ["operation"] } },
 };
+// The archived test harness shares the internal envelope parser only.
+for (const group of schema.properties.command.anyOf) {
+  group.oneOf = group.oneOf.filter(
+    ({ properties: { action } }) =>
+      !(action.enum ?? [action.const]).every(templateAction),
+  );
+  for (const { properties } of group.oneOf) {
+    if (properties.action.const !== "applicationSave") continue;
+    const spec = properties.spec;
+    spec.required.push("apiVersion");
+    spec.properties.grants.maxItems = 0;
+    for (const key of ["day", "second", "monthlyMicros"])
+      delete spec.properties[key];
+  }
+}
+schema.if.properties.command.properties.action.enum =
+  schema.if.properties.command.properties.action.enum.filter(
+    (x) => !templateAction(x),
+  );
 const doc = {
   openapi: "3.1.0",
   info: { title: "HodeConnect private staff", version: "1.2.0" },

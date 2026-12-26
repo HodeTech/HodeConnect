@@ -1,5 +1,18 @@
 {
   "common": {
+    "errors": {
+      "400": "JSON, başlık ve sorgu parametrelerini kontrol edin.",
+      "401": "Kimliğin süresini ve iptal durumunu kontrol edin. Anahtarı günlüklerde paylaşmayın.",
+      "403": "Kapsam, bağlantı modu ve işlem yetkisini kontrol edin.",
+      "404": "Yolu, kapsamı ve aranan kaydın kimliğini kontrol edin.",
+      "409": "Gönderimde özgün anahtarla makbuzu sorgulayın. İptalde güncel durumu, şablonda son sürümü kontrol edin.",
+      "410": "Olay imlecinin süresi doldu. İzlenen iletileri ve bekleyen işlemleri uzlaştırın.",
+      "413": "İstek, kodlanmış ileti veya alıcı grubunun boyutunu küçültün.",
+      "415": "Gövdeyi UTF-8 ve application/json ile gönderin.",
+      "422": "İşaretli alanı, gönderici seçimini, dosya veya şablonun hazır olduğunu doğrulayın.",
+      "429": "Retry-After süresini bekleyin. Aynı gönderimi özgün anahtar ve gövdeyle deneyin.",
+      "503": "Bekleyin. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin."
+    },
     "authorization": "Sunucu kapsam ve yetki başlıklarını ekler. Ürün bağlantısında kendi kapsamınız ve mTLS zorunludur.",
     "trace": "Sorunları X-Request-Id ile izleyin. Alıcıları veya içeriği günlüğe yazmayın.",
     "help": [
@@ -178,6 +191,23 @@
       "description": "Karantinaya alır. Yalnız dosya yetkisi açıkken kullanılabilir.",
       "x-hodeconnect-console": {
         "hint": "Karantinaya alır. Yalnız dosya yetkisi açıkken kullanılabilir.",
+        "permission": "messages.write",
+        "fields": {
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
+    },
+    "assetStatus": {
+      "summary": "Ek durumunu sorgula",
+      "description": "Dosya içeriğini döndürmez. Yalnız ready durumunda kullanılabilir.",
+      "x-hodeconnect-console": {
+        "hint": "Dosya içeriğini döndürmez. Yalnız ready durumunda kullanılabilir.",
         "permission": "messages.write",
         "fields": {
           "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"

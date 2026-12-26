@@ -8,7 +8,8 @@ import {
   stateBinding,
 } from "../dist/src/platform/plan.js";
 import { z } from "zod";
-import { existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { trustedTool } from "./trusted-tool.mjs";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 let temp,
@@ -57,9 +58,7 @@ try {
   temp = mkdtempSync(join(tmpdir(), "hc-drift-"));
   const checked = join(temp, "approved.tfvars.json");
   writeFileSync(checked, JSON.stringify(raw), { mode: 0o600, flag: "wx" });
-  const tofu = existsSync("/usr/local/bin/tofu")
-    ? "/usr/local/bin/tofu"
-    : "/usr/bin/tofu";
+  const tofu = trustedTool("tofu");
   const options = {
     env: {
       PATH: "/usr/local/bin:/usr/bin:/bin",

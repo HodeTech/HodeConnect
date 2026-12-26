@@ -176,7 +176,7 @@ try {
   write(
     "099.sql",
     `create role hodeconnect login password '${password}' noinherit nosuperuser nobypassrls;
- grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
+ grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin) on hm_stream to hodeconnect;
  grant select,insert,update,delete on hm_message to hodeconnect;
  grant select,insert on hm_design, hm_rules to hodeconnect;
  grant select,insert,delete on hm_submission,hm_asset to hodeconnect;

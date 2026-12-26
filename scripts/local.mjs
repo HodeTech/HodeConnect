@@ -211,9 +211,29 @@ async function migrate(admin) {
     "set role hm_migrator;" +
       readFileSync("db/010.sql", "utf8") +
       readFileSync("db/011.sql", "utf8") +
-      readFileSync("db/012.sql", "utf8") +
       "\nreset role;",
   );
+  const messaging = readFileSync("db/012.sql", "utf8");
+  if (test) {
+    // Interrupt just before commit. The complete 011 installation must survive.
+    await assert.rejects(
+      admin.query(
+        "set role hm_migrator;" +
+          messaging.replace(/commit;\s*$/, "select 1/0;"),
+      ),
+      { code: "22012" },
+    );
+    await admin.query("rollback; reset role;");
+    assert.equal(
+      (
+        await admin.query(
+          "select to_regclass('public.hm_submission') as relation",
+        )
+      ).rows[0].relation,
+      null,
+    );
+  }
+  await admin.query("set role hm_migrator;" + messaging + "\nreset role;");
   if (test) {
     const legacy = await admin.query(
       "select initial_due,acknowledged_at,occurred_at,received_at from hm_message join hm_evidence using(scope) where scope='legacy'",
@@ -257,7 +277,7 @@ async function waitForDatabase(admin) {
 }
 async function createRoles(admin) {
   await admin.query(`create role hodeconnect login password '${rolePassword}' nosuperuser nobypassrls noinherit;
-  grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
+  grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin) on hm_stream to hodeconnect;
   grant select,insert,update,delete on hm_message to hodeconnect;
   grant select,insert on hm_design, hm_rules to hodeconnect;
  grant select,insert,delete on hm_submission,hm_asset to hodeconnect;
@@ -340,6 +360,8 @@ try {
   if (!stopping) {
     const registry = join(dir, "registry.json");
     const env = {
+      ...(messaging &&
+        process.env.HC_BENCH_ENFORCE === "1" && { HC_BENCH_ENFORCE: "1" }),
       PATH: process.env.PATH,
       HOME: process.env.HOME,
       HC_DB: `postgres://hodeconnect:${rolePassword}@127.0.0.1:${port}/postgres`,

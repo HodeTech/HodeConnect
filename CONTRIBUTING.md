@@ -2,6 +2,10 @@
 
 Start from [the active phase](docs/roadmap/README.md) and [engineering handbook](docs/engineering/README.md). Keep one task ID in each work item, implementation record and commit description. A change may advance several tasks when the deployment is inseparable.
 
+## Local setup
+
+Use Node 22.23.1, pnpm 12.18, Python 3.12, OpenSSL, a local Docker daemon and Chrome or Brave. Follow the [installation and local checks](docs/engineering/delivery.md) including `python3.12 -m venv .venv` and the hash-pinned Python dependencies. Activate the environment in each shell. Use `pnpm demo:portal` for synthetic delivery.
+
 ## Required documentation for a change
 
 | Change | Update together |

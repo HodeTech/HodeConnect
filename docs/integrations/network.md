@@ -116,7 +116,7 @@ if (rights.length !== 1 || rights[0] !== expectedRight ||
 
 Platform kayıtlı ürün kapsamına güncel, imzalı `check` bağını kurar. Bu kayıt uygulama kimliğini, geçerli sertifika ve anahtar eşleşmelerini ve izin verilen işlemleri tek sürümde toplar. Ürün sürecinin gerçekten kullanacağı cihazı, ağ alanını ve dosyaları kullan. Araç çalıştırılacaksa denetimden **önce** HodeConnect deposunda bağımlılıkları ve derlemeyi hazırla. Üretim imajına geliştirme araçları kurma. Aynı işlemleri ürünün kendi istemcisi de gerçekleştirebilir.
 
-`pnpm mail:check` ile `GET /v2/capabilities` yanıtında tam kapsamı, tek hakkı, sona erme zamanını ve politika revizyonunu kontrol et. `check` kipinde şablon okuma veya gönderim deneme. Etkinleştirmeden sonra `messages.write` ile göndereni, içerik seçeneklerini ve gerekiyorsa [yayınları](catalog.md) denetle.
+`pnpm mail:check` ile `GET /v2/capabilities` yanıtında tam kapsamı, tek hakkı, sona erme zamanını ve politika revizyonunu kontrol et. Özel ağdaki mTLS istemcisi birden fazla hak bildirilirse durur. Yerel birleşik örnekte birden çok hak bulunabilir. `check` kipinde yalnız keşif ve yetkili bağlantı denetimi açıktır. Şablon isteği ve gönderim 403 döner. Etkinleştirmeden sonra `messages.write` ile göndereni, içerik seçeneklerini ve gerekiyorsa [yayınları](catalog.md) denetle.
 
 ### B · Panelden başlatılan kontrol
 

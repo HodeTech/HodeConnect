@@ -25,7 +25,7 @@ export async function expire(t: Tx) {
 // An older event may follow a newer one when the wall clock moves backwards.
 // Only delete the contiguous eligible prefix, never skip over a retained row.
 export async function prune({ db, s, now, floor }: Tx) {
-  await db.query(
+  const assets = await db.query(
     `delete from hm_asset where scope=$1 and id in (
     select id from hm_asset where scope=$1 and expires<=$2 order by expires,id limit $3
   )`,
@@ -59,20 +59,22 @@ export async function prune({ db, s, now, floor }: Tx) {
     `with candidates as (
        select id, v2->>'submission' as grp from hm_message where scope=$1
        and state in ('delivered','bounced','complained','suppressed','failed','expired','cancelled')
-       and ((v2 is null and admitted<=$2) or (v2 is not null and admitted<=$4 and changed<=$4 and deadline<=$5
-         and not exists (select from hm_message x where x.scope=$1 and x.v2 is not null
+       and admitted<=$2 and changed<=$2 and deadline<=$4 and (v2 is null or not exists (select from hm_message x where x.scope=$1 and x.v2 is not null
            and x.v2->>'submission'=hm_message.v2->>'submission'
-           and (x.changed>$4 or x.deadline>$5 or x.admitted>$4 or x.state not in
-              ('delivered','bounced','complained','suppressed','failed','expired','cancelled')))))
+           and (x.changed>$2 or x.deadline>$4 or x.admitted>$2 or x.state not in
+              ('delivered','bounced','complained','suppressed','failed','expired','cancelled'))))
        order by admitted,id limit $3
      ), removed as (
-       delete from hm_submission where scope=$1 and created<=$4 and receipt->>'id' in (select grp from candidates)
+       delete from hm_submission where scope=$1 and created<=$2 and receipt->>'id' in (select grp from candidates)
        returning receipt->>'id' as grp
-     )
-     delete from hm_message where scope=$1 and
+     ), deleted as (delete from hm_message where scope=$1 and
        ((v2 is null and id in(select id from candidates where grp is null))
-       or (v2 is not null and v2->>'submission' in(select grp from removed)))`,
-    [s, new Date(+now - 30 * day), batch, cutoff, now],
+       or (v2 is not null and v2->>'submission' in(select grp from removed))) returning id)
+     select (select count(*)::int from deleted) as n, exists (
+       select from candidates c where grp is not null and not exists (
+         select from hm_submission h where scope=$1 and h.receipt->>'id'=c.grp
+       )) as orphan`,
+    [s, cutoff, batch, now],
   );
   await db.query(
     `delete from hm_submission where scope=$1 and intent in(
@@ -80,5 +82,11 @@ export async function prune({ db, s, now, floor }: Tx) {
       order by created,intent limit $3)`,
     [s, cutoff, batch],
   );
-  return { events: deleted.rows.length, messages: messages.rowCount ?? 0 };
+  if (messages.rows[0].orphan)
+    throw new Error("Missing submission receipt during retention");
+  return {
+    events: deleted.rows.length,
+    messages: messages.rows[0].n as number,
+    assets: assets.rowCount ?? 0,
+  };
 }

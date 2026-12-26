@@ -43,6 +43,7 @@ const elapsed = (start: number) => (performance.now() - start) / 1000;
 function readOperation(url: string) {
   if (url === "/v2/templates") return "templates";
   if (url === "/v2/capabilities") return "capabilities";
+  if (url.startsWith("/v2/assets/")) return "asset";
   if (url === "/v2/events") return "events";
   if (/^\/v2\/messages\/[^/]+$/.test(url)) return "status";
   return "other";
@@ -576,7 +577,11 @@ export class Observability {
       }
     });
   }
-  sweep(app: App, action: "resolved" | "events" | "messages", count: number) {
+  sweep(
+    app: App,
+    action: "resolved" | "events" | "messages" | "assets",
+    count: number,
+  ) {
     this.record(() => this.swept.inc({ ...labels(app), action }, count));
   }
   expect(app: App, task: Loop) {
@@ -607,6 +612,12 @@ export class Observability {
       const tag = labels(app);
       if (!s) {
         this.snapshotAt.set(tag, 0);
+        this.signals?.finish(
+          undefined,
+          "worker.error",
+          { ...tag, task: "snapshot" },
+          true,
+        );
         return;
       }
       // Invalidate before publishing. A recorder fault must never leave partial fresh data.

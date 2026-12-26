@@ -48,8 +48,10 @@ function permissions(role: Role): Record<string, Permissions> {
   if (role === "reports")
     return {
       message: [
-        "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline v2 template_id template_version",
+        "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline",
       ],
+      usage_message: ["*"],
+      stream: ["scope history_from"],
       rules: ["*"],
       evidence: ["scope message_id kind occurred_at received_at"],
       review: ["scope attempt"],
@@ -88,14 +90,21 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
       create,
       [
         "sequence",
-        api ? "catalog_generation catalog_digest payload_version" : "",
+        api
+          ? "catalog_generation catalog_digest payload_version messaging_revision messaging_pin"
+          : "",
         worker ? "floor" : "",
       ].join(" "),
     ],
     ...auxiliary(role, api, worker),
     submission: [read, create, "", worker],
     design: [read, create],
-    asset: [read, all ? "*" : upload, all ? "state" : "", worker],
+    asset: [
+      worker && !all ? "scope id state expires version created" : read,
+      all ? "*" : upload,
+      all ? "state" : "",
+      worker,
+    ],
     rules: [read, all ? "*" : ""],
     probe: api ? ["*", "", "opened completed"] : [],
     template_change: catalog,
@@ -202,7 +211,14 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
    where a.attrelid='public.hm_asset'::regclass and a.attname='state' and a.attnotnull
     and pg_get_expr(d.adbin,d.adrelid)=$state$'quarantine'::text$state$)
  and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
- and (select count(*)=21 and bool_and(
+ and (select count(*)=3 from pg_trigger where tgenabled='O' and (
+   (tgrelid='public.hm_message'::regclass and tgname='guard_delivery' and tgtype=27)
+   or (tgrelid in ('public.hm_asset'::regclass,'public.hm_submission'::regclass) and tgname='guard_cleanup' and tgtype=11)))
+ and (select count(*)=4 from pg_constraint where convalidated and conrelid in
+   ('hm_submission'::regclass,'hm_design'::regclass,'hm_rules'::regclass,'hm_asset'::regclass)
+   and conname in ('hm_receipt_shape','hm_definition_shape','hm_rule_shape','hm_asset_key'))
+ and exists(select from pg_index where indexrelid=to_regclass('public.hm_message_v2') and indisvalid and indisready)
+ and (select count(*)=22 and bool_and(
    not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')
    and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)
  and not exists(select 1 from relation r join pg_attribute a on a.attrelid=r.oid and a.attnum>0 and not a.attisdropped

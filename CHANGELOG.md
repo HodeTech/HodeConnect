@@ -9,6 +9,9 @@
 
 ### 27 December 2026 · M4e · PR 7 verification
 
+- **M4e-17 · [Review of the single API](docs/roadmap/phases/04e-messaging/review-7.md#review-67f8de0).** Revised the unreleased 012 migration, reporting privileges, queue compatibility checks and retention. Stop writers and follow the [upgrade procedure](docs/engineering/delivery.md). Reconcile old admissions before cutover. Private clients require new v2 identities. No automatic conversion or redirect.
+- Scoped asset status is available for the combined development sink. Portal changes protect invoice reconciliation, check live trial access, preserve drafts during conflicts and distinguish synthetic usage. The console and [contract](contracts/v2.openapi.json) identify the message used for tracking and document retry delays.
+
 - **M4e-16 · [Integration review](docs/roadmap/phases/04e-messaging/qualification.md#entegrasyon-rehberlerinin-doğrulanması).** Exercise the published multilingual template and shared-recipient examples against OpenAPI and local mTLS. Clarify probe, retention, cancellation and recovery behavior.
 
 - **M4e-08, M4e-17 · [PR 7 quality review](docs/roadmap/phases/04e-messaging/review-7.md#sonar-91).** Make the [v2 expiry requirement](docs/integrations/v2.md) explicit in validation and admission. Simplify rendering, routing, quota checks and staff reports. No new default lifetime, migration or role grant.
@@ -17,7 +20,7 @@
 
 - **M4e-01–17 · [PR 7 follow-up](docs/roadmap/phases/04e-messaging/review-7.md).** Enforce a 90-day v2 scheduling horizon, 128 envelopes and 2 MiB aggregate input per admission. Recheck timing after locks, normalize new recipient accounting, keep v1 retention and prune v2 groups together. Distinguish published content from drafts, audit template history, isolate synthetic trial, retain operation receipts and restrict finance access. Compare the exact portal asset set, keep trial intents stable across JSON formatting and use a verified absolute pnpm executable for the release build. Refresh [integration guidance](docs/integrations/v2.md), schemas, image checks, monitoring, [012 upgrade and manual signing](docs/engineering/delivery.md). Review mixed-scope tag reconciliation and changed pre-release 012 checksum before upgrading.
 
-- **M4e-01–03, M4e-08–11.** Applications can discover their [v2 capabilities](docs/integrations/v2.md), submit their own text or HTML, select an authorized sender, schedule delivery and reconcile each recipient after a lost response. Existing v1 clients keep their contract.
+- **M4e-01–03, M4e-08–11.** Applications can discover their [v2 capabilities](docs/integrations/v2.md), submit their own text or HTML, select an authorized sender, schedule delivery and reconcile each recipient after a lost response.
 - **M4e-04–07.** The optional [template library](docs/integrations/template-library.md) supports scoped versions, language variants, parameters, preview, publication and withdrawal. Uploaded files require independent scanning. SES file delivery remains disabled.
 - **M4e-12–15.** [Staff](docs/runbooks/staff.md#m4e) can compare application and template usage over time, distinguish direct mail and configure optional warnings and quotas. Each product has its own private connection plan.
 - **M4e-16, M4e-17.** [Local qualification](docs/roadmap/phases/04e-messaging/qualification.md#yerel-sonuçlar) covers two clients, isolated recovery and a mixed reporting workload. For the [upgrade](docs/engineering/delivery.md#m4e-17--upgrade-from-service-011-and-staff-004), apply service 012 after staff 004 at position 16, reapply all grants and retain keys for unexpired assets. Production activation and provider qualification remain open.

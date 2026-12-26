@@ -3,7 +3,8 @@ begin;
 grant select,insert on hm_submission,hm_design to hm_api;
 grant select,insert(scope,id,expires,payload,version,created) on hm_asset to hm_api;
 grant select on hm_rules to hm_api,hm_worker;
-grant select on hm_design,hm_asset to hm_worker;
+grant select on hm_design to hm_worker;
+grant select(scope,id,state,expires,version,created) on hm_asset to hm_worker;
 grant select,delete on hm_submission to hm_worker;
 grant delete on hm_asset to hm_worker;
 grant select(v2) on hm_message to hm_api;
@@ -24,7 +25,7 @@ grant update(state,changed,revision,payload) on hm_message to hm_api,hm_inbox;
 grant execute on function hm_check to hm_api,hm_worker;
 grant execute on function hm_trust,hm_publish,hm_budget to hm_api;
 
-grant insert,update(catalog_generation,catalog_digest,payload_version) on hm_stream to hm_api;
+grant insert,update(catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin) on hm_stream to hm_api;
 grant select(intent,fingerprint,content_pin,content_revoked),insert,update(content_revoked) on hm_message to hm_api;
 grant select on hm_event,hm_suppression to hm_api;
 grant insert on hm_catalog_revision,hm_key to hm_api;

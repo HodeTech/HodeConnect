@@ -25,11 +25,26 @@ library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text()
 validate(library)
 v2 = json.loads((root / "contracts/v2.openapi.json").read_text())
 validate(v2)
+for path, methods in v2["paths"].items():
+    for op in methods.values():
+        for code, response in op["responses"].items():
+            if "$ref" in response:
+                response = v2["components"]["responses"][response["$ref"].split("/")[-1]]
+            if not response.get("description", "").strip():
+                raise ValueError(f"Missing explanation on {path} {code}")
+            if code == "429" and response["headers"]["Retry-After"].get("required") is not True:
+                raise ValueError(f"Missing delay on {path}")
+        if "429" not in op["responses"]:
+            raise ValueError(f"Missing throttling contract on {path}")
 # Use the same Unicode category semantics as the JS validator for IDNs.
 def address_pattern(validator, pattern, value, schema):
     if r"\p{L}" in pattern and isinstance(value,str):
         local, _, host = value.partition("@")
-        if not re.fullmatch(r"[\x21-\x3f\x41-\x7e]+", local) or not host or any(unicodedata.category(c)[0] not in "LMN" and c not in ".-" for c in host):
+        # Translate the Unicode property classes to safe ASCII placeholders
+        # and retain the contract's dot, hyphen and local-part constraints.
+        normalized = "".join("x" if unicodedata.category(c)[0] in "LMN" else c for c in host)
+        ascii_pattern = pattern.replace(r"\p{L}\p{M}\p{N}", "a-zA-Z0-9")
+        if not re.fullmatch(ascii_pattern, local + "@" + normalized, re.ASCII):
             yield ValidationError("Invalid address")
         return
     yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, value, schema)
@@ -50,6 +65,12 @@ for path, endpoint in v2["paths"].items():
         for example in media.get("examples", {}).values():
             check_v2_example(media["schema"]["$ref"].split("/")[-1], example["value"])
 
+for guide in ("docs/roadmap/uptimefinch.md","docs/roadmap/relavium.md",
+              "docs/roadmap/phases/04d-application-access/qualification.md","docs/pilot.md"):
+    if re.search(r"(?:GET|POST|PUT|DELETE) /v1/|pnpm mail:check +(?!-)[a-zA-Z]", (root / guide).read_text()):
+        raise ValueError(f"Closed operation in {guide}")
+if "Existing v1 clients keep their contract" in (root / "CHANGELOG.md").read_text():
+    raise ValueError("Outdated compatibility promise")
 guides = root / "docs/integrations"
 for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.md",
              root / "docs/application-api.md", root / "docs/README.md"]:

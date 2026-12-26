@@ -11,7 +11,7 @@ For [v2](integrations/v2.md), the managed content option requires a separate sin
 
 ```sql
 REVOKE UPDATE ON hm_stream FROM hodeconnect;
-GRANT SELECT, INSERT, UPDATE(sequence,floor,catalog_generation,catalog_digest,payload_version) ON hm_stream TO hodeconnect;
+GRANT SELECT, INSERT, UPDATE(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin) ON hm_stream TO hodeconnect;
 GRANT SELECT, INSERT, UPDATE, DELETE ON hm_message TO hodeconnect;
 GRANT SELECT, INSERT, DELETE ON hm_event TO hodeconnect;
 GRANT SELECT, INSERT ON hm_design, hm_rules TO hodeconnect;
@@ -32,7 +32,7 @@ GRANT EXECUTE ON FUNCTION hm_safety, hm_lock_limits, hm_reserve, hm_resolve TO h
 
 ## Isolated process mode
 
-The grants above are for the combined development identity. For separate identities use the [private service runbook](runbooks/private.md) with [role grants](../db/roles.sql), one protected database file per process, versioned payload keys, mTLS, an epoch and a short route lease. The six [HTTP operations](application-api.md) share the same application scope checks. Client certificates and bearer tokens must identify the same registered application.
+The grants above are for the combined development identity. For separate identities use the [private service runbook](runbooks/private.md) with [role grants](../db/roles.sql), one protected database file per process, versioned payload keys, mTLS, an epoch and a short route lease. The [v2 HTTP operations](application-api.md) share the same application scope checks. Client certificates and bearer tokens must identify the same registered application.
 
 ## Registry
 

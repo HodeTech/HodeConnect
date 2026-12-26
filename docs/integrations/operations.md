@@ -43,15 +43,15 @@ HodeConnect’in [v2](../../contracts/v2.openapi.json) hata zarflarında `code`,
 | --- | --- | --- |
 | DNS, rota veya TCP hatası | İstek gönderilip gönderilmediği kesinleşmediyse belirsiz kabulü koru. Yeni işçi sayısını artırma | Ağ ekibi [özel yolu](network.md) doğrular. Okuma testiyle kademeli dön |
 | TLS güven, ad veya sertifika hatası | İlgili bağlantıyı durdur. Doğrulamayı gevşetme | Platform ve ürün aynı güven paketini ve doğru kimliği teyit eder |
-| `400`, `413`, `415`, `422` | Başlıkları, boyutu, JSON biçimini, süreyi ve keşfedilen şemayı incele. Hatalı işi ayır | Ürün ekibi sözleşme testini düzeltir. Aynı anahtarla değiştirilmiş istek yollama |
+| `400`, `413`, `415`, aşağıda ayrılmayan `422` | Başlıkları, boyutu, JSON biçimini, süreyi ve keşfedilen şemayı incele. Hatalı işi ayır | Ürün ekibi sözleşme testini düzeltir. Aynı anahtarla değiştirilmiş istek yollama |
 | `401`, `403` | İlgili kimliğin tekrarlarını durdur. Kapsamı, eşleşmeyi, süreyi, göndericiyi ve yayın iznini denetle | Platform izin veya yapılandırmayı düzeltir. Yetkili keşif sonrası yalnız hâlâ uygun işleri sürdür |
 | `404` | Kaynak bulunamıyor veya bu kapsamda görülemiyor. Başka bir uygulamanın anahtarını deneme | Ürün ekibi kendi eşlemesini ve saklama dönemini araştırır. Yeni mesaj oluşturma |
 | `409 conflict` | Gönderimde aynı anahtarla değişen içeriği ayır. Yönetimde ad çakışması, kapasite veya geçersiz geçişi incele. Denetimde makbuzu kontrol et | İlgili işlem sahibi kalıcı kayıtla karşılaştırır. İptal için `too_late` davranışı geçerli |
 | `410 cursor_expired` | Normal tüketimi durdur. İzlenen tüm kimlikleri ayrı durum okuyucusuyla sorgula, tutulan olayları örtüşerek oku | [Olay kurtarması](events.md) sonrası boşlukları ve bekleyen eylemleri karşılaştır |
 | `409 cancelled`, `too_late` | Engellenmiş bir niyeti açma. Geç iptalde sonucu durum ve olaylarla uzlaştır | Ürün ve operasyon, aktarılmış alıcıları ayrı izler |
 | `409 contract_changed` | Taslakta mevcut sözleşmenin sınıfı veya değişken şeması değiştirilmiş. Yalnız revizyonu güncellemek sorunu çözmez | Editör mevcut sözleşmeyi korur veya kullanılmamış bir `contractVersion` ile yeni taslağı `revision: 0` üzerinden başlatır |
-| `422 locale_unavailable`, `template_unavailable`, `sender_unavailable` | Dil, etkin yayın ve gönderici eşleşmesini incele. Şablon hatasında otomatik şablonsuz gönderime geçme | Ürün uygun kayıt ve sürümü doğrular |
-| `422 invalid_asset`, `asset_unavailable` | Tür, süre, kapsam ve tarama durumunu incele | Uygunluk doğrulanmadan ekli veya eksik ileti gönderme |
+| `422 locale_unavailable`, `template_unavailable`, `sender_unavailable` | Dil, etkin yayın ve gönderici eşleşmesini incele. Şablon hatasında otomatik şablonsuz gönderime geçme | Özgün istek hâlâ geçerliyse ve kullanılabilirlik geri geldiyse aynı anahtar ve aynı gövdeyle yeniden dene |
+| `422 invalid_asset`, `asset_unavailable` | Tür, süre, kapsam ve [dosya durumunu](v2.md) incele. Karantina çözülünce süre uygunsa aynı isteği ve anahtarı kullan | Uygunluk doğrulanmadan ekli veya eksik ileti gönderme |
 | `422 quota_request_too_large` | İstek etkin sınıra sığmıyor. Otomatik bölme veya tekrar yapma | Yönetici etkin kabul ve maliyet kurallarını inceler |
 | `429 quota_exceeded` | Kural penceresi dolu. `Retry-After` süresini bekle | İşçi yalnız hâlâ izinli ve geçerli işi aynı anahtarla tekrarlar |
 | `409` şablon revizyon çakışması | Yerel taslağı koruyup güncel revizyonu oku | Editör farkı inceler ve bilinçli olarak tekrar kaydeder |

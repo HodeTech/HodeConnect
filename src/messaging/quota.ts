@@ -125,7 +125,7 @@ function windowOf(t: Tx, r: Rule) {
   const where = (time: string) => time + (rolling ? ">" : ">=") + start;
   const filter =
     dimensionsSql + " @> $" + params.push(dimension(r)) + "::jsonb";
-  return { params, where, filter };
+  return { params, where, filter, start };
 }
 
 // The newest occupied slots decide when *all* recipients fit, even after
@@ -163,7 +163,7 @@ async function admissionWait(t: Tx, r: Rule, recipients: string[]) {
         `
        select instant from (select generate_series(
          date_trunc('minute',$1::timestamptz)+interval '1 minute',
-         $2::timestamptz,interval '1 minute') instant) candidates
+         least($2::timestamptz,$1::timestamptz+interval '26 hours'),interval '1 minute') instant) candidates
        where mod(extract(hour from instant at time zone $3)::int +24-$4::int,24) >= $5::int
        limit 1`,
         [t.now, new Date(until), zone, from, (stop + 24 - from) % 24],
@@ -227,6 +227,18 @@ export async function quota(
   let retry = 0;
   for (const r of parse(rules, row.rules)) {
     if (r.mode !== "enforce" || !match(r, meta, t.now)) continue;
+    if (t.catalog.history_from && !r.direct && !r.key) {
+      const { params, start } = windowOf(t, r);
+      const { rows } = await t.db.query(
+        "select " + start + " as boundary, $1::text as scope",
+        params.slice(0, -1),
+      );
+      const coverage =
+        +t.catalog.history_from -
+        (r.measure === "accepted" ? 30 * 86400000 : 0);
+      if (+rows[0].boundary < coverage)
+        throw new Problem(503, "unavailable", undefined, 60);
+    }
     if (cost === undefined) {
       retry = Math.max(retry, await ruleWait(t, r, recipients, admission));
     } else if (r.measure !== "accepted") {

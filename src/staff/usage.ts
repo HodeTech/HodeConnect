@@ -19,6 +19,7 @@ export const period = z.strictObject({
   zone,
   basis: z.enum(["admitted", "sent", "activity"]),
   interval: z.enum(["hour", "day", "week", "month"]),
+  delivery: z.enum(["synthetic", "provider"]).optional(),
   mode: z.enum(["direct", "template", "legacy"]).optional(),
   key: z
     .string()
@@ -136,14 +137,22 @@ async function counters(db: PoolClient, list: Rule[]) {
     recipient: !!r.recipient,
     ...r.period,
   }));
-  const { rows } = await db.query<{ used: string; at_time: Date }>(
-    `select now() at_time, public.hm_rule_usage(filters,measure,recipient,seconds,calendar,zone) as used
+  const { rows } = await db.query<{
+    used: string;
+    at_time: Date;
+    partial: boolean;
+  }>(
+    `select now() at_time,coalesce(
+       case when seconds is not null then now()-make_interval(secs=>seconds) else date_trunc(calendar,now(),zone) end
+       < (select history_from from hm_stream where scope=current_setting('hodeconnect.scope',true))-
+       case when measure='accepted' then interval '720 hours' else interval '0' end,false) as partial,
+    public.hm_rule_usage(filters,measure,recipient,seconds,calendar,zone) as used
     from jsonb_to_recordset($1::jsonb) as x(ord int,filters jsonb,measure text,
     recipient boolean,seconds int,calendar text,zone text) order by ord`,
     [JSON.stringify(params)],
   );
   return list.map((r, i) => {
-    const { used, at_time } = rows[i]!;
+    const { used, at_time, partial } = rows[i]!;
     const active = match(
       r,
       {
@@ -159,6 +168,7 @@ async function counters(db: PoolClient, list: Rule[]) {
     return {
       ...r,
       used,
+      ...(partial && !r.direct && !r.key && { incomplete: true }),
       active,
       reached: active && BigInt(used) >= BigInt(r.limit),
     };
@@ -193,6 +203,7 @@ async function series(
   // A late or repeated event is still bucketed by the first occurrence.
   const candidateFilter = activity
     ? `union all select id from hm_message where scope=$1 and ${range("admitted")}
+     union all select id from hm_usage_message where scope=$1 and ${range("sink_delivery")}
      union all select message_id from hm_evidence where scope=$1 and ${range("occurred_at")}
      union all select message_id from hm_evidence where scope=$1 and occurred_at is null and ${range("received_at")}`
     : "and outcome='debit'";
@@ -210,11 +221,11 @@ async function series(
     : "group by grouping sets((),(bucket),(mode,family,contract,content,sender,locale)) order by level desc,bucket,mode,family,contract,content,sender,locale limit 3300";
   const sql = `with facts as (
  select m.id, m.v2->>'submission' intent,m.state,m.admitted,${dimensionsSql} d,m.template_id,m.template_version,
- l.sent, l.attempts,l.debit,l.held,e.delivered,e.bounced,e.complained,
+ l.sent, l.attempts,l.debit,l.held,coalesce(e.delivered,m.sink_delivery) delivered,e.bounced,e.complained,
  e.has_delivery,e.has_bounce,e.has_complaint,e.has_suppression,
  (e.uncertain or l.disputed or (l.sent is null and (e.has_delivery or e.has_bounce or e.has_complaint or m.state in ('delivered','bounced','complained')))) uncertain,
  ${first} as anchor
- from hm_message m ${candidates} cross join lateral (
+ from hm_usage_message m ${candidates} cross join lateral (
  select min(a.created) filter(where outcome='debit') sent,
  count(*) attempts,
  sum(micros) filter(where outcome='debit') debit,
@@ -223,9 +234,9 @@ async function series(
  from hm_ledger a where a.scope=m.scope and a.message_id=m.id
  ) l cross join lateral (
  select min(occurred_at) filter(where kind='delivered') delivered,
- min(occurred_at) filter(where kind='hard_bounce') bounced,
+ min(occurred_at) filter(where kind in ('hard_bounce','soft_bounce')) bounced,
  min(occurred_at) filter(where kind='complaint') complained,
- bool_or(kind='delivered') has_delivery,bool_or(kind='hard_bounce') has_bounce,
+ bool_or(kind='delivered') has_delivery,bool_or(kind in ('hard_bounce','soft_bounce')) has_bounce,
  bool_or(kind='complaint') has_complaint,bool_or(kind='suppressed') has_suppression,
  bool_or(occurred_at is null or received_at is null) uncertain from hm_evidence
  where scope=m.scope and message_id=m.id
@@ -274,6 +285,7 @@ async function series(
     q.interval,
     q.zone,
     {
+      delivery: q.delivery,
       mode: q.mode,
       senderProfile: q.senderProfile,
       resolvedLocale: q.locale,
@@ -282,12 +294,29 @@ async function series(
     q.key ?? null,
     q.contentVersion ?? null,
   ]);
+  // An older cleanup may have removed the dimensions for an in-range
+  // ledger or feedback entry. A filtered total cannot account for such rows.
+  const incomplete =
+    q.basis !== "admitted" &&
+    (
+      await db.query(
+        `select exists(select from (select message_id from hm_ledger where scope=$1 and ` +
+          range("created") +
+          ` ` +
+          candidateFilter +
+          `) recent
+       where not exists(select from hm_message m where scope=$1 and m.id=recent.message_id)) as missing`,
+        [s, q.start, q.end],
+      )
+    ).rows[0].missing;
   return {
     total: rows[0],
     series: rows.filter((r) => r.level === 2),
     items: rows.filter((r) => r.level === 1).slice(0, 2500),
     partial:
-      rows[0]?.undated || rows.filter((r) => r.level === 1).length > 2500,
+      incomplete ||
+      rows[0]?.undated ||
+      rows.filter((r) => r.level === 1).length > 2500,
   };
 }
 export async function usage(
@@ -314,7 +343,19 @@ export async function usage(
     ).rows[0]?.at;
     if (!asOf) throw new Denied(422, "zone");
     const admin = role === "admin";
-    const earliest = new Date(+asOf - 30 * 86400000);
+    const {
+      rows: [stream],
+    } = await db.query("select history_from from hm_stream where scope=$1", [
+      s,
+    ]);
+    const earliest = new Date(
+      Math.max(
+        +asOf - 30 * 86400000,
+        stream?.history_from
+          ? +stream.history_from - (q.basis === "admitted" ? 30 * 86400000 : 0)
+          : -Infinity,
+      ),
+    );
     const report = await series(db, s, q, role, totalsOnly);
     const history =
       admin && !totalsOnly

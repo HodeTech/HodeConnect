@@ -1,6 +1,8 @@
 # İçerik, çoklu dil ve şablon yönetimi
 
-**M4e-04…07 · Tasarım.** [Faz](README.md) · [Gönderim örnekleri](delivery.md) · [Mevcut v1 editörü](../../../integrations/template-library.md). Hedef, tasarımcı ve sunucu geliştiricisinin aynı çıktıyı üretebilmesidir.
+> **27 Aralık 2026 · Tasarım ve uygulama geçmişi.** Bağlantı için [güncel REST v2 rehberini](../../../integrations/v2.md) kullanın. Önceki uyumluluk hedefleri ve deneyler etkin ürün yolları değildir.
+
+**M4e-04…07 · Tasarım.** [Faz](README.md) · [Gönderim örnekleri](delivery.md) · [Şablon yönetimi](../../../integrations/template-library.md). Hedef, tasarımcı ve sunucu geliştiricisinin aynı çıktıyı üretebilmesidir.
 
 Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar. Kullanım için [güncel sözleşme](../../../integrations/v2.md) ve [yerel kanıtlar](qualification.md#yerel-sonuçlar) esas alınır.
 

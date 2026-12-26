@@ -80,12 +80,11 @@ export async function claim(
   if (!r) return;
   if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))) {
     await move(t, r, "suppressed", "policy");
-    return;
+    return { revoked: true };
   }
   if (!r.payload || r.content_revoked) {
     await move(t, r, "failed", "policy");
-    if (r.content_revoked) return { revoked: true };
-    return;
+    return { revoked: true };
   }
   const attempt = opaque("att");
   // Key or integrity failures abort the transaction. Only a deciphered, incompatible
@@ -95,11 +94,11 @@ export async function claim(
     if (!(await verifyGate(t, app, t.epoch))) return;
     if (t.now >= r.deadline) {
       await move(t, r, "expired", "expiry");
-      return;
+      return { revoked: true };
     }
   }
   const mail = await prepareMail(t, app, vault, r, r.payload, attempt);
-  if (!mail) return;
+  if (!mail) return { revoked: true };
   return reserveMail(t, app, r, mail, maxBytes, clock, attempt);
 }
 async function nextJob(
@@ -139,13 +138,15 @@ async function nextJob(
   if (target !== undefined) filter += " and id=$" + params.push(target);
   else if (after)
     filter +=
-      " and (priority,due,id)>($" +
+      " and (priority<$" +
       params.push(after.priority) +
+      " or (priority,due,id)>($" +
+      params.length +
       ",$" +
       params.push(after.due) +
       "::timestamptz,$" +
       params.push(after.id) +
-      ")";
+      "))";
   return (
     await db.query<Job>(
       `select ${columns},priority,due::text as order_due,v2,payload_version,payload,route,evidence_route,recipient,template_id,template_version,base_pin,content_pin,content_revoked,safety_tags,secondary from hm_message m where scope=$1 and state=any($2)
@@ -322,7 +323,7 @@ async function reserveMail(
   const bytes = encodedBytes(mail);
   if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
     await move(t, r, "failed", "policy");
-    return;
+    return { revoked: true };
   }
   // All addresses in this profile share its registered sender budget.
   const limits = capacity(app, r.v2 ? mail.from.address : app.from[r.profile]!);
@@ -333,7 +334,7 @@ async function reserveMail(
     Object.values(limits.limits).some((c) => cost > c.monthlyMicros)
   ) {
     await move(t, r, "failed", "policy");
-    return;
+    return { revoked: true };
   }
   if (!(await lockCapacity(t, app, limits, clock))) return;
   const position: Position = {
@@ -346,7 +347,7 @@ async function reserveMail(
     return capacityWait;
   if (t.now >= r.deadline) {
     await move(t, r, "expired", "expiry");
-    return;
+    return { revoked: true };
   }
   if (t.now < r.due) return capacityWait;
   if (app.messaging) {

@@ -356,6 +356,7 @@ function messageActions(data) {
     { id: r.messageId, state: r.state },
   ]) ?? [["Mesaj", data]];
   let selected = choices[0][1];
+  el("messageId").value = selected.id;
   if (choices.length > 1) {
     const picker = node("select", "");
     picker.setAttribute("aria-label", "İzlenecek alıcı");
@@ -389,6 +390,8 @@ function showError(status, data, headers) {
   }
   if (status < 400) return warn();
   let message = help ?? "İstek tamamlanamadı.";
+  if (data.code) message += " · " + data.code;
+  if (data.requestId) message += " · " + data.requestId;
   if (data.field) message += " Alan · " + data.field;
   if (headers["retry-after"])
     message += " " + headers["retry-after"] + " saniye bekle.";
@@ -608,7 +611,7 @@ async function sendRequest(followup) {
         ),
       ),
     );
-    if (response.status === 202) el("messageId").value = data.id;
+
     show({
       checks: forms.check(applied.program, {
         status: response.status,
@@ -755,6 +758,14 @@ function buildOperations() {
       if (entry.operationId && entry["x-hodeconnect-console"])
         ops.set(entry.operationId, {
           ...entry,
+          responses: Object.fromEntries(
+            Object.entries(entry.responses).map(([status, value]) => [
+              status,
+              value.$ref
+                ? model.spec.components.responses[value.$ref.split("/").at(-1)]
+                : value,
+            ]),
+          ),
           parameters: [
             ...(methods.parameters ?? []),
             ...(entry.parameters ?? []),

@@ -79,4 +79,4 @@ Aynı adımdaki görevleri birlikte incele. Her görev için ayrı yayın gerekm
 
 **M4c-03, M4c-08, M4c-09 · 25 Aralık 2026.** [Tek yetkili işletim seçeneği](../04d-application-access/production.md#tek-yetkili-işletim) ayrı bir imzalı planla etkinleştirilebilir. Varsayılan iki imza koşulu korunur.
 
-**26 Aralık 2026 · [PR 7 takibi](../04e-messaging/review-7.md).** [İmaj provası](delivery.md) M4e ile birlikte on portal dosyasını içerik ve türleriyle karşılaştırır.
+**26 Aralık 2026 · [PR 7 takibi](../04e-messaging/review-7.md).** [İmaj provası](delivery.md) M4e ile birlikte dokuz portal dosyasını içerik ve türleriyle karşılaştırır.

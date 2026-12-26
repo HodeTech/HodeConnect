@@ -23,3 +23,13 @@ dist/
 *.snapshot
 *.dump
 *.tar.gz
+database.json
+database.pending*
+staging.json
+review.sha256
+intake.json
+secret
+token
+*.jsonl
+*.audit
+registry.json

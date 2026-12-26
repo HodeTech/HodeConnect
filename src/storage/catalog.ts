@@ -1,3 +1,4 @@
+import { fingerprint } from "../platform/plan.js";
 import type { Tx } from "./transaction.js";
 import { scope, type App } from "../access/registry.js";
 import { artifacts, catalogDigest, retainedPins } from "../messages/catalog.js";
@@ -5,21 +6,26 @@ import { Problem } from "../messages/model.js";
 
 export interface CatalogState {
   payload_version: number;
+  messaging_revision: string;
+  messaging_pin: string | null;
+  history_from: Date | null;
   catalog_generation: number;
   catalog_digest: string | null;
 }
 // The validated registry is JSON. Cache only deeply frozen process-local
 // profiles, so an idle worker never serializes the whole catalog on every poll.
 const sealed = new WeakMap<App, string>();
+const policies = new WeakMap<App, string>();
 function freeze(value: unknown) {
   if (value === null || typeof value !== "object") return;
   for (const child of Object.values(value)) freeze(child);
   Object.freeze(value);
 }
 export function sealCatalogProfile(app: App) {
-  if (!app.catalog) return;
+  if (!app.catalog && !app.messaging) return;
   freeze(app);
-  sealed.set(app, digest(app)!);
+  if (app.catalog) sealed.set(app, digest(app)!);
+  if (app.messaging) policies.set(app, messagingPin(app)!);
 }
 function digest(app: App) {
   if (!app.catalog) return null;
@@ -35,7 +41,17 @@ function digest(app: App) {
     )
   );
 }
+function messagingPin(app: App) {
+  return app.messaging
+    ? (policies.get(app) ??
+        fingerprint([app.route, app.messaging, !!app.catalog]))
+    : null;
+}
 export function ensureCurrent(t: Tx, app: App) {
+  if (t.catalog.messaging_pin !== messagingPin(app))
+    throw new Problem(503, "unavailable");
+  // A drained catalog remains archived, never reset its high-water mark.
+  if (app.messaging && !app.catalog) return;
   if (
     t.catalog.catalog_generation !== (app.catalog?.generation ?? 0) ||
     t.catalog.catalog_digest !== digest(app)
@@ -46,6 +62,31 @@ export function ensureCurrent(t: Tx, app: App) {
 // The application stream lock orders activation, admission and the last
 // reversible step before handoff. An old process cannot downgrade a scope.
 export async function activate(t: Tx, app: App) {
+  const pin = messagingPin(app);
+  if (pin !== t.catalog.messaging_pin) {
+    if (
+      !app.messaging ||
+      app.messaging.revision <= Number(t.catalog.messaging_revision)
+    )
+      throw new Error("Stale messaging policy revision");
+    if (
+      !app.catalog &&
+      (
+        await t.db.query(
+          "select 1 from hm_message where scope=$1 and v2 is null and state in ('queued','scheduled','retry_wait','dispatching','unknown','delayed','submitted') limit 1",
+          [t.s],
+        )
+      ).rowCount
+    )
+      throw new Error(
+        "Drain and reconcile prior messages before removing the catalog",
+      );
+    await t.db.query(
+      "update hm_stream set messaging_revision=$2,messaging_pin=$3 where scope=$1",
+      [t.s, app.messaging.revision, pin],
+    );
+    t.catalog.messaging_pin = pin;
+  }
   if (!app.catalog || app.catalog.generation <= t.catalog.catalog_generation) {
     ensureCurrent(t, app);
     return;

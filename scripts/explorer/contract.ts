@@ -37,6 +37,7 @@ export function consoleFiles(api: string, editing: boolean) {
     const spec = consoleContract(readFileSync(contract, "utf8"));
     if (path === "/openapi.yaml") return ["application/yaml", stringify(spec)];
     delete spec.paths["/v2/assets"];
+    delete spec.paths["/v2/assets/{assetId}"];
     if (!editing) delete spec.paths["/v2/template-library"];
     return ["application/json", JSON.stringify({ api, spec })];
   };

@@ -118,8 +118,8 @@ export function tasks(ui, view, user, navigate) {
     root.classList.add("mail-report");
     root.children[2].className = "caption";
     if (!finance && d.summary) appendSummary(root, d);
-    if (finance || user.role === "operations") appendCosts(root, d, finance);
-    else
+    if (finance) appendCosts(root, d, finance);
+    else if (user.role === "admin")
       root.append(
         button(t("Finans ayrıntılarını aç", "Open finance"), () =>
           navigate("finance", true),
@@ -136,8 +136,12 @@ export function tasks(ui, view, user, navigate) {
       stale: t("Güncel değil", "Stale"),
     };
     const tag =
-      user.provider === "ses-sandbox" || user.provider === "ses-test"
-        ? t("Amazon SES · Gerçek test · ", "Amazon SES · Real test · ")
+      d.simulator ||
+      user.provider === "ses-sandbox" ||
+      user.provider === "ses-test"
+        ? d.simulator
+          ? t("Amazon SES · Simülatör · ", "Amazon SES · Simulator · ")
+          : t("Amazon SES · ", "Amazon SES · ")
         : "";
     root.append(
       el("p", tag + t("Olay akışı · ", "Feed · ") + feeds[d.feed], "tag"),

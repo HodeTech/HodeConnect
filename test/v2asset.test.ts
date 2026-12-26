@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Pool } from "pg";
 import { Vault } from "../src/access/vault.js";
 import { scope, type App } from "../src/access/registry.js";
+import { checkAssetMode } from "../src/runtime.js";
 import { upload, files } from "../src/messaging/library.js";
 import type { Tx } from "../src/storage/transaction.js";
 
@@ -42,6 +43,10 @@ test("M4e-06 | asset key, type, availability and combined transport size", async
   };
   const c = { app, key: app.credentials[0]! },
     s = scope(app);
+  checkAssetMode(app, false, "all");
+  for (const mode of ["api", "worker", "intake"] as const)
+    assert.throws(() => checkAssetMode(app, false, mode), /combined/);
+  assert.throws(() => checkAssetMode(app, true, "all"), /combined/);
   const pool = new Pool({ connectionString: process.env.HC_DB! });
   const db = await pool.connect();
   try {
@@ -57,6 +62,9 @@ test("M4e-06 | asset key, type, availability and combined transport size", async
       catalog: {
         payload_version: 0,
         catalog_generation: 0,
+        messaging_revision: "0",
+        messaging_pin: null,
+        history_from: null,
         catalog_digest: null,
       },
       now: new Date(),
@@ -84,6 +92,23 @@ test("M4e-06 | asset key, type, availability and combined transport size", async
       ),
       { status: 503 },
     );
+    for (const invalid of [
+      { data: Buffer.from("wrong%%EOF").toString("base64") },
+      { data: Buffer.from("%PDF-missing-end").toString("base64") },
+      { type: "image/png", name: "sample.png" },
+      { name: "../sample.pdf" },
+      { expiresAt: t.now.toISOString() },
+      { expiresAt: new Date(+t.now + 91 * 86400000).toISOString() },
+    ])
+      await assert.rejects(upload(t, c, vault, { ...file, ...invalid }), {
+        status: 422,
+      });
+    app.messaging!.assetStorageBytes = 1;
+    await assert.rejects(upload(t, c, vault, file), {
+      status: 503,
+      field: "/data",
+    });
+    delete app.messaging!.assetStorageBytes;
     const refs = [];
     for (let i = 0; i < 6; i++)
       refs.push({ assetId: (await upload(t, c, vault, file)).assetId });

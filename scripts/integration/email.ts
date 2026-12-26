@@ -277,6 +277,7 @@ export function createMailClient({ origin, scope, token, tls }: Config) {
         cursor.test(x.nextCursor) &&
         Array.isArray(x.items) &&
         x.items.length <= limit &&
+        new Set(x.items.map((item) => item.eventId)).size === x.items.length &&
         x.items.every(
           (item) =>
             typeof item.eventId === "string" &&

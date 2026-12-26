@@ -52,6 +52,11 @@ export async function usage(ui, user) {
     ].map((z) => [z, z]),
     t("Saat dilimi", "Time zone"),
   );
+  const delivery = options(t("Teslimat yolu", "Delivery route"), [
+    ["", "Tümü · eski kayıtlar dahil", "All · includes older records"],
+    ["synthetic", "Sentetik", "Synthetic"],
+    ["provider", "Sağlayıcı", "Provider"],
+  ]);
   const unit = options(t("Çözünürlük", "Interval"), [
     ["day", "Gün", "Day"],
     ["hour", "Saat", "Hour"],
@@ -92,6 +97,9 @@ export async function usage(ui, user) {
     senderProfile: sender,
   }))
     node.dataset.field = field;
+  key.maxLength = 96;
+  sender.maxLength = 64;
+  locale.maxLength = 255;
   contract.min = edition.min = "1";
   const syncMode = () => {
     key.disabled = mode.value === "direct";
@@ -114,6 +122,7 @@ export async function usage(ui, user) {
     field(t("Dönem", "Interval"), unit),
     field(t("Zaman temeli", "Time basis"), basis),
     field(t("İçerik", "Content"), mode),
+    field(t("Teslimat yolu", "Delivery route"), delivery),
     field(t("Şablon anahtarı", "Template key"), key),
     field(t("Dil", "Locale"), locale),
     ...(editor ? [] : [field(t("Gönderen profili", "Sender profile"), sender)]),
@@ -130,6 +139,7 @@ export async function usage(ui, user) {
     ),
     button(t("Uygula", "Apply"), () => load(), "primary"),
     button(t("Filtreleri temizle", "Clear filters"), () => {
+      delivery.value = "";
       mode.value = editor ? "template" : "";
       syncMode();
       locale.value =
@@ -251,6 +261,24 @@ export async function usage(ui, user) {
         ),
         true,
       );
+    for (const [field, re] of [
+      [key, /^[a-z][a-z0-9_.-]{0,95}$/],
+      [sender, /^[a-z][a-z0-9_-]{0,63}$/],
+    ])
+      if (field.value.trim() && !re.test(field.value.trim()))
+        return ui.invalidField(
+          field,
+          t("Geçerli bir anahtar girin.", "Enter a valid key."),
+        );
+    if (locale.value.trim())
+      try {
+        locale.value = Intl.getCanonicalLocales(locale.value.trim())[0];
+      } catch {
+        return ui.invalidField(
+          locale,
+          t("Dil etiketi geçersiz.", "Invalid language tag."),
+        );
+      }
     const q = {
       start: new Date(l).toISOString(),
       end: new Date(r).toISOString(),
@@ -261,6 +289,7 @@ export async function usage(ui, user) {
       ...(locale.value.trim() && { locale: locale.value.trim() }),
       ...(key.value.trim() && { key: key.value.trim() }),
       ...(mode.value && { mode: mode.value }),
+      ...(delivery.value && { delivery: delivery.value }),
       ...(contract.value && { contractVersion: Number(contract.value) }),
       ...(edition.value && { contentVersion: Number(edition.value) }),
       ...(sender.value.trim() && { senderProfile: sender.value.trim() }),
@@ -281,6 +310,11 @@ export async function usage(ui, user) {
 
     const { actions, money, date, metrics } = summary(data, q, l, r);
     renderBreakdown(data, q, money, date, actions, metrics);
+    if (previous && !previous.isConnected) {
+      const target = body.querySelector("h2") ?? body;
+      target.tabIndex = -1;
+      target.focus();
+    }
     if (user.role === "admin" && user.messaging)
       body.append(quotaForm(ui, data, load, zone.value));
   }
@@ -504,6 +538,16 @@ export async function usage(ui, user) {
         );
       }
       body.append(chart);
+    } else if (data.series.length > 32) {
+      body.append(
+        el(
+          "p",
+          t(
+            "32 dönemden uzun aralıklar aşağıdaki tabloda gösterilir.",
+            "Ranges over 32 periods are shown in the table below.",
+          ),
+        ),
+      );
     }
     const timeline = el("details", undefined, "card");
     timeline.append(
@@ -522,6 +566,10 @@ export async function usage(ui, user) {
         const current = await command("usage", { ...q, export: true });
         if (
           current.partial ||
+          data.partial ||
+          current.revision !== data.revision ||
+          JSON.stringify(current.total) !== JSON.stringify(data.total) ||
+          JSON.stringify(current.series) !== JSON.stringify(data.series) ||
           JSON.stringify(current.items) !== JSON.stringify(data.items)
         )
           return notice(
@@ -560,7 +608,9 @@ export async function usage(ui, user) {
 }
 function quotaForm(ui, data, load, zone) {
   const { t, box, button, el, select, command, notice, confirmChange } = ui;
-  const rules = data.rules.map(({ used, reached, active, ...rule }) => rule);
+  const rules = data.rules.map(
+    ({ used, reached, active, incomplete, ...rule }) => rule,
+  );
   const root = box(
     "card stack",
     el("h2", t("Kullanım kuralları", "Usage rules")),
@@ -599,7 +649,7 @@ function quotaForm(ui, data, load, zone) {
     ["micros", t("Maliyet · µUSD", "Cost · µUSD")],
   ];
   const modes = [
-    ["warn", t("Yalnız uyar", "Warn only")],
+    ["warn", t("Yalnız panelde göster", "Dashboard indicator only")],
     ["enforce", t("Sınır uygula", "Enforce")],
   ];
   const lookup = (x, id) => x.find(([k]) => k === id)?.[1];
@@ -707,7 +757,7 @@ function quotaForm(ui, data, load, zone) {
     el("summary", t("Kural ekle veya düzenle", "Add or edit rule")),
     form,
     advancedPanel,
-    button(t("Etkisini hesapla", "Simulate"), async () => {
+    button(t("Güncel kullanımı hesapla", "Check current usage"), async () => {
       if (!form.reportValidity()) return;
       if (!editing && rules.some((r) => r.id === id.value)) {
         return notice(
@@ -762,6 +812,15 @@ function quotaForm(ui, data, load, zone) {
         index < 0
           ? [...rules, rule]
           : rules.map((r, i) => (i === index ? rule : r));
+      if (period.value !== "rolling")
+        try {
+          new Intl.DateTimeFormat("en", { timeZone: ruleZone.value.trim() });
+        } catch {
+          return ui.invalidField(
+            ruleZone,
+            t("Saat dilimini kontrol edin.", "Check the time zone."),
+          );
+        }
       const trial = await command("simulate", { rules: next });
       if (submitted !== generation) return;
       if (trial.revision !== data.revision)
@@ -781,6 +840,14 @@ function quotaForm(ui, data, load, zone) {
         found.used +
         " / " +
         rule.limit +
+        " · " +
+        (found.incomplete
+          ? t("Eksik geçmiş", "Incomplete history")
+          : !found.active
+            ? t("Etkin değil", "Inactive")
+            : found.reached
+              ? t("Eşiğe ulaşıldı", "Threshold reached")
+              : t("Eşik altında", "Below threshold")) +
         " · " +
         lookup(modes, rule.mode) +
         " · " +
@@ -862,6 +929,17 @@ function quotaForm(ui, data, load, zone) {
           .join(" · "),
       ),
     );
+    if (r.incomplete)
+      line.append(
+        el(
+          "strong",
+          t(
+            "Eksik geçmiş · uygulanan kural gönderimi durdurabilir",
+            "Incomplete history · enforcement can stop delivery",
+          ),
+          "attention",
+        ),
+      );
     if (r.reached)
       line.append(
         el("strong", t("Eşiğe ulaşıldı", "Threshold reached"), "attention"),

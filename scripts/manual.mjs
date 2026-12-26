@@ -1,4 +1,5 @@
 // Run from a separately reviewed controller. No GitHub writes or provider credentials.
+import { trustedTool } from "./trusted-tool.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID, sign } from "node:crypto";
 import {
@@ -61,7 +62,7 @@ function privateDir(path) {
   );
 }
 function run(tool, args, extra = {}) {
-  return execFileSync(tool, args, {
+  return execFileSync(trustedTool(tool), args, {
     env: {
       HOME: process.env.HOME,
       ...(tool === "gh"

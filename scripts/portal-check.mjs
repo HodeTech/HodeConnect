@@ -651,6 +651,12 @@ async function run() {
       const applicant = await visit("guest", 390);
       await click(applicant, "Hesabım");
       await click(applicant, "Rol değişikliği iste");
+      assert.equal(
+        await applicant
+          .locator('select[aria-label="İstenen rol"] option[value="editor"]')
+          .count(),
+        1,
+      );
       await applicant.getByLabel("İstenen rol").selectOption("finance");
       await applicant.getByLabel("İş kaydı").fill("OPS-337");
       await click(applicant, "İncelemeye gönder");
@@ -776,6 +782,13 @@ async function run() {
     await explorerPage.close();
     async function checkProducts() {
       await admin.locator("nav [data-name=studio]").click();
+      assert.equal(
+        await admin
+          .locator('button[aria-pressed="true"]')
+          .filter({ hasText: "Kendi içeriğimi gönder" })
+          .count(),
+        1,
+      );
       await click(admin, "Göndermeden doğrula");
       await admin.getByRole("heading", { name: "Doğrulama geçti" }).waitFor();
       await admin
@@ -837,7 +850,7 @@ async function run() {
       await admin.getByText("Kural ekle veya düzenle", { exact: true }).click();
       await admin.getByLabel("Kural adı", { exact: true }).fill("daily");
       await admin.getByLabel("Eşik", { exact: true }).fill("3");
-      await click(admin, "Etkisini hesapla");
+      await click(admin, "Güncel kullanımı hesapla");
       await admin
         .getByRole("button", { name: "Kuralı ekle", exact: true })
         .click();
@@ -1162,7 +1175,16 @@ async function run() {
         );
         await click(page, "English");
         if (name === "operations" || name === "finance") {
-          await page.getByText("Period costs", { exact: true }).waitFor();
+          if (name === "finance")
+            await page.getByText("Period costs", { exact: true }).waitFor();
+          else {
+            await page.locator("details.breakdown").waitFor();
+            assert.equal(await page.locator(".invoice").count(), 0);
+            assert.equal(
+              await page.getByText("Open finance", { exact: true }).count(),
+              0,
+            );
+          }
           assert.equal(
             (await page.locator("details.breakdown").count()) > 0,
             name === "operations",

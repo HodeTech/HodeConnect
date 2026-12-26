@@ -4,6 +4,7 @@ import { parse } from "yaml";
 import { request } from "../dist/src/messaging/submission.js";
 import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
 import { definition, direct } from "../dist/src/messaging/content.js";
+const meta = JSON.parse(readFileSync("contracts/v2.console.json", "utf8"));
 const shared = parse(readFileSync("contracts/openapi.yaml", "utf8")).components;
 const schema = (s) => {
   const out = z.toJSONSchema(s, { io: "input", unrepresentable: "any" });
@@ -23,6 +24,27 @@ const json = (s) => ({ content: { "application/json": { schema: s } } });
 const submission = schema(request);
 submission.description =
   "At most 128 recipients across all lists and 2 MiB aggregate sealed input. Timestamps use UTC seconds within 90 days of admission. Supply expiresAt unless discovery reports validitySeconds.";
+for (const [field, description] of Object.entries({
+  sender:
+    "Choose an authorized profile and, when needed, an address from capabilities.",
+  to: "Required destinations. Each receives an independently tracked envelope.",
+  cc: "Visible copies require shared visibility and copy permission.",
+  bcc: "Blind copies require shared visibility and copy permission.",
+  visibility: "Individual by default. Shared exposes To and CC to recipients.",
+  replyTo: "Reply profile configured for the selected sender.",
+  sendAt: "UTC second. Requires scheduling permission.",
+  expiresAt: "Exclusive UTC deadline. No retries extend it.",
+  content: "Application-supplied subject with text, HTML or both.",
+  template:
+    "Published contract with matching variables. Mutually exclusive with content.",
+  attachments:
+    "Scoped ready files. Only the qualified development sink accepts these.",
+  labels: "Non-sensitive short dimensions.",
+  reference:
+    "Opaque application reference. Keep addresses and content out of this field.",
+  channel: "Email is the only active channel.",
+}))
+  submission.properties[field].description = description;
 submission.examples = [
   {
     to: [{ address: "reader@example.org" }],
@@ -174,7 +196,12 @@ const errors =
   );
 const data = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect email", version: "2.0.0" },
+  info: {
+    title: "HodeConnect email",
+    version: "2.0.0",
+    description:
+      "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB.",
+  },
   security: [{ bearer: [], clientCertificate: [] }],
   components: {
     securitySchemes: {
@@ -198,7 +225,11 @@ const data = {
         description:
           "Development sink only. The full base64 JSON body must fit 32 KiB. Match filename extension and signature to the media type. Expiry must be in the future and at most 90 days away.",
       },
-      Design: schema(definition),
+      Design: {
+        ...schema(definition),
+        description:
+          "Maximum variable depth 5. Require unconditional fields, guard optional paths, use existing translations for fallback targets and static attribute-free markup for managed HTML. Preview excludes recipients and attachments.",
+      },
     },
   },
   paths: {},
@@ -250,8 +281,40 @@ function add(path, id, right, res, body, params = []) {
       },
     },
   };
-  for (const status of [400, 401, 403, 404, 409, 410, 413, 415, 422, 429, 503])
-    entry.responses[status] = { $ref: "#/components/responses/Error" };
+  const statuses = [400, 401, 403, 404, 429, 503];
+  if (body) statuses.push(413, 415, 422);
+  if (
+    [
+      "submit",
+      "library",
+      "lookup",
+      "cancel",
+      "cancelSubmission",
+      "capabilities",
+      "validate",
+    ].includes(id) ||
+    path.endsWith("/cancel")
+  )
+    statuses.push(409);
+  if (id === "events") statuses.push(410);
+  for (const status of statuses) {
+    const description = meta.common.errors[status];
+    entry.responses[status] = { $ref: "#/components/responses/Error" + status };
+    data.components.responses ??= {};
+    data.components.responses["Error" + status] = {
+      description,
+      ...json(ref("Problem")),
+      ...([429, 503].includes(status) && {
+        headers: {
+          "Retry-After": {
+            description: "Minimum delay in seconds",
+            required: status === 429,
+            schema: number,
+          },
+        },
+      }),
+    };
+  }
   if (id === "capabilities")
     entry.responses[200].headers = {
       "X-HodeConnect-Probe": {
@@ -259,7 +322,7 @@ function add(path, id, right, res, body, params = []) {
         schema: shared.parameters.Probe.schema.oneOf[1],
       },
     };
-  data.components.responses = { Error: entry.responses.default };
+
   if (body) entry.requestBody = { required: true, ...json(ref(body)) };
   data.paths["/v2/" + path] = { [method]: entry };
 }
@@ -362,6 +425,18 @@ add(
   }),
   "Asset",
 );
+add(
+  "assets/{assetId}",
+  "assetStatus",
+  "messages.write, qualified asset handling",
+  object({
+    assetId: { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" },
+    state: { enum: ["quarantine", "ready", "revoked", "expired"] },
+    expiresAt: stamp,
+  }),
+  undefined,
+  [param("assetId", { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" })],
+);
 add("messages", "submit", "messages.write", ref("Receipt"), "Submission", [
   key,
 ]);
@@ -414,7 +489,7 @@ add("events", "events", "events.read", common("EventPage"), undefined, [
   query("after", shared.schemas.Cursor),
   { name: "limit", in: "query", schema: { ...number, maximum: 100 } },
 ]);
-const meta = JSON.parse(readFileSync("contracts/v2.console.json", "utf8"));
+
 data["x-hodeconnect-console"] = meta.common;
 for (const methods of Object.values(data.paths))
   for (const op of Object.values(methods)) {

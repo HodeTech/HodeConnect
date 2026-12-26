@@ -65,7 +65,21 @@ test("M4e-08 | split runtime roles admit, fence, settle, cancel and isolate v2 i
     status: 404,
   });
   await other.write.submitV2(other.caller, body, key);
-  await other.write.lookupV2(other.caller, key, true);
+  const stopped = await other.write.lookupV2(other.caller, key, true);
+  assert.ok("results" in stopped && stopped.results[0]?.state === "cancelled");
+  // Cancellation after admission preserves the original receipt. Only a pre-admission tombstone rejects replay.
+  assert.deepEqual(
+    await other.write.submitV2(other.caller, body, key),
+    await other.write.lookupV2(other.caller, key, false),
+  );
+  const unused = randomToken();
+  assert.deepEqual(await other.write.lookupV2(other.caller, unused, true), {
+    cancelled: true,
+  });
+  await assert.rejects(other.write.submitV2(other.caller, body, unused), {
+    status: 409,
+    code: "cancelled",
+  });
   assert.equal(await other.send.claim(b), undefined);
   const job = await send.claim(a);
   assert.ok(job);

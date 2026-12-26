@@ -1426,6 +1426,186 @@
         "sortOrder": "Descending",
         "wrapLogMessage": true
       }
+    },
+    {
+      "title": "Şablonla gönderim hatası · son 15 dk",
+      "id": 30,
+      "description": "Yerel bütçe süreç başına 6.000 seri.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{service_id}} · {{environment}} · {{provider}}",
+          "expr": "max by (service_id,environment,provider) (hodeconnect_template_failure_recent and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh)"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 110,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Diğer gönderim hataları · son 15 dk",
+      "id": 31,
+      "description": "Yerel bütçe süreç başına 6.000 seri.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{service_id}} · {{environment}} · {{provider}}",
+          "expr": "max by (service_id,environment,provider) (hodeconnect_delivery_failure_recent and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh)"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 110,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Karantinada bekleyen dosya",
+      "id": 32,
+      "description": "Yerel bütçe süreç başına 6.000 seri.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{service_id}} · {{environment}} · {{provider}}",
+          "expr": "max by (service_id,environment,provider) (hodeconnect_asset_quarantine_count and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh)"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 118,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "En eski dosyanın bekleme süresi",
+      "id": 33,
+      "description": "Yerel bütçe süreç başına 6.000 seri.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "hc-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{service_id}} · {{environment}} · {{provider}}",
+          "expr": "max by (service_id,environment,provider) (hodeconnect_asset_quarantine_oldest_seconds and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh)"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 118,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Veri yok",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      }
     }
   ]
 }

@@ -243,6 +243,8 @@ async function selectEdition(
           ])
         ).rows[0]
       : head;
+  if (head && !chosen && op.action !== "version")
+    throw new Problem(409, "conflict", "/contentVersion");
   return { head, chosen };
 }
 export async function edit(t: Tx, c: Caller, raw: unknown) {
@@ -280,7 +282,7 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
     return { history: rows.slice(0, 50), more: rows.length > 50 };
   }
   const { head, chosen } = await selectEdition(t, args, op);
-  const def = draft ?? chosen?.definition;
+  const def = draft ?? (chosen && design(chosen.definition));
   if (!def) throw new Problem(404, "missing");
   if (op.action === "version") return { definition: def };
   checkPublication(c, op.action, head, def);
@@ -322,7 +324,8 @@ export async function published(
     (r.contentVersion && r.contentVersion !== row.content)
   )
     throw new Problem(422, "template_unavailable", "/template");
-  const d = row.definition;
+  const d = design(row.definition);
+  publishable(d);
   if (
     d.class !== sender.class ||
     (d.profiles && !d.profiles.includes(sender.profile))
@@ -393,17 +396,22 @@ export async function upload(t: Tx, c: Caller, vault: Vault, raw: unknown) {
       : bytes.subarray(-8).toString("hex").endsWith(ends[f.type]))
   )
     throw new Problem(422, "invalid_asset", "/data");
+  // Admission holds the scope stream lock. Count even expired ciphertext
+  // until maintenance actually reclaims the space.
   const id = opaque("asset");
+  const payload = vault.seal(t.s, id, f);
+  const capacity = access(c).assetStorageBytes ?? 64 * 1024 * 1024;
+  const {
+    rows: [storage],
+  } = await t.db.query(
+    "select coalesce(sum(octet_length(payload)),0) used from hm_asset where scope=$1",
+    [t.s],
+  );
+  if (Number(storage.used) + payload.length > capacity)
+    throw new Problem(503, "unavailable", "/data", 60);
   await t.db.query(
     "insert into hm_asset(scope,id,expires,payload,version,created) values($1,$2,$3,$4,$5,$6)",
-    [
-      t.s,
-      id,
-      new Date(f.expiresAt),
-      vault.seal(t.s, id, f),
-      vault.version,
-      t.now,
-    ],
+    [t.s, id, new Date(f.expiresAt), payload, vault.version, t.now],
   );
   return { assetId: id, state: "quarantine", expiresAt: f.expiresAt };
 }

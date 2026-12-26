@@ -163,21 +163,16 @@ async function beginScopedTransaction(
   const mode = read
     ? "begin isolation level read committed read only"
     : "begin isolation level read committed";
+  // For repeatable reads the caller acquires a session gate before BEGIN.
   await db.query(
     read === "snapshot"
       ? "begin isolation level repeatable read read only"
       : mode,
   );
-  // A repeatable-read snapshot starts before a lock wait. Never serve a
-  // pre-change view after an exclusive policy writer releases its lock.
-  const gate = await db.query(
-    read === "snapshot"
-      ? "select set_config('hodeconnect.scope',$1,true),pg_try_advisory_xact_lock_shared(hashtextextended($1,0)) as acquired"
-      : "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
+  await db.query(
+    "select set_config('hodeconnect.scope',$1,true),set_config('hodeconnect.schema','12',true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
     [s],
   );
-  if (read === "snapshot" && !gate.rows[0]?.acquired)
-    throw new Problem(503, "unavailable", undefined, 1);
 }
 export class Transactions {
   constructor(
@@ -259,7 +254,19 @@ export class Transactions {
     this.obs?.acquired(start);
     const s = scope(app);
     let discard = false;
+    let locked = false;
     try {
+      if (read === "snapshot") {
+        discard = true;
+        locked = (
+          await db.query(
+            "select pg_try_advisory_lock_shared(hashtextextended($1,0)) acquired",
+            [s],
+          )
+        ).rows[0]?.acquired;
+        discard = false;
+        if (!locked) throw new Problem(503, "unavailable", undefined, 1);
+      }
       await beginScopedTransaction(db, s, read);
       await this.confirmConnection(db, app, s);
       const check = this.vault.tag(s, "key-check", "v1");
@@ -268,7 +275,7 @@ export class Transactions {
       const { rows } = await db.query<
         CatalogState & { floor: string; key_check: string; safety: boolean }
       >(
-        "select safety,floor,key_check,catalog_generation,catalog_digest,payload_version from hm_stream where scope=$1" +
+        "select safety,floor,key_check,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,history_from from hm_stream where scope=$1" +
           (read ? "" : " for update"),
         [s],
       );
@@ -303,6 +310,18 @@ export class Transactions {
       );
       throw error;
     } finally {
+      if (locked && !discard) {
+        try {
+          discard = !(
+            await db.query(
+              "select pg_advisory_unlock_shared(hashtextextended($1,0)) released",
+              [s],
+            )
+          ).rows[0]?.released;
+        } catch {
+          discard = true;
+        }
+      }
       db.release(discard);
     }
   }
@@ -358,6 +377,7 @@ export class Transactions {
     return this.run(
       app,
       async (t) => {
+        if (key.apiVersion === 2) ensureCurrent(t, app);
         await bound(t.db, app, caller, right === null);
         const state = await policy(
           t.db,

@@ -38,7 +38,9 @@ import { capacity, capacityKey } from "../access/domains.js";
 // before URL conversion so a URL delimiter cannot silently change a mailbox.
 const destination = z
   .string()
-  .regex(/^[\x21-\x3f\x41-\x7e]+@[\p{L}\p{M}\p{N}.-]+$/u)
+  .regex(
+    /^(?=.{1,64}@)[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@(?!-)(?!.*(?:\.-|-\.)|.*-$)[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+$/u,
+  )
   .describe(
     "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion.",
   )
@@ -329,6 +331,7 @@ export async function submitV2(
     route = routePin(app, vault);
   const meta = {
     ...selection,
+    delivery: app.route.type === "sink" ? "synthetic" : "provider",
     submission: id,
     assets: base.version2!.files.map((f) => f.id),
     class: sender.class,

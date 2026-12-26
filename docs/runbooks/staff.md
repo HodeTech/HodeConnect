@@ -12,6 +12,8 @@
 
 **Mesajı kontrol etme.** Konsoldan gönderim yanıtındaki `msg_…` kimliğini alın. Aynı ortamda `support`, `operations` veya `admin` ile **Mesaj takibi** ekranına yapıştırın. Tam kimlik gerekir. Alıcı, gövde ve giriş kodu gösterilmez. Geçmişte olay zamanı ile kanıtın alınma zamanını ayırın. Sonuç belirsiz veya gecikmişse yeni gönderim oluşturmayın. Kopyaları kendi kimlikleriyle sorgulayın.
 
+**Bekleyen işlem.** Sonuç belirsizse yeni işlem başlatmayın. Aynı sekmede aynı hesap ve kapsamla sonucu sorgulayın. Bekleyen işlemi yalnız özgün içerik ve işlem kimliği korunuyorsa yineleyin. Sekme kapanmışsa son durumu yöneticiyle uzlaştırın. Tarayıcı kayıtlarına özel içerik yazılmaz. Oturum yenileme, hassas değişikliklerde gereken son beş dakika içindeki girişi yenilemez. Gerekirse önce taslağın güvenli kopyasını alın.
+
 **Rapor ve kontrol.** `operations` dönem özetini ve ayrıntıları inceler. `finance` maliyet ve fatura farkını ayrı para birimlerinde görür. Eksik fatura sıfır tutar anlamına gelmez. **Uygulamalar** ekranında kapsam, rota, limit, devre dışı bırakma ve duraklatma durumlarını kontrol edin. Etkin bir uygulamada bile sağlayıcı veya kota gönderime izin vermeyebilir. `editor` yalnız geliştirmede şablon arar, iki dilde önizler ve sürüm yönetir. [Kılavuz](../integrations/email.md) aynı mesajın ürün tarafından takibini gösterir.
 
 **M4c personel paneli.** `pnpm demo:portal` [yalıtılmış denemeyi](#yalıtılmış-panel-denemesi) açar. [Özel kurulum](#m4c-özel-kurulum) kurumsal giriş ve kalıcı üyelik kullanır. Aşağıdaki eski demo hesaplarını ve Amazon deneme kodlarını bu ortama taşımayın.
@@ -48,7 +50,7 @@
 - **Teslimat** ekranında dönem ve veri zamanını kontrol edin. **İnceleme**, **Sırada** ve **Sağlayıcıda** gruplarında gönderici profili, durum, adet ve son değişiklikten beri en uzun süreyi karşılaştırın. Uygulama duraklatma ve anahtar iptalinde tam kapsamı ve iş kaydını doğrulayın. Tekrar açma bağımsız operatör işlemidir.
 - **Mesaj takibi** tam kimlikle çalışır. Geçmişi yenileyebilir, mesaj kimliğini kopyalayabilirsiniz. Olay zamanı ile geri bildirimin varışını karıştırmayın.
 - **Finans** ekranında gün aralığını ve para birimini seçilen satırdan doğrulayın. Farklı, eşleşmiş ve faturasız kalemleri filtreleyin. CSV tüm para birimlerini, tam kapsamı, UTC aralığını, sürümü ve mikro birim tutarlarını içerir. Bitiş hariçtir. Mesaj ayrıntısı dışarı aktarılmaz.
-- **Şablonlar** ekranında [ürün, marka ve sürüm yönetimini](../integrations/template-library.md) izleyin. Panelden serbest HTML veya görsel yüklenmez.
+- **Şablonlar** ekranında [ürün, marka ve sürüm yönetimini](../integrations/template-library.md) izleyin. Stüdyo, HTML ve metin alanlarını destekler. Dosya yüklemesi panelde yoktur. Deneme, geliştirme kutusunda da gerçek bir yerel kabul oluşturur ve sayaçlara girer. Durdurulan kapsamda deneme yapılamaz.
 
 ## Başlatma
 

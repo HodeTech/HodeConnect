@@ -1,8 +1,10 @@
 # M4e · Ortak iletişim altyapısı ve esnek e-posta
 
+**27 Aralık 2026 · M4e-17.** [PR 7 için üç incelemenin kararı, kanıtlar ve açık kapsam](review-7.md#review-67f8de0).
+
 **27 Aralık 2026 · M4e-01, 08, 13, 16, 17.** [Tek etkin ürün API’si](qualification.md#tek-ürün-apisi) REST v2 oldu. [Entegrasyon standardı](../../../integrations/README.md) ve [API konsolu](../../../integration.md) aynı sözleşmeyi kullanır. Önceki incelemelerdeki birlikte çalışma hedefi kapatıldı. Üretim ve bağımsız saha kanıtları açık.
 
-**26 Aralık 2026 · Yerel uygulama ve doğrulama.** İlk hedef, HodeConnect’in hiç tanımadığı bir uygulamanın kendi dilinde ve kendi verileriyle ilk işlemsel e-postasını gönderebilmesidir. Yeni uygulama, yeni bildirim türü, profil, alan, dil veya tasarım için HodeConnect kaynak kodunda değişiklik, SQL ile elle kayıt ya da yeni imaj derleme gerekmemeli. [Entegrasyon standardı](../../../integrations/README.md) iki sürümü ayırır. Aşağıdaki hedefleri [yerel kapsam ve açık kabul koşullarıyla](qualification.md#yerel-sonuçlar) birlikte okuyun.
+**26 Aralık 2026 · Yerel uygulama ve doğrulama.** İlk hedef, HodeConnect’in hiç tanımadığı bir uygulamanın kendi dilinde ve kendi verileriyle ilk işlemsel e-postasını gönderebilmesidir. Yeni uygulama, yeni bildirim türü, profil, alan, dil veya tasarım için HodeConnect kaynak kodunda değişiklik, SQL ile elle kayıt ya da yeni imaj derleme gerekmemeli. [Entegrasyon standardı](../../../integrations/README.md) tek etkin ürün sözleşmesini açıklar. Aşağıdaki hedefleri [yerel kapsam ve açık kabul koşullarıyla](qualification.md#yerel-sonuçlar) birlikte okuyun.
 
 [Karar 0019](../../../decisions/0019-common-messaging.md) · [Kısıtların incelemesi](foundation.md) · [İçerik ve editör](content.md) · [API örnekleri ve teslimat](delivery.md) · [Kurulum ve işletim](experience.md) · [Kullanım raporları ve isteğe bağlı kotalar](usage.md) · [Geçiş ve doğrulama](qualification.md) · [T61–85](../../acceptance.md#m4e-plan)
 
@@ -54,7 +56,7 @@
 | M4e-14 | blocked | Altyapı ve erişim. Tek kurulumdan çok uygulama işletimi, özel ağ, kimlik, bağımsız durdurma ve devir | T52, T54, T59, T63, T75 | [İşletim](experience.md) |
 | M4e-15 | local | Destek, finans ve operasyon. Teslimat geçmişi, ölçümler, uyarılar ve gider uzlaştırması | T13, T23, T27, T28, T72, T73, T76 | [Tanı](experience.md) |
 | M4e-16 | blocked | Test, UX ve operasyon. Bağımsız entegrasyon, çalıştırılan rehber örnekleri, yük, tek etkin sözleşme ve yalıtılmış kurtarma | T16, T17, T60, T62, T74, T77, T80, T82, T83, T84, T85 | [Doğrulama](qualification.md) |
-| M4e-17 | blocked | Yayın ve ürün. Geçiş paketi, tanımlı yetenekler, kontrollü açılış, geri alma ve kanıt teslimi | T14, T19, T35, T75, T77, T78 | [PR 7, Sonar ve saha ayrımı](review-7.md) |
+| M4e-17 | blocked | Yayın ve ürün. Geçiş paketi, tanımlı yetenekler, kontrollü açılış, geri alma ve kanıt teslimi | T14, T19, T35, T75, T77, T78 | [PR 7, tek API incelemesi ve saha ayrımı](review-7.md) |
 
 ## Sıra ve sorumluluk sınırları
 

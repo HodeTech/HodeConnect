@@ -42,7 +42,7 @@ rules = [r for group in load("prometheus/rules.yml")["groups"] for r in group["r
 alerts = {r["alert"] for r in rules if "alert" in r}
 records = {r["record"] for r in rules if "record" in r}
 require(len(alerts) == 23 and len(records) == 22 and len(rules) == 45, "Unexpected rule inventory")
-require(len(panels) == len({p["id"] for p in panels}) == 29, "Unexpected dashboard inventory")
+require(len(panels) == len({p["id"] for p in panels}) == 33, "Unexpected dashboard inventory")
 fixtures = load("prometheus/rules.test.yml")["tests"]
 readiness = next(p for p in panels if p["id"] == 1)["targets"][0]["expr"]
 tested_ready = next(case for case in fixtures if case["name"] == "discovered role readiness")
@@ -71,6 +71,8 @@ for r in rules:
 for p in panels:
     require(p["datasource"]["uid"] in sources, p["title"])
     expressions.extend(t["expr"] for t in p["targets"])
+for metric in ("template_failure_recent","delivery_failure_recent","asset_quarantine_count","asset_quarantine_oldest_seconds"):
+    require(any("hodeconnect_"+metric in t["expr"] and "hodeconnect:snapshot:fresh" in t["expr"] for p in panels for t in p["targets"]),metric)
 require(not compose["services"]["receiver"].get("depends_on"), "Watcher must start independently")
 for name in ("hodeconnect:burn:ratio5m", "hodeconnect:burn:ratio1h", "hodeconnect:ledger_usd_micros:max", "hodeconnect:class_oldest_seconds:max"):
     require(name in records and any(name in t["expr"] for p in panels for t in p["targets"]), f"Missing panel for {name}")

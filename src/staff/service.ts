@@ -114,6 +114,7 @@ function auditResult(
 // wins or rolls back atomically on the same operation primary key.
 async function closeMissing(db: DB, a: Actor, id: string) {
   if (a.readonly) throw new Denied(423);
+  if (!a.fresh) throw new Denied(403, "reauth");
   const claimed = await db.query(
     "insert into operation(id,actor,scope,fingerprint,state) values($1,$2,$3,'closed','denied') on conflict(id) do nothing",
     [id, a.person, a.scope],
@@ -180,6 +181,11 @@ export class Service {
         designs: false,
         editing: false,
       }),
+      editorAvailable:
+        !!a.scope &&
+        !!(
+          this.work.get(a.scope)?.designing || this.work.get(a.scope)?.editing
+        ),
       freshUntil: new Date(+a.authenticated + 300000),
       messaging: !!app?.messaging,
       csrf: csrf(token),
@@ -487,6 +493,11 @@ export class Service {
     const prior = priorRevision(c);
     if (!["extend", "close", "switch"].includes(c.action))
       await ensureSettled(db, scope, c.action === "stop");
+    if (
+      c.action === "trialSend" &&
+      (!scope || !(await this.work.get(scope)?.studioAccess())?.testing)
+    )
+      throw new Denied(403, "testing");
     if ("confirm" in c) {
       if (c.confirm !== scope) throw new Denied();
       await db.query(
@@ -551,6 +562,8 @@ export class Service {
           !permitted(a.role, c.action, scope)
         )
           throw new Denied();
+        if (c.action === "trialSend" && !(await work.studioAccess()).testing)
+          throw new Denied(403, "testing");
         sent = true;
         body = await work.run(c, a.role, a.person, id);
       } catch (e) {

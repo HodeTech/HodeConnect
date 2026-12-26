@@ -134,7 +134,15 @@ function refusal(
     (status === 404 && name === "NotFoundException")
   )
     return { outcome: "not_accepted", reason: "policy" };
-  if (status === 403 && name === "AccessDeniedException")
+  if (
+    status === 403 &&
+    [
+      "AccessDeniedException",
+      "ExpiredTokenException",
+      "InvalidSignatureException",
+      "UnrecognizedClientException",
+    ].includes(name)
+  )
     return { outcome: "not_accepted", reason: "permission" };
 }
 function permittedV2(route: SesRoute, mail: RenderedMail, now: number) {

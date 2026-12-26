@@ -333,7 +333,15 @@ test("M4b-02 | conflicts block rates, pending acceptance has age, partial timeli
   assert.equal(waiting.rate, null);
   assert.equal(waiting.summary.incomplete, 1);
   assert.equal(waiting.ages[0].state, "submitted");
-  assert.equal(waiting.invoiceError, true);
+  assert(!("invoiceError" in waiting));
+  assert.deepEqual(Object.keys(waiting.costs[0]!).sort(), [
+    "attempts",
+    "currency",
+    "debit",
+    "held",
+  ]);
+  const finance = await read(reader, app, { days: 7, finance: true }, null);
+  assert("invoiceError" in finance && finance.invoiceError);
   assert.equal(waiting.costs[0]?.attempts, 1);
   const event = {
     attemptId: job.attemptId,

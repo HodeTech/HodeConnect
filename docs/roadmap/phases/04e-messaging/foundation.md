@@ -1,5 +1,7 @@
 # Mevcut kısıtlar, yetkiler ve geçiş modeli
 
+> **27 Aralık 2026 · Tasarım ve uygulama geçmişi.** Bağlantı için [güncel REST v2 rehberini](../../../integrations/v2.md) kullanın. Önceki uyumluluk hedefleri ve deneyler etkin ürün yolları değildir.
+
 **M4e-01…03 · 26 Aralık 2026 · Tasarım incelemesi.** [Faz](README.md) · [Yerel karar](../../../decisions/0019-common-messaging.md) · [Kabul senaryoları](../../acceptance.md#m4e-plan). İnceleme tabanı `cd65a7c`. İlk tasarım hedeflerini aşağıdaki uygulama kaydı ve [son yerel doğrulama](qualification.md#yerel-sonuçlar) ile birlikte okuyun. Saha kabulü ayrıdır.
 
 Bu kayıt tasarım hedeflerini ve alttaki uygulama sonuçlarını birlikte tutar. Kullanım için [güncel sözleşme](../../../integrations/v2.md) ve [yerel kanıtlar](qualification.md#yerel-sonuçlar) esas alınır.

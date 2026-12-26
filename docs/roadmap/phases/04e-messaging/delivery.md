@@ -1,5 +1,7 @@
 # Uygulama API’si ve teslimat akışı
 
+> **27 Aralık 2026 · Tasarım ve uygulama geçmişi.** Bağlantı için [güncel REST v2 rehberini](../../../integrations/v2.md) kullanın. Önceki uyumluluk hedefleri ve deneyler etkin ürün yolları değildir.
+
 **M4e-08…10 · Yerel v2.** Kurulumda [entegrasyon standardını](../../../integrations/README.md) ve [OpenAPI sözleşmesini](../../../../contracts/v2.openapi.json) izleyin. [Şablon örneği](content.md) · [Kotalar ve kullanım](usage.md) · [Kabul](qualification.md).
 
 ## M4e-08 · Kısa yol

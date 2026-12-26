@@ -19,7 +19,8 @@ after(async () => {
   await Promise.all([reader.end(), operator.end()]);
 });
 test("M4e-12 | aggregate split-role reporting, calendar simulation and concurrent audited changes", async () => {
-  const address = "service@example.org";
+  const address = "service@example.org",
+    trialToken = randomToken();
   const app = registry([
     {
       organization: "period",
@@ -47,7 +48,7 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
       credentials: [
         {
           apiVersion: 2,
-          sha256: digest(randomToken()),
+          sha256: digest(trialToken),
           scopes: ["messages.write"],
           expiresAt: "2090-01-01T00:00:00Z",
         },
@@ -72,7 +73,11 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     async () => {
       throw new Error("unexpected");
     },
+    undefined,
+    undefined,
+    { trial: trialToken },
   );
+  assert.equal((await work.studioAccess()).testing, true);
   const run = (c: unknown, role = "admin") =>
     work.run(command.parse(c), role, "operator-1");
   const q = {
@@ -144,6 +149,7 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   assert.equal(report.total.intents, 1);
   assert.equal(report.total.sent, 1);
   assert.equal(report.total.delivered, 1);
+  assert.equal((await run({ ...q, basis: "activity" })).total.delivered, 1);
   assert.equal(report.items[0].mode, "direct");
   assert.equal(report.series.length, 1);
   assert.equal(report.rules[0].used, "1");
@@ -322,6 +328,16 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   assert.equal(failures.total.failed, 1);
   assert.equal(failures.items[0].failed, 1);
   assert.equal((await run(q)).total.failed, 2);
+  assert.equal((await run({ ...q, delivery: "synthetic" })).total.failed, 2);
+  assert.equal((await run({ ...q, delivery: "provider" })).total.admitted, 0);
+  const live = await run({ action: "controls" });
+  await run({
+    action: "pause",
+    revision: live.revision,
+    confirm: scope(app),
+    reason: "TEST-91",
+  });
+  assert.equal((await work.studioAccess()).testing, false);
   assert.equal(
     (await snapshot(worker, { ...app, app: "isolated" })).template_failure,
     false,
@@ -338,7 +354,7 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
     product.owner = data.catalog.scope;
   const key = () => ({
     sha256: digest(randomToken()),
-    scopes: ["messages.write"],
+    scopes: ["messages.write", "messages.cancel"],
     expiresAt: "2090-01-01T00:00:00Z",
   });
   const app = registry([
@@ -365,7 +381,7 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
   const { write, post } = services(app);
   await write.ready(app);
   await gate(app);
-  await post();
+  const legacy = await post();
   await write.submitV2(
     { app, key: app.credentials[1]! },
     {
@@ -397,6 +413,10 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
       }),
       "admin",
     );
+  const next = structuredClone(app);
+  delete next.catalog;
+  next.messaging!.revision++;
+  await assert.rejects(write.ready(next), /Drain and reconcile/);
   const all = await report();
   assert.equal(all.total.admitted, 2);
   const old = all.items.find((x: { mode: string }) => x.mode === "legacy");
@@ -416,4 +436,8 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
       .total.admitted,
     0,
   );
+  await write.cancel({ app, key: app.credentials[0]! }, legacy.id);
+  await write.ready(next);
+  assert.equal((await report()).total.admitted, 2);
+  await assert.rejects(write.ready(app), /Stale messaging/);
 });

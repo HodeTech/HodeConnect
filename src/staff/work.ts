@@ -204,7 +204,15 @@ export class Work {
       [this.app],
       ["status", scope(this.app)],
     );
-    if (state.stopped) return closed;
+    const head = state.head;
+    if (
+      state.stopped ||
+      (head &&
+        (!head.matches ||
+          head.mode !== "active" ||
+          +head.expires <= Date.now()))
+    )
+      return closed;
     const live = (token: string | undefined) => {
       const id = token && credentialId(digest(token));
       return (
@@ -222,7 +230,7 @@ export class Work {
     return {
       editing: this.editing && live(this.token),
       designs: this.designing && live(this.studio?.editor),
-      testing: this.testing && live(this.studio?.trial),
+      testing: !state.paused && this.testing && live(this.studio?.trial),
     };
   }
   preview() {
@@ -414,7 +422,7 @@ export class Work {
         this.data,
         this.app,
         { days: c.days, finance: role === "finance" || !!c.finance },
-        this.invoices(),
+        role === "finance" || c.finance ? this.invoices() : [],
       );
     }
     if (c.action === "find")

@@ -12,6 +12,7 @@ Uygulama sunucuları için tek sözleşme **REST v2**. [OpenAPI 3.1](../contract
 | `GET /v2/templates`, `GET /v2/templates/{key}/{contractVersion}` | `messages.write`. Yönetilen şablonlar açıksa etkin sözleşmeleri keşfedin |
 | `POST /v2/template-library` | `templates.manage`. Yönetilen şablonlar açıksa [taslak, önizleme ve yayın](integrations/template-library.md#v2-şablon-yönetimi) işlemleri |
 | `POST /v2/assets` | `messages.write` ve `assets: true`. Yerel dosyayı karantinaya alır |
+| `GET /v2/assets/{assetId}` | Aynı kapsam, `messages.write` ve dosya yetkisi gerekir. Yalnız durum, kimlik ve son tarih döner |
 | `POST /v2/messages/validate` | `messages.write`. Aynı gövdeyle `Idempotency-Key` kullanmadan teknik denetim. Kota ve alıcı engellerini sorgulamaz. Rezervasyon veya kabul garantisi sağlamaz |
 | `POST /v2/messages` | `messages.write`. 202 kalıcı kabulü gösterir. Üstteki `id` niyetin `sub_` kimliğidir. Her `recipients` satırında `role`, sıfır tabanlı `index` ve `messageId` saklayın. Durumu `msg_` kimliğiyle okuyun |
 | `POST /v2/submissions/lookup` | `messages.read` ve gövdede `{"key":"34172c01-bcc4-4fd6-b608-04c714fa44a3"}`. Örnekteki değeri kendi tekilleştirme anahtarınızla değiştirin. Kayıp makbuzu okur. 404 geç gelen ilk kabulü dışlamaz |
@@ -21,6 +22,6 @@ Uygulama sunucuları için tek sözleşme **REST v2**. [OpenAPI 3.1](../contract
 
 ## Kabul, hata ve kurtarma
 
-[İstek ve makbuz örnekleri](integrations/v2.md) ile başlayın. HTTP `202` kabulü, `delivered` alıcı sunucusuna teslimi gösterir. [Hata yanıtlarında](integrations/operations.md) `code`, `requestId` ve varsa `field` kullanın. Gövdeyi kaydetmeyin. Yanıt kaybında özgün anahtarla sorgulayın. Son tarih geçince gönderimi tekrarlamayın.
+[İstek ve makbuz örnekleri](integrations/v2.md) ile başlayın. HTTP `202` kabulü, `delivered` alıcı sunucusuna teslimi gösterir. [Hata yanıtlarında](integrations/operations.md) `code`, `requestId` ve varsa `field` kullanın. Gövdeyi tanı günlüklerine yazmayın. Özgün gövde ve anahtarı ağ çağrısından önce [şifreli iş kaydına](integrations/product.md) alın. Tekrar için gövdeyi yalnız ilk kabul netleşene veya özgün süre dolana kadar saklayın. Sonrasında uzlaştırma için gerekli kimlikleri ve anahtarı veri saklama politikanıza göre koruyun. Yanıt kaybında özgün anahtarla sorgulayın. Son tarih geçince gönderimi tekrarlamayın.
 
 [Olay okuyucusunda](integrations/events.md) tam sayfayı ve imleci atomik kaydedin. Geri yüklemede yeni akış nesli açın, daha düşük revizyon dahil yetkili görünümü yeniden kurun ve her aboneyi açmadan önce bekleyen eylemleri bağımsız uzlaştırın.

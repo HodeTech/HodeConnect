@@ -261,6 +261,41 @@ function pendingNotice(item, stop = false, draft = undefined) {
           return command("result", { id, closeMissing: true });
         });
         if (!res) return;
+        if (
+          res.state === "pending" &&
+          draft?.replay &&
+          draft.actor === user.person &&
+          draft.scope === user.scope
+        ) {
+          if (!out.querySelector("[data-recover]")) {
+            const recover = button(
+              t("Aynı işlemi tamamla", "Resume original operation"),
+              async () => {
+                if (
+                  uncertain.get(id)?.draft !== draft ||
+                  draft.actor !== user.person ||
+                  draft.scope !== user.scope
+                )
+                  return;
+                await post(draft.replay, id);
+                uncertain.delete(id);
+                pendingNotice();
+                await refresh();
+                notice(
+                  t(
+                    "İşlem kaydedildi. Görünümü yenileyin.",
+                    "Operation saved. Refresh this view.",
+                  ) +
+                    " · " +
+                    id,
+                );
+              },
+            );
+            recover.dataset.recover = id;
+            out.append(recover);
+          }
+          return;
+        }
         if (res.state !== "pending") {
           if (drawer.open) drawer.close();
           uncertain.delete(id);
@@ -398,9 +433,10 @@ function schedule() {
           "Oturumunuz iki dakika içinde kapanacak. ",
           "Your session ends within two minutes. ",
         ),
-        Math.min(Date.parse(user.ends), membershipEnd) -
-          Date.parse(user.expires) >
-          1000
+        Date.parse(user.freshUntil) > Date.now() &&
+          Math.min(Date.parse(user.ends), membershipEnd) -
+            Date.parse(user.expires) >
+            1000
           ? button(t("Süreyi uzat", "Extend session"), async () => {
               await command("extend");
               await refresh();
@@ -561,6 +597,12 @@ async function command(action, fields = {}) {
   } catch (error) {
     if (write && (!error.status || error.status >= 500)) {
       error.operation = operation;
+      if (["trialSend", "designWrite", "quota"].includes(action))
+        error.draft = {
+          replay: structuredClone({ action, ...fields }),
+          actor: user.person,
+          scope: user.scope,
+        };
       if (action === "applicationSave")
         error.draft = { version: editVersion, subject: fields.subject };
     }
@@ -573,6 +615,7 @@ async function command(action, fields = {}) {
   return data;
 }
 function highlightIssue(e, text) {
+  if (e.status !== 422) return;
   const inputs = [
     ...(drawer.open ? drawer : view).querySelectorAll("[data-field]"),
   ];
@@ -607,6 +650,16 @@ function issue(e) {
   }
   let text;
   if (e.stop) text = stopWarning();
+  else if (e.field === "testing")
+    text = t(
+      "Deneme gönderimi kapalı. Duraklatmayı ve erişim durumunu kontrol edin.",
+      "Trial unavailable. Check pause and access status.",
+    );
+  else if (e.field === "apiVersion")
+    text = t(
+      "Kayıt için uygulamanın tüm kimliklerini REST v2 ile yenileyin.",
+      "Reissue all application credentials for REST v2 before saving.",
+    );
   else if (e.status === 503 && !e.operation)
     text =
       t(
@@ -654,7 +707,15 @@ function issue(e) {
         "Connection interrupted. Refresh to confirm status.",
       );
   notice(text, true);
-  if (e.field === "reauth") note.append(" ", loginLink());
+  if (e.field === "reauth")
+    note.append(
+      " ",
+      t(
+        "Yazmak için yeniden giriş yapın. Önce taslağınızın bir kopyasını alın. ",
+        "Sign in again to write. Copy your draft first. ",
+      ),
+      loginLink(),
+    );
   if (e.operation) pendingNotice(e.operation, e.stop, e.draft);
   highlightIssue(e, text);
   if (e.status === 412) $("#view [data-conflict] button")?.focus();
@@ -763,7 +824,9 @@ function detail(item) {
       "support",
       "finance",
       "operations",
-      ...(user.environment === "development" && user.designs ? ["editor"] : []),
+      ...(user.environment === "development" && user.editorAvailable
+        ? ["editor"]
+        : []),
       "admin",
       "approver",
     ].map((k) => [k, role(k)]),
@@ -1105,6 +1168,9 @@ function decide(item) {
 function eventName(key) {
   return (
     {
+      read: t("Görüntüleme", "Read"),
+      draft: t("Taslak", "Draft"),
+      archive: t("Arşivleme", "Archive"),
       trialSend: t("Sentetik gönderim", "Synthetic delivery"),
       designWrite: t("Şablon yönetimi", "Template management"),
       quota: t("Kota değişikliği", "Quota change"),
@@ -1350,7 +1416,7 @@ async function directory(name) {
                   : status(x.details?.state ?? x.outcome),
               ),
               ...(x.details?.role ? [el("small", role(x.details.role))] : []),
-              ...(x.details?.action
+              ...(x.action === "designWrite" && x.details?.action
                 ? [
                     el(
                       "small",
@@ -1650,7 +1716,7 @@ function roleRequests(root) {
               "support",
               "finance",
               "operations",
-              ...(user.environment === "development" && user.designs
+              ...(user.environment === "development" && user.editorAvailable
                 ? ["editor"]
                 : []),
             ].filter((k) => k !== user.role);

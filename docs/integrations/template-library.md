@@ -43,6 +43,7 @@ Göndericinin `GET /v2/capabilities` yanıtında `content` listesinde `template`
 
 - Yazıcı kimliğiyle `GET /v2/templates/report/1` çağırın. `scope` ve `templates` dizisindeki kaydı doğrulayın. `1` sözleşme numarasıdır. [Şablonlu gönderim örneğinde](v2.md#şablonsuz-gönderim-ve-takip) görüldüğü gibi yalnız `template` kullanın. `variables` tanımsız alan içermemeli. Parametre yoksa `{}` gönderin. `contentVersion` verilirse etkin yayınla eşleşmelidir. Belirtmezseniz kabul anındaki yayın seçilir. `POST /v2/messages/validate` ile sınayın. Gerçek kabulde seçilen sürüm ve dil makbuzun `selection` alanındadır.
 - Yeni bir dil veya metin için mevcut sözleşmeyle yeni taslak kaydedin. Değişken şeması veya sınıf değişirse kullanılmamış bir `contractVersion` ile ayrı bir sözleşme açın ve `revision=0` ile başlayın. Eski istemcileri yeni sözleşmeye ayrı geçirin.
+- Taslakta isteğe bağlı alanları ve alt alanlarını varlık koşuluyla kullanın. Bağlantıda sabit HTTPS adresi veya tek başına tam URL değişkeni kullanın. Konu ve görünen adlarda satır sonu, yön değiştirme denetimleri ve görünmez ayraç kullanmayın.
 - `409` veya yanıt kaybında yerel taslağı koruyun. Son işlem ve geçmişi okuyup amaçlanan değişikliği kaydedilen sürümle karşılaştırın. `422` için tanımı, parametreleri, etkin sürümü ve izinli dil seçimini kontrol edin. Önizleme başarısı gönderici veya teslimat yetkisini garanti etmez.
 - Kapatma ve arşiv, sözleşmenin bekleyen iletilerini geri çeker. Yeniden yayın bunları canlandırmaz. Son gönderim kontrolünden geçmiş bir ileti yine ulaşabilir. Aktarılmış veya belirsiz bir işi tekrar üretmeyin.
 - Ortam değiştirirken yalnız incelenmiş `definition` nesnesini hedef kapsamın kendi kimliğiyle taslak olarak kaydedin. Gönderici, profil, dil, örnek veri ve önizlemeyi hedefte doğrulayıp ayrıca yayımlayın. Kaynak ortamın erişim kararları, işlem sırası ve içerik numarası taşınmaz.
@@ -103,7 +104,7 @@ Bu örnekte yazıcı keşfinde `notification` sınıfında `service` profili, y�
 }
 ~~~
 
-1. Önce `action=preview` ile yalnız `definition`, aşağıdaki `template.variables` değerini `variables` olarak ve `locale` alanını üst düzeyde gönderin. Her iki dilde başlığı, listeyi ve tutarı kontrol edin. `scale: 2` ile `1234` kuruş, seçilen dile göre 12,34 TL olarak biçimlenir.
+1. Önce `action=preview` ile yalnız `definition`, aşağıdaki `template.variables` değerini `variables` olarak ve `locale` alanını üst düzeyde gönderin. Her iki dilde başlığı, listeyi ve tutarı kontrol edin. `scale: 2` ile `1234` kuruş, `tr` için `₺12,34` ve `en` için `TRY 12.34` olarak biçimlenir.
 2. Taslağı kaydedin. İlk yanıtta iki sürüm de 1 ise aynı yönetim yoluna şu yayın isteğini gönderin.
 
 ~~~json

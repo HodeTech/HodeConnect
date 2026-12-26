@@ -71,6 +71,20 @@ test("M4e-08 | v2 contract describes both choices and shared-copy requirements",
   assert(!check("TemplateResult")({}));
   assert(!check("Design")({ subject: "missing body" }));
   assert(req(input));
+  for (const address of [
+    "a@b..c",
+    "a@-b.com",
+    "<script>@example.org",
+    "x".repeat(65) + "@example.org",
+    "a..b@example.org",
+  ]) {
+    const invalid = { ...input, to: [{ address }] };
+    assert(!req(invalid));
+    assert(!request.safeParse(invalid).success);
+  }
+  const international = { ...input, to: [{ address: "a+b@örnek.org" }] };
+  assert(req(international));
+  assert(request.safeParse(international).success);
   assert(!req({ ...input, cc: input.to }));
   assert(
     req({
@@ -111,6 +125,26 @@ test("M4e-08 | v2 client rejects inconsistent receipts, incomplete cancellations
     v2.lookup(key, JSON.stringify({ ...input, bcc: input.to })),
     invalid,
   );
+  const copyBody = JSON.stringify({
+    ...input,
+    cc: [{ address: "copy@example.org" }],
+    visibility: "shared",
+  });
+  const first = receipt.recipients[0]!;
+  const copy = { ...first, role: "cc", messageId: "msg_" + "c".repeat(24) };
+  response = { ...receipt, recipients: [first, copy] };
+  await v2.submit(key, copyBody);
+  for (const recipients of [
+    [first],
+    [copy, first],
+    [first, { ...copy, index: 1 }],
+    [first, { ...copy, messageId: first.messageId }],
+    [first, copy, copy],
+  ]) {
+    response = { ...receipt, recipients };
+    await assert.rejects(v2.submit(key, copyBody), invalid);
+    await assert.rejects(v2.lookup(key, copyBody), invalid);
+  }
   const localized = JSON.stringify({
     to: input.to,
     template: {
@@ -170,7 +204,7 @@ test("M4e-08 | v2 client rejects inconsistent receipts, incomplete cancellations
     [{ ...event, kind: "unrecognized" }],
   ]) {
     response = { nextCursor: key, items };
-    await assert.rejects(v2.events(key, 1), invalid);
+    await assert.rejects(v2.events(key, 2), invalid);
   }
 });
 test("M4e-08 | v2 field pointers preserve static paths and exclude caller-controlled map keys", async (t) => {

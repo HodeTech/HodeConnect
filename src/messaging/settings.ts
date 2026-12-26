@@ -9,7 +9,14 @@ export const slug = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 export const header = z
   .string()
   .min(1)
-  .refine((s) => !/[\p{Cc}\u2028\u2029]/u.test(s) && s.isWellFormed());
+  .refine(
+    (s) =>
+      !/[\p{Cc}\p{Bidi_Control}\u200B\u2028\u2029\uFEFF]/u.test(s) &&
+      s.isWellFormed(),
+  )
+  .describe(
+    "Single line. No control characters, bidi controls, zero width space or BOM.",
+  );
 export const settings = z.strictObject({
   revision: z.int().positive(),
   defaultProfile: slug.optional(),
@@ -19,6 +26,7 @@ export const settings = z.strictObject({
   schedule: z.boolean(),
   managed: z.boolean(),
   assets: z.boolean().optional(),
+  assetStorageBytes: z.int().positive().optional(),
   senders: z
     .array(
       z.strictObject({

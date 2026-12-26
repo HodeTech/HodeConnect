@@ -99,6 +99,12 @@ try {
       { stdio: ["ignore", "pipe", "pipe"] },
     );
     tls = JSON.stringify({
+      hashes: Object.fromEntries(
+        Object.entries(files).map(([file, value]) => [
+          file,
+          createHash("sha256").update(value).digest("hex"),
+        ]),
+      ),
       cert: cert.toString(),
       key: readFileSync(key, "utf8"),
     });

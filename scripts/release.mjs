@@ -61,7 +61,12 @@ function offlineCompiler(root) {
   }
   const options = {
     cwd: root,
-    env: { ...process.env, PATH: "/usr/bin:/bin" },
+    env: {
+      ...process.env,
+      NODE_OPTIONS: undefined,
+      NODE_PATH: undefined,
+      PATH: "/usr/bin:/bin",
+    },
     stdio: "pipe",
     timeout: 120000,
   };
@@ -267,7 +272,7 @@ function build(source) {
         "--newLine",
         "lf",
       ],
-      { stdio: "pipe", timeout: 120000 },
+      { env: { PATH: "/usr/bin:/bin" }, stdio: "pipe", timeout: 120000 },
     );
     const files = {};
     phase = "artifact manifest";

@@ -346,6 +346,12 @@ test("M4c-02 offline drift CLI separates changes, failure and clean plans", (t) 
     import cp from "node:child_process";
     import {syncBuiltinESMExports} from "node:module";
     import assert from "node:assert/strict";
+    import fs from "node:fs";
+    const {existsSync,realpathSync,lstatSync}=fs;
+    const tool="/usr/bin/tofu";
+    fs.existsSync=path=>path===tool||existsSync(path);
+    fs.realpathSync=Object.assign(path=>path===tool?tool:realpathSync(path),realpathSync);
+    fs.lstatSync=path=>path===tool?{isFile:()=>true,uid:0,mode:0o755}:lstatSync(path);
     cp.execFileSync=(command,args,{env})=>{
       assert.ok(["/usr/local/bin/tofu","/usr/bin/tofu"].includes(command));
       assert.equal(env.PATH,"/usr/local/bin:/usr/bin:/bin");

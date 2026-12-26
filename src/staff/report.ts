@@ -174,15 +174,9 @@ export async function read(
       end = new Date(Date.parse(start) + request.days * 86400000).toISOString();
     const args = [s, start, end];
     const { rows } = await db.query<Cost>(billing, args);
-    const { costs, invoiceError } = invoiceCosts(rows, invoices, s, start, end);
-    const range = {
-      start,
-      end,
-      asOf: instant.toISOString(),
-      costs,
-      invoiceError,
-    };
-    if (request.finance) return range;
+    const range = { start, end, asOf: instant.toISOString() };
+    if (request.finance)
+      return { ...range, ...invoiceCosts(rows, invoices, s, start, end) };
     const summary = (await db.query(cohort, args)).rows[0];
     const arrivals = await db.query(
       `select (received_at at time zone 'UTC')::date::text as day,kind,count(*)::int count,
@@ -211,6 +205,8 @@ export async function read(
         : null;
     return {
       ...range,
+      costs: rows,
+      simulator: app.route.type === "ses-simulator",
       summary,
       rate,
       feed,

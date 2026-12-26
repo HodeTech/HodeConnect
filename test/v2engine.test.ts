@@ -153,3 +153,35 @@ test("publication needs a body even with no repeating items", () => {
     design({ ...fixture, translations: { "en-US": { subject: "Empty" } } }),
   );
 });
+
+test("M4e-04 | optional paths must be guarded, including repeat and nested children", () => {
+  const make = (block: object, subject = "Notice") =>
+    design({
+      ...fixture,
+      translations: { en: { subject, text: "Notice", blocks: [block] } },
+      defaultLocale: "en",
+    });
+  const optional = { type: "paragraph", text: "{{row.title}}" };
+  for (const x of [
+    optional,
+    b,
+    { ...optional, whenPresent: "row" },
+    { ...b, whenPresent: "items" },
+  ])
+    assert.throws(() => publishable(make(x)), { status: 422 });
+  publishable(make({ ...optional, whenPresent: "row.title" }));
+  assert.throws(
+    () =>
+      publishable(make({ ...optional, whenPresent: "row.title" }, "{{item}}")),
+    { status: 422 },
+  );
+  assert.throws(() => make({ ...optional, whenPresent: "secret" }), {
+    status: 422,
+  });
+  assert.throws(
+    () => make({ type: "button", text: "Link", url: "javascript:{{item}}" }),
+    { status: 422 },
+  );
+  for (const c of ["\u202e", "\u2067", "\u200b", "\ufeff"])
+    assert.throws(() => make(optional, "Notice" + c), { status: 422 });
+});

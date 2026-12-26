@@ -25,6 +25,7 @@ export function parse<S extends z.ZodType>(
 export const locale = z
   .string()
   .max(255)
+  .describe("BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.")
   .refine((v) => {
     try {
       return !!Intl.getCanonicalLocales(v)[0];
@@ -153,7 +154,7 @@ export const definition = z.strictObject({
   brand: z
     .strictObject({
       name: header,
-      color: z.string().regex(/^#[0-9a-f]{6}$/i),
+      color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       logo: z.string().optional(),
     })
     .optional(),
@@ -343,7 +344,15 @@ function checkSlots(root: Spec, source: string, item?: Spec, header = false) {
   if (/\{\{|\}\}/.test(source.replace(tag, ""))) bad("/translations");
 }
 function checkConditions(root: Spec, b: z.output<typeof block>) {
-  if (b.whenPresent) lookup(root, b.whenPresent);
+  for (const condition of [b.whenPresent, b.plural])
+    if (condition) {
+      const spec = lookup(root, condition);
+      if ("sensitive" in spec && spec.sensitive)
+        bad(
+          "/translations/" +
+            (condition === b.plural ? "plural" : "whenPresent"),
+        );
+    }
   if (b.when) {
     const spec = lookup(root, b.when.field);
     if ("sensitive" in spec && spec.sensitive) bad("/translations/when");
@@ -366,7 +375,8 @@ function checkBlock(root: Spec, b: z.output<typeof block>) {
     bad("/translations/forms");
   if ((b.type === "button" || b.type === "image") !== (b.url !== undefined))
     bad("/translations/url");
-  if (b.url !== undefined && !b.url.includes("{{")) url(b.url);
+  if (b.url !== undefined && !/^\{\{[a-zA-Z][\w.]*\}\}$/.test(b.url))
+    url(b.url.replace(tag, "x"));
   for (const source of [b.text, b.url ?? "", ...Object.values(b.forms ?? {})])
     checkSlots(root, source, repeat?.items);
 }
@@ -425,8 +435,59 @@ export function design(raw: unknown) {
       });
   return d;
 }
+// A required child may still have an optional parent. A block guard
+// guarantees only that path and its ancestors, never a sibling or loop item.
+function requirePath(root: Spec, path: string, guards: string[], at: string) {
+  let current = root;
+  let prefix = "";
+  for (const name of path.split(".")) {
+    prefix = prefix ? prefix + "." + name : name;
+    if (current.type !== "object" || !Object.hasOwn(current.properties, name))
+      bad(at);
+    if (
+      !current.required?.includes(name) &&
+      !guards.some((g) => g === prefix || g.startsWith(prefix + "."))
+    )
+      bad(at);
+    current = current.properties[name]!;
+  }
+  return current;
+}
+function requireSlots(
+  root: Spec,
+  source: string,
+  at: string,
+  guards: string[] = [],
+  item?: Spec,
+) {
+  for (const [, field] of source.matchAll(tag)) {
+    if (item && field === "item") continue;
+    if (item && field!.startsWith("item."))
+      requirePath(item, field!.slice(5), [], at);
+    else requirePath(root, field!, guards, at);
+  }
+}
 export function publishable(d: Design) {
   for (const [locale, t] of Object.entries(d.translations)) {
+    const base = "/translations/" + locale + "/";
+    for (const key of ["subject", "text", "html"] as const)
+      requireSlots(d.variables, t[key] ?? "", base + key);
+    for (const [i, b] of (t.blocks ?? []).entries()) {
+      const guards = [b.whenPresent, b.when?.field].filter(
+        (x): x is string => !!x,
+      );
+      const at = base + "blocks/" + i;
+      const repeat =
+        b.repeat && requirePath(d.variables, b.repeat, guards, at + "/repeat");
+      const item = repeat && repeat.type === "array" ? repeat.items : undefined;
+      if (b.plural) requirePath(d.variables, b.plural, guards, at + "/plural");
+      for (const source of [
+        b.text,
+        b.url ?? "",
+        ...Object.values(b.forms ?? {}),
+      ])
+        requireSlots(d.variables, source, at, guards, item);
+    }
     if (
       !t.html &&
       !t.text &&
@@ -463,9 +524,11 @@ function blockMarkup(kind: Block["type"], safe: string, href: string) {
   }
 }
 function substitutions(vars: unknown) {
+  let remaining = 131072;
   const subst = (s: string, html = false, item?: unknown) => {
     let fieldBytes = 0;
     return s.replace(tag, (_, k: string) => {
+      if (--remaining < 0) bad("/template");
       const x = get(
         item !== undefined && (k === "item" || k.startsWith("item."))
           ? { item }
