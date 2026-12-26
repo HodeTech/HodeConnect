@@ -467,7 +467,10 @@ export class Observability {
     for (const outcome of ["accepted", "unknown", "not_accepted"])
       this.results.inc({ ...tags, outcome }, 0);
     // The first increase after a scrape must include a one-shot transition.
-    for (const profile of Object.keys(app.from))
+    // v2 selects traffic class independently from the transport mailbox.
+    for (const profile of app.messaging
+      ? trafficClasses
+      : Object.keys(app.from))
       for (const state of [
         "scheduled",
         "queued",

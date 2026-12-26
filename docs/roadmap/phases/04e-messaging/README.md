@@ -71,30 +71,16 @@ Her adımın uygulama commit’inden sonra iki ayrı inceleme turu yapılır. İ
 
 [Genel yol haritası](../../README.md) · [Sürüm notları](../../../../CHANGELOG.md)
 
-**M4e-01 · 26 Aralık 2026.** [Versioned credentials, scope discovery and migration 012](foundation.md)
+## Teslim ve inceleme kaydı
 
-M4e-02 · [İlk inceleme turunda kapsam, varsayılan adres ve geri yükleme düzeltmeleri uygulandı](foundation.md)
+**26 Aralık 2026 · M4e-01–17 · Codex.** Beş adımda uygulamayı ve her adım için iki ayrı inceleme turunu tamamladık. Tabloda her inceleme sonrasında doğrulanan bulguların düzeltme commit’i yer alır. Son satırdaki teslim kaydı bu tabloyu içeren commit’tir.
 
-M4e-03 · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](foundation.md)
+| Adım | Uygulama | İlk inceleme | İkinci inceleme |
+| --- | --- | --- | --- |
+| 1 · [Kimlik ve geçiş](foundation.md) | `1f25701` | `89786a0` | `1897a1f` |
+| 2 · [İçerik](content.md) | `6679cea` | `64eca31` | `50ac3e8` |
+| 3 · [Teslimat](delivery.md) ve [kotalar](usage.md) | `cfa3d59` | `621c617` | `1a157dd` |
+| 4 · [Portal ve bağlantı](experience.md) | `98fec7d` | `e5511d9` | `5f8220b` |
+| 5 · [Doğrulama ve yayın](qualification.md#yerel-sonuçlar) | `0910900` | `fe92c1e` | M4e-17 teslim kaydı |
 
-**M4e-04 · 26 Aralık 2026.** [Add optional localized designs, encrypted assets and MIME transport](content.md)
-
-M4e-06 · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayfalama düzeltildi](content.md)
-
-M4e-07 · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](content.md)
-
-**M4e-08 · 26 Aralık 2026.** [Queue direct and managed email with durable intent recovery and optional quotas](delivery.md)
-
-M4e-09 · [İlk turda karma kapsam, aylık dönem ve istemci kurtarması düzeltildi](delivery.md)
-
-M4e-11 · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 gönderici uygunluğu düzeltildi](usage.md)
-
-**M4e-12 · 26 Aralık 2026.** [Add staff usage reports, rule previews, versioned editor and per-product deployment planning](usage.md)
-
-M4e-13 · [İlk inceleme sonrasında çeviri düzenleme, rol denetimi ve saat dilimi ayrımı güçlendirildi](experience.md)
-
-M4e-15 · [İkinci inceleme sonucunda ürün bağlantısı, alıcı takibi ve dönem raporu düzeltildi](experience.md)
-
-**M4e-16 · 26 Aralık 2026.** [Exercise two application clients, reporting and versioned restore](qualification.md)
-
-M4e-16 · [İlk incelemede 15 entegrasyon belgesi güncellendi ve yayın, geri yükleme, alarm ile yük sınamaları güçlendirildi](qualification.md)
+14 görev yerel doğrulama düzeyinde. M4e-14 için gerçek özel ağda bağımsız uygulama bağlantıları, M4e-16 için bağımsız kullanıcı ve uzun yük deneyleri, M4e-17 için hedef yedeği, sağlayıcı uygunluğu ve imzalı ürün yayını gerekiyor. [15 entegrasyon belgesi](../../../integrations/README.md) son adımda iki kez incelendi. Bu kayıt canlı kullanım onayı vermez.

@@ -75,7 +75,7 @@ Bu komutlar bugünkü testlerin başlangıç noktasıdır. Yeni davranışları,
 | T74 | M4e-13, 16 | [İki istemci ve ortak rehber](../../../../test/integration.test.ts), portalın altı rolü ve iki dili | Bağımsız geliştiricilerin 15 dakika, kullanıcıların %90 başarı deneyi |
 | T75 | M4e-14 | [Üç planın doğrulanması](../../../../test/platform.test.ts), [yetki kesme](../../../../test/private.test.ts) | Aynı sunucuda gerçek eş, sertifika, port ve yeniden başlatma |
 | T76 | M4e-12, 15 | [Gözlemlenebilirlik](../../../../test/observability.test.ts), [zamanı eksik veri](../../../../test/usage.test.ts), `pnpm observe:rules` | [Yönetilen içerik sinyali](../../../runbooks/observability.md#templatefailure) sahada doğrulanmalı, bağımsız alarm teslimi açık |
-| T77 | M4e-16 | [Kurtarma](../../../../scripts/restore.mjs), `pnpm drill:pitr` ve dört kapsamlı `pnpm bench:load` kısa koşusu | 24 saatlik karma yük, milyon satır, 20 okuyucu ve gerçek kayıp hedefleri |
+| T77 | M4e-16 | [Kurtarma](../../../../scripts/restore.mjs), `pnpm drill:pitr` ve dört kapsamlı `pnpm bench:load` kısa koşusu | 24 saatlik karma yük, tek kapsamda milyon kayıtla tam teslimat defteri ve gerçek kayıp hedefleri |
 | T78 | M4e-17 | [İmza ve tekrar kullanma sınırları](../../../../scripts/manual.test.mjs), [paket](../../../../scripts/release.mjs) | Ürün yayını ve sağlayıcı kararı |
 | T79–80 | M4e-11…12 | [Eşzamanlı kural değişimi](../../../../test/usage.test.ts), kota yarışları ve panelde uyarı | İşletmeci ile uyarı ve geri dönüş senaryosu |
 | T81–82 | M4e-12, 16 | [İki kapsam dağılımı](../../../../test/messaging.test.ts), dönem, yaz saati, eksik geçmiş ve maliyet | Uzun tarih aralığı ve büyük dışa aktarma yükü |
@@ -90,3 +90,23 @@ Bu komutlar bugünkü testlerin başlangıç noktasıdır. Yeni davranışları,
 5. Temiz commit üzerinde `pnpm release:check` ile paket ve bozulma kontrollerini çalıştırın. [Şema sırası](../../../engineering/delivery.md#m4d-01-and-m4d-06--ordered-upgrade) servis 012 ve personel 004 gerektirir. Uygulama ve e-posta rotası için ayrı onay, geçerli yedek, izole kurtarma ve [saha koşulları](#m4e-17--sürüm-ve-işletim-kararı) olmadan ürünü açmayın. Aksilikte [geri dönüş sırasını](#geri-dönüş-sırası) uygulayın. Otomatik yedekleme, GitHub ayarları, DNS ve canlı erişimler bu doğrulamanın dışındadır.
 
 **26 Aralık 2026 · M4e-16.** İlk incelemede 15 entegrasyon belgesi güncellendi ve yayın, geri yükleme, alarm ile yük sınamaları güçlendirildi. `0910900` üzerinde `pnpm release:check` temiz paket ve 34 ret senaryosuyla geçti. Ardından raporlama modülünün kaybı da eklendi. [İstemci](../../../../test/integration.test.ts) taslak, önizleme, yayın ve yanlış yetkiyi mTLS üzerinden doğrular. [Kurtarma provası](../../../../scripts/restore.mjs) ayrı ürün için de imzalı özetle eşleşti. Güncel koşuda okuma 525 ms, fark penceresi 202 ms. Yerel 254 servis ve 7 ek test, portal ve 21 uyarı kuralı doğrulandı. [Yük verisi](../../../../scripts/messaging-data.mjs) 100 kapsamda 10.000’er iptal edilmiş zarf içerir. [Ölçüm](../../../../scripts/bench-messaging.mjs) için `pnpm bench:messaging` ile 20 okuyucu ve her senaryoda 1.000 çağrı kullanıldı. 10.000 yayımlanmış tasarımda ilk 50 için p50/p95/p99 187/264/306 ms, kapsam başına 10.000 kayıtlık yaklaşık 30 günlük kabul raporunda 132/164/180 ms. Tek kapsamda milyon satır, gerçek teslim defteri, tepe yük ve 24 saatlik ölçüm bu sonuca dahil değildir.
+
+### İkinci inceleme ve teslim
+
+**26 Aralık 2026 · M4e-14, M4e-16, M4e-17 · Codex · `fe92c1e` sonrası.** Aynı yerel macOS arm64, Node 22.23.1, PostgreSQL 16.15, Docker ve Chromium ortamı kullanıldı.
+
+- [Gönderim](../../../../src/messaging/submission.ts) ile [ölçümler](../../../../src/observability/metrics.ts) artık trafik sınıfını gönderenin adresinden bağımsız seçiyor. [Rapor testi](../../../../test/usage.test.ts) taşıma profili ve sınıf farklı olduğunda da sırayı ve toplamı doğrular. [15 belgenin](../../../integrations/README.md) ikinci incelemesinde gönderici seçimi, şablon yetkisi, dosya durumu, kurtarma ve hata yönetimi netleştirildi.
+- [Kurtarma provasında](../../../../scripts/restore.mjs) imzalı v2 özeti ve şifreli, karantinadaki ek geri okundu. Güvenli okuma 439 ms, gözlenen fark penceresi 175 ms. Eski kuyruktaki bir iş ve iki eksik kontrol kararı nedeniyle gönderim kapalı kaldı. Bu süreler sentetik tek koşuya aittir.
+- [Üç uygulamanın HAProxy ayarları](../../../../test/platform.test.ts) ağsız Docker içinde HAProxy 3.0.33 ile `haproxy -c` denetiminden geçti. [Linux doğrulaması](../../../../checks/host.sh) da bu örneği üretiyor. Bu Mac’te tam nftables, systemd ve OpenTofu denemesi yapılmadı. Gerçek VPN, DNS, sertifika ve tek ürünün durdurulup yeniden başlatılması sahada doğrulanmalı.
+- `pnpm observe:check` ile iki işçi, ölçümler, izler, veritabanı, alarm ve toplayıcının geri gelmesi sınandı. `pnpm test:keycloak` yerel sanal WebAuthn ve erişim iptalini, `pnpm test:portal` rol ve dil ayrımını sınar. `pnpm test:amazon` benzetim kullanır. SES’e posta gönderilmedi.
+
+[Ölçüm](../../../../scripts/bench-messaging.mjs) `pnpm bench:messaging` ile her senaryoda 20 eşzamanlı okuyucu ve 1.000 çağrı kullandı. [Karma veride](../../../../scripts/messaging-data.mjs) 100 kapsamda 10.000’er iptal edilmiş zarf vardı. Kapsamların yarısı yalnız şablonsuz gönderim içerdi. Kalanlarda şablonsuz gönderim ve 10 şablonun ikişer sürümü ile ikişer dili birlikte sayıldı.
+
+| Sorgu | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: |
+| Yayımlanmış 10.000 şablonun ilk 50 kaydı | 154 ms | 183 ms | 200 ms |
+| Bir uygulamanın yaklaşık 30 günlük kabul raporu, 10.000 zarf | 134 ms | 172 ms | 190 ms |
+
+Veri kümesinin tamamında bir milyon zarf vardı. Bu deney tek uygulamanın bir milyon kaydını, tam teslimat ve geri bildirim defterini veya 24 saatlik yükü ölçmez. Bağımsız geliştirici ve kullanıcı deneyi, hedef kapasite, saha yedeği, sağlayıcı ve ürün onayı bekleniyor.
+
+**Geri dönüş.** [Geçiş sırasını](../../../engineering/delivery.md#m4e-17--upgrade-from-service-011-and-staff-004) izleyin. Tutarsızlıkta ilgili kabul ve gönderimi durdurun. Şema 012 okuyucularını, taslakları, anahtarları, makbuzları ve iptal kayıtlarını koruyun. Yalıtılmış kopyada geri okuyup daha yeni olay ve kararlarla uzlaştırmadan teslimatı açmayın. Yönetim yayını onayı ürün yetkisi sağlamaz.

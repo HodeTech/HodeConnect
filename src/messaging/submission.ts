@@ -112,6 +112,13 @@ function destinations(app: App, q: Request) {
 export function routePin(app: App, vault: Vault) {
   return vault.tag(scope(app), "v2-route", [leaseRoute(app), app.messaging]);
 }
+// hm_message.profile is the bounded delivery lane used by retry, feedback,
+// queue and operator reports. The address slot stays in the sealed envelope.
+const deliveryClass = {
+  identity: { lane: "accounts", priority: 1, purpose: "authentication" },
+  transactional: { lane: "billing", priority: 2, purpose: "transactional" },
+  notification: { lane: "alerts", priority: 3, purpose: "alert" },
+} as const;
 async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const v = access(c),
     sender = choose(c.app, q.sender);
@@ -142,13 +149,7 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     ...(shared && {
       visible: { to: box(q.to[0]!), cc: (q.cc ?? []).map(box) },
     }),
-    purpose: (
-      {
-        identity: "authentication",
-        transactional: "transactional",
-        notification: "alert",
-      } as const
-    )[sender.class],
+    purpose: deliveryClass[sender.class].purpose,
     tracking: "disabled",
     expiresAt: iso(+end),
     subject: body.subject,
@@ -310,8 +311,8 @@ export async function submitV2(
         fingerprint,
         j.recipient,
         route,
-        sender.transport,
-        { identity: 1, transactional: 2, notification: 3 }[sender.class],
+        deliveryClass[sender.class].lane,
+        deliveryClass[sender.class].priority,
         payload,
         q.reference,
         state,
@@ -392,7 +393,11 @@ export async function verifiedMail(
   t: Tx,
   app: App,
   vault: Vault,
-  r: Row & { recipient: string; route: string },
+  r: Row & {
+    recipient: string;
+    route: string;
+    v2: { senderProfile: string; class: string; capacity: string } | null;
+  },
   raw: unknown,
   attemptId: string,
 ) {
@@ -404,7 +409,16 @@ export async function verifiedMail(
     !app.messaging ||
     r.route !== routePin(app, vault) ||
     !mail.version2 ||
-    mail.version2.transport !== r.profile ||
+    !app.messaging.senders.some(
+      (sender) =>
+        sender.profile === r.v2?.senderProfile &&
+        sender.class === r.v2.class &&
+        capacityKey(sender) === r.v2.capacity &&
+        deliveryClass[sender.class].lane === r.profile &&
+        deliveryClass[sender.class].purpose === mail.purpose &&
+        sender.address === mail.from.address &&
+        sender.transport === mail.version2?.transport,
+    ) ||
     vault.recipient(t.s, mail.to.address) !== r.recipient ||
     (app.route.type !== "sink" && !allowedRecipient(app.route, mail.to.address))
   )

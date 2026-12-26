@@ -47,36 +47,20 @@ If [event cleanup](../../src/storage/retention.ts) reports a noncontiguous prefi
 
 ## M4e-03 · Forward upgrade
 
-Stop all writers and verify a recoverable encrypted snapshot. Append [012](../../db/012.sql) after staff 004 as migration owner. Reapply service, operator and report grants, check isolated logins and compare existing job counts and held balances. Old rows retain a null v2 marker. Deploy readers together before granting version 2 credentials. During rollback disable admissions and retain readers, cancellation barriers and the ledger. Never start an 011 worker on this schema. The signed management package remains management only.
-
-M4e-02 · [İlk inceleme turunda kapsam, varsayılan adres ve geri yükleme düzeltmeleri uygulandı](../roadmap/phases/04e-messaging/foundation.md)
-
-M4e-03 · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](../roadmap/phases/04e-messaging/foundation.md)
+Stop all writers and verify a recoverable encrypted snapshot. Append [012](../../db/012.sql) after staff 004 as migration owner. Reapply service, operator, report and staff grants, check isolated logins and compare existing job counts and held balances. Old rows retain a null v2 marker. Deploy readers together before granting version 2 credentials. During rollback disable admissions and retain readers, cancellation barriers and the ledger. Never start an 011 worker on this schema. The signed management package remains management only.
 
 ## M4e-06 · Assets and designs
 
 Keep only reusable, non-personal design text and synthetic examples in hm_design. Use encrypted, expiring hm_asset payloads with explicit scope. The API cannot promote a file. Require an independent content-type check and scan before promotion. If the scanner is unavailable leave assets disabled. Retain payload keys while unexpired assets depend on them. Never issue credentials to end-user browsers.
 
-M4e-06 · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayfalama düzeltildi](../roadmap/phases/04e-messaging/content.md)
-
-M4e-07 · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](../roadmap/phases/04e-messaging/content.md)
-
 ## M4e-08 · Versioned admission
 
-Use the same stream lock for both API versions. Keep the v2 receipt or cancellation barrier for at least 30 days and retain receipt evidence while any envelope remains. Backup restores must reconcile newer barriers before enabling dispatch. The encrypted envelope holds the frozen content. Report fields omit bodies, header text and user labels. See [recovery](../integrations/v2.md).
-
-M4e-09 · [İlk turda karma kapsam, aylık dönem ve istemci kurtarması düzeltildi](../roadmap/phases/04e-messaging/delivery.md)
+Use the same stream lock for both API versions. Keep the v2 receipt or cancellation barrier for at least [32 days](../../src/messaging/policy.ts) and retain receipt evidence while any envelope remains. Backup restores must reconcile newer barriers before enabling dispatch. The encrypted envelope holds the frozen content. Report fields omit bodies, header text and user labels. See [recovery](../integrations/v2.md).
 
 For schema 012, `hm_binding.flexible` distinguishes a reviewed v2-only proposal from a legacy check row with no monthly approval. A null legacy balance alone never reopens a stopped identity. Calendar-month accounting retains resolved v2 and mixed-scope metadata for 32 days from the last transition and at least through v2 expiry, including delayed jobs. Remove receipts only when no child remains. The independent v1-only retention schedule remains unchanged. Obtain data-owner approval before live use.
 
-M4e-11 · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 gönderici uygunluğu düzeltildi](../roadmap/phases/04e-messaging/usage.md)
-
 Use scoped report and control roles for usage. Report rows contain dimensions, counts and estimated µUSD. The aggregate-only function returns peak per-recipient occupancy without exposing recipient tags. Scope controls serialize new policy revisions with submission and dispatch. Store audit operations and policy history separately from the encrypted message payload. Keep production directories separate from development-only previews.
-
-M4e-13 · [İlk inceleme sonrasında çeviri düzenleme, rol denetimi ve saat dilimi ayrımı güçlendirildi](../roadmap/phases/04e-messaging/experience.md)
-
-M4e-15 · [İkinci inceleme sonucunda ürün bağlantısı, alıcı takibi ve dönem raporu düzeltildi](../roadmap/phases/04e-messaging/experience.md)
 
 **M4e-16 · Isolated recovery.** [The drill](../../scripts/restore.mjs) records v2 before the accounting digest and checks the restored scope under read-only API and worker roles. Compare the encrypted queue, version, draft, rule, receipt, fingerprint and cancellation barrier before reconciliation. Never replay a restored queue into a real adapter. [Reopening conditions](../roadmap/phases/04e-messaging/qualification.md#geri-dönüş-sırası).
 
-M4e-16 · [İlk incelemede 15 entegrasyon belgesi güncellendi ve yayın, geri yükleme, alarm ile yük sınamaları güçlendirildi](../roadmap/phases/04e-messaging/qualification.md)
+**M4e-17 · Delivery classes and recovery.** In v2, `hm_message.profile` selects the queue, retry and reporting class. The sealed envelope carries the sender address and transport. [Dispatch](../../src/messaging/submission.ts) checks their binding to the selected sender profile, class and capacity before sending. During [recovery](../roadmap/phases/04e-messaging/qualification.md#yerel-sonuçlar) verify that readers can still decrypt unexpired assets, including quarantined files. Keep quarantine in force after restore.

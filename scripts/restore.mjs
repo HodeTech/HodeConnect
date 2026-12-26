@@ -326,6 +326,7 @@ async function seedMessaging(store, operator) {
       messaging: {
         revision: 1,
         managed: true,
+        assets: true,
         schedule: true,
         copies: false,
         validitySeconds: 3600,
@@ -377,6 +378,16 @@ async function seedMessaging(store, operator) {
   };
   const key = randomToken(),
     caller = { app, key: app.credentials[0] };
+  const upload = {
+    name: "recovery.pdf",
+    type: "application/pdf",
+    data: Buffer.from("%PDF-1.4\n% Synthetic recovery fixture\n%%EOF").toString(
+      "base64",
+    ),
+    expiresAt,
+  };
+  const asset = await store.uploadV2(caller, upload);
+  assert.equal(asset.state, "quarantine");
   const receipt = await store.submitV2(caller, body, key);
   assert.deepEqual(await store.submitV2(caller, body, key), receipt);
   return async (pool, vault) => {
@@ -411,6 +422,16 @@ async function seedMessaging(store, operator) {
         definition,
       });
       await db.query("reset role;set local role hm_worker");
+      const file = await one(
+        "select id,state,version,payload,expires from hm_asset where scope=$1",
+      );
+      assert.equal(file.id, asset.assetId);
+      assert.equal(file.state, "quarantine");
+      assert.equal(+file.expires, Date.parse(expiresAt));
+      assert.equal(
+        canonicalize(vault.open(s, file.id, file.payload, file.version)),
+        canonicalize(upload),
+      );
       const job = await one(
         "select id,state,v2,payload,payload_version from hm_message where scope=$1",
       );
@@ -428,6 +449,13 @@ async function seedMessaging(store, operator) {
           stored,
           policy,
           draft,
+          asset: {
+            id: file.id,
+            state: file.state,
+            version: file.version,
+            expires: file.expires.toISOString(),
+            payload: digest(file.payload),
+          },
           id: job.id,
           state: job.state,
           version: job.payload_version,

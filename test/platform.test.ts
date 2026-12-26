@@ -561,6 +561,20 @@ test("M4e-14 | independent product plans compile to stable private TLS passthrou
     },
   }));
   const result = fleet(items, observed);
+  const baseline = readFileSync("infra/host/haproxy.cfg", "utf8");
+  const combined = baseline.replace(
+    /^# BEGIN product$[\s\S]*?^# END product$/m,
+    result.tcp,
+  );
+  assert.match(combined, /^frontend hc_products$/m);
+  assert.doesNotMatch(combined, /^listen application$/m);
+  assert.equal(combined.match(/^  bind /gm)?.length, 2);
+  // The optional host check parses this exact synthetic configuration.
+  if (process.env.HC_FLEET_FIXTURE)
+    writeFileSync(process.env.HC_FLEET_FIXTURE, combined, {
+      flag: "wx",
+      mode: 0o600,
+    });
   assert.equal(result.entries.length, 3);
   const { revision, ...config } = result;
   assert.equal(revision, fingerprint(config));

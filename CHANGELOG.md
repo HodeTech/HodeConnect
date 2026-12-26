@@ -2,35 +2,12 @@
 
 ## Unreleased
 
-- **M4e-16** · [İlk incelemede 15 entegrasyon belgesi güncellendi ve yayın, geri yükleme, alarm ile yük sınamaları güçlendirildi](docs/roadmap/phases/04e-messaging/qualification.md)
+### 26 December 2026 · M4e · Shared email delivery
 
-- **M4e-16** · [Exercise two application clients, reporting and versioned restore](docs/roadmap/phases/04e-messaging/qualification.md)
-
-- **M4e-15** · [İkinci inceleme sonucunda ürün bağlantısı, alıcı takibi ve dönem raporu düzeltildi](docs/roadmap/phases/04e-messaging/experience.md)
-
-- **M4e-13** · [İlk inceleme sonrasında çeviri düzenleme, rol denetimi ve saat dilimi ayrımı güçlendirildi](docs/roadmap/phases/04e-messaging/experience.md)
-
-- **M4e-12** · [Add staff usage reports, rule previews, versioned editor and per-product deployment planning](docs/roadmap/phases/04e-messaging/usage.md)
-
-- **M4e-11** · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 gönderici uygunluğu düzeltildi](docs/roadmap/phases/04e-messaging/usage.md)
-
-- **M4e-09** · [İlk turda karma kapsam, aylık dönem ve istemci kurtarması düzeltildi](docs/roadmap/phases/04e-messaging/delivery.md)
-
-- **M4e-08** · [Queue direct and managed email with durable intent recovery and optional quotas](docs/roadmap/phases/04e-messaging/delivery.md)
-
-- **M4e-07** · [İkinci turda dosya toplamı, tarama ve dil seçimi düzeltildi](docs/roadmap/phases/04e-messaging/content.md)
-
-- **M4e-06** · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayfalama düzeltildi](docs/roadmap/phases/04e-messaging/content.md)
-
-- **M4e-04** · [Add optional localized designs, encrypted assets and MIME transport](docs/roadmap/phases/04e-messaging/content.md)
-
-- **M4e-03** · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](docs/roadmap/phases/04e-messaging/foundation.md)
-
-- **M4e-02** · [İlk inceleme turunda kapsam, varsayılan adres ve geri yükleme düzeltmeleri uygulandı](docs/roadmap/phases/04e-messaging/foundation.md)
-
-- **M4e-01** · [Versioned credentials, scope discovery and migration 012](docs/roadmap/phases/04e-messaging/foundation.md)
-
-- **26 December 2026 · M4e-01…17** · Planned [shared messaging and flexible email](docs/roadmap/phases/04e-messaging/README.md), including [template-free sending](docs/roadmap/phases/04e-messaging/delivery.md#şablonsuz-gönderim) with application-owned content, optional managed templates, [usage analytics and optional quotas](docs/roadmap/phases/04e-messaging/usage.md). [Proposed decision 0019](docs/decisions/0019-common-messaging.md) and [T61–85](docs/roadmap/acceptance.md#m4e-plan) describe the design. No runtime, API, deployment or quota changes.
+- **M4e-01–03, M4e-08–11.** Applications can discover their [v2 capabilities](docs/integrations/v2.md), submit their own text or HTML, select an authorized sender, schedule delivery and reconcile each recipient after a lost response. Existing v1 clients keep their contract.
+- **M4e-04–07.** The optional [template library](docs/integrations/template-library.md) supports scoped versions, language variants, parameters, preview, publication and withdrawal. Uploaded files require independent scanning. SES file delivery remains disabled.
+- **M4e-12–15.** [Staff](docs/runbooks/staff.md#m4e) can compare application and template usage over time, distinguish direct mail and configure optional warnings and quotas. Each product has its own private connection plan.
+- **M4e-16, M4e-17.** [Local qualification](docs/roadmap/phases/04e-messaging/qualification.md#yerel-sonuçlar) covers two clients, isolated recovery and a mixed reporting workload. For the [upgrade](docs/engineering/delivery.md#m4e-17--upgrade-from-service-011-and-staff-004), apply service 012 after staff 004 at position 16, reapply all grants and retain keys for unexpired assets. Production activation and provider qualification remain open.
 
 - **26 December 2026 · M4d-10, M2c-09** · The [application integration standard](docs/integrations/README.md) uses a shared synthetic catalog. [Template creation](docs/integrations/template-library.md), [failure handling](docs/integrations/operations.md) and [observability](docs/integrations/observability.md) cover selection, recovery, alerts and handoff. Product inventories moved to the roadmap and provider qualification to [operations](docs/runbooks/ses-qualification.md). The [contract test](test/integration.test.ts) checks the guide examples. No protocol or deployment changes.
 

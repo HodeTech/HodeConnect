@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import assert from "node:assert/strict";
 import { snapshot } from "../src/observability/diagnostics.js";
+import { Observability } from "../src/observability/metrics.js";
 import { services, gate, intake, scoped, worker } from "./private-fixture.js";
 import {
   digest,
@@ -39,7 +40,7 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
             address,
             profile: "status",
             transport: "alerts",
-            class: "notification",
+            class: "identity",
           },
         ],
       },
@@ -112,6 +113,24 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   const key = randomToken();
   await write.submitV2(caller, msg, key);
   await write.submitV2(caller, msg, key);
+  // A v2 identity sender may use the alerts transport slot. It must still
+  // participate in the authentication queue and age signal.
+  const queue = await snapshot(worker, app);
+  assert.equal(queue.classes.accounts.ready, 2);
+  assert.equal(queue.classes.alerts.ready, 0);
+  assert.equal(queue.auth, queue.classes.accounts.oldest);
+  const metrics = new Observability("worker", undefined, false);
+  metrics.register(app);
+  metrics.snapshot(app, queue);
+  const signals = await metrics.registry.metrics();
+  assert.match(
+    signals,
+    /hodeconnect_transitions_total\{[^\n]*profile="accounts"[^\n]* 0\n/,
+  );
+  assert.match(
+    signals,
+    /hodeconnect_class_ready\{[^\n]*profile="accounts"[^\n]* 2\n/,
+  );
   const job = (await send.claim(app))!;
   const reserved = (await run(q)).total;
   assert.ok(BigInt(reserved.held) > 0n);
@@ -248,7 +267,7 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     definition: {
       ...ref,
       name: "Report",
-      class: "notification",
+      class: "identity",
       defaultLocale: "en",
       variables: {
         type: "object",
@@ -293,6 +312,13 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     assert.equal((await snapshot(worker, app)).template_failure, template);
   }
   const failures = await run(q, "editor");
+  metrics.snapshot(app, await snapshot(worker, app));
+  const failedSignals = await metrics.registry.metrics();
+  assert.match(
+    failedSignals,
+    /hodeconnect_template_failure_recent\{[^\n]* 1\n/,
+  );
+  assert.doesNotMatch(failedSignals, /example\.org|Secret report|key="report"/);
   assert.equal(failures.total.failed, 1);
   assert.equal(failures.items[0].failed, 1);
   assert.equal((await run(q)).total.failed, 2);

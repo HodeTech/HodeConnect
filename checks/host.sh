@@ -51,6 +51,8 @@ trap 'rm -rf -- "$work"' EXIT
 bash infra/host/management.sh haproxy > "$work/panel.cfg"
 bash infra/host/management.sh nft > "$work/panel.nft"
 haproxy -c -f "$work/panel.cfg"
+HC_FLEET_FIXTURE="$work/products.cfg" node --test --test-name-pattern='M4e-14' dist/test/platform.test.js
+haproxy -c -f "$work/products.cfg"
 [[ "$(grep -c '^listen ' "$work/panel.cfg")" = 1 ]]
 [[ "$(grep -c '^  bind ' "$work/panel.cfg")" = 1 ]]
 [[ "$(grep -c '^  iifname .*udp dport 51820 accept' "$work/panel.nft")" = 1 ]]

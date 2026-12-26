@@ -113,7 +113,8 @@ try {
     assert.equal(page.templates.length, 50);
     assert.ok(page.nextCursor);
   });
-  const end = Date.now(),
+  // Use the database clock for the same time base as the seeded rows.
+  const end = +(await reports.query("select now() as at")).rows[0].at,
     q = {
       action: "usage",
       start: new Date(end - 30 * 86400000 + 60000).toISOString(),
@@ -123,18 +124,32 @@ try {
       interval: "day",
     };
   await measure(
-    "100 scopes with 10000 cancelled envelopes each",
+    "100 scopes with 10000 cancelled envelopes each, alternating direct and mixed",
     1000,
     async (n) => {
+      const k = n % 100;
       const row = await usage(
         reports,
-        "bench/group/app" + (n % 100) + "/development",
+        "bench/group/app" + k + "/development",
         q,
         "admin",
       );
+      assert.equal(row.partial, false);
       assert.equal(row.total.admitted, 10000);
       assert.equal(row.total.stopped, 10000);
-      assert.equal(row.items.length, 1);
+      assert.equal(row.total.intents, 10000);
+      // Mixed scopes include 10 families × 2 versions × 2 locales and direct.
+      assert.equal(row.items.length, k % 2 ? 41 : 1);
+      assert.equal(
+        row.items.find((x) => x.mode === "direct")?.admitted,
+        k % 2 ? 5000 : 10000,
+      );
+      assert.ok(row.items.every((x) => x.sender === "sender-" + k));
+      for (const rows of [row.items, row.series])
+        assert.equal(
+          rows.reduce((n, r) => n + r.admitted, 0),
+          row.total.admitted,
+        );
     },
   );
 } finally {
