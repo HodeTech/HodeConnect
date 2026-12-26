@@ -1,7 +1,7 @@
 import type { Mailbox, RenderedMail } from "../../../contracts/provider.js";
 
-// Only for approved simulator alerts. Destination contains exactly one
-// envelope mailbox. All recipients see the same To/Cc headers, never Bcc.
+// SES receives a separate envelope destination. Only the explicitly visible
+// mailboxes are rendered here, including when the envelope is a blind copy.
 const words = (text: string) =>
   text
     .match(/.{1,10}/gsu)

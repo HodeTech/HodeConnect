@@ -30,6 +30,8 @@ export const settings = z.strictObject({
 export function assertSettings(a: App) {
   const v = a.messaging;
   if (!v) return;
+  if (v.assets && a.route.type !== "sink")
+    throw new Error("Attachments require qualified transport");
   const seen = new Set<string>();
   for (const x of v.senders) {
     const aliases =

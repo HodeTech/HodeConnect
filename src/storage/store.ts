@@ -24,8 +24,14 @@ import { claim, releaseUnsent, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 import { edit, catalog, upload } from "../messaging/library.js";
 export class Store extends Transactions {
-  templatesV2(c: Caller, after?: string) {
-    return this.authorized(c, "messages.write", (t) => catalog(t, c, after));
+  templatesV2(
+    c: Caller,
+    query?: Parameters<typeof catalog>[2],
+    item?: Parameters<typeof catalog>[4],
+  ) {
+    return this.authorized(c, "messages.write", (t) =>
+      catalog(t, c, query, false, item),
+    );
   }
   editV2(c: Caller, op: unknown) {
     return this.authorized(c, "templates.manage", (t) => edit(t, c, op));

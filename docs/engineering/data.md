@@ -56,3 +56,5 @@ M4e-03 · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](../
 ## M4e-06 · Assets and designs
 
 Keep only reusable, non-personal design text and synthetic examples in hm_design. Use encrypted, expiring hm_asset payloads with explicit scope. The API cannot promote a file. Require an independent content-type check and scan before promotion. If the scanner is unavailable leave assets disabled. Retain payload keys while unexpired assets depend on them. Never issue credentials to end-user browsers.
+
+M4e-06 · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayfalama düzeltildi](../roadmap/phases/04e-messaging/content.md)

@@ -57,6 +57,16 @@ const atom = z.union([
     maxLength: z.int().positive().optional(),
     enum: z.array(z.string()).nonempty().optional(),
     format: z.enum(["date", "date-time"]).optional(),
+    timeZone: z
+      .string()
+      .refine((x) => {
+        try {
+          return !!new Intl.DateTimeFormat("en", { timeZone: x });
+        } catch {
+          return false;
+        }
+      })
+      .optional(),
   }),
   z.strictObject({
     ...common,
@@ -135,7 +145,7 @@ export const definition = z.strictObject({
   key: slug,
   name: header,
   class: z.enum(["transactional", "identity", "notification"]),
-  contractVersion: z.int().positive(),
+  contractVersion: z.int().positive().max(2147483647),
   profiles: z.array(slug).nonempty().optional(),
   brand: z
     .strictObject({
@@ -152,8 +162,8 @@ export const definition = z.strictObject({
 export type Design = z.output<typeof definition>;
 export const ref = z.strictObject({
   key: slug,
-  contractVersion: z.int().positive(),
-  contentVersion: z.int().positive().optional(),
+  contractVersion: z.int().positive().max(2147483647),
+  contentVersion: z.int().positive().max(2147483647).optional(),
   locale: locale.optional(),
   variables: z.record(field, z.unknown()),
 });
@@ -197,7 +207,8 @@ function value(spec: Spec, v: unknown, lang: string, at: string): unknown {
       return new Intl.DateTimeFormat(lang, {
         dateStyle: "medium",
         ...(spec.format === "date-time" && { timeStyle: "short" }),
-        timeZone: "UTC",
+        timeZone:
+          spec.format === "date-time" ? (spec.timeZone ?? "UTC") : "UTC",
       }).format(new Date(v));
     }
     default:
@@ -243,6 +254,19 @@ function checkSpec(s: Spec, depth = 0) {
     for (const child of Object.values(s.properties))
       checkSpec(child, depth + 1);
   } else if (s.type === "array") checkSpec(s.items, depth + 1);
+  else if (s.type === "string") {
+    if (
+      (s.minLength ?? 0) > (s.maxLength ?? Infinity) ||
+      (s.timeZone && s.format !== "date-time")
+    )
+      bad("/variables");
+    for (const entry of s.enum ?? [])
+      value({ ...s, enum: undefined }, entry, "en", "/variables/enum");
+  } else if (
+    s.type !== "boolean" &&
+    (s.minimum ?? -Infinity) > (s.maximum ?? Infinity)
+  )
+    bad("/variables");
 }
 function langKey(v: string) {
   return parse(locale, v);
@@ -262,24 +286,75 @@ function checkHtml(html: string) {
   )
     bad("/translations/html");
 }
+function lookup(root: Spec, key: string): Spec {
+  let current = root;
+  for (const name of key.split(".")) {
+    if (current.type !== "object" || !Object.hasOwn(current.properties, name))
+      bad("/translations");
+    current = current.properties[name]!;
+  }
+  return current;
+}
+function checkSlots(root: Spec, source: string, item?: Spec, header = false) {
+  for (const [, key] of source.matchAll(tag)) {
+    const field =
+      item && key === "item"
+        ? item
+        : item && key!.startsWith("item.")
+          ? lookup(item, key!.slice(5))
+          : lookup(root, key!);
+    if (
+      field.type === "object" ||
+      field.type === "array" ||
+      (header && field.sensitive)
+    )
+      bad("/translations");
+  }
+  if (/\{\{|\}\}/.test(source.replace(tag, ""))) bad("/translations");
+}
+function checkBlock(root: Spec, b: z.output<typeof block>) {
+  if (b.whenPresent) lookup(root, b.whenPresent);
+  if (b.when) {
+    const spec = lookup(root, b.when.field);
+    value(spec, b.when.equals, "en", "/translations/when");
+  }
+  const repeat = b.repeat ? lookup(root, b.repeat) : undefined;
+  if (repeat && repeat.type !== "array") bad("/translations/repeat");
+  if (b.plural && !["number", "integer"].includes(lookup(root, b.plural).type))
+    bad("/translations/plural");
+  if (b.forms && !b.plural) bad("/translations/forms");
+  if ((b.type === "button" || b.type === "image") !== (b.url !== undefined))
+    bad("/translations/url");
+  if (b.url !== undefined && !b.url.includes("{{")) url(b.url);
+  for (const source of [b.text, b.url ?? "", ...Object.values(b.forms ?? {})])
+    checkSlots(root, source, repeat?.items);
+}
+function canonical<T>(map: Record<string, T>) {
+  const result: Record<string, T> = {};
+  for (const [name, v] of Object.entries(map)) {
+    const key = langKey(name);
+    if (Object.hasOwn(result, key)) bad("/translations");
+    result[key] = v;
+  }
+  return result;
+}
 export function design(raw: unknown) {
   const d = parse(definition, raw);
   checkSpec(d.variables);
+  d.translations = canonical(d.translations);
+  if (d.fallbacks) d.fallbacks = canonical(d.fallbacks);
   if (d.brand?.logo) url(d.brand.logo);
   const has = (l: string) => Object.hasOwn(d.translations, l);
   if (!has(d.defaultLocale)) bad("/defaultLocale");
-  for (const [k, t] of Object.entries(d.translations)) {
-    if (langKey(k) !== k) bad("/translations");
+  for (const t of Object.values(d.translations)) {
     if (t.html) checkHtml(t.html);
-    for (const [, key] of JSON.stringify(t).matchAll(tag)) {
-      const base = key!.split(".")[0]!;
-      if (base !== "item" && !Object.hasOwn(d.variables.properties, base))
-        bad("/translations");
-    }
+    checkSlots(d.variables, t.subject, undefined, true);
+    checkSlots(d.variables, t.text ?? "");
+    checkSlots(d.variables, t.html ?? "");
+    for (const b of t.blocks ?? []) checkBlock(d.variables, b);
   }
   for (const [l, choices] of Object.entries(d.fallbacks ?? {})) {
-    if (langKey(l) !== l || choices.some((x) => !has(x) || x === l))
-      bad("/fallbacks");
+    if (has(l) || choices.some((x) => !has(x))) bad("/fallbacks");
   }
   return d;
 }
@@ -297,14 +372,25 @@ export function compose(d: Design, request: z.output<typeof ref>) {
     "/template/variables",
   );
   let size = 0;
-  const subst = (s: string, html = false, item?: unknown) =>
-    s.replace(tag, (_, k: string) => {
-      const x = get(k === "item" || k.startsWith("item.") ? { item } : vars, k);
+  function account(bytes: number) {
+    size += bytes;
+    if (size > 131072) bad("/template");
+  }
+  const subst = (s: string, html = false, item?: unknown) => {
+    let fieldBytes = 0;
+    return s.replace(tag, (_, k: string) => {
+      const x = get(
+        item !== undefined && (k === "item" || k.startsWith("item."))
+          ? { item }
+          : vars,
+        k,
+      );
       if (x === undefined || typeof x === "object") bad("/template/variables");
       const result = html ? escape(String(x)) : String(x);
-      if ((size += result.length) > 131072) bad("/template");
+      if ((fieldBytes += Buffer.byteLength(result)) > 131072) bad("/template");
       return result;
     });
+  };
   const subject = subst(tr.subject);
   const lines: string[] = [],
     blocks: string[] = [];
@@ -324,7 +410,7 @@ export function compose(d: Design, request: z.output<typeof ref>) {
       (b.when && get(request.variables, b.when.field) !== b.when.equals)
     )
       continue;
-    const items = b.repeat ? get(vars, b.repeat) : [null];
+    const items = b.repeat ? get(vars, b.repeat) : [undefined];
     if (!Array.isArray(items)) bad("/repeat");
     const n = b.plural ? get(request.variables, b.plural) : null;
     const source =
@@ -332,7 +418,6 @@ export function compose(d: Design, request: z.output<typeof ref>) {
         ? (b.forms?.[new Intl.PluralRules(lang).select(n)] ?? b.text)
         : b.text;
     for (const item of items) {
-      if ((size += source.length + 64) > 131072) bad("/template");
       const str = subst(source, false, item),
         safe = escape(str);
       const href = b.url ? subst(b.url, false, item) : "";
@@ -342,11 +427,12 @@ export function compose(d: Design, request: z.output<typeof ref>) {
         paragraph: "p",
         header: "header",
         footer: "footer",
-        list: "li",
-        table: "td",
       };
       const kind = b.type;
       if (kind === "divider") blocks.push("<hr>");
+      else if (kind === "list") blocks.push("<ul><li>" + safe + "</li></ul>");
+      else if (kind === "table")
+        blocks.push("<table><tr><td>" + safe + "</td></tr></table>");
       else if (kind === "button")
         blocks.push('<a href="' + url(href) + '">' + safe + "</a>");
       else if (kind === "image")
@@ -355,10 +441,15 @@ export function compose(d: Design, request: z.output<typeof ref>) {
         blocks.push(
           "<" + simple[kind] + ">" + safe + "</" + simple[kind] + ">",
         );
+      account(
+        Buffer.byteLength(lines.at(-1)!) +
+          1 +
+          Buffer.byteLength(blocks.at(-1)!),
+      );
     }
   }
   const markup = tr.html ? subst(tr.html, true) : blocks.join("");
-  return parse(direct, {
+  const result = parse(direct, {
     subject,
     locale: lang,
     ...(tr.text || lines.length
@@ -371,4 +462,12 @@ export function compose(d: Design, request: z.output<typeof ref>) {
         }
       : {}),
   });
+  if (
+    Buffer.byteLength(result.subject) +
+      Buffer.byteLength(result.html ?? "") +
+      Buffer.byteLength(result.text ?? "") >
+    131072
+  )
+    bad("/template");
+  return result;
 }

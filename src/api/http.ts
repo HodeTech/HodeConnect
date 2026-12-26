@@ -1,3 +1,4 @@
+import { catalogQuery } from "../messaging/library.js";
 import { createServer as secureServer } from "node:https";
 import { binding, matchPeer } from "../access/binding.js";
 import { tlsConfig, workload } from "../access/tls.js";
@@ -167,7 +168,25 @@ async function readRoute(
     return result;
   }
   if (path === "/v2/capabilities") return store.describeV2(caller);
-  if (path === "/v2/templates") return store.templatesV2(caller);
+  if (path === "/v2/templates") {
+    const params = new URLSearchParams(query);
+    for (const k of params.keys()) if (params.getAll(k).length !== 1) bad();
+    const filters = catalogQuery.safeParse(Object.fromEntries(params));
+    if (!filters.success) bad();
+    return store.templatesV2(caller, filters.data);
+  }
+  const detail =
+    /^\/v2\/templates\/([a-z][a-z0-9_-]{0,63})\/([1-9]\d{0,9})$/.exec(
+      path ?? "",
+    );
+  if (detail) {
+    const contractVersion = Number(detail[2]);
+    if (contractVersion > 2147483647) bad();
+    return store.templatesV2(caller, undefined, {
+      key: detail[1]!,
+      contractVersion,
+    });
+  }
   if (path === "/v1/capabilities") return store.describe(caller);
   if (path === "/v1/templates") {
     need("messages.write");
@@ -203,21 +222,11 @@ async function route(
     return libraryRoute(req, res, caller, store, () => body(req));
   }
   if (
-    v2 &&
-    req.method === "GET" &&
-    path === "/v2/templates" &&
-    query !== undefined
-  ) {
-    if (
-      !/^after=[a-z][a-z0-9_-]{0,63}$/.test(query) ||
-      req.headers["idempotency-key"] ||
-      req.headers["transfer-encoding"] ||
-      Number(req.headers["content-length"] ?? 0) > 0
-    )
-      bad();
-    return store.templatesV2(caller, query.slice(6));
-  }
-  if (query !== undefined && path !== "/v1/events") bad();
+    query !== undefined &&
+    path !== "/v1/events" &&
+    !(path === "/v2/templates" && req.method === "GET")
+  )
+    bad();
   const post = req.method === "POST";
   const get = req.method === "GET";
   const intent = req.headers["idempotency-key"];

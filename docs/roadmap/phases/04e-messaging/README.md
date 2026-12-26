@@ -78,3 +78,5 @@ M4e-02 · [İlk inceleme turunda kapsam, varsayılan adres ve geri yükleme düz
 M4e-03 · [İkinci turda ek karantina, yetki ve istemci kontrolleri eklendi](foundation.md)
 
 **M4e-04 · 26 Aralık 2026.** [Add optional localized designs, encrypted assets and MIME transport](content.md)
+
+M4e-06 · [İlk turda alan bağları ve çıktı boyutu ile çok sürümlü sayfalama düzeltildi](content.md)

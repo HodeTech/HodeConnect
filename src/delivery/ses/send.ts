@@ -143,6 +143,13 @@ function permitted(route: SesRoute, mail: RenderedMail, now: number) {
     const v = mail.version2;
     return (
       route.type === "ses-production" &&
+      // Local asset support does not grant provider qualification. Never
+      // silently discard a file or expose another recipient by guessing To.
+      v.files.length === 0 &&
+      (mail.visible !== undefined || v.extraTo.length === 0) &&
+      (v.parts === "text" || v.parts === "html" || v.parts === "both") &&
+      (v.parts === "html" || mail.text.length > 0) &&
+      (v.parts === "text" || mail.html.length > 0) &&
       Date.parse(mail.expiresAt) > now &&
       (mail.from.address === route.from[v.transport] ||
         !!route.aliases?.[v.transport]?.includes(mail.from.address)) &&

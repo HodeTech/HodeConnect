@@ -265,3 +265,101 @@ test("managed variables are escaped and locales are explicit, direct parts are l
     );
   }
 });
+
+test("v2 catalog cursor includes contract and never leaks another scope or a draft", async (t) => {
+  const a = await setup(t),
+    b = await setup(t, "other");
+  const edit = (op: unknown) =>
+    a.call("/v2/template-library", op, undefined, a.editor);
+  const save = { action: "draft", revision: 0 };
+  assert.equal(
+    (
+      await edit({
+        ...save,
+        definition: { ...fixture, contractVersion: 2147483648 },
+      })
+    ).status,
+    422,
+  );
+  for (let contractVersion = 1; contractVersion <= 51; contractVersion++) {
+    assert.equal(
+      (await edit({ ...save, definition: { ...fixture, contractVersion } }))
+        .status,
+      200,
+    );
+    assert.equal(
+      (
+        await edit({
+          action: "publish",
+          revision: 1,
+          key: "report",
+          contractVersion,
+        })
+      ).status,
+      200,
+    );
+  }
+  const page = await (await a.call("/v2/templates?q=rep")).json();
+  assert.equal(page.nextCursor, "report.50");
+  assert.equal(page.templates.length, 50);
+  const last = await (
+    await a.call("/v2/templates?after=" + page.nextCursor)
+  ).json();
+  assert.equal(last.templates.length, 1);
+  assert.equal(last.templates[0].contractVersion, 51);
+  assert.equal(last.more, false);
+  assert.equal(
+    (await a.call("/v2/templates?after=report.2147483648")).status,
+    400,
+  );
+  assert.equal(
+    (await a.call("/v2/templates?after=report.1&after=report.2")).status,
+    400,
+  );
+  const item = "/v2/templates/report/51";
+  assert.deepEqual(
+    (await (await a.call(item)).json()).templates,
+    last.templates,
+  );
+  assert.equal((await b.call(item)).status, 404);
+  const managed = await (await edit({ action: "list" })).json();
+  assert.equal(managed.nextCursor, "report.50");
+  const next = await (
+    await edit({ action: "list", after: managed.nextCursor })
+  ).json();
+  assert.deepEqual(next.templates, last.templates);
+});
+import { inspect } from "../src/messaging/scan.js";
+test("attachments stay quarantined across scanner outages", async (t) => {
+  const a = await setup(t);
+  a.app.messaging!.assets = true;
+  const f = {
+    name: "demo.pdf",
+    type: "application/pdf",
+    data: Buffer.from("%PDF-synthetic").toString("base64"),
+    expiresAt: "2030-01-01T00:00:00Z",
+  };
+  const post = async () => a.call("/v2/assets", f);
+  assert.equal((await (await post()).json()).state, "quarantine");
+  await assert.rejects(
+    inspect(pool, a.app, vault, async () => {
+      throw new Error("offline");
+    }),
+  );
+  assert.equal(
+    (await inspect(pool, a.app, vault, async () => false)).state,
+    "revoked",
+  );
+  await post();
+  assert.equal(
+    (
+      await inspect(
+        pool,
+        a.app,
+        vault,
+        async (b) => b.toString() === "%PDF-synthetic",
+      )
+    ).state,
+    "ready",
+  );
+});

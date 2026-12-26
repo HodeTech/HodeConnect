@@ -9,6 +9,14 @@ import { slug } from "./settings.js";
 import { parse, compose, design, ref, type Design } from "./content.js";
 const version = z.int().min(1).max(2147483647);
 const edition = z.strictObject({ key: slug, contractVersion: version });
+const cursor = z
+  .string()
+  .regex(/^[a-z][a-z0-9_-]{0,63}\.[1-9][0-9]{0,9}$/)
+  .refine((s) => version.safeParse(Number(s.split(".")[1])).success);
+export const catalogQuery = z.strictObject({
+  after: cursor.optional(),
+  q: slug.optional(),
+});
 const actions = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("draft"),
@@ -28,7 +36,7 @@ const actions = z.discriminatedUnion("action", [
     variables: ref.shape.variables,
     locale: ref.shape.locale,
   }),
-  z.strictObject({ action: z.literal("list"), after: slug.optional() }),
+  catalogQuery.extend({ action: z.literal("list") }),
 ]);
 type Row = {
   name: string;
@@ -40,13 +48,45 @@ type Row = {
 };
 const latest =
   "select * from hm_design where scope=$1 and name=$2 and contract=$3";
-export async function catalog(t: Tx, c: Caller, after = "", editing = false) {
+export async function catalog(
+  t: Tx,
+  c: Caller,
+  query: z.output<typeof catalogQuery> = {},
+  editing = false,
+  item?: z.output<typeof edition>,
+) {
   if (!access(c).managed) throw new Problem(403, "forbidden");
+  const [name = "", contract = "0"] = query.after?.split(".") ?? [];
+  const senders = access(c).senders.map((x) => ({
+    profile: x.profile,
+    class: x.class,
+  }));
   const result = await t.db.query<Row>(
     `select * from (select distinct on(name,contract) * from hm_design where scope=$1
- and name>$2 ${editing ? "" : "and action<>'draft'"} order by name,contract,revision desc) h ${editing ? "" : "where action='publish'"} order by name,contract limit 51`,
-    [t.s, after],
+ and (name,contract)>($2::text,$3::int)
+ and ($4::text is null or starts_with(name,$4))
+ and ($5::int is null or (contract=$5 and name=$6))
+ ${editing ? "" : "and action<>'draft'"} order by name,contract,revision desc) h
+ ${
+   editing
+     ? ""
+     : `where action='publish' and exists (
+  select from jsonb_to_recordset($7::jsonb) a(profile text,class text)
+  where a.class=h.definition->>'class' and (not h.definition?'profiles' or h.definition->'profiles'?a.profile))`
+ }
+ order by name,contract limit 51`,
+    [
+      t.s,
+      name,
+      Number(contract),
+      query.q ?? null,
+      item?.contractVersion ?? null,
+      item?.key ?? null,
+      ...(editing ? [] : [JSON.stringify(senders)]),
+    ],
   );
+  if (item && !result.rowCount) throw new Problem(404, "missing");
+  const last = result.rows[49];
   return {
     scope: t.s,
     templates: result.rows
@@ -66,12 +106,15 @@ export async function catalog(t: Tx, c: Caller, after = "", editing = false) {
         class: d.class,
       })),
     more: result.rows.length > 50,
+    ...(last && result.rows.length > 50
+      ? { nextCursor: last.name + "." + last.contract }
+      : {}),
   };
 }
 export async function edit(t: Tx, c: Caller, raw: unknown) {
   if (!access(c).managed) throw new Problem(403, "forbidden");
   const op = parse(actions, raw);
-  if (op.action === "list") return catalog(t, c, op.after, true);
+  if (op.action === "list") return catalog(t, c, op, true);
   if (op.action === "preview") {
     const d = design(op.definition);
     return compose(d, {
@@ -83,13 +126,14 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
   }
   const draft = op.action === "draft" ? design(op.definition) : null;
   const { key, contractVersion } = op.action === "draft" ? draft! : op;
+  parse(version, contractVersion);
   const args = [t.s, key, contractVersion];
   if (op.action === "history")
     return {
       history: (
         await t.db.query(
-          "select revision,content,action,recorded from hm_design where scope=$1 and name=$2 and contract=$3 and revision<$4 order by revision desc limit 50",
-          [...args, op.before ?? 2147483647],
+          "select revision,content,action,recorded from hm_design where scope=$1 and name=$2 and contract=$3 and ($4::int is null or revision<$4) order by revision desc limit 50",
+          [...args, op.before ?? null],
         )
       ).rows,
     };
@@ -120,15 +164,18 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
   )
     throw new Problem(409, "contract_changed");
   if (
-    def.profiles?.some(
-      (p) =>
-        !c.app.messaging!.senders.some(
-          (s) => s.profile === p && s.class === def.class,
-        ),
-    )
+    (op.action === "publish" || op.action === "draft") &&
+    ((op.action === "publish" &&
+      !access(c).senders.some((s) => s.class === def.class)) ||
+      def.profiles?.some(
+        (p) =>
+          !access(c).senders.some(
+            (s) => s.profile === p && s.class === def.class,
+          ),
+      ))
   )
     throw new Problem(403, "forbidden");
-  const revision = op.revision + 1;
+  const revision = parse(version, op.revision + 1);
   const content = op.action === "draft" ? revision : chosen!.content;
   await t.db.query(
     "insert into hm_design(scope,name,contract,revision,content,action,definition) values($1,$2,$3,$4,$5,$6,$7)",
@@ -154,6 +201,7 @@ export async function published(
   sender: { profile: string; class: string },
 ) {
   if (!access(c).managed) throw new Problem(403, "forbidden");
+  parse(version, r.contractVersion);
   const row = (
     await t.db.query<Row>(
       latest + " and action<>'draft' order by revision desc limit 1",
