@@ -1312,74 +1312,6 @@
                                   {
                                     "type": "object",
                                     "properties": {
-                                      "action": {
-                                        "type": "string",
-                                        "const": "draft"
-                                      },
-                                      "revision": {
-                                        "anyOf": [
-                                          {
-                                            "type": "integer",
-                                            "minimum": 1,
-                                            "maximum": 2147483647
-                                          },
-                                          {
-                                            "type": "number",
-                                            "const": 0
-                                          }
-                                        ]
-                                      },
-                                      "definition": {}
-                                    },
-                                    "required": [
-                                      "action",
-                                      "revision",
-                                      "definition"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "key": {
-                                        "type": "string",
-                                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
-                                      },
-                                      "contractVersion": {
-                                        "type": "integer",
-                                        "minimum": 1,
-                                        "maximum": 2147483647
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "enum": [
-                                          "publish",
-                                          "disable",
-                                          "archive"
-                                        ]
-                                      },
-                                      "revision": {
-                                        "type": "integer",
-                                        "minimum": 1,
-                                        "maximum": 2147483647
-                                      },
-                                      "contentVersion": {
-                                        "type": "integer",
-                                        "minimum": 1,
-                                        "maximum": 2147483647
-                                      }
-                                    },
-                                    "required": [
-                                      "key",
-                                      "contractVersion",
-                                      "action",
-                                      "revision"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
                                       "key": {
                                         "type": "string",
                                         "pattern": "^[a-z][a-z0-9_-]{0,63}$"
@@ -1525,7 +1457,25 @@
                                           }
                                         ]
                                       },
-                                      "definition": {}
+                                      "definition": {
+                                        "type": "object",
+                                        "properties": {
+                                          "key": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                          },
+                                          "contractVersion": {
+                                            "type": "integer",
+                                            "exclusiveMinimum": 0,
+                                            "maximum": 2147483647
+                                          }
+                                        },
+                                        "required": [
+                                          "key",
+                                          "contractVersion"
+                                        ],
+                                        "additionalProperties": {}
+                                      }
                                     },
                                     "required": [
                                       "action",
@@ -1570,116 +1520,6 @@
                                       "contractVersion",
                                       "action",
                                       "revision"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "key": {
-                                        "type": "string",
-                                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
-                                      },
-                                      "contractVersion": {
-                                        "type": "integer",
-                                        "minimum": 1,
-                                        "maximum": 2147483647
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "const": "history"
-                                      },
-                                      "before": {
-                                        "type": "integer",
-                                        "minimum": 1,
-                                        "maximum": 2147483647
-                                      }
-                                    },
-                                    "required": [
-                                      "key",
-                                      "contractVersion",
-                                      "action"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "key": {
-                                        "type": "string",
-                                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
-                                      },
-                                      "contractVersion": {
-                                        "type": "integer",
-                                        "minimum": 1,
-                                        "maximum": 2147483647
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "const": "version"
-                                      },
-                                      "contentVersion": {
-                                        "type": "integer",
-                                        "minimum": 1,
-                                        "maximum": 2147483647
-                                      }
-                                    },
-                                    "required": [
-                                      "key",
-                                      "contractVersion",
-                                      "action",
-                                      "contentVersion"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "action": {
-                                        "type": "string",
-                                        "const": "preview"
-                                      },
-                                      "definition": {},
-                                      "variables": {
-                                        "type": "object",
-                                        "propertyNames": {
-                                          "type": "string",
-                                          "pattern": "^[A-Za-z][a-zA-Z0-9_]{0,63}$"
-                                        },
-                                        "additionalProperties": {}
-                                      },
-                                      "locale": {
-                                        "type": "string"
-                                      },
-                                      "exactLocale": {
-                                        "type": "boolean"
-                                      }
-                                    },
-                                    "required": [
-                                      "action",
-                                      "definition",
-                                      "variables"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  {
-                                    "type": "object",
-                                    "properties": {
-                                      "after": {
-                                        "type": "string",
-                                        "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9][0-9]{0,9}$"
-                                      },
-                                      "q": {
-                                        "type": "string",
-                                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "const": "list"
-                                      }
-                                    },
-                                    "required": [
-                                      "action"
                                     ],
                                     "additionalProperties": false
                                   }

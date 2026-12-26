@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import { Pool } from "pg";
 import assert from "node:assert/strict";
-import { services, gate } from "./private-fixture.js";
+import { services, gate, intake, scoped } from "./private-fixture.js";
 import {
   digest,
   randomToken,
@@ -29,7 +29,7 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
       messaging: {
         revision: 1,
         copies: true,
-        managed: false,
+        managed: true,
         schedule: true,
         validitySeconds: 300,
         senders: [
@@ -46,6 +46,12 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
           apiVersion: 2,
           sha256: digest(randomToken()),
           scopes: ["messages.write"],
+          expiresAt: "2090-01-01T00:00:00Z",
+        },
+        {
+          apiVersion: 2,
+          sha256: digest(randomToken()),
+          scopes: ["templates.manage"],
           expiresAt: "2090-01-01T00:00:00Z",
         },
       ],
@@ -105,8 +111,14 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   await write.submitV2(caller, msg, key);
   await write.submitV2(caller, msg, key);
   const job = (await send.claim(app))!;
+  const reserved = (await run(q)).total;
+  assert.ok(BigInt(reserved.held) > 0n);
+  assert.equal(reserved.debit, "0");
+  assert.equal(reserved.sent, 0);
   await send.settleSink(app, job, "ack");
   const report = await run(q);
+  assert.equal(report.total.held, "0");
+  assert.equal(report.total.debit, reserved.held);
   assert.equal(report.total.admitted, 2);
   assert.equal(report.total.intents, 1);
   assert.equal(report.total.sent, 1);
@@ -136,6 +148,118 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     ).rules[0].used,
     "1",
   );
+  const trial = await run({
+    action: "simulate",
+    rules: [
+      { ...rules[0], id: "past", end: "2001-01-01T00:00:00Z" },
+      { ...rules[0], id: "cost", measure: "micros", period: { seconds: 300 } },
+      { ...rules[0], id: "other", senderProfile: "another" },
+    ],
+  });
+  assert.deepEqual(
+    trial.rules.map((r: { used: string; reached: boolean }) => [
+      r.used,
+      r.reached,
+    ]),
+    [
+      ["1", false],
+      [report.total.debit, true],
+      ["0", false],
+    ],
+  );
+  await assert.rejects(run({ action: "simulate", rules }, "operations"), {
+    status: 403,
+  });
+  assert.deepEqual((await run(q, "finance")).history, []);
+  await assert.rejects(
+    scoped(reader, app, "select recipient from hm_message"),
+    { code: "42501" },
+  );
+
+  const other = await scoped(
+    reader,
+    { ...app, project: "other" },
+    "select public.hm_rule_usage('{}','accepted',true,300,null,null) used",
+  );
+  assert.equal(other[0].used, "0");
+
+  // Repeat the local 01:00 hour, and retain feedback even when its
+  // original timestamp is missing. Neither can multiply a debit.
+  const [message] = await scoped(
+    reader,
+    app,
+    "select id from hm_message where scope=$1 and attempt=$2",
+    [scope(app), job.attemptId],
+  );
+  await scoped(
+    intake,
+    app,
+    `insert into hm_evidence(scope,route,event_key,message_id,kind,occurred_at)
+    values ($1,'route','one',$2,'delivered','2020-11-01 05:30+00'),
+           ($1,'route','two',$2,'delivered','2020-11-01 05:35+00'),
+           ($1,'route','three',$2,'complaint','2020-11-01 06:30+00'),
+           ($1,'route','four',$2,'hard_bounce',null)`,
+    [scope(app), message.id],
+  );
+  const cohort = await run(q);
+  assert.equal(cohort.total.debit, report.total.debit);
+  assert.equal(cohort.total.delivered, 1);
+  assert.equal(cohort.total.bounced, 1);
+  assert.equal(cohort.total.uncertain, 1);
+  const repeated = await run({
+    ...q,
+    start: "2020-11-01T05:30:00Z",
+    end: "2020-11-01T07:00:00Z",
+    zone: "America/New_York",
+    interval: "hour",
+    basis: "activity",
+  });
+  assert.equal(repeated.partial, true);
+  assert.equal(repeated.total.bounced, 0);
+  assert.equal(repeated.total.delivered, 1);
+  assert.deepEqual(
+    repeated.series.map((x: { bucket: Date }) => x.bucket.toISOString()),
+    ["2020-11-01T05:00:00.000Z", "2020-11-01T06:00:00.000Z"],
+  );
+  const editor = { app, key: app.credentials[1]! };
+  const ref = { key: "report", contractVersion: 1 };
+  await write.editV2(editor, {
+    action: "draft",
+    revision: 0,
+    definition: {
+      ...ref,
+      name: "Report",
+      class: "notification",
+      defaultLocale: "en",
+      variables: {
+        type: "object",
+        additionalProperties: false,
+        properties: {},
+      },
+      translations: { en: { subject: "Ready", text: "Secret report" } },
+    },
+  });
+  await write.editV2(editor, { action: "publish", revision: 1, ...ref });
+  await write.submitV2(
+    caller,
+    { to: [msg.to[0]], template: { ...ref, variables: {} } },
+    randomToken(),
+  );
+  assert.ok(permitted("editor", "usage", scope(app)));
+  const selected = await run(q, "editor");
+  assert.equal(selected.total.admitted, 1);
+  assert.equal(selected.items[0].family, "report");
+  assert.equal(selected.items[0].sender, null);
+  assert.deepEqual(selected.rules, []);
+  assert.doesNotMatch(JSON.stringify(selected), /Secret|debit|held|operator-1/);
+  for (const denied of [
+    { mode: "direct" },
+    { mode: "legacy" },
+    { senderProfile: "status" },
+    { export: true },
+    { compare: true },
+  ])
+    await assert.rejects(run({ ...q, ...denied }, "editor"), { status: 403 });
   await run({ ...change, revision: 1, rules: [] });
   assert.equal((await run(q)).revision, 2);
 });

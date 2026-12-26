@@ -1849,6 +1849,7 @@ function screens() {
       editor: [
         ...(user.editing ? ["library"] : []),
         ...(user.designs || user.testing ? ["studio"] : []),
+        ...(user.messaging ? ["usage"] : []),
       ],
       finance: ["finance", "usage"],
     }[user.role] ?? []),

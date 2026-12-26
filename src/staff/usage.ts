@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
 import {
   dimension,
+  match,
   dimensionsSql,
   rules,
   zone,
@@ -103,26 +104,38 @@ export async function applyRules(
   });
 }
 async function counters(db: PoolClient, list: Rule[]) {
-  const results = [];
-  for (const r of list) {
-    const p = r.period;
-    const result = (
-      await db.query("select public.hm_rule_usage($1,$2,$3,$4,$5,$6) as used", [
-        dimension(r),
-        r.measure,
-        !!r.recipient,
-        "seconds" in p ? p.seconds : null,
-        "calendar" in p ? p.calendar : null,
-        "calendar" in p ? p.zone : null,
-      ])
-    ).rows[0];
-    results.push({
-      ...r,
-      used: result.used,
-      reached: BigInt(result.used) >= BigInt(r.limit),
-    });
-  }
-  return results;
+  if (!list.length) return [];
+  // Evaluate the whole snapshot under one statement timeout, including
+  // per-recipient high-water marks. No destination data leaves the DB.
+  const params = list.map((r, ord) => ({
+    ord,
+    filters: dimension(r),
+    measure: r.measure,
+    recipient: !!r.recipient,
+    ...r.period,
+  }));
+  const { rows } = await db.query<{ used: string; at_time: Date }>(
+    `select now() at_time, public.hm_rule_usage(filters,measure,recipient,seconds,calendar,zone) as used
+    from jsonb_to_recordset($1::jsonb) as x(ord int,filters jsonb,measure text,
+    recipient boolean,seconds int,calendar text,zone text) order by ord`,
+    [JSON.stringify(params)],
+  );
+  return list.map((r, i) => {
+    const { used, at_time } = rows[i]!;
+    const active = match(
+      r,
+      {
+        mode: r.direct ? "direct" : "template",
+        senderProfile: r.senderProfile ?? "",
+        class: r.class ?? "",
+        ...(r.key && { key: r.key }),
+        ...(r.contractVersion && { contractVersion: r.contractVersion }),
+        ...(r.contentVersion && { contentVersion: r.contentVersion }),
+      },
+      at_time,
+    );
+    return { ...r, used, reached: active && BigInt(used) >= BigInt(r.limit) };
+  });
 }
 export async function previewRules(pool: Pool, s: string, next: Rule[]) {
   return scoped(pool, s, true, async (db) => {
@@ -137,36 +150,54 @@ export async function previewRules(pool: Pool, s: string, next: Rule[]) {
 }
 // Aggregate the ledger by envelope before joining feedback. A retry or
 // duplicate evidence must never multiply recipients, debits or attempts.
-async function series(db: PoolClient, s: string, q: Query, finance: boolean) {
+async function series(db: PoolClient, s: string, q: Query, role: string) {
+  const finance = role === "admin" || role === "finance";
   const range = (col: string) => col + ">=$2 and " + col + "<$3";
   const activity = q.basis === "activity";
   const first = q.basis === "sent" ? "l.sent" : "m.admitted";
   const filter = activity ? "" : "and " + range(first);
-  const charged = activity ? " and " + range("a.created") : "";
+  // Only inspect full histories of envelopes with an event in range.
+  // A late or repeated event is still bucketed by the first occurrence.
+  const candidates =
+    q.basis === "admitted"
+      ? ""
+      : `join (select distinct message_id from (select message_id from hm_ledger where scope=$1 and ${range("created")}
+     ${
+       activity
+         ? `union all select id from hm_message where scope=$1 and ${range("admitted")}
+     union all select message_id from hm_evidence where scope=$1 and ${range("occurred_at")}`
+         : "and outcome='debit'"
+     }
+    ) events) recent on recent.message_id=m.id`;
   const bucket = (x: string) => "date_trunc($4," + x + ",$5)";
   const sql = `with facts as (
  select m.id, m.v2->>'submission' intent,m.state,m.admitted,${dimensionsSql} d,m.template_id,m.template_version,
- l.sent, l.attempts,l.debit,l.held,e.delivered,e.bounced,e.complained,e.uncertain,
+ l.sent, l.attempts,l.debit,l.held,e.delivered,e.bounced,e.complained,
+ e.has_delivery,e.has_bounce,e.has_complaint,e.has_suppression,
+ (e.uncertain or l.disputed or (l.sent is null and (e.has_delivery or e.has_bounce or e.has_complaint or m.state in ('delivered','bounced','complained')))) uncertain,
  ${first} as anchor
- from hm_message m cross join lateral (
+ from hm_message m ${candidates} cross join lateral (
  select min(a.created) filter(where outcome='debit') sent,
- count(*) filter(where true ${charged}) attempts,
- sum(micros) filter(where outcome='debit' ${charged}) debit,
- sum(micros) filter(where outcome is null ${charged}) held
+ count(*) attempts,
+ sum(micros) filter(where outcome='debit') debit,
+ sum(micros) filter(where outcome is null) held,
+ bool_or(exists(select 1 from hm_review r where r.scope=a.scope and r.attempt=a.attempt)) disputed
  from hm_ledger a where a.scope=m.scope and a.message_id=m.id
  ) l cross join lateral (
  select min(occurred_at) filter(where kind='delivered') delivered,
  min(occurred_at) filter(where kind='hard_bounce') bounced,
  min(occurred_at) filter(where kind='complaint') complained,
- bool_or(occurred_at is null) uncertain from hm_evidence
+ bool_or(kind='delivered') has_delivery,bool_or(kind='hard_bounce') has_bounce,
+ bool_or(kind='complaint') has_complaint,bool_or(kind='suppressed') has_suppression,
+ bool_or(occurred_at is null or received_at is null) uncertain from hm_evidence
  where scope=m.scope and message_id=m.id
  )e where m.scope=$1 ${filter} and ${dimensionsSql} @> $6::jsonb
  and ($7::text is null or coalesce(m.v2->>'key',m.template_id)=$7)
  ), points as (
  select intent,d->>'mode' mode,coalesce(d->>'key',template_id) family,d->>'contractVersion' contract,
- coalesce(d->>'contentVersion',template_version::text) content,d->>'senderProfile' sender,d->>'resolvedLocale' locale,
+ coalesce(d->>'contentVersion',template_version::text) content,${role === "editor" ? "null::text" : "d->>'senderProfile'"} sender,d->>'resolvedLocale' locale,
  ${activity ? `p.kind,${bucket("p.at")} bucket,p.attempts,p.debit,p.held` : `'all' kind,${bucket("anchor")} bucket,attempts,debit,held`},
- sent,delivered,bounced,complained,uncertain,state
+ sent,has_delivery,has_bounce,has_complaint,has_suppression,uncertain,state
  from facts f
  ${
    activity
@@ -184,12 +215,12 @@ async function series(db: PoolClient, s: string, q: Query, finance: boolean) {
  count(distinct intent) filter(where kind in ('all','admitted'))::int intents,
  count(*) filter(where kind in ('all','admitted'))::int admitted,
  count(*) filter(where kind='sent' or kind='all' and sent is not null)::int sent,
- count(*) filter(where kind='delivered' or kind='all' and (delivered is not null or state='delivered'))::int delivered,
- count(*) filter(where kind='bounced' or kind='all' and (bounced is not null or state='bounced'))::int bounced,
- count(*) filter(where kind='complained' or kind='all' and (complained is not null or state='complained'))::int complained,
- count(*) filter(where kind='all' and state='suppressed')::int suppressed,
+ count(*) filter(where kind='delivered' or kind='all' and (has_delivery or state='delivered'))::int delivered,
+ count(*) filter(where kind='bounced' or kind='all' and (has_bounce or state='bounced'))::int bounced,
+ count(*) filter(where kind='complained' or kind='all' and (has_complaint or state='complained'))::int complained,
+ count(*) filter(where kind='all' and (has_suppression or state='suppressed'))::int suppressed,
  count(*) filter(where kind='all' and (uncertain or state in ('unknown','delayed')))::int uncertain,
- count(*) filter(where kind='all' and state in ('queued','retry_wait','scheduled','dispatching'))::int pending,
+ count(*) filter(where kind='all' and state in ('queued','retry_wait','scheduled','dispatching','submitted'))::int pending,
  count(*) filter(where kind='all' and state in ('failed','expired','cancelled'))::int stopped,
  coalesce(sum(attempts),0)::int attempts
  ${finance ? ",coalesce(sum(debit),0)::text debit,coalesce(sum(held),0)::text held" : ""}
@@ -217,6 +248,16 @@ async function series(db: PoolClient, s: string, q: Query, finance: boolean) {
   };
 }
 export async function usage(pool: Pool, s: string, q: Query, role: string) {
+  if (role === "editor") {
+    if (
+      (q.mode && q.mode !== "template") ||
+      q.senderProfile ||
+      q.export ||
+      q.compare
+    )
+      throw new Denied();
+    q = { ...q, mode: "template" };
+  }
   const span = Date.parse(q.end) - Date.parse(q.start);
   if (!(span > 0 && span <= 32 * 86400000)) throw new Denied(422, "end");
   return scoped(pool, s, true, async (db) => {
@@ -227,9 +268,9 @@ export async function usage(pool: Pool, s: string, q: Query, role: string) {
       )
     ).rows[0]?.at;
     if (!asOf) throw new Denied(422, "zone");
-    const head = await latest(db, s);
     const admin = role === "admin";
-    const report = await series(db, s, q, admin || role === "finance");
+    const earliest = new Date(+asOf - 30 * 86400000);
+    const report = await series(db, s, q, role);
     const history = admin
       ? (
           await db.query(
@@ -238,15 +279,17 @@ export async function usage(pool: Pool, s: string, q: Query, role: string) {
           )
         ).rows
       : [];
+    const head = history[0];
     return {
       scope: s,
       asOf,
-      earliest: new Date(+asOf - 30 * 86400000),
+      earliest,
       ...q,
       ...report,
-      revision: head.revision,
+      partial: report.partial || Date.parse(q.start) < +earliest,
+      revision: head?.revision ?? 0,
       history,
-      rules: admin ? await counters(db, head.rules) : [],
+      rules: head ? await counters(db, rules.parse(head.rules)) : [],
     };
   });
 }

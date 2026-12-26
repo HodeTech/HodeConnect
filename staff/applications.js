@@ -692,6 +692,23 @@ export async function applications(ui, user, controls, navigate, appView) {
           ),
         ),
       );
+      if (inv.apiVersion === 2) {
+        about.replaceChildren(
+          h(t("İçerik", "Content")),
+          hint(
+            t(
+              "Doğrudan içerik için şablon gerekmez. Kullanılabilir sınıflar ve profiller kayıtlı bağlantıya bağlıdır.",
+              "Direct delivery needs no template. Classes and profiles depend on the registered connection.",
+            ),
+          ),
+        );
+        if (user.designs)
+          about.append(
+            button(t("Stüdyoyu aç", "Open studio"), () =>
+              navigate("studio", true),
+            ),
+          );
+      }
       if (!inv.grants.length && inv.apiVersion !== 2)
         about.append(
           el("strong", t("Seçilebilir şablon yok.", "No templates available.")),
@@ -725,13 +742,21 @@ export async function applications(ui, user, controls, navigate, appView) {
             " / " +
             t("Alıcı başına saatlik", "Hourly per recipient") +
             " · " +
-            inv.recipientHour,
+            (inv.recipientHour ?? t("v1 sınırı yok", "No legacy limit")),
         ),
         button(t("Teslimat raporu", "Delivery report"), () =>
           navigate("report", true),
         ),
       );
 
+      if (user.messaging)
+        cap.prepend(
+          button(
+            t("Kullanımı ve kuralları aç", "Open usage and rules"),
+            () => navigate("usage", true),
+            "primary",
+          ),
+        );
       return { about, cap };
     }
     const { about, cap } = grantDetails();
@@ -1370,7 +1395,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     };
     const copiesAllowed = () =>
       s.apiVersion === 2
-        ? !!inv.messaging?.copies
+        ? installed && !!inv.messaging?.copies
         : s.grants.length &&
           s.grants.every((id) =>
             inv.grants.some((g) => g.id === id && g.copies),
@@ -1718,7 +1743,7 @@ export async function applications(ui, user, controls, navigate, appView) {
             ),
           ),
         );
-        for (const x of inv.messaging?.senders ?? [])
+        for (const x of installed ? (inv.messaging?.senders ?? []) : [])
           form.append(fact(x.profile, x.address + " · " + x.class));
         if (copiesAllowed()) {
           const l = el(

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4e-13** · [İlk inceleme sonrasında çeviri düzenleme, rol denetimi ve saat dilimi ayrımı güçlendirildi](docs/roadmap/phases/04e-messaging/experience.md)
+
 - **M4e-12** · [Add staff usage reports, rule previews, versioned editor and per-product deployment planning](docs/roadmap/phases/04e-messaging/usage.md)
 
 - **M4e-11** · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 gönderici uygunluğu düzeltildi](docs/roadmap/phases/04e-messaging/usage.md)

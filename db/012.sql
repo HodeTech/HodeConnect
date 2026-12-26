@@ -10,6 +10,7 @@ create index hm_submission_created on public.hm_submission(scope,created);
 -- Only bounded reporting dimensions. No addresses, content or template values.
 alter table public.hm_message add column v2 jsonb;
 create index hm_message_v2 on public.hm_message(scope,(v2->>'submission')) where v2 is not null;
+create index hm_evidence_occurred on public.hm_evidence(scope,occurred_at);
 create table public.hm_design (
  scope text references public.hm_stream(scope), name text not null, contract integer not null check(contract>0),
  revision integer not null check(revision>0), content integer not null check(content>0),

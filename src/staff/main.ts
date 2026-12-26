@@ -109,16 +109,15 @@ async function main() {
     const work = new Map<string, Work>();
     for (const app of apps) {
       const s = scope(app);
-      const editor = app.credentials.find((c) =>
+      const editors = app.credentials.filter((c) =>
         c.scopes.includes("templates.manage"),
       );
-      const lib = editor ? library(join(dir, "editor", s), plan.domain) : null;
-      if (
-        editor &&
-        (!lib ||
-          lib.workload !== app.workload ||
-          digest(lib.token) !== editor.sha256)
-      )
+      const lib = editors.length
+        ? library(join(dir, "editor", s), plan.domain)
+        : null;
+      const installed = lib && digest(lib.token);
+      const editor = editors.find((c) => c.sha256 === installed);
+      if (lib && (!editor || lib.workload !== app.workload))
         throw new Error("Invalid main state");
       work.set(
         s,

@@ -48,6 +48,18 @@ type Response = { body: unknown; token?: string };
 const logActor = (a: Actor) => ({ ...a, role: a.role ?? "self" });
 export const csrf = (token: string) => digest("staff-csrf:" + token);
 function metadata(c: Write, a: Actor) {
+  if (c.action === "designWrite") {
+    const op = c.op;
+    return {
+      membership: a.revision,
+      action: op.action,
+      contractVersion:
+        op.action === "draft"
+          ? op.definition.contractVersion
+          : op.contractVersion,
+      contentVersion: "contentVersion" in op ? op.contentVersion : null,
+    };
+  }
   return {
     membership: a.revision,
     base: "base" in c ? c.base : null,
@@ -55,10 +67,20 @@ function metadata(c: Write, a: Actor) {
   };
 }
 function auditTarget(c: Request["command"], fallback: string) {
+  if (c.action === "designWrite")
+    return c.op.action === "draft" ? c.op.definition.key : c.op.key;
   if ("target" in c) return c.target;
   if ("id" in c) return c.id;
   if ("key" in c && c.key) return c.key;
   return fallback;
+}
+function available(work: Work | undefined, action: string) {
+  if (templateAction(action)) return !!work?.editing;
+  if (action === "designRead" || action === "designWrite")
+    return !!work?.designing;
+  if (action === "trial" || action === "trialSend") return !!work?.testing;
+  if (action === "simulate" || action === "quota") return !!work?.app.messaging;
+  return true;
 }
 type LocalCommand = Exclude<
   Request["command"],
@@ -190,8 +212,7 @@ export class Service {
       const rows = await list(db, a, c);
       return { body: { items: rows.slice(0, 50), more: rows.length > 50 } };
     }
-    if (templateAction(c.action) && !this.work.get(a.scope)?.editing)
-      throw new Denied();
+    if (!available(this.work.get(a.scope), c.action)) throw new Denied();
     if (mutating) {
       if (!a.fresh) throw new Denied(403, "reauth");
       if (a.readonly && c.action !== "stop") throw new Denied(423);
@@ -419,7 +440,12 @@ export class Service {
     const actor = { ...logActor(a), scope };
     const target = auditTarget(c, scope ?? a.person);
     const ticket = "reason" in c ? c.reason : "self";
-    const prior = "revision" in c ? c.revision : undefined;
+    const prior =
+      c.action === "designWrite"
+        ? c.op.revision
+        : "revision" in c
+          ? c.revision
+          : undefined;
     if (!["extend", "close", "switch"].includes(c.action))
       await ensureSettled(db, scope, c.action === "stop");
     if ("confirm" in c) {
@@ -475,7 +501,7 @@ export class Service {
         const work = this.work.get(scope);
         if (
           !work ||
-          (templateAction(c.action) && !work.editing) ||
+          !available(work, c.action) ||
           (a.readonly && c.action !== "stop") ||
           !a.fresh ||
           a.person !== pending.actor ||
@@ -497,7 +523,7 @@ export class Service {
         { person: pending.actor, scope, role: pending.role },
         {
           action: c.action,
-          target: "id" in c ? c.id : "key" in c ? (c.key ?? scope) : scope,
+          target: auditTarget(c, scope),
           reason: c.reason,
           operation: id,
           outcome: state,

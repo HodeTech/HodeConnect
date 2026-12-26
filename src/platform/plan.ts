@@ -72,6 +72,7 @@ export const capabilities = {
   support: ["find", ...requests],
   finance: ["report", "usage", ...requests],
   editor: [
+    "usage",
     "designRead",
     "designWrite",
     "trial",
@@ -83,7 +84,12 @@ export const capabilities = {
 export function permitted(role: StaffRole, action: string, target: string) {
   return (
     fullScope.safeParse(target).success &&
-    (!(role === "editor" || templateAction(action)) ||
+    (!(
+      role === "editor" ||
+      templateAction(action) ||
+      action === "trial" ||
+      action === "trialSend"
+    ) ||
       target.endsWith("/development")) &&
     (capabilities[role] as readonly string[]).includes(action)
   );

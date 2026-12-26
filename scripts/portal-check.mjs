@@ -743,6 +743,12 @@ async function run() {
       await click(admin, "Yeni şablon");
       await click(admin, "Önizle");
       await admin.getByRole("heading", { name: "Yeni rapor" }).waitFor();
+      await admin.locator("[data-field=studio-language]").fill("fr");
+      await click(admin, "Çeviri ekle");
+      assert.equal(
+        await admin.locator("[data-field=studio-locale]").inputValue(),
+        "fr",
+      );
       await admin
         .getByRole("button", { name: "Taslağı kaydet", exact: true })
         .click();
@@ -766,7 +772,7 @@ async function run() {
       }
       await admin.setViewportSize({ width: 1440, height: 920 });
       await admin.locator("nav [data-name=usage]").click();
-      await admin.locator(".hc-stats").waitFor();
+      await admin.locator(".hc-stats:visible").waitFor();
       await admin.getByText("Kural ekle veya düzenle", { exact: true }).click();
       await admin.getByLabel("Kural adı", { exact: true }).fill("daily");
       await admin.getByLabel("Eşik", { exact: true }).fill("3");

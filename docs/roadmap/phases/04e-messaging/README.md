@@ -90,3 +90,5 @@ M4e-09 · [İlk turda karma kapsam, aylık dönem ve istemci kurtarması düzelt
 M4e-11 · [İkinci turda bloke işlerin ardında ilerleme, etkin saatler ve v2 gönderici uygunluğu düzeltildi](usage.md)
 
 **M4e-12 · 26 Aralık 2026.** [Add staff usage reports, rule previews, versioned editor and per-product deployment planning](usage.md)
+
+M4e-13 · [İlk inceleme sonrasında çeviri düzenleme, rol denetimi ve saat dilimi ayrımı güçlendirildi](experience.md)

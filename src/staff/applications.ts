@@ -127,8 +127,9 @@ export function validatePolicy(
     throw new Denied(422, "grants");
   if (
     spec.copies &&
-    !app.messaging?.copies &&
-    (!selected.length || !selected.every((x) => x.copies))
+    (!installed ||
+      (!app.messaging?.copies &&
+        (!selected.length || !selected.every((x) => x.copies))))
   )
     throw new Denied(422, "copies");
   if (
