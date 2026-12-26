@@ -1332,7 +1332,7 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
     await assert.rejects(
       control(
         opPool,
-        [{ ...app, limitPerMinute: app.limitPerMinute - 1 }],
+        [{ ...app, limitPerMinute: app.limitPerMinute! - 1 }],
         req,
       ),
     );

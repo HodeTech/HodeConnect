@@ -477,3 +477,5 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 ## Application integration standard
 
 26 December 2026 · M4d-10, M2c-09 · T03, T09, T23, T32–34, T58. [Local checks](phases/04d-application-access/qualification.md#uygulamadan-bağımsız-entegrasyon-standardı) cover scoped client examples and [template creation](phases/02c-catalog/library.md#şablon-oluşturma-rehberi) in the development sink. The [handoff](../integrations/template.md) requires each consuming application to supply its own workload, retry, monitoring and recovery evidence. No approval for a live product or recipient.
+
+**M4e-01 · 26 Aralık 2026.** Yerel Node 22 ve Docker PostgreSQL üzerinde iki kapsam, sürüm ve gönderici ayrımı ile T61, T62, T63 ve T83 için ilk kontroller geçti. [Kapsam ve açık kanıt](phases/04e-messaging/foundation.md).

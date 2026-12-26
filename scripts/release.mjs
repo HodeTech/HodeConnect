@@ -103,7 +103,7 @@ function examples(files) {
 }
 
 const migrations = Array.from(
-  { length: 11 },
+  { length: 12 },
   (_, i) => `db/${String(i + 1).padStart(3, "0")}.sql`,
 );
 const panelAssets = [
@@ -385,6 +385,7 @@ function rehearse(allowDirty) {
     "contracts/staff.openapi.json",
     "db/010.sql",
     "db/011.sql",
+    "db/012.sql",
     "db/reports.sql",
     "dist/src/main.js",
     "contracts/openapi.console.overlay.yaml",

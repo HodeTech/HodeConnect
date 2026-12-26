@@ -96,9 +96,11 @@ function parseTarget(req: IncomingMessage) {
     ticket !== undefined &&
     (typeof ticket !== "string" ||
       req.method !== "GET" ||
-      !["/v1/capabilities", "/v1/templates"].includes(path ?? "") ||
+      !["/v1/capabilities", "/v1/templates", "/v2/capabilities"].includes(
+        path ?? "",
+      ) ||
       (ticket === "pending"
-        ? path !== "/v1/capabilities"
+        ? path !== "/v1/capabilities" && path !== "/v2/capabilities"
         : !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
             ticket,
           )))
@@ -164,6 +166,7 @@ async function readRoute(
     res.setHeader("X-HodeConnect-Probe", id);
     return result;
   }
+  if (path === "/v2/capabilities") return store.describeV2(caller);
   if (path === "/v1/capabilities") return store.describe(caller);
   if (path === "/v1/templates") {
     need("messages.write");
@@ -188,6 +191,9 @@ async function route(
     if (!key.scopes.includes(right)) throw new Problem(403, "forbidden");
   };
   const { path, query, ticket } = parseTarget(req);
+  const v2 = !!path?.startsWith("/v2/");
+  if (v2 !== (key.apiVersion === 2) || (v2 && !currentScope))
+    throw new Problem(403, "forbidden");
   if (
     path === "/v1/template-library" ||
     path?.startsWith("/v1/template-library/")

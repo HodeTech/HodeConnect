@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **M4e-01** · [Versioned credentials, scope discovery and migration 012](docs/roadmap/phases/04e-messaging/foundation.md)
+
 - **26 December 2026 · M4e-01…17** · Planned [shared messaging and flexible email](docs/roadmap/phases/04e-messaging/README.md), including [template-free sending](docs/roadmap/phases/04e-messaging/delivery.md#şablonsuz-gönderim) with application-owned content, optional managed templates, [usage analytics and optional quotas](docs/roadmap/phases/04e-messaging/usage.md). [Proposed decision 0019](docs/decisions/0019-common-messaging.md) and [T61–85](docs/roadmap/acceptance.md#m4e-plan) describe the design. No runtime, API, deployment or quota changes.
 
 - **26 December 2026 · M4d-10, M2c-09** · The [application integration standard](docs/integrations/README.md) uses a shared synthetic catalog. [Template creation](docs/integrations/template-library.md), [failure handling](docs/integrations/operations.md) and [observability](docs/integrations/observability.md) cover selection, recovery, alerts and handoff. Product inventories moved to the roadmap and provider qualification to [operations](docs/runbooks/ses-qualification.md). The [contract test](test/integration.test.ts) checks the guide examples. No protocol or deployment changes.

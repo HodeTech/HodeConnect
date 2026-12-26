@@ -83,7 +83,7 @@ Her faz kendi görevlerini, giriş ve çıkış ölçütlerini, uygulama kayıtl
 | M2 | [Güvenlik, performans ve süreklilik](phases/02-hardening/README.md) | local | M0, M1 | Backend, güvenlik, altyapı |
 | M2b | [Gözlemlenebilirlik ve olay müdahalesi](phases/02b-observability/README.md) | local | M1, M2-07 | Backend, platform, güvenlik, operasyon |
 | M2c | [Şablon motoru, marka profilleri ve ürün şablonları](phases/02c-catalog/README.md) | active | M0, M1 | Platform, ürün, içerik, güvenlik |
-| M4e | [Ortak iletişim altyapısı ve esnek e-posta](phases/04e-messaging/README.md) | planned | M1, M2, M2b, M2c-01, M2c-03, M2c-04, M2c-09 | Ürün, platform, UX, veri, güvenlik, finans ve operasyon |
+| M4e | [Ortak iletişim altyapısı ve esnek e-posta](phases/04e-messaging/README.md) | active | M1, M2, M2b, M2c-01, M2c-03, M2c-04, M2c-09 | Ürün, platform, UX, veri, güvenlik, finans ve operasyon |
 | M3 | [Amazon SES doğrulaması](phases/03-ses/README.md) | blocked | M2, M2b, M2c | Altyapı, gönderici sahibi |
 | M4d | [Uygulama Kimliği, Güvenli Bağlantı ve Entegrasyon Yönetimi](phases/04d-application-access/README.md) | blocked | M0, M2, M2b, M2c, M3 | Platform, ürün, güvenlik, UX, finans ve operasyon |
 | M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M2c, M3, M4d | Ürün ekibi, operasyon |

@@ -1,6 +1,6 @@
 # M4e · Ortak iletişim altyapısı ve esnek e-posta
 
-**26 Aralık 2026 · Planlandı.** İlk hedef, HodeConnect’in hiç tanımadığı bir uygulamanın kendi dilinde ve kendi verileriyle ilk işlemsel e-postasını gönderebilmesidir. Yeni uygulama, yeni bildirim türü, profil, alan, dil veya tasarım için HodeConnect kaynak kodunda değişiklik, SQL ile elle kayıt ya da yeni imaj derleme gerekmemeli. Bugünkü [v1 standardı](../../../integrations/README.md) geçerli. Bu sayfadaki v2 örnekleri tasarımdır.
+**26 Aralık 2026 · Geliştirme başladı.** İlk hedef, HodeConnect’in hiç tanımadığı bir uygulamanın kendi dilinde ve kendi verileriyle ilk işlemsel e-postasını gönderebilmesidir. Yeni uygulama, yeni bildirim türü, profil, alan, dil veya tasarım için HodeConnect kaynak kodunda değişiklik, SQL ile elle kayıt ya da yeni imaj derleme gerekmemeli. Bugünkü [v1 standardı](../../../integrations/README.md) geçerli. Bu sayfadaki v2 örnekleri tasarımdır.
 
 [Karar önerisi 0019](../../../decisions/0019-common-messaging.md) · [Kısıtların incelemesi](foundation.md) · [İçerik ve editör](content.md) · [API örnekleri ve teslimat](delivery.md) · [Kurulum ve işletim](experience.md) · [Kullanım raporları ve isteğe bağlı kotalar](usage.md) · [Geçiş ve doğrulama](qualification.md) · [T61–85](../../acceptance.md#m4e-plan)
 
@@ -36,9 +36,9 @@
 
 | ID | Durum | Teslimat ve sorumlu | Senaryolar | Plan ve kanıt yeri |
 | --- | --- | --- | --- | --- |
-| M4e-01 | planned | API ve ürün. Sınırlama envanteri, v1 uyumluluk tabanı, v2 zarfı, çözülen yetenekler ve hata sözlüğü | T03, T29, T38, T61, T62, T83, T85 | [Sözleşme](foundation.md) |
-| M4e-02 | planned | Platform ve erişim. Kapsam, uygulama ilkeleri, gönderici, marka, yanıt hedefi ve devredilen yetki | T09, T49, T51, T61, T63, T83 | [Politikalar](foundation.md) |
-| M4e-03 | planned | Veri ve platform. Sürümlü model, kalıcı izinler, eski veri geçişi, sınıf ve profil ayrımı | T17, T34, T37, T62, T64, T83 | [Veri geçişi](foundation.md) |
+| M4e-01 | active | API ve ürün. Sınırlama envanteri, v1 uyumluluk tabanı, v2 zarfı, çözülen yetenekler ve hata sözlüğü | T03, T29, T38, T61, T62, T83, T85 | [Sözleşme](foundation.md) |
+| M4e-02 | active | Platform ve erişim. Kapsam, uygulama ilkeleri, gönderici, marka, yanıt hedefi ve devredilen yetki | T09, T49, T51, T61, T63, T83 | [Politikalar](foundation.md) |
+| M4e-03 | active | Veri ve platform. Sürümlü model, kalıcı izinler, eski veri geçişi, sınıf ve profil ayrımı | T17, T34, T37, T62, T64, T83 | [Veri geçişi](foundation.md) |
 | M4e-04 | planned | Şablon ve API. Uygulamanın tanımladığı sözleşme, değişken şeması, uyumluluk ve bağımsız içerik sürümleri | T29, T33, T64, T65 | [Şablon](content.md) |
 | M4e-05 | planned | İçerik ve UX. Dil seçimi, biçimlendirme, çeviri kapsamı, alternatif dil ve sağdan sola okuma | T33, T65, T66 | [Dil](content.md) |
 | M4e-06 | planned | İçerik, veri ve teslimat. Metin, bileşen, HTML aktarımı, doğrudan içerik, hedef, görsel ve dosya | T03, T12, T19, T67, T68, T84 | [İçerik](content.md) |
@@ -70,3 +70,5 @@ Her adımın uygulama commit’inden sonra iki ayrı inceleme turu yapılır. İ
 **26 Aralık 2026 · M4e-01…17.** `development` dalında `cd65a7c` tabanındaki API, kütüphane, erişim, kuyruk, yetki, bütçe ve rapor akışları incelendi. Yerel Node 22, Python 3.12 ve Docker ortamında `pnpm verify` mevcut 206 uygulama ve 7 ek testte geçti. `pnpm docs:check` ve `pnpm docs:change --base HEAD` ile bağlantılar ve görev eşlemeleri kontrol edildi. Taslak JSON örneklerinin şeması, dil seçimi ve örnek kullanım tablosunun toplamları ayrıca kontrol edildi. Bu doğrulama planı ve mevcut sistemi kapsar. Bu ilk inceleme T61–82 için uygulama kanıtı oluşturmaz. Plan geri alınırsa ilgili yol haritası, karar, belge bağlantıları ve senaryo satırları birlikte geri alınır. Çalışan ortama müdahale gerekmez.
 
 [Genel yol haritası](../../README.md) · [Sürüm notları](../../../../CHANGELOG.md)
+
+**M4e-01 · 26 Aralık 2026.** [Versioned credentials, scope discovery and migration 012](foundation.md)

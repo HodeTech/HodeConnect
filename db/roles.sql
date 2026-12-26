@@ -1,5 +1,11 @@
--- Apply after 011 to separately provisioned non-owner logins of these names.
+-- Apply after 012 to separately provisioned non-owner logins of these names.
 begin;
+grant select,insert on hm_submission,hm_design,hm_asset to hm_api;
+grant select on hm_rules to hm_api,hm_worker;
+grant select on hm_design,hm_asset to hm_worker;
+grant select,delete on hm_submission to hm_worker;
+grant delete on hm_asset to hm_worker;
+grant select(v2) on hm_message to hm_api;
 grant select on hm_stream to hm_api,hm_worker,hm_inbox;
 grant select(scope,action,revision,credential_id) on hm_control to hm_api,hm_worker;
 grant select,insert on hm_template_version,hm_template_change to hm_api;

@@ -1,6 +1,6 @@
 # 0019 · Uygulamanın tanımladığı işlemsel e-posta
 
-**26 Aralık 2026 · Öneri · [M4e-01…17](../roadmap/phases/04e-messaging/README.md)**. Ürün, platform, UX, güvenlik, veri, finans ve operasyon sorumlularının uygulama ve ortam incelemesine sunulacak. [0005](0005-catalog.md), [0010](0010-scoped-submission.md), [0011](0011-template-library.md), [0012](0012-message-channels.md), [0016](0016-application-access.md) ve [0017](0017-production-onboarding.md) kapsamındaki v1 davranışı sürer. [0018](0018-manual-management.md) yalnız yönetim kurulumuna yetki verir.
+**26 Aralık 2026 · Yerel uygulama kararı · [M4e-01…17](../roadmap/phases/04e-messaging/README.md)**. Ürün, platform, UX, güvenlik, veri, finans ve operasyon sorumlularının uygulama ve ortam incelemesine sunulacak. [0005](0005-catalog.md), [0010](0010-scoped-submission.md), [0011](0011-template-library.md), [0012](0012-message-channels.md), [0016](0016-application-access.md) ve [0017](0017-production-onboarding.md) kapsamındaki v1 davranışı sürer. [0018](0018-manual-management.md) yalnız yönetim kurulumuna yetki verir.
 
 ## Sorumluluk sınırı
 

@@ -1,3 +1,4 @@
+import { describeV2, access } from "../messaging/policy.js";
 import { profileLimits } from "../access/domains.js";
 import { bound, specFor, binding } from "../access/binding.js";
 import { credentialId, certificateId, policy } from "../access/control.js";
@@ -22,29 +23,47 @@ import { expire, prune } from "./retention.js";
 import { claim, releaseUnsent, settle } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 export class Store extends Transactions {
+  describeV2(caller: Caller) {
+    return this.authorized(caller, null, async (t) => describeV2(t, caller));
+  }
   async probe(caller: Caller, ticket: string, templates: boolean) {
     return this.authorized(
       caller,
       null,
       async (t) => {
         const head = binding(caller.app);
+        const v2 = caller.key.apiVersion === 2;
+        if (v2) {
+          access(caller);
+          if (templates || !head?.policy.request)
+            throw new Problem(403, "forbidden");
+        }
         if (
           !head ||
           !caller.peer ||
-          (!templates &&
+          (!v2 &&
+            !templates &&
             ticket !== "pending" &&
             caller.key.scopes.includes("messages.write")) ||
           (templates && !caller.key.scopes.includes("messages.write"))
         )
           throw new Problem(403, "forbidden");
         ensureCurrent(t, caller.app);
-        const response = templates
-          ? describeTemplates(caller, await publishedContent(t, caller.app))
-          : await this.capabilities(t, caller);
-        if (templates && (!head.policy.request || !response.templates.length))
+        const response = v2
+          ? await describeV2(t, caller)
+          : templates
+            ? describeTemplates(caller, await publishedContent(t, caller.app))
+            : await this.capabilities(t, caller);
+        if (
+          templates &&
+          (!head.policy.request ||
+            !("templates" in response) ||
+            !response.templates.length)
+        )
           throw new Problem(403, "forbidden");
         const opening = ticket === "pending";
         if (
+          !v2 &&
           opening &&
           caller.key.scopes.includes("messages.write") &&
           (!head.policy.request ||

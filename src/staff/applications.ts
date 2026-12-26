@@ -132,7 +132,11 @@ export function validatePolicy(
     selected.length !== spec.grants.length
   )
     throw new Denied(422, "grants");
-  if (spec.copies && (!selected.length || !selected.every((x) => x.copies)))
+  if (
+    spec.copies &&
+    !app.messaging?.copies &&
+    (!selected.length || !selected.every((x) => x.copies))
+  )
     throw new Denied(422, "copies");
   if (
     (!installed && spec.keys.length) ||
@@ -224,7 +228,9 @@ async function validateSave(
     installed &&
     c.submit &&
     (!c.spec.keys.length ||
-      (c.spec.keys.includes("messages.write") && !c.spec.grants.length))
+      (c.spec.keys.includes("messages.write") &&
+        !app.messaging &&
+        !c.spec.grants.length))
   )
     throw new Denied(422, c.spec.keys.length ? "grants" : "keys");
   if (installed && c.submit && app.route.type !== "sink") {

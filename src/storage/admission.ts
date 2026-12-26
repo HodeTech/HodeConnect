@@ -45,7 +45,7 @@ async function prepareJobs(
   vault: Vault,
 ) {
   const { db, s } = t;
-  if (list.length > app.limitPerMinute) invalid("to");
+  if (list.length > app.limitPerMinute!) invalid("to");
   const from = selectedSender(app, b)!;
   const jobs = list.map((destination) => ({
     destination,
@@ -190,6 +190,7 @@ export async function admit(
   { key, parent }: { key: string; parent: string | undefined },
 ) {
   const { app } = caller;
+  if (caller.key.apiVersion) throw new Problem(403, "forbidden");
   const { db, s } = t;
   if (
     (app.route.type === "ses-production" &&
@@ -235,8 +236,8 @@ export async function admit(
     s,
     now,
     jobs.map((job) => job.recipient),
-    app.limitPerMinute,
-    app.recipientLimitPerHour,
+    app.limitPerMinute!,
+    app.recipientLimitPerHour!,
   );
   const route = binding(app, b),
     evidence = evidenceRoute(app);

@@ -13,14 +13,14 @@ export const isolatedRole = `
       (has_any_column_privilege(oid,'SELECT,UPDATE,INSERT,REFERENCES') or has_table_privilege(oid,'DELETE,TRUNCATE,TRIGGER')))))
   and not exists(select 1 from pg_proc where pronamespace='hm_private'::regnamespace
     and (proowner=current_user::regrole or has_function_privilege(oid,'EXECUTE')))
-  and (select count(*)=16 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
+  and (select count(*)=20 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
     and c.relowner<>current_user::regrole and
     (select count(*)=1 and bool_and(polname='isolate' and polcmd='*' and polpermissive and polroles='{0}'
      and pg_get_expr(polqual,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$
      and pg_get_expr(polwithcheck,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$)
      from pg_policy where polrelid=c.oid))
    from pg_class c where relnamespace='public'::regnamespace and relname in
-   ('hm_probe','hm_binding','hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',
+   ('hm_design','hm_submission','hm_rules','hm_asset','hm_probe','hm_binding','hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',
     'hm_review','hm_attempt_receipt','hm_key','hm_gate','hm_intake','hm_template_version','hm_template_change'))`;
 
 export type Runtime = "api" | "worker" | "intake" | "combined";
@@ -48,8 +48,9 @@ function permissions(role: Role): Record<string, Permissions> {
   if (role === "reports")
     return {
       message: [
-        "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline",
+        "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline v2 template_id template_version",
       ],
+      rules: ["*"],
       evidence: ["scope message_id kind occurred_at received_at"],
       review: ["scope attempt"],
       template_version: ["scope id base version"],
@@ -59,6 +60,8 @@ function permissions(role: Role): Record<string, Permissions> {
     };
   if (role === "operator")
     return {
+      rules: ["*", "*"],
+      asset: ["scope id state expires", "", "state"],
       stream: ["scope"],
       probe: ["*", "scope generation credential certificate"],
       binding: [
@@ -84,6 +87,15 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
       ].join(" "),
     ],
     ...auxiliary(role, api, worker),
+    submission: [api || worker ? "*" : "", api ? "*" : "", "", worker],
+    design: [api || worker ? "*" : "", api ? "*" : ""],
+    asset: [
+      api || worker ? "*" : "",
+      api ? "*" : "",
+      all ? "state" : "",
+      worker,
+    ],
+    rules: [api || worker ? "*" : "", all ? "*" : ""],
     probe: api ? ["*", "", "opened completed"] : [],
     template_change: api ? ["*", "*"] : [],
     catalog_revision: api ? ["*", "*"] : [],
@@ -112,7 +124,7 @@ function messagePermissions(
       change + " payload_version tries attempt receipt due acknowledged_at";
   if (all) update = "*";
   const extra = api
-    ? " template_id template_version base_pin intent fingerprint content_pin content_revoked"
+    ? " v2 template_id template_version base_pin intent fingerprint content_pin content_revoked"
     : " attempt receipt route evidence_route tries safety_tags";
   return [worker ? "*" : read + extra, api ? "*" : "", update, worker];
 }
@@ -183,7 +195,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
       isolatedRole +
       ` and ($3::text is null or current_user=$3)
  and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
- and (select count(*)=17 and bool_and(
+ and (select count(*)=21 and bool_and(
    not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')
    and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)
  and not exists(select 1 from relation r join pg_attribute a on a.attrelid=r.oid and a.attnum>0 and not a.attisdropped
