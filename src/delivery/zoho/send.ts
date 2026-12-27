@@ -11,6 +11,7 @@ import type {
 } from "../../../contracts/provider.js";
 import { features } from "../features.js";
 import { decode } from "../../shared/json.js";
+import { capacitySchema } from "../../access/capacity.js";
 import { header } from "../../messaging/settings.js";
 import {
   address as mailboxAddress,
@@ -24,24 +25,20 @@ import {
 
 // An approved candidate is supplied by the server. Secret material is
 // process-local and never part of the revision, request or queue.
+const senderAddress = z.email().and(mailboxAddress);
 export const zohoRoute = z.strictObject({
   agent: identifier,
   revision: z.int().positive(),
   region: z.literal("com"),
-  senders: z.array(z.email().max(254)).min(1),
-  reply: z.email().max(254).optional(),
+  senders: z.array(senderAddress).min(1),
+  reply: senderAddress.optional(),
   tracking: z.literal("disabled"),
   savedContent: z.literal(false),
   retentionDays: z.int().nonnegative(),
   feedback: z.literal("signed"),
-  second: z.int().positive(),
-  day: z.int().positive(),
-  tariff: z.strictObject({
-    revision: identifier,
-    currency: z.literal("USD"),
-    recipientMicros: z.int().positive(),
-    kibMicros: z.int().nonnegative(),
-  }),
+  second: capacitySchema.shape.provider.shape.second,
+  day: capacitySchema.shape.provider.shape.day,
+  tariff: capacitySchema.shape.tariff,
   expiresAt: z.iso.datetime(),
 });
 export type ZohoRoute = z.infer<typeof zohoRoute>;
@@ -75,7 +72,10 @@ export function composeZoho(mail: RenderedMail, route: ZohoRoute, now: number) {
     !valid(mail.to) ||
     (mail.replyTo &&
       (!valid(mail.replyTo) || mail.replyTo.address !== route.reply)) ||
-    mail.visible ||
+    (mail.visible &&
+      (mail.visible.cc.length ||
+        mail.visible.to.address !== mail.to.address ||
+        mail.visible.to.displayName !== mail.to.displayName)) ||
     v.extraTo.length ||
     v.files.length ||
     v.unsubscribe !== undefined ||
@@ -161,7 +161,7 @@ async function result(
   const ok = success.safeParse(value);
   if (res.status !== 201 || !ok.success) return ambiguous;
   const address = ok.data.data[0].additional_info[0].to.email_address.address;
-  return address !== undefined && address !== to
+  return address !== undefined && address.toLowerCase() !== to.toLowerCase()
     ? ambiguous
     : { outcome: "accepted", receiptId: ok.data.request_id };
 }
@@ -222,22 +222,17 @@ export class ZohoTransport implements ProviderPort {
     signal: AbortSignal,
     now = Date.now(),
   ): Promise<DispatchResult> {
+    const started = performance.now();
     const body = composeZoho(mail, this.#route, now);
-    if (!body || signal.aborted)
+    const remaining =
+      Math.min(
+        10000,
+        Date.parse(this.#route.expiresAt) - now,
+        Date.parse(mail.expiresAt) - now,
+      ) - Math.ceil(performance.now() - started);
+    if (!body || signal.aborted || remaining <= 0)
       return { outcome: "not_accepted", reason: "policy" };
-    const deadline = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(
-        Math.max(
-          1,
-          Math.min(
-            10000,
-            Date.parse(this.#route.expiresAt) - now,
-            Date.parse(mail.expiresAt) - now,
-          ),
-        ),
-      ),
-    ]);
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
     const onAbort = Promise.withResolvers<DispatchResult>();
     const stop = () =>
       onAbort.resolve({ outcome: "unknown", reason: "timeout" });

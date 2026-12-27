@@ -10,7 +10,7 @@
 | M5-02 | active | Sağlayıcıdan gelen olayları doğrula, alıcı ve denemeyle eşleştir. Yinelenen, erken, gecikmiş ve karışık toplu olayları ayır. Eksik kanıtı, kuyruk yaşını, anahtar devrini ve geri bildirim kesintisini sına. | T08, T10, T15, T103 | [İmzalı olaylar](implementation.md) |
 | M5-03 | planned | Panelde uygulama, ortam ve izinli profil için rota farkını göster. Yeni niyetlerin kontrollü geçişini, eski rota kanıtlarını, maliyet uzlaştırmasını ve ters yönde geçişi doğrula. | T06, T18, T19, T92, T104 | [Rota ve geçiş](../../../providers.md) |
 
-[Adım 1 inceleme kaydı](implementation.md) · [İşletim](../../../runbooks/zoho.md)
+[Adım 1 · iki inceleme turu](implementation.md) · [İşletim](../../../runbooks/zoho.md)
 
 ## Tasarım ve inceleme sonucu
 

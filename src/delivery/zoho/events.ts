@@ -164,7 +164,12 @@ function fact(
     return null;
   const destination = mail.to[0].email_address.address;
   const { to, time } = data.details;
-  if (to && (typeof to === "string" ? to : to[0]) !== destination) return null;
+  if (
+    to &&
+    (typeof to === "string" ? to : to[0]).toLowerCase() !==
+      destination.toLowerCase()
+  )
+    return null;
   const instant =
     typeof time === "number" ? time : time ? Date.parse(time) : null;
   if (

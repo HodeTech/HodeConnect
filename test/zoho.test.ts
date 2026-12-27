@@ -82,13 +82,45 @@ test("M5-01 | one envelope, exact direct parts, immutable revision, no silent fa
       (await adapter.sendOnce(m, signal, now)).outcome,
       "not_accepted",
     );
+  assert.equal(
+    (await adapter.sendOnce(mail, signal, Date.parse(mail.expiresAt) - 1))
+      .outcome,
+    "not_accepted",
+  );
   assert.equal(sent.length, 3);
+  const mixed = { ...mail, to: { address: "Reader@example.org" } };
+  assert.equal(
+    (
+      await adapter.sendOnce(
+        { ...mixed, visible: { to: mixed.to, cc: [] } },
+        signal,
+        now,
+      )
+    ).outcome,
+    "accepted",
+  );
+  const receipt = envelope(mixed);
+  Object.assign(receipt.event_message[0]!.event_data.details, {
+    to: mail.to.address,
+  });
+  const key = randomBytes(32);
+  assert.equal(
+    verifyBatch(signed(receipt, key), route, { current: key }, now)?.items[0]
+      ?.destination,
+    mixed.to.address,
+  );
   assert.deepEqual(await adapter.reconcile(), { outcome: "unsupported" });
   for (const p of [
     { savedContent: true },
     { region: "other" },
     { url: "https://example.org" },
     { tracking: "enabled" },
+    { day: 10000001 },
+    { second: 10001 },
+    { tariff: { ...route.tariff, recipientMicros: Number.MAX_SAFE_INTEGER } },
+    { tariff: { ...route.tariff, revision: "_bad" } },
+    { senders: ["x".repeat(65) + "@example.org"] },
+    { reply: "a@" + "x".repeat(64) + ".org" },
     { day: 0 },
   ])
     assert(!zohoRoute.safeParse({ ...route, ...p }).success);
@@ -134,6 +166,17 @@ test("M5-02 | Agent-bound bytes, timestamp, overlap, malformed messages and mixe
   const check = (raw = input) => verifyBatch(raw, route, keys, now);
   const event = check()?.items[0];
   assert.equal(event?.kind, "delivered");
+  const retry = check(signed({ ...body, webhook_request_id: "second" }, key))!;
+  assert.notEqual(retry.payloadHash, check()?.payloadHash);
+  assert.notEqual(retry.requestHash, check()?.requestHash);
+  const alt = { ...mail, from: { address: "second@example.org" } };
+  const copy = verifyBatch(
+    signed(envelope(alt), key),
+    { agent: route.agent, senders: [...route.senders, alt.from.address] },
+    keys,
+    now,
+  );
+  assert(copy?.items[0]?.source && copy.items[0].source !== event.source);
   assert.equal(
     check(signed({ ...body, webhook_request_id: "retry" }, old))?.items[0]
       ?.eventKey,
