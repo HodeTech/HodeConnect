@@ -29,7 +29,12 @@ import {
 } from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
 import { edit, catalog, upload } from "../messaging/library.js";
-import { submitV2, lookup, routePin } from "../messaging/submission.js";
+import {
+  submitV2,
+  lookup,
+  routePin,
+  requestCancellation,
+} from "../messaging/submission.js";
 export class Store extends Transactions {
   submitV2(c: Caller, raw: unknown, key?: string, parent?: string) {
     return this.authorized(
@@ -238,13 +243,42 @@ export class Store extends Transactions {
       view(await find(t, id)),
     );
   }
-  cancel(caller: Caller, id: string) {
-    return this.authorized(caller, "messages.cancel", async (t) => {
-      const r = await find(t, id);
-      if (r.state === "cancelled") return view(r);
-      if (!waiting.includes(r.state)) throw new Problem(409, "too_late");
-      return move(t, r, "cancelled", "cancellation");
+  delivery(caller: Caller, id: string) {
+    return this.authorized(caller, "messages.read", async (t) => {
+      const {
+        rows: [r],
+      } = await t.db.query(
+        "select * from hm_delivery where scope=$1 and id=$2",
+        [t.s, id],
+      );
+      if (!r) throw new Problem(404, "missing");
+      return {
+        id,
+        state: r.state,
+        cancellationRequested: r.cancel_requested || r.state === "cancelled",
+        ...(r.accepted && { providerAcceptedAt: r.accepted.toISOString() }),
+        ...(r.delivered && { deliveredAt: r.delivered.toISOString() }),
+      };
     });
+  }
+  async cancel(caller: Caller, id: string) {
+    const result = await this.authorized(
+      caller,
+      "messages.cancel",
+      async (t) => {
+        const r = await find(t, id);
+        if (r.state === "cancelled") return view(r);
+        if (r.state === "dispatching") {
+          await requestCancellation(t, id);
+          return null;
+        }
+        if (!waiting.includes(r.state)) throw new Problem(409, "too_late");
+        return move(t, r, "cancelled", "cancellation");
+      },
+    );
+    // Preserve strict clients' too_late response after committing the intent.
+    if (!result) throw new Problem(409, "too_late");
+    return result;
   }
   events(caller: Caller, after: string | undefined, limit: number) {
     return this.authorized(caller, "events.read", async ({ db, s }) => {
@@ -339,7 +373,7 @@ export class Store extends Transactions {
       const result = await t.db.query(
         `select 1 from hm_message m where m.scope=$1 and m.attempt=$2
          and public.hm_policies($4)
-         and not m.content_revoked and (m.v2 is null or (m.route=$5 and not exists(select from jsonb_array_elements_text(m.v2->'assets') a where not exists(select from hm_asset f where f.scope=m.scope and f.id=a.value and f.state='ready' and f.expires>=m.deadline)))) and m.deadline>coalesce($3::timestamptz,clock_timestamp())
+         and not m.cancel_requested and not m.content_revoked and (m.v2 is null or (m.route=$5 and not exists(select from jsonb_array_elements_text(m.v2->'assets') a where not exists(select from hm_asset f where f.scope=m.scope and f.id=a.value and f.state='ready' and f.expires>=m.deadline)))) and m.deadline>coalesce($3::timestamptz,clock_timestamp())
          and m.changed>coalesce($3::timestamptz,clock_timestamp())-interval '10 seconds'
          and not exists (select 1 from hm_ledger l join hm_review v using(scope,attempt)
            where l.scope=m.scope and l.message_id=m.id and v.reason='settlement')`,

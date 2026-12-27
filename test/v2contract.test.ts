@@ -196,6 +196,12 @@ test("M4e-08 | v2 client rejects inconsistent receipts, incomplete cancellations
     recordedAt: acceptedAt,
   };
   response = { nextCursor: key, items: [event] };
+  await assert.rejects(v2.events(key, 1), invalid);
+  const nextCursor = key
+    .split("")
+    .map((c) => (c === "b" ? "a" : "b"))
+    .join("");
+  response = { nextCursor, items: [event] };
   await v2.events(key, 1);
   assert.equal(path, "/v2/events?limit=1&after=" + key);
   for (const items of [
@@ -203,7 +209,7 @@ test("M4e-08 | v2 client rejects inconsistent receipts, incomplete cancellations
     [{ message }],
     [{ ...event, kind: "unrecognized" }],
   ]) {
-    response = { nextCursor: key, items };
+    response = { nextCursor, items };
     await assert.rejects(v2.events(key, 2), invalid);
   }
 });

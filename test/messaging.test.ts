@@ -16,7 +16,12 @@ import { server as historicalServer } from "./retired/http.js";
 const pool = new Pool({ connectionString: process.env.HC_DB! });
 after(() => pool.end());
 const vault = new Vault(Buffer.from(process.env.HC_MASTER!, "base64url"));
-async function setup(t: TestContext, suffix = "a", mixed = false) {
+async function setup(
+  t: TestContext,
+  suffix = "a",
+  mixed = false,
+  fleet = false,
+) {
   const token = randomToken(),
     old = randomToken(),
     editor = randomToken();
@@ -38,8 +43,12 @@ async function setup(t: TestContext, suffix = "a", mixed = false) {
     enabled: true,
     ...(mixed && { limitPerMinute: 3, recipientLimitPerHour: 1 }),
     from: { alerts: address },
-    route: { type: "sink" },
+    route: {
+      type: "sink",
+      ...(fleet && { oneClickOrigins: ["https://example.org"] }),
+    },
     messaging: {
+      ...(fleet && { classifications: [{ key: "report", version: "2" }] }),
       revision: 1,
       managed: true,
       schedule: true,
@@ -1250,4 +1259,126 @@ test("M4f-01 | profile restriction covers implicit, explicit, validation, discov
     randomToken(),
   );
   assert.equal(result.selection.senderProfile, "news");
+});
+
+test("M4f-08/10 | only approved dimensions, one encrypted link for one recipient", async (t) => {
+  const { call, store, app } = await setup(t, "a", false, true);
+  const classification = { key: "report", version: "2" };
+  const unsubscribe = {
+    oneClick: true,
+    url: "https://example.org/out/opaque-token",
+  };
+  const request = { ...msg, classification, unsubscribe };
+  const caps = await (await call("/v2/capabilities")).json();
+  assert.deepEqual(caps.classifications, [classification]);
+  assert.deepEqual(caps.oneClickOrigins, ["https://example.org"]);
+  for (const change of [
+    { classification: { ...classification, version: "1" } },
+    { to: [...msg.to, { address: "two@example.org" }] },
+    { visibility: "shared" },
+    ...[
+      "http://example.org/stop",
+      "https://example.org/x#s",
+      "https://example.org.evil.invalid/out",
+      "https://example.org/z\r\nTest: header",
+      "https://user@example.org/out",
+    ].map((url) => ({ unsubscribe: { ...unsubscribe, url } })),
+  ]) {
+    const res = await call(path + "/validate", { ...request, ...change });
+    assert.equal(res.status, 422);
+    assert.ok(!(await res.text()).includes("opaque-token"));
+  }
+  const key = randomToken();
+  const res = await call(path, request, key);
+  assert.equal(res.status, 202);
+  assert.ok(!(await res.text()).includes("opaque-token"));
+  assert.equal((await call(path, { ...msg, unsubscribe }, key)).status, 409);
+  const job = await store.claim(app);
+  assert.ok(job);
+  const raw = rawAlert(job, { to: job.to, cc: [] }).toString();
+  assert.deepEqual(
+    raw.split("\r\n").filter((x) => x.startsWith("List-")),
+    [
+      "List-Unsubscribe: <" + unsubscribe.url + ">",
+      "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+    ],
+  );
+  assert.ok(
+    !(await (await call("/v2/events")).text()).includes("opaque-token"),
+  );
+});
+test("M4f-09/11 | intent survives 409 and batch cancellation, acceptance and uncertainty stay distinct", async (t) => {
+  const { call, store, app, editor } = await setup(t);
+  const caller = { app, key: app.credentials[0]! };
+  for (const outcome of ["unsent", "throttle", "unknown", "accepted"]) {
+    const key = randomToken();
+    const id = (await (await call(path, msg, key)).json()).recipients[0]
+      .messageId;
+    const detail = path + "/" + id + "/delivery";
+    const job = await store.claim(app);
+    assert.ok(job);
+    if (outcome === "throttle") {
+      const res = await call("/v2/submissions/cancel", { key });
+      assert.equal((await res.json()).results[0].state, "dispatching");
+    } else await assert.rejects(store.cancel(caller, id), { status: 409 });
+    assert.equal(
+      (await call(detail, undefined, undefined, editor)).status,
+      403,
+    );
+    assert.deepEqual(await (await call(detail)).json(), {
+      id,
+      state: "dispatching",
+      cancellationRequested: true,
+    });
+    if (outcome === "unsent") {
+      await assert.rejects(store.fence(app, job.attemptId));
+      await store.releaseUnsent(app, job.attemptId);
+    } else if (outcome === "throttle")
+      await store.settle(app, job, {
+        outcome: "not_accepted",
+        reason: "throttled",
+      });
+    else if (outcome === "unknown")
+      await store.settle(app, job, { outcome: "unknown", reason: "timeout" });
+    else {
+      const receiptId = randomToken();
+      await store.settle(app, job, { outcome: "accepted", receiptId });
+      assert.deepEqual(await (await call(detail)).json(), {
+        id,
+        state: "submitted",
+        cancellationRequested: true,
+      });
+      for (const kind of ["delivered", "accepted"] as const) {
+        assert.ok(
+          await store.feedback(app, {
+            kind,
+            eventKey: randomToken(),
+            receiptId,
+            attemptId: job.attemptId,
+            destination: job.to.address,
+            occurredAt:
+              kind === "accepted"
+                ? "2026-01-01T00:00:01.000Z"
+                : "2026-01-01T00:00:03.400Z",
+          }),
+        );
+      }
+      assert.deepEqual(await (await call(detail)).json(), {
+        id,
+        state: "delivered",
+        cancellationRequested: true,
+        providerAcceptedAt: "2026-01-01T00:00:01.000Z",
+        deliveredAt: "2026-01-01T00:00:03.400Z",
+      });
+    }
+    assert.equal(
+      (await store.get(caller, id)).state,
+      outcome === "accepted"
+        ? "delivered"
+        : outcome === "unknown"
+          ? "unknown"
+          : "cancelled",
+    );
+    assert.equal(await store.claim(app), undefined);
+  }
 });

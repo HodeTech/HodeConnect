@@ -45,7 +45,7 @@ function readOperation(url: string) {
   if (url === "/v2/capabilities") return "capabilities";
   if (url.startsWith("/v2/assets/")) return "asset";
   if (url === "/v2/events") return "events";
-  if (/^\/v2\/messages\/[^/]+$/.test(url)) return "status";
+  if (/^\/v2\/messages\/[^/]+(?:\/delivery)?$/.test(url)) return "status";
   return "other";
 }
 function postOperation(endpoint: string) {

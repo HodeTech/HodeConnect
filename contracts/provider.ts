@@ -24,6 +24,7 @@ export type RenderedMail = Readonly<{
   replyTo?: Mailbox;
   purpose: "authentication" | "transactional" | "alert";
   version2?: Readonly<{
+    unsubscribe?: string;
     transport: "accounts" | "billing" | "alerts";
     parts: "text" | "html" | "both";
     extraTo: readonly Mailbox[];

@@ -19,7 +19,7 @@ export function allowed(method: string, path: string) {
       path === "/v2/capabilities" ||
       /^\/v2\/(?:events|templates)(?:\?[A-Za-z0-9_.~*=&%+-]*)?$/.test(path) ||
       /^\/v2\/templates\/[a-z][a-z0-9_-]{0,63}\/[1-9]\d{0,9}$/.test(path) ||
-      /^\/v2\/messages\/msg_[A-Za-z0-9_-]{16,64}$/.test(path)
+      /^\/v2\/messages\/msg_[A-Za-z0-9_-]{16,64}(?:\/delivery)?$/.test(path)
     );
   return (
     method === "POST" &&

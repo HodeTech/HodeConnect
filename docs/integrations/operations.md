@@ -95,3 +95,9 @@ Sonraki kesin bir ret, daha önce yanıtı kaybolmuş bir denemenin kabul edilme
 3. Geri yükleme yaşandıysa `410` bekleme. Eski sıra korunamadıysa [yeni nesil ve abone uzlaştırmasını](events.md) tamamla. Çelişen kayıtları ayrı tut.
 4. Kimlik, şablon, ağ ve izin doğrulamalarını tekrar et. Önce okumaları, ardından onaylanan küçük bir iş grubunu aç. En eski işin yaşı, belirsiz sonuçlar ve okuyucu gecikmesi normale dönmeden kapasiteyi artırma.
 5. Sonucu zaman, etki, karar, düzeltme ve tekrarını önleyen test ile kaydet. Mevcut niyetlerin sahipliğini değiştirme. Eski gönderim sistemine geri dönülecekse geçişten sonraki yeni işler için tek bir gönderen seç.
+
+## Aktarım sırasında iptal ve teslimat kanıtı
+
+`messages.read` ile `GET /v2/messages/{id}/delivery` çağrısı güncel `id`, `state`, `cancellationRequested` ve kanıt varsa UTC `providerAcceptedAt`, `deliveredAt` döndürür. Aynı alıcı için aynı HodeConnect kimliğini kullan. Sağlayıcı kimliği açılmaz. Kabul makbuzundaki `acceptedAt` platforma kabuldür. Yalnız bağlı denemenin doğrulanmış kabul ve teslim olaylarındaki zamanlar kullanılır. Sırasız geri bildirimle bir alan diğerinden önce görünebilir. Eksik zamanı yerel saatten türetme. Yeni kanıt durum revizyonunu değiştirmeyebilir. Açık kayıtları saklama süresi içinde tekrar sorgula.
+
+Tekil iptalde `dispatching` için `409 too_late` dönebilir. Bu durumda veya toplu sonuçta aktarım sürüyorsa yukarıdaki sorguyla niyeti doğrula. İstek kaydedilince kesin ret nedeniyle beklemeye alınacak bir sonraki deneme durur. Henüz aktarılmamış iş iptal edilebilir. Kabul, belirsizlik veya tamamlanan aktarım geri alınmaz. Yalnız `state=cancelled` kesin iptaldir. İstek kaydı tek başına revizyonu artırmaz ve olay üretmez. Ağ hatasında aynı iptali yinele, belirsizliği yeni gönderimle çözme.

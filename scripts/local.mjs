@@ -237,7 +237,12 @@ async function migrate(admin) {
       null,
     );
   }
-  await admin.query("set role hm_migrator;" + messaging + "\nreset role;");
+  await admin.query(
+    "set role hm_migrator;" +
+      messaging +
+      readFileSync("db/013.sql", "utf8") +
+      "\nreset role;",
+  );
   if (test) {
     const legacy = await admin.query(
       "select initial_due,acknowledged_at,occurred_at,received_at from hm_message join hm_evidence using(scope) where scope='legacy'",
@@ -281,8 +286,9 @@ async function waitForDatabase(admin) {
 }
 async function createRoles(admin) {
   await admin.query(`create role hodeconnect login password '${rolePassword}' nosuperuser nobypassrls noinherit;
-  grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin) on hm_stream to hodeconnect;
+  grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,last_api_at,last_feed_at) on hm_stream to hodeconnect;
   grant select,insert,update,delete on hm_message to hodeconnect;
+ grant select on hm_delivery to hodeconnect;
   grant select,insert on hm_design, hm_rules to hodeconnect;
  grant select,insert,delete on hm_submission,hm_asset to hodeconnect;
  grant update(state) on hm_asset to hodeconnect;

@@ -39,6 +39,7 @@ const aliases = (mail: typeof address) => {
     .strictObject({ accounts: choices, alerts: choices, billing: choices })
     .optional();
 };
+import { origins } from "../delivery/unsubscribe.js";
 const channel = z.discriminatedUnion("type", [
   z.strictObject({ ...canary, ...ses }),
   z.strictObject({
@@ -53,8 +54,13 @@ const channel = z.discriminatedUnion("type", [
     }),
     support: mailbox.optional(),
     aliases: aliases(mailbox),
+    oneClickOrigins: origins,
   }),
-  z.strictObject({ type: z.literal("sink"), aliases: aliases(address) }),
+  z.strictObject({
+    type: z.literal("sink"),
+    aliases: aliases(address),
+    oneClickOrigins: origins,
+  }),
   z.strictObject({ type: z.literal("ses-simulator"), ...ses }),
   z.strictObject({ type: z.literal("ses-sandbox"), ...ses }),
   z.strictObject({

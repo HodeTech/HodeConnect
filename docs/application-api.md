@@ -18,6 +18,7 @@ Uygulama sunucuları için tek sözleşme **REST v2**. [OpenAPI 3.1](../contract
 | `POST /v2/submissions/lookup` | `messages.read` ve gövdede `{"key":"34172c01-bcc4-4fd6-b608-04c714fa44a3"}`. Örnekteki değeri kendi tekilleştirme anahtarınızla değiştirin. Kayıp makbuzu okur. 404 geç gelen ilk kabulü dışlamaz |
 | `POST /v2/submissions/cancel` | `messages.cancel` ve aynı anahtar gövdesiyle, kabul yoksa engel kaydı, varsa her mesajın sonucu. Aktarılmış mesajı geri çağırmaz |
 | `GET /v2/messages/{id}` | `messages.read`. Tek alıcının güncel durumunu okuyun |
+| `GET /v2/messages/{id}/delivery` | `messages.read`. İptal niyeti ve mevcut teslimat kanıtını okuyun |
 | `POST /v2/messages/{id}/cancel` | `messages.cancel`. Tek alıcı için gövdesiz, `Idempotency-Key` olmadan iptal isteyin |
 | `GET /v2/events` | `events.read`. `after` ve `limit` ile [olay tüketimi ve kurtarma](integrations/events.md) kurallarını uygulayın |
 

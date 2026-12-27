@@ -168,7 +168,7 @@ function fixture(t) {
     secretsVersion: 1,
     route: "management",
     database: "stage",
-    schema: { service: 12, staff: 4 },
+    schema: { service: 13, staff: 4 },
     onboarding: { second: 1, day: 2, monthlyMicros: 3 },
     solo: {
       ownerId: owner.id,

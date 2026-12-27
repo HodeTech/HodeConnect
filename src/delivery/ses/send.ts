@@ -16,6 +16,7 @@ import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
 import { inWindow } from "../canary.js";
 import { allowedRecipient } from "../routing.js";
+import { permitsUnsubscribe } from "../unsubscribe.js";
 import { rawAlert } from "./copies.js";
 import { normalize } from "./events.js";
 
@@ -151,6 +152,8 @@ function permittedV2(route: SesRoute, mail: RenderedMail, now: number) {
     route.type === "ses-production" &&
     // Local asset support does not grant provider qualification. Never
     // silently discard a file or expose another recipient by guessing To.
+    (v.unsubscribe === undefined ||
+      (!mail.visible && permitsUnsubscribe(route, v.unsubscribe))) &&
     v.files.length === 0 &&
     (mail.visible !== undefined || v.extraTo.length === 0) &&
     (v.parts === "text" || v.parts === "html" || v.parts === "both") &&

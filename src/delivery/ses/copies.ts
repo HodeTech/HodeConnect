@@ -42,6 +42,12 @@ export function rawAlert(
       ...(visible.cc.length
         ? ["Cc: " + visible.cc.map(mailbox).join(",\r\n ")]
         : []),
+      ...(v?.unsubscribe
+        ? [
+            "List-Unsubscribe: <" + v.unsubscribe + ">",
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+          ]
+        : []),
       "Subject: " + words(mail.subject),
       "MIME-Version: 1.0",
       ...(files.length

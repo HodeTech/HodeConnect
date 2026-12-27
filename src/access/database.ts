@@ -48,10 +48,10 @@ function permissions(role: Role): Record<string, Permissions> {
   if (role === "reports")
     return {
       message: [
-        "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline",
+        "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline cancel_requested",
       ],
       usage_message: ["*"],
-      stream: ["scope history_from"],
+      stream: ["scope history_from last_api_at last_feed_at"],
       rules: ["*"],
       evidence: ["scope message_id kind occurred_at received_at"],
       review: ["scope attempt"],
@@ -91,7 +91,7 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
       [
         "sequence",
         api
-          ? "catalog_generation catalog_digest payload_version messaging_revision messaging_pin"
+          ? "catalog_generation catalog_digest payload_version messaging_revision messaging_pin last_api_at last_feed_at"
           : "",
         worker ? "floor" : "",
       ].join(" "),
@@ -106,6 +106,7 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
     catalog_revision: catalog,
     gate: worker ? ["*"] : [],
     event: [read, "*", "", worker],
+    delivery: api ? ["*"] : [],
     message: messagePermissions(api, worker, all),
     suppression: [read, inbox ? "*" : ""],
     ledger: settlement ? ["*"] : [],
@@ -136,13 +137,13 @@ function messagePermissions(
     "scope id state profile revision admitted changed due deadline reference trace_parent recipient payload_version";
   const change = "state changed revision payload";
   let update = change + " receipt attempt";
-  if (api) update = change + " content_revoked";
+  if (api) update = change + " content_revoked cancel_requested";
   if (worker)
     update =
       change + " payload_version tries attempt receipt due acknowledged_at";
   if (all) update = "*";
   const extra = api
-    ? " v2 template_id template_version base_pin intent fingerprint content_pin content_revoked"
+    ? " v2 cancel_requested template_id template_version base_pin intent fingerprint content_pin content_revoked"
     : " attempt receipt route evidence_route tries safety_tags";
   return [worker ? "*" : read + extra, api ? "*" : "", update, worker];
 }
@@ -218,6 +219,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
  and exists(select 1 from pg_attrdef d join pg_attribute a on a.attrelid=d.adrelid and a.attnum=d.adnum
    where a.attrelid='public.hm_asset'::regclass and a.attname='state' and a.attnotnull
     and pg_get_expr(d.adbin,d.adrelid)=$state$'quarantine'::text$state$)
+ and exists(select from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_cancel' and tgenabled='O')
  and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
  and (select count(*)=3 from pg_trigger where tgenabled='O' and (
    (tgrelid='public.hm_message'::regclass and tgname='guard_delivery' and tgtype=27)
@@ -226,7 +228,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
    ('hm_submission'::regclass,'hm_design'::regclass,'hm_rules'::regclass,'hm_asset'::regclass)
    and conname in ('hm_receipt_shape','hm_definition_shape','hm_rule_shape','hm_asset_key'))
  and exists(select from pg_index where indexrelid=to_regclass('public.hm_message_v2') and indisvalid and indisready)
- and (select count(*)=22 and bool_and(
+ and (select count(*)=23 and bool_and(
    not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')
    and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)
  and not exists(select 1 from relation r join pg_attribute a on a.attrelid=r.oid and a.attnum>0 and not a.attisdropped

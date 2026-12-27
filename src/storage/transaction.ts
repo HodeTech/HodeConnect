@@ -170,7 +170,7 @@ async function beginScopedTransaction(
       : mode,
   );
   await db.query(
-    "select set_config('hodeconnect.scope',$1,true),set_config('hodeconnect.schema','12',true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
+    "select set_config('hodeconnect.scope',$1,true),set_config('hodeconnect.schema','13',true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
     [s],
   );
 }

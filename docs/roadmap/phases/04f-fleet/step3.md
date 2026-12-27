@@ -19,3 +19,5 @@ Kalıcı iptal niyeti, yarışlar, belirsizlik, saklama ve olay kurtarma. Kesin 
 Yetkili kanıt sorgusu, sağlayıcı kabulü ve teslim zamanları. Varsayılan yanıtlar değişmez. Gecikmiş ve ters sıradaki olaylarda bilinmeyen değerler uydurulmaz.
 
 Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. Üretim yayını için yetki vermez.
+
+[İstek](../../../../src/messaging/submission.ts), [teslimat](../../../../src/storage/store.ts) ve [MIME](../../../../src/delivery/ses/copies.ts) [API örneğiyle](../../../integrations/v2.md) ve [saklama rehberiyle](../../../integrations/operations.md) birlikte değişti. [Şema 013](../../../../db/013.sql) üzerinde [yarışlar ve MIME](../../../../test/messaging.test.ts) ile [imleç ilerlemesi](../../../../test/v2contract.test.ts) sentetik olarak sınanır. Önceki sürümün iptal niyetini görmeden çalışmasını engelle. Yayını durdur ve uyumlu ileri düzeltme uygula. Canlı imza ve alıcı tercihi testi ayrı yetki bekler.

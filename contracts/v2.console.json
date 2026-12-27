@@ -444,6 +444,23 @@
           }
         }
       }
+    },
+    "delivery": {
+      "summary": "Teslimat kanıtı",
+      "description": "İptal isteğini ve varsa doğrulanmış kabul ve teslim zamanlarını alın. Eksik zaman, kanıtın henüz bulunmadığını gösterir.",
+      "x-hodeconnect-console": {
+        "hint": "İptal isteğini ve varsa doğrulanmış kabul ve teslim zamanlarını alın. Eksik zaman, kanıtın henüz bulunmadığını gösterir.",
+        "permission": "messages.read",
+        "fields": {
+          "id": "id"
+        },
+        "before": {},
+        "after": {
+          "expect": {
+            "status": 200
+          }
+        }
+      }
     }
   }
 }

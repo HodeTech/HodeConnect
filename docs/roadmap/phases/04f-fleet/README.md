@@ -13,10 +13,10 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 | M4f-05 | planned | Ürün VPN eşleri, özel DNS, güvenlik duvarı ve TCP yönlendirme planı | T90 | [Adım 5](step5.md) |
 | M4f-06 | blocked | Kapsamlı API yetkileri, süreli kasa ve TLS kimlikleri, yenileme, iptal ve geçiş | T91 | [Adım 2](step2.md) |
 | M4f-07 | planned | Stockholm gönderici, DNS, hesap kapasitesi, geçici roller, geri bildirim ve maliyet | T92 | [Adım 5](step5.md) |
-| M4f-08 | planned | Doğrudan içerikte isteğe bağlı tür ve sürüm. Dönem, profil, sınıf, maliyet ve CSV | T93 | [Adım 3](step3.md) |
-| M4f-09 | planned | Kalıcı iptal niyeti, yarışlar, belirsizlik, saklama ve olay kurtarma | T94 | [Adım 3](step3.md) |
-| M4f-10 | planned | İsteğe bağlı tek alıcılı abonelik başlıkları ve taşıma yeteneği | T95 | [Adım 3](step3.md) |
-| M4f-11 | planned | Yetkili kanıt sorgusu, sağlayıcı kabulü ve teslim zamanları | T96 | [Adım 3](step3.md) |
+| M4f-08 | local | Doğrudan içerikte isteğe bağlı tür ve sürüm. Dönem, profil, sınıf, maliyet ve CSV | T93 | [Adım 3](step3.md) |
+| M4f-09 | local | Kalıcı iptal niyeti, yarışlar, belirsizlik, saklama ve olay kurtarma | T94 | [Adım 3](step3.md) |
+| M4f-10 | blocked | İsteğe bağlı tek alıcılı abonelik başlıkları ve taşıma yeteneği | T95 | [Adım 3](step3.md) |
+| M4f-11 | local | Yetkili kanıt sorgusu, sağlayıcı kabulü ve teslim zamanları | T96 | [Adım 3](step3.md) |
 | M4f-12 | planned | İsteğe bağlı profil ve tür kotaları, ortak sağlayıcı kapasitesi ve öncelik | T97 | [Adım 4](step4.md) |
 | M4f-13 | planned | Uygulama sağlık ekranı, kullanım ve maliyet, kuyruk, süreler ve alarm kanıtı | T98 | [Adım 4](step4.md) |
 | M4f-14 | planned | Saklama, el ile yedek, geri yükleme, kasa ve olay nesli geçişi | T99 | [Adım 5](step5.md) |

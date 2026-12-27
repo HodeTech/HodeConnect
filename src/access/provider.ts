@@ -25,6 +25,7 @@ export const evidence = z.strictObject({
   health: z.literal("healthy"),
   verified: z.literal(true),
   signedDKIM: z.literal(true),
+  oneClickVerified: z.literal(true).optional(),
   rejectOnMxFailure: z.literal(true),
   feedback: z.literal(true),
   events: z.array(z.string()).max(20),
@@ -210,6 +211,9 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const share = p.allocations.find((x) => x.scope === scope(app));
   const fits =
     p.replyTested &&
+    (route.type !== "ses-production" ||
+      !route.oneClickOrigins ||
+      p.oneClickVerified === true) &&
     p.route === leaseRoute(app) &&
     ((route.type !== "ses-canary" && route.type !== "ses-production") ||
       p.productionAccessEnabled) &&

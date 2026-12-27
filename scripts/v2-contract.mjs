@@ -34,6 +34,10 @@ for (const [field, description] of Object.entries({
   replyTo: "Reply profile configured for the selected sender.",
   sendAt: "UTC second. Requires scheduling permission.",
   expiresAt: "Exclusive UTC deadline. No retries extend it.",
+  classification:
+    "Optional approved key and version pair from capabilities.classifications for direct content only.",
+  unsubscribe:
+    "Optional one-click POST. A single individual envelope and a listed HTTPS origin are required.",
   content: "Application-supplied subject with text, HTML or both.",
   template:
     "Published contract with matching variables. Mutually exclusive with content.",
@@ -57,6 +61,14 @@ submission.properties.content.anyOf = [
   { required: ["html"] },
 ];
 submission.allOf = [
+  { if: { required: ["classification"] }, then: { required: ["content"] } },
+  {
+    if: { required: ["unsubscribe"] },
+    then: {
+      properties: { to: { maxItems: 1 }, visibility: { const: "individual" } },
+      not: { anyOf: [{ required: ["cc"] }, { required: ["bcc"] }] },
+    },
+  },
   {
     if: { anyOf: [{ required: ["cc"] }, { required: ["bcc"] }] },
     then: {
@@ -401,6 +413,11 @@ add(
       }),
     },
     {
+      classifications: {
+        ...array(submission.properties.classification),
+        maxItems: 256,
+      },
+      oneClickOrigins: array(str),
       defaultProfile: slug,
       defaultAddress: str,
       validitySeconds: { ...number, maximum: 7776000 },
@@ -496,6 +513,21 @@ add(
     ],
   },
   "Intent",
+);
+add(
+  "messages/{id}/delivery",
+  "delivery",
+  "messages.read",
+  object(
+    {
+      id: shared.schemas.MessageId,
+      state: shared.schemas.Message.properties.state,
+      cancellationRequested: boolean,
+    },
+    { providerAcceptedAt: stamp, deliveredAt: stamp },
+  ),
+  undefined,
+  [param("id", shared.schemas.MessageId)],
 );
 add("messages/{id}", "status", "messages.read", common("Message"), undefined, [
   param("id", shared.schemas.MessageId),

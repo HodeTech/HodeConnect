@@ -90,6 +90,13 @@ export async function describeV2(t: Tx, c: Caller) {
     copies: !!write && copies(c.app),
     assets: !!write && !!v.assets,
     schedule: !!write && v.schedule,
+    ...(write &&
+      v.classifications?.length && { classifications: v.classifications }),
+    ...(write &&
+      "oneClickOrigins" in c.app.route &&
+      c.app.route.oneClickOrigins && {
+        oneClickOrigins: c.app.route.oneClickOrigins,
+      }),
     retentionDays,
     quota: {
       revision: r?.revision ?? 0,

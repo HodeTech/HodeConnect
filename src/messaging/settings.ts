@@ -17,6 +17,10 @@ export const header = z
   .describe(
     "Single line. No control characters, bidi controls, zero width space or BOM.",
   );
+export const classification = z.strictObject({
+  key: slug,
+  version: z.string().regex(/^[1-9][0-9]{0,8}$/),
+});
 export const settings = z.strictObject({
   revision: z.int().positive(),
   defaultProfile: slug.optional(),
@@ -27,6 +31,7 @@ export const settings = z.strictObject({
   managed: z.boolean(),
   assets: z.boolean().optional(),
   assetStorageBytes: z.int().positive().optional(),
+  classifications: z.array(classification).max(256).optional(),
   senders: z
     .array(
       z.strictObject({

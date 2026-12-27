@@ -1,3 +1,4 @@
+import { oneClick, permitsUnsubscribe } from "../delivery/unsubscribe.js";
 import { z } from "zod";
 import { domainToASCII } from "node:url";
 import { isEmailValid } from "@hapi/address";
@@ -24,6 +25,7 @@ import {
 } from "../storage/transaction.js";
 import { direct, ref, parse, bodyParts } from "./content.js";
 import {
+  classification,
   header,
   slug,
   horizonSeconds,
@@ -82,6 +84,8 @@ export const request = z
     labels: z
       .record(slug, z.string().regex(/^[a-zA-Z0-9_.-]{1,96}$/))
       .optional(),
+    classification: classification.optional(),
+    unsubscribe: oneClick.optional(),
     content: direct.optional(),
     template: ref.optional(),
     attachments: attachments.optional(),
@@ -176,6 +180,23 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   if (!v.senders.includes(sender))
     throw new Problem(422, "sender_unavailable", "/sender");
   const all = destinations(c.app, q);
+  if (
+    q.classification &&
+    (!q.content ||
+      !v.classifications?.some(
+        (x) =>
+          x.key === q.classification?.key &&
+          x.version === q.classification.version,
+      ))
+  )
+    throw new Problem(422, "invalid_message", "/classification");
+  if (
+    q.unsubscribe &&
+    (all.length !== 1 ||
+      q.visibility === "shared" ||
+      !permitsUnsubscribe(c.app.route, q.unsubscribe.url))
+  )
+    throw new Problem(422, "invalid_message", "/unsubscribe");
   const { due, end } = timing(t, c, q);
   const reply =
     q.replyTo && sender.reply && Object.hasOwn(sender.reply, q.replyTo)
@@ -209,6 +230,7 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     html: body.html ?? "",
     text: body.text ?? "",
     version2: {
+      ...(q.unsubscribe && { unsubscribe: q.unsubscribe.url }),
       files: attached,
       transport: sender.transport,
       parts: bodyParts(body),
@@ -364,6 +386,7 @@ export async function submitV2(
     route = routePin(app, vault);
   const meta = {
     ...selection,
+    ...(q.classification && { classification: q.classification }),
     delivery: app.route.type === "sink" ? "synthetic" : "provider",
     submission: id,
     assets: base.version2!.files.map((f) => f.id),
@@ -459,6 +482,12 @@ export async function submitV2(
   );
   return receipt;
 }
+export async function requestCancellation(t: Tx, id: string) {
+  await t.db.query(
+    "update hm_message set cancel_requested=true where scope=$1 and id=$2 and state='dispatching' and not cancel_requested",
+    [t.s, id],
+  );
+}
 export async function lookup(
   t: Tx,
   c: Caller,
@@ -485,12 +514,14 @@ export async function lookup(
   );
   if (rows.rows.length !== old.receipt.recipients.length)
     throw new Problem(409, "too_late");
-  for (const row of rows.rows)
+  for (const row of rows.rows) {
+    if (row.state === "dispatching") await requestCancellation(t, row.id);
     results.push(
       waiting.includes(row.state)
         ? await move(t, row, "cancelled", "cancellation")
         : view(row),
     );
+  }
   return {
     id: old.receipt.id,
     recipientCount: old.receipt.recipients.length,
@@ -517,6 +548,10 @@ export async function verifiedMail(
     !app.messaging ||
     r.route !== routePin(app, vault) ||
     !mail.version2 ||
+    (mail.version2.unsubscribe !== undefined &&
+      (!!mail.visible ||
+        mail.version2.extraTo.length > 0 ||
+        !permitsUnsubscribe(app.route, mail.version2.unsubscribe))) ||
     !app.messaging.senders.some(
       (sender) =>
         sender.profile === r.v2?.senderProfile &&

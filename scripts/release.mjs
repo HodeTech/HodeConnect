@@ -461,6 +461,7 @@ function rehearse(allowDirty) {
     "db/010.sql",
     "db/011.sql",
     "db/012.sql",
+    "db/013.sql",
     "db/reports.sql",
     "dist/src/main.js",
     "dist/src/api/http.js",

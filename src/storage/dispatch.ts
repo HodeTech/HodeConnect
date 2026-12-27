@@ -368,6 +368,15 @@ async function retry(t: Tx, r: Row, due: Date) {
     [t.s, r.id],
   );
   if (dispute.rowCount) return move(t, r, "unknown", "reconciliation");
+  if (
+    (
+      await t.db.query(
+        "select from hm_message where scope=$1 and id=$2 and cancel_requested",
+        [t.s, r.id],
+      )
+    ).rowCount
+  )
+    return move(t, r, "cancelled", "cancellation");
   return move(t, r, "retry_wait", "dispatch", { due });
 }
 

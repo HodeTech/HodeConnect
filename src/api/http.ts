@@ -131,14 +131,20 @@ export function messageRoute(
 ) {
   const get = method === "GET",
     post = method === "POST";
-  const match = /^\/v2\/messages\/([^/]+)(\/cancel)?$/.exec(path ?? "");
+  const match = /^\/v2\/messages\/([^/]+)(\/cancel|\/delivery)?$/.exec(
+    path ?? "",
+  );
   const id = match?.[1];
   if (validId(id)) {
     if (get && !match?.[2]) {
       need("messages.read");
       return store.get(caller, id);
     }
-    if (post && match?.[2]) {
+    if (get && match?.[2] === "/delivery") {
+      need("messages.read");
+      return store.delivery(caller, id);
+    }
+    if (post && match?.[2] === "/cancel") {
       need("messages.cancel");
       return store.cancel(caller, id);
     }
