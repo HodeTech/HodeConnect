@@ -74,6 +74,15 @@ test("M4e-08 | v2 contract describes both choices and shared-copy requirements",
   const classification = { key: "invoice", version: "2" };
   const unsubscribe = { url: "https://example.org/out/token", oneClick: true };
   assert(req({ ...input, classification, unsubscribe }));
+  for (const url of [
+    "https://.example.org/token",
+    "https://example..org/token",
+    "https://example.org/?token=opaque",
+  ]) {
+    const invalid = { ...input, unsubscribe: { ...unsubscribe, url } };
+    assert(!req(invalid));
+    assert(!request.safeParse(invalid).success);
+  }
   assert(!req({ ...input, unsubscribe, visibility: "shared" }));
   assert(
     !req({
@@ -334,6 +343,8 @@ test("M4f-08/10/11 | optional discovery and independent evidence reads preserve 
   for (const extra of [
     { classifications: [{ ...classification, version: 1 }] },
     { oneClickOrigins: ["https://example.org/path"] },
+    { oneClickOrigins: ["https://bad_host.example.org"] },
+    { oneClickOrigins: ["https://example..org"] },
     { oneClickOrigins: ["http://example.org"] },
   ]) {
     response = { ...base, ...extra };
@@ -359,6 +370,7 @@ test("M4f-08/10/11 | optional discovery and independent evidence reads preserve 
   assert.deepEqual(await v2.delivery(message.id), response);
   for (const change of [
     { state: "other" },
+    { state: "cancelled", cancellationRequested: false },
     { id: "msg_" + "c".repeat(24) },
     { providerAcceptedAt: "2027-02-31T00:00:00.004Z" },
     { deliveredAt: null },

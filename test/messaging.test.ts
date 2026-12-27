@@ -1527,3 +1527,62 @@ test("M4f-09/11 | late proof for a refused attempt supersedes cancellation witho
     assert.equal(await store.claim(app), undefined);
   }
 });
+
+test("M4f-09/11 | isolated roles serialize cancellation and refusal without leaking another scope", async (t) => {
+  const { app, store, call } = await setup(t);
+  const other = (await setup(t, "b")).app;
+  const api = new Pool({ connectionString: process.env.HC_API_DB! });
+  const worker = new Pool({ connectionString: process.env.HC_WORKER_DB! });
+  const inbox = new Pool({ connectionString: process.env.HC_INBOX_DB! });
+  t.after(async () => {
+    await Promise.all([api.end(), worker.end(), inbox.end()]);
+  });
+  const caller = { app, key: app.credentials[0]! };
+  const reader = new Store(api, vault);
+  const sender = new Store(worker, vault, Date.now, undefined, {
+    role: "worker",
+    epoch: 1,
+  });
+  const intake = new Store(inbox, vault, Date.now, undefined, {
+    role: "intake",
+    epoch: 1,
+  });
+  const key = randomToken();
+  const id = (await (await call(path, msg, key)).json()).recipients[0]
+    .messageId;
+  const job = await store.claim(app);
+  assert.ok(job);
+  await Promise.all([
+    reader.lookupV2(caller, key, true),
+    sender.settle(app, job, { outcome: "not_accepted", reason: "throttled" }),
+  ]);
+  assert.deepEqual(await reader.delivery(caller, id), {
+    id,
+    state: "cancelled",
+    cancellationRequested: true,
+  });
+  const acceptedAt = "2026-01-01T00:00:05.432Z";
+  assert.ok(
+    await intake.feedback(app, {
+      kind: "accepted",
+      attemptId: job.attemptId,
+      receiptId: randomToken(),
+      eventKey: randomToken(),
+      destination: job.to.address,
+      occurredAt: acceptedAt,
+    }),
+  );
+  assert.deepEqual(await reader.delivery(caller, id), {
+    id,
+    state: "unknown",
+    cancellationRequested: true,
+    providerAcceptedAt: acceptedAt,
+  });
+  await assert.rejects(
+    reader.delivery({ app: other, key: other.credentials[0]! }, id),
+    { status: 404 },
+  );
+  await assert.rejects(api.query("select attempt from hm_evidence limit 1"), {
+    code: "42501",
+  });
+});

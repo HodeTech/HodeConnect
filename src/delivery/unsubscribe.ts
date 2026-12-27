@@ -3,6 +3,8 @@ import type { App } from "../access/registry.js";
 
 // The service never follows the URL. Only canonical, pre-approved origins
 // and one opaque path/query per individual recipient are carried in MIME.
+const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+const origin = `https://(?:${label}\\.)+${label}`;
 function canonical(value: string, originOnly = false) {
   try {
     const u = new URL(value);
@@ -14,9 +16,7 @@ function canonical(value: string, originOnly = false) {
       !u.username &&
       !u.password &&
       !u.port &&
-      /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(
-        u.hostname,
-      )
+      u.origin.length <= 260
     );
   } catch {
     return false;
@@ -27,6 +27,7 @@ export const origins = z
     z
       .string()
       .max(260)
+      .regex(new RegExp("^" + origin + "$"))
       .refine((s) => canonical(s, true)),
   )
   .min(1)
@@ -37,7 +38,11 @@ export const oneClick = z.strictObject({
     .string()
     .max(900)
     .regex(
-      /^https:\/\/[a-z0-9.-]+\/(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[a-fA-F0-9]{2})+$/,
+      new RegExp(
+        "^" +
+          origin +
+          "/(?!\\?)(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[a-fA-F0-9]{2})+$",
+      ),
     )
     .refine((s) => canonical(s)),
   oneClick: z.literal(true),

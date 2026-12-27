@@ -509,8 +509,9 @@ function validOptions({ classifications, oneClickOrigins }: Discovery) {
           url.origin === origin &&
           url.protocol === "https:" &&
           !url.port &&
-          url.hostname.includes(".") &&
-          !url.hostname.endsWith(".")
+          /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(
+            url.hostname,
+          )
         );
       }))
   );
@@ -678,6 +679,7 @@ function v2Client(
             m.id === id &&
             isState(m.state) &&
             typeof m.cancellationRequested === "boolean" &&
+            (m.state !== "cancelled" || m.cancellationRequested) &&
             evidenceTime(m.providerAcceptedAt) &&
             evidenceTime(m.deliveredAt),
           "GET",

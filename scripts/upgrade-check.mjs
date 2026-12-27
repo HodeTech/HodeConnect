@@ -434,6 +434,8 @@ export async function verifyGrants(admin) {
       "alter table hm_message disable trigger guard_cancel",
       "alter table hm_message alter column cancel_requested set default true",
       "alter view hm_delivery set (security_barrier=false)",
+      "alter table hm_stream drop column last_feed_at",
+      "alter view hm_delivery set (security_invoker=true)",
       "revoke select(accepted) on hm_delivery from hm_api",
       "grant select(receipt) on hm_message to hm_api",
       "alter table hm_submission disable trigger guard_cleanup",

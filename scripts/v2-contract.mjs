@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { parse } from "yaml";
 import { request } from "../dist/src/messaging/submission.js";
+import { origins } from "../dist/src/delivery/unsubscribe.js";
 import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
 import { definition, direct } from "../dist/src/messaging/content.js";
 const meta = JSON.parse(readFileSync("contracts/v2.console.json", "utf8"));
@@ -418,16 +419,7 @@ add(
         minItems: 1,
         maxItems: 256,
       },
-      oneClickOrigins: {
-        ...array({
-          type: "string",
-          format: "uri",
-          pattern: "^https://",
-          maxLength: 260,
-        }),
-        minItems: 1,
-        maxItems: 16,
-      },
+      oneClickOrigins: schema(origins.unwrap()),
       defaultProfile: slug,
       defaultAddress: str,
       validitySeconds: { ...number, maximum: 7776000 },

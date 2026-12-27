@@ -225,8 +225,15 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
    where t.tgrelid='public.hm_message'::regclass and t.tgname='guard_cancel' and t.tgenabled='O' and t.tgtype=19
    and f.pronamespace='hm_private'::regnamespace and f.proname='guard_cancel'
    and a.attname='cancel_requested' and a.attnotnull and a.atttypid='boolean'::regtype and pg_get_expr(d.adbin,d.adrelid)='false')
- and exists(select from pg_class where oid='public.hm_delivery'::regclass and relkind='v'
-   and reloptions @> array['security_barrier=true'] and relowner=(select nspowner from pg_namespace where nspname='hm_private'))
+ and (select count(*)=2 from pg_attribute where attrelid='public.hm_stream'::regclass and not attisdropped
+   and attname in ('last_api_at','last_feed_at') and atttypid='timestamptz'::regtype)
+ and exists(select from pg_class where oid=to_regclass('public.hm_delivery') and relkind='v'
+   and reloptions = array['security_barrier=true']
+   and relowner=(select nspowner from pg_namespace where nspname='hm_private'))
+ and (select count(*)=6 from pg_attribute where attrelid=to_regclass('public.hm_delivery') and not attisdropped
+   and ((attname in ('scope','id','state') and atttypid='text'::regtype)
+    or (attname in ('accepted','delivered') and atttypid='timestamptz'::regtype)
+    or (attname='cancel_requested' and atttypid='boolean'::regtype)))
  and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
  and (select count(*)=3 from pg_trigger where tgenabled='O' and (
    (tgrelid='public.hm_message'::regclass and tgname='guard_delivery' and tgtype=27)
