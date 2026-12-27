@@ -4,6 +4,9 @@ import { Pool } from "pg";
 import assert from "node:assert/strict";
 import { snapshot } from "../src/observability/diagnostics.js";
 import { Observability } from "../src/observability/metrics.js";
+import { syntheticCapacity } from "../src/access/capacity.js";
+import { assertAllocations } from "../src/access/domains.js";
+import type { App } from "../src/access/registry.js";
 import {
   services,
   gate,
@@ -24,6 +27,65 @@ const reader = new Pool({ connectionString: process.env.HC_REPORTS_DB! });
 const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
 after(async () => {
   await Promise.all([reader.end(), operator.end()]);
+});
+test("M4f-12 | an identity burst in one application preserves the ordinary share of the other", () => {
+  const address = "notify@example.org";
+  const apps: App[] = ["one", "two"].map((app) => ({
+    organization: "org",
+    project: "project",
+    app,
+    environment: "production",
+    enabled: true,
+    credentials: [],
+    from: { alerts: address },
+    route: {
+      type: "ses-production",
+      region: "eu-north-1",
+      account: "100000000000",
+      version: 1,
+      from: { alerts: address },
+      queue: app,
+      topic: app,
+      configurationSet: app,
+    },
+    messaging: {
+      revision: 1,
+      managed: false,
+      copies: false,
+      schedule: false,
+      senders: [
+        { profile: "access", class: "identity", transport: "alerts", address },
+        {
+          profile: "notice",
+          class: "notification",
+          transport: "alerts",
+          address,
+        },
+      ],
+    },
+    capacity: {
+      ...syntheticCapacity,
+      application: {
+        second: 500,
+        authSlots: 3,
+        day: 2000,
+        concurrent: 10,
+        monthlyMicros: 1000,
+      },
+    },
+  }));
+  // One application can use all 500 slots on identity, leaving only
+  // 495 ordinary slots instead of the promised 497 for its neighbour.
+  assert.throws(
+    () => assertAllocations(apps),
+    /Shared capacity allocation exceeded: organization\/second/,
+  );
+  apps[0]!.capacity!.application.second = 498;
+  assert.doesNotThrow(() => assertAllocations(apps));
+  // Without identity senders, both unspendable reserves really are free.
+  apps[0]!.capacity!.application.second = 500;
+  for (const app of apps) app.messaging!.senders.shift();
+  assert.doesNotThrow(() => assertAllocations(apps));
 });
 test("M4e-12 | aggregate split-role reporting, calendar simulation and concurrent audited changes", async () => {
   const address = "service@example.org",

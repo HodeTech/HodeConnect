@@ -894,6 +894,8 @@ async function run() {
       await ruleVersion.fill("2");
       await admin.getByLabel("Kural adı", { exact: true }).fill("daily");
       await admin.getByLabel("Eşik", { exact: true }).fill("3");
+      // An incomplete report filter must not prevent refreshing a saved rule.
+      await versionFilter.fill("0");
       await click(admin, "Güncel kullanımı hesapla");
       await admin
         .getByRole("button", { name: "Kuralı ekle", exact: true })
@@ -903,6 +905,9 @@ async function run() {
         .getByText(/daily · \d+ \/ 3/)
         .first()
         .waitFor();
+      assert.equal(await versionFilter.inputValue(), "0");
+      assert.equal(await csv.isDisabled(), true);
+      await click(admin, "Filtreleri temizle");
       await click(admin, "Düzenle");
       assert.equal(await ruleScope.inputValue(), "classified");
       assert.equal(await ruleType.inputValue(), "report");

@@ -45,7 +45,8 @@ export function capacity(app: App, from: string) {
 // Each shared technical bucket must leave room for all approved applications.
 // Count an application only once per shared sender, even with multiple profiles.
 export function assertAllocations(apps: App[]) {
-  const groupsByBucket = new Map<string, Map<string, App>>();
+  type Share = { app: App; identity: boolean; regular: boolean };
+  const groupsByBucket = new Map<string, Map<string, Share>>();
   for (const app of apps) {
     if (app.route.type !== "ses-production") continue;
     for (const sender of app.messaging?.senders ?? []) {
@@ -57,8 +58,15 @@ export function assertAllocations(apps: App[]) {
         "sender",
       ] as const) {
         const key = k + "/" + buckets[k];
-        const group = groupsByBucket.get(key) ?? new Map<string, App>();
-        group.set(scope(app), app);
+        const group = groupsByBucket.get(key) ?? new Map<string, Share>();
+        const share = group.get(scope(app)) ?? {
+          app,
+          identity: false,
+          regular: false,
+        };
+        if (sender.class === "identity") share.identity = true;
+        else share.regular = true;
+        group.set(scope(app), share);
         groupsByBucket.set(key, group);
       }
     }
@@ -67,8 +75,19 @@ export function assertAllocations(apps: App[]) {
     if (group.size < 2) continue;
     const k = name.split("/")[0] as
       "organization" | "project" | "provider" | "sender";
-    const plans = [...group.values()].map((a) => a.capacity!);
+    const shares = [...group.values()];
+    const plans = shares.map(({ app }) => app.capacity!);
     const shared = plans[0]![k];
+    // hm_reserve counts identity traffic against the same rolling total.
+    // Every other mixed application can spend its entire share on identity
+    // before the last ordinary send. Only guaranteed unused slots count.
+    let unused = 0,
+      lastOrdinary = shared.authSlots;
+    for (const { app, identity, regular } of shares) {
+      const slots = app.capacity!.application.authSlots;
+      if (!identity) unused += slots;
+      if (regular) lastOrdinary = Math.min(lastOrdinary, identity ? slots : 0);
+    }
     for (const field of [
       "second",
       "day",
@@ -76,11 +95,10 @@ export function assertAllocations(apps: App[]) {
       "monthlyMicros",
     ] as const) {
       const total = plans.reduce((n, p) => n + p.application[field], 0);
-      const reserve = plans.reduce((n, p) => n + p.application.authSlots, 0);
       if (
         total > shared[field] ||
         (field !== "monthlyMicros" &&
-          total - reserve > shared[field] - shared.authSlots)
+          total - unused - lastOrdinary > shared[field] - shared.authSlots)
       )
         throw new Error(
           "Shared capacity allocation exceeded: " + k + "/" + field,

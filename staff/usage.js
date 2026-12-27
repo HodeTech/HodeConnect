@@ -371,6 +371,9 @@ export async function usage(ui, user) {
     const q = reportQuery(l, r);
     if (!contract.reportValidity() || !edition.reportValidity() || !ui.leave())
       return;
+    return refresh(q, false);
+  }
+  async function refresh(q, pending) {
     const previous = document.activeElement;
     root.inert = true;
     let data;
@@ -380,18 +383,29 @@ export async function usage(ui, user) {
       root.inert = false;
       if (root.contains(previous)) previous.focus({ preventScroll: true });
     }
-    changed.hidden = true;
+    changed.hidden = !pending;
     ui.setDirty(false);
 
-    const { actions, money, date, metrics } = summary(data, q, l, r);
+    const { actions, money, date, metrics } = summary(
+      data,
+      q,
+      Date.parse(q.start),
+      Date.parse(q.end),
+    );
     renderBreakdown(data, q, money, date, actions, metrics);
+    if (pending) markPending();
     if (previous && !previous.isConnected) {
       const target = body.querySelector("h2") ?? body;
       target.tabIndex = -1;
       target.focus();
     }
-    if (user.role === "admin" && user.messaging)
-      body.append(quotaForm(ui, data, load, zone.value));
+    if (user.role === "admin" && user.messaging) {
+      // A committed quota change always refreshes the last applied report.
+      // Unapplied filters may be incomplete and must not hide the new revision.
+      body.append(
+        quotaForm(ui, data, () => refresh(q, !changed.hidden), q.zone),
+      );
+    }
   }
   function healthCard(h, date, asOf) {
     const ratio = (n) =>
@@ -420,9 +434,11 @@ export async function usage(ui, user) {
       el(
         "small",
         t(
-          "Tüm uygulama · Rapor filtrelerinden bağımsız · Son 24 saatte kabul edilen alıcılar",
+          "Tüm uygulama · Rapor filtrelerinden bağımsız · Son 24 saatte kabul edilen alıcı sayısı",
           "Whole application · Independent of filters · Recipients admitted in the last 24 hours",
-        ),
+        ) +
+          " · " +
+          number(h.admitted),
       ),
       row([
         ["Gönderim", "Sent", h.sent],
@@ -509,7 +525,7 @@ export async function usage(ui, user) {
       t("Son güncelleme", "Updated") + " · " + date(data.asOf) + " · " + q.zone;
     const actions = box(
       "row",
-      el("h2", basis.selectedOptions[0].text),
+      el("h2", Array.from(basis.options).find((x) => x.value === q.basis).text),
       el("small", sample),
     );
     overview.hidden = !data.health;
@@ -524,8 +540,8 @@ export async function usage(ui, user) {
       el(
         "p",
         t(
-          "Gönderilen, sağlayıcı kabulüdür. Teslim, alıcı sunucusunun kanıtıdır.",
-          "Sent counts provider acceptances. Delivered counts receiving-server evidence.",
+          "Sağlayıcı yolunda gönderim kabulü ve alıcı sunucusuna teslim ayrı sayılır. Sentetik sonuçlar gerçek teslimatı kanıtlamaz.",
+          "Provider acceptance and receiving-server delivery are counted separately. Synthetic results cannot confirm real delivery.",
         ) +
           (money
             ? t(
@@ -851,6 +867,7 @@ function quotaForm(ui, data, load, zone) {
   id.required = true;
   id.pattern = String.raw`[a-z][a-z0-9_\-]{0,63}`;
   id.placeholder = "daily";
+  ruleZone.dataset.field = "ruleZone";
   notification.pattern = key.pattern = profile.pattern = id.pattern;
   version.pattern = "[1-9][0-9]{0,8}";
   seconds.max = "2592000";
@@ -1124,7 +1141,8 @@ function quotaForm(ui, data, load, zone) {
           "attention",
         ),
       );
-    if (r.reached)
+    if (!r.active) line.append(el("strong", t("Etkin değil", "Inactive")));
+    else if (r.reached)
       line.append(
         el("strong", t("Eşiğe ulaşıldı", "Threshold reached"), "attention"),
       );
