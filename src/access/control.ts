@@ -78,6 +78,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     id: credentialId(c.sha256),
     expiresAt: c.expiresAt,
     scopes: c.scopes,
+    ...(c.profiles && { profiles: c.profiles }),
     ...(c.apiVersion ? { apiVersion: c.apiVersion } : {}),
   }));
 

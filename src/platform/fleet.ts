@@ -1,3 +1,4 @@
+import { poolBudget } from "./resources.js";
 import { z } from "zod";
 import { bind, fingerprint } from "./plan.js";
 import { registry } from "../access/registry.js";
@@ -155,6 +156,7 @@ export function fleet(raw: unknown, observations: unknown) {
     ...servers,
   ].join("\n");
   const config = {
+    connections: poolBudget(entries.flatMap((x) => x.roles)),
     entries,
     tcp,
     dns: entries.map((x) => ({

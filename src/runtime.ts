@@ -11,6 +11,7 @@ import type { App } from "./access/registry.js";
 import { protectedFile } from "./access/tls.js";
 import { readFileSync } from "node:fs";
 import { inspect } from "./messaging/scan.js";
+import { runtimePoolSize } from "./platform/resources.js";
 import { setTimeout as pause } from "node:timers/promises";
 import { once } from "node:events";
 import { Pool } from "pg";
@@ -231,6 +232,8 @@ function nextDelay(
   ms: number,
   previous: number,
 ) {
+  if (task === "dispatch" && app.route.type === "ses-production")
+    return busy ? 0 : Math.min(1100, Math.max(100, previous * 2));
   if (task !== "dispatch" || app.route.type !== "sink") return ms;
   return busy ? 0 : Math.min(500, Math.max(ms, previous * 2));
 }
@@ -253,7 +256,7 @@ function background(
           } catch (error) {
             delay =
               error instanceof SessionRenewalError
-                ? Math.min(30000, delay * 2)
+                ? Math.min(30000, Math.max(ms, delay * 2))
                 : ms;
             if (!signal.aborted) {
               monitoring?.obs.cycle(app, task, false);
@@ -385,6 +388,7 @@ async function main(server: typeof apiServer) {
   if (typeof session === "function") await session();
   const pool = new Pool({
     connectionString: HC_DB,
+    max: runtimePoolSize(HC_MODE),
     connectionTimeoutMillis: 3000,
     statement_timeout: 5000,
     idle_in_transaction_session_timeout: 10000,

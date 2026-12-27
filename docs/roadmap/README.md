@@ -94,7 +94,7 @@ Her faz kendi görevlerini, giriş ve çıkış ölçütlerini, uygulama kayıtl
 | M4 | [İlk ürün ve kontrollü canlıya geçiş](phases/04-rollout/README.md) | blocked | M2c, M3, M4d | Ürün ekibi, operasyon |
 | M4b | [Yönetim deneyimi ve raporlama](phases/04b-console/README.md) | blocked | M4 | Ürün, arayüz, finans |
 | M4c | [Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı](phases/04c-platform/README.md) | blocked | M2, M2b, M4b | Platform, güvenlik, UX, operasyon |
-| M4f | [Çoklu uygulama işletimi ve üretim aktivasyonu](phases/04f-fleet/README.md) | active | M4e, M4d, M4c | Ürün, platform ve operasyon |
+| M4f | [Çoklu uygulama işletimi ve üretim aktivasyonu](phases/04f-fleet/README.md) | active | M4e, M4d | Ürün, platform ve operasyon |
 | M5 | [İkinci sağlayıcı ve geçiş](phases/05-portability/README.md) | planned | M4 | Backend, operasyon |
 | M6 | [İşlemsel e-posta, entegrasyonlar ve olası SMS kanalı](phases/06-service-mail/README.md) | planned | M4 | Ürün ekipleri, backend |
 | M7 | [İzinli ticari iletiler](phases/07-campaigns/README.md) | planned | M4, M6 | Veri sorumlusu, pazarlama |
@@ -114,7 +114,9 @@ flowchart LR
     M2 --> M4e
     M2b --> M4e
     M2c -. 01, 03, 04, 09 .-> M4e
-    M4e -. v2 ürün geçişi .-> M4
+    M4e --> M4f
+    M4d --> M4f
+    M4f -. v2 ürün geçişi .-> M4
     M2 --> M3 --> M4
     M0 --> M4d
     M2 --> M4d
@@ -136,7 +138,7 @@ flowchart LR
 - [M4e teknik kabulü](phases/04e-messaging/qualification.md) sentetik uygulamalarla yürür. v2’yi kullanacak ürün için ayrıca ilgili özelliklerin M3 ve M4d kanıtları ve M4 geçiş kararı gerekir.
 - [M3 çevrimdışı hazırlığında](phases/03-ses/qualification.md) DNS, yetki, olay yolu ve harcama planı dış bağlantı olmadan sınanır. `pnpm ses:drill` yerel mTLS API’si ve PostgreSQL ile iki dilde gönderimi, geri bildirimleri, durdurmayı ve kuyruk toparlanmasını sentetik olarak doğrular. [M3](phases/03-ses/README.md) için M2, M2b ve M2c kabul edilmeli. Gönderici profili, hesap izolasyonu, çalışma ortamı rolleri, veri aktarımı ve deneme bütçesi doğrulandıktan sonra deneyler SES simülatörüyle sınırlıdır.
 - [M4d](phases/04d-application-access/README.md) iki sentetik ürünle kurulum, kimlik, erişim durdurma, rota ve kurtarma kanıtı üretir. M4c’nin gerekli saha kontrolleri uygulanır. M4c’nin faz olarak kapanmasını beklemek M4b üzerinden döngü oluşturacağı için kabul kararları ayrıdır.
-- [M4](phases/04-rollout/README.md) için M2c, M3 ve M4d faz kapıları korunur. M2c altyapı kontrolleri ayrı bir önkoşuldur. V1 ürününde katalog, v2 ürününde ayrıca M4e kabulü ve seçili özelliklerin saha kanıtı aranır. Şablonsuz v2 yolunda içerik sorumlusu uygulamadır. M4-01…03 kapsamında ortam izolasyonu, ürün entegrasyonu ve yedekten kurtarma doğrulanır. M4-04’te açık onayla sınırlı gönderim başlar. Giriş kodları M4-05’te ayrıca incelenir.
+- [M4](phases/04-rollout/README.md) için M2c, M3 ve M4d faz kapıları korunur. M2c altyapı kontrolleri ayrı bir önkoşuldur. Ürün için ayrıca M4e, ilgili M4f kabulü ve seçili özelliklerin saha kanıtı aranır. Şablonsuz v2 yolunda içerik sorumlusu uygulamadır. M4-01…03 kapsamında ortam izolasyonu, ürün entegrasyonu ve yedekten kurtarma doğrulanır. M4-04’te açık onayla sınırlı gönderim başlar. Giriş kodları M4-05’te ayrıca incelenir.
 - [M4b-04 şablon editörü](phases/04b-console/README.md) sürüm karşılaştırma, kaydetme ve önizleme akışlarını kapsar. [M4c](phases/04c-platform/README.md) kalıcı erişim, panel ve yayın süreci için yerel doğrulama sağladı. Ortama dağıtım gönderimi açmaz. M5–M9 kapsamında ikinci sağlayıcı, ek bildirim akışları, ticari gönderim, gelen posta ve dış müşteri kararı planlanıyor.
 
 ## Takip kuralları

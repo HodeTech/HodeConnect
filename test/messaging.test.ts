@@ -1177,3 +1177,56 @@ test("M4e-17 | cleanup preserves a prior admission for the whole 31-day quota wi
   now = Date.parse("2027-02-01T00:00:01Z");
   assert.equal((await submit()).recipients.length, 1);
 });
+test("M4f-01 | profile restriction covers implicit, explicit, validation, discovery and replay", async (t) => {
+  const { app, store } = await setup(t);
+  const v = app.messaging!;
+  v.defaultProfile = "service";
+  v.defaultAddress = v.senders[0]!.address;
+  v.senders.push({ ...v.senders[0]!, profile: "news" });
+  const restricted = {
+    ...app.credentials[0]!,
+    scopes: ["messages.write" as const],
+    profiles: ["news"],
+    sha256: digest(randomToken()),
+  };
+  app.credentials.push(restricted);
+  app.app = "isolated";
+  await store.ready(app);
+  registry([app]);
+  for (const profiles of [[], ["missing"], ["news", "news"]])
+    assert.throws(() =>
+      registry([{ ...app, credentials: [{ ...restricted, profiles }] }]),
+    );
+  assert.throws(() =>
+    registry([
+      { ...app, credentials: [{ ...restricted, scopes: ["messages.read"] }] },
+    ]),
+  );
+  const c = { app, key: restricted };
+  const cap = await store.describeV2(c);
+  assert.equal(cap.defaultProfile, undefined);
+  assert.equal(cap.defaultAddress, undefined);
+  assert.deepEqual(
+    cap.senders.map((s) => s.profile),
+    ["news"],
+  );
+  const data = {
+    to: [{ address: "recipient@example.org" }],
+    content: { subject: "Test", text: "Test" },
+  };
+  const key = randomToken();
+  await store.submitV2({ app, key: app.credentials[0]! }, data, key);
+  await assert.rejects(store.submitV2(c, data, key), { status: 403 });
+  for (const sender of [undefined, { profile: "service" }]) {
+    await assert.rejects(
+      store.submitV2(c, sender ? { ...data, sender } : data),
+      { status: 422 },
+    );
+  }
+  const result = await store.submitV2(
+    c,
+    { ...data, sender: { profile: "news" } },
+    randomToken(),
+  );
+  assert.equal(result.selection.senderProfile, "news");
+});

@@ -1,4 +1,8 @@
-import { settings, assertSettings } from "../messaging/settings.js";
+import {
+  settings,
+  assertSettings,
+  slug as profileName,
+} from "../messaging/settings.js";
 import { capacitySchema } from "./capacity.js";
 import { catalogSchema, checkCatalog, published } from "../messages/catalog.js";
 import { templates } from "../messages/templates.js";
@@ -94,6 +98,7 @@ const application = z.strictObject({
     .array(
       z.strictObject({
         apiVersion: z.literal(2).optional(),
+        profiles: z.array(profileName).nonempty().optional(),
         sha256: z.string().regex(/^[a-f0-9]{64}$/),
         scopes: z.array(z.enum(rights)).min(1),
         expiresAt: z.iso
@@ -190,6 +195,17 @@ function validateDelivery(a: App, unique: (value: string) => void) {
 }
 
 function validateCredential(a: App, c: App["credentials"][number]) {
+  if (
+    c.profiles &&
+    (c.apiVersion !== 2 ||
+      c.scopes.length !== 1 ||
+      c.scopes[0] !== "messages.write" ||
+      new Set(c.profiles).size !== c.profiles.length ||
+      c.profiles.some(
+        (name) => !a.messaging?.senders.some((s) => s.profile === name),
+      ))
+  )
+    throw new Error("Invalid writer profiles");
   if (c.apiVersion === 2) {
     if (
       !a.messaging ||

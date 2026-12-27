@@ -4,6 +4,7 @@
 
 ### 27 December 2026 · M4f
 
+- M4f-01, M4f-02 · Optional writer profiles, per-role pool limits and a [fleet benchmark](docs/roadmap/phases/04f-fleet/step1.md).
 - [Product fleet scope and acceptance](docs/roadmap/phases/04f-fleet/README.md) track six deliveries. No deployment or provider approval.
 
 ### 27 December 2026 · M4e-16 · Integration documentation

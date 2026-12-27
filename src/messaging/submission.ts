@@ -173,6 +173,8 @@ function measureBatch(
 async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const v = access(c),
     sender = choose(c.app, q.sender);
+  if (!v.senders.includes(sender))
+    throw new Problem(422, "sender_unavailable", "/sender");
   const all = destinations(c.app, q);
   const { due, end } = timing(t, c, q);
   const reply =
@@ -337,7 +339,14 @@ export async function submitV2(
   const intent = vault.tag(t.s, "intent", key ?? "");
   const fingerprint = vault.tag(t.s, "v2-request", raw);
   const saved = key && (await replay(t, vault, intent, key, fingerprint));
-  if (saved) return saved.receipt;
+  if (saved) {
+    if (
+      c.key.profiles &&
+      !c.key.profiles.includes(saved.receipt.selection.senderProfile)
+    )
+      throw new Problem(403, "forbidden");
+    return saved.receipt;
+  }
   const q = parse(request, raw);
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");

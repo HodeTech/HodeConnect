@@ -155,3 +155,9 @@ For each scope with a `templates.manage` credential, provision [the staff editor
 ### Synthetic trial identity
 
 Optionally provide `HC_STAFF_DIR/trial/<scope>` with the same four mount names as the editor, a matching workload certificate and a separate unexpired v2 `messages.write` token. Use a development sink only. A missing mount disables trial. A mismatched binding must prevent startup. Check the active credential, pauses, revocation and stop status before relying on the UI. Trial does not enable file scanning in split deployments. Do not mount production provider credentials in the lab.
+
+## M4f-01 · Profile and capacity checks
+
+A v2 write-only credential can set `"profiles":["accounts","news"]` to a nonempty subset of its configured profiles. Keep an individual workload identity per scope and use explicit sender selection. Reconcile pending work before changing registry pins. A profile restriction does not isolate access to the shared feed. Use a separate scope for readers with different trust.
+
+Run `pnpm bench:fleet` with local Docker. The fleet plan's maximum includes diagnostics but excludes staff, maintenance and emergency connections. Budget those separately against PostgreSQL's actual settings. Reject expansion when projected peak RAM or connections exceed 75% of available capacity, sustained CPU exceeds 70%, free disk falls below 25% or identity latency exceeds the agreed objective. Measure on the target under mixed load and recovery before resizing. Restore the previous signed registry and assignments with dispatch paused if a workload loses its binding.

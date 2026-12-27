@@ -19,3 +19,9 @@ Uygulamalar e-posta işlemleri için yalnız **REST v2** kullanır. Başlangıç
 ## Başka bir uygulama deposunda kullanılacak görev
 
 > HodeConnect `docs/integrations/README.md` ve bağlı rehberleri izle. Ürünün e-posta iş akışlarını, mevcut kuyruklarını ve hata politikasını incele. REST v2 istemcisini yalnız sunucu tarafına kur. İşlemle birlikte kalıcı niyet oluştur, kimlikleri ve gönderim sonuçlarını alıcı başına izle. İptal, belirsiz kabul, olay tüketimi, izleme ve kurtarma testlerini ekle. Yerel testleri sentetik çalıştır. Onay ve doğrulama eksikken gerçek gönderimi kapalı tut. Teslim formunda değişiklikleri, test sonuçlarını ve bekleyen ortam kararlarını kaydet.
+
+## Önce kapsamı seçin
+
+Aynı arka uç aynı verileri okuyabiliyor, aynı iptal yetkisini kullanabiliyor ve tek olay akışını dağıtabiliyorsa bir uygulama ve ortam içinde birden çok gönderici profili kullanın. Örneğin bildirim ve hesap iletileri tek uygulamada farklı profiller olabilir. Ürünler, ortamlar ve bağımsız erişim sınırları için ayrı kayıt, kimlikler, imleç ve teslimat defteri gerekir. Anahtar başına bir işlem seçin. Gönderim anahtarında isteğe bağlı `profiles` listesi yazılabilecek profilleri ve keşfi daraltır. Liste belirtilmezse kapsamın tüm göndericileri geçerlidir. Bu kural mesaj okuma, iptal veya olay izni ayırmaz.
+
+Aynı adresi kullanan iki profilde `sender.profile` değerini açıkça verin. Yetkisiz varsayılan başka bir profille değiştirilmez. Anahtar değişiminde aynı niyeti önce mevcut makbuzundan sorgulayın. Mevcut istemci tek gönderici bekliyorsa çoklu kayıtları ve ortak akış dağıtımını desteklemeden kapsamları birleştirmeyin. [Tasarım kararı](../decisions/0020-product-fleet.md)

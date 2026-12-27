@@ -10,7 +10,20 @@ export const retentionDays = 32;
 export function access(c: Caller) {
   const v = c.app.messaging;
   if (!v || c.key.apiVersion !== 2) throw new Problem(403, "forbidden");
-  return v;
+  const allowed = c.key.profiles;
+  if (!allowed) return v;
+  const senders = v.senders.filter((s) => allowed.includes(s.profile));
+  const { defaultProfile, defaultAddress, ...rest } = v;
+  const showDefault = senders.some(
+    (s) =>
+      (!defaultProfile || s.profile === defaultProfile) &&
+      (!defaultAddress || s.address === defaultAddress),
+  );
+  return {
+    ...rest,
+    senders,
+    ...(showDefault && { defaultProfile, defaultAddress }),
+  };
 }
 export function copies(app: App) {
   return !!app.messaging?.copies && (!binding(app) || !!specFor(app)?.copies);

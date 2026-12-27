@@ -36,7 +36,8 @@ const load = process.argv[2] === "load";
 const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
 const messaging = process.argv[2] === "messaging";
-const bench = process.argv[2] === "quota" || messaging;
+const fleet = process.argv[2] === "fleet";
+const bench = process.argv[2] === "quota" || messaging || fleet;
 const staff = process.argv[2] === "staff-regression" && !!process.send;
 const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
@@ -56,6 +57,7 @@ function childArguments() {
   if (staff) return ["dist/test/retired/staff-api.js"];
   if (demo) return ["dist/src/main.js"];
   if (review) return ["scripts/review.mjs"];
+  if (fleet) return ["scripts/bench-fleet.mjs", ...args];
   if (messaging) return ["scripts/bench-messaging.mjs"];
   if (bench) return ["scripts/quota.mjs"];
   return [
@@ -65,7 +67,7 @@ function childArguments() {
   ];
 }
 const usage =
-  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|messaging|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+  "Usage: node scripts/local.mjs test|fleet [--soak]|integration|ses|restore|quota|messaging|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
 if (
   (process.argv[2] === "--help" && !args.length) ||
@@ -75,6 +77,8 @@ if (
   process.exit(0);
 }
 function invalidArgs() {
+  if (fleet)
+    return args.length > 1 || (args.length === 1 && args[0] !== "--soak");
   if (process.argv[2] === "portal-perf")
     return args.length > 1 || (args.length === 1 && args[0] !== "--smoke");
   return load
@@ -326,7 +330,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
   if (messaging) {
     const { seed } = await import("./messaging-data.mjs");
     await seed(admin, nonce);
-  } else if (bench)
+  } else if (bench && !fleet)
     await admin.query(`
      insert into hm_stream(scope,key_check) values ('sample/bench/api/development','fixture');
      insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline)
