@@ -850,6 +850,10 @@ async function run() {
         await admin.waitForTimeout(150);
       }
       await mailbox.getByText("Teslim edildi", { exact: true }).waitFor();
+      const accepted = await mailbox.getAttribute("data-submission");
+      await click(admin, "Şablonlarım");
+      await click(admin, "Kendi içeriğimi gönder");
+      assert.equal(await mailbox.getAttribute("data-submission"), accepted);
       await click(admin, "Yeni şablon");
       await click(admin, "Önizle");
       await admin.getByRole("heading", { name: "Yeni rapor" }).waitFor();

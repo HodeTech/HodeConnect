@@ -213,6 +213,8 @@ export function studio(ui, user) {
       inbox = box("stack");
     payload.dataset.field = "studio-body";
     out.setAttribute("aria-live", "polite");
+    inbox.setAttribute("aria-live", "polite");
+    const memory = ui.sessionView;
     let intent = crypto.randomUUID(),
       previousBody,
       editVersion = 0;
@@ -266,8 +268,9 @@ export function studio(ui, user) {
       ),
     );
     manual.hidden = true;
-    payload.oninput = () => {
-      setDirty(true);
+    payload.oninput = () => updateFields(true);
+    function updateFields(changed) {
+      if (changed) setDirty(true);
       reset();
       const v = parse(payload, true);
       const editable =
@@ -288,8 +291,8 @@ export function studio(ui, user) {
       subject.value = editable ? (v.content.subject ?? "") : "";
       html.value = editable ? (v.content.html ?? "") : "";
       plain.value = editable ? (v.content.text ?? "") : "";
-    };
-    function appendReceipt(body, answer) {
+    }
+    function appendReceipt(body, answer, expires) {
       const row = el("details", undefined, "card");
       row.dataset.submission = answer.id;
       row.open = true;
@@ -338,7 +341,20 @@ export function studio(ui, user) {
         if (old.dataset.submission === answer.id) old.remove();
       inbox.prepend(row);
       const ref = new WeakRef(row);
-      setTimeout(() => ref.deref()?.remove(), 300000);
+      setTimeout(
+        () => ref.deref()?.remove(),
+        Math.max(0, expires - Date.now()),
+      );
+    }
+    // Only this session and scope. No local storage or draft persistence.
+    const recent = memory.trial;
+    if (recent && recent.expires > Date.now()) {
+      intent = recent.intent;
+      previousBody = recent.fingerprint;
+      payload.value = json(recent.body);
+      updateFields(false);
+      if (recent.answer)
+        appendReceipt(recent.body, recent.answer, recent.expires);
     }
     async function test(send) {
       const body = parse(payload);
@@ -359,6 +375,13 @@ export function studio(ui, user) {
         intent = crypto.randomUUID();
         previousBody = fingerprint;
       }
+      if (send) {
+        const expires = Date.now() + 300000;
+        memory.trial = { intent, fingerprint, body, expires };
+        setTimeout(() => {
+          if (memory.trial?.expires === expires) delete memory.trial;
+        }, 300000);
+      }
       const answer = send
         ? await command("trialSend", { ...confirm, body, intent })
         : await command("trial", { body });
@@ -374,7 +397,11 @@ export function studio(ui, user) {
         );
       if (send) {
         if (editVersion === submitted) setDirty(false);
-        appendReceipt(body, answer);
+        const pending = memory.trial;
+        if (pending?.intent === intent) {
+          pending.answer = answer;
+          appendReceipt(body, answer, pending.expires);
+        }
       }
     }
     panel.replaceChildren(
@@ -425,6 +452,8 @@ export function studio(ui, user) {
     const id = { key: x.key, contractVersion: x.contractVersion };
     const label = x.key + " · " + x.contractVersion + " / " + x.contentVersion;
     const choices = box("tools");
+    choices.setAttribute("role", "group");
+    choices.setAttribute("aria-label", label);
     const history = box("stack");
     const load = async (n) =>
       edit(

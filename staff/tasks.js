@@ -869,6 +869,7 @@ export function tasks(ui, view, user, navigate) {
           Date.parse(k.expiresAt) > now &&
           (!c.head ||
             (c.head.matches &&
+              c.head.mode === "active" &&
               c.enabled &&
               Date.parse(c.head.expires) > now &&
               c.peers.some(
@@ -878,7 +879,12 @@ export function tasks(ui, view, user, navigate) {
                   (!p.until || Date.parse(p.until) > now),
               ))),
       );
-    const soon = valid.filter((k) => Date.parse(k.expiresAt) <= now + 86400000);
+    const soon = valid.filter((k) => {
+      const peer = c.peers?.find((p) => p.key === k.id && !p.revoked);
+      return [k.expiresAt, c.head?.expires, peer?.until].some(
+        (date) => date && Date.parse(date) <= now + 86400000,
+      );
+    });
     credentials.append(
       box(
         "card",

@@ -131,6 +131,7 @@ function confirmChange(title, info, targetScope = user.scope) {
   });
 }
 const ui = {
+  sessionView: {},
   t,
   stateText: (key) => deliveryState(t, key),
   box,
@@ -331,8 +332,14 @@ function pendingNotice(item, stop = false, draft = undefined) {
       }),
     );
 }
+function clearSessionView() {
+  delete ui.sessionView.trial;
+  delete ui.sessionView.usage;
+  ui.sessionView = {};
+}
 function reset() {
   uncertain.clear();
+  clearSessionView();
   lastRoute = undefined;
   retryAt = 0;
   $("#progress").hidden = $("#connectivity").hidden = true;
@@ -505,6 +512,14 @@ async function refresh() {
     );
     throw new Error("Invalid portal state");
   }
+  if (
+    !user ||
+    ["person", "id", "scope", "role", "readonly"].some(
+      (key) => user[key] !== next[key],
+    ) ||
+    user.testing !== next.testing
+  )
+    clearSessionView();
   user = next;
   retryAt = 0;
   $("#connectivity").hidden = true;
@@ -608,6 +623,14 @@ async function command(action, fields = {}) {
   try {
     data = await post({ action, ...fields }, operation);
   } catch (error) {
+    if (
+      error.status === 422 &&
+      ["quota", "simulate"].includes(action) &&
+      error.field
+    ) {
+      const leaf = String(error.field).split("/").at(-1);
+      error.field = leaf === "zone" ? "ruleZone" : "rule-" + leaf;
+    }
     if (write && (!error.status || error.status >= 500)) {
       error.operation = operation;
       rememberDraft(error, action, fields);

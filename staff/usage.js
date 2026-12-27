@@ -75,6 +75,7 @@ export async function usage(ui, user) {
     ["legacy", "Eski sürüm", "Legacy"],
   ]);
   const editor = user.role === "editor";
+  const memory = ui.sessionView;
   if (editor) {
     mode.value = "template";
     mode.disabled = true;
@@ -123,6 +124,27 @@ export async function usage(ui, user) {
     end.value = new Date(right).toISOString().slice(0, 16);
   };
   setDays(7);
+  const selections = {
+    start,
+    end,
+    zone,
+    unit,
+    basis,
+    mode,
+    delivery,
+    sender,
+    category,
+    variant,
+    key,
+    locale,
+    contract,
+    edition,
+  };
+  if (memory.usage) {
+    for (const [field, control] of Object.entries(selections))
+      control.value = memory.usage[field];
+    syncMode();
+  }
   const filters = box(
     "hc-fields",
     field(t("Başlangıç · UTC", "Start · UTC"), start),
@@ -376,6 +398,13 @@ export async function usage(ui, user) {
     let data;
     try {
       data = await command("usage", q);
+      if (!pending)
+        memory.usage = Object.fromEntries(
+          Object.entries(selections).map(([name, field]) => [
+            name,
+            field.value,
+          ]),
+        );
     } finally {
       root.inert = false;
       if (root.contains(previous)) previous.focus({ preventScroll: true });
@@ -614,7 +643,7 @@ export async function usage(ui, user) {
         family,
         [x.contract, x.content].filter(Boolean).join("/"),
         x.sender,
-        x.locale,
+        x.locale ?? t("Dil belirtilmedi", "Locale unspecified"),
       ]
         .filter(Boolean)
         .join(" · ");
@@ -869,6 +898,20 @@ function quotaForm(ui, data, load, zone) {
   id.pattern = String.raw`[a-z][a-z0-9_\-]{0,63}`;
   id.placeholder = "daily";
   ruleZone.dataset.field = "ruleZone";
+  for (const [name, control] of Object.entries({
+    id,
+    limit,
+    measure,
+    mode,
+    key,
+    notification,
+    version,
+    senderProfile: profile,
+    seconds,
+    period,
+  })) {
+    control.dataset.field = "rule-" + name;
+  }
   notification.pattern = key.pattern = profile.pattern = id.pattern;
   version.pattern = "[1-9][0-9]{0,8}";
   seconds.max = "2592000";
@@ -930,10 +973,12 @@ function quotaForm(ui, data, load, zone) {
       profile,
     ),
   );
-  form.oninput = advanced.oninput = () => {
+  function changedRule() {
     ui.setDirty(true);
     sync();
-  };
+  }
+  form.oninput = changedRule;
+  advanced.oninput = changedRule;
   sync();
   function readRule() {
     let extra;

@@ -21,7 +21,7 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 | M4f-13 | blocked | Uygulama sağlık ekranı, kullanım ve maliyet, kuyruk, süreler ve alarm kanıtı | T98 | [Adım 4 ve alarm](renewal.md) |
 | M4f-14 | blocked | Saklama, el ile yedek, geri yükleme, kasa ve olay nesli geçişi | T99 | [Adım 5](step5.md) |
 | M4f-15 | blocked | Çoklu tüketici, katı yanıt, hata yalıtımı, 24 saat yük ve bağımsız deneme | T100 | [Adım 6](step6.md) |
-| M4f-16 | local | Genel entegrasyon rehberi, API örnekleri, kurtarma, uyumluluk ve kabul | T101 | [İnceleme ve Adım 6](review-7.md) |
+| M4f-16 | local | Genel entegrasyon rehberi, API örnekleri, kurtarma, uyumluluk ve kabul | T101 | [İnceleme, konsol ve Adım 6](review-7.md) |
 
 **M4f-06, 07 ve 13 · Son kabul incelemesi.** [Adım 7 ve incelemeler](renewal.md) yalnız güncel imzalı sağlayıcı kaydının aynı kimlik ve haklarla devrini ve [iki süreçte izlenmesini](../../../runbooks/observability.md#bindingexpiring) kapsar.
 

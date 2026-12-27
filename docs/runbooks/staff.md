@@ -139,6 +139,8 @@ Staff commands require an operation ID exactly when they change state. Profile, 
 
 [Stüdyo bağlantıları](private.md#synthetic-trial-identity) ayrı yetki gerektirir. Şablon düzenleme ve sentetik gönderim için ayrı v2 kimlikleri kullanın. Erişim kayıttan önce ve gönderim sırasında kontrol edilir. Deneme reddedilirse önce seçili kapsamı, duraklatma durumunu ve deneme yetkisini doğrulayın. Önceki işlem belirsizse yeni deneme açmadan sonucunu kontrol edin. [Rapor tarihleri, kısmi sonuç ve kota anlamları](../integrations/v2.md#raporu-yorumlama) dışa aktarımlar için de geçerlidir.
 
+**Sekme içi durum.** Uygulanan kullanım filtreleri ve en son sentetik deneme aynı oturum ve kapsamda ekran değişiminde korunur. Deneme için son gövde, niyet anahtarı ve varsa makbuz yalnız bellekte beş dakika tutulur. Açık formdaki içeriği ayrıca temizleyin. Oturum, kapsam, rol veya deneme yetkisi değiştiğinde bu geçici görünüm sıfırlanır. Sayfayı yenilemek bu bilgiyi kaybettirir. Sonucu belirsiz denemeyi yeniden oluşturmadan önce işlem sonucunu kontrol edin.
+
 ## M4f-03 · Ürün kurulumu
 
 Yönetim kapsamında **Uygulamalar → Yeni uygulama** adımlarında ekip, yedek sorumlu ve teknik adı kaydet. **Gönderici ekle** ile profil, sınıf, adres ve işlem kimliklerini öner. Bu kayıt DNS veya API yetkisi vermez. Kaydı kapalı oluşturup kapsam, sürüm ve özeti doğrula. Kurulum sorumlusu yalnız doğrulanmış adresler ve ürüne özel anahtar özetleriyle planı hazırlar. Onaylı kurulum sonrası aynı dizin görüntüsünde yönetim ve ürün uygunluklarını birlikte koru. Her ürün için ayrı dizin eşitlemesi çalıştırma. Hedef kapsama geç, kurulu envanter ile öneriyi karşılaştır. İşlem haklarını ayrıca seçip yayın iste. Arşiv ve imzalı bağlantı denetimleri olmadan mesaj gönderme.

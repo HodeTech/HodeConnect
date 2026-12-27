@@ -25,3 +25,5 @@ Uygulama kimliği bağlantıdan gelir. `sender` alanı izinli profil ve adresi s
 ## Özel ortama geçiş
 
 [Özel bağlantı denetimi](integrations/network.md) ve [açılış formu](integrations/template.md) tamamlanmadan ürün trafiğini açmayın. Geri yüklemede yeni olay nesli açın, her aboneyi yetkili durumla daha düşük revizyonları da kabul ederek [uzlaştırın](integrations/events.md).
+
+Sorgulama ve toplu iptal örnekleri, aynı sekmede en son gönderim denemesinde kullanılan anahtarı gösterir. İsteği göndermeden önce anahtarı makbuzla karşılaştırın. Gönderilmemiş taslak için üretilen yeni anahtar, son denemenin anahtarını değiştirmez. Şablon ayrıntısı düğmesinde şablon adı ve sözleşme sürümü bulunur. İzinli dosya denemeleri için [ekler](integrations/v2.md#ekler-ve-satır-içi-dosyalar) bölümünü kullanın. Yerel konsolda dosya uçları gizlidir.

@@ -24,6 +24,7 @@ let disconnectedReason = "",
   last,
   initial,
   originalKey,
+  lastSubmittedKey,
   originalExample,
   sent,
   timer;
@@ -138,7 +139,7 @@ function example() {
     active.requestBody.content["application/json"].examples[name].value,
   );
   if (active.id === "lookup" || active.id === "cancelSubmission")
-    body.key = el("intent").value || body.key;
+    body.key = lastSubmittedKey || body.key;
   if (body.to) body.expiresAt = stamp(Date.now() + 600000);
   return json(body);
 }
@@ -344,6 +345,10 @@ function showTemplates(items) {
       node("pre", json(item.variables)),
     );
     const button = node("button", "Ayrıntılar", "text");
+    button.setAttribute(
+      "aria-label",
+      "Ayrıntılar · " + item.key + " · " + item.contractVersion,
+    );
     button.onclick = () => {
       el("templateKey").value = item.key;
       el("contractVersion").value = item.contractVersion;
@@ -517,6 +522,22 @@ function requestOptions() {
     method: active.method,
     headers: { Accept: el("accept").value },
   };
+  if (active.id === "template") {
+    const key = el("templateKey"),
+      version = el("contractVersion");
+    const invalidKey = !/^[a-z][a-z0-9_-]{0,63}$/.test(key.value);
+    if (
+      invalidKey ||
+      !/^[1-9]\d{0,9}$/.test(version.value) ||
+      Number(version.value) > 2147483647
+    ) {
+      tab("inputTabs", "params");
+      (invalidKey ? key : version).focus();
+      return warn(
+        "Şablon anahtarını ve 1 ile 2147483647 arasındaki sözleşme sürümünü kontrol et.",
+      );
+    }
+  }
   if (
     hasId() &&
     !/^msg_[a-zA-Z0-9_-]{16,64}$/.test(el("messageId").value.trim())
@@ -553,6 +574,7 @@ function requestOptions() {
       ...(submission() && { "Idempotency-Key": el("intent").value }),
     };
     if (submission()) {
+      lastSubmittedKey = el("intent").value;
       sent = true;
       el("requestNote").textContent = "Aynı istek aynı makbuzu döndürür";
     }

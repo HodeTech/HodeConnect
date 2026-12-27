@@ -268,7 +268,65 @@ test("M4e | console metadata uses the generated public API and inert script gram
   const source = readFileSync("contracts/v2.openapi.json", "utf8");
   const spec = consoleContract(source);
   for (const name of Object.keys(spec.paths)) assert.match(name, /^\/v2\//);
+  const noHelp = JSON.parse(source);
+  delete noHelp["x-hodeconnect-console"].help;
+  assert.throws(() => consoleContract(JSON.stringify(noHelp)));
+  const missing = JSON.parse(source);
+  delete missing.paths["/v2/assets/{assetId}"].get["x-hodeconnect-console"]
+    .fields.assetId;
+  assert.throws(() => consoleContract(JSON.stringify(missing)));
   const meta = spec.paths["/v2/messages"].post["x-hodeconnect-console"];
   meta.after = { run: "arbitrary" };
   assert.throws(() => consoleContract(JSON.stringify(spec)));
+});
+
+test("editor proxy uses separate credentials only for library operations", async (t) => {
+  const editor = randomToken();
+  const local = {
+    ...app,
+    credentials: [
+      ...app.credentials,
+      {
+        apiVersion: 2,
+        scopes: ["templates.manage"],
+        sha256: digest(editor),
+        expiresAt: "2090-01-01T00:00:00Z",
+      },
+    ],
+  };
+  const seen: boolean[] = [];
+  const upstream = createServer((req, res) => {
+    req.resume();
+    const expected = req.url === "/v2/template-library" ? editor : token;
+    seen.push(req.headers.authorization === "Bearer " + expected);
+    res.writeHead(200, { "Content-Type": "application/json" }).end("{}");
+  });
+  const port = await listen(t, upstream);
+  assert.throws(() => createExplorer(local, token, port, randomToken()));
+  const origin =
+    "http://127.0.0.1:" +
+    (await listen(t, createExplorer(local, token, port, editor)));
+  for (const path of [
+    "/model.json",
+    "/v2/capabilities",
+    "/v2/template-library",
+  ]) {
+    const library = path.endsWith("library");
+    const res = await fetch(origin + path, {
+      headers: {
+        ...demo,
+        origin,
+        ...(library ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(library
+        ? { method: "POST", body: JSON.stringify({ action: "list" }) }
+        : {}),
+    });
+    assert.equal(res.status, 200);
+    const value = await res.text();
+    assert(!value.includes(token) && !value.includes(editor));
+    if (path === "/model.json")
+      assert(JSON.parse(value).spec.paths["/v2/template-library"]);
+  }
+  assert.deepEqual(seen, [true, true]);
 });

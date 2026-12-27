@@ -201,6 +201,17 @@
             "status": 200
           }
         }
+      },
+      "examples": {
+        "receipt": {
+          "summary": "Sentetik PDF · önce geçerlilik tarihini güncelle",
+          "value": {
+            "name": "receipt.pdf",
+            "type": "application/pdf",
+            "data": "JVBERi0xLjQKJSVFT0YK",
+            "expiresAt": "2030-01-01T00:00:00Z"
+          }
+        }
       }
     },
     "assetStatus": {
@@ -210,7 +221,8 @@
         "hint": "Durumu, kimliği ve son tarihi okuyun. Dosyayı yalnız ready durumunda iletiye ekleyin.",
         "permission": "messages.write",
         "fields": {
-          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı",
+          "assetId": "Yüklemenin döndürdüğü asset_ kimliği"
         },
         "before": {},
         "after": {

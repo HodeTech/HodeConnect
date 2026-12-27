@@ -765,8 +765,32 @@ export async function applications(ui, user, controls, navigate, appView) {
             (inv.tariff?.revision ??
               t("Kapasite tanımsız", "Capacity missing")),
         ),
-        budget(inv.limits),
-        ...(inv.apiVersion === 2 ? [budget({ apiVersion: 2 })] : []),
+        ...(inv.apiVersion === 2
+          ? [
+              budget(inv),
+              hint(
+                t(
+                  "Teknik kapasite · uygulama kotasından bağımsız",
+                  "Technical capacity · independent of business quotas",
+                ),
+              ),
+              box(
+                "app-grid",
+                fact(
+                  t("Alıcı / saniye", "Recipients / second"),
+                  inv.limits.second,
+                ),
+                fact(
+                  t("Alıcı / 24 saat", "Recipients / 24 hours"),
+                  inv.limits.day,
+                ),
+                fact(
+                  t("Aylık teknik tavan", "Monthly technical ceiling"),
+                  dollars(inv.limits.monthlyMicros) + " USD",
+                ),
+              ),
+            ]
+          : [budget(inv.limits)]),
         hint(
           t("Eşzamanlı devir", "Concurrent handoffs") +
             " · " +
