@@ -1,3 +1,4 @@
+import { files } from "../migrations.mjs";
 import { execFileSync } from "node:child_process";
 import { join, sep } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -197,10 +198,8 @@ async function install(root, path, profilePin, name, manage) {
       await admin.query(
         "create role hm_migrator nosuperuser nobypassrls noinherit;grant create on database postgres to hm_migrator;grant create on schema public to hm_migrator;set role hm_migrator",
       );
-      for (let i = 1; i <= 12; i++)
-        await admin.query(
-          readFileSync("db/" + String(i).padStart(3, "0") + ".sql", "utf8"),
-        );
+      for (const path of files.filter((name) => /^db\/\d{3}\.sql$/.test(name)))
+        await admin.query(readFileSync(path, "utf8"));
       await admin.query("reset role");
       for (const role of roles)
         await admin.query(

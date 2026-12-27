@@ -51,14 +51,15 @@ Content-Type: application/json
 | Okuma konumu | kuruluş, proje, uygulama, ortam, tüketici, akış nesli | Son tamamlanan sayfanın `nextCursor` değeri ve yerel kilit sürümü |
 | İşlenmiş olay | kapsam, tüketici, akış nesli, `eventId` | Tekrar gelen olayın aynı etkiyi yaratmasını önler |
 | Mesaj görünümü | kapsam, tüketici, akış nesli, `message.id` | En büyük `revision`, durum, son güncelleme ve opak ürün referansı |
-| İkincil iş | kapsam, tüketici, kalıcı ürün işlem kimliği, eylem türü | Dış eylem için benzersiz çıkış kaydı |
+| İkincil iş | kapsam, mantıksal tüketici, kalıcı ürün işlem kimliği, eylem türü | Dış eylem için benzersiz çıkış kaydı |
 
-Okuma konumunu, işlenmiş olayları ve mesaj görünümünü akış nesline göre ayır. Geri yükleme sonrasında aynı işlem için farklı bir `eventId` üretilebilir. Dış eylem kaydını nesilden ve `eventId` değerinden bağımsız tut. Yeniden işlerken kalıcı ürün işlem kimliği ve eylem türüyle mevcut kaydı kontrol et.
+Okuma konumunu, işlenmiş olayları ve mesaj görünümünü akış nesline göre ayır. Geri yükleme sonrasında aynı işlem için farklı bir `eventId` üretilebilir. Dış eylem kaydını nesilden, yenilenen sertifika ve işlem anahtarından, geçici işçi kimliğinden ve `eventId` değerinden bağımsız tut. Yeniden işlerken kalıcı ürün işlem kimliği ve eylem türüyle mevcut kaydı kontrol et.
 
 ## Bir sayfanın işlenmesi
 
 ```text
-scope = verified application binding + consumer name + active feed generation
+application = verified organization + project + application name + environment
+scope = application + logical consumer name + active feed generation
 start = loadCheckpoint(scope)
 page = getEvents(after = start.cursor if present, limit = 50)
 validate the entire page and require cursor progress for any nonempty page
@@ -73,7 +74,7 @@ transaction:
         if event.message.revision > current revision for this message:
             update projection
         for each pending effect for this operation permitted by current rules and evidence:
-            enqueue once by application binding, consumer, product operation ID and action type
+            enqueue once by application, logical consumer, product operation ID and action type
         clear pending marker for this mapped event
     save nextCursor and advance checkpoint.version
 commit
@@ -85,7 +86,9 @@ commit
 
 **Eylemleri uzlaştırma.** Hem `410` sonrasında hem geri yüklemede sürüm karşılaştırmasını yalnız mesaj görünümüne uygula. Her durum sorgusunda ve daha önce kaydedilmiş olanlar dahil her örtüşen olayda, ürün kayıtlarını ve mevcut kanıtları çıkış kuyruğu ve tamamlanma kayıtlarıyla karşılaştır. Hâlâ gerekli ve izinli bir eylem eksikse aynı işlemde yukarıdaki kalıcı anahtarla kuyruğa ekle. Kuyruktaki veya tamamlanmış işi tekrarlama. Kanıt yetersizse eylemi incelemeye ayır.
 
-**Aynı nesilde kurtarma.** `410` durumunda önce takip ettiğin mesaj kimliklerini `messages.read` yetkisiyle sorgula, ardından en eski tutulan sayfadan başlayarak örtüşen olayları işle, en yüksek sürümü koru ve açık kalan boşluğu kaydet. Bir durum sorgusu kayıp tüm olayların yeniden oluşturulmasını garanti etmez. Tanınmayan bir durum otomatik yeniden gönderim başlatamaz.
+**Önce nesli doğrula.** Başka kapsama ait veya geçersiz bir imleç `400` döndürür. [Akış sorgusu](../../src/storage/store.ts) aynı kapsamdaki geçerli imleç hem saklanan aralığın gerisinde hem de son konumun ilerisinde kaldığında `410` döndürür. Bu yanıt tek başına kesintinin nedenini göstermez. Eski bir yedeğe dönülüp dönülmediğini işletim ekibiyle doğrula. Sonuç belirsizken dış eylemleri beklet.
+
+**Aynı nesilde kurtarma.** Geri yükleme olmadığını doğruladıktan sonra `410` durumunda önce takip ettiğin mesaj kimliklerini `messages.read` yetkisiyle sorgula, ardından en eski tutulan sayfadan başlayarak örtüşen olayları işle, en yüksek sürümü koru ve açık kalan boşluğu kaydet. Bir durum sorgusu kayıp tüm olayların yeniden oluşturulmasını garanti etmez. Tanınmayan bir durum otomatik yeniden gönderim başlatamaz.
 
 **Veritabanı geri yüklendiğinde** eski imleç yeniden kullanılmış bir konuma işaret edebilir. `410` bekleme. [Kurtarma planına](../runbooks/recovery.md) göre gönderimi ve dış eylemleri kapalı tut. Eksik makbuzları ve kabulden önce kaydedilen iptal engellerini [iş kayıtlarıyla](operations.md#kayıp-makbuzun-doğrulanması) uzlaştır.
 

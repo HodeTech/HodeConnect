@@ -4,6 +4,8 @@
 
 ### 27 December 2026 · M4f
 
+- M4f-15, 16 · Check retained receipts after an eight-day feed gap, keep historical lab migrations current and exercise strict multi-profile clients.
+
 - M4f-15, 16 · Verify REST v2 cursor recovery, evidence for selected console recipients, activation probes and per-credential discovery.
 
 - M4f-15, 16 · Add [paired acceptance](docs/integrations/compatibility.md), [one-click handling](docs/integrations/subscriptions.md), strict REST v2 examples, concurrent isolation tests and cross-generation recovery guidance.

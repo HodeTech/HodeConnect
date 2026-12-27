@@ -1707,7 +1707,7 @@ test("M4f-15 | the same intent in concurrent products survives lost replies, one
     a.call(path, news, second),
   ]);
   for (const r of [original, other, update]) assert.equal(r.status, 202);
-  // Simulate a timeout after the server committed. Only lookup may recover the lost id.
+  // Simulate losing the response body after admission and recover the id by lookup.
   await original.body!.cancel();
   const lookup = await a.call("/v2/submissions/lookup", { key });
   assert.equal(lookup.status, 200);
@@ -1775,6 +1775,7 @@ test("M4f-15 | the same intent in concurrent products survives lost replies, one
   assert(await dispatch(b.store, b.app, new Sink()));
   assert(await dispatch(b.store, b.app, new Sink()));
   const otherId = foreign.recipients[0].messageId;
+  // A valid cursor ahead of the head can occur after restoring older data.
   const expired = await b.call(
     "/v2/events?after=" + encodeURIComponent(vault.cursor(scope(b.app), "999")),
   );
@@ -1791,6 +1792,29 @@ test("M4f-15 | the same intent in concurrent products survives lost replies, one
     ),
   );
   assert(!JSON.stringify(feed).includes(first.recipients[0].messageId));
+  const page = await (await b.call("/v2/events?limit=1")).json();
+  assert.equal(page.items.length, 1);
+  const follow = "/v2/events?after=" + encodeURIComponent(page.nextCursor);
+  assert.equal((await a.call(follow)).status, 400);
+  const tail = await (await b.call(follow)).json();
+  assert.deepEqual(tail.items, feed.items.slice(1));
+  assert.equal(tail.nextCursor, feed.nextCursor);
+  // Prune a real prefix. The original receipt and current message must still be accessible.
+  const later = new Store(pool, vault, () => Date.now() + 8 * 86400000);
+  assert.equal((await later.sweep(b.app)).events, feed.items.length);
+  assert.equal((await b.call(follow)).status, 410);
+  assert.deepEqual(
+    await (await b.call("/v2/submissions/lookup", { key })).json(),
+    foreign,
+  );
+  assert.equal(
+    (await (await b.call(path + "/" + otherId)).json()).state,
+    "delivered",
+  );
+  assert.deepEqual(await (await b.call("/v2/events")).json(), {
+    items: [],
+    nextCursor: feed.nextCursor,
+  });
   assert.equal(
     (await (await a.call(path + "/" + notice.recipients[0].messageId)).json())
       .state,

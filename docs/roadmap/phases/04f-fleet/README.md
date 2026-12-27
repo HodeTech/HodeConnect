@@ -12,7 +12,7 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 | M4f-04 | blocked | Birleşmiş sürüm için bağımsız ürün kararı. Paket, imaj, plan, şema, yedek ve sıra doğrulaması | T89 | [Adım 5](step5.md) |
 | M4f-05 | blocked | Ürün VPN eşleri, özel DNS, güvenlik duvarı ve TCP yönlendirme planı | T90 | [Adım 5](step5.md) |
 | M4f-06 | blocked | Kapsamlı API yetkileri, süreli kasa ve TLS kimlikleri, yenileme, iptal ve geçiş | T91 | [Adım 2](step2.md) |
-| M4f-07 | blocked | Stockholm gönderici, DNS, hesap kapasitesi, geçici roller, geri bildirim ve maliyet | T92 | [Adım 5](step5.md) |
+| M4f-07 | blocked | Stockholm gönderici, DNS, hesap kapasitesi, geçici roller, geri bildirim ve maliyet | T92 | [Kurulum ve yenileme](renewal.md) |
 | M4f-08 | local | Doğrudan içerikte isteğe bağlı tür ve sürüm. Dönem, profil, sınıf, maliyet ve CSV | T93 | [Adım 3](step3.md) |
 | M4f-09 | local | Kalıcı iptal niyeti, yarışlar, belirsizlik, saklama ve olay kurtarma | T94 | [Adım 3](step3.md) |
 | M4f-10 | blocked | İsteğe bağlı tek alıcılı abonelik başlıkları ve taşıma yeteneği | T95 | [Adım 3](step3.md) |
@@ -22,5 +22,7 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 | M4f-14 | blocked | Saklama, el ile yedek, geri yükleme, kasa ve olay nesli geçişi | T99 | [Adım 5](step5.md) |
 | M4f-15 | blocked | Çoklu tüketici, katı yanıt, hata yalıtımı, 24 saat yük ve bağımsız deneme | T100 | [Adım 6](step6.md) |
 | M4f-16 | local | Genel entegrasyon rehberi, API örnekleri, kurtarma, uyumluluk ve kabul | T101 | [Adım 6](step6.md) |
+
+**M4f-06 ve 07 · Son kabul incelemesi.** [Ek düzeltme](renewal.md) yalnız güncel imzalı sağlayıcı kaydının aynı kimlik ve haklarla devrini kapsar.
 
 [Önceki yeterlilik kaydı](../04e-messaging/qualification.md) M4e-14, 16, 17 ve [M4d-13](../04d-application-access/production.md) için tek saha kaydıdır. İlk geri alınamaz etki gerçek gönderimdir. Öncesinde kullanıcı birleştirmesi, ayrı imza, doğrulanmış geri dönüş ve ürün sahibinin gönderim kararı gerekir.

@@ -72,15 +72,23 @@ test("M4e-08 | v2 contract describes both choices and shared-copy requirements",
   assert(!check("Design")({ subject: "missing body" }));
   assert(req(input));
   const examples = components.schemas.Submission.examples;
-  assert(
-    examples.some(
-      (x: Record<string, unknown>) => x.classification && x.unsubscribe,
-    ),
-  );
   for (const example of examples) {
     assert(req(example));
     assert.deepEqual(request.parse(example), example);
   }
+  const optional = Array.from(
+    readFileSync("docs/integrations/v2.md", "utf8").matchAll(
+      /~~~json\n([\s\S]*?)\n~~~/g,
+    ),
+    (match) => JSON.parse(match[1]!),
+  ).find((sample) => sample.classification && sample.unsubscribe);
+  assert.ok(optional);
+  assert.deepEqual(
+    optional,
+    examples.find(
+      (x: Record<string, unknown>) => x.classification && x.unsubscribe,
+    ),
+  );
   const classification = { key: "invoice", version: "2" };
   const unsubscribe = { url: "https://example.org/out/token", oneClick: true };
   assert(req({ ...input, classification, unsubscribe }));
@@ -360,6 +368,31 @@ test("M4f-08/10/11 | optional discovery and independent evidence reads preserve 
     response = { ...base, ...extra };
     await assert.rejects(v2.capabilities(), invalid);
   }
+  const senders = [
+    ...base.senders,
+    { ...base.senders[0], address: "news@example.org" },
+    { ...base.senders[0], profile: "news" },
+  ];
+  for (const quota of [
+    { mode: "off", revision: 2 },
+    { mode: "enforce", revision: 3 },
+  ]) {
+    response = {
+      ...base,
+      senders,
+      defaultProfile: "mail",
+      defaultAddress: "alerts@example.org",
+      quota,
+    };
+    assert.deepEqual(await v2.capabilities(), response);
+  }
+  for (const ambiguous of [
+    { defaultProfile: "mail" },
+    { defaultAddress: "alerts@example.org" },
+  ]) {
+    response = { ...base, senders, ...ambiguous };
+    await assert.rejects(v2.capabilities(), invalid);
+  }
   response = message;
   assert.deepEqual(await v2.status(message.id), message);
   await assert.rejects(v2.delivery(message.id), invalid);
@@ -376,6 +409,12 @@ test("M4f-08/10/11 | optional discovery and independent evidence reads preserve 
     ...detail,
     state: "delivered",
     deliveredAt: "2027-01-01T00:00:00.004Z",
+  };
+  assert.deepEqual(await v2.delivery(message.id), response);
+  response = {
+    ...detail,
+    state: "submitted",
+    providerAcceptedAt: "2027-01-01T00:00:00.001Z",
   };
   assert.deepEqual(await v2.delivery(message.id), response);
   for (const change of [

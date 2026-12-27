@@ -6,7 +6,7 @@
 
 [Başlangıç rehberi](product.md) · [E-posta şablonu oluşturma](template-library.md) · [Ağ ve kimlik](network.md) · [İşletim kararı](onboarding.md)
 
-Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı doldur. Eksik bilgileri **bekliyor** olarak bırak ve sorumluyu yaz. Bir testin yanına yalnız gerçekten çalıştırılmış komutu, sonucu ve tarihini koy. Özel ağ değerleri ve canlı kimlikler için erişimi kısıtlı kaydın referansını kullan. IP, kişisel adres, anahtar, parola, üretim isteği veya ham tanı çıktısı ekleme.
+Bu bölümü ve sonundaki kabul listesini üründeki entegrasyon belgesine kopyala. Göreli bağlantıları denenen HodeConnect revizyonuna yönlendir. Her ortam için ayrı doldur. Eksik bilgileri **bekliyor** olarak bırak ve sorumluyu yaz. Bir testin yanına yalnız gerçekten çalıştırılmış komutu, sonucu ve tarihini koy. Özel ağ değerleri ve canlı kimlikler için erişimi kısıtlı kaydın referansını kullan. IP, kişisel adres, anahtar, parola, üretim isteği veya ham tanı çıktısı ekleme.
 
 ### Kimlik ve sorumluluk
 
@@ -77,6 +77,7 @@ Doğrudan içerik gönderirken bu bölümü atlayın. Ürün kendi metinlerini v
 | Olay tekrarı, eşzamanlı okuma, `410` ve yeni nesle dönüş | Bekliyor |
 | Ürünün çalışma ağından DNS, mTLS, keşif ve her güncel kimlik çifti için panel denetimi | Bekliyor |
 | Kimlik yenileme, iptal, durdurma ve geri dönüş provası | Bekliyor |
+| SES üretiminde bağ yenileme, API ve işçi nesil değişimi, süre aşımı alarmı ve yeniden doğrulama | Bekliyor |
 | Platformun sağlayıcı, izin, teslimat geri bildirimi ve kurtarma kabulü | Bekliyor |
 | Kaybolan ölçüm, bağımsız alarm ve bildirim kanalının geri dönüş testi | Bekliyor |
 | Kontrollü ilk akış, karar veren, açılış zamanı, izleme süresi ve geri alma sorumlusu | Kapalı |

@@ -1,6 +1,6 @@
 # Hata yönetimi, tekrar ve kesintiden dönüş
 
-İlk [gönderimin](v2.md) kapsamını, tekilleştirme anahtarını ve serileştirilmiş gövdesini birlikte koruyun.
+İlk [gönderimin](v2.md) kapsamını, tekilleştirme anahtarını ve serileştirilmiş gövdesini birlikte koruyun. Anahtar aynı kapsamın bütün profillerinde ortaktır. Farklı bir profil veya gönderen seçerek tekrarlamayın. Belirsiz yanıtı yenilenen kimlikle sorgularken özgün kapsamı koruyun.
 
 [Entegrasyon standardı](product.md) · [HTTP ve durumlar](email.md) · [Olaylar](events.md) · [Alarm ve tanı](observability.md)
 
@@ -67,7 +67,7 @@ Bu yanıtın [örnek günlük kaydını](observability.md#günlükler-ve-izler) 
 | `401`, `403` | İlgili kimliğin tekrarlarını durdur. Kapsamı, eşleşmeyi, süreyi, göndericiyi ve yayın iznini denetle | Platform izin veya yapılandırmayı düzeltir. Yetkili keşif sonrası yalnız hâlâ uygun işleri sürdür |
 | `404` | Kaynak bulunamıyor veya bu kapsamda görülemiyor. Başka bir uygulamanın anahtarını deneme | Ürün ekibi kendi eşlemesini ve saklama dönemini araştırır. Yeni mesaj oluşturma |
 | `409 conflict` | Gönderimde aynı anahtarla değişen içeriği ayır. Yönetimde ad çakışması, kapasite veya geçersiz geçişi incele. Denetimde makbuzu kontrol et | İlgili işlem sahibi kalıcı kayıtla karşılaştırır. İptal için `too_late` davranışı geçerli |
-| `410 cursor_expired` | Normal tüketimi durdur. İzlenen tüm kimlikleri ayrı durum okuyucusuyla sorgula, tutulan olayları örtüşerek oku | [Olay kurtarması](events.md) sonrası boşlukları ve bekleyen eylemleri karşılaştır |
+| `410 cursor_expired` | Normal tüketimi durdur. Geri yükleme olup olmadığını doğrula. Doğru nesilde izlenen kimlikleri sorgula ve saklanan olayları örtüşerek oku | [Olay kurtarması](events.md) sonrası boşlukları ve bekleyen eylemleri karşılaştır |
 | `409 cancelled`, `too_late` | Engellenmiş bir niyeti açma. Geç iptalde sonucu durum ve olaylarla uzlaştır | Ürün ve operasyon, aktarılmış alıcıları ayrı izler |
 | `409 contract_changed` | Taslakta mevcut sözleşmenin sınıfı veya değişken şeması değiştirilmiş. Yalnız revizyonu güncellemek sorunu çözmez | Editör mevcut sözleşmeyi korur veya kullanılmamış bir `contractVersion` ile yeni taslağı `revision: 0` üzerinden başlatır |
 | `422 locale_unavailable`, `template_unavailable`, `sender_unavailable` | Dil, etkin yayın ve gönderici eşleşmesini incele. Şablon hatasında otomatik şablonsuz gönderime geçme | Özgün istek hâlâ geçerliyse ve kullanılabilirlik geri geldiyse aynı anahtar ve aynı gövdeyle yeniden dene |

@@ -118,7 +118,7 @@ if (rights.length !== 1 || rights[0] !== expectedRight ||
 
 ### A · Keşif
 
-Platform kayıtlı ürün kapsamına güncel, imzalı `check` bağını kurar. Bu kayıt uygulama kimliğini, geçerli sertifika ve anahtar eşleşmelerini ve izin verilen işlemleri tek sürümde toplar. Ürün sürecinin gerçekten kullanacağı cihazı, ağ alanını ve dosyaları kullan. Araç çalıştırılacaksa denetimden **önce** HodeConnect deposunda bağımlılıkları ve derlemeyi hazırla. Üretim imajına geliştirme araçları kurma. Aynı işlemleri ürünün kendi istemcisi de gerçekleştirebilir.
+Platform kayıtlı ürün kapsamına güncel, imzalı `check` bağını kurar. [Uygulama kaydı](../../src/access/registry.ts) etkin olmalıdır. `enabled: false` keşfi ve [panel denetimini](../../src/access/control.ts) de engeller. Gönderimsiz sınama için ürünün yeni iş üretimi kapalı kalır ve HodeConnect kapsamı duraklatılabilir. Bu kayıt uygulama kimliğini, geçerli sertifika ve anahtar eşleşmelerini ve izin verilen işlemleri tek sürümde toplar. Ürün sürecinin gerçekten kullanacağı cihazı, ağ alanını ve dosyaları kullan. Araç çalıştırılacaksa denetimden **önce** HodeConnect deposunda bağımlılıkları ve derlemeyi hazırla. Üretim imajına geliştirme araçları kurma. Aynı işlemleri ürünün kendi istemcisi de gerçekleştirebilir.
 
 [`pnpm mail:check`](../../scripts/integration/check.ts) ile `GET /v2/capabilities` çağrısını yap. Komut kapsamı ve API sürümünü doğrular. Süresi dolmuş belirteçte veya mTLS yanıtında birden fazla hak varsa durur. Yerel birleşik örnekte birden çok hak bulunabilir.
 
@@ -165,7 +165,7 @@ Bu örnekte tek kayıt varsayılan olarak seçilir. `replyProfiles` boş olduğu
 
 ### B · Panelden başlatılan kontrol
 
-1. Operatör **Uygulamalar** içinde kurulu ürün ve ortamı, sonra doğrulanacak kimliği seçer ve bağlantı denetimini başlatır. Kapsamda aynı anda tek denetim yürüt. Aynı kimlikte en az 120 saniye, farklı kimliğe geçmeden önce tamamlanmadan itibaren en az 5 saniye bekle. İki dakikalık süre operatörün kaydı oluşturmasıyla başlar.
+1. Operatör **Uygulamalar** içinde kurulu ürün ve ortamı, sonra doğrulanacak kimliği seçer ve bağlantı denetimini başlatır. Kapsamda aynı anda tek denetim yürüt. İki dakikalık süre operatörün kaydı oluşturmasıyla başlar. Aynı kimlikte yeniden denemek için bu sürenin dolmasını bekle. Farklı kimliğe geçerken önceki denetim tamamlandıktan sonra en az 5 saniye bekle.
 2. Aynı kimlikle ürün işçisinin ortamında `pnpm mail:check --probe` çalıştır veya aşağıdaki protokolü uygula. Bu komutun çalışma dizini HodeConnect deposudur. Araç için özel mTLS gerekir. Yerel düz HTTP demosunda çalışmaz.
 3. Çıktıdaki `scope`, `right` ve `receipt` değerlerini paneldeki tamamlanan işlemle karşılaştır. `receipt` denetim kimliğidir. Hata zarfındaki `requestId` tek bir HTTP isteğine aittir. Sonucu ve zamanı yetkili kayıt alanında tut.
 4. Gereken her kimliği kendi dosyaları ve ayrı denetimiyle doğrula. Ağ koparsa yenisini başlatmadan önce operatör mevcut sonucu kontrol etsin. Kullanılmış veya süresi dolmuş makbuzu tekrar sunma.
@@ -181,6 +181,10 @@ Mesaj kabulü, durum, iptal ve olay akışı için platformun ayrı bir `active`
 Etkin bağ kurulduğunda her işlem için keşfi tekrar yapın. Özellikle `oneClickOrigins` SES üretiminde ancak etkin bağ ve doğrulanmış sağlayıcı kanıtıyla listelenir. Bu özelliği gerektiren akışta [abonelik koşullarını](subscriptions.md) da doğrulayın. Etkin kurulumun nesli, kapsamı, kimliği ve yayınını yeniden doğrula. Sağlayıcı izni, operasyon kabulü ve [ürün açılış kararı](onboarding.md) ayrıca gerekir. Kanıt eksikse ürünün gönderim bayrağı kapalı kalır.
 
 ## 6. Yenileme, iptal ve tanı
+
+**Sürekli erişim.** SES üretiminde [sağlayıcı kanıtının](../../src/access/provider.ts) geçerliliği gözlem anından itibaren en fazla 300 saniyedir. Daha kısa bir DNS TTL değeri bu süreyi kısaltır. Etkin bağın süresi kanıtın bitişini aşamaz. `credentialExpiresAt` yalnız API anahtarını gösterir.
+
+Platform ekibi, mevcut bağ geçerliyken aynı kayıt ve eşleşmelerle güncel kanıtı [yeni nesilde yayımlar](../../scripts/publish-binding.mjs). [API ve işçi](../../src/runtime.ts) bağı açılışta okur. Sertifikayı yenilemek tek başına yeterli olmaz. İlk gerçek gönderimden önce birden fazla yenileme çevriminde süreçlerin aynı nesle geçtiğini ve süre kaybında alarm üretildiğini doğrulayın. Bağ süresi kaçırılırsa ürün işçisini durdurun. Platform ekibi yeni `check` nesliyle denetimleri ve etkinleştirmeyi tekrarlar. Açılmadan önce belirsiz işleri [uzlaştırın](operations.md).
 
 - **Yenileme öncesi** istemci sertifikasının, bağın ve belirtecin en erken sona erme zamanını izle. Yenileme sorumlusu ve alarm süresi üzerinde anlaş. Yönetim paneli HTTPS sertifikalarının yenilenmesi ürün mTLS kimliğini yenilemez.
 - **Geçişte** platform yeni kayıt ve parmak izini doğrular. Ürün yeni paketi ayrı bir dizinde hazırlar. Yeni bağlantılarda bütün paketi birlikte kullan, önceki bağlantı havuzunu kapat. Sertifika değişen gerçek sağlayıcı yolunda kontrollü durdurma ve eşgüdümlü yeniden yayın planla. SES üretiminde önceki eşleşme yalnız aynı onayla yürütülen `check` geçişinde, önceki bağın kalan süresini aşmadan en fazla 15 dakika tutulabilir. Etkin bağ eski çifti kabul etmez. Sadece anahtarı yenilerken de geçici çakışma varsayma.

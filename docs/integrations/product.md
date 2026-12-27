@@ -69,7 +69,7 @@ HodeConnect deposunda `pnpm test:integration` ile istemci ve API sözleşmesini 
 
 `Idempotency-Key` için örneğin 24 rastgele baytı dolgusuz base64url ile kodla. Anahtar 16–96 karakter olmalı ve yalnız `A-Z a-z 0-9 _ -` içermeli. E-posta, iş numarası veya kod kullanma. `reference` ayrı bir ilişkilendirme alanıdır. Tekilleştirme anahtarını buraya kopyalama. Tekilleştirme veya erişim kontrolü için kullanma. Şifreli gövdeyi sadece yetkili işçi okuyabilsin. [Makbuz kontrolü](operations.md#kayıp-makbuzun-doğrulanması) için gerekli eşlemeyi önceden kaydet. İçeriği tutma ihtiyacı veya izin verilen saklama süresi bittiğinde temizle. Gönderim süresi dolduktan sonra yalnız uzlaştırma yap. Anahtar ve sonuç eşleşmesini tekrarları engelleyecek süre boyunca koru.
 
-**Makbuz** için niyet için `sub_` kimliğini ve `selection` kararını sakla. Makbuz gönderici profilini verir. Belirli bir adres gerekiyorsa keşiften seçip hem `sender.profile` hem `sender.address` alanını özgün istekte sakla. Varsayılanlar teknik doğrulama ile kabul arasında değişebilir. Her `recipients` satırındaki `role` ve `index` çiftini istek dizisiyle, `messageId` değerini alıcı kaydıyla eşleştir. Sonraki tekrar ve sorgular ilk makbuzu döndürür. Yeni mesaj durumunu daha eski bir makbuzla ezme.
+**Makbuzda** her niyetin `sub_` kimliğini ve `selection` kararını sakla. Makbuz gönderici profilini verir. Belirli bir adres gerekiyorsa keşiften seçip hem `sender.profile` hem `sender.address` alanını özgün istekte sakla. Varsayılanlar teknik doğrulama ile kabul arasında değişebilir. Her `recipients` satırındaki `role` ve `index` çiftini istek dizisiyle, `messageId` değerini alıcı kaydıyla eşleştir. Aynı anahtar ve gövdeyle tekrar gönderim ve niyet sorgusu, kayıt saklandığı sürece ilk makbuzu döndürür. Yeni mesaj durumunu daha eski bir makbuzla ezme.
 
 ### Başarılı akış ve çökmeden dönüş
 
@@ -82,8 +82,10 @@ HodeConnect deposunda `pnpm test:integration` ile istemci ve API sözleşmesini 
 işçi
     zamanı gelen tek niyeti süreli kilit ve sürümle al
     yeni gönderim için izin, iptal, hedef, bayrak ve süreyi yeniden denetle
-    deneme kaydını kalıcılaştır, veritabanı işlemini kapat
-    kayıtlı anahtar ve gövdeyle POST yap
+    kilit sürümünü kaydet ve veritabanı işlemini kapat
+    önceki denemenin sonucu belirsizse önce niyet sorgusuyla uzlaştır
+    yeni denemeye izin varsa yetkiyi, iptali ve kilit sürümünü kontrol edip denemeyi kalıcılaştır
+    yalnız izin verilen gönderimde kayıtlı anahtar ve gövdeyle POST yap
     yanıtı doğrula, kilit sürümünü tekrar denetle
     tek işlemde mesaj eşlemelerini ve sonucu yaz, varsa bekleyen iptali koru
 ```
