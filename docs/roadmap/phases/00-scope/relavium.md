@@ -2,6 +2,8 @@
 
 **22 December 2026 · Product and platform owners · Active · Local self-review.** Offline requirements and schema comparison on HodeConnect [4e8769e](https://github.com/HodeTech/HodeConnect/commit/4e8769e141cc0029605d08d69b1ac1204ecb4c3f) plus this change. Portal inputs were the local ADR-0013, `docs/reference/hodemail.md` and the P02, P06–P12 plans on top of [4d72c00](https://github.com/HodeTech/relavium-portal/commit/4d72c00df56228ddb22ab8007dfa1a56b3199d0a). The Portal mail profile was still uncommitted. Record immutable producer and consumer revisions together before qualifying a binding.
 
+**27 December 2026 · M0-01 clarification.** This is a historical field comparison. The versions below identify old template revisions. The [current integration](../../../integrations/product.md) supports direct content or a product-defined schema. The product owns the CLI warning, time bounds, billing values and tests. See the [paired client checks](../04f-fleet/review-7.md#birleşmiş-sürüm) for the later evidence.
+
 ## Scope
 
 The [inventory](../../../roadmap/relavium.md) distinguishes the local pilot fields from product requirements. [S01](../../../integrations/identity.md) lacks the requested lifetime and CLI distinction in its copy. [S02](../../../integrations/billing.md) v2 omits expected USD. Rewriting a published revision would invalidate prior contracts. [Proposed revisions](../../../../contracts/proposals/relavium.yaml) are isolated from [OpenAPI](../../../../contracts/openapi.yaml), discovery and dispatch. [Catalog review](../../../decisions/0002-product-templates.md) covers branding, grant separation, alternatives and the old-reader migration.

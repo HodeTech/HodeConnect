@@ -2,7 +2,7 @@
 
 [Entegrasyon standardı](README.md) · [v2 OpenAPI](../../contracts/v2.openapi.json)
 
-Kapsamı doğrulayın. Her ileti için tek içerik kaynağı seçin.
+Kapsamı doğrulayın. Her ileti için tek içerik kaynağı seçin. Şablonun HodeConnect’te saklanması iş kurallarını taşımaz. Örneğin bir tarih alanının tanımlanan biçime uyması, o tarihin kullanıcının doğru yenileme günü olduğunu göstermez. İş değerini ürününüzde doğrulayın. Yeni bildirim türü için merkezi bir şablon tanımı veya HodeConnect dağıtımı gerekmez.
 
 | Kullanım | İlk adım |
 | --- | --- |

@@ -1,15 +1,25 @@
-# M5 · Provider portability
+# M5 · İkinci e-posta sağlayıcısı ve rota geçişi
 
-**Entry.** Adapter fixtures may start after M2. A live change requires M4 evidence, budget, eligible recipient audience and approval for the new processor.
+**27 Aralık 2026 · PR #7 sonrası plan incelemesi · Platform ve operasyon.** [Karar 0021](../../../decisions/0021-transport-boundary.md) uyarınca bir ürünün e-posta sağlayıcısını değiştirmek, ürünün iş kodunu veya [REST v2](../../../integrations/v2.md) isteklerini değiştirmemeli. İkinci aday Zoho CPaaS. Sağlayıcıyı ve teknik yetenekleri HodeConnect doğrular. Uygulama, alıcının uygunluğunu ve ileti içeriğini yönetmeye devam eder.
 
-| ID | State | Deliverable and proof | Cases | Record or dependency |
+**Başlangıç.** [M4d’nin sentetik rota geçişini](../04d-application-access/providers.md) ve [M4f’nin imzalı yetki yenilemesini](../04f-fleet/renewal.md) temel alın. M2 sonrasında çevrimdışı adaptör ve karşılaştırma çalışması yapılabilir. Gerçek geçiş için M4 kabulü, ilgili M4f ağ ve kimlik kanıtları, yeni veri işleyene ilişkin karar, gönderici sahipliği, fiyat ve harcama onayı gerekir. Mevcut SES yetkisi ikinci sağlayıcıya geçmez.
+
+| Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
 | --- | --- | --- | --- | --- |
-| M5-01 | planned | Implement Zoho CPaaS behind ProviderPort. Check regional settings, consent, content retention, declared capability, error classification and supported categories. | T19 | [Provider comparison](../../../providers.md) |
-| M5-02 | planned | Verify original webhook representation, signing identity, time window, bounded batch parsing, replay detection, credential overlap and destination isolation. Run the common fake-provider suite. | T08, T10 | [Intake policy](../../../engineering/security.md) |
-| M5-03 | planned | Qualify the [M4d-08 versioned route and mapping history](../04d-application-access/providers.md) against the second real provider. Preflight holds and templates, migrate only new intents, compare small independent cohorts and ingest late evidence from the old route. | T18, T19 | [Binding contract](../../../runbooks/ses-qualification.md) |
+| M5-01 | planned | Zoho CPaaS adaptörünü ortak taşıma arayüzüne bağla. Her rota sürümü için kimlik, bölge, gönderen, saklama, izleme, kapasite, maliyet ve yetenekleri kaydet. Aynı doğrudan ve yönetilen içeriklerle karşılaştır. | T06, T07, T19, T84, T102 | [Sağlayıcı arayüzü](../../../../contracts/provider.ts) |
+| M5-02 | planned | Sağlayıcıdan gelen olayları doğrula, alıcı ve denemeyle eşleştir. Yinelenen, erken, gecikmiş ve karışık toplu olayları ayır. Eksik kanıtı, kuyruk yaşını, anahtar devrini ve geri bildirim kesintisini sına. | T08, T10, T15, T103 | [Geri bildirim](../../../../src/storage/feedback.ts) |
+| M5-03 | planned | Panelde uygulama, ortam ve izinli profil için rota farkını göster. Yeni niyetlerin kontrollü geçişini, eski rota kanıtlarını, maliyet uzlaştırmasını ve ters yönde geçişi doğrula. | T06, T18, T19, T92, T104 | [Rota ve geçiş](../../../providers.md) |
 
-**Exit.** Record a planned cutover and reversal on an approved test audience, a late former-provider bounce, evidence continuity and zero duplicate handoffs.
+## Tasarım ve inceleme sonucu
 
-**Stop and recovery.** Return future admissions to the last eligible binding. Preserve old credentials for intake only and drain or adjudicate all pinned work.
+1. **Yetenek eşitliği.** Sağlayıcı [Send Email](https://www.zoho.com/cpaas/help/api/email-sending.html) çağrısını adaptör yapar. Uygulama isteğine sağlayıcı, hesap, API anahtarı veya sağlayıcı şablon kimliği eklenmez. Gönderici, yanıt adresi, metin/HTML, görünür alıcılar, gizli kopyalar, ekler ve abonelik başlıklarını ayrı sınayın. Bir denemede tek zarf alıcısını ve görünürlüğü birlikte sağlayamayan rotada ilgili seçeneği kapatın. Desteklenmeyen içeriği atmayın. İzinleri iş anahtarından çıkarmayın.
+2. **Üç farklı kimlik.** Deneme, sağlayıcı makbuzu ve [webhook isteği](https://www.zoho.com/cpaas/help/webhooks.html) ayrı izlenir. Sağlayıcının tanımladığı imzalı gösterimi, zaman sınırını ve ilgili Agent bağını doğrulayın. Kalıcı kayıttan sonra alındı bildirin. Taşıma tekrarında aynı olay ikinci maliyet veya engel üretmez. Eşleşmeyen kayıt karantinaya alınır. Sağlayıcı bildirimi için gerekirse ayrı, sınırlı giriş tasarlayın. Ürün API’si ve panel özel ağda kalır.
+3. **Geçiş birimi.** Bugünkü [rota bağı](../../../../src/messaging/submission.ts) uygulama ayarlarına bağlıdır. Profil bazında bağımsız geçişten önce değişmeyen profillerin kuyruktaki işlerini koruduğunuzu kanıtlayın. Gerekirse kapsamı boşaltıp uzlaştırın. Eski işler kabul edildikleri rotada tamamlanır veya durur. Belirsiz iş yeni sağlayıcıya taşınmaz. DNS hazırlığını rota seçiminden ayırın. Alan adı ve posta kutusu MX kayıtlarını otomatik değiştirmeyin.
 
-[Phase tracker](../../README.md) · [Acceptance cases](../../acceptance.md) · [Change record template](../../../engineering/change-template.md)
+**İşletim görünümü.** Yöneticiye seçili kapsamı, etkin ve önerilen rotayı, etkilenen profilleri, eksik yetenekleri, maliyet farkını ve eski rotadaki bekleyen işleri birlikte gösterin. Eksik veri varsa maliyeti sıfır göstermeyin. Bağlantı denemesi, yeni sürümü etkinleştirme ve geri dönüş ayrı işlemlerdir.
+
+**Çıkış.** [Sağlayıcı testlerini](../../../../test/provider.test.ts) iki bağımsız kapsam ve her iki yönde geçişle genişletin. Bir kapsam eski rotada kalırken diğerinde yeni niyetleri taşıyın. Gönderim sayısı, belirsiz sonuç, geç olay, engel, gecikme ve ücreti uzlaştırın. Bildirim kaybında alarm ve durdurmayı kanıtlayın. Sentetik sonuçla canlı uygunluk vermeyin.
+
+**Durdurma ve dönüş.** Adayın yeni kabulünü durdurun. Yalnız yeni niyetlerde son uygun rotaya yeni sürümle dönün. Eski olay okuyucusunu ve maliyet geçmişini koruyun. İki rotanın da uygunluğu belirsizse gönderimi bekletin. Yetki ve geri dönüşü [yayın kaydına](../../../runbooks/product-release.md) ekleyin.
+
+[Yol haritası](../../README.md) · [Kabul](../../acceptance.md#ortak-taşıma-kabulü) · [Değişiklik kaydı](../../../engineering/change-template.md)

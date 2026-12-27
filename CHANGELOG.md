@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 27 December 2026 · M5–M8 planning review
+
+- M5-01…03, M6-01…04, M6-06, M6-08, M7-01…03 and M8-01…03 · [Decision 0021](docs/decisions/0021-transport-boundary.md) assigns content, eligibility, campaigns and conversations to the integrating product. [Updated plans](docs/roadmap/README.md#fazlar) cover transport and routing with [15 planned checks](docs/roadmap/acceptance.md#ortak-taşıma-kabulü). M7 depends on M4 and the cancellation evidence in M6-06. No API, runtime, permission or deployment change.
+
 ### 27 December 2026 · PR #7 merged
 
 - M4e-01…17 and M4f-01…16 · [Merged into main](docs/roadmap/acceptance.md#pr-7-merge) at `ca590d1`. [Two product clients and the Linux image](docs/roadmap/phases/04f-fleet/review-7.md#birleşmiş-sürüm) passed isolated checks. Refresh the client revision and any source archive digest. The product OpenAPI digest is unchanged from `5380b20`. [Installation and live sending](docs/runbooks/product-release.md) remain pending.

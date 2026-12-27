@@ -14,6 +14,10 @@
 
 [PR #6 yönetim yayını](roadmap/acceptance.md#pr-6-merge-and-manual-management) panel ve kapalı taslakları kapsar. [Sıradaki işler](roadmap/README.md#sıradaki-işler) ürün depolarında sürüm sabitleme, ilk ürün kararı ve gerçek ortamda yapılacak doğrulamalardır.
 
+## Ürün ve platform sorumlulukları
+
+[Karar 0021](decisions/0021-transport-boundary.md) · [Ürün ve platform testleri](integrations/product.md#karar-ve-test-sahipliği) · [M5 sağlayıcı geçişi](roadmap/phases/05-portability/README.md) · [M6 ortak iletim](roadmap/phases/06-service-mail/README.md) · [M7 ticari trafik](roadmap/phases/07-campaigns/README.md) · [M8 gelen ileti](roadmap/phases/08-conversations/README.md)
+
 ## M4c personel paneli ve kurulum
 
 [Paneli dene](runbooks/staff.md#yalıtılmış-panel-denemesi) · [Kalıcı hesap ve kimlik](roadmap/phases/04c-platform/access.md) · [Kullanıcı deneyimi](roadmap/phases/04c-platform/experience.md) · [Hetzner ve yayın](roadmap/phases/04c-platform/delivery.md) · [Kabul ölçütleri](roadmap/acceptance.md#m4c-plan)

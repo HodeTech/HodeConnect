@@ -2,27 +2,28 @@
 
 **Private staff platform.** [Decision 0015](decisions/0015-staff-platform.md) compares the current loopback process and the [M4c](roadmap/phases/04c-platform/README.md) implementation with separate staff identity, environment boundaries and an independently promoted release.
 
-For the current PostgreSQL job, pull feed, worker loops and handoff guarantees see [queue and worker](engineering/queue-worker.md). [M2c](roadmap/phases/02c-catalog/README.md) binds the accepted message to a scoped [catalog](engineering/catalog.md) before SES qualification and rollout.
+For the current PostgreSQL job, pull feed, worker loops and handoff guarantees see [queue and worker](engineering/queue-worker.md). [Decision 0021](decisions/0021-transport-boundary.md) separates product decisions from transport. Admission accepts either direct content or an authorized template from the scoped [library](integrations/template-library.md). The [earlier catalog](engineering/catalog.md) describes historical work.
 
 **Product boundaries.** The [six responsibilities](engineering/product-architecture.md) govern code ownership, authority and versioning. See [runtime modules](decisions/0004-module-boundaries.md) and [telemetry](engineering/observability.md).
 
-**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The [private rehearsal](runbooks/private.md) separates API, dispatch and intake. It exercises route leases, shared cost reservations and evidence settlement against a local database. The [scoped template API](integrations/template-library.md) already supports versioned editing and preview. The [isolated alert route](runbooks/rollout.md) has only synthetic evidence. [Local staff sessions](runbooks/staff.md) exercise redacted lookup, template changes and fixture invoice reconciliation. A hosted controller, broader policy management API, independent staff identity, provider-side deduplication and real invoices remain open. The public application boundary is [HTTP](application-api.md). Use the [provider port](../contracts/provider.ts) only inside HodeConnect. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
+**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The [private rehearsal](runbooks/private.md) separates API, dispatch and intake. It exercises route leases, shared cost reservations and evidence settlement against a local database. The [scoped template API](integrations/template-library.md) already supports versioned editing and preview. The [isolated alert route](runbooks/rollout.md) has only synthetic evidence. [Local staff sessions](runbooks/staff.md) exercise redacted lookup, template changes and fixture invoice reconciliation. The [management installation](roadmap/acceptance.md#pr-6-merge-and-manual-management) and [product activation](runbooks/product-release.md) have separate approvals. Provider-side deduplication and real invoice reconciliation require independent evidence. Products use [private HTTPS](integrations/network.md). Use the [provider port](../contracts/provider.ts) only inside HodeConnect. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
 
 ```mermaid
 flowchart LR
   App[Product outbox] --> API[Application API]
-  API --> DB[(PostgreSQL ledger and due work)]
-  Admin[Future private console] -.-> Control[Future policy and audit API]
-  Control -.-> DB
-  Admin -.-> Library[Template library API]
-  Staff[Local staff server] --> Library
+  API --> Content[Direct content or authorized template]
+  Content --> DB[(PostgreSQL ledger and due work)]
+  Staff[Private staff portal] --> Control[Policy and audit]
+  Control --> DB
+  Staff --> Library[Template library API]
+  Content -->|Managed only| Library
   Staff --> Operator[Private pause and revoke]
   Operator --> DB
   Staff --> Reports[Scoped read-only reporting]
   Reports --> DB
   Library --> DB
   DB --> W[Dispatch workers]
-  W --> R[Template renderer and policy]
+  W --> R[Delivery policy and envelope checks]
   R --> Adapter[Bound provider adapter]
   Adapter --> SES[Amazon SES]
   Adapter -. future .-> Zoho[Zoho CPaaS]
@@ -47,7 +48,7 @@ See [product mail and versioned brand profiles](decisions/0002-product-templates
 
 ## Records and invariants
 
-Scope every business record to organization, project, application and environment or an explicit, separately authorized ancestor. Require scoped foreign keys, database row policies, service authorization and tests for cross-scope references. A route may reference a shared provider account through an explicit binding. Never join by vendor ID alone.
+Scope every transport record to organization, project, application and environment or an explicit, separately authorized ancestor. Require scoped foreign keys, database row policies, service authorization and tests for cross-scope references. A route may reference a shared provider account through an explicit binding. Never join by vendor ID alone.
 
 | Record | Durable facts and invariants |
 | --- | --- |
@@ -56,11 +57,11 @@ Scope every business record to organization, project, application and environmen
 | Domain, sender, reply profile | Verified ownership, DNS evidence, provider account and region, status, From and reply mapping, review and recheck times. Suspend on verification loss. |
 | Template revision | Explicit full owner scope, copy permission, immutable localized source, variable schema, renderer digest, link policy, purpose, sensitivity, expiry, approver. A new revision cannot alter queued content. |
 | Provider binding and route revision | Adapter version, account, region, secret reference, capability evidence, allowed sender and class, limits and status. Record history and a rollback target. |
-| Message and idempotency record | Unique scope + key, keyed fingerprint, opaque ID, approved profile and template snapshots, due and expiry, protected recipient reference, revision, state. One recipient per row. [An authorized alert](decisions/0010-scoped-submission.md) can create multiple rows in one transaction. |
+| Message and idempotency record | Unique scope + key, keyed fingerprint, opaque ID, authorized profile, content selection, due and expiry, protected recipient reference, revision, state. One delivery per recipient. A [multi-recipient submission](integrations/v2.md) has one admission receipt. |
 | Payload vault | Separately encrypted recipient and personalization with a per-message lifecycle. Work queues contain the ID only. Keep encryption keys away from operators. |
 | Work, attempt, reservation | Unique message + sequence, lease owner, fencing generation, frozen route, quota and cost hold, request correlation, receipt, resolution. At most one unresolved handoff. |
 | Feedback inbox, event journal | Scoped source ID + event key + item index, evidence time, ingestion time, correlation and disposition. Unique event per projection revision. Append corrections, preserve history. |
-| Preference and suppression | Keyed recipient lookup and explicit scope, category, reason, source, evidence ID, effective time, review/expiry and override authority. |
+| Delivery restriction | Keyed recipient lookup, scope, source, evidence, effective time and review authority. Products retain recipient preferences and request cancellation of affected intents. |
 | Usage ledger and audit | Unique metered unit per attempt and tariff revision, immutable corrections, operator action, actor, scope and reason. Avoid addresses, URLs and raw provider bodies. |
 
 The admission transaction claims the key, checks capacity, writes the intent and encrypted payload if needed, appends a first event and schedules work. A pre-existing suppression can return a durable suppressed receipt with no body stored. No send occurs in this transaction. Workers claim due work with short row locks and renewable leases. Never hold database locks during network calls. Candidate indexes cover scoped key, due time and priority, lease expiry, route/receipt, event cursor and recipient lookup.
@@ -95,7 +96,7 @@ stateDiagram-v2
 
 The diagram shows common paths. The following rules also cover direct feedback, races and exceptions.
 
-1. **Before handoff.** Resolve and render the approved snapshot, validate the encoded size, then recheck expiry, application generation, current permission, sender verification, route, suppression, consent and capacity in the dispatch transaction. An explicit withdrawal or permanent incompatibility ends in failed or suppressed. A pause or transient capacity shortage holds eligible work until expiry. All undispatched states can expire, cancel or become suppressed. Cancellation and dispatch serialize on the same row.
+1. **Before handoff.** Check the prepared envelope, encoded size, expiry, application generation, current permission, sender, route, delivery restrictions, cancellation and capacity. The product checks eligibility before requesting delivery and signals changes with cancellation. There is no transaction shared with its preference store. An explicit withdrawal or permanent incompatibility ends in failed or suppressed. A pause or transient capacity shortage holds eligible work until expiry. All undispatched states can expire, cancel or become suppressed. Cancellation and dispatch serialize on the same row.
 2. **Commit a single attempt.** Reserve rate and budget atomically before transmission. Fence a stale worker at handoff. Persist dispatching before invoking the network. Transport, SDK, proxy and job-level retries must not independently replay a send. A lapsed route lease requires a newly authorized epoch. If the process crashes after the transaction, treat it as unknown even if the network might never have been called. Isolate an old sender before resolving a disputed attempt.
 3. **Proven negative.** Release a hold only against evidence the provider did not accept the message. Retry transient failures on the same approved route with bounded exponential backoff, jitter and provider delay. Allow up to three provider calls for normal mail and two for authentication. A proven pre-send refusal preserves provider retries and still consumes pacing. Clip retries to the deadline. A definitive refusal ends in `failed` before the deadline or `expired` at or after it. Capacity shortage leaves the job waiting until capacity returns or the original deadline expires. A subsequent attempt gets a new ID. A route change requires the [cutover procedure](providers.md).
 4. **Ambiguous outcome.** Timeout, process failure, partial write, an undocumented 5xx response or unreadable receipt moves to unknown. Block replay and automatic failover. Keep the reservation, poll only supported lookups and correlate later evidence. Missing logs or an expired deadline never prove a negative. Flag unresolved items for review. An explicit new user challenge requires product-side invalidation of the old code and a new intent. It never reuses expired material.
@@ -106,10 +107,10 @@ The diagram shows common paths. The following rules also cover direct feedback, 
 ## Scheduling and capacity
 
 - Separate authentication, alerts and normal mail. Reserve capacity for short deadlines and use weighted fairness per project. Campaigns eventually use their own limited pool. Keep the product's time-sensitive outbox independent of reporting jobs.
-- Enforce concurrent, per-second, rolling 24-hour and monthly limits at the tightest application, organization, sender and provider scope. Use a single atomic admission budget across workers. Check provider quotas before opening traffic. Back off on throttling. A paused project cannot exhaust healthy projects' worker slots.
+- Apply shared technical limits for concurrency, rate, rolling volume and provider spend. [Product usage quotas](roadmap/phases/04e-messaging/usage.md) are optional and start disabled. Preserve atomic admission and dispatch accounting. Check provider quotas before opening traffic. Back off on throttling. A paused project cannot exhaust healthy projects' worker slots.
 - Example demand for four projects at 10,000 messages per month combined averages under one message per minute. A simultaneous launch of 200 sign-ins over 20 seconds needs at least 10 handoffs/second before retries. Measure bursts independently. For a 30-second queue target and 5-second processing reserve, a 10/second route can clear at most 250 pending messages without new arrivals. Shed work before codes become stale.
 - Start with a durable PostgreSQL work table and outbox. A future message broker transports references, never the only copy of a job. Introduce one after measuring lock contention or sustained backlog. Do not require cross-region orchestration for the pilot.
 
 ## Trust boundaries and operating modes
 
-Keep development offline with a fake clock, template fixtures and deterministic provider outcomes. A vendor sandbox still transmits data externally. Use it only in a separately approved integration environment. Production must reject test identities, sample domains, unreviewed templates and cross-environment keys. On recovery disable dispatch by default. The [operations guide](operations.md) defines retention, restoration, monitoring and emergency stops.
+Keep development offline with a fake clock, template fixtures and deterministic provider outcomes. A vendor sandbox still transmits data externally. Use it only in a separately approved integration environment. Production must reject test identities, sample domains, unpublished managed templates and cross-environment keys. On recovery disable dispatch by default. The [operations guide](operations.md) defines retention, restoration, monitoring and emergency stops.
