@@ -6,8 +6,8 @@
 
 | Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
 | --- | --- | --- | --- | --- |
-| M5-01 | planned | Zoho CPaaS adaptörünü ortak taşıma arayüzüne bağla. Her rota sürümü için kimlik, bölge, gönderen, saklama, izleme, kapasite, maliyet ve yetenekleri kaydet. Aynı doğrudan ve yönetilen içeriklerle karşılaştır. | T06, T07, T19, T84, T102 | [Sağlayıcı arayüzü](../../../../contracts/provider.ts) |
-| M5-02 | planned | Sağlayıcıdan gelen olayları doğrula, alıcı ve denemeyle eşleştir. Yinelenen, erken, gecikmiş ve karışık toplu olayları ayır. Eksik kanıtı, kuyruk yaşını, anahtar devrini ve geri bildirim kesintisini sına. | T08, T10, T15, T103 | [Geri bildirim](../../../../src/storage/feedback.ts) |
+| M5-01 | active | Zoho CPaaS adaptörünü ortak taşıma arayüzüne bağla. Her rota sürümü için kimlik, bölge, gönderen, saklama, izleme, kapasite, maliyet ve yetenekleri kaydet. Aynı doğrudan ve yönetilen içeriklerle karşılaştır. | T06, T07, T19, T84, T102 | [Adaptör](implementation.md) |
+| M5-02 | active | Sağlayıcıdan gelen olayları doğrula, alıcı ve denemeyle eşleştir. Yinelenen, erken, gecikmiş ve karışık toplu olayları ayır. Eksik kanıtı, kuyruk yaşını, anahtar devrini ve geri bildirim kesintisini sına. | T08, T10, T15, T103 | [İmzalı olaylar](implementation.md) |
 | M5-03 | planned | Panelde uygulama, ortam ve izinli profil için rota farkını göster. Yeni niyetlerin kontrollü geçişini, eski rota kanıtlarını, maliyet uzlaştırmasını ve ters yönde geçişi doğrula. | T06, T18, T19, T92, T104 | [Rota ve geçiş](../../../providers.md) |
 
 ## Tasarım ve inceleme sonucu

@@ -1,0 +1,73 @@
+import { createServer } from "node:https";
+import type { IncomingMessage } from "node:http";
+import {
+  verifyBatch,
+  webhookLimit,
+  type Agent,
+  type Rotation,
+  type EvidenceBatch,
+} from "./events.js";
+
+async function receive(
+  req: IncomingMessage,
+  agent: Agent,
+  keys: Rotation,
+  commit: (batch: EvidenceBatch) => Promise<void>,
+) {
+  if (req.url !== "/events" || req.method !== "POST") return 404;
+  if (
+    req.headers["content-encoding"] !== undefined ||
+    req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !==
+      "application/json"
+  )
+    return 415;
+  const signatures = req.headersDistinct["producer-signature"];
+  if (signatures?.length !== 1) return 401;
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > webhookLimit) return 413;
+    chunks.push(chunk);
+  }
+  const verified = verifyBatch(
+    {
+      transport: "https",
+      headers: { "producer-signature": signatures[0]! },
+      raw: Buffer.concat(chunks),
+    },
+    agent,
+    keys,
+  );
+  if (!verified) return 401;
+  await commit(verified);
+  return 200;
+}
+
+// One Agent per listener. No shared API routes, request logging or payload echoes.
+export function webhookServer(
+  tls: { key: Buffer; cert: Buffer },
+  agent: Agent,
+  keys: Rotation,
+  commit: (batch: EvidenceBatch) => Promise<void>,
+) {
+  const server = createServer(
+    {
+      ...tls,
+      minVersion: "TLSv1.2",
+      maxHeaderSize: 8192,
+      headersTimeout: 5000,
+      requestTimeout: 10000,
+      connectionsCheckingInterval: 1000,
+    },
+    async (req, res) => {
+      const status = await receive(req, agent, keys, commit).catch(() => 503);
+      res
+        .writeHead(status, { Connection: "close", "Cache-Control": "no-store" })
+        .end();
+    },
+  );
+  server.maxConnections = 32;
+  server.setTimeout(10000);
+  return server;
+}

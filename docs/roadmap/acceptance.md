@@ -574,3 +574,7 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözlenen sonucu, eksik kanıtı ve [geri dönüşü](../engineering/change-template.md) kaydedin. Ürün içi doğrulamaların sonucunu ürün deposundaki kanıta bağlayın. Platform testlerine gerçek ürün verisi veya ürüne özel kabul kuralları eklemeyin.
 
 **Plan denetimi · 27 Aralık 2026 · Codex.** `development` üzerinde `4348417` tabanı ve bu belge değişiklikleri. Yerel macOS arm64, Node 22.23.1 ve geçici Docker PostgreSQL ile `pnpm verify` çalıştırıldı. Mevcut 298 servis ve 10 araç testi geçti. `pnpm docs:change --base origin/main` ile görev, senaryo, sözleşme ve bağlantı denetimi yapıldı. Bu sonuçlar M5–M8 özelliklerini gerçekleştirmez. Yeni sağlayıcı, ürün CI’ları, saha, ücret ve gerçek kullanıcı kabulü bu incelemenin dışında. Plan geri alınırsa görev kimliklerini, bağımlılıkları, [kararı](../decisions/0021-transport-boundary.md) ve bu senaryoları birlikte güncelleyin. Şema veya çalışan kurulum değişmedi.
+
+## M5 yerel kanıtı
+
+27 Aralık 2026 · Codex · M5-01 ve M5-02 · T102 ve T103 için [taşıma ve imza testleri](phases/05-portability/implementation.md) yerelde geçti. Kalıcı etki ve iki kapsamlı geçiş ayrıca doğrulanacak. Gerçek sağlayıcı onayı verilmedi.

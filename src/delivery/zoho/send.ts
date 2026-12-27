@@ -1,0 +1,239 @@
+import { request } from "node:https";
+import { Readable } from "node:stream";
+import { z } from "zod";
+import type {
+  ProviderFeatures,
+  ProviderPort,
+  Incoming,
+  Mailbox,
+  RenderedMail,
+  DispatchResult,
+} from "../../../contracts/provider.js";
+import { features } from "../features.js";
+import { decode } from "../../shared/json.js";
+import { header } from "../../messaging/settings.js";
+import {
+  attempt,
+  identifier,
+  normalized,
+  verifyBatch,
+  type Rotation,
+} from "./events.js";
+
+// An approved candidate is supplied by the server. Secret material is
+// process-local and never part of the revision, request or queue.
+export const zohoRoute = z.strictObject({
+  agent: identifier,
+  revision: z.int().positive(),
+  region: z.literal("com"),
+  senders: z.array(z.email().max(254)).min(1),
+  reply: z.email().max(254).optional(),
+  tracking: z.literal("disabled"),
+  savedContent: z.literal(false),
+  retentionDays: z.int().nonnegative(),
+  feedback: z.literal("signed"),
+  second: z.int().positive(),
+  day: z.int().positive(),
+  tariff: z.strictObject({
+    revision: identifier,
+    currency: z.literal("USD"),
+    recipientMicros: z.int().positive(),
+    kibMicros: z.int().nonnegative(),
+  }),
+  expiresAt: z.iso.datetime(),
+});
+export type ZohoRoute = z.infer<typeof zohoRoute>;
+export const zohoFeatures: ProviderFeatures = {
+  ...features,
+  purposes: ["transactional"],
+  events: ["delivered", "hard_bounce", "soft_bounce", "complaint"],
+};
+const mailbox = (b: Mailbox) => ({
+  address: b.address,
+  ...(b.displayName !== undefined && { name: b.displayName }),
+});
+function valid(b: Mailbox) {
+  return (
+    b.address.length <= 254 &&
+    z.email().safeParse(b.address).success &&
+    (b.displayName === undefined || header.safeParse(b.displayName).success)
+  );
+}
+export function composeZoho(mail: RenderedMail, route: ZohoRoute, now: number) {
+  const v = mail.version2;
+  if (
+    !v ||
+    mail.tracking !== "disabled" ||
+    mail.purpose !== "transactional" ||
+    !(Date.parse(mail.expiresAt) > now && Date.parse(route.expiresAt) > now) ||
+    !attempt.safeParse(mail.attemptId).success ||
+    !header.safeParse(mail.subject).success ||
+    !valid(mail.from) ||
+    !route.senders.includes(mail.from.address) ||
+    !valid(mail.to) ||
+    (mail.replyTo &&
+      (!valid(mail.replyTo) || mail.replyTo.address !== route.reply)) ||
+    mail.visible ||
+    v.extraTo.length ||
+    v.files.length ||
+    v.unsubscribe !== undefined ||
+    !["text", "html", "both"].includes(v.parts) ||
+    (v.parts !== "html") !== !!mail.text ||
+    (v.parts !== "text") !== !!mail.html
+  )
+    return;
+  const body = JSON.stringify({
+    from: mailbox(mail.from),
+    to: [{ email_address: mailbox(mail.to) }],
+    ...(mail.replyTo && { reply_to: [mailbox(mail.replyTo)] }),
+    client_reference: mail.attemptId,
+    subject: mail.subject,
+    ...(mail.text && { textbody: mail.text }),
+    ...(mail.html && { htmlbody: mail.html }),
+    track_opens: false,
+    track_clicks: false,
+  });
+  if (Buffer.byteLength(body) <= zohoFeatures.maxEncodedBytes) return body;
+}
+
+const success = z.object({
+  request_id: identifier,
+  message: z.literal("OK"),
+  data: z.tuple([
+    z.object({
+      code: z.literal("EM_104"),
+      message: z.literal("OK"),
+      additional_info: z.tuple([
+        z.object({
+          to: z.object({
+            email_address: z.object({ address: z.email().optional() }),
+          }),
+        }),
+      ]),
+    }),
+  ]),
+});
+const invalid = z.strictObject({
+  message: z.literal("error"),
+  data: z.strictObject({
+    error_code: z.literal("TM_3004"),
+    message: z.string().optional(),
+  }),
+});
+const ambiguous = { outcome: "unknown", reason: "ambiguous_response" } as const;
+async function result(res: Response, to: string): Promise<DispatchResult> {
+  if (!res.body) return ambiguous;
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > 16384) return ambiguous;
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel();
+  }
+  const value = decode(Buffer.concat(chunks));
+  if (res.status === 400 && invalid.safeParse(value).success)
+    return { outcome: "not_accepted", reason: "invalid_content" };
+  const ok = success.safeParse(value);
+  if (res.status !== 201 || !ok.success) return ambiguous;
+  const address = ok.data.data[0].additional_info[0].to.email_address.address;
+  return address !== undefined && address !== to
+    ? ambiguous
+    : { outcome: "accepted", receiptId: ok.data.request_id };
+}
+
+type Post = (body: string, signal: AbortSignal) => Promise<Response>;
+export class ZohoTransport implements ProviderPort {
+  readonly features = zohoFeatures;
+  readonly #route: ZohoRoute;
+  readonly #post: Post;
+  readonly #keys: Rotation | undefined;
+  constructor(route: ZohoRoute, post: Post, keys?: Rotation) {
+    this.#route = zohoRoute.parse(route);
+    this.#post = post;
+    this.#keys = keys;
+  }
+  // No ambient key or implicit live client, and no caller-selected URLs.
+  static sender(route: ZohoRoute, apiKey: string) {
+    if (!/^[!-~]{1,1024}$/.test(apiKey))
+      throw new Error("Invalid Agent credential");
+    return new ZohoTransport(
+      route,
+      (body, signal) =>
+        new Promise((resolve, reject) => {
+          // Exactly one request. No redirect, SDK retry or multiplexed retry.
+          const req = request(
+            "https://cpaas.zoho.com/v1.1/email",
+            {
+              method: "POST",
+              agent: false,
+              signal,
+              headers: {
+                "content-type": "application/json",
+                "content-length": Buffer.byteLength(body),
+                authorization: "Zoho-enczapikey " + apiKey,
+              },
+            },
+            (res) => {
+              if (res.statusCode !== 201 && res.statusCode !== 400) {
+                res.destroy();
+                resolve(new Response(null, { status: 502 }));
+                return;
+              }
+              resolve(
+                new Response(
+                  Readable.toWeb(res) as ReadableStream<Uint8Array>,
+                  { status: res.statusCode },
+                ),
+              );
+            },
+          );
+          req.on("error", reject);
+          req.end(body);
+        }),
+    );
+  }
+  async sendOnce(
+    mail: RenderedMail,
+    signal: AbortSignal,
+    now = Date.now(),
+  ): Promise<DispatchResult> {
+    const body = composeZoho(mail, this.#route, now);
+    if (!body || signal.aborted)
+      return { outcome: "not_accepted", reason: "policy" };
+    const deadline = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(
+        Math.max(
+          1,
+          Math.min(
+            10000,
+            Date.parse(this.#route.expiresAt) - now,
+            Date.parse(mail.expiresAt) - now,
+          ),
+        ),
+      ),
+    ]);
+    try {
+      return await result(await this.#post(body, deadline), mail.to.address);
+    } catch {
+      return deadline.aborted
+        ? { outcome: "unknown", reason: "timeout" }
+        : ambiguous;
+    }
+  }
+  async verifyAndNormalize(input: Incoming) {
+    return normalized(
+      this.#keys ? verifyBatch(input, this.#route, this.#keys) : undefined,
+    );
+  }
+  async reconcile() {
+    return { outcome: "unsupported" } as const;
+  }
+}

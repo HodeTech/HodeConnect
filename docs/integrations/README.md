@@ -28,3 +28,7 @@ Aynı arka uç aynı verileri okuyabiliyor, aynı iptal yetkisini kullanabiliyor
 Aynı adresi kullanan iki profilde `sender.profile` değerini açıkça verin. Yetkisiz varsayılan başka bir profille değiştirilmez. Anahtar değişiminde kabulü belirsiz niyeti aynı kapsamda `messages.read` yetkisi ve özgün tekilleştirme anahtarıyla [sorgulayın](operations.md#kayıp-makbuzun-doğrulanması). Mevcut istemci tek gönderici bekliyorsa çoklu kayıtları ve ortak akış dağıtımını desteklemeden kapsamları birleştirmeyin. [Tasarım kararı](../decisions/0020-product-fleet.md)
 
 Abonelik iletileri için [tek tıklamayla ayrılma](subscriptions.md), gönderim kanıtları için [teslimat sorgusu](operations.md#aktarım-sırasında-iptal-ve-teslimat-kanıtı) ve [olaylardan kurtarma](events.md) yollarını inceleyin.
+
+## Sağlayıcı geçişinde ürün davranışı
+
+[Sağlayıcı seçimi](../providers.md) platforma aittir. [v2](v2.md) isteğinde aynı gönderen profili, içerik, anahtar ve özgün gövdeyi koruyun. Sağlayıcı kimliği veya anahtarı göndermeyin. Zaman aşımında yeni niyet üretmeyin. Mevcut durumu ve [olayları](events.md) uzlaştırın. Sağlayıcı bildirimi için üründe yeni bir uç açılmaz. [Zoho adayı](../runbooks/zoho.md) canlı gönderime açık değildir.

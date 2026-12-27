@@ -1,0 +1,16 @@
+# M5-01, M5-02 ve M5-03 · Sağlayıcı geçişi
+
+27 Aralık 2026 · Platform ve operasyon · [Faz](README.md) · [Kabul](../../acceptance.md#ortak-taşıma-kabulü) · [Sürüm kaydı](../../../../CHANGELOG.md)
+
+## İnceleme ve teslim planı
+
+Taban `a364bb9`. [M4d kararı](../04d-application-access/providers.md), [M4f yenilemesi](../04f-fleet/renewal.md), [ortak defter](../../../decisions/0006-handoff.md), [v2 sözleşmesi](../../../integrations/v2.md), [geçiş ve dönüş](../../../providers.md) ile [yayın koşullarını](../../../runbooks/product-release.md) karşılaştırdık. [Karar 0022](../../../decisions/0022-provider-portability.md) incelemesinde tek uygulama bağını değiştirme riski, zaman damgasının imza dışında kalması ve sağlayıcıdan bağımsız tekilleştirme ele alındı. İki teslim adımı var.
+
+1. M5-01 ve M5-02 için tek [sağlayıcı arayüzü](../../../../contracts/provider.ts), e-posta eşlemesi ve doğrulanmış olay girişi. Ürün API’si, veri tabanı ve çalışan hizmet değişmez.
+2. M5-01…03 için kalıcı kanıt, karşılaştırma, seçili profilin geçişi, panel deneyimi ve yalıtılmış iki kapsamlı dönüş provası. Her adım iki bağımsız inceleme turundan geçer.
+
+## Adım 1 · T06, T07, T10, T19, T84, T102, T103
+
+[Gönderim](../../../../src/delivery/zoho/send.ts) sürümlü ve sırsız aday tanımını kopyalar. [İmzalı olaylar](../../../../src/delivery/zoho/events.ts) ve [ayrı HTTPS dinleyicisi](../../../../src/delivery/zoho/webhook.ts) yalnız bağlandığı Agent için çalışır. Ürün/panel sunucusunda dış uç açılmaz. Gönderim anahtarı ile imza anahtarı ayrı tutulur. Yanıt gövdesi 16 KiB, giriş 256 KiB ve grup 64 öğe ile sınırlıdır. Ham gövde, anahtar ve sağlayıcı hata metinleri kayda girmez. İmzalı karışık grupta kalıcı tüketici her öğeyi ayrı değerlendirir. Tekil arayüz kısmi başarıyı tam kabul olarak sunmaz.
+
+**Yerel sonuç.** macOS arm64, Node 22.23.1, pnpm 12.18.0. `pnpm build && node --test dist/test/zoho.test.js` ile [dört test](../../../../test/zoho.test.ts) geçti. [Sentetik örnekler](../../../../test/zoho-fixture.ts) tek alıcı, iki içerik türü, yanıt adresi, görünür kopya, süre, sonuç kaybı, iki anahtar, saat farkı, yanlış Agent, grup ve yerel TLS girişinde başarısız kalıcı yazımı kapsar. Üretim gecikmesi ölçülmedi. [İşletim](../../../runbooks/zoho.md) ve [istemci etkisi](../../../integrations/README.md). Geri dönüşte giriş ve adaptörü çağıran bileşeni durdurun. Bu adım tek başına rota etkinleştirmez.

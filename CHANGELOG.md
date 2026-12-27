@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 27 December 2026 · M5 portability
+
+- M5-01, M5-02 · [Zoho CPaaS transport and dedicated signed webhook](docs/roadmap/phases/05-portability/implementation.md) with synthetic fixtures. No production activation or REST v2 change.
+
 ### 27 December 2026 · M5–M8 planning review
 
 - M5-01…03, M6-01…04, M6-06, M6-08, M7-01…03 and M8-01…03 · [Decision 0021](docs/decisions/0021-transport-boundary.md) assigns content, eligibility, campaigns and conversations to the integrating product. [Updated plans](docs/roadmap/README.md#fazlar) cover transport and routing with [15 planned checks](docs/roadmap/acceptance.md#ortak-taşıma-kabulü). M7 depends on M4 and the cancellation evidence in M6-06. No API, runtime, permission or deployment change.

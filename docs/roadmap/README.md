@@ -47,7 +47,7 @@
 
 ## Bugün nerede duruyoruz?
 
-**17 fazdaki 131 görevin** 56’sı yerelde doğrulandı (`local`), altısı sürüyor (`active`), 50’si dış kanıt bekliyor (`blocked`) ve 19’u planlandı (`planned`). [Son kayıtlı kurulumda](phases/04d-application-access/production.md#imzalı-yönetim-yayını) ürün trafiği ve genel gönderim kapalıydı.
+**17 fazdaki 131 görevin** 56’sı yerelde doğrulandı (`local`), sekizi sürüyor (`active`), 50’si dış kanıt bekliyor (`blocked`) ve 17’si planlandı (`planned`). [Son kayıtlı kurulumda](phases/04d-application-access/production.md#imzalı-yönetim-yayını) ürün trafiği ve genel gönderim kapalıydı.
 
 | Faz | Yerel kabulü tamamlanan | Teslim edilen kapsam | Çıkış için kalan iş |
 | --- | ---: | --- | --- |
@@ -86,9 +86,9 @@ M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 5. **M3 → M4d → M4 · Sağlayıcıyı ve güvenli bağlantıyı doğrula, sonra kontrollü geçişi başlat.** [M3 koşulları](phases/03-ses/README.md) sağlanınca bölge, gönderici, yetki, simülatör olayları, kesinti ve kota kanıtlarını tamamla. M2c, M3 ve M4d kabulünden sonra [M4-01…03](phases/04-rollout/README.md) için gerçek ortam ayrımını, seçilen ürünün eski göndericisinin durduğunu ve bağımsız kurtarmayı doğrula. M4-04 için ayrı onaylı süre, adet ve bütçe ile tek hizmeti dene. M4-05’te kimlik doğrulama iletilerini ayrı değerlendir.
 6. **M4 → M4b → M4c · Yönetim deneyimini hedef ortamda doğrula.** [M4b-01…04](phases/04b-console/README.md) için ayrı kimlik ve ikinci faktör, kalıcı denetim, gerçek defter ve fatura mutabakatı, klavye ve yardımcı teknoloji denemeleri ile yayın sorumlusu onayı gerekiyor. [M4c’nin iki tur kullanıcı çalışmasını](phases/04c-platform/experience.md) ve bağımsız kabulünü kaydet. M4d için gereken ortam kontrolleri M4c fazının kapanmasını beklemez.
 
-**Planlanan 19 görev M5–M9’a aittir.** [27 Aralık kapsam kararı](../decisions/0021-transport-boundary.md) ve [15 yeni kabul senaryosu](acceptance.md#ortak-taşıma-kabulü) M5–M8’in 15 görevini günceller. Yeni içerik, dil, şablon veya iş kuralı için bu fazları beklemeyin. [Sorumluluk ayrımını](../engineering/product-architecture.md) uygulayın.
+**Planlanan 17 görev M5–M9’a aittir.** [27 Aralık kapsam kararı](../decisions/0021-transport-boundary.md) ve [15 yeni kabul senaryosu](acceptance.md#ortak-taşıma-kabulü) M5–M8’in 15 görevini günceller. Yeni içerik, dil, şablon veya iş kuralı için bu fazları beklemeyin. [Sorumluluk ayrımını](../engineering/product-architecture.md) uygulayın.
 
-- **M5** için Zoho CPaaS ve SES ile çevrimdışı karşılaştırma hazırlanabilir. Gerçek sağlayıcı geçişi M4 kabulüne bağlıdır.
+- **M5** için [yerel Zoho adaptörü ve imzalı olay girişi](phases/05-portability/implementation.md) hazır. Gerçek sağlayıcı geçişi M4 kabulüne bağlıdır.
 - **M6** zamanlama, içerik bağımsızlığı, iptal, toplu öğeler, isteğe bağlı olay bildirimi ve SMS değerlendirmesini kapsar. **M7** ticari taşıma için M4 ve M6-06 kanıtını, kullanılırsa ayrıca toplu işlem veya bildirim yeterliliğini arar. Kitle ve tercihler üründedir.
 - **M8** gelen e-posta yönlendirmesini ve ayrı SMTP kararını kapsar. Destek iş akışı üründedir. **M9** dış müşteri kararı için M4b ve M5’e bağlıdır.
 
@@ -112,7 +112,7 @@ Her faz kendi görevlerini, giriş ve çıkış ölçütlerini, uygulama kayıtl
 | M4b | [Yönetim deneyimi ve raporlama](phases/04b-console/README.md) | blocked | M4 | Ürün, arayüz, finans |
 | M4c | [Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı](phases/04c-platform/README.md) | blocked | M2, M2b, M4b | Platform, güvenlik, UX, operasyon |
 | M4f | [Çoklu uygulama işletimi ve üretim aktivasyonu](phases/04f-fleet/README.md) | active | M4e, M4d | Ürün, platform ve operasyon |
-| M5 | [İkinci e-posta sağlayıcısı ve rota geçişi](phases/05-portability/README.md) | planned | M4 | Platform, operasyon |
+| M5 | [İkinci e-posta sağlayıcısı ve rota geçişi](phases/05-portability/README.md) | active | M4 | Platform, operasyon |
 | M6 | [İşlemsel iletim ve entegrasyon yetenekleri](phases/06-service-mail/README.md) | planned | M4 | Platform, tüketici ekipleri |
 | M7 | [İzinli ticari e-postanın taşınması](phases/07-campaigns/README.md) | planned | M4, M6-06 | Platform, operasyon, ürün sahibi |
 | M8 | [Gelen e-posta ve yanıt yönlendirme](phases/08-conversations/README.md) | planned | M4 | Platform, operasyon |
