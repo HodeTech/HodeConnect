@@ -20,7 +20,7 @@
 
 **İşletim görünümü.** Yöneticiye seçili kapsamı, etkin ve önerilen rotayı, etkilenen profilleri, eksik yetenekleri, maliyet farkını ve eski rotadaki bekleyen işleri birlikte gösterin. Eksik veya uyuşmazlık içeren kayıtları mutabakat bekliyor olarak gösterin. Kayıt ayarları eskimişse yeni kararı engelleyin. Başarılı işlemin ardından görüntü yenilenemezse önce kayıtlı sürümü kontrol edin. [Sağlayıcılar](../../../runbooks/staff.md#profil-rotasını-karşılaştırma) uygulama varsayılanını, profil ve adres istisnalarını birlikte kaydeder. Önce izinli bağlantıyı kurun. Ürün trafiğini değiştirmeden ayrı test kimliğiyle diğer sağlayıcıyı deneyin. Yeni rota ve geri dönüş ayrı onay gerektirir. [Yerel kanıt](implementation.md#m5-0103--yönetici-bağlantıları) gerçek sağlayıcı yetkisinden ayrıdır.
 
-**28 Aralık 2026 · M5-01…03.** [PR 8 ikinci doğrulaması](implementation.md#pr-8) kapasite denetimi, personel arama sınırı ve denetim kaydında veri minimizasyonunu kapsar.
+**28 Aralık 2026 · M5-01…03.** [PR 8 ikinci doğrulaması](implementation.md#pr-8) kapasite denetimi, personel arama sınırı ve denetim kaydında veri minimizasyonunu kapsar. Gönderici araması aynı adrese bağlı 129 profille de sınandı.
 
 **Çıkış.** [İki kapsamlı yerel provayı](../../../../test/portability.test.ts) gerçek kanıtlarla her iki yönde tekrarlayın. Bir kapsam eski rotada kalırken diğerinde yeni niyetleri taşıyın. Gönderim sayısı, belirsiz sonuç, geç olay, engel, gecikme ve ücreti uzlaştırın. Bildirim kaybında alarm ve durdurmayı kanıtlayın. Sentetik sonuçla canlı uygunluk vermeyin.
 

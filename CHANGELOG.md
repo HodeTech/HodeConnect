@@ -4,7 +4,7 @@
 
 ### 28 December 2026 · Staff portal
 
-- M5-01…03 · [PR 8 follow-up](docs/roadmap/phases/05-portability/implementation.md#pr-8) fixes sender holds, provider probe recovery, synthetic settlement, staff search and stale UI decisions. Capacity validation reads each numeric limit once per pool. Refresh the unreleased 015 and grant bundle together in an isolated installation. No product API changes or live qualification.
+- M5-01…03 · [PR 8 follow-up](docs/roadmap/phases/05-portability/implementation.md#pr-8) fixes sender holds, provider probe recovery, synthetic settlement, staff search and stale UI decisions. Capacity validation reads each numeric limit once per pool. Exact sender search includes every registered profile sharing the address. Refresh the unreleased 015 and grant bundle together in an isolated installation. No product API changes or live qualification.
 
 - M5-03 · [Administrator dashboard and workflows](docs/runbooks/staff.md#genel-görünüm-ve-mesaj-arama) add scoped delivery trends, exact sender and optional recipient search, template duplication and sample editing, application setup guidance, usage filters and filtered financial exports. [Staff 1.4.0](docs/engineering/delivery.md#staff-140-upgrade) requires refreshed reporting grants. Product REST v2 is unchanged. No live activation.
 

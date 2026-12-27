@@ -23,7 +23,6 @@ language sql stable security definer set search_path=pg_catalog as $$
   where m.scope=current_setting('hodeconnect.scope',true)
     and days in (1,7,30) and m.admitted>=now()-days*interval '24 hours'
     and (recipient_tag is not null or origins is not null)
-    and (origins is null or cardinality(origins) between 1 and 128)
     and (recipient_tag is null or (m.v2 is not null and m.recipient=recipient_tag)
       or (m.v2 is null and m.recipient=legacy_tag))
     and (origins is null or (m.v2 is not null and coalesce(m.v2->>'slot',m.v2->>'originSlot')=any(origins)))

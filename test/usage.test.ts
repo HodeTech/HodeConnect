@@ -239,8 +239,17 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   await assert.rejects(run({ ...byAddress, recipient: "one" }), {
     status: 422,
   });
+  // The matching slot can come after 128 other profiles for the same address.
+  const expanded = structuredClone(app);
+  const senders = expanded.messaging!.senders;
+  senders.unshift(
+    ...Array.from({ length: 128 }, (_, i) => ({
+      ...senders[0]!,
+      profile: "notice" + i,
+    })),
+  );
   const senderOnly = new Work(
-    app,
+    registry([expanded])[0]!,
     "",
     reader,
     operator,
@@ -260,6 +269,17 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
       "operator-1",
     ),
     { status: 403 },
+  );
+  const acrossProfiles = await senderOnly.run(
+    command.parse({ action: "trace", days: 7, sender: address }),
+    "admin",
+    "operator-1",
+  );
+  assert.equal(acrossProfiles.items.length, 2);
+  assert.ok(
+    acrossProfiles.items.every(
+      (item: { profile: string }) => item.profile === "status",
+    ),
   );
   assert.throws(() => Vault.recipientLookup(scope(app), "invalid"));
   const hit = await run(byAddress);
