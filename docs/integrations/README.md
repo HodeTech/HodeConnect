@@ -31,4 +31,4 @@ Abonelik iletileri için [tek tıklamayla ayrılma](subscriptions.md), gönderim
 
 ## Sağlayıcı geçişinde ürün davranışı
 
-[Sağlayıcı seçimi](../providers.md) platforma aittir. [v2](v2.md) isteğinde aynı gönderen profili, içerik, anahtar ve özgün gövdeyi koruyun. Sağlayıcı kimliği veya anahtarı göndermeyin. Zaman aşımında yeni niyet üretmeyin. Mevcut durumu ve [olayları](events.md) uzlaştırın. Sağlayıcı bildirimi için üründe yeni bir uç açılmaz. [Zoho adayı](../runbooks/zoho.md) canlı gönderime açık değildir.
+[Sağlayıcı seçimi](../providers.md) platforma aittir. [v2](v2.md) isteğinde aynı gönderen profili, içerik, anahtar ve özgün gövdeyi koruyun. Sağlayıcı kimliği veya anahtarı göndermeyin. Zaman aşımında yeni niyet üretmeyin. Mevcut durumu ve [olayları](events.md) uzlaştırın. Adresler v2 kurallarına göre taşınır. Sağlayıcı bildirimi için üründe yeni bir uç açılmaz. [Zoho adayı](../runbooks/zoho.md) canlı gönderime açık değildir.

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual, createHash } from "node:crypto";
+import { isEmailValid } from "@hapi/address";
 import { z } from "zod";
 import type {
   EvidenceResult,
@@ -11,7 +12,10 @@ export const webhookLimit = 256 * 1024;
 const windowMs = 300_000;
 export const attempt = z.string().regex(/^att_[A-Za-z0-9_-]{24}$/);
 export const identifier = z.string().regex(/^[A-Za-z0-9._:-]{1,256}$/);
-const address = z.email().max(254);
+export const address = z
+  .string()
+  .max(254)
+  .refine((x) => isEmailValid(x, { allowUnicode: false }));
 const box = z.object({ address });
 const single = z.tuple([z.object({ email_address: box })]);
 const item = z.object({
@@ -40,10 +44,11 @@ const envelope = z.object({
   event_name: z.string(),
   event_message: z.unknown(),
 });
+export type AgentFact = Feedback & { source: string };
 export type EvidenceBatch = {
   requestHash: string;
   payloadHash: string;
-  items: readonly (Feedback | null)[];
+  items: readonly (AgentFact | null)[];
 };
 export type Agent = Readonly<{ agent: string; senders: readonly string[] }>;
 export type Rotation = {
@@ -51,8 +56,33 @@ export type Rotation = {
   previous?: { key: Buffer; rotatedAt: number };
 };
 
+export function signingKeys(input: Rotation): Rotation {
+  const { previous } = input;
+  if (
+    !Buffer.isBuffer(input.current) ||
+    input.current.length < 32 ||
+    (previous &&
+      (!Buffer.isBuffer(previous.key) ||
+        previous.key.length < 32 ||
+        !Number.isSafeInteger(previous.rotatedAt) ||
+        previous.key.equals(input.current)))
+  )
+    throw new Error("Invalid webhook rotation");
+  return {
+    current: Buffer.from(input.current),
+    ...(previous && {
+      previous: {
+        key: Buffer.from(previous.key),
+        rotatedAt: previous.rotatedAt,
+      },
+    }),
+  };
+}
+
 const hash = (input: Uint8Array | string) =>
   createHash("sha256").update(input).digest("hex");
+export const sourceFor = (agent: string, from: string) =>
+  hash(JSON.stringify(["zoho", agent, from]));
 function signature(value: string, now: number) {
   if (value.length > 160 || !Number.isSafeInteger(now)) return;
   const fields = new Map<string, string>();
@@ -104,18 +134,20 @@ const kinds = new Map<string, Feedback["kind"]>([
   ["hardbounce", "hard_bounce"],
   ["softbounce", "soft_bounce"],
   ["delivered", "delivered"],
-  ["emaildelivered", "delivered"],
-  ["fblcomplaint", "complaint"],
+  ["email_delivered", "delivered"],
+  ["fbl_complaint", "complaint"],
+  ["hard_bounce", "hard_bounce"],
+  ["soft_bounce", "soft_bounce"],
 ]);
 function kind(name: string) {
-  return kinds.get(name.toLowerCase().replaceAll(/[_ ]/g, ""));
+  return kinds.get(name);
 }
 function fact(
   raw: unknown,
   name: string,
   agent: Agent,
   now: number,
-): Feedback | null {
+): AgentFact | null {
   const parsed = item.safeParse(raw);
   if (!parsed.success) return null;
   const {
@@ -142,6 +174,7 @@ function fact(
     return null;
   const attemptId = mail.client_reference;
   return {
+    source: sourceFor(agent.agent, mail.from.address),
     attemptId,
     receiptId,
     destination,
@@ -171,13 +204,11 @@ export function verifyBatch(
       webhook_request_id: id,
     } = parsed.data;
     const values = Array.isArray(messages) ? messages : [messages];
+    if (!values.length || values.length > 64) return;
     return {
       requestHash: hash(JSON.stringify([agent.agent, id])),
       payloadHash,
-      items:
-        values.length && values.length <= 64
-          ? values.map((m) => fact(m, name, agent, now))
-          : [null],
+      items: values.map((m) => fact(m, name, agent, now)),
     };
   } catch {
     return;
@@ -185,7 +216,7 @@ export function verifyBatch(
 }
 export function normalized(batch: EvidenceBatch | undefined): EvidenceResult {
   if (!batch) return { outcome: "invalid" };
-  const events = batch.items.filter((e): e is Feedback => !!e);
+  const events = batch.items.filter((e): e is AgentFact => !!e);
   return events.length === batch.items.length
     ? { outcome: "verified", events }
     : { outcome: "quarantine" };

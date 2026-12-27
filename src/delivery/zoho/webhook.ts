@@ -2,6 +2,8 @@ import { createServer } from "node:https";
 import type { IncomingMessage } from "node:http";
 import {
   verifyBatch,
+  signingKeys,
+  identifier,
   webhookLimit,
   type Agent,
   type Rotation,
@@ -51,17 +53,26 @@ export function webhookServer(
   keys: Rotation,
   commit: (batch: EvidenceBatch) => Promise<void>,
 ) {
+  const source = {
+    agent: identifier.parse(agent.agent),
+    senders: [...agent.senders],
+  };
+  if (!source.senders.length) throw new Error("Missing webhook sender");
+  const rotation = signingKeys(keys);
   const server = createServer(
     {
       ...tls,
       minVersion: "TLSv1.2",
       maxHeaderSize: 8192,
+      handshakeTimeout: 5000,
       headersTimeout: 5000,
       requestTimeout: 10000,
       connectionsCheckingInterval: 1000,
     },
     async (req, res) => {
-      const status = await receive(req, agent, keys, commit).catch(() => 503);
+      const status = await receive(req, source, rotation, commit).catch(
+        () => 503,
+      );
       res
         .writeHead(status, { Connection: "close", "Cache-Control": "no-store" })
         .end();

@@ -13,9 +13,11 @@ import { features } from "../features.js";
 import { decode } from "../../shared/json.js";
 import { header } from "../../messaging/settings.js";
 import {
+  address as mailboxAddress,
   attempt,
   identifier,
   normalized,
+  signingKeys,
   verifyBatch,
   type Rotation,
 } from "./events.js";
@@ -55,7 +57,7 @@ const mailbox = (b: Mailbox) => ({
 function valid(b: Mailbox) {
   return (
     b.address.length <= 254 &&
-    z.email().safeParse(b.address).success &&
+    mailboxAddress.safeParse(b.address).success &&
     (b.displayName === undefined || header.safeParse(b.displayName).success)
   );
 }
@@ -96,17 +98,20 @@ export function composeZoho(mail: RenderedMail, route: ZohoRoute, now: number) {
   if (Buffer.byteLength(body) <= zohoFeatures.maxEncodedBytes) return body;
 }
 
-const success = z.object({
+const success = z.strictObject({
   request_id: identifier,
   message: z.literal("OK"),
   data: z.tuple([
-    z.object({
+    z.strictObject({
       code: z.literal("EM_104"),
       message: z.literal("OK"),
       additional_info: z.tuple([
-        z.object({
-          to: z.object({
-            email_address: z.object({ address: z.email().optional() }),
+        z.strictObject({
+          to: z.strictObject({
+            email_address: z.strictObject({
+              address: mailboxAddress.optional(),
+              name: z.string().optional(),
+            }),
           }),
         }),
       ]),
@@ -117,13 +122,25 @@ const invalid = z.strictObject({
   message: z.literal("error"),
   data: z.strictObject({
     error_code: z.literal("TM_3004"),
-    message: z.string().optional(),
+    message: z.literal("Invalid request"),
   }),
 });
 const ambiguous = { outcome: "unknown", reason: "ambiguous_response" } as const;
-async function result(res: Response, to: string): Promise<DispatchResult> {
+async function result(
+  res: Response,
+  to: string,
+  signal: AbortSignal,
+): Promise<DispatchResult> {
   if (!res.body) return ambiguous;
   const reader = res.body.getReader();
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  if (signal.aborted) {
+    cancel();
+    return ambiguous;
+  }
+  signal.addEventListener("abort", cancel, { once: true });
   const chunks: Uint8Array[] = [];
   let length = 0;
   try {
@@ -135,7 +152,8 @@ async function result(res: Response, to: string): Promise<DispatchResult> {
       chunks.push(value);
     }
   } finally {
-    await reader.cancel();
+    signal.removeEventListener("abort", cancel);
+    cancel();
   }
   const value = decode(Buffer.concat(chunks));
   if (res.status === 400 && invalid.safeParse(value).success)
@@ -157,7 +175,7 @@ export class ZohoTransport implements ProviderPort {
   constructor(route: ZohoRoute, post: Post, keys?: Rotation) {
     this.#route = zohoRoute.parse(route);
     this.#post = post;
-    this.#keys = keys;
+    this.#keys = keys && signingKeys(keys);
   }
   // No ambient key or implicit live client, and no caller-selected URLs.
   static sender(route: ZohoRoute, apiKey: string) {
@@ -220,12 +238,21 @@ export class ZohoTransport implements ProviderPort {
         ),
       ),
     ]);
+    const onAbort = Promise.withResolvers<DispatchResult>();
+    const stop = () =>
+      onAbort.resolve({ outcome: "unknown", reason: "timeout" });
+    deadline.addEventListener("abort", stop, { once: true });
     try {
-      return await result(await this.#post(body, deadline), mail.to.address);
+      const post = this.#post(body, deadline).then((res) =>
+        result(res, mail.to.address, deadline),
+      );
+      return await Promise.race([post, onAbort.promise]);
     } catch {
       return deadline.aborted
         ? { outcome: "unknown", reason: "timeout" }
         : ambiguous;
+    } finally {
+      deadline.removeEventListener("abort", stop);
     }
   }
   async verifyAndNormalize(input: Incoming) {

@@ -4,7 +4,7 @@
 
 ### 27 December 2026 · M5 portability
 
-- M5-01, M5-02 · [Zoho CPaaS transport and dedicated signed webhook](docs/roadmap/phases/05-portability/implementation.md) with synthetic fixtures. No production activation or REST v2 change.
+- M5-01, M5-02 · [Zoho CPaaS transport and dedicated signed webhook](docs/roadmap/phases/05-portability/implementation.md) with synthetic fixtures, bounded cancellation and strict result checks. No production activation or REST v2 change.
 
 ### 27 December 2026 · M5–M8 planning review
 

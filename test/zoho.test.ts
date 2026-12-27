@@ -97,7 +97,7 @@ test("M5-01 | one envelope, exact direct parts, immutable revision, no silent fa
 test("M5-01 | only documented definitive results release the hold, transport failures never retry", async () => {
   const error = {
     message: "error",
-    data: { error_code: "TM_3004", message: "invalid" },
+    data: { error_code: "TM_3004", message: "Invalid request" },
   };
   for (const [status, body, outcome] of [
     [400, error, "not_accepted"],
@@ -168,7 +168,12 @@ test("M5-02 | Agent-bound bytes, timestamp, overlap, malformed messages and mixe
       kind,
     );
   }
+  assert.deepEqual(
+    check(signed(envelope(mail, "_h_ar_d   bounce_"), key))?.items,
+    [null],
+  );
   const msg = body.event_message[0]!;
+  assert(!check(signed({ ...body, event_message: Array(65).fill(msg) }, key)));
   const mixed = signed(
     {
       ...body,
@@ -197,16 +202,21 @@ test("M5-02 | independent TLS ingress acknowledges only after persistence", asyn
   certificates(dir);
   const read = (name: string) => readFileSync(join(dir, name + ".pem"));
   const key = randomBytes(32);
+  const source = structuredClone(route),
+    rotation = { current: Buffer.from(key) };
   let commits = 0;
   const server = webhookServer(
     { key: read("key"), cert: read("cert") },
-    route,
-    { current: key },
+    source,
+    rotation,
     async (batch) => {
       assert.equal(batch.items[0]?.kind, "delivered");
       if (++commits === 1) throw new Error("database down");
     },
   );
+  source.agent = "changed";
+  source.senders.length = 0;
+  rotation.current.fill(0);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => {
@@ -240,4 +250,66 @@ test("M5-02 | independent TLS ingress acknowledges only after persistence", asyn
   assert.equal(await post(data), 503);
   assert.equal(await post(data), 200);
   assert.equal(commits, 2);
+});
+
+test("M5-01 | conflicting acceptance and stalled body stay unknown", async () => {
+  const response = { ...accepted, error_code: "TM_3004" };
+  const port = new ZohoTransport(route, async () =>
+    Response.json(response, { status: 201 }),
+  );
+  assert.equal((await port.sendOnce(mail, signal, now)).outcome, "unknown");
+  let cancelled = false;
+  const slow = new ZohoTransport(
+    route,
+    async () =>
+      new Response(
+        new ReadableStream({
+          cancel() {
+            cancelled = true;
+          },
+        }),
+        { status: 201 },
+      ),
+  );
+  const abort = new AbortController();
+  const pending = slow.sendOnce(mail, abort.signal, now);
+  await Promise.resolve();
+  abort.abort();
+  assert.deepEqual(await pending, { outcome: "unknown", reason: "timeout" });
+  assert(cancelled);
+});
+
+test("M5-01, M5-02 | v2 canonical mailbox syntax survives transport and evidence", async () => {
+  const m = { ...mail, to: { address: "foo&bar@xn--rnek-4qa.xn--55qx5d" } };
+  const key = randomBytes(32);
+  const a = new ZohoTransport(
+    route,
+    async () =>
+      Response.json(
+        {
+          ...accepted,
+          data: [
+            {
+              ...accepted.data[0],
+              additional_info: [{ to: { email_address: {} } }],
+            },
+          ],
+        },
+        { status: 201 },
+      ),
+    { current: key },
+  );
+  assert.equal((await a.sendOnce(m, signal, now)).outcome, "accepted");
+  const event = envelope(m);
+  assert.equal(
+    (await a.verifyAndNormalize(signed(event, key))).outcome,
+    "verified",
+  );
+  Object.assign(event.event_message[0]!.event_data.details, {
+    to: mail.to.address,
+  });
+  assert.equal(
+    (await a.verifyAndNormalize(signed(event, key))).outcome,
+    "quarantine",
+  );
 });
