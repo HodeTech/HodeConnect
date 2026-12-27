@@ -25,7 +25,6 @@ import { productNetwork } from "./product-network.mjs";
 import { bind, fingerprint } from "../dist/src/platform/plan.js";
 import { decode } from "../dist/src/shared/json.js";
 import { authorize, bundle, decision } from "./deploy.mjs";
-import { ownerEvidence, verificationEvidence } from "./pull.mjs";
 
 const repository = "HodeTech/HodeConnect";
 const integer = z.int().positive();
@@ -97,6 +96,9 @@ const github = (path) =>
     ]),
   );
 export async function checkCI(api, d, solo, pr) {
+  // The product controller loads this module while its CLI is awaiting main.
+  // Only the signing side reads GitHub. Keep that dependency off the host path.
+  const { ownerEvidence, verificationEvidence } = await import("./pull.mjs");
   const merged = await ownerEvidence(api, d, solo, false);
   requireProof(
     merged.number === pr &&
@@ -313,7 +315,7 @@ export async function prepare(root, work, api = github, pack = exportImage) {
   put(work, "decision", d);
   return d;
 }
-function review(root, work) {
+function review(root, work, remaining = 900000) {
   const { plan, stage, backup, sequence, previous, product } = inspect(
     root,
     work,
@@ -337,12 +339,12 @@ function review(root, work) {
       d.preflight === fingerprint(expected) &&
       Date.parse(d.issued) <= Date.now() &&
       Date.parse(d.expires) - Date.parse(d.issued) <= 3600000 &&
-      Date.parse(d.expires) - Date.now() > 900000,
+      Date.parse(d.expires) - Date.now() > remaining,
   );
   return { d, plan, proof, stage, product };
 }
-function verified(root, work) {
-  const evidence = review(root, work);
+function verified(root, work, remaining) {
+  const evidence = review(root, work, remaining);
   const signature = text(work, "owner.signature");
   requireProof(
     signature.length === 86 &&
@@ -407,14 +409,25 @@ async function approve(root, work, signing) {
 }
 // The host checks this again against its own pins before handing the same
 // decision and trust to deploy(). Only the PostgreSQL ledger consumes it.
-export function verifyManual(root, work) {
+function transfer(root, work, remaining) {
   requireProof(
     !existsSync(join(root, "owner.age")) &&
       !existsSync(join(work, "owner.age")),
   );
-  const evidence = verified(root, work);
+  const evidence = verified(root, work, remaining);
   requireProof(text(work, "ready") === fingerprint(evidence.d));
   return evidence;
+}
+export function verifyManual(root, work) {
+  const evidence = transfer(root, work);
+  const pinned = fingerprint(evidence.d);
+  return {
+    ...evidence,
+    // An observation already took 900 seconds. Recheck every pin and the
+    // archive while the same decision is valid, without reserving a second window.
+    confirmObservation: () =>
+      requireProof(fingerprint(transfer(root, work, 0).d) === pinned),
+  };
 }
 export async function publish(root, work, out, api = github) {
   privateDir(out);

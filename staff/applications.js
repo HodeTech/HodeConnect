@@ -802,8 +802,8 @@ export async function applications(ui, user, controls, navigate, appView) {
                 "Both local routes are offline. No DNS records are required.",
               )
             : t(
-                "DKIM, DMARC, MAIL FROM, SPF ve yanıt kutusu birlikte doğrulanır. DNS değişikliği alan adı sahibine aittir.",
-                "Verify DKIM, DMARC, MAIL FROM, SPF and the reply mailbox together. Only the domain owner changes DNS.",
+                "DKIM, DMARC, MAIL FROM ve SPF ile birlikte yanıt kutusunu doğrulayın. Üretimde null MX için yanıtsız gönderim ayrıca onaylanabilir. DNS değişikliği alan adı sahibine aittir.",
+                "Verify DKIM, DMARC, MAIL FROM, SPF and the reply mailbox. Production domains with null MX require explicit no-reply approval. Only the domain owner changes DNS.",
               ),
         ),
         el(

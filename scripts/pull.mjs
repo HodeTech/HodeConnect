@@ -350,15 +350,17 @@ async function main() {
       await contain(decision.parse(json(inbox, "decision")));
     return;
   }
+  const products = process.argv[2] === "products";
+  expect(products || !process.argv[2]);
+  const manual = products ? await import("./manual.mjs") : undefined;
   consumeMarker("/run/hodeconnect/ready");
-  if (process.argv[2] === "products") {
-    const { verifyManual } = await import("./manual.mjs");
+  if (manual) {
+    const { verifyManual } = manual;
     const verify = () => verifyManual(root, inbox);
     const evidence = verify();
     expect(evidence.product);
     return controller({ ...evidence, verify });
   }
-  expect(!process.argv[2]);
   return controller();
 }
 async function controller(manual) {
@@ -421,7 +423,7 @@ async function controller(manual) {
         if (phase === "observe" || phase === "preflight")
           expect(fingerprint(manual.verify().d) === fingerprint(d));
       }
-      return invoke(
+      await invoke(
         phase,
         d,
         disconnect.signal,
@@ -430,6 +432,8 @@ async function controller(manual) {
         undefined,
         group,
       );
+      if (phase === "observe") manual.confirmObservation();
+      return;
     }
     const production = plan.environment === "production";
     if (phase === "preflight")

@@ -221,6 +221,7 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const fresh = at <= now && now < until;
   const share = p.allocations.find((x) => x.scope === scope(app));
   const fits =
+    rows.every((row) => !row.errors.length) &&
     ((p.replyTested && !p.noReplyApproved) || noReply) &&
     (route.type !== "ses-production" || p.events.includes("DELIVERY_DELAY")) &&
     (route.type !== "ses-production" ||

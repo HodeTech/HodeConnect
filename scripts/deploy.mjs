@@ -44,6 +44,7 @@ export function authorize(plan, input, trust) {
       production === !!d.stage &&
       d.image === plan.image &&
       d.products === plan.products &&
+      (!d.products || d.previous !== null) &&
       d.plan === fingerprint(plan) &&
       d.sql === bundle,
   );
@@ -179,7 +180,8 @@ async function verifyPredecessor(db, d) {
   if (d.kind === "rollback")
     requireState(
       active[1]?.decision.image === d.image &&
-        active[1].decision.revision === d.revision,
+        active[1].decision.revision === d.revision &&
+        active[1].decision.products === d.products,
     );
   else if (d.products && d.image === d.previous) {
     requireState(

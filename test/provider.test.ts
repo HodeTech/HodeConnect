@@ -136,6 +136,22 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
   const preview = providerPreview(continuous, silent, now);
   assert.equal(preview?.ceiling.day, 100);
   assert.deepEqual(preview?.rows[0]?.errors, []);
+  // A confirmed null MX exempts only the reply check. Other broken records
+  // still block the route and the panel must not show usable capacity.
+  for (const changed of [
+    { replyTested: true, noReplyApproved: undefined },
+    { identities: [{ ...silent.identities[0], bounceMx: [] }] },
+    { identities: [{ ...silent.identities[0], conflicts: ["CNAME"] }] },
+    {
+      identities: [
+        { ...silent.identities[0], mx: ["0 .", "1 other.example.org"] },
+      ],
+    },
+  ]) {
+    const denied = providerPreview(continuous, { ...silent, ...changed }, now);
+    assert.deepEqual(denied?.ceiling, { day: 0, second: 0 });
+    assert.ok(denied?.rows[0]?.errors.length);
+  }
   assert.equal(
     providerPreview({ ...continuous, support: "help@example.org" }, silent, now)
       ?.ceiling.day,

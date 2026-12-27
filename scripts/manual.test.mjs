@@ -15,6 +15,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { canonicalize } from "json-canonicalize";
 import { fingerprint } from "../dist/src/platform/plan.js";
+import { productFixture } from "./product-fixture.mjs";
 import { receipt } from "./pull.mjs";
 import { bundle } from "./deploy.mjs";
 import { checkCI, prepare, publish, verifyManual } from "./manual.mjs";
@@ -307,96 +308,21 @@ test("no marker for changed CI, tampering, stale backups or a provider route", a
   assert.equal(existsSync(join(f.out, "2", "ready")), false);
 });
 
-import { syntheticCapacity } from "../dist/src/access/capacity.js";
+test("M4f-04 | the product CLI loads the verifier and fails closed without access to the activation marker", () => {
+  // A circular top-level await here used to exit with status 13 before
+  // reaching the controller. Forbid all file writes and child processes.
+  const result = spawnSync(
+    process.execPath,
+    ["--permission", "--allow-fs-read=*", "scripts/pull.mjs", "products"],
+    { encoding: "utf8", timeout: 5000 },
+  );
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Deployment held/);
+});
+
 test("M4f-04/05 | separate signed installation pins the product network and starts paused", async (t) => {
   const f = fixture(t);
-  const address = "alerts@notify." + randomUUID() + ".org";
-  const app = {
-    organization: "sample",
-    project: "project",
-    app: "service",
-    environment: "production",
-    enabled: true,
-    workload: fingerprint("peer"),
-    capacity: syntheticCapacity,
-    sharedSafety: true,
-    from: { alerts: address },
-    route: {
-      type: "ses-production",
-      account: "123456789012",
-      region: "eu-north-1",
-      version: 1,
-      queue: "queue",
-      topic: "topic",
-      configurationSet: "set",
-      from: { alerts: address },
-    },
-    messaging: {
-      revision: 1,
-      copies: false,
-      managed: false,
-      schedule: false,
-      senders: [
-        {
-          profile: "service",
-          class: "notification",
-          address,
-          transport: "alerts",
-        },
-      ],
-    },
-    credentials: [
-      {
-        sha256: fingerprint("credential"),
-        scopes: ["messages.write"],
-        apiVersion: 2,
-        expiresAt: "2099-01-01T00:00:00Z",
-      },
-    ],
-  };
-  const { onboarding: _onboarding, ...root } = f.plan;
-  const scope = "sample/project/service/production";
-  const plan = {
-    ...root,
-    domain: "service.example.org",
-    client: "service",
-    generation: randomUUID(),
-    scopes: [scope],
-    route: "ses-production",
-    registry: fingerprint([app]),
-  };
-  const { environment, project, image, database, trustRoot, secretsVersion } =
-    plan;
-  const identity = {
-    environment,
-    project,
-    image,
-    database,
-    trustRoot,
-    secretsVersion,
-    plan: fingerprint(plan),
-  };
-  const wiring = {
-    port: 3410,
-    peer: "10.238.20.6",
-    metrics: { api: 4006, worker: 5006, intake: 6006 },
-  };
-  const products = {
-    products: [{ plan, registry: [app], ...wiring }],
-    assignments: [{ identity, ...wiring }],
-  };
-  const network = {
-    endpoint: "192.0.2.3",
-    publicKey: Buffer.alloc(32, 1).toString("base64"),
-    peers: [
-      {
-        scope,
-        peer: wiring.peer,
-        address: "198.51.100.2",
-        publicKey: Buffer.alloc(32, 2).toString("base64"),
-      },
-    ],
-  };
+  const { products, scope, network, plan, identity } = productFixture(f.plan);
   const management = { ...f.plan, products: fingerprint(products) };
   f.put(f.work, "plan", management);
   f.machine(management);
@@ -414,7 +340,18 @@ test("M4f-04/05 | separate signed installation pins the product network and star
   f.approve(d);
   const installed = await f.publishNow();
   const check = () => verifyManual(f.root, installed);
-  const { proof, product } = check();
+  const { proof, product, confirmObservation } = check();
+  // Completion can occur near expiry, but cannot start a fresh observation.
+  const now = t.mock.method(Date, "now", () => Date.parse(d.expires) - 60000);
+  assert.throws(check);
+  confirmObservation();
+  now.mock.mockImplementation(() => Date.parse(d.expires));
+  assert.throws(confirmObservation);
+  now.mock.restore();
+  f.put(f.root, "before.snapshot", hash("changed during observation"));
+  assert.throws(confirmObservation);
+  f.put(f.root, "before.snapshot", d.backup);
+  confirmObservation();
   const group = { entries: [{ scope, plan: identity.plan }] };
   const marker = {
     operation: d.operation,
@@ -464,6 +401,7 @@ test("M4f-04/05 | separate signed installation pins the product network and star
   assert.ok(!product.rendered.nft.includes("10.238.20.2 "));
   f.put(installed, "network", { ...network, endpoint: "192.0.2.4" });
   assert.throws(check);
+  assert.throws(confirmObservation);
   f.put(installed, "network", network);
   f.put(installed, "products", { ...products, assignments: [] });
   assert.throws(check);
