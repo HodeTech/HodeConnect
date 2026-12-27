@@ -890,6 +890,34 @@ export async function applications(ui, user, controls, navigate, appView) {
         );
       return cap;
     }
+    function appendMessagingGrants(about) {
+      about.append(
+        box(
+          "app-grid",
+          fact(
+            t("Yönetilen şablonlar", "Managed templates"),
+            inv.messaging.managed
+              ? t("Yapılandırıldı", "Configured")
+              : t("Kapalı", "Disabled"),
+          ),
+          fact(t("Stüdyo erişiminiz", "Your studio access"), studioAccess()),
+          fact(
+            t("Şablonsuz içerik", "Direct content"),
+            t("Gönderim iznine bağlı", "Requires send permission"),
+          ),
+        ),
+      );
+      if (inv.grants.length)
+        about.append(
+          el("h3", t("Katalog izinleri", "Catalog grants")),
+          hint(
+            t(
+              "Bu kayıtlar katalog izinlerini gösterir. Yönetilen içerik ve yayın sürümü stüdyoda yer alır.",
+              "These entries show catalog grants. See the studio for managed content and publication versions.",
+            ),
+          ),
+        );
+    }
     function grantDetails() {
       const about = box(
         "card",
@@ -911,37 +939,7 @@ export async function applications(ui, user, controls, navigate, appView) {
             ),
           ),
         );
-        if (inv.messaging) {
-          about.append(
-            box(
-              "app-grid",
-              fact(
-                t("Yönetilen şablonlar", "Managed templates"),
-                inv.messaging.managed
-                  ? t("Yapılandırıldı", "Configured")
-                  : t("Kapalı", "Disabled"),
-              ),
-              fact(
-                t("Stüdyo erişiminiz", "Your studio access"),
-                studioAccess(),
-              ),
-              fact(
-                t("Şablonsuz içerik", "Direct content"),
-                t("Gönderim iznine bağlı", "Requires send permission"),
-              ),
-            ),
-          );
-          if (inv.grants.length)
-            about.append(
-              el("h3", t("Katalog izinleri", "Catalog grants")),
-              hint(
-                t(
-                  "Bu kayıtlar katalog izinlerini gösterir. Yönetilen içerik ve yayın sürümü stüdyoda yer alır.",
-                  "These entries show catalog grants. See the studio for managed content and publication versions.",
-                ),
-              ),
-            );
-        }
+        if (inv.messaging) appendMessagingGrants(about);
         if (user.designs && ["admin", "editor"].includes(user.role))
           about.append(
             button(t("Stüdyoyu aç", "Open studio"), () =>

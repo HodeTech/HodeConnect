@@ -151,12 +151,30 @@ export const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.enum(["disable", "delete"]), ...revision }),
 ]);
 export type Command = z.infer<typeof command>;
-// Only a redacted projection of a local, public certificate copy reaches the browser.
+async function rejectProbe(
+  response: Response,
+  send: boolean,
+  expiresAt: string,
+): Promise<never> {
+  if (send && response.status === 422 && Date.parse(expiresAt) <= Date.now()) {
+    const problem = await response.json();
+    if (problem?.field === "/expiresAt" && problem.code === "invalid_message")
+      throw new ExpiredProbe();
+  }
+  const status = response.status === 401 ? 403 : response.status;
+  throw new Denied(
+    [400, 403, 404, 409, 412, 413, 422, 423, 429].includes(status)
+      ? status
+      : 503,
+    "provider",
+  );
+}
 function authorizeWork(role: string, c: Command, s: string) {
   const member = staffRole.safeParse(role);
   if (!member.success || !permitted(member.data, c.action, s))
     throw new Denied();
 }
+// Only a redacted projection of a local, public certificate copy reaches the browser.
 export function certificateStatus(copy: Buffer | undefined, id: string) {
   try {
     if (!copy) return null;
@@ -520,27 +538,7 @@ export class Work {
         ),
       },
     );
-    if (!response.ok) {
-      if (
-        send &&
-        response.status === 422 &&
-        Date.parse(c.expiresAt) <= Date.now()
-      ) {
-        const problem = await response.json();
-        if (
-          problem?.field === "/expiresAt" &&
-          problem.code === "invalid_message"
-        )
-          throw new ExpiredProbe();
-      }
-      const status = response.status === 401 ? 403 : response.status;
-      throw new Denied(
-        [400, 403, 404, 409, 412, 413, 422, 423, 429].includes(status)
-          ? status
-          : 503,
-        "provider",
-      );
-    }
+    if (!response.ok) return rejectProbe(response, send, c.expiresAt);
     return response.json();
   }
   async run(c: Command, role: string, actor?: string, operation?: string) {

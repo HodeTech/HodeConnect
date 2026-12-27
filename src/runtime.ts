@@ -345,57 +345,52 @@ async function startWorkers(
 ) {
   if (HC_MODE === "api") return;
   const run = background(tasks, monitoring, signal);
-  for (const app of apps) {
+  async function sweep(app: App) {
+    await store.sweep(app);
+    if (app === apps[0]) await pool.query("select public.hm_prune_usage()");
+    if (HC_MODE === "all" && app.messaging?.assets)
+      for (let i = 0; i < 4; i++)
+        if (!(await inspect(pool, app, runtime.vault))) break;
+  }
+  async function startIntake(app: App) {
     const r = app.route;
-    if (HC_MODE === "intake") {
-      if (r.type === "sink") continue;
-      const hook = app.zoho
-        ? await listenForZoho(app, secrets!, store)
-        : undefined;
-      if (hook) runtime.transports.add(hook);
-      const poll = poller(
-        store,
-        app,
-        r,
-        {
-          async verifyAndNormalize(input) {
-            return normalize(r, input);
-          },
+    if (r.type === "sink") return;
+    const hook = app.zoho
+      ? await listenForZoho(app, secrets!, store)
+      : undefined;
+    if (hook) runtime.transports.add(hook);
+    const poll = poller(
+      store,
+      app,
+      r,
+      {
+        async verifyAndNormalize(input) {
+          return normalize(r, input);
         },
-        monitoring?.obs,
-        queue(r, runtime.session),
-      );
-      run(
-        app,
-        "feedback",
-        guardedPoll(poll, signal, async (healthy) => {
-          const ok = await intakeHeartbeat(pool, app, epoch, healthy);
-          if (hook)
-            await intakeHeartbeat(
-              pool,
-              app,
-              epoch,
-              ok && hook.healthy(),
-              "zoho/" + messagingPin(app),
-            );
-          return ok;
-        }),
-        1000,
-      );
-      continue;
-    }
+      },
+      monitoring?.obs,
+      queue(r, runtime.session),
+    );
     run(
       app,
-      "sweep",
-      async () => {
-        await store.sweep(app);
-        if (app === apps[0]) await pool.query("select public.hm_prune_usage()");
-        if (HC_MODE === "all" && app.messaging?.assets)
-          for (let i = 0; i < 4; i++)
-            if (!(await inspect(pool, app, runtime.vault))) break;
-      },
-      5000,
+      "feedback",
+      guardedPoll(poll, signal, async (healthy) => {
+        const ok = await intakeHeartbeat(pool, app, epoch, healthy);
+        if (hook)
+          await intakeHeartbeat(
+            pool,
+            app,
+            epoch,
+            ok && hook.healthy(),
+            "zoho/" + messagingPin(app),
+          );
+        return ok;
+      }),
+      1000,
     );
+  }
+  function startDispatch(app: App) {
+    const r = app.route;
     const adapter = workerAdapter(r, runtime);
     const alternative = app.zoho ? zohoWorker(app, secrets!) : undefined;
     if (
@@ -421,6 +416,14 @@ async function startWorkers(
           ),
         r.type === "sink" ? 100 : 1100,
       );
+  }
+  for (const app of apps) {
+    if (HC_MODE === "intake") {
+      await startIntake(app);
+      continue;
+    }
+    run(app, "sweep", () => sweep(app), 5000);
+    startDispatch(app);
   }
 }
 

@@ -10,7 +10,8 @@ function secondaryPort(app: App, port: ProviderPort) {
     throw new Error("Missing pinned adapter");
   return new Sink("other");
 }
-function availableAccess(fence: { access: number; start: number }) {
+function availableAccess(fence: Awaited<ReturnType<Store["fence"]>>) {
+  if (!fence) return Infinity;
   const remaining = Math.floor(
     fence.access - (performance.now() - fence.start),
   );
@@ -74,7 +75,7 @@ export async function dispatch(
   const { traceParent, secondary, pin, ...mail } = job;
   let rehearsal: ReturnType<typeof rehearsalPort> | undefined;
   let fence;
-  let access = Infinity;
+  let access: number;
   try {
     ({ port, rehearsal } = selectPort(
       store,
@@ -85,7 +86,7 @@ export async function dispatch(
       alternative,
     ));
     fence = await store.fence(app, mail.attemptId);
-    if (fence) access = availableAccess(fence);
+    access = availableAccess(fence);
   } catch (error) {
     await releaseUnsent(store, app, mail.attemptId);
     throw error;

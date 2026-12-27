@@ -225,6 +225,15 @@ async function checkProbe(
     throw new Problem(403, "forbidden");
   return true;
 }
+function resolveReply(
+  sender: ReturnType<typeof choose>,
+  key: Request["replyTo"],
+) {
+  if (!key) return;
+  if (!sender.reply || !Object.hasOwn(sender.reply, key) || !sender.reply[key])
+    throw new Problem(422, "invalid_message", "/replyTo");
+  return sender.reply[key];
+}
 async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const v = access(c),
     sender = choose(c.app, q.sender);
@@ -234,12 +243,7 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const all = destinations(c.app, q);
   validateOptions(c, q, all.length);
   const { due, end } = timing(t, c, q);
-  const reply =
-    q.replyTo && sender.reply && Object.hasOwn(sender.reply, q.replyTo)
-      ? sender.reply[q.replyTo]
-      : undefined;
-  if (q.replyTo && !reply)
-    throw new Problem(422, "invalid_message", "/replyTo");
+  const reply = resolveReply(sender, q.replyTo);
   const { body, selection } = q.template
     ? await published(t, c, q.template, sender)
     : {
@@ -418,6 +422,31 @@ async function priorReceipt(
   }
   return { intent, fingerprint, saved: undefined };
 }
+function submissionMetadata(
+  app: App,
+  q: Request,
+  id: string,
+  {
+    base,
+    selection,
+    sender,
+    choice,
+    probe,
+  }: Awaited<ReturnType<typeof prepare>>,
+) {
+  return {
+    ...selection,
+    ...(!choice?.pin.slot && { originSlot: senderSlot(sender) }),
+    ...choice?.pin,
+    ...(probe && { probe: true }),
+    ...(q.classification && { classification: q.classification }),
+    delivery: app.route.type === "sink" ? "synthetic" : "provider",
+    submission: id,
+    assets: base.version2!.files.map((f) => f.id),
+    class: sender.class,
+    capacity: capacityKey(sender, choice?.pin.provider),
+  };
+}
 export async function submitV2(
   t: Tx,
   c: Caller,
@@ -440,6 +469,7 @@ export async function submitV2(
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");
   if (paused) throw new Problem(503, "unavailable", undefined, 30, "paused");
+  const prepared = await prepare(t, c, vault, q);
   const {
     base,
     end: preparedEnd,
@@ -447,24 +477,12 @@ export async function submitV2(
     all,
     selection,
     maxCost,
-    probe,
     choice,
-  } = await prepare(t, c, vault, q);
+  } = prepared;
   if (!key) return { valid: true, selection, recipientCount: all.length };
   const id = opaque("sub"),
     route = routePin(app, vault);
-  const meta = {
-    ...selection,
-    ...(!choice?.pin.slot && { originSlot: senderSlot(sender) }),
-    ...choice?.pin,
-    ...(probe && { probe: true }),
-    ...(q.classification && { classification: q.classification }),
-    delivery: app.route.type === "sink" ? "synthetic" : "provider",
-    submission: id,
-    assets: base.version2!.files.map((f) => f.id),
-    class: sender.class,
-    capacity: capacityKey(sender, choice?.pin.provider),
-  };
+  const meta = submissionMetadata(app, q, id, prepared);
   const jobs = all.map((x) => ({
     ...x,
     recipient: vault.recipient(t.s, x.to.address.toLowerCase()),

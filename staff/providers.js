@@ -216,6 +216,15 @@ export function providerWorkspace(ui, time) {
     if (id === "zoho" && !report.config.zoho) return t("Taslak", "Draft");
     return t("Bağlı", "Added");
   }
+  function tlsStatus(id) {
+    const ok = id === "primary" ? report.sesTls : report.zohoTls;
+    if (ok === null)
+      return hint(t("Güncel TLS kontrolü yok.", "No current TLS check."));
+    const message = ok
+      ? t("TLS bağlantısı doğrulandı", "TLS connection verified")
+      : t("TLS bağlantısı başarısız", "TLS connection failed");
+    return (ok ? hint : alert)(message + " · " + time(report.tlsAt));
+  }
   function card(id, connection) {
     const added = id === "primary" || !!draft.zoho;
     const total = count(report.config, id);
@@ -247,23 +256,7 @@ export function providerWorkspace(ui, time) {
           t(" etkin adres", " active senders"),
       ),
     );
-    if (!report.synthetic) {
-      const ok = id === "primary" ? report.sesTls : report.zohoTls;
-      if (ok === null)
-        node.append(
-          hint(t("Güncel TLS kontrolü yok.", "No current TLS check.")),
-        );
-      else
-        node.append(
-          (ok ? hint : alert)(
-            (ok
-              ? t("TLS bağlantısı doğrulandı", "TLS connection verified")
-              : t("TLS bağlantısı başarısız", "TLS connection failed")) +
-              " · " +
-              time(report.tlsAt),
-          ),
-        );
-    }
+    if (!report.synthetic) node.append(tlsStatus(id));
     const rates = el("details");
     rates.append(
       el("summary", t("Tarife ve kapasite", "Price and capacity")),

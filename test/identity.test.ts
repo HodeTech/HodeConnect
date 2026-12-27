@@ -189,6 +189,9 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
           designs: false,
           testing: false,
         }),
+        async overview() {
+          throw Error("report unavailable");
+        },
         entitlements: async () => ({ live: [], rights: [] }),
         app: {
           ...JSON.parse(readFileSync("contracts/catalog/console.json", "utf8")),
@@ -251,6 +254,60 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   await assert.rejects(read(approver, dashboard), fails(403));
   const unavailableSummary = await read(admin, dashboard);
   assert.deepEqual(unavailableSummary.apps, [{ scope, status: "unavailable" }]);
+  const summary = {
+    scope,
+    restriction: "none",
+    synthetic: true,
+    profiles: 1,
+    daily: [],
+    lastApi: null,
+    lastFeed: null,
+  };
+  const scopedReads = new Service(
+    p,
+    b,
+    new Map([
+      [
+        scope,
+        {
+          app: { messaging: { senders: [] } },
+          overview: async () => summary,
+          run: async () => ({ items: [], more: false }),
+        } as unknown as Work,
+      ],
+    ]),
+  );
+  assert.deepEqual((await read(admin, dashboard, scopedReads)).apps, [summary]);
+  const trace = { action: "trace", recipient: "lookup@example.org", days: 7 };
+  await assert.rejects(read(approver, trace, scopedReads), fails(403));
+  assert.deepEqual(await read(admin, trace, scopedReads), {
+    items: [],
+    more: false,
+  });
+  const audit = (await read(admin, { action: "audit" })).items.find(
+    (x: { action: string }) => x.action === "trace",
+  );
+  assert.deepEqual(audit.details, {
+    generation,
+    recipient: true,
+    sender: false,
+    days: 7,
+    rows: 0,
+  });
+  assert.ok(!JSON.stringify(audit).includes(trace.recipient));
+  // Seed both minute buckets so the test stays deterministic across a rollover.
+  const person = (
+    await p.query("select person from staff.sessions where token=$1", [
+      digest(admin),
+    ])
+  ).rows[0].person;
+  await p.query(
+    `insert into staff.throttle(bucket,source,hits)
+    select floor(extract(epoch from now())/60)+n,$1,30 from generate_series(0,1) n
+    on conflict(bucket,source) do update set hits=30`,
+    [digest("trace:" + person)],
+  );
+  await assert.rejects(read(admin, trace, scopedReads), fails(429));
   const events = await read(admin, { action: "audit" });
   const initialGrants = events.items.filter((row: { action: string }) =>
     row.action.startsWith("bootstrap_"),

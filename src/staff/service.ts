@@ -54,6 +54,22 @@ type Write = Extract<Command, { confirm: string }>;
 type Response = { body: unknown; token?: string };
 const logActor = (a: Actor) => ({ ...a, role: a.role ?? "self" });
 export const csrf = (token: string) => digest("staff-csrf:" + token);
+function parseOperation(raw: unknown) {
+  const result = envelope.safeParse(raw);
+  if (!result.success) throw new Denied(422);
+  const r = result.data,
+    c = r.command;
+  const write =
+    "confirm" in c && c.action !== "applicationSave" ? c : undefined;
+  const mutating =
+    !!write ||
+    c.action === "applicationSave" ||
+    "target" in c ||
+    c.action === "switch" ||
+    c.action === "extend";
+  if (mutating !== !!r.operation) throw new Denied(422);
+  return { r, c, write, mutating };
+}
 function metadata(c: Write, a: Actor) {
   if (c.action === "providerSave" || c.action === "providerTest")
     return {
@@ -230,6 +246,25 @@ export class Service {
         : {}),
     };
   }
+  private applicationProfile(a: Actor, app: Work["app"]) {
+    return {
+      organization: app.organization,
+      project: app.project,
+      app: app.app,
+      environment: app.environment,
+      ...(a.role === "finance" ? { provider: app.route.type } : {}),
+      ...(a.role === "operations" || a.role === "admin"
+        ? {
+            provider: app.route.type,
+            limitPerMinute: app.limitPerMinute,
+            recipientLimitPerHour: app.recipientLimitPerHour,
+            senders: app.messaging
+              ? [...new Set(app.messaging.senders.map((x) => x.profile))]
+              : Object.keys(app.from),
+          }
+        : {}),
+    };
+  }
   async profile(db: DB, a: Actor, token: string) {
     const app = a.scope ? this.work.get(a.scope)?.app : null;
     const canUseStudio = a.role === "admin" || a.role === "editor";
@@ -288,25 +323,7 @@ export class Service {
         : null,
       sessions,
       grants: await choices(db, this.b, a.person),
-      ...(app
-        ? {
-            organization: app.organization,
-            project: app.project,
-            app: app.app,
-            environment: app.environment,
-            ...(a.role === "finance" ? { provider: app.route.type } : {}),
-            ...(a.role === "operations" || a.role === "admin"
-              ? {
-                  provider: app.route.type,
-                  limitPerMinute: app.limitPerMinute,
-                  recipientLimitPerHour: app.recipientLimitPerHour,
-                  senders: app.messaging
-                    ? [...new Set(app.messaging.senders.map((x) => x.profile))]
-                    : Object.keys(app.from),
-                }
-              : {}),
-          }
-        : {}),
+      ...(app && this.applicationProfile(a, app)),
     };
   }
   private async limitTrace(db: DB, a: Actor, scope: string) {
@@ -496,18 +513,7 @@ export class Service {
     if (scopes.some((s) => !visible.has(s))) throw new Denied();
   }
   async execute(token: string, raw: unknown): Promise<Response> {
-    const result = envelope.safeParse(raw);
-    if (!result.success) throw new Denied(422);
-    const r = result.data,
-      c = r.command;
-    const write = "confirm" in c && c.action !== "applicationSave";
-    const mutating =
-      write ||
-      c.action === "applicationSave" ||
-      "target" in c ||
-      c.action === "switch" ||
-      c.action === "extend";
-    if (mutating !== !!r.operation) throw new Denied(422);
+    const { r, c, write, mutating } = parseOperation(raw);
     const response = await tx(this.pool, async (db) => {
       await lock(db);
       const scope =
@@ -585,10 +591,10 @@ export class Service {
     }
     if (response && "retry" in response) {
       if (!write) throw new Denied();
-      return this.dispatch(token, r.operation!, c, r.scope!, true);
+      return this.dispatch(token, r.operation!, write, r.scope!, true);
     }
     if (!response && write)
-      return this.dispatch(token, r.operation!, c, r.scope!);
+      return this.dispatch(token, r.operation!, write, r.scope!);
     if (!response) throw new Denied(503);
     return response;
   }

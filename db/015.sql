@@ -64,6 +64,7 @@ declare
  s text := current_setting('hodeconnect.scope',true);
  org text := split_part(s,'/',1)||'/'||split_part(s,'/',4);
  keys text[]; k text; v jsonb; price jsonb := limits->('application/'||s)->'tariff';
+ per_second int; per_day int; concurrent_limit int;
 begin
  select array_agg(x order by x) into keys from jsonb_object_keys(limits) x;
  if (s<>'' and (category in ('accounts','alerts','billing') or category ~ '^(zoho-)?v2-(identity|transactional|notification)-[a-f0-9]{64}$') and cardinality(keys)=5
@@ -84,10 +85,13 @@ begin
         and (v#>>'{tariff,kibMicros}')::int between 0 and 1000000000) is not true
      then raise exception 'Invalid provider tariff'; end if;
    elsif v->'tariff' is distinct from price then raise exception 'Invalid tariff'; end if;
-   if ( (v->>'second')::int between 1 and 10000
-       and (v->>'day')::int between 1 and 10000000 and (v->>'concurrent')::int between 1 and 10000
+   per_second := (v->>'second')::int;
+   per_day := (v->>'day')::int;
+   concurrent_limit := (v->>'concurrent')::int;
+   if (per_second between 1 and 10000 and per_day between 1 and 10000000
+       and concurrent_limit between 1 and 10000
        and (v->>'monthlyMicros')::bigint between 1 and 9007199254740991
-       and (v->>'authSlots')::int between 0 and least((v->>'second')::int,(v->>'day')::int,(v->>'concurrent')::int)-1) is not true
+       and (v->>'authSlots')::int between 0 and least(per_second,per_day,concurrent_limit)-1) is not true
    then raise exception 'Invalid capacity policy'; end if;
    insert into hm_private.pool(bucket,policy) values(k,v) on conflict do nothing;
    if not exists(select 1 from hm_private.pool where bucket=k and policy=v)
