@@ -390,7 +390,7 @@ export class Work {
     if (!member.success || !permitted(member.data, c.action, s))
       throw new Denied();
     if (c.action === "routeCheck")
-      return compareRoutes(this.data, this.app, c.profile);
+      return compareRoutes(this.data, this.app, c.profile, this.operator);
     if (c.action === "routeChange") {
       if (!actor || !operation) throw new Denied();
       return changeRoute(this.operator, this.app, c, actor, operation);

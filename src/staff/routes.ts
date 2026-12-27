@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { scope, type App } from "../access/registry.js";
 import { policy } from "../access/control.js";
 import { candidate, head, rehearsal } from "../delivery/portability.js";
+import { probeRoute } from "../delivery/zoho/rehearsal.js";
 import { slug } from "../messaging/settings.js";
 import { fingerprint, fullScope } from "../platform/plan.js";
 import { Denied, reason } from "./common.js";
@@ -35,6 +36,7 @@ export const comparison = z.strictObject({
   active: routeChange.shape.target,
   candidate: z.string(),
   gaps: z.array(z.string()),
+  sample: z.strictObject({ sink: z.int(), zoho: z.int() }).nullable(),
   tariff,
   second: z.int(),
   day: z.int(),
@@ -44,12 +46,17 @@ export const comparison = z.strictObject({
   delayed: z.boolean(),
   stale: z.boolean(),
   outdated: z.boolean(),
+  locked: z.boolean(),
   totals: z.array(
     z.strictObject({
       provider: z.string(),
       messages: z.int(),
       pending: z.int(),
       unknown: z.int(),
+      suppressed: z.int(),
+      failed: z.int(),
+      expired: z.int(),
+      cancelled: z.int(),
       delivered: z.int(),
       complaints: z.int(),
       bounces: z.int(),
@@ -71,9 +78,22 @@ function available(app: App, profile: string) {
   )
     throw new Denied();
 }
-export async function compareRoutes(pool: Pool, app: App, profile: string) {
+export async function compareRoutes(
+  pool: Pool,
+  app: App,
+  profile: string,
+  operator: Pool,
+) {
   available(app, profile);
   const s = scope(app);
+  const locked =
+    !app.enabled ||
+    (await scoped(
+      operator,
+      s,
+      true,
+      async (db) => (await policy(db, s)).paused,
+    ));
   return scoped(pool, s, true, async (db) => {
     const current = (
       await db.query(
@@ -89,6 +109,8 @@ export async function compareRoutes(pool: Pool, app: App, profile: string) {
         `select m.v2->>'provider' provider,count(*)::int messages,
     count(*) filter(where m.state in ('queued','scheduled','dispatching','retry_wait','submitted','delayed'))::int pending,
     count(*) filter(where m.state='unknown')::int unknown,
+    count(*) filter(where m.state='suppressed')::int suppressed,count(*) filter(where m.state='failed')::int failed,
+    count(*) filter(where m.state='expired')::int expired,count(*) filter(where m.state='cancelled')::int cancelled,
     count(*) filter(where e.delivered is not null)::int delivered,
     count(*) filter(where e.complaint)::int complaints,count(*) filter(where e.bounce)::int bounces,
     count(*) filter(where l.disputed or (l.accepted=0 and (e.delivered is not null or e.complaint or e.bounce or m.state in ('delivered','bounced','complained'))))::int disputed,
@@ -122,11 +144,16 @@ export async function compareRoutes(pool: Pool, app: App, profile: string) {
       revision,
       candidate: fingerprint(plan),
       gaps,
+      sample:
+        status.policy_pin === messagingPin(app)
+          ? await probeRoute(app, profile, revision + 1)
+          : null,
       tariff: route.tariff,
       second: route.second,
       day: route.day,
       changedAt: current?.recorded.toISOString() ?? null,
       checkedAt: status.checked.toISOString(),
+      locked,
       delayed: status.delayed,
       outdated: status.policy_pin !== messagingPin(app),
       stale:
@@ -186,7 +213,11 @@ export async function changeRoute(
       throw new Denied(409, "revision");
     const state = await policy(db, s);
     if (!app.enabled || state.paused || state.stopped) throw new Denied(423);
-    if (c.target === "zoho-test" && gaps.length) throw new Denied(422, "route");
+    if (
+      c.target === "zoho-test" &&
+      (gaps.length || !(await probeRoute(app, c.profile, c.revision + 1)))
+    )
+      throw new Denied(422, "route");
     if (c.target === "zoho-test" && health.delayed !== false)
       throw new Denied(423);
     await db.query(

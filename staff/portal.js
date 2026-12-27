@@ -242,10 +242,24 @@ function offerResume(out, id, draft) {
         draft.scope !== user.scope
       )
         return;
-      await post(draft.replay, id);
-      uncertain.delete(id);
-      pendingNotice();
-      await refresh();
+      const response = await post(draft.replay, id);
+      if (uncertain.get(id)?.draft !== draft) return;
+      if (response.state === "pending") {
+        notice(t("İşlem bekliyor", "Operation pending") + " · " + id);
+        return;
+      }
+      if (response.state === "denied") {
+        await settleOperation(id, response.state, draft);
+        notice(status("denied") + " · " + id, true);
+        return;
+      }
+      if (draft.replay.action === "routeChange")
+        await settleOperation(id, "applied", draft);
+      else {
+        uncertain.delete(id);
+        pendingNotice();
+        await refresh();
+      }
       notice(
         t(
           "İşlem kaydedildi. Görünümü yenileyin.",
@@ -263,6 +277,21 @@ async function settleOperation(id, state, draft) {
   if (drawer.open) drawer.close();
   uncertain.delete(id);
   pendingNotice();
+  if (
+    state === "applied" &&
+    current === "controls" &&
+    !dirty &&
+    draft?.replay?.action === "routeChange" &&
+    draft.scope === user.scope
+  ) {
+    ui.sessionView.routeProfile = draft.replay.profile;
+    try {
+      await navigate("controls", false, false, "senders");
+    } finally {
+      delete ui.sessionView.routeProfile;
+    }
+    return;
+  }
   if (
     state === "applied" &&
     editVersion === draft?.version &&

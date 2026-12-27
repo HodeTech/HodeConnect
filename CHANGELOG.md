@@ -6,7 +6,7 @@
 
 - M5-01, M5-02 · [Zoho CPaaS transport and dedicated signed webhook](docs/roadmap/phases/05-portability/implementation.md) with synthetic fixtures, shared tariff validation, bounded cancellation and strict result checks. No production activation or REST v2 change.
 
-- M5-01…03 · [Profile rehearsal](docs/runbooks/zoho.md) adds signed batch receipts, per-profile switching, holds and rollback for new intents, reconciliation and two admin actions. [Service 014](docs/engineering/delivery.md#m5--service-014-and-staff-004) requires updated grants and release metadata. REST v2 and live SES selection are unchanged. Review fixes cover wire size, mixed receipt conflicts, dispute reporting, stale settings and operation recovery.
+- M5-01…03 · [Profile rehearsal](docs/runbooks/zoho.md) adds signed batch receipts, per-profile switching, holds and rollback for new intents, reconciliation and two admin actions. [Service 014](docs/engineering/delivery.md#m5--service-014-and-staff-004) requires updated grants and release metadata. REST v2 and live SES selection are unchanged. Review fixes cover wire size, mixed receipt conflicts, dispute reporting, stale tariffs and recovery after a lost response. The portal checks a signed sample offline. Registry changes wait for outstanding work to settle.
 
 ### 27 December 2026 · M5–M8 planning review
 

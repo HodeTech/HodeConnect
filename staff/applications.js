@@ -12,7 +12,7 @@ export async function applications(ui, user, controls, navigate, appView) {
     notice,
     leave,
   } = ui;
-  let status, act, overview, credentials;
+  let status, act, overview, credentials, resumeRoute;
   const panel = user.management
     ? null
     : await controls((info, action, infoCard, keys) => {
@@ -202,7 +202,10 @@ export async function applications(ui, user, controls, navigate, appView) {
   if (showList) {
     remember("list");
     renderList();
-  } else renderDetails();
+  } else {
+    renderDetails();
+    if (resumeRoute) await resumeRoute();
+  }
   return root;
 
   function filterTemplates(target, rows) {
@@ -959,12 +962,43 @@ export async function applications(ui, user, controls, navigate, appView) {
         label,
         () => result.replaceChildren(),
       );
+      const prior = ui.sessionView.routeProfile;
+      if (profiles.includes(prior)) {
+        selector.value = prior;
+        resumeRoute = async () => {
+          try {
+            await compare();
+          } catch (error) {
+            if (error.status === 401 || error.status === 403) throw error;
+            result.replaceChildren(
+              el(
+                "p",
+                prior +
+                  " · " +
+                  t(
+                    "Değişiklik kaydedildi. Güncel durum okunamadı. Yeniden karşılaştırın.",
+                    "Change saved. Unable to read current status. Compare again.",
+                  ),
+                "attention",
+              ),
+            );
+          }
+        };
+      }
       const price = t("Mikro USD", "USD micros");
       function summary(row) {
         const metrics = [
           [t("İleti", "Messages"), row.messages],
           [t("Bekleyen", "Pending"), row.pending],
           [t("Belirsiz", "Unknown"), row.unknown],
+          [
+            t("Engellendi / başarısız", "Suppressed / failed"),
+            row.suppressed + " / " + row.failed,
+          ],
+          [
+            t("Süresi doldu / iptal", "Expired / cancelled"),
+            row.expired + " / " + row.cancelled,
+          ],
           [
             t("Deneme / kabul", "Attempts / accepted"),
             row.attempts + " / " + row.accepted,
@@ -1049,6 +1083,23 @@ export async function applications(ui, user, controls, navigate, appView) {
               price +
               " / KiB",
           ),
+          ...(check.sample
+            ? [
+                fact(
+                  t(
+                    "İmzalı örnek doğrulandı · Yerel / Zoho",
+                    "Signed sample verified · Local / Zoho",
+                  ),
+                  check.sample.sink + " / " + check.sample.zoho + " " + price,
+                ),
+                hint(
+                  t(
+                    "Sabit bir metin ve HTML örneği bellekte sınandı. Profildeki her ileti farklı boyutta olabilir.",
+                    "A fixed text and HTML sample ran in memory. Actual message sizes may vary.",
+                  ),
+                ),
+              ]
+            : []),
           check.totals.length
             ? h(
                 t(
@@ -1104,12 +1155,7 @@ export async function applications(ui, user, controls, navigate, appView) {
               "attention",
             ),
           );
-        if (
-          check.outdated ||
-          status.paused ||
-          status.stopped ||
-          !status.enabled
-        ) {
+        if (check.outdated || check.locked) {
           result.append(
             el(
               "p",
@@ -1198,7 +1244,18 @@ export async function applications(ui, user, controls, navigate, appView) {
             ),
           );
         }
-        if (!check.delayed && !check.gaps.length)
+        if (!check.sample && !check.gaps.length)
+          result.append(
+            el(
+              "p",
+              t(
+                "Örnek doğrulanamadı. Zoho geçişi kapalı.",
+                "Sample verification failed. Zoho switch disabled.",
+              ),
+              "attention",
+            ),
+          );
+        if (check.sample && !check.delayed && !check.gaps.length)
           offer(
             "zoho-test",
             t("Zoho provasına geç", "Switch to Zoho rehearsal"),

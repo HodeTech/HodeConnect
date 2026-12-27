@@ -9,6 +9,8 @@ import {
   digest,
 } from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
+import { syntheticCapacity } from "../src/access/capacity.js";
+import { control } from "../src/access/control.js";
 import { checkAssetMode } from "../src/runtime.js";
 import { applyRules } from "../src/staff/usage.js";
 import { snapshot } from "../src/observability/diagnostics.js";
@@ -23,6 +25,7 @@ import {
 import { Sink } from "../src/delivery/sink.js";
 import { dispatch } from "../src/delivery/worker.js";
 import { SesTransport } from "../src/delivery/ses/send.js";
+import { probeRoute } from "../src/delivery/zoho/rehearsal.js";
 import { ZohoTransport } from "../src/delivery/zoho/send.js";
 import { verifyBatch } from "../src/delivery/zoho/events.js";
 import { signed, envelope } from "./zoho-fixture.js";
@@ -87,7 +90,8 @@ async function setup(
   );
   await store.ready(app);
   const c = { app, key: app.credentials[0]! };
-  const check = (profile = "receipts") => compareRoutes(reports, app, profile);
+  const check = (profile = "receipts") =>
+    compareRoutes(reports, app, profile, operator);
   const actor = randomUUID();
   async function change(
     target: Target,
@@ -161,6 +165,16 @@ test("M5-03 | one profile changes in both directions, old, unrelated and replaye
   const before = await a.check(),
     op = randomUUID();
   assert.equal(before.active, "sink");
+  assert.ok(before.sample && before.sample.zoho >= before.sample.sink);
+  assert.deepEqual(
+    before.totals.map((row) => [
+      row.provider,
+      row.messages,
+      row.pending,
+      row.attempts,
+    ]),
+    [["sink", 1, 1, 0]],
+  );
   assert.equal(permitted("operations", "routeChange", scope(a.app)), false);
   assert.equal(
     permitted(
@@ -270,6 +284,10 @@ test("M5-02 | early signed evidence, mixed requests, replay and late complaints 
   assert.equal((await a.store.get(a.c, id)).state, "complained");
   assert.equal(await a.store.claim(a.app, undefined, pending), undefined);
   assert.equal((await a.store.get(a.c, pending)).state, "suppressed");
+  assert.equal(
+    (await a.check()).totals.find((row) => row.provider === "sink")!.suppressed,
+    1,
+  );
   const row = (await a.check()).totals.find((r) => r.provider === "zoho-test")!;
   assert.deepEqual(
     [row.debit, row.accepted, row.delivered, row.complaints],
@@ -311,6 +329,7 @@ test("M5-02 | missing evidence preserves an unknown hold, pauses the Agent and r
 test("M5-01 | a capability gap or oversized JSON blocks before dispatch", async (t) => {
   const b = await setup(t, "b", true);
   assert.deepEqual((await b.check()).gaps, ["copies"]);
+  assert.equal((await b.check()).sample, null);
   await assert.rejects(b.change("zoho-test"), { status: 422 });
   const a = await setup(t);
   const large = {
@@ -445,7 +464,7 @@ test("M5-03 | replay survives registry refresh while stale staff cannot release 
   ])[0]!;
   await a.store.ready(next);
   assert.ok((await a.check()).outdated);
-  const updated = await compareRoutes(reports, next, "receipts");
+  const updated = await compareRoutes(reports, next, "receipts", operator);
   assert.ok(updated.stale && !updated.outdated);
   assert.deepEqual(await a.change("zoho-test", before, op, next), {
     revision: 1,
@@ -455,11 +474,11 @@ test("M5-03 | replay survives registry refresh while stale staff cannot release 
   await assert.rejects(a.change("sink"), { status: 409 });
   await a.change(
     "zoho-test",
-    await compareRoutes(reports, next, "receipts"),
+    await compareRoutes(reports, next, "receipts", operator),
     randomUUID(),
     next,
   );
-  assert.ok(!(await compareRoutes(reports, next, "receipts")).stale);
+  assert.ok(!(await compareRoutes(reports, next, "receipts", operator)).stale);
   for (const mode of ["api", "worker", "intake"] as const)
     assert.throws(() => checkAssetMode(a.app, false, mode), /combined/);
   assert.throws(() => checkAssetMode(a.app, true, "all"), /combined/);
@@ -552,4 +571,72 @@ test("M5-02 | disputed delivery stays visible and shared suppression batches set
       ["fresh", "fresh"],
     ],
   );
+});
+
+test("M5-03 | stale prices cannot undo holds and pause state is refreshed on comparison", async (t) => {
+  const a = await setup(t);
+  await a.change("hold");
+  const next = registry([
+    {
+      ...a.app,
+      capacity: {
+        ...syntheticCapacity,
+        tariff: { ...syntheticCapacity.tariff, recipientMicros: 500 },
+      },
+    },
+  ])[0]!;
+  const stale = await compareRoutes(reports, next, "receipts", operator);
+  assert.equal(stale.outdated, true);
+  await assert.rejects(a.change("sink", stale, randomUUID(), next), {
+    status: 409,
+  });
+  assert.equal((await a.check()).active, "hold");
+  assert.equal((await a.check()).locked, false);
+  await control(operator, [a.app], ["pause", scope(a.app), "0", "OPS-23"]);
+  assert.equal((await a.check()).locked, true);
+  await assert.rejects(a.change("sink"), { status: 423 });
+});
+test("M5-03 | changing the registry waits for pinned work and rehearsal uses the same clock", async (t) => {
+  const a = await setup(t);
+  await a.change("zoho-test");
+  a.advance(-7200000);
+  const id = await a.submit();
+  const next = registry([
+    {
+      ...a.app,
+      messaging: {
+        ...a.app.messaging,
+        revision: 2,
+        defaultProfile: "other",
+        senders: a.app.messaging!.senders.filter((s) => s.profile === "other"),
+      },
+    },
+  ])[0]!;
+  await assert.rejects(a.store.ready(next), /Drain portable/);
+  await a.deliver(id);
+  await a.store.ready(next);
+  const caller = { app: next, key: next.credentials[0]! };
+  const receipt = await a.store.submitV2(caller, request, randomToken());
+  assert.ok(await dispatch(a.store, next, new Sink()));
+  assert.equal(
+    (await a.store.get(caller, receipt.recipients[0]!.messageId)).state,
+    "delivered",
+  );
+});
+
+test("M5-01 | the sample also enforces the MIME limit before approving the route", async (t) => {
+  const { app } = await setup(t);
+  const oversized = registry([
+    {
+      ...app,
+      messaging: {
+        ...app.messaging,
+        senders: app.messaging!.senders.map((s) => ({
+          ...s,
+          name: "X".repeat(45000),
+        })),
+      },
+    },
+  ])[0]!;
+  assert.equal(await probeRoute(oversized, "receipts", 1), null);
 });

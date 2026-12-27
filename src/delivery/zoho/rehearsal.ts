@@ -5,6 +5,7 @@ import { opaque } from "../../access/vault.js";
 import { ZohoTransport } from "./send.js";
 import { candidate, type Pin } from "../portability.js";
 import type { Store } from "../../storage/store.js";
+import { encodedBytes, estimate } from "../../storage/accounting.js";
 import { verifyBatch } from "./events.js";
 
 // Only reached from the combined development sink. Simulate the provider
@@ -13,6 +14,7 @@ export function rehearsalPort(app: App, pin: Pin) {
   const { route } = candidate(app, pin.senderProfile, pin.routeRevision);
   const receipt = opaque("zoho");
   const key = randomBytes(32);
+  let wireBytes = 0;
   let message:
     | {
         from: RenderedMail["from"];
@@ -21,6 +23,7 @@ export function rehearsalPort(app: App, pin: Pin) {
       }
     | undefined;
   const port = new ZohoTransport(route, async (body) => {
+    wireBytes = Buffer.byteLength(body);
     message = JSON.parse(body);
     return Response.json(
       {
@@ -37,9 +40,8 @@ export function rehearsalPort(app: App, pin: Pin) {
       { status: 201 },
     );
   });
-  async function deliver(store: Store) {
+  function feedback(now: number) {
     if (!message) throw new Error("Missing synthetic handoff");
-    const now = store.clock();
     const raw = Buffer.from(
       JSON.stringify({
         mailagent_key: route.agent,
@@ -76,7 +78,60 @@ export function rehearsalPort(app: App, pin: Pin) {
       now,
     );
     if (!batch) throw new Error("Synthetic feedback failed");
-    await store.zohoFeedback(app, batch);
+    return batch;
   }
-  return { port, deliver };
+  async function deliver(store: Store) {
+    await store.zohoFeedback(app, feedback(store.clock()));
+  }
+  return { port, deliver, feedback, wireBytes: () => wireBytes };
+}
+
+// Fixed, in-memory sample only. No browser-supplied recipient, credentials,
+// database writes or live provider call is involved in this check.
+export async function probeRoute(app: App, profile: string, revision: number) {
+  const sender = app.messaging?.senders.find((s) => s.profile === profile);
+  if (!sender) return null;
+  const { route, gaps } = candidate(app, profile, revision);
+  if (gaps.length) return null;
+  const probe = rehearsalPort(app, {
+    provider: "zoho-test",
+    routeRevision: revision,
+    senderProfile: profile,
+  });
+  const mail: RenderedMail = {
+    attemptId: opaque("att"),
+    from: {
+      address: sender.address,
+      ...(sender.name && { displayName: sender.name }),
+    },
+    to: { address: "probe@example.org" },
+    purpose: "transactional",
+    tracking: "disabled",
+    subject: "HodeConnect",
+    text: "Synthetic",
+    html: "<p>Synthetic</p>",
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+    version2: {
+      parts: "both",
+      transport: sender.transport,
+      extraTo: [],
+      files: [],
+    },
+  };
+  const mime = encodedBytes(mail);
+  if (mime > probe.port.features.maxEncodedBytes) return null;
+  const result = await probe.port.sendOnce(mail, AbortSignal.timeout(1000));
+  if (result.outcome !== "accepted") return null;
+  const event = probe.feedback(Date.now()).items[0];
+  if (
+    event?.receiptId !== result.receiptId ||
+    event.attemptId !== mail.attemptId ||
+    event.kind !== "delivered" ||
+    event.destination !== mail.to.address
+  )
+    return null;
+  return {
+    sink: estimate(route.tariff, mime),
+    zoho: estimate(route.tariff, Math.max(mime, probe.wireBytes())),
+  };
 }

@@ -1036,6 +1036,7 @@ async function run() {
       assert.equal(await admin.getByText("Zoho provasına geç").count(), 0);
       await profile.selectOption("receipts");
       await click(admin, "Rotaları karşılaştır");
+      await admin.getByText(/İmzalı örnek doğrulandı/).waitFor();
       for (const [name, expected] of [
         ["Zoho provasına geç", "Zoho CPaaS provası · v1"],
         ["Profili beklet", "Beklemede · v2"],
@@ -1067,6 +1068,60 @@ async function run() {
         false,
       );
       await admin.setViewportSize({ width: 1440, height: 900 });
+      // A lost response can be followed by a pending or denied receipt.
+      // Only the final round here actually writes the approved operation.
+      let operation,
+        attempt = 0;
+      const lost = async (route) => {
+        const data = route.request().postDataJSON();
+        if (data.command.action === "routeCheck" && attempt === 4)
+          return route.fulfill({ status: 503, json: {} });
+        if (data.command.action === "result" && attempt < 3)
+          return route.fulfill({ json: { state: "pending" } });
+        if (data.command.action !== "routeChange") return route.fallback();
+        attempt++;
+        if (attempt === 1) {
+          operation = data.operation;
+          return route.abort();
+        }
+        if (attempt < 4) {
+          assert.equal(data.operation, operation);
+          return route.fulfill({
+            json: { state: attempt === 2 ? "pending" : "denied" },
+          });
+        }
+        assert.notEqual(data.operation, operation);
+        const answer = await route.fetch();
+        assert.equal(answer.status(), 200);
+        return route.abort();
+      };
+      await admin.route("**/staff/v1/command", lost);
+      const change = async () => {
+        await admin
+          .getByRole("button", { name: "Zoho provasına geç", exact: true })
+          .click();
+        await confirmAdmin();
+        await click(admin, "Sonucu kontrol et");
+      };
+      await change();
+      await click(admin, "Aynı işlemi tamamla");
+      assert.ok(await admin.locator("#pending").isVisible());
+      await click(admin, "Aynı işlemi tamamla");
+      assert.match(await admin.locator("#notice").textContent(), /Reddedildi/);
+      assert.equal(await admin.locator("#pending").isVisible(), false);
+      await change();
+      await admin.unroute("**/staff/v1/command", lost);
+      await admin.getByText(/receipts · Değişiklik kaydedildi/).waitFor();
+      assert.match(await admin.locator("#notice").textContent(), /Uygulandı/);
+      await click(admin, "Rotaları karşılaştır");
+      await admin
+        .getByText("Zoho CPaaS provası · v4", { exact: true })
+        .waitFor();
+      await admin
+        .getByRole("button", { name: "Yerel alıcıya dön", exact: true })
+        .click();
+      await confirmAdmin();
+      await admin.getByText("Yerel alıcı · v5", { exact: true }).waitFor();
       await admin.locator('nav [data-name="audit"]').click();
       await admin
         .getByText("receipts · sink · r2 → r3", { exact: true })

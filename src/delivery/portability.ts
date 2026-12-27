@@ -150,6 +150,8 @@ export async function blockedRoute(t: Tx, app: App, pin: Pin) {
   if ((latest?.revision ?? 0) < routeRevision) return revision;
   if (provider === "sink") return;
   if (provider !== "zoho-test" || !routeRevision) return revision;
+  if (!app.messaging?.senders.some((s) => s.profile === senderProfile))
+    return { senderProfile };
   const { plan, gaps } = candidate(app, pin.senderProfile, pin.routeRevision);
   const stored = (
     await t.db.query(

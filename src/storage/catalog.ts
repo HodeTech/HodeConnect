@@ -1,3 +1,4 @@
+import { syntheticCapacity } from "../access/capacity.js";
 import { fingerprint } from "../platform/plan.js";
 import type { Tx } from "./transaction.js";
 import { scope, type App } from "../access/registry.js";
@@ -44,7 +45,19 @@ function digest(app: App) {
 export function messagingPin(app: App) {
   return app.messaging
     ? (policies.get(app) ??
-        fingerprint([app.route, app.messaging, !!app.catalog]))
+        fingerprint([
+          app.route,
+          app.messaging,
+          !!app.catalog,
+          ...(app.messaging.portability
+            ? [
+                app.capacity ?? syntheticCapacity,
+                app.enabled,
+                app.from,
+                app.support ?? null,
+              ]
+            : []),
+        ]))
     : null;
 }
 export function ensureCurrent(t: Tx, app: App) {
@@ -69,6 +82,19 @@ export async function activate(t: Tx, app: App) {
       app.messaging.revision <= Number(t.catalog.messaging_revision)
     )
       throw new Error("Stale messaging policy revision");
+    // A registry edit changes the envelope binding for every profile. Only
+    // the route ledger may switch new work while prior jobs are outstanding.
+    if (
+      t.catalog.messaging_pin &&
+      (
+        await t.db.query(
+          `select from hm_message where scope=$1 and v2 is not null
+       and ($2 or v2?'provider') and state in ('queued','scheduled','retry_wait','dispatching','unknown','delayed','submitted') limit 1`,
+          [t.s, !!app.messaging.portability],
+        )
+      ).rowCount
+    )
+      throw new Error("Drain portable messages before replacing the registry");
     if (
       !app.catalog &&
       (

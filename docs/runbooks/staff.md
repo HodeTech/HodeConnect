@@ -156,3 +156,5 @@ Yönetim kapsamında **Uygulamalar → Yeni uygulama** adımlarında ekip, yedek
 ## Profil rotasını karşılaştırma
 
 Yönetici olarak bağlı geliştirme uygulamasını seçin. **Uygulamalar → Göndericiler → Rota geçiş provası** içinde gönderen profilini seçip **Rotaları karşılaştır** düğmesine basın. Seçim tek başına kaydı değiştirmez. Özellik yalnız [ağsız prova](zoho.md) etkinse görünür. Profil, kayıt zamanı, rota sürümü, maliyet, bekleyen kanıtlar ve eksik yetenekleri inceleyin. Yazmak için güncel oturum, tam kapsam ve iş kaydı gerekir. Aynı sürümü iki yönetici değiştiremez. Çakışmada karşılaştırmayı yenileyin. Bekletme alıcıya doğru yola çıkmış e-postayı geri çağıramaz.
+
+Karşılaştırmadaki imzalı örnek, sabit bir iletinin yerel maliyetini gösterir. Gönderim yapmaz. Uygulama durdurulduysa önce durdurma nedenini inceleyin. Yanıt kaybolursa aynı işlem kimliğinin sonucuna bakın. **Bekliyor** durumunda ikinci bir karar vermeyin. Reddedildiyse son durumu okuyup gerekçeyi giderin. Kaydın doğrulanmasına rağmen görünüm yenilenemediyse aynı profilde yalnız **Rotaları karşılaştır** seçeneğini kullanın.

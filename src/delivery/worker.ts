@@ -72,7 +72,7 @@ export async function dispatch(
       result = await port.sendOnce(
         mail,
         AbortSignal.timeout(Math.min(10000, remaining, access)),
-        fence ? Date.parse(mail.expiresAt) - remaining : undefined,
+        fence || rehearsal ? Date.parse(mail.expiresAt) - remaining : undefined,
       );
     } catch {
       result = { outcome: "unknown", reason: "interrupted" };

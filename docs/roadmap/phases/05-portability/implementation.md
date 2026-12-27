@@ -35,8 +35,18 @@ Gövdeyi hazırlama süresi son teslim ve rota yetki süresinden düşülür. S�
 
 **Dış kanıt.** Tüm gerçek rota ve yayın kararları kapalı. M4 kabulü ve ilgili M4f kanıtlarına ek olarak gerçek CPaaS bölgesi, veri sorumlusu, özel Agent, alan adı, gizlilik ayarları, imzalı sağlayıcı örnekleri, harcama, ayrı erişim ve giriş, yük ve bağımsız kurtarma onayları gerekiyor. Gerçek hesapla kurulacak taşıma ve giriş işlemleri için imzalı dağıtım bağının ayrıca yeterliliği kanıtlanmalıdır. Ortak deneme tarifesi canlı maliyet karşılaştırması sağlamaz.
 
-### Adım 2 · İlk inceleme
+### Adım 2 · ilk inceleme
 
 27 Aralık 2026 · M5-01…03 · Üç bağımsız inceleyici `c0a3df5` üzerinde işlem tekrarını, kuyruk adaletini, sağlayıcı maliyetini, veri yalıtımını ve paneli inceledi. [Deneme bağında](../../../../src/storage/accounting.ts) makbuz Agent düzeyinde tekilleşir. Gönderen doğrulaması ayrıdır. Çelişen makbuz aynı gruptaki diğer kayıtları geri alamaz. Ortak engel kilitleri ücret uzlaştırmasından önce sıralanır. Bekletilen profil taramada bir defada atlanır. Kabul ve devirde MIME ile sağlayıcı JSON boyutunun büyüğü kullanılır.
 
 İlk işlem kaydı ayar değişikliğinden sonra okunabilir. Eski panel ayarlarıyla yeni karar yazılamaz. Çelişkili ücret, eski plan, önceki sürüm ve kayıt zamanı panelde görünür. Yazım sonrası okuma kesintisi aynı kararın yeniden gönderilmesini gerektirmez. [Tarayıcı provası](../../../../scripts/portal-check.mjs) okuma hatasını ve işlem geçmişi sözleşmesini sınar. Ayrı çalışma süreçlerinde prova kapalıdır. Henüz yayımlanmamış 014 geçişinde dar sağlık görünümüne kayıtlı ayar özeti eklendi. Önceki 013 ve altındaki geçişler değişmedi.
+
+### Adım 2 · ikinci inceleme
+
+27 Aralık 2026 · Codex · M5-01…03 · T102–T104. Üç yeni inceleyici `0ce7d5e` üzerinde teslimatı, paneli ve kanıt zincirini değerlendirdi. İki takip kontrolünde görünüm yenileme ve örnek boyutu sınırlarını da sınadık.
+
+- [Ayar denetimi](../../../../src/storage/catalog.ts) kapasiteyi, tarifeyi ve gönderen bağını kapsar. Çözülmemiş işler varken kayıt değişikliği engellenir. Bir profil eksikse işçi o profili atlayarak diğerlerine devam eder. Bekleyen işi özgün ayarlarda uzlaştırın. [Profil kararını](../../../runbooks/zoho.md) artan sürümle geri alın.
+- [Karşılaştırma](../../../../src/staff/routes.ts) güncel durdurma kararını okur. [Ağsız örnek](../../../../src/delivery/zoho/rehearsal.ts) MIME ve JSON sınırlarını, gönderim makbuzunu ve imzalı teslimat olayını doğrular. Karar yazılırken örnek yeniden çalışır. Rapor engel, hata, süre aşımı ve iptali ayırır.
+- [Tarayıcı provası](../../../../scripts/portal-check.mjs) kayıp yanıttan sonra bekleyen ve reddedilen kararları ayırdı. Kayıt doğrulandıktan sonra okuma kesilirse seçilen profil korunur. Yeni bir işlem açmadan karşılaştırmayı yenileyin.
+
+**Doğrulama ortamı.** macOS arm64, Node 22.23.1, pnpm 12.18.0 ve geçici Docker PostgreSQL 16. [Altı adaptör](../../../../test/zoho.test.ts) ve [15 geçiş testi](../../../../test/portability.test.ts) genel pakete dahildir. `pnpm verify` ile 319 hizmet ve 10 araç testi, sözleşme, biçim ve tür denetimleri geçti. `pnpm docs:change` ile faz tabanı `a364bb9` ve `origin/main` karşılaştırıldı. `pnpm test:portal`, `test:console`, `test:amazon`, `test:integration`, `observe:rules`, `observe:check`, `drill:restore`, `drill:pitr`, `bench:quota` ve `bench:messaging` faz boyunca yerelde geçti. Son şifreli geri yükleme ve panel provası kayıt korumasıyla tekrarlandı. Yük ve gözlem sonuçları yerel hizmete aittir. Gerçek sağlayıcı ve bağımsız nöbetçi kabulü açık.
