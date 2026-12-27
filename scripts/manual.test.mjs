@@ -341,6 +341,19 @@ test("M4f-04/05 | separate signed installation pins the product network and star
   const installed = await f.publishNow();
   const check = () => verifyManual(f.root, installed);
   const { proof, product, confirmObservation } = check();
+  // Exercise the aggregate file bound independently of per-product limits.
+  const inventory = canonicalize(products);
+  f.put(installed, "products", inventory.padEnd(1024 * 1024 + 1));
+  confirmObservation();
+  f.put(installed, "products", inventory.padEnd(8 * 1024 * 1024 + 1));
+  assert.throws(check, /restricted secret file/);
+  const oversized = structuredClone(products);
+  oversized.products[0].registry[0].messaging.senders[0].name = "ü".repeat(
+    512 * 1024,
+  );
+  f.put(installed, "products", oversized);
+  assert.throws(check, /Installation held/);
+  f.put(installed, "products", inventory);
   // Completion can occur near expiry, but cannot start a fresh observation.
   const now = t.mock.method(Date, "now", () => Date.parse(d.expires) - 60000);
   assert.throws(check);

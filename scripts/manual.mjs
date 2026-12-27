@@ -24,7 +24,7 @@ import { portfolio } from "../dist/src/platform/portfolio.js";
 import { productNetwork } from "./product-network.mjs";
 import { bind, fingerprint } from "../dist/src/platform/plan.js";
 import { decode } from "../dist/src/shared/json.js";
-import { authorize, bundle, decision } from "./deploy.mjs";
+import { authorize, bundle, decision, readProducts } from "./deploy.mjs";
 
 const repository = "HodeTech/HodeConnect";
 const integer = z.int().positive();
@@ -147,7 +147,7 @@ function inspect(root, work) {
   let product;
   if (plan.products) {
     requireProof(next.previous !== null);
-    const data = decode(protectedFile(join(work, "products"), 1048576));
+    const data = readProducts(join(work, "products"));
     const group = portfolio(plan, data);
     const network = decode(protectedFile(join(work, "network"), 1048576));
     requireProof(

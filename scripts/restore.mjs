@@ -222,21 +222,38 @@ async function inspect(pool, s, vault, body, projection, seedMonth) {
       );
       accounting[table] = rows;
     }
-    assert.equal(
-      accounting.pool.filter(
-        ({ item }) =>
-          item.held === expected.micros && item.outstanding === pairs,
-      ).length,
-      5,
+    // The independent v2 scope holds one additional unresolved attempt. Its
+    // buckets can have exactly the same price as those of the main fixture.
+    const { rows: pending } = await db.query(
+      "select a.scope,a.buckets,a.micros::int from hm_private.attempt a left join hm_private.resolution r using(attempt) where a.scope<>$1 and r.attempt is null",
+      [s],
     );
+    assert.equal(pending.length, 1);
+    const [other] = pending;
+    assert.equal(other.scope, "recovery/shared/notices/development");
+    assert.equal(other.buckets.length, 5);
+    for (const [buckets, micros, outstanding] of [
+      [true, other.micros, 1],
+      [false, expected.micros, pairs],
+    ]) {
+      assert.equal(
+        accounting.pool.filter(
+          ({ item }) =>
+            other.buckets.includes(item.bucket) === buckets &&
+            item.held === micros &&
+            item.outstanding === outstanding,
+        ).length,
+        5,
+      );
+    }
     assert.equal(accounting.monthly.length, 5);
     assert(
       accounting.monthly.every(({ item }) => item.spent === expected.micros),
     );
-    assert.equal(accounting.usage.length, 10 * pairs);
+    assert.equal(accounting.usage.length, 10 * pairs + 5);
     assert.equal(
       accounting.hourly.reduce((sum, { item }) => sum + item.total, 0),
-      10 * pairs,
+      10 * pairs + 5,
     );
     projection.accountingDigest = digest(canonicalize({ accounting, window }));
   } finally {
@@ -402,6 +419,12 @@ async function seedMessaging(store, operator) {
     await store.lookupV2({ app, key: app.credentials[2] }, stopped, true),
     { cancelled: true },
   );
+  // An intent arriving after dispatch started is distinct from a pre-admission
+  // barrier. Preserve that uncertainty without sending or settling the attempt.
+  const inFlight = randomToken();
+  const started = await store.submitV2(caller, body, inFlight);
+  assert.ok(await store.claim(app));
+  await store.lookupV2({ app, key: app.credentials[2] }, inFlight, true);
   const receipt = await store.submitV2(caller, body, key);
   assert.deepEqual(await store.submitV2(caller, body, key), receipt);
   return async (pool, vault) => {
@@ -409,8 +432,8 @@ async function seedMessaging(store, operator) {
     try {
       await db.query("begin read only;set local role hm_api");
       await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
-      const one = async (sql) => {
-        const result = await db.query(sql, [s]);
+      const one = async (sql, ...params) => {
+        const result = await db.query(sql, [s, ...params]);
         assert.equal(result.rowCount, 1);
         return result.rows[0];
       };
@@ -418,8 +441,19 @@ async function seedMessaging(store, operator) {
         "select intent from hm_submission where scope=$1 and receipt is null and fingerprint is null",
       );
       assert.equal(barrier.intent, vault.tag(s, "intent", stopped));
+      const dispatch = await one(
+        "select id,state,cancel_requested,accepted,delivered from hm_delivery where scope=$1 and state='dispatching'",
+      );
+      assert.deepEqual(dispatch, {
+        id: started.recipients[0].messageId,
+        state: "dispatching",
+        cancel_requested: true,
+        accepted: null,
+        delivered: null,
+      });
       const stored = await one(
-        "select intent,receipt,fingerprint from hm_submission where scope=$1 and receipt is not null",
+        "select intent,receipt,fingerprint from hm_submission where scope=$1 and intent=$2",
+        vault.tag(s, "intent", key),
       );
       assert.equal(stored.intent, vault.tag(s, "intent", key));
       assert.equal(stored.fingerprint, vault.tag(s, "v2-request", body));
@@ -460,7 +494,7 @@ async function seedMessaging(store, operator) {
         false,
       );
       const job = await one(
-        "select id,state,v2,payload,payload_version from hm_message where scope=$1",
+        "select id,state,v2,payload,payload_version from hm_message where scope=$1 and state='queued'",
       );
       assert.equal(job.state, "queued");
       assert.equal(job.id, receipt.recipients[0].messageId);
@@ -476,6 +510,7 @@ async function seedMessaging(store, operator) {
         canonicalize({
           stored,
           barrier,
+          dispatch,
           policy,
           draft,
           asset: {

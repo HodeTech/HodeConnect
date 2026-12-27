@@ -3,6 +3,8 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { readFileSync } from "node:fs";
+import { protectedFile } from "../dist/src/access/tls.js";
+import { decode } from "../dist/src/shared/json.js";
 import { fingerprint, validatePlan } from "../dist/src/platform/plan.js";
 import { portfolio } from "../dist/src/platform/portfolio.js";
 import { enrollOwner } from "./enroll.mjs";
@@ -11,6 +13,20 @@ const { sql, checksum, bundle } = migrations((name) =>
   readFileSync(name, "utf8"),
 );
 export { bundle };
+// The combined installation has the same bound as the staff process.
+// Each isolated product still has its own narrower registry limit.
+export function readProducts(path) {
+  const data = decode(protectedFile(path, 8 * 1024 * 1024));
+  requireState(
+    Array.isArray(data?.products) &&
+      data.products.every(
+        (p) =>
+          Array.isArray(p?.registry) &&
+          Buffer.byteLength(canonicalize(p.registry)) <= 1024 * 1024,
+      ),
+  );
+  return data;
+}
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const decision = z.strictObject({
   policy: z.enum(["hc-install-v1", "hc-owner-v1"]),

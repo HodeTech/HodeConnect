@@ -104,7 +104,8 @@ export function productNetwork(group, input) {
       port: "51821",
       source_ips: addresses.map((x) => x + "/32"),
     },
-    tcp: group.plan.tcp,
+    // HAProxy rejects a configuration whose last line lacks a newline.
+    tcp: group.plan.tcp + "\n",
     resources: group.plan.connections,
     revision: fingerprint(n),
   };

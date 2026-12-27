@@ -4,6 +4,8 @@
 
 ### 27 December 2026 · M4f
 
+- M4f-04, 05, 14 · Align installation inventory sizes, validate the TCP configuration with HAProxy and restore outstanding cancellation requests.
+
 - M4f-04, 05, 07, 14 · Revalidate observation pins and recovery scope, test the CLI and shared egress network, and align the private upgrade and reply-policy guidance.
 
 - M4f-04, 05, 07, 14 · Require an independent owner signature for paused product installation, pin peer routes and per-scope receipts, verify sender evidence and rehearse restored classification and cancellation history. See [release and recovery](docs/runbooks/product-release.md).

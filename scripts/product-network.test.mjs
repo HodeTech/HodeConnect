@@ -10,7 +10,8 @@ test("M4f-05 | a shared egress address retains separate WireGuard and private DN
     host: "api." + app + ".example.org",
     peer: "10.238.20." + (i ? 20 : 2),
   }));
-  const group = { plan: { entries } };
+  const tcp = "frontend hc_products\n  bind 10.238.20.1:443";
+  const group = { plan: { entries, tcp } };
   const [first, second] = entries.map(({ scope, peer }, i) => ({
     scope,
     peer,
@@ -24,6 +25,7 @@ test("M4f-05 | a shared egress address retains separate WireGuard and private DN
       peers,
     });
   const result = render([second, first]);
+  assert.equal(result.tcp, tcp + "\n");
   assert.deepEqual(result.cloudIngress.source_ips, [address + "/32"]);
   assert.ok(
     result.nft.includes(

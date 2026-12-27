@@ -11,7 +11,7 @@ import { portfolio } from "../dist/src/platform/portfolio.js";
 import { bind, fingerprint, validatePlan } from "../dist/src/platform/plan.js";
 import { decode } from "../dist/src/shared/json.js";
 import { reason } from "../dist/src/staff/common.js";
-import { transaction, verifyOwner } from "./deploy.mjs";
+import { readProducts, transaction, verifyOwner } from "./deploy.mjs";
 
 const schema = z.strictObject({
   policy: z.literal("hc-recover-owner-v1"),
@@ -160,7 +160,7 @@ async function main() {
       decode(read("decision")),
       protectedFile("/etc/hodeconnect/recovery.key"),
       read("recovery.signature"),
-      plan.products ? decode(read("products")) : undefined,
+      plan.products ? readProducts(join(inbox, "products")) : undefined,
     );
   } finally {
     await db.end();

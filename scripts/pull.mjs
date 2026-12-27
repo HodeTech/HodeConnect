@@ -10,7 +10,7 @@ import { protectedFile } from "../dist/src/access/tls.js";
 import { privateDatabase } from "../dist/src/access/keys.js";
 import { decode } from "../dist/src/shared/json.js";
 import { bind, fingerprint } from "../dist/src/platform/plan.js";
-import { deploy, decision } from "./deploy.mjs";
+import { deploy, decision, readProducts } from "./deploy.mjs";
 
 const repo = "HodeTech/HodeConnect";
 const workflow = ".github/workflows/release.yml";
@@ -411,7 +411,7 @@ async function controller(manual) {
     if (manual) {
       if (phase !== "freeze") {
         expect(
-          fingerprint(json(inbox, "products")) === d.products &&
+          fingerprint(readProducts(join(inbox, "products"))) === d.products &&
             fingerprint(json(inbox, "network")) ===
               fingerprint(manual.product.network) &&
             protectedFile(join(root, "wiring.sha256")).toString().trim() ===
