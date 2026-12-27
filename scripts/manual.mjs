@@ -20,6 +20,8 @@ import { pathToFileURL } from "node:url";
 import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { protectedFile } from "../dist/src/access/tls.js";
+import { portfolio } from "../dist/src/platform/portfolio.js";
+import { productNetwork } from "./product-network.mjs";
 import { bind, fingerprint } from "../dist/src/platform/plan.js";
 import { decode } from "../dist/src/shared/json.js";
 import { authorize, bundle, decision } from "./deploy.mjs";
@@ -136,22 +138,44 @@ function inspect(root, work) {
   const stage = stageSchema.parse(json(work, "stage.json"));
   requireProof(
     plan.route === "management" &&
-      !plan.products &&
       plan.solo &&
       stage.image === "sha256:" + plan.image,
   );
   const next = position.parse(json(root, "position.json"));
-  requireProof(next.previous !== plan.image);
+  let product;
+  if (plan.products) {
+    requireProof(next.previous !== null);
+    const data = decode(protectedFile(join(work, "products"), 1048576));
+    const group = portfolio(plan, data);
+    const network = decode(protectedFile(join(work, "network"), 1048576));
+    requireProof(
+      fingerprint({ assignments: data.assignments, network }) ===
+        text(root, "wiring.sha256"),
+    );
+    const rendered = productNetwork(group, network);
+    product = { data, network, rendered };
+  } else
+    requireProof(
+      next.previous !== plan.image &&
+        !existsSync(join(work, "products")) &&
+        !existsSync(join(work, "network")),
+    );
+
   return {
     plan,
     stage,
     backup: decision.shape.backup.parse(text(root, "before.snapshot")),
+    product,
     ...next,
   };
 }
-function preflight(archive, pullRequest) {
+function preflight(archive, pullRequest, product) {
   return {
-    mode: "manual-management",
+    mode: product ? "manual-products" : "manual-management",
+    ...(product && {
+      inventory: fingerprint(product.data),
+      network: fingerprint(product.rendered),
+    }),
     archive,
     architecture: "linux/amd64",
     pullRequest: integer.parse(pullRequest),
@@ -255,7 +279,10 @@ export function exportImage(stage, work) {
   return digest(work);
 }
 export async function prepare(root, work, api = github, pack = exportImage) {
-  const { plan, stage, sequence, previous, backup } = inspect(root, work);
+  const { plan, stage, sequence, previous, backup, product } = inspect(
+    root,
+    work,
+  );
   const { pullRequest, ...runs } = ci.parse(json(work, "checks.json"));
   await checkCI(
     api,
@@ -263,9 +290,10 @@ export async function prepare(root, work, api = github, pack = exportImage) {
     plan.solo,
     pullRequest,
   );
-  const proof = preflight(pack(stage, work), pullRequest);
+  const proof = preflight(pack(stage, work), pullRequest, product);
   const d = decision.parse({
     policy: "hc-owner-v1",
+    ...(plan.products && { products: plan.products }),
     kind: "forward",
     operation: randomUUID(),
     sequence,
@@ -286,13 +314,17 @@ export async function prepare(root, work, api = github, pack = exportImage) {
   return d;
 }
 function review(root, work) {
-  const { plan, stage, backup, sequence, previous } = inspect(root, work);
+  const { plan, stage, backup, sequence, previous, product } = inspect(
+    root,
+    work,
+  );
   const d = decision.parse(json(work, "decision"));
   const proof = json(work, "preflight.json");
-  const expected = preflight(digest(work), proof.pullRequest);
+  const expected = preflight(digest(work), proof.pullRequest, product);
   requireProof(
     d.kind === "forward" &&
       d.policy === "hc-owner-v1" &&
+      d.products === plan.products &&
       d.sequence === sequence &&
       d.previous === previous &&
       d.backup === backup &&
@@ -307,7 +339,7 @@ function review(root, work) {
       Date.parse(d.expires) - Date.parse(d.issued) <= 3600000 &&
       Date.parse(d.expires) - Date.now() > 900000,
   );
-  return { d, plan, proof, stage };
+  return { d, plan, proof, stage, product };
 }
 function verified(root, work) {
   const evidence = review(root, work);
@@ -326,9 +358,17 @@ async function approve(root, work, signing) {
   requireProof(![root, work].includes(signing));
   requireProof(process.stdin.isTTY && process.stdout.isTTY);
   requireProof(!existsSync(join(work, "owner.signature")));
-  const { d, plan, proof } = review(root, work);
+  const { d, plan, proof, product } = review(root, work);
   await checkCI(github, d, plan.solo, proof.pullRequest);
-  console.log("Yalnız yönetim paneli · Ürün API’si ve e-posta kapalı");
+  if (product) {
+    console.log(
+      "Ürün kurulumu · Gönderim kapalı",
+      proof.inventory,
+      proof.network,
+    );
+    for (const client of product.rendered.clients)
+      console.log(client.scope, client.address, client.localDns);
+  } else console.log("Yalnız yönetim paneli · Ürün API’si ve e-posta kapalı");
   console.log(plan.domain, "PR", proof.pullRequest, "Paket", proof.archive);
   console.log(JSON.stringify(d, null, 2));
   const terminal = createInterface({
@@ -337,8 +377,11 @@ async function approve(root, work, signing) {
   });
   try {
     requireProof(
-      (await terminal.question("Bu yayını onaylamak için YAYINLA yazın → ")) ===
-        "YAYINLA",
+      (await terminal.question(
+        product
+          ? "Kapalı ürün kurulumunu onaylamak için KUR yazın → "
+          : "Bu yayını onaylamak için YAYINLA yazın → ",
+      )) === (product ? "KUR" : "YAYINLA"),
     );
   } finally {
     terminal.close();
@@ -375,12 +418,16 @@ export function verifyManual(root, work) {
 }
 export async function publish(root, work, out, api = github) {
   privateDir(out);
-  const { d, plan, stage, proof, signature } = verified(root, work);
+  const { d, plan, stage, proof, signature, product } = verified(root, work);
   await checkCI(api, d, plan.solo, proof.pullRequest);
   const release = join(out, String(d.sequence));
   mkdirSync(release, { mode: 0o700 });
   put(release, "plan", plan);
   put(release, "registry", []);
+  if (product) {
+    put(release, "products", product.data);
+    put(release, "network", product.network);
+  }
   put(release, "stage.json", stage);
   put(release, "decision", d);
   put(release, "preflight.json", proof);
@@ -398,7 +445,7 @@ async function main([mode, root, work, out, ...extra]) {
   process.umask(0o077);
   requireProof(
     !extra.length &&
-      ["publish", "approve"].includes(mode) === (out !== undefined),
+      ["publish", "approve", "render"].includes(mode) === (out !== undefined),
   );
   switch (mode) {
     case "prepare":
@@ -411,6 +458,13 @@ async function main([mode, root, work, out, ...extra]) {
     case "publish":
       console.log("Özel aktarım paketi hazır", await publish(root, work, out));
       break;
+    case "render": {
+      privateDir(out);
+      const { product } = verifyManual(root, work);
+      requireProof(product);
+      put(out, "wiring.json", product.rendered);
+      break;
+    }
     case "verify":
       console.log("Paket doğrulandı", verifyManual(root, work).d.operation);
       break;

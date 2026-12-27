@@ -30,6 +30,7 @@ export const evidence = z.strictObject({
   feedback: z.literal(true),
   events: z.array(z.string()).max(20),
   replyTested: z.boolean(),
+  noReplyApproved: z.literal(true).optional(),
   day: amount,
   second: amount,
   used: amount,
@@ -162,11 +163,21 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const names = new Set(
     Object.values(app.from).map((a) => a!.split("@")[1]!.toLowerCase()),
   );
+  const noReply =
+    route.type === "ses-production" &&
+    !app.support &&
+    !route.support &&
+    !app.messaging?.senders.some(
+      (x) => Object.keys(x.reply ?? {}).length > 0,
+    ) &&
+    p.noReplyApproved === true &&
+    !p.replyTested &&
+    p.identities.every((d) => d.mx.length === 1 && d.mx[0] === "0 .");
   const rows = Array.from(names, (domain) => {
     const d = p.identities.find((x) => x.domain === domain);
     if (!d) return { domain, errors: ["missing"], records: [] };
-    const errors = dnsReview(d);
-    if (!p.replyTested) errors.push("reply_test");
+    const errors = dnsReview(d).filter((e) => !(noReply && e === "reply_mx"));
+    if (!p.replyTested && !noReply) errors.push("reply_test");
     const records = [
       ...d.selectors.map((x) => ({
         name: x.token + "._domainkey." + domain,
@@ -210,7 +221,8 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const fresh = at <= now && now < until;
   const share = p.allocations.find((x) => x.scope === scope(app));
   const fits =
-    p.replyTested &&
+    ((p.replyTested && !p.noReplyApproved) || noReply) &&
+    (route.type !== "ses-production" || p.events.includes("DELIVERY_DELAY")) &&
     (route.type !== "ses-production" ||
       !route.oneClickOrigins ||
       p.oneClickVerified === true) &&

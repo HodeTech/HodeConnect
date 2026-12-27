@@ -15,6 +15,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { canonicalize } from "json-canonicalize";
 import { fingerprint } from "../dist/src/platform/plan.js";
+import { receipt } from "./pull.mjs";
 import { bundle } from "./deploy.mjs";
 import { checkCI, prepare, publish, verifyManual } from "./manual.mjs";
 
@@ -304,4 +305,166 @@ test("no marker for changed CI, tampering, stale backups or a provider route", a
   f.machine(p);
   await assert.rejects(f.publishNow());
   assert.equal(existsSync(join(f.out, "2", "ready")), false);
+});
+
+import { syntheticCapacity } from "../dist/src/access/capacity.js";
+test("M4f-04/05 | separate signed installation pins the product network and starts paused", async (t) => {
+  const f = fixture(t);
+  const address = "alerts@notify." + randomUUID() + ".org";
+  const app = {
+    organization: "sample",
+    project: "project",
+    app: "service",
+    environment: "production",
+    enabled: true,
+    workload: fingerprint("peer"),
+    capacity: syntheticCapacity,
+    sharedSafety: true,
+    from: { alerts: address },
+    route: {
+      type: "ses-production",
+      account: "123456789012",
+      region: "eu-north-1",
+      version: 1,
+      queue: "queue",
+      topic: "topic",
+      configurationSet: "set",
+      from: { alerts: address },
+    },
+    messaging: {
+      revision: 1,
+      copies: false,
+      managed: false,
+      schedule: false,
+      senders: [
+        {
+          profile: "service",
+          class: "notification",
+          address,
+          transport: "alerts",
+        },
+      ],
+    },
+    credentials: [
+      {
+        sha256: fingerprint("credential"),
+        scopes: ["messages.write"],
+        apiVersion: 2,
+        expiresAt: "2099-01-01T00:00:00Z",
+      },
+    ],
+  };
+  const { onboarding: _onboarding, ...root } = f.plan;
+  const scope = "sample/project/service/production";
+  const plan = {
+    ...root,
+    domain: "service.example.org",
+    client: "service",
+    generation: randomUUID(),
+    scopes: [scope],
+    route: "ses-production",
+    registry: fingerprint([app]),
+  };
+  const { environment, project, image, database, trustRoot, secretsVersion } =
+    plan;
+  const identity = {
+    environment,
+    project,
+    image,
+    database,
+    trustRoot,
+    secretsVersion,
+    plan: fingerprint(plan),
+  };
+  const wiring = {
+    port: 3410,
+    peer: "10.238.20.6",
+    metrics: { api: 4006, worker: 5006, intake: 6006 },
+  };
+  const products = {
+    products: [{ plan, registry: [app], ...wiring }],
+    assignments: [{ identity, ...wiring }],
+  };
+  const network = {
+    endpoint: "192.0.2.3",
+    publicKey: Buffer.alloc(32, 1).toString("base64"),
+    peers: [
+      {
+        scope,
+        peer: wiring.peer,
+        address: "198.51.100.2",
+        publicKey: Buffer.alloc(32, 2).toString("base64"),
+      },
+    ],
+  };
+  const management = { ...f.plan, products: fingerprint(products) };
+  f.put(f.work, "plan", management);
+  f.machine(management);
+  f.put(f.work, "products", products);
+  f.put(f.work, "network", network);
+  f.put(f.root, "position.json", { sequence: 3, previous: plan.image });
+  await assert.rejects(f.init());
+  f.put(
+    f.root,
+    "wiring.sha256",
+    fingerprint({ assignments: products.assignments, network }),
+  );
+  const d = await f.init();
+  assert.equal(d.products, management.products);
+  f.approve(d);
+  const installed = await f.publishNow();
+  const check = () => verifyManual(f.root, installed);
+  const { proof, product } = check();
+  const group = { entries: [{ scope, plan: identity.plan }] };
+  const marker = {
+    operation: d.operation,
+    phase: "paused",
+    image: d.image,
+    plan: d.plan,
+    sequence: d.sequence,
+    result: "passed",
+    send: false,
+    writable: false,
+    products: d.products,
+  };
+  const item = {
+    ...group.entries[0],
+    paused: true,
+    feedback: true,
+    mtls: true,
+    send: false,
+    writable: false,
+  };
+  receipt("paused", d, { ...marker, scopes: [item] }, group);
+  for (const difference of [
+    { paused: false },
+    { feedback: false },
+    { mtls: false },
+    { scope: "other" },
+    { plan: d.plan },
+    { send: true },
+    { writable: true },
+  ])
+    assert.throws(() =>
+      receipt(
+        "paused",
+        d,
+        { ...marker, scopes: [{ ...item, ...difference }] },
+        group,
+      ),
+    );
+  assert.throws(() => receipt("paused", d, marker, group));
+  assert.equal(proof.mode, "manual-products");
+  assert.equal(proof.provider, false);
+  assert.match(product.rendered.nft, /10\.238\.20\.6/);
+  assert.match(product.rendered.tcp, /api\.service\.example\.org/);
+  assert.deepEqual(product.rendered.cloudIngress.source_ips, [
+    "198.51.100.2/32",
+  ]);
+  assert.ok(!product.rendered.nft.includes("10.238.20.2 "));
+  f.put(installed, "network", { ...network, endpoint: "192.0.2.4" });
+  assert.throws(check);
+  f.put(installed, "network", network);
+  f.put(installed, "products", { ...products, assignments: [] });
+  assert.throws(check);
 });

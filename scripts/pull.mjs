@@ -216,7 +216,27 @@ export async function verificationEvidence(api, d) {
       sonar[0].conclusion === "success",
   );
 }
-export function receipt(phase, d, proof) {
+export function receipt(phase, d, proof, group) {
+  if (phase !== "freeze" && d.products) {
+    expect(group && proof.products === d.products);
+    if (["paused", "directory", "panel", "readonly", "observe"].includes(phase))
+      expect(
+        Array.isArray(proof.scopes) &&
+          proof.scopes.length === group.entries.length &&
+          group.entries.every(({ scope, plan }, i) => {
+            const item = proof.scopes[i];
+            return (
+              item?.scope === scope &&
+              item.plan === plan &&
+              item.paused === true &&
+              item.feedback === true &&
+              item.mtls === true &&
+              item.send === false &&
+              item.writable === false
+            );
+          }),
+      );
+  }
   expect(
     proof.operation === d.operation &&
       proof.phase === phase &&
@@ -252,6 +272,7 @@ export async function invoke(
   run = command,
   read = json,
   now = () => performance.now(),
+  group,
 ) {
   const started = now();
   const invocation = randomUUID();
@@ -266,7 +287,7 @@ export async function invoke(
     );
     const proof = read("/run/hodeconnect/receipts", unit + ".json");
     expect(proof.invocation === invocation);
-    receipt(phase, d, proof);
+    receipt(phase, d, proof, group);
     if (phase === "observe") expect(now() - started >= 900000);
   } catch (error) {
     if (phase !== "freeze") {
@@ -330,10 +351,28 @@ async function main() {
     return;
   }
   consumeMarker("/run/hodeconnect/ready");
+  if (process.argv[2] === "products") {
+    const { verifyManual } = await import("./manual.mjs");
+    const verify = () => verifyManual(root, inbox);
+    const evidence = verify();
+    expect(evidence.product);
+    return controller({ ...evidence, verify });
+  }
+  expect(!process.argv[2]);
+  return controller();
+}
+async function controller(manual) {
   const pin = json(root, "machine");
   const machine = fingerprint(pin);
   const plan = bind(json(inbox, "plan"), pin, json(inbox, "registry"));
   const request = json(inbox, "decision");
+  expect(
+    manual
+      ? plan.products &&
+          fingerprint(manual.d) === fingerprint(request) &&
+          fingerprint(manual.plan) === fingerprint(plan)
+      : !plan.products,
+  );
   const connectionString = privateDatabase(join(root, "hm_migrator"));
   const uri = new URL(connectionString);
   expect(
@@ -366,7 +405,32 @@ async function main() {
     );
   };
 
-  const supervise = async (phase, d) => {
+  const supervise = async (phase, d, _plan, group) => {
+    if (manual) {
+      if (phase !== "freeze") {
+        expect(
+          fingerprint(json(inbox, "products")) === d.products &&
+            fingerprint(json(inbox, "network")) ===
+              fingerprint(manual.product.network) &&
+            protectedFile(join(root, "wiring.sha256")).toString().trim() ===
+              fingerprint({
+                assignments: manual.product.data.assignments,
+                network: manual.product.network,
+              }),
+        );
+        if (phase === "observe" || phase === "preflight")
+          expect(fingerprint(manual.verify().d) === fingerprint(d));
+      }
+      return invoke(
+        phase,
+        d,
+        disconnect.signal,
+        command,
+        json,
+        undefined,
+        group,
+      );
+    }
     const production = plan.environment === "production";
     if (phase === "preflight")
       await provenance(d, production, command, plan.solo);
@@ -376,7 +440,14 @@ async function main() {
   };
   await db.connect();
   try {
-    const op = await deploy(db, plan, request, trust, supervise);
+    const op = await deploy(
+      db,
+      plan,
+      request,
+      trust,
+      supervise,
+      manual?.product.data,
+    );
     console.log("Observed with delivery and panel writes closed", op);
   } finally {
     await db.end();

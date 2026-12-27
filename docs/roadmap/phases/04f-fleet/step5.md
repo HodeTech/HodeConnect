@@ -19,3 +19,9 @@ Stockholm gönderici, DNS, hesap kapasitesi, geçici roller, geri bildirim ve ma
 Saklama, el ile yedek, geri yükleme, kasa ve olay nesli geçişi. İptal, mükerrerlik, şikâyet ve engel korunur. Hedef kayıp süresi ve kurtarma süresi sınanır.
 
 Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. Üretim yayını için yetki vermez.
+
+## Yerel kanıt
+
+[Ürün kurulumu ve geri alma](../../../runbooks/product-release.md), [imza testi](../../../../scripts/manual.test.mjs), [gözetmen](../../../../scripts/pull.mjs), [sağlayıcı testi](../../../../test/provider.test.ts), [geri yükleme](../../../../scripts/restore.mjs) ve [hesap kurtarma](../../../../scripts/reinstate.mjs). Node 22, tek kullanımlık PostgreSQL, sahte kayıt ve yerel imzalarla paket, ağ, kapalı kapsam makbuzu, yetki ve DNS denetimleri sınandı. Şifreli prova kayıp pencereyi saptadı. İptal engeli, bildirim sınıfı ve makbuz geri döndü. Gönderim kapalı kaldı.
+
+Gerçek birleştirme, ayrı imza, sunucu bağlantı bilgileri, ana makineye özgü servis ve makbuzlar, kapalı kurulum, saha geri dönüşü, sağlayıcı ve kurtarma kabulü bekleniyor. Hedefe erişim ve gerçek gönderim kararı olmadan yerel çıktılar canlı kanıt sayılmaz.

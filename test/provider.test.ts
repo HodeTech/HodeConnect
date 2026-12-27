@@ -116,6 +116,7 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
     const proof = {
       ...p,
       productionAccessEnabled: active,
+      events: [...p.events, "DELIVERY_DELAY"],
       route: leaseRoute(continuous),
     };
     assert.equal(
@@ -123,6 +124,28 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
       active ? p.allocations[0]!.day : 0,
     );
   }
+  const live = { ...p, route: leaseRoute(continuous) };
+  assert.equal(providerPreview(continuous, live, now)?.ceiling.day, 0);
+  const silent = {
+    ...live,
+    events: [...p.events, "DELIVERY_DELAY"],
+    replyTested: false,
+    noReplyApproved: true,
+    identities: p.identities.map((i) => ({ ...i, mx: ["0 ."] })),
+  };
+  const preview = providerPreview(continuous, silent, now);
+  assert.equal(preview?.ceiling.day, 100);
+  assert.deepEqual(preview?.rows[0]?.errors, []);
+  assert.equal(
+    providerPreview({ ...continuous, support: "help@example.org" }, silent, now)
+      ?.ceiling.day,
+    0,
+  );
+  assert.equal(
+    providerPreview(continuous, { ...silent, noReplyApproved: undefined }, now)
+      ?.ceiling.day,
+    0,
+  );
   assert.equal(check({ ...p, replyTested: false }), 0);
   assert.equal(
     providerPreview(app, { ...p, replyTested: false }, now)?.rows[0]?.records

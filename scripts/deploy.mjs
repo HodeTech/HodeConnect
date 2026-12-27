@@ -21,6 +21,7 @@ export const decision = z.strictObject({
   revision: z.string().regex(/^[a-f0-9]{40}$/),
   image: hash,
   plan: hash,
+  products: hash.optional(),
   sql: hash,
   run: z.int().positive(),
   verification: z.int().positive(),
@@ -42,6 +43,7 @@ export function authorize(plan, input, trust) {
       plan.environment !== "development" &&
       production === !!d.stage &&
       d.image === plan.image &&
+      d.products === plan.products &&
       d.plan === fingerprint(plan) &&
       d.sql === bundle,
   );
@@ -179,7 +181,19 @@ async function verifyPredecessor(db, d) {
       active[1]?.decision.image === d.image &&
         active[1].decision.revision === d.revision,
     );
-  else
+  else if (d.products && d.image === d.previous) {
+    requireState(
+      active[0]?.decision.revision === d.revision &&
+        active[0].decision.sql === d.sql &&
+        active[0].decision.products !== d.products &&
+        !(
+          await db.query(
+            "select from hc_release.log where status='observed' and decision->>'plan'=$1 limit 1",
+            [d.plan],
+          )
+        ).rowCount,
+    );
+  } else
     requireState(
       (
         await db.query(
@@ -257,7 +271,7 @@ export async function deploy(db, value, input, trust, supervise, products) {
             );
           });
       }
-      await supervise(phase, d, plan);
+      await supervise(phase, d, plan, group?.plan);
       if (pending) await pendingLock();
       check();
     };

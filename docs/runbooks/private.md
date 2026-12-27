@@ -174,3 +174,7 @@ Run `pnpm bench:fleet` with local Docker. The fleet plan's maximum includes diag
 Aynı hesap, kuruluş, proje veya göndericiye bağlanan kapsamların teknik paylarını saniye, gün, eşzamanlı deneme ve aylık maliyet için birlikte doğrula. Uygulama payları ortak tavanı aşamaz. Kimlik bildirimlerine ayrılan boşluğu koru. Yalnız birden çok profil aynı adresi kullanıyorsa bu adres için uygulamayı bir kez say. Sağlayıcının gerçek kullanılabilir kotasını ve dış kullanımı ayrıca doğrula. Personel kuralı dışında bir işletme kotası açma. Ürün devri öncesinde bağımsız bildirim kanalına bir prova alarmı ulaştığını ve geri alındığını dışarıdan doğrula.
 
 Kimlik trafiği de aynı sayaçtan düşer. Birden fazla sınıf taşıyan uygulama teknik payının tamamını kimlik iletileri için kullanabilir. Son normal gönderime yer ayırırken yalnız gerçekten boş kalacak yuvaları say. Örneğin iki karma iş yükü saniyede 500'er deneme ve üçer kimlik yuvası alırsa, ortak sınır 1.000 ve ortak kimlik payı beş iken iki normal pay aynı anda garanti edilemez. Kurulum doğrulayıcısı bu dağılımı reddeder.
+
+## M4f · Ürün kurulumu
+
+[Ürün kararı, bağlantı ve durdurulmuş kurulum](product-release.md) için bağımsız yetki gerekir. Yönetim paketini değiştirme.

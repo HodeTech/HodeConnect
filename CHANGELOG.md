@@ -4,6 +4,8 @@
 
 ### 27 December 2026 · M4f
 
+- M4f-04, 05, 07, 14 · Require an independent owner signature for paused product installation, pin peer routes and per-scope receipts, verify sender evidence and rehearse restored classification and cancellation history. See [release and recovery](docs/runbooks/product-release.md).
+
 - M4f-12 / 13 · Panelde tür, sürüm ve kota, kapsam sağlığı, örneklenmiş API ve olay erişimi. Ortak teknik kapasiteyi kurulumda doğrula.
 
 - M4f-08–11 · Sınıflandırma, tek alıcılı abonelik başlıkları, kalıcı iptal isteği ve ayrı teslimat kanıtı. Servis 013 gerektirir.

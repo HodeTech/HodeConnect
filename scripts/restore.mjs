@@ -333,6 +333,7 @@ async function seedMessaging(store, operator) {
         schedule: true,
         copies: false,
         validitySeconds: 3600,
+        classifications: [{ key: "report", version: "2" }],
         senders: [
           {
             profile: "service",
@@ -342,7 +343,11 @@ async function seedMessaging(store, operator) {
           },
         ],
       },
-      credentials: [["messages.write"], ["templates.manage"]].map((scopes) => ({
+      credentials: [
+        ["messages.write"],
+        ["templates.manage"],
+        ["messages.cancel"],
+      ].map((scopes) => ({
         sha256: digest(randomToken()),
         apiVersion: 2,
         expiresAt,
@@ -377,6 +382,7 @@ async function seedMessaging(store, operator) {
   );
   const body = {
     to: [{ address: "reader@example.org" }],
+    classification: { key: "report", version: "2" },
     content: { subject: "Studio", text: "{{literal}} · تقرير" },
   };
   const key = randomToken(),
@@ -391,6 +397,11 @@ async function seedMessaging(store, operator) {
   };
   const asset = await store.uploadV2(caller, upload);
   assert.equal(asset.state, "quarantine");
+  const stopped = randomToken();
+  assert.deepEqual(
+    await store.lookupV2({ app, key: app.credentials[2] }, stopped, true),
+    { cancelled: true },
+  );
   const receipt = await store.submitV2(caller, body, key);
   assert.deepEqual(await store.submitV2(caller, body, key), receipt);
   return async (pool, vault) => {
@@ -403,8 +414,12 @@ async function seedMessaging(store, operator) {
         assert.equal(result.rowCount, 1);
         return result.rows[0];
       };
+      const barrier = await one(
+        "select intent from hm_submission where scope=$1 and receipt is null and fingerprint is null",
+      );
+      assert.equal(barrier.intent, vault.tag(s, "intent", stopped));
       const stored = await one(
-        "select intent,receipt,fingerprint from hm_submission where scope=$1",
+        "select intent,receipt,fingerprint from hm_submission where scope=$1 and receipt is not null",
       );
       assert.equal(stored.intent, vault.tag(s, "intent", key));
       assert.equal(stored.fingerprint, vault.tag(s, "v2-request", body));
@@ -450,6 +465,7 @@ async function seedMessaging(store, operator) {
       assert.equal(job.state, "queued");
       assert.equal(job.id, receipt.recipients[0].messageId);
       assert.equal(job.v2.submission, receipt.id);
+      assert.deepEqual(job.v2.classification, body.classification);
       const opened = vault.open(s, job.id, job.payload, job.payload_version);
       assert.equal(opened.text, body.content.text);
       assert.equal(opened.subject, body.content.subject);
@@ -459,6 +475,7 @@ async function seedMessaging(store, operator) {
       return digest(
         canonicalize({
           stored,
+          barrier,
           policy,
           draft,
           asset: {
