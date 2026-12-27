@@ -13,7 +13,9 @@ git show "$ADAY:contracts/v2.openapi.json" | openssl dgst -sha256
 git archive --format=tar "$ADAY" | openssl dgst -sha256
 ```
 
-Beklenen değerleri ayrı incelemede onaylayın. Testin bunları çalışırken güncellemesine izin vermeyin. Arşiv özeti seçilen dosyalara, arşivleme seçeneklerine ve Git sürümüne bağlıdır. Tüm kaynak için ölçülen değeri alt dizin arşivine uygulamayın. Birleşme farklı bir commit ürettiyse revizyonu, özetleri ve eşleşme testini yeniden doğrulayın. Eski sabitlemeye dönüldüğünde çalışma ortamının o sürümle uyumunu da sınayın.
+Beklenen değerleri ayrı incelemede onaylayın. Testin bunları çalışırken güncellemesine izin vermeyin. Arşiv özeti seçilen dosyalara, arşivleme seçeneklerine ve Git sürümüne bağlıdır. Tüm kaynak için ölçülen değeri alt dizin arşivine uygulamayın.
+
+Birleşme farklı bir commit ürettiyse revizyonu, özetleri ve eşleşme testini yeniden doğrulayın. `git archive` bir commit’ten tar üretirken commit kimliğini de yazar. Dosyalar ve OpenAPI özeti aynı kalsa bile tam arşiv özeti değişebilir. Eski sabitlemeye dönüldüğünde çalışma ortamının o sürümle uyumunu da sınayın.
 
 Ürün deposunda denenen HodeConnect kaynak revizyonunu ve OpenAPI özetini kaydedin. Her iki depoyu temiz, ayrı çalışma dizinlerinde ve doğrulanmış bağımlılıklarla derleyin. Sabit bir servis imajı kullanıyorsanız imaj özetini de kaydedin. Ürünün olağan testinde beklenen sürüm ile çalışan sürüm farklıysa testi durdurun. Aday yükseltmesinde sadece deneme kopyasının sürümünü bilinçli değiştirin. Önceki ve yeni sonuçları karşılaştırın.
 

@@ -536,3 +536,15 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 27 Aralık 2026 · PR 7, M4f-01…16 ve T86…101 · [İki rapor ve SonarCloud incelemesi](phases/04f-fleet/review-7.md) imzalı kabul, görev devri, günlük kota, TLS devri, konsol, stüdyo, yetki, gösterge ve geri yükleme sınamalarını kapsar. Canlı kabul durumları değişmedi.
 
 27 Aralık 2026 · Platform ve ürün · M4f-05, 15, 16 · [T90, T100, T101 takip kaydı](phases/04f-fleet/review-7.md#komutlar-ve-istemci-kabulü). Ubuntu üzerinde üç ağ şablonu doğrulandı. 35 personel komutu için yanıt modelleri ve ilk kurulum denetim kaydı sınandı. İki ürünün yalıtılmış kopyaları güncel v2 ile çalıştı. Ürünlerin kendi CI kanıtı, gerçek ağ ve uzun yük denemesi açık.
+
+## PR 7 merge
+
+**27 Aralık 2026 · İnceleyen Codex · [M4e-01…17](phases/04e-messaging/README.md) · T61–85 · [M4f-01…16](phases/04f-fleet/README.md) · T86–101.** [PR #7](https://github.com/HodeTech/HodeConnect/pull/7) 54 commit ve 282 dosyayla [`ca590d1`](https://github.com/HodeTech/HodeConnect/commit/ca590d1bd5b85bb3225db1ea682255959bd359ed) olarak birleşti. Son kaynak `99c036a` ile birleşmiş sürümün dosya ağaçları eşleşti. Önceki [yönetim yayını](#pr-6-merge-and-manual-management) değişmedi.
+
+| Doğrulama | Sonuç |
+| --- | --- |
+| GitHub Actions · Ubuntu 24.04 · sentetik veri | [development](https://github.com/HodeTech/HodeConnect/actions/runs/52105744756), [PR #7](https://github.com/HodeTech/HodeConnect/actions/runs/52105749895) ve [main](https://github.com/HodeTech/HodeConnect/actions/runs/52109071064) geçti. [Üç nftables şablonu ve HAProxy](../../checks/host.sh), geri yükleme, sentetik yük, gözlemlenebilirlik ve temiz yayın paketi doğrulandı. Sunucu kuralları değişmedi. |
+| SonarCloud · M2-09, M4e-17 | [PR](https://github.com/HodeTech/HodeConnect/runs/161117592140) ve [main](https://github.com/HodeTech/HodeConnect/runs/161128050244) kalite kapıları geçti. [Ana dalda](https://sonarcloud.io/project/issues?id=HodeTech_HodeMail&branch=main) 71 açık bakım bulgusu ve 0 güvenlik inceleme noktası görüldü. 43 SQL tekrarını, 13 bilişsel karmaşıklık bulgusunu ve 15 diğer bulguyu bakım kapsamında izleyin. Dal ve PR sayıları toplanmaz. |
+| Yerel doğrulama · M4f-04, 15, 16 | macOS arm64, Node 22.23.1, Docker PostgreSQL. `pnpm verify` ile 298 servis ve 10 araç testi geçti. [Linux imajı ve iki ürünün geçici kopyaları](phases/04f-fleet/review-7.md#birleşmiş-sürüm) doğrulandı. 7 portal testi ve 30 Türkçe ve İngilizce örnek geçti. Gerçek gönderim yapılmadı. |
+
+**Kabul kararı.** 33 görevin geliştirmesi teslim edildi. [M4e için 14](phases/04e-messaging/qualification.md#yerel-sonuçlar) ve [M4f için 6](#m4f) görev yerel kabulünü tamamladı. Diğer 13 görev [saha kanıtı](phases/04f-fleet/README.md#üretime-geçmeden-önce) bekliyor. Ürün kurulumuna veya gönderime onay verilmedi. Sorunda [geri dönüş ve uzlaştırma](../runbooks/product-release.md) tamamlanana kadar gönderimi kapalı tutun.

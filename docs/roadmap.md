@@ -4,6 +4,8 @@
 
 The phase tracker owns live execution status. This page preserves the original decision IDs. A local pass never opens an external route.
 
+[Decision 0020](decisions/0020-product-fleet.md) defines [M4f](roadmap/phases/04f-fleet/README.md) for multiple products, workload identities, provider renewals and signed installation. [PR #7](roadmap/acceptance.md#pr-7-merge) merged M4e and M4f. [Product installation](runbooks/product-release.md) and permission to send require separate decisions.
+
 [Local decision 0019](decisions/0019-common-messaging.md) defines [M4e](roadmap/phases/04e-messaging/README.md) for application-owned message types, locales and content, multi-application operations, reporting and optional quotas. [REST v2](integrations/v2.md) is the sole product API. Production acceptance remains separate.
 
 [Local implementation decision 0016](decisions/0016-application-access.md) covers [M4d](roadmap/phases/04d-application-access/README.md), the private application onboarding and provider policy work required before the first product connection.

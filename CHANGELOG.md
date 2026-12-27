@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 27 December 2026 · PR #7 merged
+
+- M4e-01…17 and M4f-01…16 · [Merged into main](docs/roadmap/acceptance.md#pr-7-merge) at `ca590d1`. [Two product clients and the Linux image](docs/roadmap/phases/04f-fleet/review-7.md#birleşmiş-sürüm) passed isolated checks. Refresh the client revision and any source archive digest. The product OpenAPI digest is unchanged from `5380b20`. [Installation and live sending](docs/runbooks/product-release.md) remain pending.
+
 ### 27 December 2026 · M4f
 
 - M4f-05, 15, 16 · [Verify Linux host templates and two pinned consumers](docs/roadmap/phases/04f-fleet/review-7.md#komutlar-ve-istemci-kabulü). Document all 35 private command responses, check serialized results and record the directory generation for initial staff grants. Product REST v2 is unchanged by this follow-up.
@@ -37,7 +41,7 @@
 - M4f-02 · Verify priority against an existing backlog and distinguish shared certificates from revoked keys.
 - M4f-01 · Keep catalog discovery and revocation labels consistent with profile selection.
 - M4f-01, M4f-02 · Optional writer profiles, per-role pool limits and a [fleet benchmark](docs/roadmap/phases/04f-fleet/step1.md).
-- [Product fleet scope and acceptance](docs/roadmap/phases/04f-fleet/README.md) track six deliveries. No deployment or provider approval.
+- [Product fleet scope and acceptance](docs/roadmap/phases/04f-fleet/README.md) track seven deliveries including provider renewal. No deployment or provider approval.
 
 ### 27 December 2026 · M4e-16 · Integration documentation
 

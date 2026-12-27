@@ -31,6 +31,8 @@
 - PR’daki 16 ve ana daldaki 27 S1192 alan ve kural sabitleridir. PostgreSQL göçlerine sırf tekrar sayısını düşürmek için kalıcı nesne eklenmedi. 009 içindeki satır sonu geçerli çok satırlı SQL’dir. Yayınlanmış göçün özeti korunur.
 - Dört S1313 sabit ağ planı veya sentetik örnek adresleridir. İki S6845 kaydırılabilen, adlandırılmış rehber ve yanıt alanlarına klavye erişimini sağlar. Kurallar ve inceleme durumları değiştirilmedi.
 
+**27 Aralık 2026 · M4e-17, M4f-16 · Codex.** Son PR taramasında `99c036a` için 41, [birleşme sonrasında](../../acceptance.md#pr-7-merge) `ca590d1` için ana dalın tamamında 71 açık bakım bulgusu görüldü. İki taramada da S2871 kalmadı. S3776 bulgularının 13’ü ana dalda açık. Özellikle [sağlayıcı yetkisinin yenilenmesi](../../../../src/access/binding.ts) ve [gönderim](../../../../src/storage/dispatch.ts) değişikliklerinde ilgili davranış ve geri dönüş testlerini koruyun. Birleşme kontrolünde kurallar veya bulgu durumları değiştirilmedi.
+
 ## Yeniden doğrulama ve geri dönüş
 
 Yerel sonuçlar 295 servis testi, 10 araç testi ve 7 entegrasyon testi. Ortam macOS arm64, Node 22.23.1, Docker üzerinde PostgreSQL 16.15, sentetik anahtarlar ve alıcılar. `pnpm verify`, `pnpm test:integration`, `pnpm test:portal`, `pnpm test:keycloak`, `pnpm test:console`, `pnpm test:prototype`, `pnpm test:staff:retired`, `pnpm test:amazon`, `pnpm drill:restore`, `pnpm drill:pitr`, `pnpm observe:rules`, `pnpm observe:check`, `pnpm bench:messaging` ve `pnpm bench:fleet` yerel kanıt sağlar. HAProxy 3.0 yapılandırma denetimi ve dört sunuculu OpenTofu modülü doğrulaması geçti. 20 eşzamanlı okuyucu ve 1000 istek ile ilk şablon sayfası p95 28 ms, kullanım raporu p95 164 ms ölçüldü. Veri kümesinde 10.000 yayımlanmış tasarım ve 100 kapsamda bir milyon iptal edilmiş ileti vardı. Bu ölçüm eşzamanlı gönderim veya üretim kapasitesi taahhüdü sağlamaz. Linux ağ ad alanındaki nftables denetimi CI adımıdır.
@@ -51,3 +53,26 @@ Yayın öncesi 012/013 uygulanan atılabilir geliştirme verisini yeniden üret.
 - **İki tüketici.** macOS arm64, Node 22.23.1, yerel PostgreSQL, mTLS ve sentetik teslimat. `5380b20` kaynak arşivi, [v2 sözleşmesi](../../../../contracts/v2.openapi.json) SHA-256 `910e986c465db221a78cb42680043b0cac8d5ab6aaabe4d472336a6b06013488`. Ürünlerin `3d31831` sabitlemelerini yalnız geçici kopyalarda yeniledik. Portal `d462d90` için üç kapsamda yedi test, izleme ürünü `c83d352` için dört kapsamda 30 dil ve içerik örneği ile iptal, tekrar, gecikmiş kanıt ve abonelik testleri geçti. Gerçek ürün depoları değişmedi. [Yeni sürümü sabitleme](../../../integrations/compatibility.md) ve ürünlerin kendi CI kabulü ürün sahiplerinde. Son birleşmiş kaynak ayrıca sınanmalı.
 
 **Sonuç ve geri dönüş.** macOS arm64, Node 22.23.1, yerel Docker PostgreSQL. 298 servis, 10 araç ve 7 entegrasyon testi ile iki dilli panel denemesi geçti. Tekrar için `pnpm verify`, `pnpm test:portal`, `pnpm test:integration` ve `pnpm docs:change --base origin/main` çalıştırın. Bu takipte ürün protokolü değişmedi. Gerekirse panel ve sözleşmesini önceki aynı sürüme birlikte geri alın. Geçmiş denetim olaylarını yeniden yazmayın. Önceki sürümle yeni dizin kurulumu yapmayın. Ürünler için son doğrulanmış uyumlu sabitleme setine dönün. Yerel testler sürekli yük, sağlayıcı veya canlı yayın onayı sağlamaz.
+
+## Birleşmiş sürüm
+
+27 Aralık 2026 · İnceleyen Codex · M4e-14, 16, 17 ve M4f-04, 05, 15, 16 · T75, T77, T89, T90, T100, T101 · [PR #7 kabul kaydı](../../acceptance.md#pr-7-merge)
+
+[`ca590d1bd5b85bb3225db1ea682255959bd359ed`](https://github.com/HodeTech/HodeConnect/commit/ca590d1bd5b85bb3225db1ea682255959bd359ed) ve son PR commit’i `99c036a` aynı dosya ağacını içeriyor. Temiz çalışma dizininde `DOCKER_DEFAULT_PLATFORM=linux/amd64 pnpm release:image` ile [imaj oluşturma ve ağsız çalıştırma](../../../../scripts/image.mjs) geçti. Aşağıdaki SHA-256 değerleri yerel provaya aittir. [Yayın sahibi](../../../runbooks/product-release.md) kurulacak paketi ayrıca doğrular ve imzalar.
+
+| Girdi veya çıktı | SHA-256 |
+| --- | --- |
+| [Ürün REST v2](../../../../contracts/v2.openapi.json) | `910e986c465db221a78cb42680043b0cac8d5ab6aaabe4d472336a6b06013488` |
+| Tam kaynak, `git archive --format=tar` | `264086a098de3d2424c7a4cbb12068bd26622122550f9a7ad1e50e8b9e8f0a14` |
+| Yerel yayın paketi | `e44755cac3ade6b7039f097c9d519e5dd43797418350a1707c491175bfdbc921` |
+| SQL paketi | `b5bc4f22e2f7dec5af6365230da539a7114c3a93baf17fdbf678a39cf298c8e7` |
+| Yerel Linux amd64 imajı | `7818060ba428aa4f486e262be01010abe23c4640bb461281123a237595d9ad0b` |
+
+**İstemci deneyi.** macOS arm64, Node 22.23.1, yerel Docker PostgreSQL, mTLS ve sentetik teslimat. İki ürün de `5380b20` sürümünü sabitlemişti. Geçici kopyalarda yalnız HodeConnect revizyonunu ve tam kaynak arşivini denetleyen üründe arşiv özetini değiştirdik. Ürün OpenAPI özeti aynı kaldı.
+
+| Ürün ve kaynak | Ürün dizininde çalıştırılan komut | Sonuç |
+| --- | --- | --- |
+| Relavium Portal · `d4a39e2` | `node tools/hodeconnect.mjs ../HodeConnect` | Kimlik, cihaz ve faturalama kapsamında 7/7 test geçti. |
+| UptimeFinch · `8a450a2` | `npm run check:hodeconnect -- ../HodeConnect` | Hesap, uyarı, faturalama ve operasyon için 30/30 Türkçe ve İngilizce örnek geçti. İptal, tekrar, kota, olay kaybı ve tek tıkla abonelikten çıkış da sınandı. |
+
+**Kalan iş ve geri dönüş.** Ürün depolarında değişiklik yapılmadı. Her ekip [sürümü kendi deposunda sabitlemeli](../../../integrations/compatibility.md) ve bağımsız CI sonucunu eklemeli. Uyumsuzlukta bağlantıyı açmayın. Revizyon, arşiv ve sözleşme özetlerini birlikte son uyumlu kümeye döndürüp yeniden test edin. Hedef ortamda [veri geçişi](../../../engineering/delivery.md#m4f--service-013-and-staff-004), [geri yükleme](../../../runbooks/recovery.md), 24 saatlik yük ve sağlayıcı onayı açık. Bu provada çalışan kuruluma dokunulmadı.

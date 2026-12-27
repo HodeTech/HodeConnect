@@ -1,5 +1,7 @@
 # PR 7 incelemesi ve yeniden doğrulama
 
+**27 Aralık 2026 · M4e-01…17 · Codex.** [PR #7 birleşme sonucu](../../acceptance.md#pr-7-merge) bu sayfadaki ara taramalardan sonra alınmıştır. M4e-14, 16, 17 için [birleşmiş sürümle iki istemci deneyi](../04f-fleet/review-7.md#birleşmiş-sürüm) geçti. [Bağımsız kabul, kurulum ve geri dönüş](qualification.md#yerel-sonuçlar) hedef ortamda doğrulanacak.
+
 **26 Aralık 2026 · Codex · [M4e-01…17](README.md) · [PR 7](https://github.com/HodeTech/HodeConnect/pull/7) · `development` · taban `ee5fd1c`.** Bu kayıt önceki [ölçümleri](qualification.md#yerel-sonuçlar) tamamlar. Yerel doğrulama, sağlayıcı yeterliliği ve üretim izni ayrı kararlardır.
 
 İlk raporun yedi konusu aşağıdaki başlıklara dağıtıldı. İkinci raporun kimlikleri B1–4 ve M1–35, üçüncünün kimlikleri R-01…17 ve M-01…46 biçimindedir. Yinelenen sonuçlar aynı düzeltmeyle ele alındı.

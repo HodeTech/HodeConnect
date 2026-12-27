@@ -2,9 +2,10 @@
 
 27 Aralık 2026 · Sorumlular platform, ürün, UX, operasyon ve finans. [Karar 0020](../../../decisions/0020-product-fleet.md) · [Kabul](../../acceptance.md#m4f) · [Sürüm](../../../../CHANGELOG.md). Durum bu tabloda tutulur.
 
-Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle doğrulama ve her turdaki doğrulanmış düzeltmeler için commit yapılır. Bağımsız kullanıcı kabulü ve canlı erişim ayrı izlenir.
+- [x] **M4f-01…16** geliştirmeleri yedi adım ve her adımda iki inceleme turundan sonra [PR #7 ile birleşti](../../acceptance.md#pr-7-merge). M4f-01, 08, 09, 11, 12 ve 16 yerel kabulü tamamladı.
+- [ ] **M4f-02…07, 10, 13…15** için [hedef ortam ve bağımsız kabul](#üretime-geçmeden-önce) bekleniyor. `blocked` bu kanıtları bekleyen görevleri gösterir.
 
-| Görev | Durum | Çıktı | Kabul | Kayıt |
+| Görev | Kabul durumu | Çıktı | Senaryo | Kayıt |
 | --- | --- | --- | --- | --- |
 | M4f-01 | local | Ürün, ortam ve iş yükü sınırı. Aynı arka uçta birden çok profil, anahtara bağlı yazma izni ve ortak olay sahibi | T86 | [Adım 1 ve incelemeler](step1.md) |
 | M4f-02 | blocked | 2, 5, 10 kapsam için ayrı süreç, havuz bütçesi, boşta ve karma yük ölçümü | T87 | [İki tur](step1.md) |
@@ -29,11 +30,11 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 
 ## Üretime geçmeden önce
 
-27 Aralık 2026 · Yedi geliştirme adımı, her birinde iki bağımsız inceleme turu. Altı görev yerel ölçütlerini karşıladı. Diğer on görevde kod ve prova var. Aşağıdaki doğrulamalar olmadan üretim kabulü verilemez.
+27 Aralık 2026 · [Ürün kurulum kararı](../../../decisions/0020-product-fleet.md) ile gönderim kararı ayrı kaydedilir. Birleşme sonrasında gereken kanıtlar aşağıdadır.
 
 | Sıra | Sorumlu ve görev | Gereken kanıt |
 | --- | --- | --- |
-| 1 | Ürün ve platform · 03, 15 | Onaylı kapsam, gönderen, yanıt politikası ve kimlik matrisi. İki tüketici deposunun kendi CI sonucuyla [aday sürümü doğrulaması](step6.md). Ürün entegrasyonları ayrı değişikliklerdir. |
+| 1 | Ürün ve platform · 03, 15 | Onaylı kapsam, gönderen, yanıt politikası ve kimlik matrisi. İki tüketicinin kendi depolarında [`ca590d1` sabitlemesini](review-7.md#birleşmiş-sürüm) kaydedip kendi CI’larında [uyumluluğu doğrulaması](step6.md). |
 | 2 | Yayın sahibi · 04, 14 | Birleşmiş commit için doğrulanmış imaj, [imzalı ürün kararı](../../../runbooks/product-release.md), çalışan kurulumun yedeği ve güvenli geri dönüş. Kayıp penceresini ölç, otomatik dış yedek kapalıyken garanti verme. |
 | 3 | Operasyon · 05, 06, 13 | Hedefte özel ağ ayrımı, yetki iptali, kasa ve sertifika devri, bağımsız alarm teslimi. Yönetim erişimi ve diğer ürünler kesintisiz kalmalı. |
 | 4 | Operasyon ve ürün · 02, 07, 10, 15 | Hedefte 24 saat ölçüm, gerçek hesap, kimlik, DKIM ve geri bildirim hattı, iki yenileme, ayrı gönderim onayı ve kontrollü teslimat. Abonelik başlıklarını imzalı çıktıda doğrulamadan bu seçeneği açma. |

@@ -2,7 +2,9 @@
 
 **[Uygulama entegrasyon standardı](integrations/README.md)** · [Şablon oluşturma](integrations/template-library.md) · [Hata yönetimi](integrations/operations.md) · [Gözlemlenebilirlik](integrations/observability.md) · [Özel ağ ve mTLS](integrations/network.md) · [Ürün teslim formu](integrations/template.md) · [Olaylar ve kurtarma](integrations/events.md)
 
-**[M4e yerel uygulaması](roadmap/phases/04e-messaging/README.md)** · [Kullanım raporları ve yönetilebilir kotalar](roadmap/phases/04e-messaging/usage.md) · [İçerik ve diller](roadmap/phases/04e-messaging/content.md) · [V2 entegrasyon rehberi](integrations/v2.md) · [Kabul ölçütleri](roadmap/acceptance.md#m4e-plan)
+**[PR #7 birleşme kaydı](roadmap/acceptance.md#pr-7-merge)** · [M4f çoklu uygulama ve profil yönetimi](roadmap/phases/04f-fleet/README.md) · [İstemci uyumluluğu](integrations/compatibility.md) · [Kapalı ürün kurulumu](runbooks/product-release.md) · [Saha kabulü](roadmap/phases/04f-fleet/README.md#üretime-geçmeden-önce)
+
+**[M4e ortak e-posta altyapısı](roadmap/phases/04e-messaging/README.md)** · [Kullanım raporları ve yönetilebilir kotalar](roadmap/phases/04e-messaging/usage.md) · [İçerik ve diller](roadmap/phases/04e-messaging/content.md) · [V2 entegrasyon rehberi](integrations/v2.md) · [Kabul ölçütleri](roadmap/acceptance.md#m4e-plan)
 
 **[M4d yerel uygulama ve saha kabulü](roadmap/phases/04d-application-access/README.md)** · [Uygulama ve Erişim Yönetimi](roadmap/phases/04d-application-access/portal.md) · [Hetzner ve kimlik](roadmap/phases/04d-application-access/infrastructure.md) · [DNS ve sağlayıcı seçimi](roadmap/phases/04d-application-access/providers.md) · [Kabul](roadmap/phases/04d-application-access/qualification.md)
 
@@ -10,7 +12,7 @@
 
 [**Güncel fazlar ve işler**](roadmap/README.md) · [**API’ye bağlan**](integration.md) · [**Operasyon müdahalesi**](runbooks/access.md)
 
-[PR #4 birleşme kaydı](roadmap/acceptance.md#pr-4-merge) M4c ve M4d’de tamamlanan 22 geliştirmeyi, [PR #3 kaydı](roadmap/acceptance.md#pr-3-merge) M4 ve M4b’de tamamlanan dokuz geliştirmeyi gösterir. [Sıradaki işler](roadmap/README.md#sıradaki-işler) ortak iletişim altyapısını, ilk ürün kararını ve gerçek ortamda yapılacak doğrulamaları kapsar.
+[PR #6 yönetim yayını](roadmap/acceptance.md#pr-6-merge-and-manual-management) panel ve kapalı taslakları kapsar. [Sıradaki işler](roadmap/README.md#sıradaki-işler) ürün depolarında sürüm sabitleme, ilk ürün kararı ve gerçek ortamda yapılacak doğrulamalardır.
 
 ## M4c personel paneli ve kurulum
 

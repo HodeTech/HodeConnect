@@ -1,6 +1,9 @@
 # M4e · Ortak iletişim altyapısı ve esnek e-posta
 
-**27 Aralık 2026 · M4e-14, M4e-16 ve M4e-17.** [M4f ürün kurulumu](../04f-fleet/step5.md) ve [tüketici uyumluluğu](../04f-fleet/step6.md) güncel adayın yerel kanıtlarını içerir. Saha kabulü açık.
+**27 Aralık 2026 · [PR #7 birleşti](../../acceptance.md#pr-7-merge).** Aşağıdaki tablo her görevin kabul durumunu gösterir.
+
+- [x] **M4e-01…17** geliştirmeleri ve yerel provaları `ca590d1` ile teslim edildi. M4e-01…13 ve M4e-15 yerel kabulü tamamladı.
+- [ ] **M4e-14, 16, 17** için [çok uygulamalı kurulum](../04f-fleet/step5.md), [iki ürünün bağımsız kabulü](../04f-fleet/review-7.md#birleşmiş-sürüm), hedefte yük, kurtarma ve yayın doğrulaması açık. Ortak kanıtları [M4f ile birlikte](../04f-fleet/README.md#üretime-geçmeden-önce) izleyin.
 
 **27 Aralık 2026 · M4e-17.** [PR 7 için üç incelemenin kararı, kanıtlar ve açık kapsam](review-7.md#review-67f8de0). [Sonraki kalite taramasında değerlendirilen 49 not ve yeniden tarama](review-7.md#sonar-ab09902).
 
@@ -40,7 +43,7 @@
 
 ## İş listesi
 
-| ID | Durum | Teslimat ve sorumlu | Senaryolar | Plan ve kanıt yeri |
+| ID | Kabul durumu | Teslimat ve sorumlu | Senaryolar | Plan ve kanıt yeri |
 | --- | --- | --- | --- | --- |
 | M4e-01 | local | API ve ürün. Sınırlama envanteri, eski yolların kapatılması, v2 zarfı, çözülen yetenekler ve hata sözlüğü | T03, T29, T38, T61, T62, T83, T85 | [Sözleşme](foundation.md) |
 | M4e-02 | local | Platform ve erişim. Kapsam, uygulama ilkeleri, gönderici, marka, yanıt hedefi ve devredilen yetki | T09, T49, T51, T61, T63, T83 | [Politikalar](foundation.md) |
