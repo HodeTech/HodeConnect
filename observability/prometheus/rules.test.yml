@@ -635,3 +635,22 @@ tests:
       - eval_time: 65s
         alertname: HodeConnectAssetQuarantine
         exp_alerts: []
+  - name: one process misses the provider renewal and catches up
+    interval: 5s
+    input_series:
+      - series: 'hodeconnect_binding_expiry_timestamp_seconds{service_id="alpha",environment="production",provider="ses-production",role="worker"}'
+        values: '120+0x6'
+      - series: 'hodeconnect_binding_expiry_timestamp_seconds{service_id="alpha",environment="production",provider="ses-production",role="api"}'
+        values: '40 40 40 40 120 120'
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: HodeConnectBindingExpiring
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: HodeConnectBindingExpiring
+        exp_alerts:
+          - exp_labels: {service_id: alpha, environment: production, provider: ses-production, role: api, severity: critical, owner: platform}
+            exp_annotations: {summary: "Verify the signed provider renewal on both processes."}
+      - eval_time: 25s
+        alertname: HodeConnectBindingExpiring
+        exp_alerts: []

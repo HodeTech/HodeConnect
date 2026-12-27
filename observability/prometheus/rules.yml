@@ -192,3 +192,10 @@ groups:
         for: 30s
         labels: {severity: warning, owner: delivery}
         annotations: {summary: "Check file inspection availability and pending assets."}
+      - alert: HodeConnectBindingExpiring
+        expr: |
+          min by (service_id,environment,provider,role) (
+            hodeconnect_binding_expiry_timestamp_seconds
+          ) - time() < 30
+        labels: {severity: critical, owner: platform}
+        annotations: {summary: "Verify the signed provider renewal on both processes."}

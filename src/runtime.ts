@@ -429,7 +429,7 @@ async function main(server: typeof apiServer) {
     // Workers already read the head while polling. An idle API must advance
     // before its next caller is checked against the cached certificate lease.
     if (HC_MODE === "api" && followsRenewals(apps[0]!))
-      tasks.push(watchBinding(store, apps[0]!, signal));
+      tasks.push(watchBinding(store, apps[0]!, signal, monitoring));
     startWorkers(config, runtime, store, pool, monitoring, signal, tasks);
     monitoring?.obs.startedServing();
     if (!signal.aborted) await once(signal, "abort");
@@ -445,7 +445,12 @@ async function main(server: typeof apiServer) {
     await pool.end();
   }
 }
-async function watchBinding(store: Store, app: App, signal: AbortSignal) {
+async function watchBinding(
+  store: Store,
+  app: App,
+  signal: AbortSignal,
+  monitoring: Monitoring,
+) {
   let held = false;
   while (!signal.aborted) {
     await pause(10000, undefined, { signal }).catch(() => {});
@@ -457,6 +462,7 @@ async function watchBinding(store: Store, app: App, signal: AbortSignal) {
       if (!held) console.error("Provider binding renewal held");
       held = true;
     }
+    monitoring?.obs.bindingHealth(!held);
   }
 }
 function startupCode(error: unknown) {

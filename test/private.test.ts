@@ -1576,8 +1576,8 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   const { credentialId, certificateId } =
     await import("../src/access/control.js");
   const { leaseRoute } = await import("../src/messages/render.js");
-  const { randomUUID } = await import("node:crypto");
-  const { sign, generateKeyPairSync } = await import("node:crypto");
+  const { randomUUID, sign, generateKeyPairSync } = await import("node:crypto");
+  const { Observability } = await import("../src/observability/metrics.js");
   const { canonicalize } = await import("json-canonicalize");
   const key = () => generateKeyPairSync("ed25519");
   const root = key(),
@@ -1779,6 +1779,9 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   }
   const refresh = await start(app, "api"),
     poll = await start(peer, "worker");
+  const metrics = new Observability("api", undefined, false);
+  metrics.register(app);
+  t.after(() => metrics.close());
   const skipped = structuredClone(app),
     late = await start(skipped, "api");
   const next = issue(2);
@@ -1791,6 +1794,11 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   await Promise.all([refresh(), refresh(), poll()]);
   assert.equal(expectedWitness(app), expected);
   assert.equal(expectedWitness(peer), expected);
+  metrics.ready();
+  assert.match(
+    await metrics.registry.metrics(),
+    /hodeconnect_binding_generation\{[^}]*\} 2\n/,
+  );
   file = issue(3);
   await refresh();
   assert.equal(binding(app)?.leaf.generation, 2);
@@ -1798,11 +1806,41 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   await Promise.all([refresh(), poll()]);
   assert.equal(expectedWitness(app), last);
   assert.equal(expectedWitness(peer), last);
+  metrics.ready();
+  assert.match(
+    await metrics.registry.metrics(),
+    /hodeconnect_binding_generation\{[^}]*\} 3\n/,
+  );
+  const expiry = await metrics.registry
+    .getSingleMetric("hodeconnect_binding_expiry_timestamp_seconds")
+    ?.get();
+  assert.equal(expiry?.values[0]?.value, Date.parse(file.leaf.expires) / 1000);
+  metrics.database(true, 0);
+  metrics.startedServing();
+  assert(metrics.ready());
+  metrics.bindingHealth(false);
+  assert(!metrics.ready());
+  metrics.bindingHealth(true);
+  assert(metrics.ready());
   await assert.rejects(late);
   assert.equal(binding(skipped)?.leaf.generation, 1);
   file = issue(4, 4, true);
-  await publish(file);
+  process.env.HC_ACCESS_WITNESS = await publish(file);
   await assert.rejects(refresh);
   assert.equal(binding(app)?.leaf.generation, 3);
   assert.equal(expectedWitness(app), last);
+
+  // A legitimate successor must not absorb a concurrent pause into the
+  // trusted witness. A new connection must keep requiring reconciliation.
+  const restarted = structuredClone(app);
+  const afterRestart = await start(restarted, "api");
+  file = issue(5, 5, true);
+  await publish(file);
+  const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(() => operator.end());
+  await control(operator, [app], ["pause", name, "0", "LAB-1"]);
+  await assert.rejects(afterRestart, /reconcile/i);
+  await assert.rejects(afterRestart, /reconcile/i);
+  assert.equal(binding(restarted)?.leaf.generation, 4);
+  assert.equal(expectedWitness(restarted), process.env.HC_ACCESS_WITNESS);
 });

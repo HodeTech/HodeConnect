@@ -1,4 +1,9 @@
-import { bound, expectedWitness, followsRenewals } from "../access/binding.js";
+import {
+  binding,
+  bound,
+  expectedWitness,
+  followsRenewals,
+} from "../access/binding.js";
 import { importTemplates } from "./library.js";
 import { authorizeKeys } from "./keys.js";
 import type { Runtime } from "../access/database.js";
@@ -20,6 +25,7 @@ import {
   certificateId,
   credentialId,
   policy,
+  renewalPossible,
 } from "../access/control.js";
 import {
   type App,
@@ -239,11 +245,24 @@ export class Transactions {
       "select json_build_array(pg_postmaster_start_time(),oid)::text as server from pg_database where datname=current_database()",
     );
     const witness = await accessWitness(db, s);
+    const expected = expectedWitness(app);
+    const prior = binding(app);
+    // A staged file can lag a legitimate publication. Only that transition
+    // may retry without latching an unrelated control or primary change.
     if (
+      !this.changed &&
       this.primary &&
       this.primary === row?.server &&
       followsRenewals(app) &&
-      witness !== expectedWitness(app)
+      expected &&
+      witness !== expected &&
+      prior &&
+      (await renewalPossible(
+        db,
+        s,
+        [prior.leaf.generation, prior.digest, prior.policy.afterStop ?? "0"],
+        expected,
+      ))
     )
       await bound(db, app, undefined, true);
     if (

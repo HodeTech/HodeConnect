@@ -34,6 +34,41 @@ export async function policy(
   return { ...p, paused: p.stopped || p.paused };
 }
 
+type Head = [number, string, string];
+async function accessState(db: PoolClient, s: string) {
+  const {
+    rows: [state],
+  } = await db.query<{
+    head: Head | null;
+    revision: string | null;
+    stopped: string | null;
+  }>(
+    `select
+    (select jsonb_build_array(generation,digest,after_stop::text) from hm_binding where scope=$1 order by generation desc limit 1) as head,
+    max(revision)::text as revision, max(revision) filter(where action='stop')::text as stopped
+    from hm_control where scope=$1`,
+    [s],
+  );
+  if (!state) throw new Error("Access state unavailable");
+  return state;
+}
+
+// A missing file may be retried only on the immediate successor with no
+// changes to the controls pinned by the independent witness.
+export async function renewalPossible(
+  db: PoolClient,
+  s: string,
+  prior: Head,
+  witness: string,
+) {
+  const state = await accessState(db, s);
+  return (
+    state.head?.[0] === prior[0] + 1 &&
+    state.head[2] === prior[2] &&
+    fingerprint({ scope: s, ...state, head: prior }) === witness
+  );
+}
+
 // Compare with the independently retained decision under the same scope lock.
 export async function accessWitness(
   db: PoolClient,
@@ -41,19 +76,11 @@ export async function accessWitness(
   expected?: string,
   advance?: {
     witness: string;
-    head: [number, string, string];
-    next: [number, string, string];
+    head: Head;
+    next: Head;
   },
 ) {
-  const {
-    rows: [state],
-  } = await db.query(
-    `select
-    (select jsonb_build_array(generation,digest,after_stop::text) from hm_binding where scope=$1 order by generation desc limit 1) as head,
-    max(revision)::text as revision, max(revision) filter(where action='stop')::text as stopped
-    from hm_control where scope=$1`,
-    [s],
-  );
+  const state = await accessState(db, s);
   // Reconstruct the prior witness with the independently pinned prior head.
   // Never absorb a concurrent pause, stop, revocation or restore as a renewal.
   if (

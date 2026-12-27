@@ -1,3 +1,4 @@
+import { binding, followsRenewals } from "../access/binding.js";
 import { syntheticCapacity } from "../access/capacity.js";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import {
@@ -342,12 +343,24 @@ export class Observability {
     "Runtime pool waiters at last probe",
     [],
   );
+  private readonly renewing = new Set<App>();
+  private readonly bindingGeneration = this.gauge(
+    "binding_generation",
+    "Signed provider generation loaded by this process",
+    identity,
+  );
+  private readonly bindingExpiry = this.gauge(
+    "binding_expiry_timestamp_seconds",
+    "Expiry of the signed provider generation loaded by this process",
+    identity,
+  );
   private readonly available = this.gauge(
     "ready",
     "Current process readiness",
     [],
   );
   private readonly last = new Map<string, number>();
+  private bindingOk = true;
   private dbOk = 0;
   private started = false;
   private draining = false;
@@ -488,6 +501,8 @@ export class Observability {
     this.record(() => this.tx.observe({ result }, elapsed(start)));
   }
   register(app: App) {
+    if ((this.role === "api" || this.role === "worker") && followsRenewals(app))
+      this.renewing.add(app);
     const tags = labels(app);
     this.inventory.set(tags, 1);
     if (this.role === "api" || this.role === "all") this.registerHttp(tags);
@@ -679,8 +694,21 @@ export class Observability {
   startedServing() {
     this.started = true;
   }
+  bindingHealth(ok: boolean) {
+    this.bindingOk = ok;
+  }
   ready(now = Date.now()) {
+    let current = this.bindingOk;
+    for (const app of this.renewing) {
+      const tags = labels(app);
+      const leaf = binding(app)?.leaf;
+      const end = leaf ? Date.parse(leaf.expires) : 0;
+      this.bindingGeneration.set(tags, leaf?.generation ?? 0);
+      this.bindingExpiry.set(tags, end / 1000);
+      if (!(end > now)) current = false;
+    }
     const up =
+      current &&
       this.started &&
       !this.draining &&
       this.dbOk > 0 &&

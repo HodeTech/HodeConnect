@@ -283,6 +283,7 @@ type Head = {
   expires: Date;
   mode: string;
   observed: Date;
+  recorded: Date;
 };
 const refreshers = new WeakMap<
   App,
@@ -339,7 +340,8 @@ async function renew(db: PoolClient, app: App, prior: Binding, row: Head) {
     next.digest !== row.digest ||
     next.leaf.generation !== row.generation ||
     Date.parse(next.leaf.expires) !== +row.expires ||
-    Date.parse(next.leaf.notBefore) > Date.parse(prior.leaf.expires) ||
+    Date.parse(next.leaf.notBefore) > +row.recorded ||
+    +row.recorded >= Date.parse(prior.leaf.expires) ||
     !next.policy.provider ||
     !prior.policy.provider ||
     Date.parse(next.policy.provider.observed) <=
@@ -368,7 +370,7 @@ export async function bound(
 ) {
   const row = (
     await db.query<Head>(
-      "select digest,mode,generation,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
+      "select digest,mode,generation,expires,recorded,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
       [scope(app)],
     )
   ).rows[0];
@@ -530,8 +532,8 @@ export async function publishBinding(pool: Pool, app: App) {
           +old.observed >= Date.parse(previous.until))
       )
         throw new Error("Unapproved overlap");
-      await db.query(
-        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry,flexible) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
+      const published = await db.query<{ recorded: Date }>(
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry,flexible) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning recorded",
         [
           s,
           b.leaf.generation,
@@ -552,6 +554,18 @@ export async function publishBinding(pool: Pool, app: App) {
           request?.spec.apiVersion === 2,
         ],
       );
+      // The preceding activation check may have crossed the old deadline.
+      // Use the primary's publication time for both ends of the handoff.
+      if (app.route.type === "ses-production" && b.policy.mode === "active") {
+        const recorded = published.rows[0]?.recorded;
+        if (
+          !recorded ||
+          !old ||
+          +recorded >= +old.expires ||
+          +recorded < Date.parse(b.leaf.notBefore)
+        )
+          throw new Error("No active publication window");
+      }
     } else if (+old.observed >= +old.expires)
       throw new Error("Expired binding");
     await db.query("commit");

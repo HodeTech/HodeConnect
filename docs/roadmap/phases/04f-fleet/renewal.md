@@ -11,3 +11,7 @@ Yetki üreten kurul, gözlem, imzalar, bağımsız sabitler ve veritabanı yayı
 ## Adım 7 · Yerel kanıt
 
 [API ve işçi](../../../../src/runtime.ts), [imzalı bağ](../../../../src/access/binding.ts), [denetim kararları](../../../../src/access/control.ts) ve [birincil kontrolü](../../../../src/storage/transaction.ts) aynı yetki zincirini kullanır. [Yerel PostgreSQL testi](../../../../test/private.test.ts) yeni bağlantılarda iki ayrı tüketiciyi ve ardışık iki devri, erken dosyayı, geciken dosyayı, imza hatasını, nesil atlamayı ve onay değişimini sınar. 286 test geçti. [İşletim ve geri dönüş](../../../runbooks/product-release.md#etkin-kaydı-yenileme) ile [entegrasyon](../../../integrations/network.md) birlikte güncellendi. Mesaj biçimi, yetki verme ve ilk etkinleştirme değişmedi. Dış gözlemci, gerçek kimlikler, süre ve alarm kanıtı hedefte doğrulanmalı.
+
+İlk inceleme · Kayıt zamanı artık geçişin önceki geçerlilik içinde gerçekleştiğini doğrular. Yenileme ile beraber denetim kararı değişirse yeni havuz bağlantısı kalıcı olarak uzlaştırma ister. [Süreç ölçümleri](../../../../src/observability/metrics.ts) ayrı ayrı yüklenen nesli ve sona erme zamanını bildirir. [Alarm ve iyileşme deneyi](../../../../observability/prometheus/rules.test.yml) yalnız API geciktiğinde de uyarı alınmasını sınar. [İşletim prosedürü](../../../runbooks/observability.md#bindingexpiring) bağımsız dış kaydı ve iki süreci birlikte doğrular.
+
+Yerel PostgreSQL ile 286 test, süreç hazırlık kaybı ve toparlanma, kurulum ve yalıtılmış dönüş provası, 24 alarm için Prometheus kural testleri geçti.

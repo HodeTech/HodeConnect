@@ -23,6 +23,6 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 | M4f-15 | blocked | Çoklu tüketici, katı yanıt, hata yalıtımı, 24 saat yük ve bağımsız deneme | T100 | [Adım 6](step6.md) |
 | M4f-16 | local | Genel entegrasyon rehberi, API örnekleri, kurtarma, uyumluluk ve kabul | T101 | [Adım 6](step6.md) |
 
-**M4f-06 ve 07 · Son kabul incelemesi.** [Adım 7 ve incelemeler](renewal.md) yalnız güncel imzalı sağlayıcı kaydının aynı kimlik ve haklarla devrini kapsar.
+**M4f-06 ve 07 · Son kabul incelemesi.** [Adım 7 ve incelemeler](renewal.md) yalnız güncel imzalı sağlayıcı kaydının aynı kimlik ve haklarla devrini ve [iki süreçte izlenmesini](../../../runbooks/observability.md#bindingexpiring) kapsar.
 
 [Önceki yeterlilik kaydı](../04e-messaging/qualification.md) M4e-14, 16, 17 ve [M4d-13](../04d-application-access/production.md) için tek saha kaydıdır. İlk geri alınamaz etki gerçek gönderimdir. Öncesinde kullanıcı birleştirmesi, ayrı imza, doğrulanmış geri dönüş ve ürün sahibinin gönderim kararı gerekir.

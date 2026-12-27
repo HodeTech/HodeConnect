@@ -110,3 +110,7 @@ Tür ve sürüm yalnız kayıtlı doğrudan iletilerde kullanılabilir. Raporu d
 Gönderim ve teslimat gecikmesi ilk planlanan andan itibaren ölçülür. Gönderimde ücretlendirilen ilk denemenin başlangıcı, teslimatta ilk geçerli teslimat kanıtının zamanı kullanılır. Teslim, ret ve şikâyet oranlarının paydası aynı 24 saatlik kabul grubunda gönderilen alıcı sayısıdır. Gönderim yoksa bu oranlar tanımsızdır. Aynı alıcının teslimi ve sonradan gelen şikâyeti iki orana da yansıyabilir. [Teslimat ayrıntısını](operations.md#aktarım-sırasında-iptal-ve-teslimat-kanıtı) ayrı okuyun.
 
 Dönem raporunda kapsamı, zamanı, profili, doğrudan içerik için tür ve sürümü veya yönetilen içerik için şablonu seçin. Aynı filtreyle CSV'yi karşılaştırın. Maliyeti gönderim denemeleri ve ilgili ücret dönemi üzerinden sağlayıcıyla uzlaştırın. Bekleyen iptalin yaşını, eşlenmemiş olay sayısını ve imleci ilerlemeyen, en az bir kayıt içeren sayfaları ayrıca izleyin.
+
+## Etkin üretim bağlantısının süresi
+
+Platform ekibi [bağ yenileme alarmını](../runbooks/observability.md#bindingexpiring) API ve işçi için ayrı izler. Ürün tarafı kesinti sırasında yeni işi bekletir, durumunu bilmediği başvuruları aynı kimlikle [uzlaştırır](operations.md). Bağ süresinin dolması, kabul edilmiş bir e-postanın iptal edildiğini göstermez.
