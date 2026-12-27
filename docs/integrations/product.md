@@ -14,6 +14,10 @@
 
 [Giriş kodu](identity.md), [hatırlatma](billing.md) ve [izleme](monitoring.md) örneklerinden işinize benzeyen akışın kabul ve iptal koşullarını inceleyin.
 
+**Kapsam kararı** için [uygulama ve profil ayrımını](README.md#önce-kapsamı-seçin) kullanın. Aynı kapsamdaki tüm profiller bir tekilleştirme alanını paylaşır. İş kuyruğunuzda kapsam, iş olayı, eylem ve alıcı rolü için tek yetkili kayıt oluşturun. Gövdeyi, süreyi, profili, gerekiyorsa [bildirim türünü](email.md) ve [abonelik seçimini](subscriptions.md) ilk denemede sabitleyin.
+
+Birden fazla kapsamı birleştirirken yeni işleri kısa süre durdurun. Başlamış işleri, imleçleri, iptalleri ve eylemleri eski kapsamlarında bitirin veya uzlaştırın. Aynı anahtarı yeni kapsamda kullanmak önceki gönderimin tekrarını engellemez. Yeni kapsamı yalnız yeni niyetler için açın. [İki ürünle eşzamanlı çalışma](compatibility.md) sınamasından geçmeden eski erişimi kaldırmayın.
+
 ## 3. Ürün deposunda kurulacak yapı
 
 ```text

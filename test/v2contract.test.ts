@@ -71,6 +71,16 @@ test("M4e-08 | v2 contract describes both choices and shared-copy requirements",
   assert(!check("TemplateResult")({}));
   assert(!check("Design")({ subject: "missing body" }));
   assert(req(input));
+  const examples = components.schemas.Submission.examples;
+  assert(
+    examples.some(
+      (x: Record<string, unknown>) => x.classification && x.unsubscribe,
+    ),
+  );
+  for (const example of examples) {
+    assert(req(example));
+    assert.deepEqual(request.parse(example), example);
+  }
   const classification = { key: "invoice", version: "2" };
   const unsubscribe = { url: "https://example.org/out/token", oneClick: true };
   assert(req({ ...input, classification, unsubscribe }));

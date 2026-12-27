@@ -52,6 +52,8 @@
 
 **Birden fazla ürün.** Tam sunucu şablonunda bir ürün eşi, [üretim planında](../../src/platform/plan.ts) dağıtım başına tek kapsam vardır. İkinci uygulamaya ilk ürünün eşini, sertifikasını veya anahtarını dağıtma. Platform önce ayrı kapsam, giriş ve yayın düzenini doğrulamalıdır. Birden çok kapsam için [yerel kurulum planı](../roadmap/phases/04e-messaging/experience.md#ayrı-ürün-süreçlerinin-ana-makine-planı) her ürünü ayrı sürece ve ayrı dinleme portlarına eşler. Genel şablondaki 3100 yalnız örnektir. Üretilen çok ürünlü girişte kaynak adresi ve SNI birlikte doğrulanır. [Tek ürünlü HAProxy şablonu](../../infra/host/haproxy.cfg) sabit TCP hedefine iletir, ürünler arasında SNI ile seçim yapmaz. Plan üretmek tünel, DNS, HAProxy kuralı veya ürün erişimi açmaz.
 
+**Aynı sunucudaki farklı ürünler.** [Ürün kurulumunda](../runbooks/product-release.md) tek genel çıkış IP adresi kullanılabilir. Ürün başına farklı açık anahtar, tünel içi tekil adres, özel API adı, istemci sertifikası ve işlem kimlikleri gerekir. İki iş yükünün aynı ağ geçidi adresine giden yollarını ayrı ağ ad alanlarıyla ayırın. Her birinde yalnız kendi özel adını çözün. Ana makinenin ortak yönlendirme tablosuna aynı hedef için iki bağımsız tünel eklemeyin. İstemcilerin yalnız kendi bağlantı bilgilerinin bulunduğu dizini okuduğunu doğrulayın. Uygulama ağından kendi kapsamınızda gönderimsiz denetimi ve diğer kapsamın erişime kapalı kaldığını ayrı kaydedin. Aynı arka uç içinde yalnız gönderici profili eklemek bu düzenin ikinci kopyasını gerektirmez.
+
 ## 3. Özel HTTPS ve uygulama kimliği
 
 | Katman | İstemci ne yapar? | HodeConnect neyi denetler? |
@@ -65,7 +67,7 @@
 
 **Her imzalı uygulama anahtarı tek hak taşır.** Aynı kapsamda yazıcı `messages.write`, durum okuyucusu `messages.read`, olay tüketicisi `events.read`, gerekirse iptal işçisi `messages.cancel` alır. v2 şablon yönetimi etkinse bu iş için ayrıca `templates.manage` gerekir. Her süreç için yalnız gereken dosyaları bağla. `messages.write` ile normal durum sorgulanamaz. `events.read` ile eksik mesaj görünümü onarılamaz. Bu durumda yetkili durum okuyucusuna iş ver. Yerel demodaki birleşik yetkileri canlıya taşıma.
 
-[Bağlama kodu](../../src/access/binding.ts) her işlem anahtarı için hangi sertifikanın kullanılacağını belirler. `sink` dışındaki rotalarda bu sertifikanın parmak izi incelenmiş `app.workload` ile eşleşmelidir. Tek kapsamda farklı haklara ait anahtarların aynı onaylı iş yükü sertifikasına bağlanması mümkündür. Rastgele başka bir sertifika ve anahtarı birleştirme. Kimlikleri ürünler veya ortamlar arasında paylaşma.
+[Bağlama kodu](../../src/access/binding.ts) her işlem anahtarı için hangi sertifikanın kullanılacağını belirler. `sink` dışındaki rotalarda bu sertifikanın parmak izi incelenmiş `app.workload` veya onaylı geçiş sırasında `app.nextWorkload` ile eşleşmelidir. Yeni parmak izi de ilgili işlem kimliğine imzalı olarak bağlanır. İki farklı dönemin anahtar ve sertifikalarını karıştırmayın. Tek kapsamda farklı haklara ait anahtarların aynı onaylı iş yükü sertifikasına bağlanması mümkündür. Rastgele başka bir sertifika ve anahtarı birleştirme. Kimlikleri ürünler veya ortamlar arasında paylaşma.
 
 ## 4. Ürün ortamında yapılandırma
 

@@ -53,3 +53,11 @@ Kapsam, şablon, kimlik, gönderen, ağ veya veri işleme değiştiğinde ilgili
 ## Bir uygulama için bağlantı teslimi
 
 Ürün ekibi işletim sorumlusu, ortam, beklenen kapsam, gönderici profili, adres ve gereken API işlemlerini bildirir. Yönetici kurulum isteğini kayıt altına alır. Önerilen adres ve işlemler doğrulanana kadar kullanılamaz. Aynı kapsamı farklı kimliklerle paylaşan ekipler olay sahibini önceden belirler. [Panel adımları](../runbooks/staff.md) ve [bağlantı kontrolünü](network.md) tamamlayın. Bağlantı adresi ile beklenen kapsamı onaylı paketle karşılaştırın. Her işlem için sertifika ve anahtarı iş yükü üzerinden alın, anahtarları panel veya destek mesajından taşımayın. Yeni kimliği önce gönderimsiz sınayın. Süresi dolan ya da iptal edilmiş kimliği tekrar kullanmayın.
+
+## Kapalı kurulumdan ilk gönderime
+
+1. Yönetici panelde kapsamı, ortamı, sorumluyu, her profil için göndericileri ve gerekli işlemleri kaydeder. Önerilen kapasite, aktif kota ve sağlayıcı tahsisini ayrı inceler. Taslak kaydetmek kimlik üretmez.
+2. Platform ekibi [kurulumu](../runbooks/product-release.md) ve tekil ağ atamalarını doğrular. Gönderim kapalıyken her kurulu işlem kimliğiyle kendi yetkisini ve geçerliliğini sınar. Bir yazıcı kontrolü okuyucu ve iptal anahtarının yerini tutmaz.
+3. Ürün sahibi beklediği kapsam ve iş akışlarıyla [keşfi](network.md) karşılaştırır. Eksik kimliği, yetkisiz göndereni, eski politika sürümünü veya kısa ömürlü bağlantı kanıtını operatörle giderir. Değişen bağda gönderimsiz kontrolleri tekrarlar.
+4. Etkin bağ sonrasında gönderim işçisi hâlâ kapalıyken her gerçek biçimi sentetik veriyle doğrulatın. [Uyumluluk denemesini](compatibility.md) ve gerekiyorsa [abonelik kabulünü](subscriptions.md) kaydedin. Canlıya geçiş kararı olmadan test adına da gerçek gönderim yapmayın.
+5. Onaylanan ilk sınırlı işletim denemesinde yalnız kararlaştırılan adresler ve sayıyla gönderin. Yeni kabulü, alıcı sonuçlarını, alarmı ve harcamayı karşılaştırın. Sorunda ürün kuyruğunu durdurun ve kapsamı duraklatın. Geri bildirimi ve uzlaştırmayı sürdürün. Kalıcı iptal ile geçici duraklatmayı ayırın.

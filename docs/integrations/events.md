@@ -97,3 +97,16 @@ Teslimat ve şikâyet aynı deneme için iki sırada da gelebilir. En yüksek s�
 **Kabul.** Aynı sayfayı iki kez uygula, işlem ortasında kesinti oluştur, iki okuyucuyu yarıştır ve anahtarı değiştir. Her iki kurtarma yolunda da önce durum sorgusuyla 5. sürümü kaydet. Ardından eylem için gereken kanıtı taşıyan 5. sürümdeki olayı iki kez işle. Tek çıkış kaydı oluştuğunu doğrula. Aynı işlemi yeni nesilde farklı bir `eventId` ile tekrar oku. Tamamlanan eylem yeniden kuyruğa girmemeli. Olayı kabul yanıtından önce işleyip daha sonra eşlemeyi oluştur. Bekleyen işin kaybolmadığını ve eylemin bir kez oluştuğunu kanıtla. Yerel örnekler sunucunun sayfalamasını gösterir. Uygulama kendi kalıcı tüketicisini ayrıca sınar.
 
 [Ürün entegrasyon rehberi](product.md) · [Entegrasyonlar](README.md)
+
+## Eski nesilden kalan işleri kapatma
+
+Eski neslin işçilerini durdurup yazma yetkilerini geri çekin. Akış neslini, imleç sürümünü ve işçi sahipliğini kayıt işleminde de karşılaştırın. Dolu sayfa aynı imleci veriyorsa veya daha önce işlenen sayfalar arasında döngü varsa ilerlemeyi durdurun. Konumu değiştirmeyin, sık döngüye girmeyin ve alarm verin. İmleç sayısal değildir. Boş sayfada aynı imleç geçerlidir.
+
+| Önceki nesildeki kayıt | Yeni nesil açılmadan önce |
+| --- | --- |
+| Eşlenmemiş olay | Eski olayın alıcı ve iş bağlantısını sonradan gelen makbuzla yeniden arayın. Kanıtı ve kaynağını koruyun. Eski olayın sürümünü yeni görünüme yazmayın. |
+| Eşlenmiş ama bekleyen eylem | Güncel izin ve iş durumuyla eylemi tekrar değerlendirin. Aynı kalıcı eylem anahtarını kullanın. Artık izin yoksa gerekçeli kapatın. |
+| Dış işlemin sonucu belirsiz | Hedef sistemden önceki işlemi sorgulayın. Tamamlanmışsa kapatın. Sonucu doğrulamadan yeniden çalıştırmayın. |
+| Tamamlanmış eylem | Olay kimliği, akış nesli veya mesaj sürümü değiştiğinde de ikinci kez çalıştırmayın. |
+
+Eski neslin eşlenmemiş işlerini yeni okuyucunun kendiliğinden bulmasını beklemeyin. Her abone için taranan, kapatılan ve açık kalan kayıt sayılarını karşılaştırın. Açık bir belirsizlik varken etkilenen akışı bekletin. [İptal ve saklama](operations.md) ile [kurtarma](../runbooks/recovery.md) kararını birlikte kaydedin.

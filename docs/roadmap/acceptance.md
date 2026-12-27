@@ -530,3 +530,5 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 | T99 | Saklama, el ile yedek, geri yükleme, kasa ve olay nesli geçişi | İptal, mükerrerlik, şikâyet ve engel korunur. Hedef kayıp süresi ve kurtarma süresi sınanır |
 | T100 | Anonim tüketici uyumluluğu ve yük | Katı v2 okuma, ayrı iptal ve olay tüketimi, iki kapsam, uzun deney |
 | T101 | Ürün bağımsız kılavuzlar | Tüm örnekler ve bağlantılar güncel, hata ve dönüş adımları sınanmış |
+
+27 Aralık 2026 · M4f-01…16 · Codex · Yerel uygulama kanıtı ve geri dönüşler [T86–87](phases/04f-fleet/step1.md), [T88 ve T91](phases/04f-fleet/step2.md), [T93–96](phases/04f-fleet/step3.md), [T97–98](phases/04f-fleet/step4.md), [T89–90, T92 ve T99](phases/04f-fleet/step5.md) ve [T100–101](phases/04f-fleet/step6.md) altında kayıtlıdır. T86, T93, T94, T96, T97 ve T101 yerel kabul koşullarını karşılar. Diğer on maddede hedef ortam veya bağımsız kabul beklenir.

@@ -51,3 +51,9 @@ Yazıcının `GET /v2/capabilities` yanıtındaki `senders` içinden izinli prof
 | `failed`, `expired`, `cancelled` | Başarılı teslimat saymayın. İş ihtiyacı devam ediyorsa ürün kuralına göre yeni kararı ayrıca kaydedin. |
 
 [İşlem ve hata tablosu](operations.md) HTTP yanıtlarını, belirsiz kabulü ve tekrar sınırlarını açıklar. [İzleme rehberi](observability.md) bekleyen işler, gecikme ve kimlik yenileme alarmlarını kapsar.
+
+## Şablonsuz bildirimi raporlama
+
+Ürün konu, dil, metin ve HTML'yi kendi üretir. Rapor için tür ayrımı gerekiyorsa [yazıcı keşfindeki](network.md) `classifications` listesinden tam çift seçin. Örneğin günlük raporun ikinci biçimi için `"classification":{"key":"report","version":"2"}` ekleyin. Sürüm metindir. `reference` iş kaydına, sınıflandırma aynı türdeki bütün iletilere aittir. Kişisel değer, müşteri numarası ve her istekte değişen anahtar kullanmayın.
+
+Yeni sürüm önce bağlantı planına alınır. İşçi yeni çifti keşfettikten sonra yeni işlerde kullanır. Tekrar denemesinde eski gövdeyi koruyun. Bu alan gerekmiyorsa çıkartın. Yönetilen şablona eklemeyin. [Örnek gövde](v2.md#seçime-bağlı-alanlar) ve [rapor kontrolü](observability.md) birlikte sınanmalıdır.

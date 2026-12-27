@@ -25,3 +25,7 @@ Aşağıdaki sentetik örnek varsayılan gönderen ve `validitySeconds` tanıml�
 Kodun başındaki sıfırı korumak için metin kullanın. Tek alıcı seçin. Gönderimin son geçerliliğini kodun ömrüyle sınırlandırın. Yenilemede önceki kodu üründe geçersiz kılın ve bekleyen niyeti iptal edin. Teslimat giriş onayı sayılmaz. Kodu izlere, etiketlere veya referansa yazmayın.
 
 İçeriği ortak yönetmek isterseniz [şablon oluşturun](template-library.md), yayını keşfedin ve `content` yerine `template` kullanın. Kabul yanıtı kaybolursa [niyet sorgusu](operations.md) yapın. Alıcı sonucunu [olaylardan](events.md) izleyin.
+
+## Yeni kod istendiğinde
+
+Kodun geçerliliğini uygulamada hemen değiştirin. Önceki işin yerel tekrarını kapatın ve kabul belirsiz olsa bile eski niyet anahtarıyla [iptal isteyin](operations.md). Yeni kod ayrı bir niyet, yeni bir anahtar ve kendi son kullanma zamanını gerektirir. Eski e-posta daha sonra teslim edilirse eski kod çalışmamalıdır. İptal yanıtı kaybolunca aynı iptali tekrarlayın. Geç gelen teslimatla kodun süresini uzatmayın.

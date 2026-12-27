@@ -12,7 +12,8 @@ Uygulamalar e-posta işlemleri için yalnız **REST v2** kullanır. Başlangıç
 | 2 | [Yerel örneği](email.md) deneyip [istek ve yanıtları](v2.md) uygulayın | Aynı anahtar ve gövdeyle tek kabul, her alıcıya ayrı kimlik |
 | 3 | İçeriği doğrudan gönderin veya [şablon oluşturup](template-library.md) [yayınları keşfedin](catalog.md) | Değişkenler, dil, gönderen ve izinler |
 | 4 | [Hata ve iptal kararlarını](operations.md), [olay tüketimini](events.md) ve [izlemeyi](observability.md) kurun | Yanıt kaybı, yenileme, iptal yarışı ve geri yükleme |
-| 5 | [Teslim formunu](template.md) doldurun | Yerel prova, özel ağ kontrolü ve gerçek trafik onayı ayrı kaydedilir |
+| 5 | [Uyumluluk matrisini](compatibility.md) iki depoda çalıştırın | Sürüm, kimlik, çoklu profil, arıza ve geri dönüş kanıtı |
+| 6 | [Teslim formunu](template.md) doldurun | Yerel prova, özel ağ kontrolü ve gerçek trafik onayı ayrı kaydedilir |
 
 Örnek iş akışları [giriş kodu](identity.md), [ödeme hatırlatma](billing.md) ve [durum bildirimi](monitoring.md) senaryolarıdır. Bunlar ürününüze zorunlu bir dil, alan adı veya şablon dayatmaz.
 
@@ -25,3 +26,5 @@ Uygulamalar e-posta işlemleri için yalnız **REST v2** kullanır. Başlangıç
 Aynı arka uç aynı verileri okuyabiliyor, aynı iptal yetkisini kullanabiliyor ve tek olay akışını dağıtabiliyorsa bir uygulama ve ortam içinde birden çok gönderici profili kullanın. Örneğin bildirim ve hesap iletileri tek uygulamada farklı profiller olabilir. Ürünler, ortamlar ve bağımsız erişim sınırları için ayrı kayıt, kimlikler, imleç ve teslimat defteri gerekir. Anahtar başına bir işlem seçin. Gönderim anahtarında isteğe bağlı `profiles` listesi yazılabilecek profilleri ve keşfi daraltır. Liste belirtilmezse kapsamın tüm göndericileri geçerlidir. Bu kural mesaj okuma, iptal veya olay izni ayırmaz.
 
 Aynı adresi kullanan iki profilde `sender.profile` değerini açıkça verin. Yetkisiz varsayılan başka bir profille değiştirilmez. Anahtar değişiminde aynı niyeti önce mevcut makbuzundan sorgulayın. Mevcut istemci tek gönderici bekliyorsa çoklu kayıtları ve ortak akış dağıtımını desteklemeden kapsamları birleştirmeyin. [Tasarım kararı](../decisions/0020-product-fleet.md)
+
+Abonelik iletileri için [tek tıklamayla ayrılma](subscriptions.md), gönderim kanıtları için [teslimat sorgusu](operations.md#aktarım-sırasında-iptal-ve-teslimat-kanıtı) ve [olaylardan kurtarma](events.md) yollarını inceleyin.

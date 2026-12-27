@@ -55,6 +55,18 @@ submission.examples = [
     to: [{ address: "reader@example.org" }],
     content: { subject: "Report", text: "Ready" },
   },
+  {
+    to: [{ address: "reader@example.org" }],
+    content: {
+      subject: "Rapor hazır",
+      text: "Raporunuzu uygulamada açabilirsiniz.",
+    },
+    classification: { key: "report", version: "2" },
+    unsubscribe: {
+      url: "https://example.org/out/opaque-token",
+      oneClick: true,
+    },
+  },
 ];
 submission.oneOf = [{ required: ["content"] }, { required: ["template"] }];
 submission.properties.content.anyOf = [

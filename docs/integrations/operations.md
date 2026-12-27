@@ -103,3 +103,11 @@ Sonraki kesin bir ret, daha önce yanıtı kaybolmuş bir denemenin kabul edilme
 Tekil iptalde `dispatching` için `409 too_late` dönebilir. Bu durumda veya toplu sonuçta aktarım sürüyorsa yukarıdaki sorguyla niyeti doğrula. İstek kaydedilince kesin ret nedeniyle beklemeye alınacak bir sonraki deneme durur. Henüz aktarılmamış iş iptal edilebilir. Kabul, belirsizlik veya tamamlanan aktarım geri alınmaz. Yalnız `state=cancelled` kesin iptaldir. İstek kaydı tek başına revizyonu artırmaz ve olay üretmez. Ağ hatasında aynı iptali yinele, belirsizliği yeni gönderimle çözme.
 
 Önceki bir deneme kesin ret olarak kapanmış ve ardından iptal gerçekleşmiş olabilir. Bu deneme için sonradan çelişkili bir kabul kanıtı gelirse durum `unknown` olarak yeniden değerlendirilir. İptal isteği korunur. Olayları izlemeye devam et, çelişkiyi operasyon ekibine ilet ve yeniden gönderme.
+
+## Bağımsız işleri ve iptali sürdürme
+
+Durum sorgusu, iptal, kabul uzlaştırması ve olay okuma için ayrı ilerleme kayıtları, tekrar zamanı ve sınırlı eşzamanlılık kullanın. Tek bir durum isteği zaman aşımına uğradığında o işin sonucunu belirsiz tutun. Hazır iptalleri ve diğer kapsamları işletmeye devam edin. Ortak yetki veya kayıt bütünlüğü sorunu varsa etkilenen kapsamı durdurun. Çözülemeyen bir işin sonucuna bağlı eylemi serbest bırakmayın.
+
+Henüz kabul edilmeyen niyette doğrulanmış `{"cancelled":true}` sonrasında yeni gönderim yetkisini kalıcı olarak kaldırın. Yeniden gönderim için tutulan gövdeyi ve artık gerekmeyen sırları silin. Asgari iş anahtarını, iptal zamanını, kapsamı ve uzlaştırma sonucunu saklayın. İptal yanıtı kayıpsa gönderimi yasaklı tutun ve aynı iptali doğrulayın. İletim sırasında kaydedilen istek için sonuç ayrıca izlenir.
+
+Yerel saklama süresi daha uzun olabilir. **33. günde** yerel kaydın durması HodeConnect'in makbuzu hâlâ tuttuğunu göstermez. Süresi geçmiş işte `404` alınca yeni kabul başlatmayın. Silinmiş, geri yüklemede kaybolmuş ve hiç kabul edilmemiş işleri tek yanıttan ayırmak mümkün değildir. [Kurtarma formuna](template.md) kanıt ve kararı kaydedin.

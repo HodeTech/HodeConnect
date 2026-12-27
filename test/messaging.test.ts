@@ -8,6 +8,7 @@ import {
   registry,
   randomToken,
 } from "../src/access/registry.js";
+import { control as operate } from "../src/access/control.js";
 import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
 import { usage, applyRules } from "../src/staff/usage.js";
@@ -21,6 +22,7 @@ async function setup(
   suffix = "a",
   mixed = false,
   fleet = false,
+  extraProfiles: string[] = [],
 ) {
   const token = randomToken(),
     old = randomToken(),
@@ -55,6 +57,12 @@ async function setup(
       copies: true,
       validitySeconds: 3600,
       senders: [
+        ...extraProfiles.map((profile) => ({
+          profile,
+          address,
+          transport: "alerts",
+          class: "notification",
+        })),
         {
           profile: "service",
           address,
@@ -1663,4 +1671,119 @@ test("M4f-12/13 | opt-in type quota counts the right profile, separates usage fr
   assert.equal(after.health?.pending, 1);
   await applyRules(control, s, "review", 3, []);
   assert.ok(await x.store.claim(x.app));
+});
+
+test("M4f-15 | the same intent in concurrent products survives lost replies, one pause and a second profile", async (t) => {
+  const [a, b] = await Promise.all([
+    setup(t, "one", false, true, ["news"]),
+    setup(t, "two"),
+  ]);
+  const admin = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(() => admin.end());
+  const key = randomToken(),
+    second = randomToken();
+  const account = {
+    ...msg,
+    sender: { profile: "service", address: "mail@example.org" },
+    content: { subject: "Giriş isteği", text: "Örnek kod 012345." },
+  };
+  const news = {
+    ...msg,
+    sender: { profile: "news" },
+    classification: { key: "report", version: "2" },
+    content: { subject: "Rapor hazır", html: "<p>Rapor hazır.</p>" },
+  };
+  const monitor = {
+    ...msg,
+    content: {
+      subject: "Status change",
+      text: "The service recovered.",
+      html: "<p>The service recovered.</p>",
+    },
+  };
+  const [original, other, update] = await Promise.all([
+    a.call(path, account, key),
+    b.call(path, monitor, key),
+    a.call(path, news, second),
+  ]);
+  for (const r of [original, other, update]) assert.equal(r.status, 202);
+  // Simulate a timeout after the server committed. Only lookup may recover the lost id.
+  await original.body!.cancel();
+  const lookup = await a.call("/v2/submissions/lookup", { key });
+  assert.equal(lookup.status, 200);
+  const [first, foreign, notice] = await Promise.all([
+    lookup.json(),
+    other.json(),
+    update.json(),
+  ]);
+  for (const r of [first, foreign, notice]) {
+    assert.deepEqual(Object.keys(r).sort(), [
+      "acceptedAt",
+      "expiresAt",
+      "id",
+      "recipients",
+      "selection",
+    ]);
+    assert.deepEqual(Object.keys(r.selection).sort(), [
+      "mode",
+      "policyRevision",
+      "senderProfile",
+    ]);
+    assert.deepEqual(Object.keys(r.recipients[0]).sort(), [
+      "index",
+      "messageId",
+      "revision",
+      "role",
+      "state",
+    ]);
+  }
+  assert.notEqual(first.id, foreign.id);
+  assert.equal(notice.selection.senderProfile, "news");
+  assert.equal(first.selection.senderProfile, "service");
+  assert.equal((await a.call(path, news, key)).status, 409);
+  assert.equal((await b.call(path, undefined, undefined, a.token)).status, 401);
+  assert.equal(
+    (
+      await a.call(
+        "/v2/capabilities",
+        undefined,
+        undefined,
+        a.token,
+        scope(b.app),
+      )
+    ).status,
+    403,
+  );
+  const target = path + "/" + first.recipients[0].messageId;
+  for (const suffix of ["", "/delivery"])
+    assert.equal((await b.call(target + suffix)).status, 404);
+  await operate(admin, [a.app], ["pause", scope(a.app), "0", "LAB-150"]);
+  const paused = await a.call(path, account, randomToken());
+  assert.equal(paused.status, 503);
+  assert.equal(paused.headers.get("Retry-After"), "30");
+  assert.deepEqual(await (await a.call(path, account, key)).json(), first);
+  const lost = await a.call("/v2/submissions/cancel", { key });
+  assert.equal(lost.status, 200);
+  await lost.body!.cancel();
+  const cancelled = await (
+    await a.call("/v2/submissions/cancel", { key })
+  ).json();
+  assert.equal(cancelled.results[0].state, "cancelled");
+  assert.equal(cancelled.results[0].id, first.recipients[0].messageId);
+  assert.equal(await a.store.claim(a.app), undefined);
+  assert.equal((await b.call(path, account, second)).status, 202);
+  assert(await dispatch(b.store, b.app, new Sink()));
+  const otherId = foreign.recipients[0].messageId;
+  const feed = await (await b.call("/v2/events")).json();
+  assert(
+    feed.items.some(
+      (x: { message: { id: string } }) => x.message.id === otherId,
+    ),
+  );
+  assert(!JSON.stringify(feed).includes(first.recipients[0].messageId));
+  assert.equal(
+    (await (await a.call(path + "/" + notice.recipients[0].messageId)).json())
+      .state,
+    "queued",
+  );
 });

@@ -20,7 +20,7 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 | M4f-12 | local | İsteğe bağlı profil ve tür kotaları, ortak sağlayıcı kapasitesi ve öncelik | T97 | [Adım 4](step4.md) |
 | M4f-13 | blocked | Uygulama sağlık ekranı, kullanım ve maliyet, kuyruk, süreler ve alarm kanıtı | T98 | [Adım 4](step4.md) |
 | M4f-14 | blocked | Saklama, el ile yedek, geri yükleme, kasa ve olay nesli geçişi | T99 | [Adım 5](step5.md) |
-| M4f-15 | planned | Çoklu tüketici, katı yanıt, hata yalıtımı, 24 saat yük ve bağımsız deneme | T100 | [Adım 6](step6.md) |
-| M4f-16 | planned | Genel entegrasyon rehberi, API örnekleri, kurtarma, uyumluluk ve kabul | T101 | [Adım 6](step6.md) |
+| M4f-15 | blocked | Çoklu tüketici, katı yanıt, hata yalıtımı, 24 saat yük ve bağımsız deneme | T100 | [Adım 6](step6.md) |
+| M4f-16 | local | Genel entegrasyon rehberi, API örnekleri, kurtarma, uyumluluk ve kabul | T101 | [Adım 6](step6.md) |
 
 [Önceki yeterlilik kaydı](../04e-messaging/qualification.md) M4e-14, 16, 17 ve [M4d-13](../04d-application-access/production.md) için tek saha kaydıdır. İlk geri alınamaz etki gerçek gönderimdir. Öncesinde kullanıcı birleştirmesi, ayrı imza, doğrulanmış geri dönüş ve ürün sahibinin gönderim kararı gerekir.

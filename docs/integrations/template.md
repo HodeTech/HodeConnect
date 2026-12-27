@@ -81,3 +81,12 @@ Doğrudan içerik gönderirken bu bölümü atlayın. Ürün kendi metinlerini v
 | Kontrollü ilk akış, karar veren, açılış zamanı, izleme süresi ve geri alma sorumlusu | Kapalı |
 
 **Teslim özeti** · Değişen dosyalar ve komutlar, doğrulanmış akışlar, kalan dış girdiler ve sorumluları, sonraki adım. Üretim kararı kaydedilene kadar gerçek gönderimi kapalı tut.
+
+## Sürüm ve geçiş kabulü
+
+- [ ] Ürün ve HodeConnect revizyonları, [uyumluluk](compatibility.md) kanıtı ve geri dönüş sahibi kaydedildi.
+- [ ] Birleşik veya ayrı kapsam seçiminin gerekçesi, profil ve adres seçimi, işlem kimlikleri ve olay sahibi doğrulandı.
+- [ ] İlgiliyse tür ve sürüm kataloğu, [abonelik bağlantısı](subscriptions.md), geçerli imza, yinelenen tercih isteği ve gerçek gönderim kararı ayrı kaydedildi.
+- [ ] Kayıp iptal yanıtı, aktarımda iptal, durum sorgusu kesintisi ve eski nesilden kalan eşlenmemiş iş sınandı.
+- [ ] Olay imleci, saklama sınırı ve sonuca bağlı eylemler her abone için uzlaştırıldı. Başka ürünün duraklatılması işleyişi bozmadı.
+- [ ] Yeni kimlik ve sertifika doğrulandı. Eski eşleşme kaldırıldı. Rapor, etkin kota ve dış alarm kayıtlarının kanıtı eklendi.
