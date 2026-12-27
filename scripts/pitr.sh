@@ -46,9 +46,14 @@ sql -f /migrations/012.sql
 sql -f /migrations/013.sql
 sql -f /migrations/014.sql
 sql -f /migrations/015.sql
+sql -c "insert into hm_private.provider_tls values('lab/test/api/staging',1,'before',now(),true,false)"
+sql -c "insert into hm_webhook(scope,request_hash,payload_hash,results) values('lab/test/api/staging',repeat('a',64),repeat('b',64),array['invalid'])"
+
 sql -c "insert into hm_submission(scope,intent,created) values('lab/test/api/staging','cancelled',now())"
 sql -c "update staff.install set sequence=2"
 segment=$(sql -c "select pg_walfile_name(pg_create_restore_point('hc_known'))")
+sql -c "update hm_private.provider_tls set pin='after';delete from hm_webhook"
+
 sql -c "insert into hm_submission(scope,intent,created) values('lab/test/api/staging','later',now())"
 sql -c "update staff.member set status='removed';update staff.install set sequence=3"
 sql -c "select pg_switch_wal()" >/dev/null
@@ -75,6 +80,11 @@ for _ in $(seq 1 150); do
 done
 test "$(sql -c 'select not pg_is_in_recovery()')" = t
 test "$(sql -c "select intent from hm_submission")" = cancelled
+test "$(sql -c 'select pin from hm_private.provider_tls')" = before
+test "$(sql -c 'select count(*) from hm_webhook')" = 1
+test "$(sql -c "select count(*) from pg_class where relname in ('hm_route','hm_webhook') and relrowsecurity and relforcerowsecurity")" = 2
+test "$(sql -c "select count(*) from pg_proc where proname in ('hm_prune_webhooks','hm_record_tls') and prosecdef")" = 2
+
 test "$(sql -c "select history_from is not null from hm_stream")" = t
 # No service is running. Show exactly which restored authorization is stale.
 test "$(sql -c "select sequence from staff.install")" = 2

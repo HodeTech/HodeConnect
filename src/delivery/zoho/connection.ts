@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { join } from "node:path";
 import { once } from "node:events";
 import { digest, type App } from "../../access/registry.js";
@@ -38,9 +39,14 @@ export async function listenForZoho(app: App, dir: string, store: Store) {
           },
         }
       : {};
+  const cert = protectedFile(join(dir, "zoho-cert.pem"), 65536, true);
+  const leaf = new X509Certificate(cert);
+  const current = () =>
+    +leaf.validFromDate <= Date.now() && Date.now() < +leaf.validToDate;
+  if (!current()) throw new Error("Invalid webhook certificate lifetime");
   const server = webhookServer(
     {
-      cert: protectedFile(join(dir, "zoho-cert.pem"), 65536, true),
+      cert,
       key: protectedFile(join(dir, "zoho-key.pem")),
     },
     link,
@@ -51,5 +57,11 @@ export async function listenForZoho(app: App, dir: string, store: Store) {
   );
   server.listen(link.webhookPort, "127.0.0.1");
   await once(server, "listening");
-  return server;
+  server.on("error", () => {
+    console.error("Provider intake listener unavailable");
+    if (server.listening) server.close();
+  });
+  return Object.assign(server, {
+    healthy: () => server.listening && current(),
+  });
 }

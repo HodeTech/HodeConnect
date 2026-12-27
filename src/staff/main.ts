@@ -76,6 +76,15 @@ function library(
       }),
   };
 }
+function optionalLookup(path: string, s: string) {
+  if (!existsSync(path)) return undefined;
+  try {
+    return Vault.recipientLookup(s, protectedFile(path, 128).toString().trim());
+  } catch {
+    console.error("Recipient lookup disabled for scope", s);
+    return undefined;
+  }
+}
 async function main() {
   const dir = process.env.HC_STAFF_DIR ?? "";
   if (!dir.startsWith("/")) throw new Error("Invalid main state");
@@ -192,12 +201,7 @@ async function main() {
             ...(editor?.apiVersion === 2 && lib ? { editor: lib.token } : {}),
             ...(trial ? { trial: trial.token, trialCall: trial.call } : {}),
           },
-          existsSync(lookup)
-            ? Vault.recipientLookup(
-                s,
-                protectedFile(lookup, 128).toString().trim(),
-              )
-            : undefined,
+          optionalLookup(lookup, s),
         ),
       );
     }

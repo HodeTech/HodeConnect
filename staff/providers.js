@@ -1,4 +1,22 @@
 // A single saved revision covers all addresses. Never send a draft to a provider.
+function effective(config, sender) {
+  const rules = config.overrides.filter((x) => x.profile === sender.profile);
+  return (
+    rules.find((x) => x.slot === sender.slot)?.use ??
+    rules.find((x) => !x.slot)?.use ??
+    config.primary
+  );
+}
+function configKey(config) {
+  const copy = structuredClone(config);
+  copy.zoho?.senders.sort();
+  copy.overrides.sort((a, b) =>
+    (a.profile + "/" + (a.slot ?? "")).localeCompare(
+      b.profile + "/" + (b.slot ?? ""),
+    ),
+  );
+  return JSON.stringify(copy);
+}
 export function providerWorkspace(ui, time) {
   const {
     t,
@@ -38,8 +56,8 @@ export function providerWorkspace(ui, time) {
   };
   const number = (n) => n.toLocaleString(t("tr-TR", "en-US"));
   const money = (n) =>
-    BigInt(n) / 1000000n +
-    "." +
+    number(BigInt(n) / 1000000n) +
+    t(",", ".") +
     String(BigInt(n) % 1000000n).padStart(6, "0") +
     " USD";
   let report,
@@ -50,6 +68,17 @@ export function providerWorkspace(ui, time) {
   const heading = el("h2", title);
   heading.tabIndex = -1;
   const body = box("stack");
+  // The dialog and notices live outside this subtree. Keep the editor locked
+  // through confirmation, command, session refresh and authoritative reload.
+  async function exclusive(work) {
+    const previous = root.inert;
+    root.inert = true;
+    try {
+      return await work();
+    } finally {
+      root.inert = previous;
+    }
+  }
   const reload = button(t("Durumu yenile", "Refresh status"), async () => {
     if (changed && !ui.leave()) return;
     await load();
@@ -63,14 +92,6 @@ export function providerWorkspace(ui, time) {
         ? t("Zoho CPaaS · prova", "Zoho CPaaS · rehearsal")
         : "Zoho CPaaS";
     return report.synthetic ? t("Yerel alıcı", "Local sink") : "Amazon SES";
-  }
-  function effective(config, sender) {
-    const rules = config.overrides.filter((x) => x.profile === sender.profile);
-    return (
-      rules.find((x) => x.slot === sender.slot)?.use ??
-      rules.find((x) => !x.slot)?.use ??
-      config.primary
-    );
   }
   const count = (config, id) =>
     report.senders.filter((x) => effective(config, x) === id).length;
@@ -112,6 +133,41 @@ export function providerWorkspace(ui, time) {
     field.disabled = locked();
     return field;
   }
+  function senderRow(s, profile) {
+    const before = effective(report.config, s),
+      after = effective(draft, s);
+    const problem = after === "zoho" && !matches(s);
+    const source = box(
+      "provider-text",
+      el("b", s.address),
+      el(
+        "small",
+        (before === after
+          ? t("Etkin · ", "Current · ")
+          : t("Değişecek · ", "Will change · ")) +
+          name(before) +
+          (before === after ? "" : " → " + name(after)),
+      ),
+    );
+    if (s.gaps.length && report.alternative)
+      source.append(hint("Zoho · " + s.gaps.map((x) => gaps[x]).join(" · ")));
+    else if (problem)
+      source.append(
+        alert(
+          t(
+            "Bu adres için Zoho izni ekleyin veya başka bir rota seçin.",
+            "Allow Zoho for this sender or select a different route.",
+          ),
+        ),
+      );
+    const row = box(
+      "provider-line provider-sender",
+      source,
+      routeInput(profile, s),
+    );
+    if (problem) row.classList.add("provider-invalid");
+    return row;
+  }
   function rules() {
     const baseLabel = t("Uygulama varsayılanı", "Application default");
     const base = select(optionList(), baseLabel, (value) => {
@@ -148,45 +204,17 @@ export function providerWorkspace(ui, time) {
         ),
       );
       for (const s of list) {
-        const before = effective(report.config, s),
-          after = effective(draft, s);
-        const problem = after === "zoho" && !matches(s);
-        const source = box(
-          "provider-text",
-          el("b", s.address),
-          el(
-            "small",
-            (before === after
-              ? t("Etkin · ", "Current · ")
-              : t("Değişecek · ", "Will change · ")) +
-              name(before) +
-              (before === after ? "" : " → " + name(after)),
-          ),
-        );
-        if (s.gaps.length && report.alternative)
-          source.append(
-            hint("Zoho · " + s.gaps.map((x) => gaps[x]).join(" · ")),
-          );
-        else if (problem)
-          source.append(
-            alert(
-              t(
-                "Bu adres için Zoho izni ekleyin veya başka bir rota seçin.",
-                "Allow Zoho for this sender or select a different route.",
-              ),
-            ),
-          );
-        const row = box(
-          "provider-line provider-sender",
-          source,
-          routeInput(profile, s),
-        );
-        if (problem) row.classList.add("provider-invalid");
-        group.append(row);
+        group.append(senderRow(s, profile));
       }
       section.append(group);
     }
     return section;
+  }
+  function connectionStatus(id, added, total) {
+    if (!added) return t("Eklenmedi", "Not added");
+    if (total) return t("Kullanımda", "In use");
+    if (id === "zoho" && !report.config.zoho) return t("Taslak", "Draft");
+    return t("Bağlı", "Added");
   }
   function card(id, connection) {
     const added = id === "primary" || !!draft.zoho;
@@ -194,17 +222,7 @@ export function providerWorkspace(ui, time) {
     const titleLine = box(
       "bar",
       el("h3", name(id)),
-      el(
-        "span",
-        added
-          ? total
-            ? t("Kullanımda", "In use")
-            : id === "zoho" && !report.config.zoho
-              ? t("Taslak", "Draft")
-              : t("Bağlı", "Added")
-          : t("Eklenmedi", "Not added"),
-        added ? "tag" : "caption",
-      ),
+      el("span", connectionStatus(id, added, total), added ? "tag" : "caption"),
     );
     const node = box("card provider-account", titleLine);
     if (!connection) {
@@ -267,6 +285,9 @@ export function providerWorkspace(ui, time) {
     );
     node.append(rates);
     if (id === "primary") return node;
+    return configureZoho(node, connection);
+  }
+  function configureZoho(node, connection) {
     if (connection.testOnly)
       node.append(
         alert(
@@ -289,6 +310,9 @@ export function providerWorkspace(ui, time) {
           ),
         ),
       );
+    return connectionEditor(node);
+  }
+  function connectionEditor(node) {
     const eligible = report.senders.filter((x) => !x.gaps.length);
     if (!draft.zoho) {
       const add = button(t("+ Sağlayıcı ekle", "+ Add provider"), () => {
@@ -356,7 +380,7 @@ export function providerWorkspace(ui, time) {
         () => {
           draft.zoho = null;
           render();
-          review.scrollIntoView({ block: "nearest" });
+          focusReview();
         },
       );
       detach.disabled = locked() || used;
@@ -379,12 +403,17 @@ export function providerWorkspace(ui, time) {
     return node;
   }
   const review = box("card provider-review");
-  review.setAttribute("aria-live", "polite");
+  review.tabIndex = -1;
+  function focusReview() {
+    const target = review.hidden ? heading : review;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });
+  }
+
   function updateReview() {
-    changed =
-      JSON.stringify(draft) !== JSON.stringify(report.config) || report.stale;
+    changed = configKey(draft) !== configKey(report.config);
     setDirty(changed);
-    review.hidden = !changed;
+    review.hidden = !changed && !report.stale;
     const changes = report.senders.filter(
       (x) => effective(report.config, x) !== effective(draft, x),
     );
@@ -402,40 +431,40 @@ export function providerWorkspace(ui, time) {
       );
     const save = button(
       t("Değişiklikleri uygula", "Apply changes"),
-      async () => {
-        const confirmation = await confirmChange(
-          t("Sağlayıcı ayarlarını kaydet", "Save provider settings"),
-          report.scope.split("/")[2] +
+      () =>
+        exclusive(async () => {
+          const confirmation = await confirmChange(
+            t("Sağlayıcı ayarlarını kaydet", "Save provider settings"),
+            report.scope.split("/")[2] +
+              " · v" +
+              report.revision +
+              " → v" +
+              (report.revision + 1) +
+              " · " +
+              changes.length +
+              t(" adres değişecek. ", " senders will change. ") +
+              t(
+                "Yeni iletiler bu ayarları kullanır. Bekletilen adreslerin eski işleri de bekler. Diğer işler özgün rotasında kalır.",
+                "New submissions follow these settings. Holds also stop earlier jobs. Other jobs retain their original route.",
+              ),
+          );
+          if (!confirmation) return;
+          const response = await command("providerSave", {
+            baseline: report.baseline,
+            revision: report.revision,
+            config: draft,
+            ...confirmation,
+          });
+          if (!response.revision) throw new Error("Unconfirmed revision");
+          setDirty(false);
+          changed = false;
+          const message =
+            t("Sağlayıcı ayarları kaydedildi", "Provider settings saved") +
             " · v" +
-            report.revision +
-            " → v" +
-            (report.revision + 1) +
-            " · " +
-            changes.length +
-            t(" adres değişecek. ", " senders will change. ") +
-            t(
-              "Yeni iletiler bu ayarları kullanır. Bekletilen adreslerin eski işleri de bekler. Diğer işler özgün rotasında kalır.",
-              "New submissions follow these settings. Holds also stop earlier jobs. Other jobs retain their original route.",
-            ),
-        );
-        if (!confirmation) return;
-        const response = await command("providerSave", {
-          baseline: report.baseline,
-          revision: report.revision,
-          config: draft,
-          ...confirmation,
-        });
-        if (!response.revision) throw new Error("Unconfirmed revision");
-        setDirty(false);
-        changed = false;
-        const message =
-          t("Sağlayıcı ayarları kaydedildi", "Provider settings saved") +
-          " · v" +
-          response.revision;
-        notice(message);
-        await load(message);
-        heading.focus();
-      },
+            response.revision;
+          notice(message);
+          await load(message);
+        }).finally(() => heading.focus()),
       "primary",
     );
     save.disabled = locked() || !!incompatible.length || !!invalid || waiting;
@@ -507,11 +536,15 @@ export function providerWorkspace(ui, time) {
       box(
         "row",
         save,
-        button(t("Değişiklikleri at", "Discard changes"), () => {
-          draft = structuredClone(report.config);
-          render();
-          heading.focus();
-        }),
+        ...(!changed
+          ? []
+          : [
+              button(t("Değişiklikleri at", "Discard changes"), () => {
+                draft = structuredClone(report.config);
+                render();
+                heading.focus();
+              }),
+            ]),
       ),
     );
     for (const field of body.querySelectorAll(
@@ -603,7 +636,11 @@ export function providerWorkspace(ui, time) {
         };
         picker.addEventListener("change", syncTest);
         syncTest();
-        async function run(deliver) {
+        function run(deliver) {
+          result.replaceChildren();
+          return exclusive(() => checkRoute(deliver));
+        }
+        async function checkRoute(deliver) {
           const selected = list.find((x) => x.id === picker.value);
           const info =
             selected.profile +
@@ -611,22 +648,22 @@ export function providerWorkspace(ui, time) {
             selected.address +
             " → " +
             name(selected.target);
-          const confirmation = deliver
-            ? await confirmChange(
-                send.textContent,
-                info +
-                  " · " +
-                  (report.synthetic
-                    ? t(
-                        "Yerel test kutusuna tek ileti gönderilecek.",
-                        "One message goes to the local test mailbox.",
-                      )
-                    : t(
-                        "Onaylı sabit alıcıya tek gerçek e-posta gönderilecek. Ücret oluşabilir.",
-                        "One real email to the approved fixed recipient. Charges may apply.",
-                      )),
-              )
-            : {};
+          let confirmation = {};
+          if (deliver)
+            confirmation = await confirmChange(
+              send.textContent,
+              info +
+                " · " +
+                (report.synthetic
+                  ? t(
+                      "Yerel test kutusuna tek ileti gönderilecek.",
+                      "One message goes to the local test mailbox.",
+                    )
+                  : t(
+                      "Onaylı sabit alıcıya tek gerçek e-posta gönderilecek. Ücret oluşabilir.",
+                      "One real email to the approved fixed recipient. Charges may apply.",
+                    )),
+            );
           if (!confirmation) return;
           const answer = await command(
             deliver ? "providerTest" : "providerCheck",
@@ -640,7 +677,16 @@ export function providerWorkspace(ui, time) {
             },
           );
           if (deliver) {
-            const id = answer.recipients[0].messageId;
+            const id = answer.recipients?.[0]?.messageId;
+            if (!id) {
+              notice(
+                answer.state === "pending"
+                  ? t("İşlem bekliyor", "Operation pending")
+                  : t("Test doğrulanamadı", "Test not confirmed"),
+                true,
+              );
+              return;
+            }
             const message =
               t(
                 "Test kaydedildi. Teslimat sonucunu yenileyin.",
@@ -650,7 +696,7 @@ export function providerWorkspace(ui, time) {
               id;
             notice(message);
             await load(message);
-          } else if (answer.valid)
+          } else if (answer.valid && selected.id === picker.value)
             result.replaceChildren(
               el(
                 "strong",
@@ -802,9 +848,10 @@ export function providerWorkspace(ui, time) {
           if (changed && !ui.leave()) return;
           draft = structuredClone(report.previous);
           render();
-          review.scrollIntoView({ block: "nearest" });
+          focusReview();
         }),
       );
+    const open = [...body.querySelectorAll("details")].map((d) => d.open);
     body.replaceChildren(status);
     if (locked())
       body.append(
@@ -824,8 +871,10 @@ export function providerWorkspace(ui, time) {
           ),
         ),
         button(t("Temel bağlantıyı öner", "Propose primary only"), () => {
+          if (changed && !ui.leave()) return;
           draft = { primary: "primary", overrides: [], zoho: null };
           render();
+          focusReview();
         }),
       );
     if (report.quarantine)
@@ -859,18 +908,24 @@ export function providerWorkspace(ui, time) {
       );
     }
     body.append(links, accounts, routing, review, probe, costs);
+    body.querySelectorAll("details").forEach((d, i) => {
+      if (open[i]) d.open = true;
+    });
     updateReview();
     if (focus)
       Array.from(body.querySelectorAll("[aria-label]"))
         .find((e) => e.getAttribute("aria-label") === focus)
         ?.focus();
   }
-  async function load(saved) {
+  function load(saved) {
+    return exclusive(() => refresh(saved));
+  }
+  async function refresh(saved) {
     body.setAttribute("aria-busy", "true");
     try {
       report = await command("providers", { days });
       draft = structuredClone(report.config);
-      chosen = undefined;
+      changed = false;
       render();
     } catch (error) {
       if (error.status === 401 || error.status === 403) throw error;

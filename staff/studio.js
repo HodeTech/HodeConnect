@@ -794,12 +794,13 @@ export function studio(ui, user) {
       dirtyFlag.textContent = t("Kaydedilmedi", "Unsaved");
       setDirty(true);
     };
-    const subtitle = duplicate
-      ? t(
+    function editorHint() {
+      if (duplicate)
+        return t(
           "Yeni bir anahtar girin. Kaynak şablon değişmeyecek.",
           "Enter a new key. The original template stays unchanged.",
-        )
-      : revision
+        );
+      return revision
         ? t(
             "Değişiklikleri yeni bir içerik sürümü olarak kaydedin. Yayın ayrıca yapılır.",
             "Save changes as a content version. Publishing is separate.",
@@ -808,6 +809,8 @@ export function studio(ui, user) {
             "Örnek içeriği düzenleyin. Ürün, istekte anahtarı ve sözleşme sürümünü kullanır.",
             "Edit the example. The application requests the key and contract version.",
           );
+    }
+    const subtitle = editorHint();
 
     key.readOnly = version.readOnly = !!revision;
     cls.disabled = !!revision;
@@ -1078,6 +1081,7 @@ export function studio(ui, user) {
       for (const [name, spec] of Object.entries(def.variables.properties)) {
         if (!["string", "number", "integer", "boolean"].includes(spec?.type))
           continue;
+        const inputType = spec.type === "string" ? "text" : "number";
         const node =
           spec.type === "boolean"
             ? select(
@@ -1087,10 +1091,7 @@ export function studio(ui, user) {
                 ],
                 name,
               )
-            : input(
-                vars[name] ?? "",
-                spec.type === "string" ? "text" : "number",
-              );
+            : input(vars[name] ?? "", inputType);
         if (spec.type === "boolean") node.value = String(vars[name]);
         node.oninput = () => {
           const next = parse(sample, true);

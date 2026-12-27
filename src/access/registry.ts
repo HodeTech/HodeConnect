@@ -266,6 +266,54 @@ function validateCredential(a: App, c: App["credentials"][number]) {
       "Template editor requires a separate development catalog credential",
     );
 }
+function validateAgent(a: App, unique: (value: string) => void) {
+  const zc = a.zoho;
+  if (zc) {
+    if (zc.approved.delivery === "test-only" && !a.deliveryTest)
+      throw new Error("Missing fixed test destination");
+    unique("agent/" + zc.agent);
+    unique("port/" + zc.webhookPort);
+    unique(zc.sendDigest);
+    unique(zc.signatureDigest);
+    if (zc.previousSignature) unique(zc.previousSignature.digest);
+    if (
+      new Set(zc.senders.map((address) => address.toLowerCase())).size !==
+        zc.senders.length ||
+      zc.senders.some(
+        (address) => !a.messaging!.senders.some((x) => x.address === address),
+      )
+    )
+      throw new Error("Unregistered provider sender");
+  }
+}
+function validateProviders(a: App, unique: (value: string) => void) {
+  if (a.zoho || a.deliveryTest) {
+    const lab =
+      a.environment === "development" &&
+      a.route.type === "sink" &&
+      !a.workload &&
+      a.messaging?.portability &&
+      !a.zoho &&
+      a.deliveryTest?.recipient === "probe@example.org";
+    if (
+      (!lab && a.route.type !== "ses-production") ||
+      !a.messaging ||
+      a.credentials.some((c) => c.apiVersion !== 2)
+    )
+      throw new Error("Invalid v2 provider installation");
+    validateAgent(a, unique);
+    if (
+      a.deliveryTest &&
+      !a.credentials.some(
+        (c) =>
+          c.sha256 === a.deliveryTest!.credential &&
+          c.scopes.length === 1 &&
+          c.scopes[0] === "messages.write",
+      )
+    )
+      throw new Error("Missing delivery test credential");
+  }
+}
 export function registry(input: unknown): App[] {
   const apps = z.array(application).min(1).parse(input);
   if (apps.length !== 1 && apps.some((a) => a.environment === "production"))
@@ -279,49 +327,7 @@ export function registry(input: unknown): App[] {
   for (const a of apps) {
     unique(scope(a));
     assertSettings(a);
-    if (a.zoho || a.deliveryTest) {
-      const lab =
-        a.environment === "development" &&
-        a.route.type === "sink" &&
-        !a.workload &&
-        a.messaging?.portability &&
-        !a.zoho &&
-        a.deliveryTest?.recipient === "probe@example.org";
-      if (
-        (!lab && a.route.type !== "ses-production") ||
-        !a.messaging ||
-        a.credentials.some((c) => c.apiVersion !== 2)
-      )
-        throw new Error("Invalid v2 provider installation");
-      const zc = a.zoho;
-      if (zc) {
-        if (zc.approved.delivery === "test-only" && !a.deliveryTest)
-          throw new Error("Missing fixed test destination");
-        unique("agent/" + zc.agent);
-        unique("port/" + zc.webhookPort);
-        unique(zc.sendDigest);
-        unique(zc.signatureDigest);
-        if (zc.previousSignature) unique(zc.previousSignature.digest);
-        if (
-          new Set(zc.senders).size !== zc.senders.length ||
-          zc.senders.some(
-            (address) =>
-              !a.messaging!.senders.some((x) => x.address === address),
-          )
-        )
-          throw new Error("Unregistered provider sender");
-      }
-      if (
-        a.deliveryTest &&
-        !a.credentials.some(
-          (c) =>
-            c.sha256 === a.deliveryTest!.credential &&
-            c.scopes.length === 1 &&
-            c.scopes[0] === "messages.write",
-        )
-      )
-        throw new Error("Missing delivery test credential");
-    }
+    validateProviders(a, unique);
     if (
       a.credentials.some((c) => !c.apiVersion) &&
       (!a.limitPerMinute || !a.recipientLimitPerHour)

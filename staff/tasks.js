@@ -522,6 +522,7 @@ export function tasks(ui, view, user, navigate) {
       const exportButton = appendExport(d, costs, entries);
       const matches = el("small");
       matches.setAttribute("role", "status");
+      matches.textContent = d.costs.length + " / " + d.costs.length;
       const states = [
         [t("Tümü", "All"), () => true],
         [
@@ -641,6 +642,9 @@ export function tasks(ui, view, user, navigate) {
         ),
       );
     const entries = box("stack currency-list");
+    const missingInvoice = d.invoiceError
+      ? t("Fatura doğrulanamadı", "Invoice unverified")
+      : t("Fatura bekleniyor", "Awaiting invoice");
     const bills = d.costs.filter((v) => v.invoiced != null);
     if (finance) financeSummary(root, d, bills, costs, entries);
     for (const v of d.costs) {
@@ -659,11 +663,7 @@ export function tasks(ui, view, user, navigate) {
           ),
           el(
             "span",
-            v.invoiced == null
-              ? d.invoiceError
-                ? t("Fatura doğrulanamadı", "Invoice unverified")
-                : t("Fatura bekleniyor", "Awaiting invoice")
-              : reconciliation,
+            v.invoiced == null ? missingInvoice : reconciliation,
             v.invoiced == null || v.difference !== "0"
               ? "pill review"
               : "pill active",
@@ -771,8 +771,11 @@ export function tasks(ui, view, user, navigate) {
       tools.append(
         button(t("Durumu yenile", "Refresh status"), async () => {
           const back = result.querySelector(".back-results");
-          await lookup();
-          if (back && result.childElementCount) result.prepend(back);
+          try {
+            await lookup();
+          } finally {
+            if (back) result.prepend(back);
+          }
         }),
       );
       result.append(
@@ -780,7 +783,11 @@ export function tasks(ui, view, user, navigate) {
         box(
           "row",
           heading,
-          el("span", m.profile + " · r" + m.revision + " · " + m.state, "pill"),
+          el(
+            "span",
+            m.profile + " · r" + m.revision + " · " + stateText(m.state),
+            "pill",
+          ),
         ),
       );
       const next =
@@ -944,6 +951,19 @@ export function tasks(ui, view, user, navigate) {
       ...(sender.value && { sender: sender.value }),
       ...(recipient.value.trim() && { recipient: recipient.value.trim() }),
     });
+    function matchCount(n, more) {
+      if (!n)
+        return t(
+          "Eşleşme yok. Adresi, uygulamayı ve arama dönemini kontrol edin.",
+          "No matches. Check the address, application and search period.",
+        );
+      if (more)
+        return t(
+          "En yeni 50 sonuç · Dönemi daraltabilirsiniz.",
+          "Latest 50 matches · Narrow the period for fewer results.",
+        );
+      return n + t(" sonuç", n === 1 ? " match" : " matches");
+    }
     async function search() {
       clear();
       const q = query();
@@ -963,22 +983,7 @@ export function tasks(ui, view, user, navigate) {
       const { items, more } = await command("trace", q);
       if (JSON.stringify(q) !== JSON.stringify(query()) || byAddress.hidden)
         return;
-      matches.append(
-        el(
-          "strong",
-          items.length
-            ? more
-              ? t(
-                  "En yeni 50 sonuç · Dönemi daraltabilirsiniz.",
-                  "Latest 50 matches · Narrow the period for fewer results.",
-                )
-              : items.length + t(" sonuç", " matches")
-            : t(
-                "Eşleşme yok. Adresi, uygulamayı ve arama dönemini kontrol edin.",
-                "No matches. Check the address, application and search period.",
-              ),
-        ),
-      );
+      matches.append(el("strong", matchCount(items.length, more)));
       for (const m of items) {
         const open = button(t("İzle", "Trace"), async () => {
           id.value = m.id;

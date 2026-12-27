@@ -230,6 +230,7 @@ async function inspect(pool, s, vault, body, projection, seedMonth) {
       "hourly",
       "totals",
       "trust_group",
+      "provider_tls",
       "restriction",
     ]) {
       const { rows } = await db.query(
@@ -545,6 +546,23 @@ async function seedMessaging(store, operator) {
       await db.query("rollback");
       await db.query("begin read only;set local role hm_reports");
       await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+      assert.equal(
+        (
+          await db.query(
+            "select has_function_privilege('public.hm_trace(text,text[],integer,text)','EXECUTE') allowed",
+          )
+        ).rows[0].allowed,
+        true,
+      );
+      assert.equal(
+        (
+          await db.query(
+            "select count(*)::int n from hm_route where scope=$1",
+            [s],
+          )
+        ).rows[0].n,
+        1,
+      );
       const route = await one(
         "select profile,revision,target,plan from hm_route where scope=$1",
       );
@@ -780,6 +798,10 @@ export async function restoreDrill({ container, admin, env, signal }) {
     phase = "v2 snapshot preflight";
     const verifyMessaging = await seedMessaging(store, operator);
     const messagingDigest = await verifyMessaging(admin, vault);
+    await admin.query(
+      "insert into hm_private.provider_tls values($1,1,'lab',now(),true,false)",
+      [s],
+    );
     phase = "snapshot accounting";
     const before = await observe(runtime, s, vault, id, tags);
     await inspect(admin, s, vault, pinned, before, seedMonth);
@@ -868,6 +890,14 @@ export async function restoreDrill({ container, admin, env, signal }) {
     altered[altered.length - 1] ^= 1;
     assert.throws(() => unseal(backupVault, altered));
     phase = "later evidence";
+    await admin.query(
+      "update hm_private.provider_tls set pin='later' where scope=$1",
+      [s],
+    );
+    await admin.query(`insert into hm_route(scope,profile,revision,target,plan,operation,actor)
+      select scope,profile,revision+1,'sink',plan,gen_random_uuid(),actor from hm_route
+      where scope='recovery/shared/notices/development'`);
+
     await admin.query(
       "update rehearsal_consent set allowed=false,revision=revision+1 where scope=$1",
       [s],
@@ -1163,6 +1193,11 @@ export async function restoreDrill({ container, admin, env, signal }) {
       not has_column_privilege('hm_message','payload','SELECT')
       and not has_any_column_privilege('hm_route','SELECT')
       and not has_any_column_privilege('hm_webhook','SELECT')
+      and not has_function_privilege('public.hm_trace(text,text[],integer,text)','EXECUTE')
+      and (select count(*)=2 from pg_policy where polrelid in ('hm_route'::regclass,'hm_webhook'::regclass)
+         and polname='isolate' and polcmd='*' and polroles='{0}' and polpermissive
+         and pg_get_expr(polqual,polrelid)=$expr$(scope = current_setting('hodeconnect.scope'::text, true))$expr$
+         and pg_get_expr(polwithcheck,polrelid)=pg_get_expr(polqual,polrelid))
       and not has_any_column_privilege('hm_design','SELECT')
       and not has_any_column_privilege('hm_rules','SELECT')
       and not has_any_column_privilege('hm_submission','SELECT')

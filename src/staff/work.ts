@@ -26,7 +26,7 @@ import {
   certificateId,
 } from "../access/control.js";
 import { digest, scope, type App } from "../access/registry.js";
-import { Denied } from "./common.js";
+import { Denied, ExpiredProbe } from "./common.js";
 import {
   scoped,
   period,
@@ -152,6 +152,11 @@ export const command = z.discriminatedUnion("action", [
 ]);
 export type Command = z.infer<typeof command>;
 // Only a redacted projection of a local, public certificate copy reaches the browser.
+function authorizeWork(role: string, c: Command, s: string) {
+  const member = staffRole.safeParse(role);
+  if (!member.success || !permitted(member.data, c.action, s))
+    throw new Denied();
+}
 export function certificateStatus(copy: Buffer | undefined, id: string) {
   try {
     if (!copy) return null;
@@ -227,7 +232,7 @@ export class Work {
       trial?: string;
       trialCall?: (path: string, init: RequestInit) => Promise<Response>;
     },
-    readonly recipientLookup?: (address: string) => string,
+    readonly recipientLookup?: (address: string, legacy?: boolean) => string,
   ) {}
   async studioAccess() {
     const closed = { editing: false, designs: false, testing: false };
@@ -397,14 +402,10 @@ export class Work {
   async overview(start: Date, end: Date) {
     const s = scope(this.app);
     const access = await scoped(this.operator, s, true, (db) => policy(db, s));
-    const restriction = access.stopped
-      ? "stopped"
-      : access.paused
-        ? "paused"
-        : !this.app.enabled
-          ? "disabled"
-          : "none";
-
+    let restriction = "none";
+    if (access.stopped) restriction = "stopped";
+    else if (access.paused) restriction = "paused";
+    else if (!this.app.enabled) restriction = "disabled";
     return scoped(this.data, s, true, async (db) => {
       const daily = (
         await db.query(
@@ -450,8 +451,13 @@ export class Work {
       : null;
     return scoped(this.data, s, true, async (db) => {
       const { rows } = await db.query(
-        "select * from public.hm_trace($1,$2,$3)",
-        [tag, origins, c.days],
+        "select * from public.hm_trace($1,$2,$3,$4)",
+        [
+          tag,
+          origins,
+          c.days,
+          address ? this.recipientLookup!(address.data, true) : null,
+        ],
       );
       return { items: rows.slice(0, 50), more: rows.length > 50 };
     });
@@ -514,14 +520,32 @@ export class Work {
         ),
       },
     );
-    if (!response.ok) throw new Denied(response.status, "provider");
+    if (!response.ok) {
+      if (
+        send &&
+        response.status === 422 &&
+        Date.parse(c.expiresAt) <= Date.now()
+      ) {
+        const problem = await response.json();
+        if (
+          problem?.field === "/expiresAt" &&
+          problem.code === "invalid_message"
+        )
+          throw new ExpiredProbe();
+      }
+      const status = response.status === 401 ? 403 : response.status;
+      throw new Denied(
+        [400, 403, 404, 409, 412, 413, 422, 423, 429].includes(status)
+          ? status
+          : 503,
+        "provider",
+      );
+    }
     return response.json();
   }
   async run(c: Command, role: string, actor?: string, operation?: string) {
     const s = scope(this.app);
-    const member = staffRole.safeParse(role);
-    if (!member.success || !permitted(member.data, c.action, s))
-      throw new Denied();
+    authorizeWork(role, c, s);
     if (c.action === "providers")
       return readProviders(
         this.data,

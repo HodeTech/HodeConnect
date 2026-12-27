@@ -15,10 +15,13 @@ export async function persistBatch(
   const { requestHash, payloadHash, items } = batch;
   const { db, s } = t;
   const prior = await db.query(
-    `select payload_hash=$3 identical from hm_webhook where scope=$1 and request_hash=$2 order by (payload_hash=$3) desc limit 1`,
+    `select payload_hash=$3 identical, results from hm_webhook where scope=$1 and request_hash=$2 order by (payload_hash=$3) desc limit 1`,
     [s, requestHash, payloadHash],
   );
-  if (prior.rows[0]?.identical) return ["duplicate" as const];
+  if (prior.rows[0]?.identical)
+    return prior.rows[0].results.includes("conflict")
+      ? ["conflict" as const]
+      : ["duplicate" as const];
   const results: (
     "fresh" | "duplicate" | "invalid" | "conflict" | "unmatched"
   )[] = [];
@@ -36,8 +39,8 @@ export async function persistBatch(
         `with ordered as materialized (
         select distinct unnest(m.safety_tags) tag from hm_message m
         join hm_ledger l on l.scope=m.scope and l.message_id=m.id
-        where l.scope=$1 and l.attempt=any($2::text[]) order by 1
-      ) select public.hm_safety(array[tag],false) from ordered`,
+        where l.scope=$1 and l.attempt=any($2::text[])
+      ) select public.hm_safety(array[tag],false) from ordered order by tag`,
         [s, restrictions],
       );
     for (const fact of items) {

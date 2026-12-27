@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { syntheticCapacity } from "./capacity.js";
 import { digest, scope, type App } from "./registry.js";
 
@@ -69,20 +70,21 @@ export function capacity(app: App, from: string, provider?: string) {
 // Each shared technical bucket must leave room for all approved applications.
 // Count an application only once per shared sender, even with multiple profiles.
 type Share = { app: App; identity: boolean; regular: boolean };
+function senderBuckets(app: App, address: string) {
+  const buckets = groups(app, address);
+  const keys = (["organization", "project", "provider", "sender"] as const).map(
+    (k) => k + "/" + buckets[k],
+  );
+  if (app.zoho?.senders.includes(address))
+    keys.push("provider/zoho/" + app.zoho.accountPool);
+  return keys;
+}
 function allocations(apps: App[]) {
   const groupsByBucket = new Map<string, Map<string, Share>>();
   for (const app of apps) {
     if (app.route.type !== "ses-production") continue;
     for (const sender of app.messaging?.senders ?? []) {
-      const buckets = groups(app, sender.address);
-      const keys = (
-        ["organization", "project", "provider", "sender"] as const
-      ).map((k) => k + "/" + buckets[k]);
-      if (
-        sender.class === "transactional" &&
-        app.zoho?.senders.includes(sender.address)
-      )
-        keys.push("provider/zoho/" + app.zoho.accountPool);
+      const keys = senderBuckets(app, sender.address);
       for (const key of keys) {
         const group = groupsByBucket.get(key) ?? new Map<string, Share>();
         const share = group.get(scope(app)) ?? {
@@ -98,6 +100,17 @@ function allocations(apps: App[]) {
   }
   return groupsByBucket;
 }
+function validatePool(shares: Share[]) {
+  const first = shares[0]!.app.zoho!;
+  for (const { app } of shares) {
+    if (
+      !isDeepStrictEqual(app.zoho?.provider, first.provider) ||
+      !isDeepStrictEqual(app.zoho!.tariff, first.tariff)
+    )
+      throw new Error("Inconsistent Zoho pool limits or tariff");
+  }
+  return first.provider;
+}
 export function assertAllocations(apps: App[]) {
   for (const [name, group] of allocations(apps)) {
     if (group.size < 2) continue;
@@ -106,7 +119,7 @@ export function assertAllocations(apps: App[]) {
     const shares = [...group.values()];
     const plans = shares.map(({ app }) => app.capacity!);
     const shared = name.startsWith("provider/zoho/")
-      ? shares[0]!.app.zoho!.provider
+      ? validatePool(shares)
       : plans[0]![k];
     // hm_reserve counts identity traffic against the same rolling total.
     // Every other mixed application can spend its entire share on identity

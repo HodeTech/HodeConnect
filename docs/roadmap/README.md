@@ -55,7 +55,7 @@
 | [M1](phases/01-rest/README.md) | 5 / 5 | [E-posta kanalı ve uyumluluk](phases/01-rest/connect.md), altı REST işlemi, [şablon sahipliği ve izinli CC/BCC](../integration.md#uygulama-ve-kopyalar), kalıcı kuyruk, tekilleştirme, iptal ve [olay akışı](../integrations/events.md) | [Yerel pilotun](phases/01-rest/README.md) tekrar denemesi ve eşleşen teslimat olayı için sorumlu onayı |
 | [M2](phases/02-hardening/README.md) | 13 / 13 | [Rezervasyon ve maliyet](phases/02-hardening/handoff.md), rol ayrımı, anahtar değişimi, kesinti, geri yükleme ve [yayın provası](phases/02-hardening/operations.md) | Hedef altyapı, kapasite, kurtarma, bağımsız operatör ve yayın kanıtları |
 | [M2b](phases/02b-observability/README.md) | 10 / 10 | [33 panel](phases/02b-observability/implementation.md), [M4f ile 24 alarm](../runbooks/observability.md#bindingexpiring), iki işçi, kesinti ve toparlanma deneyleri | M2-07 dayanım kabulü, bağımsız çağrı zinciri, erişim ve maliyet doğrulaması |
-| [M2c](phases/02c-catalog/README.md) | 7 / 9 | İki dilde üç sözleşme, [veritabanında şablon yönetimi](phases/02c-catalog/library.md), ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | M2c-05 marka, M2c-07 gerçek ürün içeriği ve M2c-08 bağımsız teslim onayı |
+| [M2c](phases/02c-catalog/README.md) | 7 / 9 | İki dilde üç sözleşme, [veritabanında şablon yönetimi](phases/02c-catalog/library.md), ürün izinleri, sürüm geçişi ve [arşiv provası](phases/02c-catalog/qualification.md) | Yalnız eski katalog yolu için M2c-05 marka ve M2c-07 ürün içeriği. M2c-08 bağımsız teslim onayı |
 | [M4e](phases/04e-messaging/README.md) | 14 / 17 | v2, içerik, teslimat, kota, operasyon uyarıları ve portal | M4e-14 ve M4e-16…17 için saha ve bağımsız kabul |
 | [M4f](phases/04f-fleet/README.md) | 6 / 16 | Çoklu profil, izlenebilir gönderim ve iptal, kapasite, imzalı kurulum ve entegrasyon standardı | Ürün CI’ları, kapalı kurulum, ağ, yenileme, sağlayıcı, 24 saatlik yük ve kurtarma |
 
@@ -82,7 +82,7 @@ M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 1. **M4d-13 · Yönetim ekranından ilk kapalı ürün taslağını doğrula.** [İlk kurulumdaki](phases/04d-application-access/production.md#imzalı-yönetim-yayını) taslak oluşturma izni 24 saatliğine verilmişti. Yeni taslaktan önce geçerli yetkiyi doğrula. M0-01 ürün kararı, izin ve eski göndericinin kapatılması ilk uygulama bağlanırken gerekir.
 2. **M0-02…04 · İşletim kararlarını tamamla.** Trafik, maliyet ve hizmet sınırlarını, veri saklama ve anahtar yönetimini, asıl ve yedek nöbetçileri, kurtarma süresini ve kabul edilebilir veri kaybını belirle.
 3. **M4d-04…06 · Saha kurulumunu tamamla.** [Üç tünel ve özel ağ](phases/04d-application-access/production.md#saha-geçişi) kuruldu. Devralma, denetimli çıkış, iş yükü kimlikleri, sertifika iptali, yeniden başlatma ve bağımsız kurtarma kanıtlarını tamamla.
-4. **M2-07, M2b, M2c · Ortam ve ürün kanıtlarını paralel topla.** Onaylı yük profiliyle [24 saatlik karşılaştırmayı](../engineering/performance.md), bağımsız uyarı ve [yalıtılmış kurtarma](../runbooks/recovery.md) denemelerini yap. M2c-05, M2c-07 ve M2c-08 için marka, kullanılan dillerde gerçek metin, posta istemcileri ve korumalı arşivden bağımsız geri yükleme onaylarını tamamla.
+4. **M2-07, M2b, M2c · Ortam ve ürün kanıtlarını paralel topla.** Onaylı yük profiliyle [24 saatlik karşılaştırmayı](../engineering/performance.md), bağımsız uyarı ve [yalıtılmış kurtarma](../runbooks/recovery.md) denemelerini yap. Eski katalog yolunda M2c-05 ve M2c-07 için ürünün marka, dil ve posta istemcisi kanıtını topla. Doğrudan içerikte ürün sorumludur. M2c-08 için korumalı arşivden bağımsız geri yüklemeyi doğrula.
 5. **M3 → M4d → M4 · Sağlayıcıyı ve güvenli bağlantıyı doğrula, sonra kontrollü geçişi başlat.** [M3 koşulları](phases/03-ses/README.md) sağlanınca bölge, gönderici, yetki, simülatör olayları, kesinti ve kota kanıtlarını tamamla. M2c, M3 ve M4d kabulünden sonra [M4-01…03](phases/04-rollout/README.md) için gerçek ortam ayrımını, seçilen ürünün eski göndericisinin durduğunu ve bağımsız kurtarmayı doğrula. M4-04 için ayrı onaylı süre, adet ve bütçe ile tek hizmeti dene. M4-05’te kimlik doğrulama iletilerini ayrı değerlendir.
 6. **M4 → M4b → M4c · Yönetim deneyimini hedef ortamda doğrula.** [M4b-01…04](phases/04b-console/README.md) için ayrı kimlik ve ikinci faktör, kalıcı denetim, gerçek defter ve fatura mutabakatı, klavye ve yardımcı teknoloji denemeleri ile yayın sorumlusu onayı gerekiyor. [M4c’nin iki tur kullanıcı çalışmasını](phases/04c-platform/experience.md) ve bağımsız kabulünü kaydet. M4d için gereken ortam kontrolleri M4c fazının kapanmasını beklemez.
 
@@ -112,8 +112,8 @@ Her faz kendi görevlerini, giriş ve çıkış ölçütlerini, uygulama kayıtl
 | M4b | [Yönetim deneyimi ve raporlama](phases/04b-console/README.md) | blocked | M4 | Ürün, arayüz, finans |
 | M4c | [Kalıcı personel erişimi, yönetim paneli ve Hetzner dağıtımı](phases/04c-platform/README.md) | blocked | M2, M2b, M4b | Platform, güvenlik, UX, operasyon |
 | M4f | [Çoklu uygulama işletimi ve üretim aktivasyonu](phases/04f-fleet/README.md) | active | M4e, M4d | Ürün, platform ve operasyon |
-| M5 | [İkinci e-posta sağlayıcısı ve rota geçişi](phases/05-portability/README.md) | blocked | M4 | Platform, operasyon |
-| M6 | [İşlemsel iletim ve entegrasyon yetenekleri](phases/06-service-mail/README.md) | planned | M4 | Platform, tüketici ekipleri |
+| M5 | [İkinci e-posta sağlayıcısı ve rota geçişi](phases/05-portability/README.md) | blocked | M4, M4f | Platform, operasyon |
+| M6 | [İşlemsel iletim ve entegrasyon yetenekleri](phases/06-service-mail/README.md) | planned | M4, M4e, M4f | Platform, tüketici ekipleri |
 | M7 | [İzinli ticari e-postanın taşınması](phases/07-campaigns/README.md) | planned | M4, M6-06 | Platform, operasyon, ürün sahibi |
 | M8 | [Gelen e-posta ve yanıt yönlendirme](phases/08-conversations/README.md) | planned | M4 | Platform, operasyon |
 | M9 | [Dış müşteri kararı](phases/09-external/README.md) | planned | M4b, M5 | Ürün, güvenlik, finans |
@@ -146,6 +146,9 @@ flowchart LR
     M4b --> M4c
     M4 --> M5 --> M9
     M4 --> M6
+    M4f -. saha kanıtı .-> M5
+    M4e -. sözleşme .-> M6
+    M4f -. saha kanıtı .-> M6
     M6 -. M6-06 iptal ve uzlaştırma .-> M7
     M4 --> M7
     M4 --> M8

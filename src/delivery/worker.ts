@@ -2,6 +2,7 @@ import type { DispatchResult, ProviderPort } from "../../contracts/provider.js";
 import type { App } from "../access/registry.js";
 import type { Store } from "../storage/store.js";
 import type { Observability } from "../observability/metrics.js";
+import type { Pin } from "./portability.js";
 import { rehearsalPort } from "./zoho/rehearsal.js";
 import { Sink } from "./sink.js";
 function secondaryPort(app: App, port: ProviderPort) {
@@ -31,6 +32,32 @@ export type DispatchPort =
       features: ProviderPort["features"];
       prepare(): Promise<ProviderPort>;
     };
+function selectPort(
+  store: Store,
+  app: App,
+  port: ProviderPort,
+  secondary: boolean,
+  pin: Pin | undefined,
+  alternative?: (revision: number) => ProviderPort,
+) {
+  let rehearsal: ReturnType<typeof rehearsalPort> | undefined;
+  if (pin?.provider === "zoho") {
+    if (
+      !alternative ||
+      !app.zoho ||
+      store.deployment?.role !== "worker" ||
+      secondary
+    )
+      throw new Error("Missing pinned provider");
+    port = alternative(pin.routeRevision);
+  } else if (pin?.provider === "zoho-test") {
+    if (!(port instanceof Sink) || secondary || store.deployment)
+      throw new Error("Missing rehearsal transport");
+    rehearsal = rehearsalPort(app, pin);
+    port = rehearsal.port;
+  } else if (secondary) port = secondaryPort(app, port);
+  return { port, rehearsal };
+}
 export async function dispatch(
   store: Store,
   app: App,
@@ -49,21 +76,14 @@ export async function dispatch(
   let fence;
   let access = Infinity;
   try {
-    if (pin?.provider === "zoho") {
-      if (
-        !alternative ||
-        !app.zoho ||
-        store.deployment?.role !== "worker" ||
-        secondary
-      )
-        throw new Error("Missing pinned provider");
-      port = alternative(pin.routeRevision);
-    } else if (pin?.provider === "zoho-test") {
-      if (!(port instanceof Sink) || secondary || store.deployment)
-        throw new Error("Missing rehearsal transport");
-      rehearsal = rehearsalPort(app, pin);
-      port = rehearsal.port;
-    } else if (secondary) port = secondaryPort(app, port);
+    ({ port, rehearsal } = selectPort(
+      store,
+      app,
+      port,
+      !!secondary,
+      pin,
+      alternative,
+    ));
     fence = await store.fence(app, mail.attemptId);
     if (fence) access = availableAccess(fence);
   } catch (error) {
@@ -95,10 +115,13 @@ export async function dispatch(
     result.outcome === "accepted"
   ) {
     await store.settleSink(app, mail, result.receiptId);
-  } else {
-    await store.settle(app, mail, result);
-    if (rehearsal && result.outcome === "accepted")
-      await rehearsal.deliver(store);
-  }
+  } else if (rehearsal && result.outcome === "accepted") {
+    await store.settleRehearsal(
+      app,
+      mail,
+      result.receiptId,
+      rehearsal.feedback(store.clock()),
+    );
+  } else await store.settle(app, mail, result);
   return true;
 }

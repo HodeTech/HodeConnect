@@ -8,7 +8,11 @@ import { once } from "node:events";
 import https, { request } from "node:https";
 import { certificates } from "./tls-fixture.js";
 import { ZohoTransport, zohoRoute } from "../src/delivery/zoho/send.js";
-import { verifyBatch, webhookLimit } from "../src/delivery/zoho/events.js";
+import {
+  verifyBatch,
+  webhookLimit,
+  signingKeys,
+} from "../src/delivery/zoho/events.js";
 import { webhookServer } from "../src/delivery/zoho/webhook.js";
 import { mail, route, now, signed, envelope } from "./zoho-fixture.js";
 
@@ -128,7 +132,9 @@ test("M5-01 | one envelope, exact direct parts, immutable revision, no silent fa
 
 test("M5-01 | the validated region pins a single HTTPS target without cross-region retries", async (t) => {
   const calls: string[] = [];
-  t.mock.method(https, "request", (url: string) => {
+  const options: https.RequestOptions[] = [];
+  t.mock.method(https, "request", (url: string, opts: https.RequestOptions) => {
+    options.push(opts);
     calls.push(url);
     throw new Error("Offline");
   });
@@ -137,6 +143,12 @@ test("M5-01 | the validated region pins a single HTTPS target without cross-regi
     const sender = ZohoTransport.sender(config, "synthetic");
     config.region = region === "eu" ? "com" : "eu";
     assert.equal((await sender.sendOnce(mail, signal, now)).outcome, "unknown");
+  }
+  for (const [i, opts] of options.entries()) {
+    assert.equal(opts.minVersion, "TLSv1.2");
+    assert.equal(opts.rejectUnauthorized, true);
+    assert.equal(opts.servername, new URL(calls[i]!).hostname);
+    assert.equal(opts.agent, false);
   }
   assert.deepEqual(calls, [
     "https://cpaas.zoho.eu/v1.1/email",
@@ -255,6 +267,11 @@ test("M5-02 | Agent-bound bytes, timestamp, overlap, malformed messages and mixe
     key,
   );
   assert.deepEqual(check(mixed)?.items, [event, null, null, null]);
+  const upper = envelope({
+    ...mail,
+    from: { address: mail.from.address.toUpperCase() },
+  });
+  assert.equal(check(signed(upper, key))?.items[0]?.source, event.source);
   const port = new ZohoTransport(route, async () => Response.error(), keys);
   assert.deepEqual(await port.verifyAndNormalize(input), {
     outcome: "verified",
@@ -292,16 +309,25 @@ test("M5-02 | independent TLS ingress acknowledges only after persistence", asyn
   });
   const address = server.address();
   assert(address && typeof address !== "string");
-  const post = (data: ReturnType<typeof signed>, path = "/events") =>
+  const post = (
+    data: ReturnType<typeof signed>,
+    path = "/events",
+    method = "POST",
+    extra: Record<string, string | string[]> = {},
+  ) =>
     new Promise((resolve, reject) => {
       const req = request(
         {
           host: "127.0.0.1",
           port: address.port,
           ca: read("ca"),
-          method: "POST",
+          method,
           path,
-          headers: { "content-type": "application/json", ...data.headers },
+          headers: {
+            "content-type": "application/json",
+            ...data.headers,
+            ...extra,
+          },
         },
         (res) => {
           res.resume();
@@ -309,9 +335,29 @@ test("M5-02 | independent TLS ingress acknowledges only after persistence", asyn
         },
       );
       req.on("error", reject);
-      req.end(data.raw);
+      req.end(method === "GET" ? undefined : data.raw);
     });
   const data = signed(envelope(), key);
+  assert.equal(await post(data, "/events", "GET"), 404);
+  assert.equal(
+    await post(data, "/events", "POST", { "content-type": "text/plain" }),
+    415,
+  );
+  assert.equal(
+    await post(data, "/events", "POST", { "content-encoding": "gzip" }),
+    415,
+  );
+  assert.equal(
+    await post(data, "/events", "POST", {
+      "producer-signature": ["first", "second"],
+    }),
+    401,
+  );
+  assert.equal(await post(signed("x".repeat(webhookLimit), key)), 401);
+  assert.throws(() =>
+    signingKeys({ current: key, previous: { key, rotatedAt: now } }),
+  );
+  assert.throws(() => signingKeys({ current: randomBytes(31) }));
   assert.equal(await post(data, "/v2/messages"), 404);
   assert.equal(await post(signed(envelope(), randomBytes(32))), 401);
   assert.equal(await post(signed("x".repeat(webhookLimit + 1), key)), 413);

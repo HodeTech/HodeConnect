@@ -1,5 +1,7 @@
 # Operations and console
 
+**M5 rehearsal.** [Provider management](runbooks/zoho.md) uses service 015 and staff 1.4.0. Local evidence does not qualify production delivery. Review [cutover](engineering/delivery.md#m5--service-015-and-staff-004) before changing the inventory.
+
 For the running API see [pilot operations](pilot.md). Launch [the local staff panel](runbooks/staff.md) with `pnpm demo:staff` to inspect the current disposable database. The [interactive Turkish prototype](../prototype/index.html) is a local design exercise with 30 days of deterministic sample data. Keep `console.css` and `console.js` next to the HTML file and open it in a browser. Switch between all apps and one project, select 1, 7 or 30 UTC days, inspect daily bars and open the application, provider and review views. Both providers are simulated. The prototype makes no network requests and performs no administrative actions.
 
 ## What operators need to decide

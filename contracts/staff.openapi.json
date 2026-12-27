@@ -3938,6 +3938,9 @@
               "type": "string"
             }
           },
+          "providerManagement": {
+            "type": "boolean"
+          },
           "recipientSearch": {
             "type": "boolean"
           },
@@ -7215,7 +7218,7 @@
     },
     "/staff/v1/command": {
       "post": {
-        "description": "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for designRead/designWrite. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
+        "description": "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         "security": [
           {
             "session": []
@@ -9383,7 +9386,8 @@
                               "recipient": {
                                 "type": "string",
                                 "maxLength": 512,
-                                "minLength": 3
+                                "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$",
+                                "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                               },
                               "days": {
                                 "anyOf": [

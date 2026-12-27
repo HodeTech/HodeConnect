@@ -6,7 +6,7 @@ For the current PostgreSQL job, pull feed, worker loops and handoff guarantees s
 
 **Product boundaries.** The [six responsibilities](engineering/product-architecture.md) govern code ownership, authority and versioning. See [runtime modules](decisions/0004-module-boundaries.md) and [telemetry](engineering/observability.md).
 
-**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The [private rehearsal](runbooks/private.md) separates API, dispatch and intake. It exercises route leases, shared cost reservations and evidence settlement against a local database. The [scoped template API](integrations/template-library.md) already supports versioned editing and preview. The [isolated alert route](runbooks/rollout.md) has only synthetic evidence. [Local staff sessions](runbooks/staff.md) exercise redacted lookup, template changes and fixture invoice reconciliation. The [management installation](roadmap/acceptance.md#pr-6-merge-and-manual-management) and [product activation](runbooks/product-release.md) have separate approvals. Provider-side deduplication and real invoice reconciliation require independent evidence. Products use [private HTTPS](integrations/network.md). Use the [provider port](../contracts/provider.ts) only inside HodeConnect. The first release can run outside AWS. Provider SDKs, queues and credentials stay behind adapters.
+**Production target.** The [working pilot](pilot.md) uses a TypeScript API, a worker and PostgreSQL. The [private rehearsal](runbooks/private.md) separates API, dispatch and intake. It exercises route leases, shared cost reservations and evidence settlement against a local database. The [scoped template API](integrations/template-library.md) already supports versioned editing and preview. The [isolated alert route](runbooks/rollout.md) has only synthetic evidence. [Local staff sessions](runbooks/staff.md) exercise redacted lookup, template changes and fixture invoice reconciliation. The [management installation](roadmap/acceptance.md#pr-6-merge-and-manual-management) and [product activation](runbooks/product-release.md) have separate approvals. Provider-side deduplication and real invoice reconciliation require independent evidence. Products use [private HTTPS](integrations/network.md). Use the [provider port](../contracts/provider.ts) only inside HodeConnect. The first release can run outside AWS. Adapters handle vendor protocols. The core pins provider, tariff and evidence source and checks route eligibility. [M5](runbooks/zoho.md) exercises Zoho offline. Production qualification is pending.
 
 ```mermaid
 flowchart LR
@@ -26,7 +26,7 @@ flowchart LR
   W --> R[Delivery policy and envelope checks]
   R --> Adapter[Bound provider adapter]
   Adapter --> SES[Amazon SES]
-  Adapter -. future .-> Zoho[Zoho CPaaS]
+  Adapter -. qualification .-> Zoho[Zoho CPaaS]
   SES --> Q[Scoped SNS to SQS]
   Q --> F[Verified event intake]
   Zoho -. signed HTTPS .-> F

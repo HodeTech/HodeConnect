@@ -102,7 +102,7 @@ export async function directory(db: PoolClient, s: string, revision?: number) {
 export async function linkHealth(db: PoolClient, app: App) {
   const row = (
     await db.query(
-      "select delayed,policy_pin,zoho_ready,tls_at,ses_tls,zoho_tls from hm_route_health",
+      "select delayed,policy_pin,zoho_ready,tls_at,ses_tls,zoho_tls,statement_timestamp() as checked from hm_route_health",
     )
   ).rows[0];
   return {
@@ -113,11 +113,8 @@ export async function linkHealth(db: PoolClient, app: App) {
     delayed: row?.delayed !== false,
     ready:
       !live(app) ||
-      !!(
-        app.zoho &&
-        row?.zoho_ready &&
-        Date.parse(app.zoho.approvedUntil) > Date.now()
-      ),
+      !app.zoho ||
+      !!(row?.zoho_ready && Date.parse(app.zoho.approvedUntil) > +row.checked),
   };
 }
 export function permittedSlot(app: App, plan: Configuration, sender: Sender) {

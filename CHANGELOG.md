@@ -4,19 +4,21 @@
 
 ### 28 December 2026 · Staff portal
 
-- M5-03 · [Administrator dashboard and workflows](docs/runbooks/staff.md#genel-görünüm-ve-mesaj-arama) add scoped delivery trends, exact sender and optional recipient search, template duplication and sample editing, application setup guidance, usage filters and filtered financial exports. [Staff 1.4.0](docs/engineering/delivery.md#staff-140-upgrade) requires refreshed reporting grants. Product REST v2 is unchanged. No live activation.
+- M5-01…03 · [PR 8 follow-up](docs/roadmap/phases/05-portability/implementation.md#pr-8) fixes sender holds, provider probe recovery, synthetic settlement, staff search and stale UI decisions. Refresh the unreleased 015 and grant bundle together in an isolated installation. No product API changes or live qualification.
 
-### 27 December 2026 · M5 portability
+- M5-03 · [Administrator dashboard and workflows](docs/runbooks/staff.md#genel-görünüm-ve-mesaj-arama) add scoped delivery trends, exact sender and optional recipient search, template duplication and sample editing, application setup guidance, usage filters and filtered financial exports. [Staff 1.4.0](docs/engineering/delivery.md#staff-140-upgrade) requires refreshed reporting grants. Product REST v2 is unchanged. No live activation.
 
 - M5-03 · The [portal rehearsal](scripts/portal-check.mjs) now waits for the console to complete v2 discovery before using the example request.
 
-- M5-01…03 · [Provider management](docs/runbooks/zoho.md) adds a signed optional Zoho connection, application defaults, profile and address rules, a fixed-recipient test before cutover, separate usage and estimated spend, holds and reviewed rollback. [Service 015](docs/engineering/delivery.md#m5--service-015-and-staff-004) requires a stopped upgrade and refreshed grants. The [staff API](contracts/staff.openapi.json) adds four commands. REST v2 is unchanged. No live activation or delivery approval.
+### 27 December 2026 · M5 portability
+
+- M5-01…03 · [Provider management](docs/runbooks/zoho.md) adds a signed optional Zoho connection, application defaults, profile and address rules, a fixed-recipient test before cutover, separate usage and estimated spend, holds and reviewed rollback. [Service 015](docs/engineering/delivery.md#m5--service-015-and-staff-004) requires a stopped upgrade and refreshed grants. The [staff API](contracts/staff.openapi.json) adds four provider commands alongside two rehearsal commands, overview and trace (35 to 43 actions in total). REST v2 is unchanged. No live activation or delivery approval.
 
 - M5-01 · Pin Zoho email requests to the approved EU or US endpoint, with no cross-region retries. The [runbook](docs/runbooks/zoho.md) covers DNS verification and recovery. No live route or product API change.
 
 - M5-01, M5-02 · [Zoho CPaaS transport and dedicated signed webhook](docs/roadmap/phases/05-portability/implementation.md) with synthetic fixtures, shared tariff validation, bounded cancellation and strict result checks. No production activation or REST v2 change.
 
-- M5-01…03 · [Profile rehearsal](docs/runbooks/zoho.md) adds signed batch receipts, per-profile switching, holds and rollback for new intents, reconciliation and two admin actions. [Service 014](docs/engineering/delivery.md#m5--service-014-and-staff-004) requires updated grants and release metadata. REST v2 and live SES selection are unchanged. Review fixes cover wire size, mixed receipt conflicts, dispute reporting, stale tariffs and recovery after a lost response. The original profile comparison checks a signed sample offline. Registry changes wait for outstanding work to settle.
+- M5-01…03 · [Profile rehearsal](docs/runbooks/zoho.md) adds signed batch receipts, per-profile switching, holds and rollback for new intents, reconciliation and two admin actions. [Service 014](docs/engineering/delivery.md#m5--service-014-and-staff-004) is an intermediate checkpoint. Apply 015 before refreshing grants and release metadata. REST v2 and live SES selection are unchanged. Review fixes cover wire size, mixed receipt conflicts, dispute reporting, stale tariffs and recovery after a lost response. The original profile comparison checks a signed sample offline. Registry changes wait for outstanding work to settle.
 
 ### 27 December 2026 · M5–M8 planning review
 
@@ -24,7 +26,7 @@
 
 ### 27 December 2026 · PR #7 merged
 
-- M4e-01…17 and M4f-01…16 · [Merged into main](docs/roadmap/acceptance.md#pr-7-merge) at `ca590d1`. [Two product clients and the Linux image](docs/roadmap/phases/04f-fleet/review-7.md#birleşmiş-sürüm) passed isolated checks. Refresh the client revision and any source archive digest. The product OpenAPI digest is unchanged from `5380b20`. [Installation and live sending](docs/runbooks/product-release.md) remain pending.
+- M4e-01…17 and M4f-01…16 · [Merged into main](docs/roadmap/acceptance.md#pr-7-merge) at `ca590d1`. [Two product clients and the Linux image](docs/roadmap/phases/04f-fleet/review-7.md#birleşmiş-sürüm) passed isolated checks. Refresh the client revision and any source archive digest. The product OpenAPI digest matches the file at commit `5380b20`. [Installation and live sending](docs/runbooks/product-release.md) remain pending.
 
 ### 27 December 2026 · M4f
 

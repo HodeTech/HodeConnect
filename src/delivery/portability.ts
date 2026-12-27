@@ -103,6 +103,7 @@ export async function feedbackDelayed(t: Tx) {
 export type Pin = {
   provider: "sink" | "zoho-test" | "ses" | "zoho";
   slot?: string;
+  originSlot?: string;
   probe?: boolean;
   alternate?: boolean;
   routeRevision: number;
@@ -119,6 +120,10 @@ function destination(
   const saved = effective(plan, profile, id);
   if (!alternate || saved === "hold") return saved;
   return saved === "primary" ? "zoho" : "primary";
+}
+function providerFor(app: App, primary: boolean): Pin["provider"] {
+  if (primary) return live(app) ? "ses" : "sink";
+  return live(app) ? "zoho" : "zoho-test";
 }
 async function selectedDirectory(
   t: Tx,
@@ -137,14 +142,7 @@ async function selectedDirectory(
   const use = destination(config, profile, id, alternate);
   if (use === "hold")
     throw new Problem(503, "unavailable", undefined, 30, "paused");
-  const provider =
-    use === "primary"
-      ? live(app)
-        ? "ses"
-        : "sink"
-      : live(app)
-        ? "zoho"
-        : "zoho-test";
+  const provider = providerFor(app, use === "primary");
   const pin: Pin = {
     senderProfile: profile,
     slot: id,
@@ -242,76 +240,91 @@ export function zohoBytes(
 
 // Per-profile holds stop old and new work. A changed target alone is never a
 // reason to redirect the queue. Missing feedback blocks just the affected Agent.
-export async function blockedRoute(t: Tx, app: App, pin: Pin) {
+type Directory = Awaited<ReturnType<typeof directory>>;
+function bindingMismatch(t: Tx, app: App) {
+  return live(app) ? !t.epoch : !rehearsal(app) || t.epoch !== undefined;
+}
+function revisionOf(pin: Pin) {
   const { senderProfile, provider, routeRevision } = pin;
-  const revision = {
+  return {
     senderProfile,
     provider,
     routeRevision,
     ...(pin.slot && { slot: pin.slot }),
   };
-  const current = await directory(t.db, t.s);
-  if (pin.slot) {
-    const id = pin.slot;
-    const sender = app.messaging?.senders.find(
-      (s) => senderSlot(s) === id && s.profile === senderProfile,
-    );
-    if (
-      !sender ||
-      (live(app) ? !t.epoch : !rehearsal(app) || t.epoch !== undefined)
-    )
-      return revision;
-    if (
-      current &&
-      (current.policy !== messagingPin(app) ||
-        effective(current.config, senderProfile, id) === "hold")
-    )
-      return { slot: id };
-    const old =
-      routeRevision === current?.revision
-        ? current
-        : routeRevision
-          ? await directory(t.db, t.s, routeRevision)
-          : undefined;
-    if (
-      routeRevision &&
-      (!current ||
-        current.revision < routeRevision ||
-        !old ||
-        old.policy !== messagingPin(app))
-    )
-      return revision;
-    const plan = old?.config ?? primaryPlan();
-    if (pin.alternate && !pin.probe) return revision;
-    const use = destination(plan, senderProfile, id, !!pin.alternate);
-    if (use === "primary")
-      return provider === (live(app) ? "ses" : "sink") ? undefined : revision;
-    if (
-      (app.zoho?.approved.delivery === "test-only" && !pin.probe) ||
-      use !== "zoho" ||
-      provider !== (live(app) ? "zoho" : "zoho-test") ||
-      !permittedSlot(app, plan, sender)
-    )
-      return revision;
-    const health = await linkHealth(t.db, app);
-    if (
-      health.outdated ||
-      health.delayed ||
-      !health.ready ||
-      (rehearsal(app) && (await feedbackDelayed(t)))
-    )
-      return { provider };
-    return;
-  }
+}
+async function originalPlan(
+  t: Tx,
+  app: App,
+  current: Directory,
+  revision: number,
+) {
+  if (!revision) return primaryPlan();
+  if (!current || current.revision < revision) return;
+  const old =
+    current.revision === revision
+      ? current
+      : await directory(t.db, t.s, revision);
+  if (old && old.policy === messagingPin(app)) return old.config;
+}
+async function directoryBlock(t: Tx, app: App, pin: Pin, current: Directory) {
+  const { senderProfile, provider, routeRevision } = pin;
+  const revision = revisionOf(pin);
+  const id = pin.slot!;
+  const sender = app.messaging?.senders.find(
+    (s) => senderSlot(s) === id && s.profile === senderProfile,
+  );
+  if (!sender || bindingMismatch(t, app)) return revision;
   if (
     current &&
+    (current.policy !== messagingPin(app) ||
+      effective(current.config, senderProfile, id) === "hold")
+  )
+    return { slot: id };
+  const plan = await originalPlan(t, app, current, routeRevision);
+  if (!plan || (pin.alternate && !pin.probe)) return revision;
+  const use = destination(plan, senderProfile, id, !!pin.alternate);
+  if (use === "hold" || provider !== providerFor(app, use === "primary"))
+    return revision;
+  if (use === "primary") return;
+  if (
+    (app.zoho?.approved.delivery === "test-only" && !pin.probe) ||
+    !permittedSlot(app, plan, sender)
+  )
+    return revision;
+  const health = await linkHealth(t.db, app);
+  if (
+    health.outdated ||
+    health.delayed ||
+    !health.ready ||
+    (rehearsal(app) && (await feedbackDelayed(t)))
+  )
+    return { provider };
+}
+function legacyHold(app: App, current: Directory, pin: Pin) {
+  if (!current) return;
+  const { senderProfile, originSlot } = pin;
+  if (originSlot)
+    return effective(current.config, senderProfile, originSlot) === "hold"
+      ? { originSlot }
+      : undefined;
+  // Pre-address jobs cannot identify which sender a queued message used.
+  if (
     app.messaging?.senders.some(
       (s) =>
         s.profile === senderProfile &&
         effective(current.config, senderProfile, senderSlot(s)) === "hold",
     )
   )
-    return revision;
+    return revisionOf(pin);
+}
+export async function blockedRoute(t: Tx, app: App, pin: Pin) {
+  const { senderProfile, provider, routeRevision } = pin;
+  const current = await directory(t.db, t.s);
+  if (pin.slot) return directoryBlock(t, app, pin, current);
+  const hold = legacyHold(app, current, pin);
+  if (hold) return hold;
+  const revision = revisionOf(pin);
   if (!rehearsal(app) || t.epoch !== undefined) return { provider };
   const latest = await head(t.db, t.s, senderProfile);
   if (!current && latest?.target === "hold") return { senderProfile };

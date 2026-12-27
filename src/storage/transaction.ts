@@ -4,6 +4,7 @@ import {
   expectedWitness,
   followsRenewals,
 } from "../access/binding.js";
+import { live } from "../delivery/directory.js";
 import { importTemplates } from "./library.js";
 import { authorizeKeys } from "./keys.js";
 import type { Runtime } from "../access/database.js";
@@ -440,8 +441,7 @@ export class Transactions {
           // A pre-015 envelope has no route decision. Never start a split
           // production fleet that could repeatedly reserve such work.
           if (
-            app.route.type === "ses-production" &&
-            app.messaging &&
+            live(app) &&
             (
               await t.db.query(
                 `select from hm_message where scope=$1 and v2 is not null and not v2?'provider'
@@ -453,9 +453,8 @@ export class Transactions {
             throw new Error("Drain unpinned work before the provider upgrade");
           if ((await policy(t.db, t.s)).stopped)
             throw new Problem(403, "forbidden");
-        }
-        if (this.deployment?.role !== "intake")
           await authorizeKeys(t, this.vault, publish);
+        }
         if (publish) {
           await activate(t, app);
           if (app.catalog) await importTemplates(t, app.catalog);

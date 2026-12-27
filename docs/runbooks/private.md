@@ -15,8 +15,8 @@
 | Process or controller | DB principal | Extra outbound allowance beyond protected database |
 | --- | --- | --- |
 | `api` | `hm_api` | None |
-| `worker` | `hm_worker` | None for sink. Only approved regional SES send for a separately authorized simulator, [named mailbox exercise](ses.md#named-mailbox-tests) or [local sandbox](amazon.md). For the separate production candidate follow [M4 isolation](rollout.md) |
-| `intake` | `hm_inbox` | Only the assigned SQS receive and delete operations during that exercise |
+| `worker` | `hm_worker` | None for sink. Only approved regional SES send for a separately authorized simulator, [named mailbox exercise](ses.md#named-mailbox-tests) or [local sandbox](amazon.md). For production follow [M4 isolation](rollout.md). Only a separately approved [Zoho](zoho.md) binding adds HTTPS to its single regional cpaas.zoho.eu or cpaas.zoho.com endpoint |
+| `intake` | `hm_inbox` | Assigned SQS receive and delete. Optional Zoho intake listens on loopback TLS behind a dedicated gateway for POST /events. No provider send authority |
 | Independent lease controller | `hm_platform` | Independently checked identity, sender, route, DLQ and feedback health |
 | Emergency operator | Separate control login | Independent ticket and audit systems |
 
@@ -140,7 +140,7 @@ For each scope with a `templates.manage` credential, provision [the staff editor
 
 ### Synthetic trial identity
 
-Optionally provide `HC_STAFF_DIR/trial/<scope>` with the same four mount names as the editor, a matching workload certificate and a separate unexpired v2 `messages.write` token. Use a development sink only. A missing mount disables trial. A mismatched binding must prevent startup. Check the active credential, pauses, revocation and stop status before relying on the UI. Trial does not enable file scanning in split deployments. Do not mount production provider credentials in the lab.
+Optionally provide `HC_STAFF_DIR/trial/<scope>` with the same four mount names as the editor, a matching workload certificate and a separate unexpired v2 `messages.write` token. Studio trials require a development sink. The combined offline portability rehearsal uses the local fixture without a workload certificate and cannot start through this split launcher. For a separately approved production [fixed provider test](zoho.md), the same mount convention accepts only the designated deliveryTest writer with its matching workload. No arbitrary production Studio trial is enabled. A missing mount disables the test. A mismatched binding must prevent startup. Check the active credential, pauses, revocation and stop status before relying on the UI. Trial does not enable file scanning in split deployments. Do not mount production provider credentials in the lab.
 
 ## M4f-01 · Profile and capacity checks
 

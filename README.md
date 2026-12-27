@@ -1,5 +1,7 @@
 # HodeConnect
 
+**M5 · Yerel prova.** [Sağlayıcı yönetimi](docs/runbooks/zoho.md) ve [personel paneli](docs/runbooks/staff.md) için servis şeması 015 ve personel sözleşmesi 1.4.0 kullanılır. Ürünler REST v2 ile devam eder. Gerçek Zoho gönderimi ve üretim geçişi onay bekliyor.
+
 **[REST v2 entegrasyon standardı](docs/integrations/README.md)** · [OpenAPI 3.1](contracts/v2.openapi.json) · [Ağ ve kimlik](docs/integrations/network.md) · [Şablon yönetimi](docs/integrations/template-library.md)
 
 HodeTech ürünleri için ortak mesaj gönderim API’si. Şu an etkin kanal e-postadır. [SMS için kapsam değerlendirmesi](docs/roadmap/phases/06-service-mail/README.md) daha sonraki bir aşamadadır. Her ürünün sunucusu kendi anahtarıyla çalışır. HodeConnect sağlayıcıyı ve izinli göndericileri belirler. Uygulama yetkili adreslerden seçim yapabilir.

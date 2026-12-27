@@ -574,7 +574,7 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
   await write.ready(app);
   await gate(app);
   const legacy = await post();
-  await write.submitV2(
+  const secondSubmission = await write.submitV2(
     { app, key: app.credentials[1]! },
     {
       to: [{ address: "two@example.org" }],
@@ -591,7 +591,24 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
     async () => {
       throw new Error("unexpected");
     },
+    undefined,
+    undefined,
+    undefined,
+    Vault.recipientLookup(
+      scope(app),
+      vault.intakeMaterial(scope(app)).recipient,
+    ),
   );
+  const trace = await work.run(
+    command.parse({
+      action: "trace",
+      days: 1,
+      recipient: services(app).body.to.address,
+    }),
+    "admin",
+  );
+  assert.ok(responseFor("trace")(JSON.parse(JSON.stringify(trace))));
+  assert.equal(trace.items[0].id, legacy.id);
   const report = (filters: object = {}) =>
     work.run(
       command.parse({
@@ -629,6 +646,11 @@ test("M4e-12 | legacy template filters match the displayed version in a mixed ap
     0,
   );
   await write.cancel({ app, key: app.credentials[0]! }, legacy.id);
+  await assert.rejects(write.ready(next), /Drain portable/);
+  await write.cancel(
+    { app, key: app.credentials[1]! },
+    secondSubmission.recipients[0]!.messageId,
+  );
   await write.ready(next);
   assert.equal((await report()).total.admitted, 2);
   await assert.rejects(write.ready(app), /Stale messaging/);

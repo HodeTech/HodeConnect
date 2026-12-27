@@ -49,6 +49,16 @@ export function fleet(raw: unknown, observations: unknown) {
         capacity.set(bucket, digest);
       }
   }
+  function reserveAgent(app: App) {
+    if (app.zoho) {
+      unique("agent", app.zoho.agent);
+      unique("port", app.zoho.webhookPort);
+      unique("credential", app.zoho.sendDigest);
+      unique("credential", app.zoho.signatureDigest);
+      if (app.zoho.previousSignature)
+        unique("credential", app.zoho.previousSignature.digest);
+    }
+  }
   const entries = inputs
     .map(({ plan, registry: input, ...assignment }, i) => {
       const { identity, ...approved } = actual[i]!;
@@ -84,14 +94,7 @@ export function fleet(raw: unknown, observations: unknown) {
         registry: planData.registry,
       }))
         unique(key, value);
-      if (app.zoho) {
-        unique("agent", app.zoho.agent);
-        unique("port", app.zoho.webhookPort);
-        unique("credential", app.zoho.sendDigest);
-        unique("credential", app.zoho.signatureDigest);
-        if (app.zoho.previousSignature)
-          unique("credential", app.zoho.previousSignature.digest);
-      }
+      reserveAgent(app);
       if (app.nextWorkload) unique("workload", app.nextWorkload);
       for (const k of app.credentials) unique("credential", k.sha256);
       if (app.route.type !== "sink") {

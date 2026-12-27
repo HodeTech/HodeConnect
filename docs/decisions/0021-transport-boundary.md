@@ -55,7 +55,7 @@ flowchart LR
 - **M5** sağlayıcıdan gelen teslimat kanıtını doğrular. **M6** ürüne olay bildirimi seçeneğini inceler. **M8** bir kişinin gönderdiği e-postayı ayrı girişte işler. Bu üç yönün kimlikleri, veri sözleşmeleri ve tekrar kayıtları ayrıdır.
 - **M7** ürünün ayrı onaylı ticari gönderim yetkisini taşıma seviyesinde uygular. Ürün tercihlerini HodeConnect’e kopyalamaz. Alıcıdan gelen abonelikten çıkış isteği ürünün HTTPS adresine gider. Bu özellik tek başına ticari gönderim yetkisi vermez.
 - Panelde uygulama, ortam, profil, teknik yetenek, etkin sınır ve kaynağı, son doğrulama, bekletme nedeni ve sorumlu ekip gösterilir. Ürün kararları için varsayım yapılmaz. İzin verilmemiş bir yetenek, kanıtı eksik bir yetenek ve hizmet kesintisi ayrı gösterilir.
-- Her yeni taşıma yeteneği varsayılan olarak kapalı başlar. İzinli kapsamda yeni bir ileti metni veya şablon bu tür bir yetenek sayılmaz. Kullanılmadığında mevcut katı istemcinin istekleri, yanıtları ve olayları çalışır. Gerekirse ayrı yetki ve açık seçimle sunulur. Uygulama kodu sağlayıcıya göre dallanmaz. Gövde, alıcı ve serbest etiketler ölçüm boyutu yapılmaz.
+- Her yeni taşıma yeteneği varsayılan olarak kapalı başlar. İzinli kapsamda yeni bir ileti metni veya şablon bu tür bir yetenek sayılmaz. Kullanılmadığında mevcut katı istemcinin istekleri, yanıtları ve olayları çalışır. Gerekirse ayrı yetki ve açık seçimle sunulur. Uygulama kodu sağlayıcıya göre dallanmaz. Gövde, alıcı ve serbest etiketler metrik etiketi olarak kullanılmaz.
 
 ## Alternatifler ve sonuçlar
 

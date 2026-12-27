@@ -13,7 +13,7 @@ import { verifyStaff } from "../src/staff/permissions.js";
 import { CheckedService as Service } from "./staff-wire.js";
 import { login } from "../src/staff/session.js";
 import { provider, Identity } from "../src/staff/oidc.js";
-import { Denied } from "../src/staff/common.js";
+import { Denied, ExpiredProbe } from "../src/staff/common.js";
 import type { Work } from "../src/staff/work.js";
 const scope = "hodetech/sample/backend/development";
 const issuer = "https://login.test.example.org/realms/test",
@@ -210,6 +210,43 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     two = new Service(second, b, work);
   const read = async (token: string, command: object, service = one) =>
     (await service.execute(token, { scope, command })).body as any;
+  // An authorization error on a second call does not disprove a commit.
+  // Only downstream expiry after the original receipt lookup is definitive.
+  const probe = req({
+    action: "providerTest",
+    slot: digest("slot"),
+    revision: 0,
+    confirm: scope,
+    reason,
+    expiresAt: "2020-01-01T00:00:00Z",
+  });
+  const errors = [new Error("unknown"), new Denied(403), new ExpiredProbe()];
+  const probes = new Service(
+    p,
+    b,
+    new Map([
+      [
+        scope,
+        {
+          ...work.get(scope),
+          run: async () => {
+            throw errors.shift();
+          },
+        } as unknown as Work,
+      ],
+    ]),
+  );
+  await assert.rejects(probes.execute(admin, probe), /unknown/);
+  await assert.rejects(probes.execute(admin, probe), fails(403));
+  assert.equal(
+    (await read(admin, { action: "result", id: probe.operation })).state,
+    "pending",
+  );
+  await assert.rejects(probes.execute(admin, probe), fails(422));
+  assert.equal(
+    (await read(admin, { action: "result", id: probe.operation })).state,
+    "denied",
+  );
   const dashboard = { action: "overview", days: 7 };
   await assert.rejects(read(approver, dashboard), fails(403));
   const unavailableSummary = await read(admin, dashboard);

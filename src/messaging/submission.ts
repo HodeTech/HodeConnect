@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { senderSlot, probeBody } from "../delivery/directory.js";
+import { directory, senderSlot, probeBody } from "../delivery/directory.js";
 import { selectRoute } from "../delivery/portability.js";
 import { oneClick, permitsUnsubscribe } from "../delivery/unsubscribe.js";
 import { z } from "zod";
@@ -202,11 +202,35 @@ function validateOptions(c: Caller, q: Request, count: number) {
   )
     throw new Problem(422, "invalid_message", "/unsubscribe");
 }
+async function checkProbe(
+  t: Tx,
+  c: Caller,
+  q: Request,
+  sender: ReturnType<typeof choose>,
+) {
+  if (c.key.sha256 !== c.app.deliveryTest?.credential) return false;
+  if (!q.expiresAt || Date.parse(q.expiresAt) > +t.now + 600000)
+    throw new Problem(403, "forbidden");
+  const revision = (await directory(t.db, t.s))?.revision ?? 0;
+  const expected = request.safeParse(
+    probeBody(
+      c.app,
+      sender,
+      revision,
+      q.expiresAt,
+      q.reference?.endsWith("_alternate"),
+    ),
+  );
+  if (!expected.success || !isDeepStrictEqual(q, expected.data))
+    throw new Problem(403, "forbidden");
+  return true;
+}
 async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
   const v = access(c),
     sender = choose(c.app, q.sender);
   if (!v.senders.includes(sender))
     throw new Problem(422, "sender_unavailable", "/sender");
+  const probe = await checkProbe(t, c, q, sender);
   const all = destinations(c.app, q);
   validateOptions(c, q, all.length);
   const { due, end } = timing(t, c, q);
@@ -250,7 +274,7 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     },
   };
   const mimeBytes = measureBatch(base, all, q);
-  const probe = c.key.sha256 === c.app.deliveryTest?.credential;
+
   const alternate = probe && q.reference?.endsWith("_alternate") === true;
   const choice = await selectRoute(
     t,
@@ -261,23 +285,7 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     alternate,
   );
   const bytes = Math.max(mimeBytes, choice?.wireBytes ?? 0);
-  if (
-    probe &&
-    (!choice ||
-      !q.expiresAt ||
-      +end > +t.now + 600000 ||
-      !isDeepStrictEqual(
-        q,
-        probeBody(
-          c.app,
-          sender,
-          choice.pin.slot ? choice.pin.routeRevision : 0,
-          q.expiresAt,
-          alternate,
-        ),
-      ))
-  )
-    throw new Problem(403, "forbidden");
+  if (probe && !choice) throw new Problem(403, "forbidden");
   const plan = capacity(c.app, sender.address, choice?.pin.provider);
   return {
     choice,
@@ -447,6 +455,7 @@ export async function submitV2(
     route = routePin(app, vault);
   const meta = {
     ...selection,
+    ...(!choice?.pin.slot && { originSlot: senderSlot(sender) }),
     ...choice?.pin,
     ...(probe && { probe: true }),
     ...(q.classification && { classification: q.classification }),
@@ -522,7 +531,7 @@ export async function submitV2(
         all.length > 1,
         {
           ...meta,
-          ...(!choice?.pin.slot && { originSlot: senderSlot(sender) }),
+
           role: j.role,
           index: j.index,
         },

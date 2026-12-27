@@ -78,6 +78,20 @@ function permissions(role: Role): Record<string, Permissions> {
     };
   return runtimePermissions(role);
 }
+function providerPermissions(
+  all: boolean,
+  reader: boolean,
+  inbox: boolean,
+): Record<string, Permissions> {
+  let route: Permissions = [],
+    webhook: Permissions = [];
+  if (reader) route = [all ? "*" : "scope profile revision target plan"];
+  if (inbox)
+    webhook = all
+      ? ["*", "*", "", true]
+      : ["*", "scope request_hash payload_hash results"];
+  return { route, webhook, route_health: reader ? ["*"] : [] };
+}
 function runtimePermissions(role: Role): Record<string, Permissions> {
   const all = role === "combined",
     api = all || role === "api",
@@ -102,17 +116,7 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
       ].join(" "),
     ],
     ...auxiliary(role, api, worker),
-    route: all
-      ? ["*"]
-      : api || worker
-        ? ["scope profile revision target plan"]
-        : [],
-    route_health: api || worker ? ["*"] : [],
-    webhook: all
-      ? ["*", "*", "", true]
-      : inbox
-        ? ["*", "scope request_hash payload_hash results"]
-        : [],
+    ...providerPermissions(all, api || worker, inbox),
     submission: [read, create, "", worker],
     design: [read, create],
     asset: assetPermissions(all, worker, read, upload),
@@ -227,7 +231,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
   // Installed with the staff reporting role only. All other roles must lack EXECUTE.
   if (role === "reports")
     functions.push({
-      name: "public.hm_trace(text,text[],integer)",
+      name: "public.hm_trace(text,text[],integer,text)",
       allowed: true,
     });
   const result = await pool.query<{ safe: boolean }>(
@@ -238,6 +242,12 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
  select ` +
       isolatedRole +
       ` and ($3::text is null or current_user=$3)
+ and exists(select from pg_constraint where conrelid='public.hm_route'::regclass and conname='hm_route_kind' and contype='c' and convalidated)
+ and exists(select from pg_class where relname='provider_tls' and relnamespace='hm_private'::regnamespace and relkind='r')
+ and (select count(*)=4 from pg_index i join pg_class c on i.indexrelid=c.oid
+   where c.relnamespace='public'::regnamespace and i.indisvalid and i.indisready
+   and ((i.indrelid='public.hm_message'::regclass and c.relname in ('hm_zoho_wait','hm_recent_probes','hm_sender_trace'))
+     or (i.indrelid='public.hm_webhook'::regclass and c.relname='hm_webhook_received')))
  and exists(select 1 from pg_attribute where attrelid='public.hm_message'::regclass
    and attname='v2' and atttypid='jsonb'::regtype and not attisdropped)
  and exists(select 1 from pg_attrdef d join pg_attribute a on a.attrelid=d.adrelid and a.attnum=d.adnum

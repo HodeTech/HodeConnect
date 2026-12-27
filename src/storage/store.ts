@@ -10,7 +10,14 @@ import type {
 import { type Event, type Submission, Problem } from "../messages/model.js";
 import { waiting } from "../messages/transitions.js";
 import { type App, type Caller, capabilities } from "../access/registry.js";
-import { Transactions, find, move, view, blocked } from "./transaction.js";
+import {
+  type Tx,
+  Transactions,
+  find,
+  move,
+  view,
+  blocked,
+} from "./transaction.js";
 import { ensureCurrent } from "./catalog.js";
 import { publishedContent } from "./library.js";
 import { editTemplates, type Command } from "./editor.js";
@@ -346,6 +353,36 @@ export class Store extends Transactions {
       throw new Error("Missing submission receipt during retention");
     return { resolved, events: counts.events, messages: counts.messages };
   }
+  private async checkRoute(t: Tx, app: App, attempt: string) {
+    const spec = specFor(app);
+    if (
+      spec &&
+      (!spec.keys.includes("messages.write") ||
+        !(
+          await t.db.query(
+            "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and ((v2 is null and grant_ref=any($3::text[])) or (v2 is not null and route=$5)) and (not has_copies or $4)",
+            [
+              t.s,
+              attempt,
+              spec.grants,
+              spec.copies,
+              app.messaging ? routePin(app, this.vault) : null,
+            ],
+          )
+        ).rowCount)
+    )
+      throw new Problem(403, "forbidden");
+    if (app.messaging?.portability || live(app)) {
+      const pin = (
+        await t.db.query<{ v2: Pin | null }>(
+          "select v2 from hm_message where scope=$1 and attempt=$2",
+          [t.s, attempt],
+        )
+      ).rows[0]?.v2;
+      if (pin && (!pin.provider || (await blockedRoute(t, app, pin))))
+        throw new Problem(503, "unavailable");
+    }
+  }
   async fence(app: App, attempt: string) {
     // Serialize with same-scope evidence and acquire the shared recipient
     // locks before the last clock and lease checks. Never hold across I/O.
@@ -356,34 +393,7 @@ export class Store extends Transactions {
       await bound(t.db, app);
       if (!app.enabled || (await policy(t.db, t.s)).paused)
         throw new Problem(503, "unavailable");
-      const spec = specFor(app);
-      if (
-        spec &&
-        (!spec.keys.includes("messages.write") ||
-          !(
-            await t.db.query(
-              "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and ((v2 is null and grant_ref=any($3::text[])) or (v2 is not null and route=$5)) and (not has_copies or $4)",
-              [
-                t.s,
-                attempt,
-                spec.grants,
-                spec.copies,
-                app.messaging ? routePin(app, this.vault) : null,
-              ],
-            )
-          ).rowCount)
-      )
-        throw new Problem(403, "forbidden");
-      if (app.messaging?.portability || live(app)) {
-        const pin = (
-          await t.db.query<{ v2: Pin | null }>(
-            "select v2 from hm_message where scope=$1 and attempt=$2",
-            [t.s, attempt],
-          )
-        ).rows[0]?.v2;
-        if (pin && (!pin.provider || (await blockedRoute(t, app, pin))))
-          throw new Problem(503, "unavailable");
-      }
+      await this.checkRoute(t, app, attempt);
       const r = await findAttempt(t, attempt, true);
       if (r?.attempt !== attempt || r.state !== "dispatching" || r.released)
         throw new Error("Stale dispatch");
@@ -490,6 +500,23 @@ export class Store extends Transactions {
   settle(app: App, mail: RenderedMail, result: DispatchResult) {
     return this.run(app, (t) => settle(t, mail.attemptId, result));
   }
+  async settleRehearsal(
+    app: App,
+    mail: RenderedMail,
+    receiptId: string,
+    batch: EvidenceBatch,
+  ) {
+    if (this.deployment || !rehearsal(app))
+      throw new Error("Invalid rehearsal");
+    const outcomes = await this.run(app, async (t) => {
+      await settle(t, mail.attemptId, { outcome: "accepted", receiptId });
+      const results = await persistBatch(t, app, this.vault, batch);
+      if (results.length !== 1 || results[0] !== "fresh")
+        throw new Error("Rehearsal feedback mismatch");
+      return results;
+    });
+    this.observeBatch(app, batch, outcomes);
+  }
   async zohoFeedback(app: App, batch: EvidenceBatch) {
     if (
       !rehearsal(app) &&
@@ -499,6 +526,13 @@ export class Store extends Transactions {
     const outcomes = await this.run(app, (t) =>
       persistBatch(t, app, this.vault, batch),
     );
+    return this.observeBatch(app, batch, outcomes);
+  }
+  private observeBatch(
+    app: App,
+    batch: EvidenceBatch,
+    outcomes: Awaited<ReturnType<typeof persistBatch>>,
+  ) {
     outcomes.forEach((result, i) => {
       if (result === "fresh") {
         const event = batch.items[i]!;

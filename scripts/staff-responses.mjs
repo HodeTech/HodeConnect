@@ -90,6 +90,7 @@ const profile = object(
     limitPerMinute: count,
     recipientLimitPerHour: count,
     traceSenders: array(str),
+    providerManagement: bool,
     recipientSearch: bool,
     senders: array(str),
   },

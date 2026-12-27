@@ -1,5 +1,21 @@
 import { providerWorkspace } from "./providers.js";
 // All mutations use the existing session, operation receipt and reauthentication flow.
+function certificateState(peer, now) {
+  if (peer.certificateRevoked) return "revoked";
+  const v = peer.validity;
+  if (!v) return "unknown";
+  if (Date.parse(v.issued) > now) return "future";
+  if (Date.parse(v.expires) <= now) return "expired";
+  return Date.parse(v.renewAt) <= now ? "renew" : "valid";
+}
+function validNow(peer, now) {
+  return ["valid", "renew", "unknown"].includes(certificateState(peer, now));
+}
+function keyState(key, delta) {
+  if (key.revoked) return "revoked";
+  if (delta <= 0) return "expired";
+  return delta < 7 * 86400000 ? "soon" : "valid";
+}
 export async function applications(ui, user, controls, navigate, appView) {
   const {
     box,
@@ -299,7 +315,11 @@ export async function applications(ui, user, controls, navigate, appView) {
         Date.parse(x.completed) + 600000,
       ]),
       ...status.keys.map((x) => x.expiresAt),
-      ...status.peers.flatMap((x) => [x.until, x.validity?.expires]),
+      ...status.peers.flatMap((x) => [
+        x.until,
+        x.validity?.issued,
+        x.validity?.expires,
+      ]),
     ]
       .map((x) => (typeof x === "number" ? x : Date.parse(x)))
       .filter((x) => x > now);
@@ -469,116 +489,102 @@ export async function applications(ui, user, controls, navigate, appView) {
     for (const peer of status.peers) {
       const key = status.keys.find((k) => k.id === peer.key);
       function addCertificate() {
-        if (!seen.has(peer.certificate)) {
-          seen.add(peer.certificate);
-          const card = box(
-            "stack",
-            el("code", peer.certificate.slice(0, 16)),
+        if (seen.has(peer.certificate)) return;
+        seen.add(peer.certificate);
+        const card = box(
+          "stack",
+          el("code", peer.certificate.slice(0, 16)),
+          hint(
+            peer.until || head?.expires
+              ? t("Kimlik bağı bitişi · ", "Binding expiry · ") +
+                  time(peer.until ?? head.expires)
+              : t("Süre bilinmiyor", "Expiry unknown"),
+          ),
+        );
+        if (peer.validity) {
+          const v = peer.validity;
+          card.append(
+            hint(t("Başlangıç", "Issued") + " · " + time(v.issued)),
             hint(
-              peer.until || head?.expires
-                ? t("Kimlik bağı bitişi · ", "Binding expiry · ") +
-                    time(peer.until ?? head.expires)
-                : t("Süre bilinmiyor", "Expiry unknown"),
+              t("Yenileme hedefi", "Renewal target") + " · " + time(v.renewAt),
+            ),
+            hint(
+              t("Sertifika bitişi", "Certificate expiry") +
+                " · " +
+                time(v.expires),
             ),
           );
-          if (peer.validity) {
-            const v = peer.validity;
-            card.append(
-              hint(t("Başlangıç", "Issued") + " · " + time(v.issued)),
-              hint(
-                t("Yenileme hedefi", "Renewal target") +
-                  " · " +
-                  time(v.renewAt),
-              ),
-              hint(
-                t("Sertifika bitişi", "Certificate expiry") +
-                  " · " +
-                  time(v.expires),
-              ),
-            );
-          } else
-            card.append(
-              hint(
-                t(
-                  "Sertifika kopyası doğrulanamadı. Yenileme zamanı bilinmiyor.",
-                  "Certificate copy unavailable or unmatched. Renewal time unknown.",
-                ),
-              ),
-            );
-          if (peer.certificateRevoked)
-            card.append(el("strong", t("İptal edildi", "Revoked")));
-          else if (!status.stopped)
-            card.append(
-              act(
-                "certificate",
-                t("Sertifikayı iptal et", "Revoke certificate"),
-                t(
-                  "Bu sertifikayı kullanan tüm anahtarların erişimi kesilir.",
-                  "All keys using this certificate lose access.",
-                ) +
-                  " · " +
-                  peer.certificate.slice(0, 16),
-                peer.certificate,
-              ),
-            );
-          card.classList.add("certificate-record");
-          const validity = peer.validity;
-          const state = peer.certificateRevoked
-            ? "revoked"
-            : !validity
-              ? "unknown"
-              : Date.parse(validity.expires) <= now
-                ? "expired"
-                : Date.parse(validity.renewAt) <= now
-                  ? "renew"
-                  : "valid";
-          const badge = {
-            revoked: t("İptal", "Revoked"),
-            unknown: t("Doğrulanmadı", "Unverified"),
-            expired: t("Süresi doldu", "Expired"),
-            renew: t("Yenileme zamanı", "Renewal due"),
-            valid: t("Süresi geçerli", "In date"),
-          };
-          const linked = status.peers.filter(
-            (x) => x.certificate === peer.certificate,
-          );
-          const extra = el("details");
-          extra.append(
-            el(
-              "summary",
+        } else
+          card.append(
+            hint(
               t(
-                "Parmak izi ve bağlı anahtarlar",
-                "Fingerprint and linked keys",
+                "Sertifika kopyası doğrulanamadı. Yenileme zamanı bilinmiyor.",
+                "Certificate copy unavailable or unmatched. Renewal time unknown.",
+              ),
+            ),
+          );
+        if (peer.certificateRevoked)
+          card.append(el("strong", t("İptal edildi", "Revoked")));
+        else if (!status.stopped)
+          card.append(
+            act(
+              "certificate",
+              t("Sertifikayı iptal et", "Revoke certificate"),
+              t(
+                "Bu sertifikayı kullanan tüm anahtarların erişimi kesilir.",
+                "All keys using this certificate lose access.",
               ) +
                 " · " +
-                linked.length,
-            ),
-            el("code", peer.certificate),
-            ...linked.map((x) =>
-              hint(
-                x.key.slice(0, 12) +
-                  " · " +
-                  (x.revoked ? t("İptal", "Revoked") : t("Bağlı", "Linked")),
-              ),
+                peer.certificate.slice(0, 16),
+              peer.certificate,
             ),
           );
-          card.firstChild.after(
-            el(
-              "span",
-              badge[state],
-              state === "valid" ? "pill active" : "pill review",
+        card.classList.add("certificate-record");
+        const state = certificateState(peer, now);
+        const badge = {
+          revoked: t("İptal", "Revoked"),
+          unknown: t("Doğrulanmadı", "Unverified"),
+          future: t("Henüz geçerli değil", "Not yet valid"),
+          expired: t("Süresi doldu", "Expired"),
+          renew: t("Yenileme zamanı", "Renewal due"),
+          valid: t("Süresi geçerli", "In date"),
+        };
+        const linked = status.peers.filter(
+          (x) => x.certificate === peer.certificate,
+        );
+        const extra = el("details");
+        extra.append(
+          el(
+            "summary",
+            t("Parmak izi ve bağlı anahtarlar", "Fingerprint and linked keys") +
+              " · " +
+              linked.length,
+          ),
+          el("code", peer.certificate),
+          ...linked.map((x) =>
+            hint(
+              x.key.slice(0, 12) +
+                " · " +
+                (x.revoked ? t("İptal", "Revoked") : t("Bağlı", "Linked")),
             ),
-            extra,
-          );
-          certificates.append(card);
-        }
+          ),
+        );
+        card.firstChild.after(
+          el(
+            "span",
+            badge[state],
+            state === "valid" ? "pill active" : "pill review",
+          ),
+          extra,
+        );
+        certificates.append(card);
       }
       addCertificate();
       function addCheck() {
         if (
           current &&
           !peer.until &&
-          (!peer.validity || Date.parse(peer.validity.expires) > now) &&
+          validNow(peer, now) &&
           !peer.revoked &&
           key &&
           (head.requested || !key.scopes.includes("messages.write")) &&
@@ -687,7 +693,7 @@ export async function applications(ui, user, controls, navigate, appView) {
               p.certificate === item.certificate &&
               !p.revoked &&
               (!p.until || Date.parse(p.until) > now) &&
-              (!p.validity || Date.parse(p.validity.expires) > now),
+              validNow(p, now),
           ) &&
           status.keys.some(
             (k) =>
@@ -806,7 +812,8 @@ export async function applications(ui, user, controls, navigate, appView) {
         );
         sort.onchange = () => {
           const rows = events.map((x) => x.row);
-          empty.before(...(sort.value === "asc" ? rows.reverse() : rows));
+          if (sort.value === "asc") rows.reverse();
+          empty.before(...rows);
         };
         history.append(sort);
         history.append(filter, ...events.map((x) => x.row), empty);
@@ -820,86 +827,11 @@ export async function applications(ui, user, controls, navigate, appView) {
       }
     }
     historyRows();
-    function grantDetails() {
-      const about = box(
-        "card",
-        h(t("Şablon izinleri", "Template grants")),
-        hint(
-          t(
-            "Bu uygulamaya atanabilecek içerikler. Bir yayın talebinde kullanmak için ayarlardan seçin.",
-            "Available to this application. Select templates in settings to request publication.",
-          ),
-        ),
-      );
-      if (inv.apiVersion === 2) {
-        about.replaceChildren(
-          h(t("İçerik", "Content")),
-          hint(
-            t(
-              "Doğrudan içerik için şablon gerekmez. Kullanılabilir sınıflar ve profiller kayıtlı bağlantıya bağlıdır.",
-              "Direct delivery needs no template. Classes and profiles depend on the registered connection.",
-            ),
-          ),
-        );
-        if (inv.messaging) {
-          about.append(
-            box(
-              "app-grid",
-              fact(
-                t("Yönetilen şablonlar", "Managed templates"),
-                inv.messaging.managed
-                  ? t("Yapılandırıldı", "Configured")
-                  : t("Kapalı", "Disabled"),
-              ),
-              fact(
-                t("Stüdyo erişiminiz", "Your studio access"),
-                user.designs
-                  ? user.readonly
-                    ? t("Okuma", "Read")
-                    : t("Düzenleme", "Edit")
-                  : t("Yok", "Unavailable"),
-              ),
-              fact(
-                t("Şablonsuz içerik", "Direct content"),
-                t("Gönderim iznine bağlı", "Requires send permission"),
-              ),
-            ),
-          );
-          if (inv.grants.length)
-            about.append(
-              el("h3", t("Katalog izinleri", "Catalog grants")),
-              hint(
-                t(
-                  "Bu kayıtlar katalog izinlerini gösterir. Yönetilen içerik ve yayın sürümü stüdyoda yer alır.",
-                  "These entries show catalog grants. See the studio for managed content and publication versions.",
-                ),
-              ),
-            );
-        }
-        if (user.designs && ["admin", "editor"].includes(user.role))
-          about.append(
-            button(t("Stüdyoyu aç", "Open studio"), () =>
-              navigate("studio", true),
-            ),
-          );
-      }
-      if (!inv.grants.length && inv.apiVersion !== 2)
-        about.append(
-          el("strong", t("Seçilebilir şablon yok.", "No templates available.")),
-        );
-      for (const g of inv.grants) {
-        const row = box("app-record", grant(g));
-        if (selected?.spec.grants.includes(g.id))
-          row.append(
-            el(
-              "span",
-              phases[selected.phase] + " · " + t("Seçili", "Selected"),
-              "tag",
-            ),
-          );
-        about.append(row);
-      }
-      filterTemplates(about, [...about.querySelectorAll(".app-record")]);
+    function studioAccess() {
+      if (!user.designs) return t("Yok", "Unavailable");
+      return user.readonly ? t("Okuma", "Read") : t("Düzenleme", "Edit");
+    }
+    function capacityCard() {
       const cap = box(
         "card",
         h(t("Kota ve bütçe", "Quota and budget")),
@@ -956,6 +888,85 @@ export async function applications(ui, user, controls, navigate, appView) {
             "primary",
           ),
         );
+      return cap;
+    }
+    function grantDetails() {
+      const about = box(
+        "card",
+        h(t("Şablon izinleri", "Template grants")),
+        hint(
+          t(
+            "Bu uygulamaya atanabilecek içerikler. Bir yayın talebinde kullanmak için ayarlardan seçin.",
+            "Available to this application. Select templates in settings to request publication.",
+          ),
+        ),
+      );
+      if (inv.apiVersion === 2) {
+        about.replaceChildren(
+          h(t("İçerik", "Content")),
+          hint(
+            t(
+              "Doğrudan içerik için şablon gerekmez. Kullanılabilir sınıflar ve profiller kayıtlı bağlantıya bağlıdır.",
+              "Direct delivery needs no template. Classes and profiles depend on the registered connection.",
+            ),
+          ),
+        );
+        if (inv.messaging) {
+          about.append(
+            box(
+              "app-grid",
+              fact(
+                t("Yönetilen şablonlar", "Managed templates"),
+                inv.messaging.managed
+                  ? t("Yapılandırıldı", "Configured")
+                  : t("Kapalı", "Disabled"),
+              ),
+              fact(
+                t("Stüdyo erişiminiz", "Your studio access"),
+                studioAccess(),
+              ),
+              fact(
+                t("Şablonsuz içerik", "Direct content"),
+                t("Gönderim iznine bağlı", "Requires send permission"),
+              ),
+            ),
+          );
+          if (inv.grants.length)
+            about.append(
+              el("h3", t("Katalog izinleri", "Catalog grants")),
+              hint(
+                t(
+                  "Bu kayıtlar katalog izinlerini gösterir. Yönetilen içerik ve yayın sürümü stüdyoda yer alır.",
+                  "These entries show catalog grants. See the studio for managed content and publication versions.",
+                ),
+              ),
+            );
+        }
+        if (user.designs && ["admin", "editor"].includes(user.role))
+          about.append(
+            button(t("Stüdyoyu aç", "Open studio"), () =>
+              navigate("studio", true),
+            ),
+          );
+      }
+      if (!inv.grants.length && inv.apiVersion !== 2)
+        about.append(
+          el("strong", t("Seçilebilir şablon yok.", "No templates available.")),
+        );
+      for (const g of inv.grants) {
+        const row = box("app-record", grant(g));
+        if (selected?.spec.grants.includes(g.id))
+          row.append(
+            el(
+              "span",
+              phases[selected.phase] + " · " + t("Seçili", "Selected"),
+              "tag",
+            ),
+          );
+        about.append(row);
+      }
+      filterTemplates(about, [...about.querySelectorAll(".app-record")]);
+      const cap = capacityCard();
       return { about, cap };
     }
     const { about, cap } = grantDetails();
@@ -1084,9 +1095,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         t("Gönderici sınıfı", "Sender class"),
       );
     const providers =
-      user.role === "admin" &&
-      inv.messaging &&
-      (inv.messaging.portability || inv.routes.includes("ses-production"))
+      user.role === "admin" && inv.messaging && user.providerManagement
         ? providerWorkspace(ui, time)
         : null;
     if (providers)
@@ -1111,20 +1120,14 @@ export async function applications(ui, user, controls, navigate, appView) {
         .map((right) => rights[right] ?? right)
         .join(" · ");
       const delta = Date.parse(k.expiresAt) - now;
-      const state = k.revoked
-        ? "revoked"
-        : delta <= 0
-          ? "expired"
-          : delta < 7 * 86400000
-            ? "soon"
-            : "valid";
+      const state = keyState(k, delta);
       row.dataset.group = state;
-      const title =
-        state === "soon"
-          ? delta <= 86400000
+      let title = t("Süresi geçerli", "In date");
+      if (state === "soon")
+        title =
+          delta <= 86400000
             ? t("24 saat içinde dolacak", "Expires within 24 hours")
-            : t("7 gün içinde dolacak", "Expires within 7 days")
-          : t("Süresi geçerli", "In date");
+            : t("7 gün içinde dolacak", "Expires within 7 days");
       if (state === "valid" || state === "soon")
         row.firstChild.after(
           el("span", title, state === "soon" ? "pill review" : "pill active"),
@@ -1168,7 +1171,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         const verified = pairs.filter(
           (p) =>
             !p.revoked &&
-            (!p.validity || Date.parse(p.validity.expires) > now) &&
+            validNow(p, now) &&
             status.keys.some(
               (k) =>
                 k.id === p.key && !k.revoked && Date.parse(k.expiresAt) > now,
@@ -1434,7 +1437,14 @@ export async function applications(ui, user, controls, navigate, appView) {
         b.setAttribute("aria-current", String(pages[j][0] === name)),
       );
       if (focus) content.focus();
-      if (name === "providers") await providers.load();
+      if (name === "providers") {
+        section.disabled = true;
+        try {
+          await providers.load();
+        } finally {
+          section.disabled = false;
+        }
+      }
     }
     menu.setAttribute("role", "group");
     menu.setAttribute(

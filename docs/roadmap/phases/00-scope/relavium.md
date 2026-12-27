@@ -22,6 +22,6 @@ Use the [local commands](../../../engineering/delivery.md) in the HodeConnect ro
 
 ## Recovery and next decisions
 
-Revert the draft and its checks together if they misrepresent the product. Keep existing affected integrations paused on any disagreement and preserve original IDs. There is no service rollback for this documentation and test change. Future activation requires [M0](README.md) decisions and [M4](../04-rollout/README.md) rollout evidence. Select an eligible non-critical candidate separately. M2c precedes M6-01 and M6-06 publication. M6-02 covers documents and lifecycle notices. Require separate approval for campaigns, replies and each product context.
+Revert the draft and its checks together if they misrepresent the product. Keep existing affected integrations paused on any disagreement and preserve original IDs. There is no service rollback for this documentation and test change. Future activation requires [M0](README.md) decisions and [M4](../04-rollout/README.md) rollout evidence. Select an eligible non-critical candidate separately. For the managed catalog path require M2c and M6-01 evidence. Require [M6-06](../06-service-mail/README.md) cancellation and reconciliation evidence before activation. Verify publication independently. M6-02 covers documents and lifecycle notices. Require separate approval for campaigns, replies and each product context.
 
 [Acceptance](../../acceptance.md) · [Release notes](../../../../CHANGELOG.md)

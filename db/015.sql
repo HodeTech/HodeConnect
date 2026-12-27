@@ -7,6 +7,15 @@ alter table public.hm_route drop constraint hm_rehearsal_only,
   (profile='@' and target='providers' and split_part(scope,'/',4) in ('development','production'))
   or (profile ~ '^[a-z][a-z0-9_-]{0,63}$' and target in ('sink','zoho-test','hold')
       and split_part(scope,'/',4)='development'));
+drop index public.hm_route_wait;
+create index hm_sender_trace on public.hm_message(scope,(coalesce(v2->>'slot',v2->>'originSlot')),admitted desc,id desc)
+ where v2 is not null;
+create index hm_webhook_review on public.hm_webhook(scope)
+ where results && array['invalid','unmatched','conflict'];
+create or replace view public.hm_usage_message with (security_barrier=true) as
+ select scope,id,state,admitted,profile,template_id,template_version,sink_delivery,
+ v2 - array['capacity','assets','slot','originSlot'] as v2 from public.hm_message
+ where scope=current_setting('hodeconnect.scope',true);
 create index hm_zoho_wait on public.hm_message(scope,changed)
  where v2->>'provider' in ('zoho','zoho-test') and state in ('submitted','unknown','delayed');
 create index hm_recent_probes on public.hm_message(scope,admitted desc) where v2->>'probe'='true';
@@ -151,7 +160,7 @@ language sql security definer set search_path=pg_catalog as $$
     (select request_hash,payload_hash from public.hm_webhook
      where scope=current_setting('hodeconnect.scope',true)
        and received<statement_timestamp()-interval '768 hours'
-     order by received limit 100);
+     order by received limit 1000);
 $$;
 revoke all on function public.hm_prune_webhooks() from public;
 

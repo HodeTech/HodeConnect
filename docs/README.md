@@ -1,5 +1,7 @@
 # HodeConnect dokümantasyonu
 
+**M5 · Yerel prova.** [Sağlayıcı yönetimi](runbooks/zoho.md) ve [personel paneli](runbooks/staff.md) için servis şeması 015 ve personel sözleşmesi 1.4.0 kullanılır. Ürünler REST v2 ile devam eder. Gerçek Zoho gönderimi ve üretim geçişi onay bekliyor.
+
 **[Uygulama entegrasyon standardı](integrations/README.md)** · [Şablon oluşturma](integrations/template-library.md) · [Hata yönetimi](integrations/operations.md) · [Gözlemlenebilirlik](integrations/observability.md) · [Özel ağ ve mTLS](integrations/network.md) · [Ürün teslim formu](integrations/template.md) · [Olaylar ve kurtarma](integrations/events.md)
 
 **[PR #7 birleşme kaydı](roadmap/acceptance.md#pr-7-merge)** · [M4f çoklu uygulama ve profil yönetimi](roadmap/phases/04f-fleet/README.md) · [İstemci uyumluluğu](integrations/compatibility.md) · [Kapalı ürün kurulumu](runbooks/product-release.md) · [Saha kabulü](roadmap/phases/04f-fleet/README.md#üretime-geçmeden-önce)

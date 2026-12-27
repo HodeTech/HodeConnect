@@ -217,34 +217,29 @@ async function migrate(admin) {
       readFileSync("db/011.sql", "utf8") +
       "\nreset role;",
   );
-  const messaging = readFileSync("db/012.sql", "utf8");
-  if (test) {
-    // Interrupt just before commit. The complete 011 installation must survive.
-    await assert.rejects(
-      admin.query(
-        "set role hm_migrator;" +
-          messaging.replace(/commit;\s*$/, "select 1/0;"),
-      ),
-      { code: "22012" },
-    );
-    await admin.query("rollback; reset role;");
-    assert.equal(
-      (
-        await admin.query(
-          "select to_regclass('public.hm_submission') as relation",
-        )
-      ).rows[0].relation,
-      null,
-    );
+  for (const [file, relation] of [
+    ["012", "public.hm_submission"],
+    ["013", "public.hm_delivery"],
+    ["014", "public.hm_route"],
+    ["015", "hm_private.provider_tls"],
+  ]) {
+    const sql = readFileSync("db/" + file + ".sql", "utf8");
+    if (test && file !== "013") {
+      await assert.rejects(
+        admin.query(
+          "set role hm_migrator;" + sql.replace(/commit;\s*$/, "select 1/0;"),
+        ),
+        { code: "22012" },
+      );
+      await admin.query("rollback; reset role;");
+      assert.equal(
+        (await admin.query("select to_regclass($1) as relation", [relation]))
+          .rows[0].relation,
+        null,
+      );
+    }
+    await admin.query("set role hm_migrator;" + sql + "\nreset role;");
   }
-  await admin.query(
-    "set role hm_migrator;" +
-      messaging +
-      readFileSync("db/013.sql", "utf8") +
-      readFileSync("db/014.sql", "utf8") +
-      readFileSync("db/015.sql", "utf8") +
-      "\nreset role;",
-  );
   if (test) {
     const legacy = await admin.query(
       "select initial_due,acknowledged_at,occurred_at,received_at from hm_message join hm_evidence using(scope) where scope='legacy'",

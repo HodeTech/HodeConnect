@@ -316,6 +316,24 @@ function workerAdapter(route: App["route"], runtime: Delivery) {
   runtime.transports.add(adapter);
   return adapter;
 }
+async function monitorConnections(
+  pool: Pool,
+  app: App,
+  epoch: number,
+  signal: AbortSignal,
+) {
+  while (!signal.aborted) {
+    const start = performance.now();
+    await checkConnections(pool, app, epoch, signal).catch(() =>
+      console.error("Provider TLS status unavailable"),
+    );
+    await pause(
+      Math.max(1000, 60000 - (performance.now() - start)),
+      undefined,
+      { signal },
+    ).catch(() => {});
+  }
+}
 async function startWorkers(
   { apps, HC_MODE, epoch, secrets }: Settings,
   runtime: Delivery,
@@ -357,7 +375,7 @@ async function startWorkers(
               pool,
               app,
               epoch,
-              ok && hook.listening,
+              ok && hook.healthy(),
               "zoho/" + messagingPin(app),
             );
           return ok;
@@ -386,16 +404,7 @@ async function startWorkers(
       app.deliveryTest &&
       app.enabled
     )
-      tasks.push(
-        (async () => {
-          while (!signal.aborted) {
-            await checkConnections(pool, app, epoch, signal).catch(() =>
-              console.error("Provider TLS status unavailable"),
-            );
-            await pause(60000, undefined, { signal }).catch(() => {});
-          }
-        })(),
-      );
+      tasks.push(monitorConnections(pool, app, epoch, signal));
     if (runtime.consoleDispatch) onDemand(app, store, adapter, monitoring, run);
     else if (app.enabled)
       run(

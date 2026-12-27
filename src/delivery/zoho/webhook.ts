@@ -27,6 +27,7 @@ async function receive(
   if (signatures?.length !== 1) return 401;
   const chunks: Buffer[] = [];
   let bytes = 0;
+  // Keep the socket alive long enough to send 413. Every response closes it.
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
     if (bytes > webhookLimit) return 413;
@@ -73,6 +74,7 @@ export function webhookServer(
       const status = await receive(req, source, rotation, commit).catch(
         () => 503,
       );
+      if (!req.complete) req.resume();
       res
         .writeHead(status, { Connection: "close", "Cache-Control": "no-store" })
         .end();

@@ -19,7 +19,7 @@ export const files = [
   "db/reports.sql",
   "db/operator.sql",
 ];
-export const migrationCount = 19;
+export const migrationCount = files.indexOf("db/roles.sql");
 export function migrations(read) {
   const sql = files.map((path) => read(path));
   const digest = (value) => createHash("sha256").update(value).digest("hex");

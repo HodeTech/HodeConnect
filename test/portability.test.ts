@@ -14,6 +14,9 @@ import { control } from "../src/access/control.js";
 import { checkAssetMode } from "../src/runtime.js";
 import { applyRules } from "../src/staff/usage.js";
 import { snapshot } from "../src/observability/diagnostics.js";
+import { Work, command } from "../src/staff/work.js";
+import { ExpiredProbe } from "../src/staff/common.js";
+import { staffRole } from "../src/platform/plan.js";
 import { Store } from "../src/storage/store.js";
 import { permitted } from "../src/platform/plan.js";
 import { changeRoute, compareRoutes } from "../src/staff/routes.js";
@@ -46,7 +49,8 @@ async function setup(
   copies = false,
   sharedSafety = false,
 ) {
-  const writer = digest(randomToken());
+  const trial = randomToken();
+  const writer = digest(trial);
   const app = registry([
     {
       deliveryTest: { recipient: "probe@example.org", credential: writer },
@@ -146,6 +150,7 @@ async function setup(
     app,
     c,
     store,
+    trial,
     claim,
     deliver,
     check,
@@ -229,6 +234,7 @@ test("M5-03 | concurrent changes, hold before handoff, no silent fallback or los
     a.change("zoho-test", before),
   ]);
   assert.equal(race.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal(race.find((x) => x.status === "rejected")?.reason.status, 409);
   const id = await a.submit(),
     m = await a.claim(id);
   await a.change("hold");
@@ -266,13 +272,14 @@ test("M5-02 | early signed evidence, mixed requests, replay and late complaints 
   assert.deepEqual(await b.receive({ ...good, mailagent_key: b.agent }), [
     "unmatched",
   ]);
-  assert.deepEqual(await a.receive(mixed), ["invalid", "unmatched", "fresh"]);
+  const deliveries = await Promise.all([a.receive(mixed), a.receive(mixed)]);
+  assert.deepEqual(
+    deliveries.sort((x, y) => x.length - y.length),
+    [["duplicate"], ["invalid", "unmatched", "fresh"]],
+  );
   assert.deepEqual(await a.receive(mixed), ["duplicate"]);
   assert.deepEqual(await a.receive(good), ["conflict"]);
-  assert.deepEqual(
-    await a.receive(envelope(m, "delivered", "first", a.agent)),
-    ["duplicate"],
-  );
+  assert.deepEqual(await a.receive(good), ["conflict"]);
   await a.store.settle(a.app, m, { outcome: "accepted", receiptId: "first" });
   assert.equal((await a.store.get(a.c, id)).state, "delivered");
   const before = await a.check();
@@ -776,10 +783,35 @@ test("M5-03 | invalid account, unsafe overrides, missing sender, race and held j
     status: 422,
   });
 });
+test("M5-03 | pre-directory holds match only the recorded address within a profile", async (t) => {
+  const a = await setup(t);
+  const settings = a.app.messaging!;
+  settings.senders[1]!.profile = "receipts";
+  settings.defaultAddress = from;
+  settings.revision++;
+  await a.store.ready(a.app);
+  const held = await a.submit();
+  const free = await a.submit({
+    ...request,
+    sender: { profile: "receipts", address: second },
+  });
+  const { save, list } = management(a);
+  await save({
+    ...primaryPlan(),
+    overrides: [{ profile: "receipts", slot: list[0]!, use: "hold" }],
+  });
+  assert.equal(await a.store.claim(a.app, undefined, held), undefined);
+  await a.deliver(free);
+  await save(primaryPlan());
+  await a.deliver(held);
+});
 test("M5-03 | delivery test uses the selected revision and a fixed, idempotent envelope", async (t) => {
   const a = await setup(t);
   const { read, save, plan } = management(a);
   const writer = { app: a.app, key: a.app.credentials[2]! };
+  a.app.deliveryTest!.recipient = "probe@EXAMPLE.ORG";
+  a.app.messaging!.revision++;
+  await a.store.ready(a.app);
   const submit = async (body: unknown, key = randomToken()) =>
     (await a.store.submitV2(writer, body, key)).recipients[0]!.messageId;
   const initial = probeBody(
@@ -858,4 +890,86 @@ test("M5-03 | late evidence on a managed account blocks new handoffs, not rollba
   await a.deliver(await a.submit());
   await a.receive(envelope(first, "delivered", "after-switch", a.agent));
   await a.deliver(waiting);
+});
+
+test("M5-03 | staff probe separates authorization, validation and definitive expiry", async (t) => {
+  const a = await setup(t);
+  const sender = a.app.messaging!.senders[0]!;
+  const actor = randomUUID(),
+    op = randomUUID(),
+    s = scope(a.app);
+  const base = {
+    revision: 0,
+    slot: senderSlot(sender),
+    expiresAt: new Date(Date.now() + 300000).toISOString().slice(0, 19) + "Z",
+  };
+  const check = command.parse({ action: "providerCheck", ...base });
+  const send = command.parse({
+    action: "providerTest",
+    ...base,
+    reason: "OPS-1",
+    confirm: s,
+  });
+  const expiry = command.parse({ ...send, expiresAt: "2021-01-01T00:00:00Z" });
+  let status = 200;
+  const requests: string[] = [];
+  const work = new Work(
+    a.app,
+    "",
+    reports,
+    operator,
+    () => [],
+    async (path, init) => {
+      requests.push(path);
+      assert.equal(
+        new Headers(init.headers).get("idempotency-key"),
+        path.endsWith("validate") ? null : op,
+      );
+      const body = JSON.parse(String(init.body));
+      assert.deepEqual(body, probeBody(a.app, sender, 0, body.expiresAt));
+      if (status !== 200)
+        return Response.json(
+          { code: "invalid_message", field: "/expiresAt" },
+          { status },
+        );
+      const result = await a.store.submitV2(
+        { app: a.app, key: a.app.credentials[2]! },
+        body,
+        path.endsWith("validate") ? undefined : op,
+      );
+      return Response.json(result);
+    },
+    undefined,
+    undefined,
+    { trial: a.trial },
+  );
+  for (const role of staffRole.options)
+    for (const action of [
+      "trace",
+      "providers",
+      "providerSave",
+      "providerCheck",
+      "providerTest",
+      "routeChange",
+      "routeCheck",
+    ])
+      assert.equal(permitted(role, action, s), role === "admin");
+  await assert.rejects(work.run(send, "operations", actor, op), {
+    status: 403,
+  });
+  await assert.rejects(work.run(send, "admin", actor), { status: 403 });
+  assert.deepEqual(requests, []);
+  assert.ok(responseFor("providerCheck")(await work.run(check, "admin")));
+  const receipt = await work.run(send, "admin", actor, op);
+  assert.ok(responseFor("providerTest")(receipt));
+  assert.deepEqual(await work.run(send, "admin", actor, op), receipt);
+  status = 401;
+  await assert.rejects(work.run(check, "admin"), {
+    status: 403,
+    field: "provider",
+  });
+  status = 502;
+  await assert.rejects(work.run(check, "admin"), { status: 503 });
+  status = 422;
+  await assert.rejects(work.run(expiry, "admin", actor, op), ExpiredProbe);
 });

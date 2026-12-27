@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { staffResponses } from "./staff-responses.mjs";
 import { z } from "zod";
 import { templateAction } from "../dist/src/platform/plan.js";
+import { destination } from "../dist/src/messaging/submission.js";
 import { envelope } from "../dist/src/staff/service.js";
 const scope = "hodetech/sample/backend/development";
 const operation = "664700d4-ef1a-411e-9883-dd98fbd01083",
@@ -341,7 +342,10 @@ for (const group of schema.properties.command.anyOf) {
   for (const variant of group.oneOf) {
     if (variant.properties.action.const === "trace") {
       variant.anyOf = [{ required: ["sender"] }, { required: ["recipient"] }];
-      variant.properties.recipient.minLength = 3;
+      Object.assign(
+        variant.properties.recipient,
+        z.toJSONSchema(destination, { io: "input", target: "openapi-3.0" }),
+      );
       variant.description =
         "Administrator only. Exact mailbox or configured sender. Both filters must match when supplied. Recipient search requires a mounted scope-specific lookup key.";
     }
@@ -402,7 +406,7 @@ const doc = {
     "/staff/v1/command": {
       post: {
         description:
-          "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for designRead/designWrite. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
+          "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for authenticated designRead, designWrite and providerSave. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         security: [{ session: [] }],
         parameters: [
           {

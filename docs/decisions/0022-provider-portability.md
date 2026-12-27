@@ -1,4 +1,4 @@
-# 0022 · Profilde sağlayıcı seçimi ve kanıt sınırı
+# 0022 · Uygulama, profil ve adres için sağlayıcı seçimi ve kanıt sınırı
 
 27 Aralık 2026 · Platform, operasyon · [M5-01…03](../roadmap/phases/05-portability/README.md) yerel kararı. [Ürün ayrımı](0021-transport-boundary.md), [tek defter](0006-handoff.md) ve [imzalı yayın](0020-product-fleet.md) geçerli.
 
@@ -35,4 +35,9 @@ M5-01…03 kapsamı uygulamanın tamamına ve profil içindeki tek adrese geniş
 - Geliştirme ortamında birebir kural çözümü ağsız çalışır. Canlıda ayrı giriş, sınırlı işçi yetkisi, doğrulanmış DNS, veri işleyen ve teslimat kararı gerekir. Yönetim yayını tek başına ürün kapsamı yaratmaz. Ürün API’si değişmez.
 
 İnceleme ölçütleri kapsam karışması, sürüm yarışması, bağlı adresler, kısmen uyumsuz profiller, yanlış bölge, zaman aşımı, eski işlerin fiyatı ve doğrulanmış teslimatın kabulden ayrılmasıdır.
-- Bağlantı, gönderim izni ve teslimat ayrı doğrulanır. Üretim test izni işçide süreli TLS durumunu açar. Sabit test yazıcısı aynı v2 doğrulamasını ve kuyruğu kullanır. Alternatif bağlantıyı sınamak yalnız bu kimliğin izinli tek alıcıya, sabit içerikle oluşturduğu denemede mümkündür. Ürün tarafından verilen referans rota değiştiremez. Bekletme testte de korunur.
+
+Bağlantı, gönderim izni ve teslimat ayrı doğrulanır. Üretim test izni işçide süreli TLS durumunu açar. Sabit test yazıcısı aynı v2 doğrulamasını ve kuyruğu kullanır. Alternatif bağlantıyı sınamak yalnız bu kimliğin izinli tek alıcıya, sabit içerikle oluşturduğu denemede mümkündür. Ürün tarafından verilen referans rota değiştiremez. Bekletme testte de korunur.
+
+**Kararın yeniden kurulması.** Rota satırında politika özeti ve seçim bulunur. Tam yapılandırma, bölge, tarife, yetenekler ve onay kanıtı için özete karşılık gelen imzalı kurulumu bağımsız arşivde koruyun. Özet bir arşiv kopyası değildir. Bu kayıtlar bulunamıyorsa geçişi durdurun.
+
+Zoho `accountPool` kapasite ve maliyet paylaşımını belirler. Aynı havuzun limitleri ve tarifesi tutarlı olmalıdır. Kalıcı geri dönüş ve şikâyet kayıtları proje ve gönderici bağını kullanır. Sağlayıcıya özel engel için ayrılan üçüncü etiket mevcut SES sınırına aittir. Zoho bağdaştırıcısı böyle bir engel üretmez. Havuz ortaklığı tek başına alıcı verisi paylaşma yetkisi sağlamaz.

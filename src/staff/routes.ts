@@ -121,6 +121,7 @@ export async function compareRoutes(
         [s],
       )
     ).rows[0];
+    if (!status) throw new Denied(423);
     return comparison.parse({
       scope: s,
       profile,
@@ -193,8 +194,9 @@ export async function changeRoute(
     const health = (
       await db.query("select delayed,policy_pin from hm_route_health")
     ).rows[0];
+    if (!health) throw new Denied(423);
     if (
-      health?.policy_pin !== messagingPin(app) ||
+      health.policy_pin !== messagingPin(app) ||
       c.candidate !== fingerprint(plan)
     )
       throw new Denied(409, "revision");

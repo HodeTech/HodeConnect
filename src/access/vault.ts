@@ -78,7 +78,8 @@ export class Vault {
       throw new Error("Invalid search key");
     const vault = new Vault(null);
     vault.intake.set(scope + "/recipient", key);
-    return (address: string) => vault.recipient(scope, address.toLowerCase());
+    return (address: string, legacy = false) =>
+      vault.recipient(scope, legacy ? address : address.toLowerCase());
   }
   recipient(scope: string, address: string) {
     const split = address.lastIndexOf("@");

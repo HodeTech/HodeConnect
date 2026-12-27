@@ -4,7 +4,7 @@ import type { App } from "../../access/registry.js";
 import { opaque } from "../../access/vault.js";
 import { ZohoTransport } from "./send.js";
 import { candidate, type Pin } from "../portability.js";
-import type { Store } from "../../storage/store.js";
+
 import { encodedBytes, estimate } from "../../storage/accounting.js";
 import { verifyBatch } from "./events.js";
 
@@ -80,17 +80,29 @@ export function rehearsalPort(app: App, pin: Pin) {
     if (!batch) throw new Error("Synthetic feedback failed");
     return batch;
   }
-  async function deliver(store: Store) {
-    await store.zohoFeedback(app, feedback(store.clock()));
-  }
-  return { port, deliver, feedback, wireBytes: () => wireBytes };
+  return { port, feedback, wireBytes: () => wireBytes };
 }
 
 // Fixed, in-memory sample only. No browser-supplied recipient, credentials,
 // database writes or live provider call is involved in this check.
 export async function probeRoute(app: App, profile: string, revision: number) {
-  const sender = app.messaging?.senders.find((s) => s.profile === profile);
-  if (!sender) return null;
+  const senders = app.messaging?.senders.filter((s) => s.profile === profile);
+  if (!senders?.length) return null;
+  const worst = { sink: 0, zoho: 0 };
+  for (const sender of senders) {
+    const cost = await probeSender(app, sender, revision);
+    if (!cost) return null;
+    worst.sink = Math.max(worst.sink, cost.sink);
+    worst.zoho = Math.max(worst.zoho, cost.zoho);
+  }
+  return worst;
+}
+async function probeSender(
+  app: App,
+  sender: NonNullable<App["messaging"]>["senders"][number],
+  revision: number,
+) {
+  const profile = sender.profile;
   const { route, gaps } = candidate(app, profile, revision);
   if (gaps.length) return null;
   const probe = rehearsalPort(app, {

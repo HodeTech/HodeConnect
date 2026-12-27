@@ -1571,6 +1571,55 @@ test("M4f-06 | first provider activation probes every promoted slot, never a ret
   await expectChecks();
 });
 
+async function verifyAgentMounts(
+  app: App,
+  reader: Store,
+  send: string,
+  signature: string,
+) {
+  const { listenForZoho, zohoWorker } =
+    await import("../src/delivery/zoho/connection.js");
+  const dir = mkdtempSync(join(tmpdir(), "hc-agent-"));
+  const write = (name: string, value: string | Buffer) =>
+    writeFileSync(join(dir, "zoho-" + name), value, { mode: 0o600 });
+  const source = structuredClone(app);
+  const link = source.zoho!;
+  link.webhookPort = 0; // assign an isolated ephemeral loopback port
+  try {
+    write("send", randomToken());
+    assert.throws(() => zohoWorker(source, dir), /Unapproved/);
+    write("send", send + "\n");
+    assert.ok(zohoWorker(source, dir)(1));
+    certificates(dir);
+    for (const name of ["cert.pem", "key.pem"])
+      write(name, readFileSync(join(dir, name)));
+    write("signature", signature);
+    const previous = randomToken();
+    link.previousSignature = {
+      rotatedAt: new Date().toISOString(),
+      digest: digest(previous),
+    };
+    write("signature-previous", randomToken());
+    await assert.rejects(listenForZoho(source, dir, reader), /Unapproved/);
+    write("signature-previous", previous);
+    const hook = await listenForZoho(source, dir, reader);
+    try {
+      assert.ok(hook.healthy());
+      const address = hook.address();
+      assert.ok(address && typeof address !== "string");
+      link.webhookPort = address.port;
+      await assert.rejects(listenForZoho(source, dir, reader), {
+        code: "EADDRINUSE",
+      });
+      hook.emit("error", new Error("offline"));
+      assert.equal(hook.healthy(), false);
+    } finally {
+      if (hook.listening) hook.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 test("M4f-06/07 | independent API and worker follow only contiguous signed approvals on the same primary", async (t) => {
   const {
     installBinding,
@@ -1664,7 +1713,8 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     queue: "feedback",
     from: app.from,
   };
-  const webhookKey = randomToken();
+  const webhookKey = randomToken(),
+    sendKey = randomToken();
   app.messaging.defaultProfile = "status";
   app.messaging.senders.push({
     ...app.messaging.senders[0]!,
@@ -1679,7 +1729,7 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     provider: syntheticCapacity.provider,
     tariff: { ...syntheticCapacity.tariff, recipientMicros: 51, kibMicros: 0 },
     webhookPort: 19677,
-    sendDigest: digest(randomToken()),
+    sendDigest: digest(sendKey),
     signatureDigest: digest(webhookKey),
     retentionDays: 0,
     approvedUntil: iso(Date.now() + 3600000),
@@ -1692,7 +1742,8 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
       delivery: true,
     },
   };
-  const probeCredential = digest(randomToken());
+  const probeToken = randomToken(),
+    probeCredential = digest(probeToken);
   app.credentials.push({ ...app.credentials[0]!, sha256: probeCredential });
   app.deliveryTest = {
     recipient: "probe@hc-fixture.org",
@@ -1992,6 +2043,13 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   });
   await processing.ready(peer);
   await reader.ready(app);
+  const { trialAllowed } = await import("../src/staff/work.js");
+  assert.ok(trialAllowed(app, { workload: app.workload!, token: probeToken }));
+  assert.equal(
+    trialAllowed(app, { workload: digest("other"), token: probeToken }),
+    false,
+  );
+  await verifyAgentMounts(app, reader, sendKey, webhookKey);
   const view = () => readProviders(report, operator, app, 7, false);
   const save = async (config: ReturnType<typeof primaryPlan>) => {
     const { revision, baseline } = await view();
@@ -2033,6 +2091,11 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     x.zoho!.provider = { ...x.zoho!.provider, second: 12 };
   }
   assert.throws(() => assertAllocations([other, limited]), /provider\/second/);
+  other.zoho!.tariff.recipientMicros++;
+  assert.throws(
+    () => assertAllocations([other, limited]),
+    /Inconsistent Zoho pool/,
+  );
   other.zoho!.accountPool = digest("another-account");
   assert.doesNotThrow(() => assertAllocations([other, limited]));
   await assert.rejects(save(config), { status: 423 });
@@ -2056,6 +2119,7 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   await checkConnections(jobs, noTest, 1, signal, dial);
   assert.deepEqual(hosts, []);
   await checkConnections(jobs, peer, 2, signal, dial);
+  assert.deepEqual(hosts, []);
   assert.equal((await view()).tlsAt, null);
   hosts.length = 0;
   await checkConnections(jobs, peer, 1, signal, dial);
@@ -2101,9 +2165,13 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
         async sendOnce(mail) {
           calls++;
           const event = envelope(mail, "delivered", ack, app.zoho!.agent);
-          evidence = verifyBatch(signEvent(event, signedKey), app.zoho!, {
-            current: signedKey,
-          });
+          evidence = verifyBatch(
+            signEvent(event, signedKey, Date.now()),
+            app.zoho!,
+            {
+              current: signedKey,
+            },
+          );
           return { outcome: "accepted", receiptId: ack };
         },
       };
@@ -2111,8 +2179,8 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   );
   assert.ok(sent && evidence);
   assert.equal(calls, 1);
-  await reader.zohoFeedback(app, evidence);
-  await reader.zohoFeedback(app, evidence);
+  assert.deepEqual(await reader.zohoFeedback(app, evidence), ["fresh"]);
+  assert.deepEqual(await reader.zohoFeedback(app, evidence), ["duplicate"]);
   const final = await view();
   assert.equal(final.ready, true);
   assert.equal(final.totals.find((x) => x.provider === "zoho")?.debit, "51");

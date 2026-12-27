@@ -1295,6 +1295,66 @@ async function run() {
       await save();
       await version(5);
       assert.equal(await pick.inputValue(), "");
+      // Commit for real, lose the receipt, then exercise the actual replay endpoint.
+      let sent;
+      const replay = async (route) => {
+        const data = route.request().postDataJSON();
+        if (data.command.action === "result")
+          return route.fulfill({ json: { state: "pending" } });
+        if (data.command.action !== "providerSave") return route.fallback();
+        const answer = await route.fetch();
+        assert.equal(answer.status(), 200);
+        assert.equal((await answer.json()).revision, 6);
+        if (!sent) {
+          sent = data;
+          return route.abort();
+        }
+        assert.deepEqual(data, sent);
+        return route.fulfill({ response: answer });
+      };
+      await admin.route("**/staff/v1/command", replay);
+      await pick.selectOption("hold");
+      await change();
+      await click(admin, "Aynı işlemi tamamla");
+      await version(6);
+      await admin.unroute("**/staff/v1/command", replay);
+      await click(admin, "Önceki ayarları getir");
+      await save();
+      await version(7);
+      for (const width of [320, 390, 768, 1024, 1440]) {
+        await admin.setViewportSize({ width, height: 900 });
+        const section = admin.locator("select.application-section");
+        for (const name of [
+          "keys",
+          "grants",
+          "certificates",
+          "senders",
+          "providers",
+          "history",
+          "limits",
+          "connection",
+          "overview",
+        ]) {
+          if (await section.isVisible()) await section.selectOption(name);
+          else
+            await admin
+              .locator('.application-sections [data-section="' + name + '"]')
+              .click();
+          await admin.waitForSelector("body:not([aria-busy])");
+          assert.equal(await section.inputValue(), name);
+          assert.equal(await section.isDisabled(), false);
+          assert.equal(
+            await admin.locator("#notice[data-error=true]:visible").count(),
+            0,
+          );
+          assert.ok(
+            await admin.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            name + " " + width,
+          );
+        }
+      }
       await admin.locator('nav [data-name="audit"]').click();
       await admin
         .getByText(/r2 → r3/)

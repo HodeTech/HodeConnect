@@ -199,6 +199,9 @@ export class ZohoTransport implements ProviderPort {
             {
               method: "POST",
               agent: false,
+              rejectUnauthorized: true,
+              minVersion: "TLSv1.2",
+              servername: new URL(endpoints[region]).hostname,
               signal,
               headers: {
                 "content-type": "application/json",
@@ -258,6 +261,7 @@ export class ZohoTransport implements ProviderPort {
       deadline.removeEventListener("abort", stop);
     }
   }
+  // Production senders have no verification keys. Only the separate intake accepts evidence.
   async verifyAndNormalize(input: Incoming) {
     return normalized(
       this.#keys ? verifyBatch(input, this.#route, this.#keys) : undefined,

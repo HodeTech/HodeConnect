@@ -10,7 +10,7 @@
 
 | Alan | Kararı kim verir? | Uygulama ve sınır |
 | --- | --- | --- |
-| İletim hizmeti | HodeConnect | [Kabul](../../src/messaging/submission.ts), kapsam içinde tekilleştirme, adres biçimi, kopya görünürlüğü, zaman, kuyruk, iptal, teknik engel, ücret ve [kanıt](../../src/storage/feedback.ts). Sağlayıcı ayrıntıları [adaptörde](../../contracts/provider.ts) kalır. |
+| İletim hizmeti | HodeConnect | [Kabul](../../src/messaging/submission.ts), kapsam içinde tekilleştirme, adres biçimi, kopya görünürlüğü, zaman, kuyruk, iptal, teknik engel, ücret ve [kanıt](../../src/storage/feedback.ts). Sağlayıcı protokolünü [adaptör](../../contracts/provider.ts) yürütür. Çekirdek sağlayıcı seçimini, tarife ve kanıt bağını, yetenek ve devir koşullarını denetler. |
 | Şablon motoru | HodeConnect | [Yönetilen içerik](../../src/messaging/library.ts) için yayımlanmış sürüm, izin, parametre yapısı, dil çözümü ve güvenli çıktı üretimi. Ürün veritabanına bağlanmaz. Hazır HTML’i ticari amaç, dil veya anlam açısından değerlendirmez. |
 | Marka ve adresler | Tasarım ve hitap ürünün, gönderim yetkisi platformun | Ürün içerik, bağlantı hedefi, görsel, çeviri ve erişilebilirliği değerlendirir. Platform gönderen ve yanıt adresi yetkisini [uygulama yapılandırmasından](../../src/messaging/settings.ts) doğrular. Logo veya alan adı metni yetki vermez. |
 | Uygulama ve profiller | Platform yöneticisi | [Uygulama ve ortam](../integrations/README.md#önce-kapsamı-seçin) kimlik ve kayıt sınırıdır. Bir uygulamada birden fazla gönderen profili olabilir. Yazma anahtarının profil filtresi, okuma ve iptal izinlerini bölmez. |

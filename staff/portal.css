@@ -1,7 +1,9 @@
 :root {
-  --accent: #006956;
-  --line: #dbe4e5;
-  background: #f5f8f8;
+  --muted: #51667a;
+  --line: #dce5ea;
+  --accent: #006e63;
+  background: #f4f7fa;
+  font-variant-numeric: tabular-nums;
   color: #152e35;
 }
 button,
@@ -90,7 +92,8 @@ nav button {
   text-align: left;
   border: 0;
   color: #405963;
-  min-height: 48px;
+  font-size: 14px;
+  min-height: 43px;
 }
 nav button[aria-current="true"] {
   color: #00594c;
@@ -122,7 +125,7 @@ nav svg {
 main {
   flex: 1;
   min-width: 0;
-  padding: clamp(20px, 4vw, 56px);
+  padding: clamp(20px, 3vw, 44px) clamp(18px, 3vw, 44px) 64px;
   max-width: 1300px;
   margin: 0 auto;
 }
@@ -152,7 +155,7 @@ dialog,
 a.signin {
   background: var(--accent);
   text-decoration: none;
-  font-weight: 650;
+  font-weight: 600;
   color: white;
   padding: 12px 18px;
   display: inline-block;
@@ -219,7 +222,7 @@ a.signin {
 }
 .pill {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   background: #eff3f5;
   color: #455863;
   border-radius: 20px;
@@ -1492,7 +1495,7 @@ summary {
 .hc-table caption {
   font-size: 18px;
   text-align: start;
-  font-weight: 650;
+  font-weight: 600;
   padding-bottom: 14px;
 }
 .hc-table th,
@@ -1564,7 +1567,7 @@ details pre {
   border-radius: 12px;
 }
 .app-form legend {
-  font-weight: 650;
+  font-weight: 600;
   padding-inline: 0.4rem;
 }
 .app-form fieldset .app-fields {
@@ -1733,22 +1736,8 @@ details pre {
 }
 
 /* Operational workspace */
-:root {
-  --muted: #51667a;
-  --line: #dce5ea;
-  --accent: #006e63;
-  background: #f4f7fa;
-  font-variant-numeric: tabular-nums;
-}
-main {
-  padding: clamp(20px, 3vw, 44px) clamp(18px, 3vw, 44px) 64px;
-}
 h1:focus:not(:focus-visible) {
   outline: none;
-}
-nav button {
-  font-size: 14px;
-  min-height: 43px;
 }
 .card,
 .listing {
@@ -1834,6 +1823,7 @@ button:not(:disabled):active {
   height: auto;
 }
 .daily-bars {
+  overflow-x: auto;
   height: 133px;
   display: flex;
   justify-content: space-around;
@@ -1845,7 +1835,7 @@ button:not(:disabled):active {
 }
 .daily-bars button,
 .daily-bars button:hover {
-  min-width: 0;
+  min-width: 24px;
   border: 0;
   flex: 1;
   max-width: 58px;
@@ -1859,7 +1849,7 @@ button:not(:disabled):active {
   border-bottom: 2px solid #b4c9d6;
 }
 .daily-bars button:hover {
-  border-bottom: 2px solid #0b8273;
+  border-bottom: 2px solid #00574d;
   background: #c8e6e847;
 }
 .daily-bars span {
@@ -1867,11 +1857,11 @@ button:not(:disabled):active {
   align-items: end;
   width: 78%;
   border-radius: 5px 5px 0 0;
-  background: #bacfec;
+  background: #6387ba;
 }
 .daily-bars span span {
   width: 100%;
-  background: #0b8273;
+  background: #00574d;
 }
 .legend {
   display: inline-flex;
@@ -1886,7 +1876,7 @@ button:not(:disabled):active {
   border-radius: 3px;
 }
 .legend.admitted:before {
-  background: #bacfec;
+  background: #6387ba;
 }
 .distribution {
   display: flex;
@@ -1898,7 +1888,7 @@ button:not(:disabled):active {
 .tone-0:before,
 .distribution span:nth-child(1),
 .legend.delivered:before {
-  background: #0b8273;
+  background: #00574d;
 }
 .tone-1:before,
 .distribution span:nth-child(2) {
@@ -1970,9 +1960,6 @@ button:not(:disabled):active {
 }
 .trace .search-message {
   margin: 0;
-}
-.trace-results:empty {
-  display: none;
 }
 .trace .hc-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
@@ -2110,7 +2097,7 @@ button:not(:disabled):active {
 .hc-studio summary {
   color: #086b61;
   cursor: pointer;
-  font-weight: 620;
+  font-weight: 600;
 }
 .applications .profile-record {
   display: flex;
@@ -2228,7 +2215,7 @@ button:not(:disabled):active {
 }
 .template-meta code {
   color: #036356;
-  font-weight: 650;
+  font-weight: 600;
 }
 .template-meta span {
   border-left: 1px solid #bfced6;

@@ -156,12 +156,10 @@ function fact(
     request_id: receiptId,
   } = parsed.data;
   const event = kind(name);
-  if (
-    !event ||
-    event !== kind(data.object) ||
-    !agent.senders.includes(mail.from.address)
-  )
-    return null;
+  const sender = agent.senders.find(
+    (s) => s.toLowerCase() === mail.from.address.toLowerCase(),
+  );
+  if (!event || event !== kind(data.object) || !sender) return null;
   const destination = mail.to[0].email_address.address;
   const { to, time } = data.details;
   if (
@@ -170,8 +168,7 @@ function fact(
       destination.toLowerCase()
   )
     return null;
-  const instant =
-    typeof time === "number" ? time : time ? Date.parse(time) : null;
+  const instant = typeof time === "string" ? Date.parse(time) : (time ?? null);
   if (
     instant !== null &&
     (!Number.isFinite(instant) || instant < 1e12 || instant > now + windowMs)
@@ -179,7 +176,7 @@ function fact(
     return null;
   const attemptId = mail.client_reference;
   return {
-    source: sourceFor(agent.agent, mail.from.address),
+    source: sourceFor(agent.agent, sender),
     attemptId,
     receiptId,
     destination,

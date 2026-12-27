@@ -118,7 +118,7 @@ export async function dashboard(ui, user, navigate) {
       b.append(bar);
       graph.append(b);
     }
-    inspect(series.at(-1));
+    if (series.length) inspect(series.at(-1));
     const key = box(
       "tools",
       el("small", labels[0], "legend admitted"),
@@ -162,6 +162,89 @@ export async function dashboard(ui, user, navigate) {
     });
     return box("overview-visual", trend, mix);
   }
+  function unavailableLabel(entry) {
+    if (entry?.status === "management")
+      return t(
+        "Yönetim ortamı · Gönderim kapalı",
+        "Management · Sending disabled",
+      );
+    return entry
+      ? t("Özet alınamadı", "Summary unavailable")
+      : t(
+          "Özet için yönetici rolü gerekir.",
+          "Administrator role required for metrics.",
+        );
+  }
+  function describe(row, byScope, stats) {
+    const scope = row.dataset.scope;
+    const entry = byScope.get(scope);
+    const detail = box("fleet-detail");
+    if (entry?.daily) {
+      const restricted = {
+        stopped: t("Erişim durduruldu", "Access stopped"),
+        disabled: t("Kapalı", "Disabled"),
+        paused: t("Duraklatıldı", "Paused"),
+      }[entry.restriction];
+      if (restricted)
+        row
+          .querySelector(".name")
+          .append(el("span", restricted, "pill review"));
+      const activity = totals(entry.daily);
+      const sum = totals(
+        entry.daily.filter((d) => d.synthetic === entry.synthetic),
+      );
+      stats.set(scope, sum);
+      if (activity.total !== sum.total)
+        detail.append(
+          el(
+            "small",
+            t(
+              "Yalnız güncel rota türü gösteriliyor.",
+              "Only current route type shown.",
+            ),
+          ),
+        );
+      const fact = (name, v) =>
+        box("fleet-fact", el("small", name), el("b", num(v)));
+      detail.append(
+        fact(labels[0], sum.total),
+        fact(labels[1], sum.delivered),
+        fact(labels[2], sum.pending),
+        fact(labels[3], sum.attention),
+      );
+      if (sum.attention) detail.lastElementChild.classList.add("review-needed");
+      const more = el("details");
+      more.append(
+        el(
+          "summary",
+          (entry.synthetic
+            ? t("Sentetik", "Synthetic")
+            : t("Sağlayıcı", "Provider")) +
+            " · " +
+            entry.profiles +
+            t(" profil", entry.profiles === 1 ? " profile" : " profiles"),
+        ),
+        el(
+          "p",
+          t("Son API isteği · ", "Last API request · ") + utc(entry.lastApi),
+        ),
+        el(
+          "p",
+          t("Son olay okuma · ", "Last feed read · ") + utc(entry.lastFeed),
+        ),
+      );
+      detail.append(more);
+    } else detail.append(el("small", unavailableLabel(entry)));
+    row.append(detail);
+    if (scope === user.scope)
+      row.append(
+        button(
+          t("Uygulamayı yönet", "Manage app"),
+          () => navigate("controls", true),
+          "primary",
+        ),
+      );
+  }
   function entries(apps) {
     const list = applicationList();
     list.classList.add("fleet");
@@ -182,91 +265,7 @@ export async function dashboard(ui, user, navigate) {
     const byScope = new Map(apps.map((a) => [a.scope, a]));
     const stats = new Map();
     for (const row of items) {
-      const scope = row.dataset.scope;
-      const entry = byScope.get(scope);
-      const detail = box("fleet-detail");
-      if (entry?.daily) {
-        const restricted = {
-          stopped: t("Erişim durduruldu", "Access stopped"),
-          disabled: t("Kapalı", "Disabled"),
-          paused: t("Duraklatıldı", "Paused"),
-        }[entry.restriction];
-        if (restricted)
-          row
-            .querySelector(".name")
-            .append(el("span", restricted, "pill review"));
-        const activity = totals(entry.daily);
-        const sum = totals(
-          entry.daily.filter((d) => d.synthetic === entry.synthetic),
-        );
-        stats.set(scope, sum);
-        if (activity.total !== sum.total)
-          detail.append(
-            el(
-              "small",
-              t(
-                "Yalnız güncel rota türü gösteriliyor.",
-                "Only current route type shown.",
-              ),
-            ),
-          );
-        const fact = (name, v) =>
-          box("fleet-fact", el("small", name), el("b", num(v)));
-        detail.append(
-          fact(labels[0], sum.total),
-          fact(labels[1], sum.delivered),
-          fact(labels[2], sum.pending),
-          fact(labels[3], sum.attention),
-        );
-        if (sum.attention)
-          detail.lastElementChild.classList.add("review-needed");
-        const more = el("details");
-        more.append(
-          el(
-            "summary",
-            (entry.synthetic
-              ? t("Sentetik", "Synthetic")
-              : t("Sağlayıcı", "Provider")) +
-              " · " +
-              entry.profiles +
-              t(" profil", " profiles"),
-          ),
-          el(
-            "p",
-            t("Son API isteği · ", "Last API request · ") + utc(entry.lastApi),
-          ),
-          el(
-            "p",
-            t("Son olay okuma · ", "Last feed read · ") + utc(entry.lastFeed),
-          ),
-        );
-        detail.append(more);
-      } else
-        detail.append(
-          el(
-            "small",
-            entry?.status === "management"
-              ? t(
-                  "Yönetim ortamı · Gönderim kapalı",
-                  "Management · Sending disabled",
-                )
-              : entry
-                ? t("Özet alınamadı", "Summary unavailable")
-                : t(
-                    "Özet için yönetici rolü gerekir.",
-                    "Administrator role required for metrics.",
-                  ),
-          ),
-        );
-      row.append(detail);
-      if (scope === user.scope)
-        row.append(
-          button(
-            t("Uygulamayı yönet", "Manage app"),
-            () => navigate("controls", true),
-            "primary",
-          ),
-        );
+      describe(row, byScope, stats);
     }
     list.append(empty);
     function apply() {
@@ -342,6 +341,15 @@ export async function dashboard(ui, user, navigate) {
       );
   }
   async function load() {
+    period.disabled = true;
+    try {
+      await refresh();
+    } finally {
+      period.value = String(ui.sessionView.days ?? 7);
+      period.disabled = false;
+    }
+  }
+  async function refresh() {
     const days = Number(period.value);
     let data;
     try {
@@ -393,54 +401,69 @@ export async function dashboard(ui, user, navigate) {
       if (group.length) summary(data, group, synthetic);
     }
     if (user.management) {
-      const status = await command("applicationStatus");
-      const drafts = box(
-        "card",
-        el(
-          "h2",
-          t("Kurulum bekleyen uygulamalar", "Applications awaiting setup"),
-        ),
-        el(
-          "p",
-          t(
-            "Gönderim kapalı. Kurulum taleplerini Uygulamalar bölümünden yönetin.",
-            "Sending disabled. Manage setup requests in Applications.",
-          ),
-        ),
-      );
-      for (const x of status.items)
-        drafts.append(
-          box(
-            "overview-head",
-            el("b", x.spec.name),
-            el("small", x.scope),
-            el(
-              "span",
-              {
-                draft: t("Taslak", "Draft"),
-                closed: t("Kapalı", "Closed"),
-                requested: t("Yayın bekliyor", "Awaiting release"),
-                stale: t("Güncelleme gerekli", "Update needed"),
-              }[x.phase] ?? x.phase,
-              "tag",
-            ),
-          ),
-        );
-      if (status.more)
-        drafts.append(
+      await draftsSummary().catch((error) => {
+        if (error.status && error.status < 500) throw error;
+        output.append(
           el(
             "p",
-            t("İlk 20 kayıt gösteriliyor.", "Showing the first 20 records."),
+            t(
+              "Taslaklar alınamadı. Tekrar deneyin.",
+              "Drafts unavailable. Retry to refresh.",
+            ),
+            "attention",
           ),
         );
-      drafts.append(
-        button(t("Tüm kayıtları aç", "Open all records"), () =>
-          navigate("controls", true),
-        ),
-      );
-      output.append(drafts);
+      });
     }
     output.append(entries(data.apps));
+  }
+  async function draftsSummary() {
+    const status = await command("applicationStatus");
+    const drafts = box(
+      "card",
+      el(
+        "h2",
+        t("Kurulum bekleyen uygulamalar", "Applications awaiting setup"),
+      ),
+      el(
+        "p",
+        t(
+          "Gönderim kapalı. Kurulum taleplerini Uygulamalar bölümünden yönetin.",
+          "Sending disabled. Manage setup requests in Applications.",
+        ),
+      ),
+    );
+    for (const x of status.items)
+      drafts.append(
+        box(
+          "overview-head",
+          el("b", x.spec.name),
+          el("small", x.scope),
+          el(
+            "span",
+            {
+              draft: t("Taslak", "Draft"),
+              closed: t("Kapalı", "Closed"),
+              requested: t("Yayın bekliyor", "Awaiting release"),
+              stale: t("Güncelleme gerekli", "Update needed"),
+            }[x.phase] ?? x.phase,
+            "tag",
+          ),
+        ),
+      );
+    if (status.more)
+      drafts.append(
+        el(
+          "p",
+          t("İlk 20 kayıt gösteriliyor.", "Showing the first 20 records."),
+        ),
+      );
+    drafts.append(
+      button(t("Tüm kayıtları aç", "Open all records"), () =>
+        navigate("controls", true),
+      ),
+    );
+    output.append(drafts);
   }
   await load();
   return root;

@@ -12,6 +12,16 @@ import { legacyBinding, evidenceRoute } from "../messages/render.js";
 import { evidenceTransition } from "../messages/transitions.js";
 import { type Tx, move } from "./transaction.js";
 import type { Feedback } from "../../contracts/provider.js";
+function matchesRoute(
+  app: App,
+  r: { evidence_route: string | null; route: string },
+  source?: string,
+) {
+  if (source !== undefined) return r.evidence_route === source;
+  return r.evidence_route === null
+    ? r.route === legacyBinding(app)
+    : r.evidence_route === evidenceRoute(app);
+}
 export async function persistFeedback(
   t: Tx,
   app: App,
@@ -24,11 +34,7 @@ export async function persistFeedback(
   const r = await findAttempt(t, e.attemptId);
   if (
     !r ||
-    (verifiedSource !== undefined
-      ? r.evidence_route !== verifiedSource
-      : r.evidence_route === null
-        ? r.route !== legacyBinding(app)
-        : r.evidence_route !== evidenceRoute(app)) ||
+    !matchesRoute(app, r, verifiedSource) ||
     (r.recipient !== vault.recipient(s, e.destination) &&
       r.recipient !== vault.recipient(s, e.destination.toLowerCase())) ||
     (!r.released && !r.receipt && !["dispatching", "unknown"].includes(r.state))

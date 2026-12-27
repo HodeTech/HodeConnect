@@ -109,49 +109,64 @@ function senders(app: App) {
     gaps: gaps(app, s),
   }));
 }
+async function legacyConfig(db: PoolClient, app: App, config: Configuration) {
+  const s = scope(app);
+  let legacyStale = false;
+  // Upgrade the original development rehearsal on the first atomic change.
+
+  const old = (
+    await db.query(
+      "select distinct on(profile) profile,target,revision,plan from hm_route where scope=$1 and profile<>'@' order by profile,revision desc",
+      [s],
+    )
+  ).rows;
+  for (const row of old) {
+    if (
+      row.target === "sink" ||
+      !app.messaging!.senders.some((x) => x.profile === row.profile)
+    )
+      continue;
+    let hold = row.target === "hold";
+    if (!hold) {
+      const expected = candidate(app, row.profile, row.revision);
+      if (
+        expected.gaps.length ||
+        fingerprint(row.plan) !== fingerprint(expected.plan)
+      ) {
+        legacyStale = true;
+        hold = true;
+      }
+    }
+    if (!hold)
+      config.zoho ??= {
+        name: "Zoho CPaaS",
+        senders: senders(app)
+          .filter((x) => !x.gaps.length)
+          .map((x) => x.slot),
+      };
+    config.overrides.push({
+      profile: row.profile,
+      use: hold ? "hold" : "zoho",
+    });
+  }
+  return legacyStale;
+}
+function canonical(config: Configuration) {
+  const value = structuredClone(config);
+  value.zoho?.senders.sort();
+  value.overrides.sort((a, b) =>
+    (a.profile + "/" + (a.slot ?? "")).localeCompare(
+      b.profile + "/" + (b.slot ?? ""),
+    ),
+  );
+  return fingerprint(value);
+}
 async function current(db: PoolClient, app: App) {
   const s = scope(app);
   const saved = await directory(db, s);
   const config = saved?.config ?? primaryPlan();
-  let legacyStale = false;
-  // Upgrade the original development rehearsal on the first atomic change.
-  if (!saved && rehearsal(app)) {
-    const old = (
-      await db.query(
-        "select distinct on(profile) profile,target,revision,plan from hm_route where scope=$1 and profile<>'@' order by profile,revision desc",
-        [s],
-      )
-    ).rows;
-    for (const row of old) {
-      if (
-        row.target === "sink" ||
-        !app.messaging!.senders.some((x) => x.profile === row.profile)
-      )
-        continue;
-      let hold = row.target === "hold";
-      if (!hold) {
-        const expected = candidate(app, row.profile, row.revision);
-        if (
-          expected.gaps.length ||
-          fingerprint(row.plan) !== fingerprint(expected.plan)
-        ) {
-          legacyStale = true;
-          hold = true;
-        }
-      }
-      if (!hold)
-        config.zoho ??= {
-          name: "Zoho CPaaS",
-          senders: senders(app)
-            .filter((x) => !x.gaps.length)
-            .map((x) => x.slot),
-        };
-      config.overrides.push({
-        profile: row.profile,
-        use: hold ? "hold" : "zoho",
-      });
-    }
-  }
+  const legacyStale =
+    !saved && rehearsal(app) && (await legacyConfig(db, app, config));
   const pin = messagingPin(app);
   const revision = saved?.revision ?? 0;
   const stale = legacyStale || (!!saved && saved.policy !== pin);
@@ -234,9 +249,12 @@ export async function readProviders(
     });
   });
 }
-export function validateProviders(app: App, config: Configuration) {
+function validateConnection(
+  app: App,
+  config: Configuration,
+  seen: Set<string>,
+) {
   const list = app.messaging!.senders;
-  const seen = new Set<string>();
   if (config.zoho) {
     if (!app.zoho && !rehearsal(app)) throw new Denied(422, "zoho");
     for (const id of config.zoho.senders) {
@@ -248,6 +266,11 @@ export function validateProviders(app: App, config: Configuration) {
       seen.add(id);
     }
   }
+}
+export function validateProviders(app: App, config: Configuration) {
+  const list = app.messaging!.senders;
+  const seen = new Set<string>();
+  validateConnection(app, config, seen);
   for (const rule of config.overrides) {
     const key = rule.profile + "/" + (rule.slot ?? "");
     if (
@@ -307,7 +330,7 @@ export async function saveProviders(
       health.outdated ||
       before.revision !== c.revision ||
       before.baseline !== c.baseline ||
-      (!before.stale && fingerprint(before.config) === fingerprint(c.config))
+      (!before.stale && canonical(before.config) === canonical(c.config))
     )
       throw new Denied(409, "revision");
     const state = await policy(db, s);
