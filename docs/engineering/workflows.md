@@ -26,7 +26,7 @@ sequenceDiagram
     P->>A: Send with stable key and exact body
     A->>DB: Scope, lock, policy and intent lookup
     alt Same key, same fingerprint
-        DB-->>A: Existing redacted projection
+        DB-->>A: Original admission receipt
     else New authorized intent
         A->>DB: Quota, hold, encrypted payload, event and commit
         DB-->>A: Durable message ID
@@ -35,7 +35,7 @@ sequenceDiagram
         A-->>P: 4xx or 503
     end
     opt Existing or newly committed message
-        A-->>P: 202 with current revision
+        A-->>P: 202 with original recipient revisions
     end
     opt Eligible job due
         W->>DB: Check pause, expiry, suppression and route

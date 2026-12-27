@@ -94,7 +94,7 @@ def main():
     options = parser.parse_args()
     catalog = plan / "README.md"
     tests = (plan / "acceptance.md").read_text()
-    cases = set(re.findall(r"^\| (T\d{2}) \|", tests, re.M))
+    cases = set(re.findall(r"^\| (T\d{2,3}) \|", tests, re.M))
     require({f"T{n:02}" for n in range(1, 22)} <= cases, "Missing baseline acceptance scenario")
     tasks, linked, phases, indexes, records = set(), set(), {}, set(), set()
     gates = {"M2b": {"M1", "M2-07"}, "M2c": {"M0", "M1"}, "M3": {"M2", "M2b", "M2c"}, "M4d": {"M0","M2","M2b","M2c","M3"}, "M4": {"M2c", "M3","M4d"}}

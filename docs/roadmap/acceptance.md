@@ -507,3 +507,26 @@ The [field log](phases/04d-application-access/production.md#saha-geçişi) separ
 **27 Aralık 2026 · Codex · M4e-17 · `ab09902` sonrası.** T62–66, T70–78 ve T79–85 için [kalite taraması ve yeniden doğrulama](phases/04e-messaging/review-7.md#sonar-ab09902) aynı yerel ortamı ve kabul sınırlarını kullanır. `622be55` sonrasında alan adı örnekleri ve tutarlı API okumalarında kilidin bırakılması da bu kapsamdadır.
 
 **27 Aralık 2026 · Codex · M4e-16 · `b18a99d` sonrası.** T64–66, T70–71, T73–74, T76–77, T83–84 için [rehber incelemesi ve yerel kanıt](phases/04e-messaging/qualification.md#rehber-ve-bağlantı-incelemesi). Ürün tüketicisi, hedef ağ ve canlı teslimat kabulü açık.
+
+## M4f
+
+27 Aralık 2026 · Codex · [Görev, adım ve doğrulama kaydı](phases/04f-fleet/README.md). Bu tablo kabul koşullarını tanımlar. T77, T78 ve M4d-13 için saha kanıtını tekrar kullan, sentetik sonuçla kapatma.
+
+| Kimlik | Sınama | Beklenen sonuç |
+| --- | --- | --- |
+| T86 | Ürün, ortam ve iş yükü sınırı. Aynı arka uçta birden çok profil, anahtara bağlı yazma izni ve ortak olay sahibi | İzinsiz açık ve varsayılan profil reddedilir, ayrı API kimlikleri olan uygulamalar aynı Idempotency-Key değerini bağımsız kullanır |
+| T87 | 2, 5, 10 kapsam için ayrı süreç, havuz bütçesi, boşta ve karma yük ölçümü | Bellek, CPU, disk, bağlantı ve kimlik gecikmesi ölçülür. Komşu eklenirken mevcut işler sürer |
+| T88 | Panelde sahiplik, adres, profil, rota, yetkiler, eksikler, sürüm, gönderimsiz doğrulama ve aktivasyon | Yeniden açıldığında taslak ve geçmiş korunur. Eksik bağlantı veya eski sürüm canlı gösterilmez |
+| T89 | Birleşmiş sürüm için bağımsız ürün kararı. Paket, imaj, plan, şema, yedek ve sıra doğrulaması | Yanlış kapsam, eski karar ve yönetim imzası reddedilir. Kapalı kurulum ve geri alma sınanır |
+| T90 | Ürün VPN eşleri, özel DNS, güvenlik duvarı ve TCP yönlendirme planı | Yalnız eş ve doğru SNI erişir. Yönetim ağları ayrı kalır, geri alma yolu korunur |
+| T91 | Kapsamlı API yetkileri, süreli kasa ve TLS kimlikleri, yenileme, iptal ve geçiş | Yeni kimlikle doğrulama sonrası eski kimlik reddedilir. Kuyruk korunur, sırlar kayıt dışıdır |
+| T92 | Stockholm gönderici, DNS, hesap kapasitesi, geçici roller, geri bildirim ve maliyet | Her ürünün kendi hattı ve geri bildirim kanıtı gerekir. Eski kuyruklar korunur |
+| T93 | Doğrudan içerikte isteğe bağlı tür ve sürüm. Dönem, profil, sınıf, maliyet ve CSV | Sınıfsız ileti çalışır. Tür istek kimliğine dahildir. Kişisel veri ve sınırsız metrik etiketi üretilmez |
+| T94 | Kalıcı iptal niyeti, yarışlar, belirsizlik, saklama ve olay kurtarma | Kesin ret sonrası tekrar yok. Kabul ve belirsizlik korunur. Nesiller arası etkiler uzlaştırılır |
+| T95 | İsteğe bağlı tek alıcılı abonelik başlıkları ve taşıma yeteneği | Yalnız yapılandırılmış HTTPS ve iki başlık. Gerçek imza ve POST kanıtı canlı kapısıdır |
+| T96 | Yetkili kanıt sorgusu, sağlayıcı kabulü ve teslim zamanları | Varsayılan yanıtlar değişmez. Gecikmiş ve ters sıradaki olaylarda bilinmeyen değerler uydurulmaz |
+| T97 | İsteğe bağlı profil ve tür kotaları, ortak sağlayıcı kapasitesi ve öncelik | Kural yokken ölçüm sürer. Uyarı ve engel ayrıdır. Eşzamanlı işlemler sınırı aşmaz |
+| T98 | Uygulama sağlık ekranı, kullanım ve maliyet, kuyruk, süreler ve alarm kanıtı | Yetkisiz rapor görünmez. Bilinmeyen sağlık yeşil görünmez. Zaman ve uygulama filtresi korunur |
+| T99 | Saklama, el ile yedek, geri yükleme, kasa ve olay nesli geçişi | İptal, mükerrerlik, şikâyet ve engel korunur. Hedef kayıp süresi ve kurtarma süresi sınanır |
+| T100 | Anonim tüketici uyumluluğu ve yük | Katı v2 okuma, ayrı iptal ve olay tüketimi, iki kapsam, uzun deney |
+| T101 | Ürün bağımsız kılavuzlar | Tüm örnekler ve bağlantılar güncel, hata ve dönüş adımları sınanmış |

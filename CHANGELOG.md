@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 27 December 2026 · M4f
+
+- [Product fleet scope and acceptance](docs/roadmap/phases/04f-fleet/README.md) track six deliveries. No deployment or provider approval.
+
 ### 27 December 2026 · M4e-16 · Integration documentation
 
 - Aligned the [REST v2 guides](docs/integrations/README.md) and linked operating procedures with effective permissions, discovery output, publication checks, receipt retention, recovery and alert scope. The example keeps the public reference separate from the private idempotency key.

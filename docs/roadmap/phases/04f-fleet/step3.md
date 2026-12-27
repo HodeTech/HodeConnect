@@ -1,0 +1,21 @@
+# Adım 3 · API ve teslimat
+
+27 Aralık 2026 · Platform · [Takip](README.md) · [Entegrasyon](../../../integrations/README.md) · [Yayın](../../../engineering/delivery.md) · [Geri dönüş](../../../runbooks/recovery.md)
+
+## M4f-08 · T93
+
+Doğrudan içerikte isteğe bağlı tür ve sürüm. Dönem, profil, sınıf, maliyet ve CSV. Sınıfsız ileti çalışır. Tür istek kimliğine dahildir. Kişisel veri ve sınırsız metrik etiketi üretilmez.
+
+## M4f-09 · T94
+
+Kalıcı iptal niyeti, yarışlar, belirsizlik, saklama ve olay kurtarma. Kesin ret sonrası tekrar yok. Kabul ve belirsizlik korunur. Nesiller arası etkiler uzlaştırılır.
+
+## M4f-10 · T95
+
+İsteğe bağlı tek alıcılı abonelik başlıkları ve taşıma yeteneği. Yalnız yapılandırılmış HTTPS ve iki başlık. Gerçek imza ve POST kanıtı canlı kapısıdır.
+
+## M4f-11 · T96
+
+Yetkili kanıt sorgusu, sağlayıcı kabulü ve teslim zamanları. Varsayılan yanıtlar değişmez. Gecikmiş ve ters sıradaki olaylarda bilinmeyen değerler uydurulmaz.
+
+Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. Üretim yayını için yetki vermez.
