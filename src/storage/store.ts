@@ -28,7 +28,7 @@ import {
   type Position,
   type Deferred,
 } from "./dispatch.js";
-import { canHandOff, rehearsal, type Pin } from "../delivery/portability.js";
+import { blockedRoute, rehearsal, type Pin } from "../delivery/portability.js";
 import type { EvidenceBatch } from "../delivery/zoho/events.js";
 import { persistBatch } from "./webhook.js";
 import { persistFeedback } from "./feedback.js";
@@ -380,7 +380,7 @@ export class Store extends Transactions {
             [t.s, attempt],
           )
         ).rows[0]?.v2;
-        if (pin && (!pin.provider || !(await canHandOff(t, app, pin))))
+        if (pin && (!pin.provider || (await blockedRoute(t, app, pin))))
           throw new Problem(503, "unavailable");
       }
       const r = await findAttempt(t, attempt, true);

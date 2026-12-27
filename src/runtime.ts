@@ -48,6 +48,8 @@ type Mode = "api" | "worker" | "intake" | "all";
 type Monitoring = Awaited<ReturnType<typeof startDiagnostics>>;
 
 export function checkAssetMode(app: App, isolated: boolean, mode: Mode) {
+  if (app.messaging?.portability && (isolated || mode !== "all"))
+    throw new Error("Provider rehearsal requires combined local sink mode");
   if (app.messaging?.assets && (isolated || mode !== "all"))
     throw new Error("Asset scanning requires combined local sink mode");
 }

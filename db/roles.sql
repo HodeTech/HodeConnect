@@ -1,4 +1,4 @@
--- Apply after 013 to separately provisioned non-owner logins of these names.
+-- Apply after 014 to separately provisioned non-owner logins of these names.
 begin;
 grant select,insert(scope,request_hash,payload_hash,results) on hm_webhook to hm_inbox;
 grant select,insert on hm_submission,hm_design to hm_api;

@@ -49,7 +49,7 @@ export async function persistFeedback(
     await review(t, e.attemptId, "event");
     return "unmatched" as const;
   }
-  if (!(await bindReceipt(t, e.attemptId, route, e.receiptId))) {
+  if (!(await bindReceipt(t, e.attemptId, r, e.receiptId))) {
     if (r.released) await dispute(t, r, e.attemptId);
     return "unmatched" as const;
   }

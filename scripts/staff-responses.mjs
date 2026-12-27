@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { fullScope, staffRole } from "../dist/src/platform/plan.js";
-import { settings } from "../dist/src/messaging/settings.js";
+import { settings, slug } from "../dist/src/messaging/settings.js";
 import { rule } from "../dist/src/messaging/quota.js";
-import { comparison } from "../dist/src/staff/routes.js";
+import { comparison, routeChange } from "../dist/src/staff/routes.js";
 import { period } from "../dist/src/staff/usage.js";
 import { proposal } from "../dist/src/access/proposal.js";
 import { capacitySchema } from "../dist/src/access/capacity.js";
@@ -147,6 +147,8 @@ const audit = page({
         role,
         previous: maybe(role),
         membership: maybe(count),
+        profile: shape(slug),
+        target: shape(routeChange.shape.target),
         state: str,
         revision: count,
         phase: str,

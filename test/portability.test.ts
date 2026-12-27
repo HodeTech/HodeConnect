@@ -9,6 +9,8 @@ import {
   digest,
 } from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
+import { checkAssetMode } from "../src/runtime.js";
+import { applyRules } from "../src/staff/usage.js";
 import { snapshot } from "../src/observability/diagnostics.js";
 import { Store } from "../src/storage/store.js";
 import { permitted } from "../src/platform/plan.js";
@@ -31,10 +33,16 @@ const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
 after(async () => {
   await Promise.all([combined, reports, operator].map((p) => p.end()));
 });
-const from = "service@example.org";
+const from = "service@example.org",
+  second = "other@example.org";
 const content = { subject: "Fatura", text: "İstanbul · 試験" };
 const request = { to: [{ address: "reader@example.org" }], content };
-async function setup(t: TestContext, id = "a", copies = false) {
+async function setup(
+  t: TestContext,
+  id = "a",
+  copies = false,
+  sharedSafety = false,
+) {
   const app = registry([
     {
       organization: "p-" + digest(t.name).slice(0, 12),
@@ -43,7 +51,8 @@ async function setup(t: TestContext, id = "a", copies = false) {
       environment: "development",
       enabled: true,
       route: { type: "sink" },
-      from: { billing: from },
+      sharedSafety,
+      from: { billing: from, alerts: second },
       messaging: {
         portability: true,
         revision: 1,
@@ -54,8 +63,8 @@ async function setup(t: TestContext, id = "a", copies = false) {
         defaultProfile: "receipts",
         senders: ["receipts", "other"].map((profile) => ({
           profile,
-          address: from,
-          transport: "billing",
+          address: profile === "other" ? second : from,
+          transport: profile === "other" ? "alerts" : "billing",
           class: "transactional",
         })),
       },
@@ -84,11 +93,12 @@ async function setup(t: TestContext, id = "a", copies = false) {
     target: Target,
     prior?: Awaited<ReturnType<typeof check>>,
     operation = randomUUID(),
+    active = app,
   ) {
     const { profile, revision, candidate } = prior ?? (await check());
     return changeRoute(
       operator,
-      app,
+      active,
       {
         action: "routeChange",
         confirm: scope(app),
@@ -118,7 +128,7 @@ async function setup(t: TestContext, id = "a", copies = false) {
   const receive = (input: unknown) => {
     const batch = verifyBatch(
       signed(input, key, now),
-      { agent, senders: [from] },
+      { agent, senders: [from, second] },
       { current: key },
       now,
     );
@@ -423,4 +433,123 @@ test("M5-02 | overdue delivery reaches the alert inputs and prevents both new wo
   assert.equal((await a.check()).delayed, false);
   await a.deliver(next);
   await a.change("zoho-test");
+});
+
+test("M5-03 | replay survives registry refresh while stale staff cannot release a hold", async (t) => {
+  const a = await setup(t);
+  const before = await a.check(),
+    op = randomUUID();
+  await a.change("zoho-test", before, op);
+  const next = registry([
+    { ...a.app, messaging: { ...a.app.messaging, revision: 2 } },
+  ])[0]!;
+  await a.store.ready(next);
+  assert.ok((await a.check()).outdated);
+  const updated = await compareRoutes(reports, next, "receipts");
+  assert.ok(updated.stale && !updated.outdated);
+  assert.deepEqual(await a.change("zoho-test", before, op, next), {
+    revision: 1,
+  });
+  await assert.rejects(a.change("sink"), { status: 409 });
+  await a.change("hold", updated, randomUUID(), next);
+  await assert.rejects(a.change("sink"), { status: 409 });
+  await a.change(
+    "zoho-test",
+    await compareRoutes(reports, next, "receipts"),
+    randomUUID(),
+    next,
+  );
+  assert.ok(!(await compareRoutes(reports, next, "receipts")).stale);
+  for (const mode of ["api", "worker", "intake"] as const)
+    assert.throws(() => checkAssetMode(a.app, false, mode), /combined/);
+  assert.throws(() => checkAssetMode(a.app, true, "all"), /combined/);
+});
+test("M5-03 | untargeted dispatch skips an entire held profile", async (t) => {
+  const a = await setup(t);
+  for (let i = 0; i < 20; i++) await a.submit();
+  await a.change("hold");
+  a.advance(100);
+  const id = await a.submit({ ...request, sender: { profile: "other" } });
+  assert.equal(await dispatch(a.store, a.app, new Sink()), true);
+  assert.equal((await a.store.get(a.c, id)).state, "delivered");
+});
+test("M5-01 | escaped JSON drives both the admission ceiling and settled amount", async (t) => {
+  const a = await setup(t);
+  await a.change("zoho-test");
+  const body = { ...request, content: { ...content, text: '"'.repeat(12000) } };
+  const rule = {
+    id: "wire",
+    mode: "enforce",
+    measure: "micros",
+    period: { seconds: 60 },
+    direct: true,
+  } as const;
+  await applyRules(operator, scope(a.app), "lab", 0, [{ ...rule, limit: 123 }]);
+  await assert.rejects(a.submit(body), {
+    status: 422,
+    code: "quota_request_too_large",
+  });
+  await applyRules(operator, scope(a.app), "lab", 1, [{ ...rule, limit: 124 }]);
+  await a.deliver(await a.submit(body));
+  assert.equal((await a.check()).totals[0]!.debit, "124");
+});
+test("M5-02 | receipt collision across senders cannot roll back valid siblings", async (t) => {
+  const a = await setup(t);
+  await a.change("zoho-test");
+  await a.change("zoho-test", await a.check("other"));
+  const first = await a.claim(await a.submit()),
+    other = await a.claim(
+      await a.submit({ ...request, sender: { profile: "other" } }),
+    );
+  const last = await a.claim(await a.submit());
+  const group = envelope(first, "delivered", "collision", a.agent);
+  group.event_message.push(
+    ...envelope(other, "delivered", "collision", a.agent).event_message,
+    ...envelope(last, "delivered", "ok", a.agent).event_message,
+  );
+  assert.deepEqual(await a.receive(group), ["fresh", "unmatched", "fresh"]);
+  await a.store.settle(a.app, other, {
+    outcome: "accepted",
+    receiptId: "collision",
+  });
+  const row = (await a.check("other")).totals[0]!;
+  assert.equal(row.accepted, 0);
+  assert.equal(row.disputed, 1);
+  assert.equal((await a.check()).totals[0]!.accepted, 2);
+});
+test("M5-02 | disputed delivery stays visible and shared suppression batches settle in either order", async (t) => {
+  const a = await setup(t);
+  await a.change("zoho-test");
+  const mail = await a.claim(await a.submit());
+  await a.store.settle(a.app, mail, {
+    outcome: "not_accepted",
+    reason: "policy",
+  });
+  await a.receive(envelope(mail, "delivered", "late", a.agent));
+  assert.equal((await a.check()).totals[0]!.disputed, 1);
+  const b = await setup(t, "b", false, true),
+    c = await setup(t, "c", false, true);
+  const batches = await Promise.all(
+    [b, c].map(async (x) => {
+      await x.change("zoho-test");
+      const jobs = [];
+      for (const address of ["one@example.org", "two@example.org"])
+        jobs.push(
+          await x.claim(await x.submit({ ...request, to: [{ address }] })),
+        );
+      if (x === c) jobs.reverse();
+      const batch = envelope(jobs[0], "hardbounce", "first", x.agent);
+      batch.event_message.push(
+        ...envelope(jobs[1], "hardbounce", "second", x.agent).event_message,
+      );
+      return batch;
+    }),
+  );
+  assert.deepEqual(
+    await Promise.all([b.receive(batches[0]), c.receive(batches[1])]),
+    [
+      ["fresh", "fresh"],
+      ["fresh", "fresh"],
+    ],
+  );
 });

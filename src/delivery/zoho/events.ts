@@ -82,7 +82,7 @@ export function signingKeys(input: Rotation): Rotation {
 const hash = (input: Uint8Array | string) =>
   createHash("sha256").update(input).digest("hex");
 export const sourceFor = (agent: string, from: string) =>
-  hash(JSON.stringify(["zoho", agent, from]));
+  "zoho:" + hash(agent) + ":" + hash(JSON.stringify([agent, from]));
 function signature(value: string, now: number) {
   if (value.length > 160 || !Number.isSafeInteger(now)) return;
   const fields = new Map<string, string>();

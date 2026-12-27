@@ -1466,9 +1466,15 @@ async function directory(name) {
               "name",
               el(
                 "small",
-                x.target +
+                (x.action === "routeChange"
+                  ? x.details.profile + " · " + x.target
+                  : x.target) +
                   " · r" +
-                  (x.prior ?? "—") +
+                  (x.prior ??
+                    (x.action === "routeChange"
+                      ? x.details.revision
+                      : undefined) ??
+                    "—") +
                   " → r" +
                   (x.revision ?? "—"),
               ),

@@ -577,6 +577,6 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 
 ## M5 yerel kanıtı
 
-27 Aralık 2026 · Codex · M5-01 ve M5-02 · T102 ve T103 için [taşıma ve imza testleri](phases/05-portability/implementation.md) yerelde geçti. Gerçek sağlayıcı onayı verilmedi.
+27 Aralık 2026 · Codex · M5-01 ve M5-02 · T102 ve T103 için [taşıma ve imza testleri](phases/05-portability/implementation.md) yerelde geçti. Gerçek sağlayıcı onayı verilmedi. [İlk inceleme](phases/05-portability/implementation.md) sonrasında ortak engel, ücret sınırı ve iki farklı göndericide makbuz çakışması sınandı.
 
 27 Aralık 2026 · Codex · M5-01…03 · T06–T08, T10, T15, T18–T19, T84, T92, T102–T104. [İki kapsamlı PostgreSQL provasında](../../test/portability.test.ts) aynı v2 içerik iki adaptörden geçirildi. Kalıcı makbuz, geç şikâyet, engel, mükerrer bildirim, eksik geri bildirimde durma, ücreti bir kez kaydetme ve eski rota ile dönüş doğrulandı. [Tarayıcı](../../scripts/portal-check.mjs) seçili profili ileri ve geri taşıdı. [Kapsam ve sınırlar](phases/05-portability/implementation.md) gerçek hesap, imza, fatura, ağ geçidi, yük ve bağımsız işletim onayını açık bırakır.

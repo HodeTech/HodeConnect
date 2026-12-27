@@ -50,13 +50,23 @@ export function estimate(
 export async function bindReceipt(
   t: Tx,
   attempt: string,
-  route: string,
+  message: { id: string; route: string; evidence_route: string | null },
   receipt: string,
 ) {
+  // The original message constraint spans senders on a single route. Catch
+  // conflicts before a row update could abort a whole signed batch.
+  const source = message.evidence_route ?? message.route;
+  // Match evidence by Agent AND sender, but reserve a receipt once per Agent.
+  const route = source.startsWith("zoho:")
+    ? source.slice(0, source.lastIndexOf(":"))
+    : source;
   const args = [t.s, attempt, route, digest(receipt)];
   const insert = await t.db.query(
-    "insert into hm_attempt_receipt(scope,attempt,route,receipt_hash) values($1,$2,$3,$4) on conflict do nothing",
-    args,
+    `insert into hm_attempt_receipt(scope,attempt,route,receipt_hash)
+     select $1,$2,$3,$4 where not exists(
+       select from hm_message where scope=$1 and route=$5 and receipt=$6 and id<>$7
+     ) on conflict do nothing`,
+    [...args, message.route, receipt, message.id],
   );
   if (insert.rowCount) return true;
   const known = await t.db.query(

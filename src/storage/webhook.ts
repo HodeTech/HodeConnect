@@ -23,7 +23,23 @@ export async function persistBatch(
     "fresh" | "duplicate" | "invalid" | "conflict" | "unmatched"
   )[] = [];
   if (prior.rowCount) results.push("conflict" as const);
-  else
+  else {
+    // Match the admission lock order across scopes. Lock every affected
+    // safety tag before the first item can settle a shared capacity pool.
+    const restrictions = items.flatMap((f) =>
+      f && (f.kind === "hard_bounce" || f.kind === "complaint")
+        ? [f.attemptId]
+        : [],
+    );
+    if (app.sharedSafety && restrictions.length)
+      await db.query(
+        `with ordered as materialized (
+        select distinct unnest(m.safety_tags) tag from hm_message m
+        join hm_ledger l on l.scope=m.scope and l.message_id=m.id
+        where l.scope=$1 and l.attempt=any($2::text[]) order by 1
+      ) select public.hm_safety(array[tag],false) from ordered`,
+        [s, restrictions],
+      );
     for (const fact of items) {
       results.push(
         fact
@@ -31,6 +47,7 @@ export async function persistBatch(
           : ("invalid" as const),
       );
     }
+  }
   await db.query(
     "insert into hm_webhook(scope,request_hash,payload_hash,results) values($1,$2,$3,$4)",
     [s, requestHash, payloadHash, results],

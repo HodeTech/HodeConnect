@@ -41,7 +41,7 @@ function digest(app: App) {
     )
   );
 }
-function messagingPin(app: App) {
+export function messagingPin(app: App) {
   return app.messaging
     ? (policies.get(app) ??
         fingerprint([app.route, app.messaging, !!app.catalog]))

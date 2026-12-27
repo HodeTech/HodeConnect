@@ -986,7 +986,11 @@ export async function applications(ui, user, controls, navigate, appView) {
           ],
           [
             t("Rezervasyon / tüketim", "Reserved / spent"),
-            row.held + " / " + row.debit + " " + price,
+            row.disputed
+              ? t("Mutabakat bekliyor", "Reconciliation required") +
+                " · " +
+                row.disputed
+              : row.held + " / " + row.debit + " " + price,
           ],
         ];
         return box(
@@ -995,6 +999,10 @@ export async function applications(ui, user, controls, navigate, appView) {
           box("app-grid", ...metrics.map(([name, value]) => fact(name, value))),
         );
       }
+      const refresh = button(
+        t("Rotaları karşılaştır", "Compare routes"),
+        compare,
+      );
       async function compare() {
         const profile = selector.value;
         result.replaceChildren();
@@ -1015,6 +1023,10 @@ export async function applications(ui, user, controls, navigate, appView) {
               labels[active] + " · v" + revision,
             ),
             fact(t("Sonraki sürüm", "Next revision"), "v" + (revision + 1)),
+            fact(
+              t("Son değişiklik", "Last change"),
+              check.changedAt ? time(check.changedAt) : "—",
+            ),
             fact(
               t("Ortak kapasite", "Shared capacity"),
               check.second + " / s · " + check.day + " / 24 h",
@@ -1081,6 +1093,40 @@ export async function applications(ui, user, controls, navigate, appView) {
               "attention",
             ),
           );
+        if (check.stale)
+          result.append(
+            el(
+              "p",
+              t(
+                "Etkin rota eski ayarlara bağlı. Gönderim kapalı. Profili bekletin ve güncel ayarlarla yeniden karşılaştırın.",
+                "The active route uses outdated settings. Sending is blocked. Hold the profile and compare with current settings.",
+              ),
+              "attention",
+            ),
+          );
+        if (
+          check.outdated ||
+          status.paused ||
+          status.stopped ||
+          !status.enabled
+        ) {
+          result.append(
+            el(
+              "p",
+              check.outdated
+                ? t(
+                    "Panel ayarları güncel değil. Uygulama kaydını eşitleyin.",
+                    "Panel settings are outdated. Synchronize the application registry.",
+                  )
+                : t(
+                    "Uygulama durduruldu. Rota değişikliği kapalı.",
+                    "Application paused or stopped. Route changes are disabled.",
+                  ),
+              "attention",
+            ),
+          );
+          return;
+        }
         if (user.readonly) return;
         const actions = box("row");
         function offer(target, title) {
@@ -1117,14 +1163,36 @@ export async function applications(ui, user, controls, navigate, appView) {
                   target,
                 });
                 result.replaceChildren();
-                notice(
+                const message =
                   t("Profil rotası kaydedildi", "Profile route saved") +
-                    " · " +
-                    profile +
-                    " · v" +
-                    saved.revision,
-                );
-                await compare();
+                  " · " +
+                  profile +
+                  " · v" +
+                  saved.revision;
+                notice(message);
+                refresh.focus();
+                try {
+                  await compare();
+                } catch (error) {
+                  if (
+                    error.status === 401 ||
+                    error.status === 403 ||
+                    !refresh.isConnected
+                  )
+                    throw error;
+                  result.replaceChildren(
+                    el(
+                      "p",
+                      message +
+                        ". " +
+                        t(
+                          "Güncel durum okunamadı. Yeniden karşılaştırın.",
+                          "Unable to read current status. Compare again.",
+                        ),
+                      "attention",
+                    ),
+                  );
+                }
               },
               target === "hold" ? "danger" : "secondary",
             ),
@@ -1148,12 +1216,7 @@ export async function applications(ui, user, controls, navigate, appView) {
             "Only the selected profile is affected. No real mail is sent. Comparing reads records without changing settings.",
           ),
         ),
-        box(
-          "row",
-          el("strong", label),
-          selector,
-          button(t("Rotaları karşılaştır", "Compare routes"), compare),
-        ),
+        box("row", el("strong", label), selector, refresh),
         result,
       );
     }

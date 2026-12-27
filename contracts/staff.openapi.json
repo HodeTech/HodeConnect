@@ -4497,6 +4497,18 @@
                         }
                       ]
                     },
+                    "profile": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "sink",
+                        "zoho-test",
+                        "hold"
+                      ]
+                    },
                     "state": {
                       "type": "string"
                     },
@@ -5850,6 +5862,12 @@
           "delayed": {
             "type": "boolean"
           },
+          "stale": {
+            "type": "boolean"
+          },
+          "outdated": {
+            "type": "boolean"
+          },
           "totals": {
             "type": "array",
             "items": {
@@ -5884,6 +5902,11 @@
                   "maximum": 9007199254740991
                 },
                 "bounces": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "disputed": {
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
@@ -5930,6 +5953,7 @@
                 "delivered",
                 "complaints",
                 "bounces",
+                "disputed",
                 "attempts",
                 "accepted",
                 "held",
@@ -5955,6 +5979,8 @@
           "checkedAt",
           "quarantine",
           "delayed",
+          "stale",
+          "outdated",
           "totals"
         ],
         "additionalProperties": false

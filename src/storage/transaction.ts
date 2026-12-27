@@ -427,11 +427,7 @@ export class Transactions {
       await this.run(app, (t) => bound(t.db, app), true);
   }
   async ready(app: App, initializeOnly = false) {
-    if (
-      app.messaging?.portability &&
-      this.deployment &&
-      this.deployment.role !== "intake"
-    )
+    if (app.messaging?.portability && this.deployment)
       throw new Error("Provider rehearsal requires combined delivery");
     await this.run(
       app,

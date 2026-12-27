@@ -1,4 +1,9 @@
-import { canHandOff, type Pin } from "../delivery/portability.js";
+import {
+  blockedRoute,
+  candidate,
+  zohoBytes,
+  type Pin,
+} from "../delivery/portability.js";
 import {
   capacity,
   findAttempt,
@@ -82,11 +87,14 @@ export async function claim(
 ) {
   const r = await nextJob(t, app, vault, clock, skipped, target, after);
   if (!r) return;
-  if (r.v2?.provider && !(await canHandOff(t, app, r.v2 as Pin)))
-    return {
-      position: { priority: r.priority, due: r.order_due, id: r.id },
-      deferred: { dimension: {}, id: r.id },
-    };
+  if (r.v2?.provider) {
+    const dimension = await blockedRoute(t, app, r.v2 as Pin);
+    if (dimension)
+      return {
+        position: { priority: r.priority, due: r.order_due, id: r.id },
+        deferred: { dimension },
+      };
+  }
   if (
     r.v2 &&
     ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
@@ -382,7 +390,11 @@ async function reserveMail(
   clock: () => number,
   attempt: string,
 ) {
-  const bytes = encodedBytes(mail);
+  let bytes = encodedBytes(mail);
+  if (r.v2?.provider === "zoho-test") {
+    const { route } = candidate(app, r.v2.senderProfile!, r.v2.routeRevision!);
+    bytes = Math.max(bytes, zohoBytes(mail, route, +t.now));
+  }
   if (bytes > Math.min(maxBytes, features.maxEncodedBytes)) {
     await move(t, r, "failed", "policy");
     return { revoked: true };
@@ -485,12 +497,7 @@ async function settledAttempt(t: Tx, attempt: string, result: DispatchResult) {
   if (!r) return;
   if (
     result.outcome === "accepted" &&
-    !(await bindReceipt(
-      t,
-      attempt,
-      r.evidence_route ?? r.route,
-      result.receiptId,
-    ))
+    !(await bindReceipt(t, attempt, r, result.receiptId))
   ) {
     if (r.released) await dispute(t, r, attempt);
     return;

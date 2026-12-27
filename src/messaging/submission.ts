@@ -247,9 +247,12 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
       extraTo: shared ? q.to.slice(1).map(box) : [],
     },
   };
-  const bytes = measureBatch(base, all, q);
+  const mimeBytes = measureBatch(base, all, q);
+  const choice = await selectRoute(t, c.app, sender.profile, base, all);
+  const bytes = Math.max(mimeBytes, choice?.wireBytes ?? 0);
   const plan = capacity(c.app, sender.address);
   return {
+    choice,
     maxCost: plan ? estimate(plan.tariff, bytes) : 0,
     due,
     end,
@@ -407,8 +410,8 @@ export async function submitV2(
     all,
     selection,
     maxCost,
+    choice,
   } = await prepare(t, c, vault, q);
-  const choice = await selectRoute(t, app, sender.profile, base, all);
   if (!key) return { valid: true, selection, recipientCount: all.length };
   const id = opaque("sub"),
     route = routePin(app, vault);

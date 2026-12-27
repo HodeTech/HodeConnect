@@ -112,7 +112,7 @@ export async function selectRoute(
     routeRevision: current?.revision ?? 0,
     senderProfile: profile,
   };
-  if (!current || pin.provider === "sink") return { pin };
+  if (!current || pin.provider === "sink") return { pin, wireBytes: 0 };
   const { route, plan, gaps } = candidate(app, profile, current.revision);
   if (
     gaps.length ||
@@ -120,22 +120,36 @@ export async function selectRoute(
     (await feedbackDelayed(t))
   )
     throw new Problem(503, "unavailable");
+  let wireBytes = 0;
   for (const { to } of all) {
-    if (!composeZoho({ ...base, attemptId: opaque("att"), to }, route, +t.now))
-      throw new Problem(413, "oversized");
+    wireBytes = Math.max(
+      wireBytes,
+      zohoBytes({ ...base, attemptId: opaque("att"), to }, route, +t.now),
+    );
+    if (!Number.isFinite(wireBytes)) throw new Problem(413, "oversized");
   }
-  return { pin, source: sourceFor(route.agent, base.from.address) };
+  return { pin, wireBytes, source: sourceFor(route.agent, base.from.address) };
+}
+export function zohoBytes(
+  mail: RenderedMail,
+  route: ReturnType<typeof candidate>["route"],
+  now: number,
+) {
+  const body = composeZoho(mail, route, now);
+  return body ? Buffer.byteLength(body) : Infinity;
 }
 
 // Per-profile holds stop old and new work. A changed target alone is never a
 // reason to redirect the queue. Missing feedback blocks just the affected Agent.
-export async function canHandOff(t: Tx, app: App, pin: Pin) {
-  if (!rehearsal(app) || t.epoch !== undefined) return false;
-  const latest = await head(t.db, t.s, pin.senderProfile);
-  if (latest?.target === "hold" || (latest?.revision ?? 0) < pin.routeRevision)
-    return false;
-  if (pin.provider === "sink") return true;
-  if (pin.provider !== "zoho-test" || !pin.routeRevision) return false;
+export async function blockedRoute(t: Tx, app: App, pin: Pin) {
+  const { senderProfile, provider, routeRevision } = pin;
+  const revision = { senderProfile, provider, routeRevision };
+  if (!rehearsal(app) || t.epoch !== undefined) return { provider };
+  const latest = await head(t.db, t.s, senderProfile);
+  if (latest?.target === "hold") return { senderProfile };
+  if ((latest?.revision ?? 0) < routeRevision) return revision;
+  if (provider === "sink") return;
+  if (provider !== "zoho-test" || !routeRevision) return revision;
   const { plan, gaps } = candidate(app, pin.senderProfile, pin.routeRevision);
   const stored = (
     await t.db.query(
@@ -143,9 +157,6 @@ export async function canHandOff(t: Tx, app: App, pin: Pin) {
       [t.s, pin.senderProfile, pin.routeRevision],
     )
   ).rows[0];
-  return (
-    !gaps.length &&
-    isDeepStrictEqual(stored?.plan, plan) &&
-    !(await feedbackDelayed(t))
-  );
+  if (gaps.length || !isDeepStrictEqual(stored?.plan, plan)) return revision;
+  if (await feedbackDelayed(t)) return { provider };
 }

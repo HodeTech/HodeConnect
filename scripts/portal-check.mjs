@@ -1041,8 +1041,22 @@ async function run() {
         ["Profili beklet", "Beklemede · v2"],
         ["Yerel alıcıya dön", "Yerel alıcı · v3"],
       ]) {
+        const dropped = name === "Profili beklet";
+        const fail = async (route) => {
+          if (route.request().postDataJSON().command.action === "routeCheck")
+            return route.fulfill({ status: 503, json: {} });
+          return route.fallback();
+        };
+        if (dropped) await admin.route("**/staff/v1/command", fail);
         await admin.getByRole("button", { name, exact: true }).click();
         await confirmAdmin();
+        if (dropped) {
+          await admin
+            .getByText(/receipts · v2.*Güncel durum okunamadı/)
+            .waitFor();
+          await admin.unroute("**/staff/v1/command", fail);
+          await click(admin, "Rotaları karşılaştır");
+        }
         await admin.getByText(expected, { exact: true }).waitFor();
       }
       await admin.setViewportSize({ width: 390, height: 844 });
@@ -1053,6 +1067,11 @@ async function run() {
         false,
       );
       await admin.setViewportSize({ width: 1440, height: 900 });
+      await admin.locator('nav [data-name="audit"]').click();
+      await admin
+        .getByText("receipts · sink · r2 → r3", { exact: true })
+        .first()
+        .waitFor();
     }
     await checkRoutes();
     async function checkApplications() {

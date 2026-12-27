@@ -6,6 +6,7 @@ import { candidate, head, rehearsal } from "../delivery/portability.js";
 import { slug } from "../messaging/settings.js";
 import { fingerprint, fullScope } from "../platform/plan.js";
 import { Denied, reason } from "./common.js";
+import { messagingPin } from "../storage/catalog.js";
 import { scoped } from "./usage.js";
 
 export const routeCheck = z.strictObject({
@@ -41,6 +42,8 @@ export const comparison = z.strictObject({
   checkedAt: z.iso.datetime(),
   quarantine: z.int(),
   delayed: z.boolean(),
+  stale: z.boolean(),
+  outdated: z.boolean(),
   totals: z.array(
     z.strictObject({
       provider: z.string(),
@@ -50,6 +53,7 @@ export const comparison = z.strictObject({
       delivered: z.int(),
       complaints: z.int(),
       bounces: z.int(),
+      disputed: z.int(),
       attempts: z.int(),
       accepted: z.int(),
       held: z.string(),
@@ -73,7 +77,7 @@ export async function compareRoutes(pool: Pool, app: App, profile: string) {
   return scoped(pool, s, true, async (db) => {
     const current = (
       await db.query(
-        "select revision,target,recorded from hm_route where scope=$1 and profile=$2 order by revision desc limit 1",
+        "select revision,target,recorded,plan from hm_route where scope=$1 and profile=$2 order by revision desc limit 1",
         [s, profile],
       )
     ).rows[0];
@@ -87,13 +91,15 @@ export async function compareRoutes(pool: Pool, app: App, profile: string) {
     count(*) filter(where m.state='unknown')::int unknown,
     count(*) filter(where e.delivered is not null)::int delivered,
     count(*) filter(where e.complaint)::int complaints,count(*) filter(where e.bounce)::int bounces,
+    count(*) filter(where l.disputed or (l.accepted=0 and (e.delivered is not null or e.complaint or e.bounce or m.state in ('delivered','bounced','complained'))))::int disputed,
     sum(l.attempts)::int attempts,sum(l.accepted)::int accepted,coalesce(sum(l.held),0)::text held,coalesce(sum(l.debit),0)::text debit,
     greatest(0,extract(epoch from statement_timestamp()-min(x.changed) filter(where m.state in ('unknown','submitted','delayed'))))::int oldest,
     round(avg(extract(epoch from e.delivered-l.first)*1000) filter(where e.delivered>=l.first))::float8 latency
     from hm_usage_message m join hm_message x using(scope,id)
     cross join lateral(select count(*) attempts,count(*) filter(where outcome='debit') accepted,min(created) first,
     sum(micros) filter(where outcome is null) held,sum(micros) filter(where outcome='debit') debit
-    from hm_ledger where scope=m.scope and message_id=m.id) l
+    ,bool_or(exists(select from hm_review r where r.scope=a.scope and r.attempt=a.attempt)) disputed
+    from hm_ledger a where a.scope=m.scope and a.message_id=m.id) l
     cross join lateral(select min(received_at) filter(where kind='delivered') delivered,bool_or(kind='complaint') complaint,
     bool_or(kind in ('hard_bounce','soft_bounce')) bounce from hm_evidence where scope=m.scope and message_id=m.id)e
     where m.scope=$1 and m.v2->>'senderProfile'=$2 and m.v2?'provider'
@@ -105,7 +111,7 @@ export async function compareRoutes(pool: Pool, app: App, profile: string) {
       await db.query(
         `select statement_timestamp() checked,
     (select count(*)::int from hm_webhook where scope=$1 and results && array['invalid','unmatched','conflict']) quarantine,
-    delayed from hm_route_health`,
+    delayed,policy_pin from hm_route_health`,
         [s],
       )
     ).rows[0];
@@ -122,6 +128,11 @@ export async function compareRoutes(pool: Pool, app: App, profile: string) {
       changedAt: current?.recorded.toISOString() ?? null,
       checkedAt: status.checked.toISOString(),
       delayed: status.delayed,
+      outdated: status.policy_pin !== messagingPin(app),
+      stale:
+        current?.target === "zoho-test" &&
+        fingerprint(current.plan) !==
+          fingerprint(candidate(app, profile, revision).plan),
       quarantine: status.quarantine,
       totals,
     });
@@ -135,13 +146,11 @@ export async function changeRoute(
   actor: string,
   operation: string,
 ) {
-  available(app, c.profile);
+  if (!rehearsal(app)) throw new Denied();
   const s = scope(app);
   if (c.confirm !== s) throw new Denied();
   return scoped(pool, s, false, async (db) => {
     await db.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [s]);
-    const { plan, gaps } = candidate(app, c.profile, c.revision + 1);
-    if (c.candidate !== fingerprint(plan)) throw new Denied(409, "revision");
     const done = (
       await db.query(
         "select profile,revision,target,plan,actor from hm_route where scope=$1 and operation=$2",
@@ -159,6 +168,16 @@ export async function changeRoute(
         throw new Denied(409);
       return { revision: done.revision as number };
     }
+    available(app, c.profile);
+    const { plan, gaps } = candidate(app, c.profile, c.revision + 1);
+    const health = (
+      await db.query("select delayed,policy_pin from hm_route_health")
+    ).rows[0];
+    if (
+      health?.policy_pin !== messagingPin(app) ||
+      c.candidate !== fingerprint(plan)
+    )
+      throw new Denied(409, "revision");
     const current = await head(db, s, c.profile);
     if (
       (current?.revision ?? 0) !== c.revision ||
@@ -168,11 +187,7 @@ export async function changeRoute(
     const state = await policy(db, s);
     if (!app.enabled || state.paused || state.stopped) throw new Denied(423);
     if (c.target === "zoho-test" && gaps.length) throw new Denied(422, "route");
-    if (
-      c.target === "zoho-test" &&
-      (await db.query("select delayed from hm_route_health")).rows[0]
-        ?.delayed !== false
-    )
+    if (c.target === "zoho-test" && health.delayed !== false)
       throw new Denied(423);
     await db.query(
       "insert into hm_route(scope,profile,revision,target,plan,actor,operation) values($1,$2,$3,$4,$5,$6,$7)",

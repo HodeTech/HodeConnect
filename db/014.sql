@@ -32,7 +32,7 @@ create view public.hm_route_health with (security_barrier=true) as
    where scope=current_setting('hodeconnect.scope',true)
    and v2->>'provider'='zoho-test' and state in ('submitted','unknown','delayed')
    and changed<=statement_timestamp()-case when state='unknown' then interval '120 seconds' else interval '300 seconds' end
- ) as delayed;
+ ) as delayed, (select messaging_pin from public.hm_stream where scope=current_setting('hodeconnect.scope',true)) as policy_pin;
 do $$
 declare n text;
 begin
