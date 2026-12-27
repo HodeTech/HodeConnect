@@ -4,6 +4,8 @@ import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { readFileSync } from "node:fs";
 import { fingerprint, validatePlan } from "../dist/src/platform/plan.js";
+import { portfolio } from "../dist/src/platform/portfolio.js";
+import { enrollOwner } from "./enroll.mjs";
 import { files, migrationCount, migrations } from "./migrations.mjs";
 const { sql, checksum, bundle } = migrations((name) =>
   readFileSync(name, "utf8"),
@@ -200,8 +202,10 @@ export async function verifyOwner(db, plan) {
       identity.isolated,
   );
 }
-export async function deploy(db, value, input, trust, supervise) {
+export async function deploy(db, value, input, trust, supervise, products) {
   const plan = validatePlan(value);
+  const group = plan.products ? portfolio(plan, products) : undefined;
+  requireState(!!group === (products !== undefined));
   const d = authorize(plan, input, trust);
   const windowAvailable = () =>
     requireState(Date.parse(d.expires) - Date.now() > 900000);
@@ -239,7 +243,20 @@ export async function deploy(db, value, input, trust, supervise) {
       check();
       if (pending) await pendingLock();
       if (phase !== "freeze") windowAvailable();
-      if (phase === "panel") await directory();
+      if (phase === "panel") {
+        await directory();
+        if (group)
+          await transaction(db, async () => {
+            await pendingLock();
+            check();
+            await enrollOwner(
+              db,
+              plan,
+              group.plan.entries.map((e) => e.scope),
+              d.operation,
+            );
+          });
+      }
       await supervise(phase, d, plan);
       if (pending) await pendingLock();
       check();
@@ -270,8 +287,8 @@ export async function deploy(db, value, input, trust, supervise) {
     });
     for (const phase of [
       "verify",
-      ...(plan.route === "management" ? [] : ["api"]),
-      ...(plan.route.startsWith("ses-") ? ["feedback"] : []),
+      ...(plan.route === "management" && !group ? [] : ["api"]),
+      ...(group || plan.route.startsWith("ses-") ? ["feedback"] : []),
       "paused",
       "directory",
       "panel",

@@ -193,3 +193,5 @@ Mesaj kabulü, durum, iptal ve olay akışı için platformun ayrı bir `active`
 | Keşif başarılı, gönderim kapalı | `check` veya `active` kipini, duraklatma kaydını, rota ve bütçe onayını, ürün bayrağını kontrol et. Canlı test gönderimiyle tanı yapma |
 
 Destek talebine ortam, UTC zaman, işlem, hata sınıfı ve varsa `requestId` ekle. Özel anahtar, belirteç, ağ yapılandırma dosyası veya ileti gövdesi ekleme. [Ürün rehberindeki kabul listesine](product.md) dön.
+
+Kimlik yenilemesinde [geçiş sırasını](../runbooks/private.md) izleyin. Denetim moduna geçmeden önce kendi çıkış kuyruğunuzu duraklatın. Her işlem kimliğini ayrı sınayın. Uygulama iptal kararlarını yenileme sırasında da kalıcı saklar.

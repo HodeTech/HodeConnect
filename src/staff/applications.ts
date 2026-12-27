@@ -116,9 +116,16 @@ export function validatePolicy(
   spec: z.infer<typeof proposal>,
   installed: boolean,
   access: Access,
+  submit = true,
 ) {
   const inv = inventory(app, access);
-  if (installed && spec.provision && !matchesProvision(app, spec.provision))
+  if (
+    installed &&
+    submit &&
+    spec.provision &&
+    (!matchesProvision(app, spec.provision) ||
+      spec.provision.rights.some((k) => !inv.keys.includes(k)))
+  )
     throw new Denied(422, "provision");
   if (installed && (spec.apiVersion === 2) !== flexible(app))
     throw new Denied(422, "apiVersion");
@@ -180,7 +187,7 @@ async function applicationStatus(
           [
             a.scope,
             a.person,
-            (create || !!b.onboarding) && !c.currentOnly,
+            (create || (!work && !!b.onboarding)) && !c.currentOnly,
             c.after,
             c.phase,
             c.provider,
@@ -223,7 +230,7 @@ async function validateSave(
   installed: boolean,
 ) {
   const app = work.app;
-  validatePolicy(app, c.spec, installed, await work.entitlements());
+  validatePolicy(app, c.spec, installed, await work.entitlements(), c.submit);
   if (
     installed &&
     c.submit &&
@@ -366,7 +373,8 @@ export async function manage(
     "select set_config('hc.anchor',$1,true),set_config('hc.creator',$2,true)",
     [
       a.scope,
-      create || (b.onboarding && admin && c.action === "applicationStatus")
+      create ||
+      (!work && b.onboarding && admin && c.action === "applicationStatus")
         ? a.person
         : "",
     ],

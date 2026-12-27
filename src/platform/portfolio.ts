@@ -19,12 +19,13 @@ export function portfolio(root: Plan, raw: unknown) {
   )
     throw new Error("Unapproved product inventory");
   const plan = fleet(input.products, input.assignments);
-  const domains = new Map<string, string>();
+  const destinations = new Map<string, string>();
   const reserved = new Set([
     root.domain,
     root.monitor,
     new URL(root.issuer).hostname,
     "db." + root.domain,
+    ...plan.entries.map(({ host }) => host.slice("api.".length)),
   ]);
   const apps = input.products.map((item) => {
     const data = z
@@ -52,15 +53,30 @@ export function portfolio(root: Plan, raw: unknown) {
       !s.startsWith(root.scopes[0]!.split("/").slice(0, 2).join("/") + "/")
     )
       throw new Error("Product outside installation");
-    domains.set(s, p.domain);
+    for (const d of p.destinations ?? []) {
+      if (reserved.has(d.domain) || destinations.has(d.scope))
+        throw new Error("Invalid product destination");
+      destinations.set(d.scope, d.domain);
+    }
     return app;
   });
   return {
     apps,
-    domains,
+    // The product gateway accepts only each product's VPN peer. The
+    // colocated studio uses the signed API port with the same TLS identity.
+    targets: new Map(
+      plan.entries.map(({ scope, host, port }) => [
+        scope,
+        { hostname: "127.0.0.1", port, servername: host },
+      ]),
+    ),
     plan,
     staff: {
       ...root,
+      destinations: Array.from(destinations, ([scope, domain]) => ({
+        scope,
+        domain,
+      })),
       scopes: [...root.scopes, ...plan.entries.map((e) => e.scope)],
     },
   };

@@ -27,7 +27,7 @@ export function certificates(dir: string) {
     "-extensions",
     "ca",
     "-days",
-    "1",
+    "3",
     "-subj",
     "/CN=HodeConnect Loopback CA",
     "-keyout",

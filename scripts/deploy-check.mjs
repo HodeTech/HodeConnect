@@ -14,7 +14,8 @@ import {
   receipt,
 } from "./pull.mjs";
 import { reinstate } from "./reinstate.mjs";
-import { deploy, bundle, authorize } from "./deploy.mjs";
+import { enrollOwner } from "./enroll.mjs";
+import { deploy, bundle, authorize, transaction } from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
 import {
   mkdtempSync,
@@ -788,5 +789,29 @@ async function recoverOwner(db, directory, stage, release) {
     ).rowCount,
     1,
   );
+  const product = "sample/test/news/staging",
+    enroll = () =>
+      transaction(db, () => enrollOwner(db, plan, [product], randomUUID()));
+  await assert.rejects(enroll(), /eligibility/);
+  await db.query(
+    "insert into staff.eligible select $1,id from staff.person where subject='a' and issuer=$2",
+    [product, plan.issuer],
+  );
+  await enroll();
+  await enroll();
+  assert.equal(
+    (
+      await db.query(
+        "select 1 from staff.event where action='enroll_product' and scope=$1",
+        [product],
+      )
+    ).rowCount,
+    1,
+  );
+  await db.query(
+    "update staff.member set status='suspended',revision=revision+1 where scope=$1",
+    [product],
+  );
+  await assert.rejects(enroll(), /Reconcile existing/);
   console.log("Verified signed single-owner recovery into read-only mode");
 }

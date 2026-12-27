@@ -13,16 +13,24 @@ import { join } from "node:path";
 import { X509Certificate, createPrivateKey } from "node:crypto";
 import { z } from "zod";
 import { protectedFile } from "../dist/src/access/tls.js";
-import { digest, randomToken } from "../dist/src/access/registry.js";
+import { digest, randomToken, rights } from "../dist/src/access/registry.js";
 import { decode } from "../dist/src/shared/json.js";
 import { fileURLToPath } from "node:url";
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
-const profile = z.strictObject({
-  origin: z.string().regex(/^https:\/\/[a-z0-9.-]+(:8200)?$/),
-  role: slug,
-  name: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/),
-  kind: z.enum(["client", "server"]),
-});
+const profile = z
+  .strictObject({
+    origin: z.string().regex(/^https:\/\/[a-z0-9.-]+(:8200)?$/),
+    role: slug,
+    name: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/),
+    kind: z.enum(["client", "server"]),
+    rights: z
+      .array(z.enum(rights))
+      .min(1)
+      .max(rights.length)
+      .refine((items) => new Set(items).size === items.length)
+      .optional(),
+  })
+  .refine((p) => !p.rights || p.kind === "client");
 function post(origin, ca, path, body, token) {
   return new Promise((resolve, reject) => {
     const req = request(
@@ -164,9 +172,14 @@ export async function certificate(dir, mode, send = post) {
       renewAt: new Date((start + end) / 2).toISOString(),
     };
     if (client) {
-      const bearer = randomToken();
-      save("token", bearer);
-      save("verifier", digest(bearer));
+      for (const right of conf.rights ?? [null]) {
+        const folder = right ? join("rights", right) : "";
+        if (right)
+          mkdirSync(join(draft, folder), { recursive: true, mode: 0o700 });
+        const bearer = randomToken();
+        save(join(folder, "token"), bearer);
+        save(join(folder, "verifier"), digest(bearer));
+      }
     }
     save("status.json", JSON.stringify(result));
     renameSync(draft, join(target, result.certificate));

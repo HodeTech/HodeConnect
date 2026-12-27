@@ -745,6 +745,12 @@ test("M4f-03 | staff inventory pins independent products without reusing the dir
       ...common,
       route: "ses-production",
       scopes: ["org/group/product-" + i + "/production"],
+      destinations: [
+        {
+          scope: "org/group/product-" + i + "/staging",
+          domain: "stage-" + i + ".example.org",
+        },
+      ],
       client: "product-" + i,
       domain: "product-" + i + ".example.org",
       registry: fingerprint([app]),
@@ -785,6 +791,25 @@ test("M4f-03 | staff inventory pins independent products without reusing the dir
   assert.equal(result.staff.generation, root.generation);
   assert.equal(result.apps.length, 2);
   assert.equal(result.staff.scopes.length, 3);
+  assert.deepEqual(
+    result.staff.destinations,
+    products.flatMap(({ plan }) => plan.destinations),
+  );
+  for (const { plan, port } of products)
+    assert.deepEqual(result.targets.get(plan.scopes[0]!), {
+      hostname: "127.0.0.1",
+      servername: "api." + plan.domain,
+      port,
+    });
+  const altered = structuredClone(input);
+  altered.products[0]!.plan.destinations[0]!.domain = root.domain;
+  altered.assignments[0]!.identity.plan = fingerprint(
+    altered.products[0]!.plan,
+  );
+  assert.throws(
+    () => portfolio({ ...root, products: fingerprint(altered) }, altered),
+    /Invalid product destination/,
+  );
   assert.throws(() => portfolio({ ...root, products: undefined }, input));
   assert.throws(() => portfolio({ ...root, database: "elsewhere" }, input));
   assignments.reverse();

@@ -107,6 +107,8 @@ function verifyRequest(
         revision: p.revision,
         ...request,
       }) !== p.proposal ||
+      (app.route.type === "ses-production" &&
+        request.spec.route !== app.route.type) ||
       (request.spec.provision &&
         !matchesProvision(app, request.spec.provision)) ||
       (request.spec.apiVersion === 2 && !flexible(app)) ||
@@ -137,6 +139,7 @@ function verifySlot(
     pair.certificate !== app.nextWorkload
   )
     throw new Error("Review the provider workload");
+  return key.scopes[0]!;
 }
 function verifySlots(
   app: App,
@@ -144,19 +147,26 @@ function verifySlots(
   request: Binding["policy"]["request"],
   end: number,
 ) {
+  const covered = new Set<string>();
   for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
     const seen = new Set<string>();
     for (const pair of [group, ...(group.extra ?? [])]) {
       if (seen.has(pair.credential)) throw new Error("Duplicate slot");
       seen.add(pair.credential);
-      verifySlot(
+      const right = verifySlot(
         app,
         pair,
         request,
         "until" in group ? Date.parse(group.until) : end,
       );
+      if (group === l) covered.add(right);
     }
   }
+  if (
+    app.route.type === "ses-production" &&
+    request?.spec.keys.some((right) => !covered.has(right))
+  )
+    throw new Error("Missing requested workload right");
 }
 export function verifyBinding(
   app: App,
@@ -199,7 +209,8 @@ export function verifyBinding(
   verifySlots(app, l, p.request, end);
   if (
     l.previous &&
-    (l.generation === 1 ||
+    ((app.route.type === "ses-production" && p.mode === "active") ||
+      l.generation === 1 ||
       Date.parse(l.previous.until) <= start ||
       Date.parse(l.previous.until) > Math.min(start + 900000, end) ||
       l.previous.certificate === l.certificate ||
@@ -314,6 +325,40 @@ function identityContext(b: Binding) {
     root: b.root,
   });
 }
+
+function identities(leaf: Binding["leaf"]) {
+  return [leaf, ...(leaf.previous ? [leaf.previous] : [])].flatMap((group) =>
+    [group, ...(group.extra ?? [])].map((pair) => ({
+      key: credentialId(pair.credential),
+      certificate: certificateId(pair.certificate),
+      ...("until" in group ? { until: group.until } : {}),
+    })),
+  );
+}
+// A generation in check mode can carry a previous pair only for the
+// limited transition. Never promote that pair or require a probe from it.
+export async function requireActivation(db: PoolClient, b: Binding) {
+  const ok = await db.query(
+    `select 1 from hm_binding h where scope=$1 and generation=$2 and expires>clock_timestamp()
+      and route='ses-production' and pair=$3 and epoch=$4 and proposal=$5 and identity_context=$6
+      and jsonb_path_query_array(h.identities,'$[*] ? (!exists(@.until))')=$7::jsonb
+      and (mode='active' or (mode='check' and not exists(
+        select from jsonb_array_elements($7::jsonb) i where not exists(
+          select from hm_probe p where p.scope=h.scope and p.generation=h.generation
+          and p.credential=i->>'key' and p.certificate=i->>'certificate'
+          and p.completed between clock_timestamp()-interval '10 minutes' and clock_timestamp()))))`,
+    [
+      b.policy.scope,
+      b.leaf.generation - 1,
+      pairPin(b.leaf),
+      b.policy.epoch,
+      b.policy.proposal,
+      identityContext(b),
+      JSON.stringify(identities(b.leaf)),
+    ],
+  );
+  if (!ok.rowCount) throw new Error("Fresh per-identity checks required");
+}
 export async function publishBinding(pool: Pool, app: App) {
   const b = binding(app);
   if (!b) throw new Error("Missing binding");
@@ -360,25 +405,8 @@ export async function publishBinding(pool: Pool, app: App) {
     )
       throw new Error("Stopped identity");
     if (old?.digest !== b.digest) {
-      if (app.route.type === "ses-production" && b.policy.mode === "active") {
-        const ok = await db.query(
-          `select 1 from hm_binding h where scope=$1 and generation=$2 and expires>clock_timestamp()
-          and pair=$3 and epoch=$4 and proposal=$5 and identity_context=$6
-          and (mode='active' or (mode='check' and not exists(
-          select from jsonb_array_elements(h.identities) i where not exists(
-            select from hm_probe p where p.scope=h.scope and p.generation=h.generation
-            and p.credential=i->>'key' and p.certificate=i->>'certificate' and p.completed between clock_timestamp()-interval '10 minutes' and clock_timestamp()))))`,
-          [
-            s,
-            b.leaf.generation - 1,
-            pairPin(b.leaf),
-            b.policy.epoch,
-            b.policy.proposal,
-            identityContext(b),
-          ],
-        );
-        if (!ok.rowCount) throw new Error("Fresh per-identity checks required");
-      }
+      if (app.route.type === "ses-production" && b.policy.mode === "active")
+        await requireActivation(db, b);
       // An overlap can carry only the last live identity forward, and never
       // extend its approved lifetime or promote a check-only identity.
       const previous = b.leaf.previous;
@@ -408,16 +436,7 @@ export async function publishBinding(pool: Pool, app: App) {
           b.leaf.policy,
           request?.spec.monthlyMicros,
           request?.spec.route ?? app.route.type,
-          JSON.stringify(
-            [b.leaf, ...(b.leaf.previous ? [b.leaf.previous] : [])].flatMap(
-              (group) =>
-                [group, ...(group.extra ?? [])].map((pair) => ({
-                  key: credentialId(pair.credential),
-                  certificate: certificateId(pair.certificate),
-                  ...("until" in group ? { until: group.until } : {}),
-                })),
-            ),
-          ),
+          JSON.stringify(identities(b.leaf)),
           identityContext(b),
           b.policy.afterStop ?? "0",
           b.policy.registry,

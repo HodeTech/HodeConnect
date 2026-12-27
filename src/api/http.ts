@@ -1,7 +1,7 @@
 import { catalogQuery } from "../messaging/library.js";
 import { createServer as secureServer } from "node:https";
 import { binding, matchPeer } from "../access/binding.js";
-import { tlsConfig, workload } from "../access/tls.js";
+import { tlsConfig, workload, serverRenewal } from "../access/tls.js";
 import { scopeHeader, previousScopeHeader } from "../shared/protocol.js";
 import { Traffic } from "./traffic.js";
 import { encodeParent } from "../observability/signals.js";
@@ -381,9 +381,22 @@ export function transport(dispatch: typeof route) {
       maxHeaderSize: 8192,
       connectionsCheckingInterval: 1000,
     };
-    const api = tlsDir
-      ? secureServer({ ...options, ...tlsConfig(tlsDir) }, handle)
-      : createServer(options, handle);
+    function secure(dir: string) {
+      const settings = tlsConfig(dir);
+      const api = secureServer({ ...options, ...settings }, handle);
+      const renew = serverRenewal(settings, (x) => api.setSecureContext(x));
+      const timer = setInterval(() => {
+        try {
+          renew(tlsConfig(dir));
+        } catch {
+          console.error("TLS server renewal held");
+        }
+      }, 60000);
+      timer.unref();
+      api.once("close", () => clearInterval(timer));
+      return api;
+    }
+    const api = tlsDir ? secure(tlsDir) : createServer(options, handle);
     api.maxConnections = 256;
     api.keepAliveTimeout = 5000;
     return api;

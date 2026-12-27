@@ -1440,3 +1440,124 @@ test("M4d-12 | access checks persist across pool replacement until reconciliatio
   await assert.rejects(store.ready(app), /reconcile/i);
   await create().ready(app);
 });
+
+test("M4f-06 | first provider activation probes every promoted slot, never a retiring slot", async (t) => {
+  const { requireActivation } = await import("../src/access/binding.js");
+  const { certificateId, credentialId } =
+    await import("../src/access/control.js");
+  const app = fixture("activation");
+  await services(app).write.ready(app);
+  const name = scope(app);
+  const db = await platform.connect();
+  t.after(async () => {
+    await db.query("rollback");
+    db.release();
+  });
+  await db.query("begin");
+  await db.query("select set_config('hodeconnect.scope',$1,true)", [name]);
+  const primary = { credential: digest("first"), certificate: digest("next") };
+  const extra = {
+    credential: digest("reader"),
+    certificate: primary.certificate,
+  };
+  const policy = {
+    scope: name,
+    epoch: 1,
+    registry: fingerprint(app),
+    trust: digest("authority"),
+    issuer: digest("issuer"),
+    proposal: digest("proposal"),
+    validUntil: iso(Date.now() + 60000),
+    revision: 1,
+    mode: "active" as const,
+  };
+  const role = digest("owner");
+  const candidate = {
+    policy,
+    leaf: {
+      ...primary,
+      extra: [extra],
+      generation: 2,
+      policy: fingerprint(policy),
+      notBefore: iso(Date.now() - 1000),
+      expires: policy.validUntil,
+    },
+    root: role,
+    digest: digest("candidate"),
+    approval: "",
+    signature: "",
+  };
+  const expectChecks = () =>
+    assert.rejects(requireActivation(db, candidate), /Fresh per-identity/);
+  await expectChecks();
+  const slots = [primary, extra].map((x) => ({
+    key: credentialId(x.credential),
+    certificate: certificateId(x.certificate),
+  }));
+  const insert = async (gen: number, mode: string) =>
+    scoped(
+      platform,
+      app,
+      `insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,route,identities,identity_context,registry,flexible)
+    values($1,$2,$3,$4,1,1,$5,clock_timestamp()+interval '1 minute',$6,$7,'ses-production',$8,$9,$10,true)`,
+      [
+        name,
+        gen,
+        digest("record" + gen),
+        fingerprint({ ...primary, extras: [extra] }),
+        policy.proposal,
+        mode,
+        fingerprint(policy),
+        JSON.stringify(
+          mode === "check"
+            ? [
+                ...slots,
+                {
+                  key: digest("retired"),
+                  certificate: digest("prior"),
+                  until: policy.validUntil,
+                },
+              ]
+            : slots,
+        ),
+        fingerprint({
+          registry: policy.registry,
+          trust: policy.trust,
+          issuer: policy.issuer,
+          root: role,
+        }),
+        policy.registry,
+      ],
+    );
+  await insert(1, "check");
+  const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(() => operator.end());
+  for (const item of slots) {
+    await expectChecks();
+    await scoped(
+      operator,
+      app,
+      "insert into hm_probe(scope,generation,credential,certificate) values ($1,1,$2,$3)",
+      [name, item.key, item.certificate],
+    );
+    for (const field of ["opened", "completed"]) {
+      await expectChecks();
+      await scoped(
+        api,
+        app,
+        `update hm_probe set ${field}=clock_timestamp() where scope=$1 and credential=$2`,
+        [name, item.key],
+      );
+    }
+  }
+  await requireActivation(db, candidate);
+  await assert.rejects(
+    requireActivation(db, { ...candidate, root: digest("other-owner") }),
+    /Fresh per-identity/,
+  );
+  await insert(2, "active");
+  candidate.leaf.generation = 3;
+  await requireActivation(db, candidate);
+  candidate.leaf.certificate = digest("replacement");
+  await expectChecks();
+});

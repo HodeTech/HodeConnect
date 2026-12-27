@@ -97,6 +97,12 @@ export async function applications(ui, user, controls, navigate, appView) {
     "events.read": t("Teslimat olaylarını oku", "Read delivery events"),
     "templates.manage": t("Şablonları yönet", "Manage templates"),
   };
+  const deliveryClasses = {
+    notification: t("Bildirim", "Notification"),
+    transactional: t("İşlemsel", "Transactional"),
+    identity: t("Kimlik doğrulama", "Authentication"),
+  };
+  const senderSummary = (x) => x.address + " · " + deliveryClasses[x.class];
   const env = user.environment;
   const environment = () =>
     el(
@@ -580,7 +586,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           );
         const old =
           seenChecks.has(item.credential) ||
-          (item.completed && Date.parse(item.deadline) <= now);
+          (item.completed && Date.parse(item.completed) + 600000 <= now);
         seenChecks.add(item.credential);
         let result = t("Yanıt bekleniyor", "Awaiting response");
         if (old) result = t("Geçmiş denetim", "Historical check");
@@ -778,7 +784,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         "card",
         h(t("Göndericiler ve DNS", "Senders and DNS")),
         ...(inv.messaging?.senders ?? []).map((x) =>
-          fact(x.profile, x.address + " · " + x.class),
+          fact(x.profile, senderSummary(x)),
         ),
         ...inv.senders.map((x) =>
           box(
@@ -903,7 +909,39 @@ export async function applications(ui, user, controls, navigate, appView) {
         fact(t("Sertifika", "Certificates"), seen.size),
       ),
     );
+    const verification = el("p", "", "caption");
     if (data.endpoint) {
+      if (current && head.mode === "check") {
+        const pairs = status.peers.filter((p) => !p.until);
+        const verified = pairs.filter(
+          (p) =>
+            !p.revoked &&
+            (!p.validity || Date.parse(p.validity.expires) > now) &&
+            status.keys.some(
+              (k) =>
+                k.id === p.key && !k.revoked && Date.parse(k.expiresAt) > now,
+            ) &&
+            status.checks.some(
+              (x) =>
+                x.credential === p.key &&
+                x.certificate === p.certificate &&
+                x.generation === head.generation &&
+                x.completed &&
+                Date.parse(x.completed) <= now &&
+                Date.parse(x.completed) > now - 600000,
+            ),
+        );
+        verification.textContent =
+          t(
+            "Son 10 denetimde doğrulanan kimlikler · 10 dakika",
+            "Verified identities in the last 10 checks · 10 minutes",
+          ) +
+          " · " +
+          verified.length +
+          " / " +
+          pairs.length;
+        nextStep.append(verification);
+      }
       nextStep.append(
         fact(t("Özel API", "Private API"), data.endpoint + "/v2"),
         fact("X-HodeConnect-Expected-Scope", user.scope),
@@ -1022,7 +1060,10 @@ export async function applications(ui, user, controls, navigate, appView) {
     const timestamps = [
       head?.expires,
       data.preview?.until,
-      ...status.checks.map((x) => x.deadline),
+      ...status.checks.flatMap((x) => [
+        x.deadline,
+        Date.parse(x.completed) + 600000,
+      ]),
       ...status.keys.map((x) => x.expiresAt),
       ...status.peers.flatMap((x) => [x.until, x.validity?.expires]),
     ]
@@ -1037,6 +1078,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         "Verify again",
       );
       snapshot.textContent = t("Durumu yenileyin", "Refresh status");
+      verification.remove();
       checks.replaceChildren(
         h(t("Tekrar doğrulayın", "Verify again")),
         button(t("Durumu yenile", "Refresh status"), () =>
@@ -1271,7 +1313,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         );
         if (item.spec.provision) {
           for (const row of item.spec.provision.senders)
-            details.append(fact(row.profile, row.address + " · " + row.class));
+            details.append(fact(row.profile, senderSummary(row)));
           details.append(hint(item.spec.provision.rights.join(" · ")));
         }
         line.append(details);
@@ -1364,7 +1406,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       t("İçerik ve gönderici", "Content and sender"),
       installed
         ? t("Yetkiler ve bütçe", "Rights and budget")
-        : t("Rota ve bütçe", "Route and budget"),
+        : t("Göndericiler ve erişim", "Senders and access"),
       t("Kontrol ve teslim", "Review and submit"),
     ];
     const order = installed ? [0, 1, 2, 3] : [0, 2, 3];
@@ -1412,9 +1454,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (value === undefined) return "—";
       if (key === "provision")
         return [
-          ...value.senders.map(
-            (x) => x.profile + " · " + x.address + " · " + x.class,
-          ),
+          ...value.senders.map((x) => x.profile + " · " + senderSummary(x)),
           ...value.rights,
         ].join("\n");
       if (key === "monthlyMicros") return dollars(value) + " USD";
@@ -1634,7 +1674,10 @@ export async function applications(ui, user, controls, navigate, appView) {
         ),
       );
       if (remote)
-        for (const k of Object.keys(s)) {
+        for (const k of new Set([
+          ...Object.keys(s),
+          ...Object.keys(remote.spec),
+        ])) {
           if (JSON.stringify(remote.spec[k]) !== JSON.stringify(s[k]))
             conflict.append(
               fact(
@@ -1654,6 +1697,23 @@ export async function applications(ui, user, controls, navigate, appView) {
       form.prepend(conflict);
       form.inert = false;
       conflict.focus();
+    }
+    function needsSetup() {
+      if (!installed || !s.provision) return false;
+      const senders = inv.messaging?.senders ?? [];
+      return (
+        s.provision.senders.length !== senders.length ||
+        s.provision.senders.some(
+          (row) =>
+            !senders.some(
+              (x) =>
+                x.profile === row.profile &&
+                x.address === row.address &&
+                x.class === row.class,
+            ),
+        ) ||
+        s.provision.rights.some((k) => !inv.keys.includes(k))
+      );
     }
     function unready() {
       if (!installed || inv.routes.includes("sink")) return false;
@@ -1678,6 +1738,17 @@ export async function applications(ui, user, controls, navigate, appView) {
         else if (installed && ["copies", "grants"].includes(error.field))
           page = 1;
         step(page);
+        if (error.field === "provision") {
+          step(installed ? 1 : 2);
+          notice(
+            t(
+              "Talep kurulumla eşleşmiyor. Göndericileri ve işlem yetkilerini karşılaştırın.",
+              "Setup request does not match the installation. Compare senders and API rights.",
+            ),
+            true,
+          );
+          return;
+        }
         if (error.field === "slug") {
           form.inert = false;
           const id = form.querySelector('[name="slug"]');
@@ -1696,13 +1767,19 @@ export async function applications(ui, user, controls, navigate, appView) {
       if (![409, 412].includes(error.status)) throw error;
       await compareLatest();
     }
+    let invalidSetup = false;
     async function save(submit) {
       if (!form.reportValidity()) return;
+      if (invalidSetup) {
+        step(installed ? 1 : 2);
+        form.reportValidity();
+        return;
+      }
       if (invalid()) {
         notice(stale, true);
         return;
       }
-      if (submit && unready()) {
+      if (submit && (needsSetup() || unready())) {
         step(3);
         return;
       }
@@ -1716,7 +1793,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         subject(),
       );
       if (!change) return;
-      if (submit && unready()) {
+      if (submit && (needsSetup() || unready())) {
         step(3);
         return;
       }
@@ -1748,8 +1825,8 @@ export async function applications(ui, user, controls, navigate, appView) {
                 "Sending permissions change only after publication.",
               )
             : t(
-                "Yeni uygulama kapalı başlar. Kendi kurulumu doğrulandıktan sonra gönderici, şablon ve API yetkilerini seçebilirsiniz.",
-                "New applications start closed. Choose senders, templates and API rights after their own setup is verified.",
+                "Yeni uygulama kapalı başlar. Sonraki adımda göndericileri ve gerekli API kimliklerini önerin. Kurulumdan sonra yetkileri ayrıca onaylayın.",
+                "New applications start closed. Propose senders and API credentials next. Approve rights separately after setup.",
               ),
         ),
         fields,
@@ -1780,23 +1857,44 @@ export async function applications(ui, user, controls, navigate, appView) {
           ),
         ),
       );
-      if (installed && s.provision) {
+      const currentSenders = inv.messaging?.senders ?? [];
+      for (const x of currentSenders)
+        form.append(fact(x.profile, senderSummary(x)));
+      if (s.provision) {
         form.append(
-          hint(
-            t(
-              "Kurulum önerisini doğrulanmış envanterle karşılaştırın. Değişen bir öneriyi güncellemek için kurulu kayıtları kullanın.",
-              "Compare the proposal with verified inventory. Use installed settings to replace a stale proposal.",
-            ),
-          ),
           button(t("Kurulu ayarları kullan", "Use installed settings"), () => {
             delete s.provision;
+            invalidSetup = false;
             setDirty(true);
             step(1);
           }),
         );
+        provisioning();
+      } else {
+        form.append(
+          button(t("Kurulum değişikliği öner", "Propose setup changes"), () => {
+            s.provision = {
+              senders: currentSenders.map(
+                ({ profile, address, class: kind }) => ({
+                  profile,
+                  address,
+                  class: kind,
+                }),
+              ),
+              rights: [...(s.keys.length ? s.keys : inv.keys)],
+            };
+            if (!s.provision.senders.length)
+              s.provision.senders.push({
+                profile: "",
+                address: "",
+                class: "notification",
+              });
+            setDirty(true);
+            step(1);
+            form.querySelector('[name="new-profile"]')?.focus();
+          }),
+        );
       }
-      for (const x of installed ? (inv.messaging?.senders ?? []) : [])
-        form.append(fact(x.profile, x.address + " · " + x.class));
       if (copiesAllowed()) {
         const l = el(
           "label",
@@ -1839,7 +1937,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           class: "notification",
         });
         setDirty(true);
-        step(2);
+        step(installed ? 1 : 2);
         form
           .querySelectorAll('[name="new-profile"]')
           .item(s.provision.senders.length - 1)
@@ -1866,10 +1964,20 @@ export async function applications(ui, user, controls, navigate, appView) {
         const profile = el("input");
         profile.placeholder = "updates";
         profile.maxLength = 64;
+        profile.title = t(
+          "Küçük harfle başlayın. Küçük harf, rakam, alt çizgi ve tire kullanın.",
+          "Start with a lowercase letter. Use lowercase letters, digits, underscores and hyphens.",
+        );
         profile.pattern = String.raw`[a-z][a-z0-9_\-]{0,63}`;
         input(t("Profil", "Profile"), "profile", profile);
         const address = el("input");
         address.type = "email";
+        // Native email accepts local domains and consecutive dots. Match the proposal's Zod email grammar.
+        address.pattern = String.raw`(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+\-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}`;
+        address.title = t(
+          "Tam alan adıyla e-posta adresi girin.",
+          "Enter an email address with a complete domain name.",
+        );
         address.maxLength = 254;
         address.placeholder = "mail@example.org";
         input(t("Gönderici adresi", "Sender address"), "address", address);
@@ -1877,11 +1985,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           t("Teslimat sınıfı", "Delivery class"),
           "class",
           select(
-            [
-              ["notification", t("Bildirim", "Notification")],
-              ["transactional", t("İşlemsel", "Transactional")],
-              ["identity", t("Kimlik doğrulama", "Authentication")],
-            ],
+            Object.entries(deliveryClasses),
             t("Teslimat sınıfı", "Delivery class"),
           ),
         );
@@ -1889,15 +1993,21 @@ export async function applications(ui, user, controls, navigate, appView) {
           grid,
           button(t("Göndericiyi kaldır", "Remove sender"), () => {
             plan.senders.splice(i, 1);
-            if (!plan.senders.length) delete s.provision;
+            if (!plan.senders.length) {
+              delete s.provision;
+              invalidSetup = false;
+            }
             setDirty(true);
-            step(2);
+            step(installed ? 1 : 2);
           }),
         );
         form.append(group);
       }
       form.append(button(t("+ Gönderici ekle", "+ Add sender"), addSender));
-      if (!plan) return;
+      if (!plan) {
+        invalidSetup = false;
+        return;
+      }
       form.append(
         h(t("Gerekli API kimlikleri", "Requested API credentials")),
         hint(
@@ -1950,6 +2060,7 @@ export async function applications(ui, user, controls, navigate, appView) {
             ? ""
             : t("En az bir işlem seçin.", "Select at least one operation."),
         );
+        invalidSetup = !!form.querySelector(":invalid");
       }
       validate();
     }
@@ -2114,6 +2225,19 @@ export async function applications(ui, user, controls, navigate, appView) {
       );
     }
     function checkSubmission(i, next) {
+      if (i === 3 && needsSetup()) {
+        next.disabled = true;
+        form.append(
+          el(
+            "p",
+            t(
+              "Taslağı kaydedin. Yayın talebinden önce önerilen göndericiler ve API kimlikleri kurulup doğrulanmalıdır.",
+              "Save the draft. Proposed senders and API credentials must be installed and verified before requesting publication.",
+            ),
+            "attention",
+          ),
+        );
+      }
       if (i === 3 && installed && !s.keys.length) {
         form.append(
           el(

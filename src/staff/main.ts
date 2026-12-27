@@ -27,7 +27,10 @@ import { panel } from "./http.js";
 import { Work, trialAllowed } from "./work.js";
 import { ready } from "./session.js";
 
-function library(dir: string, app: string) {
+function library(
+  dir: string,
+  target: { hostname: string; servername: string; port: number },
+) {
   const tls = tlsConfig(dir);
   const token = protectedFile(join(dir, "token")).toString().trim();
   return {
@@ -38,11 +41,15 @@ function library(dir: string, app: string) {
     call: (path: string, options: RequestInit) =>
       new Promise<Response>((resolve, reject) => {
         const req = request(
-          "https://api." + app + path,
           {
             ...tls,
+            ...target,
+            path,
             method: options.method ?? "GET",
-            headers: options.headers as Record<string, string>,
+            headers: {
+              ...(options.headers as Record<string, string>),
+              host: target.servername,
+            },
             signal: options.signal ?? AbortSignal.timeout(5000),
           },
           (res) => {
@@ -113,18 +120,26 @@ async function main() {
     return pool;
   }
   function editorBindings(app: (typeof apps)[number], s: string) {
-    const domain = installed?.domains.get(s) ?? plan.domain;
+    const host = "api." + plan.domain;
+    const target = installed
+      ? installed.targets.get(s)
+      : { hostname: host, servername: host, port: 443 };
+    if (!target) throw new Error("Missing staff API target");
     const editors = app.credentials.filter((c) =>
       c.scopes.includes("templates.manage"),
     );
-    const lib = editors.length ? library(join(dir, "editor", s), domain) : null;
+    const lib = editors.length ? library(join(dir, "editor", s), target) : null;
     const trialDir = join(dir, "trial", s);
-    const trial = existsSync(trialDir) ? library(trialDir, domain) : undefined;
+    const trial = existsSync(trialDir) ? library(trialDir, target) : undefined;
     if (trial && !trialAllowed(app, trial))
       throw new Error("Invalid trial binding");
     const editorDigest = lib && digest(lib.token);
     const editor = editors.find((c) => c.sha256 === editorDigest);
-    if (lib && (editor?.apiVersion !== 2 || lib.workload !== app.workload))
+    if (
+      lib &&
+      (editor?.apiVersion !== 2 ||
+        (lib.workload !== app.workload && lib.workload !== app.nextWorkload))
+    )
       throw new Error("Invalid main state");
     return { editor, lib, trial };
   }
@@ -277,7 +292,10 @@ async function main() {
         ...plan,
         ...(installed && {
           endpoints: Object.fromEntries(
-            [...installed.domains].map(([s, d]) => [s, "https://api." + d]),
+            [...installed.targets].map(([s, t]) => [
+              s,
+              "https://" + t.servername,
+            ]),
           ),
         }),
       },

@@ -1276,13 +1276,38 @@ async function run() {
       for (const name of ["purpose", "team", "backup"])
         await admin.fill("#view [name=" + name + "]", "Team");
       await click(admin, "Next");
-
+      await click(admin, "Propose setup changes");
+      await admin
+        .locator("[name=new-address]")
+        .first()
+        .fill("pending@example.org");
       await click(admin, "Next");
       await admin
         .locator("label.permission")
         .filter({ hasText: "messages.write" })
         .click();
       assert.equal(await admin.locator("[name=monthlyMicros]").count(), 0);
+      await click(admin, "Next");
+      await admin.getByText(/Proposed senders and API credentials/).waitFor();
+      assert(
+        await admin
+          .getByRole("button", { name: "Request publication" })
+          .isDisabled(),
+      );
+      await admin
+        .getByRole("button", { name: "Save draft", exact: true })
+        .click();
+      await admin.fill("#confirm [name=scope]", full(app));
+      await admin.fill("#confirm [name=reason]", "LAB-417");
+      await click(admin, "Confirm");
+      await click(admin, "Edit settings");
+      await click(admin, "Next");
+      assert.equal(
+        await admin.locator("[name=new-address]").first().inputValue(),
+        "pending@example.org",
+      );
+      await click(admin, "Use installed settings");
+      await click(admin, "Next");
       await click(admin, "Next");
       assert.equal(
         await admin
@@ -1374,7 +1399,20 @@ async function run() {
       assert.equal(await owner.locator(".app-form select").count(), 0);
       await click(owner, "+ Gönderici ekle");
       await owner.fill("[name=new-profile]", "news");
+      await owner.fill("[name=new-address]", "mail@local");
+      await click(owner, "Geri");
+      await click(owner, "Taslak kaydet");
+      await owner.locator("[name=new-address]:invalid").waitFor();
       await owner.fill("[name=new-address]", "mail@example.org");
+      await click(owner, "+ Gönderici ekle");
+      await owner.locator("[name=new-profile]").nth(1).fill("news");
+      const secondAddress = owner.locator("[name=new-address]").nth(1);
+      await secondAddress.fill("MAIL@example.org");
+      await click(owner, "İleri");
+      assert(await secondAddress.evaluate((x) => x.validity.customError));
+      await owner.locator("[name=new-profile]").nth(1).fill("access");
+      await owner.locator("[name=new-class]").nth(1).selectOption("identity");
+      await owner.getByLabel(/events.read/).uncheck();
       assert(
         await owner.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -1406,11 +1444,28 @@ async function run() {
       await click(owner, "Review · sample/owner/notify/production");
       await click(owner, "Next");
       assert.equal(await owner.locator(".app-form [name=second]").count(), 0);
-      assert.equal(await owner.inputValue("[name=new-profile]"), "news");
       assert.equal(
-        await owner.inputValue("[name=new-address]"),
+        await owner.locator("[name=new-profile]").first().inputValue(),
+        "news",
+      );
+      assert.equal(
+        await owner.locator("[name=new-address]").first().inputValue(),
         "mail@example.org",
       );
+      assert.equal(
+        await owner.locator("[name=new-profile]").nth(1).inputValue(),
+        "access",
+      );
+      assert.equal(
+        await owner.locator("[name=new-class]").nth(1).inputValue(),
+        "identity",
+      );
+      assert.equal(await owner.getByLabel(/events.read/).isChecked(), false);
+      await click(owner, "Next");
+      await owner
+        .getByText(/access · MAIL@example.org · Authentication/)
+        .first()
+        .waitFor();
       await owner.close();
     }
     assert.deepEqual(errors, []);

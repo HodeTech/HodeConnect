@@ -18,7 +18,7 @@ const address = z
   .email()
   .max(254)
   .refine((v) => isEmailValid(v, { allowUnicode: false }));
-const rights = [
+export const rights = [
   "messages.write",
   "messages.read",
   "messages.cancel",
