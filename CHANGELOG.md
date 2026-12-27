@@ -4,9 +4,9 @@
 
 ### 27 December 2026 · M4f
 
-- M4f-06, M4f-07, M4f-13 · Süreç başına bağ nesli ve geçerliliği ölçülür. Süre dolmadan uyarı verilir. Eşzamanlı erişim kararları ve kayıt zamanı ayrıca denetlenir.
+- M4f-06, M4f-07, M4f-13 · Report the generation and expiry of the signed provider binding on each process. Alert on the earliest expiry across replicas and check both validity boundaries for readiness.
 
-- M4f-06, M4f-07 · API ve işçi aynı yetkili ardışık imzalı SES kanıtlarını yeniden başlatmadan doğrular. Dış gözlemci ve imzalar zorunludur.
+- M4f-06, M4f-07 · API and worker processes can follow consecutive, independently approved SES renewals without restarting. Check publication time, access decisions and continuity of identities and permissions.
 
 - M4f-15, 16 · Check retained receipts after an eight-day feed gap, keep historical lab migrations current and exercise strict multi-profile clients.
 

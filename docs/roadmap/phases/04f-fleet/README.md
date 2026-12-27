@@ -25,4 +25,15 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 
 **M4f-06 ve 07 · Son kabul incelemesi.** [Adım 7 ve incelemeler](renewal.md) yalnız güncel imzalı sağlayıcı kaydının aynı kimlik ve haklarla devrini ve [iki süreçte izlenmesini](../../../runbooks/observability.md#bindingexpiring) kapsar.
 
+## Üretime geçmeden önce
+
+27 Aralık 2026 · Yedi geliştirme adımı, her birinde iki bağımsız inceleme turu. Altı görev yerel ölçütlerini karşıladı. Diğer on görevde kod ve prova var. Aşağıdaki doğrulamalar olmadan üretim kabulü verilemez.
+
+| Sıra | Sorumlu ve görev | Gereken kanıt |
+| --- | --- | --- |
+| 1 | Ürün ve platform · 03, 15 | Onaylı kapsam, gönderen, yanıt politikası ve kimlik matrisi. İki tüketici deposunun kendi CI sonucuyla [aday sürümü doğrulaması](step6.md). Ürün entegrasyonları ayrı değişikliklerdir. |
+| 2 | Yayın sahibi · 04, 14 | Birleşmiş commit için doğrulanmış imaj, [imzalı ürün kararı](../../../runbooks/product-release.md), çalışan kurulumun yedeği ve güvenli geri dönüş. Kayıp penceresini ölç, otomatik dış yedek kapalıyken garanti verme. |
+| 3 | Operasyon · 05, 06, 13 | Hedefte özel ağ ayrımı, yetki iptali, kasa ve sertifika devri, bağımsız alarm teslimi. Yönetim erişimi ve diğer ürünler kesintisiz kalmalı. |
+| 4 | Operasyon ve ürün · 02, 07, 10, 15 | Hedefte 24 saat ölçüm, gerçek hesap, kimlik, DKIM ve geri bildirim hattı, iki yenileme, ayrı gönderim onayı ve kontrollü teslimat. Abonelik başlıklarını imzalı çıktıda doğrulamadan bu seçeneği açma. |
+
 [Önceki yeterlilik kaydı](../04e-messaging/qualification.md) M4e-14, 16, 17 ve [M4d-13](../04d-application-access/production.md) için tek saha kaydıdır. İlk geri alınamaz etki gerçek gönderimdir. Öncesinde kullanıcı birleştirmesi, ayrı imza, doğrulanmış geri dönüş ve ürün sahibinin gönderim kararı gerekir.

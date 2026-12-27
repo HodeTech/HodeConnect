@@ -640,7 +640,9 @@ tests:
     input_series:
       - series: 'hodeconnect_binding_expiry_timestamp_seconds{service_id="alpha",environment="production",provider="ses-production",role="worker"}'
         values: '120+0x6'
-      - series: 'hodeconnect_binding_expiry_timestamp_seconds{service_id="alpha",environment="production",provider="ses-production",role="api"}'
+      - series: 'hodeconnect_binding_expiry_timestamp_seconds{service_id="alpha",environment="production",provider="ses-production",role="api",instance="current"}'
+        values: '120+0x6'
+      - series: 'hodeconnect_binding_expiry_timestamp_seconds{service_id="alpha",environment="production",provider="ses-production",role="api",instance="late"}'
         values: '40 40 40 40 120 120'
     alert_rule_test:
       - eval_time: 10s

@@ -197,6 +197,7 @@ Platform ekibi, mevcut bağ geçerliyken aynı kayıt ve eşleşmelerle güncel 
 | Zaman aşımı, ağ veya bağlantı reddi | Kurulumda ürün dinleyicisinin açıldığını, doğru eş, kaynak, rota ve izinli portu platforma doğrulat |
 | HTTP yanıtından önce TLS hatası | DNS adı, sunucu adı eşleşmesi, CA, ara zincir, saat, istemci dosyalarının uyumu ve erişimini kontrol et |
 | `401` veya `403` | Anahtarın süresi ve iptali, sertifika ömrü, kayıtlı eşleşme, bağ nesli, beklenen kapsam, izin ve yayın durumunu incele |
+| Yenileme sırasında `503 unavailable` | [Tekrar ve uzlaştırma kurallarına](operations.md) uy. Platforma süreyi ve her iki süreçte yüklenen nesli kontrol ettir. Tek başına 503 yenileme sorunu olduğunu göstermez. Yeni tekilleştirme anahtarı üretme |
 | Denetimde `409` | İşlem kimliği, adım sırası, zaman aşımı ve paneldeki mevcut sonucu doğrula. Gerekirse yeni denetim aç |
 | Keşif başarılı, gönderim kapalı | `check` veya `active` kipini, duraklatma kaydını, rota ve bütçe onayını, ürün bayrağını kontrol et. Canlı test gönderimiyle tanı yapma |
 

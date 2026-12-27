@@ -61,7 +61,7 @@ M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 
 ## Sıradaki işler
 
-**27 Aralık 2026 · [M4f](phases/04f-fleet/README.md)** altı adımda ürün sınırı, yönetim, API, raporlar, imzalı kurulum ve entegrasyon kabulünü izler. [Karar 0020](../decisions/0020-product-fleet.md) yerel çalışmayı ve yayın onayını ayırır.
+**27 Aralık 2026 · [M4f](phases/04f-fleet/README.md)** altı ana adımda ürün sınırı, yönetim, API, raporlar, imzalı kurulum ve entegrasyon kabulünü izler. [Yedinci adım](phases/04f-fleet/renewal.md) çalışan süreçlerde yetki yenilemeyi kapsar. [Karar 0020](../decisions/0020-product-fleet.md) yerel çalışmayı ve yayın onayını ayırır.
 
 **Sıradaki iş · [M4f kapalı kurulum](../runbooks/product-release.md) ve [önceki saha koşulları](phases/04e-messaging/qualification.md).** Birleşmiş sürüm, ayrı kullanıcı imzası ve doğrulanmış yedek gerekir. Çok uygulamalı kurulum, operasyon alarmlarının saha deneyi, uzun süreli yük ölçümleri, bağımsız entegrasyon ve yayın kanıtlarını tamamlayın. v2 için iki istemcinin yerel prova sonuçlarını üretim kanıtından ayrı tutun.
 

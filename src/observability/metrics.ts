@@ -705,7 +705,9 @@ export class Observability {
       const end = leaf ? Date.parse(leaf.expires) : 0;
       this.bindingGeneration.set(tags, leaf?.generation ?? 0);
       this.bindingExpiry.set(tags, end / 1000);
-      if (!(end > now)) current = false;
+      // Adoption uses database time, but the API checks the lease locally.
+      if (!leaf || !(Date.parse(leaf.notBefore) <= now && now < end))
+        current = false;
     }
     const up =
       current &&

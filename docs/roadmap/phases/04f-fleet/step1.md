@@ -25,3 +25,5 @@ Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. 
 İlk inceleme · Katalogda yetkisiz profil adlarını kaldırdık. İptal onayı profil kümesini gösterir. Deney kapanışı süreli, boşta işçi yoklaması ve yüksüz kıyas eklendi. Üstteki sonuçlar ilk koşuma aittir.
 
 İkinci inceleme · Sertifika ve anahtar iptali ayrı gösterilir. Denetim aralığı tamamlanma anına bağlıdır. Deneyde sekiz bekleyen bildirim önünde aynı kapsamdaki kimlik iletisi de seçilir. Bağlantı sayısı tur sonudur.
+
+Tekrar ölçümü · Yerel beş turda 2, 5 ve 10 kapsam için boşta RSS 426, 1079 ve 1924 MiB, tur sonu 438, 1095 ve 1948 MiB. İş yükü CPU toplamları 325, 423 ve 670 ms. Bağlantılar 4, 10 ve 20. Veritabanı büyümesi 647168, 827392 ve 1441792 bayt. Kimlik iletisinin gözlenen en uzun süresi 66, 100 ve 151 ms. Bunlar API ve işçi süreçlerinin tek yerel örneklemidir. Canlı TLS, geri bildirim, diğer hizmetler ve hedefte 24 saatlik sürekli yük dahil değildir. Bu ölçümle sunucu boyutu onaylanmadı.

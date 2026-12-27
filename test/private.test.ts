@@ -1765,7 +1765,9 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     const db = new Pool({
       connectionString:
         role === "api" ? process.env.HC_API_DB! : process.env.HC_WORKER_DB!,
-      maxUses: 1,
+      // Verify both paths. API connections are replaced on every call.
+      // An already verified worker must independently check each new head.
+      ...(role === "api" ? { maxUses: 1 } : { max: 1 }),
     });
     t.after(() => db.end());
     installBinding(a, file, publicKey(root), publicKey(issuer), 1, trust, {
@@ -1789,7 +1791,9 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   await assert.rejects(refresh);
   file = { ...next, signature: signed(root, next.leaf) };
   await assert.rejects(refresh);
+  await assert.rejects(poll);
   assert.equal(binding(app)?.leaf.generation, 1);
+  assert.equal(binding(peer)?.leaf.generation, 1);
   file = next;
   await Promise.all([refresh(), refresh(), poll()]);
   assert.equal(expectedWitness(app), expected);
@@ -1822,6 +1826,18 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   assert(!metrics.ready());
   metrics.bindingHealth(true);
   assert(metrics.ready());
+  // Keep the DB probe fresh so only the process clock and signed leaf decide.
+  for (const boundary of [file.leaf.notBefore, file.leaf.expires]) {
+    const at = Date.parse(boundary);
+    const clock = t.mock.method(Date, "now", () => at - 1);
+    try {
+      metrics.database(true, 0);
+      assert.equal(metrics.ready(at - 1), boundary === file.leaf.expires);
+      assert.equal(metrics.ready(at), boundary === file.leaf.notBefore);
+    } finally {
+      clock.mock.restore();
+    }
+  }
   await assert.rejects(late);
   assert.equal(binding(skipped)?.leaf.generation, 1);
   file = issue(4, 4, true);
@@ -1830,17 +1846,26 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   assert.equal(binding(app)?.leaf.generation, 3);
   assert.equal(expectedWitness(app), last);
 
+  // A new generation alone cannot refresh the same provider observation.
+  const resumed = structuredClone(app);
+  const resume = await start(resumed, "worker");
+  file = issue(5, 4, true);
+  process.env.HC_ACCESS_WITNESS = await publish(file);
+  await assert.rejects(resume);
+  assert.equal(binding(resumed)?.leaf.generation, 4);
+  assert.notEqual(expectedWitness(resumed), process.env.HC_ACCESS_WITNESS);
+
   // A legitimate successor must not absorb a concurrent pause into the
   // trusted witness. A new connection must keep requiring reconciliation.
   const restarted = structuredClone(app);
   const afterRestart = await start(restarted, "api");
-  file = issue(5, 5, true);
+  file = issue(6, 6, true);
   await publish(file);
   const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
   t.after(() => operator.end());
   await control(operator, [app], ["pause", name, "0", "LAB-1"]);
   await assert.rejects(afterRestart, /reconcile/i);
   await assert.rejects(afterRestart, /reconcile/i);
-  assert.equal(binding(restarted)?.leaf.generation, 4);
+  assert.equal(binding(restarted)?.leaf.generation, 5);
   assert.equal(expectedWitness(restarted), process.env.HC_ACCESS_WITNESS);
 });
