@@ -23,9 +23,13 @@ const executablePath = [
   "/usr/bin/chromium",
 ].find(existsSync);
 assert(executablePath);
-const demo = spawn(process.execPath, ["scripts/local.mjs", "staff"], {
-  stdio: ["ignore", "pipe", "inherit"],
-});
+const demo = spawn(
+  process.execPath,
+  ["scripts/local.mjs", "staff-regression"],
+  {
+    stdio: ["ignore", "pipe", "inherit", "ipc"],
+  },
+);
 const exited = once(demo, "exit");
 const stop = setTimeout(() => demo.kill("SIGTERM"), 120000);
 let browser;

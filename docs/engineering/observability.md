@@ -2,6 +2,10 @@
 
 **M2b · Yerel uygulama.** [Tasarım kararı](../decisions/0003-observability.md), [faz ve çıkış ölçütleri](../roadmap/phases/02b-observability/README.md), [çalıştırma ve müdahale](../runbooks/observability.md). Varsayılan olarak ağ çıkışı ve tanılama portu kapalıdır. Aşağıdaki kurulum sentetik veriye özeldir.
 
+**REST v2 işlemleri.** [HTTP ölçümlerinde](../../src/observability/metrics.ts) niyet sorgusu ile tek mesaj okuması `status`, iki iptal yolu `cancel`, teknik doğrulama `validate`, yükleme ve dosya durum sorgusu `asset` olarak sayılır. Şablon keşfi sayaçta `templates`, süre histogramında `capabilities` altında yer alır. Yönetim işlemleri `library` ve ayrı `template_library_duration_seconds` histogramını kullanır. Bu toplamlardan sürüm veya ürün başına adet çıkarılamaz. [Ürün ölçümlerini](../integrations/observability.md) ayrıca tutun.
+
+[Dosya karantinası uyarısı](../../observability/prometheus/rules.yml) yalnız güncel ölçümde süresi dolmamış en eski bekleyen dosyanın yaşı 30 saniye boyunca 300 saniyenin üzerinde kalırsa tetiklenir. Ölçüm güncelliğini ayrıca izleyin.
+
 ```mermaid
 flowchart LR
   Product -->|REST| API
@@ -52,6 +56,7 @@ flowchart LR
 | `ledger_complete`, `ledger_attempts`, `ledger_usd_micros` | Kapsamın mali görünümü tam mı, kaç deneme ve tahmini kaç mikro USD var | `held` tüm açık rezervasyonlar. `debit` ve `release` içinde bulunulan UTC ayında başlayan denemeler. İade tutarı daha önce harcanmış sayılmaz. |
 | `scope_restricted`, `dispatch_configured` | Kapsamda inceleme kaydı veya yerel engel varlığı, etkinlik ve tarife tanımlı olup duraklatılmama | Geçmiş kayıtlar dahil. Tek alıcıya izin, paylaşılan kısıt, güncel rota sağlığı veya son teslim kararı bu göstergelerden çıkarılamaz. |
 | `application_utilization_ratio` | Uygulamanın 24 saatlik deneme sayısı veya UTC ayındaki açılış bakiyesi, hizmet içi harcama ve tüm açık rezervasyonların ilgili tavana oranı | Kesin ret de 24 saatlik deneme sayısına dahildir. Kuruluş ve taşıyıcı kotaları ayrıca sınırlayabilir. |
+| `template_failure_recent`, `delivery_failure_recent` | [Kapsam sorgusunda](../../src/observability/diagnostics.ts) son 15 dakikada güncellenmiş `failed` zarf varlığı. Yönetilen şablonlar ilk, diğer ve modu eksik kayıtlar ikinci göstergeye girer. | Adet veya hata nedeni vermez. HTTP kabul retlerini içermez. [Müdahale](../runbooks/observability.md#templatefailure) için önce işçi ölçümünün tazeliğini kontrol edin. |
 | `snapshot_timestamp_seconds`, `export_failures_total`, `instrumentation_errors_total` | Örnek tazeliği, başarısız aktarım partileri ve ölçüm kaydı hataları | Hata sayacı başarısız aktarımın geri çağrısında artar. İlk taramadan önceki hatalar toplamda görünür. `increase` için en az iki örnek gerekir. Tamponda kaybolan her olay sayılamaz. Collector ve arka uçlar da bağımsız taranır. |
 
 **Canlılık ve tazelik.** [Tanılama](../../src/observability/diagnostics.ts) bağımsız en fazla iki bağlantı kullanır. Beş saniyede bir DB ve işçi görünümü okunur. Aynı örnekleme üst üste binmez. DB başarısız, son başarılı kontrol 15 saniyeden eski, başlangıç eksik, görev ilk turunu tamamlamamış, son görev başarısı 45 saniyeyi aşmış veya kapanış başlamışsa hazır sinyali kapanır. Collector kaybı tek başına hazır sinyalini kapatmaz. Örnekleme hatasında zaman sıfırlanır ve eski değerler kalabilir. En az 20 saniyelik örnekler kuyruk sorgularından çıkarılır. İlk örnek yoksa boş paneli sıfır olarak yorumlamayın.

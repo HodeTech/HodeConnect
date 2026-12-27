@@ -165,3 +165,37 @@ groups:
         for: 1m
         labels: {severity: warning, owner: backend}
         annotations: {summary: "Check admission limits and caller retry behavior."}
+      - alert: HodeConnectTemplateFailure
+        expr: |
+          max by (service_id,environment,provider) (
+            hodeconnect_template_failure_recent
+            and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh
+          ) == 1
+        for: 30s
+        labels: {severity: warning, owner: delivery}
+        annotations: {summary: "Check recent managed mail failures by scope and content version."}
+      - alert: HodeConnectDeliveryFailure
+        expr: |
+          max by (service_id,environment,provider) (
+            hodeconnect_delivery_failure_recent
+            and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh
+          ) == 1
+        for: 30s
+        labels: {severity: warning, owner: delivery}
+        annotations: {summary: "Check recent direct mail and unclassified failures by scope."}
+      - alert: HodeConnectAssetQuarantine
+        expr: |
+          max by (service_id,environment,provider) (
+            hodeconnect_asset_quarantine_oldest_seconds
+            and on (job,instance,service_id,environment,provider) hodeconnect:snapshot:fresh
+          ) > 300
+        for: 30s
+        labels: {severity: warning, owner: delivery}
+        annotations: {summary: "Check file inspection availability and pending assets."}
+      - alert: HodeConnectBindingExpiring
+        expr: |
+          min by (service_id,environment,provider,role) (
+            hodeconnect_binding_expiry_timestamp_seconds
+          ) - time() < 30
+        labels: {severity: critical, owner: platform}
+        annotations: {summary: "Verify the signed provider renewal on both processes."}

@@ -14,7 +14,7 @@ import {
   chmodSync,
 } from "node:fs";
 import { certificate, renewIfDue } from "./machine.mjs";
-import { randomToken } from "../dist/src/access/registry.js";
+import { digest, randomToken, rights } from "../dist/src/access/registry.js";
 test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hc-agent-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -82,7 +82,7 @@ test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) =
           "-in",
           "csr",
           "-CA",
-          "ca.pem",
+          "issuer.pem",
           "-CAkey",
           "ca.key",
           "-CAcreateserial",
@@ -159,6 +159,31 @@ test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) =
   assert.equal(new Set([a, b, c].map((x) => x.certificate)).size, 3);
   save("active/status.json", JSON.stringify(c));
   const versions = join(dir, "versions");
+  const profile = JSON.parse(readFileSync(join(dir, "profile.json"), "utf8"));
+  for (const invalid of [
+    { rights: [rights[0], rights[0]] },
+    { rights: ["unknown"] },
+    { rights: [] },
+    { kind: "server", rights },
+  ]) {
+    save("profile.json", JSON.stringify({ ...profile, ...invalid }));
+    await assert.rejects(certificate(dir, "renew", noCall), {
+      name: "ZodError",
+    });
+  }
+  save("profile.json", JSON.stringify({ ...profile, rights }));
+  const multi = await certificate(dir, "renew", send);
+  const generation = join(versions, multi.certificate);
+  assert.throws(() => readFileSync(join(generation, "token")), {
+    code: "ENOENT",
+  });
+  const verifiers = rights.map((right) => {
+    const slot = join(generation, "rights", right);
+    const verifier = readFileSync(join(slot, "verifier"), "utf8");
+    assert.equal(verifier, digest(readFileSync(join(slot, "token"), "utf8")));
+    return verifier;
+  });
+  assert.equal(new Set(verifiers).size, rights.length);
   save(
     "profile.json",
     JSON.stringify({
@@ -171,6 +196,28 @@ test("M4d-05/06 | single-use enrollment and two local PKI renewals", async (t) =
   await assert.rejects(certificate(dir, "renew", send));
   save("ext", "extendedKeyUsage=serverAuth\nsubjectAltName=DNS:" + name + "\n");
   const server = await certificate(dir, "renew", send);
+  const peer = ssl(
+    "req",
+    "-config",
+    "ca.cnf",
+    "-new",
+    "-x509",
+    "-key",
+    "ca.key",
+    "-days",
+    "2",
+    "-subj",
+    "/CN=independent-peer",
+  );
+  save("ca.pem", peer);
+  const split = await certificate(dir, "renew", send);
+  const splitPath = join(versions, split.certificate);
+  assert.deepEqual(readFileSync(join(splitPath, "ca.pem")), peer);
+  assert.ok(
+    readFileSync(join(splitPath, "cert.pem"), "utf8")
+      .trim()
+      .endsWith(readFileSync(join(dir, "issuer.pem"), "utf8").trim()),
+  );
   for (const name of ["cert.pem", "key.pem"])
     assert.ok(readFileSync(join(versions, server.certificate, name)).length);
   assert.throws(

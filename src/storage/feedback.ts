@@ -26,7 +26,8 @@ export async function persistFeedback(
     (r.evidence_route === null
       ? r.route !== legacyBinding(app)
       : r.evidence_route !== evidenceRoute(app)) ||
-    r.recipient !== vault.recipient(s, e.destination) ||
+    (r.recipient !== vault.recipient(s, e.destination) &&
+      r.recipient !== vault.recipient(s, e.destination.toLowerCase())) ||
     (!r.released && !r.receipt && !["dispatching", "unknown"].includes(r.state))
   )
     return "unmatched" as const;
@@ -54,7 +55,12 @@ export async function persistFeedback(
     "insert into hm_evidence(scope,route,event_key,message_id,kind,attempt,occurred_at) values ($1,$2,$3,$4,$5,$6,$7)",
     [s, route, e.eventKey, r.id, e.kind, e.attemptId, e.occurredAt],
   );
-  await recordSuppression(t, r, e);
+  await recordSuppression(
+    t,
+    r,
+    e,
+    vault.recipient(s, e.destination.toLowerCase()),
+  );
 
   if (r.released) {
     await dispute(t, r, e.attemptId);
@@ -67,6 +73,7 @@ async function recordSuppression(
   t: Tx,
   r: NonNullable<Awaited<ReturnType<typeof findAttempt>>>,
   e: Feedback,
+  canonical: string,
 ) {
   const { db, s } = t;
   if (["complaint", "hard_bounce", "suppressed"].includes(e.kind)) {
@@ -78,8 +85,8 @@ async function recordSuppression(
       true,
     );
     await db.query(
-      "insert into hm_suppression(scope,recipient,reason) values ($1,$2,$3) on conflict do nothing",
-      [s, r.recipient, e.kind],
+      "insert into hm_suppression(scope,recipient,reason) select $1,unnest($2::text[]),$3 on conflict do nothing",
+      [s, [r.recipient, canonical], e.kind],
     );
   }
 }

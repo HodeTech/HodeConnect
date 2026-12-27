@@ -14,10 +14,12 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, sep } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, sep } from "node:path";
 import { canonicalize } from "json-canonicalize";
 import { parseAllDocuments } from "yaml";
 
@@ -42,6 +44,50 @@ function check(ok) {
 function compareIds(left, right) {
   if (left === right) return 0;
   return left < right ? -1 : 1;
+}
+
+// CI supplies the absolute binary from the verified archive. Locally use
+// the pnpm launcher of this script, never a PATH lookup inside the checkout.
+function offlineCompiler(root) {
+  const supplied = process.env.HC_RELEASE_PNPM || process.env.npm_execpath;
+  check(supplied && isAbsolute(supplied));
+  const binary = realpathSync(supplied);
+  check(
+    !binary.startsWith(realpathSync(".") + sep) && lstatSync(binary).isFile(),
+  );
+  for (const path of [binary, dirname(binary)]) {
+    const s = lstatSync(path);
+    check([0, process.getuid()].includes(s.uid) && !(s.mode & 0o022));
+  }
+  const options = {
+    cwd: root,
+    env: {
+      HOME: process.env.HOME,
+      XDG_DATA_HOME: process.env.XDG_DATA_HOME,
+      PATH: dirname(process.execPath) + ":/usr/bin:/bin",
+    },
+    stdio: "pipe",
+    timeout: 120000,
+  };
+  const version = execFileSync(binary, ["--version"], options)
+    .toString()
+    .trim();
+  check(
+    "pnpm@" + version ===
+      JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+        .packageManager,
+  );
+  execFileSync(
+    binary,
+    [
+      "install",
+      "--offline",
+      "--ignore-scripts",
+      "--frozen-lockfile",
+      "--package-import-method=copy",
+    ],
+    options,
+  );
 }
 
 // pnpm 12 records its own distribution and the application separately.
@@ -103,7 +149,7 @@ function examples(files) {
 }
 
 const migrations = Array.from(
-  { length: 11 },
+  { length: 13 },
   (_, i) => `db/${String(i + 1).padStart(3, "0")}.sql`,
 );
 const panelAssets = [
@@ -112,8 +158,9 @@ const panelAssets = [
   "staff/portal.js",
   "staff/shell.js",
   "staff/tasks.js",
+  "staff/usage.js",
+  "staff/studio.js",
   "staff/applications.js",
-  "staff/editor.js",
   "staff/style.css",
 ];
 const metadata = [
@@ -124,6 +171,7 @@ const metadata = [
   "db/reports.sql",
   "db/operator.sql",
   "contracts/openapi.yaml",
+  "contracts/v2.openapi.json",
   "contracts/staff.openapi.json",
   "db/staff/001.sql",
   "db/staff/002.sql",
@@ -132,8 +180,6 @@ const metadata = [
   "db/staff/roles.sql",
   "db/staff/recover.sql",
   "db/staff/reinstate.sql",
-  "contracts/templates.openapi.yaml",
-  "contracts/openapi.console.overlay.yaml",
   "contracts/catalog/console.json",
   "contracts/examples/ses-test-route.json",
   "contracts/examples/ses-sandbox-route.json",
@@ -142,9 +188,21 @@ const metadata = [
   "contracts/catalog/uptimefinch.lock.json",
 ];
 function manifest(files) {
+  check(
+    !Object.keys(files).some(
+      (name) =>
+        name.startsWith("dist/test/") || name === "dist/src/api/library.js",
+    ),
+  );
+  check(
+    typeof files["dist/src/api/http.js"] === "string" &&
+      typeof files["dist/src/runtime.js"] === "string",
+  );
   for (const key of [
     "dist/src/main.js",
     "dist/src/staff/main.js",
+    "dist/src/staff/usage.js",
+    "dist/src/messaging/submission.js",
     "dist/src/platform/plan.js",
     ...panelAssets,
     ...metadata,
@@ -163,7 +221,7 @@ function manifest(files) {
 function build(source) {
   phase = "source snapshot";
   mkdirSync(".local", { recursive: true, mode: 0o700 });
-  const dir = mkdtempSync(".local/build-");
+  const dir = mkdtempSync(join(tmpdir(), "hc-build-"));
   const output = join(dir, "compile");
   const root = source.clean ? join(dir, "checkout") : ".";
   try {
@@ -195,11 +253,17 @@ function build(source) {
         input: archive,
       });
     }
+    if (source.clean) {
+      phase = "offline compiler installation";
+      // Recreate the compiler and declaration tree from locked inputs. Never
+      // execute the working checkout's compiler for a release candidate.
+      offlineCompiler(root);
+    }
     phase = "TypeScript compilation";
     execFileSync(
       process.execPath,
       [
-        "node_modules/typescript/bin/tsc",
+        join(root, "node_modules/typescript/bin/tsc"),
         "-p",
         root,
         "--outDir",
@@ -207,7 +271,7 @@ function build(source) {
         "--newLine",
         "lf",
       ],
-      { stdio: "pipe", timeout: 120000 },
+      { env: { PATH: "/usr/bin:/bin" }, stdio: "pipe", timeout: 120000 },
     );
     const files = {};
     phase = "artifact manifest";
@@ -295,6 +359,11 @@ function validate(bytes, proof, expected, now, reference) {
   phase = "comparison with revision build";
   check(bytes.equals(reference));
   phase = "fixture and inventory checks";
+  const paths = JSON.parse(artifact.files["contracts/v2.openapi.json"]).paths;
+  check(
+    paths["/v2/messages"]?.post &&
+      Object.keys(paths).every((path) => path.startsWith("/v2/")),
+  );
   for (const file of examples(artifact.files))
     check(JSON.parse(artifact.files[file])?.template?.key);
   check(
@@ -380,21 +449,29 @@ function rehearse(allowDirty) {
     "staff/portal.js",
     "staff/shell.js",
     "staff/tasks.js",
+    "staff/usage.js",
+    "staff/studio.js",
     "staff/applications.js",
     "dist/src/staff/main.js",
     "contracts/staff.openapi.json",
+    "contracts/v2.openapi.json",
+    "dist/src/messaging/submission.js",
+    "dist/src/staff/usage.js",
     "db/010.sql",
     "db/011.sql",
+    "db/012.sql",
+    "db/013.sql",
     "db/reports.sql",
     "dist/src/main.js",
-    "contracts/openapi.console.overlay.yaml",
+    "dist/src/api/http.js",
     "contracts/catalog/console.json",
     "contracts/examples/ses-test-route.json",
     "contracts/examples/ses-sandbox-route.json",
     "contracts/examples/ses-observation.json",
   ]) {
     const changed = JSON.parse(stored);
-    if (key.startsWith("db/")) delete changed.files[key];
+    const remove = key.startsWith("db/") || key === "dist/src/staff/usage.js";
+    if (remove) delete changed.files[key];
     else changed.files[key] += "\n// changed";
     const altered = Buffer.from(canonicalize(changed));
     const artifact = sha(altered);
@@ -406,9 +483,7 @@ function rehearse(allowDirty) {
     );
     assert.equal(
       phase,
-      key.startsWith("db/")
-        ? "verified manifest"
-        : "comparison with revision build",
+      remove ? "verified manifest" : "comparison with revision build",
     );
   }
   console.log(

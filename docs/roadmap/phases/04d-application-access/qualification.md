@@ -1,22 +1,24 @@
 # İlk ürün öncesi bağlantı, durdurma ve kabul
 
+**M4f · 27 Aralık 2026.** Bu ilk bölüm güncel çalışma yolunu, sonraki M4d kayıtları ise kendi doğrulama tarihindeki kapsamı açıklar. [Güncel bağlantı teslimi](../../../integrations/onboarding.md) her işlem kimliğinin denetimini ve etkinleşme sonrasındaki keşfi ayrı izler. Tek bir erişim denetimi kapsamın tamamını açmaz.
+
 M4d-10, M4d-11, M4d-12 · T05, T09, T12, T16–17, T23, T46–48, T58–60 · 25 Aralık 2026 · Ürün, operasyon, yayın ve bağımsız inceleyen. Yerel doğrulama sonuçları bu belgenin sonunda. Gerçek ürün bağlantısı ve M4d saha kabulü açık.
 
 ## M4d-10 · Ürünün kendi sunucusundan doğrulama
 
-Kurulum çıktısı özel API kökeni, sabit beklenen kapsam, güven paketinin sürümü, iş yükü adı, kimlik dosyalarının yolları, izinli gönderici profilleri, içerik ve dil sürümleri, gerekli haklar ve destek yolunu içerir. Portalda anahtar, yetki belirteci, özel sertifika anahtarı veya gizli bağlantı dizesi gösterme. [İstemci kılavuzu](../../../integrations/email.md) geçerli sözleşmedir.
+Kurulum çıktısı özel API kökeni, sabit beklenen kapsam, güven paketinin sürümü, iş yükü adı, kimlik dosyalarının yolları, izinli gönderici profilleri, içerik ve dil sürümleri, gerekli haklar ve destek yolunu içerir. Portalda anahtar, yetki belirteci, özel sertifika anahtarı veya gizli bağlantı dizesi gösterme. [Ürün rehberi](../../../integrations/product.md) ve [özel ağ adımları](../../../integrations/network.md) bu girdilerin kullanımını açıklar. İstekler için [OpenAPI sözleşmesini](../../../../contracts/v2.openapi.json) izleyin.
 
 **Örnek · yalıtılmış sentetik istemci.** Dosyalar güvenilir aracı tarafından sağlandıktan sonra ürünün kendi ağında ve kendi hizmet kullanıcısıyla çalıştırılacak. Bu örnek ortam sağlanmadan bağlantı kurulmaz.
 
 ~~~sh
 export HC_MAIL_ORIGIN=https://api.dev.example.org
-export HC_EXPECTED_SCOPE=hodetech/uptimefinch/notifier/development
+export HC_EXPECTED_SCOPE=hodetech/sample/backend/development
 export HC_TOKEN_FILE=/run/hc/write/token
 export HC_MAIL_TLS_DIR=/run/hc/write/tls
-pnpm mail:check alerts monitor-change 1 en-US uptimefinch-copy-2
+pnpm mail:check
 ~~~
 
-[Mevcut kontrol](../../../../scripts/integration/check.ts) yazıcı için `GET /v1/capabilities` ve `GET /v1/templates` kullanır. Okuyucu veya olay tüketicisine sırf kontrol için `messages.write` verme. Salt okur kimliğiyle izinli keşif ve rol doğrulaması yeterlidir.
+[Mevcut kontrol](../../../../scripts/integration/check.ts) her hak için `GET /v2/capabilities` kullanır. Şablonları yalnız etkin yazar `GET /v2/templates` ile ayrıca doğrular. Okuyucu veya olay tüketicisine sırf kontrol için `messages.write` verme. Salt okur kimliğiyle izinli keşif ve rol doğrulaması yeterlidir.
 
 | Denetim | Kaynak ve kanıt | Olumsuz sonuçta gösterilecek eylem |
 | --- | --- | --- |
@@ -26,9 +28,9 @@ pnpm mail:check alerts monitor-change 1 en-US uptimefinch-copy-2
 | İçerik | Tekil yetkili gönderici, ürün, şablon, sürüm, dil ve parametre şeması | “Seçili dil için izin bulunamadı. Şablon izinlerini inceleyin.” |
 | Gönderim hazırlığı | Sunucunun ayrı durum özeti. DNS, hesap, kota, geri bildirim, durdurma ve yayın koşulları | “Bağlantı doğrulandı. Gönderim için eksik koşullar var.” |
 
-**Paneldeki düğme nasıl çalışır?** Sunucu tek kullanımlık, kısa süreli bir denetim kimliği oluşturur. Bu kimlik kapsam, iş yükü, ortam, amaç, gerekli adımlar ve sürüme bağlanır, erişim yetkisi taşımaz. Ürün tarafındaki kayıtlı yardımcı yalnız kendi bekleyen işini dışarı doğru açtığı kimlikli oturumda alır. Yerleşik salt okunur kontrolü o ürünün gerçek çalışma ağı, hizmet hesabı ve kimlik dosyalarıyla çalıştırır. İstemciye komut satırı, hedef URL veya betik gönderilmez. Sonuç, API’nin aynı iş yükü ve denetime bağladığı başarılı çağrılarla eşleştirilir. Önerilen geçerlilik iki dakika. Aynı makbuzu tekrar kullanma. Eski sürüm, tek taraflı beyan veya yanlış sertifika başarı oluşturmaz.
+**Panelden bağlantı denetimi · REST v2.** Yalın `pnpm mail:check` keşif yapar. Panele makbuz üretmek için operatör ilgili kimlik için denetimi başlatır. İki dakika içinde ürünün gerçek çalışma ağında, ilgili hizmet kullanıcısı ve dosyalarıyla [`pnpm mail:check --probe`](../../../integrations/network.md) çalıştır. Panel ürün sunucusunda komut çalıştırmaz.
 
-Yardımcı yoksa paketlenen yerel denetim komutunu ve işlem numarasını göster. Yalın `pnpm mail:check` panele makbuz üretmez. Panelde denetimi başlat ve ürün sunucusunda [`pnpm mail:check --probe`](../../../integrations/email.md) çalıştır. İstemci tek kullanımlık kimliği ilk yanıttan alıp ikinci çağrıya kendisi ekler. Ulaşılamayan istemcide **Yanıt alınamadı**, güncel kanıt yoksa **Bilinmiyor**, kimlik veya sürüm değişiminde **Tekrar doğrulayın** göster. Başarısız ağ adımının kanıtı gelmediyse belirli bir neden uydurma. Sağlık verisi gönderim yetkisi vermez. Kapsam başına aynı anda tek denetim, sonlandırma süresi, hız sınırı ve erişim kaydı gerekir. Testin mesaj, alıcı, rezervasyon, müşteri olayı ve SES çağrısı sayısı sıfır olmalı.
+İstemci aynı sertifika ve anahtarla art arda iki `GET /v2/capabilities` çağrısı yapar. İlkinde `X-HodeConnect-Probe: pending`, ikincisinde ilk yanıtın aynı başlıkta verdiği UUID kullanılır. Hak ve politika revizyonu iki çağrıda aynı kalmalıdır. İkinci yanıtın ardından kapsam, hak ve makbuzu paneldeki kayıtla karşılaştır. Zaman aşımı olursa yeni işlem açmadan önce mevcut sonucu denetle. Bağlantı doğrulaması şablon, alıcı, gönderim, rezervasyon, müşteri olayı veya SES çağrısı gerektirmez. Üretime açma kararı ayrıca alınır.
 
 ## M4d-11 · Anında durdurma
 
@@ -94,3 +96,21 @@ M4d-01…12 · T49–60 · [İnceleme kaydı](README.md) · `development`, `34f5
 **Karar · beklet.** [Mevcut CX23 envanteri](infrastructure.md) ve yerel provalar kaydedildi. Gerçek tünel, bağımsız kimlik ve sır hizmetleri, otomatik sertifika devri, [hesap ve gönderici kabulü](providers.md), dış alarm ve arşiv, bağımsız geri yükleme, uzun yük ve kullanıcı denemeleri açık. Yalnız onaylı test ortamında iki sentetik ürünle doğrula. Üretim ve gerçek ürün bağlantısı için ayrı kayıt gerekir.
 
 **M4d-12 · PR 4.** Yukarıdaki tarihsel örneklerin aralığı `39c208a` ile biter. `2d9c567` sonrası ölçüm, düzeltilen varsayımlar ve eksik kanıtlar için [inceleme kaydına](pr4-review.md) bakın.
+
+## Ürün deposuna entegrasyon teslimi
+
+**27 Aralık 2026 · M4d-10 ve M4e-16.** Aşağıdaki 26 Aralık kayıtları o tarihte çalıştırılan provaları anlatır. Güncel `mail:check` yalnız [yetenekleri](../../../../src/messaging/policy.ts) okur. Şablon keşfi için etkin yazıcıyla [kataloğu](../../../../src/messaging/library.ts) ayrıca okuyun. [REST v2 yerel sonuçlarını](../04e-messaging/qualification.md#rehber-ve-bağlantı-incelemesi) kullanın.
+
+26 Aralık 2026 · M4d-10 · T09, T23, T58 · Ürün ve platform. [Başlangıç rehberi](../../../integrations/product.md), [özel ağ adımları](../../../integrations/network.md) ve [teslim formu](../../../integrations/template.md) ürünün kendi arka ucunda tamamlanacak işleri ve platformdan beklenen girdileri ayırır. [Olay tüketicisi](../../../integrations/events.md) boş sayfa ve geri yükleme davranışını açıklar. Durdurma ve kurtarma için M4d-11 ve M4d-12 kapsamındaki T59 ve T60 geçerlidir.
+
+- **Dayanak** · [İstemci](../../../../scripts/integration/email.ts), [TLS](../../../../src/access/tls.ts), [imzalı bağ](../../../../src/access/binding.ts), [iki aşamalı denetim](../../../../src/storage/store.ts) ve [ürün girişini dışarıda bırakan yönetim şablonu](../../../../infra/host/management.sh). Protokol, servisler, ağ ve sağlayıcı yetkileri değişmedi.
+- **Yerel kanıt** · macOS, Node.js 22.23.1, pnpm 12.18.0, Docker PostgreSQL 16. `pnpm verify` kapsamında 205 hizmet testi ve 7 ek test geçti. `pnpm test:integration` ile [iki test](../../../../test/integration.test.ts) geçti. UptimeFinch geliştirme kataloğunda `mail:check` doğru yayını buldu, `incident` sentetik teslimatı doğruladı. Rehberdeki JSON güncel son zamanla aynı anahtar üzerinden iki kez gönderildi ve tek kimlik döndü. [Özel erişim](../../../../test/private.test.ts) ve [denetim düzeneği](../../../../test/provider-fixture.ts) gerçek ürün ortamından ayrı çalışır.
+- **Açık kabul ve geri alma** · Gerçek ürün deposundaki işçi, özel eş, gönderimsiz panel makbuzları, kurum kararı, kesinti provası ve sağlayıcı geri bildirimi için saha kanıtı gerekir. [Yönetim yayını](production.md#imzalı-yönetim-yayını) ürün erişimi açmaz. Doküman düzeltmesi için rehber ve dizin bağlantılarını birlikte geri al. Ürün tarafında geçişi durdurursan mevcut kimlikleri ve olay konumunu koruyarak uzlaştır.
+
+## Uygulamadan bağımsız entegrasyon standardı
+
+26 Aralık 2026 · M4d-10 · T09, T23, T58. [Ortak standart](../../../integrations/README.md) kapsam, sözleşme, özel bağlantı, durum ve olay yönetimi için tek başlangıç noktasıdır. [Hata kararları](../../../integrations/operations.md) kabul belirsizliğini, sağlayıcı belirsizliğini ve yönetim yazmalarını ayırır. [Gözlemlenebilirlik](../../../integrations/observability.md) uygulamaya ait sinyalleri ve alarm sorumlularını açıklar. Ürün envanterleri ve sağlayıcı prosedürleri kapsam dışında ayrı tutulur.
+
+- **Dayanak ve etki** · [Keşif](../../../../src/api/templates.ts), [erişim ve denetim](../../../../src/storage/store.ts), [HTTP hata zarfı](../../../../src/api/http.ts), [olay tüketicisi](../../../integrations/events.md) ve [şablon akışı](../02c-catalog/library.md). Ürün API’si, çalışan servisler ve dağıtım değişmedi.
+- **Yerel kontrol** · macOS, Node 22.23.1, pnpm 12.18.0, Docker PostgreSQL 16. `pnpm test:integration` içinde [üç test](../../../../test/integration.test.ts) geçti. Belge testi ortak JSON ve HTTP örneklerini sentetik katalog ve OpenAPI ile karşılaştırır. Üç kullanım için keşif ve komut satırı örnekleri, varsayılan ve özel yayınla aynı anahtarı kullanarak tekrar doğrulandı. Üç ürünlü mTLS testi korunuyor.
+- **Kalan kanıt ve geri alma** · Her uygulama kendi ağ, üretim yetkisi, alıcı, telemetri, alarm ve kurtarma sonuçlarını [formda](../../../integrations/template.md) kaydeder. Saha kabulü açık. Belge değişikliğini geri alırken taşınan sayfaları, referansları ve örnek testini birlikte geri getir.

@@ -116,6 +116,7 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
     const proof = {
       ...p,
       productionAccessEnabled: active,
+      events: [...p.events, "DELIVERY_DELAY"],
       route: leaseRoute(continuous),
     };
     assert.equal(
@@ -123,6 +124,69 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
       active ? p.allocations[0]!.day : 0,
     );
   }
+  const live = { ...p, route: leaseRoute(continuous) };
+  assert.equal(providerPreview(continuous, live, now)?.ceiling.day, 0);
+  const silent = {
+    ...live,
+    events: [...p.events, "DELIVERY_DELAY"],
+    replyTested: false,
+    noReplyApproved: true,
+    identities: p.identities.map((i) => ({ ...i, mx: ["0 ."] })),
+  };
+  const restricted: App = {
+    ...continuous,
+    messaging: {
+      revision: 1,
+      schedule: true,
+      managed: false,
+      copies: false,
+      senders: [
+        {
+          class: "identity",
+          profile: "auth",
+          address: "auth@example.org",
+          transport: "accounts",
+        },
+      ],
+    },
+  };
+  assert.equal(
+    providerPreview(
+      restricted,
+      { ...silent, route: leaseRoute(restricted) },
+      now,
+    )?.ceiling.day,
+    0,
+  );
+  const preview = providerPreview(continuous, silent, now);
+  assert.equal(preview?.ceiling.day, 100);
+  assert.deepEqual(preview?.rows[0]?.errors, []);
+  // A confirmed null MX exempts only the reply check. Other broken records
+  // still block the route and the panel must not show usable capacity.
+  for (const changed of [
+    { replyTested: true, noReplyApproved: undefined },
+    { identities: [{ ...silent.identities[0], bounceMx: [] }] },
+    { identities: [{ ...silent.identities[0], conflicts: ["CNAME"] }] },
+    {
+      identities: [
+        { ...silent.identities[0], mx: ["0 .", "1 other.example.org"] },
+      ],
+    },
+  ]) {
+    const denied = providerPreview(continuous, { ...silent, ...changed }, now);
+    assert.deepEqual(denied?.ceiling, { day: 0, second: 0 });
+    assert.ok(denied?.rows[0]?.errors.length);
+  }
+  assert.equal(
+    providerPreview({ ...continuous, support: "help@example.org" }, silent, now)
+      ?.ceiling.day,
+    0,
+  );
+  assert.equal(
+    providerPreview(continuous, { ...silent, noReplyApproved: undefined }, now)
+      ?.ceiling.day,
+    0,
+  );
   assert.equal(check({ ...p, replyTested: false }), 0);
   assert.equal(
     providerPreview(app, { ...p, replyTested: false }, now)?.rows[0]?.records

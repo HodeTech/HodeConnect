@@ -8,17 +8,24 @@ import {
 } from "node:fs";
 import { migrations } from "./migrations.mjs";
 import { tmpdir } from "node:os";
+import { localDocker } from "./trusted-tool.mjs";
+import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-const env = {
-  ...process.env,
-  PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+const { file: docker, env } = localDocker();
+const buildEnv = {
+  HOME: env.HOME,
+  PATH: env.PATH,
+  HC_RELEASE_PNPM: process.env.HC_RELEASE_PNPM,
+  npm_execpath: process.env.npm_execpath,
+  GITHUB_ACTIONS: process.env.GITHUB_ACTIONS,
 };
 const dirty = process.argv[2] === "--allow-dirty";
 const run = (cmd, args) =>
-  execFileSync(cmd, args, {
-    env,
+  execFileSync(cmd === "docker" ? docker : cmd, args, {
+    argv0: cmd,
+    env: cmd === "docker" ? env : buildEnv,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
@@ -67,7 +74,7 @@ try {
   run("docker", [
     "build",
     "-f",
-    "infra/delivery/Containerfile",
+    fileURLToPath(new URL("../infra/delivery/Containerfile", import.meta.url)),
     "--label",
     "org.opencontainers.image.revision=" + record.revision,
     "-t",
@@ -99,6 +106,12 @@ try {
       { stdio: ["ignore", "pipe", "pipe"] },
     );
     tls = JSON.stringify({
+      hashes: Object.fromEntries(
+        Object.entries(files).map(([file, value]) => [
+          file,
+          createHash("sha256").update(value).digest("hex"),
+        ]),
+      ),
       cert: cert.toString(),
       key: readFileSync(key, "utf8"),
     });
@@ -106,7 +119,7 @@ try {
     rmSync(ephemeral, { recursive: true, force: true });
   }
   execFileSync(
-    "docker",
+    docker,
     [
       "run",
       "-i",
@@ -121,7 +134,13 @@ try {
       readFileSync("scripts/image-smoke.mjs", "utf8"),
       record.artifact,
     ],
-    { env, input: tls, timeout: 60000, stdio: ["pipe", "inherit", "inherit"] },
+    {
+      env,
+      argv0: "docker",
+      input: tls,
+      timeout: 60000,
+      stdio: ["pipe", "inherit", "inherit"],
+    },
   );
   console.log(
     JSON.stringify({

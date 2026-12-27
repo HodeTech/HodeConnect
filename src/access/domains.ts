@@ -18,10 +18,14 @@ export function trustDomains(app: App) {
   return ["org/" + organization, "provider/" + provider];
 }
 
+export const capacityKey = (sender: { address: string; class: string }) =>
+  "v2-" + sender.class + "-" + digest(sender.address.toLowerCase());
 export function profileLimits(app: App) {
   const profiles: Record<string, unknown> = {};
   for (const [profile, from] of Object.entries(app.from))
     if (from) profiles[profile] = capacity(app, from)?.limits;
+  for (const sender of app.messaging?.senders ?? [])
+    profiles[capacityKey(sender)] = capacity(app, sender.address)?.limits;
   return profiles;
 }
 export function capacity(app: App, from: string) {
@@ -36,4 +40,71 @@ export function capacity(app: App, from: string) {
     ]),
   );
   return { limits, tariff: policy.tariff };
+}
+
+// Each shared technical bucket must leave room for all approved applications.
+// Count an application only once per shared sender, even with multiple profiles.
+type Share = { app: App; identity: boolean; regular: boolean };
+function allocations(apps: App[]) {
+  const groupsByBucket = new Map<string, Map<string, Share>>();
+  for (const app of apps) {
+    if (app.route.type !== "ses-production") continue;
+    for (const sender of app.messaging?.senders ?? []) {
+      const buckets = groups(app, sender.address);
+      for (const k of [
+        "organization",
+        "project",
+        "provider",
+        "sender",
+      ] as const) {
+        const key = k + "/" + buckets[k];
+        const group = groupsByBucket.get(key) ?? new Map<string, Share>();
+        const share = group.get(scope(app)) ?? {
+          app,
+          identity: false,
+          regular: false,
+        };
+        share[sender.class === "identity" ? "identity" : "regular"] = true;
+        group.set(scope(app), share);
+        groupsByBucket.set(key, group);
+      }
+    }
+  }
+  return groupsByBucket;
+}
+export function assertAllocations(apps: App[]) {
+  for (const [name, group] of allocations(apps)) {
+    if (group.size < 2) continue;
+    const k = name.split("/")[0] as
+      "organization" | "project" | "provider" | "sender";
+    const shares = [...group.values()];
+    const plans = shares.map(({ app }) => app.capacity!);
+    const shared = plans[0]![k];
+    // hm_reserve counts identity traffic against the same rolling total.
+    // Every other mixed application can spend its entire share on identity
+    // before the last ordinary send. Only guaranteed unused slots count.
+    let unused = 0,
+      lastOrdinary = shared.authSlots;
+    for (const { app, identity, regular } of shares) {
+      const slots = app.capacity!.application.authSlots;
+      if (!identity) unused += slots;
+      if (regular) lastOrdinary = Math.min(lastOrdinary, identity ? slots : 0);
+    }
+    for (const field of [
+      "second",
+      "day",
+      "concurrent",
+      "monthlyMicros",
+    ] as const) {
+      const total = plans.reduce((n, p) => n + p.application[field], 0);
+      if (
+        total > shared[field] ||
+        (field !== "monthlyMicros" &&
+          total - unused - lastOrdinary > shared[field] - shared.authSlots)
+      )
+        throw new Error(
+          "Shared capacity allocation exceeded: " + k + "/" + field,
+        );
+    }
+  }
 }

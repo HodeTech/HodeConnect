@@ -13,16 +13,24 @@ import { join } from "node:path";
 import { X509Certificate, createPrivateKey } from "node:crypto";
 import { z } from "zod";
 import { protectedFile } from "../dist/src/access/tls.js";
-import { digest, randomToken } from "../dist/src/access/registry.js";
+import { digest, randomToken, rights } from "../dist/src/access/registry.js";
 import { decode } from "../dist/src/shared/json.js";
 import { fileURLToPath } from "node:url";
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
-const profile = z.strictObject({
-  origin: z.string().regex(/^https:\/\/[a-z0-9.-]+(:8200)?$/),
-  role: slug,
-  name: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/),
-  kind: z.enum(["client", "server"]),
-});
+const profile = z
+  .strictObject({
+    origin: z.string().regex(/^https:\/\/[a-z0-9.-]+(:8200)?$/),
+    role: slug,
+    name: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/),
+    kind: z.enum(["client", "server"]),
+    rights: z
+      .array(z.enum(rights))
+      .min(1)
+      .max(rights.length)
+      .refine((items) => new Set(items).size === items.length)
+      .optional(),
+  })
+  .refine((p) => !p.rights || p.kind === "client");
 function post(origin, ca, path, body, token) {
   return new Promise((resolve, reject) => {
     const req = request(
@@ -68,6 +76,27 @@ function versions(dir) {
     throw new Error("Expected a private versions directory");
   return target;
 }
+function verifyCertificate(cert, issuer, key, conf, client) {
+  const start = Date.parse(cert.validFrom),
+    end = Date.parse(cert.validTo);
+  if (
+    !cert.checkPrivateKey(createPrivateKey(protectedFile(key))) ||
+    !cert.checkIssued(issuer) ||
+    !cert.verify(issuer.publicKey) ||
+    end > Date.parse(issuer.validTo) ||
+    cert.ca ||
+    cert.subjectAltName !== "DNS:" + conf.name ||
+    cert.keyUsage?.join(",") !==
+      (client ? "1.3.6.1.5.5.7.3.2" : "1.3.6.1.5.5.7.3.1") ||
+    !(
+      start <= Date.now() &&
+      end > Date.now() + 1800000 &&
+      end - start <= (client ? 86400000 : 8 * 86400000)
+    )
+  )
+    throw new Error("Invalid machine state");
+  return { start, end };
+}
 export async function certificate(dir, mode, send = post) {
   z.enum(["enroll", "renew"]).parse(mode);
   const target = versions(dir);
@@ -80,7 +109,8 @@ export async function certificate(dir, mode, send = post) {
     cert.ca &&
     Date.parse(cert.validFrom) <= Date.now() &&
     Date.parse(cert.validTo) > Date.now();
-  if (!currentAuthority(issuer) || !currentAuthority(new X509Certificate(pem)))
+  const peerAuthority = new X509Certificate(pem);
+  if (!currentAuthority(issuer) || !currentAuthority(peerAuthority))
     throw new Error("Expected current issuing and peer authorities");
   const call = (path, body, token) =>
     send(conf.origin, ca, "/v1/" + path, body, token);
@@ -132,29 +162,16 @@ export async function certificate(dir, mode, send = post) {
       session,
     );
     const cert = new X509Certificate(answer.data.certificate);
-    const start = Date.parse(cert.validFrom),
-      end = Date.parse(cert.validTo);
-    if (
-      !cert.checkPrivateKey(createPrivateKey(protectedFile(key))) ||
-      !cert.checkIssued(issuer) ||
-      !cert.verify(issuer.publicKey) ||
-      end > Date.parse(issuer.validTo) ||
-      cert.ca ||
-      cert.subjectAltName !== "DNS:" + conf.name ||
-      cert.keyUsage?.join(",") !==
-        (client ? "1.3.6.1.5.5.7.3.2" : "1.3.6.1.5.5.7.3.1") ||
-      !(
-        start <= Date.now() &&
-        end > Date.now() + 1800000 &&
-        end - start <= (client ? 86400000 : 8 * 86400000)
-      )
-    )
-      throw new Error("Invalid machine state");
+    const { start, end } = verifyCertificate(cert, issuer, key, conf, client);
     const save = (name, bytes) =>
       writeFileSync(join(draft, name), bytes, { flag: "wx", mode: 0o400 });
     save("ca.pem", pem);
+    // The listener must retain its own issuer across server rotations even
+    // when client certificates chain to a separate, independent authority.
     const chain =
-      issuer.checkIssued(issuer) && issuer.verify(issuer.publicKey)
+      (client || issuer.fingerprint256 === peerAuthority.fingerprint256) &&
+      issuer.checkIssued(issuer) &&
+      issuer.verify(issuer.publicKey)
         ? cert.toString()
         : cert.toString() + "\n" + issuer.toString();
     save(client ? "client.pem" : "cert.pem", chain);
@@ -164,9 +181,14 @@ export async function certificate(dir, mode, send = post) {
       renewAt: new Date((start + end) / 2).toISOString(),
     };
     if (client) {
-      const bearer = randomToken();
-      save("token", bearer);
-      save("verifier", digest(bearer));
+      for (const right of conf.rights ?? [null]) {
+        const folder = right ? join("rights", right) : "";
+        if (right)
+          mkdirSync(join(draft, folder), { recursive: true, mode: 0o700 });
+        const bearer = randomToken();
+        save(join(folder, "token"), bearer);
+        save(join(folder, "verifier"), digest(bearer));
+      }
     }
     save("status.json", JSON.stringify(result));
     renameSync(draft, join(target, result.certificate));

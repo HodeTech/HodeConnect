@@ -1,3 +1,4 @@
+import { binding, followsRenewals } from "../access/binding.js";
 import { syntheticCapacity } from "../access/capacity.js";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import {
@@ -40,18 +41,34 @@ const buckets = [
 const elapsed = (start: number) => (performance.now() - start) / 1000;
 
 // Never pass an incoming URL, exception object, body or header to a recorder.
+function readOperation(url: string) {
+  if (url === "/v2/templates") return "templates";
+  if (url === "/v2/capabilities") return "capabilities";
+  if (url.startsWith("/v2/assets/")) return "asset";
+  if (url === "/v2/events") return "events";
+  if (/^\/v2\/messages\/[^/]+(?:\/delivery)?$/.test(url)) return "status";
+  return "other";
+}
+function postOperation(endpoint: string) {
+  if (endpoint === "/v2/submissions/lookup") return "status";
+  if (endpoint === "/v2/submissions/cancel") return "cancel";
+  if (endpoint === "/v2/messages/validate") return "validate";
+  if (endpoint === "/v2/assets") return "asset";
+  return undefined;
+}
 function operation(method: string | undefined, path: string | undefined) {
-  const url = path?.split("?")[0] ?? "";
-  if (/^\/v1\/template-library(?:\/|$)/.test(url)) return "library";
-  if (method === "GET") {
-    if (url === "/v1/templates") return "templates";
-    if (url === "/v1/capabilities") return "capabilities";
-    if (url === "/v1/events") return "events";
-    if (/^\/v1\/messages\/[^/]+$/.test(url)) return "status";
-  }
+  const endpoint = path?.split("?")[0] ?? "";
+  if (method === "GET" && endpoint.startsWith("/v2/templates/"))
+    return "templates";
   if (method === "POST") {
-    if (url === "/v1/messages") return "submit";
-    if (/^\/v1\/messages\/[^/]+\/cancel$/.test(url)) return "cancel";
+    const action = postOperation(endpoint);
+    if (action) return action;
+  }
+  if (method === "GET") return readOperation(endpoint);
+  if (method === "POST") {
+    if (endpoint === "/v2/template-library") return "library";
+    if (endpoint === "/v2/messages") return "submit";
+    if (/^\/v2\/messages\/[^/]+\/cancel$/.test(endpoint)) return "cancel";
   }
   return "other";
 }
@@ -70,6 +87,10 @@ export interface Snapshot {
   daily: number;
   opening: number;
   reviews: boolean;
+  template_failure: boolean;
+  delivery_failure: boolean;
+  quarantined: number;
+  quarantine_age: number;
   suppressed: boolean;
   ready: number;
   oldest: number;
@@ -282,6 +303,26 @@ export class Observability {
     "Estimated application use relative to configured cap",
     [...identity, "window"],
   );
+  private readonly deliveryFailure = this.gauge(
+    "delivery_failure_recent",
+    "A non-template or archived envelope failed in the last 15 minutes",
+    identity,
+  );
+  private readonly quarantineAge = this.gauge(
+    "asset_quarantine_oldest_seconds",
+    "Oldest unexpired asset waiting for inspection in seconds",
+    identity,
+  );
+  private readonly quarantineCount = this.gauge(
+    "asset_quarantine_count",
+    "Unexpired assets waiting for inspection",
+    identity,
+  );
+  private readonly templateFailure = this.gauge(
+    "template_failure_recent",
+    "A managed v2 envelope failed in the last 15 minutes",
+    identity,
+  );
   private readonly restriction = this.gauge(
     "scope_restricted",
     "Review records or local recipient restrictions exist",
@@ -302,12 +343,24 @@ export class Observability {
     "Runtime pool waiters at last probe",
     [],
   );
+  private readonly renewing = new Set<App>();
+  private readonly bindingGeneration = this.gauge(
+    "binding_generation",
+    "Signed provider generation loaded by this process",
+    identity,
+  );
+  private readonly bindingExpiry = this.gauge(
+    "binding_expiry_timestamp_seconds",
+    "Expiry of the signed provider generation loaded by this process",
+    identity,
+  );
   private readonly available = this.gauge(
     "ready",
     "Current process readiness",
     [],
   );
   private readonly last = new Map<string, number>();
+  private bindingOk = true;
   private dbOk = 0;
   private started = false;
   private draining = false;
@@ -331,6 +384,8 @@ export class Observability {
     // Include the first server error in a low-volume observation window.
     for (const operation of [
       "submit",
+      "asset",
+      "validate",
       "status",
       "capabilities",
       "templates",
@@ -446,13 +501,18 @@ export class Observability {
     this.record(() => this.tx.observe({ result }, elapsed(start)));
   }
   register(app: App) {
+    if ((this.role === "api" || this.role === "worker") && followsRenewals(app))
+      this.renewing.add(app);
     const tags = labels(app);
     this.inventory.set(tags, 1);
     if (this.role === "api" || this.role === "all") this.registerHttp(tags);
     for (const outcome of ["accepted", "unknown", "not_accepted"])
       this.results.inc({ ...tags, outcome }, 0);
     // The first increase after a scrape must include a one-shot transition.
-    for (const profile of Object.keys(app.from))
+    // v2 selects traffic class independently from the transport mailbox.
+    for (const profile of app.messaging
+      ? trafficClasses
+      : Object.keys(app.from))
       for (const state of [
         "scheduled",
         "queued",
@@ -532,7 +592,11 @@ export class Observability {
       }
     });
   }
-  sweep(app: App, action: "resolved" | "events" | "messages", count: number) {
+  sweep(
+    app: App,
+    action: "resolved" | "events" | "messages" | "assets",
+    count: number,
+  ) {
     this.record(() => this.swept.inc({ ...labels(app), action }, count));
   }
   expect(app: App, task: Loop) {
@@ -563,6 +627,12 @@ export class Observability {
       const tag = labels(app);
       if (!s) {
         this.snapshotAt.set(tag, 0);
+        this.signals?.finish(
+          undefined,
+          "worker.error",
+          { ...tag, task: "snapshot" },
+          true,
+        );
         return;
       }
       // Invalidate before publishing. A recorder fault must never leave partial fresh data.
@@ -580,6 +650,10 @@ export class Observability {
         tag,
         Number(Boolean(limit && app.enabled && !s.paused && s.ledger)),
       );
+      this.deliveryFailure.set(tag, Number(s.delivery_failure));
+      this.quarantineAge.set(tag, s.quarantine_age);
+      this.quarantineCount.set(tag, s.quarantined);
+      this.templateFailure.set(tag, Number(s.template_failure));
       this.restriction.set({ ...tag, reason: "review" }, Number(s.reviews));
       this.restriction.set(
         { ...tag, reason: "suppression" },
@@ -620,8 +694,23 @@ export class Observability {
   startedServing() {
     this.started = true;
   }
+  bindingHealth(ok: boolean) {
+    this.bindingOk = ok;
+  }
   ready(now = Date.now()) {
+    let current = this.bindingOk;
+    for (const app of this.renewing) {
+      const tags = labels(app);
+      const leaf = binding(app)?.leaf;
+      const end = leaf ? Date.parse(leaf.expires) : 0;
+      this.bindingGeneration.set(tags, leaf?.generation ?? 0);
+      this.bindingExpiry.set(tags, end / 1000);
+      // Adoption uses database time, but the API checks the lease locally.
+      if (!leaf || !(Date.parse(leaf.notBefore) <= now && now < end))
+        current = false;
+    }
     const up =
+      current &&
       this.started &&
       !this.draining &&
       this.dbOk > 0 &&

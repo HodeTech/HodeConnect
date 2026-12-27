@@ -6,7 +6,7 @@ import { z } from "zod";
 import { fingerprint, fullScope } from "../platform/plan.js";
 import { scope, type App, type Caller } from "./registry.js";
 import { Problem } from "../messages/model.js";
-import { proposal } from "./proposal.js";
+import { flexible, proposal, matchesProvision } from "./proposal.js";
 import { eligible, evidence } from "./provider.js";
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const counter = z.int().positive().max(2147483647);
@@ -107,6 +107,11 @@ function verifyRequest(
         revision: p.revision,
         ...request,
       }) !== p.proposal ||
+      (app.route.type === "ses-production" &&
+        request.spec.route !== app.route.type) ||
+      (request.spec.provision &&
+        !matchesProvision(app, request.spec.provision)) ||
+      (request.spec.apiVersion === 2 && !flexible(app)) ||
       (p.mode === "active" &&
         !eligible(app, request.spec, p.provider, now, end))
     )
@@ -122,13 +127,19 @@ function verifySlot(
   const key = app.credentials.find((k) => k.sha256 === pair.credential);
   if (
     key?.scopes.length !== 1 ||
+    (request && key.apiVersion !== request.spec.apiVersion) ||
     (request && !request.spec.keys.includes(key.scopes[0]!)) ||
     Date.parse(key.expiresAt) < until
   )
     throw new Error("Invalid workload credential");
   // Keep the explicit production review as a ceiling until the next independent release.
-  if (app.route.type !== "sink" && pair.certificate !== app.workload)
+  if (
+    app.route.type !== "sink" &&
+    pair.certificate !== app.workload &&
+    pair.certificate !== app.nextWorkload
+  )
     throw new Error("Review the provider workload");
+  return key.scopes[0]!;
 }
 function verifySlots(
   app: App,
@@ -136,19 +147,33 @@ function verifySlots(
   request: Binding["policy"]["request"],
   end: number,
 ) {
+  const covered = new Set<string>();
+  const retiring = l.previous ? [l.previous, ...(l.previous.extra ?? [])] : [];
   for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
     const seen = new Set<string>();
+    const overlap = group === l ? retiring : [];
     for (const pair of [group, ...(group.extra ?? [])]) {
+      if (
+        overlap.some(
+          (old) =>
+            old.credential === pair.credential ||
+            old.certificate === pair.certificate,
+        )
+      )
+        throw new Error("Invalid overlap");
       if (seen.has(pair.credential)) throw new Error("Duplicate slot");
       seen.add(pair.credential);
-      verifySlot(
+      const right = verifySlot(
         app,
         pair,
         request,
         "until" in group ? Date.parse(group.until) : end,
       );
+      if (group === l) covered.add(right);
     }
   }
+  if (request?.spec.keys.some((right) => !covered.has(right)))
+    throw new Error("Missing requested workload right");
 }
 export function verifyBinding(
   app: App,
@@ -191,11 +216,10 @@ export function verifyBinding(
   verifySlots(app, l, p.request, end);
   if (
     l.previous &&
-    (l.generation === 1 ||
+    ((app.route.type === "ses-production" && p.mode === "active") ||
+      l.generation === 1 ||
       Date.parse(l.previous.until) <= start ||
-      Date.parse(l.previous.until) > Math.min(start + 900000, end) ||
-      l.previous.certificate === l.certificate ||
-      l.previous.credential === l.credential)
+      Date.parse(l.previous.until) > Math.min(start + 900000, end))
   )
     throw new Error("Invalid overlap");
   return { ...r, root: owner, digest: fingerprint({ policy: p, leaf: l }) };
@@ -207,6 +231,11 @@ export function installBinding(
     : never
 ) {
   const verified = verifyBinding(app, ...args);
+  refreshers.delete(app);
+  return commitBinding(app, verified);
+}
+
+function commitBinding(app: App, verified: Binding) {
   for (const extra of [verified.leaf.extra, verified.leaf.previous?.extra])
     if (extra) {
       extra.forEach(Object.freeze);
@@ -243,6 +272,120 @@ export function matchPeer(caller: Caller, peer: string, now: number) {
       !!(l.previous && now < Date.parse(l.previous.until) && pair(l.previous)))
   );
 }
+// Only the original, independently pinned runtime may follow consecutive
+// provider renewals. A controller must still approve and publish each one.
+type Head = {
+  generation: number;
+  digest: string;
+  expires: Date;
+  mode: string;
+  observed: Date;
+  recorded: Date;
+  identities: unknown;
+  pair: string;
+  identity_context: string;
+  after_stop: string;
+  provider_observed: Date | null;
+  continuity: string | null;
+  epoch: number;
+  revision: number;
+  proposal: string;
+  registry: string;
+  authority: string;
+};
+const refreshers = new WeakMap<
+  App,
+  { witness: string; read: (now: number) => Binding }
+>();
+export function followRenewals(
+  app: App,
+  read: () => unknown,
+  root: string,
+  issuer: string,
+) {
+  const first = binding(app);
+  if (app.route.type !== "ses-production" || first?.policy.mode !== "active")
+    return;
+  refreshers.set(app, {
+    witness: hash.parse(process.env.HC_ACCESS_WITNESS),
+    read: (now) =>
+      verifyBinding(
+        app,
+        read(),
+        root,
+        issuer,
+        first.policy.epoch,
+        first.policy.trust,
+        { expectedRoot: first.root, now },
+      ),
+  });
+}
+export const followsRenewals = (app: App) => refreshers.has(app);
+export const expectedWitness = (app: App) =>
+  refreshers.get(app)?.witness ?? process.env.HC_ACCESS_WITNESS;
+export function continuity(b: Binding) {
+  const { provider, validUntil: _until, ...fixed } = b.policy;
+  return fingerprint({
+    fixed,
+    root: b.root,
+    pair: pairPin(b.leaf),
+    oneClick: provider?.oneClickVerified === true,
+    noReply: provider?.noReplyApproved === true,
+  });
+}
+
+async function renew(db: PoolClient, app: App, prior: Binding, row: Head) {
+  const source = refreshers.get(app);
+  if (
+    !source ||
+    row.generation !== prior.leaf.generation + 1 ||
+    row.mode !== "active" ||
+    +row.expires <= +row.observed
+  )
+    return;
+  const next = source.read(+row.observed);
+  if (
+    !sameHead(row, next) ||
+    next.digest !== row.digest ||
+    next.leaf.generation !== row.generation ||
+    Date.parse(next.leaf.expires) !== +row.expires ||
+    Date.parse(next.leaf.notBefore) > +row.recorded ||
+    +row.recorded >= Date.parse(prior.leaf.expires) ||
+    !next.policy.provider ||
+    !prior.policy.provider ||
+    Date.parse(next.policy.provider.observed) <=
+      Date.parse(prior.policy.provider.observed) ||
+    continuity(next) !== continuity(prior)
+  )
+    throw new Error("Invalid provider renewal");
+  const witness = await accessWitness(db, scope(app), undefined, {
+    witness: source.witness,
+    head: [prior.leaf.generation, prior.digest, prior.policy.afterStop ?? "0"],
+    next: [row.generation, row.digest, next.policy.afterStop ?? "0"],
+  });
+  // Concurrent reads of the same published generation can finish out of order.
+  if (binding(app) !== prior || refreshers.get(app) !== source) return;
+  source.witness = witness;
+  commitBinding(app, next);
+}
+
+function sameHead(row: Head, b: Binding) {
+  return (
+    row.pair === pairPin(b.leaf) &&
+    row.identity_context === identityContext(b) &&
+    row.after_stop === (b.policy.afterStop ?? "0") &&
+    row.authority === b.leaf.policy &&
+    row.epoch === b.policy.epoch &&
+    row.revision === b.policy.revision &&
+    row.proposal === b.policy.proposal &&
+    row.registry === b.policy.registry &&
+    fingerprint(row.identities) === fingerprint(identities(b.leaf)) &&
+    (!b.policy.provider ||
+      (row.continuity === continuity(b) &&
+        row.provider_observed?.getTime() ===
+          Date.parse(b.policy.provider.observed)))
+  );
+}
 // The service scope lock is already held. The authoritative head never falls
 // back to a previous generation when the newest record expires.
 export async function bound(
@@ -251,17 +394,31 @@ export async function bound(
   caller?: Caller,
   check = false,
 ) {
-  const state = binding(app);
   const row = (
-    await db.query(
-      "select digest,mode,generation,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
+    await db.query<Head>(
+      "select digest,mode,generation,expires,recorded,identities,pair,identity_context,after_stop,provider_observed,continuity,epoch,revision,proposal,registry,authority,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
       [scope(app)],
     )
   ).rows[0];
+  let state = binding(app);
   if (!row && !state) return;
+  if (
+    row &&
+    state &&
+    row.generation > state.leaf.generation &&
+    followsRenewals(app)
+  ) {
+    try {
+      await renew(db, app, state, row);
+    } catch {
+      throw new Problem(503, "unavailable", undefined, 1);
+    }
+    state = binding(app);
+  }
   if (
     !state ||
     !row ||
+    !sameHead(row, state) ||
     state.digest !== row.digest ||
     state.leaf.generation !== row.generation ||
     Date.parse(state.leaf.expires) !== +row.expires ||
@@ -297,6 +454,64 @@ async function verifyArchived(db: PoolClient, s: string, b: Binding) {
     )
       throw new Error("Missing current archived request");
   }
+}
+function identityContext(b: Binding) {
+  return fingerprint({
+    registry: b.policy.registry,
+    trust: b.policy.trust,
+    issuer: b.policy.issuer,
+    root: b.root,
+  });
+}
+
+function identities(leaf: Binding["leaf"]) {
+  return [leaf, ...(leaf.previous ? [leaf.previous] : [])].flatMap((group) =>
+    [group, ...(group.extra ?? [])].map((pair) => ({
+      key: credentialId(pair.credential),
+      certificate: certificateId(pair.certificate),
+      ...("until" in group ? { until: group.until } : {}),
+    })),
+  );
+}
+// A generation in check mode can carry a previous pair only for the
+// limited transition. Never promote that pair or require a probe from it.
+export async function requireActivation(db: PoolClient, b: Binding) {
+  const ok = await db.query(
+    `select 1 from hm_binding h where scope=$1 and generation=$2 and expires>clock_timestamp()
+      and route='ses-production' and pair=$3 and epoch=$4 and proposal=$5 and identity_context=$6
+      and jsonb_path_query_array(h.identities,'$[*] ? (!exists(@.until))')=$7::jsonb
+      and ((mode='active' and provider_observed<$8 and continuity=$9) or (mode='check' and not exists(
+        select from jsonb_array_elements($7::jsonb) i where not exists(
+          select from hm_probe p where p.scope=h.scope and p.generation=h.generation
+          and p.credential=i->>'key' and p.certificate=i->>'certificate'
+          and p.completed between clock_timestamp()-interval '10 minutes' and clock_timestamp()))))`,
+    [
+      b.policy.scope,
+      b.leaf.generation - 1,
+      pairPin(b.leaf),
+      b.policy.epoch,
+      b.policy.proposal,
+      identityContext(b),
+      JSON.stringify(identities(b.leaf)),
+      b.policy.provider?.observed,
+      continuity(b),
+    ],
+  );
+  if (!ok.rowCount) throw new Error("Fresh per-identity checks required");
+}
+function verifyOverlap(b: Binding, old: (Head & { pair: string }) | undefined) {
+  const previous = b.leaf.previous;
+  if (
+    previous &&
+    (!old ||
+      old.pair !== pairPin(previous) ||
+      old.authority !== b.leaf.policy ||
+      old.epoch !== b.policy.epoch ||
+      old.mode !== b.policy.mode ||
+      Date.parse(previous.until) > +old.expires ||
+      +old.observed >= Date.parse(previous.until))
+  )
+    throw new Error("Unapproved overlap");
 }
 export async function publishBinding(pool: Pool, app: App) {
   const b = binding(app);
@@ -344,22 +559,13 @@ export async function publishBinding(pool: Pool, app: App) {
     )
       throw new Error("Stopped identity");
     if (old?.digest !== b.digest) {
+      if (app.route.type === "ses-production" && b.policy.mode === "active")
+        await requireActivation(db, b);
       // An overlap can carry only the last live identity forward, and never
       // extend its approved lifetime or promote a check-only identity.
-      const previous = b.leaf.previous;
-      if (
-        previous &&
-        (!old ||
-          old.pair !== pairPin(previous) ||
-          old.authority !== b.leaf.policy ||
-          old.epoch !== b.policy.epoch ||
-          old.mode !== b.policy.mode ||
-          Date.parse(previous.until) > +old.expires ||
-          +old.observed >= Date.parse(previous.until))
-      )
-        throw new Error("Unapproved overlap");
-      await db.query(
-        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
+      verifyOverlap(b, old);
+      const published = await db.query<{ recorded: Date }>(
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry,flexible,provider_observed,continuity) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) returning recorded",
         [
           s,
           b.leaf.generation,
@@ -373,26 +579,27 @@ export async function publishBinding(pool: Pool, app: App) {
           b.leaf.policy,
           request?.spec.monthlyMicros,
           request?.spec.route ?? app.route.type,
-          JSON.stringify(
-            [b.leaf, ...(b.leaf.previous ? [b.leaf.previous] : [])].flatMap(
-              (group) =>
-                [group, ...(group.extra ?? [])].map((pair) => ({
-                  key: credentialId(pair.credential),
-                  certificate: certificateId(pair.certificate),
-                  ...("until" in group ? { until: group.until } : {}),
-                })),
-            ),
-          ),
-          fingerprint({
-            registry: b.policy.registry,
-            trust: b.policy.trust,
-            issuer: b.policy.issuer,
-            root: b.root,
-          }),
+          JSON.stringify(identities(b.leaf)),
+          identityContext(b),
           b.policy.afterStop ?? "0",
           b.policy.registry,
+          request?.spec.apiVersion === 2,
+          b.policy.provider?.observed,
+          b.policy.provider ? continuity(b) : null,
         ],
       );
+      // The preceding activation check may have crossed the old deadline.
+      // Use the primary's publication time for both ends of the handoff.
+      if (app.route.type === "ses-production" && b.policy.mode === "active") {
+        const recorded = published.rows[0]?.recorded;
+        if (
+          !recorded ||
+          !old ||
+          +recorded >= +old.expires ||
+          +recorded < Date.parse(b.leaf.notBefore)
+        )
+          throw new Error("No active publication window");
+      }
     } else if (+old.observed >= +old.expires)
       throw new Error("Expired binding");
     await db.query("commit");

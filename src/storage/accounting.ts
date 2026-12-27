@@ -1,3 +1,4 @@
+import { rawAlert } from "../delivery/ses/copies.js";
 import { groups, capacity } from "../access/domains.js";
 import { syntheticCapacity } from "../access/capacity.js";
 import type { RenderedMail } from "../../contracts/provider.js";
@@ -5,11 +6,17 @@ import { digest, type App } from "../access/registry.js";
 import type { Vault } from "../access/vault.js";
 import { type Tx, type Row, columns, move } from "./transaction.js";
 
-export function safetyTags(app: App, from: string, to: string, vault: Vault) {
+export function safetyTags(
+  app: App,
+  from: string,
+  to: string,
+  vault: Vault,
+  legacy = false,
+) {
   if (!app.sharedSafety) return [];
   const { project, sender, provider } = groups(app, from);
   return ["project/" + project, "sender/" + sender, "provider/" + provider].map(
-    (k) => vault.recipient("safety/" + k, to),
+    (k) => vault.recipient("safety/" + k, legacy ? to : to.toLowerCase()),
   );
 }
 export async function safety(t: Tx, tags: string[], deny = false) {
@@ -26,6 +33,10 @@ export async function safety(t: Tx, tags: string[], deny = false) {
 // Bound the UTF-8 transfer for the current text + HTML port. Allow worst-case
 // quoted-printable expansion, folding and fixed MIME/transport headers.
 export function encodedBytes(mail: RenderedMail) {
+  if (mail.version2)
+    return (
+      1024 + rawAlert(mail, mail.visible ?? { to: mail.to, cc: [] }).length
+    );
   const n = Buffer.byteLength(JSON.stringify(mail));
   return 8192 + 3 * n + Math.ceil((3 * n) / 72) * 3;
 }
@@ -101,7 +112,7 @@ export async function resolve(
 
 // A proven throttle clears the job pointer. Resolve delayed contradictions
 // through the scoped attempt history, even when a newer attempt is active.
-export async function findAttempt(t: Tx, attempt: string) {
+export async function findAttempt(t: Tx, attempt: string, forDispatch = false) {
   return (
     await t.db.query<
       Row & {
@@ -114,10 +125,14 @@ export async function findAttempt(t: Tx, attempt: string) {
         safety_tags: string[];
         released: boolean;
         recorded: boolean;
+        legacy?: boolean;
+        payload?: Buffer;
+        payload_version?: number;
       }
     >(
       `with prior as (select message_id,outcome from hm_ledger where scope=$1 and attempt=$2)
  select ${columns},attempt,receipt,tries,route,evidence_route,recipient,safety_tags,
+ ${forDispatch ? "v2 is null as legacy,case when v2 is null then payload end payload,payload_version," : ""}
  exists(select 1 from prior) recorded,exists(select 1 from prior where outcome='release') released
  from hm_message where scope=$1 and id=coalesce(
  (select message_id from prior),
@@ -128,6 +143,8 @@ export async function findAttempt(t: Tx, attempt: string) {
 }
 export async function dispute(t: Tx, r: Row, attempt: string) {
   await review(t, attempt, "settlement");
-  if (r.state === "retry_wait")
+  // A cancelled retry can also be contradicted by late proof for the
+  // released attempt. Keep its disposition for review and never resend.
+  if (r.state === "retry_wait" || r.state === "cancelled")
     await move(t, r, "unknown", "reconciliation", { attempt });
 }

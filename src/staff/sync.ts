@@ -52,6 +52,7 @@ export const snapshot = z.strictObject({
   reason,
 });
 export type Boundary = {
+  endpoints?: Record<string, string>;
   onboarding?: Plan["onboarding"];
   solo?: Plan["solo"];
   destinations?: { scope: string; domain: string }[] | undefined;
@@ -94,6 +95,8 @@ async function bootstrap(db: DB, b: Boundary, data: z.infer<typeof snapshot>) {
         db,
         { ...system, scope: item.scope },
         {
+          // seed_member requires an empty install table until every scope is seeded.
+          bootstrapGeneration: b.generation,
           action: "bootstrap_" + role,
           target: r.rows[0].person,
           reason: data.reason,

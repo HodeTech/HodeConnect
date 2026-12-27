@@ -70,19 +70,28 @@ export function credentialFingerprint(input: unknown) {
 async function resolveMember(
   person: Person,
   get: (path: string) => Promise<unknown>,
-) {
+  confirming = false,
+): Promise<z.infer<typeof snapshot>["people"][number] | null> {
   const identity = account.parse(await get(person.sub));
   if (identity.id !== person.sub)
     throw new Error("Unexpected directory subject");
   if (
     !identity.enabled ||
     identity.requiredActions.length ||
-    identity.notBefore * 1000 > Date.now() ||
-    identity.notBefore !== person.notBefore
+    identity.notBefore * 1000 > Date.now()
   )
     return null;
-  const factors = await get(person.sub + "/credentials");
-  if (credentialFingerprint(factors) !== person.credentials) return null;
+  if (
+    identity.notBefore !== person.notBefore ||
+    credentialFingerprint(await get(person.sub + "/credentials")) !==
+      person.credentials
+  ) {
+    // Confirm drift before permanently removing a membership. Never issue
+    // a fresh snapshot from conflicting reads, even if the second matches.
+    if (confirming) return null;
+    return resolveMember(person, get, true);
+  }
+  if (confirming) throw new Error("Inconsistent directory observation");
   return {
     sub: person.sub,
     label: person.label,

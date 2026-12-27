@@ -48,6 +48,18 @@ type Response = { body: unknown; token?: string };
 const logActor = (a: Actor) => ({ ...a, role: a.role ?? "self" });
 export const csrf = (token: string) => digest("staff-csrf:" + token);
 function metadata(c: Write, a: Actor) {
+  if (c.action === "designWrite") {
+    const op = c.op;
+    return {
+      membership: a.revision,
+      action: op.action,
+      contractVersion:
+        op.action === "draft"
+          ? op.definition.contractVersion
+          : op.contractVersion,
+      contentVersion: "contentVersion" in op ? op.contentVersion : null,
+    };
+  }
   return {
     membership: a.revision,
     base: "base" in c ? c.base : null,
@@ -55,10 +67,20 @@ function metadata(c: Write, a: Actor) {
   };
 }
 function auditTarget(c: Request["command"], fallback: string) {
+  if (c.action === "designWrite")
+    return c.op.action === "draft" ? c.op.definition.key : c.op.key;
   if ("target" in c) return c.target;
   if ("id" in c) return c.id;
   if ("key" in c && c.key) return c.key;
   return fallback;
+}
+function available(work: Work | undefined, action: string) {
+  if (templateAction(action)) return !!work?.editing;
+  if (action === "designRead" || action === "designWrite")
+    return !!work?.designing;
+  if (action === "trial" || action === "trialSend") return !!work?.testing;
+  if (action === "simulate" || action === "quota") return !!work?.app.messaging;
+  return true;
 }
 type LocalCommand = Exclude<
   Request["command"],
@@ -92,6 +114,7 @@ function auditResult(
 // wins or rolls back atomically on the same operation primary key.
 async function closeMissing(db: DB, a: Actor, id: string) {
   if (a.readonly) throw new Denied(423);
+  if (!a.fresh) throw new Denied(403, "reauth");
   const claimed = await db.query(
     "insert into operation(id,actor,scope,fingerprint,state) values($1,$2,$3,'closed','denied') on conflict(id) do nothing",
     [id, a.person, a.scope],
@@ -105,6 +128,47 @@ async function closeMissing(db: DB, a: Actor, id: string) {
       outcome: "denied",
     });
 }
+function priorRevision(c: Request["command"]) {
+  if (c.action === "designWrite") return c.op.revision;
+  return "revision" in c ? c.revision : undefined;
+}
+function recoverableAction(action: string) {
+  return ["quota", "trialSend", "designWrite"].includes(action);
+}
+async function requireStudioAccess(work: Work | undefined, action: string) {
+  if (action === "trial" || action === "trialSend") {
+    if (!(await work?.studioAccess())?.testing)
+      throw new Denied(403, "testing");
+  } else if (
+    (action === "designRead" || action === "designWrite") &&
+    !(await work?.studioAccess())?.designs
+  )
+    throw new Denied(403, "designs");
+}
+async function operationResult(
+  db: DB,
+  id: string,
+  person: string,
+  scope: string | null,
+  hash: string,
+  action: string,
+): Promise<Response | { retry: true } | undefined> {
+  const prev = (await db.query("select * from operation where id=$1", [id]))
+    .rows[0];
+  if (prev) {
+    if (
+      prev.actor !== person ||
+      prev.scope !== scope ||
+      prev.fingerprint !== hash
+    )
+      throw new Denied(409);
+    // A new attempt must carry the same authenticated actor, scope, body
+    // and operation ID. Only commands with downstream deduplication replay.
+    if (prev.state === "pending" && recoverableAction(action))
+      return { retry: true };
+    return { body: prev.result ?? { state: prev.state } };
+  }
+}
 export class Service {
   constructor(
     private readonly pool: Pool,
@@ -113,6 +177,14 @@ export class Service {
   ) {}
   async profile(db: DB, a: Actor, token: string) {
     const app = a.scope ? this.work.get(a.scope)?.app : null;
+    const canUseStudio = a.role === "admin" || a.role === "editor";
+    const closed = { testing: false, designs: false, editing: false };
+    // A development user can request an available editor role before holding it.
+    const studio =
+      (a.scope &&
+        (canUseStudio || app?.environment === "development") &&
+        (await this.work.get(a.scope)?.studioAccess())) ||
+      closed;
     const offers = (
       await db.query(
         `select id,scope,role,revision,least(until_at,expires) expires,until_at from invitation where target=$1 and status='approved' and expires>now() and (until_at is null or until_at>now()) and scope=any($2)`,
@@ -134,7 +206,7 @@ export class Service {
               a.scope!.slice(0, a.scope!.lastIndexOf("/")),
           )
         : [],
-      ...(this.b.onboarding && a.scope
+      ...(this.b.onboarding && a.scope && a.scope === this.b.scopes[0]
         ? {
             management: true,
             organization: a.scope.split("/")[0],
@@ -144,7 +216,10 @@ export class Service {
             provider: "ses-production",
           }
         : {}),
-      editing: !!a.scope && !!this.work.get(a.scope)?.editing,
+      ...(canUseStudio ? studio : closed),
+      editorAvailable: studio.designs || studio.editing,
+      freshUntil: new Date(+a.authenticated + 300000),
+      messaging: !!app?.messaging,
       csrf: csrf(token),
       offers,
       roleRequest: a.scope
@@ -187,8 +262,7 @@ export class Service {
       const rows = await list(db, a, c);
       return { body: { items: rows.slice(0, 50), more: rows.length > 50 } };
     }
-    if (templateAction(c.action) && !this.work.get(a.scope)?.editing)
-      throw new Denied();
+    if (!available(this.work.get(a.scope), c.action)) throw new Denied();
     if (mutating) {
       if (!a.fresh) throw new Denied(403, "reauth");
       if (a.readonly && c.action !== "stop") throw new Denied(423);
@@ -196,7 +270,20 @@ export class Service {
     }
     const work = this.work.get(a.scope);
     if (!work) throw new Denied();
-    return { work, read: command.parse(c), role: a.role };
+    const read = command.parse(c);
+    if (read.action === "usage" && read.export) read.compare = false;
+    const comparison =
+      read.action === "usage" && read.compare && a.role === "admin"
+        ? (await choices(db, this.b, a.person))
+            .filter(
+              (g) =>
+                g.role === "admin" &&
+                g.scope !== a.scope &&
+                this.work.has(g.scope),
+            )
+            .map((g) => g.scope as string)
+        : [];
+    return { work, read, role: a.role, comparison };
   }
   private async handleAuthorized(
     db: DB,
@@ -254,6 +341,23 @@ export class Service {
     }
     return this.scopedCommand(db, a, r, mutating);
   }
+  private async compareUsage(
+    query: Extract<Command, { action: "usage" }>,
+    role: string,
+    scopes: string[],
+  ) {
+    const comparison = [];
+    for (let i = 0; i < scopes.length; i += 3) {
+      comparison.push(
+        ...(await Promise.all(
+          scopes
+            .slice(i, i + 3)
+            .map((other) => this.work.get(other)!.comparison(query, role)),
+        )),
+      );
+    }
+    return comparison;
+  }
   async execute(token: string, raw: unknown): Promise<Response> {
     const result = envelope.safeParse(raw);
     if (!result.success) throw new Denied(422);
@@ -283,12 +387,44 @@ export class Service {
       return this.handleAuthorized(db, a, r, token, scope, mutating);
     });
     if (response && "work" in response) {
+      await requireStudioAccess(response.work, response.read.action);
       const body = await response.work.run(response.read, response.role);
+      if (response.read.action === "usage" && response.comparison.length) {
+        body.comparison = await this.compareUsage(
+          response.read,
+          response.role,
+          response.comparison,
+        );
+      }
       await tx(this.pool, async (db) => {
         await lock(db);
         const current = await authorize(db, this.b, token);
         if (current.scope !== r.scope || current.role !== response.role)
           throw new Denied();
+        if (response.comparison.length) {
+          const visible = new Set(
+            (await choices(db, this.b, current.person))
+              .filter((g) => g.role === "admin")
+              .map((g) => g.scope),
+          );
+          if (response.comparison.some((s) => !visible.has(s)))
+            throw new Denied();
+        }
+        if (response.read.action === "usage" && response.read.export)
+          await audit(db, logActor(current), {
+            action: "usageExport",
+            target: r.scope!,
+            reason: "export",
+            operation: crypto.randomUUID(),
+            outcome: "read",
+            details: {
+              ...response.read,
+              rows: body.items.length,
+              asOf: body.asOf,
+              partial: body.partial,
+              revision: body.revision,
+            },
+          });
         if (response.read.action === "find")
           await audit(db, logActor(current), {
             action: "find",
@@ -299,6 +435,10 @@ export class Service {
           });
       });
       return { body };
+    }
+    if (response && "retry" in response) {
+      if (!write) throw new Denied();
+      return this.dispatch(token, r.operation!, c, r.scope!, true);
     }
     if (!response && write)
       return this.dispatch(token, r.operation!, c, r.scope!);
@@ -330,7 +470,8 @@ export class Service {
           a,
           c.scope,
           c,
-          !!this.work.get(c.scope)?.editing,
+          !!this.work.get(c.scope)?.editing ||
+            !!this.work.get(c.scope)?.designing,
         );
       await db.query("delete from sessions where id=$1", [a.id]);
       token = await issue(
@@ -347,7 +488,7 @@ export class Service {
         a,
         scope!,
         edit.parse(c),
-        !!this.work.get(scope!)?.editing,
+        !!this.work.get(scope!)?.editing || !!this.work.get(scope!)?.designing,
       );
     return { body, token };
   }
@@ -356,7 +497,7 @@ export class Service {
     a: Actor,
     r: Request,
     scope: string | null,
-  ): Promise<Response | undefined> {
+  ): Promise<Response | { retry: true } | undefined> {
     if (
       r.command.action === "applicationSave" ||
       r.command.action === "applicationStatus"
@@ -365,19 +506,25 @@ export class Service {
     const c = r.command,
       id = r.operation!,
       hash = fingerprint(r);
-    const prev = (await db.query("select * from operation where id=$1", [id]))
-      .rows[0];
-    if (prev) {
-      if (prev.actor !== a.person || prev.fingerprint !== hash)
-        throw new Denied(409);
-      return { body: prev.result ?? { state: prev.state } };
-    }
+    const priorOperation = await operationResult(
+      db,
+      id,
+      a.person,
+      scope,
+      hash,
+      c.action,
+    );
+    if (priorOperation) return priorOperation;
     const actor = { ...logActor(a), scope };
     const target = auditTarget(c, scope ?? a.person);
     const ticket = "reason" in c ? c.reason : "self";
-    const prior = "revision" in c ? c.revision : undefined;
+    const prior = priorRevision(c);
     if (!["extend", "close", "switch"].includes(c.action))
       await ensureSettled(db, scope, c.action === "stop");
+    await requireStudioAccess(
+      scope ? this.work.get(scope) : undefined,
+      c.action,
+    );
     if ("confirm" in c) {
       if (c.confirm !== scope) throw new Denied();
       await db.query(
@@ -413,6 +560,7 @@ export class Service {
     id: string,
     c: Write,
     scope: string,
+    retry = false,
   ): Promise<Response> {
     const out = await tx(this.pool, async (db) => {
       await lock(db);
@@ -424,6 +572,7 @@ export class Service {
         )
       ).rows[0];
       if (!pending) throw new Denied(409);
+      const recoverable = recoverableAction(c.action);
       let body, denial;
       let sent = false;
       try {
@@ -431,7 +580,7 @@ export class Service {
         const work = this.work.get(scope);
         if (
           !work ||
-          (templateAction(c.action) && !work.editing) ||
+          !available(work, c.action) ||
           (a.readonly && c.action !== "stop") ||
           !a.fresh ||
           a.person !== pending.actor ||
@@ -440,25 +589,49 @@ export class Service {
           !permitted(a.role, c.action, scope)
         )
           throw new Denied();
+        await requireStudioAccess(work, c.action);
         sent = true;
-        body = await work.run(c, a.role);
+        body = await work.run(c, a.role, a.person, id);
       } catch (e) {
-        if (!(e instanceof Denied) || (sent && e.status >= 500)) throw e;
+        // A new denial cannot prove a prior downstream attempt did not commit.
+        if (retry || !(e instanceof Denied) || (sent && e.status >= 500))
+          throw e;
         denial = e;
       }
       const state = denial ? "denied" : "applied";
-      await db.query("update operation set state=$1 where id=$2", [state, id]);
+      // Retain only opaque message IDs and revisions, never a trial body.
+      let receipt = null;
+      if (!denial && recoverable)
+        receipt =
+          c.action === "trialSend"
+            ? {
+                id: body.id,
+                recipients: body.recipients.map((x: { messageId: string }) => ({
+                  messageId: x.messageId,
+                })),
+              }
+            : { revision: body.revision };
+      await db.query("update operation set state=$1,result=$3 where id=$2", [
+        state,
+        id,
+        receipt,
+      ]);
       await audit(
         db,
         { person: pending.actor, scope, role: pending.role },
         {
           action: c.action,
-          target: "id" in c ? c.id : (c.key ?? scope),
+          target: auditTarget(c, scope),
           reason: c.reason,
           operation: id,
           outcome: state,
           revision: body?.revision ?? undefined,
-          details: pending.details,
+          details: {
+            ...pending.details,
+            ...(c.action === "designWrite" && body?.contentVersion
+              ? { contentVersion: body.contentVersion }
+              : {}),
+          },
         },
       );
       return { body, denial };

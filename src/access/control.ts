@@ -34,21 +34,62 @@ export async function policy(
   return { ...p, paused: p.stopped || p.paused };
 }
 
-// Compare with the independently retained decision under the same scope lock.
-export async function accessWitness(
-  db: PoolClient,
-  s: string,
-  expected?: string,
-) {
+type Head = [number, string, string];
+async function accessState(db: PoolClient, s: string) {
   const {
     rows: [state],
-  } = await db.query(
+  } = await db.query<{
+    head: Head | null;
+    revision: string | null;
+    stopped: string | null;
+  }>(
     `select
     (select jsonb_build_array(generation,digest,after_stop::text) from hm_binding where scope=$1 order by generation desc limit 1) as head,
     max(revision)::text as revision, max(revision) filter(where action='stop')::text as stopped
     from hm_control where scope=$1`,
     [s],
   );
+  if (!state) throw new Error("Access state unavailable");
+  return state;
+}
+
+// A missing file may be retried only on the immediate successor with no
+// changes to the controls pinned by the independent witness.
+export async function renewalPossible(
+  db: PoolClient,
+  s: string,
+  prior: Head,
+  witness: string,
+) {
+  const state = await accessState(db, s);
+  return (
+    state.head?.[0] === prior[0] + 1 &&
+    state.head[2] === prior[2] &&
+    fingerprint({ scope: s, ...state, head: prior }) === witness
+  );
+}
+
+// Compare with the independently retained decision under the same scope lock.
+export async function accessWitness(
+  db: PoolClient,
+  s: string,
+  expected?: string,
+  advance?: {
+    witness: string;
+    head: Head;
+    next: Head;
+  },
+) {
+  const state = await accessState(db, s);
+  // Reconstruct the prior witness with the independently pinned prior head.
+  // Never absorb a concurrent pause, stop, revocation or restore as a renewal.
+  if (
+    advance &&
+    (fingerprint({ scope: s, ...state, head: advance.head }) !==
+      advance.witness ||
+      fingerprint(state.head) !== fingerprint(advance.next))
+  )
+    throw new Error("Access controls changed");
   const witness = fingerprint({ scope: s, ...state });
   if (expected !== undefined && witness !== expected)
     throw new Error("Access witness mismatch");
@@ -78,6 +119,8 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     id: credentialId(c.sha256),
     expiresAt: c.expiresAt,
     scopes: c.scopes,
+    ...(c.profiles && { profiles: c.profiles }),
+    ...(c.apiVersion ? { apiVersion: c.apiVersion } : {}),
   }));
 
   const db = await pool.connect();
@@ -114,7 +157,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         proposal: string;
         identities: Identity[];
       }>(
-        "select epoch,identity_context,pair,after_stop,digest,generation,revision,route,mode,expires,recorded,proposal,identities,monthly is not null as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
+        "select epoch,identity_context,pair,after_stop,digest,generation,revision,route,mode,expires,recorded,proposal,identities,(monthly is not null or flexible) as requested,registry=$2 as matches from hm_binding where scope=$1 order by generation desc limit 1",
         [s, fingerprint(app)],
       )
     ).rows[0];
@@ -175,6 +218,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         const blocked = new Set([
           ...keys.map((k) => k.id),
           ...peers.flatMap((p) => [p.key, p.certificate]).filter(Boolean),
+          ...(app.nextWorkload ? [certificateId(app.nextWorkload)] : []),
           ...(app.workload ? [certificateId(app.workload)] : []),
         ]);
         for (const identifier of blocked) {
@@ -202,7 +246,13 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     const { paused, revision, stopped } = await policy(db, s);
     const records = await db.query<{ credential_id: string }>(
       "select credential_id from public.hm_control where scope=$1 and action='revoke' and credential_id=any($2::text[])",
-      [s, [...keys.map((k) => k.id), ...peers.map((p) => p.certificate)]],
+      [
+        s,
+        [
+          ...keys.map((k) => k.id),
+          ...peers.flatMap((p) => [p.certificate, p.key]),
+        ],
+      ],
     );
     const revoked = new Set(records.rows.map((r) => r.credential_id));
     const witness = await accessWitness(db, s);
@@ -236,6 +286,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       head,
       peers: peers.map((x) => ({
         ...x,
+        certificateRevoked: revoked.has(x.certificate),
         revoked: revoked.has(x.certificate) || revoked.has(x.key),
       })),
       keys: keys.map((k) => ({ ...k, revoked: revoked.has(k.id) })),

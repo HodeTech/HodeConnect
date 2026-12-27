@@ -10,7 +10,7 @@ import { protectedFile } from "../dist/src/access/tls.js";
 import { privateDatabase } from "../dist/src/access/keys.js";
 import { decode } from "../dist/src/shared/json.js";
 import { bind, fingerprint } from "../dist/src/platform/plan.js";
-import { deploy, decision } from "./deploy.mjs";
+import { deploy, decision, readProducts } from "./deploy.mjs";
 
 const repo = "HodeTech/HodeConnect";
 const workflow = ".github/workflows/release.yml";
@@ -52,7 +52,7 @@ function pinnedCheck(status, name, appId) {
     checks[0].app_id === appId
   );
 }
-async function ownerEvidence(api, d, solo, production) {
+export async function ownerEvidence(api, d, solo, production) {
   const related = await api("commits/" + d.revision + "/pulls");
   const matches = related.filter(
     (pr) =>
@@ -73,7 +73,7 @@ async function ownerEvidence(api, d, solo, production) {
       merged.merged_by?.id === solo.ownerId &&
       merged.merged_by.type === "User",
   );
-  if (!production) return;
+  if (!production) return merged;
   const decisions = await api("actions/runs/" + d.run + "/approvals");
   const productionReviews = decisions.filter((x) =>
     x.environments?.some((e) => e.name === "production"),
@@ -149,6 +149,23 @@ export async function provenance(
     const matches = jobs.jobs.filter((j) => j.name === name);
     expect(matches.length === 1 && matches[0].conclusion === "success");
   }
+  await verificationEvidence(api, d);
+  await run("/usr/bin/gh", [
+    "attestation",
+    "verify",
+    "oci://" + image,
+    "--repo",
+    repo,
+    "--source-ref",
+    "refs/heads/main",
+    "--source-digest",
+    d.revision,
+    "--signer-workflow",
+    repo + "/" + workflow,
+    "--deny-self-hosted-runners",
+  ]);
+}
+export async function verificationEvidence(api, d) {
   const verificationJobs = await api(
     "actions/runs/" + d.verification + "/jobs?filter=latest&per_page=100",
   );
@@ -162,6 +179,20 @@ export async function provenance(
   const checks = await api(
     "commits/" + d.revision + "/check-runs?filter=latest&per_page=100",
   );
+  const pages = Math.ceil(checks.total_count / 100);
+  for (let page = 2; page <= pages; page++) {
+    expect(page <= 100 && checks.check_runs.length === (page - 1) * 100);
+    const next = await api(
+      "commits/" +
+        d.revision +
+        "/check-runs?filter=latest&per_page=100&page=" +
+        page,
+    );
+    expect(
+      next.total_count === checks.total_count && next.check_runs.length > 0,
+    );
+    checks.check_runs.push(...next.check_runs);
+  }
   const verified = checks.check_runs.filter(
     (c) =>
       c.name === "synthetic" &&
@@ -184,22 +215,28 @@ export async function provenance(
       sonar.length === 1 &&
       sonar[0].conclusion === "success",
   );
-  await run("/usr/bin/gh", [
-    "attestation",
-    "verify",
-    "oci://" + image,
-    "--repo",
-    repo,
-    "--source-ref",
-    "refs/heads/main",
-    "--source-digest",
-    d.revision,
-    "--signer-workflow",
-    repo + "/" + workflow,
-    "--deny-self-hosted-runners",
-  ]);
 }
-export function receipt(phase, d, proof) {
+export function receipt(phase, d, proof, group) {
+  if (phase !== "freeze" && d.products) {
+    expect(group && proof.products === d.products);
+    if (["paused", "directory", "panel", "readonly", "observe"].includes(phase))
+      expect(
+        Array.isArray(proof.scopes) &&
+          proof.scopes.length === group.entries.length &&
+          group.entries.every(({ scope, plan }, i) => {
+            const item = proof.scopes[i];
+            return (
+              item?.scope === scope &&
+              item.plan === plan &&
+              item.paused === true &&
+              item.feedback === true &&
+              item.mtls === true &&
+              item.send === false &&
+              item.writable === false
+            );
+          }),
+      );
+  }
   expect(
     proof.operation === d.operation &&
       proof.phase === phase &&
@@ -235,6 +272,7 @@ export async function invoke(
   run = command,
   read = json,
   now = () => performance.now(),
+  group = undefined,
 ) {
   const started = now();
   const invocation = randomUUID();
@@ -249,7 +287,7 @@ export async function invoke(
     );
     const proof = read("/run/hodeconnect/receipts", unit + ".json");
     expect(proof.invocation === invocation);
-    receipt(phase, d, proof);
+    receipt(phase, d, proof, group);
     if (phase === "observe") expect(now() - started >= 900000);
   } catch (error) {
     if (phase !== "freeze") {
@@ -312,11 +350,31 @@ async function main() {
       await contain(decision.parse(json(inbox, "decision")));
     return;
   }
+  const products = process.argv[2] === "products";
+  expect(products || !process.argv[2]);
+  const manual = products ? await import("./manual.mjs") : undefined;
   consumeMarker("/run/hodeconnect/ready");
+  if (manual) {
+    const { verifyManual } = manual;
+    const verify = () => verifyManual(root, inbox);
+    const evidence = verify();
+    expect(evidence.product);
+    return controller({ ...evidence, verify });
+  }
+  return controller();
+}
+async function controller(manual) {
   const pin = json(root, "machine");
   const machine = fingerprint(pin);
   const plan = bind(json(inbox, "plan"), pin, json(inbox, "registry"));
   const request = json(inbox, "decision");
+  expect(
+    manual
+      ? plan.products &&
+          fingerprint(manual.d) === fingerprint(request) &&
+          fingerprint(manual.plan) === fingerprint(plan)
+      : !plan.products,
+  );
   const connectionString = privateDatabase(join(root, "hm_migrator"));
   const uri = new URL(connectionString);
   expect(
@@ -349,7 +407,34 @@ async function main() {
     );
   };
 
-  const supervise = async (phase, d) => {
+  const supervise = async (phase, d, _plan, group) => {
+    if (manual) {
+      if (phase !== "freeze") {
+        expect(
+          fingerprint(readProducts(join(inbox, "products"))) === d.products &&
+            fingerprint(json(inbox, "network")) ===
+              fingerprint(manual.product.network) &&
+            protectedFile(join(root, "wiring.sha256")).toString().trim() ===
+              fingerprint({
+                assignments: manual.product.data.assignments,
+                network: manual.product.network,
+              }),
+        );
+        if (phase === "observe" || phase === "preflight")
+          expect(fingerprint(manual.verify().d) === fingerprint(d));
+      }
+      await invoke(
+        phase,
+        d,
+        disconnect.signal,
+        command,
+        json,
+        undefined,
+        group,
+      );
+      if (phase === "observe") manual.confirmObservation();
+      return;
+    }
     const production = plan.environment === "production";
     if (phase === "preflight")
       await provenance(d, production, command, plan.solo);
@@ -359,7 +444,14 @@ async function main() {
   };
   await db.connect();
   try {
-    const op = await deploy(db, plan, request, trust, supervise);
+    const op = await deploy(
+      db,
+      plan,
+      request,
+      trust,
+      supervise,
+      manual?.product.data,
+    );
     console.log("Observed with delivery and panel writes closed", op);
   } finally {
     await db.end();

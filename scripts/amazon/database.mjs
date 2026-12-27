@@ -1,8 +1,10 @@
+import { files } from "../migrations.mjs";
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
+  realpathSync,
   readFileSync,
   writeFileSync,
   linkSync,
@@ -67,6 +69,10 @@ export async function database(
   name = "hc-amazon-staging",
   manage = docker,
 ) {
+  const checkout = realpathSync(new URL("../../", import.meta.url));
+  root = realpathSync(root);
+  if (root === checkout || root.startsWith(checkout + sep))
+    throw new Error("Database state must be outside the checkout");
   const path = join(root, "database.json");
   const endpoint = docker([
     "context",
@@ -192,10 +198,8 @@ async function install(root, path, profilePin, name, manage) {
       await admin.query(
         "create role hm_migrator nosuperuser nobypassrls noinherit;grant create on database postgres to hm_migrator;grant create on schema public to hm_migrator;set role hm_migrator",
       );
-      for (let i = 1; i <= 11; i++)
-        await admin.query(
-          readFileSync("db/" + String(i).padStart(3, "0") + ".sql", "utf8"),
-        );
+      for (const path of files.filter((name) => /^db\/\d{3}\.sql$/.test(name)))
+        await admin.query(readFileSync(path, "utf8"));
       await admin.query("reset role");
       for (const role of roles)
         await admin.query(
@@ -225,7 +229,15 @@ async function install(root, path, profilePin, name, manage) {
 async function reopen(path, profilePin, name) {
   const saved = JSON.parse(protectedFile(path));
   if (
-    saved.profilePin !== profilePin ||
+    saved?.profilePin !== profilePin ||
+    !roles.every(
+      (role) =>
+        typeof saved.passwords?.[role] === "string" &&
+        /^[a-f0-9]{64}$/.test(saved.passwords[role]),
+    ) ||
+    ![saved.lookup, saved.payload].every(
+      (key) => typeof key === "string" && /^[a-zA-Z0-9_-]{43}$/.test(key),
+    ) ||
     !/^[a-f0-9]{64}$/.test(saved.container)
   )
     throw new Error("Database binding mismatch");

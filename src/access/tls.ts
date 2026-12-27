@@ -1,3 +1,4 @@
+import { createPrivateKey, X509Certificate } from "node:crypto";
 import {
   closeSync,
   constants,
@@ -69,4 +70,60 @@ export function workload(req: IncomingMessage) {
   if (!(from <= now && now < until && until - from <= 86400000))
     throw new Problem(401, "unauthenticated");
   return peer.fingerprint256.replaceAll(":", "").toLowerCase();
+}
+
+// Read the same protected directory as startup. Only the server leaf may
+// rotate in-place. Changing the issuer, SAN or client trust requires restart.
+export function serverRenewal(
+  initial: ServerOptions,
+  apply: (options: ServerOptions) => void,
+) {
+  const chain = (value: unknown) =>
+    String(value).match(
+      /-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g,
+    ) ?? [];
+  const [leaf, authority] = chain(initial.cert);
+  const issuer = new X509Certificate(authority ?? (initial.ca as Buffer));
+  let active = new X509Certificate(leaf!);
+  function checkLeaf(cert: X509Certificate, now: number) {
+    if (
+      !cert.subjectAltName ||
+      !issuer.ca ||
+      !cert.checkIssued(issuer) ||
+      !cert.verify(issuer.publicKey) ||
+      cert.ca ||
+      cert.keyUsage?.join(",") !== "1.3.6.1.5.5.7.3.1" ||
+      Date.parse(issuer.validFrom) > now ||
+      Date.parse(cert.validFrom) > now ||
+      Date.parse(cert.validTo) <= now ||
+      Date.parse(cert.validTo) > Date.parse(issuer.validTo) ||
+      Date.parse(cert.validTo) - Date.parse(cert.validFrom) > 8 * 86400000
+    )
+      throw new Error("Unapproved server rotation");
+  }
+  checkLeaf(active, Date.now());
+  return (candidate: ServerOptions, now = Date.now()) => {
+    const [pem, ca, ...extra] = chain(candidate.cert);
+    const cert = new X509Certificate(pem!);
+    if (!Buffer.from(initial.ca as Buffer).equals(candidate.ca as Buffer))
+      throw new Error("Client trust changed");
+    if (
+      extra.length ||
+      (ca &&
+        new X509Certificate(ca).fingerprint256 !== issuer.fingerprint256) ||
+      !!authority !== !!ca ||
+      !cert.checkPrivateKey(createPrivateKey(candidate.key as Buffer))
+    )
+      throw new Error("Incomplete server rotation");
+    if (cert.fingerprint256 === active.fingerprint256) return false;
+    checkLeaf(cert, now);
+    if (
+      cert.subjectAltName !== active.subjectAltName ||
+      Date.parse(cert.validTo) <= Date.parse(active.validTo)
+    )
+      throw new Error("Unapproved server rotation");
+    apply({ ...initial, cert: candidate.cert, key: candidate.key });
+    active = cert;
+    return true;
+  };
 }

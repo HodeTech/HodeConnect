@@ -2,7 +2,7 @@ import { leaseRoute } from "../messages/render.js";
 import { z } from "zod";
 import { scope, type App } from "./registry.js";
 import { syntheticCapacity } from "./capacity.js";
-import type { proposal } from "./proposal.js";
+import { flexible, type proposal } from "./proposal.js";
 const amount = z.int().nonnegative().max(1000000000);
 const dnsName = z
   .string()
@@ -25,10 +25,12 @@ export const evidence = z.strictObject({
   health: z.literal("healthy"),
   verified: z.literal(true),
   signedDKIM: z.literal(true),
+  oneClickVerified: z.literal(true).optional(),
   rejectOnMxFailure: z.literal(true),
   feedback: z.literal(true),
   events: z.array(z.string()).max(20),
   replyTested: z.boolean(),
+  noReplyApproved: z.literal(true).optional(),
   day: amount,
   second: amount,
   used: amount,
@@ -93,6 +95,29 @@ export function dnsReview(d: Proof["identities"][number]) {
     errors.push("dkim");
   return errors;
 }
+// A v2-only scope has no business quota. Use the same effective technical
+// ceilings at proposal time and at installation, including shared pools.
+export function technicalLimits(app: App, allocation = false) {
+  const capacity =
+    app.capacity ?? (app.route.type === "sink" ? syntheticCapacity : null);
+  if (!capacity) return null;
+  const pools = [
+    capacity.application,
+    capacity.provider,
+    capacity.organization,
+    capacity.project,
+  ];
+  // Distinct mailboxes reserve distinct sender buckets. One sender's
+  // throughput cannot prove the aggregate provider allocation is sufficient.
+  if (!allocation) pools.push(capacity.sender);
+  const min = (k: "second" | "day" | "monthlyMicros") =>
+    Math.min(...pools.map((p) => p[k]));
+  return {
+    second: min("second"),
+    day: min("day"),
+    monthlyMicros: min("monthlyMicros"),
+  };
+}
 export function eligible(
   app: App,
   spec: z.infer<typeof proposal>,
@@ -101,22 +126,13 @@ export function eligible(
   end: number,
 ) {
   const route = app.route;
-  const capacity =
-    app.capacity ?? (route.type === "sink" ? syntheticCapacity : null);
+  const limits = technicalLimits(app, spec.apiVersion === 2);
   if (
-    !capacity ||
-    [
-      capacity.application,
-      capacity.provider,
-      capacity.sender,
-      capacity.organization,
-      capacity.project,
-    ].some(
-      (c) =>
-        spec.day > c.day ||
-        spec.second > c.second ||
-        spec.monthlyMicros > c.monthlyMicros,
-    )
+    !limits ||
+    (spec.apiVersion === 2 && !flexible(app)) ||
+    (spec.day ?? 0) > limits.day ||
+    (spec.second ?? 0) > limits.second ||
+    (spec.monthlyMicros ?? 0) > limits.monthlyMicros
   )
     return false;
   if (route.type === "sink")
@@ -132,8 +148,8 @@ export function eligible(
   return (
     !!preview &&
     preview.rows.every((x) => !x.errors.length) &&
-    preview.ceiling.day >= spec.day &&
-    preview.ceiling.second >= spec.second &&
+    preview.ceiling.day >= (spec.day ?? limits.day) &&
+    preview.ceiling.second >= (spec.second ?? limits.second) &&
     end <= preview.until
   );
 }
@@ -147,11 +163,23 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const names = new Set(
     Object.values(app.from).map((a) => a!.split("@")[1]!.toLowerCase()),
   );
+  const noReply =
+    route.type === "ses-production" &&
+    !app.support &&
+    !route.support &&
+    !app.messaging?.senders.some(
+      (x) => Object.keys(x.reply ?? {}).length > 0,
+    ) &&
+    (!app.messaging ||
+      app.messaging.senders.every((x) => x.class === "notification")) &&
+    p.noReplyApproved === true &&
+    !p.replyTested &&
+    p.identities.every((d) => d.mx.length === 1 && d.mx[0] === "0 .");
   const rows = Array.from(names, (domain) => {
     const d = p.identities.find((x) => x.domain === domain);
     if (!d) return { domain, errors: ["missing"], records: [] };
-    const errors = dnsReview(d);
-    if (!p.replyTested) errors.push("reply_test");
+    const errors = dnsReview(d).filter((e) => !(noReply && e === "reply_mx"));
+    if (!p.replyTested && !noReply) errors.push("reply_test");
     const records = [
       ...d.selectors.map((x) => ({
         name: x.token + "._domainkey." + domain,
@@ -195,7 +223,12 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
   const fresh = at <= now && now < until;
   const share = p.allocations.find((x) => x.scope === scope(app));
   const fits =
-    p.replyTested &&
+    rows.every((row) => !row.errors.length) &&
+    ((p.replyTested && !p.noReplyApproved) || noReply) &&
+    (route.type !== "ses-production" || p.events.includes("DELIVERY_DELAY")) &&
+    (route.type !== "ses-production" ||
+      !route.oneClickOrigins ||
+      p.oneClickVerified === true) &&
     p.route === leaseRoute(app) &&
     ((route.type !== "ses-canary" && route.type !== "ses-production") ||
       p.productionAccessEnabled) &&

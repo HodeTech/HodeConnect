@@ -39,9 +39,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import { certificates } from "./tls-fixture.js";
-import { createMailClient } from "../scripts/integration/email.js";
+import { createMailClient } from "./retired/email.js";
 import { control, credentialId, certificateId } from "../src/access/control.js";
 const token = randomToken();
 export function installedWork(subject: string) {
@@ -464,7 +464,7 @@ async function mountedProcesses(
     children.push({ role, mount });
   }
   const run = ({ role, mount }: (typeof children)[number]) => {
-    const child = fork("dist/src/main.js", [], {
+    const child = fork("dist/test/retired/main.js", [], {
       execArgv: [],
       silent: true,
       timeout: 20000,

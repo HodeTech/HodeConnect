@@ -1,12 +1,16 @@
 # HodeConnect dokümantasyonu
 
+**[Uygulama entegrasyon standardı](integrations/README.md)** · [Şablon oluşturma](integrations/template-library.md) · [Hata yönetimi](integrations/operations.md) · [Gözlemlenebilirlik](integrations/observability.md) · [Özel ağ ve mTLS](integrations/network.md) · [Ürün teslim formu](integrations/template.md) · [Olaylar ve kurtarma](integrations/events.md)
+
+**[M4e yerel uygulaması](roadmap/phases/04e-messaging/README.md)** · [Kullanım raporları ve yönetilebilir kotalar](roadmap/phases/04e-messaging/usage.md) · [İçerik ve diller](roadmap/phases/04e-messaging/content.md) · [V2 entegrasyon rehberi](integrations/v2.md) · [Kabul ölçütleri](roadmap/acceptance.md#m4e-plan)
+
 **[M4d yerel uygulama ve saha kabulü](roadmap/phases/04d-application-access/README.md)** · [Uygulama ve Erişim Yönetimi](roadmap/phases/04d-application-access/portal.md) · [Hetzner ve kimlik](roadmap/phases/04d-application-access/infrastructure.md) · [DNS ve sağlayıcı seçimi](roadmap/phases/04d-application-access/providers.md) · [Kabul](roadmap/phases/04d-application-access/qualification.md)
 
-**[E-posta entegrasyonu](integrations/email.md)** · Kapsam, mTLS, çalışan istemci, örnek istekler, izinler, iptal, tekrar, olay tüketimi ve canlı geçiş.
+**[REST v2](integrations/v2.md) · [Yerel konsol](integration.md) · [İlk e-posta](integrations/email.md) · [Şablon oluşturma](integrations/template-library.md)**
 
 [**Güncel fazlar ve işler**](roadmap/README.md) · [**API’ye bağlan**](integration.md) · [**Operasyon müdahalesi**](runbooks/access.md)
 
-[PR #4 birleşme kaydı](roadmap/acceptance.md#pr-4-merge) M4c ve M4d’de tamamlanan 22 geliştirmeyi, [PR #3 kaydı](roadmap/acceptance.md#pr-3-merge) M4 ve M4b’de tamamlanan dokuz geliştirmeyi gösterir. [Sıradaki işler](roadmap/README.md#sıradaki-işler) ana dalın kalite kontrolünü, ilk ürün kararını ve gerçek ortamda yapılacak doğrulamaları kapsar.
+[PR #4 birleşme kaydı](roadmap/acceptance.md#pr-4-merge) M4c ve M4d’de tamamlanan 22 geliştirmeyi, [PR #3 kaydı](roadmap/acceptance.md#pr-3-merge) M4 ve M4b’de tamamlanan dokuz geliştirmeyi gösterir. [Sıradaki işler](roadmap/README.md#sıradaki-işler) ortak iletişim altyapısını, ilk ürün kararını ve gerçek ortamda yapılacak doğrulamaları kapsar.
 
 ## M4c personel paneli ve kurulum
 
@@ -17,18 +21,18 @@
 | Alan | Yerelde doğrulanan | Sonraki kanıt |
 | --- | --- | --- |
 | Ürün mimarisi | [Altı sorumluluk ve kod sınırları](engineering/product-architecture.md) | [Marka, şablon ve yeni ürün kabulü](integrations/onboarding.md) |
-| Ürün kataloğu | [İki dilde önizleme ve HTTP denemesi](integrations/catalog.md) · [Katalog ve arşiv provası](runbooks/catalog.md) | [M2c ilk ürün, marka ve bağımsız arşiv onayı](roadmap/phases/02c-catalog/README.md) |
+| Ürün kataloğu | [Yayımlanmış şablonların keşfi](integrations/catalog.md) · [Katalog ve arşiv provası](runbooks/catalog.md) | [M2c ilk ürün, marka ve bağımsız arşiv onayı](roadmap/phases/02c-catalog/README.md) |
 | Kuyruk | [İş seçimi, tekrar ve kanıt](engineering/queue-worker.md), [ortak bütçe ve rezervasyon](roadmap/phases/02-hardening/handoff.md) | [Onaylı tarife, hacim ve maliyet sınırları](roadmap/phases/00-scope/README.md) |
 | Gözlemlenebilirlik | [M2b panel, iz, metrik ve alarm deneyi](runbooks/observability.md) | [Üretim gereksinimleri](roadmap/phases/02b-observability/README.md) |
 | Kontrollü geçiş | [M4 yerel uygulaması](roadmap/phases/04-rollout/implementation.md) · [Gönderim ve durdurma koşulları](runbooks/rollout.md) | Ürün ve alıcı izni, ayrı altyapı, maliyet ve doğrulanmış kurtarma |
 | Personel deneyimi | [Paneli çalıştır](runbooks/staff.md) · [Şablonları düzenle](integrations/template-library.md) · [M4b provaları](roadmap/phases/04b-console/implementation.md) | Bağımsız çok faktörlü giriş, kayıt saklama, gerçek fatura ve kullanıcı kabulü |
 | Teknik inceleme | [Temizlik, okuma ve işçi deneyleri](roadmap/phases/02-hardening/review.md) · [PR #4 incelemesi](roadmap/phases/04d-application-access/pr4-review.md) | [Ana dalın SonarCloud sonucu ve bağımsız yayın kontrolleri](roadmap/phases/02-hardening/operations.md#pr-4-merge) |
-| Uygulama sözleşmesi | [Altı uygulama işlemi](../contracts/openapi.yaml), [on şablon yönetim işlemi](../contracts/templates.openapi.yaml) ve [Türkçe konsol rehberi](integration.md#api-konsolu) | Gerçek ürünün çıkış kuyruğu, şablon onayı ve sürüm uyumu |
+| Uygulama sözleşmesi | [REST v2 OpenAPI](../contracts/v2.openapi.json) · [HTTP işlemleri](application-api.md) | [Ürün bağlantısının doğrulanması](integrations/network.md) |
 | Servis ayrımı | [Ayrı roller, mTLS](runbooks/private.md), anahtar kapsamı ve satır politikaları | [Hedef ağ ve kimlik yönetimi](engineering/security.md) |
 | İş akışı | Tekilleştirme, planlama, iptal, olay günlüğü ve [süreç kesintileri](roadmap/phases/01-rest/implementation.md) | [Ürün tüketicisinde uzlaştırma](integrations/events.md) |
 | Operasyon | [Anahtar iptali ve durdurma](runbooks/access.md), [yalıtılmış kurtarma](runbooks/recovery.md) | [Bağımsız nöbet ve şifreli yedekten kurtarma onayı](runbooks/recovery.md) |
 | Performans | [Kota sorgusu](roadmap/phases/02-hardening/quota.md) ve [sentetik yük](engineering/performance.md) | [Onaylı profille 24 saatlik dayanım testi](engineering/performance.md) |
-| Sağlayıcı | [SES planı ve sentetik teslimat](roadmap/phases/03-ses/qualification.md#pr-2-merge) · [Amazon konsolu](runbooks/amazon.md) | [SES yetkileri, bölge, DNS, kota ve gerçek simülatör olayları](integrations/ses.md) |
+| Sağlayıcı | [SES planı ve sentetik teslimat](roadmap/phases/03-ses/qualification.md#pr-2-merge) · [Amazon konsolu](runbooks/amazon.md) | [SES yetkileri, bölge, DNS, kota ve gerçek simülatör olayları](runbooks/ses-qualification.md) |
 | Kullanım kolaylığı | [Üç çalıştırılabilir akış](integrations/README.md) | [İlk entegrasyon süresi ve bağımsız operatör denemeleri](engineering/experience.md) |
 
 ## Belge ağacı

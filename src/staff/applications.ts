@@ -10,7 +10,8 @@ import { audit, Denied, reason, type DB } from "./common.js";
 import type { Actor } from "./session.js";
 import type { Boundary } from "./sync.js";
 
-import { proposal } from "../access/proposal.js";
+import { flexible, proposal, matchesProvision } from "../access/proposal.js";
+import { technicalLimits } from "../access/provider.js";
 export { proposal };
 export const applications = z.discriminatedUnion("action", [
   z.strictObject({
@@ -35,21 +36,9 @@ type Access = Pick<
   Awaited<ReturnType<Work["entitlements"]>>,
   "rights" | "live"
 >;
-export function inventory(app: App, access: Access) {
+export function inventory(app: App, access: Access, administrator = false) {
   const configured = !!app.capacity || app.route.type === "sink";
   const capacity = app.capacity ?? syntheticCapacity;
-  const limit = (k: "second" | "day" | "monthlyMicros") =>
-    !configured
-      ? 0
-      : Math.min(
-          ...[
-            capacity.organization,
-            capacity.provider,
-            capacity.project,
-            capacity.sender,
-            capacity.application,
-          ].map((c) => c[k]),
-        );
   const catalog = app.catalog;
   const grants =
     catalog?.grants.flatMap((g) => {
@@ -110,12 +99,17 @@ export function inventory(app: App, access: Access) {
           ].map((x) => x.concurrent),
         )
       : 0,
+    ...(flexible(app)
+      ? {
+          apiVersion: 2,
+          ...((administrator || access.rights.length) && {
+            messaging: app.messaging,
+          }),
+        }
+      : {}),
     recipientHour: app.recipientLimitPerHour,
-    limits: {
-      second: limit("second"),
-      day: limit("day"),
-      monthlyMicros: limit("monthlyMicros"),
-    },
+    allocation: technicalLimits(app, true),
+    limits: technicalLimits(app) ?? { second: 0, day: 0, monthlyMicros: 0 },
     tariff: configured ? capacity.tariff : null,
   };
 }
@@ -124,15 +118,32 @@ export function validatePolicy(
   spec: z.infer<typeof proposal>,
   installed: boolean,
   access: Access,
+  submit = true,
 ) {
   const inv = inventory(app, access);
+  if (
+    installed &&
+    submit &&
+    spec.provision &&
+    (!matchesProvision(app, spec.provision) ||
+      spec.provision.rights.some((k) => !inv.keys.includes(k)))
+  )
+    throw new Denied(422, "provision");
+  if (installed && (spec.apiVersion === 2) !== flexible(app))
+    throw new Denied(422, "apiVersion");
   const selected = inv.grants.filter((x) => spec.grants.includes(x.id));
   if (
     (!installed && spec.grants.length) ||
     selected.length !== spec.grants.length
   )
     throw new Denied(422, "grants");
-  if (spec.copies && (!selected.length || !selected.every((x) => x.copies)))
+  if (
+    spec.copies &&
+    (!installed ||
+      (spec.apiVersion === 2
+        ? !app.messaging?.copies
+        : !selected.length || !selected.every((x) => x.copies)))
+  )
     throw new Denied(422, "copies");
   if (
     (!installed && spec.keys.length) ||
@@ -141,7 +152,7 @@ export function validatePolicy(
     throw new Denied(422, "keys");
   if (!inv.routes.includes(spec.route)) throw new Denied(422, "route");
   for (const field of ["second", "day", "monthlyMicros"] as const)
-    if (spec[field] > inv.limits[field]) throw new Denied(422, field);
+    if ((spec[field] ?? 0) > inv.limits[field]) throw new Denied(422, field);
 }
 type ApplicationCommand = z.infer<typeof applications>;
 const setupRoute: z.infer<typeof proposal>["route"] = "ses-production";
@@ -178,7 +189,7 @@ async function applicationStatus(
           [
             a.scope,
             a.person,
-            (create || !!b.onboarding) && !c.currentOnly,
+            (create || (!work && !!b.onboarding)) && !c.currentOnly,
             c.after,
             c.phase,
             c.provider,
@@ -201,13 +212,15 @@ async function applicationStatus(
     : undefined;
   return {
     scope: a.scope,
+    ...(a.scope &&
+      b.endpoints?.[a.scope] && { endpoint: b.endpoints[a.scope] }),
     effective,
     generation: head?.generation,
     controlRevision: access?.revision,
     create,
     preview: admin ? (work?.preview?.() ?? null) : null,
     inventory: work
-      ? inventory(work.app, access ?? { live: [], rights: [] })
+      ? inventory(work.app, access ?? { live: [], rights: [] }, admin)
       : emptyInventory(b.onboarding!),
     items: rows.slice(0, 20),
     more: rows.length > 20,
@@ -219,21 +232,25 @@ async function validateSave(
   installed: boolean,
 ) {
   const app = work.app;
-  validatePolicy(app, c.spec, installed, await work.entitlements());
+  validatePolicy(app, c.spec, installed, await work.entitlements(), c.submit);
   if (
     installed &&
     c.submit &&
     (!c.spec.keys.length ||
-      (c.spec.keys.includes("messages.write") && !c.spec.grants.length))
+      (c.spec.keys.includes("messages.write") &&
+        c.spec.apiVersion !== 2 &&
+        !c.spec.grants.length))
   )
     throw new Denied(422, c.spec.keys.length ? "grants" : "keys");
   if (installed && c.submit && app.route.type !== "sink") {
     const preview = work.preview();
+    const limits = technicalLimits(app, c.spec.apiVersion === 2);
     if (
       !preview ||
+      !limits ||
       preview.rows.some((x) => x.errors.length) ||
-      c.spec.day > preview.ceiling.day ||
-      c.spec.second > preview.ceiling.second
+      (c.spec.day ?? limits.day) > preview.ceiling.day ||
+      (c.spec.second ?? limits.second) > preview.ceiling.second
     )
       throw new Denied(422, "route");
   }
@@ -313,7 +330,7 @@ function isInstalled(
   create: boolean,
 ) {
   const installed = c.subject === a.scope;
-  if (installed && b.onboarding) throw new Denied();
+  if (installed && b.onboarding && a.scope === b.scopes[0]) throw new Denied();
   const [o, p, , env] = c.subject.split("/");
   const [organization, project, , environment] = a.scope!.split("/");
   if (
@@ -339,7 +356,8 @@ export async function manage(
   if (
     !a.scope ||
     (work
-      ? !!b.onboarding || scope(work.app) !== a.scope
+      ? (!!b.onboarding && a.scope === b.scopes[0]) ||
+        scope(work.app) !== a.scope
       : !b.onboarding || a.scope !== b.scopes[0] || a.role !== "admin") ||
     !["admin", "operations"].includes(a.role ?? "")
   )
@@ -357,7 +375,8 @@ export async function manage(
     "select set_config('hc.anchor',$1,true),set_config('hc.creator',$2,true)",
     [
       a.scope,
-      create || (b.onboarding && admin && c.action === "applicationStatus")
+      create ||
+      (!work && b.onboarding && admin && c.action === "applicationStatus")
         ? a.person
         : "",
     ],
@@ -399,5 +418,5 @@ function validateDraft(
   if (spec.copies) throw new Denied(422, "copies");
   if (spec.route !== setupRoute) throw new Denied(422, "route");
   for (const field of ["second", "day", "monthlyMicros"] as const)
-    if (spec[field] > limits[field]) throw new Denied(422, field);
+    if ((spec[field] ?? 0) > limits[field]) throw new Denied(422, field);
 }

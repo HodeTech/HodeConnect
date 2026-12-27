@@ -378,6 +378,9 @@ test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no re
     { state: "expired" },
   );
   for (const [name, status] of [
+    ["ExpiredTokenException", 403],
+    ["InvalidSignatureException", 403],
+    ["UnrecognizedClientException", 403],
     ["TooManyRequestsException", 429],
     ["MessageRejected", 400],
     ["BadRequestException", 400],
@@ -401,7 +404,12 @@ test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no re
       if (count === 1) {
         assert.deepEqual(rejected, {
           outcome: "not_accepted",
-          reason: status === 429 ? "throttled" : "policy",
+          reason:
+            status === 403
+              ? "permission"
+              : status === 429
+                ? "throttled"
+                : "policy",
         });
         if (status === 429)
           assert.equal(
@@ -431,7 +439,7 @@ test("M3-03 | unclear handoff remains unknown with bounded diagnostics and no re
     [service("AccessDeniedException", 403, 2), "403 AccessDeniedException"],
     [service("AccessDeniedException", 500, 1), "500 AccessDeniedException"],
     [
-      service("UnrecognizedClientException", 403, 1),
+      service("UnrecognizedClientException", 403, 2),
       "403 UnrecognizedClientException",
     ],
     [service(body.to.address, 500), "500 other_service_error"],

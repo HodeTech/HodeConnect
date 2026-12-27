@@ -1,5 +1,9 @@
 # M2 · Service hardening
 
+**27 Aralık 2026 · M4e-01.** Bu fazdaki özgün API ve katalog senaryoları regresyon geçmişidir. Ürün entegrasyonu için [tek geçerli sözleşme](../../../integrations/README.md) kullanılır.
+
+[Application recovery and retry decisions](../../../integrations/operations.md) · [Application telemetry](../../../integrations/observability.md) · [Provider qualification](../../../runbooks/ses-qualification.md).
+
 **25 December 2026 · M2-09** · [Review of the main branch report](operations.md#main-094b3a2). The PR check passed. The comparison expression retains ASCII semantics. Follow-up changes require analysis on the merged revision. No release permission granted.
 
 **25 December 2026 · [PR #4 merged](operations.md#pr-4-merge).** M2-09 · Both SonarCloud analyses completed. The PR passed and `main` failed the reliability and security conditions. Review the main branch results before releasing. M2-10 · [All 97 task records reconciled](documentation.md).

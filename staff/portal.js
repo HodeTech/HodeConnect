@@ -1,7 +1,8 @@
 import { applications } from "./applications.js";
 import { shell } from "./shell.js";
-import { library } from "./editor.js";
-import { tasks } from "./tasks.js";
+import { usage } from "./usage.js";
+import { studio } from "./studio.js";
+import { tasks, deliveryState } from "./tasks.js";
 const $ = (s) => document.querySelector(s),
   view = $("#view"),
   dialog = $("#confirm").parentElement,
@@ -24,6 +25,7 @@ let english = locale(),
   busy = false,
   flows,
   warning,
+  freshWarning,
   timer,
   current,
   controller = new AbortController();
@@ -129,7 +131,9 @@ function confirmChange(title, info, targetScope = user.scope) {
   });
 }
 const ui = {
+  sessionView: {},
   t,
+  stateText: (key) => deliveryState(t, key),
   box,
   button,
   el,
@@ -176,8 +180,8 @@ const powers = (key) =>
       "Views aggregate costs and invoice differences. Cannot read messages.",
     ),
     editor: t(
-      "Geliştirmede şablon düzenler, yayımlar ve kapatır.",
-      "Edits, publishes and disables development templates.",
+      "Geliştirmede şablonları yönetir, şablon kullanımını görür ve izin varsa sentetik deneme yapar.",
+      "Manages development templates, checks template usage and can run authorized synthetic tests.",
     ),
   })[key];
 const status = (key) =>
@@ -227,6 +231,52 @@ const stopWarning = () =>
     "Durdurma doğrulanamadı. Bağımsız operatörle kontrol edin ve gerekirse VPN ile sağlayıcı erişimini kesin.",
     "Stop unconfirmed. Use the independent operator and isolate VPN and provider access if needed.",
   );
+function offerResume(out, id, draft) {
+  if (out.querySelector("[data-recover]")) return;
+  const recover = button(
+    t("Aynı işlemi tamamla", "Resume original operation"),
+    async () => {
+      if (
+        uncertain.get(id)?.draft !== draft ||
+        draft.actor !== user.person ||
+        draft.scope !== user.scope
+      )
+        return;
+      await post(draft.replay, id);
+      uncertain.delete(id);
+      pendingNotice();
+      await refresh();
+      notice(
+        t(
+          "İşlem kaydedildi. Görünümü yenileyin.",
+          "Operation saved. Refresh this view.",
+        ) +
+          " · " +
+          id,
+      );
+    },
+  );
+  recover.dataset.recover = id;
+  out.append(recover);
+}
+async function settleOperation(id, state, draft) {
+  if (drawer.open) drawer.close();
+  uncertain.delete(id);
+  pendingNotice();
+  if (
+    state === "applied" &&
+    editVersion === draft?.version &&
+    current === "controls"
+  ) {
+    dirty = false;
+    await navigate(
+      "controls",
+      false,
+      false,
+      draft.subject === user.scope ? "overview" : "list",
+    );
+  } else if (state === "applied" && !dirty && current) await navigate(current);
+}
 function pendingNotice(item, stop = false, draft = undefined) {
   if (item && !uncertain.has(item)) uncertain.set(item, { stop, draft });
   pending = uncertain.keys().next().value;
@@ -258,37 +308,38 @@ function pendingNotice(item, stop = false, draft = undefined) {
           return command("result", { id, closeMissing: true });
         });
         if (!res) return;
-        if (res.state !== "pending") {
-          if (drawer.open) drawer.close();
-          uncertain.delete(id);
-          pendingNotice();
-          if (
-            res.state === "applied" &&
-            editVersion === draft?.version &&
-            current === "controls"
-          ) {
-            dirty = false;
-            await navigate(
-              "controls",
-              false,
-              false,
-              draft.subject === user.scope ? "overview" : "list",
-            );
-          } else if (res.state === "applied" && !dirty && current)
-            await navigate(current);
+        if (
+          res.state === "pending" &&
+          draft?.replay &&
+          draft.actor === user.person &&
+          draft.scope === user.scope
+        ) {
+          offerResume(out, id, draft);
+          return;
         }
+        if (res.state !== "pending")
+          await settleOperation(id, res.state, draft);
         notice(
           (res.state === "pending"
             ? t("İşlem bekliyor", "Operation pending")
             : status(res.state)) +
             " · " +
-            id,
+            id +
+            (res.result?.recipients
+              ? " · " + res.result.recipients.map((r) => r.messageId).join(", ")
+              : ""),
         );
       }),
     );
 }
+function clearSessionView() {
+  delete ui.sessionView.trial;
+  delete ui.sessionView.usage;
+  ui.sessionView = {};
+}
 function reset() {
   uncertain.clear();
+  clearSessionView();
   lastRoute = undefined;
   retryAt = 0;
   $("#progress").hidden = $("#connectivity").hidden = true;
@@ -301,6 +352,7 @@ function reset() {
   user = flows = current = undefined;
   busy = dirty = false;
   clearTimeout(warning);
+  clearTimeout(freshWarning);
   clearTimeout(timer);
   document.body.removeAttribute("aria-busy");
   $("#expiry").hidden = true;
@@ -355,14 +407,31 @@ function signIn(problem) {
   if (problem) notice(problem, true);
 }
 function schedule() {
-  const key = user.expires + english;
+  const key = user.expires + user.freshUntil + english;
   if ($("#expiry").dataset.key === key) return;
   $("#expiry").dataset.key = key;
   clearTimeout(warning);
+  clearTimeout(freshWarning);
   clearTimeout(timer);
   const left = Date.parse(user.expires) - Date.now();
   const banner = $("#expiry");
   banner.hidden = true;
+  const fresh = Date.parse(user.freshUntil) - Date.now();
+  if (Number.isFinite(fresh) && fresh < left)
+    freshWarning = setTimeout(
+      () => {
+        if (!banner.hidden) return;
+        banner.hidden = false;
+        banner.replaceChildren(
+          t(
+            "Hassas işlemler için beş dakikalık doğrulama geçerlidir. Taslağınızı kaydedin. Süre dolduğunda yeniden giriş gerekir. ",
+            "Sensitive actions require a sign-in within five minutes. Save your draft before signing in again. ",
+          ),
+          loginLink(),
+        );
+      },
+      Math.max(0, fresh - 60000),
+    );
   warning = setTimeout(
     () => {
       banner.hidden = false;
@@ -374,9 +443,10 @@ function schedule() {
           "Oturumunuz iki dakika içinde kapanacak. ",
           "Your session ends within two minutes. ",
         ),
-        Math.min(Date.parse(user.ends), membershipEnd) -
-          Date.parse(user.expires) >
-          1000
+        Date.parse(user.freshUntil) > Date.now() &&
+          Math.min(Date.parse(user.ends), membershipEnd) -
+            Date.parse(user.expires) >
+            1000
           ? button(t("Süreyi uzat", "Extend session"), async () => {
               await command("extend");
               await refresh();
@@ -442,6 +512,14 @@ async function refresh() {
     );
     throw new Error("Invalid portal state");
   }
+  if (
+    !user ||
+    ["person", "id", "scope", "role", "readonly"].some(
+      (key) => user[key] !== next[key],
+    ) ||
+    user.testing !== next.testing
+  )
+    clearSessionView();
   user = next;
   retryAt = 0;
   $("#connectivity").hidden = true;
@@ -497,9 +575,22 @@ function checkPending(action, fields) {
       operation: pending,
     });
 }
+function rememberDraft(error, action, fields) {
+  if (["trialSend", "designWrite", "quota"].includes(action))
+    error.draft = {
+      replay: structuredClone({ action, ...fields }),
+      actor: user.person,
+      scope: user.scope,
+    };
+  if (action === "applicationSave")
+    error.draft = { version: editVersion, subject: fields.subject };
+}
 async function command(action, fields = {}) {
   const write = [
     "applicationSave",
+    "designWrite",
+    "trialSend",
+    "quota",
     "close",
     "switch",
     "extend",
@@ -532,10 +623,17 @@ async function command(action, fields = {}) {
   try {
     data = await post({ action, ...fields }, operation);
   } catch (error) {
+    if (
+      error.status === 422 &&
+      ["quota", "simulate"].includes(action) &&
+      error.field
+    ) {
+      const leaf = String(error.field).split("/").at(-1);
+      error.field = leaf === "zone" ? "ruleZone" : "rule-" + leaf;
+    }
     if (write && (!error.status || error.status >= 500)) {
       error.operation = operation;
-      if (action === "applicationSave")
-        error.draft = { version: editVersion, subject: fields.subject };
+      rememberDraft(error, action, fields);
     }
     throw error;
   } finally {
@@ -544,6 +642,30 @@ async function command(action, fields = {}) {
   if (old !== epoch) throw new Error("Invalid portal state");
   await refreshAfterCommand(action, old, operation);
   return data;
+}
+function highlightIssue(e, text) {
+  if (e.status !== 422) return;
+  const inputs = [
+    ...(drawer.open ? drawer : view).querySelectorAll("[data-field]"),
+  ];
+  const path = String(e.field ?? "")
+    .split("/")
+    .filter(Boolean);
+  const editor = inputs.some((x) => x.dataset.field === "studio-definition")
+    ? "studio-definition"
+    : "studio-body";
+  const fallback = path.includes("variables") ? "studio-sample" : editor;
+  const field =
+    e.field &&
+    e.field !== "reauth" &&
+    [e.field, path[0], path.at(-1), fallback]
+      .map((k) => inputs.find((x) => !x.disabled && x.dataset.field === k))
+      .find(Boolean);
+  if (field) {
+    const detail = field.closest("details");
+    if (detail) detail.open = true;
+    invalidField(field, field.dataset.hint ?? text + " · " + e.field);
+  }
 }
 function issue(e) {
   if (!e.stop && e.status === 401) {
@@ -557,6 +679,16 @@ function issue(e) {
   }
   let text;
   if (e.stop) text = stopWarning();
+  else if (e.field === "testing")
+    text = t(
+      "Deneme gönderimi kapalı. Duraklatmayı ve erişim durumunu kontrol edin.",
+      "Trial unavailable. Check pause and access status.",
+    );
+  else if (e.field === "apiVersion")
+    text = t(
+      "Kayıt için uygulamanın tüm kimliklerini REST v2 ile yenileyin.",
+      "Reissue all application credentials for REST v2 before saving.",
+    );
   else if (e.status === 503 && !e.operation)
     text =
       t(
@@ -589,6 +721,10 @@ function issue(e) {
           "This record changed. Compare the latest version.",
         ),
         422: t("Girdi ve süreyi kontrol edin.", "Check the input and expiry."),
+        413: t(
+          "İstek veya kodlanmış ileti çok büyük. İçeriği ve alıcı sayısını kontrol edin.",
+          "Request or encoded email too large. Check the content and recipient count.",
+        ),
         423: t(
           "Değişiklikler kilitli. Operasyon ekibine başvurun.",
           "Changes locked. Contact operations.",
@@ -600,12 +736,17 @@ function issue(e) {
         "Connection interrupted. Refresh to confirm status.",
       );
   notice(text, true);
-  if (e.field === "reauth") note.append(" ", loginLink());
+  if (e.field === "reauth")
+    note.append(
+      " ",
+      t(
+        "Yazmak için yeniden giriş yapın. Önce taslağınızın bir kopyasını alın. ",
+        "Sign in again to write. Copy your draft first. ",
+      ),
+      loginLink(),
+    );
   if (e.operation) pendingNotice(e.operation, e.stop, e.draft);
-  const field = [
-    ...(drawer.open ? drawer : view).querySelectorAll("[data-field]"),
-  ].find((x) => x.dataset.field === e.field);
-  if (field) invalidField(field, field.dataset.hint ?? text);
+  highlightIssue(e, text);
   if (e.status === 412) $("#view [data-conflict] button")?.focus();
 }
 async function run(fn) {
@@ -712,7 +853,9 @@ function detail(item) {
       "support",
       "finance",
       "operations",
-      ...(user.editing ? ["editor"] : []),
+      ...(user.environment === "development" && user.editorAvailable
+        ? ["editor"]
+        : []),
       "admin",
       "approver",
     ].map((k) => [k, role(k)]),
@@ -1054,6 +1197,13 @@ function decide(item) {
 function eventName(key) {
   return (
     {
+      read: t("Görüntüleme", "Read"),
+      draft: t("Taslak", "Draft"),
+      archive: t("Arşivleme", "Archive"),
+      trialSend: t("Sentetik gönderim", "Synthetic delivery"),
+      designWrite: t("Şablon yönetimi", "Template management"),
+      quota: t("Kota değişikliği", "Quota change"),
+      usageExport: t("Kullanım dışa aktarımı", "Usage export"),
       applicationSave: t("Uygulama kaydı", "Application saved"),
       find: t("Mesaj sorgusu", "Message lookup"),
       request: t("Davet", "Invitation"),
@@ -1295,6 +1445,19 @@ async function directory(name) {
                   : status(x.details?.state ?? x.outcome),
               ),
               ...(x.details?.role ? [el("small", role(x.details.role))] : []),
+              ...(x.action === "designWrite" && x.details?.action
+                ? [
+                    el(
+                      "small",
+                      eventName(x.details.action) +
+                        " · " +
+                        t("Sözleşme ", "Contract ") +
+                        x.details.contractVersion +
+                        " · v" +
+                        (x.details.contentVersion ?? "—"),
+                    ),
+                  ]
+                : []),
               el("small", x.reason),
             ),
             box(
@@ -1582,7 +1745,9 @@ function roleRequests(root) {
               "support",
               "finance",
               "operations",
-              ...(user.editing ? ["editor"] : []),
+              ...(user.environment === "development" && user.editorAvailable
+                ? ["editor"]
+                : []),
             ].filter((k) => k !== user.role);
             const choice = select(
               options.map((k) => [k, role(k)]),
@@ -1769,7 +1934,8 @@ function renderView(name, appView) {
   if (name === "controls")
     return applications(ui, user, flows.controls, navigate, appView);
   if (name === "account") return account();
-  if (name === "library") return library(ui, user);
+  if (name === "usage") return usage(ui, user);
+  if (name === "studio") return studio(ui, user);
   return flows[name] ? flows[name]() : directory(name);
 }
 async function navigate(
@@ -1829,16 +1995,20 @@ function screens() {
         "approvals",
         "audit",
         "report",
+        "usage",
+        ...(user.designs || user.testing ? ["studio"] : []),
         "find",
         "controls",
-        ...(user.editing ? ["library"] : []),
         "finance",
       ],
       approver: ["approvals", "audit"],
-      operations: ["report", "find", "controls"],
+      operations: ["report", "usage", "find", "controls"],
       support: ["find"],
-      editor: user.editing ? ["library"] : [],
-      finance: ["finance"],
+      editor: [
+        ...(user.designs || user.testing ? ["studio"] : []),
+        ...(user.messaging ? ["usage"] : []),
+      ],
+      finance: ["finance", "usage"],
     }[user.role] ?? []),
     "account",
   ];
@@ -1860,7 +2030,7 @@ async function start() {
     const nav = $("nav");
     nav.id = "main-nav";
     nav.before(menu);
-    nav.onkeydown = (e) => {
+    menu.onkeydown = nav.onkeydown = (e) => {
       if (e.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
         menu.click();
         menu.focus();

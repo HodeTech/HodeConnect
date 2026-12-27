@@ -26,6 +26,10 @@ export function staffServer(
   // Same portal and task modules, different authentication boundary. The
   // loopback-only adapter is excluded from the private release.
   const pages = assets();
+  pages.set("/editor.js", {
+    type: "text/javascript",
+    bytes: readFileSync("staff/editor.js"),
+  });
   const home = pages.get("/")!;
   const html = home.bytes.toString("utf8");
   if (

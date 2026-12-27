@@ -1,0 +1,4214 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HodeConnect email",
+    "version": "2.0.0",
+    "description": "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB)."
+  },
+  "security": [
+    {
+      "bearer": [],
+      "clientCertificate": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "clientCertificate": {
+        "type": "mutualTLS"
+      }
+    },
+    "headers": {
+      "RequestId": {
+        "description": "Opaque identifier of this HTTP request. Matches requestId in an error response.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "Submission": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "const": "email",
+            "description": "Email is the only active channel."
+          },
+          "sender": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "address": {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$(?![\\s\\S])"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Choose an authorized profile and, when needed, an address from capabilities."
+          },
+          "to": {
+            "minItems": 1,
+            "maxItems": 128,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$(?![\\s\\S])",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Required destinations. Each receives an independently tracked envelope.",
+            "uniqueItems": true
+          },
+          "cc": {
+            "minItems": 1,
+            "maxItems": 128,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$(?![\\s\\S])",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Visible copies require shared visibility and copy permission.",
+            "uniqueItems": true
+          },
+          "bcc": {
+            "minItems": 1,
+            "maxItems": 128,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$(?![\\s\\S])",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Blind copies require shared visibility and copy permission.",
+            "uniqueItems": true
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "shared"
+            ],
+            "description": "Individual by default. Shared exposes To and CC to recipients."
+          },
+          "replyTo": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])",
+            "description": "Reply profile configured for the selected sender."
+          },
+          "sendAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$(?![\\s\\S])",
+            "description": "UTC second. Requires scheduling permission."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$(?![\\s\\S])",
+            "description": "Exclusive UTC deadline. No retries extend it."
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,96}$(?![\\s\\S])",
+            "description": "Opaque application reference. Keep addresses and content out of this field."
+          },
+          "labels": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_.-]{1,96}$(?![\\s\\S])"
+            },
+            "description": "Non-sensitive short dimensions."
+          },
+          "classification": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^[1-9]\\d{0,8}$(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "key",
+              "version"
+            ],
+            "additionalProperties": false,
+            "description": "Optional approved key and version pair from capabilities.classifications for direct content only."
+          },
+          "unsubscribe": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 900,
+                "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\/(?!\\?)(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[a-fA-F0-9]{2})+$(?![\\s\\S])"
+              },
+              "oneClick": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "url",
+              "oneClick"
+            ],
+            "additionalProperties": false,
+            "description": "Optional one-click POST. A single individual envelope and a listed HTTPS origin are required."
+          },
+          "content": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "html": {
+                "type": "string",
+                "minLength": 1
+              },
+              "locale": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "subject"
+            ],
+            "additionalProperties": false,
+            "description": "Application-supplied subject with text, HTML or both.",
+            "anyOf": [
+              {
+                "required": [
+                  "text"
+                ]
+              },
+              {
+                "required": [
+                  "html"
+                ]
+              }
+            ]
+          },
+          "template": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "contentVersion": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "locale": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              },
+              "exactLocale": {
+                "type": "boolean"
+              },
+              "variables": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])",
+                  "not": {
+                    "enum": [
+                      "constructor",
+                      "__defineGetter__",
+                      "__defineSetter__",
+                      "hasOwnProperty",
+                      "__lookupGetter__",
+                      "__lookupSetter__",
+                      "isPrototypeOf",
+                      "propertyIsEnumerable",
+                      "toString",
+                      "valueOf",
+                      "__proto__",
+                      "toLocaleString"
+                    ]
+                  }
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "key",
+              "contractVersion",
+              "variables"
+            ],
+            "additionalProperties": false,
+            "description": "Published contract with matching variables. Mutually exclusive with content."
+          },
+          "attachments": {
+            "minItems": 1,
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "assetId": {
+                  "type": "string",
+                  "pattern": "^asset_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
+                },
+                "inline": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "assetId"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Scoped ready files. Only the qualified development sink accepts these.",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "The service also validates IDNA, BCP 47, byte limits, recipient uniqueness and policy. At most 128 recipients across all lists and 2 MiB aggregate sealed input. Timestamps use UTC seconds within 90 days of admission. Supply expiresAt unless discovery reports validitySeconds.",
+        "examples": [
+          {
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Report",
+              "text": "Ready"
+            }
+          },
+          {
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Rapor hazır",
+              "text": "Raporunuzu uygulamada açabilirsiniz."
+            },
+            "classification": {
+              "key": "report",
+              "version": "2"
+            },
+            "unsubscribe": {
+              "url": "https://example.org/out/opaque-token",
+              "oneClick": true
+            }
+          }
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "content"
+            ]
+          },
+          {
+            "required": [
+              "template"
+            ]
+          }
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "classification"
+              ]
+            },
+            "then": {
+              "required": [
+                "content"
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "unsubscribe"
+              ]
+            },
+            "then": {
+              "properties": {
+                "to": {
+                  "maxItems": 1
+                },
+                "visibility": {
+                  "const": "individual"
+                }
+              },
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "cc"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "bcc"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "anyOf": [
+                {
+                  "required": [
+                    "cc"
+                  ]
+                },
+                {
+                  "required": [
+                    "bcc"
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "visibility": {
+                  "const": "shared"
+                }
+              },
+              "required": [
+                "visibility"
+              ]
+            }
+          }
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "acceptedAt",
+          "expiresAt",
+          "selection",
+          "recipients"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^sub_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$(?![\\s\\S])"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$(?![\\s\\S])"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Selection"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "index",
+                "messageId",
+                "state",
+                "revision"
+              ],
+              "properties": {
+                "role": {
+                  "enum": [
+                    "to",
+                    "cc",
+                    "bcc"
+                  ]
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "messageId": {
+                  "type": "string",
+                  "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+                },
+                "state": {
+                  "enum": [
+                    "scheduled",
+                    "queued",
+                    "suppressed"
+                  ]
+                },
+                "revision": {
+                  "const": 1
+                }
+              }
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "Selection": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "senderProfile",
+              "policyRevision"
+            ],
+            "properties": {
+              "mode": {
+                "const": "direct"
+              },
+              "senderProfile": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "policyRevision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "resolvedLocale": {
+                "type": "string",
+                "maxLength": 255,
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "senderProfile",
+              "policyRevision",
+              "key",
+              "contractVersion",
+              "contentVersion",
+              "requestedLocale",
+              "resolvedLocale"
+            ],
+            "properties": {
+              "mode": {
+                "const": "template"
+              },
+              "senderProfile": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "policyRevision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "contentVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "requestedLocale": {
+                "type": "string",
+                "maxLength": 255,
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              },
+              "resolvedLocale": {
+                "type": "string",
+                "maxLength": 255,
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              }
+            }
+          }
+        ]
+      },
+      "Catalog": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "templates",
+          "more"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "contractVersion",
+                "contentVersion",
+                "revision",
+                "action",
+                "name",
+                "class",
+                "variables",
+                "locales",
+                "defaultLocale"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+                },
+                "contractVersion": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "contentVersion": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "action": {
+                  "const": "publish"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "class": {
+                  "enum": [
+                    "identity",
+                    "notification",
+                    "transactional"
+                  ]
+                },
+                "variables": {
+                  "type": "object"
+                },
+                "locales": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+                  }
+                },
+                "defaultLocale": {
+                  "type": "string",
+                  "maxLength": 255,
+                  "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+                },
+                "profiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+                  }
+                },
+                "fallbacks": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$(?![\\s\\S])"
+          }
+        }
+      },
+      "Intent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{16,96}$(?![\\s\\S])"
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "bad_request",
+              "unauthenticated",
+              "forbidden",
+              "missing",
+              "cursor_expired",
+              "conflict",
+              "too_late",
+              "oversized",
+              "unsupported_media",
+              "invalid_message",
+              "quota_exceeded",
+              "quota_request_too_large",
+              "sender_unavailable",
+              "template_unavailable",
+              "invalid_asset",
+              "asset_unavailable",
+              "locale_unavailable",
+              "contract_changed",
+              "cancelled",
+              "throttled",
+              "unavailable"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          }
+        }
+      },
+      "TemplateResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scope",
+              "templates",
+              "more"
+            ],
+            "properties": {
+              "scope": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+              },
+              "templates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "key",
+                    "contractVersion",
+                    "contentVersion",
+                    "revision",
+                    "action",
+                    "name",
+                    "class",
+                    "variables",
+                    "locales",
+                    "defaultLocale",
+                    "publishedVersion"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+                    },
+                    "contractVersion": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "contentVersion": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "action": {
+                      "enum": [
+                        "draft",
+                        "publish",
+                        "disable",
+                        "archive"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "class": {
+                      "enum": [
+                        "identity",
+                        "notification",
+                        "transactional"
+                      ]
+                    },
+                    "variables": {
+                      "type": "object"
+                    },
+                    "locales": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+                      }
+                    },
+                    "defaultLocale": {
+                      "type": "string",
+                      "maxLength": 255,
+                      "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+                    },
+                    "profiles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+                      }
+                    },
+                    "fallbacks": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "publishedVersion": {
+                      "oneOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "more": {
+                "type": "boolean"
+              },
+              "nextCursor": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$(?![\\s\\S])"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "html": {
+                "type": "string",
+                "minLength": 1
+              },
+              "locale": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "subject",
+              "locale"
+            ],
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "text"
+                ]
+              },
+              {
+                "required": [
+                  "html"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "history",
+              "more"
+            ],
+            "properties": {
+              "history": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "revision",
+                    "content",
+                    "actor",
+                    "action",
+                    "recorded"
+                  ],
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "content": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "actor": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "enum": [
+                        "draft",
+                        "publish",
+                        "disable",
+                        "archive"
+                      ]
+                    },
+                    "recorded": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              },
+              "more": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "definition"
+            ],
+            "properties": {
+              "definition": {
+                "$ref": "#/components/schemas/Design"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "contractVersion",
+              "contentVersion",
+              "revision",
+              "action"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "contentVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "action": {
+                "enum": [
+                  "draft",
+                  "publish",
+                  "disable",
+                  "archive"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "TemplateCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "draft"
+              },
+              "operation": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$(?![\\s\\S])"
+              },
+              "revision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "number",
+                    "const": 0
+                  }
+                ]
+              },
+              "definition": {
+                "$ref": "#/components/schemas/Design"
+              }
+            },
+            "required": [
+              "action",
+              "revision",
+              "definition"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "publish",
+                  "disable",
+                  "archive"
+                ]
+              },
+              "operation": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$(?![\\s\\S])"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "contentVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "key",
+              "contractVersion",
+              "action",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "action": {
+                "type": "string",
+                "const": "history"
+              },
+              "before": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "key",
+              "contractVersion",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "action": {
+                "type": "string",
+                "const": "version"
+              },
+              "contentVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "key",
+              "contractVersion",
+              "action",
+              "contentVersion"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "preview"
+              },
+              "definition": {
+                "$ref": "#/components/schemas/Design"
+              },
+              "variables": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])",
+                  "not": {
+                    "enum": [
+                      "constructor",
+                      "__defineGetter__",
+                      "__defineSetter__",
+                      "hasOwnProperty",
+                      "__lookupGetter__",
+                      "__lookupSetter__",
+                      "isPrototypeOf",
+                      "propertyIsEnumerable",
+                      "toString",
+                      "valueOf",
+                      "__proto__",
+                      "toLocaleString"
+                    ]
+                  }
+                },
+                "additionalProperties": {}
+              },
+              "locale": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              },
+              "exactLocale": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "action",
+              "definition",
+              "variables"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "after": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$(?![\\s\\S])"
+              },
+              "q": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "action": {
+                "type": "string",
+                "const": "list"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 90,
+            "pattern": "^[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+$(?![\\s\\S])"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "application/pdf"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32768,
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$(?![\\s\\S])"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$(?![\\s\\S])"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "data",
+          "expiresAt"
+        ],
+        "additionalProperties": false,
+        "description": "Development sink only. The full base64 JSON body must fit 32 KiB. Match filename extension and signature to the media type. Expiry must be in the future and at most 90 days away.",
+        "examples": [
+          {
+            "name": "receipt.pdf",
+            "type": "application/pdf",
+            "data": "JVBERi0xLjQKJSVFT0YK",
+            "expiresAt": "2030-01-01T00:00:00Z"
+          }
+        ]
+      },
+      "Design": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "transactional",
+              "identity",
+              "notification"
+            ]
+          },
+          "contractVersion": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "profiles": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+            }
+          },
+          "brand": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$(?![\\s\\S])"
+              },
+              "logo": {
+                "type": "string",
+                "pattern": "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+)$(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "name",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "variables": {
+            "$ref": "#/components/schemas/Design/$defs/__schema0"
+          },
+          "defaultLocale": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+            "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+          },
+          "fallbacks": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              }
+            }
+          },
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+                },
+                "blocks": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "heading",
+                          "paragraph",
+                          "button",
+                          "image",
+                          "divider",
+                          "list",
+                          "table",
+                          "header",
+                          "footer"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string",
+                        "pattern": "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+|\\{\\{[a-zA-Z][a-zA-Z0-9_.]*\\}\\})$(?![\\s\\S])"
+                      },
+                      "whenPresent": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
+                      },
+                      "repeat": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
+                      },
+                      "plural": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
+                      },
+                      "forms": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
+                      "when": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
+                          },
+                          "equals": {
+                            "type": [
+                              "string",
+                              "number",
+                              "boolean"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "equals"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "html": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "rtl",
+                    "ltr",
+                    "auto"
+                  ]
+                }
+              },
+              "required": [
+                "subject"
+              ],
+              "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "blocks"
+                  ]
+                },
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "html"
+                  ]
+                }
+              ]
+            },
+            "minProperties": 1
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "class",
+          "contractVersion",
+          "variables",
+          "defaultLocale",
+          "translations"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "object"
+              },
+              "properties": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])",
+                  "not": {
+                    "enum": [
+                      "constructor",
+                      "__defineGetter__",
+                      "__defineSetter__",
+                      "hasOwnProperty",
+                      "__lookupGetter__",
+                      "__lookupSetter__",
+                      "isPrototypeOf",
+                      "propertyIsEnumerable",
+                      "toString",
+                      "valueOf",
+                      "__proto__",
+                      "toLocaleString"
+                    ]
+                  }
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/Design/$defs/__schema1"
+                }
+              },
+              "additionalProperties": {
+                "type": "boolean",
+                "const": false
+              },
+              "required": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "properties",
+              "additionalProperties"
+            ],
+            "additionalProperties": false
+          },
+          "__schema1": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "type": "string",
+                        "const": "string"
+                      },
+                      "minLength": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "maxLength": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "enum": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "date",
+                          "date-time"
+                        ]
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "integer",
+                          "number"
+                        ]
+                      },
+                      "minimum": {
+                        "type": "number"
+                      },
+                      "maximum": {
+                        "type": "number"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$(?![\\s\\S])"
+                      },
+                      "scale": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "type": "string",
+                        "const": "boolean"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "$ref": "#/components/schemas/Design/$defs/__schema0"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "array"
+                  },
+                  "items": {
+                    "$ref": "#/components/schemas/Design/$defs/__schema1"
+                  },
+                  "maxItems": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000
+                  }
+                },
+                "required": [
+                  "type",
+                  "items",
+                  "maxItems"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "description": "Maximum variable depth 5. Require unconditional fields, guard optional paths, use existing translations for fallback targets and static attribute-free markup for managed HTML. Preview excludes recipients and attachments."
+      },
+      "Message": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "state",
+          "acceptedAt",
+          "updatedAt",
+          "expiresAt",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/MessageId"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "queued",
+              "dispatching",
+              "retry_wait",
+              "unknown",
+              "submitted",
+              "delayed",
+              "delivered",
+              "bounced",
+              "complained",
+              "suppressed",
+              "failed",
+              "expired",
+              "cancelled"
+            ]
+          },
+          "acceptedAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reference": {
+            "$ref": "#/components/schemas/Ref"
+          }
+        }
+      },
+      "MessageId": {
+        "type": "string",
+        "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+      },
+      "Time": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$(?![\\s\\S])"
+      },
+      "Ref": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,96}$(?![\\s\\S])"
+      },
+      "EventPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          },
+          "nextCursor": {
+            "$ref": "#/components/schemas/Cursor"
+          }
+        }
+      },
+      "Event": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "kind",
+          "recordedAt",
+          "message"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "pattern": "^evt_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "admission",
+              "dispatch",
+              "feedback",
+              "cancellation",
+              "expiry",
+              "policy",
+              "reconciliation"
+            ]
+          },
+          "recordedAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Message"
+          }
+        }
+      },
+      "Cursor": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{16,512}$(?![\\s\\S])"
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "JSON, başlık ve sorgu parametrelerini kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        }
+      },
+      "Error401": {
+        "description": "Kimliğin süresini ve iptal durumunu kontrol edin. Anahtarı günlüklerde paylaşmayın.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
+          "WWW-Authenticate": {
+            "required": true,
+            "schema": {
+              "const": "Bearer"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Kapsam, bağlantı modu ve işlem yetkisini kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        }
+      },
+      "Error404": {
+        "description": "Yolu, kapsamı ve aranan kaydın kimliğini kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        }
+      },
+      "Error429": {
+        "description": "Retry-After süresini bekleyin. Aynı gönderimi özgün anahtar ve gövdeyle deneyin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
+          "Retry-After": {
+            "description": "Minimum delay in seconds",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Bekleyin. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
+          "Retry-After": {
+            "description": "Minimum delay in seconds",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Gönderimde özgün anahtarla makbuzu sorgulayın. İptalde güncel durumu, şablonda son sürümü kontrol edin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        }
+      },
+      "Error413": {
+        "description": "İstek, kodlanmış ileti veya alıcı grubunun boyutunu küçültün.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        }
+      },
+      "Error415": {
+        "description": "Gövdeyi UTF-8 ve application/json ile gönderin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        }
+      },
+      "Error422": {
+        "description": "İşaretli alanı, gönderici seçimini, dosya veya şablonun hazır olduğunu doğrulayın.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        }
+      },
+      "Error410": {
+        "description": "Olay imlecinin süresi doldu. İzlenen iletileri ve bekleyen işlemleri uzlaştırın.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/v2/capabilities": {
+      "get": {
+        "operationId": "capabilities",
+        "description": "Kapsamı, yetkileri ve izinli göndericileri gönderim yapmadan okuyun. Gereken yetki: Geçerli kimlik.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "name": "X-HodeConnect-Probe",
+            "in": "header",
+            "required": false,
+            "description": "Start with pending, then repeat capabilities with the returned UUID using the same credential.",
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "pending"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$(?![\\s\\S])"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-HodeConnect-Probe": {
+                "description": "UUID issued for pending and echoed on completion",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$(?![\\s\\S])"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "apiVersion",
+                    "scope",
+                    "credentialExpiresAt",
+                    "policyRevision",
+                    "rights",
+                    "content",
+                    "senders",
+                    "copies",
+                    "assets",
+                    "schedule",
+                    "retentionDays",
+                    "quota"
+                  ],
+                  "properties": {
+                    "apiVersion": {
+                      "const": 2
+                    },
+                    "scope": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+                    },
+                    "credentialExpiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "policyRevision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "rights": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "messages.write",
+                          "messages.read",
+                          "messages.cancel",
+                          "events.read",
+                          "templates.manage"
+                        ]
+                      },
+                      "minItems": 1,
+                      "uniqueItems": true
+                    },
+                    "content": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "direct",
+                          "template"
+                        ]
+                      }
+                    },
+                    "senders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "profile",
+                          "address",
+                          "class",
+                          "replyProfiles"
+                        ],
+                        "properties": {
+                          "profile": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+                          },
+                          "address": {
+                            "type": "string",
+                            "format": "email"
+                          },
+                          "class": {
+                            "enum": [
+                              "identity",
+                              "notification",
+                              "transactional"
+                            ]
+                          },
+                          "replyProfiles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+                            }
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "copies": {
+                      "type": "boolean"
+                    },
+                    "assets": {
+                      "type": "boolean"
+                    },
+                    "schedule": {
+                      "type": "boolean"
+                    },
+                    "retentionDays": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "quota": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "revision",
+                        "mode"
+                      ],
+                      "properties": {
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "mode": {
+                          "enum": [
+                            "off",
+                            "warn",
+                            "enforce"
+                          ]
+                        }
+                      }
+                    },
+                    "classifications": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+                          },
+                          "version": {
+                            "type": "string",
+                            "pattern": "^[1-9]\\d{0,8}$(?![\\s\\S])"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "version"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Optional approved key and version pair from capabilities.classifications for direct content only."
+                      },
+                      "minItems": 1,
+                      "maxItems": 256
+                    },
+                    "oneClickOrigins": {
+                      "minItems": 1,
+                      "maxItems": 16,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 260,
+                        "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$(?![\\s\\S])"
+                      }
+                    },
+                    "defaultProfile": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+                    },
+                    "defaultAddress": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "validitySeconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7776000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Bağlantıyı kontrol et",
+        "x-hodeconnect-console": {
+          "hint": "Kapsamı, yetkileri ve izinli göndericileri gönderim yapmadan okuyun.",
+          "permission": "Geçerli kimlik",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/templates": {
+      "get": {
+        "operationId": "templates",
+        "description": "Yayındaki sözleşmeleri, dilleri ve değişkenleri inceleyin. Gereken yetki: messages.write.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Şablonları listele",
+        "x-hodeconnect-console": {
+          "hint": "Yayındaki sözleşmeleri, dilleri ve değişkenleri inceleyin.",
+          "permission": "messages.write",
+          "fields": {
+            "q": "q",
+            "after": "after"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/templates/{key}/{contractVersion}": {
+      "get": {
+        "operationId": "template",
+        "description": "Anahtar ve sözleşme sürümü ile etkin yayını okuyun. Gereken yetki: messages.write.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "contractVersion",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Şablonu incele",
+        "x-hodeconnect-console": {
+          "hint": "Anahtar ve sözleşme sürümü ile etkin yayını okuyun.",
+          "permission": "messages.write",
+          "fields": {
+            "key": "key",
+            "contractVersion": "contractVersion"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/template-library": {
+      "post": {
+        "operationId": "library",
+        "description": "Taslağı önizleyin, kaydedin ve son revizyonla yayımlayın. Bu işlem ileti göndermez. Gereken yetki: templates.manage.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateCommand"
+              },
+              "examples": {
+                "list": {
+                  "summary": "Listele",
+                  "value": {
+                    "action": "list"
+                  }
+                },
+                "preview": {
+                  "summary": "Önizle",
+                  "value": {
+                    "action": "preview",
+                    "definition": {
+                      "key": "report",
+                      "name": "Rapor",
+                      "contractVersion": 1,
+                      "class": "notification",
+                      "variables": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "title"
+                        ],
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "defaultLocale": "tr",
+                      "translations": {
+                        "tr": {
+                          "subject": "Raporunuz",
+                          "blocks": [
+                            {
+                              "type": "heading",
+                              "text": "{{title}}"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "variables": {
+                      "title": "Ocak"
+                    }
+                  }
+                },
+                "draft": {
+                  "summary": "Taslak kaydet",
+                  "value": {
+                    "action": "draft",
+                    "revision": 0,
+                    "definition": {
+                      "key": "report",
+                      "name": "Rapor",
+                      "contractVersion": 1,
+                      "class": "notification",
+                      "variables": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "title"
+                        ],
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "defaultLocale": "tr",
+                      "translations": {
+                        "tr": {
+                          "subject": "Raporunuz",
+                          "blocks": [
+                            {
+                              "type": "heading",
+                              "text": "{{title}}"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "publish": {
+                  "summary": "İlk sürümü yayımla",
+                  "value": {
+                    "action": "publish",
+                    "key": "report",
+                    "contractVersion": 1,
+                    "revision": 1,
+                    "contentVersion": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Şablonları yönet",
+        "x-hodeconnect-console": {
+          "hint": "Taslağı önizleyin, kaydedin ve son revizyonla yayımlayın. Bu işlem ileti göndermez.",
+          "permission": "templates.manage",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          },
+          "examples": {
+            "list": "Listele",
+            "preview": "Önizle",
+            "draft": "Taslak kaydet",
+            "publish": "İlk sürümü yayımla"
+          }
+        }
+      }
+    },
+    "/v2/assets": {
+      "post": {
+        "operationId": "upload",
+        "description": "Karantinaya alır. Yalnız dosya yetkisi açıkken kullanılabilir. Gereken yetki: messages.write.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "assetId",
+                    "state",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "assetId": {
+                      "type": "string",
+                      "pattern": "^asset_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
+                    },
+                    "state": {
+                      "const": "quarantine"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Asset"
+              },
+              "examples": {
+                "receipt": {
+                  "summary": "Sentetik PDF · önce geçerlilik tarihini güncelle",
+                  "value": {
+                    "name": "receipt.pdf",
+                    "type": "application/pdf",
+                    "data": "JVBERi0xLjQKJSVFT0YK",
+                    "expiresAt": "2030-01-01T00:00:00Z"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ek yükle",
+        "x-hodeconnect-console": {
+          "hint": "Karantinaya alır. Yalnız dosya yetkisi açıkken kullanılabilir.",
+          "permission": "messages.write",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          },
+          "examples": {
+            "receipt": "Sentetik PDF · önce geçerlilik tarihini güncelle"
+          }
+        }
+      }
+    },
+    "/v2/assets/{assetId}": {
+      "get": {
+        "operationId": "assetStatus",
+        "description": "Durumu, kimliği ve son tarihi okuyun. Dosyayı yalnız ready durumunda iletiye ekleyin. Gereken yetki: messages.write.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^asset_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "assetId",
+                    "state",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "assetId": {
+                      "type": "string",
+                      "pattern": "^asset_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
+                    },
+                    "state": {
+                      "enum": [
+                        "quarantine",
+                        "ready",
+                        "revoked",
+                        "expired"
+                      ]
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ek durumunu sorgula",
+        "x-hodeconnect-console": {
+          "hint": "Durumu, kimliği ve son tarihi okuyun. Dosyayı yalnız ready durumunda iletiye ekleyin.",
+          "permission": "messages.write",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı",
+            "assetId": "Yüklemenin döndürdüğü asset_ kimliği"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/messages": {
+      "post": {
+        "operationId": "submit",
+        "description": "Tek bir iş için aynı anahtarı ve gövdeyi koruyun. 202 kabulü bildirir. Her alıcıyı kendi mesaj kimliğiyle izleyin. Gereken yetki: messages.write.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Opaque per-intent key. Reuse the original key and body only within the retentionDays window reported by capabilities.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{16,96}$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submission"
+              },
+              "examples": {
+                "direct": {
+                  "summary": "Metin",
+                  "value": {
+                    "to": [
+                      {
+                        "address": "reader@example.org"
+                      }
+                    ],
+                    "content": {
+                      "subject": "Rapor hazır",
+                      "text": "Raporunuzu hesabınızda inceleyebilirsiniz."
+                    },
+                    "reference": "sample_report"
+                  }
+                },
+                "copies": {
+                  "summary": "CC ve BCC",
+                  "value": {
+                    "to": [
+                      {
+                        "address": "reader@example.org"
+                      }
+                    ],
+                    "content": {
+                      "subject": "Rapor hazır",
+                      "text": "Raporunuzu hesabınızda inceleyebilirsiniz."
+                    },
+                    "reference": "sample_report",
+                    "cc": [
+                      {
+                        "address": "copy@example.org"
+                      }
+                    ],
+                    "bcc": [
+                      {
+                        "address": "blind@example.org"
+                      }
+                    ],
+                    "visibility": "shared"
+                  }
+                },
+                "html": {
+                  "summary": "HTML ve metin",
+                  "value": {
+                    "to": [
+                      {
+                        "address": "reader@example.org"
+                      }
+                    ],
+                    "content": {
+                      "subject": "Rapor hazır",
+                      "text": "Raporunuzu hesabınızda inceleyebilirsiniz.",
+                      "html": "<p>Raporunuz <strong>hazır</strong>.</p>"
+                    },
+                    "reference": "sample_report"
+                  }
+                },
+                "report": {
+                  "summary": "Yayımlanmış rapor",
+                  "value": {
+                    "to": [
+                      {
+                        "address": "reader@example.org"
+                      }
+                    ],
+                    "template": {
+                      "key": "report",
+                      "contractVersion": 1,
+                      "locale": "tr",
+                      "variables": {
+                        "title": "Ocak"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Mesaj gönder",
+        "x-hodeconnect-console": {
+          "hint": "Tek bir iş için aynı anahtarı ve gövdeyi koruyun. 202 kabulü bildirir. Her alıcıyı kendi mesaj kimliğiyle izleyin.",
+          "permission": "messages.write",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {
+            "body.reference": "{{uuid}}"
+          },
+          "after": {
+            "expect": {
+              "status": 202,
+              "body.recipients.0.messageId": {
+                "exists": true
+              }
+            },
+            "save": {
+              "niyet": "body.id",
+              "mesaj": "body.recipients.0.messageId"
+            }
+          },
+          "examples": {
+            "direct": "Metin",
+            "copies": "CC ve BCC",
+            "html": "HTML ve metin",
+            "report": "Yayımlanmış rapor"
+          }
+        }
+      }
+    },
+    "/v2/messages/validate": {
+      "post": {
+        "operationId": "validate",
+        "description": "Gönderici ve içerik seçimini sınayın. Kabul veya kota rezervasyonu yapılmaz. Gereken yetki: messages.write.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "valid",
+                    "selection",
+                    "recipientCount"
+                  ],
+                  "properties": {
+                    "valid": {
+                      "const": true
+                    },
+                    "selection": {
+                      "$ref": "#/components/schemas/Selection"
+                    },
+                    "recipientCount": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submission"
+              },
+              "examples": {
+                "direct": {
+                  "summary": "Metin",
+                  "value": {
+                    "to": [
+                      {
+                        "address": "reader@example.org"
+                      }
+                    ],
+                    "content": {
+                      "subject": "Rapor hazır",
+                      "text": "Raporunuzu hesabınızda inceleyebilirsiniz."
+                    },
+                    "reference": "sample_report"
+                  }
+                },
+                "copies": {
+                  "summary": "CC ve BCC",
+                  "value": {
+                    "to": [
+                      {
+                        "address": "reader@example.org"
+                      }
+                    ],
+                    "content": {
+                      "subject": "Rapor hazır",
+                      "text": "Raporunuzu hesabınızda inceleyebilirsiniz."
+                    },
+                    "reference": "sample_report",
+                    "cc": [
+                      {
+                        "address": "copy@example.org"
+                      }
+                    ],
+                    "bcc": [
+                      {
+                        "address": "blind@example.org"
+                      }
+                    ],
+                    "visibility": "shared"
+                  }
+                },
+                "html": {
+                  "summary": "HTML ve metin",
+                  "value": {
+                    "to": [
+                      {
+                        "address": "reader@example.org"
+                      }
+                    ],
+                    "content": {
+                      "subject": "Rapor hazır",
+                      "text": "Raporunuzu hesabınızda inceleyebilirsiniz.",
+                      "html": "<p>Raporunuz <strong>hazır</strong>.</p>"
+                    },
+                    "reference": "sample_report"
+                  }
+                },
+                "report": {
+                  "summary": "Yayımlanmış rapor",
+                  "value": {
+                    "to": [
+                      {
+                        "address": "reader@example.org"
+                      }
+                    ],
+                    "template": {
+                      "key": "report",
+                      "contractVersion": 1,
+                      "locale": "tr",
+                      "variables": {
+                        "title": "Ocak"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Göndermeden doğrula",
+        "x-hodeconnect-console": {
+          "hint": "Gönderici ve içerik seçimini sınayın. Kabul veya kota rezervasyonu yapılmaz.",
+          "permission": "messages.write",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {
+            "body.reference": "{{uuid}}"
+          },
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          },
+          "examples": {
+            "direct": "Metin",
+            "copies": "CC ve BCC",
+            "html": "HTML ve metin",
+            "report": "Yayımlanmış rapor"
+          }
+        }
+      }
+    },
+    "/v2/submissions/lookup": {
+      "post": {
+        "operationId": "lookup",
+        "description": "Kaybolan yanıtı özgün tekilleştirme anahtarıyla arayın. 404 geç gelen bir kabulü dışlamaz. Gereken yetki: messages.read.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Receipt"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "cancelled"
+                      ],
+                      "properties": {
+                        "cancelled": {
+                          "const": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Intent"
+              },
+              "examples": {
+                "key": {
+                  "summary": "İstek anahtarı",
+                  "value": {
+                    "key": "34172c01-bcc4-4fd6-b608-04c714fa44a3"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Makbuzu bul",
+        "x-hodeconnect-console": {
+          "hint": "Kaybolan yanıtı özgün tekilleştirme anahtarıyla arayın. 404 geç gelen bir kabulü dışlamaz.",
+          "permission": "messages.read",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          },
+          "examples": {
+            "key": "İstek anahtarı"
+          }
+        }
+      }
+    },
+    "/v2/submissions/cancel": {
+      "post": {
+        "operationId": "cancelSubmission",
+        "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller. Aktarım sürüyorsa iptal isteği kaydedilir. Her alıcı için sonucu izleyin. Gereken yetki: messages.cancel.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "recipientCount",
+                        "results"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^sub_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
+                        },
+                        "recipientCount": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Message"
+                          },
+                          "minItems": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "cancelled"
+                      ],
+                      "properties": {
+                        "cancelled": {
+                          "const": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Intent"
+              },
+              "examples": {
+                "key": {
+                  "summary": "İstek anahtarı",
+                  "value": {
+                    "key": "34172c01-bcc4-4fd6-b608-04c714fa44a3"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Gönderimi iptal et",
+        "x-hodeconnect-console": {
+          "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller. Aktarım sürüyorsa iptal isteği kaydedilir. Her alıcı için sonucu izleyin.",
+          "permission": "messages.cancel",
+          "fields": {
+            "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          },
+          "examples": {
+            "key": "İstek anahtarı"
+          }
+        }
+      }
+    },
+    "/v2/messages/{id}/delivery": {
+      "get": {
+        "operationId": "delivery",
+        "description": "İptal isteğini ve varsa doğrulanmış kabul ve teslim zamanlarını alın. Eksik zaman, kanıtın henüz bulunmadığını gösterir. Gereken yetki: messages.read.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "state",
+                    "cancellationRequested"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "scheduled",
+                        "queued",
+                        "dispatching",
+                        "retry_wait",
+                        "unknown",
+                        "submitted",
+                        "delayed",
+                        "delivered",
+                        "bounced",
+                        "complained",
+                        "suppressed",
+                        "failed",
+                        "expired",
+                        "cancelled"
+                      ]
+                    },
+                    "cancellationRequested": {
+                      "type": "boolean"
+                    },
+                    "providerAcceptedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "deliveredAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Teslimat kanıtı",
+        "x-hodeconnect-console": {
+          "hint": "İptal isteğini ve varsa doğrulanmış kabul ve teslim zamanlarını alın. Eksik zaman, kanıtın henüz bulunmadığını gösterir.",
+          "permission": "messages.read",
+          "fields": {
+            "id": "id"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/messages/{id}": {
+      "get": {
+        "operationId": "status",
+        "description": "Alıcıya ait msg_ kimliğiyle güncel sonucu alın. Gereken yetki: messages.read.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Mesaj durumu",
+        "x-hodeconnect-console": {
+          "hint": "Alıcıya ait msg_ kimliğiyle güncel sonucu alın.",
+          "permission": "messages.read",
+          "fields": {
+            "id": "id"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/messages/{id}/cancel": {
+      "post": {
+        "operationId": "cancel",
+        "description": "Bekleyen teslimatı durdurur. Aktarım sırasında 409 dönebilir. İptal talebinin kaydedildiğini Teslimat kanıtı ile kontrol edin. Yalnız cancelled kesin iptaldir. Gereken yetki: messages.cancel.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^msg_[A-Za-z0-9_-]{16,64}$(?![\\s\\S])"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Alıcıyı iptal et",
+        "x-hodeconnect-console": {
+          "hint": "Bekleyen teslimatı durdurur. Aktarım sırasında 409 dönebilir. İptal talebinin kaydedildiğini Teslimat kanıtı ile kontrol edin. Yalnız cancelled kesin iptaldir.",
+          "permission": "messages.cancel",
+          "fields": {
+            "id": "id"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    },
+    "/v2/events": {
+      "get": {
+        "operationId": "events",
+        "description": "Her sayfayı imleciyle birlikte kaydedin. 410 sonrasında izlenen mesajları ve bekleyen işlemleri uzlaştırın. Gereken yetki: events.read.",
+        "parameters": [
+          {
+            "name": "X-HodeConnect-Expected-Scope",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}/(development|staging|production)$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,512}$(?![\\s\\S])"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "default": {
+            "description": "Request error",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds, when supplied",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Olayları oku",
+        "x-hodeconnect-console": {
+          "hint": "Her sayfayı imleciyle birlikte kaydedin. 410 sonrasında izlenen mesajları ve bekleyen işlemleri uzlaştırın.",
+          "permission": "events.read",
+          "fields": {
+            "after": "after",
+            "limit": "limit"
+          },
+          "before": {},
+          "after": {
+            "expect": {
+              "status": 200
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-hodeconnect-console": {
+    "errors": {
+      "400": "JSON, başlık ve sorgu parametrelerini kontrol edin.",
+      "401": "Kimliğin süresini ve iptal durumunu kontrol edin. Anahtarı günlüklerde paylaşmayın.",
+      "403": "Kapsam, bağlantı modu ve işlem yetkisini kontrol edin.",
+      "404": "Yolu, kapsamı ve aranan kaydın kimliğini kontrol edin.",
+      "409": "Gönderimde özgün anahtarla makbuzu sorgulayın. İptalde güncel durumu, şablonda son sürümü kontrol edin.",
+      "410": "Olay imlecinin süresi doldu. İzlenen iletileri ve bekleyen işlemleri uzlaştırın.",
+      "413": "İstek, kodlanmış ileti veya alıcı grubunun boyutunu küçültün.",
+      "415": "Gövdeyi UTF-8 ve application/json ile gönderin.",
+      "422": "İşaretli alanı, gönderici seçimini, dosya veya şablonun hazır olduğunu doğrulayın.",
+      "429": "Retry-After süresini bekleyin. Aynı gönderimi özgün anahtar ve gövdeyle deneyin.",
+      "503": "Bekleyin. Gönderim sonucunu özgün anahtarla sorgulayın. Yeni bir anahtar üretmeyin."
+    },
+    "authorization": "Sunucu kapsam ve yetki başlıklarını ekler. Ürün bağlantısında kendi kapsamınız ve mTLS zorunludur.",
+    "trace": "Sorunları X-Request-Id ile izleyin. Alıcıları veya içeriği günlüğe yazmayın.",
+    "help": [
+      "Önce ve sonra alanları JSON kurallarıdır. JavaScript çalıştırılmaz.",
+      "İstekten önce body.reference gibi var olan bir alanı {{uuid}} ile değiştirin.",
+      "Yanıtta expect ile durum kontrolü yapın. save ile saklanan değerler sekme kapandığında silinir."
+    ]
+  }
+}

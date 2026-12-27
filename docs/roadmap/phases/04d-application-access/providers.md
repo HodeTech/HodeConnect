@@ -1,6 +1,10 @@
 # DNS kayıtları, sağlayıcı seçimi ve maliyet
 
+**M4f · 27 Aralık 2026.** [Güncel sağlayıcı koşullarında](../../../runbooks/product-release.md#gerçek-taşıma-için-ayrı-kontrol) üretim için DELIVERY_DELAY kanıtı da zorunludur. Yanıt kabul etmeyen bir alan adı yalnız açıkça onaylanmış, yanıt ve destek eşlemesi bulunmayan kullanımda değerlendirilebilir. Tarihsel DNS gözlemleri yetki sağlamaz.
+
 M4d-07, M4d-08, M4d-09 · T06, T11, T13–15, T18, T19, T55–57 · 25 Aralık 2026 · Yerel uygulama, kaynak incelemesi ve saha koşulları. Alan adı sahibi, teslimat, operasyon ve finans. [Mevcut sağlayıcı sınırı](../../../providers.md) ve [M3 kaydı](../03-ses/qualification.md#production-access-granted).
+
+**Uygulama sınırı · REST v2.** Aşağıdaki çok sağlayıcılı akış bir tasarım hedefidir. [Geçerli mesajlaşma ayarlarında](../../../../src/messaging/settings.ts) sentetik `sink` ve `ses-production` desteklenir. İkinci bir gerçek sağlayıcıya geçiş henüz uygulanmadı. Ürün [özel API](../../../integrations/network.md) üzerinden konuşur. Gönderici ve sağlayıcı DNS kayıtları ürünün bağlantı adresinden bağımsızdır.
 
 ## Hostinger’ı her geçişte değiştirmek gerekir mi?
 

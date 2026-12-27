@@ -1,3 +1,4 @@
+import { describeV2, access } from "../messaging/policy.js";
 import { profileLimits } from "../access/domains.js";
 import { bound, specFor, binding } from "../access/binding.js";
 import { credentialId, certificateId, policy } from "../access/control.js";
@@ -19,32 +20,146 @@ import { findAttempt, safety } from "./accounting.js";
 import { verifyGate } from "./gate.js";
 import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
-import { claim, releaseUnsent, settle } from "./dispatch.js";
+import {
+  claim,
+  legacyBlocked,
+  releaseUnsent,
+  settle,
+  type Position,
+  type Deferred,
+} from "./dispatch.js";
 import { persistFeedback } from "./feedback.js";
+import { edit, catalog, upload } from "../messaging/library.js";
+import {
+  submitV2,
+  lookup,
+  routePin,
+  requestCancellation,
+} from "../messaging/submission.js";
 export class Store extends Transactions {
+  submitV2(c: Caller, raw: unknown, key?: string, parent?: string) {
+    return this.authorized(
+      c,
+      "messages.write",
+      (t, paused) =>
+        submitV2(t, c, this.vault, this.clock, paused, raw, { key, parent }),
+      false,
+      !key,
+    );
+  }
+  lookupV2(c: Caller, key: string, cancel: boolean) {
+    return this.authorized(
+      c,
+      cancel ? "messages.cancel" : "messages.read",
+      (t) => lookup(t, c, this.vault, key, cancel),
+      false,
+      !cancel,
+    );
+  }
+
+  templatesV2(
+    c: Caller,
+    query?: Parameters<typeof catalog>[2],
+    item?: Parameters<typeof catalog>[4],
+  ) {
+    return this.authorized(
+      c,
+      "messages.write",
+      (t) => catalog(t, c, query, false, item),
+      false,
+      true,
+    );
+  }
+  editV2(c: Caller, op: unknown) {
+    const read =
+      op &&
+      typeof op === "object" &&
+      "action" in op &&
+      ["list", "history", "version", "preview"].includes(String(op.action));
+    return this.authorized(
+      c,
+      "templates.manage",
+      (t) => edit(t, c, op),
+      false,
+      !!read,
+    );
+  }
+  assetStatusV2(c: Caller, id: string) {
+    return this.authorized(
+      c,
+      "messages.write",
+      async (t) => {
+        if (!access(c).assets) throw new Problem(403, "forbidden");
+        const {
+          rows: [file],
+        } = await t.db.query(
+          "select state,expires from hm_asset where scope=$1 and id=$2",
+          [t.s, id],
+        );
+        if (!file) throw new Problem(404, "missing");
+        return {
+          assetId: id,
+          state: +file.expires <= +t.now ? "expired" : file.state,
+          expiresAt: file.expires,
+        };
+      },
+      false,
+      true,
+    );
+  }
+  uploadV2(c: Caller, op: unknown) {
+    return this.authorized(c, "messages.write", (t) =>
+      upload(t, c, this.vault, op),
+    );
+  }
+
+  describeV2(caller: Caller) {
+    return this.authorized(caller, null, async (t) => describeV2(t, caller));
+  }
+  private async probeResponse(
+    t: import("./transaction.js").Tx,
+    caller: Caller,
+    templates: boolean,
+  ) {
+    if (caller.key.apiVersion === 2) return describeV2(t, caller);
+    ensureCurrent(t, caller.app);
+    if (templates)
+      return describeTemplates(caller, await publishedContent(t, caller.app));
+    return this.capabilities(t, caller);
+  }
   async probe(caller: Caller, ticket: string, templates: boolean) {
     return this.authorized(
       caller,
       null,
       async (t) => {
         const head = binding(caller.app);
+        const v2 = caller.key.apiVersion === 2;
+        if (v2) {
+          access(caller);
+          if (templates || !head?.policy.request)
+            throw new Problem(403, "forbidden");
+        }
         if (
           !head ||
           !caller.peer ||
-          (!templates &&
+          (!v2 &&
+            !templates &&
             ticket !== "pending" &&
             caller.key.scopes.includes("messages.write")) ||
           (templates && !caller.key.scopes.includes("messages.write"))
         )
           throw new Problem(403, "forbidden");
-        ensureCurrent(t, caller.app);
-        const response = templates
-          ? describeTemplates(caller, await publishedContent(t, caller.app))
-          : await this.capabilities(t, caller);
-        if (templates && (!head.policy.request || !response.templates.length))
+        const response = await this.probeResponse(t, caller, templates);
+        if (
+          templates &&
+          (!head.policy.request ||
+            !("templates" in response) ||
+            !response.templates.length)
+        )
           throw new Problem(403, "forbidden");
         const opening = ticket === "pending";
         if (
+          !v2 &&
           opening &&
           caller.key.scopes.includes("messages.write") &&
           (!head.policy.request ||
@@ -129,13 +244,42 @@ export class Store extends Transactions {
       view(await find(t, id)),
     );
   }
-  cancel(caller: Caller, id: string) {
-    return this.authorized(caller, "messages.cancel", async (t) => {
-      const r = await find(t, id);
-      if (r.state === "cancelled") return view(r);
-      if (!waiting.includes(r.state)) throw new Problem(409, "too_late");
-      return move(t, r, "cancelled", "cancellation");
+  delivery(caller: Caller, id: string) {
+    return this.authorized(caller, "messages.read", async (t) => {
+      const {
+        rows: [r],
+      } = await t.db.query(
+        "select state,cancel_requested,accepted,delivered from hm_delivery where scope=$1 and id=$2",
+        [t.s, id],
+      );
+      if (!r) throw new Problem(404, "missing");
+      return {
+        id,
+        state: r.state,
+        cancellationRequested: r.cancel_requested || r.state === "cancelled",
+        ...(r.accepted && { providerAcceptedAt: r.accepted.toISOString() }),
+        ...(r.delivered && { deliveredAt: r.delivered.toISOString() }),
+      };
     });
+  }
+  async cancel(caller: Caller, id: string) {
+    const result = await this.authorized(
+      caller,
+      "messages.cancel",
+      async (t) => {
+        const r = await find(t, id);
+        if (r.state === "cancelled") return view(r);
+        if (r.state === "dispatching") {
+          await requestCancellation(t, id);
+          return null;
+        }
+        if (!waiting.includes(r.state)) throw new Problem(409, "too_late");
+        return move(t, r, "cancelled", "cancellation");
+      },
+    );
+    // Preserve strict clients' too_late response after committing the intent.
+    if (!result) throw new Problem(409, "too_late");
+    return result;
   }
   events(caller: Caller, after: string | undefined, limit: number) {
     return this.authorized(caller, "events.read", async ({ db, s }) => {
@@ -184,14 +328,19 @@ export class Store extends Transactions {
   async sweep(app: App) {
     const resolved = await this.maintain(app, expire);
     this.obs?.sweep(app, "resolved", resolved);
-    const counts = await this.maintain(app, prune);
+    const counts = await this.maintain(app, (t) => prune(t));
     this.obs?.sweep(app, "events", counts.events);
     this.obs?.sweep(app, "messages", counts.messages);
     if (this.vault.version) {
       const rotated = await this.maintain(app, (t) => rotate(t, this.vault));
       if (rotated.corrupt) throw new Error("Incomplete payload rotation");
     }
-    return { resolved, ...counts };
+    this.obs?.sweep(app, "assets", counts.assets);
+    // Corrupt groups stay intact for reconciliation. Report after commit so
+    // an orphan cannot roll back the rest of the scope's retention work.
+    if (counts.orphan)
+      throw new Error("Missing submission receipt during retention");
+    return { resolved, events: counts.events, messages: counts.messages };
   }
   async fence(app: App, attempt: string) {
     // Serialize with same-scope evidence and acquire the shared recipient
@@ -209,21 +358,31 @@ export class Store extends Transactions {
         (!spec.keys.includes("messages.write") ||
           !(
             await t.db.query(
-              "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and grant_ref=any($3::text[]) and (not has_copies or $4)",
-              [t.s, attempt, spec.grants, spec.copies],
+              "select from hm_message where scope=$1 and attempt=$2 and policy_revision is not null and ((v2 is null and grant_ref=any($3::text[])) or (v2 is not null and route=$5)) and (not has_copies or $4)",
+              [
+                t.s,
+                attempt,
+                spec.grants,
+                spec.copies,
+                app.messaging ? routePin(app, this.vault) : null,
+              ],
             )
           ).rowCount)
       )
         throw new Problem(403, "forbidden");
-      const r = await findAttempt(t, attempt);
+      const r = await findAttempt(t, attempt, true);
       if (r?.attempt !== attempt || r.state !== "dispatching" || r.released)
         throw new Error("Stale dispatch");
-      if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
+      if (
+        r.legacy
+          ? await legacyBlocked(t, app, this.vault, r)
+          : (await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))
+      )
         throw new Problem(503, "unavailable");
       const result = await t.db.query(
         `select 1 from hm_message m where m.scope=$1 and m.attempt=$2
          and public.hm_policies($4)
-         and not m.content_revoked and m.deadline>coalesce($3::timestamptz,clock_timestamp())
+         and not m.cancel_requested and not m.content_revoked and (m.v2 is null or (m.route=$5 and not exists(select from jsonb_array_elements_text(m.v2->'assets') a where not exists(select from hm_asset f where f.scope=m.scope and f.id=a.value and f.state='ready' and f.expires>=m.deadline)))) and m.deadline>coalesce($3::timestamptz,clock_timestamp())
          and m.changed>coalesce($3::timestamptz,clock_timestamp())-interval '10 seconds'
          and not exists (select 1 from hm_ledger l join hm_review v using(scope,attempt)
            where l.scope=m.scope and l.message_id=m.id and v.reason='settlement')`,
@@ -232,6 +391,7 @@ export class Store extends Transactions {
           attempt,
           t.epoch === undefined ? t.now : null,
           profileLimits(app),
+          app.messaging ? routePin(app, this.vault) : null,
         ],
       );
       if (!result.rowCount) throw new Error("Stale dispatch");
@@ -282,13 +442,25 @@ export class Store extends Transactions {
     });
     if (fresh === "fresh") this.obs?.feedback(app, "delivered", 0);
   }
+  // Store only an ordering hint. Every new tick checks live policy and
+  // reservations again. A targeted claim always ignores the hint.
+  private readonly continuation = new WeakMap<App, Position>();
   async claim(app: App, maxBytes?: number, target?: string) {
     // Release shared locks before trying another sender to keep one lock order.
-    const skipped: string[] = [];
+    const skipped: Deferred[] = [];
+    const scanLimit = 16;
     let revoked = 0;
-    while (revoked < 16 && skipped.length < Object.keys(app.from).length) {
+    const after = target === undefined ? this.continuation.get(app) : undefined;
+    if (target === undefined) this.continuation.delete(app);
+    // A v2 rule can block one recipient or design while another message
+    // on the same transport is eligible. Keep work per worker tick bounded.
+    while (revoked < scanLimit && skipped.length < scanLimit) {
       const item = await this.run(app, (t) =>
-        claim(t, app, this.vault, this.clock, skipped, maxBytes, target),
+        claim(t, app, this.vault, this.clock, skipped, {
+          maxBytes,
+          target,
+          after,
+        }),
       );
       if (item && "revoked" in item) {
         revoked++;
@@ -296,6 +468,8 @@ export class Store extends Transactions {
       }
       if (!item || !("deferred" in item)) return item;
       skipped.push(item.deferred);
+      if (target === undefined && item.position && skipped.length === scanLimit)
+        this.continuation.set(app, item.position);
     }
     return undefined;
   }

@@ -1,4 +1,9 @@
-import { bound } from "../access/binding.js";
+import {
+  binding,
+  bound,
+  expectedWitness,
+  followsRenewals,
+} from "../access/binding.js";
 import { importTemplates } from "./library.js";
 import { authorizeKeys } from "./keys.js";
 import type { Runtime } from "../access/database.js";
@@ -20,6 +25,7 @@ import {
   certificateId,
   credentialId,
   policy,
+  renewalPossible,
 } from "../access/control.js";
 import {
   type App,
@@ -51,6 +57,7 @@ export interface Tx {
   epoch?: number;
   committed: Transition[];
   replay: boolean;
+  activity?: "api" | "feed";
 }
 
 export async function primaryTime(db: PoolClient, clock: () => number) {
@@ -155,6 +162,55 @@ export async function find(t: Tx, id: string) {
   if (!r) throw new Problem(404, "missing");
   return r;
 }
+async function beginScopedTransaction(
+  db: PoolClient,
+  s: string,
+  read: boolean | "snapshot",
+) {
+  const mode = read
+    ? "begin isolation level read committed read only"
+    : "begin isolation level read committed";
+  // For repeatable reads the caller acquires a session gate before BEGIN.
+  await db.query(
+    read === "snapshot"
+      ? "begin isolation level repeatable read read only"
+      : mode,
+  );
+  await db.query(
+    "select set_config('hodeconnect.scope',$1,true),set_config('hodeconnect.schema','13',true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
+    [s],
+  );
+}
+async function readStream(
+  db: PoolClient,
+  s: string,
+  app: App,
+  check: string,
+  read: boolean | "snapshot",
+) {
+  const { rows } = await db.query<
+    CatalogState & { floor: string; key_check: string; safety: boolean }
+  >(
+    "select safety,floor,key_check,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,history_from from hm_stream where scope=$1" +
+      (read ? "" : " for update"),
+    [s],
+  );
+  if (rows[0]?.key_check !== check) throw new Error("Master key mismatch");
+  if (rows[0].safety !== (app.sharedSafety ?? false))
+    throw new Error("Safety domain mismatch");
+  return rows[0];
+}
+async function releaseSnapshotLock(db: PoolClient, s: string) {
+  try {
+    const { rows } = await db.query<{ released: boolean }>(
+      "select pg_advisory_unlock_shared(hashtextextended($1,0)) released",
+      [s],
+    );
+    return rows[0]?.released === true;
+  } catch {
+    return false;
+  }
+}
 export class Transactions {
   constructor(
     private readonly pool: Pool,
@@ -189,10 +245,30 @@ export class Transactions {
       "select json_build_array(pg_postmaster_start_time(),oid)::text as server from pg_database where datname=current_database()",
     );
     const witness = await accessWitness(db, s);
+    const expected = expectedWitness(app);
+    const prior = binding(app);
+    // A staged file can lag a legitimate publication. Only that transition
+    // may retry without latching an unrelated control or primary change.
+    if (
+      !this.changed &&
+      this.primary &&
+      this.primary === row?.server &&
+      followsRenewals(app) &&
+      expected &&
+      witness !== expected &&
+      prior &&
+      (await renewalPossible(
+        db,
+        s,
+        [prior.leaf.generation, prior.digest, prior.policy.afterStop ?? "0"],
+        expected,
+      ))
+    )
+      await bound(db, app, undefined, true);
     if (
       !row ||
       (this.primary && this.primary !== row.server) ||
-      witness !== process.env.HC_ACCESS_WITNESS ||
+      witness !== expectedWitness(app) ||
       this.changed
     ) {
       this.changed = true;
@@ -220,11 +296,25 @@ export class Transactions {
     if (initializeOnly && inserted.rowCount !== 1)
       throw new Error("Scope already initialized");
   }
+  private async begin(
+    db: PoolClient,
+    app: App,
+    s: string,
+    read: boolean | "snapshot",
+    initializeOnly: boolean,
+  ) {
+    await beginScopedTransaction(db, s, read);
+    await this.confirmConnection(db, app, s);
+    const check = this.vault.tag(s, "key-check", "v1");
+    if (!read && (!this.deployment || this.deployment.role === "api"))
+      await this.initializeStream(db, app, s, check, initializeOnly);
+    return readStream(db, s, app, check, read);
+  }
   // One stream lock per application orders commits, reservations and cursor positions.
   protected async run<T>(
     app: App,
     action: (tx: Tx) => Promise<T>,
-    read = false,
+    read: boolean | "snapshot" = false,
     initializeOnly = false,
   ) {
     const start = performance.now();
@@ -235,33 +325,23 @@ export class Transactions {
     this.obs?.acquired(start);
     const s = scope(app);
     let discard = false;
+    let locked = false;
     try {
-      await db.query(
-        read
-          ? "begin isolation level read committed read only"
-          : "begin isolation level read committed",
-      );
-      await db.query(
-        "select set_config('hodeconnect.scope',$1,true),pg_advisory_xact_lock_shared(hashtextextended($1,0))",
-        [s],
-      );
-      await this.confirmConnection(db, app, s);
-      const check = this.vault.tag(s, "key-check", "v1");
-      if (!read && (!this.deployment || this.deployment.role === "api"))
-        await this.initializeStream(db, app, s, check, initializeOnly);
-      const { rows } = await db.query<
-        CatalogState & { floor: string; key_check: string; safety: boolean }
-      >(
-        "select safety,floor,key_check,catalog_generation,catalog_digest,payload_version from hm_stream where scope=$1" +
-          (read ? "" : " for update"),
-        [s],
-      );
-      if (rows[0]?.key_check !== check) throw new Error("Master key mismatch");
-      if (rows[0].safety !== (app.sharedSafety ?? false))
-        throw new Error("Safety domain mismatch");
+      if (read === "snapshot") {
+        discard = true;
+        locked = (
+          await db.query(
+            "select pg_try_advisory_lock_shared(hashtextextended($1,0)) acquired",
+            [s],
+          )
+        ).rows[0]?.acquired;
+        discard = false;
+        if (!locked) throw new Problem(503, "unavailable", undefined, 1);
+      }
+      const catalog = await this.begin(db, app, s, read, initializeOnly);
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
-        catalog: rows[0]!,
+        catalog,
         committed: [],
         replay: false,
         db,
@@ -269,11 +349,12 @@ export class Transactions {
         now: this.deployment
           ? await primaryTime(db, this.clock)
           : new Date(this.clock()),
-        floor: rows[0]!.floor,
+        floor: catalog.floor,
       };
       const result = await action(tx);
       await db.query("commit");
       this.observeCommit(start, app, tx);
+      if (tx.activity && !(await this.sampleActivity(tx))) discard = true;
       return result;
     } catch (error) {
       try {
@@ -287,7 +368,44 @@ export class Transactions {
       );
       throw error;
     } finally {
+      if (locked && !discard) discard = !(await releaseSnapshotLock(db, s));
       db.release(discard);
+    }
+  }
+  private readonly sampleAt = new Map<string, { api: number; feed: number }>();
+  // Keep status and feed transactions read-only. Sampling after commit cannot
+  // change their result. Skip a busy stream rather than queue behind admission.
+  private async sampleActivity(t: Tx) {
+    const { db, s, activity } = t;
+    if (!activity) return true;
+
+    const previous = this.sampleAt.get(s) ?? { api: 0, feed: 0 };
+    const now = performance.now();
+    if (previous[activity] > now) return true;
+    // Suppress concurrent samples, but retry a skipped busy row promptly.
+    previous[activity] = now + 1000;
+    this.sampleAt.set(s, previous);
+    try {
+      await db.query("begin; set local statement_timeout='100ms'");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+      const sample = await db.query(
+        `update hm_stream set last_api_at=statement_timestamp()${activity === "feed" ? ",last_feed_at=statement_timestamp()" : ""}
+ where scope in (select scope from hm_stream where scope=$1 for update skip locked)`,
+        [s],
+      );
+      await db.query("commit");
+      if (sample.rowCount === 1) {
+        previous[activity] = now + 10000;
+        if (activity === "feed") previous.api = now + 10000;
+      }
+      return true;
+    } catch {
+      try {
+        await db.query("rollback");
+        return true;
+      } catch {
+        return false;
+      }
     }
   }
   private observeCommit(start: number, app: App, tx: Tx) {
@@ -304,6 +422,10 @@ export class Transactions {
       console.error("Post-commit observation failed");
     }
   }
+  async refreshBinding(app: App) {
+    if (followsRenewals(app))
+      await this.run(app, (t) => bound(t.db, app), true);
+  }
   async ready(app: App, initializeOnly = false) {
     await this.run(
       app,
@@ -311,7 +433,7 @@ export class Transactions {
         const publish = !this.deployment || this.deployment.role === "api";
         if (this.deployment?.role !== "intake") {
           if (this.deployment && app.environment === "production")
-            await accessWitness(t.db, t.s, process.env.HC_ACCESS_WITNESS ?? "");
+            await accessWitness(t.db, t.s, expectedWitness(app) ?? "");
           await bound(t.db, app, undefined, true);
           if ((await policy(t.db, t.s)).stopped)
             throw new Problem(403, "forbidden");
@@ -336,11 +458,13 @@ export class Transactions {
     right: Right | null,
     action: (t: Tx, paused: boolean) => Promise<T>,
     receipt = false,
+    snapshot = false,
   ) {
     const { app, key } = caller;
     return this.run(
       app,
       async (t) => {
+        if (key.apiVersion === 2) ensureCurrent(t, app);
         await bound(t.db, app, caller, right === null);
         const state = await policy(
           t.db,
@@ -360,12 +484,17 @@ export class Transactions {
           throw new Problem(401, "unauthenticated");
         if (!app.enabled || (right && !key.scopes.includes(right)))
           throw new Problem(403, "forbidden");
-        return action(t, state.paused);
+        const result = await action(t, state.paused);
+        if (result !== null)
+          t.activity = right === "events.read" ? "feed" : "api";
+        return result;
       },
-      !receipt &&
-        (right === null ||
-          right === "messages.read" ||
-          right === "events.read"),
+      snapshot
+        ? "snapshot"
+        : !receipt &&
+            (right === null ||
+              right === "messages.read" ||
+              right === "events.read"),
     );
   }
 }

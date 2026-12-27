@@ -1,8 +1,10 @@
 """Offline checks for the pilot contract, fixtures and documentation links."""
 import json
-import unicodedata
 import re
+import unicodedata
 from copy import deepcopy
+from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -23,6 +25,173 @@ spec = yaml.safe_load((root / "contracts/openapi.yaml").read_text())
 validate(spec)
 library = yaml.safe_load((root / "contracts/templates.openapi.yaml").read_text())
 validate(library)
+v2 = json.loads((root / "contracts/v2.openapi.json").read_text())
+validate(v2)
+
+
+def v2_response(response):
+    if "$ref" in response:
+        return v2["components"]["responses"][response["$ref"].split("/")[-1]]
+    return response
+
+
+for path, methods in v2["paths"].items():
+    for op in methods.values():
+        for code, response in op["responses"].items():
+            response = v2_response(response)
+            if not response.get("description", "").strip():
+                raise ValueError(f"Missing explanation on {path} {code}")
+            if "X-Request-Id" not in response.get("headers", {}):
+                raise ValueError(f"Missing request correlation on {path} {code}")
+            if code == "429" and response["headers"]["Retry-After"].get("required") is not True:
+                raise ValueError(f"Missing delay on {path}")
+        if "429" not in op["responses"]:
+            raise ValueError(f"Missing throttling contract on {path}")
+# Use the same Unicode category semantics as the JS validator for IDNs.
+def address_pattern(validator, pattern, value, schema):
+    if r"\p{L}" in pattern and isinstance(value,str):
+        local, _, host = value.partition("@")
+        # Translate the Unicode property classes to safe ASCII placeholders
+        # and retain the contract's dot, hyphen and local-part constraints.
+        normalized = "".join("x" if not c.isascii() and unicodedata.category(c)[0] in "LMN" else c for c in host)
+        ascii_pattern = pattern.replace(r"\p{L}\p{M}\p{N}", "a-zA-Z0-9")
+        if not re.fullmatch(ascii_pattern, local + "@" + normalized, re.ASCII):
+            yield ValidationError("Invalid address")
+        return
+    yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, value, schema)
+v2_validator = validators.extend(Draft202012Validator, {"pattern": address_pattern})
+SCHEMA_REF = "#/components/schemas/"
+def check_v2_example(schema, value):
+    v2_validator({"components": v2["components"], "$ref": SCHEMA_REF + schema},
+                 format_checker=FormatChecker()).validate(value)
+
+for value in v2["components"]["schemas"]["Submission"]["examples"]:
+    check_v2_example("Submission", value)
+
+for path, endpoint in v2["paths"].items():
+    if not path.startswith("/v2/"):
+        raise ValueError("Unexpected product API path " + path)
+    body = endpoint.get("post", {}).get("requestBody")
+    if body:
+        media = body["content"][JSON_MEDIA]
+        for example in media.get("examples", {}).values():
+            check_v2_example(media["schema"]["$ref"].split("/")[-1], example["value"])
+
+for guide in ("docs/roadmap/uptimefinch.md","docs/roadmap/relavium.md",
+              "docs/roadmap/phases/04d-application-access/qualification.md","docs/pilot.md"):
+    if re.search(r"contracts/(?:templates\.)?openapi\.yaml|(?:GET|POST|PUT|DELETE) /v1/|pnpm mail:check +(?!-)[a-zA-Z]", (root / guide).read_text()):
+        raise ValueError(f"Closed operation in {guide}")
+if "Existing v1 clients keep their contract" in (root / "CHANGELOG.md").read_text():
+    raise ValueError("Outdated compatibility promise")
+for section in ("runbooks", "engineering"):
+    for guide in (root / "docs" / section).glob("*.md"):
+        if re.search(r"(?:GET|POST|PUT|DELETE) /v1/|pnpm mail:check +(?!-)[a-zA-Z]", guide.read_text()):
+            raise ValueError(f"Closed product operation in {guide}")
+guides = root / "docs/integrations"
+reference = root / "docs/application-api.md"
+parser = MarkdownIt()
+
+
+def expected_permissions():
+    expected = {}
+    for route, methods in v2["paths"].items():
+        for method, op in methods.items():
+            permission = op["x-hodeconnect-console"]["permission"]
+            if permission not in op["description"]:
+                raise ValueError(f"Missing permission in OpenAPI description for {route}")
+            expected[method.upper() + " " + route] = permission
+
+    return expected
+
+
+def check_permissions(path):
+    expected = expected_permissions()
+    actual = {}
+    for line in path.read_text().splitlines():
+        if not line.startswith("| `"):
+            continue
+        _, endpoints, explanation, *_ = line.split("|")
+        for endpoint in re.findall(r"`([A-Z]+ /v2/[^`]+)`", endpoints):
+            if endpoint in actual:
+                raise ValueError(f"Duplicate {endpoint} in {path}")
+            rights = re.findall(r"`((?:messages|events|templates)\.[a-z]+)`", explanation)
+            if not rights and "Geçerli v2 kimliği" in explanation:
+                rights.append("Geçerli kimlik")
+            if "/v2/assets" in endpoint and "`assets: true`" not in explanation:
+                raise ValueError(f"Missing asset capability in {path}")
+            actual[endpoint] = ", ".join(rights)
+    if actual != expected:
+        differences = actual.items() ^ expected.items()
+        raise ValueError(f"Incorrect endpoint or permission in {path}: {differences}")
+
+
+for path in (reference, guides / "v2.md"):
+    check_permissions(path)
+
+# Exercise both request and response examples, including the cross-guide
+# relationship between an accepted recipient and its first event.
+responses_by_guide = {
+    "network": ("get", "/v2/capabilities", 200),
+    "v2": ("post", "/v2/messages", 202),
+    "events": ("get", "/v2/events", 200),
+    "operations": ("post", "/v2/messages", 429),
+}
+samples = {}
+for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.md",
+             reference, root / "docs/README.md"]:
+    content = path.read_text()
+    if re.search(r"\bv1\b|contracts/(?:templates\.)?openapi\.yaml|--probe-v2", content, re.I):
+        raise ValueError(f"Retired product API in {path}")
+    if path.parent != guides:
+        continue
+    for block in parser.parse(content):
+        if block.type != "fence":
+            continue
+        if block.info == "json":
+            value = json.loads(block.content)
+            if path.stem == "observability":
+                samples["log"] = value
+            else:
+                check_v2_example("TemplateCommand" if "action" in value else "Submission", value)
+        elif block.info == "http" and block.content.startswith("HTTP/"):
+            method, route, status = responses_by_guide[path.stem]
+            response = v2_response(v2["paths"][route][method]["responses"][str(status)])
+            schema = response["content"][JSON_MEDIA]["schema"]
+            head, body = block.content.split("\n\n", 1)
+            first, *lines = head.splitlines()
+            headers = {key: val for key, val in (line.split(": ", 1) for line in lines)}
+            value = json.loads(body)
+            v2_validator({"components": v2["components"], **schema},
+                         format_checker=FormatChecker()).validate(value)
+            if int(first.split()[1]) != status or not headers.get("X-Request-Id"):
+                raise ValueError(f"Wrong HTTP status or missing request ID in {path}")
+            samples[path.stem] = value
+            if status == 429:
+                delay = int(headers["Retry-After"])
+                if delay < 1 or headers["X-Request-Id"] != value["requestId"]:
+                    raise ValueError(f"Inconsistent throttle example in {path}")
+                samples["retry_after"] = delay
+
+log = samples["log"]
+if (log["status"] != 429 or log["retryAfterSeconds"] != samples["retry_after"] or
+        any(log[k] != samples["operations"][k] for k in ("requestId", "code"))):
+    raise ValueError("The log entry must match the throttled request")
+discovery = samples["network"]
+receipt = samples["v2"]
+selection = receipt["selection"]
+validity = datetime.fromisoformat(receipt["expiresAt"]) - datetime.fromisoformat(receipt["acceptedAt"])
+if (selection["senderProfile"] != discovery["defaultProfile"] or
+        selection["policyRevision"] != discovery["policyRevision"] or
+        selection["mode"] not in discovery["content"] or
+        validity.total_seconds() != discovery["validitySeconds"]):
+    raise ValueError("The receipt must match the discovery example")
+recipient = receipt["recipients"][0]
+event = samples["events"]["items"][0]
+message = event["message"]
+if (event["kind"] != "admission" or message["id"] != recipient["messageId"] or
+        any(message[k] != recipient[k] for k in ("state", "revision")) or
+        any(message[k] != receipt[k] for k in ("acceptedAt", "expiresAt"))):
+    raise ValueError("The admission event must match the guide's receipt")
 
 # Python's re does not implement the ECMA Unicode character classes in
 # staff labels. Preserve the three accepted categories for this one rule.
@@ -31,25 +200,48 @@ def staff_pattern(validator, pattern, value, schema):
         if not value or any(unicodedata.category(c)[0] not in "LMN" and c not in " ._()-" for c in value):
             yield ValidationError("Invalid staff label")
         return
-    yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, value, schema)
+    yield from address_pattern(validator, pattern, value, schema)
 
 
 staff = json.loads((root / "contracts/staff.openapi.json").read_text())
 validate(staff)
 command = staff["paths"]["/staff/v1/command"]["post"]
+if not any(x["name"] == "Origin" and x["required"] for x in command["parameters"]):
+    raise ValueError("Missing staff Origin header")
+for status in ("429","503"):
+    if command["responses"][status]["headers"]["Retry-After"]["schema"]["const"] != 30:
+        raise ValueError("Incorrect retry delay")
 payload = command["requestBody"]["content"][JSON_MEDIA]
 staff_validator = validators.extend(Draft202012Validator, {"pattern": staff_pattern})
-requests = staff_validator(payload["schema"], format_checker=FormatChecker())
+requests = staff_validator({"components": staff["components"], **payload["schema"]}, format_checker=FormatChecker())
 for example in payload["examples"].values():
     requests.validate(example["value"])
-for response in command["responses"].values():
-    media = response["content"][JSON_MEDIA]
-    Draft202012Validator(media["schema"]).validate(media["example"])
+success = command["responses"]["200"]
+by_action = success["x-command-responses"]
+actions = {example["value"]["command"]["action"] for example in payload["examples"].values()}
+if actions != set(by_action):
+    raise ValueError("Each staff command needs a request example and a named response")
+
+
+def staff_response(schema):
+    return staff_validator({"components": staff["components"], **schema}, format_checker=FormatChecker())
+
+
+media = success["content"][JSON_MEDIA]
+if media["schema"]["anyOf"] != list(by_action.values()):
+    raise ValueError("Staff response union and action map disagree")
+for name, example in media["examples"].items():
+    staff_response(by_action[name]).validate(example["value"])
+    staff_response(media["schema"]).validate(example["value"])
+for status, response in command["responses"].items():
+    if status != "200":
+        media = response["content"][JSON_MEDIA]
+        staff_response(media["schema"]).validate(media["example"])
 
 if library["info"]["version"] != spec["info"]["version"]:
     raise ValueError("Template library release metadata disagree")
 for name, schema in library["components"]["schemas"].items():
-    shape = {"components": library["components"], "$ref": "#/components/schemas/" + name}
+    shape = {"components": library["components"], "$ref": SCHEMA_REF + name}
     for example in schema.get("examples", []):
         Draft202012Validator(shape, format_checker=FormatChecker()).validate(example)
 for path, item in library["paths"].items():
@@ -84,7 +276,7 @@ checker = FormatChecker()
 
 
 def accepts(name, item, expected=True):
-    schema = {"components": spec["components"], "$ref": "#/components/schemas/" + name}
+    schema = {"components": spec["components"], "$ref": SCHEMA_REF + name}
     errors = list(Draft202012Validator(schema, format_checker=checker).iter_errors(item))
     if (not errors) != expected:
         raise ValueError(f"{name} expected valid={expected}, got {len(errors)} errors")
@@ -99,6 +291,24 @@ for key, example in examples.items():
 
 check_relavium(fixtures, accepts)
 addresses = json.loads((root / "contracts/examples/recipient-cases.json").read_text())
+def rejected(component, value):
+    try:
+        check_v2_example(component, value)
+    except ValidationError:
+        return
+    raise ValueError("Accepted invalid " + component)
+
+for address in addresses["reject"]:
+    rejected("Submission", {"to":[{"address":address}], "content":{"subject":"Test","text":"OK"}})
+for subject in ["Title\n", "Title\rLine", "Title\u200f"]:
+    rejected("Submission", {"to":[{"address":COPY_ADDRESS}], "content":{"subject":subject,"text":"OK"}})
+asset_example = v2["components"]["schemas"]["Asset"]["examples"][0]
+check_v2_example("Asset", asset_example)
+rejected("Asset",{**asset_example,"data":""})
+check_v2_example("TemplateResult",{"history":[],"more":False})
+rejected("TemplateResult",{"history":[],"more":False,"unknown":42})
+for address in addresses["accept"] + ["a@bücher.example.org"]:
+    check_v2_example("Submission",{"to":[{"address":address}], "content":{"subject":"Test","text":"OK"}})
 for address in addresses["accept"]:
     accepts("Recipient", {"address": address})
 accepts("Problem", problem["example"])
@@ -158,30 +368,18 @@ for field in ("sender", "to", "template", "expiresAt"):
     del changed[field]
     accepts("Submission", changed, False)
 
-guide = (root / "docs/application-api.md").read_text()
-request, response = [block.split("\n\n", 1)[1] for block in re.findall(r"```http\n(.*?)\n```", guide, re.S)]
-if json.loads(request) != fixtures["renewal"]:
-    raise ValueError("The guide and the renewal example disagree")
-receipt = json.loads(response)
-accepts("Message", receipt)
-accepts("Message", dict(receipt, to=fixtures["login"]["to"]), False)
-accepts("Event", {"eventId": "evt_0123456789abcdef", "kind": "admission",
-                  "recordedAt": receipt["acceptedAt"], "message": receipt})
-
-
-# Keep the onboarding guide, endpoint responses and schema in step.
-onboarding = (root / "docs/integration.md").read_text()
-cap, login, queued, page = [json.loads(block) for block in re.findall(r"```json\n(.*?)\n```", onboarding, re.S)]
-if login != fixtures["login"]:
-    raise ValueError("Integration guide disagrees with the sign-in fixture")
+# Archived examples remain independently checked for persisted records.
 responses = {}
 for path, method, operation in operations:
     result = operation["responses"]
     payload = (result.get("202") or result["200"])["content"][JSON_MEDIA]
     accepts(payload["schema"]["$ref"].split("/")[-1], payload["example"])
     responses[operation["operationId"]] = payload["example"]
-if [responses[key] for key in ["getCapabilities", "submitMessage", "listEvents"]] != [cap, queued, page]:
-    raise ValueError("Integration guide disagrees with OpenAPI responses")
+queued = responses["submitMessage"]
+page = responses["listEvents"]
+accepts("Message", dict(queued, to=fixtures["login"]["to"]), False)
+accepts("Event", {"eventId": "evt_0123456789abcdef", "kind": "admission",
+                  "recordedAt": queued["acceptedAt"], "message": queued})
 alert = responses["listTemplates"]["templates"][0]
 visible = fixtures["copies"]
 if alert["sender"] != visible["sender"] or alert["owner"] != "/".join(
@@ -196,8 +394,24 @@ for example in spec["components"]["responses"]["Conflict"]["content"][JSON_MEDIA
     accepts("Problem", example["value"])
 
 accepts("Problem", spec["components"]["responses"]["Unavailable"]["content"][JSON_MEDIA]["example"])
+
+
+@lru_cache(maxsize=None)
+def anchors(path):
+    content = path.read_text()
+    result = set(re.findall(r'<a id="([^"]+)"', content))
+    tokens = parser.parse(content)
+    for i, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        title = "".join(c.content for c in tokens[i + 1].children
+                        if c.type in ("text", "code_inline")).lower()
+        slug = "".join(c for c in title if c in "-_ " or unicodedata.category(c)[0] in "LMN")
+        result.add(slug.replace(" ", "-"))
+    return result
+
+
 links = 0
-parser = MarkdownIt()
 for path in [*sorted(root.glob("*.md")), *sorted((root / "docs").rglob("*.md"))]:
     for token in parser.parse(path.read_text()):
         for child in token.children or []:
@@ -205,10 +419,12 @@ for path in [*sorted(root.glob("*.md")), *sorted((root / "docs").rglob("*.md"))]
                 continue
             url = child.attrGet("href") or child.attrGet("src")
             link = urlsplit(url)
-            if link.scheme in ("https", "http", "mailto") or not link.path:
+            if link.scheme in ("https", "http", "mailto"):
                 continue
-            target = (path.parent / unquote(link.path)).resolve()
+            target = (path.parent / unquote(link.path)).resolve() if link.path else path
             if root not in target.parents or not target.is_file():
                 raise ValueError(f"Missing or external file in {path.name}: {url}")
+            if link.fragment and target.suffix == ".md" and unquote(link.fragment) not in anchors(target):
+                raise ValueError(f"Missing section in {path.name}: {url}")
             links += 1
-print(f"OpenAPI, {len(fixtures)} fixtures, {len(invalid)+6} invalid cases, {len(responses)} responses, both guides and {links} local links passed")
+print(f"OpenAPI, {len(fixtures)} fixtures, {len(invalid)+6} invalid cases, {len(responses)} responses, REST v2 guides, console requests and {links} local links passed")

@@ -44,8 +44,11 @@ if (mode === "db-down") {
     assert.equal(response.status, 503);
   }
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
-  const status = await request("127.0.0.1:3100/v1/capabilities", {
-    headers: { authorization: "Bearer " + token },
+  const status = await request("127.0.0.1:3100/v2/capabilities", {
+    headers: {
+      authorization: "Bearer " + token,
+      "X-HodeConnect-Expected-Scope": "hodetech/relavium/identity/development",
+    },
     signal: AbortSignal.timeout(6000),
   });
   assert.equal(status.status, 503);
@@ -54,7 +57,9 @@ if (mode === "db-down") {
   const apps = JSON.parse(readFileSync("/run/registry.json", "utf8"));
   assert.equal(apps.length, 2);
   const workers = await prom('up{job="hodeconnect",role="worker"} == 1');
-  const instances = workers.map((s) => s.metric.instance).sort();
+  const instances = workers
+    .map((s) => s.metric.instance)
+    .sort((a, b) => a.localeCompare(b, "en"));
   assert.equal(new Set(instances).size, 2);
   for (const app of apps) {
     const id = service(app);
@@ -83,31 +88,34 @@ if (mode === "db-down") {
 } else if (mode === "enqueue") {
   const token = readFileSync("/run/secrets/catalog-token", "utf8");
   const caps = await (
-    await request("127.0.0.1:3100/v1/capabilities", {
-      headers: { authorization: "Bearer " + token },
+    await request("127.0.0.1:3100/v2/capabilities", {
+      headers: {
+        authorization: "Bearer " + token,
+        "X-HodeConnect-Expected-Scope":
+          "hodetech/relavium/identity/development",
+      },
     })
   ).json();
-  assert.equal(caps.project, "relavium");
-  assert.deepEqual(
-    caps.templates.map((t) => t.key),
-    ["sign-in-code"],
-  );
-  const message = JSON.parse(
-    readFileSync("contracts/examples/sign-in.json", "utf8"),
-  );
+  assert.equal(caps.scope, "hodetech/relavium/identity/development");
+  assert.deepEqual(caps.content, ["direct"]);
+  const message = {
+    to: [{ address: "reader@example.org" }],
+    content: { subject: "Verification", text: "Synthetic check" },
+  };
   message.expiresAt =
     new Date(Date.now() + 240000).toISOString().slice(0, 19) + "Z";
-  const response = await request("127.0.0.1:3100/v1/messages", {
+  const response = await request("127.0.0.1:3100/v2/messages", {
     method: "POST",
     headers: {
       authorization: "Bearer " + token,
+      "X-HodeConnect-Expected-Scope": caps.scope,
       "content-type": "application/json",
       "idempotency-key": crypto.randomUUID(),
     },
     body: JSON.stringify(message),
   });
   assert.equal(response.status, 202);
-  assert.equal((await response.json()).state, "queued");
+  assert.equal((await response.json()).recipients[0].state, "queued");
   const requestId = response.headers.get("x-request-id");
   assert.match(requestId ?? "", /^req_[\w-]{24}$/);
   console.log(encodeURIComponent(requestId));
@@ -132,7 +140,7 @@ if (mode === "db-down") {
   const panels = JSON.parse(
     readFileSync("/work/dashboard.json", "utf8"),
   ).panels;
-  assert.equal(panels.length, 29);
+  assert.equal(panels.length, 33);
   for (const p of panels) {
     for (const { expr } of p.targets) {
       if (p.datasource.uid === "hc-loki") {
@@ -148,6 +156,11 @@ if (mode === "db-down") {
     (name) => readFileSync("/run/secrets/" + name, "utf8").trim(),
   );
   privateValues.push(
+    "reader@example.org",
+    "Rapor",
+    "Rapor hazır.",
+    "Verification",
+    "Synthetic check",
     readFileSync("/run/metrics", "utf8").trim(),
     process.env.HC_MASTER,
   );

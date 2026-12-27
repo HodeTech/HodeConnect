@@ -8,7 +8,7 @@ import { Agent, get, request } from "node:http";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { z } from "zod";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import { Traffic } from "../src/api/traffic.js";
 import { Store } from "../src/storage/store.js";
 import { Vault, opaque } from "../src/access/vault.js";
@@ -623,6 +623,9 @@ test("cursor retention and status reconciliation", async (t) => {
   );
   assert.equal((await store.get(principal(a), m.id)).state, "delivered");
   clock.now = start + 31 * 86400000;
+  await store.sweep(a);
+  assert.equal((await store.get(principal(a), m.id)).state, "delivered");
+  clock.now += 86400000;
   await store.sweep(a);
   await assert.rejects(store.get(principal(a), m.id), { status: 404 });
 });

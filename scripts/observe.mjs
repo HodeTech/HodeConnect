@@ -1,3 +1,4 @@
+import { localDocker } from "./trusted-tool.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -34,8 +35,9 @@ const grafana = random();
 const project = "hc-lab-" + randomBytes(5).toString("hex");
 mkdirSync(".local", { recursive: true, mode: 0o700 });
 const dir = mkdtempSync(resolve(".local/lab-"));
+const daemon = localDocker();
 const env = {
-  ...process.env,
+  ...daemon.env,
   PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
   HC_LAB_DIR: dir,
   HC_LAB_UID: String(process.getuid()),
@@ -46,10 +48,11 @@ const env = {
 };
 const docker = (...args) =>
   execFileSync(
-    "docker",
+    daemon.file,
     ["compose", "-f", "observability/compose.yaml", "-p", project, ...args],
     {
       env,
+      argv0: "docker",
       encoding: "utf8",
       timeout: 180000,
       stdio: ["ignore", "pipe", "pipe"],
@@ -79,7 +82,7 @@ const probe = (...args) =>
   inside("scripts/observe-proof.mjs", ...args) === "ok";
 const checkpoint = () => inside("scripts/observe-proof.mjs", "baseline");
 try {
-  write("token", token);
+  write("token", token, 0o400);
   const catalogToken = random();
   write("catalog-token", catalogToken);
   const profile = JSON.parse(
@@ -92,8 +95,23 @@ try {
   );
   const catalogApp = {
     ...profile,
+    messaging: {
+      revision: 1,
+      managed: false,
+      copies: false,
+      schedule: false,
+      senders: [
+        {
+          profile: "accounts",
+          transport: "accounts",
+          class: "identity",
+          address: profile.from.accounts,
+        },
+      ],
+    },
     credentials: [
       {
+        apiVersion: 2,
         sha256: createHash("sha256").update(catalogToken).digest("hex"),
         scopes: ["messages.write"],
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
@@ -126,8 +144,25 @@ try {
         },
         support: "support@example.org",
         accountOrigin: "https://app.example.org",
+        messaging: {
+          revision: 1,
+          managed: false,
+          copies: true,
+          schedule: true,
+          senders: [
+            ["alerts", "notification"],
+            ["accounts", "identity"],
+            ["billing", "transactional"],
+          ].map(([profile, type]) => ({
+            profile,
+            transport: profile,
+            class: type,
+            address: profile + "@example.org",
+          })),
+        },
         credentials: [
           {
+            apiVersion: 2,
             sha256: createHash("sha256").update(token).digest("hex"),
             scopes: [
               "messages.write",
@@ -144,8 +179,11 @@ try {
   write(
     "099.sql",
     `create role hodeconnect login password '${password}' noinherit nosuperuser nobypassrls;
- grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
- grant select,insert,update,delete on hm_message to hodeconnect;
+ grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,last_api_at,last_feed_at) on hm_stream to hodeconnect;
+ grant select,insert,update,delete on hm_message to hodeconnect; grant select on hm_delivery to hodeconnect;
+ grant select,insert on hm_design, hm_rules to hodeconnect;
+ grant select,insert,delete on hm_submission,hm_asset to hodeconnect;
+ grant update(state) on hm_asset to hodeconnect;
  grant select,insert,delete on hm_event to hodeconnect;
  grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;
   grant select,update(opened,completed) on hm_probe to hodeconnect;

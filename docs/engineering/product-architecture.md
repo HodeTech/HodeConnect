@@ -2,16 +2,20 @@
 
 **Karar · M0-05.** Öneriyi altı mantıksal sorumluluk alanı olarak benimsiyoruz. HodeConnect tek kod tabanında çalışıyor. API ve işçi ayrı süreçler olabilir. Ürün uygulaması kendi veritabanı, kullanıcıları ve işlem kaydıyla HodeConnect’in dışında kalır. [Modül kararı](../decisions/0004-module-boundaries.md) bugünkü kod sınırlarını, [yol haritası](../roadmap/README.md) açık işleri gösterir.
 
+## M4e ile sorumluluk ayrımı
+
+[Karar 0019](../decisions/0019-common-messaging.md#sorumluluk-sınırı) v2’de iki bağımsız yol tanımlar. Uygulama kendi doğruladığı konu ve gövdeyi doğrudan gönderebilir. İsterse HodeConnect’in şablon motorundan yararlanır. Her iki yol aynı kimlik, zarf, kuyruk ve teslimat hizmetini kullanır. Eski katalog ve marka kayıtları yalnız geçmiş işlerin takibi içindir. Güncel yayınlar [uygulama sözleşmesine](../integrations/template-library.md) bağlıdır.
+
 ## Sahiplik ve değişim
 
 | Alan | Hangi kararı kim verir? | Bugünkü uygulama ve hedef |
 | --- | --- | --- |
 | HodeConnect Core | Platform, doğrulanmış kapsam içinde isteği kabul eder, tekilleştirir, sınırları ve engelleri uygular. Kuyruk, deneme, bilinmeyen sonuç ve teslimat kanıtı tek yetki altında kalır. | [API](../../src/api/http.ts), [işlem](../../src/storage/transaction.ts), [işçi](../../src/delivery/worker.ts) ve [sağlayıcı sözleşmesi](../../contracts/provider.ts). Ortak bütçe M2-03 ve sağlayıcı değişimi M5. |
-| Template Engine | Platform, izinli değişkenlerle belirli dil ve sürümden konu, metin ve güvenli HTML üretir. Şema, boyut, kaçış ve dil kurallarını sınar. Ağ, ürün veritabanı, saat, rastgele seçim ve kullanıcı betiği gerekmez. | [Motor](../../src/messages/engine.ts) izinli alanları iki dilde metne ve HTML’e dönüştürür. Katalogda motor ve içerik birlikte sabitlenir. |
+| Template Engine | Platform, izinli değişkenlerle belirli dil ve sürümden konu, metin ve güvenli HTML üretir. Şema, boyut, kaçış ve dil kurallarını sınar. Ağ, ürün veritabanı, saat, rastgele seçim ve kullanıcı betiği gerekmez. | [v2 kütüphanesi](../integrations/template-library.md) ürünün tanımladığı dilleri destekler. İki dil eski örnek kataloğa aittir. |
 | Brand Profiles | Ürün sahibi görünen isim, logo, renk, destek metni ve bağlantı niyetlerini onaylar. Platform alan adı sahipliğini, gönderici kimliğini ve izinli hedefleri bağımsız doğrular. | [Sürümlü marka](catalog.md) görünen adı, metin işaretini, rengi ve tam gönderici alan adını bağlar. Statik logo ve erişilebilirlik incelemesi M2c-05. |
 | Application Profiles | Platform her servis ve ortam için kimlik, kapsam, işlem izinleri, şablon izinleri, gönderenler, limitler, durum ve rotayı yönetir. | [Kayıt](../../src/access/registry.ts) ve [çevrimiçi kısıtlar](../../src/access/control.ts). Katalogda her gönderici ve dil için tek etkin sürüm seçilebilir. Önceki sürüm açık izinle bekleyen işler için korunabilir. |
-| Product Templates | Ürün ekibi amaç, dil, değişken sözleşmesi, erişilebilir içerik ve örneklerden sorumlu. HodeConnect ekibi gözden geçirip onaylı sürümü katalogda yayımlar. | [Ürün metinleri](../../contracts/catalog/examples.json) mevcut [üç sözleşmeye](../../src/messages/templates.ts) bağlıdır. İlk ürünün onayı M2c-07, sonraki işlem aileleri M6 kapsamındadır. |
-| Product Applications | Ürün sunucusu kimlik, alıcı uygunluğu, rıza, tetikleyici, kullanıcı zamanı, tutar, vergi, kupon, doğrulama kodu ve hak kazanma kararını verir. Aynı işlemin tekrarını önler. | [Ürün çıkış kaydı ve istemci](../integration.md). Teslimat olayı ödeme, giriş, üyelik, davet kabulü veya kesintinin bittiği anlamına gelmez. |
+| Product Templates | Ürün ekibi amaç, dil, değişken sözleşmesi, erişilebilir içerik ve örneklerden sorumlu. HodeConnect ekibi gözden geçirip onaylı sürümü katalogda yayımlar. | [Üç örnek](../../contracts/catalog/examples.json) geçmiş denemelerdir. Ürün kendi metnini veya v2 şablonunu kullanabilir. İlk ürünün onayı M2c-07, sonraki işlem aileleri M6 kapsamındadır. |
+| Product Applications | Ürün sunucusu kimlik, alıcı uygunluğu, rıza, tetikleyici, kullanıcı zamanı, tutar, vergi, kupon, doğrulama kodu ve hak kazanma kararını verir. Aynı işlemin tekrarını önler. | [Ürün çıkış kaydı ve istemci](../integrations/product.md). Teslimat olayı ödeme, giriş, üyelik, davet kabulü veya kesintinin bittiği anlamına gelmez. |
 
 Aynı markayı kullanan iki servis farklı izin ve kotaya sahip olabilir. Bir projeye ait logo, gönderici yetkisi vermez. Başka bir uygulamanın teslimatını izlemek için onun kapsamında ayrı okuma yetkisi gerekir. Dış müşteri ve müşteri kontrollü marka M9’da ayrı güven ve veri sınırı kararı gerektirir.
 
@@ -19,7 +23,7 @@ Aynı markayı kullanan iki servis farklı izin ve kotaya sahip olabilir. Bir pr
 
 ```mermaid
 flowchart LR
-  A[Ürün işlem kaydı] -->|v1 ve sabit işlem anahtarı| B[API ve erişim kontrolü]
+  A[Ürün işlem kaydı] -->|v2 ve sabit işlem anahtarı| B[API ve erişim kontrolü]
   B --> C[Uygulama kaydı ve gönderici]
   C --> D[İstek doğrulama ve tekilleştirme]
   D --> E[(Şifreli iş ve olay)]

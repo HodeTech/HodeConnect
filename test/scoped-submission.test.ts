@@ -14,7 +14,7 @@ import {
 import { previousScopeHeader } from "../src/shared/protocol.js";
 import { credentialId } from "../src/access/control.js";
 import { Vault } from "../src/access/vault.js";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import {
   submission,
   validAdmission,

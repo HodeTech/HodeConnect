@@ -1,18 +1,18 @@
 # HodeConnect kuyruğu ve işçi süreçleri
 
-**0.7.0 · yerel çalışma modeli.** [Kütüphane](../integrations/template-library.md) kullanan işte `template_id` ve `template_version` tek bir değişmez satırı seçer. `base_pin` katalog iznini, `content_pin` tam içeriği bağlar. İşçi yayın sırasındaki yeni seçimi okumaz. Kapatma henüz teslim edilmemiş işi `content_revoked` ile durdurur.
+**REST v2.** [Kabul sırasında](../../src/messaging/submission.ts) niyet ile alıcı mesajları birlikte yazılır. İçeriği ürün hazırlayabilir veya etkin bir [şablon](../integrations/template-library.md) seçebilir.
 
 Gönderim kuyruğu PostgreSQL’deki `hm_message` tablosudur. Mesajın durumu ve zamanı, gönderim için seçilip seçilemeyeceğini belirler. Ayrı bir broker’a ikinci bir yazma gerekmiyor. Uygulamanın kendi veritabanı ile HodeConnect arasında ortak işlem yoktur. Ürün, iş kararı ile e-posta niyetini kendi çıkış tablosunda birlikte saklar ve aynı niyeti sabit bir anahtarla gönderir.
 
-[Kopyalı istekte](../decisions/0010-scoped-submission.md) her alıcı ayrı bir iş ve olay dizisi alır. Tüm ilk kayıtlar tek işlemde yazılır. Asıl iş eski niyet özetini, kopyalar aynı anahtar ve listedeki konumdan türetilen ayrı özetleri kullanır. Eksik veya değişmiş eşleşme tekrar kabulde `409` verir. İşçi şifreli kayıttaki hedefleri satırın alıcı özetiyle eşleştirir. Her zarfın deneme, iptal, son tarih, kota ve kanıt kuralları aşağıdaki gibidir.
+[Her alıcı](../integration.md#uygulama-ve-kopyalar) ayrı bir iş ve olay dizisi alır. Kabul makbuzundaki `recipients[].messageId` bu işin kimliğidir.
 
 ## Üç ayrı akış
 
 | Akış | Depo ve tüketici | Güvence |
 | --- | --- | --- |
 | Gönderilecek iş | `hm_message` → HodeConnect worker | Mesaj ve ilk olay tek işlemde. Kabulün ardından API kapanırsa iş birincil veritabanında kalır. |
-| Ürün olayları | `hm_event` → ürün sunucusunun `GET /v1/events` tüketicisi | Her servis ve ortamın sıralı günlüğü var. Her tüketici kendi imlecini tutar. Bir okuyucu başka bir okuyucunun olayını tüketmez. |
-| Sağlayıcı geri bildirimi | Yerel `sink` kanıtı veya SES simülatörü → SNS → SQS → [geri bildirim işçisi](../../src/delivery/ses/poller.ts) | Kaynak, kapsam, deneme, alıcı ve makbuz uyumu kontrol edilir. Kalıcı kayıt sonrası silme yapılır. AWS bağlantısı varsayılan olarak kapalıdır. |
+| Ürün olayları | `hm_event` → ürün sunucusunun `GET /v2/events` tüketicisi | Her servis ve ortamın sıralı günlüğü var. Her tüketici kendi imlecini tutar. Bir okuyucu başka bir okuyucunun olayını tüketmez. |
+| Sağlayıcı geri bildirimi | Yerel `sink` için işçi aynı işlemde teslimatı kaydeder. SES → SNS → SQS → [geri bildirim işçisi](../../src/delivery/ses/poller.ts) | Kaynak, kapsam, deneme, alıcı ve makbuz uyumu kontrol edilir. Kalıcı kayıt sonrası silme yapılır. AWS bağlantısı varsayılan olarak kapalıdır. |
 
 ## Kabulden teslimata
 
@@ -24,7 +24,7 @@ sequenceDiagram
     participant W as İşçi
     participant P as Sağlayıcı
     participant I as Kanıt alıcısı
-    U->>A: POST /v1/messages ve sabit anahtar
+    U->>A: POST /v2/messages ve sabit anahtar
     A->>D: Kapsam, yetki, tekrar ve kota
     alt Yeni uygun niyet
         A->>D: İş, şifreli içerik, sürüm bağı ve olay
@@ -46,12 +46,12 @@ sequenceDiagram
     U->>A: Durum veya imleçle olaylar
 ```
 
-1. [Kabul](../../src/storage/admission.ts) önce kimlik ve istemci sözleşmesini doğrular. Tekilleştirme tam `organization/project/app/environment` kapsamında çalışır. Aynı anahtar ve aynı gövde mevcut kimliği verir, farklı gövde `409` alır. İlk isteğin yanıtı kaybolursa aynı gövde ve anahtarla tekrar deneyin.
-2. Yeni istek için izin, aktif katalog, gönderici, süre ve kota denetlenir. Alıcı engelliyse `suppressed` kaydı gövdesiz oluşur. Diğer niyetler `queued` veya `scheduled` olarak saklanır. `202` işlemin kabulünü bildirir. Teslimat sonucunu ayrıca okuyun.
+1. [Kabul](../../src/messaging/submission.ts) aynı kapsam ve niyet için kayıtlı makbuzu denetler. Gövde uyuşmazsa çakışma döner.
+2. Yeni istek için izin, içerik kaynağı, gönderici, süre ve etkin kota kuralları denetlenir.
 3. [Seçim](../../src/storage/dispatch.ts) sırasında aynı uygulama ve ortamın `hm_stream` satırı kilitlidir. `due <= now < deadline` koşulunu karşılayan `queued`, `scheduled` ve `retry_wait` işleri arasından önce `accounts`, sonra `alerts`, sonra `billing` seçilir. Eşit öncelikte uygunluk zamanı ve ardından mesaj kimliği sıralamayı belirler. Katı FIFO yoktur.
-4. İşçi duraklatma ve alıcı engelini, [katalog neslini](catalog.md), gövdeyi ve gönderici bağını kontrol eder. Onaylı sürümden metin ve HTML oluşturur. Her denemeye yeni kimlik verir. Gönderim öncesi `dispatching` kaydını ve olayını aynı işlemde kesinleştirir. İkinci işlemde duraklatmayı, engelleri, katalog neslini ve çelişkili kanıtı yeniden denetler. Özel modda rota yetkisini ve zamanı da doğrular. Son kontrol tamamlandıktan sonra gelen kanıt o çağrıyı durduramayabilir. Sağlayıcı tekilleştirmesi doğrulanana dek çift gönderim riski sürer. Kilit bırakıldıktan sonra [adaptörü](../../src/delivery/worker.ts) çağırır. Bekleyen ağ çağrısı boyunca PostgreSQL kilidi tutulmaz.
+4. İşçi duraklatma ve alıcı engelini, [katalog neslini](catalog.md), gövdeyi ve gönderici bağını kontrol eder. v2 içeriği kabul sırasında hazırlanır ve şifreli zarfta saklanır. Her denemeye yeni kimlik verir. Gönderim öncesi `dispatching` kaydını ve olayını aynı işlemde kesinleştirir. İkinci işlemde duraklatmayı, engelleri, katalog neslini ve çelişkili kanıtı yeniden denetler. Özel modda rota yetkisini ve zamanı da doğrular. Son kontrol tamamlandıktan sonra gelen kanıt o çağrıyı durduramayabilir. Sağlayıcı tekilleştirmesi doğrulanana dek çift gönderim riski sürer. Kilit bırakıldıktan sonra [adaptörü](../../src/delivery/worker.ts) çağırır. Bekleyen ağ çağrısı boyunca PostgreSQL kilidi tutulmaz.
 5. Geri bildirim SDK yanıtından önce ulaşabilir. [Kanıt işleme](../../src/storage/feedback.ts) aynı olayı iki kere uygulamaz. Sağlayıcı kabulü `submitted`, doğrulanmış teslimat `delivered` olur. Gecikme, geri dönme, engel ve şikâyet ayrı işlenir. Geç şikâyet teslimat kaydından sonra da engel oluşturabilir.
-6. [Ürün tüketicisi](../integrations/events.md) yerel etkisini ve imleci birlikte kaydeder. Yedi günlük pencereyi kaçırırsa veya yedekten dönüşte imleci mevcut dizinin ilerisinde kalırsa `410` üzerine açık işlemleri durum uç noktasıyla uzlaştırır. Tek başına teslimat bir ödeme veya oturum açma işlemini tamamlamaz.
+6. [Ürün tüketicisi](../integrations/events.md) yerel etkisini ve imleci birlikte kaydeder. Yedi günlük pencereyi kaçırırsa veya yedekten dönüşte imleci mevcut dizinin ilerisinde kalırsa `410` üzerine açık işlemleri durum uç noktasıyla uzlaştırır. Geri yüklemede 410 gelmese bile yeni akış nesli oluşturulur ve tüm aboneler yeniden uzlaştırılır. Tek başına teslimat bir ödeme veya oturum açma işlemini tamamlamaz.
 
 ## Çalışma ve kapasite
 
@@ -64,7 +64,7 @@ sequenceDiagram
 | Sağlayıcı kanıtı | SES simülatöründe SQS’den en çok 10 zarf alınır. Uzun yoklama süresi 10 saniyedir. Turdan sonra 1 saniye beklenir. Her zarf tek olay taşır. Başarısız öğe yeniden işlenebilir. |
 | İzleme | İsteğe bağlı ayrı bağlantı havuzuyla 5 saniyede bir görünüm alınır. [Ölçümler](observability.md) bekleyen iş yaşını, döngülerin son başarısını, denemeleri ve geciken kanıtları gösterir. |
 
-Farklı kapsamların döngüleri paralel çalışabilir. Birden fazla işçi aynı kapsamda farklı işleri üstlenebilir. Akış kilidi aynı işi eşzamanlı seçmelerini önler. Ağ çağrıları kilit dışında olduğu için süreç başına sınır tüm filonun sağlayıcı kotasını garanti etmez. API’nin dakikalık ve alıcının saatlik kotası, ortak taşıyıcı bütçesinden ayrıdır. [Ortak kapasite](workflows.md) her denemede ayrılır. Yerel sonuçlar canlı trafik yetkisi vermez.
+Farklı kapsamların döngüleri paralel çalışabilir. Birden fazla işçi aynı kapsamda farklı işleri üstlenebilir. Akış kilidi aynı işi eşzamanlı seçmelerini önler. Ağ çağrıları kilit dışında olduğu için süreç başına sınır tüm filonun sağlayıcı kotasını garanti etmez. Salt v2 kurulumunda işletme kotası isteğe bağlıdır. Önceki kayıtların dakikalık ve saatlik sınırları ortak taşıyıcı bütçesinden ayrıdır. [Ortak kapasite](workflows.md) her denemede ayrılır. Yerel sonuçlar canlı trafik yetkisi vermez.
 
 ## Hata ve tekrar kararları
 
@@ -82,3 +82,5 @@ Farklı kapsamların döngüleri paralel çalışabilir. Birden fazla işçi ayn
 **Tasarım sınırı.** Harici sağlayıcıya tam bir kez teslim garantisi yoktur. Belirsiz bir durumda tekrar gönderimden kaçınmak, hiç gönderilmemiş bir işin incelemede kalmasına yol açabilir. [M2](../roadmap/phases/02-hardening/README.md) ortak kapasite, işçi yetkilerinin ayrılması, gerçek süreç kaybı ve yoğunlukta alt önceliklerin beklemesini sınar. Ayrı bir broker kararı için kuyruk yaşı, birincil DB yükü, kilit beklemesi, adalet ve geri kazanım sonuçları gerekir. Gelecekte broker kullanılırsa yalnızca iş referansı taşımalı ve kalıcı tekilleştirme kaydı korunmalıdır.
 
 [İş akışları](workflows.md) · [Alarm müdahalesi](../runbooks/observability.md) · [Duraklatma](../runbooks/access.md) · [Kurtarma](../runbooks/recovery.md)
+
+Sürekli SES üretim rotasında iş varken bekleme yoktur. Boşta bekleme 100 ms ile 1100 ms arasında artar. Ortak rezervasyon ve kimlik iletisi önceliği geçerlidir. Oturum yenileme hatasında 30 saniyeye kadar geri çekilir.

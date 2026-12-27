@@ -16,6 +16,7 @@ import type { SesRoute } from "../../access/registry.js";
 import { features } from "../features.js";
 import { inWindow } from "../canary.js";
 import { allowedRecipient } from "../routing.js";
+import { permitsUnsubscribe } from "../unsubscribe.js";
 import { rawAlert } from "./copies.js";
 import { normalize } from "./events.js";
 
@@ -134,11 +135,43 @@ function refusal(
     (status === 404 && name === "NotFoundException")
   )
     return { outcome: "not_accepted", reason: "policy" };
-  if (status === 403 && name === "AccessDeniedException")
+  if (
+    status === 403 &&
+    [
+      "AccessDeniedException",
+      "ExpiredTokenException",
+      "InvalidSignatureException",
+      "UnrecognizedClientException",
+    ].includes(name)
+  )
     return { outcome: "not_accepted", reason: "permission" };
+}
+function permittedV2(route: SesRoute, mail: RenderedMail, now: number) {
+  const v = mail.version2!;
+  return (
+    route.type === "ses-production" &&
+    // Local asset support does not grant provider qualification. Never
+    // silently discard a file or expose another recipient by guessing To.
+    (v.unsubscribe === undefined ||
+      (!mail.visible && permitsUnsubscribe(route, v.unsubscribe))) &&
+    v.files.length === 0 &&
+    (mail.visible !== undefined || v.extraTo.length === 0) &&
+    (v.parts === "text" || v.parts === "html" || v.parts === "both") &&
+    (v.parts === "html" || mail.text.length > 0) &&
+    (v.parts === "text" || mail.html.length > 0) &&
+    Date.parse(mail.expiresAt) > now &&
+    (mail.from.address === route.from[v.transport] ||
+      !!route.aliases?.[v.transport]?.includes(mail.from.address)) &&
+    (!mail.replyTo || mail.replyTo.address === route.support) &&
+    [
+      ...v.extraTo,
+      ...(mail.visible ? [mail.visible.to, ...mail.visible.cc] : []),
+    ].every((x) => allowedRecipient(route, x.address))
+  );
 }
 function permitted(route: SesRoute, mail: RenderedMail, now: number) {
   if (!allowedRecipient(route, mail.to.address)) return false;
+  if (mail.version2) return permittedV2(route, mail, now);
   if (route.type === "ses-canary")
     return (
       !mail.visible &&
@@ -189,22 +222,34 @@ function emailCommand(mail: RenderedMail, route: SesRoute) {
         ClickTrackingEnabled: "DISABLED",
       },
     },
-    ...(mail.replyTo ? { ReplyToAddresses: [mail.replyTo.address] } : {}),
-    Content: mail.visible
-      ? { Raw: { Data: rawAlert(mail, mail.visible) } }
-      : {
-          Simple: {
-            Subject: content(mail.subject),
-            Body: { Html: content(mail.html), Text: content(mail.text) },
+    ...(mail.replyTo && !mail.visible && !mail.version2
+      ? { ReplyToAddresses: [mail.replyTo.address] }
+      : {}),
+    Content:
+      mail.visible || mail.version2
+        ? {
+            Raw: {
+              Data: rawAlert(mail, mail.visible ?? { to: mail.to, cc: [] }),
+            },
+          }
+        : {
+            Simple: {
+              Subject: content(mail.subject),
+              Body: { Html: content(mail.html), Text: content(mail.text) },
+            },
           },
-        },
     ConfigurationSetName: route.configurationSet,
     EmailTags: [{ Name: "hm_attempt", Value: mail.attemptId }],
   });
 }
 
+function transportFeatures(route: SesRoute) {
+  return route.type === "ses-production" && route.oneClickOrigins?.length
+    ? { ...features, supportsOneClickUnsubscribe: true }
+    : features;
+}
 export class SesTransport implements ProviderPort {
-  readonly features = features;
+  readonly features: ProviderPort["features"];
   static deployed(r: SesRoute, session?: Session) {
     if (r.type !== "ses-production" || typeof session !== "function")
       return new SesTransport(r, transport(r, session));
@@ -214,7 +259,7 @@ export class SesTransport implements ProviderPort {
       | { credentials: Awaited<ReturnType<typeof session>>; port: SesTransport }
       | undefined;
     return {
-      features,
+      features: transportFeatures(r),
       close() {
         active?.port.close();
         active = undefined;
@@ -239,7 +284,9 @@ export class SesTransport implements ProviderPort {
   constructor(
     private readonly route: SesRoute,
     private readonly send: ManagedSend = transport(route),
-  ) {}
+  ) {
+    this.features = transportFeatures(route);
+  }
   close() {
     this.send.close?.();
   }

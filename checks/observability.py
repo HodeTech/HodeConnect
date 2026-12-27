@@ -41,8 +41,8 @@ require(sources == {"hc-prom", "hc-loki", "hc-tempo"}, "Missing data source")
 rules = [r for group in load("prometheus/rules.yml")["groups"] for r in group["rules"]]
 alerts = {r["alert"] for r in rules if "alert" in r}
 records = {r["record"] for r in rules if "record" in r}
-require(len(alerts) == 20 and len(records) == 22 and len(rules) == 42, "Unexpected rule inventory")
-require(len(panels) == len({p["id"] for p in panels}) == 29, "Unexpected dashboard inventory")
+require(len(alerts) == 24 and len(records) == 22 and len(rules) == 46, "Unexpected rule inventory")
+require(len(panels) == len({p["id"] for p in panels}) == 33, "Unexpected dashboard inventory")
 fixtures = load("prometheus/rules.test.yml")["tests"]
 readiness = next(p for p in panels if p["id"] == 1)["targets"][0]["expr"]
 tested_ready = next(case for case in fixtures if case["name"] == "discovered role readiness")
@@ -71,6 +71,8 @@ for r in rules:
 for p in panels:
     require(p["datasource"]["uid"] in sources, p["title"])
     expressions.extend(t["expr"] for t in p["targets"])
+for metric in ("template_failure_recent","delivery_failure_recent","asset_quarantine_count","asset_quarantine_oldest_seconds"):
+    require(any("hodeconnect_"+metric in t["expr"] and "hodeconnect:snapshot:fresh" in t["expr"] for p in panels for t in p["targets"]),metric)
 require(not compose["services"]["receiver"].get("depends_on"), "Watcher must start independently")
 for name in ("hodeconnect:burn:ratio5m", "hodeconnect:burn:ratio1h", "hodeconnect:ledger_usd_micros:max", "hodeconnect:class_oldest_seconds:max"):
     require(name in records and any(name in t["expr"] for p in panels for t in p["targets"]), f"Missing panel for {name}")
@@ -78,17 +80,23 @@ for name in ("hodeconnect:burn:ratio5m", "hodeconnect:burn:ratio1h", "hodeconnec
 # including mixed expressions where another term already uses rate().
 matcher = r'[a-zA-Z_]\w*\s*(?:=~|!~|!=|=)\s*"(?:[^"\\]|\\.)*"'
 counter_range = re.compile(
-    r"\b(?:increase|rate)\s*\(\s*[a-zA-Z_:][\w:]*_total\s*"
+    r"\b(?:increase|rate)\s*\(\s*[a-zA-Z_:][\w:]*_(?:total|count|sum|bucket)\s*"
     rf"(?:\{{\s*(?:{matcher}(?:\s*,\s*{matcher})*\s*,?)?\s*\}}\s*)?"
     r"\[\s*\d+(?:ms|[smhdwy])\s*\]\s*\)"
 )
 
 
+histograms = {"hodeconnect_" + name for name in re.findall(r'this\.histogram\(\s*"(\w+)"', metrics)}
+histogram_series = {f"{base}_{suffix}" for base in histograms for suffix in ("count", "sum", "bucket")}
+names.update(histogram_series)
+
+
 def resets_before_aggregation(expr):
-    return "_total" not in counter_range.sub("", expr)
+    remaining = set(re.findall(r"\b[\w:]+\b", counter_range.sub("", expr)))
+    return not remaining.intersection(histogram_series) and not any(name.endswith("_total") for name in remaining)
 
 
-for sample in ("hodeconnect_provider_attempts_total", 'hodeconnect_http_requests_total{status=~"5.."}'):
+for sample in ("hodeconnect_http_request_duration_seconds_count","hodeconnect_http_request_duration_seconds_bucket","hodeconnect_http_request_duration_seconds_sum","hodeconnect_provider_attempts_total", 'hodeconnect_http_requests_total{status=~"5.."}'):
     valid = f"sum by (outcome) (increase({sample}[5m]))"
     invalid = f"increase((sum by (outcome) ({sample}))[5m:])"
     require(resets_before_aggregation(valid), "Allow per-series increases")

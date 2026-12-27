@@ -318,6 +318,7 @@ export async function verifyGrants(admin) {
     for (const [login, role, grant] of [
       ["hm_api", "api", "select(fingerprint)"],
       ["hm_api", "api", "select(scope)"],
+      ["hm_api", "api", "update(cancel_requested)"],
       ["hm_inbox", "intake", "select(safety_tags)"],
       ["hm_inbox", "intake", "update(state)"],
       ["hm_worker", "worker", "update(tries)"],
@@ -344,7 +345,20 @@ export async function verifyGrants(admin) {
       "alter table hm_evidence alter column received_at drop default",
       "drop index hm_evidence_received",
       "alter table hm_binding disable trigger order_binding",
+      "alter table hm_binding disable trigger verify_publication",
+      "alter table hm_message disable trigger guard_message",
+      "alter table hm_gate disable trigger order_gate",
+      "alter table hm_control disable trigger order_control",
+      "alter table hm_intake disable trigger intake_time",
+      "grant usage on schema staff to hm_reports",
+      "grant select on staff.sessions to hm_reports",
+      "alter view hm_ledger reset (security_barrier)",
       "grant select(payload) on hm_message to hm_reports",
+      "grant select(payload) on hm_asset to hm_reports",
+      "grant select(receipt) on hm_submission to hm_reports",
+      "grant select(definition) on hm_design to hm_reports",
+      "grant select(v2) on hm_message to hm_reports",
+      "revoke select on hm_usage_message from hm_reports",
       "grant select(scope) on hm_message to hm_reports with grant option",
       "grant create on database postgres to hm_reports",
     ]) {
@@ -391,6 +405,9 @@ export async function verifyGrants(admin) {
       assert.equal(await platform(), false);
     }
     for (const table of [
+      "hm_design",
+      "hm_asset",
+      "hm_submission",
       "hm_template_version",
       "hm_template_change",
       "hm_ledger",
@@ -408,11 +425,33 @@ export async function verifyGrants(admin) {
       );
       assert.equal(await verifyPrivileges(db, "operator"), false);
     }
+    await db.query(
+      "rollback; begin; grant update(state) on hm_asset to hm_operator; set local role hm_operator",
+    );
+    assert.equal(await verifyPrivileges(db, "operator"), false);
     for (const drift of [
       "grant truncate on hm_message to hm_api",
       "grant trigger on hm_event to hm_api",
       "grant references(route) on hm_intake to hm_api",
       "grant update(safety) on hm_stream to hm_api",
+      "grant update(state) on hm_asset to hm_api",
+      "grant insert(state) on hm_asset to hm_api",
+      "alter table hm_asset alter column state set default 'ready'",
+      "alter table hm_message drop column v2 cascade",
+      "alter table hm_message disable trigger guard_delivery",
+      "alter table hm_message disable trigger guard_cancel",
+      "alter table hm_message alter column cancel_requested set default true",
+      "alter view hm_delivery set (security_barrier=false)",
+      "alter table hm_stream drop column last_feed_at",
+      "alter view hm_delivery set (security_invoker=true)",
+      "revoke select(accepted) on hm_delivery from hm_api",
+      "grant select(receipt) on hm_message to hm_api",
+      "alter table hm_submission disable trigger guard_cleanup",
+      "drop index hm_message_v2",
+      "alter table hm_asset drop constraint hm_asset_key",
+      "grant insert on hm_rules to hm_api",
+      "grant delete on hm_submission to hm_api",
+      "alter table hm_design no force row level security",
       "create function public.unexpected() returns int language sql security definer as 'select 1'",
       "grant update(definition) on hm_template_version to hm_api",
       "grant delete on hm_template_change to hm_api",

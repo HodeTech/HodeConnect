@@ -5,11 +5,14 @@ import { decode } from "../../shared/json.js";
 import { canonicalize } from "json-canonicalize";
 import { digest, type App } from "../../access/registry.js";
 import { catalogDigest, published } from "../../messages/catalog.js";
+import { flexible } from "../../access/proposal.js";
 
 // Used after schema and catalog validation. Rotate credentials independently.
 // Delayed evidence keeps its original route identifier across profile changes.
-export function sesProfile({ credentials: _credentials, ...profile }: App) {
+export function sesProfile(app: App) {
+  const { credentials: _credentials, ...profile } = app;
   const { route, catalog, from, support, accountOrigin } = profile;
+  const direct = route.type === "ses-production" && flexible(app);
   if (
     route.type === "sink" ||
     profile.environment !==
@@ -20,24 +23,29 @@ export function sesProfile({ credentials: _credentials, ...profile }: App) {
     !profile.workload ||
     !profile.sharedSafety ||
     !profile.capacity ||
-    !catalog ||
+    (!direct && !catalog) ||
     !Object.keys(from).length ||
     ((route.type === "ses-test" || route.type === "ses-sandbox") &&
-      (catalog.products.some((p) => p.allowCopies) ||
+      (!catalog ||
+        catalog.products.some((p) => p.allowCopies) ||
         from.accounts !== undefined ||
         Object.keys(from).length !== 1 ||
         catalog.grants.filter((grant) => grant.state === "active").length !==
           1)) ||
-    (from.billing && !accountOrigin) ||
-    Object.keys(from).some(
-      (sender) => !published(catalog, sender as keyof typeof from).length,
-    )
+    (!direct && from.billing && !accountOrigin) ||
+    (!direct &&
+      catalog &&
+      Object.keys(from).some(
+        (sender) => !published(catalog, sender as keyof typeof from).length,
+      ))
   )
     throw new Error("Incomplete SES profile");
   return digest(
     canonicalize({
       profile,
-      catalog: catalogDigest(catalog, from, support, accountOrigin, route),
+      catalog: catalog
+        ? catalogDigest(catalog, from, support, accountOrigin, route)
+        : null,
     }),
   );
 }

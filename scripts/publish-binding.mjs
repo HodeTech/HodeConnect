@@ -25,6 +25,7 @@ async function publish() {
   const apps = registry(decode(read("registry")));
   if (apps.length !== 1) throw new Error("Invalid publish-binding state");
   const app = apps[0];
+  if (!process.env.HC_BINDING_ROOT) throw new Error("Missing binding root pin");
   const signed = installBinding(
     app,
     decode(read("binding.json")),

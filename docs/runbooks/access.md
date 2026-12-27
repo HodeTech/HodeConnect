@@ -1,10 +1,10 @@
 # Bir servisi durdurma ve anahtar iptali
 
-**Kapsam** M2-01 ve M2-05, şema 011. Komutlar ayrı bir PostgreSQL hesabıyla çalışır. İşletim işlemlerini müşteri API’sine açmaz. Önce yetkili bir test ortamında dene. Komutun kullandığı uygulama kaydı, hizmetin etkin kaydıyla aynı olmalı.
+**Kapsam** M2-01 ve M2-05, şema 013. Komutlar ayrı bir PostgreSQL hesabıyla çalışır. İşletim işlemlerini müşteri API’sine açmaz. Önce yetkili bir test ortamında dene. Komutun kullandığı uygulama kaydı, hizmetin etkin kaydıyla aynı olmalı.
 
 ## Hazırlık
 
-1. [Kurulum](../pilot.md) adımlarını izle. [011.sql](../../db/011.sql) dahil tüm geçişler ve [özel mod rolleri](private.md) uygulanmış, tüm API ve işçi süreçleri güncellenmiş, ilgili servis en az bir kez başlatılmış olmalı. Eski sürümler kısıtlamayı uygulamaz.
+1. [Kurulum](../pilot.md) adımlarını izle. [013.sql](../../db/013.sql) dahil tüm geçişler ve [özel mod rolleri](private.md) uygulanmış, tüm API ve işçi süreçleri güncellenmiş, ilgili servis en az bir kez başlatılmış olmalı. Eski sürümler kısıtlamayı uygulamaz.
 2. Veritabanı sahibi, ayrı bir operatör hesabına bağlantı ve `public` şemasını kullanma izni verir. Hesap `NOINHERIT` olmalı. Başka bir role üye olmamalı ve tablo sahibi olmamalı. Yönetici, rol değiştirme, RLS atlama, şema oluşturma ve mesaj okuma yetkisi verme. Aşağıda örnek rol adı `hm_operator`. Kalıcı ortamda her operatör için ayrı oturum kimliği kullan.
 
 [Operatör izinlerini](../../db/operator.sql) geçiş sahibi olarak yeniden uygula. Salt durum okumasıyla kapsamı doğrula. `pause` yalnız gönderimi duraklatır. `certificate` sertifikaya bağlı tüm oturumların sonraki isteklerini keser. `stop` bütün uygulama erişimini kalıcı kapatır. Teyit alınamazsa hemen bağımsız operatör yolundan kontrol et ve gerekirse ürün VPN erişimini ve sağlayıcı gönderim iznini kes. Kanıt alımı açık kalsın. [İşlem ve kurtarma](private.md) adımlarını izle.
@@ -13,10 +13,10 @@
 
 ## Müdahale sırası
 
-Aşağıdaki örnek yeni kurulmuş bir test servisi ve sırasıyla 0, 1, 2 revizyonlarını varsayar. **Her değişiklikten önce güncel revizyonu tekrar oku.** Olay numarası gerçek süreçte onaylı bir kayda işaret etmelidir. Araç kaydın içeriğini doğrulamaz.
+Aşağıdaki örnek yeni kurulmuş bir test servisi ve sırasıyla 0, 1, 2 revizyonlarını varsayar. **Örnekteki kapsamı yetkili test kaydınla değiştir. Her değişiklikten önce güncel revizyonu tekrar oku.** Olay numarası gerçek süreçte onaylı bir kayda işaret etmelidir. Araç kaydın içeriğini doğrulamaz.
 
 ```sh
-scope='hodetech/relavium/identity/development'
+scope='hodetech/sample/backend/development'
 pnpm control status "$scope"
 pnpm control pause "$scope" 0 INC-104
 pnpm control status "$scope"
@@ -69,3 +69,5 @@ COMMIT;
 ```
 
 Eksik kanıtta ilk girişimi, rotayı ve doğrulanmış geri bildirimi eşleştir. Çelişkiyi ve en eski açık kaydı nöbetçiye ilet. Mevcut adaptörler deneme kimliğiyle sağlayıcı sorgusunu desteklemiyor. Süre dolduğu için mali kaydı serbest bırakma, mesajı silme veya tekrar gönderme. Sağlayıcı kanıtı olmadan üst saklama sınırı ve istisna süreci için veri sahibinin M0 kararı gerekiyor. İnceleme bitince geçici erişimi kaldır.
+
+A revoked credential can share a certificate with other live credentials. Inspect the separate certificate status and check each bound key before rotating the leaf.

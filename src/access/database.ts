@@ -13,14 +13,14 @@ export const isolatedRole = `
       (has_any_column_privilege(oid,'SELECT,UPDATE,INSERT,REFERENCES') or has_table_privilege(oid,'DELETE,TRUNCATE,TRIGGER')))))
   and not exists(select 1 from pg_proc where pronamespace='hm_private'::regnamespace
     and (proowner=current_user::regrole or has_function_privilege(oid,'EXECUTE')))
-  and (select count(*)=16 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
+  and (select count(*)=20 and bool_and(row_security_active(c.oid) and c.relforcerowsecurity
     and c.relowner<>current_user::regrole and
     (select count(*)=1 and bool_and(polname='isolate' and polcmd='*' and polpermissive and polroles='{0}'
      and pg_get_expr(polqual,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$
      and pg_get_expr(polwithcheck,polrelid) is not distinct from $policy$(scope = current_setting('hodeconnect.scope'::text, true))$policy$)
      from pg_policy where polrelid=c.oid))
    from pg_class c where relnamespace='public'::regnamespace and relname in
-   ('hm_probe','hm_binding','hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',
+   ('hm_design','hm_submission','hm_rules','hm_asset','hm_probe','hm_binding','hm_message','hm_stream','hm_event','hm_evidence','hm_suppression','hm_control','hm_catalog_revision',
     'hm_review','hm_attempt_receipt','hm_key','hm_gate','hm_intake','hm_template_version','hm_template_change'))`;
 
 export type Runtime = "api" | "worker" | "intake" | "combined";
@@ -39,7 +39,7 @@ function permissions(role: Role): Record<string, Permissions> {
     return {
       binding: [
         "*",
-        "scope generation digest authority pair epoch revision proposal expires mode monthly identities route identity_context after_stop registry",
+        "scope generation digest authority pair epoch revision proposal expires mode monthly identities route identity_context after_stop registry flexible provider_observed continuity",
       ],
       gate: ["*"],
       control: ["scope action revision credential_id"],
@@ -48,8 +48,11 @@ function permissions(role: Role): Record<string, Permissions> {
   if (role === "reports")
     return {
       message: [
-        "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline",
+        "scope id state profile revision admitted changed due attempt initial_due acknowledged_at deadline cancel_requested",
       ],
+      usage_message: ["*"],
+      stream: ["scope history_from last_api_at last_feed_at"],
+      rules: ["*"],
       evidence: ["scope message_id kind occurred_at received_at"],
       review: ["scope attempt"],
       template_version: ["scope id base version"],
@@ -59,10 +62,12 @@ function permissions(role: Role): Record<string, Permissions> {
     };
   if (role === "operator")
     return {
+      rules: ["*", "*"],
+      asset: [],
       stream: ["scope"],
       probe: ["*", "scope generation credential certificate"],
       binding: [
-        "scope generation revision proposal identities mode route after_stop expires recorded monthly registry epoch identity_context pair digest",
+        "scope generation revision proposal identities mode route after_stop expires recorded monthly registry epoch identity_context pair digest flexible",
       ],
       control: ["*", "scope revision action ticket credential_id"],
     };
@@ -73,30 +78,56 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
     api = all || role === "api",
     worker = all || role === "worker",
     inbox = all || role === "intake";
+  const read = api || worker ? "*" : "",
+    create = api ? "*" : "",
+    upload = api ? "scope id expires payload version created" : "",
+    settlement = worker || inbox;
+  const catalog: Permissions = api ? ["*", "*"] : [],
+    evidence: Permissions = settlement ? ["*", "*"] : [];
   return {
     stream: [
       "*",
-      api ? "*" : "",
+      create,
       [
         "sequence",
-        api ? "catalog_generation catalog_digest payload_version" : "",
+        api
+          ? "catalog_generation catalog_digest payload_version messaging_revision messaging_pin last_api_at last_feed_at"
+          : "",
         worker ? "floor" : "",
       ].join(" "),
     ],
     ...auxiliary(role, api, worker),
+    submission: [read, create, "", worker],
+    design: [read, create],
+    asset: assetPermissions(all, worker, read, upload),
+    rules: [read, all ? "*" : ""],
     probe: api ? ["*", "", "opened completed"] : [],
-    template_change: api ? ["*", "*"] : [],
-    catalog_revision: api ? ["*", "*"] : [],
+    template_change: catalog,
+    catalog_revision: catalog,
     gate: worker ? ["*"] : [],
-    event: [api || worker ? "*" : "", "*", "", worker],
+    event: [read, "*", "", worker],
+    delivery: api ? ["scope id cancel_requested state accepted delivered"] : [],
     message: messagePermissions(api, worker, all),
-    suppression: [api || worker ? "*" : "", inbox ? "*" : ""],
-    ledger: worker || inbox ? ["*"] : [],
-    attempt_receipt: worker || inbox ? ["*", "*"] : [],
-    review: worker || inbox ? ["*", "*"] : [],
+    suppression: [read, inbox ? "*" : ""],
+    ledger: settlement ? ["*"] : [],
+    attempt_receipt: evidence,
+    review: evidence,
   };
 }
 
+function assetPermissions(
+  all: boolean,
+  worker: boolean,
+  read: string,
+  upload: string,
+): Permissions {
+  return [
+    worker && !all ? "scope id state expires version created" : read,
+    all ? "*" : upload,
+    all ? "state" : "",
+    worker,
+  ];
+}
 function messagePermissions(
   api: boolean,
   worker: boolean,
@@ -106,13 +137,13 @@ function messagePermissions(
     "scope id state profile revision admitted changed due deadline reference trace_parent recipient payload_version";
   const change = "state changed revision payload";
   let update = change + " receipt attempt";
-  if (api) update = change + " content_revoked";
+  if (api) update = change + " content_revoked cancel_requested";
   if (worker)
     update =
       change + " payload_version tries attempt receipt due acknowledged_at";
   if (all) update = "*";
   const extra = api
-    ? " template_id template_version base_pin intent fingerprint content_pin content_revoked"
+    ? " v2 cancel_requested template_id template_version base_pin intent fingerprint content_pin content_revoked"
     : " attempt receipt route evidence_route tries safety_tags";
   return [worker ? "*" : read + extra, api ? "*" : "", update, worker];
 }
@@ -153,6 +184,7 @@ const routines: Record<string, Role[]> = {
   "hm_policies(jsonb)": ["worker"],
   "hm_lease(integer,text,timestamptz,boolean)": ["platform"],
   "hm_budget()": ["api"],
+  "hm_rule_usage(jsonb,text,boolean,integer,text,text)": ["reports"],
   "hm_window()": ["worker"],
   "hm_prune_usage()": ["worker"],
   "hm_safety(text[],boolean)": ["intake"],
@@ -171,7 +203,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
     name: "public." + name,
     allowed:
       role === "combined"
-        ? roles.some((r) => r !== "platform")
+        ? roles.some((r) => r !== "platform" && r !== "reports")
         : roles.includes(role),
   }));
   const result = await pool.query<{ safe: boolean }>(
@@ -182,8 +214,49 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
  select ` +
       isolatedRole +
       ` and ($3::text is null or current_user=$3)
- and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
- and (select count(*)=17 and bool_and(
+ and exists(select 1 from pg_attribute where attrelid='public.hm_message'::regclass
+   and attname='v2' and atttypid='jsonb'::regtype and not attisdropped)
+ and exists(select 1 from pg_attrdef d join pg_attribute a on a.attrelid=d.adrelid and a.attnum=d.adnum
+   where a.attrelid='public.hm_asset'::regclass and a.attname='state' and a.attnotnull
+    and pg_get_expr(d.adbin,d.adrelid)=$state$'quarantine'::text$state$)
+ and exists(select from pg_trigger t join pg_attribute a on a.attrelid=t.tgrelid and a.attnum=t.tgattr[0]
+   join pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+   join pg_proc f on f.oid=t.tgfoid
+   where t.tgrelid='public.hm_message'::regclass and t.tgname='guard_cancel' and t.tgenabled='O' and t.tgtype=19
+   and f.pronamespace='hm_private'::regnamespace and f.proname='guard_cancel'
+   and a.attname='cancel_requested' and a.attnotnull and a.atttypid='boolean'::regtype and pg_get_expr(d.adbin,d.adrelid)='false')
+ and (select count(*)=2 from pg_attribute where attrelid='public.hm_stream'::regclass and not attisdropped
+   and attname in ('last_api_at','last_feed_at') and atttypid='timestamptz'::regtype)
+ and (select count(*)=3 from pg_class where relnamespace='public'::regnamespace and relname in ('hm_delivery','hm_ledger','hm_usage_message') and relkind='v'
+   and reloptions = array['security_barrier=true']
+   and relowner=(select nspowner from pg_namespace where nspname='hm_private'))
+ and (select count(*)=6 from pg_attribute where attrelid=to_regclass('public.hm_delivery') and not attisdropped
+   and ((attname in ('scope','id','state') and atttypid='text'::regtype)
+    or (attname in ('accepted','delivered') and atttypid='timestamptz'::regtype)
+    or (attname='cancel_requested' and atttypid='boolean'::regtype)))
+ and not exists(select from pg_namespace n where n.nspname='staff' and (
+    has_schema_privilege(n.oid,'CREATE') or (not $4 and $3 is distinct from 'hm_platform' and has_schema_privilege(n.oid,'USAGE'))
+    or exists(select from pg_class c where c.relnamespace=n.oid and c.relkind in ('r','p','v','m','f') and (not $4 or c.relname<>'install') and
+     (has_any_column_privilege(c.oid,'UPDATE,INSERT,REFERENCES') or has_table_privilege(c.oid,'DELETE,TRUNCATE,TRIGGER')
+      or (has_any_column_privilege(c.oid,'SELECT') and not coalesce($3='hm_platform' and c.relname='requested',false))))))
+ and (select count(*)=4 from pg_trigger t join pg_proc f on f.oid=t.tgfoid
+   where t.tgenabled='O' and (
+   (t.tgrelid='public.hm_binding'::regclass and t.tgname='verify_publication' and t.tgtype=7
+    and f.pronamespace='hm_private'::regnamespace and f.proname='guard_publication')
+   or (t.tgrelid='public.hm_gate'::regclass and t.tgname='order_gate' and t.tgtype=23 and t.tgfoid='public.hm_order_gate()'::regprocedure)
+   or (t.tgrelid='public.hm_control'::regclass and t.tgname='order_control' and t.tgtype=7 and t.tgfoid='public.hm_order_control()'::regprocedure)
+   or (t.tgrelid='public.hm_intake'::regclass and t.tgname='intake_time' and t.tgtype=23 and t.tgfoid='public.hm_intake_time()'::regprocedure)))
+ and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O' and tgtype=27
+    and tgfoid=(select oid from pg_proc where pronamespace='hm_private'::regnamespace and proname='guard_message' and pronargs=0)
+    and (select array_agg(attname::text order by attname) from pg_attribute where attrelid=tgrelid and attnum=any(tgattr))=array['payload','state'])
+ and (select count(*)=3 from pg_trigger where tgenabled='O' and (
+   (tgrelid='public.hm_message'::regclass and tgname='guard_delivery' and tgtype=27 and tgfoid=(select oid from pg_proc where pronamespace='hm_private'::regnamespace and proname='guard_delivery' and pronargs=0))
+   or (tgrelid in ('public.hm_asset'::regclass,'public.hm_submission'::regclass) and tgname='guard_cleanup' and tgtype=11 and tgfoid=(select oid from pg_proc where pronamespace='hm_private'::regnamespace and proname='guard_cleanup' and pronargs=0))))
+ and (select count(*)=4 from pg_constraint where convalidated and conrelid in
+   ('hm_submission'::regclass,'hm_design'::regclass,'hm_rules'::regclass,'hm_asset'::regclass)
+   and conname in ('hm_receipt_shape','hm_definition_shape','hm_rule_shape','hm_asset_key'))
+ and exists(select from pg_index where indexrelid=to_regclass('public.hm_message_v2') and indisvalid and indisready)
+ and (select count(*)=23 and bool_and(
    not has_table_privilege(oid,'TRUNCATE,TRIGGER,DELETE WITH GRANT OPTION') and not has_any_column_privilege(oid,'REFERENCES')
    and has_table_privilege(oid,'DELETE')=coalesce((perms->>3)::boolean,false)) from relation)
  and not exists(select 1 from relation r join pg_attribute a on a.attrelid=r.oid and a.attnum>0 and not a.attisdropped
@@ -201,6 +274,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
       JSON.stringify(functions),
       grants,
       role === "operator" || role === "combined" ? null : login,
+      role === "combined",
     ],
   );
   return result.rows[0]?.safe === true;

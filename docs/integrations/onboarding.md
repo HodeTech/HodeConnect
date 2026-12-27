@@ -1,50 +1,53 @@
-# Yeni bir HodeTech ürününü bağlama
+# Uygulama kaydı, kabul ve canlı geçiş
 
-**İlk ürün bağlantısı** [M4d kabulünü](../roadmap/phases/04d-application-access/qualification.md) bekler. [Uygulama ve Erişim Yönetimi](../roadmap/phases/04d-application-access/portal.md) mevcut personel panelinde yerelde sınandı. Yeni kapsam kapalı başlar. [İmzalı bağ kurulumu](../runbooks/private.md) tamamlandıktan sonra panelden denetim açın ve ürün sunucusunda [`pnpm mail:check --probe`](email.md) çalıştırın. Bu denetim gönderim yetkisi vermez.
+Şablon ve çeviri kontrollerini yönetilen içerik kullanıyorsanız uygulayın. Şablonsuz yolu ayrı sınayın. Özel ağ, yetki, teslimat ve geri alma kanıtlarını her bağlantı için doğrulayın.
 
-[E-posta entegrasyonundaki](email.md) `pnpm mail:check` ile ilk gönderimden önce kapsam ve yayın seçimini doğrulayın. Test ve canlı anahtarları ayrı tutun.
+[Standart](README.md) · [Teknik uygulama](product.md) · [Teslim formu](template.md)
 
-**Kapsam.** Bu rehber yerel geliştirmeden kontrollü açılışa kadar ekiplerin devir noktalarını tanımlar. Bugün yalnızca geliştirme ortamı ve `sink` ile başlayın. [Uygulanan API](../integration.md) altı işlem sunuyor. Marka ve temel ürün kaydı operatöre aittir. Geliştirme ortamındaki `sink` için ayrı `templates.manage` yetkisiyle [şablon yönetimi](template-library.md) kullanılabilir.
+Her uygulama ve ortam ayrı bir kapsamdır. HodeConnect’e birden fazla servis bağlanacaksa her servis için veri sahibi, işlem hakları, kimlik, durdurma yetkisi ve olay sorumlusu belirle. Ortak marka kullanılması kapsamların anahtarlarını veya alıcı verilerini paylaşma izni vermez.
 
-**Özel bağlantı.** [Kurulum](../runbooks/private.md) sırasında uygulama sertifikasının parmak izi ile sunucu anahtarı aynı kapsama bağlanır. Ortam, marka ve gönderici bilgisini HTTP başlıklarıyla değiştirmeyin. 429 yanıtında `Retry-After` süresini bekleyin. [İşleme göre tekrar kurallarını](../application-api.md) uygulayın. Rota durduğunda 202 alan iş kuyrukta bekleyebilir. Gönderim ayrıldıktan sonra yeni bir engel veya çelişkili kanıt gelirse iş inceleme için belirsiz kalabilir. Durumu ve olayları izleyin. Belgelenen süreyi aşan bir iş için yeni bir anahtar üretmeyin.
+## 1. Uygunluk kararı
 
-## 1. Ürün sahibinin teslim edeceği bilgiler
+`GET /v2/capabilities` yanıtında `apiVersion: 2` ve beklediğiniz tam kapsamı doğrulayın. Aynı işin tüm denemelerinde kapsamı, anahtarı ve özgün gövdeyi koruyun. Reddedilen isteği başka bir içerik kaynağıyla kendiliğinden yeniden göndermeyin.
 
-Her amaç için [M0 karar kaydına](../roadmap/phases/00-scope/README.md) aşağıdaki bilgileri ekleyin. Örnekleri sentetik tutun. Gerçek hedef adresi, kullanıcı kaydı, parola ve sağlayıcı anahtarı koymayın.
+### REST v2
 
-| Alan | Örnek karar |
+| İhtiyaç | Uygulanacak yol |
 | --- | --- |
-| Sahip, işlem ve geri dönüş | Nöbetçi ekibi, izleme durumu değiştiğinde tek uyarı, e-posta kesilince bağımsız kanal |
-| Kapsam ve erişim | `hodetech / uptimefinch / notifier / development`. Yazıcı ve olay okuyucu ayrı. Faturalama veya kimlik gönderme izni yok. |
-| Uygunluk | Ürün olayın değiştiğini, alıcının yetkisini, aboneliğini ve dilini belirler. Her alıcı ve durum geçişi ayrı niyet. |
-| İçerik ve gizlilik | `alerts / monitor-change / 1`, `tr-TR` veya `en-US`. Görünen denetim adı, durum ve opak olay kodu. Müşteri listesi, erişim URL’si veya tanılama çıktısı eklenmez. |
-| Trafik ve süre | Beklenen pik, aylık hacim, alıcı sınırı, son geçerlilik, kritik sınıf, bütçe sahibi ve olay gecikmesi. Canlı limit için M0 onayı gerekir. |
-| Marka | Onaylı görünen ad, alan adı sahipliği, gönderici ve yanıt hedefi, güvenli bağlantılar, iki dilde metin, alternatif metin ve geri çekme sorumlusu |
+| Uygulama zaten konu ve metin veya HTML üretiyor | [Şablonsuz içerik](v2.md#şablonsuz-gönderim-ve-takip). `messages.write` kimliğinin keşfinde `content` listesinde `direct` olmalı. Ürün metni, bağlantıları, dili, alıcı iznini ve kişiselleştirmeyi doğrular |
+| Metni ve çevirileri HodeConnect’te yönetmek | [Stüdyo veya şablon API’si](template-library.md#v2-şablon-yönetimi). Yazıcının keşfinde `template` gerekir. Yönetim işlemlerini ayrı `templates.manage` kimliğiyle yapın. Tek dil yeterlidir |
+| Yeni iş tipi veya değişken | Hazır gövdede ürün kendi modelini yönetir. Yönetilen içerikte yeni bir anahtar veya sözleşme sürümü tanımlayın. Gönderen sınıfı ve profil izinleriyle eşleştirin |
+| Zamanlama, kopya, yanıt adresi veya dosya | `GET /v2/capabilities` ile `schedule`, `copies`, seçili göndericinin `replyProfiles` ve `assets` alanlarını denetleyin. Dosya yolu yalnız yetkili yerel deneme ortamındadır. SES’te ek veya satır içi dosya kullanmayın |
 
-## 2. Gerekli geliştirmeyi seçin
+Önce bağlantı türünü doğrulayın. [Yalnız yönetim kurulumu](../runbooks/private.md#m4e-17--product-activation) uygulama taslağı kaydedebilir. Bu kurulumda ürün API’si açılmaz. Ürün dağıtımında sentetik `sink` veya ayrıca onaylanmış `ses-production` yolu kullanılır. İsteğin içinde sağlayıcı seçilmez.
 
-- **Var olan içerik ve aynı anlam.** Platform ayrı servis kaydı, rota, yetki ve ortam anahtarı oluşturur. Mevcut örneği ve sözleşmeyi kullanın. Başka ürünün yetkisini veya kullanıcılarını kopyalamayın.
-- **Yalnızca marka farklı.** [Katalog denemesindeki](catalog.md) gibi uygulamaya ait ad, renk, metin işareti, alan adı ve izinleri tanımlayın. Statik logo ve ilk ürünün içerik onayı [M2c](../roadmap/phases/02c-catalog/README.md) kapsamındadır. İstemciye HTML veya marka adresi parametresi eklemeyin.
-- **Yeni anlam, değişken veya dil.** Ürün ve içerik sahibi örnekleri hazırlar. Platform sürümlü şema, keşif, olumlu ve olumsuz istekler, iki çıktı, süre, uyumluluk ve geri çekme testi ekler. Örneğin ücret gerektiren hatırlatmada v2’ye tutar eklenemez.
-- **Yeni altyapı özelliği.** Ek, pazarlama, müşteri yanıtı, webhook veya farklı bölge gereksinimini ayrı güven ve veri incelemesine taşıyın. [Senaryolar](../scenarios.md) hangi fazın sahibi olduğunu gösterir.
+Canlı gönderici adresleri önceden doğrulanır. Aynı profilde birden çok adres varsa seçim kuralını uygulamada belirleyin. İşletme kotası isteğe bağlıdır. Kapalıysa da teknik kapasite, sağlayıcı sınırları ve maliyet izleme devam eder.
 
-## 3. Sunucu ve istemci adımları
+## 2. İki ekip arasında teslim
 
-1. [Pilot kayıt örneğini](../pilot.md) yalnızca gereken gönderici ve izinlerle oluşturun. Proje, servis ve ortam kimliklerini kalıcı tutun. Anahtarın doğrulayıcısını sunucuda, anahtarı ürünün gizli değer yönetiminde saklayın. Ürün tarayıcısına ve uygulama loglarına taşımayın.
-2. `GET /v1/capabilities` üzerinden kuruluş, proje, servis, ortam, izin, anahtar bitişi, doğru gönderen, anahtar, sürüm ve dili doğrulayın. Uyumsuzlukta yeni gönderimi durdurun. Her çağrıda beklenen kapsamı `X-HodeConnect-Expected-Scope` ile doğrulayın. `GET /v1/templates` ile sahipliği, değişkenleri ve kopya izinlerini kontrol edin.
-3. Ürün verisi ve gönderim niyetini aynı işlemde kaydedin. Gövdeyi ve anahtarı ilk denemede sabitleyin. [Çalışan istemci](../../scripts/example.mjs) ile `pnpm demo:catalog uptimefinch` açıkken ikinci terminalde önce bu sürecin yazdığı `export HC_EXPECTED_SCOPE=… HC_TOKEN_FILE=…` satırını, sonra `node scripts/example.mjs incident` komutunu çalıştırın. Dosyanın içeriğini kopyalamayın. Oturum sonunda `unset HC_TOKEN_FILE HC_EXPECTED_SCOPE` çalıştırın. Örnek yalnızca yerel demo kaydını sınar. Kısa beklemelerde en çok iki kez yeniden dener. Beş saniyeden uzun bekleme önerisinde erken tekrar yapmadan durur.
-4. Aynı bağlantıda da `429` ve `503` yanıtlarının JSON hata kodunu ve varsa `Retry-After` değerini okuyun. `202` sonrasında mesaj kimliği ve sürümünü saklayın. Bağlantı koptuğunda aynı anahtar ve aynı içerikle sorgulayın. `409` durumunda sebebi kontrol edin. `429` ve `503` için `Retry-After` ve son tarihi gözetin. `unknown` için operasyon incelemesi başlatın. Alıcıya doğrudan ikinci gönderim yapmayın.
-5. [Olay tüketicisini](events.md) ayrı anahtarla kurun. Yerel etki ile imleci aynı işlemde saklayın. `410` sonrasında açık işleri aynı kapsamda `messages.read` yetkili bir durum okuyucusuyla uzlaştırın. Yalnız `events.read` yetkisiyle durum sorgusu `403` alır. Teslimattan kimlik doğrulama veya ödeme sonucu çıkarmayın.
-6. Destek kaydına ortam, zaman aralığı, HTTP sonucu ve HodeConnect’in ürettiği `X-Request-Id` bilgisini kısıtlı erişimle ekleyin. [Operasyon](../runbooks/observability.md) izi bu kayıtla arar. Ürün anahtarı ölçüm okuma yetkisi sağlamaz.
+| Kim | Ne hazırlar? | Ne doğrulanır? |
+| --- | --- | --- |
+| Uygulama sahibi | Kapsam, teknik sorumlu, vardiya, bildirim amacı, veri sınıfı, alıcı kaynağı, tercih ve iptal politikası | Başka sistemin aynı bildirimi üretmediği ve mevcut akışın hangi anda kesileceği |
+| İçerik sorumlusu | Uygulamanın desteklediği her dilde metin, hedef, bağlantı, marka ve içerik sürümü | Konu, HTML, düz metin, erişilebilirlik, mobil görünüm ve kişisel veri sınırları |
+| Uygulama altyapısı ve platform | [Özel ağ ve mTLS](network.md), işçi başına dosya yolları, kapsam, çevrimiçi iptal ve yenileme | İşçi ağından doğru hizmete ulaşım, başka kapsamın reddi, yenileme ve kimlik iptali kanıtı |
+| Platform yöneticisi | Yönetim panelinde kuruluş, proje, uygulama ve ortam için kapalı kayıt. Onaylı rota, izinler ve sağlayıcı kapasitesi | Uygulanan politika, varsa katalog ve kota sürümü. Taslağın kaydedilmesi tek başına erişim sağlamaz |
+| Uygulama geliştiricisi | İş kaydı, kuyruk, istemci, alıcı eşlemesi, durum okuyucu, olay tüketimi, özellik anahtarı | Aynı niyetin tekrarı, kesintiden dönüş, iptal ve yeni nesil kurtarması |
+| Operasyon ve maliyet sorumlusu | Ortalama ve tepe alıcı sayısı, kapasite, bütçe, bekleme hedefleri, bakım ve geri dönüş yolu | Kopyalar dahil maliyet, [alarmlar](observability.md), sorumlu ve bağımsız bildirim kanalı |
 
-## 4. Kabul ve geri dönüş
+Tam kapsam `organization/project/application/environment` düzenindedir. `messages.write` yazıcıya, `events.read` olay tüketicisine, `messages.read` durum ve kurtarma işçisine, `messages.cancel` yalnız ihtiyaç varsa iptal işçisine verilir. Özel ürün kurulumunda her anahtar tek hak taşır. Şablon yönetim kimliğini gönderim işçisine yüklemeyin. Üretim sırlarını kaynak depoya, form metnine veya sohbetlere ekleme.
 
-| Denetim | Beklenen kanıt |
-| --- | --- |
-| Pozitif ve ters yetki | Bir uygulama yalnız yetkili profilini keşfeder. Komşunun adresini, kapsamını, şablonunu, mesajını veya imlecini kullanamaz. Aynı markanın iki ortamı farklı anahtarlarla çalışır. |
-| İçerik | İki dilde konu, HTML ve düz metin onaylı. Metin taşması, resimsiz görünüm, erişilebilirlik, hedef doğrulaması ve kaçış sınanmış. Eksik sürüm gönderimi engeller. |
-| Tekrarlama ve kesinti | Eşzamanlı istek tek kimlik verir. İptal, son tarih, işçi kaybı, geç kanıt ve imleç toparlanması ürün kaydıyla karşılaştırılır. |
-| Operasyon | Özel uyarı kanalı, ana ve yedek sorumlu, izin değişikliği, kota, alarm ve ilgili tek servisi durdurma tatbikatı kayıtlı. |
-| Geçiş | Önceki gönderim sahibini kapatın. Tek onaylı sınıfı düşük hacimle başlatın. Hata artarsa üreticiyi ve ilgili kapsamı durdurun, bekleyenleri uzlaştırın. Eski yolu yalnızca yeni ve sahipliği doğrulanmış niyetler için açın. |
+## 3. Doğrulama ve açma sırası
 
-Kontrol sonuçlarını ilgili faz kaydında sürüm, tarih, test ortamı, sahibi ve kalan risklerle saklayın. [M2c](../roadmap/phases/02c-catalog/README.md), [M3](../roadmap/phases/03-ses/README.md) ve [M4](../roadmap/phases/04-rollout/README.md) kapanmadan yerel test canlı bağlantı izni vermez.
+1. **Yerel geliştirme** · [Sentetik örnekle](email.md) ve iki istemcili mTLS provasıyla başla. Ardından uygulamanın gerçek iş katmanını test et. İki işçi, kesinti, süresi dolan iş, izinsiz kapsam, kapalı şablon, hatalı alan, hız sınırı, iptal ve olay tekrarı için sonuçları kaydet. Bu adımda dışarıya posta gitmez.
+2. **Kapalı kurulum** · Yönetici [panelde](../runbooks/staff.md) kapsamı, ortamı, sorumluyu, her profil için gönderenleri ve gerekli işlemleri kaydeder. Önerilen kapasite, etkin kota ve sağlayıcı tahsisini ayrı inceler. Platform ekibi [imzalı kurulumu](../runbooks/product-release.md) ve ağ atamalarını doğrular. Taslak kaydetmek kimlik üretmez.
+3. **Özel bağlantı** · İş yükünün gerçek çalışma ortamından doğru ad, sertifika ve beklenen kapsamla bağlan. `check` kipinde keşfi ve her gerekli kimlik için [panel denetimini](network.md) tamamla. Her işlem kimliğinin dosyalarını ilgili iş yüküne teslim et. Anahtarları panel veya destek mesajından taşıma. Rolü sırf test için genişletme. Keşif ve denetim sonucu mesaj kabulü sağlamaz.
+4. **Hedef ortam** · Platform gönderici, yanıt politikası, varsa şablon izni, sağlayıcı kapasitesi, etkin kota kuralları, geri bildirim, durdurma, arşiv, geri yükleme ve izleme kanıtlarını doğrular. Şablonsuz mesajın içeriğini uygulama sahibi değerlendirir. Yayın sorumlusu `active` erişim kararını ayrıca verir. Bu aşamada uygulamanın yeni gönderim bayrağı henüz kapalıdır.
+5. **Gönderimsiz doğrulama** · Etkin bağdan sonra her kimlikle keşfi tekrarla. [Bağ yenilemesini](network.md#6-yenileme-iptal-ve-tanı) sına. Duraklatılmış kapsamda `POST /v2/messages/validate` geçerli bir istek için bile `503` döndürür. Bekleyen işleri uzlaştır, kapsamı işletim onayıyla aç ve ürünün gönderim işçisini kapalı tut. Her biçimi sentetik veriyle, `Idempotency-Key` olmadan doğrula. [Uyumluluk denemesini](compatibility.md) kaydet. Gerekliyse [abonelik kanıtını](subscriptions.md) ayrı sağlayıcı kabulünde doğrula.
+6. **Kontrollü ilk akış** · İş sahibi izinli alıcı grubunu, başlangıç ve bitiş koşullarını, durdurma eşiğini ve gözlem süresini kaydeder. Önceki akışı yeni işler için kapat. Sınırdaki bekleyen işleri gönderen sistemleriyle eşleştir. Yalnız onaylanan adresler ve sayıyla bir kez aç. Sorunda ürün kuyruğunu durdur, kapsamı duraklat ve geri bildirimi izlemeyi sürdür.
+7. **Kapsam artırma** · Niyet, tüm alıcı kimlikleri, durum, olaylar, ikincil işlemler ve maliyet kayıtlarını karşılaştır. [Kullanım ekranında](v2.md#panelde-kullanım-takibi-ve-kota) uygulama, dönem ve içerik türünü ayrı kontrol et. Kimlik veya şablon uyuşmazlığı, çift gönderim, çözülemeyen sonuç, izin kaybı veya geri bildirim kesintisinde kapsamı genişletme.
+
+## 4. Geri alma ve değişiklik yönetimi
+
+Yeni işleri durdur. İzin varsa durum, iptal ve olay okumalarını sürdür. Yetki olayı söz konusuysa platformdan erişimin durdurulmasını iste. Önceki göndericiye yalnız yeni ve sahipliği kesin niyetler aktarılabilir. Kabulü belirsiz veya teslim edilmiş mesajı yeniden oluşturma. [Kesinti prosedürünü](operations.md) uygula.
+
+Kapsam, şablon, kimlik, gönderen, ağ veya veri işleme değiştiğinde ilgili testleri tekrarla. Ortam başına sürüm, tarih, sorumlu, onay, eksik kanıt ve geri alma kararını [teslim formuna](template.md) işle. Açılış onayını başka ortama veya yeni iş amacına taşıma.

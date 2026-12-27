@@ -1,3 +1,7 @@
+const pin = (key) =>
+  createHash("sha256")
+    .update(key.publicKey.export({ type: "spki", format: "der" }))
+    .digest("hex");
 // Invoked exclusively against the throwaway cluster in local.mjs.
 import { archive } from "../dist/src/staff/archive.js";
 import { synchronize } from "../dist/src/staff/sync.js";
@@ -13,8 +17,10 @@ import {
   provenance,
   receipt,
 } from "./pull.mjs";
+import { productFixture } from "./product-fixture.mjs";
 import { reinstate } from "./reinstate.mjs";
-import { deploy, bundle, authorize } from "./deploy.mjs";
+import { enrollOwner } from "./enroll.mjs";
+import { deploy, bundle, authorize, transaction } from "./deploy.mjs";
 import { fingerprint } from "../dist/src/platform/plan.js";
 import {
   mkdtempSync,
@@ -42,13 +48,13 @@ function atomicMarker() {
 export async function deployCheck(admin, syncURL, archiveURL) {
   await admin.query("create database stage");
   await admin.query("grant create on database stage to hm_migrator");
-  const db = async () => {
+  const db = async (database = "stage") => {
     const c = new Client({
       ...admin.options,
-      database: "stage",
+      database,
       connectionString: admin.options.connectionString.replace(
         /\/postgres$/,
-        "/stage",
+        "/" + database,
       ),
     });
     await c.connect();
@@ -84,7 +90,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       secretsVersion: 1,
       route: "sink",
       database: "stage",
-      schema: { service: 11, staff: 4 },
+      schema: { service: 13, staff: 4 },
     };
     const pair = {
       operator: generateKeyPairSync("ed25519"),
@@ -611,7 +617,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
       "synthetic",
       "observe",
     ]);
-    assert.equal(await ledger(), 15);
+    assert.equal(await ledger(), 17);
     assert.equal(
       (
         await a.query(
@@ -643,7 +649,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     await run(ticket(7, two, one));
     await assert.rejects(run(ticket(8, one, two)), /held/);
     await run(ticket(8, one, two, "rollback"));
-    assert.equal(await ledger(), 15);
+    assert.equal(await ledger(), 17);
     const three = fingerprint("three"),
       four = fingerprint("four");
     await run(ticket(9, three, one));
@@ -667,6 +673,18 @@ export async function deployCheck(admin, syncURL, archiveURL) {
     await assert.rejects(run(ticket(12, fingerprint("six"), four)), /held/);
     assert.deepEqual(phases, []);
     await recoverOwner(a, directory, plan, pair.owner);
+    await admin.query("create database fleet");
+    await admin.query("grant create on database fleet to hm_migrator");
+    const fleet = await db("fleet");
+    const sync = new Pool({
+      connectionString: syncURL.replace(/\/postgres$/, "/fleet"),
+    });
+    try {
+      await productRecovery(fleet, sync, plan, pair, ticket, trust);
+    } finally {
+      await sync.end();
+      await fleet.end();
+    }
     console.log(
       "Verified owner lock, interrupted migration, stale promotion, incompatible ledger and compatible rollback",
     );
@@ -681,10 +699,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
 // Use the same non-superuser migration role as the controller.
 async function recoverOwner(db, directory, stage, release) {
   const recovery = generateKeyPairSync("ed25519");
-  const pin = (key) =>
-    createHash("sha256")
-      .update(key.publicKey.export({ type: "spki", format: "der" }))
-      .digest("hex");
+
   const plan = {
     ...stage,
     generation: randomUUID(),
@@ -696,15 +711,11 @@ async function recoverOwner(db, directory, stage, release) {
       recoveryKey: pin(recovery),
     },
   };
-  const recover = (generation) =>
-    db.query(
-      readFileSync("db/staff/recover.sql", "utf8")
-        .replaceAll(":'sequence_floor'", "9999")
-        .replaceAll(":'new_generation'", "'" + generation + "'")
-        .replaceAll(":'ticket'", "'LAB-116'"),
-    );
-  await recover(plan.generation);
-  await assert.rejects(recover(randomUUID()), /Recovery already in progress/);
+  await suspend(db, plan.generation);
+  await assert.rejects(
+    suspend(db, randomUUID()),
+    /Recovery already in progress/,
+  );
   await db.query("rollback");
   const { rows } =
     await db.query(`select p.subject,e.operation from staff.event e join staff.person p on p.id::text=e.target
@@ -788,5 +799,195 @@ async function recoverOwner(db, directory, stage, release) {
     ).rowCount,
     1,
   );
+  const product = "sample/test/news/staging",
+    enroll = () =>
+      transaction(db, () => enrollOwner(db, plan, [product], randomUUID()));
+  await assert.rejects(enroll(), /eligibility/);
+  await db.query(
+    "insert into staff.eligible select $1,id from staff.person where subject='a' and issuer=$2",
+    [product, plan.issuer],
+  );
+  const observe = () => transaction(db, () => enrollOwner(db, plan, [product]));
+  await assert.rejects(observe(), /Missing product membership/);
+  await enroll();
+  await enroll();
+  await observe();
+  assert.equal(
+    (
+      await db.query(
+        "select 1 from staff.event where action='enroll_product' and scope=$1",
+        [product],
+      )
+    ).rowCount,
+    1,
+  );
+  await db.query("delete from staff.eligible where scope=$1", [product]);
+  await assert.rejects(observe(), /Reconcile existing/);
+  await db.query(
+    "insert into staff.eligible select scope,person from staff.member where scope=$1",
+    [product],
+  );
+  await db.query(
+    "update staff.member set status='suspended',revision=revision+1 where scope=$1",
+    [product],
+  );
+  await assert.rejects(enroll(), /Reconcile existing/);
   console.log("Verified signed single-owner recovery into read-only mode");
+}
+
+function suspend(db, generation) {
+  return db.query(
+    readFileSync("db/staff/recover.sql", "utf8")
+      .replaceAll(":'sequence_floor'", "9999")
+      .replaceAll(":'new_generation'", "'" + generation + "'")
+      .replaceAll(":'ticket'", "'LAB-116'"),
+  );
+}
+
+// Production-shaped plans on a fresh disposable database, no network or SES.
+async function productRecovery(db, directory, stage, pair, ticket, trust) {
+  const management = {
+    ...stage,
+    environment: "production",
+    placement: "single",
+    database: "fleet",
+    route: "management",
+    registry: fingerprint([]),
+    generation: randomUUID(),
+    scopes: ["sample/project/management/production"],
+    onboarding: { second: 1, day: 2, monthlyMicros: 3 },
+    solo: {
+      ownerId: 7,
+      adminSubject: fingerprint({ issuer: stage.issuer, sub: "a" }),
+      releaseKey: pin(pair.owner),
+      recoveryKey: pin(pair.reviewer),
+    },
+  };
+  const { products, scope } = productFixture(management);
+  const root = { ...management, products: fingerprint(products) };
+  const scopes = [management.scopes[0], scope];
+  const sync = (plan, sequence, visible) =>
+    synchronize(
+      directory,
+      { ...plan, scopes: visible },
+      {
+        issuer: plan.issuer,
+        generation: plan.generation,
+        sequence,
+        reason: "LAB-119",
+        at: new Date(Date.now() - 100).toISOString(),
+        people: [{ sub: "a", label: "owner", factor: 1, scopes: visible }],
+        ...(sequence === 1 && { setup: [{ scope: scopes[0], admins: ["a"] }] }),
+      },
+    );
+  const phases = [];
+  const run = (plan, seq, kind = "forward") => {
+    const d = {
+      ...ticket(seq, plan.image, seq === 1 ? null : plan.image, kind),
+      policy: "hc-owner-v1",
+      stage: fingerprint("staged"),
+      plan: fingerprint(plan),
+      ...(plan.products && { products: plan.products }),
+    };
+    return deploy(
+      db,
+      plan,
+      d,
+      trust(d),
+      async (phase, _d, _plan, group) => {
+        phases.push(phase);
+        if (phase === "directory")
+          await sync(plan, seq, group ? scopes : plan.scopes);
+      },
+      plan.products ? products : undefined,
+    );
+  };
+  await assert.rejects(run(root, 1), /held/);
+  await run(management, 1);
+  phases.length = 0;
+  await run(root, 2);
+  assert.deepEqual(phases, [
+    "preflight",
+    "freeze",
+    "verify",
+    "api",
+    "feedback",
+    "paused",
+    "directory",
+    "panel",
+    "readonly",
+    "observe",
+  ]);
+  phases.length = 0;
+  await assert.rejects(run(root, 3), /held/);
+  // Prior image and revision match, but that decision had no product inventory.
+  await assert.rejects(run(root, 3, "rollback"), /held/);
+  assert.deepEqual(phases, []);
+  const restored = { ...root, generation: randomUUID() };
+  await suspend(db, restored.generation);
+  const { rows } = await db.query(
+    "select scope, operation as suspension from staff.event where action='recovery_suspend' order by scope",
+  );
+  assert.deepEqual(
+    rows.map((x) => x.scope),
+    scopes,
+  );
+  const decision = {
+    policy: "hc-recover-owner-v1",
+    plan: fingerprint(restored),
+    generation: restored.generation,
+    suspension: rows[0].suspension,
+    products: [rows[1]],
+    factor: 1,
+    ticket: "LAB-120",
+    issued: new Date(Date.now() - 1000).toISOString(),
+    expires: new Date(Date.now() + 300000).toISOString(),
+  };
+  const resume = (d = decision) =>
+    reinstate(
+      db,
+      restored,
+      d,
+      pair.reviewer.publicKey.export({ type: "spki", format: "pem" }),
+      sign(
+        null,
+        Buffer.from(canonicalize(d)),
+        pair.reviewer.privateKey,
+      ).toString("base64url"),
+      products,
+    );
+  await sync(restored, 10000, management.scopes);
+  await assert.rejects(resume(), /Recovery held/);
+  await sync(restored, 10001, scopes);
+  const { products: _omitted, ...partial } = decision;
+  await assert.rejects(resume(partial), /Recovery held/);
+  await assert.rejects(
+    resume({
+      ...decision,
+      products: [{ scope, suspension: rows[0].suspension }],
+    }),
+    /Recovery held/,
+  );
+  assert.equal(
+    (
+      await db.query(
+        "select from staff.install where locked and readonly and not exists(select from staff.member where status='active')",
+      )
+    ).rowCount,
+    1,
+  );
+  await resume();
+  await assert.rejects(resume(), /Recovery held/);
+  const opened = await db.query(
+    `select m.scope from staff.member m join staff.event e using(scope) cross join staff.install i
+    where not i.locked and i.readonly and m.status='active' and e.action='reinstate' and e.details->>'decision'=$1 order by m.scope`,
+    [fingerprint(decision)],
+  );
+  assert.deepEqual(
+    opened.rows.map((x) => x.scope),
+    scopes,
+  );
+  console.log(
+    "Verified paused product installation and atomic owner recovery across all scopes",
+  );
 }

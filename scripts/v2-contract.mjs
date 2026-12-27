@@ -1,0 +1,629 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { z } from "zod";
+import { parse } from "yaml";
+import { request } from "../dist/src/messaging/submission.js";
+import { origins } from "../dist/src/delivery/unsubscribe.js";
+import { actions, asset, catalogQuery } from "../dist/src/messaging/library.js";
+import { definition, direct } from "../dist/src/messaging/content.js";
+const meta = JSON.parse(readFileSync("contracts/v2.console.json", "utf8"));
+const shared = parse(readFileSync("contracts/openapi.yaml", "utf8")).components;
+const schema = (s) => {
+  const out = z.toJSONSchema(s, { io: "input", unrepresentable: "any" });
+  delete out.$schema;
+  return out;
+};
+const ref = (name) => ({ $ref: "#/components/schemas/" + name });
+const object = (properties, optional = {}) => ({
+  type: "object",
+  additionalProperties: false,
+  required: Object.keys(properties),
+  properties: { ...properties, ...optional },
+});
+const str = { type: "string" },
+  number = { type: "integer", minimum: 1 },
+  array = (items) => ({ type: "array", items });
+const json = (s) => ({ content: { "application/json": { schema: s } } });
+const submission = schema(request);
+submission.description =
+  "The service also validates IDNA, BCP 47, byte limits, recipient uniqueness and policy. At most 128 recipients across all lists and 2 MiB aggregate sealed input. Timestamps use UTC seconds within 90 days of admission. Supply expiresAt unless discovery reports validitySeconds.";
+for (const [field, description] of Object.entries({
+  sender:
+    "Choose an authorized profile and, when needed, an address from capabilities.",
+  to: "Required destinations. Each receives an independently tracked envelope.",
+  cc: "Visible copies require shared visibility and copy permission.",
+  bcc: "Blind copies require shared visibility and copy permission.",
+  visibility: "Individual by default. Shared exposes To and CC to recipients.",
+  replyTo: "Reply profile configured for the selected sender.",
+  sendAt: "UTC second. Requires scheduling permission.",
+  expiresAt: "Exclusive UTC deadline. No retries extend it.",
+  classification:
+    "Optional approved key and version pair from capabilities.classifications for direct content only.",
+  unsubscribe:
+    "Optional one-click POST. A single individual envelope and a listed HTTPS origin are required.",
+  content: "Application-supplied subject with text, HTML or both.",
+  template:
+    "Published contract with matching variables. Mutually exclusive with content.",
+  attachments:
+    "Scoped ready files. Only the qualified development sink accepts these.",
+  labels: "Non-sensitive short dimensions.",
+  reference:
+    "Opaque application reference. Keep addresses and content out of this field.",
+  channel: "Email is the only active channel.",
+}))
+  submission.properties[field].description = description;
+submission.examples = [
+  {
+    to: [{ address: "reader@example.org" }],
+    content: { subject: "Report", text: "Ready" },
+  },
+  {
+    to: [{ address: "reader@example.org" }],
+    content: {
+      subject: "Rapor hazır",
+      text: "Raporunuzu uygulamada açabilirsiniz.",
+    },
+    classification: { key: "report", version: "2" },
+    unsubscribe: {
+      url: "https://example.org/out/opaque-token",
+      oneClick: true,
+    },
+  },
+];
+submission.oneOf = [{ required: ["content"] }, { required: ["template"] }];
+submission.properties.content.anyOf = [
+  { required: ["text"] },
+  { required: ["html"] },
+];
+submission.allOf = [
+  { if: { required: ["classification"] }, then: { required: ["content"] } },
+  {
+    if: { required: ["unsubscribe"] },
+    then: {
+      properties: { to: { maxItems: 1 }, visibility: { const: "individual" } },
+      not: { anyOf: [{ required: ["cc"] }, { required: ["bcc"] }] },
+    },
+  },
+  {
+    if: { anyOf: [{ required: ["cc"] }, { required: ["bcc"] }] },
+    then: {
+      properties: { visibility: { const: "shared" } },
+      required: ["visibility"],
+    },
+  },
+];
+const key = {
+  ...shared.parameters.IdempotencyKey,
+  description:
+    "Opaque per-intent key. Reuse the original key and body only within the retentionDays window reported by capabilities.",
+};
+const scope = {
+  name: "X-HodeConnect-Expected-Scope",
+  in: "header",
+  required: true,
+  schema: shared.schemas.Scope,
+};
+const slug = submission.properties.template.properties.key;
+const subId = { type: "string", pattern: "^sub_[a-zA-Z0-9_-]{24}$" };
+const language = {
+  type: "string",
+  maxLength: 255,
+  pattern: "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
+};
+const selection = {
+  oneOf: [
+    object(
+      {
+        mode: { const: "direct" },
+        senderProfile: slug,
+        policyRevision: number,
+      },
+      { resolvedLocale: language },
+    ),
+    object({
+      mode: { const: "template" },
+      senderProfile: slug,
+      policyRevision: number,
+      key: slug,
+      contractVersion: number,
+      contentVersion: number,
+      requestedLocale: language,
+      resolvedLocale: language,
+    }),
+  ],
+};
+const receipt = object({
+  id: subId,
+  acceptedAt: shared.schemas.Time,
+  expiresAt: shared.schemas.Time,
+  selection: ref("Selection"),
+  recipients: {
+    ...array(
+      object({
+        role: { enum: ["to", "cc", "bcc"] },
+        index: { type: "integer", minimum: 0 },
+        messageId: shared.schemas.MessageId,
+        state: { enum: ["scheduled", "queued", "suppressed"] },
+        revision: { const: 1 },
+      }),
+    ),
+    minItems: 1,
+  },
+});
+const cancellation = {
+  ...object({ cancelled: { const: true } }),
+  additionalProperties: false,
+};
+const boolean = { type: "boolean" };
+const queryFields = schema(catalogQuery).properties;
+queryFields.after.pattern =
+  "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$";
+const catalog = object(
+  {
+    scope: shared.schemas.Scope,
+    templates: array(
+      object(
+        {
+          key: slug,
+          contractVersion: number,
+          contentVersion: number,
+          revision: number,
+          action: { const: "publish" },
+          name: str,
+          class: { enum: ["identity", "notification", "transactional"] },
+          variables: { type: "object" },
+          locales: array(language),
+          defaultLocale: language,
+        },
+        {
+          profiles: array(slug),
+          fallbacks: { type: "object", additionalProperties: array(str) },
+        },
+      ),
+    ),
+    more: boolean,
+  },
+  { nextCursor: queryFields.after },
+);
+const common = ref;
+const managed = structuredClone(catalog);
+const summary = managed.properties.templates.items;
+summary.properties.action = {
+  enum: ["draft", "publish", "disable", "archive"],
+};
+summary.properties.publishedVersion = { oneOf: [number, { type: "null" }] };
+summary.required.push("publishedVersion");
+const stamp = { type: "string", format: "date-time" };
+const preview = schema(direct);
+preview.required.push("locale");
+preview.anyOf = [{ required: ["text"] }, { required: ["html"] }];
+const library = {
+  oneOf: [
+    managed,
+    preview,
+    object({
+      history: array(
+        object({
+          revision: number,
+          content: number,
+          actor: str,
+          action: summary.properties.action,
+          recorded: stamp,
+        }),
+      ),
+      more: boolean,
+    }),
+    object({ definition: ref("Design") }),
+    object({
+      key: slug,
+      contractVersion: number,
+      contentVersion: number,
+      revision: number,
+      action: summary.properties.action,
+    }),
+  ],
+};
+const errors =
+  "bad_request unauthenticated forbidden missing cursor_expired conflict too_late oversized unsupported_media invalid_message quota_exceeded quota_request_too_large sender_unavailable template_unavailable invalid_asset asset_unavailable locale_unavailable contract_changed cancelled throttled unavailable".split(
+    " ",
+  );
+const data = {
+  openapi: "3.1.0",
+  info: {
+    title: "HodeConnect email",
+    version: "2.0.0",
+    description:
+      "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB).",
+  },
+  security: [{ bearer: [], clientCertificate: [] }],
+  components: {
+    securitySchemes: {
+      bearer: { type: "http", scheme: "bearer" },
+      clientCertificate: { type: "mutualTLS" },
+    },
+    headers: {
+      RequestId: {
+        description:
+          "Opaque identifier of this HTTP request. Matches requestId in an error response.",
+        required: true,
+        schema: str,
+      },
+    },
+    schemas: {
+      Submission: submission,
+      Receipt: receipt,
+      Selection: selection,
+      Catalog: catalog,
+      Intent: { ...object({ key: key.schema }), additionalProperties: false },
+      Problem: {
+        ...object({ code: { enum: errors }, requestId: str }, { field: str }),
+        additionalProperties: false,
+      },
+      TemplateResult: library,
+      TemplateCommand: schema(actions),
+      Asset: {
+        ...schema(asset),
+        description:
+          "Development sink only. The full base64 JSON body must fit 32 KiB. Match filename extension and signature to the media type. Expiry must be in the future and at most 90 days away.",
+      },
+      Design: {
+        ...schema(definition),
+        description:
+          "Maximum variable depth 5. Require unconditional fields, guard optional paths, use existing translations for fallback targets and static attribute-free markup for managed HTML. Preview excludes recipients and attachments.",
+      },
+    },
+  },
+  paths: {},
+};
+// Inline the shared response components for offline consumers.
+function bundle(name) {
+  if (Object.hasOwn(data.components.schemas, name)) return;
+  const entry = shared.schemas[name];
+  if (!entry) throw new Error("Missing response " + name);
+  data.components.schemas[name] = entry;
+  for (const [, child] of JSON.stringify(entry).matchAll(
+    /#\/components\/schemas\/(\w+)/g,
+  ))
+    bundle(child);
+}
+bundle("Message");
+bundle("EventPage");
+const translations = data.components.schemas.Design.properties.translations;
+translations.minProperties = 1;
+translations.propertyNames = language;
+const designFields = data.components.schemas.Design.properties;
+designFields.fallbacks.propertyNames = language;
+designFields.brand.properties.logo.pattern =
+  "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+)$";
+translations.additionalProperties.properties.blocks.items.properties.url.pattern =
+  "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+|\\{\\{[a-zA-Z][a-zA-Z0-9_.]*\\}\\})$";
+submission.properties.attachments.uniqueItems = true;
+for (const field of ["to", "cc", "bcc"])
+  submission.properties[field].uniqueItems = true;
+data.components.schemas.Asset.examples = [
+  {
+    name: "receipt.pdf",
+    type: "application/pdf",
+    data: "JVBERi0xLjQKJSVFT0YK",
+    expiresAt: "2030-01-01T00:00:00Z",
+  },
+];
+translations.additionalProperties.anyOf = ["blocks", "text", "html"].map(
+  (k) => ({ required: [k] }),
+);
+for (const operation of data.components.schemas.TemplateCommand.anyOf ??
+  data.components.schemas.TemplateCommand.oneOf) {
+  if (operation.properties.definition)
+    operation.properties.definition = ref("Design");
+  if (operation.properties.after)
+    operation.properties.after = queryFields.after;
+}
+const requestIdHeader = {
+  "X-Request-Id": { $ref: "#/components/headers/RequestId" },
+};
+function add(path, id, right, res, body, params = []) {
+  const docs = meta.operations[id];
+  const guide = docs["x-hodeconnect-console"];
+  if (guide.permission !== right)
+    throw new Error("Permission mismatch for " + id);
+  const status = id === "submit" ? 202 : 200;
+  const method = body || id === "cancel" ? "post" : "get";
+  const entry = {
+    operationId: id,
+    description: docs.description + " Gereken yetki: " + right + ".",
+    parameters: [scope, ...params],
+    responses: {
+      [status]: {
+        description: status === 202 ? "Accepted" : "OK",
+        headers: requestIdHeader,
+        ...json(res),
+      },
+      default: {
+        description: "Request error",
+        headers: {
+          ...requestIdHeader,
+          "Retry-After": {
+            description: "Minimum delay in seconds, when supplied",
+            schema: number,
+          },
+        },
+        ...json(ref("Problem")),
+      },
+    },
+  };
+  const statuses = [400, 401, 403, 404, 429, 503];
+  if (body) statuses.push(413, 415, 422);
+  if (
+    [
+      "submit",
+      "library",
+      "lookup",
+      "cancel",
+      "cancelSubmission",
+      "capabilities",
+      "validate",
+    ].includes(id) ||
+    path.endsWith("/cancel")
+  )
+    statuses.push(409);
+  if (id === "events") statuses.push(410);
+  for (const status of statuses) {
+    const description = meta.common.errors[status];
+    entry.responses[status] = { $ref: "#/components/responses/Error" + status };
+    data.components.responses ??= {};
+    data.components.responses["Error" + status] = {
+      description,
+      ...json(ref("Problem")),
+      headers: {
+        ...requestIdHeader,
+        ...(status === 401 && {
+          "WWW-Authenticate": { required: true, schema: { const: "Bearer" } },
+        }),
+        ...([429, 503].includes(status) && {
+          "Retry-After": {
+            description: "Minimum delay in seconds",
+            required: status === 429,
+            schema: number,
+          },
+        }),
+      },
+    };
+  }
+  if (id === "capabilities")
+    entry.responses[200].headers = {
+      ...requestIdHeader,
+      "X-HodeConnect-Probe": {
+        description: "UUID issued for pending and echoed on completion",
+        schema: shared.parameters.Probe.schema.oneOf[1],
+      },
+    };
+
+  if (body) entry.requestBody = { required: true, ...json(ref(body)) };
+  entry.summary = docs.summary;
+  entry["x-hodeconnect-console"] = guide;
+  data.paths["/v2/" + path] = { [method]: entry };
+}
+const query = (name, schema) => ({ in: "query", name, schema });
+const param = (name, schema = str) => ({
+  in: "path",
+  name,
+  required: true,
+  schema,
+});
+add(
+  "capabilities",
+  "capabilities",
+  "Geçerli kimlik",
+  object(
+    {
+      apiVersion: { const: 2 },
+      scope: shared.schemas.Scope,
+      credentialExpiresAt: { type: "string", format: "date-time" },
+      policyRevision: number,
+      rights: {
+        ...array({
+          enum: [
+            "messages.write",
+            "messages.read",
+            "messages.cancel",
+            "events.read",
+            "templates.manage",
+          ],
+        }),
+        minItems: 1,
+        uniqueItems: true,
+      },
+      content: array({ enum: ["direct", "template"] }),
+      senders: array(
+        object(
+          {
+            profile: slug,
+            address: { type: "string", format: "email" },
+            class: { enum: ["identity", "notification", "transactional"] },
+            replyProfiles: array(slug),
+          },
+          { name: str },
+        ),
+      ),
+      copies: boolean,
+      assets: boolean,
+      schedule: boolean,
+      retentionDays: number,
+      quota: object({
+        revision: { type: "integer", minimum: 0 },
+        mode: { enum: ["off", "warn", "enforce"] },
+      }),
+    },
+    {
+      classifications: {
+        ...array(submission.properties.classification),
+        minItems: 1,
+        maxItems: 256,
+      },
+      oneClickOrigins: schema(origins.unwrap()),
+      defaultProfile: slug,
+      defaultAddress: { type: "string", format: "email" },
+      validitySeconds: { ...number, maximum: 7776000 },
+    },
+  ),
+  undefined,
+  [
+    {
+      ...shared.parameters.Probe,
+      description:
+        "Start with pending, then repeat capabilities with the returned UUID using the same credential.",
+    },
+  ],
+);
+add("templates", "templates", "messages.write", ref("Catalog"), undefined, [
+  query("q", queryFields.q),
+  query("after", queryFields.after),
+]);
+add(
+  "templates/{key}/{contractVersion}",
+  "template",
+  "messages.write",
+  ref("Catalog"),
+  undefined,
+  [
+    param("key", slug),
+    param("contractVersion", { ...number, maximum: 2147483647 }),
+  ],
+);
+add(
+  "template-library",
+  "library",
+  "templates.manage",
+  ref("TemplateResult"),
+  "TemplateCommand",
+);
+add(
+  "assets",
+  "upload",
+  "messages.write",
+  object({
+    assetId: { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" },
+    state: { const: "quarantine" },
+    expiresAt: stamp,
+  }),
+  "Asset",
+);
+add(
+  "assets/{assetId}",
+  "assetStatus",
+  "messages.write",
+  object({
+    assetId: { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" },
+    state: { enum: ["quarantine", "ready", "revoked", "expired"] },
+    expiresAt: stamp,
+  }),
+  undefined,
+  [param("assetId", { type: "string", pattern: "^asset_[a-zA-Z0-9_-]{24}$" })],
+);
+add("messages", "submit", "messages.write", ref("Receipt"), "Submission", [
+  key,
+]);
+add(
+  "messages/validate",
+  "validate",
+  "messages.write",
+  object({
+    valid: { const: true },
+    selection: ref("Selection"),
+    recipientCount: number,
+  }),
+  "Submission",
+);
+add(
+  "submissions/lookup",
+  "lookup",
+  "messages.read",
+  { oneOf: [ref("Receipt"), cancellation] },
+  "Intent",
+);
+add(
+  "submissions/cancel",
+  "cancelSubmission",
+  "messages.cancel",
+  {
+    oneOf: [
+      object({
+        id: subId,
+        recipientCount: number,
+        results: { ...array(common("Message")), minItems: 1 },
+      }),
+      cancellation,
+    ],
+  },
+  "Intent",
+);
+add(
+  "messages/{id}/delivery",
+  "delivery",
+  "messages.read",
+  object(
+    {
+      id: shared.schemas.MessageId,
+      state: shared.schemas.Message.properties.state,
+      cancellationRequested: boolean,
+    },
+    { providerAcceptedAt: stamp, deliveredAt: stamp },
+  ),
+  undefined,
+  [param("id", shared.schemas.MessageId)],
+);
+add("messages/{id}", "status", "messages.read", common("Message"), undefined, [
+  param("id", shared.schemas.MessageId),
+]);
+add(
+  "messages/{id}/cancel",
+  "cancel",
+  "messages.cancel",
+  common("Message"),
+  undefined,
+  [param("id", shared.schemas.MessageId)],
+);
+add("events", "events", "events.read", common("EventPage"), undefined, [
+  query("after", shared.schemas.Cursor),
+  query("limit", { ...number, maximum: 100, default: 50 }),
+]);
+
+data["x-hodeconnect-console"] = meta.common;
+for (const methods of Object.values(data.paths))
+  for (const op of Object.values(methods)) {
+    const { examples } = meta.operations[op.operationId];
+    const guide = op["x-hodeconnect-console"];
+    if (examples) {
+      const values =
+        typeof examples === "string"
+          ? meta.operations[examples].examples
+          : examples;
+      op.requestBody.content["application/json"].examples = values;
+      guide.examples = Object.fromEntries(
+        Object.entries(values).map(([id, item]) => [id, item.summary]),
+      );
+    }
+  }
+// Keep regex end anchors strict in validators whose $ accepts a trailing LF.
+function strengthen(node) {
+  if (!node || typeof node !== "object") return;
+  if (node.description?.startsWith?.("Single line."))
+    node.pattern = String.raw`^[^\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+$`;
+  if (node.description?.startsWith?.("BCP 47")) node.pattern = language.pattern;
+  if (node.propertyNames?.pattern?.startsWith?.("^[A-Za-z]\\w"))
+    node.propertyNames.not = {
+      enum: Object.getOwnPropertyNames(Object.prototype),
+    };
+  if (node.pattern?.endsWith?.("$")) node.pattern += String.raw`(?![\s\S])`;
+  for (const child of Object.values(node)) strengthen(child);
+}
+strengthen(data.components.schemas);
+strengthen(data.paths);
+const file = "contracts/v2.openapi.json";
+const output =
+  JSON.stringify(data, null, 2).replaceAll(
+    "#/$defs/",
+    "#/components/schemas/Design/$defs/",
+  ) + "\n";
+if (process.argv.includes("--write")) writeFileSync(file, output);
+else if (readFileSync(file, "utf8") !== output)
+  throw new Error("Run node scripts/v2-contract.mjs --write");

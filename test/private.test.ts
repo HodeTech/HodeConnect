@@ -36,7 +36,7 @@ import {
   type App,
 } from "../src/access/registry.js";
 import { iso } from "../src/messages/model.js";
-import { server } from "../src/api/http.js";
+import { server } from "./retired/http.js";
 import { Traffic } from "../src/api/traffic.js";
 import { Store } from "../src/storage/store.js";
 import { intakeHeartbeat } from "../src/storage/gate.js";
@@ -571,27 +571,31 @@ test(
       { HC_MODE: "intake" },
       { HC_MASTER: "unexpected" },
     ]) {
-      const failed = spawnSync(process.execPath, ["dist/src/main.js"], {
-        env: {
-          HC_PRIVATE: "yes",
-          HC_REGISTRY: join(dir, "registry"),
-          HC_MODE: "api",
-          HC_SECRETS_DIR: join(dir, "api"),
-          HC_API_TLS_DIR: dir,
-          HC_PORT: "0",
-          HC_EPOCH: "1",
-          ...override,
+      const failed = spawnSync(
+        process.execPath,
+        ["dist/test/retired/main.js"],
+        {
+          env: {
+            HC_PRIVATE: "yes",
+            HC_REGISTRY: join(dir, "registry"),
+            HC_MODE: "api",
+            HC_SECRETS_DIR: join(dir, "api"),
+            HC_API_TLS_DIR: dir,
+            HC_PORT: "0",
+            HC_EPOCH: "1",
+            ...override,
+          },
+          encoding: "utf8",
+          timeout: 10000,
         },
-        encoding: "utf8",
-        timeout: 10000,
-      });
+      );
       assert.equal(failed.status, 1);
       assert.match(failed.stderr, /startup failed/);
       assert(!failed.stderr.includes("unexpected"));
     }
     assert.deepEqual(await scoped(api, app, "select scope from hm_stream"), []);
     const run = (role: "api" | "worker") => {
-      const proc = spawn(process.execPath, ["dist/src/main.js"], {
+      const proc = spawn(process.execPath, ["dist/test/retired/main.js"], {
         env: {
           HC_PRIVATE: "yes",
           HC_REGISTRY: join(dir, "registry"),
@@ -1290,6 +1294,14 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   assert.equal(check(pinned, now).root, pinned);
 
   assert.throws(() => load(proof(1, latest, overlap)), /Invalid overlap/);
+  for (const extra of [
+    { credential: prior.sha256, certificate: peer },
+    { credential: read.sha256, certificate: earlier.certificate },
+  ])
+    assert.throws(
+      () => load(proof(2, { ...latest, extra: [extra] }, overlap)),
+      /Invalid overlap/,
+    );
   assert.throws(
     () => load({ ...first, approval: "invalid" }),
     /Invalid authority/,
@@ -1332,7 +1344,7 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
     await assert.rejects(
       control(
         opPool,
-        [{ ...app, limitPerMinute: app.limitPerMinute - 1 }],
+        [{ ...app, limitPerMinute: app.limitPerMinute! - 1 }],
         req,
       ),
     );
@@ -1435,4 +1447,577 @@ test("M4d-12 | access checks persist across pool replacement until reconciliatio
   process.env.HC_ACCESS_WITNESS = empty;
   await assert.rejects(store.ready(app), /reconcile/i);
   await create().ready(app);
+});
+
+test("M4f-06 | first provider activation probes every promoted slot, never a retiring slot", async (t) => {
+  const { requireActivation } = await import("../src/access/binding.js");
+  const { certificateId, credentialId } =
+    await import("../src/access/control.js");
+  const app = fixture("activation");
+  await services(app).write.ready(app);
+  const name = scope(app);
+  const db = await platform.connect();
+  t.after(async () => {
+    await db.query("rollback");
+    db.release();
+  });
+  await db.query("begin");
+  await db.query("select set_config('hodeconnect.scope',$1,true)", [name]);
+  const primary = { credential: digest("first"), certificate: digest("next") };
+  const extra = {
+    credential: digest("reader"),
+    certificate: primary.certificate,
+  };
+  const policy = {
+    scope: name,
+    epoch: 1,
+    registry: fingerprint(app),
+    trust: digest("authority"),
+    issuer: digest("issuer"),
+    proposal: digest("proposal"),
+    validUntil: iso(Date.now() + 60000),
+    revision: 1,
+    mode: "active" as const,
+  };
+  const role = digest("owner");
+  const candidate = {
+    policy,
+    leaf: {
+      ...primary,
+      extra: [extra],
+      generation: 2,
+      policy: fingerprint(policy),
+      notBefore: iso(Date.now() - 1000),
+      expires: policy.validUntil,
+    },
+    root: role,
+    digest: digest("candidate"),
+    approval: "",
+    signature: "",
+  };
+  const expectChecks = () =>
+    assert.rejects(requireActivation(db, candidate), /Fresh per-identity/);
+  await expectChecks();
+  const slots = [primary, extra].map((x) => ({
+    key: credentialId(x.credential),
+    certificate: certificateId(x.certificate),
+  }));
+  const insert = async (gen: number, mode: string) =>
+    scoped(
+      platform,
+      app,
+      `insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,route,identities,identity_context,registry,flexible,provider_observed,continuity)
+    values($1,$2,$3,$4,1,1,$5,clock_timestamp()+interval '1 minute',$6,$7,'ses-production',$8,$9,$10,true,statement_timestamp(),$7)`,
+      [
+        name,
+        gen,
+        digest("record" + gen),
+        fingerprint({ ...primary, extras: [extra] }),
+        policy.proposal,
+        mode,
+        fingerprint(policy),
+        JSON.stringify(
+          mode === "check"
+            ? [
+                ...slots,
+                {
+                  key: digest("retired"),
+                  certificate: digest("prior"),
+                  until: policy.validUntil,
+                },
+              ]
+            : slots,
+        ),
+        fingerprint({
+          registry: policy.registry,
+          trust: policy.trust,
+          issuer: policy.issuer,
+          root: role,
+        }),
+        policy.registry,
+      ],
+    );
+  await insert(1, "check");
+  await assert.rejects(insert(2, "active"), /Fresh per-identity/);
+  const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(() => operator.end());
+  for (const item of slots) {
+    await expectChecks();
+    await scoped(
+      operator,
+      app,
+      "insert into hm_probe(scope,generation,credential,certificate) values ($1,1,$2,$3)",
+      [name, item.key, item.certificate],
+    );
+    for (const field of ["opened", "completed"]) {
+      await expectChecks();
+      await scoped(
+        api,
+        app,
+        `update hm_probe set ${field}=clock_timestamp() where scope=$1 and credential=$2`,
+        [name, item.key],
+      );
+    }
+  }
+  await requireActivation(db, candidate);
+  await assert.rejects(
+    requireActivation(db, { ...candidate, root: digest("other-owner") }),
+    /Fresh per-identity/,
+  );
+  await insert(2, "active");
+  candidate.leaf.generation = 3;
+  await expectChecks(); // Missing provider observations cannot renew.
+  candidate.leaf.certificate = digest("replacement");
+  await expectChecks();
+});
+
+test("M4f-06/07 | independent API and worker follow only contiguous signed approvals on the same primary", async (t) => {
+  const {
+    installBinding,
+    followRenewals,
+    binding,
+    expectedWitness,
+    publishBinding,
+    continuity,
+  } = await import("../src/access/binding.js");
+  const { credentialId, certificateId } =
+    await import("../src/access/control.js");
+  const { leaseRoute } = await import("../src/messages/render.js");
+  const { randomUUID, sign, generateKeyPairSync } = await import("node:crypto");
+  const { Observability } = await import("../src/observability/metrics.js");
+  const { canonicalize } = await import("json-canonicalize");
+  const key = () => generateKeyPairSync("ed25519");
+  const root = key(),
+    issuer = key();
+  const publicKey = (k: typeof root) =>
+    k.publicKey.export({ format: "pem", type: "spki" }).toString();
+  const signed = (k: typeof root, x: unknown) =>
+    sign(null, Buffer.from(canonicalize(x)), k.privateKey).toString(
+      "base64url",
+    );
+
+  const pin = (k: typeof root) =>
+    fingerprint(
+      k.publicKey.export({ format: "der", type: "spki" }).toString("base64"),
+    );
+  const app: App = {
+    ...fixture("lease"),
+    environment: "production",
+    workload: digest("peer"),
+  };
+  app.credentials[0]!.scopes = ["messages.write"];
+  app.credentials[0]!.apiVersion = 2;
+  app.messaging = {
+    revision: 1,
+    managed: false,
+    copies: false,
+    schedule: true,
+    validitySeconds: 3600,
+    senders: [
+      {
+        profile: "status",
+        address: "status@notify.example.org",
+        transport: "alerts",
+        class: "notification",
+      },
+    ],
+  };
+  app.capacity = {
+    ...syntheticCapacity,
+    application: { ...syntheticCapacity.application, day: 100, second: 10 },
+  };
+  const name = scope(app);
+  const before = process.env.HC_ACCESS_WITNESS;
+  t.after(() => {
+    if (before === undefined) delete process.env.HC_ACCESS_WITNESS;
+    else process.env.HC_ACCESS_WITNESS = before;
+  });
+  const witness = (head: unknown) =>
+    fingerprint({ scope: name, head, revision: null, stopped: null });
+  process.env.HC_ACCESS_WITNESS = witness(null);
+  const labURL = (name: string) => {
+    const url = new URL(process.env["HC_" + name + "_DB"]!);
+    assert.equal(url.hostname, "127.0.0.1");
+    url.pathname = "/lease_lab";
+    return url.toString();
+  };
+  const lab = (name: string) => {
+    const pool = new Pool({ connectionString: labURL(name) });
+    t.after(() => pool.end());
+    return pool;
+  };
+  const api = lab("API"),
+    platform = lab("PLATFORM"),
+    operator = lab("CONTROL");
+  const write = new Store(api, vault, Date.now, undefined, {
+    role: "api",
+    epoch: 1,
+  });
+  app.from = { alerts: "status@notify.example.org" };
+  app.route = {
+    type: "ses-production",
+    account: "100000000000",
+    region: "eu-north-1",
+    configurationSet: "test",
+    version: 1,
+    topic: "events",
+    queue: "feedback",
+    from: app.from,
+  };
+  await write.ready(app, true);
+  const peer = structuredClone(app);
+  const request = {
+    operation: randomUUID(),
+    generation: randomUUID(),
+    spec: {
+      route: app.route.type,
+      keys: ["messages.write"],
+      name: "Alerts",
+      team: "Platform",
+      backup: "Ops",
+      purpose: "Testing",
+      grants: [],
+      copies: false,
+      apiVersion: 2,
+    },
+  };
+  const panel = lab("PANEL"),
+    sync = lab("SYNC"),
+    archive = lab("ARCHIVE");
+  const actor = (
+    await sync.query(
+      "insert into staff.person(issuer,subject,label,factor) values ('lab','admin','Admin',1) returning id",
+    )
+  ).rows[0].id;
+  await sync.query(
+    "insert into staff.install(issuer,generation,synced,sequence) values ('lab',$1,clock_timestamp(),1)",
+    [request.generation],
+  );
+  const combined = new Pool({
+    connectionString: process.env.HC_DB!.replace(/postgres$/, "lease_lab"),
+  });
+  t.after(() => combined.end());
+  await combined.query("update staff.install set readonly=false");
+  await scoped(
+    panel,
+    app,
+    "insert into staff.application(scope,anchor,creator,revision,phase) values($1,$1,$2,1,'requested')",
+    [name, actor],
+  );
+  await scoped(
+    panel,
+    app,
+    "insert into staff.operation(id,actor,scope,fingerprint,state) values($1,$2,$3,'lab','applied')",
+    [request.operation, actor, name],
+  );
+  await scoped(
+    panel,
+    app,
+    "insert into staff.proposal(scope,revision,generation,operation,spec,phase,digest) values($1,1,$2,$3,$4,'requested',$5)",
+    [
+      name,
+      request.generation,
+      request.operation,
+      request.spec,
+      fingerprint({ scope: name, phase: "requested", revision: 1, ...request }),
+    ],
+  );
+  const [event] = await scoped(
+    panel,
+    app,
+    "insert into staff.event(role,scope,action,target,reason,operation,outcome) values('admin',$1,'applicationSave','app','lab',$2,'applied') returning seq",
+    [name, request.operation],
+  );
+  const base = Date.now() - 15000,
+    trust = digest("ca");
+  const pair = {
+    credential: app.credentials[0]!.sha256,
+    certificate: app.workload!,
+  };
+  function issue(
+    generation: number,
+    observation = generation,
+    approved = false,
+  ) {
+    const now = base + observation * 1000;
+    const provider = {
+      account: "100000000000",
+      region: "eu-north-1",
+      observed: new Date(now).toISOString(),
+      route: leaseRoute(app),
+      productionAccessEnabled: true,
+      sendingEnabled: true,
+      verified: true,
+      feedback: true,
+      replyTested: true,
+      health: "healthy",
+      signedDKIM: true,
+      rejectOnMxFailure: true,
+      events: [
+        "SEND",
+        "DELIVERY",
+        "BOUNCE",
+        "COMPLAINT",
+        "REJECT",
+        "DELIVERY_DELAY",
+      ],
+      day: 50000,
+      second: 14,
+      used: 12,
+      reserveDay: 100,
+      reserveSecond: 1,
+      allocations: [{ scope: scope(app), day: 100, second: 10 }],
+      identities: [
+        {
+          domain: "notify.example.org",
+          mailFrom: "bounce.notify.example.org",
+          ttl: 60,
+          mx: ["10 mail.example.org"],
+          dmarc: ["v=DMARC1; p=reject"],
+          bounceMx: ["10 feedback-smtp.eu-north-1.amazonses.com"],
+          bounceTxt: ["v=spf1 include:amazonses.com ~all"],
+          conflicts: [],
+          selectors: ["a", "b", "c"].map((v) => ({
+            token: v.repeat(32),
+            answers: [v.repeat(32) + ".dkim.amazonses.com"],
+          })),
+        },
+      ],
+      ...(approved ? { oneClickVerified: true } : {}),
+    };
+    const policy = {
+      scope: name,
+      request,
+      registry: fingerprint(app),
+      trust,
+      issuer: pin(issuer),
+      epoch: 1,
+      revision: 1,
+      proposal: fingerprint({
+        scope: name,
+        phase: "requested",
+        revision: 1,
+        ...request,
+      }),
+      validUntil: iso(base + 3600000),
+      mode: "active",
+      provider,
+    };
+    const leaf = {
+      generation,
+      ...pair,
+      policy: fingerprint(policy),
+      notBefore: iso(now),
+      expires: iso(now + 60000),
+    };
+    return {
+      policy,
+      leaf,
+      approval: signed(root, policy),
+      signature: signed(issuer, leaf),
+    };
+  }
+  let current = witness(null);
+  async function publish(
+    value: ReturnType<typeof issue>,
+    check = false,
+    raw = false,
+  ) {
+    const { policy, leaf } = value;
+    const digest = fingerprint({ policy, leaf });
+    const target = structuredClone(app);
+    const validated = installBinding(
+      target,
+      value,
+      publicKey(root),
+      publicKey(issuer),
+      1,
+      trust,
+      { expectedRoot: pin(root) },
+    );
+    if (!check && !raw) {
+      const prior = process.env.HC_ACCESS_WITNESS!;
+      try {
+        process.env.HC_ACCESS_WITNESS = current;
+        await publishBinding(platform, target);
+      } finally {
+        process.env.HC_ACCESS_WITNESS = prior;
+      }
+    } else {
+      await scoped(
+        platform,
+        app,
+        `insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,route,identities,identity_context,registry,flexible,provider_observed,continuity)
+ values($1,$2,$3,$4,1,1,$5,$6,$11,$7,'ses-production',$8,$9,$10,true,$12,$13)`,
+        [
+          name,
+          leaf.generation,
+          digest,
+          fingerprint({ ...pair, extras: [] }),
+          policy.proposal,
+          leaf.expires,
+          fingerprint(policy),
+          JSON.stringify([
+            {
+              key: credentialId(pair.credential),
+              certificate: certificateId(pair.certificate),
+            },
+          ]),
+          fingerprint({
+            registry: policy.registry,
+            trust,
+            issuer: policy.issuer,
+            root: pin(root),
+          }),
+          policy.registry,
+          check ? "check" : "active",
+          policy.provider.observed,
+          continuity(validated),
+        ],
+      );
+    }
+    current = witness([leaf.generation, digest, "0"]);
+    return current;
+  }
+  await assert.rejects(
+    publish(issue(1), true),
+    /Missing current archived request/,
+  );
+  await archive.query("insert into staff.archived(seq) values($1)", [
+    event.seq,
+  ]);
+  await publish(issue(1), true);
+  await assert.rejects(publish(issue(2)), /Fresh per-identity/);
+  await scoped(
+    operator,
+    app,
+    "insert into hm_probe(scope,generation,credential,certificate) values($1,1,$2,$3)",
+    [name, credentialId(pair.credential), certificateId(pair.certificate)],
+  );
+  for (const column of ["opened", "completed"])
+    await scoped(
+      api,
+      app,
+      `update hm_probe set ${column}=clock_timestamp() where scope=$1`,
+      [name],
+    );
+  let file = issue(2);
+  process.env.HC_ACCESS_WITNESS = await publish(file);
+  async function start(a: App, role: "api" | "worker") {
+    const db = new Pool({
+      connectionString: labURL(role.toUpperCase()),
+      // Verify both paths. API connections are replaced on every call.
+      // An already verified worker must independently check each new head.
+      ...(role === "api" ? { maxUses: 1 } : { max: 1 }),
+    });
+    t.after(() => db.end());
+    installBinding(a, file, publicKey(root), publicKey(issuer), 1, trust, {
+      expectedRoot: pin(root),
+    });
+    followRenewals(a, () => file, publicKey(root), publicKey(issuer));
+    const store = new Store(db, vault, Date.now, undefined, { role, epoch: 1 });
+    const refresh = () => store.refreshBinding(a);
+    await refresh();
+    return refresh;
+  }
+  const refresh = await start(app, "api"),
+    poll = await start(peer, "worker");
+  // Exercise the signed, quota-free v2 path without starting a transport.
+  const sender = { app, key: app.credentials[0]!, peer: app.workload! };
+  const body = {
+    to: [{ address: "local@hc-fixture.org" }],
+    content: { subject: "Status", text: "Synthetic" },
+  };
+  const keyId = randomToken();
+  await assert.rejects(
+    write.submitV2({ ...sender, peer: digest("another") }, body, keyId),
+    { status: 403 },
+  );
+  const receipt = await write.submitV2(sender, body, keyId);
+  assert.deepEqual(await write.submitV2(sender, body, keyId), receipt);
+  const metrics = new Observability("api", undefined, false);
+  metrics.register(app);
+  t.after(() => metrics.close());
+  const skipped = structuredClone(app),
+    late = await start(skipped, "api");
+  const next = issue(3);
+  const expected = await publish(next);
+  await assert.rejects(refresh);
+  file = { ...next, signature: signed(root, next.leaf) };
+  await assert.rejects(refresh);
+  await assert.rejects(poll);
+  assert.equal(binding(app)?.leaf.generation, 2);
+  assert.equal(binding(peer)?.leaf.generation, 2);
+  file = next;
+  await Promise.all([refresh(), refresh(), poll()]);
+  assert.equal(expectedWitness(app), expected);
+  assert.equal(expectedWitness(peer), expected);
+  metrics.ready();
+  assert.match(
+    await metrics.registry.metrics(),
+    /hodeconnect_binding_generation\{[^}]*\} 3\n/,
+  );
+  file = issue(4);
+  await refresh();
+  assert.equal(binding(app)?.leaf.generation, 3);
+  const last = await publish(file);
+  await Promise.all([refresh(), poll()]);
+  assert.equal(expectedWitness(app), last);
+  assert.equal(expectedWitness(peer), last);
+  metrics.ready();
+  assert.match(
+    await metrics.registry.metrics(),
+    /hodeconnect_binding_generation\{[^}]*\} 4\n/,
+  );
+  const expiry = await metrics.registry
+    .getSingleMetric("hodeconnect_binding_expiry_timestamp_seconds")
+    ?.get();
+  assert.equal(expiry?.values[0]?.value, Date.parse(file.leaf.expires) / 1000);
+  metrics.database(true, 0);
+  metrics.startedServing();
+  assert(metrics.ready());
+  metrics.bindingHealth(false);
+  assert(!metrics.ready());
+  metrics.bindingHealth(true);
+  assert(metrics.ready());
+  // Keep the DB probe fresh so only the process clock and signed leaf decide.
+  for (const boundary of [file.leaf.notBefore, file.leaf.expires]) {
+    const at = Date.parse(boundary);
+    const clock = t.mock.method(Date, "now", () => at - 1);
+    try {
+      metrics.database(true, 0);
+      assert.equal(metrics.ready(at - 1), boundary === file.leaf.expires);
+      assert.equal(metrics.ready(at), boundary === file.leaf.notBefore);
+    } finally {
+      clock.mock.restore();
+    }
+  }
+  await assert.rejects(late);
+  assert.equal(binding(skipped)?.leaf.generation, 2);
+  await assert.rejects(publish(issue(5, 5, true)), /Fresh per-identity/);
+  await assert.rejects(
+    publish(issue(5, 5, true), false, true),
+    /Invalid provider renewal/,
+  );
+  await assert.rejects(publish(issue(5, 4)), /Fresh per-identity/);
+  await assert.rejects(
+    publish(issue(5, 4), false, true),
+    /Invalid provider renewal/,
+  );
+  await refresh();
+  assert.equal(binding(app)?.leaf.generation, 4);
+  assert.equal(expectedWitness(app), last);
+  process.env.HC_ACCESS_WITNESS = last;
+
+  // A legitimate successor must not absorb a concurrent pause into the
+  // trusted witness. A new connection must keep requiring reconciliation.
+  const restarted = structuredClone(app);
+  const afterRestart = await start(restarted, "api");
+  file = issue(5);
+  await publish(file);
+  await control(operator, [app], ["pause", name, "0", "LAB-1"]);
+  await assert.rejects(afterRestart, /reconcile/i);
+  await assert.rejects(afterRestart, /reconcile/i);
+  assert.equal(binding(restarted)?.leaf.generation, 4);
+  assert.equal(expectedWitness(restarted), process.env.HC_ACCESS_WITNESS);
 });

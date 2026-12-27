@@ -14,6 +14,7 @@ archive_command='if test -f $PWD/archive/%f; then cmp %p $PWD/archive/%f; else c
 CONFIG
 pg_ctl -D db -l log -w start >/dev/null
 sql() { psql -XqAt -v ON_ERROR_STOP=1 "$@"; }
+for version in $(seq -w 1 10); do sql -f "/migrations/0$version.sql"; done
 sql -f /fixture/001.sql
 sql <<'SQL'
 insert into staff.install(issuer,generation,synced,sequence) values('lab',gen_random_uuid(),now(),1);
@@ -35,10 +36,18 @@ test "$(sql -c "select status from staff.invitation where role='admin'")" = canc
 test "$(sql -c "select status from staff.invitation where role='finance'")" = requested
 sql -c "insert into staff.sessions(token,person,generation,authenticated,ends) select 'new',person,generation,now(),now()+interval '5 min' from staff.member,staff.install"
 sql -c "insert into staff.challenge(handle,nonce,verifier,state,generation) select 'restored','test','test','test',generation from staff.install"
+sql -f /fixture/003.sql
+sql -f /migrations/011.sql
+sql -f /fixture/004.sql
+sql -c "insert into hm_stream(scope,key_check) values('lab/test/api/staging','lab')"
 pg_basebackup -D copy --checkpoint=fast -X stream
 pg_verifybackup copy
+sql -f /migrations/012.sql
+sql -f /migrations/013.sql
+sql -c "insert into hm_submission(scope,intent,created) values('lab/test/api/staging','cancelled',now())"
 sql -c "update staff.install set sequence=2"
 segment=$(sql -c "select pg_walfile_name(pg_create_restore_point('hc_known'))")
+sql -c "insert into hm_submission(scope,intent,created) values('lab/test/api/staging','later',now())"
 sql -c "update staff.member set status='removed';update staff.install set sequence=3"
 sql -c "select pg_switch_wal()" >/dev/null
 for _ in $(seq 1 100); do
@@ -63,6 +72,8 @@ for _ in $(seq 1 150); do
   sleep 0.1
 done
 test "$(sql -c 'select not pg_is_in_recovery()')" = t
+test "$(sql -c "select intent from hm_submission")" = cancelled
+test "$(sql -c "select history_from is not null from hm_stream")" = t
 # No service is running. Show exactly which restored authorization is stale.
 test "$(sql -c "select sequence from staff.install")" = 2
 test "$(sql -c "select status from staff.member")" = active

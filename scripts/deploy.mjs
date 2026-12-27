@@ -3,12 +3,30 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { canonicalize } from "json-canonicalize";
 import { z } from "zod";
 import { readFileSync } from "node:fs";
+import { protectedFile } from "../dist/src/access/tls.js";
+import { decode } from "../dist/src/shared/json.js";
 import { fingerprint, validatePlan } from "../dist/src/platform/plan.js";
+import { portfolio } from "../dist/src/platform/portfolio.js";
+import { enrollOwner } from "./enroll.mjs";
 import { files, migrationCount, migrations } from "./migrations.mjs";
 const { sql, checksum, bundle } = migrations((name) =>
   readFileSync(name, "utf8"),
 );
 export { bundle };
+// The combined installation has the same bound as the staff process.
+// Each isolated product still has its own narrower registry limit.
+export function readProducts(path) {
+  const data = decode(protectedFile(path, 8 * 1024 * 1024));
+  requireState(
+    Array.isArray(data?.products) &&
+      data.products.every(
+        (p) =>
+          Array.isArray(p?.registry) &&
+          Buffer.byteLength(canonicalize(p.registry)) <= 1024 * 1024,
+      ),
+  );
+  return data;
+}
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const decision = z.strictObject({
   policy: z.enum(["hc-install-v1", "hc-owner-v1"]),
@@ -19,6 +37,7 @@ export const decision = z.strictObject({
   revision: z.string().regex(/^[a-f0-9]{40}$/),
   image: hash,
   plan: hash,
+  products: hash.optional(),
   sql: hash,
   run: z.int().positive(),
   verification: z.int().positive(),
@@ -40,6 +59,8 @@ export function authorize(plan, input, trust) {
       plan.environment !== "development" &&
       production === !!d.stage &&
       d.image === plan.image &&
+      d.products === plan.products &&
+      (!d.products || d.previous !== null) &&
       d.plan === fingerprint(plan) &&
       d.sql === bundle,
   );
@@ -175,9 +196,24 @@ async function verifyPredecessor(db, d) {
   if (d.kind === "rollback")
     requireState(
       active[1]?.decision.image === d.image &&
-        active[1].decision.revision === d.revision,
+        active[1].decision.revision === d.revision &&
+        active[1].decision.plan === d.plan &&
+        active[1].decision.sql === d.sql &&
+        active[1].decision.products === d.products,
     );
-  else
+  else if (d.products && d.image === d.previous) {
+    requireState(
+      active[0]?.decision.revision === d.revision &&
+        active[0].decision.sql === d.sql &&
+        active[0].decision.products !== d.products &&
+        !(
+          await db.query(
+            "select from hc_release.log where status='observed' and decision->>'plan'=$1 limit 1",
+            [d.plan],
+          )
+        ).rowCount,
+    );
+  } else
     requireState(
       (
         await db.query(
@@ -200,8 +236,21 @@ export async function verifyOwner(db, plan) {
       identity.isolated,
   );
 }
-export async function deploy(db, value, input, trust, supervise) {
+async function verifyFrozenDirectory(db, plan) {
+  if ((await db.query("select to_regclass('staff.install') as id")).rows[0].id)
+    requireState(
+      (
+        await db.query(
+          `select not exists(select from staff.install where not readonly or locked or generation<>$1 or issuer<>$2) and not exists(select from staff.operation where state='pending') as safe`,
+          [plan.generation, plan.issuer],
+        )
+      ).rows[0].safe,
+    );
+}
+export async function deploy(db, value, input, trust, supervise, products) {
   const plan = validatePlan(value);
+  const group = plan.products ? portfolio(plan, products) : undefined;
+  requireState(!!group === (products !== undefined));
   const d = authorize(plan, input, trust);
   const windowAvailable = () =>
     requireState(Date.parse(d.expires) - Date.now() > 900000);
@@ -239,8 +288,21 @@ export async function deploy(db, value, input, trust, supervise) {
       check();
       if (pending) await pendingLock();
       if (phase !== "freeze") windowAvailable();
-      if (phase === "panel") await directory();
-      await supervise(phase, d, plan);
+      if (phase === "panel") {
+        await directory();
+        if (group)
+          await transaction(db, async () => {
+            await pendingLock();
+            check();
+            await enrollOwner(
+              db,
+              plan,
+              group.plan.entries.map((e) => e.scope),
+              d.operation,
+            );
+          });
+      }
+      await supervise(phase, d, plan, group?.plan);
       if (pending) await pendingLock();
       check();
     };
@@ -253,25 +315,15 @@ export async function deploy(db, value, input, trust, supervise) {
     );
     pending = true;
     await run("freeze");
-    if (
-      (await db.query("select to_regclass('staff.install') as id")).rows[0].id
-    )
-      requireState(
-        (
-          await db.query(
-            `select not exists(select from staff.install where not readonly or locked or generation<>$1 or issuer<>$2) and not exists(select from staff.operation where state='pending') as safe`,
-            [plan.generation, plan.issuer],
-          )
-        ).rows[0].safe,
-      );
+    await verifyFrozenDirectory(db, plan);
     await install(db, () => {
       check();
       windowAvailable();
     });
     for (const phase of [
       "verify",
-      ...(plan.route === "management" ? [] : ["api"]),
-      ...(plan.route.startsWith("ses-") ? ["feedback"] : []),
+      ...(plan.route === "management" && !group ? [] : ["api"]),
+      ...(group || plan.route.startsWith("ses-") ? ["feedback"] : []),
       "paused",
       "directory",
       "panel",
@@ -279,16 +331,27 @@ export async function deploy(db, value, input, trust, supervise) {
       "observe",
     ])
       await run(phase);
-    await directory();
-    check();
-    requireState(
-      (
-        await db.query(
-          "update hc_release.log set status='observed',completed=clock_timestamp() where operation=$1 and status='pending'",
-          [d.operation],
-        )
-      ).rowCount === 1,
-    );
+    await transaction(db, async () => {
+      await pendingLock();
+      // A successful probe before observation does not establish that the
+      // directory still permits the owner to manage every installed scope.
+      if (group)
+        await enrollOwner(
+          db,
+          plan,
+          group.plan.entries.map((e) => e.scope),
+        );
+      await directory();
+      check();
+      requireState(
+        (
+          await db.query(
+            "update hc_release.log set status='observed',completed=clock_timestamp() where operation=$1 and status='pending'",
+            [d.operation],
+          )
+        ).rowCount === 1,
+      );
+    });
     pending = false;
     return d.operation;
   } catch (error) {

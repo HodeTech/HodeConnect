@@ -2,10 +2,21 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
 
+const contract = JSON.parse(readFileSync("contracts/v2.openapi.json", "utf8"));
+// The local console has no asset inspection service.
+const byId = (a, b) => a.localeCompare(b, "en");
+const operations = Object.entries(contract.paths)
+  .filter(([path]) => !path.startsWith("/v2/assets"))
+  .flatMap(([, route]) =>
+    Object.values(route)
+      .filter((item) => item["x-hodeconnect-console"])
+      .map((item) => item.operationId),
+  )
+  .sort(byId);
 const origin = "http://127.0.0.1:3101";
 const executablePath = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -46,29 +57,42 @@ try {
     );
     await page.goto(origin);
     await page.waitForSelector("#run:enabled");
-    assert.equal(await page.locator("nav button").count(), 6);
+    assert.deepEqual(
+      (
+        await page
+          .locator("nav button")
+          .evaluateAll((items) => items.map((item) => item.dataset.op))
+      ).sort(byId),
+      operations,
+    );
     await page.click("#openGuide");
     await page.waitForSelector("#closeGuide:focus");
     await page.keyboard.press("Tab");
     assert.equal(await page.locator("#guideBody:focus").count(), 1);
+    const descriptions = await page
+      .locator("#guideBody dl:last-of-type dd")
+      .allTextContents();
+    assert(descriptions.every((text) => text.trim().length > 0));
+    assert(descriptions.some((text) => text.includes("Retry-After")));
     await page.keyboard.press("Escape");
     await page.waitForSelector("#guide", { state: "hidden" });
-    await page.click('[data-op="listTemplates"]');
+    await page.click('[data-op="validate"]');
     await page.click("#run");
-    const card = page
-      .locator(".template-card")
-      .filter({ hasText: "monitor-change" })
-      .filter({ hasText: "tr-TR" });
-    await card.getByText("CC/BCC ile hazırla").click();
+    await page.waitForSelector("#metrics .success");
+    assert.equal(JSON.parse(await page.textContent("#result")).valid, true);
+    await page.click('[data-op="submit"]');
+    await page.selectOption("#example", "copies");
     const payload = JSON.parse(await page.inputValue("#json"));
-    assert.equal(payload.template.content.id, "sample-alerts-1");
-    assert.equal(payload.channel, "email");
-    assert(payload.to.cc && payload.to.bcc);
+    assert(
+      payload.to.length === 1 &&
+        payload.cc.length === 1 &&
+        payload.bcc.length === 1,
+    );
     // A validation failure must stop before transport and leave the draft editable.
     const intent = await page.inputValue("#intent");
     let sent = 0;
     page.on("request", (req) => {
-      if (req.url() === origin + "/v1/messages") sent++;
+      if (req.url() === origin + "/v2/messages") sent++;
     });
     await page.click('[data-view="headers"]');
     await page.fill("#intent", "short");
@@ -82,7 +106,7 @@ try {
     await page.click("#beforeExample");
     await page.click("#paramTab");
     await page.route(
-      origin + "/v1/messages",
+      origin + "/v2/messages",
       (route) =>
         route.fulfill({ status: 502, json: { code: "demo_unavailable" } }),
       { times: 1 },
@@ -99,14 +123,18 @@ try {
       asked = true;
       return d.dismiss();
     });
-    await page.selectOption("#example", "login");
+    await page.selectOption("#example", "html");
     assert(asked);
     assert.deepEqual(await fields(), original);
     await page.click("#run");
     await page.waitForSelector("#actions select");
     assert.deepEqual(await fields(), original);
     const result = JSON.parse(await page.textContent("#result"));
-    assert.equal(result.copies.bcc.length, 1);
+    assert.equal(
+      await page.inputValue("#messageId"),
+      result.recipients[0].messageId,
+    );
+    assert.equal(result.recipients.filter((r) => r.role === "bcc").length, 1);
     assert.equal(sent, 2, "One simulated 502 followed by one sink submission");
     assert(!JSON.stringify(result).includes("@"));
     assert.match(await page.textContent("#variables"), new RegExp(result.id));
@@ -116,12 +144,15 @@ try {
       ),
       "Overflow at " + width,
     );
-    await page.selectOption("#actions select", result.copies.bcc[0].id);
+    await page.selectOption(
+      "#actions select",
+      result.recipients.find((r) => r.role === "bcc").messageId,
+    );
     await page.getByText("Durumu sorgula", { exact: true }).click();
     await page.waitForSelector("#metrics .success");
     assert.equal(
       JSON.parse(await page.textContent("#result")).id,
-      result.copies.bcc[0].id,
+      result.recipients.find((r) => r.role === "bcc").messageId,
     );
     assert.equal(await page.locator("output#metrics").count(), 1);
     await page.click('[data-view="meta"]');
@@ -129,7 +160,7 @@ try {
     await page.click('[data-view="body"]');
     assert.equal(
       JSON.parse(await page.textContent("#result")).id,
-      result.copies.bcc[0].id,
+      result.recipients.find((r) => r.role === "bcc").messageId,
     );
     assert.equal(
       await page.getByRole("region", { name: "Sunucu yanıtı" }).count(),
@@ -141,10 +172,21 @@ try {
       await page.locator("#result:focus").count(),
       "Response pane must be keyboard reachable",
     );
+    await page
+      .locator("#actions")
+      .getByText("Teslimat kanıtı", { exact: true })
+      .click();
+    await page.waitForSelector("#metrics .success");
+    const delivery = JSON.parse(await page.textContent("#result"));
+    assert.equal(
+      delivery.id,
+      result.recipients.find((r) => r.role === "bcc").messageId,
+    );
+    assert.equal(delivery.cancellationRequested, false);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
-      "Console retry, rules, templates, copies and status passed at",
+      "Console retry, rules, templates, copies, status and delivery evidence passed at",
       width,
     );
   }

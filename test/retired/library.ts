@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { parse } from "yaml";
-import type { Caller } from "../access/registry.js";
-import { Problem } from "../messages/model.js";
-import type { Store } from "../storage/store.js";
-import type { Command } from "../storage/editor.js";
+import type { Caller } from "../../src/access/registry.js";
+import { Problem } from "../../src/messages/model.js";
+import type { Store } from "../../src/storage/store.js";
+import type { Command } from "../../src/storage/editor.js";
 
 const { components } = parse(
   readFileSync(

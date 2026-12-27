@@ -35,8 +35,10 @@ const test = process.argv[2] === "test" || ses || platform || integration;
 const load = process.argv[2] === "load";
 const restore = process.argv[2] === "restore";
 const review = process.argv[2] === "review";
-const bench = process.argv[2] === "quota";
-const staff = process.argv[2] === "staff";
+const messaging = process.argv[2] === "messaging";
+const fleet = process.argv[2] === "fleet";
+const bench = process.argv[2] === "quota" || messaging || fleet;
+const staff = process.argv[2] === "staff-regression" && !!process.send;
 const consoleDemo = process.argv[2] === "demo-ui" || staff;
 const demo = consoleDemo || process.argv[2] === "demo";
 function childArguments() {
@@ -52,8 +54,11 @@ function childArguments() {
   if (platform)
     return ["--test", "--test-timeout=90000", "dist/test/identity.test.js"];
   if (load) return ["scripts/load.mjs", ...process.argv.slice(3)];
+  if (staff) return ["dist/test/retired/staff-api.js"];
   if (demo) return ["dist/src/main.js"];
   if (review) return ["scripts/review.mjs"];
+  if (fleet) return ["scripts/bench-fleet.mjs", ...args];
+  if (messaging) return ["scripts/bench-messaging.mjs"];
   if (bench) return ["scripts/quota.mjs"];
   return [
     "--test",
@@ -62,7 +67,7 @@ function childArguments() {
   ];
 }
 const usage =
-  "Usage: node scripts/local.mjs test|integration|ses|restore|quota|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|staff|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
+  "Usage: node scripts/local.mjs test|fleet [--soak]|integration|ses|restore|quota|messaging|review|platform|keycloak|portal|portal-check|portal-bench|portal-perf [--smoke]|demo-ui|demo [project]|load [smoke|--full|--soak|--burst [1|4]]";
 const args = process.argv.slice(3);
 if (
   (process.argv[2] === "--help" && !args.length) ||
@@ -72,6 +77,8 @@ if (
   process.exit(0);
 }
 function invalidArgs() {
+  if (fleet)
+    return args.length > 1 || (args.length === 1 && args[0] !== "--soak");
   if (process.argv[2] === "portal-perf")
     return args.length > 1 || (args.length === 1 && args[0] !== "--smoke");
   return load
@@ -136,7 +143,7 @@ let identity;
 let child;
 let explorer;
 let panel;
-const readerPassword = randomToken();
+const readerPassword = randomBytes(32).toString("hex");
 let expiry;
 let forceExit;
 function closeExplorer() {
@@ -210,6 +217,32 @@ async function migrate(admin) {
       readFileSync("db/011.sql", "utf8") +
       "\nreset role;",
   );
+  const messaging = readFileSync("db/012.sql", "utf8");
+  if (test) {
+    // Interrupt just before commit. The complete 011 installation must survive.
+    await assert.rejects(
+      admin.query(
+        "set role hm_migrator;" +
+          messaging.replace(/commit;\s*$/, "select 1/0;"),
+      ),
+      { code: "22012" },
+    );
+    await admin.query("rollback; reset role;");
+    assert.equal(
+      (
+        await admin.query(
+          "select to_regclass('public.hm_submission') as relation",
+        )
+      ).rows[0].relation,
+      null,
+    );
+  }
+  await admin.query(
+    "set role hm_migrator;" +
+      messaging +
+      readFileSync("db/013.sql", "utf8") +
+      "\nreset role;",
+  );
   if (test) {
     const legacy = await admin.query(
       "select initial_due,acknowledged_at,occurred_at,received_at from hm_message join hm_evidence using(scope) where scope='legacy'",
@@ -234,6 +267,9 @@ async function prepare(port) {
     await verifyLab(admin, nonce, "postgres");
     await migrate(admin);
     await createRoles(admin);
+    if (process.argv[2] === "test") {
+      await admin.query("create database lease_lab template postgres");
+    }
   } finally {
     await admin.end();
   }
@@ -253,9 +289,13 @@ async function waitForDatabase(admin) {
 }
 async function createRoles(admin) {
   await admin.query(`create role hodeconnect login password '${rolePassword}' nosuperuser nobypassrls noinherit;
-  grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version) on hm_stream to hodeconnect;
+  grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,last_api_at,last_feed_at) on hm_stream to hodeconnect;
   grant select,insert,update,delete on hm_message to hodeconnect;
-  grant select,insert,delete on hm_event to hodeconnect;
+ grant select on hm_delivery to hodeconnect;
+  grant select,insert on hm_design, hm_rules to hodeconnect;
+ grant select,insert,delete on hm_submission,hm_asset to hodeconnect;
+ grant update(state) on hm_asset to hodeconnect;
+ grant select,insert,delete on hm_event to hodeconnect;
   grant select,insert on hm_evidence,hm_suppression,hm_catalog_revision,hm_template_version,hm_template_change to hodeconnect;
    grant select,update(opened,completed) on hm_probe to hodeconnect;
 grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
@@ -265,7 +305,7 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;
   create role hm_operator login password '${operatorPassword}' nosuperuser nobypassrls noinherit;
   ${readFileSync("db/operator.sql", "utf8")}`);
-  if (staff || test) {
+  if (staff || test || messaging || restore) {
     await admin.query(
       `create role hm_reports login password '${readerPassword}' nosuperuser nobypassrls noinherit;
 ` + readFileSync("db/reports.sql", "utf8"),
@@ -296,7 +336,10 @@ grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect
     const { verifyGrants } = await import("./upgrade-check.mjs");
     await verifyGrants(admin);
   }
-  if (bench)
+  if (messaging) {
+    const { seed } = await import("./messaging-data.mjs");
+    await seed(admin, nonce);
+  } else if (bench && !fleet)
     await admin.query(`
      insert into hm_stream(scope,key_check) values ('sample/bench/api/development','fixture');
      insert into hm_message(scope,id,intent,fingerprint,recipient,route,profile,priority,state,revision,admitted,changed,due,deadline)
@@ -330,6 +373,8 @@ try {
   if (!stopping) {
     const registry = join(dir, "registry.json");
     const env = {
+      ...(messaging &&
+        process.env.HC_BENCH_ENFORCE === "1" && { HC_BENCH_ENFORCE: "1" }),
       PATH: process.env.PATH,
       HOME: process.env.HOME,
       HC_DB: `postgres://hodeconnect:${rolePassword}@127.0.0.1:${port}/postgres`,
@@ -338,9 +383,10 @@ try {
     };
     if (!demo && !bench && !review)
       env.HC_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
-    if (load || restore || review || bench || keycloak)
+    if (web) env.TMPDIR = tmpdir();
+    if (load || restore || review || bench || web || keycloak)
       env.HC_LAB_NONCE = nonce;
-    if (test)
+    if (test || messaging)
       env.HC_REPORTS_DB = `postgres://hm_reports:${readerPassword}@127.0.0.1:${port}/postgres`;
     if (test)
       for (const { name, password } of serviceRoles)
@@ -390,12 +436,45 @@ try {
         const selected = preview
           ? { ...preview, credentials: entry.credentials }
           : entry;
+        if (!staff) {
+          const classes = {
+            alerts: "notification",
+            accounts: "identity",
+            billing: "transactional",
+          };
+          const transport = Object.keys(classes).find(
+            (name) => selected.from[name],
+          );
+          if (!transport) throw new Error("Synthetic sender missing");
+          selected.messaging = {
+            revision: 1,
+            managed: true,
+            copies: true,
+            schedule: true,
+            validitySeconds: 3600,
+            defaultProfile: "service",
+            senders: [
+              {
+                profile: "service",
+                address: selected.from[transport],
+                transport,
+                class: classes[transport],
+              },
+            ],
+          };
+          selected.credentials[0].apiVersion = 2;
+          delete selected.catalog;
+          delete selected.limitPerMinute;
+          delete selected.recipientLimitPerHour;
+        }
         const credentials = [...selected.credentials];
-        if (selected.catalog) {
-          const editor = randomToken();
+        let editor;
+        if (selected.catalog || selected.messaging) {
+          editor = randomToken();
           const file = join(dir, "template-token");
           writeFileSync(file, editor, { mode: 0o600 });
           credentials.push({
+            ...(!staff && { apiVersion: 2 }),
             sha256: digest(editor),
             scopes: ["templates.manage"],
             expiresAt: entry.credentials[0].expiresAt,
@@ -414,12 +493,18 @@ try {
         if (consoleDemo) {
           const { createExplorer } =
             await import("../dist/scripts/explorer/server.js");
-          explorer = createExplorer({ ...selected, credentials }, token);
+          if (!staff)
+            explorer = createExplorer(
+              { ...selected, credentials },
+              token,
+              3100,
+              editor,
+            );
           expiry = setTimeout(() => stop("SIGTERM"), 3600000);
         }
         console.log(
           "Local sink only. In another terminal run",
-          `export HC_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HC_TOKEN_FILE='${join(dir, "token")}'`,
+          `export HC_MAIL_ORIGIN='http://127.0.0.1:3100' HC_EXPECTED_SCOPE='${[selected.organization, selected.project, selected.app, selected.environment].join("/")}' HC_TOKEN_FILE='${join(dir, "token")}'`,
         );
       }
       if (stopping) throw new Error("Startup cancelled");
@@ -438,7 +523,7 @@ try {
       });
       // events.once rejects on a spawn error, before any exit event.
       const exited = once(child, "exit");
-      if (explorer) {
+      if (explorer || staff) {
         // Publish the console only once this child owns the API port.
         try {
           const [ready] = await Promise.race([
@@ -450,9 +535,11 @@ try {
             ready?.event === "listening" &&
             ready.port === 3100
           ) {
-            explorer.listen(3101, "127.0.0.1");
-            await once(explorer, "listening");
-            console.log("HodeConnect API console · http://127.0.0.1:3101");
+            if (explorer) {
+              explorer.listen(3101, "127.0.0.1");
+              await once(explorer, "listening");
+              console.log("HodeConnect API console · http://127.0.0.1:3101");
+            }
             if (staff) {
               panel = spawn(process.execPath, ["dist/scripts/staff/main.js"], {
                 env: { PATH: process.env.PATH },

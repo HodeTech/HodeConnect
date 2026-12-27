@@ -83,7 +83,10 @@
             ><svg aria-hidden="true" class="icon"><use href="#shield" /></svg
             >Yerel demo</strong
           >
-          <p>Teslimat simüle edilir. Gerçek e-posta gönderilmez.</p>
+          <p>
+            Teslimat simüle edilir. Gerçek e-posta gönderilmez. Bu demoda dosya
+            yükleme kapalıdır.
+          </p>
           <div id="expiry"></div>
         </div>
       </aside>
@@ -134,6 +137,7 @@
           <section class="panel" aria-label="İstek">
             <div class="panel-head">
               <h2>İstek</h2>
+              <select id="sender" aria-label="Gönderen adresi" hidden></select>
               <select id="example" aria-label="İstek örneği"></select>
             </div>
             <div class="tabs" id="inputTabs">
@@ -164,6 +168,24 @@
                 ></textarea>
               </div>
               <div class="fields" id="fields" hidden>
+                <div id="templateDetail" hidden>
+                  <label for="templateKey">Şablon anahtarı</label
+                  ><input id="templateKey" value="report" /><label
+                    for="contractVersion"
+                    >Sözleşme sürümü</label
+                  ><input
+                    id="contractVersion"
+                    type="number"
+                    min="1"
+                    value="1"
+                  />
+                </div>
+                <div id="templateFilters" hidden>
+                  <label for="prefix">Anahtar ön eki</label
+                  ><input id="prefix" /><label for="nextTemplate"
+                    >Sonraki sayfa imleci</label
+                  ><input id="nextTemplate" />
+                </div>
                 <div id="forId">
                   <label for="messageId">Mesaj kimliği</label>
                   <input
@@ -222,22 +244,24 @@
                 <label for="media">Content-Type</label>
                 <select id="media"></select>
                 <p>Desteklenmeyen içerik türünü denemek için text/plain seç.</p>
-                <label for="intent">Idempotency-Key</label>
-                <input
-                  id="intent"
-                  spellcheck="false"
-                  autocomplete="off"
-                  maxlength="96"
-                />
-                <button class="text" id="newKey">
-                  <svg aria-hidden="true" class="icon">
-                    <use href="#refresh" /></svg
-                  >Yeni anahtar üret
-                </button>
-                <p>
-                  Aynı anahtar ve içerik aynı mesajı döndürür. Yeni bir mesaj
-                  için anahtarı değiştir.
-                </p>
+                <div id="intentFields">
+                  <label for="intent">Idempotency-Key</label>
+                  <input
+                    id="intent"
+                    spellcheck="false"
+                    autocomplete="off"
+                    maxlength="96"
+                  />
+                  <button class="text" id="newKey">
+                    <svg aria-hidden="true" class="icon">
+                      <use href="#refresh" /></svg
+                    >Yeni anahtar üret
+                  </button>
+                  <p>
+                    Aynı anahtar ve içerik aynı mesajı döndürür. Yeni bir mesaj
+                    için anahtarı değiştir.
+                  </p>
+                </div>
               </div>
             </div>
             <div id="scripts" class="pane fields" hidden>

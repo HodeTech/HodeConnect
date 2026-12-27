@@ -1,3 +1,25 @@
+export const deliveryState = (t, key) =>
+  ({
+    scheduled: t("Planlandı", "Scheduled"),
+    queued: t("Kuyrukta", "Queued"),
+    dispatching: t("Aktarılıyor", "Dispatching"),
+    retry_wait: t("Tekrar denenecek", "Retry pending"),
+    unknown: t("Sonuç belirsiz", "Outcome unknown"),
+    submitted: t("Sağlayıcı kabul etti", "Accepted by provider"),
+    delayed: t("Teslim gecikti", "Delayed"),
+    delivered: t("Teslim edildi", "Delivered"),
+    bounced: t("Geri döndü", "Bounced"),
+    complained: t("Şikâyet alındı", "Complaint"),
+    suppressed: t("Engellendi", "Suppressed"),
+    failed: t("Başarısız", "Failed"),
+    expired: t("Süresi doldu", "Expired"),
+    cancelled: t("İptal edildi", "Cancelled"),
+    hard_bounce: t("Kalıcı ret", "Hard bounce"),
+    soft_bounce: t("Geçici ret", "Soft bounce"),
+    complaint: t("Şikâyet", "Complaint"),
+    accepted: t("Sağlayıcı kabul etti", "Accepted by provider"),
+    rejected: t("Reddedildi", "Rejected"),
+  })[key] ?? key;
 function csvCell(value) {
   const cell = String(value ?? "");
   const safe =
@@ -18,28 +40,7 @@ export function tasks(ui, view, user, navigate) {
           Math.floor((s % 3600) / 60) +
           t(" dk", " min");
   }
-  const stateText = (key) =>
-    ({
-      scheduled: t("Planlandı", "Scheduled"),
-      queued: t("Kuyrukta", "Queued"),
-      dispatching: t("Aktarılıyor", "Dispatching"),
-      retry_wait: t("Tekrar denenecek", "Retry pending"),
-      unknown: t("Sonuç belirsiz", "Outcome unknown"),
-      submitted: t("Sağlayıcı kabul etti", "Accepted by provider"),
-      delayed: t("Teslim gecikti", "Delayed"),
-      delivered: t("Teslim edildi", "Delivered"),
-      bounced: t("Geri döndü", "Bounced"),
-      complained: t("Şikâyet alındı", "Complaint"),
-      suppressed: t("Engellendi", "Suppressed"),
-      failed: t("Başarısız", "Failed"),
-      expired: t("Süresi doldu", "Expired"),
-      cancelled: t("İptal edildi", "Cancelled"),
-      hard_bounce: t("Kalıcı ret", "Hard bounce"),
-      soft_bounce: t("Geçici ret", "Soft bounce"),
-      complaint: t("Şikâyet", "Complaint"),
-      accepted: t("Sağlayıcı kabul etti", "Accepted by provider"),
-      rejected: t("Reddedildi", "Rejected"),
-    })[key] ?? key;
+  const stateText = (key) => deliveryState(t, key);
   const utc = (value) =>
     value
       ? new Date(value).toISOString().slice(0, 19).replace("T", " ") + " UTC"
@@ -117,14 +118,21 @@ export function tasks(ui, view, user, navigate) {
     root.classList.add("mail-report");
     root.children[2].className = "caption";
     if (!finance && d.summary) appendSummary(root, d);
-    if (finance || user.role === "operations") appendCosts(root, d, finance);
-    else
+    if (finance) appendCosts(root, d, finance);
+    else if (user.role === "admin")
       root.append(
         button(t("Finans ayrıntılarını aç", "Open finance"), () =>
           navigate("finance", true),
         ),
       );
     return root;
+  }
+  function providerTag(d) {
+    if (d.simulator)
+      return t("Amazon SES · Simülatör · ", "Amazon SES · Simulator · ");
+    if (["ses-sandbox", "ses-test"].includes(user.provider))
+      return t("Amazon SES · ", "Amazon SES · ");
+    return "";
   }
   function appendSummary(root, d) {
     const s = d.summary;
@@ -134,10 +142,7 @@ export function tasks(ui, view, user, navigate) {
       missing: t("Eksik", "Missing"),
       stale: t("Güncel değil", "Stale"),
     };
-    const tag =
-      user.provider === "ses-sandbox" || user.provider === "ses-test"
-        ? t("Amazon SES · Gerçek test · ", "Amazon SES · Real test · ")
-        : "";
+    const tag = providerTag(d);
     root.append(
       el("p", tag + t("Olay akışı · ", "Feed · ") + feeds[d.feed], "tag"),
     );
@@ -864,6 +869,7 @@ export function tasks(ui, view, user, navigate) {
           Date.parse(k.expiresAt) > now &&
           (!c.head ||
             (c.head.matches &&
+              c.head.mode === "active" &&
               c.enabled &&
               Date.parse(c.head.expires) > now &&
               c.peers.some(
@@ -873,7 +879,12 @@ export function tasks(ui, view, user, navigate) {
                   (!p.until || Date.parse(p.until) > now),
               ))),
       );
-    const soon = valid.filter((k) => Date.parse(k.expiresAt) <= now + 86400000);
+    const soon = valid.filter((k) => {
+      const peer = c.peers?.find((p) => p.key === k.id && !p.revoked);
+      return [k.expiresAt, c.head?.expires, peer?.until].some(
+        (date) => date && Date.parse(date) <= now + 86400000,
+      );
+    });
     credentials.append(
       box(
         "card",
@@ -1047,6 +1058,11 @@ export function tasks(ui, view, user, navigate) {
         "caption",
       ),
     );
+    function writers(key) {
+      return key.scopes.includes("messages.write") && key.apiVersion === 2
+        ? (key.profiles?.join(", ") ?? t("Tüm profiller", "All profiles"))
+        : "";
+    }
     function credentialAction(key) {
       if (key.revoked) return el("b", t("İptal edildi", "Revoked"));
       if (Date.parse(key.expiresAt) <= Date.now())
@@ -1054,7 +1070,7 @@ export function tasks(ui, view, user, navigate) {
       return action(
         "revoke",
         t("Yetkiyi kaldır", "Revoke"),
-        key.scopes.join(", ") +
+        [key.scopes.join(", "), writers(key)].filter(Boolean).join(" · ") +
           " · " +
           key.id.slice(0, 12) +
           t(" · Geri alınamaz", " · Irreversible"),
@@ -1068,6 +1084,7 @@ export function tasks(ui, view, user, navigate) {
           box(
             "stack",
             el("strong", key.scopes.join(", ")),
+            el("small", writers(key)),
             el(
               "small",
               key.id.slice(0, 12) +

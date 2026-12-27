@@ -3,7 +3,7 @@ groups:
   - name: hodeconnect.host
     rules:
       - alert: HodeConnectHostEvidenceMissing
-        expr: absent(hc_host_sample_timestamp_seconds) or time() - hc_host_sample_timestamp_seconds > 90
+        expr: absent(hc_host_sample_timestamp_seconds) or time() - hc_host_sample_timestamp_seconds > 90 or hc_host_sample_timestamp_seconds > time() + 5
         for: 1m
         labels: {owner: platform, severity: critical}
         annotations: {summary: "Host evidence missing or stale. Hold promotion."}

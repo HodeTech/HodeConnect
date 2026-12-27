@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { X509Certificate } from "node:crypto";
 import { Pool } from "pg";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import {
   verifyPrivileges,
   verifyRuntime,
 } from "../access/database.js";
+import { portfolio } from "../platform/portfolio.js";
 import { bind } from "../platform/plan.js";
 import { verifyStaff } from "./permissions.js";
 import { archive, storeEvent } from "./archive.js";
@@ -22,10 +24,13 @@ import { Identity, provider } from "./oidc.js";
 import { assets } from "./assets.js";
 import { StaffGateway } from "./proxy.js";
 import { panel } from "./http.js";
-import { Work } from "./work.js";
+import { Work, trialAllowed } from "./work.js";
 import { ready } from "./session.js";
 
-function library(dir: string, app: string) {
+function library(
+  dir: string,
+  target: { hostname: string; servername: string; port: number },
+) {
   const tls = tlsConfig(dir);
   const token = protectedFile(join(dir, "token")).toString().trim();
   return {
@@ -36,11 +41,15 @@ function library(dir: string, app: string) {
     call: (path: string, options: RequestInit) =>
       new Promise<Response>((resolve, reject) => {
         const req = request(
-          "https://api." + app + path,
           {
             ...tls,
+            ...target,
+            path,
             method: options.method ?? "GET",
-            headers: options.headers as Record<string, string>,
+            headers: {
+              ...(options.headers as Record<string, string>),
+              host: target.servername,
+            },
             signal: options.signal ?? AbortSignal.timeout(5000),
           },
           (res) => {
@@ -72,8 +81,13 @@ async function main() {
   const json = (name: string, max = 65536) =>
     decode(protectedFile(join(dir, name), max));
   const records = json("registry", 1048576);
-  const plan = bind(json("plan"), json("machine"), records);
-  const apps = plan.route === "management" ? [] : registry(records);
+  const root = bind(json("plan"), json("machine"), records);
+  const installed = root.products
+    ? portfolio(root, json("products", 8388608))
+    : undefined;
+  const plan = installed?.staff ?? root;
+  const apps =
+    installed?.apps ?? (plan.route === "management" ? [] : registry(records));
   const pools: Pool[] = [];
   async function pool(name: string) {
     const connectionString = privateDatabase(join(dir, name));
@@ -87,7 +101,7 @@ async function main() {
       throw new Error("Invalid main state");
     const pool = new Pool({
       connectionString,
-      max: 10,
+      max: 5,
       statement_timeout: 6000,
       connectionTimeoutMillis: 3000,
     });
@@ -105,26 +119,40 @@ async function main() {
     if (name.startsWith("hc_")) await verifyStaff(pool, name);
     return pool;
   }
+  function editorBindings(app: (typeof apps)[number], s: string) {
+    const host = "api." + plan.domain;
+    const target = installed
+      ? installed.targets.get(s)
+      : { hostname: host, servername: host, port: 443 };
+    if (!target) throw new Error("Missing staff API target");
+    const editors = app.credentials.filter((c) =>
+      c.scopes.includes("templates.manage"),
+    );
+    const lib = editors.length ? library(join(dir, "editor", s), target) : null;
+    const trialDir = join(dir, "trial", s);
+    const trial = existsSync(trialDir) ? library(trialDir, target) : undefined;
+    if (trial && !trialAllowed(app, trial))
+      throw new Error("Invalid trial binding");
+    const editorDigest = lib && digest(lib.token);
+    const editor = editors.find((c) => c.sha256 === editorDigest);
+    if (
+      lib &&
+      (editor?.apiVersion !== 2 ||
+        (lib.workload !== app.workload && lib.workload !== app.nextWorkload))
+    )
+      throw new Error("Invalid main state");
+    return { editor, lib, trial };
+  }
   function createWork(reports: Pool, operator: Pool) {
     const work = new Map<string, Work>();
     for (const app of apps) {
       const s = scope(app);
-      const editor = app.credentials.find((c) =>
-        c.scopes.includes("templates.manage"),
-      );
-      const lib = editor ? library(join(dir, "editor", s), plan.domain) : null;
-      if (
-        editor &&
-        (!lib ||
-          lib.workload !== app.workload ||
-          digest(lib.token) !== editor.sha256)
-      )
-        throw new Error("Invalid main state");
+      const { editor, lib, trial } = editorBindings(app, s);
       work.set(
         s,
         new Work(
           app,
-          lib?.token ?? "",
+          "",
           reports,
           operator,
           () => {
@@ -135,6 +163,7 @@ async function main() {
             }
           },
           lib?.call ??
+            trial?.call ??
             (async () => {
               throw new Error("Invalid main state");
             }),
@@ -156,6 +185,10 @@ async function main() {
             } catch {
               return;
             }
+          },
+          {
+            ...(editor?.apiVersion === 2 && lib ? { editor: lib.token } : {}),
+            ...(trial ? { trial: trial.token, trialCall: trial.call } : {}),
           },
         ),
       );
@@ -222,7 +255,7 @@ async function main() {
   if (mode !== "panel") throw new Error("Invalid main state");
   const db = await pool("hc_panel");
   async function productWork() {
-    if (plan.route === "management") return new Map<string, Work>();
+    if (!apps.length) return new Map<string, Work>();
     const reports = await pool("hm_reports"),
       operator = await pool("hm_operator");
     await verifyRuntime(reports, "reports");
@@ -253,7 +286,21 @@ async function main() {
     tls,
     origin,
     new Identity(db, plan, config, origin + "/staff/v1/callback"),
-    new Service(db, plan, work),
+    new Service(
+      db,
+      {
+        ...plan,
+        ...(installed && {
+          endpoints: Object.fromEntries(
+            [...installed.targets].map(([s, t]) => [
+              s,
+              "https://" + t.servername,
+            ]),
+          ),
+        }),
+      },
+      work,
+    ),
     assets(),
     gateway ? (req) => gateway.source(req.socket) : undefined,
   );

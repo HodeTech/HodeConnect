@@ -100,6 +100,37 @@ test(
     header[19] = 3;
     assert.match(await request(login), /^HTTP\/1.1 303/);
     assert.deepEqual(seen, ["10.238.10.2", "10.238.10.3"]);
+    const command = (body: string, extra = "") =>
+      request(
+        "POST /staff/v1/command",
+        "Content-Type: application/json; charset=UTF-8\r\nX-Staff: 1\r\nCookie: __Host-hc=test\r\nOrigin: " +
+          origin +
+          "\r\nX-CSRF: " +
+          csrf("test") +
+          "\r\n" +
+          extra,
+        body,
+      );
+    assert.match(await command("{"), /^HTTP\/1.1 400/);
+    assert.match(
+      await command("{}", "Content-Encoding: gzip\r\n"),
+      /^HTTP\/1.1 403/,
+    );
+    assert.match(
+      await command('{"command":{"action":"applicationSave","spec":{}}}'),
+      /^HTTP\/1.1 422/,
+    );
+    for (const [action, status] of [
+      ["designRead", 200],
+      ["designWrite", 200],
+      ["trial", 413],
+      ["extend", 413],
+    ] as const) {
+      const result = await command(
+        JSON.stringify({ command: { action, op: "a".repeat(42000) } }),
+      );
+      assert.equal(result.split(" ")[1], String(status));
+    }
     const submit = (source: string, proof: string) =>
       request(
         "POST /staff/v1/command",

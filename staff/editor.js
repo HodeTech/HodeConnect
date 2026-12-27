@@ -1,3 +1,4 @@
+// Archived demo editor. The active staff portal uses studio.js.
 function focusResult(element) {
   element.tabIndex = -1;
   element.focus();
@@ -441,8 +442,8 @@ export async function library(ui, user) {
         el(
           "p",
           t(
-            "Örnek verilerle yalnız yayındaki sürümü gösterir. Gönderimden önce uygulamanızın /v1/templates yanıtını doğrulayın.",
-            "Shows the published version with sample data. Verify your application’s /v1/templates response before sending.",
+            "Örnek verilerle yalnız yayındaki sürümü gösterir. Gönderimden önce uygulamanızın /v2/templates yanıtını doğrulayın.",
+            "Shows the published version with sample data. Verify your application’s /v2/templates response before sending.",
           ),
         ),
         example,

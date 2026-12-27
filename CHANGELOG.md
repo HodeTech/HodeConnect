@@ -2,6 +2,78 @@
 
 ## Unreleased
 
+### 27 December 2026 · M4f
+
+- M4f-05, 15, 16 · [Verify Linux host templates and two pinned consumers](docs/roadmap/phases/04f-fleet/review-7.md#komutlar-ve-istemci-kabulü). Document all 35 private command responses, check serialized results and record the directory generation for initial staff grants. Product REST v2 is unchanged by this follow-up.
+
+- M4f-06, M4f-16 · Exercise live local TLS rotation and verify console metadata, template permissions and intent reuse in [the PR 7 checks](docs/roadmap/phases/04f-fleet/review-7.md).
+
+- M4f-01…16 · [PR 7 follow-up](docs/roadmap/phases/04f-fleet/review-7.md) verifies signed v2 admission and renewal, tightens publication, delivery and recovery checks, aligns REST and staff contracts, supports larger studio designs and preserves edits on conflicts. Review the pre-release 012/013 and network plan changes before applying. No production activation.
+
+- M4f-06, M4f-07, M4f-13 · Report the generation and expiry of the signed provider binding on each process. Alert on the earliest expiry across replicas and check both validity boundaries for readiness.
+
+- M4f-06, M4f-07 · API and worker processes can follow consecutive, independently approved SES renewals without restarting. Check publication time, access decisions and continuity of identities and permissions.
+
+- M4f-15, 16 · Check retained receipts after an eight-day feed gap, keep historical lab migrations current and exercise strict multi-profile clients.
+
+- M4f-15, 16 · Verify REST v2 cursor recovery, evidence for selected console recipients, activation probes and per-credential discovery.
+
+- M4f-15, 16 · Add [paired acceptance](docs/integrations/compatibility.md), [one-click handling](docs/integrations/subscriptions.md), strict REST v2 examples, concurrent isolation tests and cross-generation recovery guidance.
+
+- M4f-04, 05, 14 · Align installation inventory sizes, validate the TCP configuration with HAProxy and restore outstanding cancellation requests.
+
+- M4f-04, 05, 07, 14 · Revalidate observation pins and recovery scope, test the CLI and shared egress network, and align the private upgrade and reply-policy guidance.
+
+- M4f-04, 05, 07, 14 · Require an independent owner signature for paused product installation, pin peer routes and per-scope receipts, verify sender evidence and rehearse restored classification and cancellation history. See [release and recovery](docs/runbooks/product-release.md).
+
+- M4f-12 / 13 · Panelde tür, sürüm ve kota, kapsam sağlığı, örneklenmiş API ve olay erişimi. Ortak teknik kapasiteyi kurulumda doğrula.
+
+- M4f-08–11 · Sınıflandırma, tek alıcılı abonelik başlıkları, kalıcı iptal isteği ve ayrı teslimat kanıtı. Servis 013 gerektirir.
+
+- M4f-03 / 06 · İkinci incelemede kurulum hakları, üyelik ve çift otoriteli TLS geçişi denetlendi.
+
+- M4f-03 · Audit owner enrollment during the read-only phase and reload qualified server leaves without replacing client trust.
+- M4f-03, M4f-06 · [Multi-profile setup and scoped identity checks](docs/roadmap/phases/04f-fleet/step2.md). Owner publication and production access stay separate.
+- M4f-02 · Verify priority against an existing backlog and distinguish shared certificates from revoked keys.
+- M4f-01 · Keep catalog discovery and revocation labels consistent with profile selection.
+- M4f-01, M4f-02 · Optional writer profiles, per-role pool limits and a [fleet benchmark](docs/roadmap/phases/04f-fleet/step1.md).
+- [Product fleet scope and acceptance](docs/roadmap/phases/04f-fleet/README.md) track six deliveries. No deployment or provider approval.
+
+### 27 December 2026 · M4e-16 · Integration documentation
+
+- Aligned the [REST v2 guides](docs/integrations/README.md) and linked operating procedures with effective permissions, discovery output, publication checks, receipt retention, recovery and alert scope. The example keeps the public reference separate from the private idempotency key.
+- [OpenAPI](contracts/v2.openapi.json) exposes required permissions in standard descriptions, response request IDs, the authentication challenge and the event page default. [Offline checks](docs/roadmap/phases/04e-messaging/qualification.md#rehber-ve-bağlantı-incelemesi) exercise the use cases, catalog and documentation links. No service protocol or database change.
+
+### 27 December 2026 · M4e · Breaking product API change
+
+- [M4e-01, 08, 13, 16, 17](docs/roadmap/phases/04e-messaging/qualification.md#tek-ürün-apisi) retire the first product API. Use [REST v2](docs/integrations/README.md) throughout. Provision scoped credentials explicitly. No redirects, implicit retries or automatic conversion of previous work.
+- The console, portal proposals, integration client and local delivery exercises use [one contract](contracts/v2.openapi.json). The old interactive SES sandbox launcher is disabled. Production activation still requires separate approval.
+
+### 27 December 2026 · M4e · PR 7 verification
+
+- **M4e-17 · [Follow-up quality review](docs/roadmap/phases/04e-messaging/review-7.md#sonar-ab09902).** Simplified message checks, role checks, quota previews and operation recovery. The generated v2 address pattern now expresses domain labels directly. The accepted mailbox format and database schema are unchanged by this follow-up.
+- **M4e-17 · [Review of the single API](docs/roadmap/phases/04e-messaging/review-7.md#review-67f8de0).** Revised the unreleased 012 migration, reporting privileges, queue compatibility checks and retention. Stop writers and follow the [upgrade procedure](docs/engineering/delivery.md). Reconcile old admissions before cutover. Private clients require new v2 identities. No automatic conversion or redirect.
+- Scoped asset status is available for the combined development sink. Portal changes protect invoice reconciliation, check live trial access, preserve drafts during conflicts and distinguish synthetic usage. The console and [contract](contracts/v2.openapi.json) identify the message used for tracking and document retry delays.
+
+- **M4e-16 · [Integration review](docs/roadmap/phases/04e-messaging/qualification.md#entegrasyon-rehberlerinin-doğrulanması).** Exercise the published multilingual template and shared-recipient examples against OpenAPI and local mTLS. Clarify probe, retention, cancellation and recovery behavior.
+
+- **M4e-08, M4e-17 · [PR 7 quality review](docs/roadmap/phases/04e-messaging/review-7.md#sonar-91).** Make the [v2 expiry requirement](docs/integrations/v2.md) explicit in validation and admission. Simplify rendering, routing, quota checks and staff reports. No new default lifetime, migration or role grant.
+
+### 26 December 2026 · M4e · Shared email delivery
+
+- **M4e-01–17 · [PR 7 follow-up](docs/roadmap/phases/04e-messaging/review-7.md).** Enforce a 90-day v2 scheduling horizon, 128 envelopes and 2 MiB aggregate input per admission. Recheck timing after locks, normalize new recipient accounting, keep v1 retention and prune v2 groups together. Distinguish published content from drafts, audit template history, isolate synthetic trial, retain operation receipts and restrict finance access. Compare the exact portal asset set, keep trial intents stable across JSON formatting and use a verified absolute pnpm executable for the release build. Refresh [integration guidance](docs/integrations/v2.md), schemas, image checks, monitoring, [012 upgrade and manual signing](docs/engineering/delivery.md). Review mixed-scope tag reconciliation and changed pre-release 012 checksum before upgrading.
+
+- **M4e-01–03, M4e-08–11.** Applications can discover their [v2 capabilities](docs/integrations/v2.md), submit their own text or HTML, select an authorized sender, schedule delivery and reconcile each recipient after a lost response.
+- **M4e-04–07.** The optional [template library](docs/integrations/template-library.md) supports scoped versions, language variants, parameters, preview, publication and withdrawal. Uploaded files require independent scanning. SES file delivery remains disabled.
+- **M4e-12–15.** [Staff](docs/runbooks/staff.md#m4e) can compare application and template usage over time, distinguish direct mail and configure optional warnings and quotas. Each product has its own private connection plan.
+- **M4e-16, M4e-17.** [Local qualification](docs/roadmap/phases/04e-messaging/qualification.md#yerel-sonuçlar) covers two clients, isolated recovery and a mixed reporting workload. For the [upgrade](docs/engineering/delivery.md#m4e-17--upgrade-from-service-011-and-staff-004), apply service 012 after staff 004 at position 16, reapply all grants and retain keys for unexpired assets. Production activation and provider qualification remain open.
+
+- **26 December 2026 · M4d-10, M2c-09** · The [application integration standard](docs/integrations/README.md) uses a shared synthetic catalog. [Template creation](docs/integrations/template-library.md), [failure handling](docs/integrations/operations.md) and [observability](docs/integrations/observability.md) cover selection, recovery, alerts and handoff. Product inventories moved to the roadmap and provider qualification to [operations](docs/runbooks/ses-qualification.md). The [contract test](test/integration.test.ts) checks the guide examples. No protocol or deployment changes.
+
+- **26 December 2026 · M4d-10** · [Product onboarding](docs/integrations/product.md) and [private connectivity](docs/integrations/network.md) document the backend workflow, signed access, synthetic checks and recovery. The [handoff form](docs/integrations/template.md) separates local verification from product activation. No API, infrastructure or delivery changes.
+
+- **26 December 2026 · M4d-13** · [Owner-signed management publication](docs/engineering/delivery.md#manual-management-publication) checks the merge, CI, SonarCloud, tested image, machine, backup and release signature without changing hosted settings. [Field evidence](docs/roadmap/phases/04d-application-access/production.md#imzalı-yönetim-yayını) covers the separate private installation. Product activation remains closed.
+
 - **26 December 2026 · M2-09** · [Main quality gate](docs/roadmap/phases/02-hardening/operations.md#pr-5-quality-gate) passed after the isolated HTTP lab finding was accepted. Production TLS requirements are unchanged.
 
 - **26 December 2026 · M4d-04, M4d-05, M4d-13** · [Single-host management](docs/runbooks/private.md#management-network) requires separate admin and service peer entries, routes identity TLS by SNI and reserves product access for a later approval. [Field checks](docs/roadmap/phases/04d-application-access/production.md#saha-geçişi) cover private DNS, certificate delivery and a synthetic point-in-time database restore. Host checks reject unrecognized peer names.
@@ -24,7 +96,7 @@
 
 - **25 December 2026 · M4d-13, M2-09** · [PR 5 maintenance review](docs/roadmap/phases/04d-application-access/production.md#pr-5-kalite-incelemesi) separates panel startup from staff jobs and covers invalid SES deadlines. No deployment or schema changes.
 
-- **25 December 2026 · M4d-13, M4-01** · [Production session renewal](docs/runbooks/rollout.md#continuous-production) runs before handoff. Failed refresh leaves unsent work retryable. Validate existing [sender addresses](docs/integrations/ses.md#registered-alternate-senders) before updating.
+- **25 December 2026 · M4d-13, M4-01** · [Production session renewal](docs/runbooks/rollout.md#continuous-production) runs before handoff. Failed refresh leaves unsent work retryable. Validate existing [sender addresses](docs/runbooks/ses-qualification.md#registered-alternate-senders) before updating.
 
 - **25 December 2026 · M4d-13, M4c-03** · An optional [Keycloak directory reader](docs/runbooks/staff.md#keycloak-dizin-bağlantısı) checks approved staff identities and enrolled authenticators before updating the panel. It requires a separate read-only client. Run `pnpm test:keycloak` for an isolated WebAuthn login and revocation rehearsal. No schema or product API change.
 
@@ -118,7 +190,7 @@
 
 - **M1-01, M1-02, M1-03** · `pnpm demo:ui` serves a [local API console](docs/integration.md#api-konsolu) for the six sample sink operations, with [OpenAPI-managed guides and presets](contracts/openapi.console.overlay.yaml), editable requests and optional [JSON checks](docs/integration.md#api-konsolu). The service contract and delivery routes are unchanged.
 
-- **M3-03** · [SES handoffs](docs/integrations/ses.md) fail and release the reservation on a confirmed single-attempt permission denial. Uncertain responses still hold their reservations.
+- **M3-03** · [SES handoffs](docs/runbooks/ses-qualification.md) fail and release the reservation on a confirmed single-attempt permission denial. Uncertain responses still hold their reservations.
 
 - **M2c-08** · The [offline archive rehearsal](docs/roadmap/phases/02c-catalog/qualification.md) uses one test clock for admission and immediate dispatch across host and container clock differences. Runtime checks are unchanged.
 

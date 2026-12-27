@@ -5,14 +5,17 @@ import { scope, registry } from "../access/registry.js";
 
 const slug = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
 export const environment = z.enum(["development", "staging", "production"]);
-export const fullScope = z.string().refine((value) => {
-  const parts = value.split("/");
-  return (
-    parts.length === 4 &&
-    parts.slice(0, 3).every((p) => slug.safeParse(p).success) &&
-    environment.safeParse(parts[3]).success
-  );
-});
+export const fullScope = z
+  .string()
+  .regex(/^(?:[a-z][a-z0-9-]{0,47}\/){3}(?:development|staging|production)$/)
+  .refine((value) => {
+    const parts = value.split("/");
+    return (
+      parts.length === 4 &&
+      parts.slice(0, 3).every((p) => slug.safeParse(p).success) &&
+      environment.safeParse(parts[3]).success
+    );
+  });
 export const staffRole = z.enum([
   "admin",
   "approver",
@@ -38,6 +41,7 @@ export const templateAction = (action: string) =>
   (editing as readonly string[]).includes(action);
 const operations = [
   "report",
+  "usage",
   "find",
   "controls",
   "pause",
@@ -51,6 +55,12 @@ const review = ["decide", "approvals", "audit"] as const;
 export const capabilities = {
   admin: [
     "members",
+    "simulate",
+    "quota",
+    "designRead",
+    "designWrite",
+    "trial",
+    "trialSend",
     "request",
     "assign",
     "cancel",
@@ -63,13 +73,26 @@ export const capabilities = {
   approver: review,
   operations: [...operations, ...requests],
   support: ["find", ...requests],
-  finance: ["report", ...requests],
-  editor: [...editing, ...requests],
+  finance: ["report", "usage", ...requests],
+  editor: [
+    "usage",
+    "designRead",
+    "designWrite",
+    "trial",
+    "trialSend",
+    ...editing,
+    ...requests,
+  ],
 } as const satisfies Record<StaffRole, readonly string[]>;
 export function permitted(role: StaffRole, action: string, target: string) {
   return (
     fullScope.safeParse(target).success &&
-    (!(role === "editor" || templateAction(action)) ||
+    (!(
+      role === "editor" ||
+      templateAction(action) ||
+      action === "trial" ||
+      action === "trialSend"
+    ) ||
       target.endsWith("/development")) &&
     (capabilities[role] as readonly string[]).includes(action)
   );
@@ -110,10 +133,11 @@ const schema = z.strictObject({
   secretsVersion: z.int().positive(),
   generation: z.uuid().toLowerCase(),
   monitor: host,
-  schema: z.strictObject({ service: z.literal(11), staff: z.literal(4) }),
+  schema: z.strictObject({ service: z.literal(13), staff: z.literal(4) }),
   image: hash,
   registry: hash,
   route: z.enum(["sink", "ses-canary", "ses-production", "management"]),
+  products: hash.optional(),
   onboarding: z
     .strictObject({
       second: z.int().positive().max(10000),
@@ -146,6 +170,7 @@ export function validatePlan(value: unknown) {
         new Set([p.solo.releaseKey, p.solo.recoveryKey, p.trustRoot]).size !==
           3)) ||
     production !== (p.route !== "sink") ||
+    (p.products && (!p.solo || p.route !== "management")) ||
     (p.route === "management") !== !!p.onboarding ||
     (p.route === "management" &&
       (p.placement !== "single" ||
@@ -243,7 +268,8 @@ const base = z.strictObject({
   snapshot: schema.shape.project,
   network: z
     .string()
-    .regex(/^10\.(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])\.0\.0\/16$/),
+    .regex(/^10\.(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])\.0\.0\/16$/)
+    .refine((x) => x !== "10.238.0.0/16"),
   monthly_cents: z.int().positive(),
   ceiling_cents: z.int().positive(),
   owner: slug,
@@ -262,7 +288,6 @@ const peer = z.cidrv4().refine((cidr) => {
   return true;
 });
 const single = base.omit({ snapshot: true }).extend({
-  network: base.shape.network.refine((x) => x !== "10.238.0.0/16"),
   size: z.enum(["cx23", "cx33"]),
   name: z.string().regex(/^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/),
   staff: peer,

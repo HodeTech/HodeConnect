@@ -1,22 +1,31 @@
-# Giriş kodu · S01
+# Giriş kodu
 
-**Aday** Relavium kimlik sunucusu. **Durum** Yerel örnek. [M4-05](../roadmap/phases/04-rollout/README.md) öncesi gerçek giriş trafiği açılmaz.
+Ürün doğrulanmış bir kullanıcı isteği için tek kullanımlık kod üretir. Geçerlilik ve kullanım sayısı ürünün kimlik sistemine aittir.
 
-| İşlev | Bağlantı |
-| --- | --- |
-| Üretici | `hodetech/relavium/identity/development`, `messages.write`. Sadece `accounts` profili. |
-| Şablon | [sign-in-code v1](../../contracts/examples/sign-in.json), `tr-TR` veya `en-US`. `code` altı rakamdan oluşan metin, `validMinutes` 1–10. |
-| Okuyucu | Ayrı `events.read` yetkisi. `410` sonrası uzlaştırma için aynı kapsamda `messages.read` yetkili ayrı durum okuyucusu. |
+## Doğrudan gönderim
 
-1. Ürün kimlik isteğini yetkilendirir, kötüye kullanım sınırlarını uygular ve tek kullanımlık bir doğrulama kaydı açar. Gerçek kodun üretimi ve doğrulaması ürüne aittir. HodeConnect hiçbir kullanıcıya oturum açma yetkisi vermez.
-2. Aynı işlemde korumalı bir çıkış kaydı ve rastgele tekrar anahtarı sakla. `expiresAt` ürünün ilk oluşturma anına bağlıdır. Tekrar denemede süreyi uzatma. `reference` yalnız opak bir korelasyon kimliği taşır. Zamanlama ve özel konu gönderme.
-3. Başarılı 202 sonucunu kimlik kaydıyla ilişkilendir. Ürünün herkese açık yanıtı hesap varlığını ve engelleri açıklamamalı. Teslim edilmiş veya okunmuş bir e-posta kodun doğrulandığı anlamına gelmez.
-4. Süre bitmeden güvenli bir tekrar için yeterli zaman kalmadıysa işlemi sonlandır. `unknown` halinde aynı işi ikinci bir sağlayıcıya verme. Kullanıcı yeni bir kod istediğinde eski kodu üründe geçersiz kıl ve yeni iş kimliği üret.
+Aşağıdaki sentetik örnek varsayılan gönderen ve `validitySeconds` tanımlı bir bağlantı içindir. Gerçek akışta [göndereni ve son geçerliliği](v2.md) seçerken kodun bitişini aşmayan mutlak `expiresAt` değerini ilk isteğe ekleyin. Bu zaman gönderim için son sınırdır. Alıcıya varış zamanı garanti edilmez. Kodu kullanan ürün geçerliliği ayrıca kontrol etmelidir. `POST /v2/messages/validate` ile denetleyin. Gönderimde `POST /v2/messages` ve [kalıcı iş anahtarı](product.md) kullanın.
 
-**Doğrulama.** `node scripts/example.mjs sign-in` ile aynı kimliği ve `delivered` olayını doğrula. Ek olarak geçersiz süre, eksik yetki, sayısal kod, eski anahtar, kesinti ve yoğunluk testleri gerekir. Üretimden dönüşte önce eski doğrulama kayıtlarını güvenli şekilde kapat. Uyumlu HodeConnect sürümü yoksa yeni talepleri beklet ve bağımsız kanaldan operasyon ekibine bildir. Süresi geçmiş kodu tekrar gönderme.
+~~~json
+{
+  "to": [
+    {
+      "address": "reader@example.org"
+    }
+  ],
+  "content": {
+    "subject": "Giriş kodunuz",
+    "text": "Örnek kod 012345. İşlemi siz başlatmadıysanız kodu paylaşmayın."
+  }
+}
+~~~
 
-[Relavium gereksinimleri](relavium.md) beş dakikalık süreyi ve CLI uyarısını içeren yeni bir giriş metni, ayrı kurtarma kodu ve iki farklı cihaz bildirimi gerektirir. Mevcut v1 yalnızca giriş alanlarını karşılar.
+## Ürün kuralları
 
-[M4-05 provası](../../test/rollout.test.ts) iki dilde sentetik yük ve aynı niyetle tekrarı ölçer. Önceki kodun ürün tarafında gerçekten geçersiz kılındığı, bağımsız alarm ve hedef yük ayrıca kanıtlanmalı. Pilot üretim rotası giriş kodu kabul etmez.
+Kodun başındaki sıfırı korumak için metin kullanın. Tek alıcı seçin. Gönderimin son geçerliliğini kodun ömrüyle sınırlandırın. Yenilemede önceki kodu üründe geçersiz kılın ve bekleyen niyeti iptal edin. Teslimat giriş onayı sayılmaz. Kodu izlere, etiketlere veya referansa yazmayın.
 
-[Bağlantı adımları](README.md) · [Olaylar](events.md)
+İçeriği ortak yönetmek isterseniz [şablon oluşturun](template-library.md), yayını keşfedin ve `content` yerine `template` kullanın. Kabul yanıtı kaybolursa [niyet sorgusu](operations.md) yapın. Alıcı sonucunu [olaylardan](events.md) izleyin.
+
+## Yeni kod istendiğinde
+
+Yeni kod üretimi ile eski kodun geçersiz kılınmasını ürünün aynı kalıcı işleminde kaydedin. Önceki işin yerel tekrarını kapatın ve kabul belirsiz olsa bile eski niyet anahtarıyla [iptal isteyin](operations.md). Yeni kod ayrı bir niyet, yeni bir anahtar ve kendi son kullanma zamanını gerektirir. Eski e-posta daha sonra teslim edilirse eski kod çalışmamalıdır. İptal yanıtı kaybolunca aynı iptali tekrarlayın. Geç gelen teslimatla kodun süresini uzatmayın.

@@ -46,7 +46,7 @@ create or replace view staff.requested with (security_barrier=true) as
 grant usage on schema staff to hc_panel,hc_sync,hc_archive;
 grant select on staff.install,staff.person,staff.eligible to hc_panel;
 grant select,insert,update on staff.member,staff.invitation to hc_panel;
-grant select,insert,update(state) on staff.operation to hc_panel;
+grant select,insert,update(state,result) on staff.operation to hc_panel;
 grant select,insert,update,delete on staff.sessions,staff.challenge,staff.throttle to hc_panel;
 grant select,insert on staff.event to hc_panel;
 grant select,insert,delete on staff.eligible to hc_sync;

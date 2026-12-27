@@ -90,8 +90,22 @@ function profiles(name, keys) {
       route: { type: "sink" },
       sharedSafety: true,
       capacity,
-      limitPerMinute: 500,
-      recipientLimitPerHour: 500,
+      messaging: {
+        revision: 1,
+        managed: false,
+        copies: false,
+        schedule: true,
+        senders: [
+          ["alerts", "notification"],
+          ["accounts", "identity"],
+          ["billing", "transactional"],
+        ].map(([profile, type]) => ({
+          profile,
+          transport: profile,
+          class: type,
+          address: profile + "@example.org",
+        })),
+      },
       from: {
         accounts: "accounts@example.org",
         alerts: "alerts@example.org",
@@ -101,6 +115,7 @@ function profiles(name, keys) {
       support: "help@example.org",
       credentials: [
         {
+          apiVersion: 2,
           sha256: digest(key),
           expiresAt: iso(Date.now() + 86400000),
           scopes: ["messages.write", "messages.read", "events.read"],
@@ -155,15 +170,15 @@ async function reconcile(app, expected, sink, samples, observed) {
     );
     const { rows } = await client.query(
       `
-      select l.profile, count(*)::int attempts,
+      select m.profile, count(*)::int attempts,
         count(*) filter(where outcome='debit')::int debits,
         count(distinct message_id) filter(where outcome='debit')::int delivered,
         count(*) filter(where outcome='release')::int releases,
-        bool_and(m.id is not null and m.state='delivered' and m.profile=l.profile
+        bool_and(m.id is not null and m.state='delivered' and m.v2->>'capacity'=l.profile and m.v2->>'senderProfile'=m.profile
           and micros=100+(bytes+1023)/1024) valid,
         sum(micros) filter(where outcome='debit') cost
       from hm_ledger l left join hm_message m on m.scope=l.scope and m.id=l.message_id
-      where l.scope=$1 group by l.profile`,
+      where l.scope=$1 group by m.profile`,
       [scope(app)],
     );
     assert.equal(rows.length, Object.keys(expected).length);
@@ -225,7 +240,7 @@ async function reconcile(app, expected, sink, samples, observed) {
       rows: [timeline],
     } = await client.query(
       `select array_agg(
-      (extract(epoch from created)*1000)::bigint*2+case when profile='accounts' then 1 else 0 end
+      (extract(epoch from created)*1000)::bigint*2+case when profile like 'v2-identity-%' then 1 else 0 end
     ) encoded from hm_ledger where scope=$1`,
       [scope(app)],
     );
@@ -271,7 +286,7 @@ async function phase(metrics, rate, duration) {
   const api = server(apps, store, obs);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  const base = "http://127.0.0.1:" + api.address().port + "/v1/";
+  const base = "http://127.0.0.1:" + api.address().port + "/v2/";
   const n = rate * duration;
   const start = now(),
     end = start + duration * 1000,
@@ -318,6 +333,7 @@ async function phase(metrics, rate, duration) {
         signal: AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
         headers: {
           authorization: "Bearer " + keys[i],
+          "X-HodeConnect-Expected-Scope": scope(app),
           ...(body
             ? { "content-type": "application/json", "idempotency-key": key }
             : {}),
@@ -330,7 +346,7 @@ async function phase(metrics, rate, duration) {
       stats.add(op, ms);
       if (op === "admit") {
         stats.add("admit/" + app.app, ms);
-        stats.add("admit/" + body.sender, ms);
+        stats.add("admit/" + body.sender.profile, ms);
       }
       return result;
     }
@@ -376,35 +392,43 @@ async function phase(metrics, rate, duration) {
       // Mix the two projects differently while exercising every class.
       const fixture = fixtures[i < 2 ? j % 3 : [1, 2, 0, 1, 1, 0][j % 6]];
       const body = {
-        ...fixture,
-        to: {
-          address:
-            (j % 16 === 1 ? "retry-" : "load-") + i + "-" + j + "@example.org",
-        },
+        sender: { profile: fixture.sender },
+        to: [
+          {
+            address:
+              (j % 16 === 1 ? "retry-" : "load-") +
+              i +
+              "-" +
+              j +
+              "@example.org",
+          },
+        ],
+        content: { subject: "Load", text: "Synthetic message" },
+        reference: fixture.reference,
         expiresAt: iso(Date.now() + 240000),
+        ...(fixture.sendAt && { sendAt: iso(Date.now() + 2000) }),
       };
-      if (body.sendAt) body.sendAt = iso(Date.now() + 2000);
       const key = randomToken();
       const admission = await request("admit", "messages", body, key);
-      const { id } = admission;
-      assert.equal(admission.revision, 1);
-      assert.equal(admission.state, body.sendAt ? "scheduled" : "queued");
+      const { messageId: id, revision, state } = admission.recipients[0];
+      assert.equal(revision, 1);
+      assert.equal(state, body.sendAt ? "scheduled" : "queued");
       assert.equal(admission.expiresAt, body.expiresAt);
-      assert.equal(admission.reference, body.reference);
       lastWrite = now();
-      expected[body.sender] = (expected[body.sender] ?? 0) + 1;
+      expected[body.sender.profile] = (expected[body.sender.profile] ?? 0) + 1;
       assert(!pending.has(id));
-      const snapshots = [admission];
+      const snapshots = [];
       pending.set(id, { revision: 0, snapshots });
       maxPending = Math.max(maxPending, pending.size);
       assert(pending.size <= 256, "Consumer backlog limit");
       const replay = await request("replay", "messages", body, key);
       const status = await request("status", "messages/" + id);
-      for (const snapshot of [replay, status]) {
+      assert.deepEqual(replay, admission);
+      assert.equal(status.reference, body.reference);
+      for (const snapshot of [status]) {
         assert.equal(snapshot.id, id);
         assert(
-          Number.isInteger(snapshot.revision) &&
-            snapshot.revision >= snapshots.at(-1).revision,
+          Number.isInteger(snapshot.revision) && snapshot.revision >= revision,
         );
         snapshots.push(snapshot);
       }

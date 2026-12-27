@@ -1,6 +1,8 @@
 import { writeFileSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { staffResponses } from "./staff-responses.mjs";
 import { z } from "zod";
+import { templateAction } from "../dist/src/platform/plan.js";
 import { envelope } from "../dist/src/staff/service.js";
 const scope = "hodetech/sample/backend/development";
 const operation = "664700d4-ef1a-411e-9883-dd98fbd01083",
@@ -39,12 +41,61 @@ const examples = Object.fromEntries(
         grants: [],
         keys: [],
         copies: false,
-        day: 100,
-        second: 1,
-        monthlyMicros: 1000000,
+        apiVersion: 2,
+      },
+    },
+    {
+      action: "usage",
+      start: "2026-12-01T00:00:00Z",
+      end: "2026-12-03T00:00:00Z",
+      interval: "hour",
+      basis: "sent",
+      zone: "UTC",
+    },
+    { action: "simulate", rules: [] },
+    {
+      action: "quota",
+      revision: 0,
+      confirm: scope,
+      reason: "OPS-34",
+      rules: [],
+    },
+    { action: "designRead", op: { action: "list" } },
+    {
+      action: "designWrite",
+      confirm: scope,
+      reason: "OPS-35",
+      op: { action: "publish", key: "report", contractVersion: 1, revision: 1 },
+    },
+    {
+      action: "trialSend",
+      confirm: scope,
+      reason: "OPS-36",
+      intent: target,
+      body: {
+        to: [{ address: "reader@example.org" }],
+        content: { subject: "Report", text: "Ready" },
+      },
+    },
+    { action: "controls" },
+    { action: "pause", revision: "0", confirm: scope, reason: "OPS-104" },
+    {
+      action: "revoke",
+      revision: "0",
+      key: "b".repeat(64),
+      confirm: scope,
+      reason: "OPS-105",
+    },
+    { action: "find", id: "msg_" + "a".repeat(24) },
+    {
+      action: "trial",
+      body: {
+        to: [{ address: "reader@example.org" }],
+        content: { subject: "Report", text: "Ready" },
       },
     },
     { action: "profile" },
+    { action: "extend" },
     { action: "members", status: "all", search: "" },
     { action: "approvals" },
     { action: "audit" },
@@ -90,7 +141,7 @@ const examples = Object.fromEntries(
         command,
         ...("confirm" in command ||
         "target" in command ||
-        command.action === "switch"
+        ["switch", "extend"].includes(command.action)
           ? {
               operation:
                 operation.slice(0, -2) + i.toString(16).padStart(2, "0"),
@@ -106,11 +157,33 @@ for (const name of ["accept", "decline"])
   };
 const responses = {
   200: {
-    description: "Profile, page, session, action or operation result",
+    description:
+      "Use command.action to select x-command-responses. A repeated operation can return a compact receipt or its stored state. A 200 response alone does not imply application.",
     content: {
       "application/json": {
-        schema: { type: "object" },
-        example: { state: "approved", revision: 1, id: target },
+        examples: {
+          request: {
+            value: {
+              state: "approved",
+              revision: 1,
+              id: target,
+              membership: 0,
+              previous: null,
+              role: "support",
+            },
+          },
+          extend: { value: { state: "applied" } },
+          result: { value: { state: "pending", result: null } },
+          trialSend: {
+            value: {
+              id: "sub_" + "b".repeat(24),
+              recipients: [{ messageId: "msg_" + "a".repeat(24) }],
+            },
+          },
+          applicationSave: {
+            value: { phase: "draft", revision: 1, digest: "a".repeat(64) },
+          },
+        },
       },
     },
   },
@@ -150,9 +223,26 @@ for (const [status, description] of Object.entries({
       },
     },
   };
+for (const code of [429, 503])
+  responses[code].headers = {
+    "Retry-After": { required: true, schema: { type: "integer", const: 30 } },
+  };
+responses[200].headers = {
+  "Set-Cookie": {
+    description: "Session rotated or cleared when applicable",
+    schema: { type: "string" },
+  },
+};
 const redirect = {
   responses: {
     303: {
+      headers: {
+        Location: {
+          required: true,
+          schema: { type: "string", format: "uri-reference" },
+        },
+        "Set-Cookie": { required: true, schema: { type: "string" } },
+      },
       description:
         "Continue in the browser. Callback redirects to / on success or /#login-failed after authentication failure.",
     },
@@ -168,6 +258,9 @@ const schema = {
             enum: [
               "close",
               "applicationSave",
+              "designWrite",
+              "trialSend",
+              "quota",
               "extend",
               "switch",
               "request",
@@ -199,10 +292,45 @@ const schema = {
   then: { required: ["operation"] },
   else: { not: { required: ["operation"] } },
 };
+// The archived test harness shares the internal envelope parser only.
+for (const group of schema.properties.command.anyOf) {
+  group.oneOf = group.oneOf.filter(
+    ({ properties: { action } }) =>
+      !(action.enum ?? [action.const]).every(templateAction),
+  );
+  for (const { properties } of group.oneOf) {
+    const action = properties.action.const;
+    if (action === "trial" || action === "trialSend")
+      properties.body = { $ref: "#/components/schemas/Submission" };
+    if (action === "designRead" || action === "designWrite") {
+      for (const variant of properties.op.oneOf) {
+        if (variant.properties.definition)
+          variant.properties.definition = {
+            $ref: "#/components/schemas/Design",
+          };
+      }
+    }
+    if (action !== "applicationSave") continue;
+    const spec = properties.spec;
+    spec.required.push("apiVersion");
+    spec.properties.grants.maxItems = 0;
+    for (const key of ["day", "second", "monthlyMicros"])
+      delete spec.properties[key];
+  }
+}
+schema.if.properties.command.properties.action.enum =
+  schema.if.properties.command.properties.action.enum.filter(
+    (x) => !templateAction(x),
+  );
+const product = JSON.parse(readFileSync("contracts/v2.openapi.json", "utf8"));
+const { schemas, byAction, success } = staffResponses(product, schema);
+responses[200].content["application/json"].schema = success;
+responses[200]["x-command-responses"] = byAction;
 const doc = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect private staff", version: "1.2.0" },
+  info: { title: "HodeConnect private staff", version: "1.3.0" },
   components: {
+    schemas,
     securitySchemes: {
       session: { type: "apiKey", in: "cookie", name: "__Host-hc" },
     },
@@ -212,6 +340,7 @@ const doc = {
       get: {
         responses: {
           ...redirect.responses,
+          403: responses[403],
           429: responses[429],
           503: responses[503],
         },
@@ -220,8 +349,17 @@ const doc = {
     "/staff/v1/callback": { get: redirect },
     "/staff/v1/command": {
       post: {
+        description:
+          "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for designRead/designWrite. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         security: [{ session: [] }],
         parameters: [
+          {
+            in: "header",
+            name: "Origin",
+            required: true,
+            description: "Exact HTTPS origin of the staff portal",
+            schema: { type: "string", format: "uri" },
+          },
           {
             in: "header",
             name: "X-Staff",

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { proposal } from "../src/access/proposal.js";
 import { digest } from "../src/access/registry.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { synchronize, reconcile } from "../src/staff/sync.js";
 import { archive as exportArchive } from "../src/staff/archive.js";
 import { verifyStaff } from "../src/staff/permissions.js";
-import { Service } from "../src/staff/service.js";
+import { CheckedService as Service } from "./staff-wire.js";
 import { login } from "../src/staff/session.js";
 import { provider, Identity } from "../src/staff/oidc.js";
 import { Denied } from "../src/staff/common.js";
@@ -115,6 +116,7 @@ async function authenticate(pool: Pool) {
   return session;
 }
 test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and replicas", async (t) => {
+  t.after(() => assert.deepEqual([...Service.failures], []));
   const pool = (name: string) =>
     new Pool({ connectionString: process.env[name], max: 20 });
   const p = pool("HC_PANEL_DB"),
@@ -182,6 +184,11 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     [
       scope,
       {
+        studioAccess: async () => ({
+          editing: false,
+          designs: false,
+          testing: false,
+        }),
         entitlements: async () => ({ live: [], rights: [] }),
         app: {
           ...JSON.parse(readFileSync("contracts/catalog/console.json", "utf8")),
@@ -203,6 +210,13 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     two = new Service(second, b, work);
   const read = async (token: string, command: object, service = one) =>
     (await service.execute(token, { scope, command })).body as any;
+  const events = await read(admin, { action: "audit" });
+  const initialGrants = events.items.filter((row: { action: string }) =>
+    row.action.startsWith("bootstrap_"),
+  );
+  assert.equal(initialGrants.length, 3);
+  for (const row of initialGrants)
+    assert.equal(row.details.generation, generation);
   const subject = "hodetech/sample/worker/development";
   const save = {
     action: "applicationSave",
@@ -675,6 +689,32 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   );
   assert.deepEqual((await two.execute(ops, pause)).body, { state: "applied" });
   assert.equal(attempts.length, 2);
+  const provision = {
+    senders: [
+      { profile: "guest", address: "mail@example.org", class: "notification" },
+    ],
+    rights: ["messages.write"],
+  };
+  await assert.rejects(
+    management.execute(
+      admin,
+      req({
+        ...pendingDraft,
+        spec: {
+          ...pendingDraft.spec,
+          apiVersion: 2,
+          second: undefined,
+          day: undefined,
+          monthlyMicros: undefined,
+          provision: {
+            ...provision,
+            senders: [...provision.senders, ...provision.senders],
+          },
+        },
+      }),
+    ),
+    fails(422),
+  );
   await management.execute(admin, req(pendingDraft));
   const closedSubject = pendingSubject.replace("/other-new/", "/closed-new/");
   await management.execute(
@@ -880,5 +920,41 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   );
   assert.ok(
     (await archive.query("select * from staff.event")).rows.length > 10,
+  );
+});
+
+test("M4f-03 | selected grants cannot exceed the requested setup", () => {
+  const spec = {
+    name: "App",
+    team: "Team",
+    backup: "Backup",
+    purpose: "Alerts",
+    route: "ses-production",
+    apiVersion: 2,
+    grants: [],
+    copies: false,
+    provision: {
+      senders: [
+        {
+          profile: "events",
+          address: "mail@example.org",
+          class: "notification",
+        },
+      ],
+      rights: ["messages.read", "events.read"],
+    },
+  };
+  assert(proposal.safeParse({ ...spec, keys: [] }).success);
+  assert(proposal.safeParse({ ...spec, keys: ["messages.read"] }).success);
+  assert(
+    !proposal.safeParse({ ...spec, keys: ["messages.read", "messages.write"] })
+      .success,
+  );
+  assert(
+    proposal.safeParse({
+      ...spec,
+      provision: undefined,
+      keys: ["messages.write"],
+    }).success,
   );
 });

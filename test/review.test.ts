@@ -76,7 +76,7 @@ for (const count of [99, 100, 101, 201]) {
       assert.deepEqual(swept, {
         resolved: Math.min(count, 100),
         events: Math.min(count, 100),
-        messages: Math.min(count, 100),
+        messages: 0,
       });
       await assert.rejects(store.events(caller, first.nextCursor, 1), {
         status: 410,
@@ -97,6 +97,8 @@ for (const count of [99, 100, 101, 201]) {
         if (!page.items.length) break;
       }
       assert.deepEqual(found, ids);
+      clock.now += 32 * day;
+      for (let i = 0; i < Math.ceil(count / 100); i++) await store.sweep(app);
       await store.sweep(app);
       assert.equal((await store.events(caller, cursor, 50)).items.length, 0);
       await assert.rejects(store.get(caller, first.items[0]!.message.id), {
@@ -269,9 +271,9 @@ test("M2-13 | original pilot bindings stay readable, malformed templates do not 
       ],
     );
     await db.query("commit");
-    assert(!(await store.claim(app)));
-    assert.equal((await store.get(caller, old.id)).state, "failed");
     assert(await store.claim(app));
+    assert.equal((await store.get(caller, old.id)).state, "failed");
+    assert(!(await store.claim(app)));
     assert.equal((await store.get(caller, m.id)).state, "dispatching");
   } finally {
     await db.query("rollback");

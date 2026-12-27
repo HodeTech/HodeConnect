@@ -20,7 +20,7 @@
 
 | Üretici ve akış | Uyum ve durdurma kararı |
 | --- | --- |
-| UptimeFinch · [S03 iç bildirim örneği](../../../integrations/monitoring.md) | En çok 15 dakika geçerli, üç geçiş ve iki dil. Bu kullanım için gerçek bir üretici bağı gösterilmedi. Durum sayfası ve bağımsız olay kanalını koru. Belirsiz bir işi ikinci kez gönderme. |
+| UptimeFinch · [S03 iç bildirim örneği](../../uptimefinch.md) | En çok 15 dakika geçerli, üç geçiş ve iki dil. Bu kullanım için gerçek bir üretici bağı gösterilmedi. Durum sayfası ve bağımsız olay kanalını koru. Belirsiz bir işi ikinci kez gönderme. |
 | UptimeFinch · yönetim ve ekip | Girişte 10 dakika geçerli 8 hane gerekiyor. `sign-in-code` v1 yalnız 6 hane alıyor. Kodu kısaltma. Başvuru ve ekip bildirimleri ayrı şablon ister. Mevcut hesap postasını değiştirme. |
 | UptimeFinch · abonelik | Doğrulama 24 saat, duyuru sınırı 2 saat. EN/TR/DE/FR/ES, bakım, düzeltme, çözüm, tek tıkla ayrılma ve silme akışları gerekiyor. S03 bunları karşılamıyor. Yalıtılmış deneme kanalında kal. HTTP 202 tek başına teslim veya ücret kaydı oluşturmaz. |
 | Relavium Portal · hesap ve yenileme | [Envanterdeki](relavium.md) süre, amaç, cihaz bildirimi ve beklenen USD tutarı gereksinimleri açık. Sentetik yakalamayı koru. Mevcut v1 giriş veya v2 yenileme örneğiyle gerçek gönderime geçme. |

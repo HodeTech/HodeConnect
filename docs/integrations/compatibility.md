@@ -1,0 +1,42 @@
+# REST v2 istemci uyumluluğu
+
+Bu denetimleri yeni kurulumda, istemci veya [sözleşme](../../contracts/v2.openapi.json) değiştiğinde ve kapsamlar birleştirilmeden önce çalıştırın. Ürün sunucusu tek sürüm kullanır. [Ağ ve izin kontrolleri](network.md) ayrı yapılır.
+
+## 1. İki tarafın sürümünü sabitleyin
+
+Kaynak revizyonu ve ürün sözleşmesinin SHA-256 özeti ayrı değerlerdir. Ürün hesabı için yalnız [REST v2](../../contracts/v2.openapi.json) dosyasını kullanın. Özel personel sözleşmesi panel içindir. Sürüm etiketi aynı kalsa bile alan kuralları değişebilir. HodeConnect deposunda incelenmiş adayın tam Git kimliğini `ADAY` değişkenine atayın. Dosyanın kaydedilmiş baytlarını, arşiv doğrulayan projelerde ayrıca arşivin kendisini ölçün.
+
+```bash
+set -euo pipefail
+test "$(git rev-parse --verify "${ADAY:?}^{commit}")" = "$ADAY"
+git show "$ADAY:contracts/v2.openapi.json" | openssl dgst -sha256
+git archive --format=tar "$ADAY" | openssl dgst -sha256
+```
+
+Beklenen değerleri ayrı incelemede onaylayın. Testin bunları çalışırken güncellemesine izin vermeyin. Arşiv özeti seçilen dosyalara, arşivleme seçeneklerine ve Git sürümüne bağlıdır. Tüm kaynak için ölçülen değeri alt dizin arşivine uygulamayın. Birleşme farklı bir commit ürettiyse revizyonu, özetleri ve eşleşme testini yeniden doğrulayın. Eski sabitlemeye dönüldüğünde çalışma ortamının o sürümle uyumunu da sınayın.
+
+Ürün deposunda denenen HodeConnect kaynak revizyonunu ve OpenAPI özetini kaydedin. Her iki depoyu temiz, ayrı çalışma dizinlerinde ve doğrulanmış bağımlılıklarla derleyin. Sabit bir servis imajı kullanıyorsanız imaj özetini de kaydedin. Ürünün olağan testinde beklenen sürüm ile çalışan sürüm farklıysa testi durdurun. Aday yükseltmesinde sadece deneme kopyasının sürümünü bilinçli değiştirin. Önceki ve yeni sonuçları karşılaştırın.
+
+HodeConnect deposunda [yerel kurulumdan](../engineering/delivery.md) sonra `pnpm verify` çalıştırın. [İki kapsamlı test](../../test/messaging.test.ts), [sözleşme testi](../../test/v2contract.test.ts) ve referans istemci gerçek ürünün kabul testinin bir kısmını karşılar. Ürün kendi kuyruğundan gerçek istemcisini çağırmalı. Metni, HTML'yi, adres eşlemesini ve olayla kapanışı sentetik posta kutusunda kontrol edin. Sağlayıcı oturumu veya canlı adres kullanmayın.
+
+Yerel ürün testi HodeConnect veritabanını kendisi başlatıyorsa sabit geçiş sayısını, tablo kopyalarını ve elle verilmiş kullanıcı haklarını yeni sürümle karşılaştırın. [Yalıtılmış kurulum](../../scripts/local.mjs) güncel örnektir. Bu sürümde hizmet şeması 013'tür. 012’de kalan laboratuvarda [013](../../db/013.sql) uygulanmalı ve [rol yetkileri](../../db/roles.sql) yenilenmelidir. Kısıtlı API hesabının `hm_delivery` görünümünü okuyabildiğini, `hm_message.cancel_requested` alanını okuyup güncelleyebildiğini ve `hm_stream` tablosundaki `last_api_at`, `last_feed_at` alanlarını güncelleyebildiğini doğrulayın. Laboratuvarda da şema geçişini uygulayan hesap ve kısıtlı çalışma hesabı ayrı olmalı. Ürün çalışma zamanı hiçbir HodeConnect veritabanı rolü kullanmaz.
+
+## 2. Keşif ve yanıt ayrıştırma
+
+| Denetim | Beklenti |
+| --- | --- |
+| Aynı ürün ve ortam, iki profil | Gönderimi `sender.profile` ve gerekirse `sender.address` ile seçin. Tek kayıt veya ilk elemanı varsaymayın. Yetkisiz profil kullanılmaz. Profil filtresi okuma ve iptal haklarını bölmez. |
+| Her işlem anahtarı | Tam kapsam, API sürümü, beklenen hak, süre ve politika sürümü doğrulanır. Okuyucuda boş gönderici listesi normaldir. Geçişte yeni kimliklerle de sınayın. |
+| İsteğe bağlı özellikler | Doğrudan içeriği kayıtlı `classification` çiftiyle ve bu alan olmadan sınayın. Yönetilen şablonda bu alan reddedilmelidir. Tek alıcı için `unsubscribe` açık ve kapalı durumlarını kontrol edin. Eksik zorunlu yetenekte işi bekletin. Aktif kota ve sonradan kapatılmış, revizyonu sıfırdan büyük kota ile çalışın. |
+| Katı istemci | Makbuz, durum ve olay şemasını ayrı doğrulayın. Teslimat kanıtı ayrı sorgudur. Eksik alan, beklenmeyen durum, yanlış kimlik, yinelenen alıcı sırası veya bozuk sayfada işlem tamamlandı işareti koymayın. |
+| Ortak akış | Her kapsamda tek etkin okuyucu, kalıcı imleç ve tüm alıcılara eşleme bulunur. Alt iş akışları kendilerine ait olmayan kayıtları sessizce düşürmez. Önce eşleme yapılır. |
+
+## 3. Zorunlu iş senaryoları
+
+1. Aynı anahtarı iki kapsamda eşzamanlı kullanın. Her kapsam ayrı makbuz üretir. Saklama süresi içinde aynı kapsam, anahtar ve gövdeyle yetkili tekrar aynı makbuzu döndürür. Aynı kapsamda profil veya gövde değişikliği yeni iş açamaz. Diğer kapsamın mesajı ve teslimat ayrıntısı okunamaz.
+2. Bir kapsamda gönderimi geçici olarak duraklatın (`pause`). Devam edenleri uzlaştırın, yeni kabulün durduğunu ve komşu kapsamın ilerlediğini gösterin. Ürün yetkisini ve bekleyen işin geçerliliğini yeniden kontrol ederek duraklatmayı kaldırın (`resume`). Kalıcı erişim iptalini (`stop`) bu denemede kullanmayın. O işlemden sonra [yeni bir bağlantı kaydı](../runbooks/private.md#m4d-1012) gerekir.
+3. Kabul ve iptal yanıtlarını ayrı ayrı kaybedin. İptali gönderimden önce ve aktarım sırasında yineleyin. Geçici kesin ret, belirsiz sonuç ve geciken kanıtı [ayrı değerlendirin](operations.md). İletinin bir defadan fazla üretilmediğini posta kutusunda sayın.
+4. Durum sorgusu ilerlerken olayları ters sırada ve iki kez işleyin. Sayfa işleminde kesinti, ilerlemeyen imleç, `410`, saklama sonrası `404` ve daha düşük sürümle gelen [geri yükleme](events.md) durumlarını sınayın. Bekleyen eylemler kaybolmaz. Tamamlanmış eylemler tekrarlanmaz.
+5. Her dilde metin ve HTML, gönderici seçimi, şablon geri çekme, kota kapalı, uyarı ve engel durumlarını deneyin. [Ölçümleri](observability.md) uygulama ve alıcı sayılarıyla karşılaştırın. Kimlik ve sertifikayı ayrı ayrı yenileyin, eski erişimin kapandığını doğrulayın.
+
+Ürün CI'ında bu denemeleri ağdan yalıtılmış çalıştırın. Yeni sürüme geçerken uyum testi, [teslim formu](template.md), sürüm sabiti ve geri dönüş kararını aynı incelemede güncelleyin. Gerçek tünel, 24 saatlik hedef yükü, geri yükleme, dış alarm ve kontrollü gerçek gönderimin her biri ayrı kanıt gerektirir.

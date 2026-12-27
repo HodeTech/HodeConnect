@@ -19,11 +19,15 @@ import {
   credentialId,
   policy,
 } from "../dist/src/access/control.js";
-import { verifyRuntime } from "../dist/src/access/database.js";
+import {
+  verifyRuntime,
+  verifyPrivileges,
+} from "../dist/src/access/database.js";
 import { Vault } from "../dist/src/access/vault.js";
 import { submission } from "../dist/src/api/openapi.js";
 import { iso } from "../dist/src/messages/model.js";
 import { safetyTags } from "../dist/src/storage/accounting.js";
+import { applyRules } from "../dist/src/staff/usage.js";
 import { Store } from "../dist/src/storage/store.js";
 import { labURL, verifyLab } from "./upgrade-check.mjs";
 
@@ -32,6 +36,10 @@ const grants = `
 grant select(scope,sequence,floor,key_check,catalog_generation,catalog_digest,payload_version,safety) on hm_stream to hm_restore_reader;
 grant select(version,verifier) on hm_key to hm_restore_reader;
 grant select(id,state,revision,payload_version,due,deadline) on hm_message to hm_restore_reader;
+create view public.rehearsal_keys with (security_barrier=true) as
+ select payload_version as version from hm_message where scope=current_setting('hodeconnect.scope',true) and payload is not null
+ union select version from hm_asset where scope=current_setting('hodeconnect.scope',true);
+grant select on public.rehearsal_keys to hm_restore_reader;
 grant select(sequence) on hm_event to hm_restore_reader;
 grant select(scope,generation,after_stop) on hm_binding to hm_restore_reader;
 grant select(scope,revision,action,actor,recorded,ticket,credential_id) on hm_control to hm_restore_reader;
@@ -60,10 +68,12 @@ async function observe(pool, s, vault, id, tags = []) {
     );
     assert(stream && stream.key_check === vault.tag(s, "key-check", "v1"));
     assert.equal(stream.safety, true);
+    const isolated =
+      (await db.query("select current_user as login")).rows[0].login ===
+      "hm_restore_reader";
     const { rows: keys } = await db.query(
       `select needed.version,k.verifier from
-        (select $1::int version union select payload_version from hm_message
-         where state in ('scheduled','queued','retry_wait','dispatching')) needed
+        (select $1::int version union ${isolated ? "select version from public.rehearsal_keys" : "select payload_version from hm_message where payload is not null union select version from hm_asset"}) needed
         left join hm_key k using(version) where needed.version>0 order by needed.version`,
       [stream.payload_version],
     );
@@ -218,21 +228,38 @@ async function inspect(pool, s, vault, body, projection, seedMonth) {
       );
       accounting[table] = rows;
     }
-    assert.equal(
-      accounting.pool.filter(
-        ({ item }) =>
-          item.held === expected.micros && item.outstanding === pairs,
-      ).length,
-      5,
+    // The independent v2 scope holds one additional unresolved attempt. Its
+    // buckets can have exactly the same price as those of the main fixture.
+    const { rows: pending } = await db.query(
+      "select a.scope,a.buckets,a.micros::int from hm_private.attempt a left join hm_private.resolution r using(attempt) where a.scope<>$1 and r.attempt is null",
+      [s],
     );
+    assert.equal(pending.length, 1);
+    const [other] = pending;
+    assert.equal(other.scope, "recovery/shared/notices/development");
+    assert.equal(other.buckets.length, 5);
+    for (const [buckets, micros, outstanding] of [
+      [true, other.micros, 1],
+      [false, expected.micros, pairs],
+    ]) {
+      assert.equal(
+        accounting.pool.filter(
+          ({ item }) =>
+            other.buckets.includes(item.bucket) === buckets &&
+            item.held === micros &&
+            item.outstanding === outstanding,
+        ).length,
+        5,
+      );
+    }
     assert.equal(accounting.monthly.length, 5);
     assert(
       accounting.monthly.every(({ item }) => item.spent === expected.micros),
     );
-    assert.equal(accounting.usage.length, 10 * pairs);
+    assert.equal(accounting.usage.length, 10 * pairs + 5);
     assert.equal(
       accounting.hourly.reduce((sum, { item }) => sum + item.total, 0),
-      10 * pairs,
+      10 * pairs + 5,
     );
     projection.accountingDigest = digest(canonicalize({ accounting, window }));
   } finally {
@@ -309,6 +336,208 @@ function checkDiagnostics() {
     );
   }
 }
+// A separate synthetic product keeps the v1 loss ledger and its expected gap unchanged.
+async function seedMessaging(store, operator) {
+  const address = "notices@example.org",
+    expiresAt = iso(Date.now() + 3600000);
+  const [app] = registry([
+    {
+      organization: "recovery",
+      project: "shared",
+      app: "notices",
+      environment: "development",
+      enabled: true,
+      from: { alerts: address },
+      route: { type: "sink" },
+      messaging: {
+        revision: 1,
+        managed: true,
+        assets: true,
+        schedule: true,
+        copies: false,
+        validitySeconds: 3600,
+        classifications: [{ key: "report", version: "2" }],
+        senders: [
+          {
+            profile: "service",
+            address,
+            transport: "alerts",
+            class: "notification",
+          },
+        ],
+      },
+      credentials: [
+        ["messages.write"],
+        ["templates.manage"],
+        ["messages.cancel"],
+      ].map((scopes) => ({
+        sha256: digest(randomToken()),
+        apiVersion: 2,
+        expiresAt,
+        scopes,
+      })),
+    },
+  ]);
+  const s = scope(app);
+  await store.ready(app);
+  const rules = [
+    {
+      id: "daily",
+      mode: "warn",
+      measure: "accepted",
+      limit: 10,
+      period: { calendar: "day", zone: "UTC" },
+    },
+  ];
+  await applyRules(operator, s, "restore-drill", 0, rules);
+  const definition = {
+    key: "report",
+    name: "Recovery",
+    class: "notification",
+    contractVersion: 1,
+    variables: { type: "object", properties: {}, additionalProperties: false },
+    defaultLocale: "fr",
+    translations: { fr: { subject: "Rapport", text: "Terminé" } },
+  };
+  await store.editV2(
+    { app, key: app.credentials[1] },
+    { action: "draft", revision: 0, definition },
+  );
+  const body = {
+    to: [{ address: "reader@example.org" }],
+    classification: { key: "report", version: "2" },
+    content: { subject: "Studio", text: "{{literal}} · تقرير" },
+  };
+  const key = randomToken(),
+    caller = { app, key: app.credentials[0] };
+  const upload = {
+    name: "recovery.pdf",
+    type: "application/pdf",
+    data: Buffer.from("%PDF-1.4\n% Synthetic recovery fixture\n%%EOF").toString(
+      "base64",
+    ),
+    expiresAt,
+  };
+  const asset = await store.uploadV2(caller, upload);
+  assert.equal(asset.state, "quarantine");
+  const stopped = randomToken();
+  assert.deepEqual(
+    await store.lookupV2({ app, key: app.credentials[2] }, stopped, true),
+    { cancelled: true },
+  );
+  // An intent arriving after dispatch started is distinct from a pre-admission
+  // barrier. Preserve that uncertainty without sending or settling the attempt.
+  const inFlight = randomToken();
+  const started = await store.submitV2(caller, body, inFlight);
+  assert.ok(await store.claim(app));
+  await store.lookupV2({ app, key: app.credentials[2] }, inFlight, true);
+  const receipt = await store.submitV2(caller, body, key);
+  assert.deepEqual(await store.submitV2(caller, body, key), receipt);
+  return async (pool, vault) => {
+    const db = await pool.connect();
+    try {
+      await db.query("begin read only;set local role hm_api");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+      const one = async (sql, ...params) => {
+        const result = await db.query(sql, [s, ...params]);
+        assert.equal(result.rowCount, 1);
+        return result.rows[0];
+      };
+      const barrier = await one(
+        "select intent from hm_submission where scope=$1 and receipt is null and fingerprint is null",
+      );
+      assert.equal(barrier.intent, vault.tag(s, "intent", stopped));
+      const dispatch = await one(
+        "select id,state,cancel_requested,accepted,delivered from hm_delivery where scope=$1 and state='dispatching'",
+      );
+      assert.deepEqual(dispatch, {
+        id: started.recipients[0].messageId,
+        state: "dispatching",
+        cancel_requested: true,
+        accepted: null,
+        delivered: null,
+      });
+      const stored = await one(
+        "select intent,receipt,fingerprint from hm_submission where scope=$1 and intent=$2",
+        vault.tag(s, "intent", key),
+      );
+      assert.equal(stored.intent, vault.tag(s, "intent", key));
+      assert.equal(stored.fingerprint, vault.tag(s, "v2-request", body));
+      assert.deepEqual(stored.receipt, receipt);
+      const policy = await one(
+        "select revision,rules from hm_rules where scope=$1",
+      );
+      assert.deepEqual(policy, { revision: 1, rules });
+      const draft = await one(
+        "select name,contract,revision,content,action,actor,definition from hm_design where scope=$1",
+      );
+      assert.deepEqual(draft, {
+        name: definition.key,
+        contract: definition.contractVersion,
+        revision: 1,
+        content: 1,
+        action: "draft",
+        actor: credentialId(app.credentials[1].sha256),
+        definition,
+      });
+      const file = await one(
+        "select id,state,version,payload,expires from hm_asset where scope=$1",
+      );
+      assert.equal(file.id, asset.assetId);
+      assert.equal(file.state, "quarantine");
+      assert.equal(+file.expires, Date.parse(expiresAt));
+      assert.equal(
+        canonicalize(vault.open(s, file.id, file.payload, file.version)),
+        canonicalize(upload),
+      );
+      await db.query("reset role;set local role hm_worker");
+      assert.equal(
+        (
+          await db.query(
+            "select has_column_privilege('hm_asset','payload','select') permitted",
+          )
+        ).rows[0].permitted,
+        false,
+      );
+      const job = await one(
+        "select id,state,v2,payload,payload_version from hm_message where scope=$1 and state='queued'",
+      );
+      assert.equal(job.state, "queued");
+      assert.equal(job.id, receipt.recipients[0].messageId);
+      assert.equal(job.v2.submission, receipt.id);
+      assert.deepEqual(job.v2.classification, body.classification);
+      const opened = vault.open(s, job.id, job.payload, job.payload_version);
+      assert.equal(opened.text, body.content.text);
+      assert.equal(opened.subject, body.content.subject);
+      assert.equal(opened.to.address, body.to[0].address);
+      await db.query("rollback");
+      // Only a digest of the scoped projection enters the independent record.
+      return digest(
+        canonicalize({
+          stored,
+          barrier,
+          dispatch,
+          policy,
+          draft,
+          asset: {
+            id: file.id,
+            state: file.state,
+            version: file.version,
+            expires: file.expires.toISOString(),
+            payload: digest(file.payload),
+          },
+          id: job.id,
+          state: job.state,
+          version: job.payload_version,
+          v2: job.v2,
+          payload: digest(job.payload),
+        }),
+      );
+    } finally {
+      db.release(true);
+    }
+  };
+}
 async function checkRestoredRoles(restoredAdmin) {
   // Exercise the restored ACLs without enabling service connections.
   const acl = await restoredAdmin.connect();
@@ -317,10 +546,15 @@ async function checkRestoredRoles(restoredAdmin) {
       ["hm_api", "api"],
       ["hm_worker", "worker"],
       ["hm_inbox", "intake"],
+      ["hm_operator", "operator"],
+      ["hm_platform", "platform"],
+      ["hm_reports", "reports"],
       ["hodeconnect", "combined"],
     ]) {
       await acl.query(`begin read only; set local role ${login}`);
-      await verifyRuntime(acl, role);
+      if (role === "operator" || role === "platform")
+        assert(await verifyPrivileges(acl, role));
+      else await verifyRuntime(acl, role);
       await acl.query("rollback");
     }
   } finally {
@@ -432,6 +666,13 @@ export async function restoreDrill({ container, admin, env, signal }) {
       ["application/" + s],
     );
     await store.ready(app);
+    // A cancellation barrier has no corresponding message. It must survive
+    // a restore even when the product uses only the legacy delivery format.
+    const barrier = vault.tag(s, "intent", randomToken());
+    await admin.query(
+      "insert into hm_submission(scope,intent,created) values ($1,$2,clock_timestamp())",
+      [s, barrier],
+    );
     const editor = { app, key: app.credentials[1] };
     const template = "custom.recovery";
     const source = app.catalog.products.find(
@@ -481,6 +722,10 @@ export async function restoreDrill({ container, admin, env, signal }) {
     assert.equal(await store.claim(app), undefined);
     assert.equal((await store.get(caller, first.id)).state, "queued");
     await control(operator, [app], ["resume", s, "1", "DRILL-2"]);
+    phase = "v2 snapshot preflight";
+    const verifyMessaging = await seedMessaging(store, operator);
+    const messagingDigest = await verifyMessaging(admin, vault);
+    phase = "snapshot accounting";
     const before = await observe(runtime, s, vault, id, tags);
     await inspect(admin, s, vault, pinned, before, seedMonth);
     assert(
@@ -737,6 +982,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       consentAtDump,
       consentAtReview: await consent(admin),
       backupDigest: digest(backup),
+      messagingDigest,
       observedAt: Date.now(),
       before,
       after,
@@ -796,7 +1042,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       "psql",
       ["-X", "-v", "ON_ERROR_STOP=1", "-d", "hm_restore"],
       Buffer.from(`
-      revoke execute on all functions in schema public from public;
+      revoke execute on all functions in schema public,hm_private from public;
       ${grants}
       alter database hm_restore set default_transaction_read_only=on;`),
     );
@@ -857,9 +1103,14 @@ export async function restoreDrill({ container, admin, env, signal }) {
       rows: [target],
     } = await reader.query(`select
       current_setting('transaction_read_only')='on' as frozen,
-      (select count(*)=16 and bool_and(row_security_active(oid) and relforcerowsecurity)
+      (select count(*)=20 and bool_and(row_security_active(oid) and relforcerowsecurity)
           from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'hm_%') as scoped,
       not has_column_privilege('hm_message','payload','SELECT')
+      and not has_any_column_privilege('hm_design','SELECT')
+      and not has_any_column_privilege('hm_rules','SELECT')
+      and not has_any_column_privilege('hm_submission','SELECT')
+      and not has_any_column_privilege('hm_asset','SELECT')
+      and not has_column_privilege('hm_message','v2','SELECT')
       and not has_column_privilege('hm_template_version','definition','SELECT')
       and not has_column_privilege('hm_template_version','actor','SELECT')
       and not has_column_privilege('hm_template_change','actor','SELECT') as redacted,
@@ -867,9 +1118,21 @@ export async function restoreDrill({ container, admin, env, signal }) {
         (has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES') or has_table_privilege(oid,'DELETE,TRUNCATE,TRIGGER'))) as no_writes,
       not has_any_column_privilege('hm_message','UPDATE,INSERT') and not has_table_privilege('hm_message','DELETE,TRUNCATE') as read_only,
       (select bool_and(not has_database_privilege(login,current_database(),'CONNECT'))
-        from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform']) login) as services_blocked`);
+        from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform','hm_reports','hm_migrator']) login) as services_blocked`);
     assert(Object.values(target).every((value) => value === true));
     await checkRestoredRoles(restoredAdmin);
+    phase = "v2 receipt and encrypted queue";
+    const recoveredMessaging = await verifyMessaging(restoredAdmin, vault);
+    phase = "restored scope";
+    assert.equal(
+      (
+        await restoredAdmin.query(
+          "select 1 from hm_submission where scope=$1 and intent=$2 and fingerprint is null and receipt is null",
+          [s, barrier],
+        )
+      ).rowCount,
+      1,
+    );
     await assert.rejects(
       reader.query("update hm_message set state='queued' where false"),
       { code: "25006" },
@@ -894,6 +1157,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
     await inspect(restoredAdmin, s, vault, pinned, restored, seedMonth);
     phase = "signed comparison";
     const reference = audit.load();
+    assert.equal(recoveredMessaging, reference.messagingDigest);
     assert.deepEqual(restored, reference.before);
     const fresh = reference.after;
     const gap = Object.fromEntries(
@@ -1032,6 +1296,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
         gap,
         missingControls: fresh.decisions.length - restored.decisions.length,
         staleQueued: restored.queued,
+        v2SnapshotVerified: true,
         dispatch:
           target.frozen && target.services_blocked ? "frozen" : "unsafe",
         audit: audit.dir,
