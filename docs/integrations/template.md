@@ -19,7 +19,7 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | API kökeni ayarı, özel DNS ve ağ teslim kaydının referansı | … |
 | Ürün eşinin sahibi, tünel ve izinli rota teyidi | … |
 | Güven paketi sürümü, kimlik dosyası ayar isimleri, yenileme ve iptal sorumlusu | … |
-| İşçi başına tek hak ve kullanım amacı, denetim tarihi | … |
+| Her işlem kimliğinin tek hakkı, kullanım amacı ve denetim tamamlanma zamanı | … |
 | Beklenen iş ve alıcı hacmi, tepe hızı, bütçe sorumlusu, alarm eşikleri | … |
 
 ### Her iş akışı için çoğalt
@@ -30,8 +30,9 @@ Bu bölümü üründeki entegrasyon belgesine kopyala. Her ortam için ayrı dol
 | Alıcının kaynağı, yetki ve tercih kontrolü, vazgeçme veya iptal kuralı | … |
 | Gönderen profili, izinli adresi seçen kural, yanıt profili ve kopya izni | … |
 | İçerik kaynağı, doğrulama sahibi ve kullanıcı girdileri için denetim | … |
+| Doğrudan içerikte varsa tür ve sürüm çifti, gerekiyorsa abonelikten ayrılma işlemi ve tercih kaynağı | … |
 | Şablon kullanılıyorsa anahtar, sözleşme sürümü, içerik sürümü, diller ve alternatif dil seçimi | … |
-| Seçilen profil, dil ve sürüm bilgisini makbuzla karşılaştırma | … |
+| Makbuzda seçilen profil ve yönetilen şablonda dil ile sürüm kontrolü | … |
 | Değişken → ürün kaynağı, tipi, sınırı ve veri sınıfı. Sentetik örneğe bağlantı | … |
 | Son zamanın hesabı, varsa zamanlama, opak referans ve etiketler | … |
 | Ürün işlemi ve kalıcı kayıt yeri, şifreli gövdenin silinme zamanı, anahtar ve alıcı eşlemesiyle [geç makbuzun doğrulanması](operations.md#kayıp-makbuzun-doğrulanması) | … |
@@ -74,7 +75,7 @@ Doğrudan içerik gönderirken bu bölümü atlayın. Ürün kendi metinlerini v
 | Ürün deposunda gerçek adaptörle sentetik gönderim ve tekrar | Bekliyor |
 | Yanlış ortam ve kimlik, şablon, son tarih, iptal ve kesinti testleri | Bekliyor |
 | Olay tekrarı, eşzamanlı okuma, `410` ve yeni nesle dönüş | Bekliyor |
-| Ürünün çalışma ağından DNS, mTLS, keşif ve hak başına panel denetimi | Bekliyor |
+| Ürünün çalışma ağından DNS, mTLS, keşif ve her güncel kimlik çifti için panel denetimi | Bekliyor |
 | Kimlik yenileme, iptal, durdurma ve geri dönüş provası | Bekliyor |
 | Platformun sağlayıcı, izin, teslimat geri bildirimi ve kurtarma kabulü | Bekliyor |
 | Kaybolan ölçüm, bağımsız alarm ve bildirim kanalının geri dönüş testi | Bekliyor |

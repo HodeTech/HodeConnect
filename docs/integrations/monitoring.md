@@ -22,7 +22,7 @@ Aşağıdaki sentetik örnek varsayılan gönderen ve `validitySeconds` tanıml�
 
 ## Ürün kuralları
 
-Aynı olay geçişi ve alıcı için bir niyet oluşturun. Yinelenen algılamaları birleştirin. Sorun giderildiğinde eski uyarı hâlâ bekliyorsa iptal edin. Kabul yanıtı kayıpsa [niyeti özgün anahtarla iptal edin](operations.md#mesaj-iptali-ve-saklama) ve alıcı sonuçlarını kontrol edin. Aktarılmışsa düzelme bildirimini ayrı niyet olarak değerlendirin. Alıcıları birbirine göstermeden gönderin.
+Aynı olay geçişi ve alıcı için bir niyet oluşturun. Yinelenen algılamaları birleştirin. Sorun giderildiğinde eski uyarı hâlâ bekliyorsa iptal edin. Eski uyarı artık gereksizken kabul yanıtı da kayıpsa [niyeti özgün anahtarla iptal edin](operations.md#mesaj-iptali-ve-saklama) ve alıcı sonuçlarını kontrol edin. Aktarılmışsa düzelme bildirimini ayrı niyet olarak değerlendirin. Alıcıları birbirine göstermeden gönderin.
 
 İçeriği ortak yönetmek isterseniz [şablon oluşturun](template-library.md), yayını keşfedin ve `content` yerine `template` kullanın. Kabul yanıtı kaybolursa [niyet sorgusu](operations.md) yapın. Alıcı sonucunu [olaylardan](events.md) izleyin.
 

@@ -27,7 +27,7 @@ Bu kurallar uygulama işçisine aittir. Kararı önce **işlem türüne**, sonra
 
 ### Mesaj iptali ve saklama
 
-Tek alıcı için gövdesiz `POST /v2/messages/{id}/cancel` kullan. Tüm niyeti durdurmak veya belirsiz kabulü önlemek için `messages.cancel` ile `POST /v2/submissions/cancel` çağır. Gövde sorguyla aynıdır. Henüz kabul yoksa `{"cancelled":true}` döner ve aynı anahtar için engel oluşur. Kabul varsa her alıcının sonucunu kontrol et. Bir kısmı aktarılmış olabilir. Toplu iptalde `409 too_late` dönerse makbuzdaki tüm alıcılarla sonuçlar eşleştirilememiş olabilir. Durumları tek tek kontrol et ve eksik olanları incelemeye al. İptal yanıtı kaybolduysa durumları uzlaştır ve gerekiyorsa aynı iptali tekrarla. Yeni anahtar üretme.
+Her iki iptal için de `messages.cancel` gerekir. Tek alıcı için gövdesiz `POST /v2/messages/{id}/cancel` kullan. Tüm niyeti durdurmak veya belirsiz kabulü önlemek için `POST /v2/submissions/cancel` çağır. Gövde sorguyla aynıdır. Henüz kabul yoksa `{"cancelled":true}` döner ve aynı anahtar için engel oluşur. Kabul varsa her alıcının sonucunu kontrol et. Bir kısmı aktarılmış olabilir. Toplu iptalde `409 too_late` dönerse makbuzdaki tüm alıcılarla sonuçlar eşleştirilememiş olabilir. Durumları tek tek kontrol et ve eksik olanları incelemeye al. İptal yanıtı kaybolduysa durumları uzlaştır ve gerekiyorsa aynı iptali tekrarla. Yeni anahtar üretme.
 
 **Eski işleri yeniden başlatmadan önce.** [Saklama süresi](../../src/storage/retention.ts) keşifteki `retentionDays` ile belirtilir ve şu anda 32 gündür. Kabul ve son değişiklik üzerinden bu süre tüm alıcılarda geçmeden, her mesaj son duruma ulaşmadan ve geçerlilik bitmeden grup ile makbuzu temizlenmez. Kabul öncesi iptal engelinin süresi oluşturulmasından itibaren hesaplanır. Bu eşikler kalıcı tekilleştirme garantisi vermez. Süreyi aşmış bir işte `404` görürsen gönderimi durdur ve ürün kayıtlarıyla uzlaştır. Aynı anahtarı yeni bir iş için kullanma.
 
@@ -42,7 +42,7 @@ Tek alıcı için gövdesiz `POST /v2/messages/{id}/cancel` kullan. Tüm niyeti 
 | Tek mesajın iptali | Aynı mesaj kimliği. Gövdesiz POST. `Idempotency-Key` gönderme | Durumu oku. Gerekiyorsa aynı iptali tekrarla. Tekrar iptal `200` olabilir. `409 too_late` sonrasında güncel sonucu izle |
 | Olay sayfası | Aynı kapsam, tüketici, nesil, `after` ve `limit` | İşlem tamamlanmadıysa aynı konumdan oku. İlk sayfada `after` yok. Konumu yalnız tam sayfa ile birlikte kaydet |
 | Panel bağlantı kontrolü | Denetim kaydı, kapsam, tek yetki ve eşleşmiş sertifika | Kayıp yanıtta önce operatör panelden kontrol eder. Kullanılmış adımı otomatik tekrarlama. [Yeni denetim](network.md) gerekebilir |
-| Şablon yönetimi | Kimlik, düzenlenen yerel kopya, beklenen revizyon ve hedef sürüm | Yazma yanıtı kaybolduysa başlık kaydını, geçmişi ve sürüm içeriğini oku. Etkin sürümü karşılaştır. Yeni etiketle otomatik üzerine yazma |
+| Şablon yönetimi | Kimlik, aynı gövde, varsa `operation` UUID’si ve beklenen revizyon | [Kayıp yanıtı](template-library.md) aynı kimlik ve işlem numarasıyla uzlaştır. Numara yoksa veya kimlik değiştiyse önce liste, geçmiş ve etkin sürümü karşılaştır. Yeni işlemle otomatik üzerine yazma |
 
 ## 3. HTTP karar tablosu
 
@@ -92,7 +92,7 @@ Sonraki kesin bir ret, daha önce yanıtı kaybolmuş bir denemenin kabul edilme
 
 1. Etkilenen ortam, kapsam ve iş akışında yeni kabulü durdur. Yetki uygunsa durum ve olay okumalarını sürdür. Tam erişim iptalinde son güvenilir konumu koru.
 2. Son başarılı çağrı, son kaydedilmiş sayfa, açık iptaller ve belirsiz niyetleri belirle. [Güvenli tanı kaydı](observability.md) ile ilgili ekibi bilgilendir.
-3. Geri yükleme yaşandıysa `410` bekleme. Eski sıra korunamadıysa [yeni nesil ve abone uzlaştırmasını](events.md) tamamla. Çelişen kayıtları ayrı tut.
+3. Geri yükleme yaşandıysa `410` bekleme. Eski imleç veri döndürse bile her kapsamda [yeni akış nesline geç ve tüm aboneleri uzlaştır](events.md). Çelişen kayıtları ayrı tut.
 4. Kimlik, şablon, ağ ve izin doğrulamalarını tekrar et. Önce okumaları, ardından onaylanan küçük bir iş grubunu aç. En eski işin yaşı, belirsiz sonuçlar ve okuyucu gecikmesi normale dönmeden kapasiteyi artırma.
 5. Sonucu zaman, etki, karar, düzeltme ve tekrarını önleyen test ile kaydet. Mevcut niyetlerin sahipliğini değiştirme. Eski gönderim sistemine geri dönülecekse geçişten sonraki yeni işler için tek bir gönderen seç.
 
@@ -100,7 +100,7 @@ Sonraki kesin bir ret, daha önce yanıtı kaybolmuş bir denemenin kabul edilme
 
 `messages.read` ile `GET /v2/messages/{id}/delivery` çağrısı güncel `id`, `state`, `cancellationRequested` ve kanıt varsa UTC `providerAcceptedAt`, `deliveredAt` döndürür. Aynı alıcı için aynı HodeConnect kimliğini kullan. Sağlayıcı kimliği açılmaz. Kabul makbuzundaki `acceptedAt` platforma kabuldür. Yalnız bağlı denemenin doğrulanmış kabul ve teslim olaylarındaki zamanlar kullanılır. Sırasız geri bildirimle bir alan diğerinden önce görünebilir. Eksik zamanı yerel saatten türetme. Yeni kanıt durum revizyonunu değiştirmeyebilir. Açık kayıtları saklama süresi içinde tekrar sorgula.
 
-Tekil iptalde `dispatching` için `409 too_late` dönebilir. Bu durumda veya toplu sonuçta aktarım sürüyorsa yukarıdaki sorguyla niyeti doğrula. İstek kaydedilince kesin ret nedeniyle beklemeye alınacak bir sonraki deneme durur. Henüz aktarılmamış iş iptal edilebilir. Kabul, belirsizlik veya tamamlanan aktarım geri alınmaz. Yalnız `state=cancelled` kesin iptaldir. İstek kaydı tek başına revizyonu artırmaz ve olay üretmez. Ağ hatasında aynı iptali yinele, belirsizliği yeni gönderimle çözme.
+Tekil iptalde `dispatching` için `409 too_late` dönebilir. Bu durumda veya toplu sonuçta aktarım sürüyorsa yukarıdaki sorguyla niyeti doğrula. İstek kaydedilince kesin ret nedeniyle beklemeye alınacak bir sonraki deneme durur. Henüz aktarılmamış iş iptal edilebilir. Kabul, belirsizlik veya tamamlanan aktarım geri alınmaz. Kabul edilmiş mesajda `state=cancelled` güncel iptal sonucudur. Sonradan çelişkili kanıt gelebilir. İstek kaydı tek başına revizyonu artırmaz ve olay üretmez. Ağ hatasında aynı iptali yinele, belirsizliği yeni gönderimle çözme.
 
 Önceki bir deneme kesin ret olarak kapanmış ve ardından iptal gerçekleşmiş olabilir. Bu deneme için sonradan çelişkili bir kabul kanıtı gelirse durum `unknown` olarak yeniden değerlendirilir. İptal isteği korunur. Olayları izlemeye devam et, çelişkiyi operasyon ekibine ilet ve yeniden gönderme.
 
@@ -110,4 +110,4 @@ Durum sorgusu, iptal, kabul uzlaştırması ve olay okuma için ayrı ilerleme k
 
 Henüz kabul edilmeyen niyette doğrulanmış `{"cancelled":true}` sonrasında yeni gönderim yetkisini kalıcı olarak kaldırın. Yeniden gönderim için tutulan gövdeyi ve artık gerekmeyen sırları silin. Asgari iş anahtarını, iptal zamanını, kapsamı ve uzlaştırma sonucunu saklayın. İptal yanıtı kayıpsa gönderimi yasaklı tutun ve aynı iptali doğrulayın. İletim sırasında kaydedilen istek için sonuç ayrıca izlenir.
 
-Yerel saklama süresi daha uzun olabilir. **33. günde** yerel kaydın durması HodeConnect'in makbuzu hâlâ tuttuğunu göstermez. Süresi geçmiş işte `404` alınca yeni kabul başlatmayın. Silinmiş, geri yüklemede kaybolmuş ve hiç kabul edilmemiş işleri tek yanıttan ayırmak mümkün değildir. [Kurtarma formuna](template.md) kanıt ve kararı kaydedin.
+Yerel saklama süresi daha uzun olabilir. **33. günde** yerel kaydın durması HodeConnect'in makbuzu hâlâ tuttuğunu göstermez. Saklama penceresi dışında `404` alınca yeni kabul başlatmayın. Bu aşamada anahtarla verilen yeni bir iptal de engel oluşturabilir. Dönen `{"cancelled":true}` geçmişte silinmiş veya geri yüklemede kaybolmuş bir iletinin hiç gönderilmediğini kanıtlamaz. [Teslim formuna](template.md) kanıt ve kararı kaydedin.

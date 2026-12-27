@@ -1,5 +1,7 @@
 # M4d · Uygulama Kimliği, Güvenli Bağlantı ve Entegrasyon Yönetimi
 
+**27 Aralık 2026 · M4d-13.** [M4f ürün kurulumu](../04f-fleet/step5.md) ve [tüketici uyumluluğu](../04f-fleet/step6.md) güncel adayın yerel kanıtlarını içerir. Saha kabulü açık.
+
 **27 Aralık 2026 · M4d-10.** [Ürün bağlantı kontrolü](qualification.md) için [güncel v2 ağ adımlarını](../../../integrations/network.md) izleyin. Eski konumsal komut satırı parametreleri kaldırıldı.
 
 **25 Aralık 2026 · [PR #4 birleşti](../../acceptance.md#pr-4-merge).** M4d-01…12 için geliştirme ve yerel testler `main` dalında tamamlandı. T49–60 için [saha kabulü](../../acceptance.md#m4d-plan) bekleniyor.

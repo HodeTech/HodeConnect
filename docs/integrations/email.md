@@ -33,7 +33,7 @@ for (const recipient of receipt.recipients) {
 }
 ~~~
 
-Örnek başarılı akışı gösterir. Kaydetme ve gönderim arasındaki kesintileri [kalıcı işçiyle](product.md) yönetin. Yanıt kaybolduysa `reader.lookup(job.key, job.body)` ilk makbuzu [yerel istekle karşılaştırır](operations.md#kayıp-makbuzun-doğrulanması). Ağda yalnız `{"key":"…"}` gönderilir. `404` gecikmiş kabulü dışlamaz. Süresi geçen niyeti yeniden göndermeyin. İzni geri çekilen iş için `messages.cancel` yetkili istemcide `cancel(job.key)` kullanın. Tek alıcıyı `cancelMessage(messageId)` ile durdurun. [Olay tüketicisi](events.md) ayrı hak kullanır.
+Örnek başarılı akışı gösterir. Kaydetme ve gönderim arasındaki kesintileri [kalıcı işçiyle](product.md) yönetin. Yanıt kaybolduysa `reader.lookup(job.key, job.body)` ilk makbuzu [yerel istekle karşılaştırır](operations.md#kayıp-makbuzun-doğrulanması). Ağda yalnız `{"key":"…"}` gönderilir. `404` gecikmiş kabulü dışlamaz. Süresi geçen niyeti yeniden göndermeyin. İzni geri çekilen iş için `messages.cancel` yetkili istemcide `cancel(job.key)` kullanın. Tek alıcıyı `cancelMessage(messageId)` ile durdurun. İptalin sonucu belirsizse `reader.delivery(messageId)` ile `cancellationRequested` ve güncel durumu kontrol edin. İptal isteğinin kayda geçmesi tek başına iletinin durduğunu kanıtlamaz. [Olay tüketicisi](events.md) ayrı hak kullanır.
 
 ## Aynı profilden birden çok adres
 

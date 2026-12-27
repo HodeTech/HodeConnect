@@ -2,11 +2,11 @@
 
 Olaylar için `GET /v2/events`, güncel durum için `GET /v2/messages/{id}` kullan. [Kabul makbuzunu](v2.md) ve her alıcının mesaj kimliğini sakla.
 
-**Sözleşme** · [GET /v2/events](../../contracts/v2.openapi.json), `events.read`. Her olay o revizyondaki mesajı içerir. Bu anahtar tek başına güncel durumu sorgulayamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Her tüketicinin kendi konumu vardır. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
+**Sözleşme** · [GET /v2/events](../../contracts/v2.openapi.json), `events.read`. Her olay o revizyondaki mesajı içerir. Bu anahtar tek başına güncel durumu sorgulayamaz. Kurtarma için aynı kapsamda `messages.read` yetkili ayrı bir okuyucu belirle. Kapsamın kalıcı imlecini tek bir mantıksal okuyucu yönetir. Aynı kapsamdaki profillere ait işleri teslim alan abonelerin ilerlemesini ayrı izle. Konumu uygulama anahtarına bağlama. Aynı servisin yeni kimlik bilgisiyle devam edilebilmelidir. HodeConnect’in sağlayıcı kuyruğuna ürün erişimi gerekmez.
 
 [Kopyalı bildirimde](../integration.md#uygulama-ve-kopyalar) `recipients[].messageId` ile olayın `message.id` değerini eşleştir. Bir kopyanın teslim edilmesi asıl mesajın teslim edildiğini göstermez. Alıcıya özel eylemlerde kalıcı ürün işlem kimliğine ürünün alıcıya ait işlem kimliğini dahil et. Tüm bildirim için tek seferlik eylemleri kopya başına tekrarlama.
 
-**Olay geçmişi ile makbuz süresi ayrıdır.** [Temizlik](../../src/storage/retention.ts) ortak akışın başından itibaren en az yedi günlük kesintisiz eski kayıtları silebilir. v2 `retentionDays` değerini olay okuma aralığı olarak kullanma. Kesinti bütçeni bu pencereden kısa tut. İmleç silinen bölümde kaldıysa aşağıdaki `410` uzlaştırmasını uygula.
+**Olay geçmişi ile makbuz süresi ayrıdır.** [Temizlik](../../src/storage/retention.ts) akışın başından başlayarak en az yedi gün önce kaydedilmiş olayları silebilir. Daha yeni bir kayda geldiğinde durur. v2 `retentionDays` değerini olay okuma aralığı olarak kullanma. Kesinti bütçeni bu pencereden kısa tut. İmleç silinen bölümde kaldıysa aşağıdaki `410` uzlaştırmasını uygula.
 
 ## Ne zaman ve nasıl oku?
 
@@ -61,9 +61,10 @@ Okuma konumunu, işlenmiş olayları ve mesaj görünümünü akış nesline gö
 scope = verified application binding + consumer name + active feed generation
 start = loadCheckpoint(scope)
 page = getEvents(after = start.cursor if present, limit = 50)
+validate the entire page and require cursor progress for any nonempty page
 transaction:
-    lock checkpoint for scope
-    if generation changed or checkpoint.version differs from start.version: rollback and read again
+    lock active generation and checkpoint for scope
+    if generation, worker ownership or checkpoint.version changed: rollback and read again
     for each event in page.items:
         if eventId already recorded for scope and not reconciling and not pending: continue
         record eventId for scope if absent
@@ -80,7 +81,7 @@ commit
 
 İlk çalıştırmada tek bir konum kaydını benzersiz kısıtla oluştur. HTTP isteği boyunca veritabanı kilidini açık tutma. Kilit yarışını kaybeden tüketici aldığı sayfayı atar. Uygulama işlem tamamlandıktan sonra çökerse yeni konum zaten kayıtlıdır. Daha önce çökerse aynı sayfa tekrar okunur. Dış eylemi yapan işçi de aynı anahtarla tekrarları güvenle karşılamalı.
 
-**Hata kuralları.** Boş sayfada da dönen `nextCursor` değerini kaydet, bekle ve sonraki istekte `after` olarak kullan. 400 durumunda konumu ve kapsamı doğrula. 401 veya 403 durumunda kimlik bilgilerini ve izni düzelt. `429` yanıtında zorunlu, `503` yanıtında varsa `Retry-After` süresini bekle. Sınırlı tekrarlar arasında rastgele ek bekleme uygula. Aynı `after` ve `limit` ile tekrar oku, ilk sayfada yine `after` gönderme. Sayfa kaydedilmeden konumu ilerletme.
+**Hata kuralları.** En az bir kayıt içeren sayfada imleç ilerlemiyorsa veya bir döngü oluştuysa konumu değiştirme. Okumayı durdur ve alarm ver. İmleci sayıya çevirip sıralama. Boş sayfada aynı imleç geçerlidir. Boş sayfada da dönen `nextCursor` değerini kaydet, bekle ve sonraki istekte `after` olarak kullan. 400 durumunda konumu ve kapsamı doğrula. 401 veya 403 durumunda kimlik bilgilerini ve izni düzelt. `429` yanıtında zorunlu, `503` yanıtında varsa `Retry-After` süresini bekle. Sınırlı tekrarlar arasında rastgele ek bekleme uygula. Aynı `after` ve `limit` ile tekrar oku, ilk sayfada yine `after` gönderme. Sayfa kaydedilmeden konumu ilerletme.
 
 **Eylemleri uzlaştırma.** Hem `410` sonrasında hem geri yüklemede sürüm karşılaştırmasını yalnız mesaj görünümüne uygula. Her durum sorgusunda ve daha önce kaydedilmiş olanlar dahil her örtüşen olayda, ürün kayıtlarını ve mevcut kanıtları çıkış kuyruğu ve tamamlanma kayıtlarıyla karşılaştır. Hâlâ gerekli ve izinli bir eylem eksikse aynı işlemde yukarıdaki kalıcı anahtarla kuyruğa ekle. Kuyruktaki veya tamamlanmış işi tekrarlama. Kanıt yetersizse eylemi incelemeye ayır.
 
@@ -96,11 +97,9 @@ Teslimat ve şikâyet aynı deneme için iki sırada da gelebilir. En yüksek s�
 
 **Kabul.** Aynı sayfayı iki kez uygula, işlem ortasında kesinti oluştur, iki okuyucuyu yarıştır ve anahtarı değiştir. Her iki kurtarma yolunda da önce durum sorgusuyla 5. sürümü kaydet. Ardından eylem için gereken kanıtı taşıyan 5. sürümdeki olayı iki kez işle. Tek çıkış kaydı oluştuğunu doğrula. Aynı işlemi yeni nesilde farklı bir `eventId` ile tekrar oku. Tamamlanan eylem yeniden kuyruğa girmemeli. Olayı kabul yanıtından önce işleyip daha sonra eşlemeyi oluştur. Bekleyen işin kaybolmadığını ve eylemin bir kez oluştuğunu kanıtla. Yerel örnekler sunucunun sayfalamasını gösterir. Uygulama kendi kalıcı tüketicisini ayrıca sınar.
 
-[Ürün entegrasyon rehberi](product.md) · [Entegrasyonlar](README.md)
-
 ## Eski nesilden kalan işleri kapatma
 
-Eski neslin işçilerini durdurup yazma yetkilerini geri çekin. Akış neslini, imleç sürümünü ve işçi sahipliğini kayıt işleminde de karşılaştırın. Dolu sayfa aynı imleci veriyorsa veya daha önce işlenen sayfalar arasında döngü varsa ilerlemeyi durdurun. Konumu değiştirmeyin, sık döngüye girmeyin ve alarm verin. İmleç sayısal değildir. Boş sayfada aynı imleç geçerlidir.
+Eski neslin işçilerini durdurup yazma yetkilerini geri çekin. Akış neslini, imleç sürümünü ve işçi sahipliğini kayıt işleminde de karşılaştırın.
 
 | Önceki nesildeki kayıt | Yeni nesil açılmadan önce |
 | --- | --- |
@@ -110,3 +109,5 @@ Eski neslin işçilerini durdurup yazma yetkilerini geri çekin. Akış neslini,
 | Tamamlanmış eylem | Olay kimliği, akış nesli veya mesaj sürümü değiştiğinde de ikinci kez çalıştırmayın. |
 
 Eski neslin eşlenmemiş işlerini yeni okuyucunun kendiliğinden bulmasını beklemeyin. Her abone için taranan, kapatılan ve açık kalan kayıt sayılarını karşılaştırın. Açık bir belirsizlik varken etkilenen akışı bekletin. [İptal ve saklama](operations.md) ile [kurtarma](../runbooks/recovery.md) kararını birlikte kaydedin.
+
+[Ürün entegrasyon rehberi](product.md) · [Entegrasyonlar](README.md)

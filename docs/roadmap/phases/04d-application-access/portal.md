@@ -1,5 +1,7 @@
 # Uygulama ve Erişim Yönetimi
 
+**M4f · 27 Aralık 2026.** [Güncel taslak ve üyelik](../04f-fleet/step2.md) profil, adres ve hak önerilerini ayrı tutar. [Kapsam sağlığı ve kotalar](../04f-fleet/step4.md) ayrıca izlenir.
+
 M4d-01, M4d-02, M4d-03 · T03, T09, T32, T34, T39, T44, T45, T49–51 · Ürün, UX, erişim, katalog ve platform. Uygulama kapsamı. [Mevcut portal](../../../../staff/portal.js), [menü](../../../../staff/shell.js), [görev ekranı](../../../../staff/tasks.js), [özel API](../../../../contracts/staff.openapi.json) ve [yetki denetimi](../../../../src/platform/plan.ts) ile [uygulama yönetimi](../../../../staff/applications.js) birlikte çalışır. Aşağıdaki hedef deneyimin yerelde doğrulanan bölümleri belgenin sonunda kayıtlıdır.
 
 ## M4d-02 · Sayfa haritası

@@ -14,7 +14,7 @@
 
 [Giriş kodu](identity.md), [hatırlatma](billing.md) ve [izleme](monitoring.md) örneklerinden işinize benzeyen akışın kabul ve iptal koşullarını inceleyin.
 
-**Kapsam kararı** için [uygulama ve profil ayrımını](README.md#önce-kapsamı-seçin) kullanın. Aynı kapsamdaki tüm profiller bir tekilleştirme alanını paylaşır. İş kuyruğunuzda kapsam, iş olayı, eylem ve alıcı rolü için tek yetkili kayıt oluşturun. Gövdeyi, süreyi, profili, gerekiyorsa [bildirim türünü](email.md) ve [abonelik seçimini](subscriptions.md) ilk denemede sabitleyin.
+**Kapsam kararı** için [uygulama ve profil ayrımını](README.md#önce-kapsamı-seçin) kullanın. Aynı kapsamdaki tüm profiller bir tekilleştirme alanını paylaşır. İş kuyruğunuzda kapsam, iş olayı, eylem ve hedef alıcı veya sabit alıcı grubu için tek yetkili kayıt oluşturun. Aynı rolde birden fazla alıcı olabilir. Her alıcıyı rol ve dizinle ayrı eşleyin. Gövdeyi, süreyi, profili, gerekiyorsa [bildirim türünü](email.md) ve [abonelik seçimini](subscriptions.md) ilk denemede sabitleyin.
 
 Birden fazla kapsamı birleştirirken yeni işleri kısa süre durdurun. Başlamış işleri, imleçleri, iptalleri ve eylemleri eski kapsamlarında bitirin veya uzlaştırın. Aynı anahtarı yeni kapsamda kullanmak önceki gönderimin tekrarını engellemez. Yeni kapsamı yalnız yeni niyetler için açın. [İki ürünle eşzamanlı çalışma](compatibility.md) sınamasından geçmeden eski erişimi kaldırmayın.
 
@@ -48,14 +48,14 @@ Mevcut modülleri kullan. Tablodaki isimler örnektir. Ayrı bir veritabanı ya 
 
 ## 4. Önce yerelde çalıştır
 
-`pnpm test:integration` ile istemci ve API sözleşmesini test et. [Yerel konsolda](../integration.md) aynı isteği iki kez gönderip makbuzları karşılaştır. Ürün deposundaki istemciyi de çalıştır. Kalıcı kuyrukla çökme ve tekrar denemesi yap. Sentetik sonuçları gerçek teslimat kanıtı olarak kullanma.
+HodeConnect deposunda `pnpm test:integration` ile istemci ve API sözleşmesini test et. [Yerel konsolda](../integration.md) aynı isteği iki kez gönderip makbuzları karşılaştır. Ürün deposundaki istemciyi de çalıştır. Kalıcı kuyrukla çökme ve tekrar denemesi yap. Sentetik sonuçları gerçek teslimat kanıtı olarak kullanma.
 
 ## 5. Özel bağlantıdan ilk mesaja
 
 1. `GET /v2/capabilities` ile kapsam, yetki, geçerlilik ve içerik özelliklerini doğrula. [Bağlantı kontrolü](network.md) ve etkinleştirmeyi ayrı tamamla.
 2. [Göndereni seç](email.md#aynı-profilden-birden-çok-adres). Mesajı `content` ile hazırla veya [yayımlanmış şablonun](catalog.md) sözleşmesini uygula. İkisini bir arada gönderme.
-3. İlk bağlantıda isteği `POST /v2/messages/validate` ile denetle. Yetki başlıklarını koru, `Idempotency-Key` gönderme. Her gönderimden önce bu ek çağrı zorunlu değildir. Bu adım teslimat veya kapasite ayırmaz. Son geçerlilik ve izinleri üründe tekrar denetle.
-4. `POST /v2/messages` için kalıcı anahtarı kullan. `202` sonrası yeni bir gönderim oluşturma. `sub_` niyet kimliğini ve her `msg_` kimliğini kaydet.
+3. Etkin bağ kurulduğunda ve kapsam duraklatılmamışken isteği `POST /v2/messages/validate` ile denetle. Ürün işçisini [açılış onayına](onboarding.md) kadar kapalı tut. Yetki başlıklarını koru, `Idempotency-Key` gönderme. Her gönderimden önce bu ek çağrı zorunlu değildir. Bu adım teslimat veya kapasite ayırmaz. Son geçerlilik ve izinleri üründe tekrar denetle.
+4. Açılış onayından sonra `POST /v2/messages` için kalıcı anahtarı kullan. `202` sonrası yeni bir gönderim oluşturma. `sub_` niyet kimliğini ve her `msg_` kimliğini kaydet.
 
 ## 6. Gönderim ve iptal işçisini uygula
 
@@ -69,7 +69,7 @@ Mevcut modülleri kullan. Tablodaki isimler örnektir. Ayrı bir veritabanı ya 
 
 `Idempotency-Key` için örneğin 24 rastgele baytı dolgusuz base64url ile kodla. Anahtar 16–96 karakter olmalı ve yalnız `A-Z a-z 0-9 _ -` içermeli. E-posta, iş numarası veya kod kullanma. `reference` ayrı bir ilişkilendirme alanıdır. Tekilleştirme anahtarını buraya kopyalama. Tekilleştirme veya erişim kontrolü için kullanma. Şifreli gövdeyi sadece yetkili işçi okuyabilsin. [Makbuz kontrolü](operations.md#kayıp-makbuzun-doğrulanması) için gerekli eşlemeyi önceden kaydet. İçeriği tutma ihtiyacı veya izin verilen saklama süresi bittiğinde temizle. Gönderim süresi dolduktan sonra yalnız uzlaştırma yap. Anahtar ve sonuç eşleşmesini tekrarları engelleyecek süre boyunca koru.
 
-**Makbuz.** niyet için `sub_` kimliğini ve `selection` kararını sakla. Makbuz gönderici profilini verir. Belirli bir adres gerekiyorsa keşiften seçip hem `sender.profile` hem `sender.address` alanını özgün istekte sakla. Varsayılanlar teknik doğrulama ile kabul arasında değişebilir. Her `recipients` satırındaki `role` ve `index` çiftini istek dizisiyle, `messageId` değerini alıcı kaydıyla eşleştir. Sonraki tekrar ve sorgular ilk makbuzu döndürür. Yeni mesaj durumunu daha eski bir makbuzla ezme.
+**Makbuz** için niyet için `sub_` kimliğini ve `selection` kararını sakla. Makbuz gönderici profilini verir. Belirli bir adres gerekiyorsa keşiften seçip hem `sender.profile` hem `sender.address` alanını özgün istekte sakla. Varsayılanlar teknik doğrulama ile kabul arasında değişebilir. Her `recipients` satırındaki `role` ve `index` çiftini istek dizisiyle, `messageId` değerini alıcı kaydıyla eşleştir. Sonraki tekrar ve sorgular ilk makbuzu döndürür. Yeni mesaj durumunu daha eski bir makbuzla ezme.
 
 ### Başarılı akış ve çökmeden dönüş
 

@@ -28,4 +28,4 @@ Kodun başındaki sıfırı korumak için metin kullanın. Tek alıcı seçin. G
 
 ## Yeni kod istendiğinde
 
-Kodun geçerliliğini uygulamada hemen değiştirin. Önceki işin yerel tekrarını kapatın ve kabul belirsiz olsa bile eski niyet anahtarıyla [iptal isteyin](operations.md). Yeni kod ayrı bir niyet, yeni bir anahtar ve kendi son kullanma zamanını gerektirir. Eski e-posta daha sonra teslim edilirse eski kod çalışmamalıdır. İptal yanıtı kaybolunca aynı iptali tekrarlayın. Geç gelen teslimatla kodun süresini uzatmayın.
+Yeni kod üretimi ile eski kodun geçersiz kılınmasını ürünün aynı kalıcı işleminde kaydedin. Önceki işin yerel tekrarını kapatın ve kabul belirsiz olsa bile eski niyet anahtarıyla [iptal isteyin](operations.md). Yeni kod ayrı bir niyet, yeni bir anahtar ve kendi son kullanma zamanını gerektirir. Eski e-posta daha sonra teslim edilirse eski kod çalışmamalıdır. İptal yanıtı kaybolunca aynı iptali tekrarlayın. Geç gelen teslimatla kodun süresini uzatmayın.

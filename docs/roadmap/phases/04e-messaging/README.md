@@ -1,5 +1,7 @@
 # M4e · Ortak iletişim altyapısı ve esnek e-posta
 
+**27 Aralık 2026 · M4e-14, M4e-16 ve M4e-17.** [M4f ürün kurulumu](../04f-fleet/step5.md) ve [tüketici uyumluluğu](../04f-fleet/step6.md) güncel adayın yerel kanıtlarını içerir. Saha kabulü açık.
+
 **27 Aralık 2026 · M4e-17.** [PR 7 için üç incelemenin kararı, kanıtlar ve açık kapsam](review-7.md#review-67f8de0). [Sonraki kalite taramasında değerlendirilen 49 not ve yeniden tarama](review-7.md#sonar-ab09902).
 
 **27 Aralık 2026 · M4e-01, 08, 13, 16, 17.** [Tek etkin ürün API’si](qualification.md#tek-ürün-apisi) REST v2 oldu. [Entegrasyon standardı](../../../integrations/README.md) ve [API konsolu](../../../integration.md) aynı sözleşmeyi kullanır. Önceki incelemelerdeki birlikte çalışma hedefi kapatıldı. Üretim ve bağımsız saha kanıtları açık.

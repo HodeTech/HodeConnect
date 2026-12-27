@@ -1773,11 +1773,21 @@ test("M4f-15 | the same intent in concurrent products survives lost replies, one
   assert.equal(await a.store.claim(a.app), undefined);
   assert.equal((await b.call(path, account, second)).status, 202);
   assert(await dispatch(b.store, b.app, new Sink()));
+  assert(await dispatch(b.store, b.app, new Sink()));
   const otherId = foreign.recipients[0].messageId;
+  const expired = await b.call(
+    "/v2/events?after=" + encodeURIComponent(vault.cursor(scope(b.app), "999")),
+  );
+  assert.equal(expired.status, 410);
+  assert.equal((await expired.json()).code, "cursor_expired");
+  const current = await b.call(path + "/" + otherId);
+  assert.equal(current.status, 200);
+  assert.equal((await current.json()).state, "delivered");
   const feed = await (await b.call("/v2/events")).json();
   assert(
     feed.items.some(
-      (x: { message: { id: string } }) => x.message.id === otherId,
+      (x: { message: { id: string; state: string } }) =>
+        x.message.id === otherId && x.message.state === "delivered",
     ),
   );
   assert(!JSON.stringify(feed).includes(first.recipients[0].messageId));

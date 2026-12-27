@@ -28,4 +28,4 @@ Aşağıdaki sentetik örnek varsayılan gönderen ve `validitySeconds` tanıml�
 
 ## Ödeme veya plan değiştiğinde
 
-Gönderimden hemen önce fatura sürümünü, kalan tutarı, para birimini, ödeme ve izin durumunu doğrulayın. Ödenmiş, iptal edilmiş veya yerini başka sürüme bırakmış hatırlatmaları yerel kuyrukta durdurun. Eski anahtarla [iptali uzlaştırın](operations.md). Tutarı değiştirip aynı anahtarla göndermeyin. Yeni iş gerçekten gerekiyorsa ayrı bir karar kaydedin. Gecikmiş iletideki bağlantı güncel hesap durumunu göstermelidir.
+HodeConnect’e göndermeden önce fatura sürümünü, kalan tutarı, para birimini, ödeme ve izin durumunu doğrulayın. Önceden planlanan bir iletide platform fatura kaydını tekrar okuyamaz. Karar son ana kadar değişebiliyorsa zamanı ürün kuyruğunda yönetin veya değişiklik geldiğinde planlanmış niyeti iptal edin. Ödenmiş, iptal edilmiş veya yerini başka sürüme bırakmış hatırlatmaları yerel kuyrukta durdurun. Eski anahtarla [iptali uzlaştırın](operations.md). Tutarı değiştirip aynı anahtarla göndermeyin. Yeni iş gerçekten gerekiyorsa ayrı bir karar kaydedin. Gecikmiş iletideki bağlantı güncel hesap durumunu göstermelidir.

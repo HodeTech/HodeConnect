@@ -1,5 +1,7 @@
 # Kurulum, geliştirme ve günlük işletim
 
+**M4f · 27 Aralık 2026.** [Güncel ürün kurulumu](../../../runbooks/product-release.md) imzalı ağ ve kapsam envanteriyle yönetim çıktısına ayrı ürün girişini ekler. Önceki tek ürün bloğunu eşzamanlı çalıştırmayın.
+
 > **27 Aralık 2026 · Tasarım ve uygulama geçmişi.** Bağlantı için [güncel REST v2 rehberini](../../../integrations/v2.md) kullanın. Önceki uyumluluk hedefleri ve deneyler etkin ürün yolları değildir.
 
 **M4e-13…15 · Tasarım.** [Faz](README.md) · [Yönetici kullanım ve kota ekranları](usage.md) · [Şablon yönetimi](content.md) · [Saha sınırı](qualification.md)

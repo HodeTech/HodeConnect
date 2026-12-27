@@ -9,7 +9,7 @@
 1. Bağlantıyı kontrol edin. `apiVersion: 2`, kapsam, izinler ve kullanılabilir gönderenleri doğrulayın.
 2. Doğrudan içerik örneğini seçin. Gövde ve izin verilen başlıkları değiştirin. Konsol yetki ve kapsamı kendisi ekler. [İstemciyle denemek](integrations/email.md) için terminaldeki dosya yollarını kullanın.
 3. Teknik doğrulamayı, ardından gönderimi çalıştırın. Kabulden sonra anahtarı ve gövdeyi koruyun. Aynı isteğin tekrarı aynı makbuzu döndürür. İçeriği değiştirecekseniz yeni iş başlatın.
-4. Durum için makbuzdan `msg_` kimliğini seçin. Belirsiz kabul ve tüm alıcıları iptal için özgün niyet anahtarını kullanın. Olayları `after` ile izleyin. [İptal ve hata kararları](integrations/operations.md) ürünün sorumluluğundadır.
+4. Durum için makbuzdan `msg_` kimliğini seçin. Belirsiz kabul ve tüm alıcıları iptal için özgün niyet anahtarını kullanın. Olayları `after` ile izleyin. Alıcıyı seçip **Teslimat kanıtı** ile iptal isteğini ve varsa doğrulanmış zamanları sorgulayın. Sentetik örnekte sağlayıcı zamanı eksik olabilir. [İptal ve hata kararları](integrations/operations.md) ürünün sorumluluğundadır.
 5. [Şablon yönetimi](integrations/template-library.md) açıksa önce önizleme, ardından taslak ve yayın komutlarını deneyin. Aktif sözleşmeyi yazıcıyla keşfedin. Doğrudan içerik için yayın gerekmez.
 
 ## Uygulama ve kopyalar

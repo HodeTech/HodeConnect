@@ -1,6 +1,6 @@
 # Entegrasyonu izleme ve alarm standardı
 
-**[v2](v2.md) ölçümleri.** Kabul sayısını alıcı sayısından ayırın. Kayıp yanıtta makbuz sorgusunu, bekleyen iptali ve her alıcının son durumunu izleyin. Sunucu tarafında doğrulama `validate`, dosya `asset`, makbuz sorgusu `status` ve niyet iptali `cancel` olarak gruplanır. Ham URL, içerik, alıcı, anahtar ve şablon değişkenlerini etiketlemeyin.
+**[v2](v2.md) ölçümleri.** Kabul sayısını alıcı sayısından ayırın. Kayıp yanıtta makbuz sorgusunu, bekleyen iptali ve her alıcının son durumunu izleyin. Sunucu tarafında doğrulama `validate`, dosya `asset`, makbuz ve teslimat kanıtı sorguları `status` ve niyet iptali `cancel` olarak gruplanır. Ham URL, içerik, alıcı, anahtar ve şablon değişkenlerini etiketlemeyin.
 
 [Başlangıç](README.md) · [Hata ve kesinti yönetimi](operations.md) · [Olay tüketimi](events.md) · [Platformun gözlemlenebilirlik sözleşmesi](../engineering/observability.md)
 
@@ -105,8 +105,8 @@ Tür ve sürüm yalnız kayıtlı doğrudan iletilerde kullanılabilir. Raporu d
 
 ## Uygulama sağlığı ile raporu karşılaştırma
 
-[Panel özeti](../../src/staff/usage.ts) seçili kapsamın son 24 saatte kabul ettiği alıcıları ve **şu anki** kuyruk durumunu gösterir. Dönem ve filtreleri değiştirmek sağlık penceresini değiştirmez. Geleceğe planlı işleri gecikmiş işlerden ayırın. İptal isteği bekleyen kayıtlar aktarımda veya belirsiz olabilir. Bu sayıları kuyruk toplamına tekrar eklemeyin. Son API erişimi ve olay okuması örneklenir. Boş değer veya yakın tarih tek başına başarı kanıtı değildir.
+[Panel özetinde](../../src/staff/usage.ts) geleceğe planlı işler ayrı sayılır. Bekleyenler, kuyruğu, yeniden deneme bekleyenleri, aktarım hâlindekileri ve vadesi gelmiş planlı işleri kapsar. İptal bekleyen kayıtlar aktarımda veya belirsiz olabilir. Bu sayıları kuyruk toplamına tekrar eklemeyin.
 
-Gecikme ortalamaları ilk planlanan andan işlem kaydına ve varsa geçerli teslimat kanıtına kadar hesaplanır. İşletim kaydını sağlayıcının olayıyla karıştırmayın. Durum sayıları aynı alıcıda örtüşebilir. [Teslimat ayrıntısını](operations.md#aktarım-sırasında-iptal-ve-teslimat-kanıtı) ayrı okuyun.
+Gönderim ve teslimat gecikmesi ilk planlanan andan itibaren ölçülür. Gönderimde ücretlendirilen ilk denemenin başlangıcı, teslimatta ilk geçerli teslimat kanıtının zamanı kullanılır. Teslim, ret ve şikâyet oranlarının paydası gönderilen alıcı sayısıdır. Aynı alıcının teslimi ve sonradan gelen şikâyeti iki orana da yansıyabilir. [Teslimat ayrıntısını](operations.md#aktarım-sırasında-iptal-ve-teslimat-kanıtı) ayrı okuyun.
 
-Dönem raporunda kapsamı, zamanı, profili, doğrudan içerik için tür ve sürümü veya yönetilen içerik için şablonu seçin. Aynı filtreyle CSV'yi karşılaştırın. Maliyeti gönderim denemeleri ve ilgili ücret dönemi üzerinden sağlayıcıyla uzlaştırın. Ürün metriklerinde yalnız önceden tanımlanmış sınırlı türleri kullanın. Alıcı, istek veya iş kimliğini metrik etiketi yapmayın. Bekleyen iptalin yaşı, eşlenmemiş olay sayısı ve ilerlemeyen dolu sayfayı ayrıca izleyin.
+Dönem raporunda kapsamı, zamanı, profili, doğrudan içerik için tür ve sürümü veya yönetilen içerik için şablonu seçin. Aynı filtreyle CSV'yi karşılaştırın. Maliyeti gönderim denemeleri ve ilgili ücret dönemi üzerinden sağlayıcıyla uzlaştırın. Bekleyen iptalin yaşını, eşlenmemiş olay sayısını ve imleci ilerlemeyen, en az bir kayıt içeren sayfaları ayrıca izleyin.

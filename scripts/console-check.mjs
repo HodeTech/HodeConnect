@@ -2,10 +2,20 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
 
+const contract = JSON.parse(readFileSync("contracts/v2.openapi.json", "utf8"));
+// The local console has no asset inspection service.
+const operations = Object.entries(contract.paths)
+  .filter(([path]) => !path.startsWith("/v2/assets"))
+  .flatMap(([, route]) =>
+    Object.values(route)
+      .filter((item) => item["x-hodeconnect-console"])
+      .map((item) => item.operationId),
+  )
+  .sort();
 const origin = "http://127.0.0.1:3101";
 const executablePath = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -46,7 +56,14 @@ try {
     );
     await page.goto(origin);
     await page.waitForSelector("#run:enabled");
-    assert.equal(await page.locator("nav button").count(), 11);
+    assert.deepEqual(
+      (
+        await page
+          .locator("nav button")
+          .evaluateAll((items) => items.map((item) => item.dataset.op))
+      ).sort(),
+      operations,
+    );
     await page.click("#openGuide");
     await page.waitForSelector("#closeGuide:focus");
     await page.keyboard.press("Tab");
@@ -154,10 +171,21 @@ try {
       await page.locator("#result:focus").count(),
       "Response pane must be keyboard reachable",
     );
+    await page
+      .locator("#actions")
+      .getByText("Teslimat kanıtı", { exact: true })
+      .click();
+    await page.waitForSelector("#metrics .success");
+    const delivery = JSON.parse(await page.textContent("#result"));
+    assert.equal(
+      delivery.id,
+      result.recipients.find((r) => r.role === "bcc").messageId,
+    );
+    assert.equal(delivery.cancellationRequested, false);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
-      "Console retry, rules, templates, copies and status passed at",
+      "Console retry, rules, templates, copies, status and delivery evidence passed at",
       width,
     );
   }

@@ -64,7 +64,7 @@ Göndericinin `GET /v2/capabilities` yanıtında `content` listesinde `template`
 
 ### Çok dilli örnek
 
-Bu örnekte yazıcı keşfinde `notification` sınıfında `service` profili, yönetilen içerik ve varsayılan geçerlilik süresi var. Kendi kapsamınızda izinli profili kullanın. Varsayılan süre yoksa aşağıdaki gönderime `expiresAt` ekleyin. Önce düzenleyici kimliğiyle `POST /v2/template-library` için şu taslağı hazırlayın.
+Bu örnekte yazıcı keşfinde `notification` sınıfında `service` profili, yönetilen içerik ve varsayılan geçerlilik süresi var. Kendi kapsamınızda izinli profili kullanın. Varsayılan süre yoksa aşağıdaki gönderime `expiresAt` ekleyin. Aynı profilde birden çok adres varsa `sender.address` ile tam göndereni belirtin. Önce düzenleyici kimliğiyle `POST /v2/template-library` için şu taslağı hazırlayın.
 
 ~~~json
 {
@@ -137,6 +137,6 @@ Dil belirtilmezse `tr` seçilir. `en-GB` için açık geçiş kuralı `en` çevi
 
 **Yeni alan ve görsel ekleme**
 
-- Nesneleri `additionalProperties: false` ile tanımlayın. Alan adları `[A-Za-z][A-Za-z0-9_]{0,63}` biçimindedir. `Object.prototype` üzerindeki adlar ayrılmıştır. Yer tutucuda boşluk bırakmayın. Listelerde `maxItems` için 1–1000 arasında bir değer verin. `repeat` içindeki `item.name` her satırın kendi alanıdır. İsteğe bağlı bir alanı gösteren bloğa `whenPresent` ile alan yolunu verin. `sensitive: true` olarak tanımlanmış alanı konu satırında veya `when` koşulunda kullanmayın. Bu işaret, uygulama günlüklerini maskelemez.
+- Nesneleri `additionalProperties: false` ile tanımlayın. Kök nesne sıfırıncı düzeydir. İç içe nesne alanları ve liste öğeleri en fazla beş düzey derine inebilir. Alan adları `[A-Za-z][A-Za-z0-9_]{0,63}` biçimindedir. `Object.prototype` üzerindeki adlar ayrılmıştır. Yer tutucuda boşluk bırakmayın. Listelerde `maxItems` için 1–1000 arasında bir değer verin. `repeat` içindeki `item.name` her satırın kendi alanıdır. İsteğe bağlı bir alanı gösteren bloğa `whenPresent` ile alan yolunu verin. `sensitive: true` olarak tanımlanmış alanı konu satırında veya `when` koşulunda kullanmayın. Bu işaret, uygulama günlüklerini maskelemez.
 - Bloklarda `text` zorunludur. Düğme ve görsel için ayrıca `url` verin. Örneğin `{"type":"image","text":"Logo","url":"https://example.org/logo.png"}`. Marka genelinde `brand` için `name`, `color` (`#336699` gibi) ve isteğe bağlı `logo` tanımlayabilirsiniz. Dış bağlantı ve görsellerin güveni, mahremiyeti ve erişilebilirliği uygulamanın sorumluluğundadır. Yerleşik görseller için [dosya koşullarını](v2.md#ekler-ve-satır-içi-dosyalar) kontrol edin.
 - Değişkenler yönetilen HTML çıktısında kaçışlanır. Yönetilen `html` alanında özniteliksiz `p`, `br`, `strong`, `em`, `h1`–`h6`, `ul`, `ol`, `li`, `table`, `tr`, `td`, `th`, `div`, `span`, `b` ve `i` kullanılabilir. `blocks` ile `html` birlikte verilirse bloklar önce gelir. Açık `text` değeri otomatik düz metnin yerini alır. Kendi HTML tasarımını doğrudan göndermek isteyen uygulama, keşifte izinliyse `content.html` kullanabilir.
