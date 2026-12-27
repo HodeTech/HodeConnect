@@ -163,7 +163,7 @@ Bu örnekte tek kayıt varsayılan olarak seçilir. `replyProfiles` boş olduğu
 
 ### B · Panelden başlatılan kontrol
 
-1. Operatör **Uygulamalar** içinde kurulu ürün ve ortamı, sonra doğrulanacak kimliği seçer ve bağlantı denetimini başlatır. Kapsamda aynı anda tek denetim yürüt. Aynı kimlikte en az 120 saniye, farklı kimlikler arasında en az 5 saniye bekle. İki dakikalık süre operatörün kaydı oluşturmasıyla başlar.
+1. Operatör **Uygulamalar** içinde kurulu ürün ve ortamı, sonra doğrulanacak kimliği seçer ve bağlantı denetimini başlatır. Kapsamda aynı anda tek denetim yürüt. Aynı kimlikte en az 120 saniye, farklı kimliğe geçmeden önce tamamlanmadan itibaren en az 5 saniye bekle. İki dakikalık süre operatörün kaydı oluşturmasıyla başlar.
 2. Aynı kimlikle ürün işçisinin ortamında `pnpm mail:check --probe` çalıştır veya aşağıdaki protokolü uygula. Bu komutun çalışma dizini HodeConnect deposudur. Araç için özel mTLS gerekir. Yerel düz HTTP demosunda çalışmaz.
 3. Çıktıdaki `scope`, `right` ve `receipt` değerlerini paneldeki tamamlanan işlemle karşılaştır. `receipt` denetim kimliğidir. Hata zarfındaki `requestId` tek bir HTTP isteğine aittir. Sonucu ve zamanı yetkili kayıt alanında tut.
 4. Gereken her kimliği kendi dosyaları ve ayrı denetimiyle doğrula. Ağ koparsa yenisini başlatmadan önce operatör mevcut sonucu kontrol etsin. Kullanılmış veya süresi dolmuş makbuzu tekrar sunma.

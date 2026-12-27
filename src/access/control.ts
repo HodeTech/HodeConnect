@@ -238,6 +238,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
       head,
       peers: peers.map((x) => ({
         ...x,
+        certificateRevoked: revoked.has(x.certificate),
         revoked: revoked.has(x.certificate) || revoked.has(x.key),
       })),
       keys: keys.map((k) => ({ ...k, revoked: revoked.has(k.id) })),

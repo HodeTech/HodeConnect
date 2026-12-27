@@ -23,3 +23,5 @@ Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. 
 27 Aralık 2026 · Yerel Mac, Node 22.23.1 ve Docker PostgreSQL, beş tur, bir komşuda tur başına sekiz bildirim, diğerlerinde birer kimlik iletisi. İki, beş ve on kapsam için boşta toplam RSS 422, 949, 1750 MiB, tur sonu 435, 791, 1756 MiB. İş yükünde süreç CPU toplamı 393, 667, 955 ms. Bağlantı 4, 10, 20. Veritabanı büyümesi 933888, 729088, 1400832 bayt. En yavaş kimlik kabul ve sentetik işleme süresi 115, 443, 205 ms. Eşzamanlı yerel testler sonucu etkileyebilir. Kapsam başına iki Node süreci, gerçek depolama ve sentetik teslimat. TLS, intake, gerçek makine ve 24 saatlik kabul açık. Ölçüm canlı sunucu boyutlandırması sağlamaz.
 
 İlk inceleme · Katalogda yetkisiz profil adlarını kaldırdık. İptal onayı profil kümesini gösterir. Deney kapanışı süreli, boşta işçi yoklaması ve yüksüz kıyas eklendi. Üstteki sonuçlar ilk koşuma aittir.
+
+İkinci inceleme · Sertifika ve anahtar iptali ayrı gösterilir. Denetim aralığı tamamlanma anına bağlıdır. Deneyde sekiz bekleyen bildirim önünde aynı kapsamdaki kimlik iletisi de seçilir. Bağlantı sayısı tur sonudur.

@@ -448,7 +448,7 @@ export async function applications(ui, user, controls, navigate, appView) {
                 ),
               ),
             );
-          if (peer.revoked)
+          if (peer.certificateRevoked)
             card.append(el("strong", t("İptal edildi", "Revoked")));
           else if (!status.stopped)
             card.append(
@@ -485,12 +485,17 @@ export async function applications(ui, user, controls, navigate, appView) {
               Date.parse(x.deadline) > now &&
               (!x.completed ||
                 x.credential === key.id ||
-                Date.parse(x.issued) + 5000 > now),
+                Date.parse(x.completed) + 5000 > now),
           );
           if (last) {
             const next =
               last.completed && last.credential !== key.id
-                ? new Date(Date.parse(last.issued) + 5000).toISOString()
+                ? new Date(
+                    Math.min(
+                      Date.parse(last.deadline),
+                      Date.parse(last.completed) + 5000,
+                    ),
+                  ).toISOString()
                 : last.deadline;
             checks.append(
               hint(
@@ -511,7 +516,9 @@ export async function applications(ui, user, controls, navigate, appView) {
                 "v" +
                 (key.apiVersion ?? 1) +
                 " · " +
-                key.scopes.join(", ") +
+                [key.scopes.join(", "), key.profiles?.join(", ")]
+                  .filter(Boolean)
+                  .join(" · ") +
                 " · " +
                 key.id.slice(0, 12),
               t(

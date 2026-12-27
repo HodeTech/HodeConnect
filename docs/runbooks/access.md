@@ -69,3 +69,5 @@ COMMIT;
 ```
 
 Eksik kanıtta ilk girişimi, rotayı ve doğrulanmış geri bildirimi eşleştir. Çelişkiyi ve en eski açık kaydı nöbetçiye ilet. Mevcut adaptörler deneme kimliğiyle sağlayıcı sorgusunu desteklemiyor. Süre dolduğu için mali kaydı serbest bırakma, mesajı silme veya tekrar gönderme. Sağlayıcı kanıtı olmadan üst saklama sınırı ve istisna süreci için veri sahibinin M0 kararı gerekiyor. İnceleme bitince geçici erişimi kaldır.
+
+A revoked credential can share a certificate with other live credentials. Inspect the separate certificate status and check each bound key before rotating the leaf.

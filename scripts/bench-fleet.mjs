@@ -69,7 +69,13 @@ async function workload() {
     db,
     new Vault(Buffer.from(process.env.HC_MASTER, "base64url")),
   );
-  const sink = new Sink();
+  class Probe extends Sink {
+    async sendOnce(mail) {
+      this.purpose = mail.purpose;
+      return super.sendOnce();
+    }
+  }
+  const sink = new Probe();
   await store.ready(app);
   process.send(sample());
   process.on("message", async ({ action, count }) => {
@@ -97,7 +103,13 @@ async function workload() {
             },
             randomToken(),
           );
-        else assert.equal(await dispatch(store, app, sink), true);
+        else {
+          assert.equal(await dispatch(store, app, sink), true);
+          assert.equal(
+            sink.purpose,
+            action === "identity" || id !== "0" ? "authentication" : "alert",
+          );
+        }
       }
     }
     process.send(sample());
@@ -167,13 +179,14 @@ async function run(n, rounds) {
   const idle = await metrics();
   let worst = 0;
   for (let r = 0; r < rounds; r++) {
+    await send(scopes[0][0], "work", 8);
     await Promise.all(
       scopes.map(async ([api, worker], i) => {
-        const begin = performance.now(),
-          count = i === 0 ? 8 : 1;
-        await send(api, "work", count);
-        await send(worker, "work", count);
-        if (i > 0) worst = Math.max(worst, performance.now() - begin);
+        const begin = performance.now();
+        await send(api, "identity", 1);
+        await send(worker, "identity", 1);
+        worst = Math.max(worst, performance.now() - begin);
+        if (i === 0) await send(worker, "work", 8);
       }),
     );
   }

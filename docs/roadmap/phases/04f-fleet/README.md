@@ -7,7 +7,7 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 | Görev | Durum | Çıktı | Kabul | Kayıt |
 | --- | --- | --- | --- | --- |
 | M4f-01 | local | Ürün, ortam ve iş yükü sınırı. Aynı arka uçta birden çok profil, anahtara bağlı yazma izni ve ortak olay sahibi | T86 | [Adım 1 ve incelemeler](step1.md) |
-| M4f-02 | blocked | 2, 5, 10 kapsam için ayrı süreç, havuz bütçesi, boşta ve karma yük ölçümü | T87 | [Adım 1](step1.md) |
+| M4f-02 | blocked | 2, 5, 10 kapsam için ayrı süreç, havuz bütçesi, boşta ve karma yük ölçümü | T87 | [İki tur](step1.md) |
 | M4f-03 | planned | Panelde sahiplik, adres, profil, rota, yetkiler, eksikler, sürüm, gönderimsiz doğrulama ve aktivasyon | T88 | [Adım 2](step2.md) |
 | M4f-04 | planned | Birleşmiş sürüm için bağımsız ürün kararı. Paket, imaj, plan, şema, yedek ve sıra doğrulaması | T89 | [Adım 5](step5.md) |
 | M4f-05 | planned | Ürün VPN eşleri, özel DNS, güvenlik duvarı ve TCP yönlendirme planı | T90 | [Adım 5](step5.md) |
