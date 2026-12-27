@@ -204,3 +204,7 @@ Platform ekibi, mevcut bağ geçerliyken aynı kayıt ve eşleşmelerle güncel 
 Destek talebine ortam, UTC zaman, işlem, hata sınıfı ve varsa `requestId` ekle. Özel anahtar, belirteç, ağ yapılandırma dosyası veya ileti gövdesi ekleme. [Ürün rehberindeki kabul listesine](product.md) dön.
 
 Kimlik yenilemesinde [geçiş sırasını](../runbooks/private.md) izleyin. Denetim moduna geçmeden önce kendi çıkış kuyruğunuzu duraklatın. Her işlem kimliğini ayrı sınayın. Uygulama iptal kararlarını yenileme sırasında da kalıcı saklar.
+
+### Beklenen API iznini sınama
+
+Kurulum testinde her makine kimliğini kendi işiyle doğrulayın. Örneğin yazıcı için `HC_EXPECTED_RIGHT=messages.write pnpm mail:check` çalıştırın. İstemci bağlantı ayarlarını yukarıdaki gibi verin. mTLS denetimi tek hak bekler. Beklenen hak verilmişse birebir eşleşme aranır. Okuyucu için `messages.read`, olay tüketicisi için `events.read` kullanın. `--probe` bağlantı sınamasıdır. Aktif kimliğin yetkisini karşılaştırmak için aktivasyondan sonra aynı komutu bu seçenek olmadan tekrar çalıştırın. İki işlem de e-posta göndermez.

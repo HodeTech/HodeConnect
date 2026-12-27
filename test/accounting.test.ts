@@ -506,3 +506,19 @@ test("M2-04 | complaint and delivery can coexist in either order, a bounce confl
     assert.equal((await ledger(a))[0]!.reviews, "1");
   }
 });
+
+test("M4f-01 · mixed-case legacy jobs recheck canonical suppression at claim and fence", async () => {
+  const { app, store, send, caller } = setup("mixed-dispatch");
+  const a = app("a"),
+    other = app("other");
+  await send(a, false, "Mixed@example.org");
+  const job = (await store.claim(a))!;
+  await store.fence(a, job.attemptId);
+  const waiting = await send(a, false, "Mixed@example.org");
+  await send(other, false, "mixed@example.org");
+  const proof = (await store.claim(other))!;
+  await store.feedback(other, evidence(proof, "complaint"));
+  await assert.rejects(store.fence(a, job.attemptId), { status: 503 });
+  assert.equal(await store.claim(a), undefined);
+  assert.equal((await store.get(caller(a), waiting.id)).state, "suppressed");
+});

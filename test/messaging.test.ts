@@ -1,6 +1,10 @@
 import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { fork } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Pool } from "pg";
 import {
   digest,
@@ -263,6 +267,30 @@ const fixture = {
     de: { subject: "Bereit", blocks: [{ type: "heading", text: "{{title}}" }] },
   },
 };
+test("the studio accepts a large design without raising normal message limits", async (t) => {
+  const { call, editor } = await setup(t);
+  const definition = {
+    ...fixture,
+    translations: {
+      de: {
+        ...fixture.translations.de,
+        blocks: [{ type: "heading", text: "{{title}}" + "a".repeat(42000) }],
+      },
+    },
+  };
+  const command = { action: "draft", revision: 0, definition };
+  assert.equal(
+    (await call("/v2/template-library", command, undefined, editor)).status,
+    200,
+  );
+  assert.equal((await call("/v2/messages/validate", command)).status, 413);
+  definition.translations.de.blocks[0]!.text = "{{title}}" + "a".repeat(524288);
+  const large = { ...command, revision: 1 };
+  assert.equal(
+    (await call("/v2/template-library", large, undefined, editor)).status,
+    413,
+  );
+});
 test("scoped immutable designs, stale writes and optional content", async (t) => {
   const a = await setup(t),
     b = await setup(t, "b");
@@ -1821,3 +1849,58 @@ test("M4f-15 | the same intent in concurrent products survives lost replies, one
     "queued",
   );
 });
+
+test(
+  "shipping main serves v2 only, validates and replays an admission in a separate process",
+  { timeout: 15000 },
+  async (t) => {
+    const { base, app, token } = await setup(t, "process");
+    const dir = mkdtempSync(join(tmpdir(), "hc-api-"));
+    const file = join(dir, "registry.json");
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    writeFileSync(file, JSON.stringify([base]), { mode: 0o600 });
+    const worker = fork("dist/src/main.js", [], {
+      execArgv: [],
+      env: {
+        HC_DB: process.env.HC_DB,
+        HC_MASTER: process.env.HC_MASTER,
+        HC_PORT: "0",
+        HC_MODE: "api",
+        HC_REGISTRY: file,
+      },
+    });
+    t.after(async () => {
+      if (worker.exitCode === null && !worker.signalCode) {
+        const exit = once(worker, "exit");
+        worker.kill("SIGTERM");
+        await exit;
+      }
+    });
+    const [ready] = await Promise.race([
+      once(worker, "message", { signal: AbortSignal.timeout(9000) }),
+      once(worker, "exit").then(() => {
+        throw new Error("early API exit");
+      }),
+    ]);
+    assert.equal(ready.event, "listening");
+    const key = randomToken();
+    const post = (url: string, data: unknown) =>
+      fetch("http://127.0.0.1:" + ready.port + url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-HodeConnect-Expected-Scope": scope(app),
+          Authorization: "Bearer " + token,
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify(data),
+      });
+    assert.equal((await post("/v1/messages", msg)).status, 404);
+    assert.equal((await post(path, {})).status, 422);
+    const response = await post(path, msg);
+    assert.equal(response.status, 202);
+    const receipt = await response.json();
+    assert.equal(receipt.recipients.length, 1);
+    assert.deepEqual(await (await post(path, msg)).json(), receipt);
+  },
+);

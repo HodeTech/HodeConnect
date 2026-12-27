@@ -23,11 +23,11 @@ import {
 import { Store } from "../storage/store.js";
 import { opaque } from "../access/vault.js";
 
-const max = 32768;
+const templateBytes = 544 * 1024;
 function bad(): never {
   throw new Problem(400, "bad_request");
 }
-export async function body(req: IncomingMessage) {
+export async function body(req: IncomingMessage, max = 32768) {
   if (
     !/^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/i.test(
       req.headers["content-type"] ?? "",
@@ -203,6 +203,7 @@ export async function route(
   parent?: string,
 ) {
   if (!req.url?.startsWith("/v2/")) throw new Problem(404, "missing");
+  if (req.headers["if-match"] !== undefined) bad();
   if (caller.key.apiVersion !== 2 || !checkHeaders(req, caller))
     throw new Problem(403, "forbidden");
   const { key } = caller;
@@ -260,14 +261,17 @@ async function handleMessageRequest(
         return store.submitV2(caller, await body(req));
       case "/v2/submissions/lookup":
       case "/v2/submissions/cancel":
+        need(path.endsWith("/cancel") ? "messages.cancel" : "messages.read");
         return store.lookupV2(
           caller,
           lookupKey(await body(req)),
           path.endsWith("/cancel"),
         );
       case "/v2/template-library":
-        return store.editV2(caller, await body(req));
+        need("templates.manage");
+        return store.editV2(caller, await body(req, templateBytes));
       case "/v2/assets":
+        need("messages.write");
         return store.uploadV2(caller, await body(req));
     }
   }

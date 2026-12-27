@@ -121,7 +121,7 @@ Bu komutlar bugünkü testlerin başlangıç noktasıdır. Yeni davranışları,
 
 Veri kümesinin tamamında bir milyon zarf vardı. Bu deney tek uygulamanın bir milyon kaydını, tam teslimat ve geri bildirim defterini veya 24 saatlik yükü ölçmez. Bağımsız geliştirici ve kullanıcı deneyi, hedef kapasite, saha yedeği, sağlayıcı ve ürün onayı bekleniyor.
 
-**Geri dönüş.** [Geçiş sırasını](../../../engineering/delivery.md#m4e-17--upgrade-from-service-011-and-staff-004) izleyin. Tutarsızlıkta ilgili kabul ve gönderimi durdurun. Şema 012 okuyucularını, taslakları, anahtarları, makbuzları ve iptal kayıtlarını koruyun. Yalıtılmış kopyada geri okuyup daha yeni olay ve kararlarla uzlaştırmadan teslimatı açmayın. Yönetim yayını onayı ürün yetkisi sağlamaz.
+**Geri dönüş.** [Geçiş sırasını](../../../engineering/delivery.md#m4e-17--upgrade-from-service-011-and-staff-004) izleyin. Tutarsızlıkta ilgili kabul ve gönderimi durdurun. M4f ile şema 013 uyumlu okuyucuları, taslakları, anahtarları, makbuzları ve iptal kayıtlarını koruyun. Yalıtılmış kopyada geri okuyup daha yeni olay ve kararlarla uzlaştırmadan teslimatı açmayın. Yönetim yayını onayı ürün yetkisi sağlamaz.
 
 ### Entegrasyon rehberlerinin doğrulanması
 

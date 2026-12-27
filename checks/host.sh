@@ -54,6 +54,7 @@ bash infra/host/management.sh nft > "$work/panel.nft"
 haproxy -c -f "$work/panel.cfg"
 HC_FLEET_FIXTURE="$work/products.cfg" node --test --test-name-pattern='M4e-14' dist/test/platform.test.js
 haproxy -c -f "$work/products.cfg"
+HC_FIREWALL_FIXTURE="$work/products.nft" node --test scripts/product-network.test.mjs
 [[ "$(grep -c '^listen ' "$work/panel.cfg")" = 1 ]]
 [[ "$(grep -c '^  bind ' "$work/panel.cfg")" = 1 ]]
 [[ "$(grep -c '^  iifname .*udp dport 51820 accept' "$work/panel.nft")" = 1 ]]
@@ -70,6 +71,7 @@ grep -F 'oifname "hc-link" ip saddr 10.238.30.1 ip daddr 10.238.30.2 tcp dport {
 [[ "$(grep -c 'iifname \$public_if ' "$work/panel.nft")" = 3 ]]
 [[ "$(grep -c 'tcp dport 22 ' "$work/panel.nft")" = 1 ]]
 if grep -E '51821|10[.]238[.]20[.]|local-api|hc-product|product_peer' "$work"/panel.*; then exit 1; fi
+for profile in panel products; do
 {
   echo 'define public_if = "eth0"'
   echo 'define private_if = "eth1"'
@@ -79,5 +81,6 @@ if grep -E '51821|10[.]238[.]20[.]|local-api|hc-product|product_peer' "$work"/pa
   echo 'define relay = 192.0.2.3'
   echo 'define private_dns = 10.25.1.3'
   echo 'define private_ntp = 10.25.1.4'
-  cat "$work/panel.nft"
+  cat "$work/$profile.nft"
 } | sudo unshare --net nft --check -f -
+done

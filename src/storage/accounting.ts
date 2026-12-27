@@ -112,7 +112,7 @@ export async function resolve(
 
 // A proven throttle clears the job pointer. Resolve delayed contradictions
 // through the scoped attempt history, even when a newer attempt is active.
-export async function findAttempt(t: Tx, attempt: string) {
+export async function findAttempt(t: Tx, attempt: string, forDispatch = false) {
   return (
     await t.db.query<
       Row & {
@@ -125,10 +125,14 @@ export async function findAttempt(t: Tx, attempt: string) {
         safety_tags: string[];
         released: boolean;
         recorded: boolean;
+        legacy?: boolean;
+        payload?: Buffer;
+        payload_version?: number;
       }
     >(
       `with prior as (select message_id,outcome from hm_ledger where scope=$1 and attempt=$2)
  select ${columns},attempt,receipt,tries,route,evidence_route,recipient,safety_tags,
+ ${forDispatch ? "v2 is null as legacy,case when v2 is null then payload end payload,payload_version," : ""}
  exists(select 1 from prior) recorded,exists(select 1 from prior where outcome='release') released
  from hm_message where scope=$1 and id=coalesce(
  (select message_id from prior),

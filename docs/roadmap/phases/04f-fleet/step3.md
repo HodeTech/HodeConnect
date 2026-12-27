@@ -25,3 +25,5 @@ Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. 
 İlk inceleme · 278 testlik temel koşu geçti. Çelişkili geç kabul için uzlaştırma, kanıt görünümünün sınırlı yetkileri, doğrulanmamış rotada abonelik ilanı, istemci doğrulaması ve [paket envanterinde](../../../../scripts/release.mjs) 013 düzeltildi.
 
 İkinci inceleme · Bağımsız rol ve eşzamanlılık testi, görünüm ve etkinlik alanı kontrolleri, [referans istemcide](../../../../scripts/integration/email.ts) ayrıntı doğrulaması ve [sözleşmede](../../../../contracts/v2.openapi.json) köken kuralları. Yalıtılmış ileri sarma ve yedekten okuma provası geçti. Gönderim kapalı kaldı.
+
+27 Aralık 2026 · [PR 7 yeniden doğrulaması](review-7.md). macOS arm64, Node 22, yalıtılmış PostgreSQL 16, sentetik veri. `pnpm verify`, `pnpm test:integration`, `pnpm test:console`. Hedef ortam ve sağlayıcı kabulü ayrıca izlenir.

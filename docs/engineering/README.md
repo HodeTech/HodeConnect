@@ -11,7 +11,7 @@
 | İlk geçişi inceleyeceğim | [Karar 0013](../decisions/0013-controlled-release.md) → [Kapalı gönderim adayı](../runbooks/rollout.md) → [M4](../roadmap/phases/04-rollout/implementation.md) |
 | Kalıcı personel erişimini ve dağıtımı doğrulayacağım | [M4c görevleri](../roadmap/phases/04c-platform/README.md) → [Kimlik kararı](../decisions/0015-staff-platform.md) → [Hetzner ve yayın](../roadmap/phases/04c-platform/delivery.md) |
 | Personel panelini deneyeceğim | [Yerel giriş ve roller](../runbooks/staff.md) → [Şablonlar](../integrations/template-library.md) → [M4b](../roadmap/phases/04b-console/implementation.md) |
-| Bir ürünü bağlayacağım | [Entegrasyon sözleşmesi](../integration.md) → [Ürün rehberleri](../integrations/README.md) → [İstemci deneyimi](experience.md) |
+| Bir ürünü bağlayacağım | [Entegrasyon sözleşmesi](../application-api.md) → [Ürün rehberleri](../integrations/README.md) → [İstemci deneyimi](experience.md) |
 | Bir API değişikliği yapacağım | [Fazlar](../roadmap/README.md) → [OpenAPI](../../contracts/v2.openapi.json) → [İş akışları](workflows.md) → [Değişiklik kaydı](change-template.md) |
 | Üretim tasarımını inceleyeceğim | [Hedef mimari](../architecture.md) → [Güvenlik](security.md) → [Veri](data.md) → [Performans](performance.md) |
 | Özel çalışma modu | [Rol ayrımı, mTLS ve anahtar değişimi](../runbooks/private.md) → [Erişim](../runbooks/access.md) |

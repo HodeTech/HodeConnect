@@ -28,6 +28,8 @@ try {
     .parse(read(node));
   const plans = isolate(paths.map(read));
   const plan = plans.find((p) => p.environment === authority.environment);
+  if (!inventory.startsWith("/") || !inventory.endsWith(".tfvars.json"))
+    throw new Error("Invalid platform-plan state");
   const raw = schema.parse(read(inventory));
   if (stateBinding(process.env) !== authority.state)
     throw new Error("Invalid platform-plan state");
@@ -53,8 +55,6 @@ try {
       monthlyCents: cfg.monthly_cents,
     }),
   );
-  if (!inventory.startsWith("/") || !inventory.endsWith(".tfvars.json"))
-    throw new Error("Invalid platform-plan state");
   temp = mkdtempSync(join(tmpdir(), "hc-drift-"));
   const checked = join(temp, "approved.tfvars.json");
   writeFileSync(checked, JSON.stringify(raw), { mode: 0o600, flag: "wx" });

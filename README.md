@@ -38,7 +38,7 @@ Uygulamalar tek API üzerinden doğrudan metin ve HTML veya sürümlü, çok dil
 
 | Konu | Belge |
 | --- | --- |
-| Proje ve servis tanımlama, yetkiler, yayın ve abonelik | [Entegrasyon](docs/integration.md) |
+| Proje ve servis tanımlama, yetkiler, yayın ve abonelik | [Entegrasyon](docs/integrations/README.md) |
 | Kalıcı kurulum, güvenlik sınırları ve test kanıtı | [Pilot işletimi](docs/pilot.md) |
 | Şablonlar, işler ve ileride desteklenecek 20 senaryo | [Kullanım senaryoları](docs/scenarios.md) |
 | SES seçimi, fiyatlar, Zoho CPaaS ve sağlayıcı geçişi | [Sağlayıcılar](docs/providers.md) ve [ProviderPort](contracts/provider.ts) |

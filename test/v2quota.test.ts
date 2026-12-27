@@ -9,7 +9,7 @@ import {
 } from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
-import type { Rule } from "../src/messaging/quota.js";
+import { rules, type Rule } from "../src/messaging/quota.js";
 
 const pool = new Pool({ connectionString: process.env.HC_DB! });
 after(() => pool.end());
@@ -62,16 +62,20 @@ async function fixture(name: string) {
   await store.ready(app);
   const s = scope(app);
   let rev = 0;
-  async function save(...rules: Rule[]) {
+  async function save(...items: Rule[]) {
+    const validated = rules.parse(items);
     const db = await pool.connect();
     try {
       await db.query("begin");
       await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
       await db.query(
         "insert into hm_rules(scope,revision,rules,actor) values($1,$2,$3,'test')",
-        [s, ++rev, JSON.stringify(rules)],
+        [s, ++rev, JSON.stringify(validated)],
       );
       await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
     } finally {
       db.release();
     }
@@ -105,6 +109,18 @@ test("calendar quotas include local midnight and end on the next local day acros
   await submit("first");
 });
 
+test("the earlier of rule closing and slot release ends a daytime wait", async (t) => {
+  const { clock, save, submit } = await fixture(t.name);
+  clock.now = Date.parse("2027-03-15T09:15:00Z");
+  const hours = { from: 9, until: 10, zone: "UTC" };
+  await save({ ...initial, hours });
+  await submit("a");
+  await assert.rejects(submit("b"), { status: 429, retryAfter: 60 });
+  await save({ ...initial, hours, period: { seconds: 86400 } });
+  await assert.rejects(submit("b"), { status: 429, retryAfter: 2700 });
+  clock.now += 2700000;
+  await submit("b");
+});
 test("a rolling rule uses the last blocked slot for a batch after a limit reduction", async (t) => {
   const { clock, save, submit } = await fixture(t.name);
   await save({ ...initial, mode: "warn" });
@@ -195,4 +211,17 @@ test("a permanent budget too small for one message rejects before acceptance", a
   });
   await save();
   await submit("large");
+});
+
+test("rules reject conflicting dimensions, invalid windows and duplicate IDs before persistence", () => {
+  for (const patch of [
+    { key: "test", direct: true },
+    { classification: { key: "x" } },
+    { contentVersion: 1 },
+    { period: { calendar: "day", zone: "Invalid/Zone" } },
+    { hours: { from: 3, until: 3, zone: "UTC" } },
+  ]) {
+    assert.equal(rules.safeParse([{ ...initial, ...patch }]).success, false);
+  }
+  assert.equal(rules.safeParse([initial, initial]).success, false);
 });

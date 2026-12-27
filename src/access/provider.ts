@@ -170,6 +170,8 @@ export function providerPreview(app: App, raw: unknown, now = Date.now()) {
     !app.messaging?.senders.some(
       (x) => Object.keys(x.reply ?? {}).length > 0,
     ) &&
+    (!app.messaging ||
+      app.messaging.senders.every((x) => x.class === "notification")) &&
     p.noReplyApproved === true &&
     !p.replyTested &&
     p.identities.every((d) => d.mx.length === 1 && d.mx[0] === "0 .");

@@ -197,6 +197,8 @@ async function verifyPredecessor(db, d) {
     requireState(
       active[1]?.decision.image === d.image &&
         active[1].decision.revision === d.revision &&
+        active[1].decision.plan === d.plan &&
+        active[1].decision.sql === d.sql &&
         active[1].decision.products === d.products,
     );
   else if (d.products && d.image === d.previous) {
@@ -233,6 +235,17 @@ export async function verifyOwner(db, plan) {
       identity.name === plan.database &&
       identity.isolated,
   );
+}
+async function verifyFrozenDirectory(db, plan) {
+  if ((await db.query("select to_regclass('staff.install') as id")).rows[0].id)
+    requireState(
+      (
+        await db.query(
+          `select not exists(select from staff.install where not readonly or locked or generation<>$1 or issuer<>$2) and not exists(select from staff.operation where state='pending') as safe`,
+          [plan.generation, plan.issuer],
+        )
+      ).rows[0].safe,
+    );
 }
 export async function deploy(db, value, input, trust, supervise, products) {
   const plan = validatePlan(value);
@@ -302,17 +315,7 @@ export async function deploy(db, value, input, trust, supervise, products) {
     );
     pending = true;
     await run("freeze");
-    if (
-      (await db.query("select to_regclass('staff.install') as id")).rows[0].id
-    )
-      requireState(
-        (
-          await db.query(
-            `select not exists(select from staff.install where not readonly or locked or generation<>$1 or issuer<>$2) and not exists(select from staff.operation where state='pending') as safe`,
-            [plan.generation, plan.issuer],
-          )
-        ).rows[0].safe,
-      );
+    await verifyFrozenDirectory(db, plan);
     await install(db, () => {
       check();
       windowAvailable();

@@ -1,3 +1,4 @@
+// Archived demo editor. The active staff portal uses studio.js.
 function focusResult(element) {
   element.tabIndex = -1;
   element.focus();

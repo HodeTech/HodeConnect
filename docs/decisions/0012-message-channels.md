@@ -1,5 +1,7 @@
 # 0012 · HodeConnect mesaj kanalları
 
+**Tarihsel karar.** Ürün API’si ve gönderim yolu için [0019](0019-common-messaging.md) ve [REST v2](../integrations/v2.md) geçerlidir. Eski örnekler arşivdir.
+
 23 Aralık 2026 · M1-05 · Ürün ve platform ekipleri. [Uygulama sözleşmesi](../../contracts/openapi.yaml) ve [şablon kararı](0011-template-library.md) ile birlikte uygulanır.
 
 **26 Aralık 2026.** [0019](0019-common-messaging.md) v2 kimlikleri için tek gönderim yolu kararının yerini alır. Aşağıdaki kurallar mevcut v1 sözleşmesi için geçerlidir.

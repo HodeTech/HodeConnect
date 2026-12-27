@@ -296,6 +296,20 @@ export class Transactions {
     if (initializeOnly && inserted.rowCount !== 1)
       throw new Error("Scope already initialized");
   }
+  private async begin(
+    db: PoolClient,
+    app: App,
+    s: string,
+    read: boolean | "snapshot",
+    initializeOnly: boolean,
+  ) {
+    await beginScopedTransaction(db, s, read);
+    await this.confirmConnection(db, app, s);
+    const check = this.vault.tag(s, "key-check", "v1");
+    if (!read && (!this.deployment || this.deployment.role === "api"))
+      await this.initializeStream(db, app, s, check, initializeOnly);
+    return readStream(db, s, app, check, read);
+  }
   // One stream lock per application orders commits, reservations and cursor positions.
   protected async run<T>(
     app: App,
@@ -324,12 +338,7 @@ export class Transactions {
         discard = false;
         if (!locked) throw new Problem(503, "unavailable", undefined, 1);
       }
-      await beginScopedTransaction(db, s, read);
-      await this.confirmConnection(db, app, s);
-      const check = this.vault.tag(s, "key-check", "v1");
-      if (!read && (!this.deployment || this.deployment.role === "api"))
-        await this.initializeStream(db, app, s, check, initializeOnly);
-      const catalog = await readStream(db, s, app, check, read);
+      const catalog = await this.begin(db, app, s, read, initializeOnly);
       const tx: Tx = {
         ...(this.deployment ? { epoch: this.deployment.epoch } : {}),
         catalog,
@@ -391,8 +400,12 @@ export class Transactions {
       }
       return true;
     } catch {
-      await db.query("rollback").catch(() => {});
-      return false;
+      try {
+        await db.query("rollback");
+        return true;
+      } catch {
+        return false;
+      }
     }
   }
   private observeCommit(start: number, app: App, tx: Tx) {

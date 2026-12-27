@@ -44,8 +44,8 @@ export function capacity(app: App, from: string) {
 
 // Each shared technical bucket must leave room for all approved applications.
 // Count an application only once per shared sender, even with multiple profiles.
-export function assertAllocations(apps: App[]) {
-  type Share = { app: App; identity: boolean; regular: boolean };
+type Share = { app: App; identity: boolean; regular: boolean };
+function allocations(apps: App[]) {
   const groupsByBucket = new Map<string, Map<string, Share>>();
   for (const app of apps) {
     if (app.route.type !== "ses-production") continue;
@@ -64,14 +64,16 @@ export function assertAllocations(apps: App[]) {
           identity: false,
           regular: false,
         };
-        if (sender.class === "identity") share.identity = true;
-        else share.regular = true;
+        share[sender.class === "identity" ? "identity" : "regular"] = true;
         group.set(scope(app), share);
         groupsByBucket.set(key, group);
       }
     }
   }
-  for (const [name, group] of groupsByBucket) {
+  return groupsByBucket;
+}
+export function assertAllocations(apps: App[]) {
+  for (const [name, group] of allocations(apps)) {
     if (group.size < 2) continue;
     const k = name.split("/")[0] as
       "organization" | "project" | "provider" | "sender";

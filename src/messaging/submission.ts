@@ -46,7 +46,12 @@ const destination = z
   .string()
   .regex(
     new RegExp(
-      localPart.source + dnsLabel.source + "(?:\\." + dnsLabel.source + ")+$",
+      localPart.source +
+        "(?:" +
+        dnsLabel.source +
+        "\\.)+(?!\\d)" +
+        dnsLabel.source +
+        "$",
       "u",
     ),
   )
@@ -174,12 +179,8 @@ function measureBatch(
     throw new Problem(413, "oversized", "/to");
   return bytes;
 }
-async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
-  const v = access(c),
-    sender = choose(c.app, q.sender);
-  if (!v.senders.includes(sender))
-    throw new Problem(422, "sender_unavailable", "/sender");
-  const all = destinations(c.app, q);
+function validateOptions(c: Caller, q: Request, count: number) {
+  const v = access(c);
   if (
     q.classification &&
     (!q.content ||
@@ -192,11 +193,19 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     throw new Problem(422, "invalid_message", "/classification");
   if (
     q.unsubscribe &&
-    (all.length !== 1 ||
+    (count !== 1 ||
       q.visibility === "shared" ||
       !permitsUnsubscribe(c.app.route, q.unsubscribe.url))
   )
     throw new Problem(422, "invalid_message", "/unsubscribe");
+}
+async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
+  const v = access(c),
+    sender = choose(c.app, q.sender);
+  if (!v.senders.includes(sender))
+    throw new Problem(422, "sender_unavailable", "/sender");
+  const all = destinations(c.app, q);
+  validateOptions(c, q, all.length);
   const { due, end } = timing(t, c, q);
   const reply =
     q.replyTo && sender.reply && Object.hasOwn(sender.reply, q.replyTo)
@@ -348,6 +357,26 @@ async function heldTags(
   );
   return new Set(holds.rows.filter((x) => x.held).map((x) => x.tag));
 }
+async function priorReceipt(
+  t: Tx,
+  c: Caller,
+  vault: Vault,
+  key: string | undefined,
+  raw: unknown,
+) {
+  const intent = vault.tag(t.s, "intent", key ?? "");
+  const fingerprint = vault.tag(t.s, "v2-request", raw);
+  const saved = key && (await replay(t, vault, intent, key, fingerprint));
+  if (saved) {
+    if (
+      c.key.profiles &&
+      !c.key.profiles.includes(saved.receipt.selection.senderProfile)
+    )
+      throw new Problem(403, "forbidden");
+    return { intent, fingerprint, saved: saved.receipt };
+  }
+  return { intent, fingerprint, saved: undefined };
+}
 export async function submitV2(
   t: Tx,
   c: Caller,
@@ -358,17 +387,14 @@ export async function submitV2(
   { key, parent }: { key: string | undefined; parent: string | undefined },
 ) {
   const { app, spec } = writer(t, c);
-  const intent = vault.tag(t.s, "intent", key ?? "");
-  const fingerprint = vault.tag(t.s, "v2-request", raw);
-  const saved = key && (await replay(t, vault, intent, key, fingerprint));
-  if (saved) {
-    if (
-      c.key.profiles &&
-      !c.key.profiles.includes(saved.receipt.selection.senderProfile)
-    )
-      throw new Problem(403, "forbidden");
-    return saved.receipt;
-  }
+  const { intent, fingerprint, saved } = await priorReceipt(
+    t,
+    c,
+    vault,
+    key,
+    raw,
+  );
+  if (saved) return saved;
   const q = parse(request, raw);
   if (t.catalog.payload_version !== vault.version)
     throw new Problem(503, "unavailable");

@@ -1,3 +1,4 @@
+import { localDocker } from "./trusted-tool.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -34,8 +35,9 @@ const grafana = random();
 const project = "hc-lab-" + randomBytes(5).toString("hex");
 mkdirSync(".local", { recursive: true, mode: 0o700 });
 const dir = mkdtempSync(resolve(".local/lab-"));
+const daemon = localDocker();
 const env = {
-  ...process.env,
+  ...daemon.env,
   PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
   HC_LAB_DIR: dir,
   HC_LAB_UID: String(process.getuid()),
@@ -46,10 +48,11 @@ const env = {
 };
 const docker = (...args) =>
   execFileSync(
-    "docker",
+    daemon.file,
     ["compose", "-f", "observability/compose.yaml", "-p", project, ...args],
     {
       env,
+      argv0: "docker",
       encoding: "utf8",
       timeout: 180000,
       stdio: ["ignore", "pipe", "pipe"],

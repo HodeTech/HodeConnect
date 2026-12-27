@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { availableParallelism, totalmem } from "node:os";
 import { Pool } from "pg";
 import { verifyLab, labURL } from "./upgrade-check.mjs";
 import {
@@ -107,7 +108,25 @@ try {
     from generate_series(1,10000) n,generate_series(1,2) r`,
       [scope(app)],
     );
+    const result = (
+      await session.query(
+        "select current_setting('server_version') as postgres,count(*)::int as published from hm_design where scope=$1 and action='publish'",
+        [scope(app)],
+      )
+    ).rows[0];
+    assert.equal(result.published, 10000);
     await session.query("commit");
+    console.log(
+      JSON.stringify({
+        node: process.version,
+        arch: process.arch,
+        cpus: availableParallelism(),
+        memory: totalmem(),
+        ...result,
+        usageScopes: 100,
+        envelopesPerScope: 10000,
+      }),
+    );
   } finally {
     session.release(true);
   }

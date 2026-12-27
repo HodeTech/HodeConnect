@@ -5,6 +5,861 @@
     "version": "1.2.0"
   },
   "components": {
+    "schemas": {
+      "Submission": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "const": "email",
+            "description": "Email is the only active channel."
+          },
+          "sender": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "address": {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$(?![\\s\\S])"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Choose an authorized profile and, when needed, an address from capabilities."
+          },
+          "to": {
+            "minItems": 1,
+            "maxItems": 128,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$(?![\\s\\S])",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Required destinations. Each receives an independently tracked envelope.",
+            "uniqueItems": true
+          },
+          "cc": {
+            "minItems": 1,
+            "maxItems": 128,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$(?![\\s\\S])",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Visible copies require shared visibility and copy permission.",
+            "uniqueItems": true
+          },
+          "bcc": {
+            "minItems": 1,
+            "maxItems": 128,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$(?![\\s\\S])",
+                  "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+                }
+              },
+              "required": [
+                "address"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Blind copies require shared visibility and copy permission.",
+            "uniqueItems": true
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "shared"
+            ],
+            "description": "Individual by default. Shared exposes To and CC to recipients."
+          },
+          "replyTo": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])",
+            "description": "Reply profile configured for the selected sender."
+          },
+          "sendAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$(?![\\s\\S])",
+            "description": "UTC second. Requires scheduling permission."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$(?![\\s\\S])",
+            "description": "Exclusive UTC deadline. No retries extend it."
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,96}$(?![\\s\\S])",
+            "description": "Opaque application reference. Keep addresses and content out of this field."
+          },
+          "labels": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_.-]{1,96}$(?![\\s\\S])"
+            },
+            "description": "Non-sensitive short dimensions."
+          },
+          "classification": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^[1-9]\\d{0,8}$(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "key",
+              "version"
+            ],
+            "additionalProperties": false,
+            "description": "Optional approved key and version pair from capabilities.classifications for direct content only."
+          },
+          "unsubscribe": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 900,
+                "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\/(?!\\?)(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[a-fA-F0-9]{2})+$(?![\\s\\S])"
+              },
+              "oneClick": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "url",
+              "oneClick"
+            ],
+            "additionalProperties": false,
+            "description": "Optional one-click POST. A single individual envelope and a listed HTTPS origin are required."
+          },
+          "content": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "html": {
+                "type": "string",
+                "minLength": 1
+              },
+              "locale": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "subject"
+            ],
+            "additionalProperties": false,
+            "description": "Application-supplied subject with text, HTML or both.",
+            "anyOf": [
+              {
+                "required": [
+                  "text"
+                ]
+              },
+              {
+                "required": [
+                  "html"
+                ]
+              }
+            ]
+          },
+          "template": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "contentVersion": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "locale": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              },
+              "exactLocale": {
+                "type": "boolean"
+              },
+              "variables": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])",
+                  "not": {
+                    "enum": [
+                      "constructor",
+                      "__defineGetter__",
+                      "__defineSetter__",
+                      "hasOwnProperty",
+                      "__lookupGetter__",
+                      "__lookupSetter__",
+                      "isPrototypeOf",
+                      "propertyIsEnumerable",
+                      "toString",
+                      "valueOf",
+                      "__proto__",
+                      "toLocaleString"
+                    ]
+                  }
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "key",
+              "contractVersion",
+              "variables"
+            ],
+            "additionalProperties": false,
+            "description": "Published contract with matching variables. Mutually exclusive with content."
+          },
+          "attachments": {
+            "minItems": 1,
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "assetId": {
+                  "type": "string",
+                  "pattern": "^asset_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
+                },
+                "inline": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "assetId"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Scoped ready files. Only the qualified development sink accepts these.",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "The service also validates IDNA, BCP 47, byte limits, recipient uniqueness and policy. At most 128 recipients across all lists and 2 MiB aggregate sealed input. Timestamps use UTC seconds within 90 days of admission. Supply expiresAt unless discovery reports validitySeconds.",
+        "examples": [
+          {
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Report",
+              "text": "Ready"
+            }
+          },
+          {
+            "to": [
+              {
+                "address": "reader@example.org"
+              }
+            ],
+            "content": {
+              "subject": "Rapor hazır",
+              "text": "Raporunuzu uygulamada açabilirsiniz."
+            },
+            "classification": {
+              "key": "report",
+              "version": "2"
+            },
+            "unsubscribe": {
+              "url": "https://example.org/out/opaque-token",
+              "oneClick": true
+            }
+          }
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "content"
+            ]
+          },
+          {
+            "required": [
+              "template"
+            ]
+          }
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "classification"
+              ]
+            },
+            "then": {
+              "required": [
+                "content"
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "unsubscribe"
+              ]
+            },
+            "then": {
+              "properties": {
+                "to": {
+                  "maxItems": 1
+                },
+                "visibility": {
+                  "const": "individual"
+                }
+              },
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "cc"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "bcc"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "anyOf": [
+                {
+                  "required": [
+                    "cc"
+                  ]
+                },
+                {
+                  "required": [
+                    "bcc"
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "visibility": {
+                  "const": "shared"
+                }
+              },
+              "required": [
+                "visibility"
+              ]
+            }
+          }
+        ]
+      },
+      "Design": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "transactional",
+              "identity",
+              "notification"
+            ]
+          },
+          "contractVersion": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "profiles": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
+            }
+          },
+          "brand": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$(?![\\s\\S])"
+              },
+              "logo": {
+                "type": "string",
+                "pattern": "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+)$(?![\\s\\S])"
+              }
+            },
+            "required": [
+              "name",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "variables": {
+            "$ref": "#/components/schemas/Design/$defs/__schema0"
+          },
+          "defaultLocale": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+            "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+          },
+          "fallbacks": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+              }
+            }
+          },
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
+                },
+                "blocks": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "heading",
+                          "paragraph",
+                          "button",
+                          "image",
+                          "divider",
+                          "list",
+                          "table",
+                          "header",
+                          "footer"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string",
+                        "pattern": "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+|\\{\\{[a-zA-Z][a-zA-Z0-9_.]*\\}\\})$(?![\\s\\S])"
+                      },
+                      "whenPresent": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
+                      },
+                      "repeat": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
+                      },
+                      "plural": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
+                      },
+                      "forms": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
+                      "when": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
+                          },
+                          "equals": {
+                            "type": [
+                              "string",
+                              "number",
+                              "boolean"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "equals"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "html": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "rtl",
+                    "ltr",
+                    "auto"
+                  ]
+                }
+              },
+              "required": [
+                "subject"
+              ],
+              "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "blocks"
+                  ]
+                },
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "html"
+                  ]
+                }
+              ]
+            },
+            "minProperties": 1
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "class",
+          "contractVersion",
+          "variables",
+          "defaultLocale",
+          "translations"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "object"
+              },
+              "properties": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])",
+                  "not": {
+                    "enum": [
+                      "constructor",
+                      "__defineGetter__",
+                      "__defineSetter__",
+                      "hasOwnProperty",
+                      "__lookupGetter__",
+                      "__lookupSetter__",
+                      "isPrototypeOf",
+                      "propertyIsEnumerable",
+                      "toString",
+                      "valueOf",
+                      "__proto__",
+                      "toLocaleString"
+                    ]
+                  }
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/Design/$defs/__schema1"
+                }
+              },
+              "additionalProperties": {
+                "type": "boolean",
+                "const": false
+              },
+              "required": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "properties",
+              "additionalProperties"
+            ],
+            "additionalProperties": false
+          },
+          "__schema1": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "type": "string",
+                        "const": "string"
+                      },
+                      "minLength": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "maxLength": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "enum": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "date",
+                          "date-time"
+                        ]
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "integer",
+                          "number"
+                        ]
+                      },
+                      "minimum": {
+                        "type": "number"
+                      },
+                      "maximum": {
+                        "type": "number"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$(?![\\s\\S])"
+                      },
+                      "scale": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "sensitive": {
+                        "type": "boolean"
+                      },
+                      "type": {
+                        "type": "string",
+                        "const": "boolean"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "$ref": "#/components/schemas/Design/$defs/__schema0"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "array"
+                  },
+                  "items": {
+                    "$ref": "#/components/schemas/Design/$defs/__schema1"
+                  },
+                  "maxItems": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000
+                  }
+                },
+                "required": [
+                  "type",
+                  "items",
+                  "maxItems"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "description": "Maximum variable depth 5. Require unconditional fields, guard optional paths, use existing translations for fallback targets and static attribute-free markup for managed HTML. Preview excludes recipients and attachments."
+      }
+    },
     "securitySchemes": {
       "session": {
         "type": "apiKey",
@@ -18,6 +873,21 @@
       "get": {
         "responses": {
           "303": {
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              },
+              "Set-Cookie": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "Continue in the browser. Callback redirects to / on success or /#login-failed after authentication failure."
           },
           "429": {
@@ -41,6 +911,15 @@
                 },
                 "example": {
                   "error": 429
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "const": 30
                 }
               }
             }
@@ -68,6 +947,15 @@
                   "error": 503
                 }
               }
+            },
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "const": 30
+                }
+              }
             }
           }
         }
@@ -77,6 +965,21 @@
       "get": {
         "responses": {
           "303": {
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              },
+              "Set-Cookie": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "Continue in the browser. Callback redirects to / on success or /#login-failed after authentication failure."
           }
         }
@@ -84,12 +987,23 @@
     },
     "/staff/v1/command": {
       "post": {
+        "description": "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for designRead/designWrite. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         "security": [
           {
             "session": []
           }
         ],
         "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "description": "Exact HTTPS origin of the staff portal",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
           {
             "in": "header",
             "name": "X-Staff",
@@ -1066,7 +1980,7 @@
                                   },
                                   "version": {
                                     "type": "string",
-                                    "pattern": "^[1-9][0-9]{0,8}$"
+                                    "pattern": "^[1-9]\\d{0,8}$"
                                   }
                                 },
                                 "required": [
@@ -1199,7 +2113,7 @@
                                         },
                                         "version": {
                                           "type": "string",
-                                          "pattern": "^[1-9][0-9]{0,8}$"
+                                          "pattern": "^[1-9]\\d{0,8}$"
                                         }
                                       },
                                       "required": [
@@ -1372,7 +2286,7 @@
                                         },
                                         "version": {
                                           "type": "string",
-                                          "pattern": "^[1-9][0-9]{0,8}$"
+                                          "pattern": "^[1-9]\\d{0,8}$"
                                         }
                                       },
                                       "required": [
@@ -1546,7 +2460,9 @@
                                         "type": "string",
                                         "const": "preview"
                                       },
-                                      "definition": {},
+                                      "definition": {
+                                        "$ref": "#/components/schemas/Design"
+                                      },
                                       "variables": {
                                         "type": "object",
                                         "propertyNames": {
@@ -1631,23 +2547,7 @@
                                         ]
                                       },
                                       "definition": {
-                                        "type": "object",
-                                        "properties": {
-                                          "key": {
-                                            "type": "string",
-                                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
-                                          },
-                                          "contractVersion": {
-                                            "type": "integer",
-                                            "exclusiveMinimum": 0,
-                                            "maximum": 2147483647
-                                          }
-                                        },
-                                        "required": [
-                                          "key",
-                                          "contractVersion"
-                                        ],
-                                        "additionalProperties": {}
+                                        "$ref": "#/components/schemas/Design"
                                       }
                                     },
                                     "required": [
@@ -1721,7 +2621,9 @@
                                 "type": "string",
                                 "const": "trial"
                               },
-                              "body": {}
+                              "body": {
+                                "$ref": "#/components/schemas/Submission"
+                              }
                             },
                             "required": [
                               "action",
@@ -1736,7 +2638,9 @@
                                 "type": "string",
                                 "const": "trialSend"
                               },
-                              "body": {},
+                              "body": {
+                                "$ref": "#/components/schemas/Submission"
+                              },
                               "intent": {
                                 "type": "string",
                                 "format": "uuid",
@@ -2175,6 +3079,14 @@
                   "id": "664700d4-ef1a-411e-9883-dd98fbd01088"
                 }
               }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Session rotated or cleared when applicable",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
           "400": {
@@ -2428,6 +3340,15 @@
                   "error": 429
                 }
               }
+            },
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "const": 30
+                }
+              }
             }
           },
           "503": {
@@ -2451,6 +3372,15 @@
                 },
                 "example": {
                   "error": 503
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "const": 30
                 }
               }
             }

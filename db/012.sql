@@ -152,7 +152,7 @@ create or replace function public.hm_publish(profiles jsonb, initialize_only boo
 language plpgsql security definer set search_path=pg_catalog as $$
 declare s text := current_setting('hodeconnect.scope',true); item record;
 begin
- if profiles is null or jsonb_typeof(profiles)<>'object' or profiles='{}'
+ if coalesce(s,'')='' or profiles is null or jsonb_typeof(profiles)<>'object' or profiles='{}'
  then raise exception 'Missing dispatch profiles'; end if;
  if initialize_only and exists(select 1 from hm_private.dispatch_policy where scope=s) then return; end if;
  for item in select * from jsonb_each(profiles) order by key loop

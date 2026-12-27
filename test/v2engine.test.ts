@@ -185,3 +185,90 @@ test("M4e-04 | optional paths must be guarded, including repeat and nested child
   for (const c of ["\u202e", "\u2067", "\u200b", "\ufeff"])
     assert.throws(() => make(optional, "Notice" + c), { status: 422 });
 });
+
+test("M4f-01 · RTL Intl headers omit generated direction marks but reject user controls", () => {
+  for (const lang of ["ar", "fa", "he"]) {
+    const d = design({
+      ...fixture,
+      defaultLocale: lang,
+      variables: {
+        ...row,
+        properties: {
+          amount: { type: "integer", currency: "USD", scale: 2 },
+          day: { type: "string", format: "date" },
+          title: { type: "string" },
+        },
+      },
+      translations: {
+        [lang]: { subject: "{{amount}} {{day}} {{title}}", text: "OK" },
+      },
+    });
+    const variables = { amount: -100, day: "2027-01-02", title: "مرحبا" };
+    const body = compose(d, { ...vars, variables });
+    assert.doesNotMatch(body.subject, /\p{Bidi_Control}/u);
+    assert.throws(
+      () =>
+        compose(d, { ...vars, variables: { ...variables, title: "\u200f" } }),
+      { status: 422 },
+    );
+  }
+});
+test("M4f-01 · item conditions, optional guards, scaled plural and HTML escaping", () => {
+  for (const lang of ["en", "ru", "ar"]) {
+    const d = design({
+      ...fixture,
+      defaultLocale: lang,
+      variables: {
+        ...row,
+        required: ["items"],
+        properties: {
+          items: {
+            type: "array",
+            maxItems: 10,
+            items: {
+              ...row,
+              required: ["amount", "show"],
+              properties: {
+                ...row.properties,
+                amount: { type: "integer", scale: 2 },
+                show: { type: "boolean" },
+              },
+            },
+          },
+        },
+      },
+      translations: {
+        [lang]: {
+          subject: "OK",
+          blocks: [
+            { type: "heading", text: "Rows" },
+            {
+              ...b,
+              when: { field: "item.show", equals: true },
+              whenPresent: "item.title",
+              plural: "item.amount",
+              forms: {
+                one: "ONE {{item.title}}",
+                other: "OTHER {{item.title}}",
+              },
+            },
+          ],
+        },
+      },
+    });
+    publishable(d);
+    const body = compose(d, {
+      ...vars,
+      variables: {
+        items: [
+          { amount: 1, show: true, title: "<A>" },
+          { amount: 100, show: true, title: "B" },
+          { amount: 1, show: false, title: "hidden" },
+          { amount: 1, show: true },
+        ],
+      },
+    });
+    assert.equal(body.text, "Rows\nOTHER <A>\nONE B");
+    assert.match(body.html!, /&lt;A&gt;/);
+  }
+});

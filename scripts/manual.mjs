@@ -1,5 +1,5 @@
 // Run from a separately reviewed controller. No GitHub writes or provider credentials.
-import { trustedTool } from "./trusted-tool.mjs";
+import { localDocker, trustedTool } from "./trusted-tool.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID, sign } from "node:crypto";
 import {
@@ -9,12 +9,14 @@ import {
   existsSync,
   fstatSync,
   lstatSync,
+  realpathSync,
+  unlinkSync,
   mkdirSync,
   openSync,
   readSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { canonicalize } from "json-canonicalize";
@@ -62,29 +64,38 @@ function privateDir(path) {
       !(s.mode & 0o077),
   );
 }
+function separate(...paths) {
+  const repo = realpathSync(".") + sep;
+  const dirs = paths.map((p) => realpathSync(p) + sep);
+  for (const [index, p] of dirs.entries()) {
+    requireProof(!p.startsWith(repo) && !repo.startsWith(p));
+    for (const other of dirs.slice(index + 1))
+      requireProof(!p.startsWith(other) && !other.startsWith(p));
+  }
+}
+let daemon;
 function run(tool, args, extra = {}) {
-  return execFileSync(trustedTool(tool), args, {
-    env: {
-      HOME: process.env.HOME,
-      ...(tool === "gh"
-        ? {
-            GH_CONFIG_DIR: process.env.GH_CONFIG_DIR,
-            GH_TOKEN: process.env.GH_TOKEN,
-          }
-        : {}),
-      ...(tool === "docker"
-        ? {
-            DOCKER_HOST: process.env.DOCKER_HOST,
-            DOCKER_CONFIG: process.env.DOCKER_CONFIG,
-          }
-        : {}),
-      PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+  if (tool === "docker") daemon ??= localDocker();
+  return execFileSync(
+    tool === "docker" ? daemon.file : trustedTool(tool),
+    args,
+    {
+      argv0: tool,
+      env:
+        tool === "docker"
+          ? daemon.env
+          : {
+              HOME: process.env.HOME,
+              GH_CONFIG_DIR: process.env.GH_CONFIG_DIR,
+              GH_TOKEN: process.env.GH_TOKEN,
+              PATH: "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+            },
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30000,
+      maxBuffer: 4194304,
+      ...extra,
     },
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 30000,
-    maxBuffer: 4194304,
-    ...extra,
-  });
+  );
 }
 const github = (path) =>
   decode(
@@ -131,7 +142,7 @@ export async function checkCI(api, d, solo, pr) {
 function inspect(root, work) {
   privateDir(root);
   privateDir(work);
-  requireProof(root !== work);
+  separate(root, work);
   const plan = bind(
     json(work, "plan"),
     json(root, "machine"),
@@ -275,10 +286,13 @@ export function exportImage(stage, work) {
       ],
       { stdio: ["ignore", fd, "pipe"], timeout: 180000 },
     );
+    return digest(work);
+  } catch (error) {
+    unlinkSync(join(work, "app.tar.gz"));
+    throw error;
   } finally {
     closeSync(fd);
   }
-  return digest(work);
 }
 export async function prepare(root, work, api = github, pack = exportImage) {
   const { plan, stage, sequence, previous, backup, product } = inspect(
@@ -357,7 +371,7 @@ function verified(root, work, remaining) {
 }
 async function approve(root, work, signing) {
   privateDir(signing);
-  requireProof(![root, work].includes(signing));
+  separate(root, work, signing);
   requireProof(process.stdin.isTTY && process.stdout.isTTY);
   requireProof(!existsSync(join(work, "owner.signature")));
   const { d, plan, proof, product } = review(root, work);
@@ -431,6 +445,7 @@ export function verifyManual(root, work) {
 }
 export async function publish(root, work, out, api = github) {
   privateDir(out);
+  separate(root, work, out);
   const { d, plan, stage, proof, signature, product } = verified(root, work);
   await checkCI(api, d, plan.solo, proof.pullRequest);
   const release = join(out, String(d.sequence));

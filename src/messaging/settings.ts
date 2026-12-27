@@ -19,7 +19,7 @@ export const header = z
   );
 export const classification = z.strictObject({
   key: slug,
-  version: z.string().regex(/^[1-9][0-9]{0,8}$/),
+  version: z.string().regex(/^[1-9]\d{0,8}$/),
 });
 export const settings = z.strictObject({
   revision: z.int().positive(),
@@ -49,7 +49,7 @@ export function assertSettings(a: App) {
   const v = a.messaging;
   if (!v) return;
   if (v.assets && (a.route.type !== "sink" || a.environment !== "development"))
-    throw new Error("Attachments require qualified transport");
+    throw new Error("Attachments require the combined development sink");
   const seen = new Set<string>();
   for (const x of v.senders) {
     const aliases =

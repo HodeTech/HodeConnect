@@ -1,6 +1,6 @@
 # Operating the API pilot
 
-The [quick start](../README.md) uses disposable PostgreSQL, a local-only credential file and synthetic delivery. Use [the integration guide](integration.md) to call it. This document describes the implemented service. [Architecture](architecture.md) and [operations](operations.md) describe the production target.
+The [quick start](../README.md) uses disposable PostgreSQL, a local-only credential file and synthetic delivery. Use [the integration guide](integrations/README.md) to call it. This document describes the implemented service. [Architecture](architecture.md) and [operations](operations.md) describe the production target.
 
 ## Durable development instance
 
@@ -11,7 +11,7 @@ For [v2](integrations/v2.md), the managed content option requires a separate sin
 
 ```sql
 REVOKE UPDATE ON hm_stream FROM hodeconnect;
-GRANT SELECT, INSERT, UPDATE(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin) ON hm_stream TO hodeconnect;
+GRANT SELECT, INSERT, UPDATE(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,last_api_at,last_feed_at) ON hm_stream TO hodeconnect;
 GRANT SELECT, INSERT, UPDATE, DELETE ON hm_message TO hodeconnect;
 GRANT SELECT, INSERT, DELETE ON hm_event TO hodeconnect;
 GRANT SELECT, INSERT ON hm_design, hm_rules TO hodeconnect;
@@ -19,7 +19,7 @@ GRANT SELECT, INSERT, DELETE ON hm_submission, hm_asset TO hodeconnect;
 GRANT UPDATE(state) ON hm_asset TO hodeconnect;
 GRANT SELECT, INSERT ON hm_evidence, hm_suppression, hm_catalog_revision, hm_template_version, hm_template_change TO hodeconnect;
  grant select,update(opened,completed) on hm_probe to hodeconnect;
-GRANT SELECT ON hm_binding, hm_control, hm_ledger, hm_gate, hm_intake TO hodeconnect;
+GRANT SELECT ON hm_binding, hm_control, hm_ledger, hm_delivery, hm_gate, hm_intake TO hodeconnect;
 GRANT SELECT, INSERT ON hm_key TO hodeconnect;
 GRANT EXECUTE ON FUNCTION hm_check, hm_trust, hm_budget,hm_publish, hm_policies, hm_window, hm_prune_usage TO hodeconnect;
 GRANT SELECT, INSERT ON hm_review, hm_attempt_receipt TO hodeconnect;
@@ -61,7 +61,7 @@ Use distinct credentials for each right on a private deployment. The combined to
 
 ## Delivery and data boundaries
 
-- [REST v2](integrations/v2.md) accepts a JSON body up to 32 KiB. Supply either direct content or a published template. Check sender selection, recipient visibility and timing before submission.
+- [REST v2](integrations/v2.md) accepts a JSON body up to 32 KiB (544 KiB for the template library). Supply either direct content or a published template. Check sender selection, recipient visibility and timing before submission.
 - Keep the intent key and serialized body together. Store each message ID from the receipt. Follow the [recovery rules](integrations/operations.md) for a lost response or cancellation. Retention is finite.
 - [Admission](../src/messaging/submission.ts), recipient jobs and events share a transaction. Application quotas are optional. Provider capacity and dispatch controls still apply.
 - Keep payloads, credentials and addresses out of telemetry. Use [scoped delivery and event recovery](integrations/events.md) with separate read rights.

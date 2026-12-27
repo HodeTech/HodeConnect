@@ -272,7 +272,7 @@ export async function invoke(
   run = command,
   read = json,
   now = () => performance.now(),
-  group,
+  group = undefined,
 ) {
   const started = now();
   const invocation = randomUUID();

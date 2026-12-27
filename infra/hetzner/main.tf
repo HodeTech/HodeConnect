@@ -31,6 +31,9 @@ variable "installation" {
       can(regex("^[1-9][0-9]*$", var.installation.project)) &&
       can(regex("^10\\.[0-9]{1,3}\\.0\\.0/16$", var.installation.network)) &&
       can(cidrhost(var.installation.network, 2)) &&
+      try(cidrhost(var.installation.network, 0) != "10.238.0.0", false) &&
+      floor(var.installation.monthly_cents) == var.installation.monthly_cents &&
+      floor(var.installation.ceiling_cents) == var.installation.ceiling_cents &&
       length(trimspace(var.installation.owner)) > 0 &&
       var.installation.monthly_cents > 0 && var.installation.monthly_cents <= var.installation.ceiling_cents &&
       toset(keys(var.installation.sizes)) == toset(["gateway", "panel", "application", "database"])

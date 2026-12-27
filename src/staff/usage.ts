@@ -267,14 +267,14 @@ async function series(
  }
  )
  select ${totalsOnly ? "3 as level" : "grouping(mode,bucket) as level,mode,family,contract,content,sender,locale,notification,variant,bucket"},
- count(distinct intent) filter(where kind in ('all','admitted'))::int intents,
+ count(distinct intent)::int intents,
  count(*) filter(where kind in ('all','admitted'))::int admitted,
  count(*) filter(where kind='sent' or kind='all' and sent is not null)::int sent,
  count(*) filter(where kind='delivered' or kind='all' and (has_delivery or state='delivered'))::int delivered,
  count(*) filter(where kind='bounced' or kind='all' and (has_bounce or state='bounced'))::int bounced,
  count(*) filter(where kind='complained' or kind='all' and (has_complaint or state='complained'))::int complained,
  count(*) filter(where kind='all' and (has_suppression or state='suppressed'))::int suppressed,
- count(distinct id) filter(where uncertain or (kind='all' and state in ('unknown','delayed')))::int uncertain,
+ count(distinct id) filter(where uncertain or state in ('unknown','delayed'))::int uncertain,
  count(*) filter(where kind='all' and state in ('queued','retry_wait','scheduled','dispatching','submitted'))::int pending,
  count(*) filter(where kind='all' and state='failed')::int failed,
  count(*) filter(where kind='all' and state in ('failed','expired','cancelled'))::int stopped,
@@ -429,7 +429,16 @@ export async function usage(
       ...q,
       ...report,
       partial: report.partial || Date.parse(q.start) < +earliest,
-      revision: head?.revision ?? 0,
+      revision:
+        head?.revision ??
+        (totalsOnly
+          ? 0
+          : (
+              await db.query(
+                "select coalesce(max(revision),0) as revision from hm_rules where scope=$1",
+                [s],
+              )
+            ).rows[0].revision),
       ...(!totalsOnly &&
         !q.export &&
         ["admin", "operations"].includes(role) &&

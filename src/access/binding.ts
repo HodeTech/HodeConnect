@@ -151,10 +151,10 @@ function verifySlots(
   const retiring = l.previous ? [l.previous, ...(l.previous.extra ?? [])] : [];
   for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
     const seen = new Set<string>();
+    const overlap = group === l ? retiring : [];
     for (const pair of [group, ...(group.extra ?? [])]) {
       if (
-        group === l &&
-        retiring.some(
+        overlap.some(
           (old) =>
             old.credential === pair.credential ||
             old.certificate === pair.certificate,
@@ -172,10 +172,7 @@ function verifySlots(
       if (group === l) covered.add(right);
     }
   }
-  if (
-    app.route.type === "ses-production" &&
-    request?.spec.keys.some((right) => !covered.has(right))
-  )
+  if (request?.spec.keys.some((right) => !covered.has(right)))
     throw new Error("Missing requested workload right");
 }
 export function verifyBinding(
@@ -284,6 +281,17 @@ type Head = {
   mode: string;
   observed: Date;
   recorded: Date;
+  identities: unknown;
+  pair: string;
+  identity_context: string;
+  after_stop: string;
+  provider_observed: Date | null;
+  continuity: string | null;
+  epoch: number;
+  revision: number;
+  proposal: string;
+  registry: string;
+  authority: string;
 };
 const refreshers = new WeakMap<
   App,
@@ -315,7 +323,7 @@ export function followRenewals(
 export const followsRenewals = (app: App) => refreshers.has(app);
 export const expectedWitness = (app: App) =>
   refreshers.get(app)?.witness ?? process.env.HC_ACCESS_WITNESS;
-function continuity(b: Binding) {
+export function continuity(b: Binding) {
   const { provider, validUntil: _until, ...fixed } = b.policy;
   return fingerprint({
     fixed,
@@ -337,6 +345,7 @@ async function renew(db: PoolClient, app: App, prior: Binding, row: Head) {
     return;
   const next = source.read(+row.observed);
   if (
+    !sameHead(row, next) ||
     next.digest !== row.digest ||
     next.leaf.generation !== row.generation ||
     Date.parse(next.leaf.expires) !== +row.expires ||
@@ -360,6 +369,23 @@ async function renew(db: PoolClient, app: App, prior: Binding, row: Head) {
   commitBinding(app, next);
 }
 
+function sameHead(row: Head, b: Binding) {
+  return (
+    row.pair === pairPin(b.leaf) &&
+    row.identity_context === identityContext(b) &&
+    row.after_stop === (b.policy.afterStop ?? "0") &&
+    row.authority === b.leaf.policy &&
+    row.epoch === b.policy.epoch &&
+    row.revision === b.policy.revision &&
+    row.proposal === b.policy.proposal &&
+    row.registry === b.policy.registry &&
+    fingerprint(row.identities) === fingerprint(identities(b.leaf)) &&
+    (!b.policy.provider ||
+      (row.continuity === continuity(b) &&
+        row.provider_observed?.getTime() ===
+          Date.parse(b.policy.provider.observed)))
+  );
+}
 // The service scope lock is already held. The authoritative head never falls
 // back to a previous generation when the newest record expires.
 export async function bound(
@@ -370,7 +396,7 @@ export async function bound(
 ) {
   const row = (
     await db.query<Head>(
-      "select digest,mode,generation,expires,recorded,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
+      "select digest,mode,generation,expires,recorded,identities,pair,identity_context,after_stop,provider_observed,continuity,epoch,revision,proposal,registry,authority,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
       [scope(app)],
     )
   ).rows[0];
@@ -392,6 +418,7 @@ export async function bound(
   if (
     !state ||
     !row ||
+    !sameHead(row, state) ||
     state.digest !== row.digest ||
     state.leaf.generation !== row.generation ||
     Date.parse(state.leaf.expires) !== +row.expires ||
@@ -453,7 +480,7 @@ export async function requireActivation(db: PoolClient, b: Binding) {
     `select 1 from hm_binding h where scope=$1 and generation=$2 and expires>clock_timestamp()
       and route='ses-production' and pair=$3 and epoch=$4 and proposal=$5 and identity_context=$6
       and jsonb_path_query_array(h.identities,'$[*] ? (!exists(@.until))')=$7::jsonb
-      and (mode='active' or (mode='check' and not exists(
+      and ((mode='active' and provider_observed<$8 and continuity=$9) or (mode='check' and not exists(
         select from jsonb_array_elements($7::jsonb) i where not exists(
           select from hm_probe p where p.scope=h.scope and p.generation=h.generation
           and p.credential=i->>'key' and p.certificate=i->>'certificate'
@@ -466,9 +493,25 @@ export async function requireActivation(db: PoolClient, b: Binding) {
       b.policy.proposal,
       identityContext(b),
       JSON.stringify(identities(b.leaf)),
+      b.policy.provider?.observed,
+      continuity(b),
     ],
   );
   if (!ok.rowCount) throw new Error("Fresh per-identity checks required");
+}
+function verifyOverlap(b: Binding, old: (Head & { pair: string }) | undefined) {
+  const previous = b.leaf.previous;
+  if (
+    previous &&
+    (!old ||
+      old.pair !== pairPin(previous) ||
+      old.authority !== b.leaf.policy ||
+      old.epoch !== b.policy.epoch ||
+      old.mode !== b.policy.mode ||
+      Date.parse(previous.until) > +old.expires ||
+      +old.observed >= Date.parse(previous.until))
+  )
+    throw new Error("Unapproved overlap");
 }
 export async function publishBinding(pool: Pool, app: App) {
   const b = binding(app);
@@ -520,20 +563,9 @@ export async function publishBinding(pool: Pool, app: App) {
         await requireActivation(db, b);
       // An overlap can carry only the last live identity forward, and never
       // extend its approved lifetime or promote a check-only identity.
-      const previous = b.leaf.previous;
-      if (
-        previous &&
-        (!old ||
-          old.pair !== pairPin(previous) ||
-          old.authority !== b.leaf.policy ||
-          old.epoch !== b.policy.epoch ||
-          old.mode !== b.policy.mode ||
-          Date.parse(previous.until) > +old.expires ||
-          +old.observed >= Date.parse(previous.until))
-      )
-        throw new Error("Unapproved overlap");
+      verifyOverlap(b, old);
       const published = await db.query<{ recorded: Date }>(
-        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry,flexible) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning recorded",
+        "insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,monthly,route,identities,identity_context,after_stop,registry,flexible,provider_observed,continuity) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) returning recorded",
         [
           s,
           b.leaf.generation,
@@ -552,6 +584,8 @@ export async function publishBinding(pool: Pool, app: App) {
           b.policy.afterStop ?? "0",
           b.policy.registry,
           request?.spec.apiVersion === 2,
+          b.policy.provider?.observed,
+          b.policy.provider ? continuity(b) : null,
         ],
       );
       // The preceding activation check may have crossed the old deadline.

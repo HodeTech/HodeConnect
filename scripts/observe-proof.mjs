@@ -57,7 +57,9 @@ if (mode === "db-down") {
   const apps = JSON.parse(readFileSync("/run/registry.json", "utf8"));
   assert.equal(apps.length, 2);
   const workers = await prom('up{job="hodeconnect",role="worker"} == 1');
-  const instances = workers.map((s) => s.metric.instance).sort();
+  const instances = workers
+    .map((s) => s.metric.instance)
+    .sort((a, b) => a.localeCompare(b, "en"));
   assert.equal(new Set(instances).size, 2);
   for (const app of apps) {
     const id = service(app);
@@ -154,6 +156,11 @@ if (mode === "db-down") {
     (name) => readFileSync("/run/secrets/" + name, "utf8").trim(),
   );
   privateValues.push(
+    "reader@example.org",
+    "Rapor",
+    "Rapor hazır.",
+    "Verification",
+    "Synthetic check",
     readFileSync("/run/metrics", "utf8").trim(),
     process.env.HC_MASTER,
   );

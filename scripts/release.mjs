@@ -62,10 +62,9 @@ function offlineCompiler(root) {
   const options = {
     cwd: root,
     env: {
-      ...process.env,
-      NODE_OPTIONS: undefined,
-      NODE_PATH: undefined,
-      PATH: "/usr/bin:/bin",
+      HOME: process.env.HOME,
+      XDG_DATA_HOME: process.env.XDG_DATA_HOME,
+      PATH: dirname(process.execPath) + ":/usr/bin:/bin",
     },
     stdio: "pipe",
     timeout: 120000,

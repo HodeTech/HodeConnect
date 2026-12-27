@@ -19,3 +19,5 @@ Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. 
 İlk inceleme · Yönetim kapsamı dışındaki görünürlük, ürün API hedefleri, kurulu öneri farkı, işlem başına denetim ve kimlik geçişi incelendi. [Yeni kapsam üyeliği](../../../../scripts/enroll.mjs) ve [negatif kontroller](../../../../scripts/deploy-check.mjs) dizin yetkisini genişletmez. [TLS yenileme testi](../../../../test/renewal.test.ts) yeni yaprağın aynı istemci güveniyle devralınmasını ve eski yaprağın reddini doğrular. Yerel testler gerçek OpenBao işlemi değildir.
 
 İkinci inceleme · Kurulumdan çıkarılan hakkın öneride kalması, dizin uygunluğunun gözlem sırasında kaybolması, eski ek kimliğin tekrar kullanılması ve yaprak değişmeden özel anahtarın değişmesi için ret kontrolleri eklendi. Ayrı istemci ve sunucu otoriteleri denendi. Bir ara koşuda Python TLS örneği başarısız oldu. Birleşik yerel koşu 275 test ve iki dilde panel ile geçti.
+
+27 Aralık 2026 · [PR 7 yeniden doğrulaması](review-7.md). macOS arm64, Node 22, yalıtılmış PostgreSQL 16, sentetik veri. `pnpm verify`, `pnpm test:portal`, `pnpm test:keycloak`. Hedef ortam ve sağlayıcı kabulü ayrıca izlenir.

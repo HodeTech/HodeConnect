@@ -20,16 +20,16 @@ const set = (name: string, value: string, seconds: number) =>
   (value ? seconds : 0);
 const session = "__Host-hc",
   challenge = "__Host-login";
-async function input(req: IncomingMessage) {
+async function input(req: IncomingMessage, studio: boolean) {
   const parts: Buffer[] = [];
   let n = 0;
   for await (const part of req.iterator({ destroyOnReturn: false })) {
     n += part.length;
-    if (n > 40000) throw new Denied(413);
+    if (n > (studio ? 552 * 1024 : 40000)) throw new Denied(413);
     parts.push(part);
   }
   try {
-    return decode(Buffer.concat(parts));
+    return { raw: decode(Buffer.concat(parts)), bytes: n };
   } catch {
     throw new Denied(400);
   }
@@ -44,12 +44,17 @@ async function commandBody(
     req.url !== "/staff/v1/command" ||
     req.headers.origin !== origin ||
     req.headers["x-staff"] !== "1" ||
-    req.headers["content-type"] !== "application/json" ||
+    !/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i.test(
+      req.headers["content-type"] ?? "",
+    ) ||
     req.headers["content-encoding"]
   )
     throw new Denied();
   if (!token) throw new Denied(401);
-  const raw = await input(req);
+  const { raw, bytes } = await input(
+    req,
+    req.headers["x-csrf"] === csrf(token),
+  );
   const command = (
     raw as {
       command?: { action?: string; spec?: { apiVersion?: number } };
@@ -57,6 +62,11 @@ async function commandBody(
   )?.command;
   if (command?.action !== "profile" && req.headers["x-csrf"] !== csrf(token))
     throw new Denied();
+  if (
+    bytes > 40000 &&
+    !["designRead", "designWrite"].includes(command?.action ?? "")
+  )
+    throw new Denied(413);
   if (command?.action === "applicationSave" && command.spec?.apiVersion !== 2)
     throw new Denied(422, "apiVersion");
   return raw;
@@ -116,6 +126,7 @@ export function panel(
   const server = createServer(
     {
       ...tls,
+      handshakeTimeout: 5000,
       minVersion: "TLSv1.3",
       requestTimeout: 10000,
       headersTimeout: 5000,

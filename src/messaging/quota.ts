@@ -2,7 +2,6 @@ import { z } from "zod";
 import { Problem } from "../messages/model.js";
 import type { Tx } from "../storage/transaction.js";
 import { classification, slug } from "./settings.js";
-import { parse } from "./content.js";
 
 export const zone = z.string().refine((x) => {
   try {
@@ -231,6 +230,11 @@ async function requireHistory(t: Tx, r: Rule) {
   if (+rows[0].boundary < coverage)
     throw new Problem(503, "unavailable", undefined, 60);
 }
+export function storedRules(raw: unknown) {
+  const result = rules.safeParse(raw);
+  if (!result.success) throw new Problem(503, "unavailable");
+  return result.data;
+}
 export async function quota(
   t: Tx,
   meta: Dimension,
@@ -246,7 +250,7 @@ export async function quota(
   ).rows[0];
   if (!row) return true;
   let retry = 0;
-  for (const r of parse(rules, row.rules)) {
+  for (const r of storedRules(row.rules)) {
     if (r.mode !== "enforce" || !match(r, meta, t.now)) continue;
     await requireHistory(t, r);
     if (cost === undefined) {

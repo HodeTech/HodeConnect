@@ -1506,8 +1506,8 @@ test("M4f-06 | first provider activation probes every promoted slot, never a ret
     scoped(
       platform,
       app,
-      `insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,route,identities,identity_context,registry,flexible)
-    values($1,$2,$3,$4,1,1,$5,clock_timestamp()+interval '1 minute',$6,$7,'ses-production',$8,$9,$10,true)`,
+      `insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,route,identities,identity_context,registry,flexible,provider_observed,continuity)
+    values($1,$2,$3,$4,1,1,$5,clock_timestamp()+interval '1 minute',$6,$7,'ses-production',$8,$9,$10,true,statement_timestamp(),$7)`,
       [
         name,
         gen,
@@ -1538,6 +1538,7 @@ test("M4f-06 | first provider activation probes every promoted slot, never a ret
       ],
     );
   await insert(1, "check");
+  await assert.rejects(insert(2, "active"), /Fresh per-identity/);
   const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
   t.after(() => operator.end());
   for (const item of slots) {
@@ -1565,14 +1566,20 @@ test("M4f-06 | first provider activation probes every promoted slot, never a ret
   );
   await insert(2, "active");
   candidate.leaf.generation = 3;
-  await requireActivation(db, candidate);
+  await expectChecks(); // Missing provider observations cannot renew.
   candidate.leaf.certificate = digest("replacement");
   await expectChecks();
 });
 
 test("M4f-06/07 | independent API and worker follow only contiguous signed approvals on the same primary", async (t) => {
-  const { installBinding, followRenewals, binding, expectedWitness } =
-    await import("../src/access/binding.js");
+  const {
+    installBinding,
+    followRenewals,
+    binding,
+    expectedWitness,
+    publishBinding,
+    continuity,
+  } = await import("../src/access/binding.js");
   const { credentialId, certificateId } =
     await import("../src/access/control.js");
   const { leaseRoute } = await import("../src/messages/render.js");
@@ -1599,6 +1606,26 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     workload: digest("peer"),
   };
   app.credentials[0]!.scopes = ["messages.write"];
+  app.credentials[0]!.apiVersion = 2;
+  app.messaging = {
+    revision: 1,
+    managed: false,
+    copies: false,
+    schedule: true,
+    validitySeconds: 3600,
+    senders: [
+      {
+        profile: "status",
+        address: "status@notify.example.org",
+        transport: "alerts",
+        class: "notification",
+      },
+    ],
+  };
+  app.capacity = {
+    ...syntheticCapacity,
+    application: { ...syntheticCapacity.application, day: 100, second: 10 },
+  };
   const name = scope(app);
   const before = process.env.HC_ACCESS_WITNESS;
   t.after(() => {
@@ -1608,7 +1635,24 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   const witness = (head: unknown) =>
     fingerprint({ scope: name, head, revision: null, stopped: null });
   process.env.HC_ACCESS_WITNESS = witness(null);
-  await services(app).write.ready(app, true);
+  const labURL = (name: string) => {
+    const url = new URL(process.env["HC_" + name + "_DB"]!);
+    assert.equal(url.hostname, "127.0.0.1");
+    url.pathname = "/lease_lab";
+    return url.toString();
+  };
+  const lab = (name: string) => {
+    const pool = new Pool({ connectionString: labURL(name) });
+    t.after(() => pool.end());
+    return pool;
+  };
+  const api = lab("API"),
+    platform = lab("PLATFORM"),
+    operator = lab("CONTROL");
+  const write = new Store(api, vault, Date.now, undefined, {
+    role: "api",
+    epoch: 1,
+  });
   app.from = { alerts: "status@notify.example.org" };
   app.route = {
     type: "ses-production",
@@ -1620,6 +1664,7 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     queue: "feedback",
     from: app.from,
   };
+  await write.ready(app, true);
   const peer = structuredClone(app);
   const request = {
     operation: randomUUID(),
@@ -1633,11 +1678,56 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
       purpose: "Testing",
       grants: [],
       copies: false,
-      day: 100,
-      second: 10,
-      monthlyMicros: 4000,
+      apiVersion: 2,
     },
   };
+  const panel = lab("PANEL"),
+    sync = lab("SYNC"),
+    archive = lab("ARCHIVE");
+  const actor = (
+    await sync.query(
+      "insert into staff.person(issuer,subject,label,factor) values ('lab','admin','Admin',1) returning id",
+    )
+  ).rows[0].id;
+  await sync.query(
+    "insert into staff.install(issuer,generation,synced,sequence) values ('lab',$1,clock_timestamp(),1)",
+    [request.generation],
+  );
+  const combined = new Pool({
+    connectionString: process.env.HC_DB!.replace(/postgres$/, "lease_lab"),
+  });
+  t.after(() => combined.end());
+  await combined.query("update staff.install set readonly=false");
+  await scoped(
+    panel,
+    app,
+    "insert into staff.application(scope,anchor,creator,revision,phase) values($1,$1,$2,1,'requested')",
+    [name, actor],
+  );
+  await scoped(
+    panel,
+    app,
+    "insert into staff.operation(id,actor,scope,fingerprint,state) values($1,$2,$3,'lab','applied')",
+    [request.operation, actor, name],
+  );
+  await scoped(
+    panel,
+    app,
+    "insert into staff.proposal(scope,revision,generation,operation,spec,phase,digest) values($1,1,$2,$3,$4,'requested',$5)",
+    [
+      name,
+      request.generation,
+      request.operation,
+      request.spec,
+      fingerprint({ scope: name, phase: "requested", revision: 1, ...request }),
+    ],
+  );
+  const [event] = await scoped(
+    panel,
+    app,
+    "insert into staff.event(role,scope,action,target,reason,operation,outcome) values('admin',$1,'applicationSave','app','lab',$2,'applied') returning seq",
+    [name, request.operation],
+  );
   const base = Date.now() - 15000,
     trust = digest("ca");
   const pair = {
@@ -1727,44 +1817,95 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
       signature: signed(issuer, leaf),
     };
   }
-  async function publish({ policy, leaf }: ReturnType<typeof issue>) {
+  let current = witness(null);
+  async function publish(
+    value: ReturnType<typeof issue>,
+    check = false,
+    raw = false,
+  ) {
+    const { policy, leaf } = value;
     const digest = fingerprint({ policy, leaf });
-    await scoped(
-      platform,
-      app,
-      `insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,route,identities,identity_context,registry,flexible)
- values($1,$2,$3,$4,1,1,$5,$6,'active',$7,'ses-production',$8,$9,$10,false)`,
-      [
-        name,
-        leaf.generation,
-        digest,
-        fingerprint({ ...pair, extras: [] }),
-        policy.proposal,
-        leaf.expires,
-        fingerprint(policy),
-        JSON.stringify([
-          {
-            key: credentialId(pair.credential),
-            certificate: certificateId(pair.certificate),
-          },
-        ]),
-        fingerprint({
-          registry: policy.registry,
-          trust,
-          issuer: policy.issuer,
-          root: pin(root),
-        }),
-        policy.registry,
-      ],
+    const target = structuredClone(app);
+    const validated = installBinding(
+      target,
+      value,
+      publicKey(root),
+      publicKey(issuer),
+      1,
+      trust,
+      { expectedRoot: pin(root) },
     );
-    return witness([leaf.generation, digest, "0"]);
+    if (!check && !raw) {
+      const prior = process.env.HC_ACCESS_WITNESS!;
+      try {
+        process.env.HC_ACCESS_WITNESS = current;
+        await publishBinding(platform, target);
+      } finally {
+        process.env.HC_ACCESS_WITNESS = prior;
+      }
+    } else {
+      await scoped(
+        platform,
+        app,
+        `insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,route,identities,identity_context,registry,flexible,provider_observed,continuity)
+ values($1,$2,$3,$4,1,1,$5,$6,$11,$7,'ses-production',$8,$9,$10,true,$12,$13)`,
+        [
+          name,
+          leaf.generation,
+          digest,
+          fingerprint({ ...pair, extras: [] }),
+          policy.proposal,
+          leaf.expires,
+          fingerprint(policy),
+          JSON.stringify([
+            {
+              key: credentialId(pair.credential),
+              certificate: certificateId(pair.certificate),
+            },
+          ]),
+          fingerprint({
+            registry: policy.registry,
+            trust,
+            issuer: policy.issuer,
+            root: pin(root),
+          }),
+          policy.registry,
+          check ? "check" : "active",
+          policy.provider.observed,
+          continuity(validated),
+        ],
+      );
+    }
+    current = witness([leaf.generation, digest, "0"]);
+    return current;
   }
-  let file = issue(1);
+  await assert.rejects(
+    publish(issue(1), true),
+    /Missing current archived request/,
+  );
+  await archive.query("insert into staff.archived(seq) values($1)", [
+    event.seq,
+  ]);
+  await publish(issue(1), true);
+  await assert.rejects(publish(issue(2)), /Fresh per-identity/);
+  await scoped(
+    operator,
+    app,
+    "insert into hm_probe(scope,generation,credential,certificate) values($1,1,$2,$3)",
+    [name, credentialId(pair.credential), certificateId(pair.certificate)],
+  );
+  for (const column of ["opened", "completed"])
+    await scoped(
+      api,
+      app,
+      `update hm_probe set ${column}=clock_timestamp() where scope=$1`,
+      [name],
+    );
+  let file = issue(2);
   process.env.HC_ACCESS_WITNESS = await publish(file);
   async function start(a: App, role: "api" | "worker") {
     const db = new Pool({
-      connectionString:
-        role === "api" ? process.env.HC_API_DB! : process.env.HC_WORKER_DB!,
+      connectionString: labURL(role.toUpperCase()),
       // Verify both paths. API connections are replaced on every call.
       // An already verified worker must independently check each new head.
       ...(role === "api" ? { maxUses: 1 } : { max: 1 }),
@@ -1781,19 +1922,32 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   }
   const refresh = await start(app, "api"),
     poll = await start(peer, "worker");
+  // Exercise the signed, quota-free v2 path without starting a transport.
+  const sender = { app, key: app.credentials[0]!, peer: app.workload! };
+  const body = {
+    to: [{ address: "local@hc-fixture.org" }],
+    content: { subject: "Status", text: "Synthetic" },
+  };
+  const keyId = randomToken();
+  await assert.rejects(
+    write.submitV2({ ...sender, peer: digest("another") }, body, keyId),
+    { status: 403 },
+  );
+  const receipt = await write.submitV2(sender, body, keyId);
+  assert.deepEqual(await write.submitV2(sender, body, keyId), receipt);
   const metrics = new Observability("api", undefined, false);
   metrics.register(app);
   t.after(() => metrics.close());
   const skipped = structuredClone(app),
     late = await start(skipped, "api");
-  const next = issue(2);
+  const next = issue(3);
   const expected = await publish(next);
   await assert.rejects(refresh);
   file = { ...next, signature: signed(root, next.leaf) };
   await assert.rejects(refresh);
   await assert.rejects(poll);
-  assert.equal(binding(app)?.leaf.generation, 1);
-  assert.equal(binding(peer)?.leaf.generation, 1);
+  assert.equal(binding(app)?.leaf.generation, 2);
+  assert.equal(binding(peer)?.leaf.generation, 2);
   file = next;
   await Promise.all([refresh(), refresh(), poll()]);
   assert.equal(expectedWitness(app), expected);
@@ -1801,11 +1955,11 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   metrics.ready();
   assert.match(
     await metrics.registry.metrics(),
-    /hodeconnect_binding_generation\{[^}]*\} 2\n/,
+    /hodeconnect_binding_generation\{[^}]*\} 3\n/,
   );
-  file = issue(3);
+  file = issue(4);
   await refresh();
-  assert.equal(binding(app)?.leaf.generation, 2);
+  assert.equal(binding(app)?.leaf.generation, 3);
   const last = await publish(file);
   await Promise.all([refresh(), poll()]);
   assert.equal(expectedWitness(app), last);
@@ -1813,7 +1967,7 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   metrics.ready();
   assert.match(
     await metrics.registry.metrics(),
-    /hodeconnect_binding_generation\{[^}]*\} 3\n/,
+    /hodeconnect_binding_generation\{[^}]*\} 4\n/,
   );
   const expiry = await metrics.registry
     .getSingleMetric("hodeconnect_binding_expiry_timestamp_seconds")
@@ -1839,33 +1993,31 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     }
   }
   await assert.rejects(late);
-  assert.equal(binding(skipped)?.leaf.generation, 1);
-  file = issue(4, 4, true);
-  process.env.HC_ACCESS_WITNESS = await publish(file);
-  await assert.rejects(refresh);
-  assert.equal(binding(app)?.leaf.generation, 3);
+  assert.equal(binding(skipped)?.leaf.generation, 2);
+  await assert.rejects(publish(issue(5, 5, true)), /Fresh per-identity/);
+  await assert.rejects(
+    publish(issue(5, 5, true), false, true),
+    /Invalid provider renewal/,
+  );
+  await assert.rejects(publish(issue(5, 4)), /Fresh per-identity/);
+  await assert.rejects(
+    publish(issue(5, 4), false, true),
+    /Invalid provider renewal/,
+  );
+  await refresh();
+  assert.equal(binding(app)?.leaf.generation, 4);
   assert.equal(expectedWitness(app), last);
-
-  // A new generation alone cannot refresh the same provider observation.
-  const resumed = structuredClone(app);
-  const resume = await start(resumed, "worker");
-  file = issue(5, 4, true);
-  process.env.HC_ACCESS_WITNESS = await publish(file);
-  await assert.rejects(resume);
-  assert.equal(binding(resumed)?.leaf.generation, 4);
-  assert.notEqual(expectedWitness(resumed), process.env.HC_ACCESS_WITNESS);
+  process.env.HC_ACCESS_WITNESS = last;
 
   // A legitimate successor must not absorb a concurrent pause into the
   // trusted witness. A new connection must keep requiring reconciliation.
   const restarted = structuredClone(app);
   const afterRestart = await start(restarted, "api");
-  file = issue(6, 6, true);
+  file = issue(5);
   await publish(file);
-  const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
-  t.after(() => operator.end());
   await control(operator, [app], ["pause", name, "0", "LAB-1"]);
   await assert.rejects(afterRestart, /reconcile/i);
   await assert.rejects(afterRestart, /reconcile/i);
-  assert.equal(binding(restarted)?.leaf.generation, 5);
+  assert.equal(binding(restarted)?.leaf.generation, 4);
   assert.equal(expectedWitness(restarted), process.env.HC_ACCESS_WITNESS);
 });

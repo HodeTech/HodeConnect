@@ -12,7 +12,7 @@ Gönderim kuyruğu PostgreSQL’deki `hm_message` tablosudur. Mesajın durumu ve
 | --- | --- | --- |
 | Gönderilecek iş | `hm_message` → HodeConnect worker | Mesaj ve ilk olay tek işlemde. Kabulün ardından API kapanırsa iş birincil veritabanında kalır. |
 | Ürün olayları | `hm_event` → ürün sunucusunun `GET /v2/events` tüketicisi | Her servis ve ortamın sıralı günlüğü var. Her tüketici kendi imlecini tutar. Bir okuyucu başka bir okuyucunun olayını tüketmez. |
-| Sağlayıcı geri bildirimi | Yerel `sink` kanıtı veya SES simülatörü → SNS → SQS → [geri bildirim işçisi](../../src/delivery/ses/poller.ts) | Kaynak, kapsam, deneme, alıcı ve makbuz uyumu kontrol edilir. Kalıcı kayıt sonrası silme yapılır. AWS bağlantısı varsayılan olarak kapalıdır. |
+| Sağlayıcı geri bildirimi | Yerel `sink` için işçi aynı işlemde teslimatı kaydeder. SES → SNS → SQS → [geri bildirim işçisi](../../src/delivery/ses/poller.ts) | Kaynak, kapsam, deneme, alıcı ve makbuz uyumu kontrol edilir. Kalıcı kayıt sonrası silme yapılır. AWS bağlantısı varsayılan olarak kapalıdır. |
 
 ## Kabulden teslimata
 

@@ -275,3 +275,16 @@ test("M4d-13 | one round deadline covers all batches, and oversized reads are ca
   assert.equal(result.people.length, 5);
   assert.equal(signals.size, 1);
 });
+
+test("inconsistent eligibility cannot renew a snapshot or remove the last admin", async () => {
+  let reads = 0;
+  const fetcher: typeof fetch = async (url, options) => {
+    const stale = String(url).endsWith("/credentials") && reads++ === 0;
+    return source(user, stale ? [] : keys)(url, options);
+  };
+  await assert.rejects(
+    keycloakSnapshot(plan, roster, "fixture", fetcher),
+    /Inconsistent directory/,
+  );
+  assert.equal(reads, 2);
+});

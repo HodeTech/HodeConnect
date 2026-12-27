@@ -367,6 +367,7 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     basis: "activity",
   });
   assert.equal(repeated.partial, true);
+  assert.equal(repeated.total.intents, 1);
   assert.equal(repeated.total.bounced, 0);
   assert.equal(repeated.total.delivered, 1);
   assert.deepEqual(

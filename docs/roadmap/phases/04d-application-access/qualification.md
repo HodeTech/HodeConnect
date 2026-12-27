@@ -1,6 +1,6 @@
 # İlk ürün öncesi bağlantı, durdurma ve kabul
 
-**M4f · 27 Aralık 2026.** [Güncel bağlantı teslimi](../../../integrations/onboarding.md) her işlem kimliğinin denetimini ve etkinleşme sonrasındaki keşfi ayrı izler. Tek bir erişim denetimi kapsamın tamamını açmaz.
+**M4f · 27 Aralık 2026.** Bu ilk bölüm güncel çalışma yolunu, sonraki M4d kayıtları ise kendi doğrulama tarihindeki kapsamı açıklar. [Güncel bağlantı teslimi](../../../integrations/onboarding.md) her işlem kimliğinin denetimini ve etkinleşme sonrasındaki keşfi ayrı izler. Tek bir erişim denetimi kapsamın tamamını açmaz.
 
 M4d-10, M4d-11, M4d-12 · T05, T09, T12, T16–17, T23, T46–48, T58–60 · 25 Aralık 2026 · Ürün, operasyon, yayın ve bağımsız inceleyen. Yerel doğrulama sonuçları bu belgenin sonunda. Gerçek ürün bağlantısı ve M4d saha kabulü açık.
 

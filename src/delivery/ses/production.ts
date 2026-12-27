@@ -31,10 +31,11 @@ const proof = review.extend({
     legacyAccessRetired: z.literal(true),
   }),
 });
+export class ProductionReviewError extends Error {}
 function pins(app: App, path: string, epoch: number, profile: string) {
   const parsed = proof.safeParse(decode(protectedFile(path)));
   if (!parsed.success || app.route.type !== "ses-production")
-    throw new Error("Missing continuous production review");
+    throw new ProductionReviewError("Missing continuous production review");
   const p = parsed.data;
   const blocked = p.nonProduction;
   if (
@@ -48,7 +49,7 @@ function pins(app: App, path: string, epoch: number, profile: string) {
     blocked.workloads.includes(app.workload!) ||
     app.credentials.some((k) => blocked.credentials.includes(k.sha256))
   )
-    throw new Error("Continuous production review mismatch");
+    throw new ProductionReviewError("Continuous production review mismatch");
   return p.sessions;
 }
 
@@ -101,7 +102,8 @@ export function continuousStartup(
       await pause(100);
       try {
         return load();
-      } catch {
+      } catch (error) {
+        if (error instanceof ProductionReviewError) throw error;
         throw new SessionRenewalError();
       }
     }

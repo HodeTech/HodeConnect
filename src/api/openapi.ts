@@ -102,11 +102,15 @@ export function variableSchema(key: string, version: number) {
 }
 export const validMessage = schema<Message>("Message");
 export const validEvent = schema<Event>("Event");
-export const validId = schema<string>("MessageId");
-export const validCursor = schema<string>("Cursor");
-export const validKey = ajv.compile<string>(
-  spec.components.parameters.IdempotencyKey.schema,
-);
+const product = JSON.parse(
+  readFileSync(
+    new URL("../../../contracts/v2.openapi.json", import.meta.url),
+    "utf8",
+  ),
+).components.schemas;
+export const validId = ajv.compile<string>(product.MessageId);
+export const validCursor = ajv.compile<string>(product.Cursor);
+export const validKey = ajv.compile<string>(product.Intent.properties.key);
 export const validCapabilities = schema<unknown>("Capabilities");
 export const validProblem = schema<{
   requestId: string;

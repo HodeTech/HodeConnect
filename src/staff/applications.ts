@@ -36,7 +36,7 @@ type Access = Pick<
   Awaited<ReturnType<Work["entitlements"]>>,
   "rights" | "live"
 >;
-export function inventory(app: App, access: Access) {
+export function inventory(app: App, access: Access, administrator = false) {
   const configured = !!app.capacity || app.route.type === "sink";
   const capacity = app.capacity ?? syntheticCapacity;
   const catalog = app.catalog;
@@ -102,7 +102,9 @@ export function inventory(app: App, access: Access) {
     ...(flexible(app)
       ? {
           apiVersion: 2,
-          ...(access.rights.length && { messaging: app.messaging }),
+          ...((administrator || access.rights.length) && {
+            messaging: app.messaging,
+          }),
         }
       : {}),
     recipientHour: app.recipientLimitPerHour,
@@ -218,7 +220,7 @@ async function applicationStatus(
     create,
     preview: admin ? (work?.preview?.() ?? null) : null,
     inventory: work
-      ? inventory(work.app, access ?? { live: [], rights: [] })
+      ? inventory(work.app, access ?? { live: [], rights: [] }, admin)
       : emptyInventory(b.onboarding!),
     items: rows.slice(0, 20),
     more: rows.length > 20,

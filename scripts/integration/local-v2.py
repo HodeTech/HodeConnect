@@ -13,6 +13,7 @@ WRITE = "messages.write"
 def connection(lab):
     directory = Path(lab["dir"])
     context = ssl.create_default_context(cafile=directory / "ca.pem")
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
     context.load_cert_chain(directory / "client.pem", directory / "client-key.pem")
     scope = lab["scope"]
 
@@ -55,8 +56,16 @@ def exercise(lab):
     if result != call("messages.read", "submissions/lookup", {"key": key}):
         raise ValueError("lookup")
     message = result["recipients"][0]["messageId"]
-    events = call("events.read", "events")
-    if not any(item["message"]["id"] == message for item in events["items"]):
+    cursor = None
+    for _ in range(100):
+        path = "events?limit=100" + ("&after=" + cursor if cursor else "")
+        events = call("events.read", path)
+        if any(item["message"]["id"] == message for item in events["items"]):
+            break
+        if not events["items"] or events["nextCursor"] == cursor:
+            raise ValueError("event")
+        cursor = events["nextCursor"]
+    else:
         raise ValueError("event")
     cancellation = call("messages.cancel", "submissions/cancel", {"key": key})
     if (cancellation["id"] != result["id"] or cancellation["recipientCount"] != 1

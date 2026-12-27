@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { writeFileSync } from "node:fs";
 import { productNetwork } from "./product-network.mjs";
 
 test("M4f-05 | a shared egress address retains separate WireGuard and private DNS assignments", () => {
@@ -25,6 +26,11 @@ test("M4f-05 | a shared egress address retains separate WireGuard and private DN
       peers,
     });
   const result = render([second, first]);
+  if (process.env.HC_FIREWALL_FIXTURE)
+    writeFileSync(process.env.HC_FIREWALL_FIXTURE, result.nft, {
+      flag: "wx",
+      mode: 0o600,
+    });
   assert.equal(result.tcp, tcp + "\n");
   assert.deepEqual(result.cloudIngress.source_ips, [address + "/32"]);
   assert.ok(
@@ -42,6 +48,16 @@ test("M4f-05 | a shared egress address retains separate WireGuard and private DN
     assert.equal(result.clients[i].address, p.peer + "/32");
     assert.equal(result.clients[i].localDns, "10.238.20.1 " + entries[i].host);
     assert.match(result.clients[i].peer, /^AllowedIPs = 10\.238\.20\.1\/32$/m);
+  }
+  const other = { ...second, address: "198.51.100.10" };
+  for (const peers of [
+    [first, other],
+    [other, first],
+  ]) {
+    assert.deepEqual(render(peers).cloudIngress.source_ips, [
+      "198.51.100.10/32",
+      address + "/32",
+    ]);
   }
   assert.throws(() => render([first]));
   for (const change of [

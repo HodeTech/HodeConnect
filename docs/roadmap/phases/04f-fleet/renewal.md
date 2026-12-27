@@ -1,6 +1,6 @@
-# M4f-06 ve M4f-07 · Etkin bağlantı yenilemesi
+# M4f-06, M4f-07 ve M4f-13 · Etkin bağlantı yenilemesi
 
-27 Aralık 2026 · T91, T92 ve T100 · [Faz](README.md) · [Adım 5](step5.md) · [Karar](../../../decisions/0020-product-fleet.md)
+27 Aralık 2026 · T91, T92, T98 ve T100 · [İlk kimlik denetimi](step2.md) · [İzleme](step4.md) · [Faz](README.md) · [Adım 5](step5.md) · [Karar](../../../decisions/0020-product-fleet.md)
 
 Son incelemede saptanan işletim sorunu. Sağlayıcı kanıtı en çok 300 saniye geçerli ve DNS süresi daha kısa olabilir. API ile işçi yalnız başlarken imzalı kayıt okuyordu. Sertifika yenilemesi veya AWS oturum devri bu kaydı yenilemez. Her süre bitiminde iki süreci yeniden başlatma gereği kuyrukları ve istekleri aksatabilir.
 

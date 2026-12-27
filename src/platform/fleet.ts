@@ -153,6 +153,16 @@ export function fleet(raw: unknown, observations: unknown) {
     "  mode tcp",
     "  maxconn 128",
     "  rate-limit sessions 64",
+    // Leave half the listener for other VPN peers when sharing a gateway.
+    // This protects sockets, independently of any product mail quotas.
+    ...(entries.length > 1
+      ? [
+          "  stick-table type ip size 128 expire 1m store conn_cur,conn_rate(1s)",
+          "  tcp-request connection track-sc0 src",
+          "  tcp-request connection reject if { sc0_conn_cur gt 64 }",
+          "  tcp-request connection reject if { sc0_conn_rate gt 32 }",
+        ]
+      : []),
     "  tcp-request inspect-delay 3s",
     ...acl,
     "  tcp-request content reject",

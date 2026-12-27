@@ -4,7 +4,7 @@ import type { App } from "../access/registry.js";
 // The service never follows the URL. Only canonical, pre-approved origins
 // and one opaque path/query per individual recipient are carried in MIME.
 const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
-const origin = `https://(?:${label}\\.)+${label}`;
+const origin = String.raw`https://(?:${label}\.)+${label}`;
 function canonical(value: string, originOnly = false) {
   try {
     const u = new URL(value);
@@ -41,7 +41,7 @@ export const oneClick = z.strictObject({
       new RegExp(
         "^" +
           origin +
-          "/(?!\\?)(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[a-fA-F0-9]{2})+$",
+          String.raw`/(?!\?)(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[a-fA-F0-9]{2})+$`,
       ),
     )
     .refine((s) => canonical(s)),

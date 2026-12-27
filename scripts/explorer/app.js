@@ -30,6 +30,7 @@ let disconnectedReason = "",
 const history = [];
 const drafts = new Map();
 const requestHint = () => "JSON · Yalnızca örnek veri kullan";
+const bodyLimit = () => (active?.id === "library" ? 544 : 32);
 const submission = () => active.id === "submit";
 const hasBody = () => !!active?.requestBody;
 const events = () => active.id === "events";
@@ -483,8 +484,8 @@ function applyRules(followup) {
       return warn("Anahtar 16–96 harf, rakam, alt çizgi veya tire içermeli.");
     }
 
-    if (new Blob([el("json").value]).size > 32768)
-      return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
+    if (new Blob([el("json").value]).size > bodyLimit() * 1024)
+      return warn("İstek gövdesi " + bodyLimit() + " KiB sınırını aşıyor.");
     if (
       !sent &&
       forms.canRefresh(el("intent").value, el("json").value, initial)
@@ -536,8 +537,8 @@ function requestOptions() {
     );
   }
   if (hasBody()) {
-    if (new Blob([el("json").value]).size > 32768)
-      return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
+    if (new Blob([el("json").value]).size > bodyLimit() * 1024)
+      return warn("İstek gövdesi " + bodyLimit() + " KiB sınırını aşıyor.");
     try {
       JSON.parse(el("json").value);
     } catch {
@@ -724,8 +725,8 @@ function connect() {
       route();
     };
   el("format").onclick = () => {
-    if (el("json").value.length > 32768)
-      return warn("İstek gövdesi 32 KiB sınırını aşıyor.");
+    if (new Blob([el("json").value]).size > bodyLimit() * 1024)
+      return warn("İstek gövdesi " + bodyLimit() + " KiB sınırını aşıyor.");
     try {
       el("json").value = json(JSON.parse(el("json").value));
       lines();
@@ -854,10 +855,13 @@ async function start() {
   el("run").disabled = false;
   signalConnection(true);
   el("expiry").textContent = "Oturum sonu · " + time(data.credentialExpiresAt);
-  setTimeout(
-    disconnect,
-    Math.max(0, Date.parse(data.credentialExpiresAt) - Date.now()),
-  );
+  const expires = Date.parse(data.credentialExpiresAt);
+  function checkExpiry() {
+    const remaining = expires - Date.now();
+    if (!(remaining > 0)) return disconnect();
+    setTimeout(checkExpiry, Math.min(remaining, 2147483647));
+  }
+  checkExpiry();
 }
 function signalConnection(ok) {
   el("connection").textContent = ok ? "Bağlı" : "Çevrimdışı";

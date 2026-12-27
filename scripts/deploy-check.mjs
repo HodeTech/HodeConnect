@@ -1,3 +1,7 @@
+const pin = (key) =>
+  createHash("sha256")
+    .update(key.publicKey.export({ type: "spki", format: "der" }))
+    .digest("hex");
 // Invoked exclusively against the throwaway cluster in local.mjs.
 import { archive } from "../dist/src/staff/archive.js";
 import { synchronize } from "../dist/src/staff/sync.js";
@@ -695,10 +699,7 @@ export async function deployCheck(admin, syncURL, archiveURL) {
 // Use the same non-superuser migration role as the controller.
 async function recoverOwner(db, directory, stage, release) {
   const recovery = generateKeyPairSync("ed25519");
-  const pin = (key) =>
-    createHash("sha256")
-      .update(key.publicKey.export({ type: "spki", format: "der" }))
-      .digest("hex");
+
   const plan = {
     ...stage,
     generation: randomUUID(),
@@ -845,10 +846,6 @@ function suspend(db, generation) {
 
 // Production-shaped plans on a fresh disposable database, no network or SES.
 async function productRecovery(db, directory, stage, pair, ticket, trust) {
-  const pin = (key) =>
-    createHash("sha256")
-      .update(key.publicKey.export({ type: "spki", format: "der" }))
-      .digest("hex");
   const management = {
     ...stage,
     environment: "production",

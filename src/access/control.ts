@@ -246,7 +246,13 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
     const { paused, revision, stopped } = await policy(db, s);
     const records = await db.query<{ credential_id: string }>(
       "select credential_id from public.hm_control where scope=$1 and action='revoke' and credential_id=any($2::text[])",
-      [s, [...keys.map((k) => k.id), ...peers.map((p) => p.certificate)]],
+      [
+        s,
+        [
+          ...keys.map((k) => k.id),
+          ...peers.flatMap((p) => [p.certificate, p.key]),
+        ],
+      ],
     );
     const revoked = new Set(records.rows.map((r) => r.credential_id));
     const witness = await accessWitness(db, s);

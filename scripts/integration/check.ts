@@ -9,6 +9,7 @@ async function check() {
     HC_EXPECTED_SCOPE: scope,
     HC_TOKEN_FILE: file,
     HC_MAIL_TLS_DIR: dir,
+    HC_EXPECTED_RIGHT: expectedRight,
   } = process.env;
   const [action, ...extra] = process.argv.slice(2);
   if (
@@ -48,7 +49,11 @@ async function check() {
     validitySeconds,
     quota,
   } = await mail.v2.capabilities();
-  if (dir && rights.length !== 1)
+  if (
+    (dir || expectedRight !== undefined) &&
+    (rights.length !== 1 ||
+      (expectedRight !== undefined && rights[0] !== expectedRight))
+  )
     throw new Error("Expected a single workload right");
   if (Date.parse(credentialExpiresAt) <= Date.now())
     throw new Error("Expired credential");

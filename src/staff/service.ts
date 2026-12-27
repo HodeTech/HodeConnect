@@ -135,8 +135,15 @@ function priorRevision(c: Request["command"]) {
 function recoverableAction(action: string) {
   return ["quota", "trialSend", "designWrite"].includes(action);
 }
-async function requireTrialAccess(work: Work | undefined) {
-  if (!(await work?.studioAccess())?.testing) throw new Denied(403, "testing");
+async function requireStudioAccess(work: Work | undefined, action: string) {
+  if (action === "trial" || action === "trialSend") {
+    if (!(await work?.studioAccess())?.testing)
+      throw new Denied(403, "testing");
+  } else if (
+    (action === "designRead" || action === "designWrite") &&
+    !(await work?.studioAccess())?.designs
+  )
+    throw new Denied(403, "designs");
 }
 async function operationResult(
   db: DB,
@@ -170,6 +177,14 @@ export class Service {
   ) {}
   async profile(db: DB, a: Actor, token: string) {
     const app = a.scope ? this.work.get(a.scope)?.app : null;
+    const canUseStudio = a.role === "admin" || a.role === "editor";
+    const closed = { testing: false, designs: false, editing: false };
+    // A development user can request an available editor role before holding it.
+    const studio =
+      (a.scope &&
+        (canUseStudio || app?.environment === "development") &&
+        (await this.work.get(a.scope)?.studioAccess())) ||
+      closed;
     const offers = (
       await db.query(
         `select id,scope,role,revision,least(until_at,expires) expires,until_at from invitation where target=$1 and status='approved' and expires>now() and (until_at is null or until_at>now()) and scope=any($2)`,
@@ -201,18 +216,8 @@ export class Service {
             provider: "ses-production",
           }
         : {}),
-      ...((a.scope &&
-        (a.role === "admin" || a.role === "editor") &&
-        (await this.work.get(a.scope)?.studioAccess())) || {
-        testing: false,
-        designs: false,
-        editing: false,
-      }),
-      editorAvailable:
-        !!a.scope &&
-        !!(
-          this.work.get(a.scope)?.designing || this.work.get(a.scope)?.editing
-        ),
+      ...(canUseStudio ? studio : closed),
+      editorAvailable: studio.designs || studio.editing,
       freshUntil: new Date(+a.authenticated + 300000),
       messaging: !!app?.messaging,
       csrf: csrf(token),
@@ -266,6 +271,7 @@ export class Service {
     const work = this.work.get(a.scope);
     if (!work) throw new Denied();
     const read = command.parse(c);
+    if (read.action === "usage" && read.export) read.compare = false;
     const comparison =
       read.action === "usage" && read.compare && a.role === "admin"
         ? (await choices(db, this.b, a.person))
@@ -381,6 +387,7 @@ export class Service {
       return this.handleAuthorized(db, a, r, token, scope, mutating);
     });
     if (response && "work" in response) {
+      await requireStudioAccess(response.work, response.read.action);
       const body = await response.work.run(response.read, response.role);
       if (response.read.action === "usage" && response.comparison.length) {
         body.comparison = await this.compareUsage(
@@ -514,8 +521,10 @@ export class Service {
     const prior = priorRevision(c);
     if (!["extend", "close", "switch"].includes(c.action))
       await ensureSettled(db, scope, c.action === "stop");
-    if (c.action === "trialSend")
-      await requireTrialAccess(scope ? this.work.get(scope) : undefined);
+    await requireStudioAccess(
+      scope ? this.work.get(scope) : undefined,
+      c.action,
+    );
     if ("confirm" in c) {
       if (c.confirm !== scope) throw new Denied();
       await db.query(
@@ -580,7 +589,7 @@ export class Service {
           !permitted(a.role, c.action, scope)
         )
           throw new Denied();
-        if (c.action === "trialSend") await requireTrialAccess(work);
+        await requireStudioAccess(work, c.action);
         sent = true;
         body = await work.run(c, a.role, a.person, id);
       } catch (e) {

@@ -3,7 +3,7 @@
   "info": {
     "title": "HodeConnect email",
     "version": "2.0.0",
-    "description": "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB."
+    "description": "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB)."
   },
   "security": [
     {
@@ -44,12 +44,12 @@
             "properties": {
               "profile": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "address": {
                 "type": "string",
                 "format": "email",
-                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$(?![\\s\\S])"
               }
             },
             "additionalProperties": false,
@@ -64,13 +64,14 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*(?:\\.[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*)+$",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$(?![\\s\\S])",
                   "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Single line. No control characters, bidi controls, zero width space or BOM."
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
                 }
               },
               "required": [
@@ -78,7 +79,8 @@
               ],
               "additionalProperties": false
             },
-            "description": "Required destinations. Each receives an independently tracked envelope."
+            "description": "Required destinations. Each receives an independently tracked envelope.",
+            "uniqueItems": true
           },
           "cc": {
             "minItems": 1,
@@ -89,13 +91,14 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*(?:\\.[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*)+$",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$(?![\\s\\S])",
                   "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Single line. No control characters, bidi controls, zero width space or BOM."
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
                 }
               },
               "required": [
@@ -103,7 +106,8 @@
               ],
               "additionalProperties": false
             },
-            "description": "Visible copies require shared visibility and copy permission."
+            "description": "Visible copies require shared visibility and copy permission.",
+            "uniqueItems": true
           },
           "bcc": {
             "minItems": 1,
@@ -114,13 +118,14 @@
               "properties": {
                 "address": {
                   "type": "string",
-                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*(?:\\.[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*)+$",
+                  "pattern": "^(?=.{1,64}@)[\\w!#$%&'*+/=?^`{|}~-]+(?:\\.[\\w!#$%&'*+/=?^`{|}~-]+)*@(?:[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*\\.)+(?!\\d)[\\p{L}\\p{M}\\p{N}]+(?:-+[\\p{L}\\p{M}\\p{N}]+)*$(?![\\s\\S])",
                   "description": "ASCII local part and an ASCII or international domain. At most 254 bytes after IDNA conversion."
                 },
                 "name": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Single line. No control characters, bidi controls, zero width space or BOM."
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
                 }
               },
               "required": [
@@ -128,7 +133,8 @@
               ],
               "additionalProperties": false
             },
-            "description": "Blind copies require shared visibility and copy permission."
+            "description": "Blind copies require shared visibility and copy permission.",
+            "uniqueItems": true
           },
           "visibility": {
             "type": "string",
@@ -140,35 +146,35 @@
           },
           "replyTo": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])",
             "description": "Reply profile configured for the selected sender."
           },
           "sendAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$(?![\\s\\S])",
             "description": "UTC second. Requires scheduling permission."
           },
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z))$(?![\\s\\S])",
             "description": "Exclusive UTC deadline. No retries extend it."
           },
           "reference": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,96}$",
+            "pattern": "^[a-zA-Z0-9_-]{1,96}$(?![\\s\\S])",
             "description": "Opaque application reference. Keep addresses and content out of this field."
           },
           "labels": {
             "type": "object",
             "propertyNames": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
             },
             "additionalProperties": {
               "type": "string",
-              "pattern": "^[a-zA-Z0-9_.-]{1,96}$"
+              "pattern": "^[a-zA-Z0-9_.-]{1,96}$(?![\\s\\S])"
             },
             "description": "Non-sensitive short dimensions."
           },
@@ -177,11 +183,11 @@
             "properties": {
               "key": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "version": {
                 "type": "string",
-                "pattern": "^[1-9][0-9]{0,8}$"
+                "pattern": "^[1-9]\\d{0,8}$(?![\\s\\S])"
               }
             },
             "required": [
@@ -197,7 +203,7 @@
               "url": {
                 "type": "string",
                 "maxLength": 900,
-                "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\/(?!\\?)(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[a-fA-F0-9]{2})+$"
+                "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\/(?!\\?)(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[a-fA-F0-9]{2})+$(?![\\s\\S])"
               },
               "oneClick": {
                 "type": "boolean",
@@ -217,7 +223,8 @@
               "subject": {
                 "type": "string",
                 "minLength": 1,
-                "description": "Single line. No control characters, bidi controls, zero width space or BOM."
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
               },
               "text": {
                 "type": "string",
@@ -230,7 +237,8 @@
               "locale": {
                 "type": "string",
                 "maxLength": 255,
-                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
               }
             },
             "required": [
@@ -256,7 +264,7 @@
             "properties": {
               "key": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "contractVersion": {
                 "type": "integer",
@@ -271,7 +279,8 @@
               "locale": {
                 "type": "string",
                 "maxLength": 255,
-                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
               },
               "exactLocale": {
                 "type": "boolean"
@@ -280,7 +289,23 @@
                 "type": "object",
                 "propertyNames": {
                   "type": "string",
-                  "pattern": "^[A-Za-z]\\w{0,63}$"
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])",
+                  "not": {
+                    "enum": [
+                      "constructor",
+                      "__defineGetter__",
+                      "__defineSetter__",
+                      "hasOwnProperty",
+                      "__lookupGetter__",
+                      "__lookupSetter__",
+                      "isPrototypeOf",
+                      "propertyIsEnumerable",
+                      "toString",
+                      "valueOf",
+                      "__proto__",
+                      "toLocaleString"
+                    ]
+                  }
                 },
                 "additionalProperties": {}
               }
@@ -302,7 +327,7 @@
               "properties": {
                 "assetId": {
                   "type": "string",
-                  "pattern": "^asset_[a-zA-Z0-9_-]{24}$"
+                  "pattern": "^asset_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
                 },
                 "inline": {
                   "type": "boolean"
@@ -313,14 +338,15 @@
               ],
               "additionalProperties": false
             },
-            "description": "Scoped ready files. Only the qualified development sink accepts these."
+            "description": "Scoped ready files. Only the qualified development sink accepts these.",
+            "uniqueItems": true
           }
         },
         "required": [
           "to"
         ],
         "additionalProperties": false,
-        "description": "At most 128 recipients across all lists and 2 MiB aggregate sealed input. Timestamps use UTC seconds within 90 days of admission. Supply expiresAt unless discovery reports validitySeconds.",
+        "description": "The service also validates IDNA, BCP 47, byte limits, recipient uniqueness and policy. At most 128 recipients across all lists and 2 MiB aggregate sealed input. Timestamps use UTC seconds within 90 days of admission. Supply expiresAt unless discovery reports validitySeconds.",
         "examples": [
           {
             "to": [
@@ -439,6 +465,7 @@
       },
       "Receipt": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "id",
           "acceptedAt",
@@ -449,7 +476,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^sub_[a-zA-Z0-9_-]{24}$"
+            "pattern": "^sub_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
           },
           "acceptedAt": {
             "type": "string",
@@ -468,6 +495,7 @@
             "type": "array",
             "items": {
               "type": "object",
+              "additionalProperties": false,
               "required": [
                 "role",
                 "index",
@@ -511,6 +539,7 @@
         "oneOf": [
           {
             "type": "object",
+            "additionalProperties": false,
             "required": [
               "mode",
               "senderProfile",
@@ -522,19 +551,22 @@
               },
               "senderProfile": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "policyRevision": {
                 "type": "integer",
                 "minimum": 1
               },
               "resolvedLocale": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 255,
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
               }
             }
           },
           {
             "type": "object",
+            "additionalProperties": false,
             "required": [
               "mode",
               "senderProfile",
@@ -551,7 +583,7 @@
               },
               "senderProfile": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "policyRevision": {
                 "type": "integer",
@@ -559,7 +591,7 @@
               },
               "key": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "contractVersion": {
                 "type": "integer",
@@ -570,10 +602,14 @@
                 "minimum": 1
               },
               "requestedLocale": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 255,
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
               },
               "resolvedLocale": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 255,
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
               }
             }
           }
@@ -581,6 +617,7 @@
       },
       "Catalog": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "scope",
           "templates",
@@ -595,6 +632,7 @@
             "type": "array",
             "items": {
               "type": "object",
+              "additionalProperties": false,
               "required": [
                 "key",
                 "contractVersion",
@@ -610,7 +648,7 @@
               "properties": {
                 "key": {
                   "type": "string",
-                  "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
                 },
                 "contractVersion": {
                   "type": "integer",
@@ -631,7 +669,11 @@
                   "type": "string"
                 },
                 "class": {
-                  "type": "string"
+                  "enum": [
+                    "identity",
+                    "notification",
+                    "transactional"
+                  ]
                 },
                 "variables": {
                   "type": "object"
@@ -639,17 +681,21 @@
                 "locales": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255,
+                    "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
                   }
                 },
                 "defaultLocale": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 255,
+                  "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
                 },
                 "profiles": {
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
                   }
                 },
                 "fallbacks": {
@@ -669,12 +715,13 @@
           },
           "nextCursor": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9]\\d{0,9}$"
+            "pattern": "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$(?![\\s\\S])"
           }
         }
       },
       "Intent": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "key"
         ],
@@ -683,11 +730,11 @@
             "type": "string",
             "pattern": "^[a-zA-Z0-9_-]{16,96}$(?![\\s\\S])"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "Problem": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
           "code",
           "requestId"
@@ -724,13 +771,13 @@
           "field": {
             "type": "string"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "TemplateResult": {
         "oneOf": [
           {
             "type": "object",
+            "additionalProperties": false,
             "required": [
               "scope",
               "templates",
@@ -745,6 +792,7 @@
                 "type": "array",
                 "items": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "key",
                     "contractVersion",
@@ -761,7 +809,7 @@
                   "properties": {
                     "key": {
                       "type": "string",
-                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
                     },
                     "contractVersion": {
                       "type": "integer",
@@ -787,7 +835,11 @@
                       "type": "string"
                     },
                     "class": {
-                      "type": "string"
+                      "enum": [
+                        "identity",
+                        "notification",
+                        "transactional"
+                      ]
                     },
                     "variables": {
                       "type": "object"
@@ -795,17 +847,21 @@
                     "locales": {
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 255,
+                        "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
                       }
                     },
                     "defaultLocale": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 255,
+                      "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
                     },
                     "profiles": {
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
                       }
                     },
                     "fallbacks": {
@@ -836,7 +892,7 @@
               },
               "nextCursor": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9]\\d{0,9}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$(?![\\s\\S])"
               }
             }
           },
@@ -846,7 +902,8 @@
               "subject": {
                 "type": "string",
                 "minLength": 1,
-                "description": "Single line. No control characters, bidi controls, zero width space or BOM."
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
               },
               "text": {
                 "type": "string",
@@ -859,7 +916,8 @@
               "locale": {
                 "type": "string",
                 "maxLength": 255,
-                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
               }
             },
             "required": [
@@ -882,6 +940,7 @@
           },
           {
             "type": "object",
+            "additionalProperties": false,
             "required": [
               "history",
               "more"
@@ -891,6 +950,7 @@
                 "type": "array",
                 "items": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "revision",
                     "content",
@@ -932,6 +992,7 @@
           },
           {
             "type": "object",
+            "additionalProperties": false,
             "required": [
               "definition"
             ],
@@ -943,6 +1004,7 @@
           },
           {
             "type": "object",
+            "additionalProperties": false,
             "required": [
               "key",
               "contractVersion",
@@ -953,7 +1015,7 @@
             "properties": {
               "key": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "contractVersion": {
                 "type": "integer",
@@ -991,7 +1053,7 @@
               "operation": {
                 "type": "string",
                 "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$(?![\\s\\S])"
               },
               "revision": {
                 "anyOf": [
@@ -1022,7 +1084,7 @@
             "properties": {
               "key": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "contractVersion": {
                 "type": "integer",
@@ -1040,7 +1102,7 @@
               "operation": {
                 "type": "string",
                 "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$(?![\\s\\S])"
               },
               "revision": {
                 "type": "integer",
@@ -1066,7 +1128,7 @@
             "properties": {
               "key": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "contractVersion": {
                 "type": "integer",
@@ -1095,7 +1157,7 @@
             "properties": {
               "key": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "contractVersion": {
                 "type": "integer",
@@ -1134,14 +1196,31 @@
                 "type": "object",
                 "propertyNames": {
                   "type": "string",
-                  "pattern": "^[A-Za-z]\\w{0,63}$"
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])",
+                  "not": {
+                    "enum": [
+                      "constructor",
+                      "__defineGetter__",
+                      "__defineSetter__",
+                      "hasOwnProperty",
+                      "__lookupGetter__",
+                      "__lookupSetter__",
+                      "isPrototypeOf",
+                      "propertyIsEnumerable",
+                      "toString",
+                      "valueOf",
+                      "__proto__",
+                      "toLocaleString"
+                    ]
+                  }
                 },
                 "additionalProperties": {}
               },
               "locale": {
                 "type": "string",
                 "maxLength": 255,
-                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
               },
               "exactLocale": {
                 "type": "boolean"
@@ -1159,11 +1238,11 @@
             "properties": {
               "after": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9]\\d{0,9}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$(?![\\s\\S])"
               },
               "q": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
               },
               "action": {
                 "type": "string",
@@ -1183,7 +1262,7 @@
           "name": {
             "type": "string",
             "maxLength": 90,
-            "pattern": "^[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+$"
+            "pattern": "^[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+$(?![\\s\\S])"
           },
           "type": {
             "type": "string",
@@ -1195,15 +1274,16 @@
           },
           "data": {
             "type": "string",
+            "minLength": 1,
             "maxLength": 32768,
             "format": "base64",
             "contentEncoding": "base64",
-            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$(?![\\s\\S])"
           },
           "expiresAt": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$(?![\\s\\S])"
           }
         },
         "required": [
@@ -1213,19 +1293,28 @@
           "expiresAt"
         ],
         "additionalProperties": false,
-        "description": "Development sink only. The full base64 JSON body must fit 32 KiB. Match filename extension and signature to the media type. Expiry must be in the future and at most 90 days away."
+        "description": "Development sink only. The full base64 JSON body must fit 32 KiB. Match filename extension and signature to the media type. Expiry must be in the future and at most 90 days away.",
+        "examples": [
+          {
+            "name": "receipt.pdf",
+            "type": "application/pdf",
+            "data": "JVBERi0xLjQKJSVFT0YK",
+            "expiresAt": "2030-01-01T00:00:00Z"
+          }
+        ]
       },
       "Design": {
         "type": "object",
         "properties": {
           "key": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
           },
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "Single line. No control characters, bidi controls, zero width space or BOM."
+            "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
           },
           "class": {
             "type": "string",
@@ -1245,7 +1334,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
             }
           },
           "brand": {
@@ -1254,14 +1343,16 @@
               "name": {
                 "type": "string",
                 "minLength": 1,
-                "description": "Single line. No control characters, bidi controls, zero width space or BOM."
+                "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
               },
               "color": {
                 "type": "string",
-                "pattern": "^#[0-9a-fA-F]{6}$"
+                "pattern": "^#[0-9a-fA-F]{6}$(?![\\s\\S])"
               },
               "logo": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+)$(?![\\s\\S])"
               }
             },
             "required": [
@@ -1276,26 +1367,32 @@
           "defaultLocale": {
             "type": "string",
             "maxLength": 255,
-            "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
+            "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+            "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
           },
           "fallbacks": {
             "type": "object",
             "propertyNames": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
             },
             "additionalProperties": {
               "type": "array",
               "items": {
                 "type": "string",
                 "maxLength": 255,
-                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales."
+                "description": "BCP 47 language tag, canonicalized by Intl.getCanonicalLocales.",
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
               }
             }
           },
           "translations": {
             "type": "object",
             "propertyNames": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$(?![\\s\\S])"
             },
             "additionalProperties": {
               "type": "object",
@@ -1303,7 +1400,8 @@
                 "subject": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Single line. No control characters, bidi controls, zero width space or BOM."
+                  "description": "Single line. No control characters, bidi controls, zero width space or BOM.",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]+$(?![\\s\\S])"
                 },
                 "blocks": {
                   "minItems": 1,
@@ -1329,19 +1427,20 @@
                         "type": "string"
                       },
                       "url": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+|\\{\\{[a-zA-Z][a-zA-Z0-9_.]*\\}\\})$(?![\\s\\S])"
                       },
                       "whenPresent": {
                         "type": "string",
-                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$"
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
                       },
                       "repeat": {
                         "type": "string",
-                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$"
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
                       },
                       "plural": {
                         "type": "string",
-                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$"
+                        "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
                       },
                       "forms": {
                         "type": "object",
@@ -1357,7 +1456,7 @@
                         "properties": {
                           "field": {
                             "type": "string",
-                            "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$"
+                            "pattern": "^[A-Za-z]\\w*(?:\\.[a-zA-Z]\\w*)*$(?![\\s\\S])"
                           },
                           "equals": {
                             "type": [
@@ -1445,7 +1544,23 @@
                 "type": "object",
                 "propertyNames": {
                   "type": "string",
-                  "pattern": "^[A-Za-z]\\w{0,63}$"
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])",
+                  "not": {
+                    "enum": [
+                      "constructor",
+                      "__defineGetter__",
+                      "__defineSetter__",
+                      "hasOwnProperty",
+                      "__lookupGetter__",
+                      "__lookupSetter__",
+                      "isPrototypeOf",
+                      "propertyIsEnumerable",
+                      "toString",
+                      "valueOf",
+                      "__proto__",
+                      "toLocaleString"
+                    ]
+                  }
                 },
                 "additionalProperties": {
                   "$ref": "#/components/schemas/Design/$defs/__schema1"
@@ -1459,7 +1574,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^[A-Za-z]\\w{0,63}$"
+                  "pattern": "^[A-Za-z]\\w{0,63}$(?![\\s\\S])"
                 }
               }
             },
@@ -1544,7 +1659,7 @@
                       },
                       "currency": {
                         "type": "string",
-                        "pattern": "^[A-Z]{3}$"
+                        "pattern": "^[A-Z]{3}$(?![\\s\\S])"
                       },
                       "scale": {
                         "type": "integer",
@@ -1954,7 +2069,7 @@
                 {
                   "type": "string",
                   "format": "uuid",
-                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$(?![\\s\\S])"
                 }
               ]
             }
@@ -1972,7 +2087,7 @@
                 "schema": {
                   "type": "string",
                   "format": "uuid",
-                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
+                  "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$(?![\\s\\S])"
                 }
               }
             },
@@ -1980,6 +2095,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "apiVersion",
                     "scope",
@@ -2037,6 +2153,7 @@
                       "type": "array",
                       "items": {
                         "type": "object",
+                        "additionalProperties": false,
                         "required": [
                           "profile",
                           "address",
@@ -2046,10 +2163,11 @@
                         "properties": {
                           "profile": {
                             "type": "string",
-                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
                           },
                           "address": {
-                            "type": "string"
+                            "type": "string",
+                            "format": "email"
                           },
                           "class": {
                             "enum": [
@@ -2062,7 +2180,7 @@
                             "type": "array",
                             "items": {
                               "type": "string",
-                              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
                             }
                           },
                           "name": {
@@ -2086,6 +2204,7 @@
                     },
                     "quota": {
                       "type": "object",
+                      "additionalProperties": false,
                       "required": [
                         "revision",
                         "mode"
@@ -2111,11 +2230,11 @@
                         "properties": {
                           "key": {
                             "type": "string",
-                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
                           },
                           "version": {
                             "type": "string",
-                            "pattern": "^[1-9][0-9]{0,8}$"
+                            "pattern": "^[1-9]\\d{0,8}$(?![\\s\\S])"
                           }
                         },
                         "required": [
@@ -2135,15 +2254,16 @@
                       "items": {
                         "type": "string",
                         "maxLength": 260,
-                        "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+                        "pattern": "^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$(?![\\s\\S])"
                       }
                     },
                     "defaultProfile": {
                       "type": "string",
-                      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
                     },
                     "defaultAddress": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "email"
                     },
                     "validitySeconds": {
                       "type": "integer",
@@ -2234,7 +2354,7 @@
             "name": "q",
             "schema": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
             }
           },
           {
@@ -2242,7 +2362,7 @@
             "name": "after",
             "schema": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9_-]{0,63}\\.[1-9]\\d{0,9}$"
+              "pattern": "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$(?![\\s\\S])"
             }
           }
         ],
@@ -2340,7 +2460,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$(?![\\s\\S])"
             }
           },
           {
@@ -2665,6 +2785,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "assetId",
                     "state",
@@ -2673,7 +2794,7 @@
                   "properties": {
                     "assetId": {
                       "type": "string",
-                      "pattern": "^asset_[a-zA-Z0-9_-]{24}$"
+                      "pattern": "^asset_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
                     },
                     "state": {
                       "const": "quarantine"
@@ -2783,7 +2904,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^asset_[a-zA-Z0-9_-]{24}$"
+              "pattern": "^asset_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
             }
           }
         ],
@@ -2799,6 +2920,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "assetId",
                     "state",
@@ -2807,7 +2929,7 @@
                   "properties": {
                     "assetId": {
                       "type": "string",
-                      "pattern": "^asset_[a-zA-Z0-9_-]{24}$"
+                      "pattern": "^asset_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
                     },
                     "state": {
                       "enum": [
@@ -3122,6 +3244,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "valid",
                     "selection",
@@ -3339,6 +3462,7 @@
                     },
                     {
                       "type": "object",
+                      "additionalProperties": false,
                       "required": [
                         "cancelled"
                       ],
@@ -3346,8 +3470,7 @@
                         "cancelled": {
                           "const": true
                         }
-                      },
-                      "additionalProperties": false
+                      }
                     }
                   ]
                 }
@@ -3473,6 +3596,7 @@
                   "oneOf": [
                     {
                       "type": "object",
+                      "additionalProperties": false,
                       "required": [
                         "id",
                         "recipientCount",
@@ -3481,7 +3605,7 @@
                       "properties": {
                         "id": {
                           "type": "string",
-                          "pattern": "^sub_[a-zA-Z0-9_-]{24}$"
+                          "pattern": "^sub_[a-zA-Z0-9_-]{24}$(?![\\s\\S])"
                         },
                         "recipientCount": {
                           "type": "integer",
@@ -3498,6 +3622,7 @@
                     },
                     {
                       "type": "object",
+                      "additionalProperties": false,
                       "required": [
                         "cancelled"
                       ],
@@ -3505,8 +3630,7 @@
                         "cancelled": {
                           "const": true
                         }
-                      },
-                      "additionalProperties": false
+                      }
                     }
                   ]
                 }
@@ -3639,6 +3763,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "id",
                     "state",

@@ -2,7 +2,7 @@
 // operations, SSH credentials or WireGuard private keys in this process.
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { fingerprint } from "../dist/src/platform/plan.js";
+import { fullScope, fingerprint } from "../dist/src/platform/plan.js";
 const wg = z
   .string()
   .regex(/^[A-Za-z0-9+/]{43}=$/)
@@ -39,7 +39,31 @@ const network = z.strictObject({
 });
 export function productNetwork(group, input) {
   const n = network.parse(input);
-  const entries = group.plan.entries;
+  const entries = z
+    .array(
+      z.strictObject({
+        scope: fullScope,
+        peer: z
+          .ipv4()
+          .refine(
+            (p) =>
+              p.startsWith("10.238.20.") &&
+              Number(p.split(".")[3]) >= 2 &&
+              Number(p.split(".")[3]) <= 254,
+          ),
+        host: z.hostname(),
+      }),
+    )
+    .parse(
+      group.plan.entries.map(({ scope, peer, host }) => ({
+        scope,
+        peer,
+        host,
+      })),
+    );
+  for (const key of ["scope", "peer", "host"])
+    if (new Set(entries.map((e) => e[key])).size !== entries.length)
+      throw new Error("Duplicate product assignment");
   const keys = new Set([n.publicKey]);
   if (entries.length !== n.peers.length)
     throw new Error("Missing product peer");
@@ -73,7 +97,10 @@ export function productNetwork(group, input) {
       ].join("\n"),
     };
   });
-  const addresses = [...new Set(n.peers.map((p) => p.address))].sort();
+  // Preserve the canonical text order of previously signed configurations.
+  const addresses = [...new Set(n.peers.map((p) => p.address))].sort((a, b) =>
+    Buffer.compare(Buffer.from(a), Buffer.from(b)),
+  );
   const set = (xs) => "{ " + xs.join(", ") + " }";
   const nft = readFileSync(
     new URL("../infra/host/hc.nft", import.meta.url),

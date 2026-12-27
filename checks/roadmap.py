@@ -36,9 +36,9 @@ def changed(base):
         cwd=root, text=True).strip()
     require(re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", revision), "Unexpected tree ID")
     tracked = subprocess.check_output(
-        ["git", "diff", "--name-only", "-z", revision, "--"], cwd=root, text=True)
+        ["git", "diff", "--name-only", "-z", revision, "--"], cwd=root, text=True, errors="surrogateescape")
     new = subprocess.check_output(
-        ["git", "ls-files", "-z", "--others", "--exclude-standard"], cwd=root, text=True)
+        ["git", "ls-files", "-z", "--others", "--exclude-standard"], cwd=root, text=True, errors="surrogateescape")
     return set((tracked + new).split("\0")) - {""}
 
 
@@ -53,7 +53,7 @@ def check_impact(base, records):
         require(path.parent.joinpath("README.md").relative_to(root).as_posix() in paths,
                 f"Update the owning phase together with {path.name}")
     require("CHANGELOG.md" in paths, "Add change notes")
-    if any(p.startswith(("contracts/", "src/api/", "src/delivery/", "src/messages/", "src/access/registry.", "src/observability/", "scripts/example.")) for p in paths):
+    if any(p.startswith(("contracts/", "src/api/", "src/delivery/", "src/messages/", "src/messaging/", "src/runtime.ts", "src/staff/", "src/access/", "scripts/integration/", "scripts/explorer/", "src/platform/", "src/observability/", "scripts/example.")) for p in paths):
         require(any(p.startswith("docs/integrations/") or p in {"docs/integration.md", "docs/application-api.md"} for p in paths),
                 "Explain contract/client impact in the integration guides")
     if any(p.startswith(("db/", "src/access/", "src/storage/", "src/operator.", "src/observability/", "observability/")) for p in paths):
@@ -97,7 +97,7 @@ def main():
     cases = set(re.findall(r"^\| (T\d{2,3}) \|", tests, re.M))
     require({f"T{n:02}" for n in range(1, 22)} <= cases, "Missing baseline acceptance scenario")
     tasks, linked, phases, indexes, records = set(), set(), {}, set(), set()
-    gates = {"M2b": {"M1", "M2-07"}, "M2c": {"M0", "M1"}, "M3": {"M2", "M2b", "M2c"}, "M4d": {"M0","M2","M2b","M2c","M3"}, "M4": {"M2c", "M3","M4d"}}
+    gates = {"M2b": {"M1", "M2-07"}, "M2c": {"M0", "M1"}, "M3": {"M2", "M2b", "M2c"}, "M4d": {"M0","M2","M2b","M2c","M3"}, "M4": {"M2c", "M3","M4d"}, "M4e":{"M1","M2","M2b","M2c-01","M2c-03","M2c-04","M2c-09"},"M4f":{"M4e","M4d"}}
     task_states = {}
     for phase, name, state, parents, owner in rows(catalog):
         require(re.fullmatch(r"M\d+[a-z]?", phase) and phase not in phases, f"Invalid phase {phase}")

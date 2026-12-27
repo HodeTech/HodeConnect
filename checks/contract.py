@@ -53,7 +53,7 @@ def address_pattern(validator, pattern, value, schema):
         local, _, host = value.partition("@")
         # Translate the Unicode property classes to safe ASCII placeholders
         # and retain the contract's dot, hyphen and local-part constraints.
-        normalized = "".join("x" if unicodedata.category(c)[0] in "LMN" else c for c in host)
+        normalized = "".join("x" if not c.isascii() and unicodedata.category(c)[0] in "LMN" else c for c in host)
         ascii_pattern = pattern.replace(r"\p{L}\p{M}\p{N}", "a-zA-Z0-9")
         if not re.fullmatch(ascii_pattern, local + "@" + normalized, re.ASCII):
             yield ValidationError("Invalid address")
@@ -83,12 +83,16 @@ for guide in ("docs/roadmap/uptimefinch.md","docs/roadmap/relavium.md",
         raise ValueError(f"Closed operation in {guide}")
 if "Existing v1 clients keep their contract" in (root / "CHANGELOG.md").read_text():
     raise ValueError("Outdated compatibility promise")
+for section in ("runbooks", "engineering"):
+    for guide in (root / "docs" / section).glob("*.md"):
+        if re.search(r"(?:GET|POST|PUT|DELETE) /v1/|pnpm mail:check +(?!-)[a-zA-Z]", guide.read_text()):
+            raise ValueError(f"Closed product operation in {guide}")
 guides = root / "docs/integrations"
 reference = root / "docs/application-api.md"
 parser = MarkdownIt()
 
 
-def check_permissions(path):
+def expected_permissions():
     expected = {}
     for route, methods in v2["paths"].items():
         for method, op in methods.items():
@@ -97,6 +101,11 @@ def check_permissions(path):
                 raise ValueError(f"Missing permission in OpenAPI description for {route}")
             expected[method.upper() + " " + route] = permission
 
+    return expected
+
+
+def check_permissions(path):
+    expected = expected_permissions()
     actual = {}
     for line in path.read_text().splitlines():
         if not line.startswith("| `"):
@@ -108,6 +117,8 @@ def check_permissions(path):
             rights = re.findall(r"`((?:messages|events|templates)\.[a-z]+)`", explanation)
             if not rights and "Geçerli v2 kimliği" in explanation:
                 rights.append("Geçerli kimlik")
+            if "/v2/assets" in endpoint and "`assets: true`" not in explanation:
+                raise ValueError(f"Missing asset capability in {path}")
             actual[endpoint] = ", ".join(rights)
     if actual != expected:
         differences = actual.items() ^ expected.items()
@@ -148,7 +159,7 @@ for path in [*guides.glob("*.md"), root / "README.md", root / "docs/integration.
             schema = response["content"][JSON_MEDIA]["schema"]
             head, body = block.content.split("\n\n", 1)
             first, *lines = head.splitlines()
-            headers = dict(line.split(": ", 1) for line in lines)
+            headers = {key: val for key, val in (line.split(": ", 1) for line in lines)}
             value = json.loads(body)
             v2_validator({"components": v2["components"], **schema},
                          format_checker=FormatChecker()).validate(value)
@@ -189,15 +200,20 @@ def staff_pattern(validator, pattern, value, schema):
         if not value or any(unicodedata.category(c)[0] not in "LMN" and c not in " ._()-" for c in value):
             yield ValidationError("Invalid staff label")
         return
-    yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, value, schema)
+    yield from address_pattern(validator, pattern, value, schema)
 
 
 staff = json.loads((root / "contracts/staff.openapi.json").read_text())
 validate(staff)
 command = staff["paths"]["/staff/v1/command"]["post"]
+if not any(x["name"] == "Origin" and x["required"] for x in command["parameters"]):
+    raise ValueError("Missing staff Origin header")
+for status in ("429","503"):
+    if command["responses"][status]["headers"]["Retry-After"]["schema"]["const"] != 30:
+        raise ValueError("Incorrect retry delay")
 payload = command["requestBody"]["content"][JSON_MEDIA]
 staff_validator = validators.extend(Draft202012Validator, {"pattern": staff_pattern})
-requests = staff_validator(payload["schema"], format_checker=FormatChecker())
+requests = staff_validator({"components": staff["components"], **payload["schema"]}, format_checker=FormatChecker())
 for example in payload["examples"].values():
     requests.validate(example["value"])
 for response in command["responses"].values():
@@ -257,6 +273,24 @@ for key, example in examples.items():
 
 check_relavium(fixtures, accepts)
 addresses = json.loads((root / "contracts/examples/recipient-cases.json").read_text())
+def rejected(component, value):
+    try:
+        check_v2_example(component, value)
+    except ValidationError:
+        return
+    raise ValueError("Accepted invalid " + component)
+
+for address in addresses["reject"]:
+    rejected("Submission", {"to":[{"address":address}], "content":{"subject":"Test","text":"OK"}})
+for subject in ["Title\n", "Title\rLine", "Title\u200f"]:
+    rejected("Submission", {"to":[{"address":COPY_ADDRESS}], "content":{"subject":subject,"text":"OK"}})
+asset_example = v2["components"]["schemas"]["Asset"]["examples"][0]
+check_v2_example("Asset", asset_example)
+rejected("Asset",{**asset_example,"data":""})
+check_v2_example("TemplateResult",{"history":[],"more":False})
+rejected("TemplateResult",{"history":[],"more":False,"unknown":42})
+for address in addresses["accept"] + ["a@bücher.example.org"]:
+    check_v2_example("Submission",{"to":[{"address":address}], "content":{"subject":"Test","text":"OK"}})
 for address in addresses["accept"]:
     accepts("Recipient", {"address": address})
 accepts("Problem", problem["example"])

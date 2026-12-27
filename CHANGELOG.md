@@ -4,6 +4,8 @@
 
 ### 27 December 2026 · M4f
 
+- M4f-01…16 · [PR 7 follow-up](docs/roadmap/phases/04f-fleet/review-7.md) verifies signed v2 admission and renewal, tightens publication, delivery and recovery checks, aligns REST and staff contracts, supports larger studio designs and preserves edits on conflicts. Review the pre-release 012/013 and network plan changes before applying. No production activation.
+
 - M4f-06, M4f-07, M4f-13 · Report the generation and expiry of the signed provider binding on each process. Alert on the earliest expiry across replicas and check both validity boundaries for readiness.
 
 - M4f-06, M4f-07 · API and worker processes can follow consecutive, independently approved SES renewals without restarting. Check publication time, access decisions and continuity of identities and permissions.

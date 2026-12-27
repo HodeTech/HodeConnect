@@ -85,6 +85,23 @@ export function serverRenewal(
   const [leaf, authority] = chain(initial.cert);
   const issuer = new X509Certificate(authority ?? (initial.ca as Buffer));
   let active = new X509Certificate(leaf!);
+  function checkLeaf(cert: X509Certificate, now: number) {
+    if (
+      !cert.subjectAltName ||
+      !issuer.ca ||
+      !cert.checkIssued(issuer) ||
+      !cert.verify(issuer.publicKey) ||
+      cert.ca ||
+      cert.keyUsage?.join(",") !== "1.3.6.1.5.5.7.3.1" ||
+      Date.parse(issuer.validFrom) > now ||
+      Date.parse(cert.validFrom) > now ||
+      Date.parse(cert.validTo) <= now ||
+      Date.parse(cert.validTo) > Date.parse(issuer.validTo) ||
+      Date.parse(cert.validTo) - Date.parse(cert.validFrom) > 8 * 86400000
+    )
+      throw new Error("Unapproved server rotation");
+  }
+  checkLeaf(active, Date.now());
   return (candidate: ServerOptions, now = Date.now()) => {
     const [pem, ca, ...extra] = chain(candidate.cert);
     const cert = new X509Certificate(pem!);
@@ -99,19 +116,10 @@ export function serverRenewal(
     )
       throw new Error("Incomplete server rotation");
     if (cert.fingerprint256 === active.fingerprint256) return false;
+    checkLeaf(cert, now);
     if (
-      !active.subjectAltName ||
       cert.subjectAltName !== active.subjectAltName ||
-      !issuer.ca ||
-      !cert.checkIssued(issuer) ||
-      !cert.verify(issuer.publicKey) ||
-      cert.ca ||
-      cert.keyUsage?.join(",") !== "1.3.6.1.5.5.7.3.1" ||
-      Date.parse(issuer.validFrom) > now ||
-      Date.parse(cert.validFrom) > now ||
-      Date.parse(cert.validTo) <= Math.max(now, Date.parse(active.validTo)) ||
-      Date.parse(cert.validTo) > Date.parse(issuer.validTo) ||
-      Date.parse(cert.validTo) - Date.parse(cert.validFrom) > 8 * 86400000
+      Date.parse(cert.validTo) <= Date.parse(active.validTo)
     )
       throw new Error("Unapproved server rotation");
     apply({ ...initial, cert: candidate.cert, key: candidate.key });

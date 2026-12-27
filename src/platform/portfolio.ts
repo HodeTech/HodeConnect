@@ -66,6 +66,7 @@ export function portfolio(root: Plan, raw: unknown) {
     for (const d of p.destinations ?? []) {
       if (reserved.has(d.domain) || destinations.has(d.scope))
         throw new Error("Invalid product destination");
+      reserved.add(d.domain);
       destinations.set(d.scope, d.domain);
     }
     return app;

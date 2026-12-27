@@ -9,6 +9,7 @@ import {
   resolve,
   review,
   safety,
+  safetyTags,
 } from "./accounting.js";
 import { selectedSender } from "../messages/senders.js";
 import { profileLimits } from "../access/domains.js";
@@ -78,7 +79,10 @@ export async function claim(
 ) {
   const r = await nextJob(t, app, vault, clock, skipped, target, after);
   if (!r) return;
-  if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))) {
+  if (
+    r.v2 &&
+    ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
+  ) {
     await move(t, r, "suppressed", "policy");
     return { revoked: true };
   }
@@ -99,7 +103,57 @@ export async function claim(
   }
   const mail = await prepareMail(t, app, vault, r, r.payload, attempt);
   if (!mail) return { revoked: true };
+  if (!r.v2 && (await legacyBlocked(t, app, vault, r, mail))) {
+    await move(t, r, "suppressed", "policy");
+    return { revoked: true };
+  }
   return reserveMail(t, app, r, mail, maxBytes, clock, attempt);
+}
+// Legacy queued envelopes can contain case-preserving fingerprints. Check
+// both generations in one lock order, including just before transport.
+export async function legacyBlocked(
+  t: Tx,
+  app: App,
+  vault: Vault,
+  r: {
+    id: string;
+    recipient: string;
+    safety_tags: string[];
+    payload?: Buffer | null;
+    payload_version?: number;
+  },
+  mail?: { from: { address: string }; to: { address: string } },
+) {
+  if (!mail) {
+    if (!r.payload || r.payload_version === undefined) return true;
+    const body = submission(
+      vault.open(t.s, r.id, r.payload, r.payload_version),
+    );
+    const address = selectedSender(app, body);
+    const to = recipients(body).find((item) =>
+      [item.address, item.address.toLowerCase()].some(
+        (a) => vault.recipient(t.s, a) === r.recipient,
+      ),
+    );
+    if (!address || !to) return true;
+    mail = { from: { address }, to };
+  }
+  const canonical = vault.recipient(t.s, mail.to.address.toLowerCase());
+  const tags = safetyTags(app, mail.from.address, mail.to.address, vault);
+  if (
+    canonical === r.recipient &&
+    tags.length === r.safety_tags.length &&
+    tags.every((tag, i) => r.safety_tags[i] === tag)
+  )
+    return (await blocked(t, r.recipient)) || safety(t, tags);
+  const result = await t.db.query(
+    `with ordered as materialized
+    (select distinct unnest($1::text[]) tag order by 1)
+    select from ordered where public.hm_check(array[tag])
+    union all select from hm_suppression where scope=$2 and recipient=any($3::text[])`,
+    [[...tags, ...r.safety_tags], t.s, [canonical, r.recipient]],
+  );
+  return !!result.rowCount;
 }
 async function nextJob(
   t: Tx,
@@ -353,6 +407,14 @@ async function reserveMail(
   if (app.messaging) {
     const wait = await quotaDelay(t, r, cost, limits, position);
     if (wait) return wait;
+    if (t.epoch !== undefined) {
+      t.now = await primaryTime(t.db, clock);
+      if (t.now >= r.deadline) {
+        await move(t, r, "expired", "expiry");
+        return { revoked: true };
+      }
+      if (t.now < r.due || !(await verifyGate(t, app, t.epoch))) return;
+    }
   }
   if (
     !(await reserve(t, limits, r.id, r.v2?.capacity ?? r.profile, mail, bytes))

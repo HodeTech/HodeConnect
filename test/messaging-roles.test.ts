@@ -153,6 +153,10 @@ test("M4e-11 | flexible proposals compare shared capacity separately from per-se
   const view = inventory(app, { live: [], rights: [] });
   assert.equal(view.limits.second, 9);
   assert.equal(view.messaging, undefined);
+  assert.deepEqual(
+    inventory(app, { live: [], rights: [] }, true).messaging,
+    app.messaging,
+  );
   assert.equal(JSON.stringify(view).includes("service@example.org"), false);
   const spec = proposal.parse({
     apiVersion: 2,

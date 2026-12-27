@@ -576,6 +576,7 @@ test("M4e-14 | independent product plans compile to stable private TLS passthrou
   assert.doesNotMatch(combined, /^listen application$/m);
   assert.equal(combined.match(/^  bind /gm)?.length, 2);
   // The optional host check parses this exact synthetic configuration.
+  assert.match(combined, /tcp-request connection track-sc0 src/);
   if (process.env.HC_FLEET_FIXTURE)
     writeFileSync(process.env.HC_FLEET_FIXTURE, combined, {
       flag: "wx",

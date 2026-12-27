@@ -195,7 +195,9 @@ function formatString(
     dateStyle: "medium",
     ...(spec.format === "date-time" && { timeStyle: "short" }),
     timeZone: spec.format === "date-time" ? (spec.timeZone ?? "UTC") : "UTC",
-  }).format(new Date(v));
+  })
+    .format(new Date(v))
+    .replace(/\p{Bidi_Control}/gu, "");
 }
 function formatNumber(
   spec: Extract<Spec, { type: "number" | "integer" }>,
@@ -226,11 +228,13 @@ function formatNumber(
     options.minimumFractionDigits = scale;
   } else if (!spec.currency) options.maximumSignificantDigits = 17;
   const formatter = new Intl.NumberFormat(lang, options);
-  return formatter.format(
-    scale === undefined
-      ? v
-      : ((String(v) + "e-" + scale) as Intl.StringNumericLiteral),
-  );
+  return formatter
+    .format(
+      scale === undefined
+        ? v
+        : ((String(v) + "e-" + scale) as Intl.StringNumericLiteral),
+    )
+    .replace(/\p{Bidi_Control}/gu, "");
 }
 function value(spec: Spec, v: unknown, lang: string, at: string): unknown {
   switch (spec.type) {
@@ -299,9 +303,7 @@ function checkSpec(s: Spec, depth = 0) {
   )
     bad("/variables");
 }
-function langKey(v: string) {
-  return parse(locale, v);
-}
+
 // Static markup only. Dynamic values always belong to a text node.
 function checkHtml(html: string) {
   if (
@@ -343,10 +345,10 @@ function checkSlots(root: Spec, source: string, item?: Spec, header = false) {
   }
   if (/\{\{|\}\}/.test(source.replace(tag, ""))) bad("/translations");
 }
-function checkConditions(root: Spec, b: z.output<typeof block>) {
+function checkConditions(root: Spec, b: z.output<typeof block>, item?: Spec) {
   for (const condition of [b.whenPresent, b.plural])
     if (condition) {
-      const spec = lookup(root, condition);
+      const spec = slot(root, condition, item);
       if ("sensitive" in spec && spec.sensitive)
         bad(
           "/translations/" +
@@ -354,16 +356,20 @@ function checkConditions(root: Spec, b: z.output<typeof block>) {
         );
     }
   if (b.when) {
-    const spec = lookup(root, b.when.field);
+    const spec = slot(root, b.when.field, item);
     if ("sensitive" in spec && spec.sensitive) bad("/translations/when");
     value(spec, b.when.equals, "en", "/translations/when");
   }
 }
 function checkBlock(root: Spec, b: z.output<typeof block>) {
-  checkConditions(root, b);
   const repeat = b.repeat ? lookup(root, b.repeat) : undefined;
   if (repeat && repeat.type !== "array") bad("/translations/repeat");
-  if (b.plural && !["number", "integer"].includes(lookup(root, b.plural).type))
+  const item = repeat?.items;
+  checkConditions(root, b, item);
+  if (
+    b.plural &&
+    !["number", "integer"].includes(slot(root, b.plural, item).type)
+  )
     bad("/translations/plural");
   if (
     b.forms &&
@@ -380,11 +386,12 @@ function checkBlock(root: Spec, b: z.output<typeof block>) {
   for (const source of [b.text, b.url ?? "", ...Object.values(b.forms ?? {})])
     checkSlots(root, source, repeat?.items);
 }
-function canonical<T>(map: Record<string, T>) {
+function canonical<T>(map: Record<string, T>, at: string) {
   const result: Record<string, T> = {};
   for (const [name, v] of Object.entries(map)) {
-    const key = langKey(name);
-    if (Object.hasOwn(result, key)) bad("/translations");
+    const parsed = locale.safeParse(name);
+    if (!parsed.success || Object.hasOwn(result, parsed.data)) bad(at);
+    const key = parsed.data;
     result[key] = v;
   }
   return result;
@@ -404,8 +411,8 @@ export function design(raw: unknown) {
   // PostgreSQL jsonb cannot persist NUL. Do not accept an unsavable preview.
   if (containsNul(d)) bad("/definition");
   checkSpec(d.variables);
-  d.translations = canonical(d.translations);
-  if (d.fallbacks) d.fallbacks = canonical(d.fallbacks);
+  d.translations = canonical(d.translations, "/translations");
+  if (d.fallbacks) d.fallbacks = canonical(d.fallbacks, "/fallbacks");
   if (d.brand?.logo) url(d.brand.logo, "/brand/logo");
   const has = (l: string) => Object.hasOwn(d.translations, l);
   if (!has(d.defaultLocale)) bad("/defaultLocale");
@@ -453,6 +460,9 @@ function requirePath(root: Spec, path: string, guards: string[], at: string) {
   }
   return current;
 }
+function itemGuards(guards: string[]) {
+  return guards.filter((g) => g.startsWith("item.")).map((g) => g.slice(5));
+}
 function requireSlots(
   root: Spec,
   source: string,
@@ -463,7 +473,7 @@ function requireSlots(
   for (const [, field] of source.matchAll(tag)) {
     if (item && field === "item") continue;
     if (item && field!.startsWith("item."))
-      requirePath(item, field!.slice(5), [], at);
+      requirePath(item, field!.slice(5), itemGuards(guards), at);
     else requirePath(root, field!, guards, at);
   }
 }
@@ -473,7 +483,10 @@ function checkBlockSlots(variables: Spec, b: Block, at: string) {
     ? requirePath(variables, b.repeat, guards, at + "/repeat")
     : undefined;
   const item = repeat?.type === "array" ? repeat.items : undefined;
-  if (b.plural) requirePath(variables, b.plural, guards, at + "/plural");
+  if (item && b.plural?.startsWith("item."))
+    requirePath(item, b.plural.slice(5), itemGuards(guards), at + "/plural");
+  else if (b.plural && !(item && b.plural === "item"))
+    requirePath(variables, b.plural, guards, at + "/plural");
   for (const source of [b.text, b.url ?? "", ...Object.values(b.forms ?? {})])
     requireSlots(variables, source, at, guards, item);
 }
@@ -546,13 +559,47 @@ function substitutions(vars: unknown) {
 
   return subst;
 }
-function blockSource(b: Block, raw: unknown, lang: string) {
-  const n = b.plural ? get(raw, b.plural) : null;
-  return typeof n === "number"
-    ? (b.forms?.[new Intl.PluralRules(lang).select(n)] ?? b.text)
-    : b.text;
+function conditionalValue(raw: unknown, key: string, item: unknown) {
+  return get(
+    item !== undefined && (key === "item" || key.startsWith("item."))
+      ? { item }
+      : raw,
+    key,
+  );
+}
+function blockSource(b: Block, root: Spec, raw: unknown, lang: string) {
+  if (!b.plural || !b.forms) return () => b.text;
+  const repeat = b.repeat ? lookup(root, b.repeat) : undefined;
+  const field = slot(
+    root,
+    b.plural,
+    repeat?.type === "array" ? repeat.items : undefined,
+  );
+  if (field.type !== "number" && field.type !== "integer")
+    bad("/translations/plural");
+  const scale = field.scale;
+  const fraction =
+    scale ??
+    (field.currency
+      ? new Intl.NumberFormat(lang, {
+          style: "currency",
+          currency: field.currency,
+        }).resolvedOptions().maximumFractionDigits
+      : undefined);
+  const rules = new Intl.PluralRules(
+    lang,
+    fraction === undefined
+      ? { maximumSignificantDigits: 17 }
+      : { maximumFractionDigits: fraction },
+  );
+  return (item: unknown) => {
+    const n = conditionalValue(raw, b.plural!, item);
+    if (typeof n !== "number") bad("/translations/plural");
+    return b.forms![rules.select(n / 10 ** (scale ?? 0))] ?? b.text;
+  };
 }
 function renderBlocks(
+  root: Spec,
   tr: z.output<typeof translation>,
   vars: unknown,
   raw: unknown,
@@ -566,13 +613,20 @@ function renderBlocks(
   }
   const lines: string[] = [],
     blocks: string[] = [];
-  function appendBlock(b: Block, items: unknown[]) {
-    const source = blockSource(b, raw, lang);
+  function appendBlock(b: Block, items: unknown[], rawItems: unknown[]) {
+    const source = blockSource(b, root, raw, lang);
     const group = b.type === "list" ? "ul" : undefined;
     const wrapper = b.type === "table" ? "table" : group;
     if (wrapper && items.length) blocks.push("<" + wrapper + ">");
-    for (const item of items) {
-      const str = subst(source, false, item),
+    for (const [index, item] of items.entries()) {
+      const entry = rawItems[index];
+      if (
+        (b.whenPresent &&
+          conditionalValue(raw, b.whenPresent, entry) === undefined) ||
+        (b.when && conditionalValue(raw, b.when.field, entry) !== b.when.equals)
+      )
+        continue;
+      const str = subst(source(entry), false, item),
         safe = escape(str);
       const href = b.url ? subst(b.url, false, item) : "";
       lines.push(str + (href ? " " + href : ""));
@@ -587,14 +641,16 @@ function renderBlocks(
     if (wrapper && items.length) blocks.push("</" + wrapper + ">");
   }
   for (const b of tr.blocks ?? []) {
+    const items = b.repeat ? get(vars, b.repeat) : [undefined];
+    const rawItems = b.repeat ? get(raw, b.repeat) : [undefined];
     if (
-      (b.whenPresent && get(vars, b.whenPresent) === undefined) ||
-      (b.when && get(raw, b.when.field) !== b.when.equals)
+      items === undefined &&
+      ((b.whenPresent && get(raw, b.whenPresent) === undefined) ||
+        (b.when && get(raw, b.when.field) !== b.when.equals))
     )
       continue;
-    const items = b.repeat ? get(vars, b.repeat) : [undefined];
-    if (!Array.isArray(items)) bad("/repeat");
-    appendBlock(b, items);
+    if (!Array.isArray(items) || !Array.isArray(rawItems)) bad("/repeat");
+    appendBlock(b, items, rawItems);
   }
 
   return { lines, blocks };
@@ -641,6 +697,7 @@ export function compose(d: Design, request: z.output<typeof ref>) {
   const subst = substitutions(vars);
   const subject = subst(tr.subject);
   const { lines, blocks } = renderBlocks(
+    d.variables,
     tr,
     vars,
     request.variables,

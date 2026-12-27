@@ -487,7 +487,7 @@ function validOptions({ classifications, oneClickOrigins }: Discovery) {
         (x) =>
           slug(x?.key) &&
           typeof x.version === "string" &&
-          /^[1-9][0-9]{0,8}$/.test(x.version),
+          /^[1-9]\d{0,8}$/.test(x.version),
       )
     )
   )

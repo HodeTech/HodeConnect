@@ -2007,7 +2007,7 @@ async function start() {
     const nav = $("nav");
     nav.id = "main-nav";
     nav.before(menu);
-    nav.onkeydown = (e) => {
+    menu.onkeydown = nav.onkeydown = (e) => {
       if (e.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
         menu.click();
         menu.focus();

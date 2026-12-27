@@ -11,6 +11,10 @@ test("M4f-06 | rotate only a matching server identity under pinned client trust"
   t.after(() => rmSync(dir, { force: true, recursive: true }));
   certificates(dir);
   const current = tlsConfig(dir);
+  assert.throws(
+    () => serverRenewal({ ...current, cert: current.ca as Buffer }, () => {}),
+    /Unapproved/,
+  );
   let applied = 0;
   const reload = serverRenewal(current, (next) => {
     assert.equal(next.ca, current.ca);

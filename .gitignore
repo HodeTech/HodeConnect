@@ -33,3 +33,16 @@ token
 *.jsonl
 *.audit
 registry.json
+
+# Private manual publication inputs and approvals
+/plan
+/decision
+/products
+/network
+/ready
+owner.signature
+position.json
+before.snapshot
+stage.json
+checks.json
+wiring.sha256

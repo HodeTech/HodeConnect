@@ -64,6 +64,7 @@ export async function scoped(
     await c.query("select set_config('hodeconnect.scope',$1,true)", [
       scope(app),
     ]);
+    await c.query("select set_config('hc.anchor',$1,true)", [scope(app)]);
     const result = await c.query(sql, params);
     await c.query("commit");
     return result.rows;

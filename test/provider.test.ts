@@ -133,6 +133,31 @@ test("M4d-07/09 | DNS conflicts, stale answers, account allocation and feedback 
     noReplyApproved: true,
     identities: p.identities.map((i) => ({ ...i, mx: ["0 ."] })),
   };
+  const restricted: App = {
+    ...continuous,
+    messaging: {
+      revision: 1,
+      schedule: true,
+      managed: false,
+      copies: false,
+      senders: [
+        {
+          class: "identity",
+          profile: "auth",
+          address: "auth@example.org",
+          transport: "accounts",
+        },
+      ],
+    },
+  };
+  assert.equal(
+    providerPreview(
+      restricted,
+      { ...silent, route: leaseRoute(restricted) },
+      now,
+    )?.ceiling.day,
+    0,
+  );
   const preview = providerPreview(continuous, silent, now);
   assert.equal(preview?.ceiling.day, 100);
   assert.deepEqual(preview?.rows[0]?.errors, []);

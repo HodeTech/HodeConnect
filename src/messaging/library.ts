@@ -294,7 +294,17 @@ export async function edit(t: Tx, c: Caller, raw: unknown) {
     return { history: rows.slice(0, 50), more: rows.length > 50 };
   }
   const { head, chosen } = await selectEdition(t, args, op);
-  const def = draft ?? (chosen && design(chosen.definition));
+  const def = draft ?? (chosen && storedDesign(chosen.definition));
+  if (
+    draft &&
+    (
+      await t.db.query(
+        "select octet_length($1::jsonb::text)>524288 as oversized",
+        [draft],
+      )
+    ).rows[0].oversized
+  )
+    throw new Problem(413, "oversized", "/definition");
   if (!def) throw new Problem(404, "missing");
   if (op.action === "version") return { definition: def };
   checkPublication(c, op.action, head, def);
@@ -336,7 +346,7 @@ export async function published(
     (r.contentVersion && r.contentVersion !== row.content)
   )
     throw new Problem(422, "template_unavailable", "/template");
-  const d = design(row.definition);
+  const d = storedDesign(row.definition);
   publishable(d);
   if (
     d.class !== sender.class ||
@@ -362,7 +372,7 @@ export const asset = z.strictObject({
     .regex(/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/)
     .max(90),
   type: z.enum(["image/png", "image/jpeg", "application/pdf"]),
-  data: z.base64().max(32768),
+  data: z.base64().min(1).max(32768),
   expiresAt: z.iso.datetime(),
 });
 export async function upload(t: Tx, c: Caller, vault: Vault, raw: unknown) {
@@ -475,4 +485,13 @@ export async function files(
       inline: r.inline ?? false,
     };
   });
+}
+
+function storedDesign(input: unknown) {
+  try {
+    return design(input);
+  } catch (error) {
+    if (error instanceof Problem) throw new Problem(503, "unavailable");
+    throw error;
+  }
 }

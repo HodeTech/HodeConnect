@@ -15,6 +15,7 @@ const schema = (s) => {
 const ref = (name) => ({ $ref: "#/components/schemas/" + name });
 const object = (properties, optional = {}) => ({
   type: "object",
+  additionalProperties: false,
   required: Object.keys(properties),
   properties: { ...properties, ...optional },
 });
@@ -24,7 +25,7 @@ const str = { type: "string" },
 const json = (s) => ({ content: { "application/json": { schema: s } } });
 const submission = schema(request);
 submission.description =
-  "At most 128 recipients across all lists and 2 MiB aggregate sealed input. Timestamps use UTC seconds within 90 days of admission. Supply expiresAt unless discovery reports validitySeconds.";
+  "The service also validates IDNA, BCP 47, byte limits, recipient uniqueness and policy. At most 128 recipients across all lists and 2 MiB aggregate sealed input. Timestamps use UTC seconds within 90 days of admission. Supply expiresAt unless discovery reports validitySeconds.";
 for (const [field, description] of Object.entries({
   sender:
     "Choose an authorized profile and, when needed, an address from capabilities.",
@@ -103,6 +104,11 @@ const scope = {
 };
 const slug = submission.properties.template.properties.key;
 const subId = { type: "string", pattern: "^sub_[a-zA-Z0-9_-]{24}$" };
+const language = {
+  type: "string",
+  maxLength: 255,
+  pattern: "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
+};
 const selection = {
   oneOf: [
     object(
@@ -111,7 +117,7 @@ const selection = {
         senderProfile: slug,
         policyRevision: number,
       },
-      { resolvedLocale: str },
+      { resolvedLocale: language },
     ),
     object({
       mode: { const: "template" },
@@ -120,8 +126,8 @@ const selection = {
       key: slug,
       contractVersion: number,
       contentVersion: number,
-      requestedLocale: str,
-      resolvedLocale: str,
+      requestedLocale: language,
+      resolvedLocale: language,
     }),
   ],
 };
@@ -149,6 +155,8 @@ const cancellation = {
 };
 const boolean = { type: "boolean" };
 const queryFields = schema(catalogQuery).properties;
+queryFields.after.pattern =
+  "^[a-z][a-z0-9_-]{0,63}\\.(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])$";
 const catalog = object(
   {
     scope: shared.schemas.Scope,
@@ -161,10 +169,10 @@ const catalog = object(
           revision: number,
           action: { const: "publish" },
           name: str,
-          class: str,
+          class: { enum: ["identity", "notification", "transactional"] },
           variables: { type: "object" },
-          locales: array(str),
-          defaultLocale: str,
+          locales: array(language),
+          defaultLocale: language,
         },
         {
           profiles: array(slug),
@@ -224,7 +232,7 @@ const data = {
     title: "HodeConnect email",
     version: "2.0.0",
     description:
-      "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB.",
+      "Product backends use the assigned private HTTPS origin, client certificate, bearer credential and expected scope together. Only the disposable loopback lab omits mTLS. Requests are limited to 32 KiB except template-library (544 KiB).",
   },
   security: [{ bearer: [], clientCertificate: [] }],
   components: {
@@ -281,6 +289,24 @@ bundle("Message");
 bundle("EventPage");
 const translations = data.components.schemas.Design.properties.translations;
 translations.minProperties = 1;
+translations.propertyNames = language;
+const designFields = data.components.schemas.Design.properties;
+designFields.fallbacks.propertyNames = language;
+designFields.brand.properties.logo.pattern =
+  "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+)$";
+translations.additionalProperties.properties.blocks.items.properties.url.pattern =
+  "^(?:https://[^\\s]+|cid:[a-zA-Z0-9_-]+|\\{\\{[a-zA-Z][a-zA-Z0-9_.]*\\}\\})$";
+submission.properties.attachments.uniqueItems = true;
+for (const field of ["to", "cc", "bcc"])
+  submission.properties[field].uniqueItems = true;
+data.components.schemas.Asset.examples = [
+  {
+    name: "receipt.pdf",
+    type: "application/pdf",
+    data: "JVBERi0xLjQKJSVFT0YK",
+    expiresAt: "2030-01-01T00:00:00Z",
+  },
+];
 translations.additionalProperties.anyOf = ["blocks", "text", "html"].map(
   (k) => ({ required: [k] }),
 );
@@ -288,6 +314,8 @@ for (const operation of data.components.schemas.TemplateCommand.anyOf ??
   data.components.schemas.TemplateCommand.oneOf) {
   if (operation.properties.definition)
     operation.properties.definition = ref("Design");
+  if (operation.properties.after)
+    operation.properties.after = queryFields.after;
 }
 const requestIdHeader = {
   "X-Request-Id": { $ref: "#/components/headers/RequestId" },
@@ -409,7 +437,7 @@ add(
         object(
           {
             profile: slug,
-            address: str,
+            address: { type: "string", format: "email" },
             class: { enum: ["identity", "notification", "transactional"] },
             replyProfiles: array(slug),
           },
@@ -433,7 +461,7 @@ add(
       },
       oneClickOrigins: schema(origins.unwrap()),
       defaultProfile: slug,
-      defaultAddress: str,
+      defaultAddress: { type: "string", format: "email" },
       validitySeconds: { ...number, maximum: 7776000 },
     },
   ),
@@ -575,6 +603,21 @@ for (const methods of Object.values(data.paths))
       );
     }
   }
+// Keep regex end anchors strict in validators whose $ accepts a trailing LF.
+function strengthen(node) {
+  if (!node || typeof node !== "object") return;
+  if (node.description?.startsWith?.("Single line."))
+    node.pattern = String.raw`^[^\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+$`;
+  if (node.description?.startsWith?.("BCP 47")) node.pattern = language.pattern;
+  if (node.propertyNames?.pattern?.startsWith?.("^[A-Za-z]\\w"))
+    node.propertyNames.not = {
+      enum: Object.getOwnPropertyNames(Object.prototype),
+    };
+  if (node.pattern?.endsWith?.("$")) node.pattern += String.raw`(?![\s\S])`;
+  for (const child of Object.values(node)) strengthen(child);
+}
+strengthen(data.components.schemas);
+strengthen(data.paths);
 const file = "contracts/v2.openapi.json";
 const output =
   JSON.stringify(data, null, 2).replaceAll(

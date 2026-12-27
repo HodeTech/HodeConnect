@@ -268,7 +268,8 @@ const base = z.strictObject({
   snapshot: schema.shape.project,
   network: z
     .string()
-    .regex(/^10\.(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])\.0\.0\/16$/),
+    .regex(/^10\.(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])\.0\.0\/16$/)
+    .refine((x) => x !== "10.238.0.0/16"),
   monthly_cents: z.int().positive(),
   ceiling_cents: z.int().positive(),
   owner: slug,
@@ -287,7 +288,6 @@ const peer = z.cidrv4().refine((cidr) => {
   return true;
 });
 const single = base.omit({ snapshot: true }).extend({
-  network: base.shape.network.refine((x) => x !== "10.238.0.0/16"),
   size: z.enum(["cx23", "cx33"]),
   name: z.string().regex(/^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/),
   staff: peer,

@@ -56,14 +56,19 @@ export async function prune({ db, s, now, floor }: Tx) {
   // Keep the entire v2 group cancellable while a sibling can still dispatch.
   const cutoff = new Date(+now - retentionDays * day);
   const messages = await db.query(
-    `with candidates as (
-       select id, v2->>'submission' as grp from hm_message where scope=$1
+    `with eligible as (
+       select id, admitted, v2->>'submission' as grp from hm_message where scope=$1
        and state in ('delivered','bounced','complained','suppressed','failed','expired','cancelled')
        and admitted<=$2 and changed<=$2 and deadline<=$4 and (v2 is null or not exists (select from hm_message x where x.scope=$1 and x.v2 is not null
            and x.v2->>'submission'=hm_message.v2->>'submission'
            and (x.changed>$2 or x.deadline>$4 or x.admitted>$2 or x.state not in
               ('delivered','bounced','complained','suppressed','failed','expired','cancelled'))))
-       order by admitted,id limit $3
+     ), checked as not materialized (
+       select *, grp is not null and not exists (
+         select from hm_submission h where h.scope=$1 and h.receipt->>'id'=grp
+       ) as orphan from eligible
+     ), candidates as (
+       select id,grp from checked where not orphan order by admitted,id limit $3
      ), removed as (
        delete from hm_submission where scope=$1 and created<=$2 and receipt->>'id' in (select grp from candidates)
        returning receipt->>'id' as grp
@@ -71,9 +76,7 @@ export async function prune({ db, s, now, floor }: Tx) {
        ((v2 is null and id in(select id from candidates where grp is null))
        or (v2 is not null and v2->>'submission' in(select grp from removed))) returning id)
      select (select count(*)::int from deleted) as n, exists (
-       select from candidates c where grp is not null and not exists (
-         select from hm_submission h where scope=$1 and h.receipt->>'id'=c.grp
-       )) as orphan`,
+       select from (select orphan from checked order by admitted,id limit $3) page where orphan) as orphan`,
     [s, cutoff, batch, now],
   );
   await db.query(
@@ -82,9 +85,8 @@ export async function prune({ db, s, now, floor }: Tx) {
       order by created,intent limit $3)`,
     [s, cutoff, batch],
   );
-  if (messages.rows[0].orphan)
-    throw new Error("Missing submission receipt during retention");
   return {
+    orphan: messages.rows[0].orphan as boolean,
     events: deleted.rows.length,
     messages: messages.rows[0].n as number,
     assets: assets.rowCount ?? 0,

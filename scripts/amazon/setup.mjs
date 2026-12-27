@@ -117,7 +117,7 @@ export function settings(root, env = {}) {
     app.catalog.products[0].key !== "monitor-change" ||
     app.catalog.grants.length !== 1 ||
     !app.catalog.grants[0].locales.includes("tr-TR") ||
-    bindings.senderRole === bindings.intakeRole
+    bindings.senderRole.toLowerCase() === bindings.intakeRole.toLowerCase()
   )
     throw new Error("Invalid approved mailbox configuration");
   checkedProfile(

@@ -80,17 +80,23 @@ for name in ("hodeconnect:burn:ratio5m", "hodeconnect:burn:ratio1h", "hodeconnec
 # including mixed expressions where another term already uses rate().
 matcher = r'[a-zA-Z_]\w*\s*(?:=~|!~|!=|=)\s*"(?:[^"\\]|\\.)*"'
 counter_range = re.compile(
-    r"\b(?:increase|rate)\s*\(\s*[a-zA-Z_:][\w:]*_total\s*"
+    r"\b(?:increase|rate)\s*\(\s*[a-zA-Z_:][\w:]*_(?:total|count|sum|bucket)\s*"
     rf"(?:\{{\s*(?:{matcher}(?:\s*,\s*{matcher})*\s*,?)?\s*\}}\s*)?"
     r"\[\s*\d+(?:ms|[smhdwy])\s*\]\s*\)"
 )
 
 
+histograms = {"hodeconnect_" + name for name in re.findall(r'this\.histogram\(\s*"(\w+)"', metrics)}
+histogram_series = {f"{base}_{suffix}" for base in histograms for suffix in ("count", "sum", "bucket")}
+names.update(histogram_series)
+
+
 def resets_before_aggregation(expr):
-    return "_total" not in counter_range.sub("", expr)
+    remaining = set(re.findall(r"\b[\w:]+\b", counter_range.sub("", expr)))
+    return not remaining.intersection(histogram_series) and not any(name.endswith("_total") for name in remaining)
 
 
-for sample in ("hodeconnect_provider_attempts_total", 'hodeconnect_http_requests_total{status=~"5.."}'):
+for sample in ("hodeconnect_http_request_duration_seconds_count","hodeconnect_http_request_duration_seconds_bucket","hodeconnect_http_request_duration_seconds_sum","hodeconnect_provider_attempts_total", 'hodeconnect_http_requests_total{status=~"5.."}'):
     valid = f"sum by (outcome) (increase({sample}[5m]))"
     invalid = f"increase((sum by (outcome) ({sample}))[5m:])"
     require(resets_before_aggregation(valid), "Allow per-series increases")

@@ -76,6 +76,27 @@ function versions(dir) {
     throw new Error("Expected a private versions directory");
   return target;
 }
+function verifyCertificate(cert, issuer, key, conf, client) {
+  const start = Date.parse(cert.validFrom),
+    end = Date.parse(cert.validTo);
+  if (
+    !cert.checkPrivateKey(createPrivateKey(protectedFile(key))) ||
+    !cert.checkIssued(issuer) ||
+    !cert.verify(issuer.publicKey) ||
+    end > Date.parse(issuer.validTo) ||
+    cert.ca ||
+    cert.subjectAltName !== "DNS:" + conf.name ||
+    cert.keyUsage?.join(",") !==
+      (client ? "1.3.6.1.5.5.7.3.2" : "1.3.6.1.5.5.7.3.1") ||
+    !(
+      start <= Date.now() &&
+      end > Date.now() + 1800000 &&
+      end - start <= (client ? 86400000 : 8 * 86400000)
+    )
+  )
+    throw new Error("Invalid machine state");
+  return { start, end };
+}
 export async function certificate(dir, mode, send = post) {
   z.enum(["enroll", "renew"]).parse(mode);
   const target = versions(dir);
@@ -141,24 +162,7 @@ export async function certificate(dir, mode, send = post) {
       session,
     );
     const cert = new X509Certificate(answer.data.certificate);
-    const start = Date.parse(cert.validFrom),
-      end = Date.parse(cert.validTo);
-    if (
-      !cert.checkPrivateKey(createPrivateKey(protectedFile(key))) ||
-      !cert.checkIssued(issuer) ||
-      !cert.verify(issuer.publicKey) ||
-      end > Date.parse(issuer.validTo) ||
-      cert.ca ||
-      cert.subjectAltName !== "DNS:" + conf.name ||
-      cert.keyUsage?.join(",") !==
-        (client ? "1.3.6.1.5.5.7.3.2" : "1.3.6.1.5.5.7.3.1") ||
-      !(
-        start <= Date.now() &&
-        end > Date.now() + 1800000 &&
-        end - start <= (client ? 86400000 : 8 * 86400000)
-      )
-    )
-      throw new Error("Invalid machine state");
+    const { start, end } = verifyCertificate(cert, issuer, key, conf, client);
     const save = (name, bytes) =>
       writeFileSync(join(draft, name), bytes, { flag: "wx", mode: 0o400 });
     save("ca.pem", pem);

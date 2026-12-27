@@ -1590,3 +1590,16 @@ details pre {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.skip-main {
+  position: fixed;
+  left: 1rem;
+  top: -6rem;
+  z-index: 1000;
+  padding: 1rem;
+  background: white;
+  color: #152e35;
+}
+.skip-main:focus {
+  top: 1rem;
+}

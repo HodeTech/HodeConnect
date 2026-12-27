@@ -20,7 +20,7 @@
 
 ## Sorun ve karar
 
-Bugün bir ekip göndericiye bağlanmış üç sözleşmeden birini seçip onun metnini değiştirebiliyor. Yeni bir iş olayı, alan veya dil için platform sürümü gerekiyor. İçerik yayımlama, gönderici kimliği, API izni ve maliyet sınıfı birlikte değiştiğinde basit bir çevirinin dahi etkisini tahmin etmek zorlaşıyor. [İnceleme ve etki haritası](../roadmap/phases/04e-messaging/foundation.md) ayrıntıları listeler.
+**Tarihsel bağlam.** Aşağıdaki şema değişiklik öncesindeki akışı gösterir. O dönemde bir ekip göndericiye bağlanmış üç sözleşmeden birini seçip onun metnini değiştirebiliyordu. Yeni bir iş olayı, alan veya dil için platform sürümü gerekiyordu. İçerik yayımlama, gönderici kimliği, API izni ve maliyet sınıfı birlikte değiştiğinde basit bir çevirinin dahi etkisini tahmin etmek zorlaşıyor. [İnceleme ve etki haritası](../roadmap/phases/04e-messaging/foundation.md) ayrıntıları listeler.
 
 ~~~mermaid
 flowchart LR

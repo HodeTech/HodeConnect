@@ -262,6 +262,21 @@ export async function applications(ui, user, controls, navigate, appView) {
     inv = page.inventory;
     wizard(page.items[0], true);
   }
+  function refreshDeadline(now) {
+    const timestamps = [
+      head?.expires,
+      data.preview?.until,
+      ...status.checks.flatMap((x) => [
+        x.deadline,
+        Date.parse(x.completed) + 600000,
+      ]),
+      ...status.keys.map((x) => x.expiresAt),
+      ...status.peers.flatMap((x) => [x.until, x.validity?.expires]),
+    ]
+      .map((x) => (typeof x === "number" ? x : Date.parse(x)))
+      .filter((x) => x > now);
+    return Math.min(now + 30000, ...timestamps);
+  }
   function renderDetails() {
     if (!panel || !status) return renderList();
     const detail = box("stack");
@@ -1057,19 +1072,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       ["connection", t("Bağlantı", "Connection"), checks],
       ["history", t("İşlem geçmişi", "Activity log"), history],
     ];
-    const timestamps = [
-      head?.expires,
-      data.preview?.until,
-      ...status.checks.flatMap((x) => [
-        x.deadline,
-        Date.parse(x.completed) + 600000,
-      ]),
-      ...status.keys.map((x) => x.expiresAt),
-      ...status.peers.flatMap((x) => [x.until, x.validity?.expires]),
-    ]
-      .map((x) => (typeof x === "number" ? x : Date.parse(x)))
-      .filter((x) => x > now);
-    const staleAt = Math.min(now + 30000, ...timestamps);
+    const staleAt = refreshDeadline(now);
     function expireSnapshot() {
       if (Date.now() < staleAt || summary.dataset.stale) return;
       summary.dataset.stale = "1";
@@ -1660,6 +1663,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       form.append(wrap);
       return wrap;
     }
+    let expectedRevision = item?.revision ?? 0;
     async function compareLatest() {
       const page = await command("applicationStatus", {
         search: subject().split("/")[2],
@@ -1688,6 +1692,39 @@ export async function applications(ui, user, controls, navigate, appView) {
               ),
             );
         }
+      const copy = el("textarea");
+      copy.readOnly = true;
+      copy.value = JSON.stringify(s, null, 2);
+      copy.setAttribute("aria-label", t("Taslak JSON", "Draft JSON"));
+      conflict.append(
+        copy,
+        button(t("Taslağı seç", "Select draft"), () => {
+          copy.focus();
+          copy.select();
+        }),
+      );
+      if (
+        remote &&
+        item &&
+        remote.scope === item.scope &&
+        remote.revision > expectedRevision &&
+        remote.phase !== "closed"
+      ) {
+        conflict.append(
+          button(t("Taslağımla devam et", "Keep my draft"), () => {
+            expectedRevision = remote.revision;
+            conflict.remove();
+            step(0);
+            setDirty(true);
+            notice(
+              t(
+                "Taslağı gözden geçirip tekrar kaydedin.",
+                "Review your draft and save again.",
+              ),
+            );
+          }),
+        );
+      }
       conflict.append(
         button(t("Güncel kaydı aç", "Open latest"), () =>
           navigate("controls", false, false, installed ? "overview" : "list"),
@@ -1770,8 +1807,8 @@ export async function applications(ui, user, controls, navigate, appView) {
       await compareLatest();
     }
     let invalidSetup = false;
-    async function save(submit) {
-      if (!form.reportValidity()) return;
+    function readyForSave(submit) {
+      if (!form.reportValidity()) return false;
       if (invalidSetup) {
         step(installed ? 1 : 2);
         form.reportValidity();
@@ -1786,6 +1823,10 @@ export async function applications(ui, user, controls, navigate, appView) {
         step(3);
         return;
       }
+      return true;
+    }
+    async function save(submit) {
+      if (!readyForSave(submit)) return;
       const published = installed
         ? t("Yayın talebi kaydet", "Request publication")
         : t("Kapalı oluştur", "Create closed");
@@ -1806,7 +1847,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         saved = await command("applicationSave", {
           ...change,
           subject: subject(),
-          revision: item?.revision ?? 0,
+          revision: expectedRevision,
           spec: s,
           submit,
         });
@@ -1898,7 +1939,7 @@ export async function applications(ui, user, controls, navigate, appView) {
           }),
         );
       }
-      if (copiesAllowed()) {
+      if (copiesAllowed() || s.copies) {
         const l = el(
           "label",
           t("Birden fazla alıcıya izin ver", "Allow multiple recipients"),
@@ -1908,6 +1949,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         c.checked = s.copies;
         c.onchange = () => {
           s.copies = c.checked;
+          c.disabled = !copiesAllowed();
           setDirty(true);
         };
         l.prepend(c);

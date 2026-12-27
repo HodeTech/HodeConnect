@@ -175,6 +175,27 @@ export function studio(ui, user) {
       setDirty(false);
       notice(t("Kaydedildi · sürüm ", "Saved · revision ") + result.revision);
       await list();
+    } catch (error) {
+      if (op.action === "draft" || ![409, 412].includes(error.status))
+        throw error;
+      await list(undefined, op.key);
+      const alert = el(
+        "p",
+        op.key +
+          " · " +
+          op.contractVersion +
+          " · " +
+          t(
+            "Sürüm değişti. Güncel kaydı inceleyip işlemi yeniden seçin.",
+            "Version changed. Review the current record and choose the action again.",
+          ),
+        "card attention",
+      );
+      alert.setAttribute("role", "alert");
+      alert.tabIndex = -1;
+      panel.prepend(alert);
+      panel.inert = false;
+      alert.focus();
     } finally {
       panel.inert = false;
     }
@@ -442,10 +463,16 @@ export function studio(ui, user) {
           );
         if (x.publishedVersion != null)
           choices.append(
-            button(t("Kapat", "Disable"), () => decision("disable")),
+            button(t("Kapat", "Disable"), () =>
+              decision("disable", x.publishedVersion),
+            ),
           );
         choices.append(
-          button(t("Arşivle", "Archive"), () => decision("archive"), "danger"),
+          button(
+            t("Arşivle", "Archive"),
+            () => decision("archive", x.publishedVersion ?? x.contentVersion),
+            "danger",
+          ),
         );
       }
     }
@@ -1005,6 +1032,12 @@ export function studio(ui, user) {
                   history[0].revision,
               ),
               el("pre", json(current.definition)),
+              button(t("Taslağımla devam et", "Keep my draft"), () => {
+                revision = history[0].revision;
+                out.replaceChildren();
+                setDirty(true);
+                copyDraft();
+              }),
             );
           }),
           button(t("Listeyi yenile", "Reload list"), () => list()),

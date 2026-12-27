@@ -39,7 +39,7 @@ function permissions(role: Role): Record<string, Permissions> {
     return {
       binding: [
         "*",
-        "scope generation digest authority pair epoch revision proposal expires mode monthly identities route identity_context after_stop registry flexible",
+        "scope generation digest authority pair epoch revision proposal expires mode monthly identities route identity_context after_stop registry flexible provider_observed continuity",
       ],
       gate: ["*"],
       control: ["scope action revision credential_id"],
@@ -227,17 +227,31 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
    and a.attname='cancel_requested' and a.attnotnull and a.atttypid='boolean'::regtype and pg_get_expr(d.adbin,d.adrelid)='false')
  and (select count(*)=2 from pg_attribute where attrelid='public.hm_stream'::regclass and not attisdropped
    and attname in ('last_api_at','last_feed_at') and atttypid='timestamptz'::regtype)
- and exists(select from pg_class where oid=to_regclass('public.hm_delivery') and relkind='v'
+ and (select count(*)=3 from pg_class where relnamespace='public'::regnamespace and relname in ('hm_delivery','hm_ledger','hm_usage_message') and relkind='v'
    and reloptions = array['security_barrier=true']
    and relowner=(select nspowner from pg_namespace where nspname='hm_private'))
  and (select count(*)=6 from pg_attribute where attrelid=to_regclass('public.hm_delivery') and not attisdropped
    and ((attname in ('scope','id','state') and atttypid='text'::regtype)
     or (attname in ('accepted','delivered') and atttypid='timestamptz'::regtype)
     or (attname='cancel_requested' and atttypid='boolean'::regtype)))
- and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
+ and not exists(select from pg_namespace n where n.nspname='staff' and (
+    has_schema_privilege(n.oid,'CREATE') or (not $4 and $3 is distinct from 'hm_platform' and has_schema_privilege(n.oid,'USAGE'))
+    or exists(select from pg_class c where c.relnamespace=n.oid and c.relkind in ('r','p','v','m','f') and (not $4 or c.relname<>'install') and
+     (has_any_column_privilege(c.oid,'UPDATE,INSERT,REFERENCES') or has_table_privilege(c.oid,'DELETE,TRUNCATE,TRIGGER')
+      or (has_any_column_privilege(c.oid,'SELECT') and not coalesce($3='hm_platform' and c.relname='requested',false))))))
+ and (select count(*)=4 from pg_trigger t join pg_proc f on f.oid=t.tgfoid
+   where t.tgenabled='O' and (
+   (t.tgrelid='public.hm_binding'::regclass and t.tgname='verify_publication' and t.tgtype=7
+    and f.pronamespace='hm_private'::regnamespace and f.proname='guard_publication')
+   or (t.tgrelid='public.hm_gate'::regclass and t.tgname='order_gate' and t.tgtype=23 and t.tgfoid='public.hm_order_gate()'::regprocedure)
+   or (t.tgrelid='public.hm_control'::regclass and t.tgname='order_control' and t.tgtype=7 and t.tgfoid='public.hm_order_control()'::regprocedure)
+   or (t.tgrelid='public.hm_intake'::regclass and t.tgname='intake_time' and t.tgtype=23 and t.tgfoid='public.hm_intake_time()'::regprocedure)))
+ and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O' and tgtype=27
+    and tgfoid=(select oid from pg_proc where pronamespace='hm_private'::regnamespace and proname='guard_message' and pronargs=0)
+    and (select array_agg(attname::text order by attname) from pg_attribute where attrelid=tgrelid and attnum=any(tgattr))=array['payload','state'])
  and (select count(*)=3 from pg_trigger where tgenabled='O' and (
-   (tgrelid='public.hm_message'::regclass and tgname='guard_delivery' and tgtype=27)
-   or (tgrelid in ('public.hm_asset'::regclass,'public.hm_submission'::regclass) and tgname='guard_cleanup' and tgtype=11)))
+   (tgrelid='public.hm_message'::regclass and tgname='guard_delivery' and tgtype=27 and tgfoid=(select oid from pg_proc where pronamespace='hm_private'::regnamespace and proname='guard_delivery' and pronargs=0))
+   or (tgrelid in ('public.hm_asset'::regclass,'public.hm_submission'::regclass) and tgname='guard_cleanup' and tgtype=11 and tgfoid=(select oid from pg_proc where pronamespace='hm_private'::regnamespace and proname='guard_cleanup' and pronargs=0))))
  and (select count(*)=4 from pg_constraint where convalidated and conrelid in
    ('hm_submission'::regclass,'hm_design'::regclass,'hm_rules'::regclass,'hm_asset'::regclass)
    and conname in ('hm_receipt_shape','hm_definition_shape','hm_rule_shape','hm_asset_key'))
@@ -260,6 +274,7 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
       JSON.stringify(functions),
       grants,
       role === "operator" || role === "combined" ? null : login,
+      role === "combined",
     ],
   );
   return result.rows[0]?.safe === true;

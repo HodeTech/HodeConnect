@@ -199,9 +199,26 @@ for (const [status, description] of Object.entries({
       },
     },
   };
+for (const code of [429, 503])
+  responses[code].headers = {
+    "Retry-After": { required: true, schema: { type: "integer", const: 30 } },
+  };
+responses[200].headers = {
+  "Set-Cookie": {
+    description: "Session rotated or cleared when applicable",
+    schema: { type: "string" },
+  },
+};
 const redirect = {
   responses: {
     303: {
+      headers: {
+        Location: {
+          required: true,
+          schema: { type: "string", format: "uri-reference" },
+        },
+        "Set-Cookie": { required: true, schema: { type: "string" } },
+      },
       description:
         "Continue in the browser. Callback redirects to / on success or /#login-failed after authentication failure.",
     },
@@ -258,7 +275,18 @@ for (const group of schema.properties.command.anyOf) {
       !(action.enum ?? [action.const]).every(templateAction),
   );
   for (const { properties } of group.oneOf) {
-    if (properties.action.const !== "applicationSave") continue;
+    const action = properties.action.const;
+    if (action === "trial" || action === "trialSend")
+      properties.body = { $ref: "#/components/schemas/Submission" };
+    if (action === "designRead" || action === "designWrite") {
+      for (const variant of properties.op.oneOf) {
+        if (variant.properties.definition)
+          variant.properties.definition = {
+            $ref: "#/components/schemas/Design",
+          };
+      }
+    }
+    if (action !== "applicationSave") continue;
     const spec = properties.spec;
     spec.required.push("apiVersion");
     spec.properties.grants.maxItems = 0;
@@ -270,10 +298,14 @@ schema.if.properties.command.properties.action.enum =
   schema.if.properties.command.properties.action.enum.filter(
     (x) => !templateAction(x),
   );
+const { Submission, Design } = JSON.parse(
+  readFileSync("contracts/v2.openapi.json", "utf8"),
+).components.schemas;
 const doc = {
   openapi: "3.1.0",
   info: { title: "HodeConnect private staff", version: "1.2.0" },
   components: {
+    schemas: { Submission, Design },
     securitySchemes: {
       session: { type: "apiKey", in: "cookie", name: "__Host-hc" },
     },
@@ -291,8 +323,17 @@ const doc = {
     "/staff/v1/callback": { get: redirect },
     "/staff/v1/command": {
       post: {
+        description:
+          "Same-origin browser requests only. Use X-CSRF for every action except profile. Limit 40000 UTF-8 bytes, or 552 KiB for designRead/designWrite. Forwarded trial messages and design operations must fit their REST v2 endpoint.",
         security: [{ session: [] }],
         parameters: [
+          {
+            in: "header",
+            name: "Origin",
+            required: true,
+            description: "Exact HTTPS origin of the staff portal",
+            schema: { type: "string", format: "uri" },
+          },
           {
             in: "header",
             name: "X-Staff",

@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import {
   readFileSync,
   existsSync,
+  realpathSync,
+  lstatSync,
+  readdirSync,
   writeFileSync,
   chmodSync,
   rmSync,
 } from "node:fs";
 import { execFileSync, fork } from "node:child_process";
-import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { labURL, verifyLab } from "./upgrade-check.mjs";
+import { basename, dirname, join } from "node:path";
 import { once } from "node:events";
 import { createServer } from "node:https";
 import { Pool } from "pg";
@@ -28,6 +33,16 @@ import {
   digest,
 } from "../dist/src/access/registry.js";
 const dir = dirname(process.env.HC_REGISTRY);
+assert.equal(join(dir, "registry.json"), process.env.HC_REGISTRY);
+assert.match(basename(dir), /^hodeconnect-pilot-[a-zA-Z0-9]{6}$/);
+assert.equal(dirname(realpathSync(dir)), realpathSync(tmpdir()));
+const labStat = lstatSync(dir);
+assert(
+  labStat.isDirectory() &&
+    labStat.uid === process.getuid() &&
+    !(labStat.mode & 0o077),
+);
+assert.deepEqual(readdirSync(dir), []);
 const fixture = JSON.parse(
   readFileSync("contracts/catalog/console.json", "utf8"),
 );
@@ -153,6 +168,22 @@ const pools = [
   "HC_CONTROL_DB",
 ].map((key) => new Pool({ connectionString: process.env[key], max: 20 }));
 const [db, sync, reports, operator] = pools;
+const labDb = new Pool({ connectionString: process.env.HC_DB });
+pools.push(labDb);
+async function confirmLab() {
+  const endpoint = labURL(process.env.HC_DB, "hodeconnect");
+  const logins = [
+    "hc_panel",
+    "hc_sync",
+    "hm_reports",
+    "hm_operator",
+    "hodeconnect",
+  ];
+  for (const [i, pool] of pools.entries()) {
+    labURL(pool.options.connectionString, logins[i], endpoint.port);
+    await verifyLab(pool, process.env.HC_LAB_NONCE, logins[i]);
+  }
+}
 const names = {
   admin: "Ece Deniz",
   backup: "Ali Işık",
@@ -204,13 +235,14 @@ async function update() {
       : {}),
   });
   if (first) {
-    const fixture = new Pool({ connectionString: process.env.HC_DB });
+    const connection = await labDb.connect();
     try {
-      await fixture.query(
+      await verifyLab(connection, process.env.HC_LAB_NONCE, "hodeconnect");
+      await connection.query(
         "update staff.install set readonly=false where readonly",
       );
     } finally {
-      await fixture.end();
+      connection.release(true);
     }
   }
   if (first)
@@ -238,6 +270,7 @@ async function listen(server, port = 0, protocol = "https") {
 }
 const appUI = assets();
 async function run() {
+  await confirmLab();
   await update();
   if (bench) {
     const service = new Service(db, boundary, new Map());
@@ -265,8 +298,7 @@ async function run() {
       }),
     );
     results.sort((a, b) => a - b);
-    const seed = new Pool({ connectionString: process.env.HC_DB });
-    const stream = await seed.connect();
+    const stream = await labDb.connect();
     try {
       await stream.query("begin");
       await stream.query("select set_config('hodeconnect.scope',$1,true)", [
@@ -278,8 +310,7 @@ async function run() {
       );
       await stream.query("commit");
     } finally {
-      stream.release();
-      await seed.end();
+      stream.release(true);
     }
     const panelDb = await db.connect();
     try {
@@ -304,7 +335,7 @@ async function run() {
       );
       await panelDb.query("commit");
     } finally {
-      panelDb.release();
+      panelDb.release(true);
     }
     const work = new Work(
       app,
@@ -356,6 +387,7 @@ async function run() {
     process.env.HC_REGISTRY,
     JSON.stringify(applications.map(({ app }) => app)),
     {
+      flag: "wx",
       mode: 0o600,
     },
   );

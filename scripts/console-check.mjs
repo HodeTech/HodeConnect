@@ -8,6 +8,7 @@ import { chromium } from "playwright-core";
 
 const contract = JSON.parse(readFileSync("contracts/v2.openapi.json", "utf8"));
 // The local console has no asset inspection service.
+const byId = (a, b) => a.localeCompare(b, "en");
 const operations = Object.entries(contract.paths)
   .filter(([path]) => !path.startsWith("/v2/assets"))
   .flatMap(([, route]) =>
@@ -15,7 +16,7 @@ const operations = Object.entries(contract.paths)
       .filter((item) => item["x-hodeconnect-console"])
       .map((item) => item.operationId),
   )
-  .sort();
+  .sort(byId);
 const origin = "http://127.0.0.1:3101";
 const executablePath = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -61,7 +62,7 @@ try {
         await page
           .locator("nav button")
           .evaluateAll((items) => items.map((item) => item.dataset.op))
-      ).sort(),
+      ).sort(byId),
       operations,
     );
     await page.click("#openGuide");

@@ -12,7 +12,7 @@ Uygulama sunucuları için tek sözleşme **REST v2**. [OpenAPI 3.1](../contract
 | `GET /v2/templates`, `GET /v2/templates/{key}/{contractVersion}` | `messages.write`. Yönetilen şablonlar açıksa etkin sözleşmeleri keşfedin |
 | `POST /v2/template-library` | `templates.manage`. Yönetilen şablonlar açıksa [taslak, önizleme ve yayın](integrations/template-library.md#v2-şablon-yönetimi) işlemleri |
 | `POST /v2/assets` | `messages.write` ve `assets: true`. Yerel dosyayı karantinaya alır |
-| `GET /v2/assets/{assetId}` | Aynı kapsam, `messages.write` ve dosya yetkisi gerekir. Yalnız durum, kimlik ve son tarih döner |
+| `GET /v2/assets/{assetId}` | Aynı kapsam, `messages.write` ve `assets: true` gerekir. Yalnız durum, kimlik ve son tarih döner |
 | `POST /v2/messages/validate` | `messages.write`. Aynı gövdeyle `Idempotency-Key` kullanmadan teknik denetim. Kota ve alıcı engellerini sorgulamaz. Rezervasyon veya kabul garantisi sağlamaz |
 | `POST /v2/messages` | `messages.write`. 202 kalıcı kabulü gösterir. Üstteki `id` niyetin `sub_` kimliğidir. Her `recipients` satırında `role`, sıfır tabanlı `index` ve `messageId` saklayın. Durumu `msg_` kimliğiyle okuyun |
 | `POST /v2/submissions/lookup` | `messages.read` ve gövdede `{"key":"34172c01-bcc4-4fd6-b608-04c714fa44a3"}`. Örnekteki değeri kendi tekilleştirme anahtarınızla değiştirin. Kayıp makbuzu okur. 404 geç gelen ilk kabulü dışlamaz |

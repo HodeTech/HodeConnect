@@ -22,6 +22,7 @@ import { rotate } from "./keys.js";
 import { expire, prune } from "./retention.js";
 import {
   claim,
+  legacyBlocked,
   releaseUnsent,
   settle,
   type Position,
@@ -335,6 +336,10 @@ export class Store extends Transactions {
       if (rotated.corrupt) throw new Error("Incomplete payload rotation");
     }
     this.obs?.sweep(app, "assets", counts.assets);
+    // Corrupt groups stay intact for reconciliation. Report after commit so
+    // an orphan cannot roll back the rest of the scope's retention work.
+    if (counts.orphan)
+      throw new Error("Missing submission receipt during retention");
     return { resolved, events: counts.events, messages: counts.messages };
   }
   async fence(app: App, attempt: string) {
@@ -365,10 +370,14 @@ export class Store extends Transactions {
           ).rowCount)
       )
         throw new Problem(403, "forbidden");
-      const r = await findAttempt(t, attempt);
+      const r = await findAttempt(t, attempt, true);
       if (r?.attempt !== attempt || r.state !== "dispatching" || r.released)
         throw new Error("Stale dispatch");
-      if ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
+      if (
+        r.legacy
+          ? await legacyBlocked(t, app, this.vault, r)
+          : (await blocked(t, r.recipient)) || (await safety(t, r.safety_tags))
+      )
         throw new Problem(503, "unavailable");
       const result = await t.db.query(
         `select 1 from hm_message m where m.scope=$1 and m.attempt=$2

@@ -267,6 +267,9 @@ async function prepare(port) {
     await verifyLab(admin, nonce, "postgres");
     await migrate(admin);
     await createRoles(admin);
+    if (process.argv[2] === "test") {
+      await admin.query("create database lease_lab template postgres");
+    }
   } finally {
     await admin.end();
   }
@@ -380,7 +383,8 @@ try {
     };
     if (!demo && !bench && !review)
       env.HC_CONTROL_DB = `postgres://hm_operator:${operatorPassword}@127.0.0.1:${port}/postgres`;
-    if (load || restore || review || bench || keycloak)
+    if (web) env.TMPDIR = tmpdir();
+    if (load || restore || review || bench || web || keycloak)
       env.HC_LAB_NONCE = nonce;
     if (test || messaging)
       env.HC_REPORTS_DB = `postgres://hm_reports:${readerPassword}@127.0.0.1:${port}/postgres`;

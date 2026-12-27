@@ -78,6 +78,32 @@ async function workload() {
   const sink = new Probe();
   await store.ready(app);
   process.send(sample());
+  async function perform(action, count) {
+    for (let i = 0; i < count; i++) {
+      if (mode === "api")
+        await store.submitV2(
+          { app, key: app.credentials[0] },
+          {
+            sender: {
+              profile:
+                id === "0" && action !== "identity"
+                  ? "notification"
+                  : "identity",
+            },
+            to: [{ address: "test@example.org" }],
+            content: { subject: "Ölçüm", text: "Test" },
+          },
+          randomToken(),
+        );
+      else {
+        assert.equal(await dispatch(store, app, sink), true);
+        assert.equal(
+          sink.purpose,
+          action === "identity" || id !== "0" ? "authentication" : "alert",
+        );
+      }
+    }
+  }
   process.on("message", async ({ action, count }) => {
     if (action === "stop") {
       await db.end();
@@ -87,30 +113,7 @@ async function workload() {
     if (action === "poll" && mode === "worker")
       assert.equal(await dispatch(store, app, sink), false);
     if (action === "work" || action === "identity") {
-      for (let i = 0; i < count; i++) {
-        if (mode === "api")
-          await store.submitV2(
-            { app, key: app.credentials[0] },
-            {
-              sender: {
-                profile:
-                  id === "0" && action !== "identity"
-                    ? "notification"
-                    : "identity",
-              },
-              to: [{ address: "test@example.org" }],
-              content: { subject: "Ölçüm", text: "Test" },
-            },
-            randomToken(),
-          );
-        else {
-          assert.equal(await dispatch(store, app, sink), true);
-          assert.equal(
-            sink.purpose,
-            action === "identity" || id !== "0" ? "authentication" : "alert",
-          );
-        }
-      }
+      await perform(action, count);
     }
     process.send(sample());
   });

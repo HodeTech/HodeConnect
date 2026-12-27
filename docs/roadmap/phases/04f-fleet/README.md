@@ -1,6 +1,6 @@
 # M4f · Çoklu uygulama işletimi ve üretim aktivasyonu
 
-27 Aralık 2026 · Sorumlular platform, ürün, UX, operasyon ve finans. [Karar 0020](../../../decisions/0020-product-fleet.md) · [Kabul](../../acceptance.md#m4f) · [Sürüm](../../../../CHANGELOG.md). HC-01…16 aynı numaralı M4f görevlerine karşılık gelir. Durum bu tabloda tutulur.
+27 Aralık 2026 · Sorumlular platform, ürün, UX, operasyon ve finans. [Karar 0020](../../../decisions/0020-product-fleet.md) · [Kabul](../../acceptance.md#m4f) · [Sürüm](../../../../CHANGELOG.md). Durum bu tabloda tutulur.
 
 Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle doğrulama ve her turdaki doğrulanmış düzeltmeler için commit yapılır. Bağımsız kullanıcı kabulü ve canlı erişim ayrı izlenir.
 
@@ -11,19 +11,19 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 | M4f-03 | blocked | Panelde sahiplik, adres, profil, rota, yetkiler, eksikler, sürüm, gönderimsiz doğrulama ve aktivasyon | T88 | [Kurulum ve inceleme](step2.md) |
 | M4f-04 | blocked | Birleşmiş sürüm için bağımsız ürün kararı. Paket, imaj, plan, şema, yedek ve sıra doğrulaması | T89 | [Adım 5](step5.md) |
 | M4f-05 | blocked | Ürün VPN eşleri, özel DNS, güvenlik duvarı ve TCP yönlendirme planı | T90 | [Adım 5](step5.md) |
-| M4f-06 | blocked | Kapsamlı API yetkileri, süreli kasa ve TLS kimlikleri, yenileme, iptal ve geçiş | T91 | [Adım 2](step2.md) |
+| M4f-06 | blocked | Kapsamlı API yetkileri, süreli kasa ve TLS kimlikleri, yenileme, iptal ve geçiş | T91 | [Adım 2 ve yenileme](renewal.md) |
 | M4f-07 | blocked | Stockholm gönderici, DNS, hesap kapasitesi, geçici roller, geri bildirim ve maliyet | T92 | [Kurulum ve yenileme](renewal.md) |
 | M4f-08 | local | Doğrudan içerikte isteğe bağlı tür ve sürüm. Dönem, profil, sınıf, maliyet ve CSV | T93 | [Adım 3](step3.md) |
 | M4f-09 | local | Kalıcı iptal niyeti, yarışlar, belirsizlik, saklama ve olay kurtarma | T94 | [Adım 3](step3.md) |
 | M4f-10 | blocked | İsteğe bağlı tek alıcılı abonelik başlıkları ve taşıma yeteneği | T95 | [Adım 3](step3.md) |
 | M4f-11 | local | Yetkili kanıt sorgusu, sağlayıcı kabulü ve teslim zamanları | T96 | [Adım 3](step3.md) |
 | M4f-12 | local | İsteğe bağlı profil ve tür kotaları, ortak sağlayıcı kapasitesi ve öncelik | T97 | [Adım 4](step4.md) |
-| M4f-13 | blocked | Uygulama sağlık ekranı, kullanım ve maliyet, kuyruk, süreler ve alarm kanıtı | T98 | [Adım 4](step4.md) |
+| M4f-13 | blocked | Uygulama sağlık ekranı, kullanım ve maliyet, kuyruk, süreler ve alarm kanıtı | T98 | [Adım 4 ve alarm](renewal.md) |
 | M4f-14 | blocked | Saklama, el ile yedek, geri yükleme, kasa ve olay nesli geçişi | T99 | [Adım 5](step5.md) |
 | M4f-15 | blocked | Çoklu tüketici, katı yanıt, hata yalıtımı, 24 saat yük ve bağımsız deneme | T100 | [Adım 6](step6.md) |
-| M4f-16 | local | Genel entegrasyon rehberi, API örnekleri, kurtarma, uyumluluk ve kabul | T101 | [Adım 6](step6.md) |
+| M4f-16 | local | Genel entegrasyon rehberi, API örnekleri, kurtarma, uyumluluk ve kabul | T101 | [İnceleme ve Adım 6](review-7.md) |
 
-**M4f-06 ve 07 · Son kabul incelemesi.** [Adım 7 ve incelemeler](renewal.md) yalnız güncel imzalı sağlayıcı kaydının aynı kimlik ve haklarla devrini ve [iki süreçte izlenmesini](../../../runbooks/observability.md#bindingexpiring) kapsar.
+**M4f-06, 07 ve 13 · Son kabul incelemesi.** [Adım 7 ve incelemeler](renewal.md) yalnız güncel imzalı sağlayıcı kaydının aynı kimlik ve haklarla devrini ve [iki süreçte izlenmesini](../../../runbooks/observability.md#bindingexpiring) kapsar.
 
 ## Üretime geçmeden önce
 

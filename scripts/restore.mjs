@@ -36,6 +36,10 @@ const grants = `
 grant select(scope,sequence,floor,key_check,catalog_generation,catalog_digest,payload_version,safety) on hm_stream to hm_restore_reader;
 grant select(version,verifier) on hm_key to hm_restore_reader;
 grant select(id,state,revision,payload_version,due,deadline) on hm_message to hm_restore_reader;
+create view public.rehearsal_keys with (security_barrier=true) as
+ select payload_version as version from hm_message where scope=current_setting('hodeconnect.scope',true) and payload is not null
+ union select version from hm_asset where scope=current_setting('hodeconnect.scope',true);
+grant select on public.rehearsal_keys to hm_restore_reader;
 grant select(sequence) on hm_event to hm_restore_reader;
 grant select(scope,generation,after_stop) on hm_binding to hm_restore_reader;
 grant select(scope,revision,action,actor,recorded,ticket,credential_id) on hm_control to hm_restore_reader;
@@ -64,10 +68,12 @@ async function observe(pool, s, vault, id, tags = []) {
     );
     assert(stream && stream.key_check === vault.tag(s, "key-check", "v1"));
     assert.equal(stream.safety, true);
+    const isolated =
+      (await db.query("select current_user as login")).rows[0].login ===
+      "hm_restore_reader";
     const { rows: keys } = await db.query(
       `select needed.version,k.verifier from
-        (select $1::int version union select payload_version from hm_message
-         where state in ('scheduled','queued','retry_wait','dispatching')) needed
+        (select $1::int version union ${isolated ? "select version from public.rehearsal_keys" : "select payload_version from hm_message where payload is not null union select version from hm_asset"}) needed
         left join hm_key k using(version) where needed.version>0 order by needed.version`,
       [stream.payload_version],
     );
@@ -1036,7 +1042,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
       "psql",
       ["-X", "-v", "ON_ERROR_STOP=1", "-d", "hm_restore"],
       Buffer.from(`
-      revoke execute on all functions in schema public from public;
+      revoke execute on all functions in schema public,hm_private from public;
       ${grants}
       alter database hm_restore set default_transaction_read_only=on;`),
     );
@@ -1112,7 +1118,7 @@ export async function restoreDrill({ container, admin, env, signal }) {
         (has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES') or has_table_privilege(oid,'DELETE,TRUNCATE,TRIGGER'))) as no_writes,
       not has_any_column_privilege('hm_message','UPDATE,INSERT') and not has_table_privilege('hm_message','DELETE,TRUNCATE') as read_only,
       (select bool_and(not has_database_privilege(login,current_database(),'CONNECT'))
-        from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform','hm_reports']) login) as services_blocked`);
+        from unnest(array['hodeconnect','hm_operator','hm_api','hm_worker','hm_inbox','hm_platform','hm_reports','hm_migrator']) login) as services_blocked`);
     assert(Object.values(target).every((value) => value === true));
     await checkRestoredRoles(restoredAdmin);
     phase = "v2 receipt and encrypted queue";

@@ -295,10 +295,7 @@ export async function usage(ui, user) {
       );
       return false;
     }
-    if (
-      variant.value.trim() &&
-      !/^[1-9][0-9]{0,8}$/.test(variant.value.trim())
-    ) {
+    if (variant.value.trim() && !/^[1-9]\d{0,8}$/.test(variant.value.trim())) {
       ui.invalidField(
         variant,
         t(
@@ -728,7 +725,11 @@ export async function usage(ui, user) {
   }
   function appendExport(data, q, metrics, actions) {
     const download = button(t("CSV indir", "Download CSV"), async () => {
-      const current = await command("usage", { ...q, export: true });
+      const current = await command("usage", {
+        ...q,
+        compare: false,
+        export: true,
+      });
       if (!download.isConnected || !changed.hidden) return;
       if (
         current.partial ||
@@ -754,7 +755,7 @@ export async function usage(ui, user) {
           interval: q.interval,
           asOf: current.asOf,
           revision: current.revision,
-          filters: JSON.stringify(q),
+          filters: JSON.stringify({ ...q, compare: false }),
           totals: JSON.stringify(current.total),
           zone: q.zone,
           mode: x.mode,
@@ -960,6 +961,7 @@ function quotaForm(ui, data, load, zone) {
       notice(t("Ek koşullar geçersiz.", "Invalid conditions."), true);
       return;
     }
+    const directFilter = scope.value === "direct" ? { direct: true } : {};
     const modeFilter =
       scope.value === "classified"
         ? {
@@ -969,9 +971,7 @@ function quotaForm(ui, data, load, zone) {
               ...(version.value && { version: version.value }),
             },
           }
-        : scope.value === "direct"
-          ? { direct: true }
-          : {};
+        : directFilter;
     return {
       ...extra,
       id: id.value,
@@ -1178,7 +1178,8 @@ function quotaForm(ui, data, load, zone) {
           mode.value = u;
           profile.value = s ?? "";
           const fallbackScope = d ? "direct" : "all";
-          scope.value = c ? "classified" : k ? "template" : fallbackScope;
+          const baseScope = k ? "template" : fallbackScope;
+          scope.value = c ? "classified" : baseScope;
           notification.value = c?.key ?? "";
           version.value = c?.version ?? "";
           key.value = k ?? "";

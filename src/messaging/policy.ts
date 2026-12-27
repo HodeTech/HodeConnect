@@ -1,4 +1,4 @@
-import { activeAt, rules } from "./quota.js";
+import { activeAt, storedRules } from "./quota.js";
 import { Problem } from "../messages/model.js";
 import { scope, type App, type Caller } from "../access/registry.js";
 import { binding, specFor } from "../access/binding.js";
@@ -66,6 +66,17 @@ export function oneClickOriginsFor(app: App) {
   )
     return app.route.oneClickOrigins;
 }
+function senderCapabilities(v: ReturnType<typeof access>) {
+  return {
+    content: v.managed ? ["direct", "template"] : ["direct"],
+    senders: v.senders.map(({ transport: _transport, reply, ...s }) => ({
+      ...s,
+      replyProfiles: Object.keys(reply ?? {}),
+    })),
+    ...(v.defaultProfile ? { defaultProfile: v.defaultProfile } : {}),
+    ...(v.defaultAddress ? { defaultAddress: v.defaultAddress } : {}),
+  };
+}
 export async function describeV2(t: Tx, c: Caller) {
   const v = access(c);
   const spec = specFor(c.app);
@@ -78,11 +89,10 @@ export async function describeV2(t: Tx, c: Caller) {
       [t.s],
     )
   ).rows[0];
-  const active = rules
-    .parse(r?.rules ?? [])
-    .filter((rule) => activeAt(rule, t.now));
+  const active = storedRules(r?.rules ?? []).filter((rule) =>
+    activeAt(rule, t.now),
+  );
   const oneClickOrigins = write && oneClickOriginsFor(c.app);
-  const availableContent = v.managed ? ["direct", "template"] : ["direct"];
   const passive = active.length ? "warn" : "off";
   return {
     apiVersion: 2,
@@ -90,15 +100,7 @@ export async function describeV2(t: Tx, c: Caller) {
     rights: [...new Set(c.key.scopes)],
     credentialExpiresAt: c.key.expiresAt,
     policyRevision: v.revision,
-    content: write ? availableContent : [],
-    senders: write
-      ? v.senders.map(({ transport: _transport, reply, ...s }) => ({
-          ...s,
-          replyProfiles: Object.keys(reply ?? {}),
-        }))
-      : [],
-    ...(write && v.defaultProfile ? { defaultProfile: v.defaultProfile } : {}),
-    ...(write && v.defaultAddress ? { defaultAddress: v.defaultAddress } : {}),
+    ...(write ? senderCapabilities(v) : { content: [], senders: [] }),
     validitySeconds: v.validitySeconds,
     copies: !!write && copies(c.app),
     assets: !!write && !!v.assets,

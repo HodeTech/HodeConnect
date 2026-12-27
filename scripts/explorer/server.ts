@@ -9,8 +9,6 @@ import { consoleFiles } from "./contract.js";
 import { accepts, formats } from "./steps.js";
 import { digest, registry, scope } from "../../src/access/registry.js";
 
-const max = 32768;
-
 // Never inject the server-side application token into
 // HTML, accept a target URL from the browser or follow an upstream redirect.
 export function allowed(method: string, path: string) {
@@ -33,7 +31,7 @@ export function allowed(method: string, path: string) {
       /^\/v2\/messages\/msg_[A-Za-z0-9_-]{16,64}\/cancel$/.test(path))
   );
 }
-async function payload(req: IncomingMessage) {
+async function payload(req: IncomingMessage, max: number) {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const part of req.iterator({ destroyOnReturn: false })) {
@@ -209,9 +207,10 @@ export function createExplorer(
       const format = req.headers["content-type"];
       if (!format || !formats.includes(format))
         return stop(415, "unsupported_media");
+      const max = path === "/v2/template-library" ? 544 * 1024 : 32768;
       if (Number(req.headers["content-length"]) > max)
         return stop(413, "oversized");
-      body = await payload(req);
+      body = await payload(req, max);
       if (!body) return stop(413, "oversized");
       headers["content-type"] = format;
       const intent = req.headers["idempotency-key"];
