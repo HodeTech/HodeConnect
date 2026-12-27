@@ -4,6 +4,8 @@
 
 ### 27 December 2026 · M5 portability
 
+- M5-03 · The [portal rehearsal](scripts/portal-check.mjs) now waits for the console to complete v2 discovery before using the example request.
+
 - M5-01…03 · [Provider management](docs/runbooks/zoho.md) adds a signed optional Zoho connection, application defaults, profile and address rules, a fixed-recipient test before cutover, separate usage and estimated spend, holds and reviewed rollback. [Service 015](docs/engineering/delivery.md#m5--service-015-and-staff-004) requires a stopped upgrade and refreshed grants. The [staff API](contracts/staff.openapi.json) adds four commands. REST v2 is unchanged. No live activation or delivery approval.
 
 - M5-01 · Pin Zoho email requests to the approved EU or US endpoint, with no cross-region retries. The [runbook](docs/runbooks/zoho.md) covers DNS verification and recovery. No live route or product API change.

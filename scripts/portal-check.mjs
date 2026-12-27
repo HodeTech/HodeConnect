@@ -798,6 +798,8 @@ async function run() {
     const consolePage = await browser.newPage();
     consolePage.setDefaultTimeout(6000);
     await consolePage.goto(consoleOrigin);
+    // The menu is built before discovery finishes loading the request body.
+    await consolePage.waitForSelector("#run:enabled");
     await consolePage.click('[data-op="submit"]');
     const typed = JSON.parse(await consolePage.inputValue("#json"));
     typed.classification = { key: "report", version: "2" };

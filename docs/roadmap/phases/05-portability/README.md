@@ -10,7 +10,7 @@
 | M5-02 | blocked | Sağlayıcıdan gelen olayları doğrula, alıcı ve denemeyle eşleştir. Yinelenen, erken, gecikmiş ve karışık toplu olayları ayır. Eksik kanıtı, kuyruk yaşını, anahtar devrini ve geri bildirim kesintisini sına. | T08, T10, T15, T103 | [İmzalı olaylar](implementation.md) |
 | M5-03 | blocked | Panelde sağlayıcı ekleme, bağlantı ve teslimat denemesi, uygulama varsayılanı, profil ve adres istisnaları, maliyet ve teslim oranlarını yönet. Yeni niyetlerin kontrollü geçişini, eski rota kanıtlarını, maliyet uzlaştırmasını ve ters yönde geçişi doğrula. | T06, T18, T19, T92, T104 | [Rota ve geçiş](implementation.md) |
 
-**Yerel kapsam tamamlandı.** Üç görev için dış kabul bekleniyor. [İki adım ve kanıtlar](implementation.md) · [İşletim](../../../runbooks/zoho.md)
+**Yerel kapsam tamamlandı.** Üç görev için dış kabul bekleniyor. [Uygulama ve kanıtlar](implementation.md) · [Yönetici adımları](../../../runbooks/staff.md#profil-rotasını-karşılaştırma) · [İşletim](../../../runbooks/zoho.md)
 
 ## Tasarım ve inceleme sonucu
 
