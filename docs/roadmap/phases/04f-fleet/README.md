@@ -25,6 +25,8 @@ Her teslimde uygulama ve testten sonra commit, iki ayrı yeni inceleme ekibiyle 
 
 **M4f-06, 07 ve 13 · Son kabul incelemesi.** [Adım 7 ve incelemeler](renewal.md) yalnız güncel imzalı sağlayıcı kaydının aynı kimlik ve haklarla devrini ve [iki süreçte izlenmesini](../../../runbooks/observability.md#bindingexpiring) kapsar.
 
+**M4f-05, 15 ve 16 · PR 7 takibi.** [Ağ şablonları, komut yanıtları ve iki tüketicinin sözleşme kontrolü](review-7.md).
+
 ## Üretime geçmeden önce
 
 27 Aralık 2026 · Yedi geliştirme adımı, her birinde iki bağımsız inceleme turu. Altı görev yerel ölçütlerini karşıladı. Diğer on görevde kod ve prova var. Aşağıdaki doğrulamalar olmadan üretim kabulü verilemez.

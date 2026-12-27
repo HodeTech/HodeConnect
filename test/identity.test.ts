@@ -10,7 +10,7 @@ import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { synchronize, reconcile } from "../src/staff/sync.js";
 import { archive as exportArchive } from "../src/staff/archive.js";
 import { verifyStaff } from "../src/staff/permissions.js";
-import { Service } from "../src/staff/service.js";
+import { CheckedService as Service } from "./staff-wire.js";
 import { login } from "../src/staff/session.js";
 import { provider, Identity } from "../src/staff/oidc.js";
 import { Denied } from "../src/staff/common.js";
@@ -116,6 +116,7 @@ async function authenticate(pool: Pool) {
   return session;
 }
 test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and replicas", async (t) => {
+  t.after(() => assert.deepEqual([...Service.failures], []));
   const pool = (name: string) =>
     new Pool({ connectionString: process.env[name], max: 20 });
   const p = pool("HC_PANEL_DB"),
@@ -209,6 +210,13 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     two = new Service(second, b, work);
   const read = async (token: string, command: object, service = one) =>
     (await service.execute(token, { scope, command })).body as any;
+  const events = await read(admin, { action: "audit" });
+  const initialGrants = events.items.filter((row: { action: string }) =>
+    row.action.startsWith("bootstrap_"),
+  );
+  assert.equal(initialGrants.length, 3);
+  for (const row of initialGrants)
+    assert.equal(row.details.generation, generation);
   const subject = "hodetech/sample/worker/development";
   const save = {
     action: "applicationSave",

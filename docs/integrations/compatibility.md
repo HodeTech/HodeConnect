@@ -4,6 +4,17 @@ Bu denetimleri yeni kurulumda, istemci veya [sözleşme](../../contracts/v2.open
 
 ## 1. İki tarafın sürümünü sabitleyin
 
+Kaynak revizyonu ve ürün sözleşmesinin SHA-256 özeti ayrı değerlerdir. Ürün hesabı için yalnız [REST v2](../../contracts/v2.openapi.json) dosyasını kullanın. Özel personel sözleşmesi panel içindir. Sürüm etiketi aynı kalsa bile alan kuralları değişebilir. HodeConnect deposunda incelenmiş adayın tam Git kimliğini `ADAY` değişkenine atayın. Dosyanın kaydedilmiş baytlarını, arşiv doğrulayan projelerde ayrıca arşivin kendisini ölçün.
+
+```bash
+set -euo pipefail
+test "$(git rev-parse --verify "${ADAY:?}^{commit}")" = "$ADAY"
+git show "$ADAY:contracts/v2.openapi.json" | openssl dgst -sha256
+git archive --format=tar "$ADAY" | openssl dgst -sha256
+```
+
+Beklenen değerleri ayrı incelemede onaylayın. Testin bunları çalışırken güncellemesine izin vermeyin. Arşiv özeti seçilen dosyalara, arşivleme seçeneklerine ve Git sürümüne bağlıdır. Tüm kaynak için ölçülen değeri alt dizin arşivine uygulamayın. Birleşme farklı bir commit ürettiyse revizyonu, özetleri ve eşleşme testini yeniden doğrulayın. Eski sabitlemeye dönüldüğünde çalışma ortamının o sürümle uyumunu da sınayın.
+
 Ürün deposunda denenen HodeConnect kaynak revizyonunu ve OpenAPI özetini kaydedin. Her iki depoyu temiz, ayrı çalışma dizinlerinde ve doğrulanmış bağımlılıklarla derleyin. Sabit bir servis imajı kullanıyorsanız imaj özetini de kaydedin. Ürünün olağan testinde beklenen sürüm ile çalışan sürüm farklıysa testi durdurun. Aday yükseltmesinde sadece deneme kopyasının sürümünü bilinçli değiştirin. Önceki ve yeni sonuçları karşılaştırın.
 
 HodeConnect deposunda [yerel kurulumdan](../engineering/delivery.md) sonra `pnpm verify` çalıştırın. [İki kapsamlı test](../../test/messaging.test.ts), [sözleşme testi](../../test/v2contract.test.ts) ve referans istemci gerçek ürünün kabul testinin bir kısmını karşılar. Ürün kendi kuyruğundan gerçek istemcisini çağırmalı. Metni, HTML'yi, adres eşlemesini ve olayla kapanışı sentetik posta kutusunda kontrol edin. Sağlayıcı oturumu veya canlı adres kullanmayın.

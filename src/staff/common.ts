@@ -50,6 +50,7 @@ export async function audit(
     prior,
     revision,
     details,
+    bootstrapGeneration,
   }: {
     action: string;
     target: string;
@@ -59,10 +60,11 @@ export async function audit(
     prior?: number | string | undefined;
     revision?: number | string | undefined;
     details?: Record<string, unknown>;
+    bootstrapGeneration?: string;
   },
 ) {
   await db.query(
-    "insert into event(actor,role,scope,action,target,reason,operation,outcome,prior,revision,details) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11::jsonb,'{}') || jsonb_build_object('generation',(select generation from install)))",
+    "insert into event(actor,role,scope,action,target,reason,operation,outcome,prior,revision,details) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11::jsonb,'{}') || jsonb_build_object('generation',coalesce((select generation from install),$12::uuid)))",
     [
       actor.person,
       actor.role,
@@ -75,6 +77,7 @@ export async function audit(
       prior,
       revision,
       details,
+      bootstrapGeneration,
     ],
   );
 }

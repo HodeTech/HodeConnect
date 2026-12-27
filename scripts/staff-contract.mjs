@@ -1,5 +1,6 @@
 import { writeFileSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { staffResponses } from "./staff-responses.mjs";
 import { z } from "zod";
 import { templateAction } from "../dist/src/platform/plan.js";
 import { envelope } from "../dist/src/staff/service.js";
@@ -94,6 +95,7 @@ const examples = Object.fromEntries(
       },
     },
     { action: "profile" },
+    { action: "extend" },
     { action: "members", status: "all", search: "" },
     { action: "approvals" },
     { action: "audit" },
@@ -139,7 +141,7 @@ const examples = Object.fromEntries(
         command,
         ...("confirm" in command ||
         "target" in command ||
-        command.action === "switch"
+        ["switch", "extend"].includes(command.action)
           ? {
               operation:
                 operation.slice(0, -2) + i.toString(16).padStart(2, "0"),
@@ -155,11 +157,33 @@ for (const name of ["accept", "decline"])
   };
 const responses = {
   200: {
-    description: "Profile, page, session, action or operation result",
+    description:
+      "Use command.action to select x-command-responses. A repeated operation can return a compact receipt or its stored state. A 200 response alone does not imply application.",
     content: {
       "application/json": {
-        schema: { type: "object" },
-        example: { state: "approved", revision: 1, id: target },
+        examples: {
+          request: {
+            value: {
+              state: "approved",
+              revision: 1,
+              id: target,
+              membership: 0,
+              previous: null,
+              role: "support",
+            },
+          },
+          extend: { value: { state: "applied" } },
+          result: { value: { state: "pending", result: null } },
+          trialSend: {
+            value: {
+              id: "sub_" + "b".repeat(24),
+              recipients: [{ messageId: "msg_" + "a".repeat(24) }],
+            },
+          },
+          applicationSave: {
+            value: { phase: "draft", revision: 1, digest: "a".repeat(64) },
+          },
+        },
       },
     },
   },
@@ -298,14 +322,15 @@ schema.if.properties.command.properties.action.enum =
   schema.if.properties.command.properties.action.enum.filter(
     (x) => !templateAction(x),
   );
-const { Submission, Design } = JSON.parse(
-  readFileSync("contracts/v2.openapi.json", "utf8"),
-).components.schemas;
+const product = JSON.parse(readFileSync("contracts/v2.openapi.json", "utf8"));
+const { schemas, byAction, success } = staffResponses(product, schema);
+responses[200].content["application/json"].schema = success;
+responses[200]["x-command-responses"] = byAction;
 const doc = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect private staff", version: "1.2.0" },
+  info: { title: "HodeConnect private staff", version: "1.3.0" },
   components: {
-    schemas: { Submission, Design },
+    schemas,
     securitySchemes: {
       session: { type: "apiKey", in: "cookie", name: "__Host-hc" },
     },
@@ -315,6 +340,7 @@ const doc = {
       get: {
         responses: {
           ...redirect.responses,
+          403: responses[403],
           429: responses[429],
           503: responses[503],
         },

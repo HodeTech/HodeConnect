@@ -549,12 +549,16 @@ async function run() {
   assert.notEqual(origin, providerOrigin);
   redirect = origin + "/staff/v1/callback";
   const identity = new Identity(db, boundary, config, redirect);
+  const PortalService =
+    process.argv[2] === "portal-check"
+      ? (await import("../dist/test/staff-wire.js")).CheckedService
+      : Service;
   const replica = () =>
     panel(
       tls,
       origin,
       handler,
-      new Service(db, boundary, services),
+      new PortalService(db, boundary, services),
       appUI,
     ).listeners("request")[0];
   const handlers = [replica(), replica()];
@@ -1579,6 +1583,7 @@ async function run() {
         .waitFor();
       await owner.close();
     }
+    assert.deepEqual([...PortalService.failures], []);
     assert.deepEqual(errors, []);
     console.log(
       "Two handlers, HTTPS OIDC, invitation, approval, session revocation, six roles and TR/EN passed",

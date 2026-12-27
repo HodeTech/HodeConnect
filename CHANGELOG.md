@@ -4,6 +4,8 @@
 
 ### 27 December 2026 · M4f
 
+- M4f-05, 15, 16 · [Verify Linux host templates and two pinned consumers](docs/roadmap/phases/04f-fleet/review-7.md#komutlar-ve-istemci-kabulü). Document all 35 private command responses, check serialized results and record the directory generation for initial staff grants. Product REST v2 is unchanged by this follow-up.
+
 - M4f-06, M4f-16 · Exercise live local TLS rotation and verify console metadata, template permissions and intent reuse in [the PR 7 checks](docs/roadmap/phases/04f-fleet/review-7.md).
 
 - M4f-01…16 · [PR 7 follow-up](docs/roadmap/phases/04f-fleet/review-7.md) verifies signed v2 admission and renewal, tightens publication, delivery and recovery checks, aligns REST and staff contracts, supports larger studio designs and preserves edits on conflicts. Review the pre-release 012/013 and network plan changes before applying. No production activation.

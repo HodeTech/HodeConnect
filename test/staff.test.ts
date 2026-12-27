@@ -1,3 +1,4 @@
+import { responseFor } from "./staff-wire.js";
 import { Pool } from "pg";
 import assert from "node:assert/strict";
 import { test, after } from "node:test";
@@ -143,6 +144,7 @@ test("M4b-02 | one cohort, duplicate evidence, distinct clocks and later complai
   await store.feedback(app, event);
   await store.feedback(app, event);
   const data = await read(reader, app, { days: 7 });
+  assert.ok(responseFor("report")(JSON.parse(JSON.stringify(data))));
   assert("summary" in data);
   assert.equal(data.summary.admitted, 1);
   assert.equal(data.summary.complaints, 1);
@@ -171,6 +173,7 @@ test("M4b-02 | one cohort, duplicate evidence, distinct clocks and later complai
   }
   assert.equal(data.costs[0]!.attempts, 1);
   const timeline = await read(reader, app, { days: 1, id: m.id });
+  assert.ok(responseFor("find")(JSON.parse(JSON.stringify(timeline))));
   assert("timeline" in timeline);
   assert.equal(timeline.timeline.length, 2);
   assert(
@@ -179,6 +182,7 @@ test("M4b-02 | one cohort, duplicate evidence, distinct clocks and later complai
   );
   assert(!JSON.stringify(timeline).includes("example.org"));
   const finance = await read(reader, app, { days: 7, finance: true });
+  assert.ok(responseFor("report")(JSON.parse(JSON.stringify(finance))));
   assert(!("summary" in finance));
   assert(!JSON.stringify(finance).includes(m.id));
   const foreign = { ...app, organization: "foreign" };

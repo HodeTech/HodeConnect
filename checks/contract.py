@@ -216,9 +216,27 @@ staff_validator = validators.extend(Draft202012Validator, {"pattern": staff_patt
 requests = staff_validator({"components": staff["components"], **payload["schema"]}, format_checker=FormatChecker())
 for example in payload["examples"].values():
     requests.validate(example["value"])
-for response in command["responses"].values():
-    media = response["content"][JSON_MEDIA]
-    Draft202012Validator(media["schema"]).validate(media["example"])
+success = command["responses"]["200"]
+by_action = success["x-command-responses"]
+actions = {example["value"]["command"]["action"] for example in payload["examples"].values()}
+if actions != set(by_action):
+    raise ValueError("Each staff command needs a request example and a named response")
+
+
+def staff_response(schema):
+    return staff_validator({"components": staff["components"], **schema}, format_checker=FormatChecker())
+
+
+media = success["content"][JSON_MEDIA]
+if media["schema"]["anyOf"] != list(by_action.values()):
+    raise ValueError("Staff response union and action map disagree")
+for name, example in media["examples"].items():
+    staff_response(by_action[name]).validate(example["value"])
+    staff_response(media["schema"]).validate(example["value"])
+for status, response in command["responses"].items():
+    if status != "200":
+        media = response["content"][JSON_MEDIA]
+        staff_response(media["schema"]).validate(media["example"])
 
 if library["info"]["version"] != spec["info"]["version"]:
     raise ValueError("Template library release metadata disagree")

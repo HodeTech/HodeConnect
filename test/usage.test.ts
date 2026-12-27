@@ -1,3 +1,4 @@
+import { responseFor } from "./staff-wire.js";
 import { after, test } from "node:test";
 import { readFileSync } from "node:fs";
 import { Pool } from "pg";
@@ -153,8 +154,16 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     { trial: trialToken },
   );
   assert.equal((await work.studioAccess()).testing, true);
-  const run = (c: unknown, role = "admin") =>
-    work.run(command.parse(c), role, "operator-1");
+  const run = async (c: unknown, role = "admin") => {
+    const cmd = command.parse(c);
+    const result = await work.run(cmd, role, "operator-1");
+    const validate = responseFor(cmd.action);
+    assert.ok(
+      validate(JSON.parse(JSON.stringify(result))),
+      cmd.action + " " + validate.errors?.[0]?.instancePath,
+    );
+    return result;
+  };
   const q = {
     action: "usage",
     interval: "day",
