@@ -1,3 +1,4 @@
+import { origins } from "../delivery/unsubscribe.js";
 import {
   settings,
   assertSettings,
@@ -39,7 +40,6 @@ const aliases = (mail: typeof address) => {
     .strictObject({ accounts: choices, alerts: choices, billing: choices })
     .optional();
 };
-import { origins } from "../delivery/unsubscribe.js";
 const channel = z.discriminatedUnion("type", [
   z.strictObject({ ...canary, ...ses }),
   z.strictObject({

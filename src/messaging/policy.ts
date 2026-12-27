@@ -54,6 +54,18 @@ export function choose(
     throw new Problem(422, "sender_unavailable", "/sender");
   return found[0]!;
 }
+// A connection probe can read capabilities before provider qualification.
+// Configured origins alone confer no live delivery capability.
+export function oneClickOriginsFor(app: App) {
+  if (app.route.type === "sink") return app.route.oneClickOrigins;
+  const policy = binding(app)?.policy;
+  if (
+    app.route.type === "ses-production" &&
+    policy?.mode === "active" &&
+    policy.provider?.oneClickVerified
+  )
+    return app.route.oneClickOrigins;
+}
 export async function describeV2(t: Tx, c: Caller) {
   const v = access(c);
   const spec = specFor(c.app);
@@ -69,6 +81,7 @@ export async function describeV2(t: Tx, c: Caller) {
   const active = rules
     .parse(r?.rules ?? [])
     .filter((rule) => activeAt(rule, t.now));
+  const oneClickOrigins = write && oneClickOriginsFor(c.app);
   const availableContent = v.managed ? ["direct", "template"] : ["direct"];
   const passive = active.length ? "warn" : "off";
   return {
@@ -92,11 +105,7 @@ export async function describeV2(t: Tx, c: Caller) {
     schedule: !!write && v.schedule,
     ...(write &&
       v.classifications?.length && { classifications: v.classifications }),
-    ...(write &&
-      "oneClickOrigins" in c.app.route &&
-      c.app.route.oneClickOrigins && {
-        oneClickOrigins: c.app.route.oneClickOrigins,
-      }),
+    ...(oneClickOrigins && { oneClickOrigins }),
     retentionDays,
     quota: {
       revision: r?.revision ?? 0,

@@ -370,9 +370,9 @@
     },
     "cancelSubmission": {
       "summary": "Gönderimi iptal et",
-      "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller.",
+      "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller. Aktarım sürüyorsa iptal isteği kaydedilir. Her alıcı için sonucu izleyin.",
       "x-hodeconnect-console": {
-        "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller.",
+        "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller. Aktarım sürüyorsa iptal isteği kaydedilir. Her alıcı için sonucu izleyin.",
         "permission": "messages.cancel",
         "fields": {
           "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
@@ -412,9 +412,9 @@
     },
     "cancel": {
       "summary": "Alıcıyı iptal et",
-      "description": "Yalnız seçili mesajın bekleyen teslimatını durdurur. Aktarılmış ileti geri çağrılamaz.",
+      "description": "Bekleyen teslimatı durdurur. Aktarım sırasında 409 dönebilir. İptal talebinin kaydedildiğini Teslimat kanıtı ile kontrol edin. Yalnız cancelled kesin iptaldir.",
       "x-hodeconnect-console": {
-        "hint": "Yalnız seçili mesajın bekleyen teslimatını durdurur. Aktarılmış ileti geri çağrılamaz.",
+        "hint": "Bekleyen teslimatı durdurur. Aktarım sırasında 409 dönebilir. İptal talebinin kaydedildiğini Teslimat kanıtı ile kontrol edin. Yalnız cancelled kesin iptaldir.",
         "permission": "messages.cancel",
         "fields": {
           "id": "id"

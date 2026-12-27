@@ -14,8 +14,9 @@ function canonical(value: string, originOnly = false) {
       !u.username &&
       !u.password &&
       !u.port &&
-      u.hostname.includes(".") &&
-      !u.hostname.endsWith(".")
+      /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(
+        u.hostname,
+      )
     );
   } catch {
     return false;

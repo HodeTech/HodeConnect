@@ -21,3 +21,5 @@ Yetkili kanıt sorgusu, sağlayıcı kabulü ve teslim zamanları. Varsayılan y
 Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. Üretim yayını için yetki vermez.
 
 [İstek](../../../../src/messaging/submission.ts), [teslimat](../../../../src/storage/store.ts) ve [MIME](../../../../src/delivery/ses/copies.ts) [API örneğiyle](../../../integrations/v2.md) ve [saklama rehberiyle](../../../integrations/operations.md) birlikte değişti. [Şema 013](../../../../db/013.sql) üzerinde [yarışlar ve MIME](../../../../test/messaging.test.ts) ile [imleç ilerlemesi](../../../../test/v2contract.test.ts) sentetik olarak sınanır. Önceki sürümün iptal niyetini görmeden çalışmasını engelle. Yayını durdur ve uyumlu ileri düzeltme uygula. Canlı imza ve alıcı tercihi testi ayrı yetki bekler.
+
+İlk inceleme · 278 testlik temel koşu geçti. Çelişkili geç kabul için uzlaştırma, kanıt görünümünün sınırlı yetkileri, doğrulanmamış rotada abonelik ilanı, istemci doğrulaması ve [paket envanterinde](../../../../scripts/release.mjs) 013 düzeltildi.

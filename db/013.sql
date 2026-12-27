@@ -31,6 +31,10 @@ begin
       or old.deadline>clock_timestamp()) then raise exception 'Message retention still active'; end if;
    return old;
  end if;
+ -- Retain even a completed cancellation if contradictory late evidence
+ -- later forces reconciliation, including cancellations predating 013.
+ if new.state='cancelled' or old.state='cancelled'
+ then new.cancel_requested:=true; end if;
  if current_user='hm_worker' and old.state='submitted' and new.state='delivered'
  then new.sink_delivery:=new.changed; end if;
  return new;

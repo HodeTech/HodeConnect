@@ -139,6 +139,8 @@ export async function findAttempt(t: Tx, attempt: string) {
 }
 export async function dispute(t: Tx, r: Row, attempt: string) {
   await review(t, attempt, "settlement");
-  if (r.state === "retry_wait")
+  // A cancelled retry can also be contradicted by late proof for the
+  // released attempt. Keep its disposition for review and never resend.
+  if (r.state === "retry_wait" || r.state === "cancelled")
     await move(t, r, "unknown", "reconciliation", { attempt });
 }

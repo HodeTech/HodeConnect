@@ -11,6 +11,13 @@ type Message = {
   expiresAt: string;
   reference?: string;
 };
+type Delivery = {
+  id: string;
+  state: string;
+  cancellationRequested: boolean;
+  providerAcceptedAt?: string;
+  deliveredAt?: string;
+};
 type Page = {
   items: {
     eventId: string;
@@ -41,19 +48,28 @@ const rights = new Set([
   "events.read",
   "templates.manage",
 ]);
+const isState = (state: string) =>
+  typeof state === "string" &&
+  /^(scheduled|queued|dispatching|retry_wait|unknown|submitted|delayed|delivered|bounced|complained|suppressed|failed|expired|cancelled)$/.test(
+    state,
+  );
+const evidenceTime = (value: string | undefined) =>
+  value === undefined ||
+  (typeof value === "string" && utc(value.replace(/\.\d{3}Z$/, "Z")));
 const isMessage = (m: Message) =>
   !!m &&
   typeof m.id === "string" &&
   messageId.test(m.id) &&
   Number.isSafeInteger(m.revision) &&
   m.revision > 0 &&
-  typeof m.state === "string" &&
-  /^(scheduled|queued|dispatching|retry_wait|unknown|submitted|delayed|delivered|bounced|complained|suppressed|failed|expired|cancelled)$/.test(
-    m.state,
-  ) &&
+  isState(m.state) &&
   [m.acceptedAt, m.updatedAt, m.expiresAt].every(utc);
 
 const staticFields = new Set([
+  "classification",
+  "unsubscribe",
+  "version",
+  "oneClick",
   "channel",
   "sender",
   "replyTo",
@@ -323,6 +339,8 @@ type Discovery = {
   }[];
   defaultProfile?: string;
   defaultAddress?: string;
+  classifications?: { key: string; version: string }[];
+  oneClickOrigins?: string[];
   validitySeconds?: number;
   copies: boolean;
   assets: boolean;
@@ -458,6 +476,45 @@ function isReceipt(r: Receipt, expected: Expected) {
     roles.every((k, i) => (expected[k]?.length ?? 0) === counts[i])
   );
 }
+function validOptions({ classifications, oneClickOrigins }: Discovery) {
+  if (
+    classifications !== undefined &&
+    !(
+      Array.isArray(classifications) &&
+      classifications.length > 0 &&
+      classifications.length <= 256 &&
+      classifications.every(
+        (x) =>
+          slug(x?.key) &&
+          typeof x.version === "string" &&
+          /^[1-9][0-9]{0,8}$/.test(x.version),
+      )
+    )
+  )
+    return false;
+  return (
+    oneClickOrigins === undefined ||
+    (Array.isArray(oneClickOrigins) &&
+      oneClickOrigins.length > 0 &&
+      oneClickOrigins.length <= 16 &&
+      oneClickOrigins.every((origin) => {
+        if (
+          typeof origin !== "string" ||
+          origin.length > 260 ||
+          !URL.canParse(origin)
+        )
+          return false;
+        const url = new URL(origin);
+        return (
+          url.origin === origin &&
+          url.protocol === "https:" &&
+          !url.port &&
+          url.hostname.includes(".") &&
+          !url.hostname.endsWith(".")
+        );
+      }))
+  );
+}
 function v2Client(
   call: RequestV2,
   scope: string,
@@ -471,6 +528,7 @@ function v2Client(
         v.apiVersion === 2 &&
         v.scope === scope &&
         positive(v.policyRevision) &&
+        validOptions(v) &&
         Array.isArray(v.rights) &&
         v.rights.length > 0 &&
         v.rights.every((r) => rights.has(r)) &&
@@ -605,6 +663,23 @@ function v2Client(
         return call<Message>(
           "messages/" + id,
           (m) => isMessage(m) && m.id === id,
+          "GET",
+          undefined,
+          undefined,
+          undefined,
+        );
+      },
+      delivery(id: string) {
+        if (typeof id !== "string" || !messageId.test(id))
+          throw new Error("Invalid message ID");
+        return call<Delivery>(
+          "messages/" + id + "/delivery",
+          (m) =>
+            m.id === id &&
+            isState(m.state) &&
+            typeof m.cancellationRequested === "boolean" &&
+            evidenceTime(m.providerAcceptedAt) &&
+            evidenceTime(m.deliveredAt),
           "GET",
           undefined,
           undefined,

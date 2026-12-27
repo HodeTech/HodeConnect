@@ -235,6 +235,8 @@ test("client keeps partial copy receipts uncertain and negotiates v2 explicitly"
 });
 
 import { design, compose, direct } from "../src/messaging/content.js";
+import { oneClickOriginsFor } from "../src/messaging/policy.js";
+import { SesTransport } from "../src/delivery/ses/send.js";
 import { rawAlert } from "../src/delivery/ses/copies.js";
 const fixture = {
   key: "report",
@@ -1293,6 +1295,35 @@ test("M4f-08/10 | only approved dimensions, one encrypted link for one recipient
   assert.equal(res.status, 202);
   assert.ok(!(await res.text()).includes("opaque-token"));
   assert.equal((await call(path, { ...msg, unsubscribe }, key)).status, 409);
+  assert.equal(
+    (
+      await call(
+        path,
+        {
+          ...request,
+          unsubscribe: { ...unsubscribe, url: unsubscribe.url + "b" },
+        },
+        key,
+      )
+    ).status,
+    409,
+  );
+  assert.throws(() =>
+    registry([
+      {
+        ...app,
+        route: {
+          ...app.route,
+          oneClickOrigins: ["https://bad_host.example.org"],
+        },
+      },
+    ]),
+  );
+  const plain = await setup(t, "b");
+  assert.equal(
+    (await plain.call(path + "/validate", { ...msg, unsubscribe })).status,
+    422,
+  );
   const job = await store.claim(app);
   assert.ok(job);
   const raw = rawAlert(job, { to: job.to, cc: [] }).toString();
@@ -1306,6 +1337,78 @@ test("M4f-08/10 | only approved dimensions, one encrypted link for one recipient
   assert.ok(
     !(await (await call("/v2/events")).text()).includes("opaque-token"),
   );
+});
+test("M4f-10 | an unqualified SES configuration cannot advertise one-click, adapter enforces origin", async (t) => {
+  const { app, store, call } = await setup(t, "a", false, true);
+  const url = "https://example.org/stop/abc";
+  assert.equal(
+    (
+      await call(
+        path,
+        { ...msg, unsubscribe: { url, oneClick: true } },
+        randomToken(),
+      )
+    ).status,
+    202,
+  );
+  const job = await store.claim(app);
+  assert.ok(job);
+  const mail = {
+    ...job,
+    to: {
+      address: "user@notify." + digest(randomToken()).slice(0, 24) + ".com",
+    },
+  };
+  const route = {
+    type: "ses-production" as const,
+    account: "100000000000",
+    region: "eu-north-1" as const,
+    version: 1,
+    from: app.from,
+    topic: "test",
+    queue: "test",
+    configurationSet: "test",
+  };
+  const enabled = { ...route, oneClickOrigins: ["https://example.org"] };
+  assert.equal(
+    oneClickOriginsFor({ ...app, environment: "production", route: enabled }),
+    undefined,
+  );
+  let sent = 0;
+  const disabled = new SesTransport(route, async () => {
+    sent++;
+    return {};
+  });
+  assert.equal(disabled.features.supportsOneClickUnsubscribe, false);
+  const adapter = new SesTransport(enabled, async (cmd) => {
+    sent++;
+    assert.ok(
+      Buffer.from(cmd.input.Content!.Raw!.Data!)
+        .toString()
+        .includes("List-Unsubscribe: <" + url + ">"),
+    );
+    return { MessageId: "synthetic" };
+  });
+  assert.equal(adapter.features.supportsOneClickUnsubscribe, true);
+  const signal = new AbortController().signal;
+  assert.equal((await disabled.sendOnce(mail, signal)).outcome, "not_accepted");
+  assert.equal(
+    (
+      await adapter.sendOnce(
+        {
+          ...mail,
+          version2: {
+            ...mail.version2!,
+            unsubscribe: "https://other.example.org/out",
+          },
+        },
+        signal,
+      )
+    ).outcome,
+    "not_accepted",
+  );
+  assert.equal((await adapter.sendOnce(mail, signal)).outcome, "accepted");
+  assert.equal(sent, 1);
 });
 test("M4f-09/11 | intent survives 409 and batch cancellation, acceptance and uncertainty stay distinct", async (t) => {
   const { call, store, app, editor } = await setup(t);
@@ -1379,6 +1482,48 @@ test("M4f-09/11 | intent survives 409 and batch cancellation, acceptance and unc
           ? "unknown"
           : "cancelled",
     );
+    assert.equal(await store.claim(app), undefined);
+  }
+});
+
+test("M4f-09/11 | late proof for a refused attempt supersedes cancellation without retry", async (t) => {
+  const { call, store, app } = await setup(t);
+  const caller = { app, key: app.credentials[0]! };
+  for (const duringDispatch of [true, false]) {
+    const id = (await (await call(path, msg, randomToken())).json())
+      .recipients[0].messageId;
+    const job = await store.claim(app);
+    assert.ok(job);
+    if (duringDispatch)
+      await assert.rejects(store.cancel(caller, id), { status: 409 });
+    await store.settle(app, job, {
+      outcome: "not_accepted",
+      reason: "throttled",
+    });
+    if (!duringDispatch) await store.cancel(caller, id);
+    assert.equal((await store.get(caller, id)).state, "cancelled");
+    const receiptId = randomToken();
+    const at = "2026-01-01T00:00:01.000Z";
+    if (duringDispatch)
+      await store.settle(app, job, { outcome: "accepted", receiptId });
+    else
+      assert.ok(
+        await store.feedback(app, {
+          kind: "accepted",
+          eventKey: randomToken(),
+          receiptId,
+          attemptId: job.attemptId,
+          destination: job.to.address,
+          occurredAt: at,
+        }),
+      );
+    assert.equal((await store.get(caller, id)).state, "unknown");
+    assert.deepEqual(await store.delivery(caller, id), {
+      id,
+      state: "unknown",
+      cancellationRequested: true,
+      ...(!duringDispatch && { providerAcceptedAt: at }),
+    });
     assert.equal(await store.claim(app), undefined);
   }
 });

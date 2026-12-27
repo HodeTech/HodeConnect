@@ -106,7 +106,7 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
     catalog_revision: catalog,
     gate: worker ? ["*"] : [],
     event: [read, "*", "", worker],
-    delivery: api ? ["*"] : [],
+    delivery: api ? ["scope id cancel_requested state accepted delivered"] : [],
     message: messagePermissions(api, worker, all),
     suppression: [read, inbox ? "*" : ""],
     ledger: settlement ? ["*"] : [],
@@ -219,7 +219,14 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
  and exists(select 1 from pg_attrdef d join pg_attribute a on a.attrelid=d.adrelid and a.attnum=d.adnum
    where a.attrelid='public.hm_asset'::regclass and a.attname='state' and a.attnotnull
     and pg_get_expr(d.adbin,d.adrelid)=$state$'quarantine'::text$state$)
- and exists(select from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_cancel' and tgenabled='O')
+ and exists(select from pg_trigger t join pg_attribute a on a.attrelid=t.tgrelid and a.attnum=t.tgattr[0]
+   join pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+   join pg_proc f on f.oid=t.tgfoid
+   where t.tgrelid='public.hm_message'::regclass and t.tgname='guard_cancel' and t.tgenabled='O' and t.tgtype=19
+   and f.pronamespace='hm_private'::regnamespace and f.proname='guard_cancel'
+   and a.attname='cancel_requested' and a.attnotnull and a.atttypid='boolean'::regtype and pg_get_expr(d.adbin,d.adrelid)='false')
+ and exists(select from pg_class where oid='public.hm_delivery'::regclass and relkind='v'
+   and reloptions @> array['security_barrier=true'] and relowner=(select nspowner from pg_namespace where nspname='hm_private'))
  and ${bindingGuard} and exists(select 1 from pg_trigger where tgrelid='public.hm_probe'::regclass and tgname='order_probe' and tgfoid='public.hm_order_probe()'::regprocedure and tgtype=19 and tgenabled='O') and exists(select 1 from pg_trigger where tgrelid='public.hm_message'::regclass and tgname='guard_message' and tgenabled='O')
  and (select count(*)=3 from pg_trigger where tgenabled='O' and (
    (tgrelid='public.hm_message'::regclass and tgname='guard_delivery' and tgtype=27)

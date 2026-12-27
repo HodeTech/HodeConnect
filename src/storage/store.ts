@@ -248,7 +248,7 @@ export class Store extends Transactions {
       const {
         rows: [r],
       } = await t.db.query(
-        "select * from hm_delivery where scope=$1 and id=$2",
+        "select state,cancel_requested,accepted,delivered from hm_delivery where scope=$1 and id=$2",
         [t.s, id],
       );
       if (!r) throw new Problem(404, "missing");

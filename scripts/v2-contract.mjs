@@ -415,9 +415,19 @@ add(
     {
       classifications: {
         ...array(submission.properties.classification),
+        minItems: 1,
         maxItems: 256,
       },
-      oneClickOrigins: array(str),
+      oneClickOrigins: {
+        ...array({
+          type: "string",
+          format: "uri",
+          pattern: "^https://",
+          maxLength: 260,
+        }),
+        minItems: 1,
+        maxItems: 16,
+      },
       defaultProfile: slug,
       defaultAddress: str,
       validitySeconds: { ...number, maximum: 7776000 },

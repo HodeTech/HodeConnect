@@ -243,8 +243,13 @@ function emailCommand(mail: RenderedMail, route: SesRoute) {
   });
 }
 
+function transportFeatures(route: SesRoute) {
+  return route.type === "ses-production" && route.oneClickOrigins?.length
+    ? { ...features, supportsOneClickUnsubscribe: true }
+    : features;
+}
 export class SesTransport implements ProviderPort {
-  readonly features = features;
+  readonly features: ProviderPort["features"];
   static deployed(r: SesRoute, session?: Session) {
     if (r.type !== "ses-production" || typeof session !== "function")
       return new SesTransport(r, transport(r, session));
@@ -254,7 +259,7 @@ export class SesTransport implements ProviderPort {
       | { credentials: Awaited<ReturnType<typeof session>>; port: SesTransport }
       | undefined;
     return {
-      features,
+      features: transportFeatures(r),
       close() {
         active?.port.close();
         active = undefined;
@@ -279,7 +284,9 @@ export class SesTransport implements ProviderPort {
   constructor(
     private readonly route: SesRoute,
     private readonly send: ManagedSend = transport(route),
-  ) {}
+  ) {
+    this.features = transportFeatures(route);
+  }
   close() {
     this.send.close?.();
   }

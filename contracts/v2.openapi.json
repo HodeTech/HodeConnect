@@ -2106,13 +2106,19 @@
                         "additionalProperties": false,
                         "description": "Optional approved key and version pair from capabilities.classifications for direct content only."
                       },
+                      "minItems": 1,
                       "maxItems": 256
                     },
                     "oneClickOrigins": {
                       "type": "array",
                       "items": {
-                        "type": "string"
-                      }
+                        "type": "string",
+                        "format": "uri",
+                        "pattern": "^https://",
+                        "maxLength": 260
+                      },
+                      "minItems": 1,
+                      "maxItems": 16
                     },
                     "defaultProfile": {
                       "type": "string",
@@ -3423,7 +3429,7 @@
     "/v2/submissions/cancel": {
       "post": {
         "operationId": "cancelSubmission",
-        "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller. Gereken yetki: messages.cancel.",
+        "description": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller. Aktarım sürüyorsa iptal isteği kaydedilir. Her alıcı için sonucu izleyin. Gereken yetki: messages.cancel.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -3562,7 +3568,7 @@
         },
         "summary": "Gönderimi iptal et",
         "x-hodeconnect-console": {
-          "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller.",
+          "hint": "Aynı anahtarla bekleyen alıcıları durdurun. Kabul yoksa saklama süresi boyunca aynı anahtarla gönderimi engeller. Aktarım sürüyorsa iptal isteği kaydedilir. Her alıcı için sonucu izleyin.",
           "permission": "messages.cancel",
           "fields": {
             "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"
@@ -3817,7 +3823,7 @@
     "/v2/messages/{id}/cancel": {
       "post": {
         "operationId": "cancel",
-        "description": "Yalnız seçili mesajın bekleyen teslimatını durdurur. Aktarılmış ileti geri çağrılamaz. Gereken yetki: messages.cancel.",
+        "description": "Bekleyen teslimatı durdurur. Aktarım sırasında 409 dönebilir. İptal talebinin kaydedildiğini Teslimat kanıtı ile kontrol edin. Yalnız cancelled kesin iptaldir. Gereken yetki: messages.cancel.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -3900,7 +3906,7 @@
         },
         "summary": "Alıcıyı iptal et",
         "x-hodeconnect-console": {
-          "hint": "Yalnız seçili mesajın bekleyen teslimatını durdurur. Aktarılmış ileti geri çağrılamaz.",
+          "hint": "Bekleyen teslimatı durdurur. Aktarım sırasında 409 dönebilir. İptal talebinin kaydedildiğini Teslimat kanıtı ile kontrol edin. Yalnız cancelled kesin iptaldir.",
           "permission": "messages.cancel",
           "fields": {
             "id": "id"

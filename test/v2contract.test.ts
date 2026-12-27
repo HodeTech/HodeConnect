@@ -71,6 +71,18 @@ test("M4e-08 | v2 contract describes both choices and shared-copy requirements",
   assert(!check("TemplateResult")({}));
   assert(!check("Design")({ subject: "missing body" }));
   assert(req(input));
+  const classification = { key: "invoice", version: "2" };
+  const unsubscribe = { url: "https://example.org/out/token", oneClick: true };
+  assert(req({ ...input, classification, unsubscribe }));
+  assert(!req({ ...input, unsubscribe, visibility: "shared" }));
+  assert(
+    !req({
+      ...input,
+      unsubscribe,
+      to: [...input.to, { address: "two@example.org" }],
+    }),
+  );
+  assert(!req({ ...input, classification: { ...classification, version: 1 } }));
   for (const address of [
     "a@b..c",
     "a@-b.com",
@@ -96,6 +108,7 @@ test("M4e-08 | v2 contract describes both choices and shared-copy requirements",
   assert(!req({ ...input, content: { subject: "Incomplete" } }));
   const template = { key: "report", contractVersion: 1, variables: {} };
   assert(req({ to: input.to, template }));
+  assert(!req({ to: input.to, template, classification }));
   assert(!req({ ...input, template }));
   assert(reply(receipt));
   assert(!reply({ ...receipt, recipients: [] }));
@@ -195,12 +208,11 @@ test("M4e-08 | v2 client rejects inconsistent receipts, incomplete cancellations
     kind: "admission",
     recordedAt: acceptedAt,
   };
+  response = { nextCursor: key, items: [] };
+  await v2.events(key, 1);
   response = { nextCursor: key, items: [event] };
   await assert.rejects(v2.events(key, 1), invalid);
-  const nextCursor = key
-    .split("")
-    .map((c) => (c === "b" ? "a" : "b"))
-    .join("");
+  const nextCursor = "b".repeat(16);
   response = { nextCursor, items: [event] };
   await v2.events(key, 1);
   assert.equal(path, "/v2/events?limit=1&after=" + key);
@@ -273,4 +285,86 @@ test("M4e-08 | v2 field pointers preserve static paths and exclude caller-contro
     }).field,
     undefined,
   );
+});
+
+test("M4f-08/10/11 | optional discovery and independent evidence reads preserve the existing status response", async (t) => {
+  let response: unknown;
+  let path = "";
+  const v2 = await listen(
+    t,
+    createServer((req, res) => {
+      path = req.url!;
+      req.resume();
+      res.end(JSON.stringify(response));
+    }),
+  );
+  const base = {
+    apiVersion: 2,
+    scope,
+    policyRevision: 1,
+    rights: ["messages.write"],
+    credentialExpiresAt: expiresAt,
+    senders: [
+      {
+        profile: "mail",
+        address: "alerts@example.org",
+        class: "notification",
+        replyProfiles: [],
+      },
+    ],
+    copies: false,
+    assets: false,
+    schedule: false,
+    retentionDays: 32,
+    quota: { mode: "off", revision: 0 },
+    content: ["direct"],
+  };
+  response = base;
+  assert.deepEqual(await v2.capabilities(), base);
+  const classification = { key: "notice", version: "1" };
+  response = {
+    ...base,
+    classifications: [classification],
+    oneClickOrigins: ["https://example.org"],
+  };
+  const discovered = await v2.capabilities();
+  assert.deepEqual(discovered.classifications, [classification]);
+  assert.deepEqual(discovered.oneClickOrigins, ["https://example.org"]);
+  const invalid = { code: "unconfirmed" };
+  for (const extra of [
+    { classifications: [{ ...classification, version: 1 }] },
+    { oneClickOrigins: ["https://example.org/path"] },
+    { oneClickOrigins: ["http://example.org"] },
+  ]) {
+    response = { ...base, ...extra };
+    await assert.rejects(v2.capabilities(), invalid);
+  }
+  response = message;
+  assert.deepEqual(await v2.status(message.id), message);
+  await assert.rejects(v2.delivery(message.id), invalid);
+  assert.throws(() => v2.delivery("bad"));
+  const detail = {
+    id: message.id,
+    state: "dispatching",
+    cancellationRequested: true,
+  };
+  response = detail;
+  assert.deepEqual(await v2.delivery(message.id), detail);
+  assert.equal(path, "/v2/messages/" + message.id + "/delivery");
+  response = {
+    ...detail,
+    state: "delivered",
+    deliveredAt: "2027-01-01T00:00:00.004Z",
+  };
+  assert.deepEqual(await v2.delivery(message.id), response);
+  for (const change of [
+    { state: "other" },
+    { id: "msg_" + "c".repeat(24) },
+    { providerAcceptedAt: "2027-02-31T00:00:00.004Z" },
+    { deliveredAt: null },
+    { cancellationRequested: 1 },
+  ]) {
+    response = { ...detail, ...change };
+    await assert.rejects(v2.delivery(message.id), invalid);
+  }
 });

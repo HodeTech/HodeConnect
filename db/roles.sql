@@ -1,4 +1,4 @@
--- Apply after 012 to separately provisioned non-owner logins of these names.
+-- Apply after 013 to separately provisioned non-owner logins of these names.
 begin;
 grant select,insert on hm_submission,hm_design to hm_api;
 grant select,insert(scope,id,expires,payload,version,created) on hm_asset to hm_api;
@@ -8,7 +8,7 @@ grant select(scope,id,state,expires,version,created) on hm_asset to hm_worker;
 grant select,delete on hm_submission to hm_worker;
 grant delete on hm_asset to hm_worker;
 grant select(v2,cancel_requested),update(cancel_requested) on hm_message to hm_api;
-grant select on hm_delivery to hm_api;
+grant select(scope,id,cancel_requested,state,accepted,delivered) on hm_delivery to hm_api;
 grant update(last_api_at,last_feed_at) on hm_stream to hm_api;
 grant select on hm_stream to hm_api,hm_worker,hm_inbox;
 grant select(scope,action,revision,credential_id) on hm_control to hm_api,hm_worker;

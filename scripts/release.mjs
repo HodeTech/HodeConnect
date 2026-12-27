@@ -150,7 +150,7 @@ function examples(files) {
 }
 
 const migrations = Array.from(
-  { length: 12 },
+  { length: 13 },
   (_, i) => `db/${String(i + 1).padStart(3, "0")}.sql`,
 );
 const panelAssets = [

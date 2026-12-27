@@ -379,10 +379,14 @@ function messageActions(data) {
     else el("run").focus();
   };
   const canCancel = () =>
-    ["scheduled", "queued", "retry_wait"].includes(selected.state);
+    ["scheduled", "queued", "retry_wait", "dispatching"].includes(
+      selected.state,
+    ) && !selected.cancellationRequested;
   const cancel = action("İptale geç", () => next("cancel", false));
   cancel.hidden = !canCancel();
   action("Durumu sorgula", () => next("status", true));
+  if (active.id !== "delivery")
+    action("Teslimat kanıtı", () => next("delivery", true));
 }
 function showError(status, data, headers) {
   let help = active.responses[status]?.description;
