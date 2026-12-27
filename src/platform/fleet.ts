@@ -83,6 +83,7 @@ export function fleet(raw: unknown, observations: unknown) {
         registry: planData.registry,
       }))
         unique(key, value);
+      if (app.nextWorkload) unique("workload", app.nextWorkload);
       for (const k of app.credentials) unique("credential", k.sha256);
       if (app.route.type !== "sink") {
         for (const key of ["queue", "topic", "configurationSet"] as const)

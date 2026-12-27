@@ -177,6 +177,7 @@ export async function control(pool: Pool, apps: App[], args: string[]) {
         const blocked = new Set([
           ...keys.map((k) => k.id),
           ...peers.flatMap((p) => [p.key, p.certificate]).filter(Boolean),
+          ...(app.nextWorkload ? [certificateId(app.nextWorkload)] : []),
           ...(app.workload ? [certificateId(app.workload)] : []),
         ]);
         for (const identifier of blocked) {

@@ -44,6 +44,7 @@ function pins(app: App, path: string, epoch: number, profile: string) {
     p.m2c !== releaseArtifacts(app) ||
     p.m3 !== p.m2c ||
     blocked.accounts.includes(app.route.account) ||
+    (app.nextWorkload && blocked.workloads.includes(app.nextWorkload)) ||
     blocked.workloads.includes(app.workload!) ||
     app.credentials.some((k) => blocked.credentials.includes(k.sha256))
   )

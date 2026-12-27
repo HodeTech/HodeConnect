@@ -680,6 +680,32 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   );
   assert.deepEqual((await two.execute(ops, pause)).body, { state: "applied" });
   assert.equal(attempts.length, 2);
+  const provision = {
+    senders: [
+      { profile: "guest", address: "mail@example.org", class: "notification" },
+    ],
+    rights: ["messages.write"],
+  };
+  await assert.rejects(
+    management.execute(
+      admin,
+      req({
+        ...pendingDraft,
+        spec: {
+          ...pendingDraft.spec,
+          apiVersion: 2,
+          second: undefined,
+          day: undefined,
+          monthlyMicros: undefined,
+          provision: {
+            ...provision,
+            senders: [...provision.senders, ...provision.senders],
+          },
+        },
+      }),
+    ),
+    fails(422),
+  );
   await management.execute(admin, req(pendingDraft));
   const closedSubject = pendingSubject.replace("/other-new/", "/closed-new/");
   await management.execute(

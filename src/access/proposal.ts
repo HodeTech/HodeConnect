@@ -13,6 +13,38 @@ const rights = z.enum([
   "templates.manage",
 ]);
 const unique = <T>(v: T[]) => new Set(v).size === v.length;
+const provision = z.strictObject({
+  senders: z
+    .array(
+      z.strictObject({
+        profile: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
+        address: z.email().max(254),
+        class: z.enum(["identity", "notification", "transactional"]),
+      }),
+    )
+    .min(1)
+    .refine((rows) =>
+      unique(rows.map((r) => r.profile + "/" + r.address.toLowerCase())),
+    ),
+  rights: z.array(rights).nonempty().refine(unique),
+});
+export function matchesProvision(app: App, desired: z.infer<typeof provision>) {
+  const configured = app.messaging?.senders;
+  return (
+    configured?.length === desired.senders.length &&
+    desired.senders.every((row) =>
+      configured.some(
+        (x) =>
+          x.address === row.address &&
+          x.profile === row.profile &&
+          x.class === row.class,
+      ),
+    ) &&
+    desired.rights.every((r) =>
+      app.credentials.some((c) => c.apiVersion === 2 && c.scopes.includes(r)),
+    )
+  );
+}
 export const proposal = z
   .strictObject({
     name: label,
@@ -31,6 +63,7 @@ export const proposal = z
       "ses-test",
       "ses-sandbox",
     ]),
+    provision: provision.optional(),
     apiVersion: z.literal(2).optional(),
     second: z.int().positive().optional(),
     day: z.int().positive().optional(),
@@ -42,7 +75,7 @@ export const proposal = z
         s.day === undefined &&
         s.second === undefined &&
         s.monthlyMicros === undefined
-      : !!s.day && !!s.second && !!s.monthlyMicros,
+      : !s.provision && !!s.day && !!s.second && !!s.monthlyMicros,
   );
 
 export function flexible(app: App) {

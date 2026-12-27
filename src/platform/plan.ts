@@ -137,6 +137,7 @@ const schema = z.strictObject({
   image: hash,
   registry: hash,
   route: z.enum(["sink", "ses-canary", "ses-production", "management"]),
+  products: hash.optional(),
   onboarding: z
     .strictObject({
       second: z.int().positive().max(10000),
@@ -169,6 +170,7 @@ export function validatePlan(value: unknown) {
         new Set([p.solo.releaseKey, p.solo.recoveryKey, p.trustRoot]).size !==
           3)) ||
     production !== (p.route !== "sink") ||
+    (p.products && (!p.solo || p.route !== "management")) ||
     (p.route === "management") !== !!p.onboarding ||
     (p.route === "management" &&
       (p.placement !== "single" ||

@@ -52,6 +52,7 @@ export const snapshot = z.strictObject({
   reason,
 });
 export type Boundary = {
+  endpoints?: Record<string, string>;
   onboarding?: Plan["onboarding"];
   solo?: Plan["solo"];
   destinations?: { scope: string; domain: string }[] | undefined;

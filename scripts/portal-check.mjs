@@ -1372,6 +1372,14 @@ async function run() {
         .getByText("Önerilen rota · Amazon SES · üretim", { exact: true })
         .waitFor();
       assert.equal(await owner.locator(".app-form select").count(), 0);
+      await click(owner, "+ Gönderici ekle");
+      await owner.fill("[name=new-profile]", "news");
+      await owner.fill("[name=new-address]", "mail@example.org");
+      assert(
+        await owner.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
       assert.equal(await owner.locator(".app-form [name=second]").count(), 0);
       assert.equal(await owner.locator("[name=monthlyMicros]").count(), 0);
       await owner
@@ -1398,6 +1406,11 @@ async function run() {
       await click(owner, "Review · sample/owner/notify/production");
       await click(owner, "Next");
       assert.equal(await owner.locator(".app-form [name=second]").count(), 0);
+      assert.equal(await owner.inputValue("[name=new-profile]"), "news");
+      assert.equal(
+        await owner.inputValue("[name=new-address]"),
+        "mail@example.org",
+      );
       await owner.close();
     }
     assert.deepEqual(errors, []);

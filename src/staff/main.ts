@@ -13,6 +13,7 @@ import {
   verifyPrivileges,
   verifyRuntime,
 } from "../access/database.js";
+import { portfolio } from "../platform/portfolio.js";
 import { bind } from "../platform/plan.js";
 import { verifyStaff } from "./permissions.js";
 import { archive, storeEvent } from "./archive.js";
@@ -73,8 +74,13 @@ async function main() {
   const json = (name: string, max = 65536) =>
     decode(protectedFile(join(dir, name), max));
   const records = json("registry", 1048576);
-  const plan = bind(json("plan"), json("machine"), records);
-  const apps = plan.route === "management" ? [] : registry(records);
+  const root = bind(json("plan"), json("machine"), records);
+  const installed = root.products
+    ? portfolio(root, json("products", 8388608))
+    : undefined;
+  const plan = installed?.staff ?? root;
+  const apps =
+    installed?.apps ?? (plan.route === "management" ? [] : registry(records));
   const pools: Pool[] = [];
   async function pool(name: string) {
     const connectionString = privateDatabase(join(dir, name));
@@ -88,7 +94,7 @@ async function main() {
       throw new Error("Invalid main state");
     const pool = new Pool({
       connectionString,
-      max: 10,
+      max: 5,
       statement_timeout: 6000,
       connectionTimeoutMillis: 3000,
     });
@@ -107,20 +113,17 @@ async function main() {
     return pool;
   }
   function editorBindings(app: (typeof apps)[number], s: string) {
+    const domain = installed?.domains.get(s) ?? plan.domain;
     const editors = app.credentials.filter((c) =>
       c.scopes.includes("templates.manage"),
     );
-    const lib = editors.length
-      ? library(join(dir, "editor", s), plan.domain)
-      : null;
+    const lib = editors.length ? library(join(dir, "editor", s), domain) : null;
     const trialDir = join(dir, "trial", s);
-    const trial = existsSync(trialDir)
-      ? library(trialDir, plan.domain)
-      : undefined;
+    const trial = existsSync(trialDir) ? library(trialDir, domain) : undefined;
     if (trial && !trialAllowed(app, trial))
       throw new Error("Invalid trial binding");
-    const installed = lib && digest(lib.token);
-    const editor = editors.find((c) => c.sha256 === installed);
+    const editorDigest = lib && digest(lib.token);
+    const editor = editors.find((c) => c.sha256 === editorDigest);
     if (lib && (editor?.apiVersion !== 2 || lib.workload !== app.workload))
       throw new Error("Invalid main state");
     return { editor, lib, trial };
@@ -237,7 +240,7 @@ async function main() {
   if (mode !== "panel") throw new Error("Invalid main state");
   const db = await pool("hc_panel");
   async function productWork() {
-    if (plan.route === "management") return new Map<string, Work>();
+    if (!apps.length) return new Map<string, Work>();
     const reports = await pool("hm_reports"),
       operator = await pool("hm_operator");
     await verifyRuntime(reports, "reports");
@@ -268,7 +271,18 @@ async function main() {
     tls,
     origin,
     new Identity(db, plan, config, origin + "/staff/v1/callback"),
-    new Service(db, plan, work),
+    new Service(
+      db,
+      {
+        ...plan,
+        ...(installed && {
+          endpoints: Object.fromEntries(
+            [...installed.domains].map(([s, d]) => [s, "https://api." + d]),
+          ),
+        }),
+      },
+      work,
+    ),
     assets(),
     gateway ? (req) => gateway.source(req.socket) : undefined,
   );

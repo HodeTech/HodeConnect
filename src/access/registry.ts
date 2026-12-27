@@ -77,6 +77,10 @@ const application = z.strictObject({
   limitPerMinute: z.int().positive().max(10000).optional(),
   recipientLimitPerHour: z.int().positive().max(1000).optional(),
   route: channel,
+  nextWorkload: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   workload: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -245,6 +249,11 @@ export function registry(input: unknown): App[] {
     )
       throw new Error("v1 needs explicit limits");
     if (a.workload) unique(a.workload);
+    if (a.nextWorkload) {
+      if (a.route.type !== "ses-production" || !a.workload)
+        throw new Error("Invalid workload succession");
+      unique(a.nextWorkload);
+    }
     for (const c of a.credentials) {
       unique(c.sha256);
       validateCredential(a, c);

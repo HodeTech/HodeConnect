@@ -1,0 +1,67 @@
+import { z } from "zod";
+import { fingerprint, validatePlan, type Plan } from "./plan.js";
+import { fleet } from "./fleet.js";
+import { registry, scope } from "../access/registry.js";
+import { flexible } from "../access/proposal.js";
+
+const packageSchema = z.strictObject({
+  products: z.array(z.unknown()).min(1).max(31),
+  assignments: z.array(z.unknown()),
+});
+// Only the staff installation consumes the aggregate. Each runtime retains
+// a single application, independent primary identity and operator binding.
+export function portfolio(root: Plan, raw: unknown) {
+  const input = packageSchema.parse(raw);
+  if (
+    root.route !== "management" ||
+    !root.solo ||
+    root.products !== fingerprint(input)
+  )
+    throw new Error("Unapproved product inventory");
+  const plan = fleet(input.products, input.assignments);
+  const domains = new Map<string, string>();
+  const reserved = new Set([
+    root.domain,
+    root.monitor,
+    new URL(root.issuer).hostname,
+    "db." + root.domain,
+  ]);
+  const apps = input.products.map((item) => {
+    const data = z
+      .object({ plan: z.unknown(), registry: z.unknown() })
+      .parse(item);
+    const p = validatePlan(data.plan);
+    const app = registry(data.registry)[0]!;
+    const s = scope(app);
+    if (
+      !flexible(app) ||
+      p.route !== "ses-production" ||
+      p.project !== root.project ||
+      p.region !== root.region ||
+      p.image !== root.image ||
+      p.database !== root.database ||
+      p.placement !== root.placement ||
+      p.trustRoot !== root.trustRoot ||
+      p.issuer !== root.issuer ||
+      p.client === root.client ||
+      p.generation === root.generation ||
+      !p.solo ||
+      fingerprint(p.solo) !== fingerprint(root.solo) ||
+      root.scopes.includes(s) ||
+      reserved.has("api." + p.domain) ||
+      !s.startsWith(root.scopes[0]!.split("/").slice(0, 2).join("/") + "/")
+    )
+      throw new Error("Product outside installation");
+    domains.set(s, p.domain);
+    return app;
+  });
+  return {
+    apps,
+    domains,
+    plan,
+    staff: {
+      ...root,
+      scopes: [...root.scopes, ...plan.entries.map((e) => e.scope)],
+    },
+  };
+}

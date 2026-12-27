@@ -1960,6 +1960,63 @@
                                       "ses-sandbox"
                                     ]
                                   },
+                                  "provision": {
+                                    "type": "object",
+                                    "properties": {
+                                      "senders": {
+                                        "minItems": 1,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "profile": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                                            },
+                                            "address": {
+                                              "type": "string",
+                                              "maxLength": 254,
+                                              "format": "email",
+                                              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                                            },
+                                            "class": {
+                                              "type": "string",
+                                              "enum": [
+                                                "identity",
+                                                "notification",
+                                                "transactional"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "profile",
+                                            "address",
+                                            "class"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "rights": {
+                                        "minItems": 1,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "enum": [
+                                            "messages.write",
+                                            "messages.read",
+                                            "messages.cancel",
+                                            "events.read",
+                                            "templates.manage"
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "senders",
+                                      "rights"
+                                    ],
+                                    "additionalProperties": false
+                                  },
                                   "apiVersion": {
                                     "type": "number",
                                     "const": 2

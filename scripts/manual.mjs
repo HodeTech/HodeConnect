@@ -136,6 +136,7 @@ function inspect(root, work) {
   const stage = stageSchema.parse(json(work, "stage.json"));
   requireProof(
     plan.route === "management" &&
+      !plan.products &&
       plan.solo &&
       stage.image === "sha256:" + plan.image,
   );

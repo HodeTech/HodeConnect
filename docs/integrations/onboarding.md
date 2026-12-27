@@ -49,3 +49,7 @@ Tam kapsam `organization/project/application/environment` düzenindedir. `messag
 Yeni işleri durdur. İzin varsa durum, iptal ve olay okumalarını sürdür. Yetki olayı söz konusuysa platformdan erişimin durdurulmasını iste. Önceki göndericiye yalnız yeni ve sahipliği kesin niyetler aktarılabilir. Kabulü belirsiz veya teslim edilmiş mesajı yeniden oluşturma. [Kesinti prosedürünü](operations.md) uygula.
 
 Kapsam, şablon, kimlik, gönderen, ağ veya veri işleme değiştiğinde ilgili testleri tekrarla. Ortam başına sürüm, tarih, sorumlu, onay, eksik kanıt ve geri alma kararını [teslim formuna](template.md) işle. Açılış onayını başka ortama veya yeni iş amacına taşıma.
+
+## Bir uygulama için bağlantı teslimi
+
+Ürün ekibi işletim sorumlusu, ortam, beklenen kapsam, gönderici profili, adres ve gereken API işlemlerini bildirir. Yönetici kurulum isteğini kayıt altına alır. Önerilen adres ve işlemler doğrulanana kadar kullanılamaz. Aynı kapsamı farklı kimliklerle paylaşan ekipler olay sahibini önceden belirler. [Panel adımları](../runbooks/staff.md) ve [bağlantı kontrolünü](network.md) tamamlayın. Bağlantı adresi ile beklenen kapsamı onaylı paketle karşılaştırın. Her işlem için sertifika ve anahtarı iş yükü üzerinden alın, anahtarları panel veya destek mesajından taşımayın. Yeni kimliği önce gönderimsiz sınayın. Süresi dolan ya da iptal edilmiş kimliği tekrar kullanmayın.

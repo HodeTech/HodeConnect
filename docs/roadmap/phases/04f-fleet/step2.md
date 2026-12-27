@@ -11,3 +11,7 @@ Panelde sahiplik, adres, profil, rota, yetkiler, eksikler, sürüm, gönderimsiz
 Kapsamlı API yetkileri, süreli kasa ve TLS kimlikleri, yenileme, iptal ve geçiş. Yeni kimlikle doğrulama sonrası eski kimlik reddedilir. Kuyruk korunur, sırlar kayıt dışıdır.
 
 Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. Üretim yayını için yetki vermez.
+
+## Yerel uygulama
+
+[Portal](../../../../staff/applications.js) taslağa çoklu gönderici, sınıf ve istenen hakları ekler. [Öneri](../../../../src/access/proposal.ts) etkin yetkiden ayrıdır. [Panel](../../../../src/staff/main.ts) ve dizin tek [doğrulanmış envanteri](../../../../src/platform/portfolio.ts) kullanır. [Yayın](../../../../src/access/binding.ts) öncesinde güncel denetimler aranır. Kasa istemci ve sunucu sertifikası adayını [mevcut araç](../../../../scripts/machine.mjs) üretir. API anahtarı bir kez doğrudan iş yüküne yazılır. Yeni sertifikanın doğrulayıcısı ayrı imzalı kayıt gerektirir. [Kimlik testleri](../../../../test/identity.test.ts), [ürün eşleştirme](../../../../test/platform.test.ts) ve [iki dilde ekranlar](../../../../scripts/portal-check.mjs). [Geri alma](../../../runbooks/staff.md) sırasında canlı hak ekleme. İmzalı kurulum, dizin üyeliği ve hedef makine yenilemesi adım 5 ile ortak saha kanıtı bekler.

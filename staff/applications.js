@@ -777,6 +777,9 @@ export async function applications(ui, user, controls, navigate, appView) {
       const senders = box(
         "card",
         h(t("Göndericiler ve DNS", "Senders and DNS")),
+        ...(inv.messaging?.senders ?? []).map((x) =>
+          fact(x.profile, x.address + " · " + x.class),
+        ),
         ...inv.senders.map((x) =>
           box(
             "stack",
@@ -900,6 +903,22 @@ export async function applications(ui, user, controls, navigate, appView) {
         fact(t("Sertifika", "Certificates"), seen.size),
       ),
     );
+    if (data.endpoint) {
+      nextStep.append(
+        fact(t("Özel API", "Private API"), data.endpoint + "/v2"),
+        fact("X-HodeConnect-Expected-Scope", user.scope),
+        fact(
+          t("Mesaj politikası", "Messaging policy"),
+          inv.messaging?.revision ?? "—",
+        ),
+        hint(
+          t(
+            "Önce VPN ve mTLS ile her kimliği denetleyin. Etkinleştirme ve kimlik yenileme için ayrı imzalı yayın gerekir.",
+            "Check each identity over VPN and mTLS. Activation and rotation require a separate signed release.",
+          ),
+        ),
+      );
+    }
     function instructions() {
       if (status.stopped)
         return t(
@@ -1250,6 +1269,11 @@ export async function applications(ui, user, controls, navigate, appView) {
           ),
           budget(item.spec),
         );
+        if (item.spec.provision) {
+          for (const row of item.spec.provision.senders)
+            details.append(fact(row.profile, row.address + " · " + row.class));
+          details.append(hint(item.spec.provision.rights.join(" · ")));
+        }
         line.append(details);
       }
       if (
@@ -1369,6 +1393,7 @@ export async function applications(ui, user, controls, navigate, appView) {
       delete s.monthlyMicros;
     }
     const labels = {
+      provision: t("Kurulum talebi", "Setup request"),
       apiVersion: t("API sürümü", "API version"),
       name: t("Görünen ad", "Display name"),
       team: t("Sorumlu ekip", "Owner team"),
@@ -1385,6 +1410,13 @@ export async function applications(ui, user, controls, navigate, appView) {
     const describe = (key, value) => {
       if (key === "route") return routeName(value);
       if (value === undefined) return "—";
+      if (key === "provision")
+        return [
+          ...value.senders.map(
+            (x) => x.profile + " · " + x.address + " · " + x.class,
+          ),
+          ...value.rights,
+        ].join("\n");
       if (key === "monthlyMicros") return dollars(value) + " USD";
       if (key === "copies") return value ? t("Açık", "Yes") : t("Kapalı", "No");
       if (key === "keys")
@@ -1748,6 +1780,21 @@ export async function applications(ui, user, controls, navigate, appView) {
           ),
         ),
       );
+      if (installed && s.provision) {
+        form.append(
+          hint(
+            t(
+              "Kurulum önerisini doğrulanmış envanterle karşılaştırın. Değişen bir öneriyi güncellemek için kurulu kayıtları kullanın.",
+              "Compare the proposal with verified inventory. Use installed settings to replace a stale proposal.",
+            ),
+          ),
+          button(t("Kurulu ayarları kullan", "Use installed settings"), () => {
+            delete s.provision;
+            setDirty(true);
+            step(1);
+          }),
+        );
+      }
       for (const x of installed ? (inv.messaging?.senders ?? []) : [])
         form.append(fact(x.profile, x.address + " · " + x.class));
       if (copiesAllowed()) {
@@ -1766,7 +1813,148 @@ export async function applications(ui, user, controls, navigate, appView) {
         form.append(l);
       }
     }
+    function provisioning() {
+      form.append(
+        h(t("Kurulum talebi", "Setup request")),
+        hint(
+          t(
+            "Profilleri aynı uygulamada gruplayın. Her adres ayrıca doğrulanır. Kaydı oluşturmak erişim vermez.",
+            "Group profiles under one application. Each address needs verification. Saving grants no access.",
+          ),
+        ),
+      );
+      const addSender = () => {
+        s.provision ??= {
+          rights: [
+            "messages.write",
+            "messages.read",
+            "messages.cancel",
+            "events.read",
+          ],
+          senders: [],
+        };
+        s.provision.senders.push({
+          profile: "",
+          address: "",
+          class: "notification",
+        });
+        setDirty(true);
+        step(2);
+        form
+          .querySelectorAll('[name="new-profile"]')
+          .item(s.provision.senders.length - 1)
+          ?.focus();
+      };
+      const plan = s.provision;
+      for (const [i, row] of (plan?.senders ?? []).entries()) {
+        const group = el("fieldset");
+        group.append(el("legend", t("Gönderici ", "Sender ") + (i + 1)));
+        const grid = box("app-fields");
+        const input = (label, key, widget) => {
+          widget.name = "new-" + key;
+          widget.value = row[key];
+          widget.required = true;
+          widget.oninput = () => {
+            row[key] = widget.value;
+            setDirty(true);
+            validate();
+          };
+          const wrap = el("label", label);
+          wrap.append(widget);
+          grid.append(wrap);
+        };
+        const profile = el("input");
+        profile.placeholder = "updates";
+        profile.maxLength = 64;
+        profile.pattern = String.raw`[a-z][a-z0-9_\-]{0,63}`;
+        input(t("Profil", "Profile"), "profile", profile);
+        const address = el("input");
+        address.type = "email";
+        address.maxLength = 254;
+        address.placeholder = "mail@example.org";
+        input(t("Gönderici adresi", "Sender address"), "address", address);
+        input(
+          t("Teslimat sınıfı", "Delivery class"),
+          "class",
+          select(
+            [
+              ["notification", t("Bildirim", "Notification")],
+              ["transactional", t("İşlemsel", "Transactional")],
+              ["identity", t("Kimlik doğrulama", "Authentication")],
+            ],
+            t("Teslimat sınıfı", "Delivery class"),
+          ),
+        );
+        group.append(
+          grid,
+          button(t("Göndericiyi kaldır", "Remove sender"), () => {
+            plan.senders.splice(i, 1);
+            if (!plan.senders.length) delete s.provision;
+            setDirty(true);
+            step(2);
+          }),
+        );
+        form.append(group);
+      }
+      form.append(button(t("+ Gönderici ekle", "+ Add sender"), addSender));
+      if (!plan) return;
+      form.append(
+        h(t("Gerekli API kimlikleri", "Requested API credentials")),
+        hint(
+          t(
+            "Her işlem kendi anahtarını kullanır. Anahtarlar yalnız iş yüküne teslim edilir.",
+            "Each operation uses a separate key. Keys are delivered only to the workload.",
+          ),
+        ),
+      );
+      const options = [];
+      for (const k of [
+        "messages.write",
+        "messages.read",
+        "messages.cancel",
+        "events.read",
+        "templates.manage",
+      ]) {
+        const input = el("input");
+        input.type = "checkbox";
+        input.checked = plan.rights.includes(k);
+        options.push(input);
+        input.onchange = () => {
+          plan.rights = input.checked
+            ? [...plan.rights, k]
+            : plan.rights.filter((v) => v !== k);
+          setDirty(true);
+          validate();
+        };
+        const label = el("label", rights[k] + " · " + k, "permission");
+        label.prepend(input);
+        form.append(label);
+      }
+      function validate() {
+        const seen = new Set();
+        form.querySelectorAll('[name="new-address"]').forEach((field, i) => {
+          const row = plan.senders[i];
+          const k = row.profile + "/" + row.address.toLowerCase();
+          field.setCustomValidity(
+            seen.has(k)
+              ? t(
+                  "Aynı profil ve adres zaten var.",
+                  "This profile and address already exist.",
+                )
+              : "",
+          );
+          seen.add(k);
+        });
+        options[0].setCustomValidity(
+          plan.rights.length
+            ? ""
+            : t("En az bir işlem seçin.", "Select at least one operation."),
+        );
+      }
+      validate();
+    }
     function deliveryFields() {
+      if (!installed) provisioning();
       if (installed && !inv.routes.includes("sink")) {
         const capacity = (v) =>
           v ? v.second + " / s · " + v.day + " / " + t("gün", "day") : "—";
@@ -1886,6 +2074,8 @@ export async function applications(ui, user, controls, navigate, appView) {
         for (const key of ["keys", "copies"])
           form.append(fact(labels[key], describe(key, s[key])));
       }
+      if (s.provision)
+        form.append(fact(labels.provision, describe("provision", s.provision)));
       form.append(fact(t("Hedef ortam", "Target environment"), subject()));
       if (installed) reviewRights();
       const compare = baseline ?? item?.spec;

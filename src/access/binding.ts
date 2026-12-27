@@ -6,7 +6,7 @@ import { z } from "zod";
 import { fingerprint, fullScope } from "../platform/plan.js";
 import { scope, type App, type Caller } from "./registry.js";
 import { Problem } from "../messages/model.js";
-import { flexible, proposal } from "./proposal.js";
+import { flexible, proposal, matchesProvision } from "./proposal.js";
 import { eligible, evidence } from "./provider.js";
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const counter = z.int().positive().max(2147483647);
@@ -107,6 +107,8 @@ function verifyRequest(
         revision: p.revision,
         ...request,
       }) !== p.proposal ||
+      (request.spec.provision &&
+        !matchesProvision(app, request.spec.provision)) ||
       (request.spec.apiVersion === 2 && !flexible(app)) ||
       (p.mode === "active" &&
         !eligible(app, request.spec, p.provider, now, end))
@@ -129,7 +131,11 @@ function verifySlot(
   )
     throw new Error("Invalid workload credential");
   // Keep the explicit production review as a ceiling until the next independent release.
-  if (app.route.type !== "sink" && pair.certificate !== app.workload)
+  if (
+    app.route.type !== "sink" &&
+    pair.certificate !== app.workload &&
+    pair.certificate !== app.nextWorkload
+  )
     throw new Error("Review the provider workload");
 }
 function verifySlots(
@@ -300,6 +306,14 @@ async function verifyArchived(db: PoolClient, s: string, b: Binding) {
       throw new Error("Missing current archived request");
   }
 }
+function identityContext(b: Binding) {
+  return fingerprint({
+    registry: b.policy.registry,
+    trust: b.policy.trust,
+    issuer: b.policy.issuer,
+    root: b.root,
+  });
+}
 export async function publishBinding(pool: Pool, app: App) {
   const b = binding(app);
   if (!b) throw new Error("Missing binding");
@@ -346,6 +360,25 @@ export async function publishBinding(pool: Pool, app: App) {
     )
       throw new Error("Stopped identity");
     if (old?.digest !== b.digest) {
+      if (app.route.type === "ses-production" && b.policy.mode === "active") {
+        const ok = await db.query(
+          `select 1 from hm_binding h where scope=$1 and generation=$2 and expires>clock_timestamp()
+          and pair=$3 and epoch=$4 and proposal=$5 and identity_context=$6
+          and (mode='active' or (mode='check' and not exists(
+          select from jsonb_array_elements(h.identities) i where not exists(
+            select from hm_probe p where p.scope=h.scope and p.generation=h.generation
+            and p.credential=i->>'key' and p.certificate=i->>'certificate' and p.completed between clock_timestamp()-interval '10 minutes' and clock_timestamp()))))`,
+          [
+            s,
+            b.leaf.generation - 1,
+            pairPin(b.leaf),
+            b.policy.epoch,
+            b.policy.proposal,
+            identityContext(b),
+          ],
+        );
+        if (!ok.rowCount) throw new Error("Fresh per-identity checks required");
+      }
       // An overlap can carry only the last live identity forward, and never
       // extend its approved lifetime or promote a check-only identity.
       const previous = b.leaf.previous;
@@ -385,12 +418,7 @@ export async function publishBinding(pool: Pool, app: App) {
                 })),
             ),
           ),
-          fingerprint({
-            registry: b.policy.registry,
-            trust: b.policy.trust,
-            issuer: b.policy.issuer,
-            root: b.root,
-          }),
+          identityContext(b),
           b.policy.afterStop ?? "0",
           b.policy.registry,
           request?.spec.apiVersion === 2,

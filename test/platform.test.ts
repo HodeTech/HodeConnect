@@ -685,3 +685,108 @@ test("M4f-02 | database budget and dispatch cadence", () => {
   assert.equal(nextDelay("dispatch", a, false, 1100, 900), 1100);
   assert.equal(nextDelay("feedback", a, true, 1000, 0), 1000);
 });
+
+import { portfolio } from "../src/platform/portfolio.js";
+import { syntheticCapacity } from "../src/access/capacity.js";
+test("M4f-03 | staff inventory pins independent products without reusing the directory for runtime identity", () => {
+  const solo = {
+    ownerId: 1,
+    adminSubject: fingerprint("admin"),
+    releaseKey: fingerprint("release"),
+    recoveryKey: fingerprint("recovery"),
+  };
+  const common = { ...p, placement: "single", environment: "production", solo };
+  const products = [2, 3].map((i) => {
+    const address = "mail@notify." + randomUUID() + ".org";
+    const app = {
+      organization: "org",
+      project: "group",
+      app: "product-" + i,
+      environment: "production",
+      workload: fingerprint("node" + i),
+      enabled: true,
+      capacity: syntheticCapacity,
+      sharedSafety: true,
+      from: { alerts: address },
+      route: {
+        type: "ses-production",
+        account: "123456789012",
+        region: "eu-north-1",
+        version: 1,
+        topic: "topic-" + i,
+        configurationSet: "set-" + i,
+        queue: "queue-" + i,
+        from: { alerts: address },
+      },
+      credentials: [
+        {
+          apiVersion: 2,
+          sha256: fingerprint(i),
+          scopes: ["messages.write"],
+          expiresAt: "2099-01-01T00:00:00Z",
+        },
+      ],
+      messaging: {
+        revision: 1,
+        copies: false,
+        managed: false,
+        schedule: false,
+        senders: [
+          {
+            profile: "news",
+            class: "notification",
+            address,
+            transport: "alerts",
+          },
+        ],
+      },
+    };
+    const plan = {
+      ...common,
+      route: "ses-production",
+      scopes: ["org/group/product-" + i + "/production"],
+      client: "product-" + i,
+      domain: "product-" + i + ".example.org",
+      registry: fingerprint([app]),
+      generation: randomUUID(),
+    };
+    return {
+      plan,
+      registry: [app],
+      port: 3400 + i,
+      peer: "10.238.20." + i,
+      metrics: { api: 4000 + i, worker: 5000 + i, intake: 6000 + i },
+    };
+  });
+  const assignments = products.map(({ plan, port, peer, metrics }) => ({
+    identity: {
+      environment: plan.environment,
+      project: p.project,
+      database: p.database,
+      plan: fingerprint(plan),
+      image: p.image,
+      secretsVersion: 1,
+      trustRoot: p.trustRoot,
+    },
+    port,
+    peer,
+    metrics,
+  }));
+  const input = { products, assignments };
+  const root = validatePlan({
+    ...common,
+    route: "management",
+    registry: fingerprint([]),
+    scopes: ["org/group/management/production"],
+    onboarding: { second: 1, day: 50, monthlyMicros: 1 },
+    products: fingerprint(input),
+  });
+  const result = portfolio(root, input);
+  assert.equal(result.staff.generation, root.generation);
+  assert.equal(result.apps.length, 2);
+  assert.equal(result.staff.scopes.length, 3);
+  assert.throws(() => portfolio({ ...root, products: undefined }, input));
+  assert.throws(() => portfolio({ ...root, database: "elsewhere" }, input));
+  assignments.reverse();
+  assert.throws(() => portfolio(root, input));
+});

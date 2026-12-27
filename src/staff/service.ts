@@ -191,7 +191,7 @@ export class Service {
               a.scope!.slice(0, a.scope!.lastIndexOf("/")),
           )
         : [],
-      ...(this.b.onboarding && a.scope
+      ...(this.b.onboarding && a.scope && a.scope === this.b.scopes[0]
         ? {
             management: true,
             organization: a.scope.split("/")[0],

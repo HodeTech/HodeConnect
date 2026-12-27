@@ -10,7 +10,7 @@ import { audit, Denied, reason, type DB } from "./common.js";
 import type { Actor } from "./session.js";
 import type { Boundary } from "./sync.js";
 
-import { flexible, proposal } from "../access/proposal.js";
+import { flexible, proposal, matchesProvision } from "../access/proposal.js";
 import { technicalLimits } from "../access/provider.js";
 export { proposal };
 export const applications = z.discriminatedUnion("action", [
@@ -118,6 +118,8 @@ export function validatePolicy(
   access: Access,
 ) {
   const inv = inventory(app, access);
+  if (installed && spec.provision && !matchesProvision(app, spec.provision))
+    throw new Denied(422, "provision");
   if (installed && (spec.apiVersion === 2) !== flexible(app))
     throw new Denied(422, "apiVersion");
   const selected = inv.grants.filter((x) => spec.grants.includes(x.id));
@@ -201,6 +203,8 @@ async function applicationStatus(
     : undefined;
   return {
     scope: a.scope,
+    ...(a.scope &&
+      b.endpoints?.[a.scope] && { endpoint: b.endpoints[a.scope] }),
     effective,
     generation: head?.generation,
     controlRevision: access?.revision,
@@ -317,7 +321,7 @@ function isInstalled(
   create: boolean,
 ) {
   const installed = c.subject === a.scope;
-  if (installed && b.onboarding) throw new Denied();
+  if (installed && b.onboarding && a.scope === b.scopes[0]) throw new Denied();
   const [o, p, , env] = c.subject.split("/");
   const [organization, project, , environment] = a.scope!.split("/");
   if (
@@ -343,7 +347,8 @@ export async function manage(
   if (
     !a.scope ||
     (work
-      ? !!b.onboarding || scope(work.app) !== a.scope
+      ? (!!b.onboarding && a.scope === b.scopes[0]) ||
+        scope(work.app) !== a.scope
       : !b.onboarding || a.scope !== b.scopes[0] || a.role !== "admin") ||
     !["admin", "operations"].includes(a.role ?? "")
   )

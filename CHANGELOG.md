@@ -4,6 +4,7 @@
 
 ### 27 December 2026 · M4f
 
+- M4f-03, M4f-06 · [Multi-profile setup and scoped identity checks](docs/roadmap/phases/04f-fleet/step2.md). Owner publication and production access stay separate.
 - M4f-02 · Verify priority against an existing backlog and distinguish shared certificates from revoked keys.
 - M4f-01 · Keep catalog discovery and revocation labels consistent with profile selection.
 - M4f-01, M4f-02 · Optional writer profiles, per-role pool limits and a [fleet benchmark](docs/roadmap/phases/04f-fleet/step1.md).
