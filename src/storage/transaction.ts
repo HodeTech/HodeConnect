@@ -340,25 +340,29 @@ export class Transactions {
   private readonly sampleAt = new Map<string, { api: number; feed: number }>();
   // Keep status and feed transactions read-only. Sampling after commit cannot
   // change their result. Skip a busy stream rather than queue behind admission.
-  private async sampleActivity(t: Tx & { activity?: "api" | "feed" }) {
+  private async sampleActivity(t: Tx) {
     const { db, s, activity } = t;
     if (!activity) return true;
 
     const previous = this.sampleAt.get(s) ?? { api: 0, feed: 0 };
     const now = performance.now();
     if (previous[activity] > now) return true;
-    previous[activity] = now + 10000;
-    if (activity === "feed") previous.api = now + 10000;
+    // Suppress concurrent samples, but retry a skipped busy row promptly.
+    previous[activity] = now + 1000;
     this.sampleAt.set(s, previous);
     try {
       await db.query("begin; set local statement_timeout='100ms'");
       await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
-      await db.query(
-        `update hm_stream set last_api_at=clock_timestamp()${activity === "feed" ? ",last_feed_at=clock_timestamp()" : ""}
+      const sample = await db.query(
+        `update hm_stream set last_api_at=statement_timestamp()${activity === "feed" ? ",last_feed_at=statement_timestamp()" : ""}
  where scope in (select scope from hm_stream where scope=$1 for update skip locked)`,
         [s],
       );
       await db.query("commit");
+      if (sample.rowCount === 1) {
+        previous[activity] = now + 10000;
+        if (activity === "feed") previous.api = now + 10000;
+      }
       return true;
     } catch {
       await db.query("rollback").catch(() => {});

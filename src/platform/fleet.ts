@@ -1,8 +1,8 @@
 import { poolBudget } from "./resources.js";
 import { z } from "zod";
 import { bind, fingerprint } from "./plan.js";
-import { registry } from "../access/registry.js";
-import { profileLimits } from "../access/domains.js";
+import { registry, type App } from "../access/registry.js";
+import { assertAllocations, profileLimits } from "../access/domains.js";
 
 const port = z.int().min(1024).max(65535);
 const wiring = {
@@ -31,6 +31,7 @@ export function fleet(raw: unknown, observations: unknown) {
     reserved.set(host, role);
   };
   const capacity = new Map<string, string>();
+  const applications: App[] = [];
   const unique = (k: string, x: string | number) => {
     const id = k + "/" + x;
     if (used.has(id)) throw new Error("Installation collision: " + k);
@@ -90,6 +91,7 @@ export function fleet(raw: unknown, observations: unknown) {
           unique(key, app.route[key]);
       }
       registerCapacity(profileLimits(app));
+      applications.push(app);
       return {
         scope,
         peer,
@@ -114,6 +116,7 @@ export function fleet(raw: unknown, observations: unknown) {
       if (a.scope === b.scope) return 0;
       return a.scope < b.scope ? -1 : 1;
     });
+  assertAllocations(applications);
   if (entries.some(({ host }) => reserved.has(host)))
     throw new Error("Installation collision: control hostname");
   for (const k of [

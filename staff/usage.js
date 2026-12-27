@@ -102,7 +102,9 @@ export async function usage(ui, user) {
   }))
     node.dataset.field = field;
   key.maxLength = 96;
-  sender.maxLength = 64;
+  sender.maxLength = category.maxLength = 64;
+  variant.maxLength = 9;
+  variant.inputMode = "numeric";
   locale.maxLength = 255;
   contract.min = edition.min = "1";
   const syncMode = () => {
@@ -176,15 +178,27 @@ export async function usage(ui, user) {
   );
   changed.setAttribute("role", "status");
   changed.hidden = true;
-  filters.oninput = () => {
+  function markPending() {
     changed.hidden = false;
-  };
+    const download = body.querySelector("[data-download]");
+    if (download) download.disabled = true;
+  }
+  filters.oninput = markPending;
   const body = box("stack");
+  const overview = el("section");
+  overview.hidden = true;
   const root = box(
     "stack",
     el("h1", t("Kullanım", "Usage")),
     el("p", user.scope, "mono"),
-    box("card stack", controls, filters, changed),
+    overview,
+    box(
+      "card stack",
+      el("h2", t("Rapor filtreleri", "Report filters")),
+      controls,
+      filters,
+      changed,
+    ),
     body,
   );
   const names = {
@@ -265,6 +279,8 @@ export async function usage(ui, user) {
 
   const direct = t("Şablonsuz", "Direct");
   function validFilters() {
+    for (const field of filters.querySelectorAll('[aria-invalid="true"]'))
+      field.dispatchEvent(new Event("input"));
     if (
       (variant.value.trim() && !category.value.trim()) ||
       (category.value.trim() &&
@@ -279,9 +295,21 @@ export async function usage(ui, user) {
       );
       return false;
     }
+    if (
+      variant.value.trim() &&
+      !/^[1-9][0-9]{0,8}$/.test(variant.value.trim())
+    ) {
+      ui.invalidField(
+        variant,
+        t(
+          "Sürüm için 1 ile 999999999 arasında bir tam sayı girin.",
+          "Enter an integer from 1 to 999999999 for the version.",
+        ),
+      );
+      return false;
+    }
     for (const [field, re] of [
       [category, /^[a-z][a-z0-9_-]{0,63}$/],
-      [variant, /^[1-9][0-9]{0,8}$/],
       [key, /^[a-z][a-z0-9_.-]{0,95}$/],
       [sender, /^[a-z][a-z0-9_-]{0,63}$/],
     ])
@@ -328,7 +356,7 @@ export async function usage(ui, user) {
     };
   }
   async function load() {
-    changed.hidden = false;
+    markPending();
     const l = +new Date(start.value + "Z"),
       r = +new Date(end.value + "Z");
     if (!(r > l && r - l <= 32 * 86400000))
@@ -365,16 +393,16 @@ export async function usage(ui, user) {
     if (user.role === "admin" && user.messaging)
       body.append(quotaForm(ui, data, load, zone.value));
   }
-  function healthCard(h, date) {
+  function healthCard(h, date, asOf) {
     const ratio = (n) =>
       h.sent
-        ? new Intl.NumberFormat(undefined, {
+        ? new Intl.NumberFormat(t("tr", "en"), {
             style: "percent",
             maximumFractionDigits: 2,
           }).format(n / h.sent)
         : "—";
     const stamp = (v) => (v ? date(v) : "—");
-    const delay = (v) => (v === null ? "—" : v + " s");
+    const delay = (v) => (v === null ? "—" : fmt.format(v) + t(" sn", " s"));
     const row = (values) =>
       box(
         "hc-stats hc-health",
@@ -384,7 +412,11 @@ export async function usage(ui, user) {
       );
     return box(
       "card stack",
-      el("h2", t("Uygulama sağlığı", "Application health")),
+      box(
+        "row",
+        el("h2", t("Uygulama sağlığı", "Application health")),
+        el("small", date(asOf)),
+      ),
       el(
         "small",
         t(
@@ -397,8 +429,8 @@ export async function usage(ui, user) {
         ["Teslim", "Delivered", h.delivered],
         ["Başarısız", "Failed", h.failed],
         ["Teslim oranı", "Delivery rate", ratio(h.delivered)],
-        ["Geri dönüş", "Bounce rate", ratio(h.bounced)],
-        ["Şikâyet", "Complaint rate", ratio(h.complained)],
+        ["Ret oranı", "Bounce rate", ratio(h.bounced)],
+        ["Şikâyet oranı", "Complaint rate", ratio(h.complained)],
         ["Ort. gönderim", "Mean time to send", delay(h.dispatch_seconds)],
         ["Ort. teslim", "Mean time to delivery", delay(h.delivery_seconds)],
       ]),
@@ -416,8 +448,8 @@ export async function usage(ui, user) {
       el(
         "small",
         t(
-          "Süreler planlanan andan itibaren ölçülür. API ve olay erişimi örneklenir. Çizgi, ölçüm olmadığını gösterir.",
-          "Times start at the initial due date. API and feed activity are sampled. A dash means no measurement.",
+          "Süreler ilk planlanan andan itibaren ölçülür. Gönderim zamanı, ücretlendirilen denemenin başlangıcıdır. Oranlar gönderilen alıcı sayısına göredir. API ve olay erişimi örneklenir. Çizgi, ölçüm olmadığını gösterir.",
+          "Times start at the initial due date. Send time is the start of the charged attempt. Rates use sent recipients. API and feed activity are sampled. A dash means no measurement.",
         ),
       ),
     );
@@ -480,8 +512,11 @@ export async function usage(ui, user) {
       el("h2", basis.selectedOptions[0].text),
       el("small", sample),
     );
+    overview.hidden = !data.health;
+    overview.replaceChildren(
+      ...(data.health ? [healthCard(data.health, date, data.asOf)] : []),
+    );
     body.replaceChildren(
-      ...(data.health ? [healthCard(data.health, date)] : []),
       actions,
       el("p", q.start + " → " + q.end, "mono"),
       cards,
@@ -554,7 +589,11 @@ export async function usage(ui, user) {
     const rows = data.items.map((x) => {
       const family =
         x.mode === "direct"
-          ? [direct, x.notification, x.variant && "v" + x.variant]
+          ? [
+              direct,
+              x.notification ?? t("Tür belirtilmedi", "Unclassified"),
+              x.variant && "v" + x.variant,
+            ]
               .filter(Boolean)
               .join(" · ")
           : (x.family ?? t("Eski kayıt", "Legacy record"));
@@ -568,16 +607,20 @@ export async function usage(ui, user) {
         .join(" · ");
       return [
         () =>
-          button(title, () => {
-            mode.value = x.mode;
-            syncMode();
-            locale.value = x.locale ?? "";
-            key.value = x.family ?? "";
-            sender.value = x.sender ?? "";
-            contract.value = x.contract ?? "";
-            edition.value = x.content ?? "";
-            return load();
-          }),
+          x.mode === "direct" && !x.notification
+            ? el("span", title)
+            : button(title, () => {
+                mode.value = x.mode;
+                syncMode();
+                category.value = x.notification ?? "";
+                variant.value = x.variant ?? "";
+                locale.value = x.locale ?? "";
+                key.value = x.family ?? "";
+                sender.value = x.sender ?? "";
+                contract.value = x.contract ?? "";
+                edition.value = x.content ?? "";
+                return load();
+              }),
         ...row(x),
       ];
     });
@@ -603,8 +646,8 @@ export async function usage(ui, user) {
             editor
               ? t("Aile · sözleşme/içerik", "Family · contract/content")
               : t(
-                  "Aile · sözleşme/içerik · profil",
-                  "Family · contract/content · profile",
+                  "Şablon veya tür · sürüm · profil · dil",
+                  "Template or type · version · profile · locale",
                 ),
             ...headers,
           ],
@@ -668,49 +711,50 @@ export async function usage(ui, user) {
     body.append(timeline);
   }
   function appendExport(data, q, metrics, actions) {
-    actions.append(
-      button(t("CSV indir", "Download CSV"), async () => {
-        const current = await command("usage", { ...q, export: true });
-        if (
-          current.partial ||
-          data.partial ||
-          current.revision !== data.revision ||
-          JSON.stringify(current.total) !== JSON.stringify(data.total) ||
-          JSON.stringify(current.series) !== JSON.stringify(data.series) ||
-          JSON.stringify(current.items) !== JSON.stringify(data.items)
-        )
-          return notice(
-            t(
-              "Veri değişti. Önce raporu yenileyin.",
-              "Data changed. Refresh the report first.",
-            ),
-            true,
-          );
-        csv(
-          current.items.map((x) => ({
-            scope: current.scope,
-            start: q.start,
-            end: q.end,
-            basis: q.basis,
-            interval: q.interval,
-            asOf: current.asOf,
-            revision: current.revision,
-            filters: JSON.stringify(q),
-            totals: JSON.stringify(current.total),
-            zone: q.zone,
-            mode: x.mode,
-            notification: x.notification,
-            variant: x.variant,
-            family: x.family,
-            contract: x.contract,
-            content: x.content,
-            sender: x.sender,
-            locale: x.locale,
-            ...Object.fromEntries(metrics.map((m) => [m, x[m]])),
-          })),
+    const download = button(t("CSV indir", "Download CSV"), async () => {
+      const current = await command("usage", { ...q, export: true });
+      if (!download.isConnected || !changed.hidden) return;
+      if (
+        current.partial ||
+        data.partial ||
+        current.revision !== data.revision ||
+        JSON.stringify(current.total) !== JSON.stringify(data.total) ||
+        JSON.stringify(current.series) !== JSON.stringify(data.series) ||
+        JSON.stringify(current.items) !== JSON.stringify(data.items)
+      )
+        return notice(
+          t(
+            "Veri değişti. Önce raporu yenileyin.",
+            "Data changed. Refresh the report first.",
+          ),
+          true,
         );
-      }),
-    );
+      csv(
+        current.items.map((x) => ({
+          scope: current.scope,
+          start: q.start,
+          end: q.end,
+          basis: q.basis,
+          interval: q.interval,
+          asOf: current.asOf,
+          revision: current.revision,
+          filters: JSON.stringify(q),
+          totals: JSON.stringify(current.total),
+          zone: q.zone,
+          mode: x.mode,
+          notification: x.notification,
+          variant: x.variant,
+          family: x.family,
+          contract: x.contract,
+          content: x.content,
+          sender: x.sender,
+          locale: x.locale,
+          ...Object.fromEntries(metrics.map((m) => [m, x[m]])),
+        })),
+      );
+    });
+    download.dataset.download = "";
+    actions.append(download);
   }
   await load();
   return root;
@@ -1100,6 +1144,7 @@ function quotaForm(ui, data, load, zone) {
             used,
             reached,
             active,
+            incomplete,
             ...extra
           } = r;
           if (!ui.leave()) return;

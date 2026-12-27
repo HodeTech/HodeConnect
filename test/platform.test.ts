@@ -801,6 +801,25 @@ test("M4f-03 | staff inventory pins independent products without reusing the dir
   assert.equal(result.staff.generation, root.generation);
   assert.equal(result.apps.length, 2);
 
+  // The network and process preflight must enforce the same capacity
+  // boundary as the staff installation. Two 500/s slices fit the 1000/s
+  // absolute ceiling, but leave no room for the five reserved identity slots.
+  const packed = structuredClone(input);
+  for (const [i, product] of packed.products.entries()) {
+    const slice = product.registry[0]!.capacity.application;
+    slice.second = 500;
+    slice.authSlots = 0;
+    product.plan.registry = fingerprint(product.registry);
+    packed.assignments[i]!.identity.plan = fingerprint(product.plan);
+  }
+  assert.throws(
+    () => fleet(packed.products, packed.assignments),
+    /Shared capacity allocation exceeded: organization\/second/,
+  );
+  assert.throws(
+    () => portfolio({ ...root, products: fingerprint(packed) }, packed),
+    /Shared capacity/,
+  );
   assert.throws(
     () =>
       assertAllocations(

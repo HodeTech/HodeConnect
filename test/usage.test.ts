@@ -4,7 +4,14 @@ import { Pool } from "pg";
 import assert from "node:assert/strict";
 import { snapshot } from "../src/observability/diagnostics.js";
 import { Observability } from "../src/observability/metrics.js";
-import { services, gate, intake, scoped, worker } from "./private-fixture.js";
+import {
+  services,
+  gate,
+  intake,
+  scoped,
+  worker,
+  api,
+} from "./private-fixture.js";
 import {
   digest,
   randomToken,
@@ -58,6 +65,12 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
           scopes: ["templates.manage"],
           expiresAt: "2090-01-01T00:00:00Z",
         },
+        {
+          apiVersion: 2,
+          sha256: digest(randomToken()),
+          scopes: ["events.read"],
+          expiresAt: "2090-01-01T00:00:00Z",
+        },
       ],
     },
   ])[0]!;
@@ -89,6 +102,30 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     end: new Date(Date.now() + 60000).toISOString(),
   };
   assert.equal((await run(q)).total.admitted, 0);
+  // A locked stream cannot make a feed read fail or fabricate an observation.
+  const feed = { app, key: app.credentials[2]! };
+  const lock = await api.connect();
+  try {
+    await lock.query("begin");
+    await lock.query("select set_config('hodeconnect.scope',$1,true)", [
+      scope(app),
+    ]);
+    await lock.query("select scope from hm_stream where scope=$1 for update", [
+      scope(app),
+    ]);
+    await write.events(feed, undefined, 10);
+    assert.equal((await run(q)).health.feed, null);
+  } finally {
+    await lock.query("rollback");
+    lock.release();
+  }
+  const observer = services(app);
+  await observer.write.events(feed, undefined, 10);
+  const activity = (await run(q, "operations")).health;
+  assert.ok(activity.feed instanceof Date);
+  assert.deepEqual(activity.api, activity.feed);
+  assert.equal((await run(q, "finance")).health, undefined);
+  assert.equal((await run({ ...q, export: true })).health, undefined);
   const rules = [
     {
       id: "status",
@@ -149,6 +186,11 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   assert.equal(report.total.intents, 1);
   assert.equal(report.total.sent, 1);
   assert.equal(report.total.delivered, 1);
+  assert.equal(report.health.pending, 1);
+  assert.equal(report.health.sent, 1);
+  assert.equal(report.health.delivered, 1);
+  assert.ok(report.health.last_sent instanceof Date);
+  assert.ok(report.health.oldest instanceof Date);
   assert.equal((await run({ ...q, basis: "activity" })).total.delivered, 1);
   assert.equal(report.items[0].mode, "direct");
   assert.equal(report.series.length, 1);
@@ -246,6 +288,10 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     [scope(app), message.id],
   );
   const cohort = await run(q);
+  assert.equal(cohort.health.bounced, 1);
+  assert.equal(cohort.health.complained, 1);
+  assert.equal(cohort.health.delivered, 1);
+  assert.equal(cohort.health.delivery_seconds, null);
   assert.equal(cohort.total.debit, report.total.debit);
   assert.equal(cohort.total.delivered, 1);
   assert.equal(cohort.total.bounced, 1);
@@ -325,6 +371,7 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
     /hodeconnect_template_failure_recent\{[^\n]* 1\n/,
   );
   assert.doesNotMatch(failedSignals, /example\.org|Secret report|key="report"/);
+  assert.equal(failures.health, undefined);
   assert.equal(failures.total.failed, 1);
   assert.equal(failures.items[0].failed, 1);
   assert.equal((await run(q)).total.failed, 2);

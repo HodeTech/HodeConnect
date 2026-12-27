@@ -1636,4 +1636,31 @@ test("M4f-12/13 | opt-in type quota counts the right profile, separates usage fr
   assert.ok(report.health?.api && report.health?.feed);
   assert.equal((await usage(reports, s, query, "finance")).health, undefined);
   await assert.rejects(usage(reports, s, query, "editor"));
+  // A version-independent rule must also match the worker JSON selector.
+  // Do not let a deferred classified row hold up unclassified mail.
+  await applyRules(control, s, "review", 2, [
+    {
+      ...warning,
+      measure: "sent",
+      mode: "enforce",
+    },
+  ]);
+  const first = await x.store.claim(x.app);
+  assert.ok(first);
+  await x.store.settleSink(x.app, first, randomToken());
+  const next = await x.store.claim(x.app);
+  assert.ok(next);
+  await x.store.settleSink(x.app, next, randomToken());
+  assert.equal(await x.store.claim(x.app), undefined);
+  const after = await usage(
+    reports,
+    s,
+    { ...query, end: new Date(Date.now() + 1000).toISOString() },
+    "admin",
+  );
+  assert.equal(after.total.sent, 1);
+  assert.equal(after.rules[0]?.used, "1");
+  assert.equal(after.health?.pending, 1);
+  await applyRules(control, s, "review", 3, []);
+  assert.ok(await x.store.claim(x.app));
 });

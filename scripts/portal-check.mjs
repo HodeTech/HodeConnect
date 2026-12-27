@@ -46,6 +46,7 @@ const scope = full(fixture),
       validitySeconds: 3600,
       defaultProfile: "service",
       defaultAddress: fixture.from.alerts,
+      classifications: [{ key: "report", version: "2" }],
       senders: [
         {
           profile: "service",
@@ -740,6 +741,9 @@ async function run() {
     consolePage.setDefaultTimeout(6000);
     await consolePage.goto(consoleOrigin);
     await consolePage.click('[data-op="submit"]');
+    const typed = JSON.parse(await consolePage.inputValue("#json"));
+    typed.classification = { key: "report", version: "2" };
+    await consolePage.fill("#json", JSON.stringify(typed));
     const accepted = consolePage.waitForResponse(
       consoleOrigin + "/v2/messages",
     );
@@ -847,7 +851,47 @@ async function run() {
       await admin.setViewportSize({ width: 1440, height: 920 });
       await admin.locator("nav [data-name=usage]").click();
       await admin.locator(".hc-stats:visible:not(.hc-health)").waitFor();
+      await admin.getByRole("heading", { name: "Uygulama sağlığı" }).waitFor();
+      const typeFilter = admin.locator('[data-field="category"]');
+      const versionFilter = admin.locator('[data-field="variant"]');
+      const csv = admin.getByRole("button", { name: "CSV indir", exact: true });
+      await admin
+        .getByRole("button", { name: /Şablonsuz · report · v2 · service/ })
+        .click();
+      await admin.waitForSelector("body:not([aria-busy])");
+      assert.equal(await typeFilter.inputValue(), "report");
+      assert.equal(await versionFilter.inputValue(), "2");
+      assert.equal(
+        await admin.locator('[data-field="senderProfile"]').inputValue(),
+        "service",
+      );
+      const download = admin.waitForEvent("download");
+      await csv.click();
+      const exported = await download;
+      const text = readFileSync(await exported.path(), "utf8");
+      assert.match(text, /"notification","variant"/);
+      assert.match(text, /"direct","report","2"/);
+      await exported.delete();
+      await versionFilter.fill("0");
+      assert.equal(await csv.isDisabled(), true);
+      await click(admin, "Uygula");
+      assert.equal(await versionFilter.getAttribute("aria-invalid"), "true");
+      await click(admin, "Filtreleri temizle");
+      assert.equal(await versionFilter.getAttribute("aria-invalid"), null);
+      assert.equal(await typeFilter.inputValue(), "");
       await admin.getByText("Kural ekle veya düzenle", { exact: true }).click();
+      const ruleScope = admin
+        .locator("#view form.hc-fields")
+        .getByRole("combobox", { name: "Kapsam", exact: true });
+      const ruleType = admin.getByLabel("Bildirim türü anahtarı", {
+        exact: true,
+      });
+      const ruleVersion = admin.getByLabel("Tür sürümü · boşsa tümü", {
+        exact: true,
+      });
+      await ruleScope.selectOption("classified");
+      await ruleType.fill("report");
+      await ruleVersion.fill("2");
       await admin.getByLabel("Kural adı", { exact: true }).fill("daily");
       await admin.getByLabel("Eşik", { exact: true }).fill("3");
       await click(admin, "Güncel kullanımı hesapla");
@@ -858,6 +902,14 @@ async function run() {
       await admin
         .getByText(/daily · \d+ \/ 3/)
         .first()
+        .waitFor();
+      await click(admin, "Düzenle");
+      assert.equal(await ruleScope.inputValue(), "classified");
+      assert.equal(await ruleType.inputValue(), "report");
+      assert.equal(await ruleVersion.inputValue(), "2");
+      await click(admin, "Güncel kullanımı hesapla");
+      await admin
+        .getByRole("button", { name: "Kuralı değiştir", exact: true })
         .waitFor();
       await admin.screenshot({ path: ".local/hc-usage.png", fullPage: true });
       for (const width of [320, 390, 1024]) {

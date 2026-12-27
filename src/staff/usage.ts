@@ -324,16 +324,18 @@ async function series(
   };
 }
 async function health(db: PoolClient, s: string) {
+  // Split the states for the existing partial due and unresolved indexes.
+  // A scheduled row remains scheduled until claimed, even when overdue.
   const {
     rows: [summary],
   } = await db.query(
     `with backlog as (
- select count(*) filter(where state in ('queued','retry_wait','dispatching'))::int pending,
- count(*) filter(where state='scheduled')::int scheduled,
+ select count(*) filter(where state in ('queued','retry_wait','dispatching') or (state='scheduled' and due<=now()))::int pending,
+ count(*) filter(where state='scheduled' and due>now())::int scheduled,
  count(*) filter(where state='unknown')::int uncertain,
  count(*) filter(where cancel_requested and state in ('dispatching','unknown'))::int cancelling,
  min(due) filter(where state in ('scheduled','queued','dispatching','retry_wait') and due<=now()) oldest
- from hm_message where scope=$1 and state in ('scheduled','queued','dispatching','retry_wait','unknown')),
+ from hm_message where scope=$1 and (state in ('scheduled','queued','retry_wait') or state in ('dispatching','unknown'))),
  recent as (
  select count(*)::int admitted,
  count(*) filter(where m.state='failed')::int failed,
@@ -342,12 +344,12 @@ async function health(db: PoolClient, s: string) {
  count(*) filter(where a.sent is not null and (e.bounce or m.state='bounced'))::int bounced,
  count(*) filter(where a.sent is not null and (e.complaint or m.state='complained'))::int complained,
  round(avg(extract(epoch from a.sent-m.initial_due)) filter(where a.sent>=m.initial_due),2)::float as dispatch_seconds,
- round(avg(extract(epoch from e.arrived-m.initial_due)) filter(where e.arrived>=m.initial_due),2)::float as delivery_seconds
+ round(avg(extract(epoch from e.arrived-m.initial_due)) filter(where e.arrived>=m.initial_due and a.sent is not null and e.arrived<=now()),2)::float as delivery_seconds
  from hm_message m
  cross join lateral(select min(created) sent from hm_ledger where scope=$1 and message_id=m.id and outcome='debit') a
  cross join lateral(select min(occurred_at) filter(where kind='delivered') arrived,bool_or(kind='delivered') delivery,bool_or(kind in ('hard_bounce','soft_bounce')) bounce,bool_or(kind='complaint') complaint from hm_evidence where scope=$1 and message_id=m.id)e
  where m.scope=$1 and m.admitted>=now()-interval '24 hours' and m.admitted<=now())
- select backlog.*,recent.*,(select max(created) from hm_ledger where scope=$1 and outcome='debit') last_sent from backlog,recent`,
+ select backlog.*,recent.*,(select created from hm_ledger where scope=$1 and outcome='debit' order by created desc limit 1) last_sent from backlog,recent`,
     [s],
   );
   return summary as {

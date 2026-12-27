@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Problem } from "../messages/model.js";
 import type { Tx } from "../storage/transaction.js";
-import { slug } from "./settings.js";
+import { classification, slug } from "./settings.js";
 import { parse } from "./content.js";
 
 export const zone = z.string().refine((x) => {
@@ -12,13 +12,7 @@ export const zone = z.string().refine((x) => {
     return false;
   }
 });
-export const notification = z.strictObject({
-  key: slug,
-  version: z
-    .string()
-    .regex(/^[1-9][0-9]{0,8}$/)
-    .optional(),
-});
+export const notification = classification.partial({ version: true });
 export const rule = z
   .strictObject({
     id: slug,

@@ -2,7 +2,6 @@ import { z } from "zod";
 import { fingerprint, validatePlan, type Plan } from "./plan.js";
 import { fleet } from "./fleet.js";
 import { registry, scope } from "../access/registry.js";
-import { assertAllocations } from "../access/domains.js";
 import { flexible } from "../access/proposal.js";
 
 const packageSchema = z.strictObject({
@@ -71,7 +70,6 @@ export function portfolio(root: Plan, raw: unknown) {
     }
     return app;
   });
-  assertAllocations(apps);
   return {
     apps,
     // The product gateway accepts only each product's VPN peer. The
