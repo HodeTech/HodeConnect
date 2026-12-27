@@ -210,6 +210,10 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
     two = new Service(second, b, work);
   const read = async (token: string, command: object, service = one) =>
     (await service.execute(token, { scope, command })).body as any;
+  const dashboard = { action: "overview", days: 7 };
+  await assert.rejects(read(approver, dashboard), fails(403));
+  const unavailableSummary = await read(admin, dashboard);
+  assert.deepEqual(unavailableSummary.apps, [{ scope, status: "unavailable" }]);
   const events = await read(admin, { action: "audit" });
   const initialGrants = events.items.filter((row: { action: string }) =>
     row.action.startsWith("bootstrap_"),

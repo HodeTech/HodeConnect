@@ -55,6 +55,7 @@ const review = ["decide", "approvals", "audit"] as const;
 export const capabilities = {
   admin: [
     "members",
+    "trace",
     "providers",
     "providerSave",
     "providerCheck",

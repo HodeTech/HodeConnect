@@ -20,6 +20,7 @@ import type { Pool } from "pg";
 import { X509Certificate } from "node:crypto";
 import {
   credentialId,
+  policy,
   control,
   ControlConflict,
   certificateId,
@@ -27,6 +28,7 @@ import {
 import { digest, scope, type App } from "../access/registry.js";
 import { Denied } from "./common.js";
 import {
+  scoped,
   period,
   simulation,
   usage,
@@ -36,7 +38,7 @@ import {
 import { rules } from "../messaging/quota.js";
 import { actions } from "../messaging/library.js";
 import { definition } from "../messaging/content.js";
-import { request } from "../messaging/submission.js";
+import { destination, request } from "../messaging/submission.js";
 import { permitted, staffRole } from "../platform/plan.js";
 import { read } from "./report.js";
 const reason = z.string().regex(/^[A-Z][A-Z0-9]{1,11}-[1-9]\d{0,11}$/);
@@ -96,6 +98,14 @@ export const command = z.discriminatedUnion("action", [
     finance: z.literal(true).optional(),
     days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
   }),
+  z
+    .strictObject({
+      action: z.literal("trace"),
+      sender: z.email().max(254).optional(),
+      recipient: z.string().max(512).optional(),
+      days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
+    })
+    .refine((c) => !!(c.sender || c.recipient)),
   z.strictObject({
     action: z.literal("find"),
     id: z.string().regex(/^msg_[a-zA-Z0-9_-]{16,64}$/),
@@ -217,6 +227,7 @@ export class Work {
       trial?: string;
       trialCall?: (path: string, init: RequestInit) => Promise<Response>;
     },
+    readonly recipientLookup?: (address: string) => string,
   ) {}
   async studioAccess() {
     const closed = { editing: false, designs: false, testing: false };
@@ -383,6 +394,68 @@ export class Work {
       );
     return result;
   }
+  async overview(start: Date, end: Date) {
+    const s = scope(this.app);
+    const access = await scoped(this.operator, s, true, (db) => policy(db, s));
+    const restriction = access.stopped
+      ? "stopped"
+      : access.paused
+        ? "paused"
+        : !this.app.enabled
+          ? "disabled"
+          : "none";
+
+    return scoped(this.data, s, true, async (db) => {
+      const daily = (
+        await db.query(
+          `select (admitted at time zone 'UTC')::date::text as day,
+        v2->>'delivery'='synthetic' as synthetic,
+        count(*)::int as total,
+        count(*) filter(where state='delivered')::int as delivered,
+        count(*) filter(where state in ('scheduled','queued','retry_wait','submitted','dispatching'))::int as pending,
+        count(*) filter(where state in ('failed','unknown','delayed','bounced','complained','expired'))::int as attention
+        from hm_usage_message where scope=$1 and admitted >= $2 and admitted < $3
+        and v2->>'delivery' in ('synthetic','provider') group by 1,2 order by 1,2`,
+          [s, start, end],
+        )
+      ).rows;
+      const activity = (
+        await db.query(
+          "select last_api_at,last_feed_at from hm_stream where scope=$1",
+          [s],
+        )
+      ).rows[0];
+      return {
+        scope: s,
+        restriction,
+        synthetic: this.app.route.type === "sink",
+        profiles: new Set(this.app.messaging?.senders.map((x) => x.profile))
+          .size,
+        daily,
+        lastApi: activity?.last_api_at ?? null,
+        lastFeed: activity?.last_feed_at ?? null,
+      };
+    });
+  }
+  private async trace(c: Extract<Command, { action: "trace" }>, s: string) {
+    const address =
+      c.recipient === undefined ? null : destination.safeParse(c.recipient);
+    if (address && !address.success) throw new Denied(422, "recipient");
+    if (address && !this.recipientLookup) throw new Denied(403, "recipient");
+    const tag = address ? this.recipientLookup!(address.data) : null;
+    const origins = c.sender
+      ? (this.app.messaging?.senders ?? [])
+          .filter((x) => x.address.toLowerCase() === c.sender!.toLowerCase())
+          .map(senderSlot)
+      : null;
+    return scoped(this.data, s, true, async (db) => {
+      const { rows } = await db.query(
+        "select * from public.hm_trace($1,$2,$3)",
+        [tag, origins, c.days],
+      );
+      return { items: rows.slice(0, 50), more: rows.length > 50 };
+    });
+  }
   async comparison(c: Extract<Command, { action: "usage" }>, role: string) {
     const s = scope(this.app);
     if (role !== "admin" || !permitted(role, "usage", s)) throw new Denied();
@@ -519,6 +592,7 @@ export class Work {
     role: string,
     s: string,
   ) {
+    if (c.action === "trace") return this.trace(c, s);
     if (c.action === "report") {
       return this.readReport(c, role);
     }

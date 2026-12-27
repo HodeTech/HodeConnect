@@ -1,3 +1,4 @@
+import { dashboard } from "./dashboard.js";
 import { applications } from "./applications.js";
 import { shell } from "./shell.js";
 import { usage } from "./usage.js";
@@ -726,6 +727,11 @@ function issue(e) {
       "Deneme gönderimi kapalı. Duraklatmayı ve erişim durumunu kontrol edin.",
       "Trial unavailable. Check pause and access status.",
     );
+  else if (e.field === "recipient" && e.status === 422)
+    text = t(
+      "Tam ve geçerli bir alıcı adresi girin.",
+      "Enter a complete, valid recipient address.",
+    );
   else if (e.field === "apiVersion")
     text = t(
       "Kayıt için uygulamanın tüm kimliklerini REST v2 ile yenileyin.",
@@ -1250,6 +1256,7 @@ function eventName(key) {
       quota: t("Kota değişikliği", "Quota change"),
       usageExport: t("Kullanım dışa aktarımı", "Usage export"),
       applicationSave: t("Uygulama kaydı", "Application saved"),
+      trace: t("Adresle mesaj arama", "Address lookup"),
       find: t("Mesaj sorgusu", "Message lookup"),
       request: t("Davet", "Invitation"),
       requestRole: t("Rol talebi", "Role request"),
@@ -1641,11 +1648,14 @@ function ask(label, info, fn) {
   );
 }
 function applicationList(fromControls = false) {
+  const onDashboard = current === "dashboard";
   const grants = box("card", el("h2", t("Uygulamalarım", "My applications")));
   grants.id = "applications";
   grants.tabIndex = -1;
   for (const grant of user.grants) {
     const [, project, application, environment] = grant.scope.split("/");
+    const openControls =
+      fromControls || (onDashboard && grant.role === "admin");
     const current = grant.scope === user.scope;
     function appendGrant() {
       grants.append(
@@ -1676,7 +1686,7 @@ function applicationList(fromControls = false) {
                   [
                     grant.scope,
                     role(grant.role),
-                    fromControls
+                    openControls
                       ? t("Uygulamalar", "Applications")
                       : t("Ana menü", "Main navigation"),
                     t(
@@ -1687,7 +1697,7 @@ function applicationList(fromControls = false) {
                   async () => {
                     await command("switch", { scope: grant.scope });
                     location.replace(
-                      fromControls ? "/?view=applications" : "/",
+                      openControls ? "/?view=applications" : "/",
                     );
                   },
                 ),
@@ -1696,6 +1706,7 @@ function applicationList(fromControls = false) {
       );
     }
     appendGrant();
+    grants.lastElementChild.dataset.scope = grant.scope;
     if (fromControls) {
       const row = grants.lastElementChild;
       if (current) row.classList.add("selected-app");
@@ -1982,6 +1993,7 @@ async function logout(target) {
   }
 }
 function renderView(name, appView) {
+  if (name === "dashboard") return dashboard(ui, user, navigate);
   if (name === "controls")
     return applications(ui, user, flows.controls, navigate, appView);
   if (name === "account") return account();
@@ -1998,7 +2010,7 @@ async function navigate(
   if (!leave()) return;
   dirty = false;
   const old = epoch;
-  if (name === "account" && !known) await refresh();
+  if (["account", "dashboard"].includes(name) && !known) await refresh();
   current = name;
   lastRoute = { name, appView };
   const url = name === "controls" ? "/?view=applications" : "/";
@@ -2034,23 +2046,33 @@ async function navigate(
   }
 }
 function screens() {
+  if (!user.scope && user.grants.some((g) => g.role === "admin"))
+    return ["dashboard", "account"];
   if (user.management) {
     if (user.role === "admin")
-      return ["controls", "members", "approvals", "audit", "account"];
+      return [
+        "dashboard",
+        "controls",
+        "members",
+        "approvals",
+        "audit",
+        "account",
+      ];
     if (user.role !== "approver") return ["account"];
   }
   return [
     ...({
       admin: [
-        "members",
-        "approvals",
-        "audit",
+        "dashboard",
         "report",
         "usage",
         ...(user.designs || user.testing ? ["studio"] : []),
         "find",
         "controls",
         "finance",
+        "members",
+        "approvals",
+        "audit",
       ],
       approver: ["approvals", "audit"],
       operations: ["report", "usage", "find", "controls"],

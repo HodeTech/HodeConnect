@@ -11,6 +11,7 @@ export function assets() {
     "studio.js",
     "applications.js",
     "providers.js",
+    "dashboard.js",
     "style.css",
     "portal.css",
   ]) {

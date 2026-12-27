@@ -835,17 +835,30 @@ export function providerWorkspace(ui, time) {
             report.quarantine,
         ),
       );
-    body.append(
-      box(
-        "provider-pair",
-        card("primary", report.primary),
-        card("zoho", report.alternative),
-      ),
-      rules(),
-      review,
-      tests(),
-      usage(),
+    const links = box("tools section-links");
+    const accounts = box(
+      "provider-pair",
+      card("primary", report.primary),
+      card("zoho", report.alternative),
     );
+    const routing = rules(),
+      probe = tests(),
+      costs = usage();
+    for (const [caption, target] of [
+      [t("Bağlantılar", "Connections"), accounts],
+      [t("Kurallara git", "Go to rules"), routing],
+      [t("Testlere git", "Go to tests"), probe],
+      [t("Performansa git", "Go to performance"), costs],
+    ]) {
+      target.tabIndex = -1;
+      links.append(
+        button(caption, () => {
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: "start" });
+        }),
+      );
+    }
+    body.append(links, accounts, routing, review, probe, costs);
     updateReview();
     if (focus)
       Array.from(body.querySelectorAll("[aria-label]"))

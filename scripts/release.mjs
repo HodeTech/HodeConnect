@@ -162,6 +162,7 @@ const panelAssets = [
   "staff/studio.js",
   "staff/applications.js",
   "staff/providers.js",
+  "staff/dashboard.js",
   "staff/style.css",
 ];
 const metadata = [
@@ -454,6 +455,7 @@ function rehearse(allowDirty) {
     "staff/studio.js",
     "staff/applications.js",
     "staff/providers.js",
+    "staff/dashboard.js",
     "dist/src/staff/main.js",
     "contracts/staff.openapi.json",
     "contracts/v2.openapi.json",

@@ -1,6 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const icon = (key) => {
   const paths = {
+    dashboard: "M3 3h7v7H3z M14 3h7v10h-7z M3 14h7v7H3z M14 17h7v4h-7z",
     usage: "M3 18l6-7 4 4 8-11 M3 21h18",
     studio: "M2 6h20v13H2z M2 6l10 8L22 6",
     members:
@@ -27,6 +28,7 @@ const icon = (key) => {
 export function shell({ t, el, box, button }) {
   const title = (name) =>
     ({
+      dashboard: t("Genel görünüm", "Dashboard"),
       usage: t("Kullanım", "Usage"),
       studio: t("E-posta stüdyosu", "Email studio"),
       members: t("Kullanıcılar", "People"),
@@ -67,7 +69,12 @@ export function shell({ t, el, box, button }) {
   function render(user, screens, navigate, subtitle) {
     const scope = $("#scope");
     scope.replaceChildren();
-    if (!user.scope) scope.append(t("Kapsam seçimi", "Select application"));
+    if (!user.scope)
+      scope.append(
+        screens.includes("dashboard")
+          ? t("Tüm uygulamalar", "All applications")
+          : t("Kapsam seçimi", "Select application"),
+      );
     else {
       if (user.scope.endsWith("/production")) scope.append("⚠ ");
       const path = el("span");
@@ -84,7 +91,12 @@ export function shell({ t, el, box, button }) {
     );
     $("#identity").replaceChildren(
       person({ label: user.label }),
-      el("small", role(user.role)),
+      el(
+        "small",
+        !user.role && user.grants.length
+          ? t("Uygulama seçin", "Select application")
+          : role(user.role),
+      ),
     );
     $("#logout").hidden = $("aside").hidden = false;
     $("#foot").textContent =

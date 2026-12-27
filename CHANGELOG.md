@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 28 December 2026 · Staff portal
+
+- M5-03 · [Administrator dashboard and workflows](docs/runbooks/staff.md#genel-görünüm-ve-mesaj-arama) add scoped delivery trends, exact sender and optional recipient search, template duplication and sample editing, application setup guidance, usage filters and filtered financial exports. [Staff 1.4.0](docs/engineering/delivery.md#staff-140-upgrade) requires refreshed reporting grants. Product REST v2 is unchanged. No live activation.
+
 ### 27 December 2026 · M5 portability
 
 - M5-03 · The [portal rehearsal](scripts/portal-check.mjs) now waits for the console to complete v2 discovery before using the example request.

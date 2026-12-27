@@ -109,7 +109,8 @@ const billing = `select tariff->>'currency' currency,
  from hm_ledger where scope=$1 and created >=$2 and created <$3 group by 1`;
 async function timelineFor(db: import("pg").PoolClient, s: string, id: string) {
   const { rows } = await db.query(
-    "select id,state,profile,revision,admitted,changed,due,deadline from hm_message where scope=$1 and id=$2",
+    `select m.id,m.state,coalesce(u.v2->>'senderProfile',m.profile) as profile,m.revision,m.admitted,m.changed,m.due,m.deadline
+      from hm_message m left join hm_usage_message u using(scope,id) where m.scope=$1 and m.id=$2`,
     [s, id],
   );
   if (!rows[0]) throw new Denied(404);
@@ -185,8 +186,9 @@ export async function read(
       args,
     );
     const ages = await db.query(
-      `select profile,state,count(*)::int count,floor(max(extract(epoch from (transaction_timestamp()-changed))))::int seconds
-      from hm_message where scope=$1 and admitted>=$2 and admitted<$3 and state in ('unknown','expired','delayed','submitted','failed','queued','dispatching','retry_wait','scheduled') group by profile,state order by seconds desc,profile,state`,
+      `select coalesce(u.v2->>'senderProfile',m.profile) as profile,m.state,count(*)::int count,floor(max(extract(epoch from (transaction_timestamp()-m.changed))))::int seconds
+      from hm_message m left join hm_usage_message u using(scope,id)
+      where m.scope=$1 and m.admitted>=$2 and m.admitted<$3 and m.state in ('unknown','expired','delayed','submitted','failed','queued','dispatching','retry_wait','scheduled') group by 1,2 order by seconds desc,profile,state`,
       args,
     );
     if (app.route.type !== "sink" && heartbeat === undefined) {

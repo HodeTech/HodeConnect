@@ -86,6 +86,8 @@ const examples = Object.fromEntries(
       confirm: scope,
       reason: "OPS-105",
     },
+    { action: "overview", days: 7 },
+    { action: "trace", days: 7, recipient: "reader@example.org" },
     { action: "find", id: "msg_" + "a".repeat(24) },
     {
       action: "trial",
@@ -336,6 +338,14 @@ const schema = {
 };
 // The archived test harness shares the internal envelope parser only.
 for (const group of schema.properties.command.anyOf) {
+  for (const variant of group.oneOf) {
+    if (variant.properties.action.const === "trace") {
+      variant.anyOf = [{ required: ["sender"] }, { required: ["recipient"] }];
+      variant.properties.recipient.minLength = 3;
+      variant.description =
+        "Administrator only. Exact mailbox or configured sender. Both filters must match when supplied. Recipient search requires a mounted scope-specific lookup key.";
+    }
+  }
   group.oneOf = group.oneOf.filter(
     ({ properties: { action } }) =>
       !(action.enum ?? [action.const]).every(templateAction),
@@ -370,7 +380,7 @@ responses[200].content["application/json"].schema = success;
 responses[200]["x-command-responses"] = byAction;
 const doc = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect private staff", version: "1.3.0" },
+  info: { title: "HodeConnect private staff", version: "1.4.0" },
   components: {
     schemas,
     securitySchemes: {

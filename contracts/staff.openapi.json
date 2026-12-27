@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HodeConnect private staff",
-    "version": "1.3.0"
+    "version": "1.4.0"
   },
   "components": {
     "schemas": {
@@ -3932,6 +3932,15 @@
             "type": "integer",
             "minimum": 0
           },
+          "traceSenders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recipientSearch": {
+            "type": "boolean"
+          },
           "senders": {
             "type": "array",
             "items": {
@@ -4542,6 +4551,19 @@
                         {
                           "type": "null"
                         }
+                      ]
+                    },
+                    "sender": {
+                      "type": "boolean"
+                    },
+                    "recipient": {
+                      "type": "boolean"
+                    },
+                    "days": {
+                      "enum": [
+                        1,
+                        7,
+                        30
                       ]
                     },
                     "rows": {
@@ -5198,6 +5220,191 @@
             "$ref": "#/components/schemas/FinanceReport"
           }
         ]
+      },
+      "OverviewResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "end",
+          "apps"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "status"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+                    },
+                    "status": {
+                      "enum": [
+                        "management",
+                        "unavailable"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scope",
+                    "synthetic",
+                    "restriction",
+                    "profiles",
+                    "lastApi",
+                    "lastFeed",
+                    "daily"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+                    },
+                    "synthetic": {
+                      "type": "boolean"
+                    },
+                    "restriction": {
+                      "enum": [
+                        "none",
+                        "disabled",
+                        "paused",
+                        "stopped"
+                      ]
+                    },
+                    "profiles": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "lastApi": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastFeed": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "daily": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "day",
+                          "synthetic",
+                          "total",
+                          "delivered",
+                          "pending",
+                          "attention"
+                        ],
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "synthetic": {
+                            "type": "boolean"
+                          },
+                          "total": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "delivered": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "pending": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "attention": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      },
+                      "maxItems": 60
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "TraceResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "more"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "state",
+                "profile",
+                "admitted"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/MessageId"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "profile": {
+                  "type": "string"
+                },
+                "admitted": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            },
+            "maxItems": 50
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
       },
       "FindResponse": {
         "type": "object",
@@ -7241,6 +7448,25 @@
                     }
                   }
                 },
+                "overview": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "overview",
+                      "days": 7
+                    }
+                  }
+                },
+                "trace": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "trace",
+                      "recipient": "reader@example.org",
+                      "days": 7
+                    }
+                  }
+                },
                 "find": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
@@ -7280,7 +7506,7 @@
                 "extend": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01011",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01013",
                     "command": {
                       "action": "extend"
                     }
@@ -7315,7 +7541,7 @@
                 "request": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01015",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01017",
                     "command": {
                       "action": "request",
                       "reason": "OPS-12",
@@ -7329,7 +7555,7 @@
                 "decide": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01016",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01018",
                     "command": {
                       "action": "decide",
                       "reason": "OPS-12",
@@ -7342,7 +7568,7 @@
                 "accept": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01017",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01019",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -7354,7 +7580,7 @@
                 "assign": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01018",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101a",
                     "command": {
                       "action": "assign",
                       "reason": "OPS-18",
@@ -7368,7 +7594,7 @@
                 "requestRole": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01019",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101b",
                     "command": {
                       "action": "requestRole",
                       "reason": "OPS-19",
@@ -7381,7 +7607,7 @@
                 "withdraw": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101a",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101c",
                     "command": {
                       "action": "withdraw",
                       "reason": "OPS-20",
@@ -7393,7 +7619,7 @@
                 "decline": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101b",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101d",
                     "command": {
                       "action": "decline",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -7405,7 +7631,7 @@
                 "cancel": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101c",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101e",
                     "command": {
                       "action": "cancel",
                       "reason": "OPS-21",
@@ -7417,7 +7643,7 @@
                 "suspend": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101d",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101f",
                     "command": {
                       "action": "suspend",
                       "reason": "OPS-22",
@@ -7429,7 +7655,7 @@
                 "remove": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101e",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01020",
                     "command": {
                       "action": "remove",
                       "reason": "OPS-23",
@@ -7451,7 +7677,7 @@
                 "switch": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01020",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01022",
                     "command": {
                       "action": "switch",
                       "scope": "hodetech/sample/backend/development"
@@ -7461,7 +7687,7 @@
                 "close": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01021",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01023",
                     "command": {
                       "action": "close",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088"
@@ -7489,7 +7715,7 @@
                 "providerSave": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01024",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01026",
                     "command": {
                       "action": "providerSave",
                       "confirm": "hodetech/sample/backend/development",
@@ -7524,7 +7750,7 @@
                 "providerTest": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01026",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01028",
                     "command": {
                       "action": "providerTest",
                       "confirm": "hodetech/sample/backend/development",
@@ -7548,7 +7774,7 @@
                 "routeChange": {
                   "value": {
                     "scope": "hodetech/sample/backend/development",
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01028",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0102a",
                     "command": {
                       "action": "routeChange",
                       "confirm": "hodetech/sample/backend/development",
@@ -7563,7 +7789,7 @@
                 "acceptWithoutMembership": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01017",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01019",
                     "command": {
                       "action": "accept",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -7575,7 +7801,7 @@
                 "declineWithoutMembership": {
                   "value": {
                     "scope": null,
-                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101b",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd0101d",
                     "command": {
                       "action": "decline",
                       "target": "664700d4-ef1a-411e-9883-dd98fbd01088",
@@ -7609,6 +7835,36 @@
                     "anyOf": [
                       {
                         "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "overview"
+                              },
+                              "days": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "const": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 7
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 30
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "days"
+                            ],
+                            "additionalProperties": false
+                          },
                           {
                             "type": "object",
                             "properties": {
@@ -9116,6 +9372,60 @@
                             "properties": {
                               "action": {
                                 "type": "string",
+                                "const": "trace"
+                              },
+                              "sender": {
+                                "type": "string",
+                                "maxLength": 254,
+                                "format": "email",
+                                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                              },
+                              "recipient": {
+                                "type": "string",
+                                "maxLength": 512,
+                                "minLength": 3
+                              },
+                              "days": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "const": 1
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 7
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 30
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "days"
+                            ],
+                            "additionalProperties": false,
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "sender"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "recipient"
+                                ]
+                              }
+                            ],
+                            "description": "Administrator only. Exact mailbox or configured sender. Both filters must match when supplied. Recipient search requires a mounted scope-specific lookup key."
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
                                 "const": "find"
                               },
                               "id": {
@@ -9580,6 +9890,12 @@
                       "$ref": "#/components/schemas/ReportResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/OverviewResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TraceResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/FindResponse"
                     },
                     {
@@ -9714,6 +10030,12 @@
               },
               "report": {
                 "$ref": "#/components/schemas/ReportResponse"
+              },
+              "overview": {
+                "$ref": "#/components/schemas/OverviewResponse"
+              },
+              "trace": {
+                "$ref": "#/components/schemas/TraceResponse"
               },
               "find": {
                 "$ref": "#/components/schemas/FindResponse"

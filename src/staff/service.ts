@@ -24,6 +24,10 @@ import { digest } from "../access/registry.js";
 
 import { applications, manage } from "./applications.js";
 const self = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("overview"),
+    days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
+  }),
   z.strictObject({ action: z.literal("profile") }),
   z.strictObject({
     action: z.literal("result"),
@@ -242,6 +246,14 @@ export class Service {
       editorAvailable: studio.designs || studio.editing,
       freshUntil: new Date(+a.authenticated + 300000),
       messaging: !!app?.messaging,
+      ...(a.role === "admin" && app?.messaging
+        ? {
+            traceSenders: [
+              ...new Set(app.messaging.senders.map((x) => x.address)),
+            ],
+            recipientSearch: !!this.work.get(a.scope!)?.recipientLookup,
+          }
+        : {}),
       csrf: csrf(token),
       offers,
       roleRequest: a.scope
@@ -265,7 +277,9 @@ export class Service {
                   provider: app.route.type,
                   limitPerMinute: app.limitPerMinute,
                   recipientLimitPerHour: app.recipientLimitPerHour,
-                  senders: Object.keys(app.from),
+                  senders: app.messaging
+                    ? [...new Set(app.messaging.senders.map((x) => x.profile))]
+                    : Object.keys(app.from),
                 }
               : {}),
           }
@@ -283,6 +297,15 @@ export class Service {
     ) {
       const rows = await list(db, a, c);
       return { body: { items: rows.slice(0, 50), more: rows.length > 50 } };
+    }
+    if (c.action === "trace") {
+      if (!this.work.get(a.scope)?.app.messaging) throw new Denied();
+      const hits = await db.query(
+        `insert into throttle(bucket,source,hits) values(floor(extract(epoch from now())/60),$1,1)
+        on conflict(bucket,source) do update set hits=throttle.hits+1 returning hits`,
+        [digest("trace:" + a.person)],
+      );
+      if (hits.rows[0].hits > 30) throw new Denied(429);
     }
     if (!available(this.work.get(a.scope), c.action)) throw new Denied();
     if (mutating) {
@@ -319,6 +342,10 @@ export class Service {
     if (c.action === "profile")
       return { body: await this.profile(db, a, token) };
     if (a.scope !== r.scope) throw new Denied(409);
+    if (c.action === "overview") {
+      const grants = await this.administrated(db, a);
+      return { overview: grants, days: c.days };
+    }
     if (c.action === "result") {
       if (c.closeMissing) await closeMissing(db, a, c.id);
       const row = (
@@ -362,6 +389,62 @@ export class Service {
       return this.mutate(db, a, r, scope);
     }
     return this.scopedCommand(db, a, r, mutating);
+  }
+  private async administrated(db: DB, a: Actor) {
+    if (a.scope && a.role !== "admin") throw new Denied();
+    const grants = (await choices(db, this.b, a.person)).filter(
+      (g) => g.role === "admin",
+    );
+    if (!grants.length) throw new Denied();
+    return grants.map((g) => ({
+      scope: g.scope as string,
+      revision: g.revision as number,
+    }));
+  }
+  private async overview(
+    token: string,
+    active: string | null,
+    grants: { scope: string; revision: number }[],
+    days: number,
+  ) {
+    const end = new Date(),
+      start = new Date(end);
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCDate(start.getUTCDate() + 1 - days);
+    const apps = [];
+    // Do not hold the shared staff lock while reading delivery statistics.
+    for (let i = 0; i < grants.length; i += 3) {
+      const batch = grants.slice(i, i + 3);
+      apps.push(
+        ...(await Promise.all(
+          batch.map(async ({ scope }) => {
+            const work = this.work.get(scope);
+            if (!work) return { scope, status: "management" };
+            try {
+              return await work.overview(start, end);
+            } catch {
+              return { scope, status: "unavailable" };
+            }
+          }),
+        )),
+      );
+    }
+    await tx(this.pool, async (db) => {
+      await lock(db);
+      const current = await authorize(db, this.b, token);
+      const valid = new Map(
+        (await this.administrated(db, current)).map((g) => [
+          g.scope,
+          g.revision,
+        ]),
+      );
+      if (
+        current.scope !== active ||
+        grants.some((g) => valid.get(g.scope) !== g.revision)
+      )
+        throw new Denied();
+    });
+    return { body: { start, end, apps } };
   }
   private async compareUsage(
     query: Extract<Command, { action: "usage" }>,
@@ -408,6 +491,8 @@ export class Service {
       );
       return this.handleAuthorized(db, a, r, token, scope, mutating);
     });
+    if (response && "overview" in response && response.overview)
+      return this.overview(token, r.scope, response.overview, response.days);
     if (response && "work" in response) {
       await requireStudioAccess(response.work, response.read.action);
       const body = await response.work.run(response.read, response.role);
@@ -445,6 +530,20 @@ export class Service {
               asOf: body.asOf,
               partial: body.partial,
               revision: body.revision,
+            },
+          });
+        if (response.read.action === "trace")
+          await audit(db, logActor(current), {
+            action: "trace",
+            target: r.scope!,
+            reason: "lookup",
+            operation: crypto.randomUUID(),
+            outcome: "read",
+            details: {
+              sender: !!response.read.sender,
+              recipient: !!response.read.recipient,
+              days: response.read.days,
+              rows: body.items.length,
             },
           });
         if (response.read.action === "find")

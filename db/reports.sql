@@ -14,4 +14,20 @@ grant select(scope,route,epoch,checked,healthy) on hm_intake to hm_reports;
 grant select(scope,id,base,version) on hm_template_version to hm_reports;
 grant select(scope,id,revision,active) on hm_template_change to hm_reports;
 grant execute on function public.hm_rule_usage to hm_reports;
+-- Only exact, scoped lookups. Keep recipient tags and message contents private.
+create or replace function public.hm_trace(recipient_tag text, origins text[], days integer)
+returns table(id text,state text,profile text,admitted timestamptz)
+language sql stable security definer set search_path=pg_catalog as $$
+  select m.id,m.state::text,m.v2->>'senderProfile',m.admitted
+  from public.hm_message m
+  where m.scope=current_setting('hodeconnect.scope',true) and m.v2 is not null
+    and days in (1,7,30) and m.admitted>=now()-days*interval '24 hours'
+    and (recipient_tag is not null or origins is not null)
+    and (recipient_tag is null or m.recipient=recipient_tag)
+    and (origins is null or coalesce(m.v2->>'slot',m.v2->>'originSlot')=any(origins))
+  order by m.admitted desc,m.id desc limit 51
+$$;
+alter function public.hm_trace(text,text[],integer) owner to hm_migrator;
+revoke all on function public.hm_trace(text,text[],integer) from public;
+grant execute on function public.hm_trace(text,text[],integer) to hm_reports;
 commit;

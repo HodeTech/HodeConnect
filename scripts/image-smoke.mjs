@@ -58,6 +58,7 @@ try {
       "/",
       "/applications.js",
       "/providers.js",
+      "/dashboard.js",
       "/portal.css",
       "/portal.js",
       "/shell.js",

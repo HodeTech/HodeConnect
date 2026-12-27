@@ -26,6 +26,7 @@ import { assets } from "../dist/src/staff/assets.js";
 import { panel } from "../dist/src/staff/http.js";
 import { synchronize } from "../dist/src/staff/sync.js";
 import { login } from "../dist/src/staff/session.js";
+import { Vault } from "../dist/src/access/vault.js";
 import { Work } from "../dist/src/staff/work.js";
 import {
   randomToken,
@@ -445,6 +446,12 @@ async function run() {
         undefined,
         undefined,
         { editor: token, trial: full(app) === scope ? trialToken : probe },
+        Vault.recipientLookup(
+          full(app),
+          new Vault(
+            Buffer.from(process.env.HC_MASTER, "base64url"),
+          ).intakeMaterial(full(app)).recipient,
+        ),
       ),
     ]),
   );
@@ -587,6 +594,70 @@ async function run() {
   let count = 0;
   portal.on("request", (req, res) => handlers[count++ % 2](req, res));
   if (demo) {
+    // Seed disposable, loopback-only data through the normal v2 APIs.
+    assert.equal(app.route.type, "sink");
+    const example = async (path, token, body) => {
+      const response = await fetch(
+        "http://127.0.0.1:" + ready[0].port + "/v2/" + path,
+        {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+          headers: {
+            authorization: "Bearer " + token,
+            "x-hodeconnect-expected-scope": scope,
+            "content-type": "application/json",
+            ...(path === "messages"
+              ? { "idempotency-key": crypto.randomUUID() }
+              : {}),
+          },
+          body: JSON.stringify(body),
+        },
+      );
+      await response.arrayBuffer();
+      assert.ok(response.ok, "Demo " + path + " failed: " + response.status);
+    };
+    for (const [i, address] of [
+      "reader@example.org",
+      "team@example.org",
+      "reader@example.org",
+    ].entries())
+      await example("messages", writer, {
+        to: [{ address }],
+        content: { subject: "HodeConnect demo", text: "Synthetic example" },
+        ...(i === 1 && {
+          sender: { profile: "service", address: "notify@example.org" },
+        }),
+        ...(i === 2 && {
+          sendAt: new Date(Date.now() + 1800000)
+            .toISOString()
+            .replace(/\.\d{3}Z$/, "Z"),
+        }),
+      });
+    await example("template-library", token, {
+      action: "draft",
+      operation: crypto.randomUUID(),
+      revision: 0,
+      definition: {
+        key: "demo_report",
+        contractVersion: 1,
+        name: "Haftalık rapor",
+        class: "notification",
+        defaultLocale: "tr",
+        variables: {
+          type: "object",
+          properties: { title: { type: "string" } },
+          required: ["title"],
+          additionalProperties: false,
+        },
+        translations: {
+          tr: { subject: "{{title}}", text: "Haftalık özet · {{title}}" },
+          en: { subject: "{{title}}", text: "Weekly summary · {{title}}" },
+        },
+      },
+    });
+  }
+  if (demo) {
     console.log("HodeConnect API console · synthetic sink · " + consoleOrigin);
     console.log(
       "HodeConnect · Synthetic portal · " +
@@ -650,6 +721,22 @@ async function run() {
       await page.waitForSelector("body:not([aria-busy])");
     };
     const admin = await visit("admin", 1440);
+    await admin.locator(".dashboard .fleet").waitFor();
+    assert.equal(
+      await admin.locator(".dashboard .application-choice").count(),
+      applications.length,
+    );
+    const fleetSearch = admin.locator(".fleet-tools input");
+    await fleetSearch.fill("no-such-product");
+    assert.equal(
+      await admin.locator(".dashboard .application-choice:visible").count(),
+      0,
+    );
+    await click(admin, "Filtreleri temizle");
+    await admin.getByLabel("Özet dönemi").selectOption("30");
+    await admin.waitForSelector("body:not([aria-busy])");
+    await admin.getByLabel("Özet dönemi").selectOption("7");
+    await admin.waitForSelector("body:not([aria-busy])");
     async function choose(project) {
       const card = admin
         .locator(".application-choice")
@@ -665,7 +752,12 @@ async function run() {
         (await admin.innerText("#scope")).includes("/" + project + "/"),
       );
     }
-    if (products.length) await choose("sample");
+    if (products.length) {
+      await choose("sample");
+      await admin
+        .locator('nav [data-name="controls"][aria-current="true"]')
+        .waitFor();
+    }
     if (process.argv[2] === "portal-perf") {
       const { measure } = await import("./portal-perf.mjs");
       await measure(browser, origin, await admin.context().storageState());
@@ -673,6 +765,8 @@ async function run() {
       return;
     }
     let profileFailure = false;
+    await admin.locator('nav [data-name="members"]').click();
+    await admin.waitForSelector("body:not([aria-busy])");
     async function checkInvitations() {
       if (process.platform === "darwin")
         await admin.screenshot({ path: ".local/portal-members.png" });
@@ -885,6 +979,17 @@ async function run() {
       await click(admin, "Yeni şablon");
       await click(admin, "Önizle");
       await admin.getByRole("heading", { name: "Yeni rapor" }).waitFor();
+      const title = admin.locator(".example-fields input").first();
+      await title.fill("Yıllık rapor");
+      await click(admin, "Önizle");
+      await admin.getByRole("heading", { name: "Yıllık rapor" }).waitFor();
+      await title.fill("Yeni rapor");
+      assert.equal(
+        await admin.getByRole("heading", { name: "Yıllık rapor" }).count(),
+        0,
+      );
+      await click(admin, "Önizle");
+      await admin.getByRole("heading", { name: "Yeni rapor" }).waitFor();
       await admin.locator("[data-field=studio-language]").fill("fr");
       await click(admin, "Çeviri ekle");
       assert.equal(
@@ -913,6 +1018,20 @@ async function run() {
         );
       }
       await admin.setViewportSize({ width: 1440, height: 920 });
+      await click(admin, "Şablonlarım");
+      const localFilter = admin.locator(".hc-studio .fleet-tools input");
+      await localFilter.fill("no-such-template");
+      await admin.getByText("Eşleşme yok", { exact: true }).waitFor();
+      await localFilter.fill("");
+      await admin
+        .getByRole("button", { name: "Kopyadan oluştur" })
+        .first()
+        .click();
+      assert.equal(
+        await admin.locator(".hc-studio [data-field=key]").inputValue(),
+        "",
+      );
+      admin.once("dialog", (d) => d.accept());
       await admin.locator("nav [data-name=usage]").click();
       await admin.locator(".hc-stats:visible:not(.hc-health)").waitFor();
       await admin.getByRole("heading", { name: "Uygulama sağlığı" }).waitFor();
@@ -1006,6 +1125,23 @@ async function run() {
           await admin.fill(selector, id);
           await admin.press(selector, "Enter");
           await admin.getByText("Teslimat geçmişi", { exact: true }).waitFor();
+          await click(admin, "Gönderici veya alıcı");
+          const address = admin.getByLabel("Tam alıcı adresi");
+          await address.fill(typed.to[0].address.toUpperCase());
+          await click(admin, "Adresle ara");
+          const hit = admin.getByRole("button", { name: "İzle · " + id });
+          await hit.waitFor();
+          await admin
+            .getByLabel("Gönderici adresi", { exact: true })
+            .selectOption(typed.sender?.address ?? fixture.from.alerts);
+          await click(admin, "Adresle ara");
+          await hit.click();
+          await admin.getByText("Teslimat geçmişi", { exact: true }).waitFor();
+          await click(admin, "Sonuçlara dön");
+          await address.fill("absent@example.org");
+          await click(admin, "Adresle ara");
+          await admin.getByText(/Eşleşme yok/).waitFor();
+          assert.equal(await hit.count(), 0);
         }
         if (process.platform === "darwin")
           await admin.screenshot({ path: ".local/portal-" + name + ".png" });
@@ -1364,6 +1500,8 @@ async function run() {
       for (const width of [320, 390, 768, 1024, 1440]) {
         await admin.setViewportSize({ width, height: 900 });
         for (const screen of [
+          "dashboard",
+          "find",
           "finance",
           "members",
           "report",
@@ -1647,6 +1785,7 @@ async function run() {
       );
       await update();
       const owner = await visit("admin", 320);
+      await click(owner, "Tüm kayıtları aç");
       await owner
         .getByRole("heading", { name: "İlk uygulamanızı hazırlayın" })
         .waitFor();

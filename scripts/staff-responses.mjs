@@ -89,6 +89,8 @@ const profile = object(
     provider: str,
     limitPerMinute: count,
     recipientLimitPerHour: count,
+    traceSenders: array(str),
+    recipientSearch: bool,
     senders: array(str),
   },
 );
@@ -157,6 +159,9 @@ const audit = page({
         base: maybe(str),
         version: maybe(revision),
         contentVersion: maybe(revision),
+        sender: bool,
+        recipient: bool,
+        days: one(1, 7, 30),
         rows: count,
         asOf: time,
         partial: bool,
@@ -524,6 +529,46 @@ const actions = {
   applicationStatus,
   controls,
   report: either(ref("OperationsReport"), ref("FinanceReport")),
+  overview: object({
+    start: time,
+    end: time,
+    apps: array(
+      either(
+        object({ scope, status: one("management", "unavailable") }),
+        object({
+          scope,
+          synthetic: bool,
+          restriction: one("none", "disabled", "paused", "stopped"),
+          profiles: count,
+          lastApi: dateOrNull,
+          lastFeed: dateOrNull,
+          daily: array(
+            object({
+              day: { type: "string", format: "date" },
+              synthetic: bool,
+              total: count,
+              delivered: count,
+              pending: count,
+              attention: count,
+            }),
+            60,
+          ),
+        }),
+      ),
+    ),
+  }),
+  trace: object({
+    items: array(
+      object({
+        id: ref("MessageId"),
+        state: str,
+        profile: str,
+        admitted: time,
+      }),
+      50,
+    ),
+    more: bool,
+  }),
   find,
   usage,
   simulate,

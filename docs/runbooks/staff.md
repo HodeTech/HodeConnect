@@ -1,6 +1,6 @@
 # HodeConnect · Personel paneli
 
-**Tek personel arayüzü · 25 Aralık 2026.** Günlük işler için özel portalı, yerel inceleme için `pnpm demo:portal` komutunu kullanın. Menü, rapor, mesaj takibi, uygulama ve şablonlar ortak modüllerdir. Giriş yöntemi ve görünen işlevler ortama ve role bağlıdır.
+**Tek personel arayüzü · 28 Aralık 2026.** Günlük işler için özel portalı, yerel inceleme için `pnpm demo:portal` komutunu kullanın. Menü, rapor, mesaj takibi, uygulama ve şablonlar ortak modüllerdir. Giriş yöntemi ve görünen işlevler ortama ve role bağlıdır.
 
 | Başlatma | Personel | API konsolu | Kimlik ve veri |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@
 
 **Yalnız yönetim kurulumu.** Personel VPN’ine bağlanın. Onaylanmış panel adresini Safari’de açın ve kimlik sağlayıcısında parolanızla geçiş anahtarınızı kullanın. Sertifika uyarısında durun. Kişisel hesap sayfası ile panel ayrı uygulamalardır. İlk kurulumda **Uygulamalar** bölümünde taslak oluşturmak için yönetici üyeliğine ek olarak süreli oluşturma izni gerekir. Süre bittiğinde kalıcı üyelik devam eder. Önceki taslaklar salt okunur görünebilir. Yeni bir izin için kapsamı ve bitişi [dizin denetiminde](../roadmap/phases/04d-application-access/production.md#personel-dizini) yeniden onaylatın. Taslaklardaki kota önerileri sağlayıcı harcaması başlatmaz. Ürün API’si, gerçek gönderim ve ürün raporları ayrı kurulum gerektirir.
 
-**Mesajı kontrol etme.** Konsoldan gönderim yanıtındaki `msg_…` kimliğini alın. Aynı ortamda `support`, `operations` veya `admin` ile **Mesaj takibi** ekranına yapıştırın. Tam kimlik gerekir. Alıcı, gövde ve giriş kodu gösterilmez. Geçmişte olay zamanı ile kanıtın alınma zamanını ayırın. Sonuç belirsiz veya gecikmişse yeni gönderim oluşturmayın. Kopyaları kendi kimlikleriyle sorgulayın.
+**Mesajı kontrol etme.** Konsoldan gönderim yanıtındaki `msg_…` kimliğini alın. Aynı ortamda `support`, `operations` veya `admin` ile **Mesaj takibi** ekranına yapıştırın. Kimlikle ararken tüm değeri girin. Yöneticiler [adresle aramayı](#genel-görünüm-ve-mesaj-arama) da kullanabilir. Alıcı, gövde ve giriş kodu gösterilmez. Geçmişte olay zamanı ile kanıtın alınma zamanını ayırın. Sonuç belirsiz veya gecikmişse yeni gönderim oluşturmayın. Kopyaları kendi kimlikleriyle sorgulayın.
 
 **Bekleyen işlem.** Sonuç belirsizse yeni işlem başlatmayın. Aynı sekmede aynı hesap ve kapsamla sonucu sorgulayın. Bekleyen işlemi yalnız özgün içerik ve işlem kimliği korunuyorsa yineleyin. Sekme kapanmışsa son durumu yöneticiyle uzlaştırın. Tarayıcı kayıtlarına özel içerik yazılmaz. Oturum yenileme, hassas değişikliklerde gereken son beş dakika içindeki girişi yenilemez. Gerekirse önce taslağın güvenli kopyasını alın.
 
@@ -19,6 +19,16 @@
 **M4c personel paneli.** `pnpm demo:portal` [yalıtılmış denemeyi](#yalıtılmış-panel-denemesi) açar. [Özel kurulum](#m4c-özel-kurulum) kurumsal giriş ve kalıcı üyelik kullanır. Aşağıdaki eski demo hesaplarını ve Amazon deneme kodlarını bu ortama taşımayın.
 
 **Gerçek gönderim.** Yerel konsol sentetiktir. [Özel ürün kurulumu](private.md#m4e-17--product-activation) ayrıca doğrulanır.
+
+## Genel görünüm ve mesaj arama
+
+**Başlangıç.** Bekleyen davetleri önce Hesabım ekranında yanıtlayın. Yönetici olarak **Genel görünüm** ekranında bugün, son 7 veya 30 UTC takvim gününü seçin. Başlangıç gününün gece yarısından yenileme anına kadarki REST v2 kabulleri sayılır. Her alıcı bir kayıttır. Grafik, kabul gününe göre güncel durumu gösterir. Çubuğa dokunun veya klavyeyle odaklanın. İptaller diğer gruptadır. Sentetik ve sağlayıcı trafiği ayrı hesaplanır. Uygulama satırı güncel rota türünü gösterir. Daha eski bir rota türü için Kullanım ekranında teslim türünü seçin.
+
+**Uygulama seçimi.** Ara ve filtrele alanları yalnız listeyi daraltır. Üst toplamlar dönem ve yönetici yetkisine bağlıdır. Yüklenemeyen kapsamı sıfır trafik olarak yorumlamayın. Satırda profil sayısını açarak son API isteğini ve olay okuma zamanını karşılaştırın. **Geçiş yap → Uygulamayı aç** ile kapsamı doğrulayın. Yönetim kurulumundaki henüz bağlı olmayan uygulamalar için **Tüm kayıtları aç** seçeneğini kullanın. Yalnız yönetim kurulumu ürün trafiği üretmez.
+
+**Mesaj takibi → Gönderici veya alıcı.** Yalnız seçili uygulamanın yöneticisi tanımlı bir gönderici seçebilir. [Kapsama özel arama anahtarı](../engineering/delivery.md#staff-140-upgrade) varsa tam alıcı adresi de girilebilir. İki filtreyi birlikte girerseniz ikisi de eşleşmelidir. Son 24 saat, 7 veya 30 günlük hareketli aralıkta kabul edilen en yeni 50 kayıt gösterilir. Sonuçtan kimliği açın ve kanıtı inceleyin. Gönderici bağı kaydedilmemiş eski iletilerde kimliği veya alıcıyı kullanın. Sonuç bulunmaması tekrar gönderim gerekçesi değildir. Destek kaydına adres, gövde veya doğrulama kodu eklemeyin.
+
+**Yerel prova.** Başlatıcının yazdığı HTTPS adresini açın. Varsayılan bağlantı noktası doluysa adres değişir. **Ece Deniz · admin** ile girip **sample · backend** seçin. `reader@example.org` ile iki sentetik ileti bulun. **E-posta stüdyosu → Şablonlarım** altında **Haftalık rapor → Kopyadan oluştur** ile yeni anahtar verin. Dili seçip örnek parametreyi değiştirin, sonra **Önizle** ile çıktıyı kontrol edin. Taslak kaydetme yayından ayrıdır. Örnek verileri düzenlemek şablonu değiştirmez. Taslağın aslı kopya üzerinden değişmez. Deneme verileri geçicidir.
 
 ## Kullanıcı ve davet yönetimi
 
@@ -47,9 +57,12 @@
 
 ### Görev ekranları
 
+- **Uygulamalar** içinde Genel bakış etkin bağlantı ile ayar talebini ayırır. API anahtarlarını süre, yetki ve profile göre daraltın. Sertifikada bağlı anahtarları ve yenileme zamanını kontrol edin. Göndericilerde profil veya alan adı arayın. Şablon izinlerinde ürünün kullanabileceği sürümleri denetleyin. Kota ve bütçeyi, Bağlantı ve İşlem geçmişini aynı kapsamda inceleyin. Sağlayıcı seçeneği yalnız desteklenen yapılandırmalarda görünür.
+- **Kullanım** içinde dönemi seçip ayrıntılı filtrelerde şablon, profil veya teslimat türünü belirleyin. Raporu uygulayın. Uygulama sağlığı ve kota kuralları ayrı pencereler kullanır.
+
 - **Teslimat** ekranında dönem ve veri zamanını kontrol edin. **İnceleme**, **Sırada** ve **Sağlayıcıda** gruplarında gönderici profili, durum, adet ve son değişiklikten beri en uzun süreyi karşılaştırın. Uygulama duraklatma ve anahtar iptalinde tam kapsamı ve iş kaydını doğrulayın. Tekrar açma bağımsız operatör işlemidir.
-- **Mesaj takibi** tam kimlikle çalışır. Geçmişi yenileyebilir, mesaj kimliğini kopyalayabilirsiniz. Olay zamanı ile geri bildirimin varışını karıştırmayın.
-- **Finans** ekranında gün aralığını ve para birimini seçilen satırdan doğrulayın. Farklı, eşleşmiş ve faturasız kalemleri filtreleyin. CSV tüm para birimlerini, tam kapsamı, UTC aralığını, sürümü ve mikro birim tutarlarını içerir. Bitiş hariçtir. Mesaj ayrıntısı dışarı aktarılmaz.
+- **Mesaj takibi** ekranında tam kimliği veya yetkiniz varsa adres filtresini kullanın. Geçmişi yenileyebilir, mesaj kimliğini kopyalayabilirsiniz. Olay zamanı ile geri bildirimin varışını karıştırmayın.
+- **Finans** ekranında gün aralığını ve para birimini seçilen satırdan doğrulayın. Farklı, eşleşmiş ve faturasız kalemleri filtreleyin. CSV yalnız seçilen filtreye uyan para birimlerini, tam kapsamı, UTC aralığını, sürümü ve mikro birim tutarlarını içerir. Bitiş hariçtir. Mesaj ayrıntısı dışarı aktarılmaz.
 - **Şablonlar** ekranında [ürün, marka ve sürüm yönetimini](../integrations/template-library.md) izleyin. Stüdyo, HTML ve metin alanlarını destekler. Dosya yüklemesi panelde yoktur. Deneme, geliştirme kutusunda da gerçek bir yerel kabul oluşturur ve sayaçlara girer. Durdurulan kapsamda deneme yapılamaz.
 
 ## Başlatma
@@ -118,7 +131,7 @@ Geri yüklemeden sonra önceki bekleyen işlemleri yeniden göndermeyin. `hc_syn
 
 ## Staff integration · M4c-04
 
-The [staff contract](../../contracts/staff.openapi.json) version 1.3.0 documents the existing command endpoint. For a 200 response, use the original `command.action` to select the reference at `responses["200"]["x-command-responses"][action]`. Resolve it against the complete document. The standard response schema uses `anyOf` because actions such as `close` and `switch` share an acknowledgement. Do not infer the initiating action from the response body or add a discriminator. Product integrations use [REST v2](../integrations/README.md).
+The [staff contract](../../contracts/staff.openapi.json) version 1.4.0 documents the existing command endpoint. For a 200 response, use the original `command.action` to select the reference at `responses["200"]["x-command-responses"][action]`. Resolve it against the complete document. The standard response schema uses `anyOf` because actions such as `close` and `switch` share an acknowledgement. Do not infer the initiating action from the response body or add a discriminator. Product integrations use [REST v2](../integrations/README.md).
 
 - `report` returns an operations or finance view. The presence of `invoiceError` identifies the finance view. Decimal strings for control revisions, event sequence numbers and ledger sums must retain their precision.
 - `trialSend` can return a full receipt or only the submission and recipient message IDs on replay. A replay of `designWrite` or `quota` may return just a revision. A stored state without details also occurs. For `pending`, query `result` with the original ID. A null result alone cannot prove failure. Check `state`, then refresh the affected view. Never issue a new trial to recover missing response fields.

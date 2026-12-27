@@ -91,11 +91,15 @@ export function studio(ui, user) {
     return x;
   };
   const panel = box("stack hc-studio"),
-    tabs = box("tools"),
+    tabs = box("tools segment"),
     root = box(
       "stack",
       el("h1", t("E-posta stüdyosu", "Email studio")),
-      el("p", user.scope, "mono"),
+      box(
+        "studio-owner",
+        el("strong", user.project + " / " + user.app),
+        el("small", user.scope, "mono"),
+      ),
       tabs,
       panel,
     );
@@ -136,6 +140,11 @@ export function studio(ui, user) {
       disable: t("Kapalı", "Disabled"),
       archive: t("Arşivlendi", "Archived"),
     })[action];
+  const classNames = {
+    notification: t("Bildirim", "Notification"),
+    transactional: t("İşlemsel", "Transactional"),
+    identity: t("Kimlik doğrulama", "Authentication"),
+  };
   async function change(op, info) {
     if (ui.readonly) return;
     const decision = await confirmChange(
@@ -482,6 +491,25 @@ export function studio(ui, user) {
         button(t("Düzenle", "Edit"), () => load(x.contentVersion)),
       );
       if (!ui.readonly) {
+        choices.append(
+          button(t("Kopyadan oluştur", "Duplicate"), async () => {
+            const { definition } = await read({
+              action: "version",
+              ...id,
+              contentVersion: x.contentVersion,
+            });
+            edit(
+              {
+                ...definition,
+                key: "",
+                contractVersion: 1,
+                name: (definition.name + t(" kopyası", " copy")).slice(0, 80),
+              },
+              0,
+              true,
+            );
+          }),
+        );
         if (x.action !== "publish")
           choices.append(
             button(
@@ -553,13 +581,20 @@ export function studio(ui, user) {
     choices.append(button(t("Geçmiş", "History"), () => past()));
     group.append(
       box(
-        "card stack",
+        "card stack template-entry",
         box(
           "row",
           el("h2", x.name),
           el("strong", designState(x.action), "tag"),
         ),
-        el("p", label + " · " + x.locales.join(", ") + " · " + x.class, "mono"),
+        box(
+          "template-meta",
+          el("code", x.key),
+          el("span", classNames[x.class] ?? x.class),
+          el("span", t("Sözleşme v", "Contract v") + x.contractVersion),
+          el("span", t("İçerik v", "Content v") + x.contentVersion),
+          el("span", x.locales.join(" · ")),
+        ),
         el(
           "p",
           x.publishedVersion != null
@@ -601,19 +636,73 @@ export function studio(ui, user) {
     search.onkeydown = (e) => {
       if (e.key === "Enter") submit.click();
     };
-    const group = box(
-      "stack",
-      box(
-        "hc-fields",
-        field(t("Anahtar başlangıcı", "Key prefix"), search),
-        submit,
-        ...(after || q
-          ? [button(t("Tüm şablonlar", "All templates"), () => list())]
-          : []),
-      ),
-    );
-    for (const x of data.templates) appendTemplate(group, x);
-    if (!data.templates.length)
+    const group = box("stack");
+    if (after || q || data.more) {
+      const globalSearch = el("details");
+      globalSearch.open = !!q || !!after;
+      globalSearch.append(
+        el(
+          "summary",
+          t("Tüm sayfalarda anahtarla ara", "Search all pages by key"),
+        ),
+        box(
+          "hc-fields",
+          field(t("Anahtar başlangıcı", "Key prefix"), search),
+          submit,
+          ...(after || q
+            ? [button(t("Tüm şablonlar", "All templates"), () => list())]
+            : []),
+        ),
+      );
+      group.append(globalSearch);
+    }
+    if (data.templates.length) {
+      const local = input("", "search");
+      local.placeholder = t(
+        "Bu sayfada ad, dil veya anahtar ara",
+        "Find name, language or key on this page",
+      );
+      local.setAttribute("aria-label", local.placeholder);
+      const state = select(
+        [
+          ["", t("Tüm durumlar", "All states")],
+          ["live", t("Etkin yayını var", "With live publication")],
+          ["draft", t("Taslağı var", "Draft")],
+          ["disable", designState("disable")],
+          ["archive", designState("archive")],
+        ],
+        t("Sayfadaki durum", "State on page"),
+      );
+      const count = el("small");
+      count.setAttribute("role", "status");
+      group.append(box("fleet-tools", local, state, count));
+      const cards = data.templates.map((x) => {
+        appendTemplate(group, x);
+        return { x, node: group.lastElementChild };
+      });
+      const normalize = (s) =>
+        s.trim().toLowerCase().replaceAll("ı", "i").replaceAll("̇", "");
+      const narrow = () => {
+        let n = 0;
+        for (const { x, node } of cards) {
+          const haystack = [x.name, x.key, ...x.locales].map(normalize);
+          const ok =
+            state.value === "live"
+              ? x.publishedVersion != null
+              : !state.value || x.action === state.value;
+          node.hidden = !(
+            ok && haystack.some((s) => s.includes(normalize(local.value)))
+          );
+          if (!node.hidden) n++;
+        }
+        count.textContent = n
+          ? n + " / " + cards.length
+          : t("Eşleşme yok", "No matches");
+      };
+      local.oninput = state.onchange = narrow;
+      narrow();
+    }
+    if (!data.templates.length) {
       group.append(
         el(
           "p",
@@ -624,6 +713,15 @@ export function studio(ui, user) {
           "card",
         ),
       );
+      if (!ui.readonly && !q)
+        group.append(
+          button(
+            t("İlk şablonumu oluştur", "Create my first template"),
+            createTemplate,
+            "primary",
+          ),
+        );
+    }
     group.append(el("small", t("Sayfa ", "Page ") + (prior.length + 1)));
     if (prior.length)
       group.append(
@@ -639,9 +737,11 @@ export function studio(ui, user) {
       );
     panel.replaceChildren(group);
     if (after || q || document.activeElement === document.body)
-      search.focus({ preventScroll: true });
+      (group.querySelector(".fleet-tools input") ?? search).focus({
+        preventScroll: true,
+      });
   }
-  function edit(d, revision = 0) {
+  function edit(d, revision = 0, duplicate = false) {
     if (!leave()) return;
     markTab(revision ? listTitle : newTitle);
     setDirty(false);
@@ -658,10 +758,7 @@ export function studio(ui, user) {
         ],
         t("Yazı yönü", "Text direction"),
       ),
-      cls = select(
-        ["notification", "identity", "transactional"].map((x) => [x, x]),
-        t("Sınıf", "Class"),
-      );
+      cls = select(Object.entries(classNames), t("Sınıf", "Class"));
     cls.value = d.class;
     const original = d.translations[d.defaultLocale];
     const subject = input(original.subject),
@@ -670,7 +767,7 @@ export function studio(ui, user) {
       source = text(json(d), 14),
       sample = text(
         json(
-          revision
+          revision || duplicate
             ? example(d.variables)
             : { title: t("Yeni rapor", "New report") },
         ),
@@ -682,6 +779,36 @@ export function studio(ui, user) {
     language.dataset.field = "studio-language";
     language.placeholder = "de, fr-CA, ar, zh-Hant";
     version.min = "1";
+    key.placeholder = t("Örn. siparis_onayi", "e.g. order_receipt");
+    key.maxLength = 64;
+    plain.rows = 6;
+    html.rows = 6;
+    const dirtyFlag = el(
+      "span",
+      revision
+        ? t("Kayıtlı sürüm", "Saved version")
+        : t("Yeni taslak", "New draft"),
+      "tag",
+    );
+    const edited = () => {
+      dirtyFlag.textContent = t("Kaydedilmedi", "Unsaved");
+      setDirty(true);
+    };
+    const subtitle = duplicate
+      ? t(
+          "Yeni bir anahtar girin. Kaynak şablon değişmeyecek.",
+          "Enter a new key. The original template stays unchanged.",
+        )
+      : revision
+        ? t(
+            "Değişiklikleri yeni bir içerik sürümü olarak kaydedin. Yayın ayrıca yapılır.",
+            "Save changes as a content version. Publishing is separate.",
+          )
+        : t(
+            "Örnek içeriği düzenleyin. Ürün, istekte anahtarı ve sözleşme sürümünü kullanır.",
+            "Edit the example. The application requests the key and contract version.",
+          );
+
     key.readOnly = version.readOnly = !!revision;
     cls.disabled = !!revision;
     for (const [field, node] of Object.entries({
@@ -703,14 +830,21 @@ export function studio(ui, user) {
       field(t("Sınıf", "Class"), cls),
     );
     const form = box(
-      "card stack",
+      "card stack template-builder",
       el(
         "h2",
         revision
           ? t("İçeriği düzenle", "Edit content")
           : t("Yeni şablon", "New template"),
       ),
+      box(
+        "overview-head",
+        el("h3", t("1 · Kimlik ve sözleşme", "1 · Identity and contract")),
+        dirtyFlag,
+      ),
+      el("p", subtitle, "caption"),
       fields,
+      el("h3", t("2 · Dil ve içerik", "2 · Language and content")),
       box(
         "hc-fields",
         field(t("Çeviri", "Translation"), lang),
@@ -753,7 +887,9 @@ export function studio(ui, user) {
       t("Tür", "Type"),
     );
     const tokens = box("tools");
+    const examples = el("div", undefined, "example-fields hc-fields");
     form.append(
+      el("h3", t("3 · Parametreler", "3 · Variables")),
       box(
         "hc-fields",
         field(t("Yeni zorunlu parametre", "New required variable"), variable),
@@ -840,7 +976,8 @@ export function studio(ui, user) {
     function store(value) {
       source.value = json(value);
       populate(value);
-      setDirty(true);
+      edited();
+      sampleFields();
       out.replaceChildren();
     }
     function addVariable() {
@@ -933,10 +1070,50 @@ export function studio(ui, user) {
       populate(parse(source));
       out.replaceChildren();
     };
-    source.oninput = () => populate(parse(source, true));
+    function sampleFields() {
+      examples.replaceChildren();
+      const def = parse(source, true),
+        vars = parse(sample, true);
+      if (!record(def?.variables?.properties) || !vars) return;
+      for (const [name, spec] of Object.entries(def.variables.properties)) {
+        if (!["string", "number", "integer", "boolean"].includes(spec?.type))
+          continue;
+        const node =
+          spec.type === "boolean"
+            ? select(
+                [
+                  ["true", t("Evet", "Yes")],
+                  ["false", t("Hayır", "No")],
+                ],
+                name,
+              )
+            : input(
+                vars[name] ?? "",
+                spec.type === "string" ? "text" : "number",
+              );
+        if (spec.type === "boolean") node.value = String(vars[name]);
+        node.oninput = () => {
+          const next = parse(sample, true);
+          if (!next) return;
+          if (spec.type === "boolean") next[name] = node.value === "true";
+          else if (spec.type === "string") next[name] = node.value;
+          else if (node.value === "") delete next[name];
+          else next[name] = node.valueAsNumber;
+          sample.value = json(next);
+        };
+        examples.append(field(name + " · " + spec.type, node));
+      }
+    }
+    source.oninput = () => {
+      populate(parse(source, true));
+      sampleFields();
+    };
+    sample.oninput = sampleFields;
+    sampleFields();
+
     form.oninput = (e) => {
       if ([lang, language, variable, kind].includes(e.target)) return;
-      if (e.target !== sample) setDirty(true);
+      edited();
       out.replaceChildren();
     };
     populate(d);
@@ -1077,8 +1254,19 @@ export function studio(ui, user) {
         alert.focus();
       }
     };
-    form.append(
-      advanced,
+    const sampleSource = el("details");
+    sampleSource.append(
+      el("summary", t("Örnek veriyi JSON olarak düzenle", "Edit sample JSON")),
+      field(t("Örnek değerler · JSON", "Sample values · JSON"), sample),
+    );
+    const inspector = box(
+      "card stack preview-panel",
+      el("h3", t("4 · Önizleme", "4 · Preview")),
+    );
+    const actions = box("tools editor-commands");
+    inspector.oninput = () => out.replaceChildren();
+    form.append(advanced);
+    inspector.append(
       el(
         "p",
         t(
@@ -1086,47 +1274,47 @@ export function studio(ui, user) {
           "Use synthetic values only. Preview values are not saved. Validate recipients and files before sending.",
         ),
       ),
-      field(t("Örnek değerler · JSON", "Sample values · JSON"), sample),
-      box(
-        "tools",
-        button(t("Önizle", "Preview"), preview),
-        button(t("Taslağı kopyala", "Copy draft"), copyDraft),
-        ...(!ui.readonly
-          ? [button(t("Taslağı kaydet", "Save draft"), save, "primary")]
-          : []),
-      ),
+      examples,
+      sampleSource,
+      actions,
       out,
     );
-    panel.replaceChildren(form);
-    name.focus();
+    actions.append(
+      button(t("Önizle", "Preview"), preview),
+      button(t("Taslağı kopyala", "Copy draft"), copyDraft),
+      ...(!ui.readonly
+        ? [button(t("Taslağı kaydet", "Save draft"), save, "primary")]
+        : []),
+    );
+    panel.replaceChildren(box("template-layout", form, inspector));
+    if (duplicate) edited();
+    (duplicate ? key : name).focus();
+  }
+  function createTemplate() {
+    edit({
+      key: "notice",
+      name: t("Bildirim", "Notice"),
+      class: "notification",
+      contractVersion: 1,
+      defaultLocale: t("tr", "en"),
+      variables: {
+        type: "object",
+        properties: { title: { type: "string" } },
+        required: ["title"],
+        additionalProperties: false,
+      },
+      translations: {
+        [t("tr", "en")]: {
+          subject: "{{title}}",
+          text: t("Merhaba, {{title}}", "Hello, {{title}}"),
+        },
+      },
+    });
   }
   if (user.testing) tabs.append(button(title, trial));
   if (user.designs) {
     tabs.append(button(listTitle, () => list()));
-    if (!ui.readonly)
-      tabs.append(
-        button(t("Yeni şablon", "New template"), () =>
-          edit({
-            key: "notice",
-            name: t("Bildirim", "Notice"),
-            class: "notification",
-            contractVersion: 1,
-            defaultLocale: t("tr", "en"),
-            variables: {
-              type: "object",
-              properties: { title: { type: "string" } },
-              required: ["title"],
-              additionalProperties: false,
-            },
-            translations: {
-              [t("tr", "en")]: {
-                subject: "{{title}}",
-                text: t("Merhaba, {{title}}", "Hello, {{title}}"),
-              },
-            },
-          }),
-        ),
-      );
+    if (!ui.readonly) tabs.append(button(newTitle, createTemplate));
   }
   if (user.testing) {
     trial();

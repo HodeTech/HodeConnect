@@ -224,6 +224,12 @@ export async function verifyPrivileges(pool: Pool | PoolClient, role: Role) {
         ? roles.some((r) => r !== "platform" && r !== "reports")
         : roles.includes(role),
   }));
+  // Installed with the staff reporting role only. All other roles must lack EXECUTE.
+  if (role === "reports")
+    functions.push({
+      name: "public.hm_trace(text,text[],integer)",
+      allowed: true,
+    });
   const result = await pool.query<{ safe: boolean }>(
     `
  with expected as (select to_regprocedure(name) oid, allowed from jsonb_to_recordset($1::jsonb) as x(name text,allowed boolean)),

@@ -45,7 +45,7 @@ const localPart =
   /^(?=.{1,64}@)[\w!#$%&'*+/=?^`{|}~-]+(?:\.[\w!#$%&'*+/=?^`{|}~-]+)*@/u;
 // Runs of hyphens are valid only between non-hyphen characters in a label.
 const dnsLabel = /[\p{L}\p{M}\p{N}]+(?:-+[\p{L}\p{M}\p{N}]+)*/u;
-const destination = z
+export const destination = z
   .string()
   .regex(
     new RegExp(
@@ -152,7 +152,7 @@ export function routePin(app: App, vault: Vault) {
   return vault.tag(scope(app), "v2-route", [leaseRoute(app), app.messaging]);
 }
 // hm_message.profile is the bounded delivery lane used by retry, feedback,
-// queue and operator reports. The address slot stays in the sealed envelope.
+// queue and operator reports. Only a profile-bound sender digest is used for exact searches.
 const deliveryClass = {
   identity: { lane: "accounts", priority: 1, purpose: "authentication" },
   transactional: { lane: "billing", priority: 3, purpose: "transactional" },
@@ -520,7 +520,12 @@ export async function submitV2(
         spec?.route === "sink-secondary",
         binding(app)?.policy.revision,
         all.length > 1,
-        { ...meta, role: j.role, index: j.index },
+        {
+          ...meta,
+          ...(!choice?.pin.slot && { originSlot: senderSlot(sender) }),
+          role: j.role,
+          index: j.index,
+        },
       ],
     );
     await emit(t, data.rows[0]!, "admission");

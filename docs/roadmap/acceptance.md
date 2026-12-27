@@ -586,3 +586,5 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 27 Aralık 2026 · Codex · M5-01 · T102 · `8ec0d3e` sonrasında [Avrupa ve ABD hedefleri](phases/05-portability/implementation.md#m5-01--bölge-doğrulaması) ağsız sınandı. İki alan adının DNS doğrulaması tamamlandı. Müşteri doğrulama başvurusu iletildi. Sağlayıcı onayı, gönderim, imzalı olay ve canlı yayın onayı bekleniyor.
 
 27 Aralık 2026 · Codex · M5-01…03 · T06–08, T10, T15, T18–19, T84, T92, T102–104. `584f0e2` sonrasında [uygulama bağlantıları](phases/05-portability/implementation.md#m5-0103--yönetici-bağlantıları) için yerel kapsam genişledi. Adres ve profil önceliği, sabit test alıcısı, ürün rotasını değiştirmeyen alternatif test, farklı tarife, gecikmiş kanıt, geri dönüş ve yeniden oynatma sınandı. Dış sağlayıcı ve üretim kabulü bekleniyor.
+
+28 Aralık 2026 · Codex · M5-03 · T28 ve T104. `c444b56` sonrası [panel ve raporlama](phases/05-portability/implementation.md#yönetim-paneli) için sentetik kapsam karşılaştırması, adres ve mesaj kimliği araması, şablon önizleme, finans ve yetki sınırları yerel provaya eklendi. Canlı geçiş kanıtı ve üretim onayı bekleniyor.

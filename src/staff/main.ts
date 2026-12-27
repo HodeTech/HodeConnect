@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { request } from "node:https";
 import { z } from "zod";
 import { decode } from "../shared/json.js";
+import { Vault } from "../access/vault.js";
 import { privateDatabase } from "../access/keys.js";
 import { registry, scope, digest } from "../access/registry.js";
 import { protectedFile, tlsConfig } from "../access/tls.js";
@@ -148,6 +149,7 @@ async function main() {
     for (const app of apps) {
       const s = scope(app);
       const { editor, lib, trial } = editorBindings(app, s);
+      const lookup = join(dir, "recipient-search", s);
       work.set(
         s,
         new Work(
@@ -190,6 +192,12 @@ async function main() {
             ...(editor?.apiVersion === 2 && lib ? { editor: lib.token } : {}),
             ...(trial ? { trial: trial.token, trialCall: trial.call } : {}),
           },
+          existsSync(lookup)
+            ? Vault.recipientLookup(
+                s,
+                protectedFile(lookup, 128).toString().trim(),
+              )
+            : undefined,
         ),
       );
     }
