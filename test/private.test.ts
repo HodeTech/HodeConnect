@@ -1569,3 +1569,240 @@ test("M4f-06 | first provider activation probes every promoted slot, never a ret
   candidate.leaf.certificate = digest("replacement");
   await expectChecks();
 });
+
+test("M4f-06/07 | independent API and worker follow only contiguous signed approvals on the same primary", async (t) => {
+  const { installBinding, followRenewals, binding, expectedWitness } =
+    await import("../src/access/binding.js");
+  const { credentialId, certificateId } =
+    await import("../src/access/control.js");
+  const { leaseRoute } = await import("../src/messages/render.js");
+  const { randomUUID } = await import("node:crypto");
+  const { sign, generateKeyPairSync } = await import("node:crypto");
+  const { canonicalize } = await import("json-canonicalize");
+  const key = () => generateKeyPairSync("ed25519");
+  const root = key(),
+    issuer = key();
+  const publicKey = (k: typeof root) =>
+    k.publicKey.export({ format: "pem", type: "spki" }).toString();
+  const signed = (k: typeof root, x: unknown) =>
+    sign(null, Buffer.from(canonicalize(x)), k.privateKey).toString(
+      "base64url",
+    );
+
+  const pin = (k: typeof root) =>
+    fingerprint(
+      k.publicKey.export({ format: "der", type: "spki" }).toString("base64"),
+    );
+  const app: App = {
+    ...fixture("lease"),
+    environment: "production",
+    workload: digest("peer"),
+  };
+  app.credentials[0]!.scopes = ["messages.write"];
+  const name = scope(app);
+  const before = process.env.HC_ACCESS_WITNESS;
+  t.after(() => {
+    if (before === undefined) delete process.env.HC_ACCESS_WITNESS;
+    else process.env.HC_ACCESS_WITNESS = before;
+  });
+  const witness = (head: unknown) =>
+    fingerprint({ scope: name, head, revision: null, stopped: null });
+  process.env.HC_ACCESS_WITNESS = witness(null);
+  await services(app).write.ready(app, true);
+  app.from = { alerts: "status@notify.example.org" };
+  app.route = {
+    type: "ses-production",
+    account: "100000000000",
+    region: "eu-north-1",
+    configurationSet: "test",
+    version: 1,
+    topic: "events",
+    queue: "feedback",
+    from: app.from,
+  };
+  const peer = structuredClone(app);
+  const request = {
+    operation: randomUUID(),
+    generation: randomUUID(),
+    spec: {
+      route: app.route.type,
+      keys: ["messages.write"],
+      name: "Alerts",
+      team: "Platform",
+      backup: "Ops",
+      purpose: "Testing",
+      grants: [],
+      copies: false,
+      day: 100,
+      second: 10,
+      monthlyMicros: 4000,
+    },
+  };
+  const base = Date.now() - 15000,
+    trust = digest("ca");
+  const pair = {
+    credential: app.credentials[0]!.sha256,
+    certificate: app.workload!,
+  };
+  function issue(
+    generation: number,
+    observation = generation,
+    approved = false,
+  ) {
+    const now = base + observation * 1000;
+    const provider = {
+      account: "100000000000",
+      region: "eu-north-1",
+      observed: new Date(now).toISOString(),
+      route: leaseRoute(app),
+      productionAccessEnabled: true,
+      sendingEnabled: true,
+      verified: true,
+      feedback: true,
+      replyTested: true,
+      health: "healthy",
+      signedDKIM: true,
+      rejectOnMxFailure: true,
+      events: [
+        "SEND",
+        "DELIVERY",
+        "BOUNCE",
+        "COMPLAINT",
+        "REJECT",
+        "DELIVERY_DELAY",
+      ],
+      day: 50000,
+      second: 14,
+      used: 12,
+      reserveDay: 100,
+      reserveSecond: 1,
+      allocations: [{ scope: scope(app), day: 100, second: 10 }],
+      identities: [
+        {
+          domain: "notify.example.org",
+          mailFrom: "bounce.notify.example.org",
+          ttl: 60,
+          mx: ["10 mail.example.org"],
+          dmarc: ["v=DMARC1; p=reject"],
+          bounceMx: ["10 feedback-smtp.eu-north-1.amazonses.com"],
+          bounceTxt: ["v=spf1 include:amazonses.com ~all"],
+          conflicts: [],
+          selectors: ["a", "b", "c"].map((v) => ({
+            token: v.repeat(32),
+            answers: [v.repeat(32) + ".dkim.amazonses.com"],
+          })),
+        },
+      ],
+      ...(approved ? { oneClickVerified: true } : {}),
+    };
+    const policy = {
+      scope: name,
+      request,
+      registry: fingerprint(app),
+      trust,
+      issuer: pin(issuer),
+      epoch: 1,
+      revision: 1,
+      proposal: fingerprint({
+        scope: name,
+        phase: "requested",
+        revision: 1,
+        ...request,
+      }),
+      validUntil: iso(base + 3600000),
+      mode: "active",
+      provider,
+    };
+    const leaf = {
+      generation,
+      ...pair,
+      policy: fingerprint(policy),
+      notBefore: iso(now),
+      expires: iso(now + 60000),
+    };
+    return {
+      policy,
+      leaf,
+      approval: signed(root, policy),
+      signature: signed(issuer, leaf),
+    };
+  }
+  async function publish({ policy, leaf }: ReturnType<typeof issue>) {
+    const digest = fingerprint({ policy, leaf });
+    await scoped(
+      platform,
+      app,
+      `insert into hm_binding(scope,generation,digest,pair,epoch,revision,proposal,expires,mode,authority,route,identities,identity_context,registry,flexible)
+ values($1,$2,$3,$4,1,1,$5,$6,'active',$7,'ses-production',$8,$9,$10,false)`,
+      [
+        name,
+        leaf.generation,
+        digest,
+        fingerprint({ ...pair, extras: [] }),
+        policy.proposal,
+        leaf.expires,
+        fingerprint(policy),
+        JSON.stringify([
+          {
+            key: credentialId(pair.credential),
+            certificate: certificateId(pair.certificate),
+          },
+        ]),
+        fingerprint({
+          registry: policy.registry,
+          trust,
+          issuer: policy.issuer,
+          root: pin(root),
+        }),
+        policy.registry,
+      ],
+    );
+    return witness([leaf.generation, digest, "0"]);
+  }
+  let file = issue(1);
+  process.env.HC_ACCESS_WITNESS = await publish(file);
+  async function start(a: App, role: "api" | "worker") {
+    const db = new Pool({
+      connectionString:
+        role === "api" ? process.env.HC_API_DB! : process.env.HC_WORKER_DB!,
+      maxUses: 1,
+    });
+    t.after(() => db.end());
+    installBinding(a, file, publicKey(root), publicKey(issuer), 1, trust, {
+      expectedRoot: pin(root),
+    });
+    followRenewals(a, () => file, publicKey(root), publicKey(issuer));
+    const store = new Store(db, vault, Date.now, undefined, { role, epoch: 1 });
+    const refresh = () => store.refreshBinding(a);
+    await refresh();
+    return refresh;
+  }
+  const refresh = await start(app, "api"),
+    poll = await start(peer, "worker");
+  const skipped = structuredClone(app),
+    late = await start(skipped, "api");
+  const next = issue(2);
+  const expected = await publish(next);
+  await assert.rejects(refresh);
+  file = { ...next, signature: signed(root, next.leaf) };
+  await assert.rejects(refresh);
+  assert.equal(binding(app)?.leaf.generation, 1);
+  file = next;
+  await Promise.all([refresh(), refresh(), poll()]);
+  assert.equal(expectedWitness(app), expected);
+  assert.equal(expectedWitness(peer), expected);
+  file = issue(3);
+  await refresh();
+  assert.equal(binding(app)?.leaf.generation, 2);
+  const last = await publish(file);
+  await Promise.all([refresh(), poll()]);
+  assert.equal(expectedWitness(app), last);
+  assert.equal(expectedWitness(peer), last);
+  await assert.rejects(late);
+  assert.equal(binding(skipped)?.leaf.generation, 1);
+  file = issue(4, 4, true);
+  await publish(file);
+  await assert.rejects(refresh);
+  assert.equal(binding(app)?.leaf.generation, 3);
+  assert.equal(expectedWitness(app), last);
+});

@@ -7,3 +7,7 @@ Son incelemede saptanan işletim sorunu. Sağlayıcı kanıtı en çok 300 saniy
 ## Kapsam ve kabul
 
 Yetki üreten kurul, gözlem, imzalar, bağımsız sabitler ve veritabanı yayın işlemi korunur. Mevcut sürecin aynı kayıt, kimlik, teklif, güven kökü, sertifika ve haklarla yenilenmiş imzalı etkin kayda geçmesini sağla. Veritabanındaki başla birebir doğrulanmadan yeni kayıt etkin olamaz. Yeni plan, onay veya kimlik değişimini bu yoldan çalıştırma. Süreyi uzatan yerel varsayım kullanma. İki yenileme, kullanılmayan uygulama, eski kayıt, imza hatası, yanlış hedef ve yarım devir sınanmalıdır. Geri dönüşte eski yetkiyi canlandırma. Onaylı güncel kayıtla kontrollü yeniden başlat. Hedefte imzalayan süreç ve gerçek DNS gözlemi ayrı kanıt gerektirir.
+
+## Adım 7 · Yerel kanıt
+
+[API ve işçi](../../../../src/runtime.ts), [imzalı bağ](../../../../src/access/binding.ts), [denetim kararları](../../../../src/access/control.ts) ve [birincil kontrolü](../../../../src/storage/transaction.ts) aynı yetki zincirini kullanır. [Yerel PostgreSQL testi](../../../../test/private.test.ts) yeni bağlantılarda iki ayrı tüketiciyi ve ardışık iki devri, erken dosyayı, geciken dosyayı, imza hatasını, nesil atlamayı ve onay değişimini sınar. 286 test geçti. [İşletim ve geri dönüş](../../../runbooks/product-release.md#etkin-kaydı-yenileme) ile [entegrasyon](../../../integrations/network.md) birlikte güncellendi. Mesaj biçimi, yetki verme ve ilk etkinleştirme değişmedi. Dış gözlemci, gerçek kimlikler, süre ve alarm kanıtı hedefte doğrulanmalı.

@@ -1,6 +1,10 @@
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { installBinding } from "./access/binding.js";
+import {
+  installBinding,
+  followRenewals,
+  followsRenewals,
+} from "./access/binding.js";
 import { mountedVault, privateDatabase } from "./access/keys.js";
 import { intakeHeartbeat } from "./storage/gate.js";
 import { normalize } from "./delivery/ses/events.js";
@@ -146,15 +150,13 @@ function binding({ apps, HC_MODE, isolated, tlsDir, epoch }: Settings) {
           : protectedFile(join(records, "ca.pem"), 65536, true),
       )
       .digest("hex");
-    installBinding(
-      apps[0]!,
-      decode(read("binding.json")),
-      read("root.pem").toString(),
-      read("issuer.pem").toString(),
-      epoch,
-      trust,
-      { expectedRoot: process.env.HC_BINDING_ROOT },
-    );
+    const root = read("root.pem").toString(),
+      issuer = read("issuer.pem").toString();
+    const record = () => decode(read("binding.json"));
+    installBinding(apps[0]!, record(), root, issuer, epoch, trust, {
+      expectedRoot: process.env.HC_BINDING_ROOT,
+    });
+    followRenewals(apps[0]!, record, root, issuer);
   }
   return bootstrap;
 }
@@ -424,6 +426,10 @@ async function main(server: typeof apiServer) {
           port,
       );
     }
+    // Workers already read the head while polling. An idle API must advance
+    // before its next caller is checked against the cached certificate lease.
+    if (HC_MODE === "api" && followsRenewals(apps[0]!))
+      tasks.push(watchBinding(store, apps[0]!, signal));
     startWorkers(config, runtime, store, pool, monitoring, signal, tasks);
     monitoring?.obs.startedServing();
     if (!signal.aborted) await once(signal, "abort");
@@ -437,6 +443,20 @@ async function main(server: typeof apiServer) {
     for (const transport of runtime.transports) transport.close();
     await monitoring?.stop();
     await pool.end();
+  }
+}
+async function watchBinding(store: Store, app: App, signal: AbortSignal) {
+  let held = false;
+  while (!signal.aborted) {
+    await pause(10000, undefined, { signal }).catch(() => {});
+    if (signal.aborted) return;
+    try {
+      await store.refreshBinding(app);
+      held = false;
+    } catch {
+      if (!held) console.error("Provider binding renewal held");
+      held = true;
+    }
   }
 }
 function startupCode(error: unknown) {

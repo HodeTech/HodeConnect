@@ -1,4 +1,4 @@
-import { bound } from "../access/binding.js";
+import { bound, expectedWitness, followsRenewals } from "../access/binding.js";
 import { importTemplates } from "./library.js";
 import { authorizeKeys } from "./keys.js";
 import type { Runtime } from "../access/database.js";
@@ -240,9 +240,16 @@ export class Transactions {
     );
     const witness = await accessWitness(db, s);
     if (
+      this.primary &&
+      this.primary === row?.server &&
+      followsRenewals(app) &&
+      witness !== expectedWitness(app)
+    )
+      await bound(db, app, undefined, true);
+    if (
       !row ||
       (this.primary && this.primary !== row.server) ||
-      witness !== process.env.HC_ACCESS_WITNESS ||
+      witness !== expectedWitness(app) ||
       this.changed
     ) {
       this.changed = true;
@@ -383,6 +390,10 @@ export class Transactions {
       console.error("Post-commit observation failed");
     }
   }
+  async refreshBinding(app: App) {
+    if (followsRenewals(app))
+      await this.run(app, (t) => bound(t.db, app), true);
+  }
   async ready(app: App, initializeOnly = false) {
     await this.run(
       app,
@@ -390,7 +401,7 @@ export class Transactions {
         const publish = !this.deployment || this.deployment.role === "api";
         if (this.deployment?.role !== "intake") {
           if (this.deployment && app.environment === "production")
-            await accessWitness(t.db, t.s, process.env.HC_ACCESS_WITNESS ?? "");
+            await accessWitness(t.db, t.s, expectedWitness(app) ?? "");
           await bound(t.db, app, undefined, true);
           if ((await policy(t.db, t.s)).stopped)
             throw new Problem(403, "forbidden");

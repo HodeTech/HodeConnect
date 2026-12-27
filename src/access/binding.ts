@@ -234,6 +234,11 @@ export function installBinding(
     : never
 ) {
   const verified = verifyBinding(app, ...args);
+  refreshers.delete(app);
+  return commitBinding(app, verified);
+}
+
+function commitBinding(app: App, verified: Binding) {
   for (const extra of [verified.leaf.extra, verified.leaf.previous?.extra])
     if (extra) {
       extra.forEach(Object.freeze);
@@ -270,6 +275,89 @@ export function matchPeer(caller: Caller, peer: string, now: number) {
       !!(l.previous && now < Date.parse(l.previous.until) && pair(l.previous)))
   );
 }
+// Only the original, independently pinned runtime may follow consecutive
+// provider renewals. A controller must still approve and publish each one.
+type Head = {
+  generation: number;
+  digest: string;
+  expires: Date;
+  mode: string;
+  observed: Date;
+};
+const refreshers = new WeakMap<
+  App,
+  { witness: string; read: (now: number) => Binding }
+>();
+export function followRenewals(
+  app: App,
+  read: () => unknown,
+  root: string,
+  issuer: string,
+) {
+  const first = binding(app);
+  if (app.route.type !== "ses-production" || first?.policy.mode !== "active")
+    return;
+  refreshers.set(app, {
+    witness: hash.parse(process.env.HC_ACCESS_WITNESS),
+    read: (now) =>
+      verifyBinding(
+        app,
+        read(),
+        root,
+        issuer,
+        first.policy.epoch,
+        first.policy.trust,
+        { expectedRoot: first.root, now },
+      ),
+  });
+}
+export const followsRenewals = (app: App) => refreshers.has(app);
+export const expectedWitness = (app: App) =>
+  refreshers.get(app)?.witness ?? process.env.HC_ACCESS_WITNESS;
+function continuity(b: Binding) {
+  const { provider, validUntil: _until, ...fixed } = b.policy;
+  return fingerprint({
+    fixed,
+    root: b.root,
+    pair: pairPin(b.leaf),
+    oneClick: provider?.oneClickVerified === true,
+    noReply: provider?.noReplyApproved === true,
+  });
+}
+
+async function renew(db: PoolClient, app: App, prior: Binding, row: Head) {
+  const source = refreshers.get(app);
+  if (
+    !source ||
+    row.generation !== prior.leaf.generation + 1 ||
+    row.mode !== "active" ||
+    +row.expires <= +row.observed
+  )
+    return;
+  const next = source.read(+row.observed);
+  if (
+    next.digest !== row.digest ||
+    next.leaf.generation !== row.generation ||
+    Date.parse(next.leaf.expires) !== +row.expires ||
+    Date.parse(next.leaf.notBefore) > Date.parse(prior.leaf.expires) ||
+    !next.policy.provider ||
+    !prior.policy.provider ||
+    Date.parse(next.policy.provider.observed) <=
+      Date.parse(prior.policy.provider.observed) ||
+    continuity(next) !== continuity(prior)
+  )
+    throw new Error("Invalid provider renewal");
+  const witness = await accessWitness(db, scope(app), undefined, {
+    witness: source.witness,
+    head: [prior.leaf.generation, prior.digest, prior.policy.afterStop ?? "0"],
+    next: [row.generation, row.digest, next.policy.afterStop ?? "0"],
+  });
+  // Concurrent reads of the same published generation can finish out of order.
+  if (binding(app) !== prior || refreshers.get(app) !== source) return;
+  source.witness = witness;
+  commitBinding(app, next);
+}
+
 // The service scope lock is already held. The authoritative head never falls
 // back to a previous generation when the newest record expires.
 export async function bound(
@@ -278,14 +366,27 @@ export async function bound(
   caller?: Caller,
   check = false,
 ) {
-  const state = binding(app);
   const row = (
-    await db.query(
+    await db.query<Head>(
       "select digest,mode,generation,expires,clock_timestamp() observed from hm_binding where scope=$1 order by generation desc limit 1",
       [scope(app)],
     )
   ).rows[0];
+  let state = binding(app);
   if (!row && !state) return;
+  if (
+    row &&
+    state &&
+    row.generation > state.leaf.generation &&
+    followsRenewals(app)
+  ) {
+    try {
+      await renew(db, app, state, row);
+    } catch {
+      throw new Problem(503, "unavailable", undefined, 1);
+    }
+    state = binding(app);
+  }
   if (
     !state ||
     !row ||

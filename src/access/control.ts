@@ -39,6 +39,11 @@ export async function accessWitness(
   db: PoolClient,
   s: string,
   expected?: string,
+  advance?: {
+    witness: string;
+    head: [number, string, string];
+    next: [number, string, string];
+  },
 ) {
   const {
     rows: [state],
@@ -49,6 +54,15 @@ export async function accessWitness(
     from hm_control where scope=$1`,
     [s],
   );
+  // Reconstruct the prior witness with the independently pinned prior head.
+  // Never absorb a concurrent pause, stop, revocation or restore as a renewal.
+  if (
+    advance &&
+    (fingerprint({ scope: s, ...state, head: advance.head }) !==
+      advance.witness ||
+      fingerprint(state.head) !== fingerprint(advance.next))
+  )
+    throw new Error("Access controls changed");
   const witness = fingerprint({ scope: s, ...state });
   if (expected !== undefined && witness !== expected)
     throw new Error("Access witness mismatch");
