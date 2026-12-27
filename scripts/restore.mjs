@@ -2,7 +2,13 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
+import {
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  sign,
+  verify,
+} from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Pool } from "pg";
@@ -27,6 +33,9 @@ import { Vault } from "../dist/src/access/vault.js";
 import { submission } from "../dist/src/api/openapi.js";
 import { iso } from "../dist/src/messages/model.js";
 import { safetyTags } from "../dist/src/storage/accounting.js";
+import { changeRoute } from "../dist/src/staff/routes.js";
+import { candidate } from "../dist/src/delivery/portability.js";
+import { fingerprint } from "../dist/src/platform/plan.js";
 import { applyRules } from "../dist/src/staff/usage.js";
 import { Store } from "../dist/src/storage/store.js";
 import { labURL, verifyLab } from "./upgrade-check.mjs";
@@ -353,6 +362,7 @@ async function seedMessaging(store, operator) {
         revision: 1,
         managed: true,
         assets: true,
+        portability: true,
         schedule: true,
         copies: false,
         validitySeconds: 3600,
@@ -433,6 +443,28 @@ async function seedMessaging(store, operator) {
   await store.lookupV2({ app, key: app.credentials[2] }, inFlight, true);
   const receipt = await store.submitV2(caller, body, key);
   assert.deepEqual(await store.submitV2(caller, body, key), receipt);
+  const plan = candidate(app, "service", 1).plan;
+  await changeRoute(
+    operator,
+    app,
+    {
+      action: "routeChange",
+      reason: "LAB-1",
+      confirm: s,
+      profile: "service",
+      target: "hold",
+      revision: 0,
+      candidate: fingerprint(plan),
+    },
+    randomUUID(),
+    randomUUID(),
+  );
+  const hook = {
+    requestHash: digest(randomToken()),
+    payloadHash: digest(randomToken()),
+    items: [null],
+  };
+  assert.deepEqual(await store.zohoFeedback(app, hook), ["invalid"]);
   return async (pool, vault) => {
     const db = await pool.connect();
     try {
@@ -511,10 +543,33 @@ async function seedMessaging(store, operator) {
       assert.equal(opened.subject, body.content.subject);
       assert.equal(opened.to.address, body.to[0].address);
       await db.query("rollback");
+      await db.query("begin read only;set local role hm_reports");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+      const route = await one(
+        "select profile,revision,target,plan from hm_route where scope=$1",
+      );
+      assert.deepEqual(route, {
+        profile: "service",
+        revision: 1,
+        target: "hold",
+        plan,
+      });
+      await db.query("set local role hm_inbox");
+      const webhook = await one(
+        "select request_hash,payload_hash,results from hm_webhook where scope=$1",
+      );
+      assert.deepEqual(webhook, {
+        request_hash: hook.requestHash,
+        payload_hash: hook.payloadHash,
+        results: ["invalid"],
+      });
+      await db.query("rollback");
       // Only a digest of the scoped projection enters the independent record.
       return digest(
         canonicalize({
           stored,
+          route,
+          webhook,
           barrier,
           dispatch,
           policy,
@@ -1103,9 +1158,11 @@ export async function restoreDrill({ container, admin, env, signal }) {
       rows: [target],
     } = await reader.query(`select
       current_setting('transaction_read_only')='on' as frozen,
-      (select count(*)=20 and bool_and(row_security_active(oid) and relforcerowsecurity)
+      (select count(*)=22 and bool_and(row_security_active(oid) and relforcerowsecurity)
           from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'hm_%') as scoped,
       not has_column_privilege('hm_message','payload','SELECT')
+      and not has_any_column_privilege('hm_route','SELECT')
+      and not has_any_column_privilege('hm_webhook','SELECT')
       and not has_any_column_privilege('hm_design','SELECT')
       and not has_any_column_privilege('hm_rules','SELECT')
       and not has_any_column_privilege('hm_submission','SELECT')

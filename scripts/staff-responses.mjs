@@ -6,6 +6,7 @@ import { z } from "zod";
 import { fullScope, staffRole } from "../dist/src/platform/plan.js";
 import { settings } from "../dist/src/messaging/settings.js";
 import { rule } from "../dist/src/messaging/quota.js";
+import { comparison } from "../dist/src/staff/routes.js";
 import { period } from "../dist/src/staff/usage.js";
 import { proposal } from "../dist/src/access/proposal.js";
 import { capacitySchema } from "../dist/src/access/capacity.js";
@@ -523,6 +524,8 @@ const actions = {
   find,
   usage,
   simulate,
+  routeCheck: shape(comparison),
+  routeChange: either(ref("Revision"), ref("Replay")),
   trial: ref("Validation"),
   designRead: ref("DesignView"),
   trialSend: either(ref("Receipt"), ref("TrialReceipt"), ref("Replay")),

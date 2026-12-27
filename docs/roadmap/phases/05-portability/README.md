@@ -6,21 +6,21 @@
 
 | Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
 | --- | --- | --- | --- | --- |
-| M5-01 | active | Zoho CPaaS adaptörünü ortak taşıma arayüzüne bağla. Her rota sürümü için kimlik, bölge, gönderen, saklama, izleme, kapasite, maliyet ve yetenekleri kaydet. Aynı doğrudan ve yönetilen içeriklerle karşılaştır. | T06, T07, T19, T84, T102 | [Adaptör](implementation.md) |
-| M5-02 | active | Sağlayıcıdan gelen olayları doğrula, alıcı ve denemeyle eşleştir. Yinelenen, erken, gecikmiş ve karışık toplu olayları ayır. Eksik kanıtı, kuyruk yaşını, anahtar devrini ve geri bildirim kesintisini sına. | T08, T10, T15, T103 | [İmzalı olaylar](implementation.md) |
-| M5-03 | planned | Panelde uygulama, ortam ve izinli profil için rota farkını göster. Yeni niyetlerin kontrollü geçişini, eski rota kanıtlarını, maliyet uzlaştırmasını ve ters yönde geçişi doğrula. | T06, T18, T19, T92, T104 | [Rota ve geçiş](../../../providers.md) |
+| M5-01 | blocked | Zoho CPaaS adaptörünü ortak taşıma arayüzüne bağla. Her rota sürümü için kimlik, bölge, gönderen, saklama, izleme, kapasite, maliyet ve yetenekleri kaydet. Aynı doğrudan ve yönetilen içeriklerle karşılaştır. | T06, T07, T19, T84, T102 | [Adaptör](implementation.md) |
+| M5-02 | blocked | Sağlayıcıdan gelen olayları doğrula, alıcı ve denemeyle eşleştir. Yinelenen, erken, gecikmiş ve karışık toplu olayları ayır. Eksik kanıtı, kuyruk yaşını, anahtar devrini ve geri bildirim kesintisini sına. | T08, T10, T15, T103 | [İmzalı olaylar](implementation.md) |
+| M5-03 | blocked | Panelde uygulama, ortam ve izinli profil için rota farkını göster. Yeni niyetlerin kontrollü geçişini, eski rota kanıtlarını, maliyet uzlaştırmasını ve ters yönde geçişi doğrula. | T06, T18, T19, T92, T104 | [Rota ve geçiş](implementation.md) |
 
-[Adım 1 · iki inceleme turu](implementation.md) · [İşletim](../../../runbooks/zoho.md)
+**Yerel kapsam tamamlandı.** Üç görev için dış kabul bekleniyor. [İki adım ve kanıtlar](implementation.md) · [İşletim](../../../runbooks/zoho.md)
 
 ## Tasarım ve inceleme sonucu
 
 1. **Yetenek eşitliği.** Sağlayıcı [Send Email](https://www.zoho.com/cpaas/help/api/email-sending.html) çağrısını adaptör yapar. Uygulama isteğine sağlayıcı, hesap, API anahtarı veya sağlayıcı şablon kimliği eklenmez. Gönderici, yanıt adresi, metin/HTML, görünür alıcılar, gizli kopyalar, ekler ve abonelik başlıklarını ayrı sınayın. Bir denemede tek zarf alıcısını ve görünürlüğü birlikte sağlayamayan rotada ilgili seçeneği kapatın. Desteklenmeyen içeriği atmayın. İzinleri iş anahtarından çıkarmayın.
 2. **Üç farklı kimlik.** Deneme, sağlayıcı makbuzu ve [webhook isteği](https://www.zoho.com/cpaas/help/webhooks.html) ayrı izlenir. Sağlayıcının tanımladığı imzalı gösterimi, zaman sınırını ve ilgili Agent bağını doğrulayın. Kalıcı kayıttan sonra alındı bildirin. Taşıma tekrarında aynı olay ikinci maliyet veya engel üretmez. Eşleşmeyen kayıt karantinaya alınır. Sağlayıcı bildirimi için gerekirse ayrı, sınırlı giriş tasarlayın. Ürün API’si ve panel özel ağda kalır.
-3. **Geçiş birimi.** Bugünkü [rota bağı](../../../../src/messaging/submission.ts) uygulama ayarlarına bağlıdır. Profil bazında bağımsız geçişten önce değişmeyen profillerin kuyruktaki işlerini koruduğunuzu kanıtlayın. Gerekirse kapsamı boşaltıp uzlaştırın. Eski işler kabul edildikleri rotada tamamlanır veya durur. Belirsiz iş yeni sağlayıcıya taşınmaz. DNS hazırlığını rota seçiminden ayırın. Alan adı ve posta kutusu MX kayıtlarını otomatik değiştirmeyin.
+3. **Geçiş birimi.** Mevcut [rota bağı](../../../../src/messaging/submission.ts) uygulama ayarlarına bağlıdır. Profil bazında bağımsız geçişten önce değişmeyen profillerin kuyruktaki işlerini koruduğunuzu kanıtlayın. Gerekirse kapsamı boşaltıp uzlaştırın. Eski işler kabul edildikleri rotada tamamlanır veya durur. Belirsiz iş yeni sağlayıcıya taşınmaz. DNS hazırlığını rota seçiminden ayırın. Alan adı ve posta kutusu MX kayıtlarını otomatik değiştirmeyin.
 
 **İşletim görünümü.** Yöneticiye seçili kapsamı, etkin ve önerilen rotayı, etkilenen profilleri, eksik yetenekleri, maliyet farkını ve eski rotadaki bekleyen işleri birlikte gösterin. Eksik veri varsa maliyeti sıfır göstermeyin. Bağlantı denemesi, yeni sürümü etkinleştirme ve geri dönüş ayrı işlemlerdir.
 
-**Çıkış.** [Sağlayıcı testlerini](../../../../test/provider.test.ts) iki bağımsız kapsam ve her iki yönde geçişle genişletin. Bir kapsam eski rotada kalırken diğerinde yeni niyetleri taşıyın. Gönderim sayısı, belirsiz sonuç, geç olay, engel, gecikme ve ücreti uzlaştırın. Bildirim kaybında alarm ve durdurmayı kanıtlayın. Sentetik sonuçla canlı uygunluk vermeyin.
+**Çıkış.** [İki kapsamlı yerel provayı](../../../../test/portability.test.ts) gerçek kanıtlarla her iki yönde tekrarlayın. Bir kapsam eski rotada kalırken diğerinde yeni niyetleri taşıyın. Gönderim sayısı, belirsiz sonuç, geç olay, engel, gecikme ve ücreti uzlaştırın. Bildirim kaybında alarm ve durdurmayı kanıtlayın. Sentetik sonuçla canlı uygunluk vermeyin.
 
 **Durdurma ve dönüş.** Adayın yeni kabulünü durdurun. Yalnız yeni niyetlerde son uygun rotaya yeni sürümle dönün. Eski olay okuyucusunu ve maliyet geçmişini koruyun. İki rotanın da uygunluğu belirsizse gönderimi bekletin. Yetki ve geri dönüşü [yayın kaydına](../../../runbooks/product-release.md) ekleyin.
 

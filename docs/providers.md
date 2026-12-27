@@ -1,6 +1,6 @@
 # Provider selection and changeover
 
-**27 December 2026 · [M5 plan](roadmap/phases/05-portability/README.md).** The platform owns provider selection for each approved binding. Products choose an authorized sender and supply direct content or their scoped template. The product owns business eligibility and recipient permission. The adapter never asks for a product-specific template ID or preference store. The second live route remains unqualified.
+**27 December 2026 · [M5 implementation](roadmap/phases/05-portability/README.md).** The platform owns provider selection for each approved binding. Products choose an authorized sender and supply direct content or their scoped template. The product owns business eligibility and recipient permission. The adapter never asks for a product-specific template ID or preference store. The second live route remains unqualified.
 
 **25 December 2026 · [M4d proposal](roadmap/phases/04d-application-access/providers.md).** Keep sending identity records distinct from application routing. Qualify both providers before selecting between them without DNS edits. [M5](roadmap/phases/05-portability/README.md) owns the second live adapter.
 
@@ -60,6 +60,8 @@ Complete [business validation and domain verification](https://www.zoho.com/cpaa
 Require the [webhook authentication key and producer signature](https://www.zoho.com/cpaas/help/webhooks.html). Verify the prescribed signed representation against the original request using maintained libraries, check timestamp tolerance, reject replay, bound the envelope and split batches deterministically. Track webhook_request_id separately from the email receipt. Validate agent ownership and each item before applying facts. Test rotation with a bounded key overlap. Use fake events until the actual signature and correlation fixtures have passed.
 
 ## Switching without duplicate mail
+
+The [offline rehearsal](runbooks/zoho.md#yerel-prova) persists revisions per development scope and profile. In that lab both adapters use the same synthetic rate and shared reservation limits. The following checklist applies to a future authorized live switch.
 
 1. Create a disabled candidate binding. Re-verify each domain, sender, permission, quota, privacy rule, encoded message size and feedback endpoint. Reconcile applicable suppressions. Products recheck recipient eligibility before submission and cancel affected queued intents. Keep consent records in the product. Do not transfer content from past mail.
 2. Render and map synthetic examples on both adapters with network disabled. Compare text, visible links, locale, recipient and headers. Never mirror a real recipient to two providers.

@@ -133,6 +133,16 @@ const examples = Object.fromEntries(
     { action: "switch", scope },
     { action: "close", target },
     { action: "result", id: target },
+    { action: "routeCheck", profile: "receipts" },
+    {
+      action: "routeChange",
+      profile: "receipts",
+      target: "zoho-test",
+      candidate: "a".repeat(64),
+      confirm: scope,
+      reason: "OPS-12",
+      revision: 0,
+    },
   ].map((command, i) => [
     command.action,
     {
@@ -261,6 +271,7 @@ const schema = {
               "designWrite",
               "trialSend",
               "quota",
+              "routeChange",
               "extend",
               "switch",
               "request",

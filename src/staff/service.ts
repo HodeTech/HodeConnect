@@ -48,6 +48,13 @@ type Response = { body: unknown; token?: string };
 const logActor = (a: Actor) => ({ ...a, role: a.role ?? "self" });
 export const csrf = (token: string) => digest("staff-csrf:" + token);
 function metadata(c: Write, a: Actor) {
+  if (c.action === "routeChange")
+    return {
+      membership: a.revision,
+      profile: c.profile,
+      target: c.target,
+      revision: c.revision,
+    };
   if (c.action === "designWrite") {
     const op = c.op;
     return {
@@ -79,6 +86,8 @@ function available(work: Work | undefined, action: string) {
   if (action === "designRead" || action === "designWrite")
     return !!work?.designing;
   if (action === "trial" || action === "trialSend") return !!work?.testing;
+  if (action === "routeCheck" || action === "routeChange")
+    return !!work?.app.messaging?.portability;
   if (action === "simulate" || action === "quota") return !!work?.app.messaging;
   return true;
 }
@@ -133,7 +142,7 @@ function priorRevision(c: Request["command"]) {
   return "revision" in c ? c.revision : undefined;
 }
 function recoverableAction(action: string) {
-  return ["quota", "trialSend", "designWrite"].includes(action);
+  return ["routeChange", "quota", "trialSend", "designWrite"].includes(action);
 }
 async function requireStudioAccess(work: Work | undefined, action: string) {
   if (action === "trial" || action === "trialSend") {

@@ -44,6 +44,7 @@ pg_basebackup -D copy --checkpoint=fast -X stream
 pg_verifybackup copy
 sql -f /migrations/012.sql
 sql -f /migrations/013.sql
+sql -f /migrations/014.sql
 sql -c "insert into hm_submission(scope,intent,created) values('lab/test/api/staging','cancelled',now())"
 sql -c "update staff.install set sequence=2"
 segment=$(sql -c "select pg_walfile_name(pg_create_restore_point('hc_known'))")

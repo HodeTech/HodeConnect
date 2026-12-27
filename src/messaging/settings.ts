@@ -27,6 +27,7 @@ export const settings = z.strictObject({
   defaultAddress: z.email().optional(),
   validitySeconds: z.int().positive().max(horizonSeconds).optional(),
   copies: z.boolean(),
+  portability: z.literal(true).optional(),
   schedule: z.boolean(),
   managed: z.boolean(),
   assets: z.boolean().optional(),
@@ -48,6 +49,13 @@ export const settings = z.strictObject({
 export function assertSettings(a: App) {
   const v = a.messaging;
   if (!v) return;
+  if (
+    v.portability &&
+    (a.route.type !== "sink" || a.environment !== "development" || a.workload)
+  )
+    throw new Error(
+      "Provider rehearsal requires the combined development sink",
+    );
   if (v.assets && (a.route.type !== "sink" || a.environment !== "development"))
     throw new Error("Attachments require the combined development sink");
   const seen = new Set<string>();

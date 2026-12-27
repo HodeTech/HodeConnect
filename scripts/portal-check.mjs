@@ -143,15 +143,24 @@ const products =
                 managed: true,
                 schedule: true,
                 copies: false,
+                portability: true,
                 validitySeconds: 3600,
-                senders: Object.entries(product.from).map(
-                  ([transport, address]) => ({
-                    profile: transport,
-                    transport,
-                    address,
-                    class: "notification",
-                  }),
-                ),
+                senders: [
+                  {
+                    profile: "receipts",
+                    address: Object.values(product.from)[0],
+                    transport: Object.keys(product.from)[0],
+                    class: "transactional",
+                  },
+                  ...Object.entries(product.from).map(
+                    ([transport, address]) => ({
+                      profile: transport,
+                      transport,
+                      address,
+                      class: "notification",
+                    }),
+                  ),
+                ],
               },
               credentials: [credential],
             },
@@ -1016,6 +1025,36 @@ async function run() {
       await admin.fill("#confirm [name=reason]", "LAB-391");
       await click(admin, "Onayla");
     };
+    async function checkRoutes() {
+      await admin.locator('nav [data-name="controls"]').click();
+      await click(admin, "Göndericiler");
+      await click(admin, "Rotaları karşılaştır");
+      const profile = admin.getByLabel("Gönderici profili", { exact: true });
+      await profile.selectOption({ index: 1 });
+      await click(admin, "Rotaları karşılaştır");
+      await admin.getByText(/Zoho bu profilin/).waitFor();
+      assert.equal(await admin.getByText("Zoho provasına geç").count(), 0);
+      await profile.selectOption("receipts");
+      await click(admin, "Rotaları karşılaştır");
+      for (const [name, expected] of [
+        ["Zoho provasına geç", "Zoho CPaaS provası · v1"],
+        ["Profili beklet", "Beklemede · v2"],
+        ["Yerel alıcıya dön", "Yerel alıcı · v3"],
+      ]) {
+        await admin.getByRole("button", { name, exact: true }).click();
+        await confirmAdmin();
+        await admin.getByText(expected, { exact: true }).waitFor();
+      }
+      await admin.setViewportSize({ width: 390, height: 844 });
+      assert.equal(
+        await admin.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      await admin.setViewportSize({ width: 1440, height: 900 });
+    }
+    await checkRoutes();
     async function checkApplications() {
       await admin.locator('nav [data-name="controls"]').click();
       await click(admin, "Uygulama listesi");

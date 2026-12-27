@@ -1,8 +1,11 @@
 begin;
+grant select on hm_route_health to hm_reports;
+grant select(scope,profile,revision,target,plan,recorded) on hm_route to hm_reports;
+grant select(scope,received,results) on hm_webhook to hm_reports;
 grant select on hm_rules to hm_reports;
 grant select on hm_usage_message to hm_reports;
 grant select(scope,history_from,last_api_at,last_feed_at) on hm_stream to hm_reports;
--- Apply after 013 to the separate staff reporting login.
+-- Apply after 014 to the separate staff reporting login.
 grant select(scope,id,state,profile,revision,admitted,changed,due,attempt,initial_due,acknowledged_at,deadline,cancel_requested) on hm_message to hm_reports;
 grant select(scope,message_id,kind,occurred_at,received_at) on hm_evidence to hm_reports;
 grant select(scope,attempt) on hm_review to hm_reports;

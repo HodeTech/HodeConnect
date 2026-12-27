@@ -2,6 +2,7 @@ import type { DispatchResult, ProviderPort } from "../../contracts/provider.js";
 import type { App } from "../access/registry.js";
 import type { Store } from "../storage/store.js";
 import type { Observability } from "../observability/metrics.js";
+import { rehearsalPort } from "./zoho/rehearsal.js";
 import { Sink } from "./sink.js";
 function secondaryPort(app: App, port: ProviderPort) {
   if (app.route.type !== "sink" || !(port instanceof Sink))
@@ -42,11 +43,17 @@ export async function dispatch(
   let port = "prepare" in source ? await source.prepare() : source;
   const job = await store.claim(app, source.features.maxEncodedBytes, target);
   if (!job) return false;
-  const { traceParent, secondary, ...mail } = job;
+  const { traceParent, secondary, pin, ...mail } = job;
+  let rehearsal: ReturnType<typeof rehearsalPort> | undefined;
   let fence;
   let access = Infinity;
   try {
-    if (secondary) port = secondaryPort(app, port);
+    if (pin?.provider === "zoho-test") {
+      if (!(port instanceof Sink) || secondary || store.deployment)
+        throw new Error("Missing rehearsal transport");
+      rehearsal = rehearsalPort(app, pin);
+      port = rehearsal.port;
+    } else if (secondary) port = secondaryPort(app, port);
     fence = await store.fence(app, mail.attemptId);
     if (fence) access = availableAccess(fence);
   } catch (error) {
@@ -78,6 +85,10 @@ export async function dispatch(
     result.outcome === "accepted"
   ) {
     await store.settleSink(app, mail, result.receiptId);
-  } else await store.settle(app, mail, result);
+  } else {
+    await store.settle(app, mail, result);
+    if (rehearsal && result.outcome === "accepted")
+      await rehearsal.deliver(store);
+  }
   return true;
 }

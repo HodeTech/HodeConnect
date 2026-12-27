@@ -1,3 +1,4 @@
+import { selectRoute } from "../delivery/portability.js";
 import { oneClick, permitsUnsubscribe } from "../delivery/unsubscribe.js";
 import { z } from "zod";
 import { domainToASCII } from "node:url";
@@ -407,11 +408,13 @@ export async function submitV2(
     selection,
     maxCost,
   } = await prepare(t, c, vault, q);
+  const choice = await selectRoute(t, app, sender.profile, base, all);
   if (!key) return { valid: true, selection, recipientCount: all.length };
   const id = opaque("sub"),
     route = routePin(app, vault);
   const meta = {
     ...selection,
+    ...choice?.pin,
     ...(q.classification && { classification: q.classification }),
     delivery: app.route.type === "sink" ? "synthetic" : "provider",
     submission: id,
@@ -477,7 +480,7 @@ export async function submitV2(
         due,
         end,
         parent,
-        evidenceRoute(app),
+        choice?.source ?? evidenceRoute(app),
         j.tags,
         vault.version,
         spec?.route === "sink-secondary",

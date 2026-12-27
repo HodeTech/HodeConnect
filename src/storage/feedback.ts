@@ -17,15 +17,18 @@ export async function persistFeedback(
   app: App,
   vault: Vault,
   e: Feedback,
+  verifiedSource?: string,
 ) {
   const { db, s } = t;
   if (!e.receiptId || !e.attemptId) return "unmatched" as const;
   const r = await findAttempt(t, e.attemptId);
   if (
     !r ||
-    (r.evidence_route === null
-      ? r.route !== legacyBinding(app)
-      : r.evidence_route !== evidenceRoute(app)) ||
+    (verifiedSource !== undefined
+      ? r.evidence_route !== verifiedSource
+      : r.evidence_route === null
+        ? r.route !== legacyBinding(app)
+        : r.evidence_route !== evidenceRoute(app)) ||
     (r.recipient !== vault.recipient(s, e.destination) &&
       r.recipient !== vault.recipient(s, e.destination.toLowerCase())) ||
     (!r.released && !r.receipt && !["dispatching", "unknown"].includes(r.state))

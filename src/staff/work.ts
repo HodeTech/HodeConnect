@@ -1,3 +1,9 @@
+import {
+  routeCheck,
+  routeChange,
+  compareRoutes,
+  changeRoute,
+} from "./routes.js";
 import { providerPreview } from "../access/provider.js";
 import { z } from "zod";
 import type { Pool } from "pg";
@@ -49,6 +55,8 @@ const designWrite = z.discriminatedUnion("action", [
 export const command = z.discriminatedUnion("action", [
   period,
   simulation,
+  routeCheck,
+  routeChange,
   z.strictObject({
     action: z.literal("quota"),
     rules,
@@ -381,6 +389,12 @@ export class Work {
     const member = staffRole.safeParse(role);
     if (!member.success || !permitted(member.data, c.action, s))
       throw new Denied();
+    if (c.action === "routeCheck")
+      return compareRoutes(this.data, this.app, c.profile);
+    if (c.action === "routeChange") {
+      if (!actor || !operation) throw new Denied();
+      return changeRoute(this.operator, this.app, c, actor, operation);
+    }
     if (c.action === "usage") {
       return usage(this.data, s, c, role);
     }
@@ -413,6 +427,8 @@ export class Work {
       Command,
       {
         action:
+          | "routeCheck"
+          | "routeChange"
           | "usage"
           | "quota"
           | "simulate"

@@ -1,0 +1,426 @@
+import assert from "node:assert/strict";
+import { test, after, type TestContext } from "node:test";
+import { randomUUID, randomBytes } from "node:crypto";
+import { Pool } from "pg";
+import {
+  registry,
+  randomToken,
+  scope,
+  digest,
+} from "../src/access/registry.js";
+import { Vault } from "../src/access/vault.js";
+import { snapshot } from "../src/observability/diagnostics.js";
+import { Store } from "../src/storage/store.js";
+import { permitted } from "../src/platform/plan.js";
+import { changeRoute, compareRoutes } from "../src/staff/routes.js";
+import {
+  candidate,
+  agentName,
+  type Target,
+} from "../src/delivery/portability.js";
+import { Sink } from "../src/delivery/sink.js";
+import { dispatch } from "../src/delivery/worker.js";
+import { SesTransport } from "../src/delivery/ses/send.js";
+import { ZohoTransport } from "../src/delivery/zoho/send.js";
+import { verifyBatch } from "../src/delivery/zoho/events.js";
+import { signed, envelope } from "./zoho-fixture.js";
+
+const combined = new Pool({ connectionString: process.env.HC_DB! });
+const reports = new Pool({ connectionString: process.env.HC_REPORTS_DB! });
+const operator = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+after(async () => {
+  await Promise.all([combined, reports, operator].map((p) => p.end()));
+});
+const from = "service@example.org";
+const content = { subject: "Fatura", text: "İstanbul · 試験" };
+const request = { to: [{ address: "reader@example.org" }], content };
+async function setup(t: TestContext, id = "a", copies = false) {
+  const app = registry([
+    {
+      organization: "p-" + digest(t.name).slice(0, 12),
+      project: "lab",
+      app: id,
+      environment: "development",
+      enabled: true,
+      route: { type: "sink" },
+      from: { billing: from },
+      messaging: {
+        portability: true,
+        revision: 1,
+        managed: true,
+        copies,
+        schedule: true,
+        validitySeconds: 3600,
+        defaultProfile: "receipts",
+        senders: ["receipts", "other"].map((profile) => ({
+          profile,
+          address: from,
+          transport: "billing",
+          class: "transactional",
+        })),
+      },
+      credentials: [
+        ["messages.write", "messages.read", "messages.cancel", "events.read"],
+        ["templates.manage"],
+      ].map((scopes) => ({
+        sha256: digest(randomToken()),
+        apiVersion: 2,
+        scopes,
+        expiresAt: "2090-01-01T00:00:00Z",
+      })),
+    },
+  ])[0]!;
+  let now = Date.now();
+  const store = new Store(
+    combined,
+    new Vault(Buffer.from(process.env.HC_MASTER!, "base64url")),
+    () => now,
+  );
+  await store.ready(app);
+  const c = { app, key: app.credentials[0]! };
+  const check = (profile = "receipts") => compareRoutes(reports, app, profile);
+  const actor = randomUUID();
+  async function change(
+    target: Target,
+    prior?: Awaited<ReturnType<typeof check>>,
+    operation = randomUUID(),
+  ) {
+    const { profile, revision, candidate } = prior ?? (await check());
+    return changeRoute(
+      operator,
+      app,
+      {
+        action: "routeChange",
+        confirm: scope(app),
+        reason: "OPS-1",
+        target,
+        profile,
+        candidate,
+        revision,
+      },
+      actor,
+      operation,
+    );
+  }
+  const submit = async (body: unknown = request, key = randomToken()) =>
+    (await store.submitV2(c, body, key)).recipients[0]!.messageId;
+  const claim = async (id: string) => {
+    const job = await store.claim(app, undefined, id);
+    assert.ok(job);
+    return job;
+  };
+  async function deliver(id: string) {
+    assert.equal(await dispatch(store, app, new Sink(), undefined, id), true);
+    assert.equal((await store.get(c, id)).state, "delivered");
+  }
+  const agent = agentName(app);
+  const key = randomBytes(32);
+  const receive = (input: unknown) => {
+    const batch = verifyBatch(
+      signed(input, key, now),
+      { agent, senders: [from] },
+      { current: key },
+      now,
+    );
+    assert.ok(batch);
+    return store.zohoFeedback(app, batch);
+  };
+  return {
+    app,
+    c,
+    store,
+    claim,
+    deliver,
+    check,
+    change,
+    submit,
+    receive,
+    agent,
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+test("M5-03 | one profile changes in both directions, old, unrelated and replayed work stays pinned", async (t) => {
+  const a = await setup(t),
+    b = await setup(t, "b");
+  const key = randomToken(),
+    old = await a.submit(request, key);
+  const other = await a.submit({ ...request, sender: { profile: "other" } });
+  const before = await a.check(),
+    op = randomUUID();
+  assert.equal(before.active, "sink");
+  assert.equal(permitted("operations", "routeChange", scope(a.app)), false);
+  assert.equal(
+    permitted(
+      "admin",
+      "routeCheck",
+      scope(a.app).replace("development", "production"),
+    ),
+    false,
+  );
+  assert.equal(permitted("admin", "routeChange", scope(a.app)), true);
+  assert.deepEqual(await a.change("zoho-test", before, op), { revision: 1 });
+  assert.deepEqual(await a.change("zoho-test", before, op), { revision: 1 });
+  await assert.rejects(a.change("hold", before), { status: 409 });
+  await assert.rejects(b.change("zoho-test", before), { status: 409 });
+  assert.equal(await a.submit(request, key), old);
+  const newer = await a.submit();
+  await a.deliver(old);
+  await a.deliver(other);
+  assert.equal((await a.check("other")).totals[0]!.provider, "sink");
+  assert.equal((await b.check()).active, "sink");
+  await b.deliver(await b.submit());
+  await a.change("sink");
+  await a.deliver(newer);
+  await a.deliver(await a.submit());
+  const x = await a.check();
+  assert.deepEqual(
+    x.totals.map((v) => [
+      v.provider,
+      v.messages,
+      v.attempts,
+      v.accepted,
+      v.delivered,
+      v.held,
+    ]),
+    [
+      ["sink", 2, 2, 2, 2, "0"],
+      ["zoho-test", 1, 1, 1, 1, "0"],
+    ],
+  );
+  assert.ok(+x.totals[1]!.debit > 0);
+  assert.equal(+x.totals[0]!.debit, 2 * +x.totals[1]!.debit);
+  assert.equal((await b.check()).totals.length, 1);
+});
+test("M5-03 | concurrent changes, hold before handoff, no silent fallback or loss", async (t) => {
+  const a = await setup(t);
+  const before = await a.check();
+  const race = await Promise.allSettled([
+    a.change("zoho-test", before),
+    a.change("zoho-test", before),
+  ]);
+  assert.equal(race.filter((x) => x.status === "fulfilled").length, 1);
+  const id = await a.submit(),
+    m = await a.claim(id);
+  await a.change("hold");
+  await assert.rejects(a.store.fence(a.app, m.attemptId), { status: 503 });
+  await a.store.releaseUnsent(a.app, m.attemptId);
+  await assert.rejects(a.submit(), { status: 503 });
+  assert.equal(await a.store.claim(a.app, undefined, id), undefined);
+  await a.deliver(await a.submit({ ...request, sender: { profile: "other" } }));
+  await a.change("sink");
+  a.advance(2000);
+  await a.deliver(id);
+  const row = (await a.check()).totals[0]!;
+  assert.deepEqual(
+    [row.provider, row.attempts, row.accepted, row.held],
+    ["zoho-test", 2, 1, "0"],
+  );
+});
+test("M5-02 | early signed evidence, mixed requests, replay and late complaints have one durable effect", async (t) => {
+  const a = await setup(t),
+    b = await setup(t, "b");
+  await a.change("zoho-test");
+  const id = await a.submit(),
+    m = await a.claim(id);
+  const good = envelope(m, "delivered", "first", a.agent);
+  const wrong = envelope(
+    { ...m, to: { address: "other@example.org" } },
+    "delivered",
+    "first",
+    a.agent,
+  );
+  const mixed = {
+    ...good,
+    event_message: [{}, ...wrong.event_message, ...good.event_message],
+  };
+  assert.deepEqual(await b.receive({ ...good, mailagent_key: b.agent }), [
+    "unmatched",
+  ]);
+  assert.deepEqual(await a.receive(mixed), ["invalid", "unmatched", "fresh"]);
+  assert.deepEqual(await a.receive(mixed), ["duplicate"]);
+  assert.deepEqual(await a.receive(good), ["conflict"]);
+  assert.deepEqual(
+    await a.receive(envelope(m, "delivered", "first", a.agent)),
+    ["duplicate"],
+  );
+  await a.store.settle(a.app, m, { outcome: "accepted", receiptId: "first" });
+  assert.equal((await a.store.get(a.c, id)).state, "delivered");
+  const before = await a.check();
+  assert.equal(before.quarantine, 2);
+  await a.change("sink");
+  const pending = await a.submit();
+  for (const outcome of ["fresh", "duplicate"])
+    assert.deepEqual(
+      await a.receive(envelope(m, "fbl_complaint", "first", a.agent)),
+      [outcome],
+    );
+  assert.equal((await a.store.get(a.c, id)).state, "complained");
+  assert.equal(await a.store.claim(a.app, undefined, pending), undefined);
+  assert.equal((await a.store.get(a.c, pending)).state, "suppressed");
+  const row = (await a.check()).totals.find((r) => r.provider === "zoho-test")!;
+  assert.deepEqual(
+    [row.debit, row.accepted, row.delivered, row.complaints],
+    [before.totals[0]!.debit, 1, 1, 1],
+  );
+  await b.deliver(await b.submit());
+});
+test("M5-02 | missing evidence preserves an unknown hold, pauses the Agent and reconciles after return", async (t) => {
+  const a = await setup(t);
+  await a.change("zoho-test");
+  const key = randomToken(),
+    id = await a.submit(request, key),
+    next = await a.submit();
+  const m = await a.claim(id);
+  await a.store.settle(a.app, m, { outcome: "unknown", reason: "timeout" });
+  const open = (await a.check()).totals[0]!;
+  assert.equal(open.unknown, 1);
+  assert.ok(+open.held > 0);
+  a.advance(121000);
+  await assert.rejects(a.submit(), { status: 503 });
+  assert.equal(await a.submit(request, key), id);
+  assert.equal(await a.store.claim(a.app, undefined, next), undefined);
+  await a.change("sink");
+  await a.deliver(await a.submit());
+  assert.deepEqual(
+    await a.receive(envelope(m, "hardbounce", "late", a.agent)),
+    ["fresh"],
+  );
+  assert.equal((await a.store.get(a.c, id)).state, "bounced");
+  const closed = (await a.check()).totals.find(
+    (r) => r.provider === "zoho-test",
+  )!;
+  assert.deepEqual(
+    [closed.unknown, closed.held, closed.debit, closed.bounces],
+    [0, "0", open.held, 1],
+  );
+});
+
+test("M5-01 | a capability gap or oversized JSON blocks before dispatch", async (t) => {
+  const b = await setup(t, "b", true);
+  assert.deepEqual((await b.check()).gaps, ["copies"]);
+  await assert.rejects(b.change("zoho-test"), { status: 422 });
+  const a = await setup(t);
+  const large = {
+    ...request,
+    content: { ...content, text: '"'.repeat(70000) },
+  };
+  await a.store.submitV2(a.c, large);
+  await a.change("zoho-test");
+  await assert.rejects(a.submit(large), { status: 413 });
+  assert.deepEqual((await a.check()).totals, []);
+});
+test("M5-01 | same v2 direct and published envelopes survive SES MIME and Zoho JSON mapping", async (t) => {
+  const a = await setup(t);
+  const ref = { key: "report", contractVersion: 1 };
+  const editor = { app: a.app, key: a.app.credentials[1]! };
+  await a.store.editV2(editor, {
+    action: "draft",
+    revision: 0,
+    definition: {
+      ...ref,
+      name: "Test",
+      class: "transactional",
+      variables: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title"],
+        properties: { title: { type: "string" } },
+      },
+      defaultLocale: "de",
+      translations: { de: { subject: content.subject, text: "{{title}}" } },
+    },
+  });
+  await a.store.editV2(editor, {
+    action: "publish",
+    ...ref,
+    revision: 1,
+    contentVersion: 1,
+  });
+  await a.change("zoho-test");
+  const destination =
+    "synthetic@notify." + digest(randomToken()).slice(0, 24) + ".com";
+  for (const body of [
+    { content },
+    { template: { ...ref, variables: { title: content.text } } },
+  ]) {
+    const id = await a.submit({ to: [{ address: destination }], ...body });
+    const m = await a.claim(id);
+    let mime = "",
+      wire = "";
+    const ses = new SesTransport(
+      {
+        type: "ses-production",
+        region: "eu-north-1",
+        account: "100000000000",
+        configurationSet: "synthetic",
+        topic: "lab",
+        queue: "lab",
+        version: 1,
+        from: { billing: from },
+      },
+      async (cmd) => {
+        assert.deepEqual(cmd.input.Destination, { ToAddresses: [destination] });
+        mime = Buffer.from(cmd.input.Content!.Raw!.Data!).toString("ascii");
+        return { MessageId: "accepted" };
+      },
+    );
+    const zoho = new ZohoTransport(
+      candidate(a.app, "receipts", 1).route,
+      async (input) => {
+        wire = input;
+        return Response.json(
+          {
+            request_id: randomToken(),
+            message: "OK",
+            data: [
+              {
+                code: "EM_104",
+                message: "OK",
+                additional_info: [{ to: JSON.parse(input).to[0] }],
+              },
+            ],
+          },
+          { status: 201 },
+        );
+      },
+    );
+    const signal = AbortSignal.timeout(5000);
+    assert.equal((await ses.sendOnce(m, signal)).outcome, "accepted");
+    const result = await zoho.sendOnce(m, signal);
+    assert.equal(result.outcome, "accepted");
+    const json = JSON.parse(wire);
+    assert.equal(json.subject, content.subject);
+    assert.equal(json.textbody, content.text);
+    assert.equal(json.to[0].email_address.address, destination);
+    assert.ok(mime.includes(Buffer.from(json.textbody).toString("base64")));
+    assert.ok(mime.includes(Buffer.from(json.subject).toString("base64")));
+    await a.store.settle(a.app, m, result);
+  }
+});
+
+test("M5-02 | overdue delivery reaches the alert inputs and prevents both new work and reactivation", async (t) => {
+  const a = await setup(t);
+  await a.change("zoho-test");
+  a.advance(-310000);
+  const id = await a.submit(),
+    next = await a.submit();
+  const m = await a.claim(id);
+  await a.store.settle(a.app, m, { outcome: "accepted", receiptId: "ack" });
+  a.advance(310000);
+  const status = await snapshot(combined, a.app);
+  assert.ok(status.awaiting > 300);
+  assert.ok(status.oldest > 300);
+  const report = await a.check();
+  assert.ok(report.delayed && report.totals[0]!.oldest >= 300);
+  await assert.rejects(a.submit(), { status: 503 });
+  assert.equal(await a.store.claim(a.app, undefined, next), undefined);
+  await a.change("sink");
+  await assert.rejects(a.change("zoho-test"), { status: 423 });
+  await a.receive(envelope(m, "delivered", "ack", a.agent));
+  assert.equal((await a.check()).delayed, false);
+  await a.deliver(next);
+  await a.change("zoho-test");
+});

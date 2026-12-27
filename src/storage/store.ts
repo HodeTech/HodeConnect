@@ -28,6 +28,9 @@ import {
   type Position,
   type Deferred,
 } from "./dispatch.js";
+import { canHandOff, rehearsal, type Pin } from "../delivery/portability.js";
+import type { EvidenceBatch } from "../delivery/zoho/events.js";
+import { persistBatch } from "./webhook.js";
 import { persistFeedback } from "./feedback.js";
 import { edit, catalog, upload } from "../messaging/library.js";
 import {
@@ -370,6 +373,16 @@ export class Store extends Transactions {
           ).rowCount)
       )
         throw new Problem(403, "forbidden");
+      if (app.messaging?.portability) {
+        const pin = (
+          await t.db.query<{ v2: Pin | null }>(
+            "select v2 from hm_message where scope=$1 and attempt=$2",
+            [t.s, attempt],
+          )
+        ).rows[0]?.v2;
+        if (pin && (!pin.provider || !(await canHandOff(t, app, pin))))
+          throw new Problem(503, "unavailable");
+      }
       const r = await findAttempt(t, attempt, true);
       if (r?.attempt !== attempt || r.state !== "dispatching" || r.released)
         throw new Error("Stale dispatch");
@@ -475,6 +488,29 @@ export class Store extends Transactions {
   }
   settle(app: App, mail: RenderedMail, result: DispatchResult) {
     return this.run(app, (t) => settle(t, mail.attemptId, result));
+  }
+  async zohoFeedback(app: App, batch: EvidenceBatch) {
+    if (!rehearsal(app)) throw new Error("Unqualified Agent");
+    const outcomes = await this.run(app, (t) =>
+      persistBatch(t, app, this.vault, batch),
+    );
+    outcomes.forEach((result, i) => {
+      if (result === "fresh") {
+        const event = batch.items[i]!;
+        this.obs?.feedback(
+          app,
+          event.kind,
+          event.occurredAt === null
+            ? Number.NaN
+            : (this.clock() - Date.parse(event.occurredAt)) / 1000,
+        );
+      } else
+        this.obs?.feedback(
+          app,
+          result === "invalid" || result === "conflict" ? "quarantine" : result,
+        );
+    });
+    return outcomes;
   }
   async feedback(app: App, e: Feedback) {
     const result = await this.run(app, (t) =>

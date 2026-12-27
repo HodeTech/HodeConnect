@@ -449,6 +449,8 @@ export async function verifyGrants(admin) {
       "alter table hm_submission disable trigger guard_cleanup",
       "drop index hm_message_v2",
       "alter table hm_asset drop constraint hm_asset_key",
+      "grant insert on hm_route to hm_api",
+      "grant select on hm_webhook to hm_api",
       "grant insert on hm_rules to hm_api",
       "grant delete on hm_submission to hm_api",
       "alter table hm_design no force row level security",

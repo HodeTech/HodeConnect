@@ -1695,6 +1695,10 @@
               "copies": {
                 "type": "boolean"
               },
+              "portability": {
+                "type": "boolean",
+                "const": true
+              },
               "schedule": {
                 "type": "boolean"
               },
@@ -5749,6 +5753,222 @@
           }
         }
       },
+      "RouteCheckResponse": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+          },
+          "profile": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "active": {
+            "type": "string",
+            "enum": [
+              "sink",
+              "zoho-test",
+              "hold"
+            ]
+          },
+          "candidate": {
+            "type": "string"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tariff": {
+            "type": "object",
+            "properties": {
+              "currency": {
+                "type": "string",
+                "const": "USD"
+              },
+              "recipientMicros": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "kibMicros": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "currency",
+              "recipientMicros",
+              "kibMicros",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          "second": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "day": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "changedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "quarantine": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "delayed": {
+            "type": "boolean"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "messages": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "pending": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unknown": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "delivered": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "complaints": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "bounces": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "accepted": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "held": {
+                  "type": "string"
+                },
+                "debit": {
+                  "type": "string"
+                },
+                "oldest": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "latency": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "provider",
+                "messages",
+                "pending",
+                "unknown",
+                "delivered",
+                "complaints",
+                "bounces",
+                "attempts",
+                "accepted",
+                "held",
+                "debit",
+                "oldest",
+                "latency"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "scope",
+          "profile",
+          "revision",
+          "active",
+          "candidate",
+          "gaps",
+          "tariff",
+          "second",
+          "day",
+          "changedAt",
+          "checkedAt",
+          "quarantine",
+          "delayed",
+          "totals"
+        ],
+        "additionalProperties": false
+      },
+      "RouteChangeResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Revision"
+          },
+          {
+            "$ref": "#/components/schemas/Replay"
+          }
+        ]
+      },
       "TrialResponse": {
         "$ref": "#/components/schemas/Validation"
       },
@@ -6555,6 +6775,30 @@
                     }
                   }
                 },
+                "routeCheck": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "command": {
+                      "action": "routeCheck",
+                      "profile": "receipts"
+                    }
+                  }
+                },
+                "routeChange": {
+                  "value": {
+                    "scope": "hodetech/sample/backend/development",
+                    "operation": "664700d4-ef1a-411e-9883-dd98fbd01024",
+                    "command": {
+                      "action": "routeChange",
+                      "confirm": "hodetech/sample/backend/development",
+                      "reason": "OPS-12",
+                      "profile": "receipts",
+                      "revision": 0,
+                      "target": "zoho-test",
+                      "candidate": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    }
+                  }
+                },
                 "acceptWithoutMembership": {
                   "value": {
                     "scope": null,
@@ -7302,6 +7546,72 @@
                             "required": [
                               "action",
                               "rules"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "routeCheck"
+                              },
+                              "profile": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "profile"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "const": "routeChange"
+                              },
+                              "confirm": {
+                                "type": "string",
+                                "pattern": "^(?:[a-z][a-z0-9-]{0,47}\\/){3}(?:development|staging|production)$"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9]{1,11}-[1-9]\\d{0,11}$"
+                              },
+                              "profile": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483646
+                              },
+                              "target": {
+                                "type": "string",
+                                "enum": [
+                                  "sink",
+                                  "zoho-test",
+                                  "hold"
+                                ]
+                              },
+                              "candidate": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "confirm",
+                              "reason",
+                              "profile",
+                              "revision",
+                              "target",
+                              "candidate"
                             ],
                             "additionalProperties": false
                           },
@@ -8134,6 +8444,7 @@
                             "designWrite",
                             "trialSend",
                             "quota",
+                            "routeChange",
                             "extend",
                             "switch",
                             "request",
@@ -8293,6 +8604,12 @@
                       "$ref": "#/components/schemas/SimulateResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/RouteCheckResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RouteChangeResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/TrialResponse"
                     },
                     {
@@ -8409,6 +8726,12 @@
               },
               "simulate": {
                 "$ref": "#/components/schemas/SimulateResponse"
+              },
+              "routeCheck": {
+                "$ref": "#/components/schemas/RouteCheckResponse"
+              },
+              "routeChange": {
+                "$ref": "#/components/schemas/RouteChangeResponse"
               },
               "trial": {
                 "$ref": "#/components/schemas/TrialResponse"

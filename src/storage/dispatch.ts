@@ -1,3 +1,4 @@
+import { canHandOff, type Pin } from "../delivery/portability.js";
 import {
   capacity,
   findAttempt,
@@ -51,7 +52,9 @@ type Job = Row &
   Binding & {
     priority: number;
     order_due: string;
-    v2: (Parameters<typeof quota>[1] & { capacity: string }) | null;
+    v2:
+      | (Parameters<typeof quota>[1] & { capacity: string } & Partial<Pin>)
+      | null;
     secondary: boolean;
     safety_tags: string[];
     content_revoked: boolean;
@@ -79,6 +82,11 @@ export async function claim(
 ) {
   const r = await nextJob(t, app, vault, clock, skipped, target, after);
   if (!r) return;
+  if (r.v2?.provider && !(await canHandOff(t, app, r.v2 as Pin)))
+    return {
+      position: { priority: r.priority, due: r.order_due, id: r.id },
+      deferred: { dimension: {}, id: r.id },
+    };
   if (
     r.v2 &&
     ((await blocked(t, r.recipient)) || (await safety(t, r.safety_tags)))
@@ -421,7 +429,19 @@ async function reserveMail(
   )
     return capacityWait;
   await move(t, r, "dispatching", "dispatch", { attempt });
-  return { ...mail, secondary: r.secondary, traceParent: r.trace_parent };
+  const pin = r.v2?.provider
+    ? {
+        provider: r.v2.provider,
+        routeRevision: r.v2.routeRevision!,
+        senderProfile: r.v2.senderProfile!,
+      }
+    : undefined;
+  return {
+    ...mail,
+    ...(pin && { pin }),
+    secondary: r.secondary,
+    traceParent: r.trace_parent,
+  };
 }
 async function retry(t: Tx, r: Row, due: Date) {
   const dispute = await t.db.query(

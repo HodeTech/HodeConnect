@@ -922,6 +922,241 @@ export async function applications(ui, user, controls, navigate, appView) {
       return senders;
     }
     const senders = senderDetails();
+    if (user.role === "admin" && inv.messaging?.portability)
+      senders.append(routePanel());
+    else if (user.role === "admin" && !inv.routes.includes("sink"))
+      senders.append(
+        hint(
+          t(
+            "Zoho CPaaS yalnız geliştirme provasında kullanılabilir. Canlı geçiş kapalı.",
+            "Zoho CPaaS is available for development rehearsals only. Live switching is disabled.",
+          ),
+        ),
+      );
+    function routePanel() {
+      const labels = {
+        sink: t("Yerel alıcı", "Local sink"),
+        "zoho-test": t("Zoho CPaaS provası", "Zoho CPaaS rehearsal"),
+        hold: t("Beklemede", "On hold"),
+      };
+      const gaps = {
+        class: t("İşlemsel olmayan gönderici", "Non-transactional sender"),
+        copies: t(
+          "Birden çok alıcı veya kopya",
+          "Multiple recipients or copies",
+        ),
+        files: t("Dosya ve görseller", "Files and images"),
+        unsubscribe: t("Tek tıkla abonelikten çıkma", "One-click unsubscribe"),
+      };
+      const result = box("stack");
+      result.setAttribute("aria-live", "polite");
+      const profiles = [
+        ...new Set(inv.messaging.senders.map((s) => s.profile)),
+      ];
+      const label = t("Gönderici profili", "Sender profile");
+      const selector = select(
+        profiles.map((p) => [p, p]),
+        label,
+        () => result.replaceChildren(),
+      );
+      const price = t("Mikro USD", "USD micros");
+      function summary(row) {
+        const metrics = [
+          [t("İleti", "Messages"), row.messages],
+          [t("Bekleyen", "Pending"), row.pending],
+          [t("Belirsiz", "Unknown"), row.unknown],
+          [
+            t("Deneme / kabul", "Attempts / accepted"),
+            row.attempts + " / " + row.accepted,
+          ],
+          [
+            t(
+              "Teslim / geri dönüş / şikâyet",
+              "Delivered / bounced / complaints",
+            ),
+            [row.delivered, row.bounces, row.complaints].join(" / "),
+          ],
+          [
+            t("En eski açık kanıt", "Oldest pending evidence"),
+            row.oldest + " s",
+          ],
+          [
+            t("Ortalama teslim süresi", "Mean delivery time"),
+            row.latency === null ? "—" : row.latency + " ms",
+          ],
+          [
+            t("Rezervasyon / tüketim", "Reserved / spent"),
+            row.held + " / " + row.debit + " " + price,
+          ],
+        ];
+        return box(
+          "card",
+          el("strong", labels[row.provider] ?? row.provider),
+          box("app-grid", ...metrics.map(([name, value]) => fact(name, value))),
+        );
+      }
+      async function compare() {
+        const profile = selector.value;
+        result.replaceChildren();
+        const check = await command("routeCheck", { profile });
+        if (
+          check.scope !== user.scope ||
+          profile !== selector.value ||
+          check.profile !== profile
+        )
+          return;
+        const { revision, active, tariff, candidate } = check;
+        result.append(
+          hint(check.scope + " · " + profile + " · " + time(check.checkedAt)),
+          box(
+            "app-grid",
+            fact(
+              t("Etkin rota", "Active route"),
+              labels[active] + " · v" + revision,
+            ),
+            fact(t("Sonraki sürüm", "Next revision"), "v" + (revision + 1)),
+            fact(
+              t("Ortak kapasite", "Shared capacity"),
+              check.second + " / s · " + check.day + " / 24 h",
+            ),
+          ),
+          hint(
+            t(
+              "İki rota aynı deneme tarifesini kullanır. Gerçek fiyat bilinmiyor.",
+              "Both routes use the same test tariff. Live pricing is unknown.",
+            ) +
+              " " +
+              tariff.revision +
+              " · " +
+              tariff.recipientMicros +
+              " " +
+              price +
+              t(" / alıcı + ", " / recipient + ") +
+              tariff.kibMicros +
+              " " +
+              price +
+              " / KiB",
+          ),
+          check.totals.length
+            ? h(
+                t(
+                  "Profil geçmişi · saklanan iletiler",
+                  "Profile history · retained messages",
+                ),
+              )
+            : hint(
+                t(
+                  "Bu profil için henüz kayıt yok.",
+                  "No records yet for this profile.",
+                ),
+              ),
+          ...check.totals.map(summary),
+          fact(
+            t(
+              "Uygulamada karantinaya alınan bildirim grupları",
+              "Quarantined webhook batches in this application",
+            ),
+            check.quarantine,
+          ),
+        );
+        if (check.delayed)
+          result.append(
+            el(
+              "p",
+              t(
+                "Zoho bildirimleri gecikti. Bu uygulamada yeni Zoho gönderimleri durdu. Açık denemeleri uzlaştırın.",
+                "Zoho evidence is overdue. New Zoho sends are stopped for this application. Reconcile open attempts.",
+              ),
+              "attention",
+            ),
+          );
+        if (check.gaps.length)
+          result.append(
+            el(
+              "p",
+              t(
+                "Zoho bu profilin tüm özelliklerini desteklemiyor. ",
+                "Zoho lacks these profile capabilities. ",
+              ) + check.gaps.map((g) => gaps[g] ?? g).join(" · "),
+              "attention",
+            ),
+          );
+        if (user.readonly) return;
+        const actions = box("row");
+        function offer(target, title) {
+          if (active === target) return;
+          actions.append(
+            button(
+              title,
+              async () => {
+                const info =
+                  profile +
+                  " · " +
+                  labels[active] +
+                  " → " +
+                  labels[target] +
+                  " · v" +
+                  (revision + 1) +
+                  ". " +
+                  (target === "hold"
+                    ? t(
+                        "Yeni kabuller ve sıradaki gönderimler durur. Yola çıkmış iletiler geri alınamaz.",
+                        "New admissions and queued sends pause. In-flight messages cannot be recalled.",
+                      )
+                    : t(
+                        "Yeni iletiler bu rotayı kullanır. Bekleyen işler kendi rotalarında devam eder.",
+                        "New messages use this route. Waiting jobs resume on their original routes.",
+                      ));
+                const decision = await confirmChange(title, info);
+                if (!decision || selector.value !== profile) return;
+                const saved = await command("routeChange", {
+                  ...decision,
+                  revision,
+                  candidate,
+                  profile,
+                  target,
+                });
+                result.replaceChildren();
+                notice(
+                  t("Profil rotası kaydedildi", "Profile route saved") +
+                    " · " +
+                    profile +
+                    " · v" +
+                    saved.revision,
+                );
+                await compare();
+              },
+              target === "hold" ? "danger" : "secondary",
+            ),
+          );
+        }
+        if (!check.delayed && !check.gaps.length)
+          offer(
+            "zoho-test",
+            t("Zoho provasına geç", "Switch to Zoho rehearsal"),
+          );
+        offer("sink", t("Yerel alıcıya dön", "Return to local sink"));
+        offer("hold", t("Profili beklet", "Hold profile"));
+        result.append(actions);
+      }
+      return box(
+        "stack",
+        h(t("Rota geçiş provası", "Route rehearsal")),
+        hint(
+          t(
+            "Yalnız seçtiğiniz profil etkilenir. Gerçek e-posta gönderilmez. Karşılaştırma kayıtları okur, ayarları değiştirmez.",
+            "Only the selected profile is affected. No real mail is sent. Comparing reads records without changing settings.",
+          ),
+        ),
+        box(
+          "row",
+          el("strong", label),
+          selector,
+          button(t("Rotaları karşılaştır", "Compare routes"), compare),
+        ),
+        result,
+      );
+    }
     const pause = panel.querySelector("[data-pause]");
     const lastCheck = fact(
       t("Son bağlantı denetimi", "Last connection check"),

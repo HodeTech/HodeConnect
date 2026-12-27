@@ -241,6 +241,7 @@ async function migrate(admin) {
     "set role hm_migrator;" +
       messaging +
       readFileSync("db/013.sql", "utf8") +
+      readFileSync("db/014.sql", "utf8") +
       "\nreset role;",
   );
   if (test) {
@@ -292,7 +293,9 @@ async function createRoles(admin) {
   grant select,insert,update(sequence,floor,catalog_generation,catalog_digest,payload_version,messaging_revision,messaging_pin,last_api_at,last_feed_at) on hm_stream to hodeconnect;
   grant select,insert,update,delete on hm_message to hodeconnect;
  grant select on hm_delivery to hodeconnect;
-  grant select,insert on hm_design, hm_rules to hodeconnect;
+  grant select,insert on hm_design, hm_rules,hm_webhook to hodeconnect;
+ grant delete on hm_webhook to hodeconnect;
+ grant select on hm_route to hodeconnect;
  grant select,insert,delete on hm_submission,hm_asset to hodeconnect;
  grant update(state) on hm_asset to hodeconnect;
  grant select,insert,delete on hm_event to hodeconnect;

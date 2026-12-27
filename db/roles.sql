@@ -1,5 +1,6 @@
 -- Apply after 013 to separately provisioned non-owner logins of these names.
 begin;
+grant select,insert(scope,request_hash,payload_hash,results) on hm_webhook to hm_inbox;
 grant select,insert on hm_submission,hm_design to hm_api;
 grant select,insert(scope,id,expires,payload,version,created) on hm_asset to hm_api;
 grant select on hm_rules to hm_api,hm_worker;

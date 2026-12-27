@@ -39,7 +39,7 @@ export const simulation = z.strictObject({
   rules,
 });
 type Query = z.infer<typeof period>;
-async function scoped<T>(
+export async function scoped<T>(
   pool: Pool,
   s: string,
   read: boolean,

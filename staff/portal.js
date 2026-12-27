@@ -576,7 +576,7 @@ function checkPending(action, fields) {
     });
 }
 function rememberDraft(error, action, fields) {
-  if (["trialSend", "designWrite", "quota"].includes(action))
+  if (["trialSend", "designWrite", "quota", "routeChange"].includes(action))
     error.draft = {
       replay: structuredClone({ action, ...fields }),
       actor: user.person,
@@ -591,6 +591,7 @@ async function command(action, fields = {}) {
     "designWrite",
     "trialSend",
     "quota",
+    "routeChange",
     "close",
     "switch",
     "extend",
@@ -1202,6 +1203,7 @@ function eventName(key) {
       archive: t("Arşivleme", "Archive"),
       trialSend: t("Sentetik gönderim", "Synthetic delivery"),
       designWrite: t("Şablon yönetimi", "Template management"),
+      routeChange: t("Profil rotası", "Profile route"),
       quota: t("Kota değişikliği", "Quota change"),
       usageExport: t("Kullanım dışa aktarımı", "Usage export"),
       applicationSave: t("Uygulama kaydı", "Application saved"),
