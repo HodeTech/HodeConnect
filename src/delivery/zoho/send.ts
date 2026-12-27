@@ -1,4 +1,4 @@
-import { request } from "node:https";
+import https from "node:https";
 import { Readable } from "node:stream";
 import { z } from "zod";
 import type {
@@ -29,7 +29,7 @@ const senderAddress = z.email().and(mailboxAddress);
 export const zohoRoute = z.strictObject({
   agent: identifier,
   revision: z.int().positive(),
-  region: z.literal("com"),
+  region: z.enum(["com", "eu"]),
   senders: z.array(senderAddress).min(1),
   reply: senderAddress.optional(),
   tracking: z.literal("disabled"),
@@ -166,7 +166,15 @@ async function result(
     : { outcome: "accepted", receiptId: ok.data.request_id };
 }
 
-type Post = (body: string, signal: AbortSignal) => Promise<Response>;
+const endpoints = {
+  com: "https://cpaas.zoho.com/v1.1/email",
+  eu: "https://cpaas.zoho.eu/v1.1/email",
+} as const satisfies Record<ZohoRoute["region"], string>;
+type Post = (
+  body: string,
+  signal: AbortSignal,
+  region: ZohoRoute["region"],
+) => Promise<Response>;
 export class ZohoTransport implements ProviderPort {
   readonly features = zohoFeatures;
   readonly #route: ZohoRoute;
@@ -183,11 +191,11 @@ export class ZohoTransport implements ProviderPort {
       throw new Error("Invalid Agent credential");
     return new ZohoTransport(
       route,
-      (body, signal) =>
+      (body, signal, region) =>
         new Promise((resolve, reject) => {
           // Exactly one request. No redirect, SDK retry or multiplexed retry.
-          const req = request(
-            "https://cpaas.zoho.com/v1.1/email",
+          const req = https.request(
+            endpoints[region],
             {
               method: "POST",
               agent: false,
@@ -238,7 +246,7 @@ export class ZohoTransport implements ProviderPort {
       onAbort.resolve({ outcome: "unknown", reason: "timeout" });
     deadline.addEventListener("abort", stop, { once: true });
     try {
-      const post = this.#post(body, deadline).then((res) =>
+      const post = this.#post(body, deadline, this.#route.region).then((res) =>
         result(res, mail.to.address, deadline),
       );
       return await Promise.race([post, onAbort.promise]);

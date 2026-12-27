@@ -1,6 +1,6 @@
 # Zoho CPaaS · M5 işletim ve kabul kaydı
 
-**Yerel geliştirme.** [Karar 0022](../decisions/0022-provider-portability.md) ve [faz kanıtı](../roadmap/phases/05-portability/implementation.md). M4 kabulü, gerçek Agent ve harcama kararı bekleniyor. Bu kılavuz izin vermez.
+**Yerel geliştirme.** [Karar 0022](../decisions/0022-provider-portability.md) ve [faz kanıtı](../roadmap/phases/05-portability/implementation.md). M4 kabulü, gerçek Agent ile teslimat kanıtı ve harcama kararı bekleniyor. Bu kılavuz izin vermez.
 
 ## Yerel prova
 
@@ -12,7 +12,8 @@
 
 ## Hesap ve ağ
 
-- Her kapsam için ayrı Agent, saklama süresi, kayıtlı içerik ve izleme ayarları, tarife sürümü, birim maliyet, kapasite, doğrulanmış gönderen ve yanıt kutusu kaydedin. [DNS hazırlığını](../roadmap/phases/04d-application-access/providers.md) ayrı tamamlayın. MX taşımayın. Bölgeye uygunluk ve veri işleyen kararı olmadan veri aktarmayın. Kod yalnız [belgelenen com uç noktasını](https://www.zoho.com/cpaas/help/api/email-sending.html) tanır. Bu değer veri yerleşimi kanıtı sağlamaz.
+- Her kapsam için ayrı Agent, saklama süresi, kayıtlı içerik ve izleme ayarları, tarife sürümü, birim maliyet, kapasite, doğrulanmış gönderen ve yanıt kutusu kaydedin. [DNS hazırlığını](../roadmap/phases/04d-application-access/providers.md) ayrı tamamlayın. MX taşımayın. Bölgeye uygunluk ve veri işleyen kararı olmadan veri aktarmayın. [Zoho veri merkezi tablosuna](https://www.zoho.com/cpaas/help/api/multiple-data-centers.html) göre kuruluşun oturum adresi ile onaylı bölgeyi eşleştirin. Avrupa için `region: "eu"` → `https://cpaas.zoho.eu/v1.1/email`, ABD için `region: "com"` → `https://cpaas.zoho.com/v1.1/email`. Başka bölgeye otomatik geçiş yoktur. Yerel provadaki `com` örneği ağ kullanmaz ve üretim varsayılanı sağlamaz.
+- [Alan adı doğrulamasında](https://www.zoho.com/cpaas/help/domains.html) yalnız ilgili Agent’ı seçin. Önce yetkili DNS sağlayıcısını, mevcut kayıtları ve TTL değerlerini kaydedin. Yeni DKIM TXT ve ayrı dönüş CNAME kaydını yalnız DNS modunda ekleyin. Her yazımdan sonra işlem geçmişini ve tüm yetkili sunucuları kontrol edin. Bazı paneller yeni bir e-posta kaydını eklerken varsayılan koruma kayıtlarını da kaldırabilir. Kök MX, SPF, DMARC veya önceki sağlayıcı kayıtlarında fark varsa durun. Onaylı değerleri geri ekleyip tam metni ve TTL’yi tekrar doğrulayın. Özellikle TXT içindeki noktalı virgülden sonraki bölümü kontrol edin. İki kaydın Zoho’da doğrulanması müşteri onayı veya gerçek teslimat kanıtı sağlamaz.
 - Gönderim anahtarı yalnız işçiye, webhook imza anahtarı yalnız ayrı girişe aittir. Dış bağlantı kurmadan önce gönderim adresini, sabit hedefi, geçerliliği, günlük ve anlık kapasiteyi ve [yetki yenilemesini](product-release.md#etkin-kaydı-yenileme) doğrulayın. Gerçek Zoho bağı yayımlanamaz. Mevcut SES kaydı yetki sağlamaz.
 - [Webhook](https://www.zoho.com/cpaas/help/webhooks.html) için ayrı TLS sonlandırma, ayrı özel anahtar, trafik sınırı, saat denetimi, gövdeyi kaydetmeyen ağ geçidi ve tek Agent kullanın. Yalnız `POST /events` ve JSON. Ürün API’si, panel ve özel ağlar dışa kapalı kalır. Sağlayıcının ilk URL doğrulama isteğini ayrıca sınayın. İmzasız olayı kabul etmeyin.
 

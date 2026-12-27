@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
-import { request } from "node:https";
+import https, { request } from "node:https";
 import { certificates } from "./tls-fixture.js";
 import { ZohoTransport, zohoRoute } from "../src/delivery/zoho/send.js";
 import { verifyBatch, webhookLimit } from "../src/delivery/zoho/events.js";
@@ -124,6 +124,31 @@ test("M5-01 | one envelope, exact direct parts, immutable revision, no silent fa
     { day: 0 },
   ])
     assert(!zohoRoute.safeParse({ ...route, ...p }).success);
+});
+
+test("M5-01 | the validated region pins a single HTTPS target without cross-region retries", async (t) => {
+  const calls: string[] = [];
+  t.mock.method(https, "request", (url: string) => {
+    calls.push(url);
+    throw new Error("Offline");
+  });
+  for (const region of ["eu", "com"] as const) {
+    const config = { ...route, region };
+    const sender = ZohoTransport.sender(config, "synthetic");
+    config.region = region === "eu" ? "com" : "eu";
+    assert.equal((await sender.sendOnce(mail, signal, now)).outcome, "unknown");
+  }
+  assert.deepEqual(calls, [
+    "https://cpaas.zoho.eu/v1.1/email",
+    "https://cpaas.zoho.com/v1.1/email",
+  ]);
+  for (const region of [
+    undefined,
+    "EU",
+    "eu.example.org",
+    "https://example.org",
+  ])
+    assert(!zohoRoute.safeParse({ ...route, region }).success);
 });
 
 test("M5-01 | only documented definitive results release the hold, transport failures never retry", async () => {
