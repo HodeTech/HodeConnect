@@ -668,3 +668,20 @@ test("M4e-14 | independent product plans compile to stable private TLS passthrou
     /control hostname/,
   );
 });
+
+import { poolBudget } from "../src/platform/resources.js";
+import { nextDelay } from "../src/runtime.js";
+test("M4f-02 | database budget and dispatch cadence", () => {
+  for (const n of [2, 5, 10])
+    assert.equal(
+      poolBudget(Array(n).fill(["api", "worker", "intake"]).flat()).maximum,
+      n * 14,
+    );
+  const a = {
+    route: { type: "ses-production" },
+  } as import("../src/access/registry.js").App;
+  assert.equal(nextDelay("dispatch", a, true, 1100, 1100), 0);
+  assert.equal(nextDelay("dispatch", a, false, 1100, 0), 100);
+  assert.equal(nextDelay("dispatch", a, false, 1100, 900), 1100);
+  assert.equal(nextDelay("feedback", a, true, 1000, 0), 1000);
+});

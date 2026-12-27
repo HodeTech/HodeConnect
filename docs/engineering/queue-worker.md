@@ -82,3 +82,5 @@ Farklı kapsamların döngüleri paralel çalışabilir. Birden fazla işçi ayn
 **Tasarım sınırı.** Harici sağlayıcıya tam bir kez teslim garantisi yoktur. Belirsiz bir durumda tekrar gönderimden kaçınmak, hiç gönderilmemiş bir işin incelemede kalmasına yol açabilir. [M2](../roadmap/phases/02-hardening/README.md) ortak kapasite, işçi yetkilerinin ayrılması, gerçek süreç kaybı ve yoğunlukta alt önceliklerin beklemesini sınar. Ayrı bir broker kararı için kuyruk yaşı, birincil DB yükü, kilit beklemesi, adalet ve geri kazanım sonuçları gerekir. Gelecekte broker kullanılırsa yalnızca iş referansı taşımalı ve kalıcı tekilleştirme kaydı korunmalıdır.
 
 [İş akışları](workflows.md) · [Alarm müdahalesi](../runbooks/observability.md) · [Duraklatma](../runbooks/access.md) · [Kurtarma](../runbooks/recovery.md)
+
+Sürekli SES üretim rotasında iş varken bekleme yoktur. Boşta bekleme 100 ms ile 1100 ms arasında artar. Ortak rezervasyon ve kimlik iletisi önceliği geçerlidir. Oturum yenileme hatasında 30 saniyeye kadar geri çekilir.

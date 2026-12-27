@@ -9,3 +9,5 @@
 5. Önbelleği kapsam ve sözleşmeye göre ayırın. Yayın değişimi veya ret halinde keşfi yenileyin. Kayıtlı niyetin içeriğini otomatik değiştirmeyin. Yetkili kişi yeni iş kararı vermeden başka dil, adres veya doğrudan içerikle devam etmeyin.
 
 `revision` düzenleme çakışmalarını denetler. `contractVersion` parametre sözleşmesini, `contentVersion` içerik yayınını belirtir. İlk kabul makbuzundaki `selection` değerlerini iş kaydında saklayın.
+
+Profil listesi tanımlı gönderim kimliğiyle keşifte yalnız bu kimliğin kullanabileceği sınıf ve profiller döner.

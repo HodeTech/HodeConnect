@@ -78,13 +78,20 @@ async function workload() {
       process.disconnect();
       return;
     }
-    if (action === "work") {
+    if (action === "poll" && mode === "worker")
+      assert.equal(await dispatch(store, app, sink), false);
+    if (action === "work" || action === "identity") {
       for (let i = 0; i < count; i++) {
         if (mode === "api")
           await store.submitV2(
             { app, key: app.credentials[0] },
             {
-              sender: { profile: id === "0" ? "notification" : "identity" },
+              sender: {
+                profile:
+                  id === "0" && action !== "identity"
+                    ? "notification"
+                    : "identity",
+              },
               to: [{ address: "test@example.org" }],
               content: { subject: "Ölçüm", text: "Test" },
             },
@@ -150,7 +157,12 @@ async function run(n, rounds) {
     const i = scopes.length;
     scopes.push([await start("api", i), await start("worker", i)]);
   }
+  const startTime = performance.now();
+  await send(scopes[1][0], "work", 1);
+  await send(scopes[1][1], "work", 1);
+  const unloadedMs = Math.ceil(performance.now() - startTime);
   const baseline = await metrics();
+  await Promise.all(scopes.map(([, worker]) => send(worker, "poll")));
   await wait(1000);
   const idle = await metrics();
   let worst = 0;
@@ -177,6 +189,7 @@ async function run(n, rounds) {
       loadCpuMs: Math.ceil((peak.cpu - idle.cpu) / 1000),
       connections: peak.connections,
       diskGrowthBytes: peak.disk - idle.disk,
+      unloadedMs,
       identityWorstMs: Math.ceil(worst),
     }),
   );
@@ -198,8 +211,15 @@ else
         .filter((p) => p.connected)
         .map(async (p) => {
           const done = once(p, "exit");
-          p.send({ action: "stop" });
-          await done;
+          const timer = setTimeout(() => p.kill("SIGKILL"), 3000);
+          try {
+            p.send({ action: "stop" }, (error) => {
+              if (error) p.kill();
+            });
+            await done;
+          } finally {
+            clearTimeout(timer);
+          }
         }),
     );
     await db.end();

@@ -223,9 +223,8 @@ function termination(
   return { shutdown, signal, expiry };
 }
 
-// Production resumes at its normal cadence after a successful renewal.
-// Only synthetic dispatch skips the delay while work is available.
-function nextDelay(
+// Shared admission reservations gate continuous production dispatch.
+export function nextDelay(
   task: Loop,
   app: App,
   busy: unknown,

@@ -1203,6 +1203,27 @@ test("M4f-01 | profile restriction covers implicit, explicit, validation, discov
     ]),
   );
   const c = { app, key: restricted };
+  const manager = { app, key: app.credentials[1]! };
+  for (const [name, profiles] of [
+    ["mixed", ["service", "news"]],
+    ["hidden", ["service"]],
+  ] as const) {
+    await store.editV2(manager, {
+      action: "draft",
+      revision: 0,
+      definition: { ...fixture, key: name, profiles },
+    });
+    await store.editV2(manager, {
+      action: "publish",
+      revision: 1,
+      key: name,
+      contractVersion: 1,
+    });
+  }
+  assert.deepEqual(
+    (await store.templatesV2(c)).templates.map((t) => [t.key, t.profiles]),
+    [["mixed", ["news"]]],
+  );
   const cap = await store.describeV2(c);
   assert.equal(cap.defaultProfile, undefined);
   assert.equal(cap.defaultAddress, undefined);

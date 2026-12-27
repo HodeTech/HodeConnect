@@ -116,6 +116,20 @@ export async function catalog(
         ],
       )
     : null;
+  if (!editing && c.key.profiles)
+    for (const { definition: d } of result.rows) {
+      d.profiles = [
+        ...new Set(
+          senders
+            .filter(
+              (s) =>
+                s.class === d.class &&
+                (!d.profiles || d.profiles.includes(s.profile)),
+            )
+            .map((s) => s.profile),
+        ),
+      ];
+    }
   return catalogPage(t.s, result.rows, active?.rows, editing);
 }
 function catalogPage(
