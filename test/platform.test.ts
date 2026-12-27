@@ -687,6 +687,7 @@ test("M4f-02 | database budget and dispatch cadence", () => {
 });
 
 import { portfolio } from "../src/platform/portfolio.js";
+import { assertAllocations } from "../src/access/domains.js";
 import { syntheticCapacity } from "../src/access/capacity.js";
 test("M4f-03 | staff inventory pins independent products without reusing the directory for runtime identity", () => {
   const solo = {
@@ -705,7 +706,16 @@ test("M4f-03 | staff inventory pins independent products without reusing the dir
       environment: "production",
       workload: fingerprint("node" + i),
       enabled: true,
-      capacity: syntheticCapacity,
+      capacity: {
+        ...syntheticCapacity,
+        application: {
+          second: 450,
+          day: 490000,
+          concurrent: 45,
+          authSlots: 3,
+          monthlyMicros: 450000000,
+        },
+      },
       sharedSafety: true,
       from: { alerts: address },
       route: {
@@ -790,6 +800,14 @@ test("M4f-03 | staff inventory pins independent products without reusing the dir
   const result = portfolio(root, input);
   assert.equal(result.staff.generation, root.generation);
   assert.equal(result.apps.length, 2);
+
+  assert.throws(
+    () =>
+      assertAllocations(
+        result.apps.map((x) => ({ ...x, capacity: syntheticCapacity })),
+      ),
+    /Shared capacity/,
+  );
   assert.equal(result.staff.scopes.length, 3);
   assert.deepEqual(
     result.staff.destinations,

@@ -82,6 +82,8 @@ export async function usage(ui, user) {
   const start = input("datetime-local"),
     end = input("datetime-local"),
     locale = input("search"),
+    category = input("search"),
+    variant = input("search"),
     key = input("search"),
     contract = input("number"),
     edition = input("number"),
@@ -92,6 +94,8 @@ export async function usage(ui, user) {
     zone,
     key,
     locale,
+    category,
+    variant,
     contractVersion: contract,
     contentVersion: edition,
     senderProfile: sender,
@@ -102,6 +106,9 @@ export async function usage(ui, user) {
   locale.maxLength = 255;
   contract.min = edition.min = "1";
   const syncMode = () => {
+    category.disabled = variant.disabled =
+      editor || ["legacy", "template"].includes(mode.value);
+    if (category.disabled) category.value = variant.value = "";
     key.disabled = mode.value === "direct";
     edition.disabled = key.disabled;
     contract.disabled = key.disabled || mode.value === "legacy";
@@ -123,6 +130,12 @@ export async function usage(ui, user) {
     field(t("Zaman temeli", "Time basis"), basis),
     field(t("İçerik", "Content"), mode),
     field(t("Teslimat yolu", "Delivery route"), delivery),
+    ...(editor
+      ? []
+      : [
+          field(t("Bildirim türü", "Notification type"), category),
+          field(t("Tür sürümü", "Type version"), variant),
+        ]),
     field(t("Şablon anahtarı", "Template key"), key),
     field(t("Dil", "Locale"), locale),
     ...(editor ? [] : [field(t("Gönderen profili", "Sender profile"), sender)]),
@@ -142,7 +155,9 @@ export async function usage(ui, user) {
       delivery.value = "";
       mode.value = editor ? "template" : "";
       syncMode();
-      locale.value =
+      category.value =
+        variant.value =
+        locale.value =
         key.value =
         sender.value =
         contract.value =
@@ -250,7 +265,23 @@ export async function usage(ui, user) {
 
   const direct = t("Şablonsuz", "Direct");
   function validFilters() {
+    if (
+      (variant.value.trim() && !category.value.trim()) ||
+      (category.value.trim() &&
+        (key.value.trim() || contract.value || edition.value))
+    ) {
+      ui.invalidField(
+        category,
+        t(
+          "Tür için şablon filtrelerini temizleyin ve tür adını girin.",
+          "Clear template filters and enter the notification type.",
+        ),
+      );
+      return false;
+    }
     for (const [field, re] of [
+      [category, /^[a-z][a-z0-9_-]{0,63}$/],
+      [variant, /^[1-9][0-9]{0,8}$/],
       [key, /^[a-z][a-z0-9_.-]{0,95}$/],
       [sender, /^[a-z][a-z0-9_-]{0,63}$/],
     ])
@@ -282,6 +313,12 @@ export async function usage(ui, user) {
       basis: basis.value,
       compare: user.role === "admin",
       ...(locale.value.trim() && { locale: locale.value.trim() }),
+      ...(category.value.trim() && {
+        classification: {
+          key: category.value.trim(),
+          ...(variant.value.trim() && { version: variant.value.trim() }),
+        },
+      }),
       ...(key.value.trim() && { key: key.value.trim() }),
       ...(mode.value && { mode: mode.value }),
       ...(delivery.value && { delivery: delivery.value }),
@@ -327,6 +364,63 @@ export async function usage(ui, user) {
     }
     if (user.role === "admin" && user.messaging)
       body.append(quotaForm(ui, data, load, zone.value));
+  }
+  function healthCard(h, date) {
+    const ratio = (n) =>
+      h.sent
+        ? new Intl.NumberFormat(undefined, {
+            style: "percent",
+            maximumFractionDigits: 2,
+          }).format(n / h.sent)
+        : "—";
+    const stamp = (v) => (v ? date(v) : "—");
+    const delay = (v) => (v === null ? "—" : v + " s");
+    const row = (values) =>
+      box(
+        "hc-stats hc-health",
+        ...values.map(([tr, en, v]) =>
+          box("hc-stat", el("span", t(tr, en)), el("strong", String(v))),
+        ),
+      );
+    return box(
+      "card stack",
+      el("h2", t("Uygulama sağlığı", "Application health")),
+      el(
+        "small",
+        t(
+          "Tüm uygulama · Rapor filtrelerinden bağımsız · Son 24 saatte kabul edilen alıcılar",
+          "Whole application · Independent of filters · Recipients admitted in the last 24 hours",
+        ),
+      ),
+      row([
+        ["Gönderim", "Sent", h.sent],
+        ["Teslim", "Delivered", h.delivered],
+        ["Başarısız", "Failed", h.failed],
+        ["Teslim oranı", "Delivery rate", ratio(h.delivered)],
+        ["Geri dönüş", "Bounce rate", ratio(h.bounced)],
+        ["Şikâyet", "Complaint rate", ratio(h.complained)],
+        ["Ort. gönderim", "Mean time to send", delay(h.dispatch_seconds)],
+        ["Ort. teslim", "Mean time to delivery", delay(h.delivery_seconds)],
+      ]),
+      el("h3", t("Güncel kuyruk ve bağlantılar", "Current queue and activity")),
+      row([
+        ["Bekleyen", "Pending", h.pending],
+        ["Planlı", "Scheduled", h.scheduled],
+        ["İptal bekliyor", "Cancellation pending", h.cancelling],
+        ["Belirsiz", "Unknown", h.uncertain],
+        ["En eski vade", "Oldest due", stamp(h.oldest)],
+        ["Son gönderim", "Last sent", stamp(h.last_sent)],
+        ["API erişimi", "API activity", stamp(h.api)],
+        ["Olay okuma", "Feed read", stamp(h.feed)],
+      ]),
+      el(
+        "small",
+        t(
+          "Süreler planlanan andan itibaren ölçülür. API ve olay erişimi örneklenir. Çizgi, ölçüm olmadığını gösterir.",
+          "Times start at the initial due date. API and feed activity are sampled. A dash means no measurement.",
+        ),
+      ),
+    );
   }
   function summary(data, q, l, r) {
     const money = data.total.debit !== undefined;
@@ -387,6 +481,7 @@ export async function usage(ui, user) {
       el("small", sample),
     );
     body.replaceChildren(
+      ...(data.health ? [healthCard(data.health, date)] : []),
       actions,
       el("p", q.start + " → " + q.end, "mono"),
       cards,
@@ -459,7 +554,9 @@ export async function usage(ui, user) {
     const rows = data.items.map((x) => {
       const family =
         x.mode === "direct"
-          ? direct
+          ? [direct, x.notification, x.variant && "v" + x.variant]
+              .filter(Boolean)
+              .join(" · ")
           : (x.family ?? t("Eski kayıt", "Legacy record"));
       const title = [
         family,
@@ -602,6 +699,8 @@ export async function usage(ui, user) {
             totals: JSON.stringify(current.total),
             zone: q.zone,
             mode: x.mode,
+            notification: x.notification,
+            variant: x.variant,
             family: x.family,
             contract: x.contract,
             content: x.content,
@@ -677,6 +776,8 @@ function quotaForm(ui, data, load, zone) {
     measure = select(measures, t("Ölçü", "Measure")),
     mode = select(modes, t("Etki", "Effect")),
     key = input("text", ""),
+    notification = input("text"),
+    version = input("text"),
     profile = input("text", ""),
     period = select(
       [
@@ -693,6 +794,7 @@ function quotaForm(ui, data, load, zone) {
       [
         ["all", t("Tüm uygulama", "Application")],
         ["direct", t("Şablonsuz", "Direct")],
+        ["classified", t("Bildirim türü", "Notification type")],
         ["template", t("Şablon", "Template")],
       ],
       t("Kapsam", "Scope"),
@@ -705,7 +807,8 @@ function quotaForm(ui, data, load, zone) {
   id.required = true;
   id.pattern = String.raw`[a-z][a-z0-9_\-]{0,63}`;
   id.placeholder = "daily";
-  key.pattern = profile.pattern = id.pattern;
+  notification.pattern = key.pattern = profile.pattern = id.pattern;
+  version.pattern = "[1-9][0-9]{0,8}";
   seconds.max = "2592000";
   limit.max = String(Number.MAX_SAFE_INTEGER);
   let editing;
@@ -727,6 +830,9 @@ function quotaForm(ui, data, load, zone) {
     fields(t("Ek koşullar · JSON", "Conditions · JSON"), advanced),
   );
   function sync() {
+    notification.required = scope.value === "classified";
+    for (const x of [notification, version])
+      x.closest("label").hidden = x.disabled = !notification.required;
     key.closest("label").hidden = scope.value !== "template";
     key.required = scope.value === "template";
     key.disabled = !key.required;
@@ -745,6 +851,11 @@ function quotaForm(ui, data, load, zone) {
   form.append(
     fields(t("Kural adı", "Rule ID"), id),
     fields(t("Kapsam", "Scope"), scope),
+    fields(t("Bildirim türü anahtarı", "Notification key"), notification),
+    fields(
+      t("Tür sürümü · boşsa tümü", "Type version · blank for all"),
+      version,
+    ),
     fields(t("Şablon anahtarı", "Template key"), key),
     fields(t("Ölçü", "Measure"), measure),
     fields(t("Pencere", "Window"), period),
@@ -788,7 +899,18 @@ function quotaForm(ui, data, load, zone) {
       notice(t("Ek koşullar geçersiz.", "Invalid conditions."), true);
       return;
     }
-    const modeFilter = scope.value === "direct" ? { direct: true } : {};
+    const modeFilter =
+      scope.value === "classified"
+        ? {
+            direct: true,
+            classification: {
+              key: notification.value,
+              ...(version.value && { version: version.value }),
+            },
+          }
+        : scope.value === "direct"
+          ? { direct: true }
+          : {};
     return {
       ...extra,
       id: id.value,
@@ -932,6 +1054,8 @@ function quotaForm(ui, data, load, zone) {
               ].join(" · ")
             : r.period.seconds + t(" saniye", " seconds"),
           r.senderProfile,
+          r.classification?.key,
+          r.classification?.version && "v" + r.classification.version,
           r.recipient ? t("Alıcı başına", "Per recipient") : null,
           r.start,
           r.end,
@@ -969,6 +1093,7 @@ function quotaForm(ui, data, load, zone) {
             limit: l,
             period: p,
             mode: u,
+            classification: c,
             senderProfile: s,
             key: k,
             direct: d,
@@ -990,7 +1115,9 @@ function quotaForm(ui, data, load, zone) {
           mode.value = u;
           profile.value = s ?? "";
           const fallbackScope = d ? "direct" : "all";
-          scope.value = k ? "template" : fallbackScope;
+          scope.value = c ? "classified" : k ? "template" : fallbackScope;
+          notification.value = c?.key ?? "";
+          version.value = c?.version ?? "";
           key.value = k ?? "";
           advanced.value = JSON.stringify(extra);
           advancedPanel.open = Object.keys(extra).length > 0;

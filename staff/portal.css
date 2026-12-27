@@ -1571,3 +1571,12 @@ details pre {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   margin-bottom: 1rem;
 }
+.hc-health .hc-stat {
+  padding: 12px;
+  background: var(--surface, #fff);
+  color: inherit;
+}
+.hc-health .hc-stat strong {
+  font-size: 1.05rem;
+  margin-top: 4px;
+}

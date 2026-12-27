@@ -41,3 +41,50 @@ export function capacity(app: App, from: string) {
   );
   return { limits, tariff: policy.tariff };
 }
+
+// Each shared technical bucket must leave room for all approved applications.
+// Count an application only once per shared sender, even with multiple profiles.
+export function assertAllocations(apps: App[]) {
+  const groupsByBucket = new Map<string, Map<string, App>>();
+  for (const app of apps) {
+    if (app.route.type !== "ses-production") continue;
+    for (const sender of app.messaging?.senders ?? []) {
+      const buckets = groups(app, sender.address);
+      for (const k of [
+        "organization",
+        "project",
+        "provider",
+        "sender",
+      ] as const) {
+        const key = k + "/" + buckets[k];
+        const group = groupsByBucket.get(key) ?? new Map<string, App>();
+        group.set(scope(app), app);
+        groupsByBucket.set(key, group);
+      }
+    }
+  }
+  for (const [name, group] of groupsByBucket) {
+    if (group.size < 2) continue;
+    const k = name.split("/")[0] as
+      "organization" | "project" | "provider" | "sender";
+    const plans = [...group.values()].map((a) => a.capacity!);
+    const shared = plans[0]![k];
+    for (const field of [
+      "second",
+      "day",
+      "concurrent",
+      "monthlyMicros",
+    ] as const) {
+      const total = plans.reduce((n, p) => n + p.application[field], 0);
+      const reserve = plans.reduce((n, p) => n + p.application.authSlots, 0);
+      if (
+        total > shared[field] ||
+        (field !== "monthlyMicros" &&
+          total - reserve > shared[field] - shared.authSlots)
+      )
+        throw new Error(
+          "Shared capacity allocation exceeded: " + k + "/" + field,
+        );
+    }
+  }
+}

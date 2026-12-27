@@ -51,6 +51,7 @@ export interface Tx {
   epoch?: number;
   committed: Transition[];
   replay: boolean;
+  activity?: "api" | "feed";
 }
 
 export async function primaryTime(db: PoolClient, clock: () => number) {
@@ -318,6 +319,7 @@ export class Transactions {
       const result = await action(tx);
       await db.query("commit");
       this.observeCommit(start, app, tx);
+      if (tx.activity && !(await this.sampleActivity(tx))) discard = true;
       return result;
     } catch (error) {
       try {
@@ -333,6 +335,34 @@ export class Transactions {
     } finally {
       if (locked && !discard) discard = !(await releaseSnapshotLock(db, s));
       db.release(discard);
+    }
+  }
+  private readonly sampleAt = new Map<string, { api: number; feed: number }>();
+  // Keep status and feed transactions read-only. Sampling after commit cannot
+  // change their result. Skip a busy stream rather than queue behind admission.
+  private async sampleActivity(t: Tx & { activity?: "api" | "feed" }) {
+    const { db, s, activity } = t;
+    if (!activity) return true;
+
+    const previous = this.sampleAt.get(s) ?? { api: 0, feed: 0 };
+    const now = performance.now();
+    if (previous[activity] > now) return true;
+    previous[activity] = now + 10000;
+    if (activity === "feed") previous.api = now + 10000;
+    this.sampleAt.set(s, previous);
+    try {
+      await db.query("begin; set local statement_timeout='100ms'");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [s]);
+      await db.query(
+        `update hm_stream set last_api_at=clock_timestamp()${activity === "feed" ? ",last_feed_at=clock_timestamp()" : ""}
+ where scope in (select scope from hm_stream where scope=$1 for update skip locked)`,
+        [s],
+      );
+      await db.query("commit");
+      return true;
+    } catch {
+      await db.query("rollback").catch(() => {});
+      return false;
     }
   }
   private observeCommit(start: number, app: App, tx: Tx) {
@@ -407,7 +437,10 @@ export class Transactions {
           throw new Problem(401, "unauthenticated");
         if (!app.enabled || (right && !key.scopes.includes(right)))
           throw new Problem(403, "forbidden");
-        return action(t, state.paused);
+        const result = await action(t, state.paused);
+        if (result !== null)
+          t.activity = right === "events.read" ? "feed" : "api";
+        return result;
       },
       snapshot
         ? "snapshot"

@@ -1586,3 +1586,54 @@ test("M4f-09/11 | isolated roles serialize cancellation and refusal without leak
     code: "42501",
   });
 });
+
+test("M4f-12/13 | opt-in type quota counts the right profile, separates usage from live activity", async (t) => {
+  const x = await setup(t, "typed", false, true);
+  const reports = new Pool({ connectionString: process.env.HC_REPORTS_DB! }),
+    control = new Pool({ connectionString: process.env.HC_CONTROL_DB! });
+  t.after(async () => {
+    await Promise.all([reports.end(), control.end()]);
+  });
+  const s = scope(x.app),
+    classification = { key: "report", version: "2" };
+  const scoped = { ...msg, classification };
+  const warning = {
+    id: "type",
+    mode: "warn",
+    measure: "accepted",
+    period: { seconds: 3600 },
+    limit: 1,
+    direct: true,
+    senderProfile: "service",
+    classification: { key: "report" },
+  } as const;
+  await applyRules(control, s, "review", 0, [warning]);
+  const k = randomToken();
+  assert.equal((await x.call(path, scoped, k)).status, 202);
+  assert.equal((await x.call(path, scoped, randomToken())).status, 202);
+  await applyRules(control, s, "review", 1, [
+    { ...warning, classification, mode: "enforce" },
+  ]);
+  assert.equal((await x.call(path, scoped, randomToken())).status, 429);
+  assert.equal((await x.call(path, msg, randomToken())).status, 202);
+  assert.equal((await x.call(path, scoped, k)).status, 202);
+  assert.equal((await x.call("/v2/events")).status, 200);
+  const query = {
+    action: "usage",
+    basis: "admitted",
+    start: new Date(Date.now() - 60000).toISOString(),
+    end: new Date(Date.now() + 1000).toISOString(),
+    zone: "UTC",
+    interval: "day",
+    classification,
+  } as const;
+  const report = await usage(reports, s, query, "admin");
+  assert.equal(report.total.admitted, 2);
+  assert.equal(report.rules[0]?.used, "2");
+  assert.equal(report.items[0]?.notification, "report");
+  assert.equal(report.items[0]?.variant, "2");
+  assert.equal(report.health?.pending, 3);
+  assert.ok(report.health?.api && report.health?.feed);
+  assert.equal((await usage(reports, s, query, "finance")).health, undefined);
+  await assert.rejects(usage(reports, s, query, "editor"));
+});

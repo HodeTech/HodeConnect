@@ -12,6 +12,13 @@ export const zone = z.string().refine((x) => {
     return false;
   }
 });
+export const notification = z.strictObject({
+  key: slug,
+  version: z
+    .string()
+    .regex(/^[1-9][0-9]{0,8}$/)
+    .optional(),
+});
 export const rule = z
   .strictObject({
     id: slug,
@@ -23,6 +30,7 @@ export const rule = z
       z.strictObject({ calendar: z.enum(["day", "week", "month"]), zone }),
     ]),
     key: slug.optional(),
+    classification: notification.optional(),
     direct: z.boolean().optional(),
     senderProfile: slug.optional(),
     class: slug.optional(),
@@ -42,6 +50,7 @@ export const rule = z
   .refine(
     (x) =>
       (!x.key || !x.direct) &&
+      (!x.classification || x.direct === true) &&
       (!x.contentVersion || (x.key && x.contractVersion)) &&
       (!x.contractVersion || !!x.key) &&
       (!x.start || !x.end || Date.parse(x.start) < Date.parse(x.end)) &&
@@ -52,6 +61,7 @@ export const rules = z
   .max(32)
   .refine((rs) => new Set(rs.map((x) => x.id)).size === rs.length);
 type Dimension = {
+  classification?: z.output<typeof notification>;
   mode: string;
   key?: string;
   contentVersion?: number;
@@ -84,6 +94,10 @@ export function match(r: Rule, m: Dimension, now: Date) {
   return (
     activeAt(r, now) &&
     (!r.direct || m.mode === "direct") &&
+    (!r.classification ||
+      (m.classification?.key === r.classification.key &&
+        (!r.classification.version ||
+          m.classification.version === r.classification.version))) &&
     (
       [
         "senderProfile",
@@ -97,6 +111,7 @@ export function match(r: Rule, m: Dimension, now: Date) {
 }
 export function dimension(r: Rule) {
   return {
+    classification: r.classification,
     key: r.key,
     senderProfile: r.senderProfile,
     class: r.class,

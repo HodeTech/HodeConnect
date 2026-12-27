@@ -4,6 +4,8 @@
 
 ### 27 December 2026 · M4f
 
+- M4f-12 / 13 · Panelde tür, sürüm ve kota, kapsam sağlığı, örneklenmiş API ve olay erişimi. Ortak teknik kapasiteyi kurulumda doğrula.
+
 - M4f-08–11 · Sınıflandırma, tek alıcılı abonelik başlıkları, kalıcı iptal isteği ve ayrı teslimat kanıtı. Servis 013 gerektirir.
 
 - M4f-03 / 06 · İkinci incelemede kurulum hakları, üyelik ve çift otoriteli TLS geçişi denetlendi.

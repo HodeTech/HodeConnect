@@ -11,3 +11,5 @@
 Uygulama sağlık ekranı, kullanım ve maliyet, kuyruk, süreler ve alarm kanıtı. Yetkisiz rapor görünmez. Bilinmeyen sağlık yeşil görünmez. Zaman ve uygulama filtresi korunur.
 
 Yerel kanıt, iki inceleme ve açık ortam koşulları aşağıda güncellenir. Üretim yayını için yetki vermez.
+
+[Kotalar](../../../../src/messaging/quota.ts), [rapor](../../../../src/staff/usage.ts) ve [panel](../../../../staff/usage.js) gönderici, tür ve sürümü birlikte kullanır. [Kurulum](../../../../src/access/domains.ts) ortak kaynak paylarını kontrol eder. [İşlev](../../../../test/messaging.test.ts), [kurulum](../../../../test/platform.test.ts) ve [tarayıcı](../../../../scripts/portal-check.mjs) kanıtı sentetiktir. Eski kural listesini yeni revizyonla geri getir. Sınıf içeren geçmişi okuyamayan sürüme dönme. Dış alarm, yük ve gerçek maliyet doğrulaması açık.
