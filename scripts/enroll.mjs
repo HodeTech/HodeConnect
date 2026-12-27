@@ -23,15 +23,24 @@ export async function enrollOwner(db, plan, scopes, operation) {
   const id = owners[0].id;
   for (const scope of scopes) {
     const member = await db.query(
-      "select role,status,until_at from staff.member where scope=$1 and person=$2 for update",
+      `select role,status,until_at,exists(
+         select from staff.eligible where scope=$1 and person=$2
+       ) as eligible from staff.member where scope=$1 and person=$2 for update`,
       [scope, id],
     );
     if (member.rowCount) {
       const m = member.rows[0];
-      if (m.role !== "admin" || m.status !== "active" || m.until_at)
+      if (
+        !m.eligible ||
+        m.role !== "admin" ||
+        m.status !== "active" ||
+        m.until_at
+      )
         throw new Error("Reconcile existing membership");
       continue;
     }
+    // Observation may verify existing memberships but never add one.
+    if (!operation) throw new Error("Missing product membership");
     const added = await db.query(
       `insert into staff.member(scope,person,role,status)
  select scope,person,'admin','active' from staff.eligible e where e.scope=$1 and person=$2

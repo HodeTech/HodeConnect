@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { proposal } from "../src/access/proposal.js";
 import { digest } from "../src/access/registry.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -911,5 +912,41 @@ test("M4c-03…05 directory lifecycle, signed OIDC, independent decisions and re
   );
   assert.ok(
     (await archive.query("select * from staff.event")).rows.length > 10,
+  );
+});
+
+test("M4f-03 | selected grants cannot exceed the requested setup", () => {
+  const spec = {
+    name: "App",
+    team: "Team",
+    backup: "Backup",
+    purpose: "Alerts",
+    route: "ses-production",
+    apiVersion: 2,
+    grants: [],
+    copies: false,
+    provision: {
+      senders: [
+        {
+          profile: "events",
+          address: "mail@example.org",
+          class: "notification",
+        },
+      ],
+      rights: ["messages.read", "events.read"],
+    },
+  };
+  assert(proposal.safeParse({ ...spec, keys: [] }).success);
+  assert(proposal.safeParse({ ...spec, keys: ["messages.read"] }).success);
+  assert(
+    !proposal.safeParse({ ...spec, keys: ["messages.read", "messages.write"] })
+      .success,
+  );
+  assert(
+    proposal.safeParse({
+      ...spec,
+      provision: undefined,
+      keys: ["messages.write"],
+    }).success,
   );
 });

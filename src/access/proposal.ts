@@ -71,7 +71,9 @@ export const proposal = z
   })
   .refine((s) =>
     s.apiVersion === 2
-      ? !s.grants.length &&
+      ? (!s.provision ||
+          s.keys.every((key) => s.provision!.rights.includes(key))) &&
+        !s.grants.length &&
         s.day === undefined &&
         s.second === undefined &&
         s.monthlyMicros === undefined

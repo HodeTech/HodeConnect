@@ -812,6 +812,14 @@ test("M4f-03 | staff inventory pins independent products without reusing the dir
   );
   assert.throws(() => portfolio({ ...root, products: undefined }, input));
   assert.throws(() => portfolio({ ...root, database: "elsewhere" }, input));
+  assert.throws(
+    () => portfolio({ ...root, monitor: "db." + root.domain }, input),
+    /Invalid management database hostname/,
+  );
+  assert.throws(
+    () => portfolio({ ...root, monitor: products[0]!.plan.domain }, input),
+    /Product outside installation/,
+  );
   assignments.reverse();
   assert.throws(() => portfolio(root, input));
 });

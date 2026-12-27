@@ -1,3 +1,4 @@
+import { createPrivateKey, X509Certificate } from "node:crypto";
 import {
   closeSync,
   constants,
@@ -71,7 +72,6 @@ export function workload(req: IncomingMessage) {
   return peer.fingerprint256.replaceAll(":", "").toLowerCase();
 }
 
-import { createPrivateKey, X509Certificate } from "node:crypto";
 // Read the same protected directory as startup. Only the server leaf may
 // rotate in-place. Changing the issuer, SAN or client trust requires restart.
 export function serverRenewal(
@@ -90,18 +90,21 @@ export function serverRenewal(
     const cert = new X509Certificate(pem!);
     if (!Buffer.from(initial.ca as Buffer).equals(candidate.ca as Buffer))
       throw new Error("Client trust changed");
-    if (cert.fingerprint256 === active.fingerprint256) return false;
     if (
-      !active.subjectAltName ||
-      cert.subjectAltName !== active.subjectAltName ||
       extra.length ||
       (ca &&
         new X509Certificate(ca).fingerprint256 !== issuer.fingerprint256) ||
       !!authority !== !!ca ||
+      !cert.checkPrivateKey(createPrivateKey(candidate.key as Buffer))
+    )
+      throw new Error("Incomplete server rotation");
+    if (cert.fingerprint256 === active.fingerprint256) return false;
+    if (
+      !active.subjectAltName ||
+      cert.subjectAltName !== active.subjectAltName ||
       !issuer.ca ||
       !cert.checkIssued(issuer) ||
       !cert.verify(issuer.publicKey) ||
-      !cert.checkPrivateKey(createPrivateKey(candidate.key as Buffer)) ||
       cert.ca ||
       cert.keyUsage?.join(",") !== "1.3.6.1.5.5.7.3.1" ||
       Date.parse(issuer.validFrom) > now ||

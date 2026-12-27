@@ -20,11 +20,17 @@ export function portfolio(root: Plan, raw: unknown) {
     throw new Error("Unapproved product inventory");
   const plan = fleet(input.products, input.assignments);
   const destinations = new Map<string, string>();
+  const databaseHost = "db." + root.domain;
+  if (
+    root.monitor === databaseHost ||
+    new URL(root.issuer).hostname === databaseHost
+  )
+    throw new Error("Invalid management database hostname");
   const reserved = new Set([
     root.domain,
     root.monitor,
     new URL(root.issuer).hostname,
-    "db." + root.domain,
+    databaseHost,
     ...plan.entries.map(({ host }) => host.slice("api.".length)),
   ]);
   const apps = input.products.map((item) => {
@@ -49,6 +55,10 @@ export function portfolio(root: Plan, raw: unknown) {
       !p.solo ||
       fingerprint(p.solo) !== fingerprint(root.solo) ||
       root.scopes.includes(s) ||
+      p.domain === root.monitor ||
+      p.domain === databaseHost ||
+      p.monitor === root.domain ||
+      p.monitor === databaseHost ||
       reserved.has("api." + p.domain) ||
       !s.startsWith(root.scopes[0]!.split("/").slice(0, 2).join("/") + "/")
     )

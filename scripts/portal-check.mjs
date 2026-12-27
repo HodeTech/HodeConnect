@@ -1306,6 +1306,24 @@ async function run() {
         await admin.locator("[name=new-address]").first().inputValue(),
         "pending@example.org",
       );
+      await admin
+        .locator("label.permission")
+        .filter({ hasText: "messages.write" })
+        .click();
+      await click(admin, "Next");
+      await admin
+        .getByRole("button", {
+          name: /Remove unavailable right.*messages.write/,
+        })
+        .waitFor();
+      assert.equal(
+        await admin
+          .locator("label.permission")
+          .filter({ hasText: "messages.write" })
+          .count(),
+        0,
+      );
+      await click(admin, "Back");
       await click(admin, "Use installed settings");
       await click(admin, "Next");
       await click(admin, "Next");

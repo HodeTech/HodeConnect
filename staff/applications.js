@@ -1491,9 +1491,11 @@ export async function applications(ui, user, controls, navigate, appView) {
         user.environment,
       ].join("/");
     const old = [...root.childNodes];
+    const selectable = (k) =>
+      inv.keys.includes(k) && (!s.provision || s.provision.rights.includes(k));
     const invalid = () =>
       (s.copies && !copiesAllowed()) ||
-      s.keys.some((k) => !inv.keys.includes(k)) ||
+      s.keys.some((k) => !selectable(k)) ||
       !inv.routes.includes(s.route);
     const stale = t(
       "Kayıtlı izinleri ve rotayı yeniden kontrol edin.",
@@ -1776,6 +1778,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         return;
       }
       if (invalid()) {
+        if (s.keys.some((k) => !selectable(k))) step(2);
         notice(stale, true);
         return;
       }
@@ -2084,7 +2087,7 @@ export async function applications(ui, user, controls, navigate, appView) {
         form.append(
           hint(t("Her yetki için ayrı anahtar", "One credential per right")),
         );
-        for (const key of s.keys.filter((k) => !inv.keys.includes(k)))
+        for (const key of s.keys.filter((k) => !selectable(k)))
           form.append(
             button(
               t("Geçersiz yetkiyi kaldır", "Remove unavailable right") +
@@ -2097,7 +2100,16 @@ export async function applications(ui, user, controls, navigate, appView) {
               },
             ),
           );
-        for (const k of inv.keys)
+        if (s.provision)
+          form.append(
+            hint(
+              t(
+                "Yalnızca kurulum talebinde seçilmiş ve doğrulanmış yetkiler kullanılabilir.",
+                "Only verified rights selected in the setup request are available.",
+              ),
+            ),
+          );
+        for (const k of inv.keys.filter(selectable))
           check(
             "keys",
             k,

@@ -4,6 +4,8 @@
 
 ### 27 December 2026 · M4f
 
+- M4f-03 / 06 · İkinci incelemede kurulum hakları, üyelik ve çift otoriteli TLS geçişi denetlendi.
+
 - M4f-03 · Audit owner enrollment during the read-only phase and reload qualified server leaves without replacing client trust.
 - M4f-03, M4f-06 · [Multi-profile setup and scoped identity checks](docs/roadmap/phases/04f-fleet/step2.md). Owner publication and production access stay separate.
 - M4f-02 · Verify priority against an existing backlog and distinguish shared certificates from revoked keys.

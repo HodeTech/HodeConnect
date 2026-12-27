@@ -39,6 +39,7 @@ test("M4f-06 | rotate only a matching server identity under pinned client trust"
     { cwd: dir, stdio: ["ignore", "pipe", "ignore"] },
   );
   assert.throws(() => reload({ ...current, cert, ca: cert }));
+  assert.throws(() => reload({ ...current, key: Buffer.from("invalid") }));
   assert.throws(() =>
     reload({ ...current, cert, key: Buffer.from("invalid") }),
   );

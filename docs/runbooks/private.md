@@ -121,7 +121,7 @@ Her tam durdurmadan sonra imzalı politikaya son stop satırının revision değ
 
 Her yeni üretim API ve işçi bağlantısı, birincil sunucunun açılış zamanı ve veritabanı kimliği ile bağımsız `HC_ACCESS_WITNESS` değerini karşılaştırır. Kimlik veya tanık uyuşmazsa süreç sonraki işlemleri de reddeder. Planlı kontrol değişikliğinde bağımsız defteri yenile, eski havuzları boşalt ve doğrulanmış değerlerle yeniden başlat. Yedekten dönüşte eski birincili dışarıdan yalıt. [Kurtarma](recovery.md) adımlarını tamamlamadan yeni tanık üretme. Saha provası ayrı bir kabul koşuludur.
 
-İmzalı sağlayıcı rotası tek onaylı iş yükü sertifikasına bağlıdır. Çift sertifika ile 15 dakikalık `previous` geçişi yalnız sentetik rotada kullanılabilir. SES değişikliğinde gönderimi durdur, yeni sertifikayı ayrı incelet, mevcut durumu uzlaştır ve daha yüksek nesille başlat. Aynı kanıtı ikinci bir sertifika için kullanma. Personel kontrolü için arşivlenen panel işlemini kullan. Bağımsız operatör denetiminde görevli, iş kaydı ve dönen kontrol kimliğini dış denetim defterinde birlikte sakla. `hm_probe` bu kimlikleri tek başına tutmaz.
+İmzalı sağlayıcı rotası tek onaylı iş yükü sertifikasına bağlıdır. SES üretiminde `previous` yalnız `check` aşamasında, imzalı eski ve yeni kimliklerle en fazla 15 dakika ve yaprak süresi içinde kullanılabilir. Etkin nesilde eski kimliklere yer verme. SES değişikliğinde gönderimi durdur, yeni sertifikayı ayrı incelet, mevcut durumu uzlaştır ve daha yüksek nesille başlat. Aynı kanıtı ikinci bir sertifika için kullanma. Personel kontrolü için arşivlenen panel işlemini kullan. Bağımsız operatör denetiminde görevli, iş kaydı ve dönen kontrol kimliğini dış denetim defterinde birlikte sakla. `hm_probe` bu kimlikleri tek başına tutmaz.
 
 ## Management network
 

@@ -797,8 +797,11 @@ async function recoverOwner(db, directory, stage, release) {
     "insert into staff.eligible select $1,id from staff.person where subject='a' and issuer=$2",
     [product, plan.issuer],
   );
+  const observe = () => transaction(db, () => enrollOwner(db, plan, [product]));
+  await assert.rejects(observe(), /Missing product membership/);
   await enroll();
   await enroll();
+  await observe();
   assert.equal(
     (
       await db.query(
@@ -807,6 +810,12 @@ async function recoverOwner(db, directory, stage, release) {
       )
     ).rowCount,
     1,
+  );
+  await db.query("delete from staff.eligible where scope=$1", [product]);
+  await assert.rejects(observe(), /Reconcile existing/);
+  await db.query(
+    "insert into staff.eligible select scope,person from staff.member where scope=$1",
+    [product],
   );
   await db.query(
     "update staff.member set status='suspended',revision=revision+1 where scope=$1",

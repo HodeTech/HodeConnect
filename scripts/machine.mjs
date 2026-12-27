@@ -88,7 +88,8 @@ export async function certificate(dir, mode, send = post) {
     cert.ca &&
     Date.parse(cert.validFrom) <= Date.now() &&
     Date.parse(cert.validTo) > Date.now();
-  if (!currentAuthority(issuer) || !currentAuthority(new X509Certificate(pem)))
+  const peerAuthority = new X509Certificate(pem);
+  if (!currentAuthority(issuer) || !currentAuthority(peerAuthority))
     throw new Error("Expected current issuing and peer authorities");
   const call = (path, body, token) =>
     send(conf.origin, ca, "/v1/" + path, body, token);
@@ -161,8 +162,12 @@ export async function certificate(dir, mode, send = post) {
     const save = (name, bytes) =>
       writeFileSync(join(draft, name), bytes, { flag: "wx", mode: 0o400 });
     save("ca.pem", pem);
+    // The listener must retain its own issuer across server rotations even
+    // when client certificates chain to a separate, independent authority.
     const chain =
-      issuer.checkIssued(issuer) && issuer.verify(issuer.publicKey)
+      (client || issuer.fingerprint256 === peerAuthority.fingerprint256) &&
+      issuer.checkIssued(issuer) &&
+      issuer.verify(issuer.publicKey)
         ? cert.toString()
         : cert.toString() + "\n" + issuer.toString();
     save(client ? "client.pem" : "cert.pem", chain);

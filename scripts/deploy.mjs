@@ -296,16 +296,27 @@ export async function deploy(db, value, input, trust, supervise, products) {
       "observe",
     ])
       await run(phase);
-    await directory();
-    check();
-    requireState(
-      (
-        await db.query(
-          "update hc_release.log set status='observed',completed=clock_timestamp() where operation=$1 and status='pending'",
-          [d.operation],
-        )
-      ).rowCount === 1,
-    );
+    await transaction(db, async () => {
+      await pendingLock();
+      // A successful probe before observation does not establish that the
+      // directory still permits the owner to manage every installed scope.
+      if (group)
+        await enrollOwner(
+          db,
+          plan,
+          group.plan.entries.map((e) => e.scope),
+        );
+      await directory();
+      check();
+      requireState(
+        (
+          await db.query(
+            "update hc_release.log set status='observed',completed=clock_timestamp() where operation=$1 and status='pending'",
+            [d.operation],
+          )
+        ).rowCount === 1,
+      );
+    });
     pending = false;
     return d.operation;
   } catch (error) {

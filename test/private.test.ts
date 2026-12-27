@@ -1294,6 +1294,14 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   assert.equal(check(pinned, now).root, pinned);
 
   assert.throws(() => load(proof(1, latest, overlap)), /Invalid overlap/);
+  for (const extra of [
+    { credential: prior.sha256, certificate: peer },
+    { credential: read.sha256, certificate: earlier.certificate },
+  ])
+    assert.throws(
+      () => load(proof(2, { ...latest, extra: [extra] }, overlap)),
+      /Invalid overlap/,
+    );
   assert.throws(
     () => load({ ...first, approval: "invalid" }),
     /Invalid authority/,

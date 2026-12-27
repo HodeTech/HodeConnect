@@ -148,9 +148,19 @@ function verifySlots(
   end: number,
 ) {
   const covered = new Set<string>();
+  const retiring = l.previous ? [l.previous, ...(l.previous.extra ?? [])] : [];
   for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
     const seen = new Set<string>();
     for (const pair of [group, ...(group.extra ?? [])]) {
+      if (
+        group === l &&
+        retiring.some(
+          (old) =>
+            old.credential === pair.credential ||
+            old.certificate === pair.certificate,
+        )
+      )
+        throw new Error("Invalid overlap");
       if (seen.has(pair.credential)) throw new Error("Duplicate slot");
       seen.add(pair.credential);
       const right = verifySlot(
@@ -212,9 +222,7 @@ export function verifyBinding(
     ((app.route.type === "ses-production" && p.mode === "active") ||
       l.generation === 1 ||
       Date.parse(l.previous.until) <= start ||
-      Date.parse(l.previous.until) > Math.min(start + 900000, end) ||
-      l.previous.certificate === l.certificate ||
-      l.previous.credential === l.credential)
+      Date.parse(l.previous.until) > Math.min(start + 900000, end))
   )
     throw new Error("Invalid overlap");
   return { ...r, root: owner, digest: fingerprint({ policy: p, leaf: l }) };
