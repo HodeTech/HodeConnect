@@ -10,6 +10,17 @@ import { sourceFor } from "./zoho/events.js";
 import { opaque } from "../access/vault.js";
 import type { Tx } from "../storage/transaction.js";
 
+import {
+  directory,
+  live,
+  effective,
+  primaryPlan,
+  linkHealth,
+  permittedSlot,
+  senderSlot,
+  liveRoute,
+} from "./directory.js";
+import { messagingPin } from "../storage/catalog.js";
 export type Target = "sink" | "zoho-test" | "hold";
 type Head = { revision: number; target: Target; plan: unknown };
 export function rehearsal(app: App) {
@@ -90,19 +101,117 @@ export async function feedbackDelayed(t: Tx) {
   );
 }
 export type Pin = {
-  provider: "sink" | "zoho-test";
+  provider: "sink" | "zoho-test" | "ses" | "zoho";
+  slot?: string;
+  probe?: boolean;
+  alternate?: boolean;
   routeRevision: number;
   senderProfile: string;
 };
+// A fixed delivery probe may exercise the other linked account before a
+// cutover. A hold always wins. Product callers cannot set this flag.
+function destination(
+  plan: ReturnType<typeof primaryPlan>,
+  profile: string,
+  id: string,
+  alternate: boolean,
+) {
+  const saved = effective(plan, profile, id);
+  if (!alternate || saved === "hold") return saved;
+  return saved === "primary" ? "zoho" : "primary";
+}
+async function selectedDirectory(
+  t: Tx,
+  app: App,
+  profile: string,
+  address: string,
+  alternate: boolean,
+) {
+  const current = await directory(t.db, t.s);
+  if (!current && !live(app)) return;
+  if (current && current.policy !== messagingPin(app))
+    throw new Problem(503, "unavailable");
+  const id = senderSlot({ profile, address });
+  const config = current?.config ?? primaryPlan();
+  const routeRevision = current?.revision ?? 0;
+  const use = destination(config, profile, id, alternate);
+  if (use === "hold")
+    throw new Problem(503, "unavailable", undefined, 30, "paused");
+  const provider =
+    use === "primary"
+      ? live(app)
+        ? "ses"
+        : "sink"
+      : live(app)
+        ? "zoho"
+        : "zoho-test";
+  const pin: Pin = {
+    senderProfile: profile,
+    slot: id,
+    routeRevision,
+    provider,
+    ...(alternate && { alternate: true }),
+  };
+  if (use === "primary") return { pin };
+  const sender = app.messaging!.senders.find(
+    (s) => s.profile === profile && s.address === address,
+  );
+  const health = await linkHealth(t.db, app);
+  if (
+    (app.zoho?.approved.delivery === "test-only" && !alternate) ||
+    !sender ||
+    !permittedSlot(app, config, sender) ||
+    health.outdated ||
+    health.delayed ||
+    (rehearsal(app) && (await feedbackDelayed(t))) ||
+    !health.ready
+  )
+    throw new Problem(503, "unavailable");
+  return {
+    pin,
+    route: live(app)
+      ? liveRoute(app, routeRevision)
+      : candidate(app, profile, routeRevision).route,
+  };
+}
+function pinned(
+  pin: Pin,
+  route: ReturnType<typeof liveRoute> | undefined,
+  base: Omit<RenderedMail, "attemptId" | "to">,
+  all: readonly { to: RenderedMail["to"] }[],
+  now: number,
+) {
+  if (!route) return { pin, wireBytes: 0 };
+  let wireBytes = 0;
+  for (const { to } of all) {
+    wireBytes = Math.max(
+      wireBytes,
+      zohoBytes({ ...base, attemptId: opaque("att"), to }, route, now),
+    );
+    if (!Number.isFinite(wireBytes)) throw new Problem(413, "oversized");
+  }
+  return { pin, wireBytes, source: sourceFor(route.agent, base.from.address) };
+}
 export async function selectRoute(
   t: Tx,
   app: App,
   profile: string,
   base: Omit<RenderedMail, "attemptId" | "to">,
   all: readonly { to: RenderedMail["to"] }[],
+  alternate = false,
 ) {
-  if (!app.messaging?.portability) return;
-  if (!rehearsal(app) || t.epoch !== undefined)
+  if (!app.messaging?.portability && !live(app)) return;
+  if (live(app) ? !t.epoch : !rehearsal(app) || t.epoch !== undefined)
+    throw new Problem(503, "unavailable");
+  const decision = await selectedDirectory(
+    t,
+    app,
+    profile,
+    base.from.address,
+    alternate,
+  );
+  if (decision) return pinned(decision.pin, decision.route, base, all, +t.now);
+  if (alternate || !rehearsal(app) || t.epoch !== undefined)
     throw new Problem(503, "unavailable");
   const current = await head(t.db, t.s, profile);
   if (current?.target === "hold")
@@ -120,15 +229,7 @@ export async function selectRoute(
     (await feedbackDelayed(t))
   )
     throw new Problem(503, "unavailable");
-  let wireBytes = 0;
-  for (const { to } of all) {
-    wireBytes = Math.max(
-      wireBytes,
-      zohoBytes({ ...base, attemptId: opaque("att"), to }, route, +t.now),
-    );
-    if (!Number.isFinite(wireBytes)) throw new Problem(413, "oversized");
-  }
-  return { pin, wireBytes, source: sourceFor(route.agent, base.from.address) };
+  return pinned(pin, route, base, all, +t.now);
 }
 export function zohoBytes(
   mail: RenderedMail,
@@ -143,10 +244,77 @@ export function zohoBytes(
 // reason to redirect the queue. Missing feedback blocks just the affected Agent.
 export async function blockedRoute(t: Tx, app: App, pin: Pin) {
   const { senderProfile, provider, routeRevision } = pin;
-  const revision = { senderProfile, provider, routeRevision };
+  const revision = {
+    senderProfile,
+    provider,
+    routeRevision,
+    ...(pin.slot && { slot: pin.slot }),
+  };
+  const current = await directory(t.db, t.s);
+  if (pin.slot) {
+    const id = pin.slot;
+    const sender = app.messaging?.senders.find(
+      (s) => senderSlot(s) === id && s.profile === senderProfile,
+    );
+    if (
+      !sender ||
+      (live(app) ? !t.epoch : !rehearsal(app) || t.epoch !== undefined)
+    )
+      return revision;
+    if (
+      current &&
+      (current.policy !== messagingPin(app) ||
+        effective(current.config, senderProfile, id) === "hold")
+    )
+      return { slot: id };
+    const old =
+      routeRevision === current?.revision
+        ? current
+        : routeRevision
+          ? await directory(t.db, t.s, routeRevision)
+          : undefined;
+    if (
+      routeRevision &&
+      (!current ||
+        current.revision < routeRevision ||
+        !old ||
+        old.policy !== messagingPin(app))
+    )
+      return revision;
+    const plan = old?.config ?? primaryPlan();
+    if (pin.alternate && !pin.probe) return revision;
+    const use = destination(plan, senderProfile, id, !!pin.alternate);
+    if (use === "primary")
+      return provider === (live(app) ? "ses" : "sink") ? undefined : revision;
+    if (
+      (app.zoho?.approved.delivery === "test-only" && !pin.probe) ||
+      use !== "zoho" ||
+      provider !== (live(app) ? "zoho" : "zoho-test") ||
+      !permittedSlot(app, plan, sender)
+    )
+      return revision;
+    const health = await linkHealth(t.db, app);
+    if (
+      health.outdated ||
+      health.delayed ||
+      !health.ready ||
+      (rehearsal(app) && (await feedbackDelayed(t)))
+    )
+      return { provider };
+    return;
+  }
+  if (
+    current &&
+    app.messaging?.senders.some(
+      (s) =>
+        s.profile === senderProfile &&
+        effective(current.config, senderProfile, senderSlot(s)) === "hold",
+    )
+  )
+    return revision;
   if (!rehearsal(app) || t.epoch !== undefined) return { provider };
   const latest = await head(t.db, t.s, senderProfile);
-  if (latest?.target === "hold") return { senderProfile };
+  if (!current && latest?.target === "hold") return { senderProfile };
   if ((latest?.revision ?? 0) < routeRevision) return revision;
   if (provider === "sink") return;
   if (provider !== "zoho-test" || !routeRevision) return revision;

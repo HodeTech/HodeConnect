@@ -166,7 +166,7 @@ async function result(
     : { outcome: "accepted", receiptId: ok.data.request_id };
 }
 
-const endpoints = {
+export const endpoints = {
   com: "https://cpaas.zoho.com/v1.1/email",
   eu: "https://cpaas.zoho.eu/v1.1/email",
 } as const satisfies Record<ZohoRoute["region"], string>;

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { fullScope, staffRole } from "../dist/src/platform/plan.js";
 import { settings, slug } from "../dist/src/messaging/settings.js";
 import { rule } from "../dist/src/messaging/quota.js";
+import { providerReport } from "../dist/src/staff/providers.js";
 import { comparison, routeChange } from "../dist/src/staff/routes.js";
 import { period } from "../dist/src/staff/usage.js";
 import { proposal } from "../dist/src/access/proposal.js";
@@ -526,6 +527,10 @@ const actions = {
   find,
   usage,
   simulate,
+  providers: shape(providerReport),
+  providerSave: either(ref("Revision"), ref("Replay")),
+  providerCheck: ref("Validation"),
+  providerTest: either(ref("Receipt"), ref("TrialReceipt"), ref("Replay")),
   routeCheck: shape(comparison),
   routeChange: either(ref("Revision"), ref("Replay")),
   trial: ref("Validation"),

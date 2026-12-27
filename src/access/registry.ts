@@ -73,7 +73,37 @@ const channel = z.discriminatedUnion("type", [
       .refine((entries) => new Set(entries).size === entries.length),
   }),
 ]);
+const pin = z.string().regex(/^[a-f0-9]{64}$/);
+// Signed deployment inventory. Never accept agent credentials or URLs here.
+const alternative = z.strictObject({
+  agent: z.string().regex(/^[A-Za-z0-9._:-]{1,256}$/),
+  region: z.enum(["eu", "com"]),
+  senders: z.array(address).nonempty(),
+  accountPool: pin,
+  provider: capacitySchema.shape.provider,
+  tariff: capacitySchema.shape.tariff,
+  webhookPort: z.int().min(1024).max(65535),
+  sendDigest: pin,
+  signatureDigest: pin,
+  previousSignature: z
+    .strictObject({ digest: pin, rotatedAt: z.iso.datetime() })
+    .optional(),
+  retentionDays: z.int().nonnegative(),
+  approvedUntil: z.iso.datetime(),
+  approved: z.strictObject({
+    processing: z.literal(true),
+    dns: z.literal(true),
+    feedback: z.literal(true),
+    trackingDisabled: z.literal(true),
+    savedContentDisabled: z.literal(true),
+    delivery: z.union([z.literal(true), z.literal("test-only")]),
+  }),
+});
 const application = z.strictObject({
+  zoho: alternative.optional(),
+  deliveryTest: z
+    .strictObject({ recipient: address, credential: pin })
+    .optional(),
   organization: slug,
   project: slug,
   app: slug,
@@ -249,6 +279,49 @@ export function registry(input: unknown): App[] {
   for (const a of apps) {
     unique(scope(a));
     assertSettings(a);
+    if (a.zoho || a.deliveryTest) {
+      const lab =
+        a.environment === "development" &&
+        a.route.type === "sink" &&
+        !a.workload &&
+        a.messaging?.portability &&
+        !a.zoho &&
+        a.deliveryTest?.recipient === "probe@example.org";
+      if (
+        (!lab && a.route.type !== "ses-production") ||
+        !a.messaging ||
+        a.credentials.some((c) => c.apiVersion !== 2)
+      )
+        throw new Error("Invalid v2 provider installation");
+      const zc = a.zoho;
+      if (zc) {
+        if (zc.approved.delivery === "test-only" && !a.deliveryTest)
+          throw new Error("Missing fixed test destination");
+        unique("agent/" + zc.agent);
+        unique("port/" + zc.webhookPort);
+        unique(zc.sendDigest);
+        unique(zc.signatureDigest);
+        if (zc.previousSignature) unique(zc.previousSignature.digest);
+        if (
+          new Set(zc.senders).size !== zc.senders.length ||
+          zc.senders.some(
+            (address) =>
+              !a.messaging!.senders.some((x) => x.address === address),
+          )
+        )
+          throw new Error("Unregistered provider sender");
+      }
+      if (
+        a.deliveryTest &&
+        !a.credentials.some(
+          (c) =>
+            c.sha256 === a.deliveryTest!.credential &&
+            c.scopes.length === 1 &&
+            c.scopes[0] === "messages.write",
+        )
+      )
+        throw new Error("Missing delivery test credential");
+    }
     if (
       a.credentials.some((c) => !c.apiVersion) &&
       (!a.limitPerMinute || !a.recipientLimitPerHour)

@@ -28,6 +28,7 @@ import {
   type Position,
   type Deferred,
 } from "./dispatch.js";
+import { live } from "../delivery/directory.js";
 import { blockedRoute, rehearsal, type Pin } from "../delivery/portability.js";
 import type { EvidenceBatch } from "../delivery/zoho/events.js";
 import { persistBatch } from "./webhook.js";
@@ -373,7 +374,7 @@ export class Store extends Transactions {
           ).rowCount)
       )
         throw new Problem(403, "forbidden");
-      if (app.messaging?.portability) {
+      if (app.messaging?.portability || live(app)) {
         const pin = (
           await t.db.query<{ v2: Pin | null }>(
             "select v2 from hm_message where scope=$1 and attempt=$2",
@@ -490,7 +491,11 @@ export class Store extends Transactions {
     return this.run(app, (t) => settle(t, mail.attemptId, result));
   }
   async zohoFeedback(app: App, batch: EvidenceBatch) {
-    if (!rehearsal(app)) throw new Error("Unqualified Agent");
+    if (
+      !rehearsal(app) &&
+      !(live(app) && app.zoho && this.deployment?.role === "intake")
+    )
+      throw new Error("Unqualified Agent");
     const outcomes = await this.run(app, (t) =>
       persistBatch(t, app, this.vault, batch),
     );

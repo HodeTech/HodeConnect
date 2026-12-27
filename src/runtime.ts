@@ -20,7 +20,9 @@ import { setTimeout as pause } from "node:timers/promises";
 import { once } from "node:events";
 import { Pool } from "pg";
 import { registry } from "./access/registry.js";
-import { sealCatalogProfile } from "./storage/catalog.js";
+import { checkConnections } from "./delivery/connectivity.js";
+import { zohoWorker, listenForZoho } from "./delivery/zoho/connection.js";
+import { messagingPin, sealCatalogProfile } from "./storage/catalog.js";
 import { Store } from "./storage/store.js";
 import { Vault } from "./access/vault.js";
 import type { server as apiServer } from "./api/http.js";
@@ -314,8 +316,8 @@ function workerAdapter(route: App["route"], runtime: Delivery) {
   runtime.transports.add(adapter);
   return adapter;
 }
-function startWorkers(
-  { apps, HC_MODE, epoch }: Settings,
+async function startWorkers(
+  { apps, HC_MODE, epoch, secrets }: Settings,
   runtime: Delivery,
   store: Store,
   pool: Pool,
@@ -329,6 +331,10 @@ function startWorkers(
     const r = app.route;
     if (HC_MODE === "intake") {
       if (r.type === "sink") continue;
+      const hook = app.zoho
+        ? await listenForZoho(app, secrets!, store)
+        : undefined;
+      if (hook) runtime.transports.add(hook);
       const poll = poller(
         store,
         app,
@@ -344,9 +350,18 @@ function startWorkers(
       run(
         app,
         "feedback",
-        guardedPoll(poll, signal, (healthy) =>
-          intakeHeartbeat(pool, app, epoch, healthy),
-        ),
+        guardedPoll(poll, signal, async (healthy) => {
+          const ok = await intakeHeartbeat(pool, app, epoch, healthy);
+          if (hook)
+            await intakeHeartbeat(
+              pool,
+              app,
+              epoch,
+              ok && hook.listening,
+              "zoho/" + messagingPin(app),
+            );
+          return ok;
+        }),
         1000,
       );
       continue;
@@ -364,12 +379,37 @@ function startWorkers(
       5000,
     );
     const adapter = workerAdapter(r, runtime);
+    const alternative = app.zoho ? zohoWorker(app, secrets!) : undefined;
+    if (
+      HC_MODE === "worker" &&
+      r.type === "ses-production" &&
+      app.deliveryTest &&
+      app.enabled
+    )
+      tasks.push(
+        (async () => {
+          while (!signal.aborted) {
+            await checkConnections(pool, app, epoch, signal).catch(() =>
+              console.error("Provider TLS status unavailable"),
+            );
+            await pause(60000, undefined, { signal }).catch(() => {});
+          }
+        })(),
+      );
     if (runtime.consoleDispatch) onDemand(app, store, adapter, monitoring, run);
     else if (app.enabled)
       run(
         app,
         "dispatch",
-        () => dispatch(store, app, adapter, monitoring?.obs),
+        () =>
+          dispatch(
+            store,
+            app,
+            adapter,
+            monitoring?.obs,
+            undefined,
+            alternative,
+          ),
         r.type === "sink" ? 100 : 1100,
       );
   }
@@ -432,7 +472,7 @@ async function main(server: typeof apiServer) {
     // before its next caller is checked against the cached certificate lease.
     if (HC_MODE === "api" && followsRenewals(apps[0]!))
       tasks.push(watchBinding(store, apps[0]!, signal, monitoring));
-    startWorkers(config, runtime, store, pool, monitoring, signal, tasks);
+    await startWorkers(config, runtime, store, pool, monitoring, signal, tasks);
     monitoring?.obs.startedServing();
     if (!signal.aborted) await once(signal, "abort");
   } finally {

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { senderSlot, probeBody } from "../delivery/directory.js";
 import { selectRoute } from "../delivery/portability.js";
 import { oneClick, permitsUnsubscribe } from "../delivery/unsubscribe.js";
 import { z } from "zod";
@@ -248,11 +250,38 @@ async function prepare(t: Tx, c: Caller, vault: Vault, q: Request) {
     },
   };
   const mimeBytes = measureBatch(base, all, q);
-  const choice = await selectRoute(t, c.app, sender.profile, base, all);
+  const probe = c.key.sha256 === c.app.deliveryTest?.credential;
+  const alternate = probe && q.reference?.endsWith("_alternate") === true;
+  const choice = await selectRoute(
+    t,
+    c.app,
+    sender.profile,
+    base,
+    all,
+    alternate,
+  );
   const bytes = Math.max(mimeBytes, choice?.wireBytes ?? 0);
-  const plan = capacity(c.app, sender.address);
+  if (
+    probe &&
+    (!choice ||
+      !q.expiresAt ||
+      +end > +t.now + 600000 ||
+      !isDeepStrictEqual(
+        q,
+        probeBody(
+          c.app,
+          sender,
+          choice.pin.slot ? choice.pin.routeRevision : 0,
+          q.expiresAt,
+          alternate,
+        ),
+      ))
+  )
+    throw new Problem(403, "forbidden");
+  const plan = capacity(c.app, sender.address, choice?.pin.provider);
   return {
     choice,
+    probe,
     maxCost: plan ? estimate(plan.tariff, bytes) : 0,
     due,
     end,
@@ -410,6 +439,7 @@ export async function submitV2(
     all,
     selection,
     maxCost,
+    probe,
     choice,
   } = await prepare(t, c, vault, q);
   if (!key) return { valid: true, selection, recipientCount: all.length };
@@ -418,12 +448,13 @@ export async function submitV2(
   const meta = {
     ...selection,
     ...choice?.pin,
+    ...(probe && { probe: true }),
     ...(q.classification && { classification: q.classification }),
     delivery: app.route.type === "sink" ? "synthetic" : "provider",
     submission: id,
     assets: base.version2!.files.map((f) => f.id),
     class: sender.class,
-    capacity: capacityKey(sender),
+    capacity: capacityKey(sender, choice?.pin.provider),
   };
   const jobs = all.map((x) => ({
     ...x,
@@ -567,7 +598,13 @@ export async function verifiedMail(
   r: Row & {
     recipient: string;
     route: string;
-    v2: { senderProfile: string; class: string; capacity: string } | null;
+    v2: {
+      senderProfile: string;
+      class: string;
+      capacity: string;
+      provider?: string;
+      slot?: string;
+    } | null;
   },
   raw: unknown,
   attemptId: string,
@@ -588,7 +625,8 @@ export async function verifiedMail(
       (sender) =>
         sender.profile === r.v2?.senderProfile &&
         sender.class === r.v2.class &&
-        capacityKey(sender) === r.v2.capacity &&
+        capacityKey(sender, r.v2.provider) === r.v2.capacity &&
+        (!r.v2.slot || senderSlot(sender) === r.v2.slot) &&
         deliveryClass[sender.class].lane === r.profile &&
         deliveryClass[sender.class].purpose === mail.purpose &&
         sender.address === mail.from.address &&

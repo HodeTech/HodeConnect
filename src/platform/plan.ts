@@ -55,6 +55,10 @@ const review = ["decide", "approvals", "audit"] as const;
 export const capabilities = {
   admin: [
     "members",
+    "providers",
+    "providerSave",
+    "providerCheck",
+    "providerTest",
     "routeCheck",
     "routeChange",
     "simulate",
@@ -137,7 +141,7 @@ const schema = z.strictObject({
   secretsVersion: z.int().positive(),
   generation: z.uuid().toLowerCase(),
   monitor: host,
-  schema: z.strictObject({ service: z.literal(14), staff: z.literal(4) }),
+  schema: z.strictObject({ service: z.literal(15), staff: z.literal(4) }),
   image: hash,
   registry: hash,
   route: z.enum(["sink", "ses-canary", "ses-production", "management"]),

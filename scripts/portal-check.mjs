@@ -133,11 +133,16 @@ const products =
         .filter(({ project }) => ["relavium", "uptimefinch"].includes(project))
         .map((product) => {
           assert.equal(product.route.type, "sink");
-          const secret = randomToken();
+          const secret = randomToken(),
+            probe = randomToken();
           const credential = { ...app.credentials[1], sha256: digest(secret) };
           return {
             app: {
               ...product,
+              deliveryTest: {
+                recipient: "probe@example.org",
+                credential: digest(probe),
+              },
               messaging: {
                 revision: 1,
                 managed: true,
@@ -162,9 +167,17 @@ const products =
                   ),
                 ],
               },
-              credentials: [credential],
+              credentials: [
+                credential,
+                {
+                  ...credential,
+                  sha256: digest(probe),
+                  scopes: ["messages.write"],
+                },
+              ],
             },
             token: secret,
+            probe,
           };
         })
     : [];
@@ -419,7 +432,7 @@ async function run() {
   );
   const consoleOrigin = await listen(explorer, demo ? 3141 : 0, "http");
   const services = new Map(
-    applications.map(({ app, token }) => [
+    applications.map(({ app, token, probe }) => [
       full(app),
       new Work(
         app,
@@ -431,7 +444,7 @@ async function run() {
           fetch("http://127.0.0.1:" + ready[0].port + path, options),
         undefined,
         undefined,
-        { editor: token, ...(full(app) === scope && { trial: trialToken }) },
+        { editor: token, trial: full(app) === scope ? trialToken : probe },
       ),
     ]),
   );
@@ -1027,39 +1040,60 @@ async function run() {
     };
     async function checkRoutes() {
       await admin.locator('nav [data-name="controls"]').click();
-      await click(admin, "Göndericiler");
-      await click(admin, "Rotaları karşılaştır");
-      const profile = admin.getByLabel("Gönderici profili", { exact: true });
-      await profile.selectOption({ index: 1 });
-      await click(admin, "Rotaları karşılaştır");
-      await admin.getByText(/Zoho bu profilin/).waitFor();
-      assert.equal(await admin.getByText("Zoho provasına geç").count(), 0);
-      await profile.selectOption("receipts");
-      await click(admin, "Rotaları karşılaştır");
-      await admin.getByText(/İmzalı örnek doğrulandı/).waitFor();
-      for (const [name, expected] of [
-        ["Zoho provasına geç", "Zoho CPaaS provası · v1"],
-        ["Profili beklet", "Beklemede · v2"],
-        ["Yerel alıcıya dön", "Yerel alıcı · v3"],
-      ]) {
-        const dropped = name === "Profili beklet";
-        const fail = async (route) => {
-          if (route.request().postDataJSON().command.action === "routeCheck")
-            return route.fulfill({ status: 503, json: {} });
-          return route.fallback();
-        };
-        if (dropped) await admin.route("**/staff/v1/command", fail);
-        await admin.getByRole("button", { name, exact: true }).click();
+      await click(admin, "Sağlayıcılar");
+      const workspace = admin.locator(".provider-workspace");
+      const pick = admin.getByLabel("receipts", { exact: true });
+      const base = admin.getByLabel("Uygulama varsayılanı", { exact: true });
+      const save = async () => {
+        await admin
+          .getByRole("button", { name: "Değişiklikleri uygula", exact: true })
+          .click();
         await confirmAdmin();
-        if (dropped) {
-          await admin
-            .getByText(/receipts · v2.*Güncel durum okunamadı/)
-            .waitFor();
-          await admin.unroute("**/staff/v1/command", fail);
-          await click(admin, "Rotaları karşılaştır");
-        }
-        await admin.getByText(expected, { exact: true }).waitFor();
-      }
+      };
+      const version = (n) =>
+        workspace.getByText(new RegExp("^v" + n + " · ")).waitFor();
+      await click(admin, "Bağlantıyı kontrol et");
+      await workspace.getByText(/API ve rota kontrolü geçti/).waitFor();
+      await click(admin, "+ Sağlayıcı ekle");
+      await base.selectOption("zoho");
+      await workspace.getByText(/Uyumsuz adresleri düzeltin/).waitFor();
+      assert.ok(
+        await admin
+          .getByRole("button", { name: "Değişiklikleri uygula" })
+          .isDisabled(),
+      );
+      await base.selectOption("primary");
+      await pick.selectOption("zoho");
+      await save();
+      await version(1);
+      await click(admin, "Bağlantıyı kontrol et");
+      await workspace.getByText(/API ve rota kontrolü geçti/).waitFor();
+      await admin
+        .getByRole("button", { name: "Sentetik test gönder", exact: true })
+        .click();
+      await confirmAdmin();
+      await workspace.locator(".provider-tests .mono").first().waitFor();
+      const fail = async (route) =>
+        route.request().postDataJSON().command.action === "providers"
+          ? route.fulfill({ status: 503, json: {} })
+          : route.fallback();
+      await admin.route("**/staff/v1/command", fail);
+      await pick.selectOption("hold");
+      await save();
+      await workspace.getByText(/v2.*Güncel durum okunamadı/).waitFor();
+      await admin.unroute("**/staff/v1/command", fail);
+      await workspace.getByRole("button", { name: "Durumu yenile" }).click();
+      await version(2);
+      await click(admin, "Önceki ayarları getir");
+      assert.equal(await pick.inputValue(), "zoho");
+      await pick.selectOption("");
+      await save();
+      await version(3);
+      const testPath = admin.getByLabel("Test göndericisi", { exact: true });
+      await testPath.selectOption({ index: 1 });
+      await click(admin, "Bağlantıyı kontrol et");
+      await workspace.getByText(/API ve rota kontrolü geçti/).waitFor();
+      assert.equal(await pick.inputValue(), "");
       await admin.setViewportSize({ width: 390, height: 844 });
       assert.equal(
         await admin.evaluate(
@@ -1068,17 +1102,20 @@ async function run() {
         false,
       );
       await admin.setViewportSize({ width: 1440, height: 900 });
+      if (process.platform === "darwin")
+        await workspace.screenshot({ path: ".local/providers.png" });
+      await pick.selectOption("zoho");
       // A lost response can be followed by a pending or denied receipt.
       // Only the final round here actually writes the approved operation.
       let operation,
         attempt = 0;
       const lost = async (route) => {
         const data = route.request().postDataJSON();
-        if (data.command.action === "routeCheck" && attempt === 4)
+        if (data.command.action === "providers" && attempt === 4)
           return route.fulfill({ status: 503, json: {} });
         if (data.command.action === "result" && attempt < 3)
           return route.fulfill({ json: { state: "pending" } });
-        if (data.command.action !== "routeChange") return route.fallback();
+        if (data.command.action !== "providerSave") return route.fallback();
         attempt++;
         if (attempt === 1) {
           operation = data.operation;
@@ -1098,7 +1135,7 @@ async function run() {
       await admin.route("**/staff/v1/command", lost);
       const change = async () => {
         await admin
-          .getByRole("button", { name: "Zoho provasına geç", exact: true })
+          .getByRole("button", { name: "Değişiklikleri uygula", exact: true })
           .click();
         await confirmAdmin();
         await click(admin, "Sonucu kontrol et");
@@ -1111,20 +1148,18 @@ async function run() {
       assert.equal(await admin.locator("#pending").isVisible(), false);
       await change();
       await admin.unroute("**/staff/v1/command", lost);
-      await admin.getByText(/receipts · Değişiklik kaydedildi/).waitFor();
+      await workspace.getByText(/Güncel durum okunamadı/).waitFor();
       assert.match(await admin.locator("#notice").textContent(), /Uygulandı/);
-      await click(admin, "Rotaları karşılaştır");
-      await admin
-        .getByText("Zoho CPaaS provası · v4", { exact: true })
-        .waitFor();
-      await admin
-        .getByRole("button", { name: "Yerel alıcıya dön", exact: true })
-        .click();
-      await confirmAdmin();
-      await admin.getByText("Yerel alıcı · v5", { exact: true }).waitFor();
+      await workspace.getByRole("button", { name: "Durumu yenile" }).click();
+      await version(4);
+      assert.equal(await pick.inputValue(), "zoho");
+      await click(admin, "Önceki ayarları getir");
+      await save();
+      await version(5);
+      assert.equal(await pick.inputValue(), "");
       await admin.locator('nav [data-name="audit"]').click();
       await admin
-        .getByText("receipts · sink · r2 → r3", { exact: true })
+        .getByText(/r2 → r3/)
         .first()
         .waitFor();
     }

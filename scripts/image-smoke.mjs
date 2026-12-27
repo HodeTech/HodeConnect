@@ -57,6 +57,7 @@ try {
     new Set([
       "/",
       "/applications.js",
+      "/providers.js",
       "/portal.css",
       "/portal.js",
       "/shell.js",

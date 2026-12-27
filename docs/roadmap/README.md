@@ -72,7 +72,7 @@ M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 **Öncelik · İlk ürünün [kapalı kurulumu](../runbooks/product-release.md).** [Karar 0020](../decisions/0020-product-fleet.md) kapsamındaki yedi geliştirme adımı tamamlandı. Uygulama erişimi açılmadan önce aşağıdaki sırayı izleyin.
 
 1. **M4f-03, 15 · İki ürünün sabitlemelerini güncelleyin.** Her ürün deposunda `5380b20` yerine [birleşmiş sürümü ve doğrulanmış özetleri](phases/04f-fleet/review-7.md#birleşmiş-sürüm) kaydedin. [Uyumluluk kontrollerini](../integrations/compatibility.md) kendi CI’larında çalıştırın. İlk ürünün ortamını, sahibini, profilini, izinli adreslerini, yanıt politikasını ve yetkilerini onaylayın.
-2. **M4f-04, 14 · Kapalı kurulum için ayrı onay alın.** Kurulu sürümü ve geçiş defterini kontrol edin. Şifreli elle yedeği ayrı makinede geri yükleyin. İmaj, SQL paketi, ağ planı ve ürün listesi doğrulandıktan sonra yayın sahibinin tek kullanımlık `KUR` imzasıyla [014 geçişini](../engineering/delivery.md#m5--service-014-and-staff-004) gönderim kapalıyken uygulayın.
+2. **M4f-04, 14 · Kapalı kurulum için ayrı onay alın.** Kurulu sürümü ve geçiş defterini kontrol edin. Şifreli elle yedeği ayrı makinede geri yükleyin. İmaj, SQL paketi, ağ planı ve ürün listesi doğrulandıktan sonra yayın sahibinin tek kullanımlık `KUR` imzasıyla [015 geçişini](../engineering/delivery.md#m5--service-015-and-staff-004) gönderim kapalıyken uygulayın.
 3. **M4f-02, 05…07, 10, 13, 15 · Hedef ortamı doğrulayın.** Ürün VPN’i, özel DNS, SNI, mTLS, kapsam ayrımı, erişim iptali, yenileme, alarmlar ve 24 saatlik yük sonuçlarını kaydedin. Stockholm SES kimliği, DKIM, kota, geri bildirim ve varsa abonelik başlıklarını sınayın. [İlk gönderim](phases/04-rollout/README.md) ayrı ürün onayına bağlıdır.
 
 **Bakım takibi · M2-09, M4e-17.** [Birleşme günündeki SonarCloud kaydını](acceptance.md#pr-7-merge) ve [önceki inceleme kararlarını](phases/04f-fleet/review-7.md#x-01--sonarcloud) birlikte değerlendirin. Önce yetki ve gönderim akışlarındaki karmaşık işlevleri ele alın. Uygulanmış SQL geçişlerinin özetlerini koruyun.
@@ -88,7 +88,7 @@ M4f öncesindeki altı aktif görev ile M2c-08, [yedi açık kabul kararını](p
 
 **Planlanan 16 görev M6–M9’a aittir.** [27 Aralık kapsam kararı](../decisions/0021-transport-boundary.md) ve [15 yeni kabul senaryosu](acceptance.md#ortak-taşıma-kabulü) M5–M8’in 15 görevini günceller. Yeni içerik, dil, şablon veya iş kuralı için bu fazları beklemeyin. [Sorumluluk ayrımını](../engineering/product-architecture.md) uygulayın.
 
-- **M5** için [yerel Zoho adaptörü, kalıcı olay girişi ve profil geçiş provası](phases/05-portability/implementation.md) hazır. Gerçek sağlayıcı geçişi M4 kabulüne bağlıdır.
+- **M5** için [Zoho adaptörü, kalıcı olay girişi, sağlayıcı yönetimi, uygulama, profil ve adres geçiş provası](phases/05-portability/implementation.md) hazır. Gerçek sağlayıcı geçişi M4 kabulüne bağlıdır.
 - **M6** zamanlama, içerik bağımsızlığı, iptal, toplu öğeler, isteğe bağlı olay bildirimi ve SMS değerlendirmesini kapsar. **M7** ticari taşıma için M4 ve M6-06 kanıtını, kullanılırsa ayrıca toplu işlem veya bildirim yeterliliğini arar. Kitle ve tercihler üründedir.
 - **M8** gelen e-posta yönlendirmesini ve ayrı SMTP kararını kapsar. Destek iş akışı üründedir. **M9** dış müşteri kararı için M4b ve M5’e bağlıdır.
 

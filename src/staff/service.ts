@@ -48,6 +48,12 @@ type Response = { body: unknown; token?: string };
 const logActor = (a: Actor) => ({ ...a, role: a.role ?? "self" });
 export const csrf = (token: string) => digest("staff-csrf:" + token);
 function metadata(c: Write, a: Actor) {
+  if (c.action === "providerSave" || c.action === "providerTest")
+    return {
+      membership: a.revision,
+      revision: c.revision,
+      digest: fingerprint(c),
+    };
   if (c.action === "routeChange")
     return {
       membership: a.revision,
@@ -142,7 +148,14 @@ function priorRevision(c: Request["command"]) {
   return "revision" in c ? c.revision : undefined;
 }
 function recoverableAction(action: string) {
-  return ["routeChange", "quota", "trialSend", "designWrite"].includes(action);
+  return [
+    "providerSave",
+    "providerTest",
+    "routeChange",
+    "quota",
+    "trialSend",
+    "designWrite",
+  ].includes(action);
 }
 async function requireStudioAccess(work: Work | undefined, action: string) {
   if (action === "trial" || action === "trialSend") {
@@ -612,7 +625,7 @@ export class Service {
       let receipt = null;
       if (!denial && recoverable)
         receipt =
-          c.action === "trialSend"
+          c.action === "trialSend" || c.action === "providerTest"
             ? {
                 id: body.id,
                 recipients: body.recipients.map((x: { messageId: string }) => ({

@@ -25,3 +25,14 @@ flowchart LR
 **Bölge incelemesi · 27 Aralık 2026.** [Zoho bölge eşlemesi](https://www.zoho.com/cpaas/help/api/multiple-data-centers.html) uyarınca her Agent için sunucu tarafında açıkça seçilen `eu` veya `com` hedefi sürümle sabitlenir. Tek bir ABD hedefi Avrupa hesabı için uygun değildir. Serbest URL, varsayılan bölge veya hata sonrası bölge değişikliği kabul edilmez. Bölge desteği veri işleme veya gönderim onayı vermez.
 
 **Yeniden değerlendirme.** Yeni bölge, olay biçimi, gönderim sınıfı, farklı tarife veya gerçek sağlayıcı aktivasyonunda platform ve veri sahibi bu kararı yeniden inceler. İlk dağıtımda bağlantıyı kesmek için yeni kabulleri durdurup bekleyen denemeleri ve geçmiş ücretleri koru. [Dönüş kuralı](../providers.md#switching-without-duplicate-mail) geçerlidir.
+
+## 27 Aralık 2026 · Yönetilen bağlantılar
+
+M5-01…03 kapsamı uygulamanın tamamına ve profil içindeki tek adrese genişledi. Önceki profil provası kayıtları okunur. Tek kapsamda her kuralı ayrı yazmak geçiş sırasında karma bir dağılım yaratır. Yönetici bütün dağılımı tek sürümde kaydeder. Öncelik profil içindeki adres, profil, uygulama sırasıdır. Devralma bir kuralı kaldırır. Dönüş önceki dağılımı güncel koşullarla tekrar doğrular ve yeni sürüm oluşturur.
+
+- İmzalı kurulum izin verilen sağlayıcı hesaplarını, gönderenleri, teknik kapasiteyi, fiyatı ve test hedefini belirler. Panel bu kümeden bağlantı ekler ve yönlendirir. Anahtar, serbest URL veya kullanıcı tarafından bildirilen bir doğrulama sonucu kabul edilmez. SES temel bağlantısı korunur. İkinci sağlayıcı ayrı hesap havuzu ve tarife kullanır. Ortak harcama, engeller ve niyet anahtarı paylaşılır.
+- Uygulama kilidi sırası kabul, değişiklik, rezervasyon ve son kontrolü ayırır. Yeni karar eski iletiye uygulanmaz. Bekletme eski devirleri de durdurur. Gönderimle ilgili bir belirsizlik kendiliğinden diğer rotaya geçiş nedeni olamaz. İki sağlayıcının kanıt girişi açık tutulur.
+- Geliştirme ortamında birebir kural çözümü ağsız çalışır. Canlıda ayrı giriş, sınırlı işçi yetkisi, doğrulanmış DNS, veri işleyen ve teslimat kararı gerekir. Yönetim yayını tek başına ürün kapsamı yaratmaz. Ürün API’si değişmez.
+
+İnceleme ölçütleri kapsam karışması, sürüm yarışması, bağlı adresler, kısmen uyumsuz profiller, yanlış bölge, zaman aşımı, eski işlerin fiyatı ve doğrulanmış teslimatın kabulden ayrılmasıdır.
+- Bağlantı, gönderim izni ve teslimat ayrı doğrulanır. Üretim test izni işçide süreli TLS durumunu açar. Sabit test yazıcısı aynı v2 doğrulamasını ve kuyruğu kullanır. Alternatif bağlantıyı sınamak yalnız bu kimliğin izinli tek alıcıya, sabit içerikle oluşturduğu denemede mümkündür. Ürün tarafından verilen referans rota değiştiremez. Bekletme testte de korunur.

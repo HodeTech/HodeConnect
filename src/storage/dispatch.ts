@@ -17,6 +17,7 @@ import {
   safety,
   safetyTags,
 } from "./accounting.js";
+import { liveRoute } from "../delivery/directory.js";
 import { selectedSender } from "../messages/senders.js";
 import { profileLimits } from "../access/domains.js";
 import { verifyGate } from "./gate.js";
@@ -391,7 +392,12 @@ async function reserveMail(
   attempt: string,
 ) {
   let bytes = encodedBytes(mail);
-  if (r.v2?.provider === "zoho-test") {
+  if (r.v2?.provider === "zoho") {
+    bytes = Math.max(
+      bytes,
+      zohoBytes(mail, liveRoute(app, r.v2.routeRevision!), +t.now),
+    );
+  } else if (r.v2?.provider === "zoho-test") {
     const { route } = candidate(app, r.v2.senderProfile!, r.v2.routeRevision!);
     bytes = Math.max(bytes, zohoBytes(mail, route, +t.now));
   }
@@ -400,7 +406,11 @@ async function reserveMail(
     return { revoked: true };
   }
   // All addresses in this profile share its registered sender budget.
-  const limits = capacity(app, r.v2 ? mail.from.address : app.from[r.profile]!);
+  const limits = capacity(
+    app,
+    r.v2 ? mail.from.address : app.from[r.profile]!,
+    r.v2?.provider,
+  );
   if (!limits) return;
   const cost = estimate(limits.tariff, bytes);
   if (
@@ -444,6 +454,7 @@ async function reserveMail(
   const pin = r.v2?.provider
     ? {
         provider: r.v2.provider,
+        ...(r.v2.slot && { slot: r.v2.slot }),
         routeRevision: r.v2.routeRevision!,
         senderProfile: r.v2.senderProfile!,
       }

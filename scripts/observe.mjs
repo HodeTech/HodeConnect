@@ -183,7 +183,7 @@ try {
  grant select,insert,update,delete on hm_message to hodeconnect; grant select on hm_delivery to hodeconnect;
  grant select,insert on hm_design, hm_rules,hm_webhook to hodeconnect;
  grant delete on hm_webhook to hodeconnect;
- grant select on hm_route to hodeconnect;
+ grant select on hm_route,hm_route_health to hodeconnect;
  grant select,insert,delete on hm_submission,hm_asset to hodeconnect;
  grant update(state) on hm_asset to hodeconnect;
  grant select,insert,delete on hm_event to hodeconnect;
@@ -191,7 +191,7 @@ try {
   grant select,update(opened,completed) on hm_probe to hodeconnect;
 grant select on hm_binding,hm_control,hm_ledger,hm_gate,hm_intake to hodeconnect;
  grant select,insert on hm_key to hodeconnect;
- grant execute on function hm_check,hm_trust,hm_budget,hm_publish,hm_policies,hm_window,hm_prune_usage to hodeconnect;
+ grant execute on function hm_check,hm_trust,hm_budget,hm_publish,hm_policies,hm_window,hm_prune_usage,hm_prune_webhooks,hm_record_tls to hodeconnect;
  grant select,insert on hm_review,hm_attempt_receipt to hodeconnect;
  grant execute on function hm_safety,hm_lock_limits,hm_reserve,hm_resolve to hodeconnect;`,
   );

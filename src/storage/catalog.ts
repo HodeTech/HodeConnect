@@ -49,6 +49,14 @@ export function messagingPin(app: App) {
           app.route,
           app.messaging,
           !!app.catalog,
+          ...(app.zoho || app.deliveryTest
+            ? [
+                app.zoho ?? null,
+                app.deliveryTest ?? null,
+                app.capacity ?? syntheticCapacity,
+                app.enabled,
+              ]
+            : []),
           ...(app.messaging.portability
             ? [
                 app.capacity ?? syntheticCapacity,
@@ -90,7 +98,10 @@ export async function activate(t: Tx, app: App) {
         await t.db.query(
           `select from hm_message where scope=$1 and v2 is not null
        and ($2 or v2?'provider') and state in ('queued','scheduled','retry_wait','dispatching','unknown','delayed','submitted') limit 1`,
-          [t.s, !!app.messaging.portability],
+          [
+            t.s,
+            !!app.messaging.portability || app.route.type === "ses-production",
+          ],
         )
       ).rowCount
     )

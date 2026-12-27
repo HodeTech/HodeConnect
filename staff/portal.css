@@ -1603,3 +1603,131 @@ details pre {
 .skip-main:focus {
   top: 1rem;
 }
+
+/* Provider settings stay inside the current application's access boundary. */
+.provider-workspace {
+  container-type: inline-size;
+}
+.provider-workspace h2 {
+  font-size: 1.28rem;
+}
+.provider-workspace h3 {
+  font-size: 1.08rem;
+}
+.provider-workspace .caption {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.provider-pair,
+.provider-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.provider-account {
+  height: 100%;
+  border-top: 3px solid #086b5c;
+}
+.provider-account + .provider-account {
+  border-top-color: #486fa0;
+}
+.provider-account summary {
+  cursor: pointer;
+  color: #145954;
+  font-weight: 600;
+  padding-block: 8px;
+}
+.provider-account details[open] > * + * {
+  margin-top: 9px;
+}
+.provider-tick {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: center;
+}
+.provider-tick input {
+  width: 19px;
+  min-height: 22px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.provider-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 37%);
+  gap: 16px;
+  align-items: center;
+}
+.provider-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.provider-text small {
+  font-size: 14px;
+}
+.provider-group {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.provider-group > .provider-line,
+.provider-group > b,
+.provider-group > p {
+  padding: 12px 16px;
+}
+.provider-group > .provider-line:first-child,
+.provider-group > b {
+  display: grid;
+  background: #f0f6f6;
+  color: #18473f;
+}
+.provider-group .provider-sender {
+  border-top: 1px solid var(--line);
+  padding-inline-start: 28px;
+}
+.provider-review {
+  border: 2px solid #318473;
+  background: #f5fffa;
+}
+.provider-alert,
+.provider-invalid {
+  background: #fff4e9;
+  color: #813411;
+}
+.provider-alert {
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+.provider-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 14px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.provider-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.provider-metrics strong {
+  font-size: 1.1rem;
+}
+@container (max-width:690px) {
+  .provider-pair,
+  .provider-line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .provider-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .provider-workspace .card {
+    padding: 14px;
+  }
+  .provider-group .provider-sender {
+    padding: 14px;
+  }
+}

@@ -37,6 +37,7 @@ export async function dispatch(
   source: DispatchPort,
   obs?: Pick<Observability, "provider">,
   target?: string,
+  alternative?: (revision: number) => ProviderPort,
 ) {
   // A committed reservation consumes rolling quota even when released.
   // Pin credentials first. No other work may rotate this serial worker's port.
@@ -48,7 +49,16 @@ export async function dispatch(
   let fence;
   let access = Infinity;
   try {
-    if (pin?.provider === "zoho-test") {
+    if (pin?.provider === "zoho") {
+      if (
+        !alternative ||
+        !app.zoho ||
+        store.deployment?.role !== "worker" ||
+        secondary
+      )
+        throw new Error("Missing pinned provider");
+      port = alternative(pin.routeRevision);
+    } else if (pin?.provider === "zoho-test") {
       if (!(port instanceof Sink) || secondary || store.deployment)
         throw new Error("Missing rehearsal transport");
       rehearsal = rehearsalPort(app, pin);

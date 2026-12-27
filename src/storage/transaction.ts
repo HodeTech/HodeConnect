@@ -437,6 +437,20 @@ export class Transactions {
           if (this.deployment && app.environment === "production")
             await accessWitness(t.db, t.s, expectedWitness(app) ?? "");
           await bound(t.db, app, undefined, true);
+          // A pre-015 envelope has no route decision. Never start a split
+          // production fleet that could repeatedly reserve such work.
+          if (
+            app.route.type === "ses-production" &&
+            app.messaging &&
+            (
+              await t.db.query(
+                `select from hm_message where scope=$1 and v2 is not null and not v2?'provider'
+              and state in ('queued','scheduled','retry_wait','dispatching') limit 1`,
+                [t.s],
+              )
+            ).rowCount
+          )
+            throw new Error("Drain unpinned work before the provider upgrade");
           if ((await policy(t.db, t.s)).stopped)
             throw new Problem(403, "forbidden");
         }

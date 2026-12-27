@@ -253,7 +253,11 @@ function offerResume(out, id, draft) {
         notice(status("denied") + " · " + id, true);
         return;
       }
-      if (draft.replay.action === "routeChange")
+      if (
+        ["routeChange", "providerSave", "providerTest"].includes(
+          draft.replay.action,
+        )
+      )
         await settleOperation(id, "applied", draft);
       else {
         uncertain.delete(id);
@@ -280,16 +284,12 @@ async function settleOperation(id, state, draft) {
   if (
     state === "applied" &&
     current === "controls" &&
-    !dirty &&
-    draft?.replay?.action === "routeChange" &&
-    draft.scope === user.scope
+    draft?.scope === user.scope &&
+    ["providerSave", "providerTest"].includes(draft.replay?.action) &&
+    (!dirty || editVersion === draft.version)
   ) {
-    ui.sessionView.routeProfile = draft.replay.profile;
-    try {
-      await navigate("controls", false, false, "senders");
-    } finally {
-      delete ui.sessionView.routeProfile;
-    }
+    dirty = false;
+    await navigate("controls", false, false, "providers");
     return;
   }
   if (
@@ -605,8 +605,18 @@ function checkPending(action, fields) {
     });
 }
 function rememberDraft(error, action, fields) {
-  if (["trialSend", "designWrite", "quota", "routeChange"].includes(action))
+  if (
+    [
+      "trialSend",
+      "designWrite",
+      "quota",
+      "routeChange",
+      "providerSave",
+      "providerTest",
+    ].includes(action)
+  )
     error.draft = {
+      version: editVersion,
       replay: structuredClone({ action, ...fields }),
       actor: user.person,
       scope: user.scope,
@@ -621,6 +631,8 @@ async function command(action, fields = {}) {
     "trialSend",
     "quota",
     "routeChange",
+    "providerSave",
+    "providerTest",
     "close",
     "switch",
     "extend",
@@ -1232,6 +1244,8 @@ function eventName(key) {
       archive: t("Arşivleme", "Archive"),
       trialSend: t("Sentetik gönderim", "Synthetic delivery"),
       designWrite: t("Şablon yönetimi", "Template management"),
+      providerSave: t("Sağlayıcı ayarları", "Provider settings"),
+      providerTest: t("Sağlayıcı teslimat testi", "Provider delivery test"),
       routeChange: t("Profil rotası", "Profile route"),
       quota: t("Kota değişikliği", "Quota change"),
       usageExport: t("Kullanım dışa aktarımı", "Usage export"),
@@ -1500,7 +1514,7 @@ async function directory(name) {
                   : x.target) +
                   " · r" +
                   (x.prior ??
-                    (x.action === "routeChange"
+                    (["providerSave", "routeChange"].includes(x.action)
                       ? x.details.revision
                       : undefined) ??
                     "—") +

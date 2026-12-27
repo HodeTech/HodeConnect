@@ -1616,7 +1616,7 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     senders: [
       {
         profile: "status",
-        address: "status@notify.example.org",
+        address: "status@notify.hc-fixture.org",
         transport: "alerts",
         class: "notification",
       },
@@ -1653,7 +1653,7 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     role: "api",
     epoch: 1,
   });
-  app.from = { alerts: "status@notify.example.org" };
+  app.from = { alerts: "status@notify.hc-fixture.org" };
   app.route = {
     type: "ses-production",
     account: "100000000000",
@@ -1664,6 +1664,41 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
     queue: "feedback",
     from: app.from,
   };
+  const webhookKey = randomToken();
+  app.messaging.defaultProfile = "status";
+  app.messaging.senders.push({
+    ...app.messaging.senders[0]!,
+    class: "transactional",
+    profile: "receipts",
+  });
+  app.zoho = {
+    agent: "synthetic-lease",
+    region: "eu",
+    senders: [app.from.alerts!],
+    accountPool: digest("test-pool"),
+    provider: syntheticCapacity.provider,
+    tariff: { ...syntheticCapacity.tariff, recipientMicros: 51, kibMicros: 0 },
+    webhookPort: 19677,
+    sendDigest: digest(randomToken()),
+    signatureDigest: digest(webhookKey),
+    retentionDays: 0,
+    approvedUntil: iso(Date.now() + 3600000),
+    approved: {
+      processing: true,
+      dns: true,
+      feedback: true,
+      trackingDisabled: true,
+      savedContentDisabled: true,
+      delivery: true,
+    },
+  };
+  const probeCredential = digest(randomToken());
+  app.credentials.push({ ...app.credentials[0]!, sha256: probeCredential });
+  app.deliveryTest = {
+    recipient: "probe@hc-fixture.org",
+    credential: probeCredential,
+  };
+  assert.ok(registry([app]));
   await write.ready(app, true);
   const peer = structuredClone(app);
   const request = {
@@ -1769,8 +1804,8 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
       allocations: [{ scope: scope(app), day: 100, second: 10 }],
       identities: [
         {
-          domain: "notify.example.org",
-          mailFrom: "bounce.notify.example.org",
+          domain: "notify.hc-fixture.org",
+          mailFrom: "bounce.notify.hc-fixture.org",
           ttl: 60,
           mx: ["10 mail.example.org"],
           dmarc: ["v=DMARC1; p=reject"],
@@ -1935,6 +1970,156 @@ test("M4f-06/07 | independent API and worker follow only contiguous signed appro
   );
   const receipt = await write.submitV2(sender, body, keyId);
   assert.deepEqual(await write.submitV2(sender, body, keyId), receipt);
+  // Exercise signed production gates with role-separated PostgreSQL and an
+  // in-memory transport. No secret, public DNS lookup or live call.
+  const { saveProviders, readProviders } =
+    await import("../src/staff/providers.js");
+  const { senderSlot, primaryPlan } =
+    await import("../src/delivery/directory.js");
+  const { messagingPin } = await import("../src/storage/catalog.js");
+  const { verifyBatch } = await import("../src/delivery/zoho/events.js");
+  const { signed: signEvent, envelope } = await import("./zoho-fixture.js");
+  const inbox = lab("INBOX"),
+    report = lab("REPORTS"),
+    jobs = lab("WORKER");
+  const reader = new Store(inbox, vault, Date.now, undefined, {
+    role: "intake",
+    epoch: 1,
+  });
+  const processing = new Store(jobs, vault, Date.now, undefined, {
+    role: "worker",
+    epoch: 1,
+  });
+  await processing.ready(peer);
+  await reader.ready(app);
+  const view = () => readProviders(report, operator, app, 7, false);
+  const save = async (config: ReturnType<typeof primaryPlan>) => {
+    const { revision, baseline } = await view();
+    return saveProviders(
+      operator,
+      app,
+      {
+        action: "providerSave",
+        config,
+        confirm: name,
+        reason: "LAB-5",
+        revision,
+        baseline,
+      },
+      actor,
+      randomUUID(),
+    );
+  };
+  const slot = senderSlot(app.messaging.senders[1]!);
+  const config: ReturnType<typeof primaryPlan> = {
+    primary: "primary",
+    zoho: { name: "EU", senders: [slot] },
+    overrides: [{ profile: "receipts", use: "zoho" }],
+  };
+  const { validateProviders } = await import("../src/staff/providers.js");
+  const limited = structuredClone(app);
+  limited.zoho!.approved.delivery = "test-only";
+  assert.ok(registry([limited]));
+  assert.throws(() => validateProviders(limited, config), { status: 422 });
+  assert.equal(validateProviders(limited, { ...config, overrides: [] }), false);
+  delete limited.deliveryTest;
+  assert.throws(() => registry([limited]), /fixed test/);
+  const { assertAllocations } = await import("../src/access/domains.js");
+  const other = structuredClone(app);
+  other.app = "second";
+  for (const x of [other, limited]) {
+    x.capacity!.application.monthlyMicros = 1000;
+    x.capacity!.application.concurrent = 10;
+    x.zoho!.provider = { ...x.zoho!.provider, second: 12 };
+  }
+  assert.throws(() => assertAllocations([other, limited]), /provider\/second/);
+  other.zoho!.accountPool = digest("another-account");
+  assert.doesNotThrow(() => assertAllocations([other, limited]));
+  await assert.rejects(save(config), { status: 423 });
+  await scoped(
+    platform,
+    app,
+    "select hm_lease(1,$1,clock_timestamp()+interval '60 seconds',true)",
+    [leaseRoute(app)],
+  );
+  await intakeHeartbeat(inbox, app, 1, true);
+  await intakeHeartbeat(inbox, app, 1, true, "zoho/" + messagingPin(app));
+  const { checkConnections } = await import("../src/delivery/connectivity.js");
+  const hosts: string[] = [];
+  const signal = new AbortController().signal;
+  const dial = async (host: string) => {
+    hosts.push(host);
+    return host.endsWith(".eu");
+  };
+  const noTest = structuredClone(peer);
+  delete noTest.deliveryTest;
+  await checkConnections(jobs, noTest, 1, signal, dial);
+  assert.deepEqual(hosts, []);
+  await checkConnections(jobs, peer, 2, signal, dial);
+  assert.equal((await view()).tlsAt, null);
+  hosts.length = 0;
+  await checkConnections(jobs, peer, 1, signal, dial);
+  const sample = await view();
+  assert.deepEqual(hosts, ["email.eu-north-1.amazonaws.com", "cpaas.zoho.eu"]);
+  assert.equal(sample.sesTls, false);
+  assert.equal(sample.zohoTls, true);
+  assert.ok(sample.tlsAt);
+  await processing.sweep(peer);
+  await save(config);
+  const probe = await write.submitV2(
+    sender,
+    { ...body, sender: { profile: "receipts" } },
+    randomToken(),
+  );
+  await save(primaryPlan());
+  const ack = "receipt_01";
+  const signedKey = Buffer.from(webhookKey);
+  const primary = {
+    features: new Sink().features,
+    async sendOnce() {
+      throw new Error("Wrong provider");
+    },
+    async reconcile() {
+      return { outcome: "unsupported" } as const;
+    },
+    async verifyAndNormalize() {
+      return { outcome: "invalid" } as const;
+    },
+  };
+  let calls = 0;
+  let evidence: ReturnType<typeof verifyBatch>;
+  const sent = await dispatch(
+    processing,
+    peer,
+    primary,
+    undefined,
+    probe.recipients[0]!.messageId,
+    (revision) => {
+      assert.equal(revision, 1);
+      return {
+        ...primary,
+        async sendOnce(mail) {
+          calls++;
+          const event = envelope(mail, "delivered", ack, app.zoho!.agent);
+          evidence = verifyBatch(signEvent(event, signedKey), app.zoho!, {
+            current: signedKey,
+          });
+          return { outcome: "accepted", receiptId: ack };
+        },
+      };
+    },
+  );
+  assert.ok(sent && evidence);
+  assert.equal(calls, 1);
+  await reader.zohoFeedback(app, evidence);
+  await reader.zohoFeedback(app, evidence);
+  const final = await view();
+  assert.equal(final.ready, true);
+  assert.equal(final.totals.find((x) => x.provider === "zoho")?.debit, "51");
+  assert.equal(final.totals.find((x) => x.provider === "zoho")?.delivered, 1);
+  assert.equal(final.totals.find((x) => x.provider === "ses")?.pending, 1);
+  await intakeHeartbeat(inbox, app, 1, false, "zoho/" + messagingPin(app));
+  await assert.rejects(save(config), { status: 423 });
   const metrics = new Observability("api", undefined, false);
   metrics.register(app);
   t.after(() => metrics.close());

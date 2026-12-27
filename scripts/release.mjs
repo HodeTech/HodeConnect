@@ -149,7 +149,7 @@ function examples(files) {
 }
 
 const migrations = Array.from(
-  { length: 14 },
+  { length: 15 },
   (_, i) => `db/${String(i + 1).padStart(3, "0")}.sql`,
 );
 const panelAssets = [
@@ -161,6 +161,7 @@ const panelAssets = [
   "staff/usage.js",
   "staff/studio.js",
   "staff/applications.js",
+  "staff/providers.js",
   "staff/style.css",
 ];
 const metadata = [
@@ -452,6 +453,7 @@ function rehearse(allowDirty) {
     "staff/usage.js",
     "staff/studio.js",
     "staff/applications.js",
+    "staff/providers.js",
     "dist/src/staff/main.js",
     "contracts/staff.openapi.json",
     "contracts/v2.openapi.json",
@@ -462,6 +464,7 @@ function rehearse(allowDirty) {
     "db/012.sql",
     "db/013.sql",
     "db/014.sql",
+    "db/015.sql",
     "db/reports.sql",
     "dist/src/main.js",
     "dist/src/api/http.js",

@@ -102,7 +102,12 @@ function runtimePermissions(role: Role): Record<string, Permissions> {
       ].join(" "),
     ],
     ...auxiliary(role, api, worker),
-    route: all ? ["*"] : [],
+    route: all
+      ? ["*"]
+      : api || worker
+        ? ["scope profile revision target plan"]
+        : [],
+    route_health: api || worker ? ["*"] : [],
     webhook: all
       ? ["*", "*", "", true]
       : inbox
@@ -198,6 +203,8 @@ const routines: Record<string, Role[]> = {
   "hm_rule_usage(jsonb,text,boolean,integer,text,text)": ["reports"],
   "hm_window()": ["worker"],
   "hm_prune_usage()": ["worker"],
+  "hm_record_tls(text,integer,text,boolean,boolean)": ["worker"],
+  "hm_prune_webhooks()": ["worker"],
   "hm_safety(text[],boolean)": ["intake"],
   "hm_resolve(text,text,text,timestamptz)": ["worker", "intake"],
   "hm_reserve(text,text,text,text,timestamptz,jsonb,jsonb,integer,bigint)": [

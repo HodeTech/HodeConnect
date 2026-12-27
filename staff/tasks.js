@@ -940,7 +940,10 @@ export function tasks(ui, view, user, navigate) {
         ),
         box(
           "facts",
-          fact(t("Rota", "Route"), c.head?.route ?? user.provider),
+          fact(
+            t("Temel bağlantı", "Base connection"),
+            c.head?.route ?? user.provider,
+          ),
           fact(
             t("Gönderici profilleri", "Sender profiles"),
             user.senders.join(", "),

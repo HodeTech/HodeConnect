@@ -4,6 +4,16 @@ import {
   compareRoutes,
   changeRoute,
 } from "./routes.js";
+import {
+  providers,
+  providerSave,
+  providerTest,
+  providerCheck,
+  readProviders,
+  saveProviders,
+} from "./providers.js";
+import { live, senderSlot, probeBody } from "../delivery/directory.js";
+import { rehearsal } from "../delivery/portability.js";
 import { providerPreview } from "../access/provider.js";
 import { z } from "zod";
 import type { Pool } from "pg";
@@ -57,6 +67,10 @@ export const command = z.discriminatedUnion("action", [
   simulation,
   routeCheck,
   routeChange,
+  providers,
+  providerSave,
+  providerTest,
+  providerCheck,
   z.strictObject({
     action: z.literal("quota"),
     rules,
@@ -155,9 +169,9 @@ export function trialAllowed(
 ) {
   return (
     !!app.messaging &&
-    app.environment === "development" &&
+    ((app.environment === "development" && app.route.type === "sink") ||
+      (live(app) && app.deliveryTest?.credential === digest(lib.token))) &&
     app.enabled &&
-    app.route.type === "sink" &&
     !!app.workload &&
     lib.workload === app.workload &&
     app.credentials.some(
@@ -266,6 +280,8 @@ export class Work {
           .filter(
             (x) =>
               x.scopes.length === 1 &&
+              (!this.app.deliveryTest ||
+                credentialId(this.app.deliveryTest.credential) !== x.id) &&
               !x.revoked &&
               !status.peers.some((peer) => peer.key === x.id && peer.revoked) &&
               Date.parse(x.expiresAt) > Date.now(),
@@ -307,6 +323,7 @@ export class Work {
     return (
       this.app.environment === "development" &&
       this.app.route.type === "sink" &&
+      !this.app.deliveryTest &&
       this.ready(this.studio?.trial, "messages.write")
     );
   }
@@ -384,11 +401,68 @@ export class Work {
     if (!actor || c.confirm !== s) throw new Denied();
     return applyRules(this.operator, s, actor, c.revision, c.rules, operation);
   }
+  private canProbe() {
+    const token = this.studio?.trial;
+    return (
+      this.ready(token, "messages.write") &&
+      (rehearsal(this.app) || live(this.app)) &&
+      !!token &&
+      this.app.deliveryTest?.credential === digest(token)
+    );
+  }
+  private async providerProbe(
+    c: Extract<Command, { action: "providerTest" | "providerCheck" }>,
+    operation?: string,
+  ) {
+    const sender = this.app.messaging?.senders.find(
+      (s) => senderSlot(s) === c.slot,
+    );
+    const send = c.action === "providerTest";
+    if (
+      !sender ||
+      !this.canProbe() ||
+      (send && (!operation || c.confirm !== scope(this.app)))
+    )
+      throw new Denied();
+    const response = await (this.studio?.trialCall ?? this.call)(
+      send ? "/v2/messages" : "/v2/messages/validate",
+      {
+        method: "POST",
+        signal: AbortSignal.timeout(5000),
+        redirect: "error",
+        headers: {
+          authorization: "Bearer " + this.studio!.trial!,
+          "x-hodeconnect-expected-scope": scope(this.app),
+          "content-type": "application/json",
+          ...(send && operation && { "idempotency-key": operation }),
+        },
+        body: JSON.stringify(
+          probeBody(this.app, sender, c.revision, c.expiresAt, c.alternate),
+        ),
+      },
+    );
+    if (!response.ok) throw new Denied(response.status, "provider");
+    return response.json();
+  }
   async run(c: Command, role: string, actor?: string, operation?: string) {
     const s = scope(this.app);
     const member = staffRole.safeParse(role);
     if (!member.success || !permitted(member.data, c.action, s))
       throw new Denied();
+    if (c.action === "providers")
+      return readProviders(
+        this.data,
+        this.operator,
+        this.app,
+        c.days,
+        this.canProbe(),
+      );
+    if (c.action === "providerSave") {
+      if (!actor || !operation) throw new Denied();
+      return saveProviders(this.operator, this.app, c, actor, operation);
+    }
+    if (c.action === "providerTest" || c.action === "providerCheck")
+      return this.providerProbe(c, operation);
     if (c.action === "routeCheck")
       return compareRoutes(this.data, this.app, c.profile, this.operator);
     if (c.action === "routeChange") {
@@ -427,6 +501,10 @@ export class Work {
       Command,
       {
         action:
+          | "providers"
+          | "providerSave"
+          | "providerTest"
+          | "providerCheck"
           | "routeCheck"
           | "routeChange"
           | "usage"

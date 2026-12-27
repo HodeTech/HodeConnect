@@ -2,6 +2,8 @@
 
 Uygulamalar e-posta işlemleri için yalnız **REST v2** kullanır. Başlangıç noktası [uygulama standardı](product.md), makinece okunabilir kaynak [OpenAPI 3.1](../../contracts/v2.openapi.json) dosyasıdır. Tüm örnekler sentetiktir.
 
+**Sağlayıcı geçişi.** [Yönetici](../runbooks/staff.md#profil-rotasını-karşılaştırma) uygulama, profil veya profil içindeki gönderici adresi için rotayı değiştirebilir. İstemci aynı uç noktayı, kimliği, göndericiyi, gövdeyi ve aynı iş için aynı tekilleştirme anahtarını kullanır. Sağlayıcı alanı eklemeyin. Değişiklikten önce kabul edilen iletiler özgün bağlantıda izlenir. Durdurma veya belirsizlikte [hata ve tekrar kurallarını](v2.md) uygulayın. Yeni anahtar üretmeyin ve aynı işi doğrudan başka sağlayıcıya göndermeyin.
+
 **İlk kontrol.** [Sentetik demoyu](email.md#yerel-prova) gerçek kimlik almadan çalıştırabilirsiniz. Ürünü bağlarken [örnek keşif yanıtını](network.md#örnek-yazıcı-yanıtı) kendi kapsamınızla karşılaştırın. İşlem başına gereken hakları [yetki tablosunda](v2.md#işlem-ve-yetki) bulabilirsiniz. Yönetim panelinde uygulama kaydı bulunması ürün erişiminin açıldığını göstermez.
 
 **Sorumluluklar.** Uygulama kime, hangi gerekçeyle, hangi içerikle ve ne zaman gönderileceğini belirler. Alıcı izni, kişiselleştirme, tutarlar, bağlantıların doğruluğu, kodların geçerliliği ve iş akışı uygulamaya aittir. HodeConnect erişim ve gönderici yetkisini denetler, gönderimi takip eder ve kanıtlanan sonucu bildirir. Yeni bir iş olayı için platform koduna ürün kuralı eklemeyin. [Karar ve test sahipliği](product.md#karar-ve-test-sahipliği) doğrudan içerik ve yönetilen şablon için geçerlidir.

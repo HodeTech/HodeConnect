@@ -46,8 +46,10 @@ async function setup(
   copies = false,
   sharedSafety = false,
 ) {
+  const writer = digest(randomToken());
   const app = registry([
     {
+      deliveryTest: { recipient: "probe@example.org", credential: writer },
       organization: "p-" + digest(t.name).slice(0, 12),
       project: "lab",
       app: id,
@@ -74,8 +76,9 @@ async function setup(
       credentials: [
         ["messages.write", "messages.read", "messages.cancel", "events.read"],
         ["templates.manage"],
-      ].map((scopes) => ({
-        sha256: digest(randomToken()),
+        ["messages.write"],
+      ].map((scopes, i) => ({
+        sha256: i === 2 ? writer : digest(randomToken()),
         apiVersion: 2,
         scopes,
         expiresAt: "2090-01-01T00:00:00Z",
@@ -466,6 +469,11 @@ test("M5-03 | replay survives registry refresh while stale staff cannot release 
   assert.ok((await a.check()).outdated);
   const updated = await compareRoutes(reports, next, "receipts", operator);
   assert.ok(updated.stale && !updated.outdated);
+  const upgrade = await readProviders(reports, operator, next, 7, true);
+  assert.equal(upgrade.stale, true);
+  assert.deepEqual(upgrade.config.overrides, [
+    { profile: "receipts", use: "hold" },
+  ]);
   assert.deepEqual(await a.change("zoho-test", before, op, next), {
     revision: 1,
   });
@@ -639,4 +647,215 @@ test("M5-01 | the sample also enforces the MIME limit before approving the route
     },
   ])[0]!;
   assert.equal(await probeRoute(oversized, "receipts", 1), null);
+});
+
+import {
+  readProviders,
+  saveProviders,
+  providerSave,
+} from "../src/staff/providers.js";
+import {
+  primaryPlan,
+  probeBody,
+  senderSlot,
+  type Configuration,
+} from "../src/delivery/directory.js";
+import { responseFor } from "./staff-wire.js";
+function management(a: Awaited<ReturnType<typeof setup>>) {
+  const actor = randomUUID();
+  const read = () => readProviders(reports, operator, a.app, 7, true);
+  const save = async (
+    config: Configuration,
+    prior?: Awaited<ReturnType<typeof read>>,
+    id = randomUUID(),
+  ) => {
+    const { baseline, revision } = prior ?? (await read());
+    const cmd = providerSave.parse({
+      action: "providerSave",
+      config,
+      reason: "OPS-5",
+      revision,
+      baseline,
+      confirm: scope(a.app),
+    });
+    return saveProviders(operator, a.app, cmd, actor, id);
+  };
+  const list = a.app.messaging!.senders.map(senderSlot);
+  const plan: Configuration = {
+    primary: "zoho",
+    zoho: { name: "EU", senders: list },
+    overrides: [],
+  };
+  return { read, save, plan, list };
+}
+test("M5-03 | app default, profile, address, inheritance, roll back and isolated costs", async (t) => {
+  const a = await setup(t),
+    b = await setup(t, "b");
+  const { read, save, plan, list } = management(a);
+  const old = await read(),
+    id = randomUUID();
+  assert.ok(responseFor("providers")(old));
+  assert.equal(old.synthetic, true);
+  assert.equal(permitted("operations", "providerSave", scope(a.app)), false);
+  assert.equal(
+    permitted("admin", "providerSave", "org/project/app/production"),
+    true,
+  );
+  const key = randomToken(),
+    first = await a.submit(request, key);
+  assert.deepEqual(await save(plan, old, id), { revision: 1 });
+  assert.deepEqual(await save(plan, old, id), { revision: 1 });
+  await assert.rejects(save(primaryPlan(), old, id), { status: 409 });
+  await assert.rejects(save(plan, old), { status: 409 });
+  await assert.rejects(management(b).save(plan, old), { status: 409 });
+  assert.equal(await a.submit(request, key), first);
+  const secondJob = await a.submit();
+  const changes: Configuration = {
+    ...plan,
+    overrides: [{ profile: "receipts", use: "primary" }],
+  };
+  await save(changes);
+  const third = await a.submit();
+  const exception: Configuration = {
+    ...plan,
+    overrides: [
+      ...changes.overrides,
+      { profile: "receipts", slot: list[0]!, use: "zoho" },
+    ],
+  };
+  await save(exception);
+  const fourth = await a.submit();
+  const check = await read();
+  assert.deepEqual(check.previous, changes);
+  await save(check.previous!);
+  await assert.rejects(a.change("hold"), { status: 409 });
+  for (const job of [first, secondJob, third, fourth]) await a.deliver(job);
+  const written = await read();
+  assert.deepEqual(
+    written.totals.map((x) => [x.provider, x.accepted, x.delivered]),
+    [
+      ["sink", 2, 2],
+      ["zoho-test", 2, 2],
+    ],
+  );
+  assert.ok(written.totals.every((x) => x.held === "0" && Number(x.debit) > 0));
+  assert.equal((await management(b).read()).revision, 0);
+  assert.ok(responseFor("providers")(written));
+});
+test("M5-03 | invalid account, unsafe overrides, missing sender, race and held jobs", async (t) => {
+  const a = await setup(t);
+  const { read, save, plan, list } = management(a);
+  for (const bad of [
+    { ...plan, zoho: null },
+    { ...plan, zoho: { name: "Agent", senders: [list[1]!] } },
+    {
+      ...plan,
+      overrides: [{ profile: "other", slot: list[0]!, use: "hold" as const }],
+    },
+    { ...plan, overrides: Array(2).fill({ profile: "other", use: "primary" }) },
+  ])
+    await assert.rejects(save(bad), { status: 422 });
+  const start = await read();
+  const race = await Promise.allSettled([save(plan, start), save(plan, start)]);
+  assert.equal(race.filter((x) => x.status === "fulfilled").length, 1);
+  const waiting = await a.submit(),
+    active = await a.claim(await a.submit());
+  await save({
+    ...plan,
+    overrides: [{ profile: "receipts", slot: list[0]!, use: "hold" }],
+  });
+  await assert.rejects(a.submit(), { status: 503 });
+  await assert.rejects(a.store.fence(a.app, active.attemptId), { status: 503 });
+  await a.store.releaseUnsent(a.app, active.attemptId);
+  assert.equal(await a.store.claim(a.app, undefined, waiting), undefined);
+  await a.deliver(await a.submit({ ...request, sender: { profile: "other" } }));
+  await save(primaryPlan());
+  await a.deliver(waiting);
+  const locked = await setup(t, "locked", true);
+  await assert.rejects(management(locked).save(management(locked).plan), {
+    status: 422,
+  });
+});
+test("M5-03 | delivery test uses the selected revision and a fixed, idempotent envelope", async (t) => {
+  const a = await setup(t);
+  const { read, save, plan } = management(a);
+  const writer = { app: a.app, key: a.app.credentials[2]! };
+  const submit = async (body: unknown, key = randomToken()) =>
+    (await a.store.submitV2(writer, body, key)).recipients[0]!.messageId;
+  const initial = probeBody(
+    a.app,
+    a.app.messaging!.senders[0]!,
+    0,
+    new Date(Date.now() + 300000).toISOString().slice(0, 19) + "Z",
+  );
+  await a.deliver(await submit(initial));
+  await assert.rejects(
+    submit({ ...initial, to: [{ address: "other@example.org" }] }),
+    { status: 403 },
+  );
+  await assert.rejects(submit({ ...initial, content }), { status: 403 });
+  await save(plan);
+  const probe = probeBody(
+    a.app,
+    a.app.messaging!.senders[0]!,
+    1,
+    new Date(Date.now() + 300000).toISOString().slice(0, 19) + "Z",
+  );
+  const key = randomToken(),
+    id = await submit(probe, key);
+  await a.deliver(id);
+  await save(primaryPlan());
+  assert.equal(await submit(probe, key), id);
+  await assert.rejects(submit(probe), { status: 403 });
+  await a.submit(probe); // A product reference never grants probe status.
+  await save({ ...plan, primary: "primary" });
+  const alternate = probeBody(
+    a.app,
+    a.app.messaging!.senders[0]!,
+    3,
+    initial.expiresAt,
+    true,
+  );
+  const id2 = await submit(alternate);
+  const normal = await a.submit(alternate);
+  await a.deliver(id2);
+  await a.deliver(normal);
+  await save({ ...plan, primary: "hold" });
+  await assert.rejects(
+    submit(
+      probeBody(
+        a.app,
+        a.app.messaging!.senders[0]!,
+        4,
+        initial.expiresAt,
+        true,
+      ),
+    ),
+    { status: 503 },
+  );
+  const view = await read();
+  assert.equal(view.tests.length, 3);
+  assert.equal(view.tests.find((x) => x.id === id2)?.provider, "zoho-test");
+  assert.equal(view.totals.find((x) => x.provider === "sink")?.delivered, 2);
+  assert.ok(view.tests.some((x) => x.id === id));
+  assert.equal(view.tests[0]?.state, "delivered");
+  assert.equal(view.tests.find((x) => x.id === id)?.provider, "zoho-test");
+  assert.ok(!JSON.stringify(view).includes("probe@example.org"));
+});
+
+test("M5-03 | late evidence on a managed account blocks new handoffs, not rollback", async (t) => {
+  const a = await setup(t);
+  const { save, plan } = management(a);
+  await save(plan);
+  const id = await a.submit(),
+    waiting = await a.submit();
+  const first = await a.claim(id);
+  await a.store.settle(a.app, first, { outcome: "unknown", reason: "timeout" });
+  a.advance(121000);
+  await assert.rejects(a.submit(), { status: 503 });
+  await save(primaryPlan());
+  assert.equal(await a.store.claim(a.app, undefined, waiting), undefined);
+  await a.deliver(await a.submit());
+  await a.receive(envelope(first, "delivered", "after-switch", a.agent));
+  await a.deliver(waiting);
 });
