@@ -1972,7 +1972,106 @@
                       "type": "integer",
                       "minimum": 1
                     }
-                  }
+                  },
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 400
+                        },
+                        "code": {
+                          "enum": [
+                            "bad_request"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 403
+                        },
+                        "code": {
+                          "enum": [
+                            "forbidden"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 404
+                        },
+                        "code": {
+                          "enum": [
+                            "missing"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 409
+                        },
+                        "code": {
+                          "enum": [
+                            "conflict",
+                            "cancelled",
+                            "contract_changed",
+                            "too_late"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 413
+                        },
+                        "code": {
+                          "enum": [
+                            "oversized"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 422
+                        },
+                        "code": {
+                          "enum": [
+                            "invalid_message",
+                            "invalid_asset",
+                            "asset_unavailable",
+                            "template_unavailable",
+                            "sender_unavailable",
+                            "locale_unavailable",
+                            "quota_request_too_large"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": 429
+                        },
+                        "code": {
+                          "enum": [
+                            "quota_exceeded",
+                            "throttled"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "retryAfter"
+                      ]
+                    }
+                  ]
                 }
               ]
             },
@@ -3285,7 +3384,7 @@
     "/v2/submissions/batch": {
       "post": {
         "operationId": "batch",
-        "description": "Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın. Gereken yetki: messages.write.",
+        "description": "Yazıcıda batch: true izni gerekir. Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın. Gereken yetki: messages.write.",
         "parameters": [
           {
             "name": "X-HodeConnect-Expected-Scope",
@@ -3415,7 +3514,7 @@
         },
         "summary": "Bağımsız mesajlar gönder",
         "x-hodeconnect-console": {
-          "hint": "Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
+          "hint": "Yazıcıda batch: true izni gerekir. Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
           "permission": "messages.write",
           "fields": {
             "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"

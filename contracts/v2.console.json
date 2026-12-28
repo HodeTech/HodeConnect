@@ -493,9 +493,9 @@
     },
     "batch": {
       "summary": "Bağımsız mesajlar gönder",
-      "description": "Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
+      "description": "Yazıcıda batch: true izni gerekir. Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
       "x-hodeconnect-console": {
-        "hint": "Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
+        "hint": "Yazıcıda batch: true izni gerekir. Her öğeye ayrı bir anahtar verin. 200 yanıtında her sonucu sıra numarasıyla kontrol edin. Yanıt kaybında her anahtarı ayrı sorgulayın. Gövdeyi değiştirirken yeni bir iş için yeni anahtar kullanın.",
         "permission": "messages.write",
         "fields": {
           "X-HodeConnect-Expected-Scope": "Kurulumun tam kapsamı"

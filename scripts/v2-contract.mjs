@@ -542,6 +542,26 @@ const itemError = object(
   },
   { field: str, retryAfter: number },
 );
+itemError.oneOf = Object.entries({
+  400: ["bad_request"],
+  403: ["forbidden"],
+  404: ["missing"],
+  409: ["conflict", "cancelled", "contract_changed", "too_late"],
+  413: ["oversized"],
+  422: [
+    "invalid_message",
+    "invalid_asset",
+    "asset_unavailable",
+    "template_unavailable",
+    "sender_unavailable",
+    "locale_unavailable",
+    "quota_request_too_large",
+  ],
+  429: ["quota_exceeded", "throttled"],
+}).map(([status, codes]) => ({
+  properties: { status: { const: Number(status) }, code: { enum: codes } },
+  ...(status === "429" && { required: ["retryAfter"] }),
+}));
 data.components.schemas.BatchResponse = object({
   results: {
     ...array({

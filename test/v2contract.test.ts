@@ -429,3 +429,43 @@ test("M4f-08/10/11 | optional discovery and independent evidence reads preserve 
     await assert.rejects(v2.delivery(message.id), invalid);
   }
 });
+
+test("M6-03 | a batch cannot alias receipts or recipients across items", async (t) => {
+  const accepted = { index: 0, status: 202, receipt };
+  const failed = { index: 1, status: 422, field: "/", code: "invalid_message" };
+  let results: unknown[] = [accepted, failed];
+  const v2 = await listen(
+    t,
+    createServer((req, res) => {
+      req.resume();
+      res.end(JSON.stringify({ results }));
+    }),
+  );
+  const body = JSON.stringify({
+    items: [
+      { key, message: input },
+      { key: key + "2", message: input },
+    ],
+  });
+  assert.deepEqual((await v2.batch(body)).results, results);
+  for (const invalid of [
+    [accepted],
+    [failed, accepted],
+    [accepted, { ...accepted, index: 1 }],
+    [
+      accepted,
+      {
+        index: 1,
+        status: 202,
+        receipt: { ...receipt, id: "sub_" + "c".repeat(24) },
+      },
+    ],
+    [accepted, { ...failed, field: "/template/variables/private" }],
+    [accepted, { ...failed, status: 429, code: "quota_exceeded" }],
+    [accepted, { ...failed, status: 403, code: "quota_exceeded" }],
+    [accepted, { ...failed, unexpected: true }],
+  ]) {
+    results = invalid;
+    await assert.rejects(v2.batch(body), { code: "unconfirmed" });
+  }
+});

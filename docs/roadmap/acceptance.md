@@ -606,4 +606,4 @@ Her deneyde sürümü, ortamı, bağımsız iki kapsamı, veri kümesini, gözle
 
 ## M6 yerel doğrulama
 
-28 Aralık 2026 · Codex · M6-01, M6-02, M6-03, M6-06 · T105–107 ve T109. [Adım 1](phases/06-service-mail/implementation.md) iki bağımsız kapsam, ürün verisinden bağımsız içerik, kısa ömür, çakışma, kota, iptal ve kayıp makbuzu sınar. [API konsolu](../integrations/batch.md) yerel prova içindir. M4 üretim kabulü açık.
+28 Aralık 2026 · Codex · M6-01, M6-02, M6-03, M6-06 · T105–107 ve T109. [Adım 1](phases/06-service-mail/implementation.md) iki bağımsız kapsam, ürün verisinden bağımsız içerik, kısa ömür, çakışma, kota, iptal ve kayıp makbuzu sınar. [API konsolu](../integrations/batch.md) yerel prova içindir. [Kesintili yazım ve tekrar](phases/06-service-mail/implementation.md#adım-1-inceleme) T107 için denendi. M4 üretim kabulü açık.

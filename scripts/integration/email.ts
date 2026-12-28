@@ -120,6 +120,7 @@ const staticFields = new Set([
   "forms",
 ]);
 function safeField(field: string) {
+  if (field === "/") return true;
   if (!field.startsWith("/"))
     return /^(channel|sender|replyTo|to|template|sendAt|expiresAt|reference|labels|after)$/.test(
       field,
@@ -525,25 +526,49 @@ type BatchResult =
       field?: string;
       retryAfter?: number;
     };
+const itemCodes: Record<number, readonly string[]> = {
+  400: ["bad_request"],
+  403: ["forbidden"],
+  404: ["missing"],
+  409: ["conflict", "cancelled", "contract_changed", "too_late"],
+  413: ["oversized"],
+  422: [
+    "invalid_message",
+    "invalid_asset",
+    "asset_unavailable",
+    "template_unavailable",
+    "sender_unavailable",
+    "locale_unavailable",
+    "quota_request_too_large",
+  ],
+  429: ["quota_exceeded", "throttled"],
+};
 function validBatch(results: BatchResult[], items: { message: Expected }[]) {
   if (!Array.isArray(results) || results.length !== items.length) return false;
   const receipts = new Set<string>();
+  const messages = new Set<string>();
   return results.every((r, i) => {
     if (r.index !== i) return false;
     if (r.status === 202) {
       if (
-        "code" in r ||
+        Object.keys(r).length !== 3 ||
         !isReceipt(r.receipt, items[i]!.message) ||
         receipts.has(r.receipt.id)
       )
         return false;
+      for (const recipient of r.receipt.recipients) {
+        if (messages.has(recipient.messageId)) return false;
+        messages.add(recipient.messageId);
+      }
       receipts.add(r.receipt.id);
       return true;
     }
     return (
-      !("receipt" in r) &&
-      [400, 403, 404, 409, 413, 422, 429].includes(r.status) &&
-      new MailError(r.status, r).code !== "unconfirmed" &&
+      Object.keys(r).every((k) =>
+        ["index", "status", "code", "field", "retryAfter"].includes(k),
+      ) &&
+      typeof r.status === "number" &&
+      !!itemCodes[r.status]?.includes(r.code) &&
       (r.field === undefined || safeField(r.field)) &&
       (r.retryAfter === undefined ? r.status !== 429 : positive(r.retryAfter))
     );
@@ -616,7 +641,7 @@ function v2Client(
           (x) =>
             x.scope === scope &&
             (x.batch === null ||
-              (positive(x.batch.maxItems) && positive(x.batch.maxBytes))),
+              (x.batch.maxItems === 8 && x.batch.maxBytes === 32768)),
           "GET",
           undefined,
           undefined,

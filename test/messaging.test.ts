@@ -1995,6 +1995,18 @@ test("M6-03 | independent receipts share the single-intent lock, quota and cance
     404,
   );
   assert.equal((await (await a.call("/v2/events")).json()).items.length, 2);
+  const mixed = await client.batch(
+    JSON.stringify({
+      items: [
+        first,
+        { key: randomToken(), message: { ...msg, unexpected: true } },
+      ],
+    }),
+  );
+  assert.deepEqual(mixed.results, [
+    { index: 0, status: 202, receipt: one },
+    { index: 1, status: 422, code: "invalid_message", field: "/" },
+  ]);
   const changed = await client.batch(
     JSON.stringify({
       items: [{ ...first, message: { ...msg, reference: "new" } }],
@@ -2135,9 +2147,25 @@ test("M6-06 | two domains reconcile cancellation before admission and during a s
     );
     assert.deepEqual(await store.submitV2(caller, body, during), receipt);
     assert.equal(await store.claim(a.app), undefined);
+    await store.feedback(a.app, {
+      kind: "delivered",
+      eventKey: randomToken(),
+      receiptId: randomToken(),
+      attemptId: job.attemptId,
+      destination: job.to.address,
+      occurredAt: new Date(now).toISOString(),
+    });
+    assert.equal(
+      (await store.get(caller, receipt.recipients[0].messageId)).state,
+      "delivered",
+    );
     const next = await store.submitV2(
       caller,
-      { ...msg, reference: domain + "_changed" },
+      {
+        ...msg,
+        content: { subject: "Update", text: domain + " update" },
+        reference: domain + "_changed",
+      },
       randomToken(),
     );
     assert.notEqual(next.id, receipt.id);
@@ -2190,5 +2218,149 @@ test("M6-03 | bounded independent admissions preserve single request progress", 
   console.log(
     "M6 sample",
     JSON.stringify({ ...sample, rssDelta: peak - memory }),
+  );
+});
+
+test("M6-03 | a cancelled file item is not dispatched and an expired file cannot be reused", async (t) => {
+  const a = await setup(t);
+  a.app.messaging!.assets = true;
+  a.app.messaging!.revision++;
+  a.app.credentials[0]!.batch = true;
+  await a.store.ready(a.app);
+  const file = {
+    name: "example.pdf",
+    type: "application/pdf",
+    data: Buffer.from("%PDF-1.4\n%%EOF").toString("base64"),
+    expiresAt: new Date(Date.now() + 7200000).toISOString(),
+  };
+  const { assetId } = await (await a.call("/v2/assets", file)).json();
+  assert.equal(
+    (await inspect(pool, a.app, vault, async () => true)).state,
+    "ready",
+  );
+  const key = randomToken();
+  const attached = { ...msg, attachments: [{ assetId }] };
+  const response = await a.call(batchPath, {
+    items: [
+      { key, message: attached },
+      {
+        key: randomToken(),
+        message: {
+          ...attached,
+          expiresAt:
+            new Date(Date.now() + 10800000).toISOString().split(".")[0] + "Z",
+        },
+      },
+    ],
+  });
+  const results = (await response.json()).results;
+  assert.deepEqual(
+    results.map((r: { status: number }) => r.status),
+    [202, 422],
+  );
+  assert.equal(results[1].code, "asset_unavailable");
+  assert.equal(
+    (await (await a.call("/v2/submissions/cancel", { key })).json()).results[0]
+      .state,
+    "cancelled",
+  );
+  assert.equal(await dispatch(a.store, a.app, new Sink()), false);
+});
+
+test("M6-03 | interruption after commit preserves the prefix and bills once after recovery", async (t) => {
+  const { app, store, call } = await setup(t);
+  app.credentials[0]!.batch = true;
+  const start = new Date(Date.now() - 60000).toISOString();
+  const items = Array.from({ length: 3 }, () => ({
+    key: randomToken(),
+    message: msg,
+  }));
+  const submit = store.submitV2.bind(store);
+  const fault = t.mock.method(
+    store,
+    "submitV2",
+    async (...args: Parameters<Store["submitV2"]>) => {
+      const receipt = await submit(...args);
+      if (args[2] === items[1]!.key) throw new Error("response lost");
+      return receipt;
+    },
+  );
+  assert.equal((await call(batchPath, { items })).status, 503);
+  fault.mock.restore();
+  const prefix = [];
+  for (const { key } of items) {
+    const res = await call("/v2/submissions/lookup", { key });
+    assert.equal(res.status, prefix.length === 2 ? 404 : 200);
+    prefix.push(await res.json());
+  }
+  const { results } = await (await call(batchPath, { items })).json();
+  assert.deepEqual(
+    results.map((x: { status: number }) => x.status),
+    [202, 202, 202],
+  );
+  assert.deepEqual(
+    results.slice(0, 2).map((x: { receipt: unknown }) => x.receipt),
+    prefix.slice(0, 2),
+  );
+  for (const _item of items) assert.ok(await dispatch(store, app, new Sink()));
+  assert.equal(await dispatch(store, app, new Sink()), false);
+  const reports = new Pool({ connectionString: process.env.HC_REPORTS_DB! });
+  t.after(() => reports.end());
+  const report = await usage(
+    reports,
+    scope(app),
+    {
+      action: "usage",
+      basis: "sent",
+      start,
+      end: new Date(Date.now() + 1000).toISOString(),
+      zone: "UTC",
+      interval: "day",
+    },
+    "admin",
+  );
+  assert.ok(report);
+  assert.deepEqual(
+    [report.total.intents, report.total.sent, report.total.attempts],
+    [3, 3, 3],
+  );
+});
+
+test("M6-03 | maximum fanout does not lock out a competing single admission and claim", async (t) => {
+  const a = await setup(t);
+  a.app.credentials[0]!.batch = true;
+  const message = {
+    ...msg,
+    to: Array.from({ length: 128 }, (_, i) => ({
+      address: "r" + i + "@example.org",
+    })),
+  };
+  const items = Array.from({ length: 8 }, () => ({
+    key: randomToken(),
+    message,
+  }));
+  const bytes = Buffer.byteLength(JSON.stringify({ items }));
+  const start = performance.now(),
+    rss = process.memoryUsage().rss;
+  const batch = a.call(batchPath, { items });
+  const single = await (await a.call(path, msg, randomToken())).json();
+  const admitted = performance.now();
+  const id = single.recipients[0].messageId;
+  assert.ok(await dispatch(a.store, a.app, new Sink(), undefined, id));
+  const claimed = performance.now();
+  const res = await batch;
+  assert.equal(res.status, 200);
+  const { results } = await res.json();
+  assert.equal(results.length, 8);
+  for (const r of results) assert.equal(r.receipt.recipients.length, 128);
+  console.log(
+    "M6 fanout",
+    JSON.stringify({
+      bytes,
+      single: Math.round(admitted - start),
+      targetedDispatch: Math.round(claimed - admitted),
+      total: Math.round(performance.now() - start),
+      rssDelta: process.memoryUsage().rss - rss,
+    }),
   );
 });

@@ -1291,6 +1291,9 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
     /Binding mismatch/,
   );
   assert.throws(() => check(pinned, now - 2000), /Binding mismatch/);
+  current.batch = true;
+  assert.throws(() => check(pinned, now), /Binding mismatch/);
+  delete current.batch;
   assert.equal(check(pinned, now).root, pinned);
 
   assert.throws(() => load(proof(1, latest, overlap)), /Invalid overlap/);

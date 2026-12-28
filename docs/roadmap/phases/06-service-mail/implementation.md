@@ -19,4 +19,10 @@
 
 **Ölçüm.** T107 için sekiz turda 31.187 baytlık sekiz öğeyi ardışık işlemlerle kabul ettik. İki çalışmada tekil HTTP tamamlanma süresi 5–7 ms, eşzamanlı tekil 8–12 ms, iki yanıtın da tamamlanması 32–51 ms. Tur sonları arasındaki en yüksek süreç RSS artışı 4.538.368 bayt. Bu örnek anlık bellek tepesini veya üretim gecikmesini ölçmez. 32 KiB sınırını artırmadan sekiz öğeyi teknik başlangıç sınırı seçtik. Daha yüksek sınırdan önce hedef yükte kuyruk ve işçi gecikmesini ölçün. Yeniden çalıştırmak için `pnpm test` çıktısında `M6 sample` satırını kullanın.
 
-**Dönüş.** Yük veya öğe hata oranı artarsa toplu yetkiyi kaldırın. Kayıp sonuçlarda her öğeyi özgün anahtarıyla sorgulayın. [Tekil gönderim ve iptal](../../../integrations/operations.md) çalışmaya devam eder. Ürünlerin yeni sözleşme özetini sabitlemesi, bağımsız CI ve üretim kabulü açık.
+**Dönüş.** Yük veya öğe hata oranı artarsa [imzalı kurulum](../../../runbooks/product-release.md) üzerinden toplu yetkiyi kaldırın. Kayıp sonuçlarda her öğeyi özgün anahtarıyla sorgulayın. [Tekil gönderim ve iptal](../../../integrations/operations.md) çalışmaya devam eder. Ürünlerin yeni sözleşme özetini sabitlemesi, bağımsız CI ve üretim kabulü açık.
+
+### Adım 1 inceleme
+
+İki bağımsız inceleme sonrası istemci kök alan hatasında başarılı sonuçları korur ve öğeler arası yinelenen mesaj kimliğini reddeder. Konsol kayıp yanıtta anahtarları korumayı önerir ve bütün öğelere dönüş sağlar. İzin değişikliğinde imzalı eşleme yenilenir. İkinci yazımdan hemen sonra kesilen üç öğeli istekte ilk iki anahtar bulundu, üçüncüsü yoktu. Aynı anahtarlarla tekrar sonrası [kullanım](../../../../test/messaging.test.ts) üç ayrı niyet, üç deneme ve üç gönderim gösterdi. T109 artık belirsiz sonucu teslimatla uzlaştırdıktan sonra ayrı içerik açar. Dosyalı işin iptali ve dosyanın geçerlilik penceresi ayrıca sınandı.
+
+Tek bir 31.995 baytlık 8 × 128 alıcı denemesinde eşzamanlı tekil kabul 76 ms, ardından hedefli sentetik işçi çağrısı 215 ms, tüm deney 534 ms, RSS farkı 4.669.440 bayt. Hedefli çağrı kuyrukta sıradan tarama süresini ölçmez. 334 test ve [kota alarmı](../../../../observability/prometheus/rules.test.yml) geçti.

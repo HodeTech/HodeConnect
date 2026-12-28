@@ -45,7 +45,7 @@ groups:
       - record: hodeconnect:scope_restricted:max
         expr: max without (instance,job,role) (hodeconnect_scope_restricted and on (job,instance,service_id) hodeconnect:snapshot:fresh)
       - record: hodeconnect:rejected:increase5m
-        expr: sum by (reason) (increase(hodeconnect_http_requests_total{status="429",reason=~"quota|throttled"}[5m]))
+        expr: sum by (reason) (increase(hodeconnect_http_requests_total{status="429",reason=~"quota|throttled"}[5m]) or label_replace(increase(hodeconnect_batch_items_total{status="429"}[5m]), "reason", "quota", "status", "429"))
       - record: hodeconnect:eligible:increase5m
         expr: sum by (operation) (increase(hodeconnect_http_requests_total{operation!="other",reason!="paused",status=~"2..|5.."}[5m]))
       - record: hodeconnect:burn:ratio5m

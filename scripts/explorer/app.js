@@ -32,6 +32,8 @@ const history = [];
 const drafts = new Map();
 const requestHint = () => "JSON · Yalnızca örnek veri kullan";
 const bodyLimit = () => (active?.id === "library" ? 544 : 32);
+const uncertainBatch =
+  "Sonuç belirsiz. Sayfayı kapatmadan önce gövdeyi ve anahtarları koruyun. Her anahtarı ayrı sorgulayın.";
 const submission = () => active.id === "submit";
 const hasBody = () => !!active?.requestBody;
 const events = () => active.id === "events";
@@ -409,6 +411,8 @@ function showError(status, data, headers) {
           ? "Gönderimin sonucu bilinmiyor. Bağlantıyı kontrol et ve aynı anahtar ve gövdeyle tekrar dene."
           : "Yanıt alınamadı. Bağlantıyı kontrol edip aynı isteği tekrar dene.";
   }
+  if (active.id === "batch" && (status >= 500 || status === 401))
+    help = uncertainBatch;
   if (status < 400) return warn();
   let message = help ?? "İstek tamamlanamadı.";
   if (data.code) message += " · " + data.code;
@@ -460,6 +464,7 @@ function show(entry) {
           () => {
             el("actions").replaceChildren();
             messageActions(result.receipt);
+            action("Tüm öğelere dön", () => show(entry));
           },
         );
       else
@@ -693,7 +698,8 @@ async function sendRequest(followup) {
     history.unshift({ op: active.id, status: response.status, at: Date.now() });
     history.length = Math.min(history.length, 6);
     displayHistory();
-    if (response.status === 401) disconnect();
+    if (response.status === 401)
+      disconnect(active.id === "batch" ? uncertainBatch : undefined);
     else if (connected) signalConnection(response.status !== 502);
     if (response.ok && matchMedia("(max-width:760px)").matches)
       el(active.id === "templates" ? "forTemplates" : "result")
@@ -705,9 +711,11 @@ async function sendRequest(followup) {
     el("emptyHint").textContent = "Yerel konsol bağlantısını kontrol et.";
     el("status").textContent = "Bağlantı hatası";
     warn(
-      submission()
-        ? "İstek sonucu bilinmiyor. Aynı anahtar ve gövdeyle yeniden denemek için konsol bağlantısını kontrol et."
-        : "İstek sonucu bilinmiyor. Konsol bağlantısını kontrol edip sayfayı yenile.",
+      active.id === "batch"
+        ? uncertainBatch
+        : submission()
+          ? "İstek sonucu bilinmiyor. Aynı anahtar ve gövdeyle yeniden denemek için konsol bağlantısını kontrol et."
+          : "İstek sonucu bilinmiyor. Konsol bağlantısını kontrol edip sayfayı yenile.",
     );
   } finally {
     busy = false;
@@ -926,6 +934,7 @@ function signalConnection(ok) {
   el("connection").className = "connection " + (ok ? "ok" : "bad");
 }
 function disconnect(message) {
+  if (active?.id === "batch" && sent) message = uncertainBatch;
   message ??=
     "Oturum sona erdi. pnpm demo:ui ile demoyu yeniden başlat ve sayfayı yenile.";
   disconnectedReason = message;
