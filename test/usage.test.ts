@@ -136,6 +136,13 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
           scopes: ["events.read"],
           expiresAt: "2090-01-01T00:00:00Z",
         },
+        {
+          apiVersion: 2,
+          sha256: digest(randomToken()),
+          scopes: ["events.read"],
+          notifications: digest("relay"),
+          expiresAt: "2090-01-01T00:00:00Z",
+        },
       ],
     },
   ])[0]!;
@@ -542,7 +549,24 @@ test("M4e-12 | aggregate split-role reporting, calendar simulation and concurren
   assert.equal((await run(q)).total.failed, 2);
   assert.equal((await run({ ...q, delivery: "synthetic" })).total.failed, 2);
   assert.equal((await run({ ...q, delivery: "provider" })).total.admitted, 0);
-  const live = await run({ action: "controls" });
+  const before = await run({ action: "controls" });
+  assert.equal(before.keys[3].notificationRelay, true);
+  assert.deepEqual(
+    (await work.entitlements()).rights.filter((r) => r === "events.read"),
+    ["events.read"],
+  );
+  const live = await run({
+    action: "revoke",
+    key: before.keys[2].id,
+    confirm: scope(app),
+    reason: "TEST-90",
+    revision: before.revision,
+  });
+  assert.equal(live.keys[3].revoked, false);
+  assert.equal(
+    (await work.entitlements()).rights.includes("events.read"),
+    false,
+  );
   await run({
     action: "pause",
     revision: live.revision,

@@ -5106,6 +5106,9 @@
                 },
                 "apiVersion": {
                   "const": 2
+                },
+                "notificationRelay": {
+                  "const": true
                 }
               }
             }

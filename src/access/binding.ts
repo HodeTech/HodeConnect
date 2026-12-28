@@ -61,6 +61,13 @@ type Binding = z.infer<typeof record> & { digest: string; root: string };
 const current = new WeakMap<App, Binding>();
 export const specFor = (app: App) => binding(app)?.policy.request?.spec;
 export const binding = (app: App) => current.get(app);
+// Discovery remains available to check-mode clients, but it cannot serve
+// as authorization for an outbound delivery. Called after bound() succeeds.
+export function notificationApproval({ app, key }: Caller) {
+  return binding(app)?.policy.mode === "check"
+    ? null
+    : (key.notifications ?? null);
+}
 type ExtraSlots = z.infer<typeof extra>;
 const pairPin = ({
   certificate,

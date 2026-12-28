@@ -628,7 +628,12 @@ export async function applications(ui, user, controls, navigate, appView) {
                 "v" +
                 (key.apiVersion ?? 1) +
                 " · " +
-                [key.scopes.join(", "), key.profiles?.join(", ")]
+                [
+                  key.scopes.join(", "),
+                  key.notificationRelay
+                    ? t("Bildirim işçisi", "Notification relay")
+                    : key.profiles?.join(", "),
+                ]
                   .filter(Boolean)
                   .join(" · ") +
                 " · " +

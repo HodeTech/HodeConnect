@@ -4,6 +4,8 @@
 
 ### 28 December 2026 · M6 email
 
+- M6-04 · Distinguish notification credentials in the portal and staff contract. Require active approval and pause on repeated or inconsistent feed positions.
+
 - M6-04 · Reserve a signed reader slot, distinguish product activity from relay polling, reconcile rejected cursors and stop new deliveries on shutdown.
 
 - M6-04 · [Signed product notifications](docs/integrations/notifications.md) with separate approval, private mTLS, a durable relay cursor, bounded retries and independent event recovery.

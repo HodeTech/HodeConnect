@@ -18,6 +18,7 @@ const state = z.strictObject({
   subscription: z.string(),
   generation: z.string(),
   after: cursor.optional(),
+  recent: z.array(cursor).max(64).default([]),
   pending: z
     .strictObject({
       eventId: z.string(),
@@ -138,8 +139,9 @@ export class Relay {
       response = page.parse(await this.transport.read(s.after));
       if (signal?.aborted) return { status: "idle", delay: 0 };
       approved = z
-        .object({
+        .strictObject({
           scope: z.literal(s.scope),
+          batch: z.null(),
           notifications: z.literal(this.digest),
         })
         .safeParse(await this.transport.approval()).success;
@@ -162,10 +164,11 @@ export class Relay {
       return { status: "idle", delay: 2000 };
     }
     const hash = createHash("sha256")
-      .update(JSON.stringify(item))
+      .update(JSON.stringify([item, nextCursor]))
       .digest("hex");
     if (
       nextCursor === s.after ||
+      s.recent.includes(nextCursor) ||
       (s.pending &&
         (s.pending.eventId !== item.eventId || s.pending.hash !== hash))
     )
@@ -207,6 +210,7 @@ export class Relay {
           subscription,
           generation,
           after,
+          recent: s.after ? [...s.recent, s.after].slice(-64) : s.recent,
           attempts: 0,
           next: 0,
         })

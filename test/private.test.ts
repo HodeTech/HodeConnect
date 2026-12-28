@@ -1202,7 +1202,7 @@ test("M1-05 | mixed legacy environment stops before loading credentials in every
 });
 
 test("M4d-06 | signed binding excludes mismatched, retired and stale credentials", async () => {
-  const { installBinding, publishBinding, matchPeer } =
+  const { installBinding, publishBinding, matchPeer, notificationApproval } =
     await import("../src/access/binding.js");
   const { fingerprint } = await import("../src/platform/plan.js");
   const { sign, generateKeyPairSync } = await import("node:crypto");
@@ -1311,7 +1311,9 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
         1,
         trust,
       );
-      assert.ok(matchPeer({ app: full, key: keys[5]! }, peer, now));
+      const relayCaller = { app: full, key: keys[5]! };
+      assert.ok(matchPeer(relayCaller, peer, now));
+      assert.equal(notificationApproval(relayCaller), null);
     } finally {
       policy.registry = previousPin;
     }

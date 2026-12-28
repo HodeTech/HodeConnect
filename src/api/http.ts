@@ -1,7 +1,7 @@
 import { batch, batchEnabled, maxItems, publicField } from "./batch.js";
 import { catalogQuery } from "../messaging/library.js";
 import { createServer as secureServer } from "node:https";
-import { binding, matchPeer } from "../access/binding.js";
+import { binding, matchPeer, notificationApproval } from "../access/binding.js";
 import { tlsConfig, workload, serverRenewal } from "../access/tls.js";
 import { scopeHeader, previousScopeHeader } from "../shared/protocol.js";
 import { Traffic } from "./traffic.js";
@@ -177,7 +177,7 @@ async function readRoute(
     const caps = await store.describeV2(caller);
     return {
       scope: caps.scope,
-      notifications: caller.key.notifications ?? null,
+      notifications: notificationApproval(caller),
       batch:
         batchEnabled(caller) && caps.senders.length > 0
           ? { maxItems, maxBytes: 32768 }

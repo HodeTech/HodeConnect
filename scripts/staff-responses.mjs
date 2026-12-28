@@ -349,7 +349,11 @@ const controls = object(
     keys: array(
       object(
         { id: digest, expiresAt: time, scopes: array(str), revoked: bool },
-        { profiles: array(str), apiVersion: { const: 2 } },
+        {
+          profiles: array(str),
+          apiVersion: { const: 2 },
+          notificationRelay: { const: true },
+        },
       ),
     ),
   },

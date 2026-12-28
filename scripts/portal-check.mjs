@@ -170,6 +170,16 @@ const products =
               },
               credentials: [
                 credential,
+                ...(process.argv[2] === "portal-check"
+                  ? [
+                      {
+                        ...credential,
+                        sha256: digest(randomToken()),
+                        scopes: ["events.read"],
+                        notifications: digest("fixture-relay"),
+                      },
+                    ]
+                  : []),
                 {
                   ...credential,
                   sha256: digest(probe),
@@ -1549,6 +1559,7 @@ async function run() {
       await admin.getByRole("searchbox").fill("tr-TR");
       assert.ok((await admin.locator(".app-record:visible").count()) > 0);
       await click(admin, "API anahtarları");
+      await admin.getByText("Bildirim işçisi", { exact: true }).waitFor();
       await admin.getByText("Uygulama anahtarları", { exact: true }).waitFor();
       await click(admin, "Genel bakış");
       await admin.getByRole("button", { name: "Gönderimi duraklat" }).click();

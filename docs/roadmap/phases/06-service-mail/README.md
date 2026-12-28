@@ -6,6 +6,8 @@
 
 **28 Aralık 2026 · Geliştirme kararı.** [Karar 0023](../../../decisions/0023-service-mail.md) kapsamındaki çalışmalar sentetik ortamda yapılır. SMS, kullanıcı kararıyla bu sürümün kapsamı dışında kalır. M6-08 yalnız ileride ihtiyaç doğarsa ele alınır.
 
+**Yerel sonuç.** E-posta kapsamındaki beş görev T105–109 ile doğrulandı. [İki adım, inceleme bulguları ve sonuçlar](implementation.md) ayrı kaydedildi. M6-08 kapsam dışı olduğundan fazın tamamı açık kalır.
+
 **Saha başlangıcı.** M4 saha kabulü ve geliştirilecek yeteneğe ait ihtiyaç. [M4e](../04e-messaging/README.md) ve [M4f](../04f-fleet/README.md) kanıtlarını aynı sürüm ve ortam için yeniden kullanın. Ürüne ait iş senaryosunun doğruluğunu ürün sahibi sınar. Şema uyumunu ve taşıma sonucunu platform sınar.
 
 | Görev | Durum | Teslimat ve kanıt | Senaryolar | Dayanak |
@@ -13,7 +15,7 @@
 | M6-01 | local | Kısa ömürlü iletilerde kuyruk bekleme süresi, öncelik, yeniden deneme ve mutlak son gönderim anını farklı içerik ve dillerle doğrula. | T05, T07, T31, T72, T105 | [Uygulama kaydı](implementation.md) |
 | M6-02 | local | Daha önce tanımlanmamış iki iş olayını platform sürümü çıkarmadan taşı. Bir uygulama doğrudan içerik kullansın, diğeri kendi değişken şemasıyla sürüm yayımlasın. | T03, T09, T65, T83, T85, T106 | [Uygulama kaydı](implementation.md) |
 | M6-03 | local | Farklı içerikli bağımsız öğeler için toplu kabulü tasarla. Öğe anahtarı, kısmi sonuç, tekrar, kota ve maliyeti ayrı tut. Dosya yeteneğini bağımsız doğrula. | T01, T02, T12, T68, T71, T107 | [Uygulama kaydı](implementation.md) |
-| M6-04 | active | İsteğe bağlı, imzalı teslimat olaylarını ürün sunucusuna ilet. [Ayrı kimlik](../../../integrations/network.md), hedef sahipliği, izinli çıkış, anahtar devri, sınırlı tekrar, kayıp ve geri kazanımı doğrula. | T08, T09, T10, T73, T108 | [Uygulama kaydı](implementation.md) |
+| M6-04 | local | İsteğe bağlı, imzalı teslimat olaylarını ürün sunucusuna ilet. [Ayrı kimlik](../../../integrations/network.md), hedef sahipliği, izinli çıkış, anahtar devri, sınırlı tekrar, kayıp ve geri kazanımı doğrula. | T08, T09, T10, T73, T108 | [Uygulama kaydı](implementation.md) |
 | M6-06 | local | Ürün kararının değişmesi halinde planlı iletinin iptalini, kayıp yanıtı ve gerekirse yeni niyeti uzlaştır. Aynı senaryoyu iki farklı iş alanında dene. | T01, T05, T30, T70, T94, T109 | [Uygulama kaydı](implementation.md) |
 | M6-08 | planned | Doğrulanmış ihtiyaç varsa SMS için ayrı kanal kararı hazırla. Teknik adresleme, gönderici, izin sınırı, segment ücreti, teslimat kanıtı, iptal ve hata koşullarını değerlendir. | T09, T11, T38, T110 | [Kanal sınırı](../../../decisions/0012-message-channels.md) |
 

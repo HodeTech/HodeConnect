@@ -71,6 +71,7 @@ function stub(override: Partial<Transport> = {}): Transport {
     read: async (after) => ({ items: after ? [] : [event], nextCursor }),
     approval: async () => ({
       scope: plan.scope,
+      batch: null,
       notifications: bindingDigest(plan),
     }),
     post: async () => "ack",
@@ -193,6 +194,7 @@ test("M6-04 | no egress after approval changes or event loss, slow target isolat
       {
         approval: async () => ({
           scope: plan.scope,
+          batch: null,
           notifications: "2".repeat(64),
         }),
       },
@@ -247,6 +249,7 @@ test("M6-04 | no egress after approval changes or event loss, slow target isolat
     stub({
       approval: async () => ({
         scope: fastPlan.scope,
+        batch: null,
         notifications: bindingDigest(fastPlan),
       }),
     }),
@@ -608,4 +611,66 @@ test("M6-04 | pending event divergence holds the relay and storage failures are 
   );
   await assert.rejects(failure.tick(), /failed checkpoint/);
   failure.close();
+});
+
+test("M6-04 | a reader requires exact live approval after the read and before POST", async () => {
+  const grant = { scope: plan.scope, notifications: bindingDigest(plan) };
+  for (const result of [
+    grant,
+    { ...grant, batch: {} },
+    { ...grant, batch: null, extra: true },
+    { scope: plan.scope, notifications: null, batch: null },
+  ]) {
+    const relay = new Relay(
+      ":memory:",
+      plan,
+      stub({ approval: async () => result }),
+      Date.now,
+      true,
+    );
+    assert.equal((await relay.tick()).status, "disabled");
+    assert.equal(relay.status().attempts, 0);
+    relay.close();
+  }
+});
+
+test("M6-04 | repeated page cycles and changed retry positions hold across restarts", async (t) => {
+  const file = join(folder(t), "loop");
+  let pos = 0,
+    sent = 0;
+  const io = stub({
+    read: async () => ({
+      items: [{ ...event, eventId: "evt_" + String(pos).repeat(24) }],
+      nextCursor: String(pos++ % 2).repeat(24),
+    }),
+    post: async () => {
+      sent++;
+      return "ack";
+    },
+  });
+  for (const status of ["delivered", "delivered", "gap", "gap"]) {
+    const relay = new Relay(file, plan, io, Date.now, pos === 0);
+    assert.equal((await relay.tick()).status, status);
+    relay.close();
+  }
+  assert.equal(sent, 2);
+  let now = Date.now();
+  const changed = new Relay(
+    ":memory:",
+    plan,
+    stub({
+      read: async () => ({
+        items: [event],
+        nextCursor: String(pos++).repeat(24),
+      }),
+      post: async () => "retry",
+    }),
+    () => now,
+    true,
+  );
+  assert.equal((await changed.tick()).status, "retry");
+  now += 1000;
+  assert.equal((await changed.tick()).status, "gap");
+  assert.equal(changed.status().attempts, 1);
+  changed.close();
 });

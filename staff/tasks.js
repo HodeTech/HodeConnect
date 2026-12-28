@@ -1321,7 +1321,9 @@ export function tasks(ui, view, user, navigate) {
         "caption",
       ),
     );
-    function writers(key) {
+    function credentialUse(key) {
+      if (key.notificationRelay)
+        return t("Bildirim işçisi", "Notification relay");
       return key.scopes.includes("messages.write") && key.apiVersion === 2
         ? (key.profiles?.join(", ") ?? t("Tüm profiller", "All profiles"))
         : "";
@@ -1333,7 +1335,9 @@ export function tasks(ui, view, user, navigate) {
       return action(
         "revoke",
         t("Yetkiyi kaldır", "Revoke"),
-        [key.scopes.join(", "), writers(key)].filter(Boolean).join(" · ") +
+        [key.scopes.join(", "), credentialUse(key)]
+          .filter(Boolean)
+          .join(" · ") +
           " · " +
           key.id.slice(0, 12) +
           t(" · Geri alınamaz", " · Irreversible"),
@@ -1347,7 +1351,7 @@ export function tasks(ui, view, user, navigate) {
           box(
             "stack",
             el("strong", key.scopes.join(", ")),
-            el("small", writers(key)),
+            el("small", credentialUse(key)),
             el(
               "small",
               key.id.slice(0, 12) +
