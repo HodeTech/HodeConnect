@@ -6,7 +6,7 @@
 
 **28 Aralık 2026 · Geliştirme kararı.** [Karar 0023](../../../decisions/0023-service-mail.md) kapsamındaki çalışmalar sentetik ortamda yapılır. SMS, kullanıcı kararıyla bu sürümün kapsamı dışında kalır. M6-08 yalnız ileride ihtiyaç doğarsa ele alınır.
 
-**Yerel sonuç.** E-posta kapsamındaki beş görev T105–109 ile doğrulandı. [İki adım, inceleme bulguları ve sonuçlar](implementation.md) ayrı kaydedildi. M6-08 kapsam dışı olduğundan fazın tamamı açık kalır.
+**Yerel sonuç.** [Sürüm geçişi](../../../engineering/delivery.md#m6--rest-v2-extensions-and-staff-150) ürün sözleşmesi 2.1.0 ve personel sözleşmesi 1.5.0 ile birlikte doğrulanır. E-posta kapsamındaki beş görev T105–109 ile doğrulandı. [İki adım, inceleme bulguları ve sonuçlar](implementation.md) ayrı kaydedildi. M6-08 kapsam dışı olduğundan fazın tamamı açık kalır.
 
 **Saha başlangıcı.** M4 saha kabulü ve geliştirilecek yeteneğe ait ihtiyaç. [M4e](../04e-messaging/README.md) ve [M4f](../04f-fleet/README.md) kanıtlarını aynı sürüm ve ortam için yeniden kullanın. Ürüne ait iş senaryosunun doğruluğunu ürün sahibi sınar. Şema uyumunu ve taşıma sonucunu platform sınar.
 

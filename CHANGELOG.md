@@ -4,6 +4,8 @@
 
 ### 28 December 2026 · M6 email
 
+- REST v2 contract 2.1.0 and private staff contract 1.5.0. Both new delivery features require explicit configuration. No schema migration or SMS support.
+
 - M6-04 · Distinguish notification credentials in the portal and staff contract. Require active approval and pause on repeated or inconsistent feed positions.
 
 - M6-04 · Reserve a signed reader slot, distinguish product activity from relay polling, reconcile rejected cursors and stop new deliveries on shutdown.

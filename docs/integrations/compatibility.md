@@ -6,6 +6,14 @@ Bu denetimleri yeni kurulumda, istemci veya [sözleşme](../../contracts/v2.open
 
 OpenAPI 2.1.0 aynı REST v2 altında iki yeni işlem ve isteğe bağlı bir [ürün alıcısı](notifications.md) tanımlar. Mevcut makbuz, olay sayfası ve ana keşif yanıtı değişmemiştir. Yeni istemci üretiyorsanız `webhooks` tanımını ürün sunucusunda ele alın. Yeni kaynak ve sözleşme özetlerini birlikte doğrulayın.
 
+### Genişletmeler için geçiş deneyi
+
+| Seçim | Ürün deposundaki kontrol | Kabul koşulu |
+| --- | --- | --- |
+| Mevcut tekil akış | Aynı gönderim, iptal, durum ve olay örneklerini yeni sözleşmeyle çalıştırın | Yeni uç noktaları çağırmadan da önceki makbuz ve olay biçimleriyle çalışır |
+| [Bağımsız öğeler](batch.md) | Kapatılmış izin, geçerli ve geçersiz iki öğe, eksik yanıt ve tekrar deneyin | Yetki yoksa çağrı yapılmaz. Bilinmeyen sonuç özgün anahtarla sorgulanır. Kabul edilen öğe ikinci kez gönderilmez |
+| [İmzalı bildirimler](notifications.md) | İmza değişimi, eksik onay, yavaş hedef, aynı olay ve yeni nesille tekrar deneyin | Ürün kendi konumuyla okumayı sürdürebilir. Eski nesil reddedilir. Tamamlanmış işlem tekrarlanmaz |
+
 ## 1. İki tarafın sürümünü sabitleyin
 
 Kaynak revizyonu ve ürün sözleşmesinin SHA-256 özeti ayrı değerlerdir. Ürün hesabı için yalnız [REST v2](../../contracts/v2.openapi.json) dosyasını kullanın. Özel personel sözleşmesi panel içindir. Sürüm etiketi aynı kalsa bile alan kuralları değişebilir. HodeConnect deposunda incelenmiş adayın tam Git kimliğini `ADAY` değişkenine atayın. Dosyanın kaydedilmiş baytlarını, arşiv doğrulayan projelerde ayrıca arşivin kendisini ölçün.

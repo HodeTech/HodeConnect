@@ -384,7 +384,7 @@ responses[200].content["application/json"].schema = success;
 responses[200]["x-command-responses"] = byAction;
 const doc = {
   openapi: "3.1.0",
-  info: { title: "HodeConnect private staff", version: "1.4.0" },
+  info: { title: "HodeConnect private staff", version: "1.5.0" },
   components: {
     schemas,
     securitySchemes: {

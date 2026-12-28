@@ -1,6 +1,6 @@
 # HodeConnect
 
-**28 Aralık 2026 · [PR #8 ile M5 birleşti](docs/roadmap/acceptance.md#pr-8-merge).** [Sağlayıcı yönetimi](docs/runbooks/zoho.md) ve [yönetim paneli](docs/runbooks/staff.md) yerel doğrulamayı tamamladı. Hizmet şeması 015, personel API’si 1.4.0. Ürünlerin REST v2 sözleşmesi değişmedi. [Sıradaki adım](docs/roadmap/README.md#sıradaki-işler) ürünlerin sürüm sabitlemelerini doğrulamak ve gönderim kapalıyken kurulumu hazırlamak. Canlı Zoho geçişi ayrı onay bekliyor.
+**28 Aralık 2026 · [M6 e-posta çalışmaları](docs/roadmap/phases/06-service-mail/implementation.md) yerelde doğrulandı.** REST v2 sözleşmesi 2.1.0 ile [bağımsız toplu kabul](docs/integrations/batch.md) ve [imzalı olay bildirimleri](docs/integrations/notifications.md) isteğe bağlıdır. Personel API’si 1.5.0, hizmet şeması 015. [PR #8 ile birleşen M5](docs/roadmap/acceptance.md#pr-8-merge) sonrasında [saha kabulü ve ürün sabitlemeleri](docs/roadmap/README.md#sıradaki-işler) açık. SMS kapsam dışı.
 
 **[REST v2 entegrasyon standardı](docs/integrations/README.md)** · [OpenAPI 3.1](contracts/v2.openapi.json) · [Ağ ve kimlik](docs/integrations/network.md) · [Şablon yönetimi](docs/integrations/template-library.md)
 
