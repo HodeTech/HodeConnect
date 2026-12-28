@@ -5,7 +5,7 @@
 ## Kurulum ve keşif
 
 1. Ürün ve operasyon, uygulama kapsamı, sorumlu ekip, abonelik adı, nesil, TLS kimlikleri, hedefin sabit özel adresi ve imza anahtarları üzerinde anlaşır. [Kurulum ve izinler](../runbooks/notifications.md) doğrulanır. Mesaj isteğine hedef URL veya anahtar eklemeyin.
-2. İşçi için yalnız `events.read` yetkili ayrı bir kimlik gerekir. `GET /v2/extensions` yanıtında `notifications` alanı bu kimliğin onaylanan plan özetidir. Boş izin `null` döner. Diğer ürün anahtarlarında bu değer aboneliğin genel durumunu göstermez. Mevcut ürün okuyucusu kendi kimliği ve imleciyle devam eder.
+2. İşçi için yalnız `events.read` yetkili ayrı bir kimlik gerekir. `GET /v2/extensions` yanıtında `notifications` alanı bu kimliğin onaylanan plan özetidir. Boş izin `null` döner. Diğer ürün anahtarlarında bu değer aboneliğin genel durumunu göstermez. Mevcut ürün okuyucusu kendi kimliği ve imleciyle devam eder. [İmzalı eşleşmede](network.md) ikisini ayrı kaydedin. İşçinin okuması ürününüzün son bağlantı göstergesini güncellemez.
 3. Hedefte yalnız onaylı işçi sertifikasını mTLS ile kabul edin. `POST /hodeconnect/events` için yönlendirme yapmayın. Gövde JSON, UTF-8, en çok 4.096 bayt. Tek bir `X-HodeConnect-Signature` başlığı gerekir. TLS kontrolü, imza denetimi ve kalıcı kayıt tamamlanana kadar başarı vermeyin.
 
 ## İmza ve içerik

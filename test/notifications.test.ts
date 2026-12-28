@@ -8,6 +8,7 @@ import { createServer } from "node:https";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Pool } from "pg";
+import { DatabaseSync } from "node:sqlite";
 import { registry, digest, randomToken } from "../src/access/registry.js";
 import { Vault } from "../src/access/vault.js";
 import { Store } from "../src/storage/store.js";
@@ -119,6 +120,16 @@ test("M6-04 | verify exact bytes, generation, scope and signer rotation before d
   assert.throws(() => signed(plan, event, signing().privateKey, now));
   assert.throws(() =>
     manifest.parse({ ...plan, scope: "lab/mail/publisher/production" }),
+  );
+  manifest.parse({
+    ...plan,
+    api: { ...plan.api, name: "api.service.example.org" },
+  });
+  assert.throws(() =>
+    manifest.parse({
+      ...plan,
+      target: { ...plan.target, name: "service.example.org" },
+    }),
   );
   for (const address of [
     "169.254.169.254",
@@ -271,8 +282,16 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
     write(side + "-key.pem", file("client-key.pem"));
   }
   let config: Plan;
-  const seen = new Set<string>(),
-    effects = new Set<string>();
+  const openInbox = () => new DatabaseSync(join(dir, "inbox.db"));
+  let inbox = openInbox();
+  t.after(() => inbox.close());
+  inbox.exec(
+    "CREATE TABLE wakeup(id TEXT PRIMARY KEY); CREATE TABLE effect(id TEXT PRIMARY KEY)",
+  );
+  const count = (table: "wakeup" | "effect") =>
+    inbox.prepare("SELECT count(*) AS n FROM " + table).get()!.n;
+  const received = Promise.withResolvers<void>();
+  let slow = false;
   const packets: string[] = [];
   let refusal = false;
   const target = createServer(tlsConfig(dir), async (req, res) => {
@@ -292,16 +311,21 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
     assert.ok(n);
     packets.push(n.keyId);
     const id = n.generation + "/" + n.event.eventId;
-    if (!seen.has(id)) {
-      seen.add(id);
-      effects.add(n.event.message.id);
+    inbox.prepare("INSERT OR IGNORE INTO wakeup VALUES (?)").run(id);
+    if (slow) {
+      received.resolve();
+      return;
     }
     if (packets.length === 1) {
       res.destroy();
       return;
     }
-    if (refusal) res.setHeader("Location", "https://invalid.example.org");
-    res.writeHead(refusal ? 307 : 204);
+    if (refusal) {
+      res.writeHead(307, { Location: "https://invalid.example.org" });
+      res.end("x".repeat(32768));
+      return;
+    }
+    res.writeHead(204);
     res.end();
   });
   const serve = async (http: ReturnType<typeof createServer>) => {
@@ -378,7 +402,18 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
     ]),
   );
   const app = registry([
-    { ...base, credentials: [base.credentials[0], reader] },
+    {
+      ...base,
+      credentials: [
+        base.credentials[0],
+        reader,
+        {
+          ...credential,
+          sha256: digest(randomToken()),
+          scopes: ["events.read"],
+        },
+      ],
+    },
   ])[0]!;
   apps[0] = app;
   await store.ready(app);
@@ -425,15 +460,34 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
   t.after(() => next.close());
   assert.equal((await next.tick()).status, "delivered");
   assert.deepEqual(packets, config.signers);
-  assert.equal(seen.size, 1);
-  assert.equal(effects.size, 1);
+  assert.equal(count("wakeup"), 1);
   assert.equal((await next.tick()).status, "idle");
+  const sampled = async () => {
+    const db = await pool.connect();
+    try {
+      await db.query("begin");
+      await db.query("select set_config('hodeconnect.scope',$1,true)", [
+        config.scope,
+      ]);
+      return (
+        await db.query("SELECT last_feed_at FROM hm_stream WHERE scope=$1", [
+          config.scope,
+        ])
+      ).rows[0]!.last_feed_at;
+    } finally {
+      await db.query("rollback");
+      db.release();
+    }
+  };
+  assert.equal(await sampled(), null);
   const pull = await store.events(
-    { app, key: app.credentials[1]! },
+    { app, key: app.credentials[2]! },
     undefined,
     50,
   );
   assert.equal(pull.items.length, 1);
+  assert.ok(await sampled());
+  await assert.rejects(connect(config, dir).read("0_" + "a".repeat(43)), Gap);
   const wrong = connect(
     { ...config, target: { ...config.target, serverKeys: ["0".repeat(64)] } },
     dir,
@@ -448,5 +502,110 @@ test("M6-04 | authenticated HTTPS through a real feed, idempotent wakeup, rotati
   refusal = false;
   next.resumeVerified();
   assert.equal((await next.tick()).status, "delivered");
-  assert.equal(effects.size, 2);
+  assert.equal(count("wakeup"), 2);
+
+  // Simulate a consumer reconciling its own pull feed. Never apply an
+  // external effect from a notification or include the generation in its key.
+  const reconcile = async () => {
+    const page = await store.events(
+      { app, key: app.credentials[2]! },
+      undefined,
+      50,
+    );
+    for (const item of page.items)
+      inbox
+        .prepare("INSERT OR IGNORE INTO effect VALUES (?)")
+        .run(item.message.id);
+  };
+  await reconcile();
+  assert.equal(count("effect"), 2);
+  inbox.close();
+  inbox = openInbox();
+  config = { ...config, generation: randomUUID() };
+  app.credentials[1]!.notifications = bindingDigest(config);
+  assert.equal((await next.tick()).status, "disabled");
+  const restored = new Relay(
+    join(dir, "new-generation"),
+    config,
+    connect(config, dir),
+    () => now,
+    true,
+  );
+  t.after(() => restored.close());
+  slow = true;
+  const waiting = restored.tick();
+  await Promise.race([
+    received.promise,
+    waiting.then(() => assert.fail("POST missing")),
+  ]);
+  await reconcile();
+  assert.equal(count("effect"), 2);
+  assert.equal(count("wakeup"), 3);
+  assert.equal((await waiting).status, "retry");
+  slow = false;
+  now += 1100;
+  assert.equal((await restored.tick()).status, "delivered");
+  assert.equal(count("wakeup"), 3);
+  assert.equal((await restored.tick()).status, "delivered");
+  assert.equal(count("wakeup"), 4);
+  await reconcile();
+  assert.equal(count("effect"), 2);
+});
+
+test("M6-04 | stop during approval does not claim a new delivery", async () => {
+  const controller = new AbortController();
+  let called = false;
+  const relay = new Relay(
+    ":memory:",
+    plan,
+    stub({
+      approval: async () => {
+        controller.abort();
+        return stub().approval();
+      },
+      post: async () => {
+        called = true;
+        return "ack";
+      },
+    }),
+    Date.now,
+    true,
+  );
+  await relay.tick(controller.signal);
+  assert.equal(called, false);
+  assert.equal(relay.status().pending, false);
+  relay.close();
+});
+
+test("M6-04 | pending event divergence holds the relay and storage failures are fatal", async (t) => {
+  let now = Date.now();
+  const io = stub({ post: async () => "retry" });
+  const r = new Relay(":memory:", plan, io, () => now, true);
+  assert.equal((await r.tick()).status, "retry");
+  io.read = async () => ({
+    items: [{ ...event, kind: "feedback" }],
+    nextCursor,
+  });
+  now += 1000;
+  assert.equal((await r.tick()).status, "gap");
+  r.close();
+  const file = join(folder(t), "fault");
+  const failure = new Relay(
+    file,
+    plan,
+    stub({
+      post: async () => {
+        const conn = new DatabaseSync(file);
+        conn.exec(
+          "CREATE TRIGGER fail BEFORE UPDATE ON progress BEGIN SELECT RAISE(ABORT,'failed checkpoint'); END;",
+        );
+        conn.close();
+        return "refused";
+      },
+    }),
+    Date.now,
+    true,
+  );
+  await assert.rejects(failure.tick(), /failed checkpoint/);
+  failure.close();
 });

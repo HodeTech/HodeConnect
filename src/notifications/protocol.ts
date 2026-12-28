@@ -42,7 +42,12 @@ const identity = {
 export const manifest = z
   .strictObject({
     ...identity,
-    api: endpoint,
+    api: endpoint.extend({
+      name: z
+        .string()
+        .max(253)
+        .regex(/^(?:[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
+    }),
     target: endpoint,
     signers: pins,
     validUntil: z.iso.datetime({ precision: 0 }),
@@ -109,10 +114,8 @@ export const notice = z.strictObject({
   issuedAt: z.int().positive(),
   event: event.strict().extend({ message: event.shape.message.strict() }),
 });
-const context = Buffer.from(
-  "HodeConnect notifications/1\nPOST /hodeconnect/events\n",
-);
 export const path = "/hodeconnect/events";
+const context = Buffer.from("HodeConnect notifications/1\nPOST " + path + "\n");
 export function signed(
   plan: Plan,
   item: z.output<typeof event>,
@@ -153,7 +156,7 @@ export function signed(
 export function verifyNotice(
   body: Buffer,
   signature: string,
-  expected: z.output<z.ZodObject<typeof identity>>,
+  expected: Pick<Plan, "scope" | "generation" | "subscription">,
   keys: readonly KeyObject[],
   now = Date.now(),
 ) {

@@ -4,6 +4,8 @@
 
 ### 28 December 2026 · M6 email
 
+- M6-04 · Reserve a signed reader slot, distinguish product activity from relay polling, reconcile rejected cursors and stop new deliveries on shutdown.
+
 - M6-04 · [Signed product notifications](docs/integrations/notifications.md) with separate approval, private mTLS, a durable relay cursor, bounded retries and independent event recovery.
 
 - M6-03 · Keep batch keys stable across console retries, reject truncated responses and distinguish rate and quota refusals.

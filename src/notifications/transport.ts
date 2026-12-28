@@ -45,6 +45,14 @@ function exchange(
             : new Error("Unapproved peer")),
       },
       (res) => {
+        if (body) {
+          // The receiver acknowledges with the status alone. An error page
+          // must not turn a definitive refusal into a retry.
+          res.on("error", () => {});
+          resolve({ status: res.statusCode ?? 0, body: Buffer.alloc(0) });
+          res.destroy();
+          return;
+        }
         const chunks: Buffer[] = [];
         let length = 0;
         res.on("error", reject);
@@ -82,19 +90,20 @@ export function connect(plan: Plan, dir: string): Transport {
     !plan.signers.includes(keyId(signer))
   )
     throw new Denied();
-  async function read(resource: string) {
+  async function read(resource: string, hasCursor = false) {
     const result = await exchange(plan.api, source, resource, {
       Authorization: "Bearer " + token,
       [scopeHeader]: plan.scope,
     });
-    if (result.status === 410) throw new Gap();
+    if (result.status === 410 || (hasCursor && result.status === 400))
+      throw new Gap();
     if (result.status === 401 || result.status === 403) throw new Denied();
     if (result.status !== 200) throw new Error("Source unavailable");
     return decode(result.body);
   }
   return {
     read: (after) =>
-      read("/v2/events?limit=1" + (after ? "&after=" + after : "")),
+      read("/v2/events?limit=1" + (after ? "&after=" + after : ""), !!after),
     approval: () => read("/v2/extensions"),
     async post(item) {
       const { signature, body } = signed(plan, item, signer, Date.now());

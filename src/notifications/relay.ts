@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { bindingDigest, cursor, page, type Plan } from "./protocol.js";
@@ -17,7 +18,12 @@ const state = z.strictObject({
   subscription: z.string(),
   generation: z.string(),
   after: cursor.optional(),
-  pending: z.string().optional(),
+  pending: z
+    .strictObject({
+      eventId: z.string(),
+      hash: z.string().regex(/^[a-f0-9]{64}$/),
+    })
+    .optional(),
   attempts: z
     .int()
     .min(0)
@@ -118,7 +124,7 @@ export class Relay {
       ? value
       : undefined;
   }
-  async tick(): Promise<Result> {
+  async tick(signal?: AbortSignal): Promise<Result> {
     const { s, raw } = this.current();
     if (s.hold) return { status: s.hold, delay: 0 };
     const wait = s.next - this.clock();
@@ -126,32 +132,45 @@ export class Relay {
     if (s.attempts > retry.length) return this.stop(raw, s, "exhausted");
     if (Date.parse(this.plan.validUntil) <= this.clock())
       return this.stop(raw, s, "disabled");
+    if (signal?.aborted) return { status: "idle", delay: 0 };
+    let response: z.output<typeof page>, approved: boolean;
     try {
-      const { items, nextCursor } = page.parse(
-        await this.transport.read(s.after),
-      );
-      if (!items.length) {
-        if (s.pending) return this.stop(raw, s, "gap");
-        if (s.after !== nextCursor) this.save(raw, { ...s, after: nextCursor });
-        return { status: "idle", delay: 2000 };
-      }
-      const item = items[0]!;
-      if (nextCursor === s.after || (s.pending && s.pending !== item.eventId))
-        return this.stop(raw, s, "gap");
-      const auth = z
+      response = page.parse(await this.transport.read(s.after));
+      if (signal?.aborted) return { status: "idle", delay: 0 };
+      approved = z
         .object({
           scope: z.literal(s.scope),
           notifications: z.literal(this.digest),
         })
-        .safeParse(await this.transport.approval());
-      if (!auth.success || Date.parse(this.plan.validUntil) <= this.clock())
-        return this.stop(raw, s, "disabled");
-      return await this.deliver(s, raw, item, nextCursor);
+        .safeParse(await this.transport.approval()).success;
     } catch (error) {
       if (error instanceof Gap) return this.stop(raw, s, "gap");
       if (error instanceof Denied) return this.stop(raw, s, "disabled");
       return { status: "source_error", delay: 5000 };
     }
+    // Keep local checkpoint failures fatal, even after an acknowledged POST.
+    if (signal?.aborted) return { status: "idle", delay: 0 };
+    if (!approved || Date.parse(this.plan.validUntil) <= this.clock())
+      return this.stop(raw, s, "disabled");
+    const { items, nextCursor } = response;
+    const item = items[0];
+    if (!item) {
+      if (s.pending || (s.after && s.after !== nextCursor))
+        return this.stop(raw, s, "gap");
+      if (!s.after && !this.save(raw, { ...s, after: nextCursor }))
+        return { status: "contended", delay: 2000 };
+      return { status: "idle", delay: 2000 };
+    }
+    const hash = createHash("sha256")
+      .update(JSON.stringify(item))
+      .digest("hex");
+    if (
+      nextCursor === s.after ||
+      (s.pending &&
+        (s.pending.eventId !== item.eventId || s.pending.hash !== hash))
+    )
+      return this.stop(raw, s, "gap");
+    return this.deliver(s, raw, item, nextCursor, hash);
   }
   private stop(
     raw: string,
@@ -167,11 +186,12 @@ export class Relay {
     raw: string,
     item: z.output<typeof page>["items"][number],
     after: string,
+    hash: string,
   ): Promise<Result> {
     // Consume an attempt durably BEFORE network I/O, including on process loss.
     const pending = {
       ...s,
-      pending: item.eventId,
+      pending: { eventId: item.eventId, hash },
       attempts: s.attempts + 1,
       next: this.clock() + 10000,
     };

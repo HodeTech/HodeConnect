@@ -54,7 +54,7 @@ async function main() {
     let last = 0,
       delivered = 0;
     while (!abort.signal.aborted) {
-      const { status, delay } = await relay.tick();
+      const { status, delay } = await relay.tick(abort.signal);
       if (status === "delivered") delivered++;
       if (status !== "idle" && status !== "delivered" && status !== "waiting") {
         console.error(

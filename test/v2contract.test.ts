@@ -481,9 +481,14 @@ test("M6-03 | closed envelopes reject unknown fields without reproducing private
   );
   for (const raw of ["null", '{"items":[{"key": private_demo_text}]}'])
     assert.throws(() => v2.batch(raw), { message: "Invalid batch envelope" });
+  const extensions = { scope, batch: null, notifications: "a".repeat(64) };
+  response = extensions;
+  assert.deepEqual(await v2.extensions(), extensions);
   for (const extra of [
-    { scope, batch: null, extra: true },
-    { scope, batch: { maxItems: 8, maxBytes: 32768, extra: true } },
+    { ...extensions, extra: true },
+    { ...extensions, notifications: "invalid" },
+    { scope, batch: null },
+    { ...extensions, batch: { maxItems: 8, maxBytes: 32768, extra: true } },
   ]) {
     response = extra;
     await assert.rejects(v2.extensions(), { code: "unconfirmed" });

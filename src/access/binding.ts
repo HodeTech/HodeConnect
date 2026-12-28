@@ -32,7 +32,7 @@ const policy = z.strictObject({
 import { verifyPrivileges } from "./database.js";
 const extra = z
   .array(z.strictObject({ credential: hash, certificate: hash }))
-  .max(4)
+  .max(5)
   .optional();
 const leaf = z.strictObject({
   policy: hash,
@@ -139,7 +139,7 @@ function verifySlot(
     pair.certificate !== app.nextWorkload
   )
     throw new Error("Review the provider workload");
-  return key.scopes[0]!;
+  return key;
 }
 function verifySlots(
   app: App,
@@ -151,6 +151,9 @@ function verifySlots(
   const retiring = l.previous ? [l.previous, ...(l.previous.extra ?? [])] : [];
   for (const group of [l, ...(l.previous ? [l.previous] : [])]) {
     const seen = new Set<string>();
+    let productSlots = 0,
+      hasRelay = false,
+      hasReader = false;
     const overlap = group === l ? retiring : [];
     for (const pair of [group, ...(group.extra ?? [])]) {
       if (
@@ -163,14 +166,23 @@ function verifySlots(
         throw new Error("Invalid overlap");
       if (seen.has(pair.credential)) throw new Error("Duplicate slot");
       seen.add(pair.credential);
-      const right = verifySlot(
+      const key = verifySlot(
         app,
         pair,
         request,
         "until" in group ? Date.parse(group.until) : end,
       );
-      if (group === l) covered.add(right);
+      if (key.notifications) {
+        hasRelay = true;
+      } else {
+        productSlots++;
+        const right = key.scopes[0]!;
+        if (right === "events.read") hasReader = true;
+        if (group === l) covered.add(right);
+      }
     }
+    if (productSlots > 5 || (hasRelay && !hasReader))
+      throw new Error("Invalid notification slot allocation");
   }
   if (request?.spec.keys.some((right) => !covered.has(right)))
     throw new Error("Missing requested workload right");

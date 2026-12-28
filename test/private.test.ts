@@ -1276,6 +1276,49 @@ test("M4d-06 | signed binding excludes mismatched, retired and stale credentials
   }
   const load = (record: ReturnType<typeof proof>) =>
     installBinding(app, record, publicKey(root), publicKey(issuer), 1, trust);
+  // M6-04 reserves capacity for an independent relay without displacing
+  // any of the five product rights, including the product's pull reader.
+  const exercise = (relay: boolean, reader: boolean) => {
+    const keys = (
+      [
+        "messages.write",
+        "messages.read",
+        "messages.cancel",
+        "templates.manage",
+        reader ? "events.read" : "messages.write",
+        "events.read",
+      ] as const
+    ).map((right, i) => ({
+      ...current,
+      sha256: digest(randomToken()),
+      apiVersion: 2 as const,
+      scopes: [right],
+      ...(relay && i === 5 ? { notifications: digest("target") } : {}),
+    }));
+    const full = { ...app, credentials: keys };
+    const previousPin = policy.registry;
+    policy.registry = fingerprint(full);
+    const pairs = keys.map((k) => ({
+      credential: k.sha256,
+      certificate: peer,
+    }));
+    try {
+      installBinding(
+        full,
+        proof(1, { ...pairs[0]!, extra: pairs.slice(1) }),
+        publicKey(root),
+        publicKey(issuer),
+        1,
+        trust,
+      );
+      assert.ok(matchPeer({ app: full, key: keys[5]! }, peer, now));
+    } finally {
+      policy.registry = previousPin;
+    }
+  };
+  exercise(true, true);
+  assert.throws(() => exercise(false, true), /allocation/);
+  assert.throws(() => exercise(true, false), /allocation/);
   const first = proof(1, earlier);
   const pinned = fingerprint(
     root.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
